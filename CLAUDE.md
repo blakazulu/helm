@@ -9,7 +9,7 @@ Helm is a desktop terminal app built as a **Claude artifact**: one self-containe
 - Live artifact: https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK (also in `artifact.json`). There is only one artifact; never publish a new one, always republish to this URL.
 - No build step, no package manager, no tests. Everything is in `helm.html` (CSS, markup, one inline script).
 - `mockups/` holds the design rounds that led here; they are reference only, not shipped.
-- `docs/` explains architecture, the decisions the user made, and open work. Read `docs/DECISIONS.md` before changing behavior or look.
+- `docs/` explains architecture, the decisions the user made, open work, and the feature roadmap (`docs/ROADMAP.md`). Read `docs/DECISIONS.md` before changing behavior or look.
 
 ## Commands
 
@@ -52,7 +52,7 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 **File view.** `fileView()` is shared by the peek overlay (`openPeek`) and pinned file windows: Preview (Markdown, images), Edit (textarea over a highlighted `<pre>`, `hl()`), and a side-by-side Diff (`diffLines` + `sideRows`) against the last commit. Saves go through `FS.write`; closing an unsaved file goes through `askSave` / `askChoice`.
 
-**Changes and git.** `REPOS` tracks every git project found in the sidebar (root repo plus any folder containing `.git`, via `findRepos`). `refreshRepo` runs `git status --porcelain` per project; `CHG` is the union of all changes and drives sidebar badges (`updateBadges`), glows and diffs. Only active projects are checked (`activeRepos`: the root's repo, visible project rows, projects with a window or peek): every 4 s while a terminal in them is working, every 15 s otherwise and only while Helm has focus, plus right away when a terminal goes quiet (`refreshSoon`), on focus, and on save (`refreshFor`).
+**Changes and git.** `REPOS` tracks every git project found in the sidebar (root repo plus any folder containing `.git`, via `findRepos`). `refreshRepo` runs `git status --porcelain` per project; `CHG` is the union of all changes and drives sidebar badges (`updateBadges`), glows and diffs. Only active projects are checked (`activeRepos`: the root's repo, visible project rows, projects with a window or peek): every 4 s while a terminal in them is working, every 15 s otherwise and only while Helm has focus, plus right away when a terminal goes quiet (`refreshSoon`), on focus, and on save (`refreshFor`). In the Tauri app (`IN_TAURI`, via `desktop.helm`): `refreshRepo` gets a project's status in one Rust call (`git_status`, which runs `git --no-optional-locks -c core.quotepath=false status` so it never rewrites `.git/index` and non-ASCII names come through), `findRepos` uses `find_repos`, and a file watcher (`watch_set`, `src-tauri/src/watch.rs`) on the tops of `activeRepos()` calls `refreshFor` on each change (`syncWatch` / `watchHit`, at most once a second per project); the timer then runs every 60 s (`pollMs()`), or 4 s if the watcher cannot start.
 
 **Shells and admin.** `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL (Windows) or login/zsh/bash/fish. "Run as administrator" uses Windows `sudo` in Inline mode (`ADMIN.mode` = `elevated` / `sudo` / `none`); each new window then shows a UAC prompt.
 
@@ -66,7 +66,7 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 ## Planned: Tauri
 
-The user plans to wrap Helm in Tauri (Rust backend, WebView2 front end) so it runs as a real app without the artifact install feature. Keep UI code talking only to the `FS` and session interfaces so a third backend (Tauri `invoke` commands) can slot in next to demo and Claude desktop. In Tauri, git refresh should come from a file watcher calling `refreshFor(path)` instead of the timer. See `docs/TODO.md`.
+The user plans to wrap Helm in Tauri (Rust backend, WebView2 front end) so it runs as a real app without the artifact install feature. Keep UI code talking only to the `FS` and session interfaces so a third backend (Tauri `invoke` commands) can slot in next to demo and Claude desktop. In Tauri, git refresh comes from a file watcher calling `refreshFor(path)`, with the timer as a 60 s safety net. See `docs/TODO.md`.
 
 ## Working conventions for this project
 

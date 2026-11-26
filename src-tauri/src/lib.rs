@@ -2,11 +2,13 @@ mod commands;
 mod e2e;
 mod exec;
 mod fsops;
+mod git;
 mod job;
 mod logging;
 mod os;
 mod perf;
 mod pty;
+mod watch;
 
 use std::time::Instant;
 
@@ -30,6 +32,7 @@ pub fn run() {
     job::global();
     tauri::Builder::default()
         .manage(pty::Ptys::default())
+        .manage(std::sync::Arc::new(watch::Watcher::default()))
         .setup(move |_| {
             tracing::info!(
                 area = "startup",
@@ -48,6 +51,9 @@ pub fn run() {
             commands::helm_open_path,
             commands::helm_os,
             commands::helm_e2e,
+            commands::git_status,
+            commands::find_repos,
+            commands::watch_set,
             commands::log_write,
             commands::log_set_detailed,
             commands::log_open_folder,

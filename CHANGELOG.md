@@ -18,6 +18,8 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - End-to-end tests: one command (`npm run e2e` in `e2e/`) builds the desktop app and the demo page and tests both, the real app through its own window. The app runs in a sandbox mode for this, on a throwaway folder with its own settings, logs and browser data, so tests never touch your folders or settings. A failed test keeps a screenshot and the app's log.
 - Helm desktop app: Helm now runs for real in the app. The sidebar opens your Code folder (or the folder you last picked), terminals run real shells, files open, edit and save, git changes and side-by-side diffs show, package.json scripts run, and Claude windows start Claude Code. The app goes straight to your board, without the demo banner or the access prompt.
 - End-to-end tests for the app's real mode, on a throwaway folder: the sidebar, a PowerShell terminal, opening, editing and saving a file, git badges and diffs, running a package.json script, and the error for a folder that no longer exists.
+- Helm desktop app: git changes show within about a second when you edit, commit or check out outside Helm (in an editor, Explorer or the git command line), without waiting for the next check. Helm watches the projects you are using and ignores busy folders such as `node_modules`, `target` and `dist`, so the background check drops to once a minute and Helm stays idle when nothing changes. File names in Hebrew and other non-English text show their git status correctly.
+- End-to-end tests for the app's file watcher: an edit and a commit made outside Helm, and a file with a Hebrew name.
 - Project folder with documentation: README, CLAUDE.md, architecture, decisions, open work, and a local preview script.
 - Settings: Terminal history, how many lines each terminal keeps (2,000 by default, was 5,000).
 - Settings: Reduce effects, which turns off the glass blur for a lighter, faster board. Animations stay the same.
@@ -25,7 +27,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 ### Changed
 - Terminals now use xterm 6, the newest version of the terminal engine. They look and work as before, including the thin scrollbar, which stays visible whenever there is history to scroll.
 - Terminals draw on the GPU, so heavy output stays smooth; Helm falls back to the normal renderer if the GPU is not available.
-- Git is checked only for projects you are using: every 4 seconds while a terminal there is working, every 15 seconds otherwise, and only while Helm is in front. It also checks right after a terminal finishes, when you come back to Helm, and when you save.
+- Git is checked only for projects you are using: every 4 seconds while a terminal there is working, every 15 seconds otherwise, and only while Helm is in front. It also checks right after a terminal finishes, when you come back to Helm, and when you save. In the desktop app each check is a single call, and finding the projects in a folder is too.
 - The flowing lines between windows keep flowing while you drag a window.
 
 ### Fixed

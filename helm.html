@@ -780,28 +780,40 @@ const REPOS=new Map();             /* normalized top -> {top, branch, chg:Map, p
 let pollTimer=0,demoPolled=false;
 const repoFor=p=>{const k=FS.norm(p);let best=null;for(const [rk,r] of REPOS)if((k===rk||k.startsWith(rk+FS.sep))&&(!best||rk.length>FS.norm(best.top).length))best=r;return best;};
 function rebuildChg(){CHG=new Map();for(const r of REPOS.values())for(const [k,o] of r.chg)CHG.set(k,o);}
+/* one project's changes: normalized path -> {st, path, mtime}, or null when git cannot answer.
+   The Helm app (Tauri) gets them in one Rust call (git status plus the file times); elsewhere it is
+   one exec plus up to 60 stats. */
+async function statusOf(r){
+  if(IN_TAURI){const next=new Map();
+    for(const e of await desktop.helm.gitStatus(r.top)){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
+    return next;}
+  const res=await desktop.childProcess.exec('git status --porcelain=v1 -uall',{cwd:r.top,timeout:8000});
+  if(res.code!==0)return null;
+  const next=new Map();
+  for(const line of res.stdout.split('\n').slice(0,3000)){
+    if(line.length<4)continue;const xy=line.slice(0,2);let p=line.slice(3).replace(/\r$/,'');
+    if(p.includes(' -> '))p=p.split(' -> ')[1];if(p.startsWith('"'))continue;
+    const abs=r.top+FS.sep+p.replace(/\//g,FS.sep).replace(/[\\/]$/,'');
+    next.set(FS.norm(abs),{st:xy==='??'?'U':xy.includes('D')?'D':xy.includes('A')?'A':'M',path:abs});
+  }
+  let n=0;for(const o of next.values()){if(++n>60)break;if(o.st==='D')continue;try{o.mtime=(await desktop.fs.stat(o.path)).mtimeMs;}catch{}}
+  return next;
+}
 async function refreshRepo(r){
-  if(r.busy)return;r.busy=true;r.at=Date.now();
+  /* in the app, a change the watcher reports while a check runs gets a check of its own right after */
+  if(r.busy){if(IN_TAURI)r.again=true;return;}r.busy=true;r.at=Date.now();
   try{
-    const res=await desktop.childProcess.exec('git status --porcelain=v1 -uall',{cwd:r.top,timeout:8000});
-    if(res.code!==0)return;
-    const next=new Map();
-    for(const line of res.stdout.split('\n').slice(0,3000)){
-      if(line.length<4)continue;const xy=line.slice(0,2);let p=line.slice(3).replace(/\r$/,'');
-      if(p.includes(' -> '))p=p.split(' -> ')[1];if(p.startsWith('"'))continue;
-      const abs=r.top+FS.sep+p.replace(/\//g,FS.sep).replace(/[\\/]$/,'');
-      next.set(FS.norm(abs),{st:xy==='??'?'U':xy.includes('D')?'D':xy.includes('A')?'A':'M',path:abs});
-    }
-    let n=0;for(const o of next.values()){if(++n>60)break;if(o.st==='D')continue;try{o.mtime=(await desktop.fs.stat(o.path)).mtimeMs;}catch{}}
+    const next=await statusOf(r);if(!next)return;
     const glow=diffChg(r.chg,next),first=!r.polled;r.polled=true;r.chg=next;rebuildChg();
     updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);
-  }catch{}finally{r.busy=false;}
+  }catch{}finally{r.busy=false;if(r.again){r.again=false;refreshRepo(r);}}
 }
 /* Which projects need checking, and how often:
    - only "active" ones: the sidebar root's repo, a project row you can see, or one with a window or peek in it;
    - every 4 s while a terminal in it is working, every 15 s otherwise, and idle ones only while Helm has focus;
    - right away when a terminal in it goes quiet, when Helm regains focus, or when you save (refreshFor).
-   A future Tauri build can call refreshFor(path) from a file watcher instead of relying on the timer. */
+   In the Helm app (Tauri) a file watcher on the active projects calls refreshFor(path) on every change,
+   and the timer runs every 60 s instead of 4 s as a safety net (4 s again if the watcher cannot start). */
 const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.sep);};
 function activeRepos(){
   const shown=new Set();document.querySelectorAll('#tree .row.repo').forEach(row=>{if(row.offsetParent)shown.add(FS.norm(row.dataset.path));});
@@ -820,6 +832,22 @@ function refreshSoon(p){if(!REAL)return;const r=repoFor(p);if(!r)return;clearTim
 window.addEventListener('focus',()=>{if(REAL)refreshChanges(true);});
 document.addEventListener('visibilitychange',()=>{if(REAL&&!document.hidden)refreshChanges(true);});
 const refreshFor=async p=>{if(!REAL)return refreshChanges();const r=repoFor(p);if(r)await refreshRepo(r);};
+/* ---- the file watcher (Helm app only) ----
+   watch_set gets the tops of activeRepos() whenever that set changes (checked 400 ms after the sidebar,
+   the windows or the peek change). A change refreshes its project at once, at most once a second. */
+let watchKey='',watchSyncT=0,watchHits=0,watchOk=true;const watchWait=new Map();
+const pollMs=()=>IN_TAURI&&watchOk?60000:4000;
+function startPoll(){clearInterval(pollTimer);pollTimer=setInterval(()=>refreshChanges(),pollMs());}
+function watchSoon(){if(!REAL||!IN_TAURI)return;/* REAL first: it is only true once the whole script has run */clearTimeout(watchSyncT);watchSyncT=setTimeout(syncWatch,400);}
+function syncWatch(){
+  const tops=activeRepos().map(r=>r.top),key=tops.map(t=>FS.norm(t)).sort().join('|');
+  if(key===watchKey)return;watchKey=key;
+  desktop.helm.watchSet(tops,m=>{watchHits++;watchHit(m.paths[0]||m.top);}).then(
+    ()=>{if(!watchOk){watchOk=true;startPoll();}},
+    e=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});if(watchOk){watchOk=false;startPoll();}});
+}
+function watchHit(p){const r=repoFor(p);if(!r||watchWait.has(r))return;
+  watchWait.set(r,setTimeout(()=>{watchWait.delete(r);refreshFor(p);},Math.max(0,(r.at||0)+1000-Date.now())));}
 function diffChg(prev,next){const g=new Set();
   for(const [k,o] of next){const p=prev.get(k);if(!p||p.st!==o.st||(o.mtime&&p.mtime!==o.mtime))g.add(o.path||k);}
   for(const [k,o] of prev)if(!next.has(k))g.add(o.path||k);return g;}
@@ -835,13 +863,16 @@ async function gitInit(root){
   if(!REAL){for(const [n,b] of Object.entries(DEMO_REPOS))addRepo(dfull(n),b);return refreshChanges();}
   try{const r=await desktop.childProcess.exec('git rev-parse --show-toplevel',{cwd:root,timeout:5000});
     if(r.code===0&&r.stdout.trim())addRepo(r.stdout.trim().replace(/\//g,FS.sep));}catch{}
-  pollTimer=setInterval(()=>refreshChanges(),4000);
+  startPoll();watchSoon();
 }
-/* while listing a folder, spot the projects in it */
+/* while listing a folder, spot the projects in it (one Rust call in the Helm app, one exists per folder elsewhere) */
 async function findRepos(entries){
   if(!REAL)return;
   const dirs=entries.filter(e=>e.dir&&!e.name.startsWith('.')&&e.name!=='node_modules').slice(0,80);
-  const hits=await Promise.all(dirs.map(e=>desktop.fs.exists(e.path+FS.sep+'.git').catch(()=>false)));
+  let hits;
+  if(IN_TAURI){const found=new Set(dirs.length?(await desktop.helm.findRepos(dirs.map(e=>e.path)).catch(()=>[])).map(p=>FS.norm(p)):[]);
+    hits=dirs.map(e=>found.has(FS.norm(e.path)));}
+  else hits=await Promise.all(dirs.map(e=>desktop.fs.exists(e.path+FS.sep+'.git').catch(()=>false)));
   /* projects that come back into view get a fresh check if their last one is old */
   dirs.forEach((e,i)=>{if(!hits[i])return;const known=REPOS.get(FS.norm(e.path));if(!known)addRepo(e.path);else if(Date.now()-(known.at||0)>15000)refreshRepo(known);});
 }
@@ -863,6 +894,7 @@ function updateBadges(glow){
     if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
   const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
+  watchSoon();
 }
 
 /* ==================== file view: preview, edit, diff ==================== */
@@ -1113,11 +1145,11 @@ async function openPeek(path){
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
   card.querySelector('.open')?.addEventListener('click',()=>desktop.shell.openPath(path).catch(e=>toast('Could not open: '+e.message)));
-  peek={path,scrim,card,v};
+  peek={path,scrim,card,v};watchSoon();
 }
 async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
   if(p.v.dirty&&!instant){const r=await askSave(baseName(p.path));if(r==='cancel')return;if(r==='save'&&!(await p.v.save()))return;if(peek!==p)return;}
-  peek=null;p.v.destroy();p.scrim.classList.remove('on');p.card.classList.remove('on');
+  peek=null;watchSoon();p.v.destroy();p.scrim.classList.remove('on');p.card.classList.remove('on');
   setTimeout(()=>{p.scrim.remove();p.card.remove();},instant?0:260);}
 function openFileTile(path,{tab,x,y,draft}={}){
   const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
@@ -1143,6 +1175,7 @@ function openFileTile(path,{tab,x,y,draft}={}){
 
 /* ==================== mission control strip ==================== */
 function renderStrip(){
+  watchSoon();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'),files=tiles.filter(t=>t.kind==='file'),wasHidden=strip.hidden;
   strip.hidden=!items.length&&!files.length;if(strip.hidden){box.innerHTML='';return;}
   /* open files: a dropdown at the end of the bar */
@@ -1318,7 +1351,7 @@ async function renderDir(dir,ul){
     row.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-canvas-path',en.path);e.dataTransfer.setData('application/x-canvas-dir',en.dir?'1':'0');e.dataTransfer.setData('text/plain',en.path);e.dataTransfer.effectAllowed='copy';if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
     if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
-      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}};
+      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}};
       row.addEventListener('click',toggle);row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
       row.addEventListener('dblclick',e=>{e.stopPropagation();createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
@@ -1544,6 +1577,10 @@ function tauriDesktop(){
       const r=await call('helm_exec',{command,cwd:cwd??null,timeoutMs:timeout??null});
       if(r.code==null&&r.signal==null)throw new Error(r.stderr||'the command could not start');return r;}},
     pty:{spawn},
+    /* Helm's own Rust actions, with no Claude API counterpart: project status and discovery in one call
+       each, and the file watcher (each watch_set gets a new channel; Rust drops the old one) */
+    helm:{gitStatus:top=>call('git_status',{top}),findRepos:dirs=>call('find_repos',{dirs}),
+      watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});}},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},

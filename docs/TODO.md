@@ -24,7 +24,7 @@ Left on purpose:
 Goal: Helm as a real Windows app (Rust backend, WebView2 front end) that runs today, without the artifact install feature.
 
 - Add a third backend next to demo and Claude desktop: Tauri `invoke` commands for shells (pty, for example the `portable-pty` crate), files (list, read, write, stat), git, and opening files. Pick the backend at startup; UI code keeps using `FS` and sessions.
-- Replace git polling with a file watcher (`notify` crate) that calls `refreshFor(path)`.
+- Done: git polling replaced with a file watcher (`notify` crate) that calls `refreshFor(path)`; the timer is a 60 s safety net in the app.
 - Handle admin shells natively instead of through Sudo for Windows.
 - Keep the artifact as the design playground; decide how the two stay in sync (one shared `helm.html`).
 - Plan it before building: brainstorm and write a plan first.
