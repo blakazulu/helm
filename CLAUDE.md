@@ -23,6 +23,17 @@ PowerShell 7 is required, and script execution is disabled by default on this ma
 
 That writes `_preview.html` (git-ignored): `helm.html` wrapped in a doctype and `<meta charset=utf8>`, the way the artifact host serves it. Without the wrapper the page renders in quirks mode with broken characters. Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`.
 
+End-to-end tests (Playwright, in `e2e/`; first time: `npm install` and `npx playwright install chromium` there):
+
+```powershell
+cd e2e; npm run e2e        # all; e2e:app = the Tauri app only, e2e:demo = _preview.html only
+```
+
+- `app` tests launch `src-tauri/target/debug/helm.exe` (built by the `build-app` setup project with `cargo tauri build --debug --no-bundle`) in sandbox mode: `HELM_E2E=1`, `HELM_E2E_ROOT=<temp sandbox>`, and connect over CDP (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>`). Sandbox mode (`src-tauri/src/e2e.rs`) puts logs, the WebView2 profile and settings (`e2e::app_data_dir()`) under `<sandbox>\.helm-e2e\`; the page reads the root into `E2E_ROOT` via the `helm_e2e` command. Relaunch-as-admin code must check `e2e::active()` and never relaunch in sandbox mode.
+- Each test file gets a fresh sandbox (`alpha`: git, one modified and one untracked file; `beta`: clean git; `notes`: plain folder) and its own app, killed (process tree) when the file is done.
+- Tag tests `@app` or `@demo` (projects pick by tag); fixtures `app`, `sandbox`, `preview` come from `e2e/fixtures`. Every feature adds `e2e/tests/<feature>.spec.ts` covering the app, and the demo where the feature exists there.
+- `.taurignore` hides `e2e/` from the Tauri CLI; without it the CLI takes `e2e/package.json` for the front-end folder and `beforeBuildCommand` fails.
+
 Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the artifact URL above (read the artifact first if this conversation has not published it). The `desktop` capability is stored on the artifact and carries forward; do not pass `capabilities` unless changing them.
 
 ## Artifact page rules that shape the code

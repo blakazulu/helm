@@ -75,4 +75,19 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 
 Serve the folder (`python -m http.server 5517`, also in `.claude/launch.json`) and open `http://localhost:5517/_preview.html`. The local preview always runs demo mode.
 
+### End-to-end tests
+
+Playwright drives both the real desktop app and the demo page. Needs Node 24, Rust and the Tauri CLI.
+
+```powershell
+cd e2e
+npm install
+npx playwright install chromium
+npm run e2e        # everything: builds the app and the demo page first
+npm run e2e:app    # the desktop app only
+npm run e2e:demo   # the demo page only
+```
+
+The app runs in sandbox mode (`HELM_E2E=1`, `HELM_E2E_ROOT=<temp folder>`): it works on a throwaway folder with test git projects and keeps its settings, logs and browser data inside that folder, so your own folders and settings are never touched. A failed test leaves a screenshot and the app's log in `e2e/test-results/`.
+
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/TODO.md](docs/TODO.md), [CHANGELOG.md](CHANGELOG.md).

@@ -749,6 +749,8 @@ async function detectShells(win){
 
 /* ==================== shared state ==================== */
 let FS=demoFS,REAL=false,desktop=null,isMac=false,rootPath=DEMO_TOP,showHidden=false;
+/* end-to-end tests: in the Tauri app with HELM_E2E=1 this is the sandbox folder to use as the sidebar root (null otherwise) */
+let E2E_ROOT=null;
 let makeSession=demoSession,makeAgent=demoAgent;
 let CHG=new Map();               /* normalized path -> {st:'M'|'U'|'A'|'D', mtime} */
 const chgOf=p=>CHG.get(FS.norm(p));
@@ -1498,6 +1500,7 @@ function showGate(html,actions){
   surface.appendChild(g);return g;
 }
 async function boot(){
+  if(window.__TAURI__)E2E_ROOT=(await window.__TAURI__.core.invoke('helm_e2e').catch(()=>null))?.root??null;
   desktop=window.claude?await window.claude.use('desktop').catch(()=>null):null;
   if(!desktop?.fs){
     startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});

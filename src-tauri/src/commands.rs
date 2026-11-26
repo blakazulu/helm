@@ -6,6 +6,7 @@
 
 use std::path::Path;
 
+use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
 use crate::fsops::{self, DirEntry, Stat};
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
@@ -149,6 +150,18 @@ pub async fn helm_open_path(path: String) -> Result<(), String> {
 #[tauri::command]
 pub fn helm_os() -> OsInfo {
     timed("os", "info", || Ok(os::os_info())).expect("os_info cannot fail")
+}
+
+/// Sandbox mode for the end-to-end tests: the folder to use as the sidebar
+/// root, or `None` in normal use.
+#[tauri::command]
+pub fn helm_e2e() -> Option<E2eInfo> {
+    timed_with("app", "e2e info", OkLevel::Debug, |kv| {
+        let info = e2e::info();
+        kv.num("sandbox", info.is_some());
+        Ok(info)
+    })
+    .unwrap_or(None)
 }
 
 // ---- log --------------------------------------------------------------------

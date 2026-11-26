@@ -1,4 +1,5 @@
 mod commands;
+mod e2e;
 mod exec;
 mod fsops;
 mod job;
@@ -12,8 +13,18 @@ use std::time::Instant;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let started = Instant::now();
-    // The log comes first, so everything after it (panics included) is recorded.
-    let _log = logging::init(&logging::default_dir(), false);
+    // SAFETY: first thing in the process; no other thread runs yet.
+    let sandbox = unsafe { e2e::prepare() };
+    // The log comes next, so everything after it (panics included) is recorded.
+    let _log = logging::init(&e2e::logs_dir(), false);
+    if let Some(sb) = sandbox {
+        tracing::info!(
+            area = "app",
+            root = sb.root().to_string_lossy().as_ref(),
+            webview = sb.webview_dir().to_string_lossy().as_ref(),
+            "sandbox mode (end-to-end tests)"
+        );
+    }
     perf::start_sampler();
     // Create the kill-on-close job before any child process starts.
     job::global();
@@ -36,6 +47,7 @@ pub fn run() {
             commands::helm_exec,
             commands::helm_open_path,
             commands::helm_os,
+            commands::helm_e2e,
             commands::log_write,
             commands::log_set_detailed,
             commands::log_open_folder,

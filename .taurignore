@@ -1,0 +1,3 @@
+# The e2e test folder has its own package.json; keep the Tauri CLI from taking it
+# for the front-end folder (it runs beforeBuildCommand there) or watching it in dev.
+e2e/
