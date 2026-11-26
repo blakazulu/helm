@@ -1,0 +1,294 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+import { clearClip, getClipFiles, restoreClip, saveClip, setClipFiles, setClipText } from '../fixtures/clipboard';
+
+/**
+ * The Explorer clipboard in the Tauri app: files copied or cut in Explorer paste
+ * into a sidebar folder, sidebar items go to the clipboard for Explorer, name
+ * clashes ask, a folder is never pasted into itself, and files on the clipboard
+ * paste into a terminal as quoted paths. The Windows clipboard is shared with
+ * the user, so it is saved before and put back after.
+ * Pasting inside Explorer's own window stays a manual check.
+ */
+
+const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
+const clipRead = (page: Page) => read<{ paths: string[]; cut: boolean }>(page, 'desktop.helm.clipRead()');
+const menuItem = (page: Page, label: string) => page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) });
+
+const termText = (page: Page, i: number) =>
+  page.evaluate((i) => {
+    const t = (globalThis as any).eval('tiles').filter((t: any) => t.term)[i];
+    if (!t) return '';
+    const b = t.term.buffer.active;
+    const out: string[] = [];
+    for (let y = 0; y < b.length; y++) {
+      const line = b.getLine(y);
+      if (!line) continue;
+      if (line.isWrapped && out.length) out[out.length - 1] += line.translateToString(true);
+      else out.push(line.translateToString(true));
+    }
+    return out.join('\n');
+  }, i);
+
+/** Everyone may not write or delete in `dir` (a read-only destination); `allow` undoes it. */
+const icacls = (...args: string[]) => execFileSync('icacls', args, { stdio: 'pipe', windowsHide: true });
+const deny = (dir: string) => icacls(dir, '/deny', '*S-1-1-0:(OI)(CI)(W,D,DC)');
+const allow = (dir: string) => icacls(dir, '/remove:d', '*S-1-1-0', '/T', '/C', '/Q');
+
+const write = (p: string, text: string) => {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+};
+
+let saved: ReturnType<typeof saveClip>;
+/** Files "in Explorer": a folder outside the sandbox. */
+let outside: string;
+const denied: string[] = [];
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('Explorer clipboard', { tag: '@app' }, () => {
+  test.beforeAll(() => {
+    saved = saveClip();
+    outside = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-e2e-clip-'));
+  });
+  test.afterAll(() => {
+    for (const d of denied) {
+      try {
+        allow(d);
+      } catch {
+        // already gone
+      }
+    }
+    restoreClip(saved);
+    fs.rmSync(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+
+  test('files copied in Explorer paste into a selected folder with Ctrl+V; the originals stay', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const src = [path.join(outside, 'one.txt'), path.join(outside, 'my notes.txt'), path.join(outside, 'pics')];
+    write(src[0], 'one\n');
+    write(src[1], 'two\n');
+    write(path.join(src[2], 'deep', 'a.txt'), 'a\n');
+    setClipFiles(src);
+    // Click selects the folder (and opens it); the keys work while the sidebar has the focus.
+    await row(page, notes).click();
+    await expect(row(page, notes)).toHaveClass(/\bsel\b/);
+    await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
+    await page.keyboard.press('Control+v');
+    await expect(page.locator('#toast')).toHaveText('Copied 3 items');
+    expect(fs.readFileSync(path.join(notes, 'one.txt'), 'utf8')).toBe('one\n');
+    expect(fs.readFileSync(path.join(notes, 'my notes.txt'), 'utf8')).toBe('two\n');
+    expect(fs.readFileSync(path.join(notes, 'pics', 'deep', 'a.txt'), 'utf8')).toBe('a\n');
+    for (const s of src) expect(fs.existsSync(s)).toBe(true);
+    // The folder lists the pasted files, and stays open.
+    await expect(row(page, path.join(notes, 'my notes.txt'))).toBeVisible();
+    await expect(row(page, path.join(notes, 'pics'))).toBeVisible();
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('files cut in Explorer move with right-click Paste, and leave the clipboard', async ({ app, sandbox }) => {
+    const { page } = app;
+    const beta = path.join(sandbox, 'beta');
+    const src = [path.join(outside, 'cut-me.txt'), path.join(outside, 'cut-folder')];
+    write(src[0], 'cut\n');
+    write(path.join(src[1], 'inner.txt'), 'inner\n');
+    setClipFiles(src, true);
+    expect(await clipRead(page)).toEqual({ paths: src, cut: true });
+    await row(page, beta).click({ button: 'right' });
+    await expect(menuItem(page, 'Paste')).toContainText('2 items');
+    await menuItem(page, 'Paste').click();
+    await expect(page.locator('#toast')).toHaveText('Moved 2 items');
+    expect(fs.readFileSync(path.join(beta, 'cut-me.txt'), 'utf8')).toBe('cut\n');
+    expect(fs.readFileSync(path.join(beta, 'cut-folder', 'inner.txt'), 'utf8')).toBe('inner\n');
+    for (const s of src) expect(fs.existsSync(s)).toBe(false);
+    // Like Explorer: moved files leave the clipboard, and Paste is gone from the menu.
+    await expect.poll(async () => (await clipRead(page)).paths.length).toBe(0);
+    await row(page, beta).click({ button: 'right' });
+    await expect(menuItem(page, 'Copy')).toBeVisible();
+    await expect(menuItem(page, 'Paste')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Copy and Cut put sidebar items on the clipboard for Explorer', async ({ app, sandbox }) => {
+    const { page } = app;
+    const readme = path.join(sandbox, 'alpha', 'README.md');
+    const todo = path.join(sandbox, 'notes', 'todo.md');
+    await row(page, path.join(sandbox, 'alpha')).click();
+    await row(page, readme).click({ button: 'right' });
+    await menuItem(page, 'Copy').click();
+    await expect(page.locator('#toast')).toHaveText('Copied README.md');
+    expect(await clipRead(page)).toEqual({ paths: [readme], cut: false });
+    expect(getClipFiles()).toEqual({ paths: [readme], cut: false });
+
+    // Ctrl+X on a sidebar row that has the focus.
+    await row(page, todo).focus();
+    await page.keyboard.press('Control+x');
+    await expect(page.locator('#toast')).toHaveText('Cut todo.md');
+    expect(await clipRead(page)).toEqual({ paths: [todo], cut: true });
+    expect(getClipFiles()).toEqual({ paths: [todo], cut: true });
+
+    // Ctrl+C on a selected folder.
+    await row(page, path.join(sandbox, 'beta')).click();
+    await page.keyboard.press('Control+c');
+    expect(await clipRead(page)).toEqual({ paths: [path.join(sandbox, 'beta')], cut: false });
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a clash asks Replace, Keep both or Skip, and each answer does what it says', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const one = path.join(outside, 'one.txt');
+    write(one, 'one, newer\n');
+    setClipFiles([one]);
+    const dlg = page.locator('.dlg');
+    const paste = async () => {
+      await row(page, notes).click({ button: 'right' });
+      await menuItem(page, 'Paste').click();
+      await expect(dlg).toContainText('one.txt is already in notes');
+    };
+
+    await paste();
+    await expect(dlg.locator('.chk')).toHaveCount(0); // one clash: no Apply to all
+    await dlg.getByRole('button', { name: 'Skip' }).click();
+    await expect(page.locator('#toast')).toHaveText('1 skipped');
+    expect(fs.readFileSync(path.join(notes, 'one.txt'), 'utf8')).toBe('one\n');
+
+    await paste();
+    await dlg.getByRole('button', { name: 'Keep both' }).click();
+    await expect(page.locator('#toast')).toHaveText('Copied 1 item');
+    expect(fs.readFileSync(path.join(notes, 'one (2).txt'), 'utf8')).toBe('one, newer\n');
+    expect(fs.readFileSync(path.join(notes, 'one.txt'), 'utf8')).toBe('one\n');
+    await expect(row(page, path.join(notes, 'one (2).txt'))).toBeVisible();
+
+    await paste();
+    await dlg.getByRole('button', { name: 'Replace' }).click();
+    await expect(page.locator('#toast')).toHaveText('Copied 1 item');
+    expect(fs.readFileSync(path.join(notes, 'one.txt'), 'utf8')).toBe('one, newer\n');
+
+    // Cancel stops the whole paste.
+    await paste();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    expect(fs.existsSync(path.join(notes, 'one (3).txt'))).toBe(false);
+
+    // Two clashes: Apply to all answers both at once.
+    setClipFiles([one, path.join(outside, 'my notes.txt')]);
+    await row(page, notes).click({ button: 'right' });
+    await menuItem(page, 'Paste').click();
+    await expect(dlg.locator('.chk')).toContainText('Apply to all (2)');
+    await dlg.locator('.chk input').check();
+    await dlg.getByRole('button', { name: 'Keep both' }).click();
+    await expect(page.locator('#toast')).toHaveText('Copied 2 items');
+    expect(fs.existsSync(path.join(notes, 'one (3).txt'))).toBe(true);
+    expect(fs.existsSync(path.join(notes, 'my notes (2).txt'))).toBe(true);
+    // No temporary files left behind.
+    expect(fs.readdirSync(notes).filter((n) => n.includes('.helm-'))).toEqual([]);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a folder pasted into itself is refused', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const pics = path.join(notes, 'pics');
+    setClipFiles([notes]);
+    await row(page, pics).click({ button: 'right' });
+    await menuItem(page, 'Paste').click();
+    await expect(page.locator('#toast')).toHaveText('Cannot paste notes into itself');
+    // Into the same folder too (Ctrl+V on the folder itself).
+    await row(page, notes).focus();
+    await page.keyboard.press('Control+v');
+    await expect(page.locator('#toast')).toHaveText('Cannot paste notes into itself');
+    expect(fs.existsSync(path.join(pics, 'notes'))).toBe(false);
+    expect(fs.existsSync(path.join(notes, 'notes'))).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Ctrl+V in a terminal types the quoted paths of files on the clipboard; text pastes as before', async ({ app, sandbox }) => {
+    const { page } = app;
+    const tile = page.locator('section.tile').first();
+    await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);
+    const files = [path.join(outside, 'my notes.txt'), path.join(outside, 'one.txt')];
+    setClipFiles(files);
+    // A sidebar row is selected, but the terminal has the focus: Ctrl+X and Ctrl+C stay the terminal's.
+    await row(page, path.join(sandbox, 'notes')).click();
+    await tile.locator('.term').click();
+    await page.keyboard.press('Control+x');
+    await page.keyboard.press('Control+c');
+    expect(await clipRead(page)).toEqual({ paths: files, cut: false });
+    await page.keyboard.press('Control+v');
+    await expect.poll(() => termText(page, 0), { timeout: 10_000 }).toContain(`"${files[0]}" ${files[1]}`);
+    await page.keyboard.press('Escape'); // PowerShell clears the line
+    // Text: Ctrl+V still reaches the shell, which pastes it (PSReadLine).
+    setClipText('plain-text-e2e');
+    await page.keyboard.press('Control+v');
+    await expect.poll(() => termText(page, 0), { timeout: 10_000 }).toContain('plain-text-e2e');
+    await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a destination without write access fails that item only', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const locked = path.join(notes, 'locked');
+    fs.mkdirSync(locked);
+    deny(locked);
+    denied.push(locked);
+    const src = [path.join(outside, 'x.txt'), path.join(outside, 'locked'), path.join(outside, 'y.txt')];
+    write(src[0], 'x\n');
+    write(path.join(src[1], 'in.txt'), 'in\n');
+    write(src[2], 'y\n');
+    setClipFiles(src, true);
+    await row(page, notes).click({ button: 'right' });
+    await menuItem(page, 'Paste').click();
+    const dlg = page.locator('.dlg');
+    await expect(dlg).toContainText('locked is already in notes');
+    await dlg.getByRole('button', { name: 'Replace' }).click();
+    await expect(page.locator('#toast')).toContainText('Moved 2 items. 1 could not be pasted: locked:');
+    expect(fs.readFileSync(path.join(notes, 'x.txt'), 'utf8')).toBe('x\n');
+    expect(fs.readFileSync(path.join(notes, 'y.txt'), 'utf8')).toBe('y\n');
+    // The item that failed keeps its source, and stays on the clipboard.
+    expect(fs.readFileSync(path.join(src[1], 'in.txt'), 'utf8')).toBe('in\n');
+    expect((await clipRead(page)).paths).toEqual(src);
+    allow(locked);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a big folder pastes with progress while Helm stays responsive', async ({ app, sandbox }) => {
+    const { page } = app;
+    const many = path.join(outside, 'many');
+    fs.mkdirSync(many);
+    for (let i = 0; i < 2000; i++) fs.writeFileSync(path.join(many, `f${i}.txt`), `file ${i}\n`);
+    setClipFiles([many]);
+    const beta = path.join(sandbox, 'beta');
+    // Every text the toast shows, to see the progress.
+    await page.evaluate(() => {
+      const w = globalThis as any;
+      w.__toasts = [];
+      new MutationObserver(() => w.__toasts.push(document.getElementById('toast')!.textContent)).observe(document.getElementById('toast')!, {
+        childList: true,
+        characterData: true,
+        subtree: true,
+      });
+    });
+    await row(page, beta).click({ button: 'right' });
+    await menuItem(page, 'Paste').click();
+    // The page answers while the copy runs on a worker thread.
+    const t0 = Date.now();
+    await page.evaluate(() => 1);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    await expect(page.locator('#toast')).toHaveText('Copied 1 item', { timeout: 60_000 });
+    const seen = await page.evaluate(() => (globalThis as any).__toasts as string[]);
+    expect(seen.some((t) => /^Copying \d+ of 2001: many$/.test(t))).toBe(true);
+    expect(fs.readdirSync(path.join(beta, 'many')).length).toBe(2000);
+    expect(app.consoleErrors).toEqual([]);
+    clearClip();
+  });
+});

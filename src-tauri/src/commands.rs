@@ -6,10 +6,12 @@
 
 use std::path::Path;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use tauri::ipc::Channel;
 
 use crate::admin::{self, AdminState};
+use crate::clip::{self, ClipFiles};
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
 use crate::frame::{self, FrameState};
@@ -18,6 +20,7 @@ use crate::git::{self, Status};
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
 use crate::settings;
+use crate::transfer::{self, Progress, TransferItem, TransferSummary};
 use crate::watch::{SetResult, WatchEvent, Watcher};
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -290,6 +293,86 @@ pub fn window_frame(window: tauri::WebviewWindow) -> Result<FrameState, String> 
             .str("corners", s.corners.as_deref().unwrap_or("?"));
         Ok(s)
     })
+}
+
+// ---- Explorer clipboard (Tauri only) -----------------------------------------
+
+/// The files on the Windows clipboard (Explorer's copy or cut). Only the
+/// count and the cut flag are logged, never the clipboard itself.
+#[tauri::command]
+pub async fn clip_read() -> Result<ClipFiles, String> {
+    blocking(move || {
+        timed_with("clip", "read", OkLevel::Debug, |kv| {
+            let c = clip::read()?;
+            kv.num("files", c.paths.len()).num("cut", c.cut);
+            Ok(c)
+        })
+    })
+    .await?
+}
+
+/// Puts sidebar files on the Windows clipboard for Explorer (copy or cut).
+#[tauri::command]
+pub async fn clip_write(paths: Vec<String>, cut: bool) -> Result<(), String> {
+    blocking(move || {
+        timed_with("clip", "write", OkLevel::Info, |kv| {
+            kv.num("files", paths.len()).num("cut", cut);
+            clip::write(&paths, cut)
+        })
+    })
+    .await?
+}
+
+/// The names that already exist in `dest`; refuses a folder pasted into itself.
+#[tauri::command]
+pub async fn transfer_plan(dest: String, paths: Vec<String>) -> Result<Vec<String>, String> {
+    blocking(move || {
+        timed_with("transfer", "plan", OkLevel::Info, |kv| {
+            kv.str("dest", &dest).num("items", paths.len());
+            let clashes = transfer::plan(&dest, &paths)?;
+            kv.num("clashes", clashes.len());
+            Ok(clashes)
+        })
+    })
+    .await?
+}
+
+/// Pastes into `dest` on a worker thread. Progress goes to `on_progress` at
+/// most ten times a second (every failure and the last step always).
+#[tauri::command]
+pub async fn transfer_run(
+    dest: String,
+    items: Vec<TransferItem>,
+    cut: bool,
+    on_progress: Channel<Progress>,
+) -> Result<TransferSummary, String> {
+    blocking(move || {
+        timed_with("transfer", "run", OkLevel::Info, |kv| {
+            kv.str("dest", &dest)
+                .num("items", items.len())
+                .num("cut", cut);
+            let mut last = Instant::now() - Duration::from_secs(1);
+            let mut on = |p: &Progress| {
+                if p.error.is_some()
+                    || p.done >= p.total
+                    || last.elapsed() >= Duration::from_millis(100)
+                {
+                    last = Instant::now();
+                    let _ = on_progress.send(p.clone());
+                }
+            };
+            let s = transfer::run(&dest, &items, cut, &mut on);
+            kv.num("copied", s.copied)
+                .num("moved", s.moved)
+                .num("skipped", s.skipped)
+                .num("failed", s.failed.len());
+            for f in &s.failed {
+                tracing::warn!(area = "transfer", reason = f.as_str(), "item not pasted");
+            }
+            Ok(s)
+        })
+    })
+    .await?
 }
 
 // ---- log --------------------------------------------------------------------

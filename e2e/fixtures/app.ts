@@ -68,6 +68,31 @@ function killTree(child: ChildProcess) {
 }
 
 /**
+ * Ends WebView2 processes still using the sandbox's browser data. When the app
+ * closes itself (a test presses its close button), its WebView2 processes are
+ * no longer its children, so killTree cannot reach them, and they can hold the
+ * sandbox for several seconds.
+ */
+function killStrayWebViews(sandbox: string) {
+  try {
+    execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ` +
+          `Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($env:HELM_SANDBOX.ToLower()) } | ` +
+          `ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+      ],
+      { stdio: 'ignore', windowsHide: true, env: { ...process.env, HELM_SANDBOX: sandbox } },
+    );
+  } catch {
+    // none left
+  }
+}
+
+/**
  * Starts the debug build in sandbox mode on `sandbox` and connects to its WebView2.
  * `extraEnv` adds variables for one launch (test switches such as HELM_E2E_ADMIN_DECLINED),
  * `args` command-line arguments (such as Helm's own `--deelevate-failed`).
@@ -167,7 +192,10 @@ class Host {
     const r = this.running;
     this.running = undefined;
     await r?.stop();
-    if (this.root) removeSandbox(this.root);
+    if (this.root) {
+      killStrayWebViews(this.root);
+      removeSandbox(this.root);
+    }
     this.root = this.file = undefined;
   }
 }

@@ -291,6 +291,8 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .dlg h3{margin:0;font-size:calc(15px*var(--k));letter-spacing:-.01em}
 .dlg p{margin:0;color:var(--dim);font-size:calc(12.5px*var(--k))}
 .dlg .acts{display:flex;gap:8px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
+.dlg.wide{width:min(440px,calc(100% - 32px))}
+.dlg .chk{display:flex;gap:6px;align-items:center;margin-top:4px;color:var(--dim);font-size:calc(12px*var(--k));cursor:pointer}
 .dlg-scrim.in-win{border-radius:inherit}
 .dlg.in-win{width:min(340px,calc(100% - 24px));padding:16px}
 .dlg.in-win p{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-family:var(--mono);font-size:calc(11.5px*var(--k))}
@@ -494,7 +496,9 @@ const IMG_MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gi
 const CLAUDE='#D97757';
 const clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-let toastTimer;function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),2600);}
+let toastTimer;function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
+/* a toast that stays until the next toast (progress of a long paste) */
+function toastHold(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);}
 function spring(from,to,v0,{response=.45,damping=1}={},onUpdate){
   const k=Math.pow(2*Math.PI/response,2),c=4*Math.PI*damping/response;
   let x=from,v=v0,last=performance.now(),id;
@@ -1182,11 +1186,19 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   let ran=!run;sess.onData(d=>{term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
   sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
-  term.onData(d=>sess.write(d));
+  /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
+     anything else goes to the shell as before (Ctrl+V, which PowerShell reads as paste). Keys typed
+     while the clipboard is read wait their turn. */
+  let held=null;
+  term.onData(d=>held?held.push(d):sess.write(d));
+  const pasteKey=()=>{if(held)return;held=[];
+    desktop.helm.clipRead().then(c=>c.paths.length?c.paths.map(quote).join(' ')+' ':'\x16',e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
+      .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   term.attachCustomKeyEventHandler(e=>{
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&(e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&(e.key==='T'||e.key==='t'))return false;
+    if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
     return true;});
   t.onFit=()=>{try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
@@ -1377,15 +1389,17 @@ function arrange(mode){
 
 /* unsaved edits: ask before a file closes */
 let dialogOpen=false;
-/* a small glass dialog; buttons are [id,label,primary?]; Esc or the backdrop answers 'cancel' */
-function askChoice(title,body,buttons,host=surface){return new Promise(res=>{
+/* a small glass dialog; buttons are [id,label,primary?]; Esc or the backdrop answers 'cancel'.
+   check ({label}) adds a checkbox above the buttons; its state is left in check.on. */
+function askChoice(title,body,buttons,host=surface,check=null){return new Promise(res=>{
   dialogOpen=true;
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',title);
   d.innerHTML='<h3></h3><p></p><div class="acts"></div>';d.querySelector('h3').textContent=title;d.querySelector('p').textContent=body;
+  if(check){const l=document.createElement('label');l.className='chk';l.innerHTML='<input type="checkbox"> <span></span>';l.querySelector('span').textContent=check.label;d.querySelector('.acts').before(l);}
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done('cancel');}};
-  const done=r=>{dialogOpen=false;document.removeEventListener('keydown',key,true);scrim.classList.remove('on');d.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);res(r);};
-  let primary=null;
+  const done=r=>{if(check)check.on=!!d.querySelector('.chk input')?.checked;dialogOpen=false;document.removeEventListener('keydown',key,true);scrim.classList.remove('on');d.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);res(r);};
+  let primary=null;if(buttons.length>3)d.classList.add('wide');
   for(const [id,label,pri] of buttons){const b=document.createElement('button');b.className='btn'+(pri?'':' ghosty');b.textContent=label;b.onclick=()=>done(id);d.querySelector('.acts').appendChild(b);if(pri)primary=b;}
   if(host!==surface){scrim.classList.add('in-win');d.classList.add('in-win');}
   host.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');primary?.focus();});
@@ -1438,7 +1452,9 @@ async function requestClose(t){
 
 /* ==================== sidebar ==================== */
 const EXPAND=new Set([DEMO_ROOT,DEMO_ROOT+'/src',DEMO_ROOT+'/src/routes',DEMO_ROOT+'/styles']);
-function selectRow(p){const k=FS.norm(p);document.querySelectorAll('#tree .row').forEach(r=>r.classList.toggle('sel',FS.norm(r.dataset.path)===k));}
+/* the selected sidebar row (files everywhere; folders too in the Helm app, for copy, cut and paste) */
+let selPath=null;
+function selectRow(p){selPath=p;const k=FS.norm(p);document.querySelectorAll('#tree .row').forEach(r=>r.classList.toggle('sel',FS.norm(r.dataset.path)===k));}
 async function renderDir(dir,ul){
   ul.innerHTML='<li class="note">Loading…</li>';
   let entries;
@@ -1454,7 +1470,8 @@ async function renderDir(dir,ul){
     li.appendChild(row);
     if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}};
-      row.addEventListener('click',toggle);row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+      row.addEventListener('click',()=>{if(IN_TAURI)selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+      row._open=()=>sub.hidden?toggle():null;
       row.addEventListener('dblclick',e=>{e.stopPropagation();createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
     } else {
@@ -1497,7 +1514,7 @@ function renderMenu(m,ctx){
     const d=b.querySelector('.def');d.textContent=sh.id===def.id?'Default':'Set default';d.classList.toggle('on',sh.id===def.id);d.title=sh.id===def.id?'New windows use this shell':'Use this shell for new windows';
     b.onclick=e=>{if(e.target.closest('.def')){if(sh.id!==def.id){store.set('canvas-terminal-shell',sh.id);toast(sh.name+' is now the default');renderMenu(m,ctx);m.querySelectorAll('.mi')[SHELLS.indexOf(sh)+(ctx.before?ctx.before.length:0)]?.focus();}return;}closeMenu();ctx.open(sh);};
     m.appendChild(b);}
-  if(ctx.after){m.insertAdjacentHTML('beforeend','<hr>');ctx.after.forEach(x=>item(...x));}
+  if(ctx.after){m.insertAdjacentHTML('beforeend','<hr>');ctx.after.forEach(x=>x==='-'?m.insertAdjacentHTML('beforeend','<hr>'):item(...x));}
   if(ADMIN.mode!=='na'&&IN_TAURI){
     /* the Helm app: one switch for the whole app, applied on the next launch */
     m.insertAdjacentHTML('beforeend','<hr><div class="tg"><div>Start as administrator<small></small><button class="mini pri restart" hidden>Restart now</button></div><button class="switch" role="switch" aria-label="Start Helm as administrator"></button></div>');
@@ -1572,14 +1589,104 @@ function runIn(cwd,cmd,label){
 $('#tree').addEventListener('contextmenu',async e=>{const row=e.target.closest('.row');if(!row)return;e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p),x=e.clientX,y=e.clientY;
   const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28});
+  /* the Helm app: Copy and Cut (for Explorer or a sidebar folder), and Paste on folders when the clipboard has files */
+  if(IN_TAURI)selectRow(p);
+  const clipItems=IN_TAURI?await clipMenuItems(p,dir):[];
   if(dir){openMenu(x,y,{title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)]]});return;}
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(clipItems.length?['-',...clipItems]:[])]});return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
   if(REAL)before.push(['↗','Open in its app',fileColor(p),()=>desktop.shell.openPath(p).catch(err=>toast('Could not open: '+err.message))]);
   const runners=await fileRunners(p);
-  openMenu(x,y,{title:baseName(p),noShells:true,before,groups:runners?[runners]:[]});});
+  const groups=runners?[runners]:[];if(clipItems.length)groups.unshift({items:clipItems});
+  openMenu(x,y,{title:baseName(p),noShells:true,before,groups});});
+/* ==================== Explorer clipboard (Helm app only) ====================
+   Copy or cut sidebar files and folders for Explorer, paste files copied or cut in Explorer into a
+   sidebar folder, and paste them into a terminal as paths. Rust reads and writes the Windows file
+   clipboard, which a page cannot see. None of this exists in the browser or the demo. */
+const CLIP_ICONS={
+  copy:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.8"/><path d="M10.5 3.6v-.3c0-1-.8-1.8-1.8-1.8H3.8C2.8 1.5 2 2.3 2 3.3v4.9c0 1 .8 1.8 1.8 1.8h.3"/></svg>',
+  cut:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="4.3" cy="11.7" r="2.2"/><circle cx="11.7" cy="11.7" r="2.2"/><path d="M5.8 10.1 12.3 1.8M10.2 10.1 3.7 1.8"/></svg>',
+  paste:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.8" y="2.8" width="10.4" height="11.7" rx="1.8"/><rect x="5.5" y="1.3" width="5" height="3" rx="1"/></svg>'};
+const CLIP_C='#98989D';
+const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll('#tree .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
+const itemsText=n=>n+(n===1?' item':' items');
+/* the right-click items for a sidebar row; Paste only on folders, and only when the clipboard has files */
+async function clipMenuItems(p,dir){
+  const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(p,false)],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(p,true)]];
+  if(dir){const n=(await desktop.helm.clipRead().catch(()=>null))?.paths.length||0;
+    if(n)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),itemsText(n)]);}
+  return its;
+}
+async function clipPut(p,cut){
+  try{await desktop.helm.clipWrite([p],cut);toast((cut?'Cut ':'Copied ')+baseName(p));}
+  catch(e){toast('Could not use the clipboard: '+e.message);}
+}
+/* lists a sidebar folder again (after a paste), keeping its open subfolders open and the selection */
+async function reloadDir(dir){
+  let ul;
+  if(FS.norm(dir)===FS.norm(rootPath))ul=$('#tree');
+  else{ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');if(!ul?.dataset.loaded)return;}
+  const open=[...ul.querySelectorAll('.row.dir.open')].map(r=>r.dataset.path);
+  await renderDir(dir,ul);
+  for(const p of open)await rowFor(p)?._open?.(); /* parents come first, so their children exist by then */
+  if(selPath)selectRow(selPath);
+}
+/* the folder pasted into opens, freshly listed */
+async function showPasted(dir){
+  const r=FS.norm(dir)===FS.norm(rootPath)?null:rowFor(dir),ul=r?.parentElement.querySelector(':scope>ul');
+  if(!r||(ul&&!ul.hidden))return reloadDir(dir);
+  if(ul)delete ul.dataset.loaded;await r._open?.();
+}
+let pasting=false;
+/* Paste the clipboard's files into dir: copied, or moved when they were cut. A name that is already
+   there asks Replace / Keep both / Skip (with Apply to all when more clash); Cancel stops the paste. */
+async function pasteInto(dir){
+  if(pasting){toast('A paste is still running');return;}
+  let clip,clashes;
+  try{clip=await desktop.helm.clipRead();}catch(e){toast('Could not read the clipboard: '+e.message);return;}
+  if(!clip.paths.length){toast('No files on the clipboard');return;}
+  try{clashes=await desktop.helm.transferPlan(dir,clip.paths);}catch(e){toast(e.message,4000);return;}
+  const how={};let all=null;
+  for(let i=0;i<clashes.length;i++){const name=clashes[i];
+    if(all){how[name]=all;continue;}
+    const check=clashes.length-i>1?{label:'Apply to all ('+(clashes.length-i)+')'}:null;
+    const r=await askChoice(name+' is already in '+baseName(dir),'Replace it, keep both (the pasted one gets a number), or skip it.',
+      [['cancel','Cancel'],['skip','Skip'],['replace','Replace'],['keepBoth','Keep both',true]],surface,check);
+    if(r==='cancel')return;
+    how[name]=r;if(check?.on)all=r;}
+  const items=clip.paths.map(src=>({src,action:how[baseName(src)]||'keepBoth'}));
+  const verb=clip.cut?'Moving':'Copying',t0=performance.now();
+  pasting=true;toastHold(verb+' '+itemsText(items.length)+'…');
+  let sum;
+  try{sum=await desktop.helm.transferRun(dir,items,clip.cut,p=>{if(!p.error&&p.total>1)toastHold(verb+' '+p.done+' of '+p.total+': '+p.current);});}
+  catch(e){toast('Could not paste: '+e.message,4000);return;}
+  finally{pasting=false;}
+  log.info('clip','paste',{items:items.length,cut:clip.cut,copied:sum.copied,moved:sum.moved,skipped:sum.skipped,failed:sum.failed.length,ms:Math.round(performance.now()-t0)});
+  const said=[];
+  if(sum.copied)said.push('Copied '+itemsText(sum.copied));
+  if(sum.moved)said.push('Moved '+itemsText(sum.moved));
+  if(sum.skipped)said.push(sum.skipped+' skipped');
+  if(sum.failed.length)said.push(sum.failed.length+' could not be pasted: '+sum.failed[0]);
+  toast(said.join('. ')||'Nothing pasted',sum.failed.length?6000:2600);
+  /* like Explorer: once cut files have moved, they leave the clipboard */
+  if(clip.cut&&sum.moved&&!sum.failed.length)desktop.helm.clipWrite([],false).catch(()=>{});
+  await showPasted(dir);
+  if(clip.cut&&sum.moved){const k=FS.norm(dir);for(const p of new Set(clip.paths.map(s=>FS.parent(s))))if(FS.norm(p)!==k)await reloadDir(p);}
+}
+/* Ctrl+C, Ctrl+X and Ctrl+V on the selected sidebar row (Ctrl+V pastes into a selected folder, or a
+   selected file's folder). Only while the sidebar has the focus: never in an editor, a terminal,
+   an input, a menu or a dialog. The key's position counts, so it also works on the Hebrew layout. */
+document.addEventListener('keydown',e=>{
+  if(!IN_TAURI||!REAL||dialogOpen||menu||!e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;
+  const k={KeyC:'c',KeyX:'x',KeyV:'v'}[e.code]||e.key.toLowerCase();if(k!=='c'&&k!=='x'&&k!=='v')return;
+  const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
+  const row=a.closest('.row')||(selPath&&rowFor(selPath));if(!row)return;
+  e.preventDefault();
+  const p=row.dataset.path,dir=row.classList.contains('dir');
+  if(k==='v')pasteInto(dir?p:FS.parent(p));else clipPut(p,k==='x');
+});
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
 document.addEventListener('keydown',e=>{
   if(dialogOpen)return;
@@ -1739,7 +1846,11 @@ function tauriDesktop(){
       watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
       /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
-      setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title)},
+      setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
+      /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
+      clipRead:()=>call('clip_read'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      transferPlan:(dest,paths)=>call('transfer_plan',{dest,paths}),
+      transferRun:(dest,items,cut,onProgress)=>{const ch=new Channel();ch.onmessage=onProgress;return call('transfer_run',{dest,items,cut,onProgress:ch});}},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},

@@ -1,4 +1,5 @@
 mod admin;
+mod clip;
 mod commands;
 mod e2e;
 mod exec;
@@ -11,6 +12,7 @@ mod os;
 mod perf;
 mod pty;
 mod settings;
+mod transfer;
 mod watch;
 
 use std::time::Instant;
@@ -78,6 +80,10 @@ pub fn run() {
             commands::set_start_admin,
             commands::restart_app,
             commands::window_frame,
+            commands::clip_read,
+            commands::clip_write,
+            commands::transfer_plan,
+            commands::transfer_run,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
