@@ -21,6 +21,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Settings: Reduce effects, which turns off the glass blur for a lighter, faster board. Animations stay the same.
 
 ### Changed
+- Terminals now use xterm 6, the newest version of the terminal engine. They look and work as before; the thin scrollbar is now drawn by xterm itself and fades out while you are not scrolling.
 - Terminals draw on the GPU, so heavy output stays smooth; Helm falls back to the normal renderer if the GPU is not available.
 - Git is checked only for projects you are using: every 4 seconds while a terminal there is working, every 15 seconds otherwise, and only while Helm is in front. It also checks right after a terminal finishes, when you come back to Helm, and when you save.
 - The flowing lines between windows keep flowing while you drag a window.
@@ -29,6 +30,9 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - The bottom bar was rebuilt on every chunk of terminal output; now only the window whose state changed is updated.
 - The lines between windows were deleted and recreated on every mouse move during a drag; they are now updated in place.
 - Large files no longer recolor on every keystroke, and line numbers no longer rebuild while typing.
+
+### Security
+- The terminal scripts Helm loads from the CDN are pinned with integrity hashes, so a changed or tampered copy is refused instead of run.
 
 ## [0.6.0] - 2026-11-26
 

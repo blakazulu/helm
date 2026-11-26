@@ -307,35 +307,49 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .toast{position:absolute;right:14px;bottom:62px;z-index:60;padding:9px 14px;border-radius:12px;background:rgba(36,36,44,.9);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 .5px 0 var(--edge),0 12px 30px rgba(0,0,0,.4);font-size:calc(12px*var(--k));opacity:0;translate:0 8px;transition:opacity 200ms ease-out,translate 300ms var(--spring);pointer-events:none;max-width:60%}
 .toast.on{opacity:1;translate:0 0}
 
-/* xterm.js 5.5 base styles (inlined: the artifact CSP blocks external stylesheets) */
-.xterm{cursor:text;position:relative;user-select:none;-webkit-user-select:none;height:100%}
+/* xterm.js 6.0 base styles (inlined: the artifact CSP blocks external stylesheets), with Helm's overrides:
+   full height, a see-through viewport, and a thin rounded scrollbar. xterm 6 draws its own scrollbar
+   (VS Code's); its width comes from overviewRuler.width (8, set in createTerm) and its colors from the
+   theme. The overview ruler canvas that width turns on is not used, so it is hidden. */
+.xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none;height:100%}
 .xterm.focus,.xterm:focus{outline:none}
 .xterm .xterm-helpers{position:absolute;top:0;z-index:5}
 .xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}
 .xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}
 .xterm .composition-view.active{display:block}
 .xterm .xterm-viewport{background-color:transparent!important;overflow-y:scroll;cursor:default;position:absolute;right:0;left:0;top:0;bottom:0}
-.xterm .xterm-viewport::-webkit-scrollbar{width:8px}
-.xterm .xterm-viewport::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px}
 .xterm .xterm-screen{position:relative}
 .xterm .xterm-screen canvas{position:absolute;left:0;top:0}
-.xterm .xterm-scroll-area{visibility:hidden}
 .xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}
 .xterm.enable-mouse-events{cursor:default}
 .xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}
 .xterm.column-select.focus{cursor:crosshair}
 .xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;left:0;top:0;bottom:0;right:0;z-index:10;color:transparent;pointer-events:none}
 .xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}
-.xterm .xterm-accessibility-tree{user-select:text;white-space:pre}
+.xterm .xterm-accessibility-tree{font-family:monospace;user-select:text;white-space:pre}
+.xterm .xterm-accessibility-tree>div{transform-origin:left;width:fit-content}
 .xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .xterm-dim{opacity:1!important}
 .xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}
 .xterm-overline{text-decoration:overline}
+.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}
 .xterm-strikethrough{text-decoration:line-through}
 .xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}
 .xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}
 .xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}
 .xterm-decoration-top{z-index:2;position:relative}
+.xterm .xterm-scrollable-element>.scrollbar{cursor:default}
+.xterm .xterm-scrollable-element>.scrollbar>.scra{cursor:pointer;font-size:11px!important}
+.xterm .xterm-scrollable-element>.visible{opacity:1;background:rgba(0,0,0,0);transition:opacity 100ms linear;z-index:11}
+.xterm .xterm-scrollable-element>.invisible{opacity:0;pointer-events:none}
+.xterm .xterm-scrollable-element>.invisible.fade{transition:opacity 800ms linear}
+.xterm .xterm-scrollable-element>.shadow{position:absolute;display:none}
+.xterm .xterm-scrollable-element>.shadow.top{display:block;top:0;left:3px;height:3px;width:100%;box-shadow:var(--vscode-scrollbar-shadow,#000) 0 6px 6px -6px inset}
+.xterm .xterm-scrollable-element>.shadow.left{display:block;top:3px;left:0;height:100%;width:3px;box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset}
+.xterm .xterm-scrollable-element>.shadow.top-left-corner{display:block;top:0;left:0;height:3px;width:3px}
+.xterm .xterm-scrollable-element>.shadow.top.left{box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset}
+.xterm .xterm-scrollable-element>.scrollbar>.slider{border-radius:8px}
+.xterm .xterm-decoration-overview-ruler{display:none!important}
 
 @media (max-width:720px){
   .app{padding:8px;gap:8px}
@@ -359,9 +373,9 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 </style>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
-<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js" integrity="sha384-f/1U6Z9wM4D71a5eRXEZnyOTMOvjqxr2XLwh+Go1OvIl3L3tOcvUrzudnhbECwl4" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.js" integrity="sha384-txoiwu4RR2GD3qySbaj+BbzibkLbSJRcfqGYMu6z1EqHil4A2dyBiBW5dlacG6OR" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.19.0/lib/addon-webgl.js" integrity="sha384-8/2DNT7OeuMQVc7wBPoMHAQ+NmEoYSx27k7IdbsItiomGC5D9+LTrbo8jtY6YZv8" crossorigin="anonymous"></script>
 
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
@@ -930,6 +944,7 @@ function fileChanged(p){const k=FS.norm(p);views.forEach(v=>{if(FS.norm(v.path)=
 const app=$('#app'),surface=$('#surface'),board=$('#board'),svg=$('#links'),ghost=$('#ghost'),strip=$('#strip');
 const tiles=[];let z=1,front=null,dragFrom=null;
 const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84FF',cursorAccent:'#0b0b14',selectionBackground:'rgba(10,132,255,.35)',
+  scrollbarSliderBackground:'rgba(255,255,255,.16)',scrollbarSliderHoverBackground:'rgba(255,255,255,.24)',scrollbarSliderActiveBackground:'rgba(255,255,255,.3)',overviewRulerBorder:'rgba(0,0,0,0)',
   black:'#1C1C1E',red:'#FF453A',green:'#30D158',yellow:'#FFD60A',blue:'#0A84FF',magenta:'#BF5AF2',cyan:'#64D2FF',white:'#EBEBF5',
   brightBlack:'#636366',brightRed:'#FF6961',brightGreen:'#4AE07A',brightYellow:'#FFE14D',brightBlue:'#409CFF',brightMagenta:'#DA8FFF',brightCyan:'#99E6FF',brightWhite:'#FFFFFF'};
 const quote=p=>/[\s'"&()]/.test(p)?`"${p}"`:p;
@@ -1025,7 +1040,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
-  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,theme:TERM_THEME});
+  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   try{fit.fit();}catch{}
   const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh);t.sess=sess;
