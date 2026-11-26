@@ -1,0 +1,71 @@
+# Helm
+
+A colorful, Apple-style desktop terminal where shells, files and Claude Code agents float on one board, for working across every project in `C:\Code`.
+
+Helm is a single page published as a Claude artifact and installed as a desktop app from the Claude desktop app.
+
+- **Artifact:** https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK
+- **Source:** [helm.html](helm.html) (everything: styles, markup, script)
+
+## Install
+
+1. Open the artifact link in the Claude desktop app.
+2. Use **Install as app** (artifact menu or the banner on the page). This is a beta feature; if you don't see it, it has not reached your account yet.
+3. Open Helm from your apps and click **Allow access** so it can run shells and read and write files.
+
+Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake shells.
+
+## What it does
+
+**Board**
+- Terminals, Claude agents and files are glass windows you can fling, resize, fold and fill. Lines flow between related windows.
+- Double-click the empty board for a terminal. Drag a folder onto the board for a terminal there.
+- Right-click the board for a shell picker that opens a terminal where you clicked.
+
+**Sidebar**
+- Starts on `C:\Code` (falls back to your home folder) and remembers the folder you pick.
+- Every git project is marked with its branch and how many files changed. Changed files turn yellow (`M`), new files green (`U`), and glow when they change.
+- File icons are "chips": tinted tiles with a short type code (TS, PY, MD, `{}` and more).
+- Click a file to peek at it, double-click to pin it to the board.
+- Right-click a folder: open a terminal (any shell) or Claude there. Right-click a file: Peek, Pin, Open in its app, and run it. For `package.json` the menu lists its scripts and runs them with npm, pnpm, yarn or bun.
+- **Drop a folder for Claude** at the bottom starts Claude Code in that folder.
+
+**Files**
+- Opens on Edit with syntax colors; `Ctrl+S` saves. Markdown and images have Preview.
+- Changed files have a side-by-side Diff against the last commit.
+- Closing a file with unsaved changes asks Save, Don't save or Cancel.
+- Drag selected text onto another file or a terminal: a popup inside that window asks Cancel or Paste.
+
+**Shells**
+- `+` (or right-click) picks PowerShell 7, Windows PowerShell, Command Prompt, Git Bash or WSL. PowerShell 7 is the default; **Set default** changes it.
+- **Run as administrator** is on by default. It needs Sudo for Windows in **Inline** mode (Settings > System > Advanced) or the Claude app running as administrator. Each admin window shows a Windows approval prompt.
+
+**Bar (mission control)**
+- Lists every terminal and agent with a live working/idle dot, plus a **Files** dropdown of pinned files.
+- Drag its dotted handle to move it, its right edge or top-right corner to resize; it remembers both.
+- Right-click it to Show, Fold or Close a window, or to arrange all windows: Grid, Side by side, Stacked, Cascade, Focus front window.
+
+**Settings** (gear next to `+`)
+- Interface font, code font and text size (16px default, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
+
+## Keyboard
+
+| Keys | Action |
+| --- | --- |
+| `Ctrl+Shift+T` | New terminal (default shell) |
+| `Ctrl+Shift+C` | Copy terminal selection |
+| `Ctrl+S` | Save the file you are editing |
+| `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Text size up / down / reset |
+| `Esc` | Close a peek, menu or dialog |
+
+## Develop
+
+There is no build. Edit `helm.html`, preview it, then republish to the same artifact.
+
+```powershell
+.\tools\preview.ps1
+```
+
+Serve the folder (`python -m http.server 5517`, also in `.claude/launch.json`) and open `http://localhost:5517/_preview.html`. The local preview always runs demo mode.
+
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/TODO.md](docs/TODO.md), [CHANGELOG.md](CHANGELOG.md).

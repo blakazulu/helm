@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## What this is
+
+Helm is a desktop terminal app built as a **Claude artifact**: one self-contained page, `helm.html`, published to claude.ai and meant to be installed as a desktop app through the Claude desktop app's "Install as app" feature. Installed, it uses the artifact `desktop` capability to run real shells (pty), read and write files, and run git. Anywhere else (browser, artifact panel, local preview) it runs a **demo mode** with a fake `~/Code` folder and fake shells.
+
+- Live artifact: https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK (also in `artifact.json`). There is only one artifact; never publish a new one, always republish to this URL.
+- No build step, no package manager, no tests. Everything is in `helm.html` (CSS, markup, one inline script).
+- `mockups/` holds the design rounds that led here; they are reference only, not shipped.
+- `docs/` explains architecture, the decisions the user made, and open work. Read `docs/DECISIONS.md` before changing behavior or look.
+
+## Commands
+
+Local preview (demo mode only; real mode needs the installed app):
+
+```powershell
+.\tools\preview.ps1
+```
+
+That writes `_preview.html` (git-ignored): `helm.html` wrapped in a doctype and `<meta charset=utf8>`, the way the artifact host serves it. Without the wrapper the page renders in quirks mode with broken characters. Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`.
+
+Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the artifact URL above (read the artifact first if this conversation has not published it). The `desktop` capability is stored on the artifact and carries forward; do not pass `capabilities` unless changing them.
+
+## Artifact page rules that shape the code
+
+- No `<!doctype>`, `<html>`, `<head>` or `<body>` in `helm.html`; it starts with `<title>` then `<style>`. The host adds the skeleton.
+- CSP: scripts only from jsdelivr/cdnjs/unpkg; stylesheets only from Google Fonts. That is why xterm's CSS is inlined and font choices in Settings load from Google Fonts.
+- `claude.use('desktop')` resolves asynchronously. Check `desktop?.fs` (not the object) to know whether real mode is available; outside the installed app only `desktop.install` exists.
+- Permission prompts (`full-access`) must come from a user click, never on load. `desktop.window.setOptions` must get the same options every time or the page reloads forever.
+- `localStorage` is wrapped in `store.get/set` (try/catch). Keys still use the old `canvas-terminal-*` prefix on purpose so saved settings survive the rename.
+
+## Architecture (all inside the one script)
+
+**Two worlds behind one interface.** `FS` and `makeSession` / `makeAgent` start as demo implementations (`demoFS`, `demoSession`, `demoAgent` over the in-memory `FILES`/`ORIG` maps) and are swapped for real ones in `startReal()` (desktop fs, `desktop.pty.spawn`, `desktop.childProcess.exec` for git). UI code only talks to `FS.list/load/orig/write/parent/norm` and session objects with `onData/onState/onExit/onError/write/resize/kill`. Keep new features working in both worlds.
+
+**Windows on the board.** `makeWindow()` builds every window (title bar, traffic lights, drag with rubber-banding and momentum springs, corner resize, fold/fill). `createTerm()` adds an xterm terminal (kind `term` or `agent`), `openFileTile()` adds a file window (kind `file`). All live in `tiles[]`; `drawLinks()` draws the flowing SVG lines between linked windows; `arrange()` lays them out (grid, side by side, stacked, cascade, focus).
+
+**File view.** `fileView()` is shared by the peek overlay (`openPeek`) and pinned file windows: Preview (Markdown, images), Edit (textarea over a highlighted `<pre>`, `hl()`), and a side-by-side Diff (`diffLines` + `sideRows`) against the last commit. Saves go through `FS.write`; closing an unsaved file goes through `askSave` / `askChoice`.
+
+**Changes and git.** `REPOS` tracks every git project found in the sidebar (root repo plus any folder containing `.git`, via `findRepos`). `refreshRepo` runs `git status --porcelain` per project; `CHG` is the union of all changes and drives sidebar badges (`updateBadges`), glows and diffs. Polling rotates up to 6 repos every 4 s.
+
+**Shells and admin.** `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL (Windows) or login/zsh/bash/fish. "Run as administrator" uses Windows `sudo` in Inline mode (`ADMIN.mode` = `elevated` / `sudo` / `none`); each new window then shows a UAC prompt.
+
+**Menus.** One menu system: `openMenu()` + `renderMenu()` (shell list, groups, Set default, admin switch), with a stacked sub-menu (`subMenu`, `ctx.sub`). Used by the + button, right-click on board / folders / files / bar, the Files dropdown, and Settings (`buildSettings`, `ctx.build`).
+
+**Bar ("mission control").** `renderStrip()` lists terminals and agents with live state plus a Files dropdown; it can be moved, resized in both directions (`fitStrip` rescales its buttons via `--ss`) and remembers its place (`canvas-terminal-strip`).
+
+**Sizing.** All CSS font sizes and control heights are `calc(Npx*var(--k))`; `--k` = chosen size / 13 (16px default). `applySettings()` sets `--k`, `--ui`, `--mono` and updates open terminals.
+
+## Working conventions for this project
+
+- Design changes: show options or mockups first and wait for the user's pick (the user's global rule). Small tweaks to an existing direction can go straight in. Present options inline (widget) or in the existing artifact; do not create new artifacts.
+- Keep every existing animation exactly as it looks (springs, materialize, flowing links, pulsing dots, glows, ping). Performance work may make them cheaper, never different.
+- Test in the browser pane with `_preview.html`. The pane is often hidden, which freezes `requestAnimationFrame`: tiles created in rAF and spring moves will not run there, so verify state through JS rather than screenshots.
+- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`.
