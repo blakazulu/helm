@@ -60,22 +60,27 @@ test.describe('start as administrator', { tag: '@app' }, () => {
     expect(await invoke(page, 'admin_state')).toEqual({
       elevated: runnerElevated(),
       start_admin: true,
+      launched_admin: true,
       declined: false,
+      deelevate_failed: false,
     });
-    // Logged once at startup; sandbox mode never relaunches.
-    await expect.poll(() => logText(sandbox)).toMatch(/admin state .*start_admin=true.*sandbox=true/);
+    // Logged once at startup, with its time; sandbox mode never relaunches.
+    await expect.poll(() => logText(sandbox)).toMatch(/admin state .*start_admin=true.*sandbox=true.*ms=\d+/);
     expect(logText(sandbox)).not.toContain('started elevated copy');
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('the shell menu has one Start as administrator switch, no Sudo, and Restart now after a change', async ({
+  test('the shell menu has one Start as administrator switch, no Sudo, and Restart now while Helm does not match it', async ({
     app,
     sandbox,
   }) => {
     const { page } = app;
+    // Restart now shows whenever the setting differs from how this Helm runs.
+    // The sandbox never elevates, so the running state is the test run's own.
+    const elevated = runnerElevated();
     // The app never warns about admin in a terminal.
     await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
-    expect(await page.evaluate(() => (globalThis as any).eval('ADMIN.mode'))).toMatch(/^(elevated|none)$/);
+    expect(await page.evaluate(() => (globalThis as any).eval('ADMIN.mode'))).toBe(elevated ? 'elevated' : 'none');
     const termText = () =>
       page.evaluate(() => {
         const t = (globalThis as any).eval('tiles').find((t: any) => t.term);
@@ -87,36 +92,51 @@ test.describe('start as administrator', { tag: '@app' }, () => {
     await expect.poll(termText, { timeout: 20_000 }).toContain(sandbox);
     expect(await termText()).not.toContain('Not running as admin');
 
-    const menu = await shellMenu(page);
-    const tg = menu.locator('.tg');
+    let menu = await shellMenu(page);
+    let tg = menu.locator('.tg');
     await expect(tg).toContainText('Start as administrator');
-    await expect(tg).toContainText('A change applies when Helm restarts.');
     await expect(menu).not.toContainText('Run as administrator');
     await expect(menu).not.toContainText('Sudo');
-    const sw = tg.locator('.switch');
-    const restart = tg.locator('.restart');
-    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    let sw = tg.locator('.switch');
+    let restart = tg.locator('.restart');
+    const note = tg.locator('small');
+    /** The switch, Restart now and the note for setting `on`. */
+    const expectState = async (on: boolean) => {
+      await expect(sw).toHaveAttribute('aria-checked', String(on));
+      await expect.poll(() => readSettings(sandbox)?.start_admin ?? true).toBe(on);
+      if (on === elevated) {
+        await expect(restart).toBeHidden();
+        await expect(note).toContainText('A change applies when Helm restarts.');
+      } else {
+        await expect(restart).toBeVisible();
+        await expect(restart).toHaveText('Restart now');
+        await expect(note).toContainText(elevated ? 'Restart Helm to run without admin.' : 'Restart Helm to ask Windows for admin approval.');
+      }
+    };
     await expect(sw).toBeEnabled();
-    await expect(restart).toBeHidden();
+    await expectState(true);
 
-    // Off: written to the settings file through set_start_admin, Restart now shows.
+    // Off: written to the settings file through set_start_admin; the launch value stays.
     await sw.click();
-    await expect(sw).toHaveAttribute('aria-checked', 'false');
-    await expect.poll(() => readSettings(sandbox)).toEqual({ start_admin: false });
-    expect((await invoke(page, 'admin_state')).start_admin).toBe(false);
-    await expect(restart).toBeVisible();
-    await expect(restart).toHaveText('Restart now');
-
-    // Back on: same as at launch, so no restart needed.
+    await expectState(false);
+    expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: false, launched_admin: true });
+    // Back on.
     await sw.click();
-    await expect(sw).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => readSettings(sandbox)).toEqual({ start_admin: true });
-    await expect(restart).toBeHidden();
-
-    // Off again, for the next test.
+    await expectState(true);
+    // Off and on again across a page reload: the page takes the setting from the file.
     await sw.click();
-    await expect.poll(() => readSettings(sandbox)).toEqual({ start_admin: false });
-    await expect(restart).toBeVisible();
+    await expectState(false);
+    await page.keyboard.press('Escape');
+    await page.reload({ waitUntil: 'load' });
+    await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
+    menu = await shellMenu(page);
+    tg = menu.locator('.tg');
+    sw = tg.locator('.switch');
+    restart = tg.locator('.restart');
+    await expectState(false);
+    // Leave Restart now showing for the next test.
+    if (!elevated) await sw.click();
+    await expectState(!elevated);
     await page.keyboard.press('Escape');
     await expect(page.locator('.menu.on')).toHaveCount(0);
     expect(logText(sandbox)).toMatch(/set_start_admin done .*on=false/);
@@ -166,11 +186,12 @@ test.describe('start as administrator', { tag: '@app' }, () => {
     const { app, stop } = await launchApp(root);
     try {
       const { page } = app;
-      expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: false, declined: false });
+      expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: false, launched_admin: false, declined: false });
       await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
       const menu = await shellMenu(page);
       await expect(menu.locator('.tg .switch')).toHaveAttribute('aria-checked', 'false');
-      await expect(menu.locator('.tg .restart')).toBeHidden();
+      // Off and not elevated: nothing to restart for (the test run itself may be elevated).
+      if (!runnerElevated()) await expect(menu.locator('.tg .restart')).toBeHidden();
       await expect(page.locator('#toast')).not.toHaveText('Running without admin');
       expect(app.consoleErrors).toEqual([]);
     } finally {
@@ -191,6 +212,29 @@ test.describe('start as administrator', { tag: '@app' }, () => {
       if (!runnerElevated()) await expect(page.locator('section.tile .adm')).toHaveCount(0);
       expect(await page.evaluate(() => (globalThis as any).eval('ADMIN.mode'))).not.toBe('sudo');
       await expect.poll(() => logText(root)).toMatch(/admin state .*declined=true/);
+      // The switch is still on but Helm runs without admin: Restart now offers another try.
+      if (!runnerElevated()) {
+        const menu = await shellMenu(page);
+        await expect(menu.locator('.tg .switch')).toHaveAttribute('aria-checked', 'true');
+        await expect(menu.locator('.tg .restart')).toBeVisible();
+        await expect(menu.locator('.tg small')).toContainText('Restart Helm to ask Windows for admin approval.');
+      }
+      expect(app.consoleErrors).toEqual([]);
+    } finally {
+      await stop();
+      removeSandbox(root);
+    }
+  });
+
+  test('a restart that could not drop admin says Helm is still admin', async () => {
+    // What an elevated Helm passes when it cannot start the new one as the desktop user.
+    const root = makeSandbox();
+    const { app, stop } = await launchApp(root, {}, ['--deelevate-failed']);
+    try {
+      const { page } = app;
+      await expect(page.locator('#toast')).toHaveText('Could not start without admin, so Helm is still running as admin');
+      expect(await invoke(page, 'admin_state')).toMatchObject({ declined: false, deelevate_failed: true });
+      await expect.poll(() => logText(root)).toMatch(/admin state .*deelevate_failed=true/);
       expect(app.consoleErrors).toEqual([]);
     } finally {
       await stop();

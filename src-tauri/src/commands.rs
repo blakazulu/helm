@@ -238,7 +238,9 @@ pub async fn admin_state() -> Result<AdminState, String> {
             let s = admin::state();
             kv.num("elevated", s.elevated)
                 .num("start_admin", s.start_admin)
-                .num("declined", s.declined);
+                .num("launched_admin", s.launched_admin)
+                .num("declined", s.declined)
+                .num("deelevate_failed", s.deelevate_failed);
             Ok(s)
         })
     })

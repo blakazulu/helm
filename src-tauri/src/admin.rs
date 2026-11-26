@@ -11,10 +11,12 @@
 //! `restart` starts a fresh Helm for the Restart now button. The new process
 //! waits for this one to exit (`--wait-pid=`) before it opens its window, and
 //! an elevated Helm starts it as the desktop user, so that turning the switch
-//! off really gives a normal Helm.
+//! off really gives a normal Helm. When that is not possible the new Helm is
+//! started elevated with `--deelevate-failed`, and the page says so.
 
 use std::ffi::{OsStr, OsString};
 use std::sync::OnceLock;
+use std::time::Instant;
 
 use serde::Serialize;
 use windows::Win32::Foundation::{
@@ -48,6 +50,8 @@ use crate::settings;
 const RELAUNCHED: &str = "--relaunched";
 /// `--wait-pid=<pid>`: wait for that process (the Helm being restarted) to exit first.
 const WAIT_PID: &str = "--wait-pid=";
+/// Tells a restarted Helm that it was meant to run without admin but could not.
+const DEELEVATE_FAILED: &str = "--deelevate-failed";
 /// How long a restarted Helm waits for the old one to exit.
 const WAIT_MS: u32 = 15_000;
 
@@ -83,10 +87,15 @@ pub enum RelaunchError {
 pub struct AdminState {
     /// This process runs elevated.
     pub elevated: bool,
-    /// The Start as administrator setting (from the settings file).
+    /// The Start as administrator setting now (read fresh from the settings file).
     pub start_admin: bool,
+    /// The setting when this process started (what the launch decision used).
+    pub launched_admin: bool,
     /// Helm wanted to start elevated and could not (UAC declined or failed).
     pub declined: bool,
+    /// A restart meant to drop admin could not start Helm as the desktop user,
+    /// so this Helm is still elevated (`--deelevate-failed`).
+    pub deelevate_failed: bool,
 }
 
 /// Flags Helm itself adds to its command line.
@@ -94,6 +103,7 @@ pub struct AdminState {
 struct Flags {
     relaunched: bool,
     wait_pid: Option<u32>,
+    deelevate_failed: bool,
 }
 
 fn flags(args: &[OsString]) -> Flags {
@@ -102,6 +112,8 @@ fn flags(args: &[OsString]) -> Flags {
         let a = a.to_string_lossy();
         if a == RELAUNCHED {
             f.relaunched = true;
+        } else if a == DEELEVATE_FAILED {
+            f.deelevate_failed = true;
         } else if let Some(pid) = a.strip_prefix(WAIT_PID) {
             f.wait_pid = pid.parse().ok();
         }
@@ -111,7 +123,7 @@ fn flags(args: &[OsString]) -> Flags {
 
 fn is_own_flag(a: &OsStr) -> bool {
     let a = a.to_string_lossy();
-    a == RELAUNCHED || a.starts_with(WAIT_PID)
+    a == RELAUNCHED || a == DEELEVATE_FAILED || a.starts_with(WAIT_PID)
 }
 
 /// The user's own arguments, without Helm's flags.
@@ -128,10 +140,22 @@ fn relaunch_args(args: &[OsString]) -> Vec<OsString> {
 
 /// Arguments for a restart: the user's arguments plus `--wait-pid=<pid>`.
 /// No `--relaunched`: the new Helm follows the setting, with one UAC prompt if it is on.
-fn restart_args(args: &[OsString], pid: u32) -> Vec<OsString> {
+/// `deelevate_failed` adds `--deelevate-failed` (see `restart`).
+fn restart_args(args: &[OsString], pid: u32, deelevate_failed: bool) -> Vec<OsString> {
     let mut v = own_args(args);
     v.push(format!("{WAIT_PID}{pid}").into());
+    if deelevate_failed {
+        v.push(DEELEVATE_FAILED.into());
+    }
     v
+}
+
+/// The state `admin_state` reports: the launch facts, with the setting as it is now.
+fn report(at_launch: AdminState, setting_now: bool) -> AdminState {
+    AdminState {
+        start_admin: setting_now,
+        ..at_launch
+    }
 }
 
 /// One argument quoted for a Windows command line (the CommandLineToArgvW rules).
@@ -239,30 +263,49 @@ pub fn relaunch_elevated() -> Result<(), RelaunchError> {
 /// Waits (up to `WAIT_MS`) for process `pid` to exit. A process that is
 /// already gone counts as exited.
 fn wait_for_exit(pid: u32) {
+    let t = Instant::now();
     unsafe {
         let h = match OpenProcess(PROCESS_SYNCHRONIZE, false, pid) {
             Ok(h) => h,
             // Already gone.
-            Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => return,
+            Err(e) if e.code() == ERROR_INVALID_PARAMETER.to_hresult() => {
+                tracing::info!(
+                    area = "admin",
+                    pid = pid,
+                    ms = t.elapsed().as_millis(),
+                    "previous Helm already gone"
+                );
+                return;
+            }
             // Still there but out of reach (an elevated Helm seen from a normal
             // one, for example): give it a moment to finish exiting.
             Err(e) => {
+                std::thread::sleep(std::time::Duration::from_millis(2000));
                 tracing::warn!(
                     area = "admin",
                     pid = pid,
                     reason = e.to_string().as_str(),
-                    "cannot wait for the previous Helm; pausing instead"
+                    ms = t.elapsed().as_millis(),
+                    "cannot wait for the previous Helm; paused instead"
                 );
-                std::thread::sleep(std::time::Duration::from_millis(2000));
                 return;
             }
         };
         let r = WaitForSingleObject(h, WAIT_MS);
         let _ = CloseHandle(h);
-        if r != WAIT_OBJECT_0 {
+        let ms = t.elapsed().as_millis();
+        if r == WAIT_OBJECT_0 {
+            tracing::info!(
+                area = "admin",
+                pid = pid,
+                ms = ms,
+                "waited for the previous Helm to exit"
+            );
+        } else {
             tracing::warn!(
                 area = "admin",
                 pid = pid,
+                ms = ms,
                 "the previous Helm did not exit in time"
             );
         }
@@ -273,20 +316,20 @@ static STATE: OnceLock<AdminState> = OnceLock::new();
 
 /// The admin state of this process, with the setting read fresh from its file.
 pub fn state() -> AdminState {
-    let start = STATE.get().copied().unwrap_or(AdminState {
+    let at_launch = STATE.get().copied().unwrap_or(AdminState {
         elevated: is_elevated(),
         start_admin: true,
+        launched_admin: true,
         declined: false,
+        deelevate_failed: false,
     });
-    AdminState {
-        start_admin: settings::load().start_admin,
-        ..start
-    }
+    report(at_launch, settings::load().start_admin)
 }
 
 /// The launch check, run before the window opens. Returns `Launch::Relaunch`
 /// when an elevated copy has started and this process must exit.
 pub fn startup() -> Launch {
+    let t0 = Instant::now();
     let args: Vec<OsString> = std::env::args_os().skip(1).collect();
     let f = flags(&args);
     if let Some(pid) = f.wait_pid {
@@ -302,15 +345,25 @@ pub fn startup() -> Launch {
         launch_decision(start_admin, elevated)
     };
     if decision == Launch::Relaunch {
-        match relaunch_elevated() {
+        // ms includes the time the UAC prompt was on screen.
+        let t = Instant::now();
+        let r = relaunch_elevated();
+        let ms = t.elapsed().as_millis();
+        match r {
             Ok(()) => {
-                tracing::info!(area = "admin", "started elevated copy; this one exits");
+                tracing::info!(
+                    area = "admin",
+                    ms = ms,
+                    total_ms = t0.elapsed().as_millis(),
+                    "started elevated copy; this one exits"
+                );
                 return Launch::Relaunch;
             }
             Err(RelaunchError::Declined) => {
                 declined = true;
                 tracing::warn!(
                     area = "admin",
+                    ms = ms,
                     "admin approval declined; running without admin"
                 );
             }
@@ -319,6 +372,7 @@ pub fn startup() -> Launch {
                 tracing::error!(
                     area = "admin",
                     reason = reason.as_str(),
+                    ms = ms,
                     "elevated relaunch failed; running without admin"
                 );
             }
@@ -331,7 +385,9 @@ pub fn startup() -> Launch {
     let state = AdminState {
         elevated,
         start_admin,
+        launched_admin: start_admin,
         declined,
+        deelevate_failed: f.deelevate_failed,
     };
     let _ = STATE.set(state);
     tracing::info!(
@@ -340,7 +396,9 @@ pub fn startup() -> Launch {
         start_admin = start_admin,
         declined = declined,
         relaunched = f.relaunched,
+        deelevate_failed = f.deelevate_failed,
         sandbox = sandbox,
+        ms = t0.elapsed().as_millis(),
         "admin state"
     );
     Launch::Continue
@@ -414,35 +472,44 @@ pub fn restart() -> Result<&'static str, String> {
         return Err("restart is off in sandbox mode".into());
     }
     let exe = std::env::current_exe().map_err(|e| format!("no exe path: {e}"))?;
-    let args: Vec<OsString> = std::env::args_os().skip(1).collect();
-    let args = restart_args(&args, std::process::id());
+    let own: Vec<OsString> = std::env::args_os().skip(1).collect();
+    let pid = std::process::id();
     let cwd = std::env::current_dir().ok();
+    let mut deelevate_failed = false;
     if is_elevated() {
         // A plain spawn would inherit this elevated token.
         let mut line = quote_arg(exe.as_os_str());
         line.push(' ');
-        line.push_str(&join_args(&args));
+        line.push_str(&join_args(&restart_args(&own, pid, false)));
         match spawn_as_desktop_user(
             exe.as_os_str(),
             &line,
             cwd.as_deref().map(|d| d.as_os_str()),
         ) {
             Ok(()) => return Ok("desktop user"),
-            Err(reason) => tracing::warn!(
-                area = "admin",
-                reason = reason.as_str(),
-                "could not start Helm as the desktop user; starting it elevated"
-            ),
+            Err(reason) => {
+                // The new Helm says so on screen (`--deelevate-failed`).
+                deelevate_failed = true;
+                tracing::warn!(
+                    area = "admin",
+                    reason = reason.as_str(),
+                    "could not start Helm as the desktop user; starting it elevated"
+                )
+            }
         }
     }
     let mut cmd = std::process::Command::new(&exe);
-    cmd.args(&args);
+    cmd.args(restart_args(&own, pid, deelevate_failed));
     if let Some(d) = &cwd {
         cmd.current_dir(d);
     }
     cmd.spawn()
         .map_err(|e| format!("could not start Helm: {e}"))?;
-    Ok("plain")
+    Ok(if deelevate_failed {
+        "elevated (could not drop admin)"
+    } else {
+        "plain"
+    })
 }
 
 #[cfg(test)]
@@ -468,9 +535,11 @@ mod tests {
             flags(&os(&["a.txt", "--relaunched", "--wait-pid=42"])),
             Flags {
                 relaunched: true,
-                wait_pid: Some(42)
+                wait_pid: Some(42),
+                deelevate_failed: false,
             }
         );
+        assert!(flags(&os(&["--deelevate-failed"])).deelevate_failed);
         assert_eq!(flags(&os(&["--wait-pid=x"])).wait_pid, None);
     }
 
@@ -478,7 +547,12 @@ mod tests {
     fn the_elevated_copy_keeps_the_arguments_and_never_asks_again() {
         assert_eq!(relaunch_args(&os(&[])), os(&["--relaunched"]));
         assert_eq!(
-            relaunch_args(&os(&["C:\\a b", "--wait-pid=7", "--relaunched"])),
+            relaunch_args(&os(&[
+                "C:\\a b",
+                "--wait-pid=7",
+                "--relaunched",
+                "--deelevate-failed"
+            ])),
             os(&["C:\\a b", "--relaunched"])
         );
     }
@@ -486,10 +560,50 @@ mod tests {
     #[test]
     fn a_restart_waits_for_this_helm_and_may_ask_again() {
         assert_eq!(
-            restart_args(&os(&["x", "--relaunched", "--wait-pid=3"]), 99),
+            restart_args(
+                &os(&["x", "--relaunched", "--wait-pid=3", "--deelevate-failed"]),
+                99,
+                false
+            ),
             os(&["x", "--wait-pid=99"])
         );
+        // An elevated Helm that could not start the new one without admin says so.
+        assert_eq!(
+            restart_args(&os(&["x"]), 99, true),
+            os(&["x", "--wait-pid=99", "--deelevate-failed"])
+        );
         assert_eq!(own_args(&os(&["--relaunched", "y"])), os(&["y"]));
+    }
+
+    #[test]
+    fn admin_state_keeps_the_launch_setting_apart_from_the_current_one() {
+        let at_launch = AdminState {
+            elevated: false,
+            start_admin: true,
+            launched_admin: true,
+            declined: true,
+            deelevate_failed: false,
+        };
+        // Switched off since launch: the setting follows the file, the rest stays.
+        assert_eq!(
+            report(at_launch, false),
+            AdminState {
+                start_admin: false,
+                ..at_launch
+            }
+        );
+        assert_eq!(report(at_launch, true), at_launch);
+        let json = serde_json::to_value(report(at_launch, false)).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "elevated": false,
+                "start_admin": false,
+                "launched_admin": true,
+                "declined": true,
+                "deelevate_failed": false
+            })
+        );
     }
 
     #[test]

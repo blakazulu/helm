@@ -734,13 +734,18 @@ function buildSettings(m){
 const SHELL_C={pwsh:'#0A84FF',powershell:'#5E5CE6',cmd:'#98989D',gitbash:'#FF9F0A',wsl:'#30D158',login:'#64D2FF',zsh:'#64D2FF',bash:'#FF9F0A',fish:'#30D158'};
 let SHELLS=[{id:'pwsh',name:'PowerShell 7',g:'PS'},{id:'powershell',name:'Windows PowerShell',g:'PS'},{id:'cmd',name:'Command Prompt',g:'C:'},{id:'gitbash',name:'Git Bash',g:'$'}];
 /* want: the artifact's per-window Sudo switch. In the Helm app (Tauri) the switch is Start as administrator instead:
-   app is what Rust reported at launch (elevated, start_admin, declined), start the setting now, launched its value at launch */
+   app is what Rust reported (elevated, start_admin, launched_admin, declined, deelevate_failed), start the setting now,
+   launched its value when this Helm started. Restart now shows while the setting and the running Helm differ. */
 const ADMIN={want:store.get('canvas-terminal-admin')??true,mode:'demo',sudoPath:'sudo.exe',warned:false,app:null,start:true,launched:true,saving:Promise.resolve()};
 const defaultShell=()=>{const id=store.get('canvas-terminal-shell')||'pwsh';return SHELLS.find(s=>s.id===id)||SHELLS[0];};
 const shellById=id=>SHELLS.find(s=>s.id===id)||defaultShell();
 const isElevated=()=>ADMIN.mode==='elevated'||(ADMIN.want&&(ADMIN.mode==='sudo'||ADMIN.mode==='demo'));
-function adminNote(){if(IN_TAURI)return ADMIN.mode==='elevated'?'Helm is running as administrator, so every shell is admin. A change applies when Helm restarts.'
-  :'When on, Windows asks once for admin approval as Helm opens. A change applies when Helm restarts.';
+const adminMismatch=()=>ADMIN.start!==(ADMIN.mode==='elevated');
+function adminNote(){if(IN_TAURI){const el=ADMIN.mode==='elevated';
+    if(!adminMismatch())return el?'Helm is running as administrator, so every shell is admin. A change applies when Helm restarts.'
+      :'When on, Windows asks once for admin approval as Helm opens. A change applies when Helm restarts.';
+    return el?'Helm is still running as administrator. Restart Helm to run without admin.'
+      :'Helm is running without admin. Restart Helm to ask Windows for admin approval.';}
   return{demo:'Applies once installed: each new window asks Windows for admin approval.',elevated:'The Claude app runs as administrator, so every shell is admin.',
   sudo:'Each new window asks Windows for admin approval (UAC).',none:'Not available yet: turn on Sudo for Windows in Settings > System > Advanced and set it to Inline, or run the Claude app as administrator.',
   na:'Not available on this system.'}[ADMIN.mode];}
@@ -1432,8 +1437,9 @@ function renderMenu(m,ctx){
   if(ADMIN.mode!=='na'&&IN_TAURI){
     /* the Helm app: one switch for the whole app, applied on the next launch */
     m.insertAdjacentHTML('beforeend','<hr><div class="tg"><div>Start as administrator<small></small><button class="mini pri restart" hidden>Restart now</button></div><button class="switch" role="switch" aria-label="Start Helm as administrator"></button></div>');
-    const sw=m.querySelector('.switch'),rs=m.querySelector('.tg .restart');m.querySelector('.tg small').textContent=adminNote();
-    const show=()=>{sw.setAttribute('aria-checked',String(ADMIN.start));rs.hidden=ADMIN.start===ADMIN.launched;};show();
+    const sw=m.querySelector('.switch'),rs=m.querySelector('.tg .restart'),note=m.querySelector('.tg small');
+    /* Restart now whenever the running Helm does not match the setting: after a change, and after a declined admin prompt */
+    const show=()=>{sw.setAttribute('aria-checked',String(ADMIN.start));rs.hidden=!adminMismatch();note.textContent=adminNote();};show();
     sw.onclick=()=>{const on=!ADMIN.start;ADMIN.start=on;show();
       ADMIN.saving=ADMIN.saving.then(()=>desktop.helm.setStartAdmin(on)).catch(e=>{ADMIN.start=!on;if(sw.isConnected)show();toast('Could not save the setting: '+(e.message||e));});};
     rs.onclick=()=>{closeMenu();restartApp();};
@@ -1690,9 +1696,10 @@ async function boot(){
     desktop=tauriDesktop();
     /* Start as administrator was settled before the window opened; the page only reports it */
     ADMIN.app=await desktop.helm.adminState().catch(e=>{log.error('admin','admin state failed',{reason:e.message});return null;});
-    if(ADMIN.app){ADMIN.start=ADMIN.launched=ADMIN.app.start_admin;ADMIN.mode=ADMIN.app.elevated?'elevated':'none';
+    if(ADMIN.app){ADMIN.start=ADMIN.app.start_admin;ADMIN.launched=ADMIN.app.launched_admin;ADMIN.mode=ADMIN.app.elevated?'elevated':'none';
       if(ADMIN.app.elevated)desktop.helm.setTitle('Helm (admin)').catch(e=>log.error('admin','could not set the window title',{reason:e.message||String(e)}));
-      if(ADMIN.app.declined)toast('Running without admin');}
+      if(ADMIN.app.declined)toast('Running without admin');
+      else if(ADMIN.app.deelevate_failed)toast('Could not start without admin, so Helm is still running as admin');}
     else ADMIN.mode='none';
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
     return startReal().catch(realFailed);
