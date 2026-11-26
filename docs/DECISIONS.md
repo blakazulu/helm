@@ -38,9 +38,17 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - Approved: a **Reduce effects** switch in Settings that turns off the glass blur (off by default).
 - Terminal history defaults to 2,000 lines, adjustable in Settings.
 
-## Next: Tauri
+## The Tauri app
 
-- The user plans to move Helm to **Tauri** (Rust backend, web front end) so it runs as a real Windows app without waiting for the artifact install feature. The artifact stays as the fast design playground.
+- The user moved Helm to **Tauri** (Rust backend, WebView2 front end) so it runs as a real Windows app without waiting for the artifact install feature. One shared `helm.html` serves the app, the artifact and the demo; the artifact stays as the fast design playground.
+- **Start as administrator**, on by default: Helm itself elevates once at launch (one UAC prompt), instead of Sudo for Windows per window. Restart now applies a change.
+- **Window frame: Glass strip.** Three top-edge designs were mocked (`mockups/round3-top-edge.html`). The user first picked Capsule, then changed the pick to **Glass strip**: a slim glass strip across the top with "Helm", the ADMIN badge and Windows-style minimize, maximize and close, over Windows 11 Mica (Reduce effects turns Mica off).
+- **Explorer clipboard:** copy, cut and paste files both ways; clashes ask Replace (Merge for folders), Keep both or Skip.
+- **Closing** asks about unsaved files the same way closing a file window does; Cancel keeps Helm open.
+- **Logging** added at the user's request: a readable daily log for failures and timings that can be handed to Claude. Never terminal output, file contents, clipboard contents or typed text.
+- **End-to-end tests** added at the user's request: Playwright drives the real app (sandbox mode, on a second screen when there is one) and the demo page with one command.
+- **Latest versions:** use the latest stable version of anything added (Tauri 2.12, Rust edition 2024, xterm 6; Tauri 3 was alpha, so not used).
+- **Installer:** NSIS, per-user (no admin rights to install), product name Helm, Start menu shortcut, Fleet icon.
 
 ## Name and icon
 

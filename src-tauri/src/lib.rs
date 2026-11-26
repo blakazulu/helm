@@ -102,7 +102,7 @@ pub fn run() {
             pty::pty_resize,
             pty::pty_kill,
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .unwrap_or_else(|e| {
             tracing::error!(
                 area = "app",
@@ -110,5 +110,17 @@ pub fn run() {
                 "Helm could not run"
             );
             panic!("error while running Helm: {e}");
+        })
+        // Closing: the page has already asked about unsaved files (its close
+        // request handler) before the window goes. When the process ends,
+        // Windows closes the kill-on-close job and every child goes with it.
+        .run(move |_, event| {
+            if let tauri::RunEvent::Exit = event {
+                tracing::info!(
+                    area = "app",
+                    uptime_s = started.elapsed().as_secs(),
+                    "Helm closing"
+                );
+            }
         });
 }

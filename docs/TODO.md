@@ -1,30 +1,61 @@
 # Open work
 
-## Not verified yet (needs the installed app)
+## Manual checks for the user (Helm desktop app)
 
-"Install as app" has not reached the user's account, so real mode has never run. Everything below was only tested in demo mode:
+Everything else is covered by `npm run e2e` (sandbox mode). These need your real system, so they are yours to do once.
 
-- Real shells through `desktop.pty.spawn`, the shell picker paths, and `sudo` Inline elevation (one UAC prompt per window).
-- Sidebar on the real `C:\Code`, project detection, `git status` polling, diffs from `git show HEAD:`.
-- Saving files (`fs.writeFile`, CRLF kept), opening files in their app.
-- Claude agent windows typing `claude` (assumes `claude` is on PATH).
-- package.json scripts and file run commands.
-- Window options, the drawn Fleet icon, layout restore.
+### Install
 
-## Performance pass: done, still to measure
+1. Run `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe` (after `cargo tauri build` in `src-tauri`). It asks no admin rights and installs to `%LOCALAPPDATA%\Helm`.
+2. Start menu: **Helm** is there with the Fleet icon. Open it.
+3. The taskbar shows the Fleet icon. Close Helm and check Task Manager: no `pwsh`, `cmd`, `bash` or `claude` left from Helm.
+4. Settings > Apps > Installed apps lists Helm; uninstalling it keeps your logs and `settings.json`.
 
-Done in the page (see the "Performance design" section of ARCHITECTURE.md): smarter git checks, GPU terminals, no bar rebuild per output chunk, link lines updated in place, lighter editor gutter, Terminal history setting (2,000 default), Reduce effects switch, faster badge counting.
+### Start as administrator (UAC)
 
-Left on purpose:
-- The looping animations (flowing lines, pulsing dots) were not changed. Browsers already stop painting them while Helm is hidden. While visible, flowing lines that pass under glass windows make the blur recompute each frame; Reduce effects removes that cost.
-- Nothing was measured on the real app yet. Once Helm runs for real (installed artifact or Tauri), profile idle CPU with several terminals and projects open, and heavy output (an `npm install`), before doing more.
+Start Helm from the Start menu, from a normal (not elevated) session. Logs: `%LOCALAPPDATA%\Helm\logs`. Setting: `%LOCALAPPDATA%\Helm\settings.json` (absent = on).
 
-## Tauri build (planned)
+1. **Accept.** With no settings file, start Helm. Expect exactly one UAC prompt; click Yes. Helm opens; the taskbar and window title read "Helm (admin)" and the strip shows ADMIN. New terminals show the ADMIN tag; `net session` in one succeeds; no per-window prompts. In the + menu the switch reads Start as administrator and is on. Log: `admin state elevated=true ... relaunched=true`.
+2. **Decline.** Close Helm, start it again, click No at UAC. Helm opens once (no second prompt), toast "Running without admin", title "Helm", terminals have no ADMIN tag. Log: `admin approval declined; running without admin` and `admin state elevated=false ... declined=true`.
+3. **Turn off from an elevated Helm.** Start Helm and accept UAC. Open a file, edit it without saving. + menu: turn the switch off; Restart now appears. Click it: the save prompt appears; Cancel keeps Helm open. Click Restart now again, choose Don't save: Helm closes and reopens with no UAC prompt, title "Helm", no ADMIN tags, `settings.json` has `"start_admin": false`, layout and settings intact. Log of the old Helm: `restart done as="desktop user"`; the new one: `admin state elevated=false start_admin=false`. If the new window does not open, or opens as admin, report it with the log.
+4. **Off stays off.** Close Helm and start it again: no prompt, normal Helm.
+5. **Turn on from a normal Helm.** + menu: switch on, Restart now: Helm closes, one UAC prompt, Yes: "Helm (admin)".
 
-Goal: Helm as a real Windows app (Rust backend, WebView2 front end) that runs today, without the artifact install feature.
+### Explorer clipboard (Explorer's own window)
 
-- Add a third backend next to demo and Claude desktop: Tauri `invoke` commands for shells (pty, for example the `portable-pty` crate), files (list, read, write, stat), git, and opening files. Pick the backend at startup; UI code keeps using `FS` and sessions.
-- Done: git polling replaced with a file watcher (`notify` crate) that calls `refreshFor(path)`; the timer is a 60 s safety net in the app.
-- Handle admin shells natively instead of through Sudo for Windows.
-- Keep the artifact as the design playground; decide how the two stay in sync (one shared `helm.html`).
-- Plan it before building: brainstorm and write a plan first.
+Do these once with Start as administrator on (Helm shows ADMIN) and once with it off. Use a scratch folder, for example `C:\Code\clip-test` with a few files and a subfolder, and open it in Helm's sidebar.
+
+1. Copy in: in Explorer select two files and a folder, Ctrl+C. In Helm click a sidebar folder, press Ctrl+V. Expect "Copied 3 items"; the folder opens and lists them; the Explorer originals are still there.
+2. Cut in: in Explorer select a file, Ctrl+X. In Helm right-click a folder > Paste. Expect "Moved 1 item"; the file is gone from the Explorer folder (press F5 there).
+3. Copy out: in Helm right-click a sidebar file > Copy (or click a file, Ctrl+C). In Explorer open another folder, Ctrl+V. Expect a copy; the Helm file stays.
+4. Cut out: in Helm click a sidebar folder, Ctrl+X. In Explorer paste into another folder. Expect the folder to move; Helm's sidebar drops it within a second or two.
+5. Clash: copy a file in Explorer that already exists in the target sidebar folder, paste in Helm three times: Skip (nothing changes), Keep both (`name (2).ext` appears), Replace (content replaced). Copy two clashing files and tick Apply to all once.
+6. Big folder: copy a folder of about 2,000 files in Explorer, paste in Helm. The toast counts up ("Copying N of M"), and you can drag windows and type in a terminal while it runs.
+7. Terminal: copy two files in Explorer (one with a space in the name), click a terminal, Ctrl+V. Expect `"C:\...\with space.txt" C:\...\other.txt ` at the prompt. Copy some text in a browser, Ctrl+V in the terminal: text pastes as before.
+8. Into itself: right-click a folder > Copy, then right-click one of its subfolders > Paste. Expect "Cannot paste <name> into itself".
+
+### Your real folders
+
+- An `npm install` (or a build) in a terminal on a real project: the board stays smooth, and git badges catch up within a few seconds after it ends.
+- Claude windows start `claude` (it must be on PATH).
+
+## Performance
+
+Measured 2026-11-26 with `npm run e2e:perf` (`e2e/perf/perf.spec.ts`) on a release build with the test config (`cargo tauri build --no-bundle --config e2e/tauri.e2e.json`, `HELM_E2E_EXE` pointing at it), in sandbox mode, on the user's PC (Ryzen 9 9900X3D, 24 threads). Window visible on the test screen, default settings (glass blur on, Mica on). CPU is the CPU time of Helm's whole process tree (helm.exe, its WebView2 processes, the shells), from `Win32_Process` kernel + user time, before and after; memory is private bytes.
+
+| What | Result |
+| --- | --- |
+| Idle, 3 PowerShell terminals, 5 git projects in the sidebar, 2 minutes after 30 s to settle | 1.1% of one core in all (0.05% of the whole CPU): WebView2 1.0%, shells 0.1%, helm.exe 0.03% |
+| Memory (private) | helm.exe 12 MB; WebView2 (6 processes) 299 MB; shells (3 pwsh + 3 conhost) 97 MB |
+| Burst: 50,000 lines printed in one terminal | done in 3.5 s; no page long tasks (none over 50 ms); longest gap between frames 7 ms; CPU during it about 2 cores (the shell 1.06, WebView2 0.79, helm.exe 0.18) |
+
+Reading: idle cost is the page's looping animations (flowing lines, pulsing dots) in WebView2; Rust and the watcher are near zero. The burst never blocks the page. Not measured automatically: a real `npm install` (needs the network; the burst stands in for it) and a 5-minute idle run (the 2-minute run is steady; set `HELM_PERF_IDLE_S=300` to repeat it longer).
+
+## Artifact app (Claude desktop "Install as app")
+
+"Install as app" has not reached the user's account, so the artifact's real mode (the `desktop` capability) has never run. The Tauri app now covers the same features for real; the artifact path is still only tested in demo mode: shells through `desktop.pty.spawn` and Sudo for Windows, `git status` polling through `childProcess.exec`, `window.setOptions` and the drawn dock icon.
+
+## Ideas
+
+- Profile the looping animations (flowing lines, pulsing dots) on the real app before changing anything; while visible, lines that pass under glass windows make the blur recompute each frame, and Reduce effects removes that cost. Every animation must keep its exact look.
+- See `docs/ROADMAP.md` for features.

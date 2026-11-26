@@ -24,6 +24,15 @@ export default defineConfig({
       dependencies: ['build-app'],
     },
     {
+      // Measurements, not checks: only with `npm run e2e:perf` (see e2e/perf/perf.spec.ts).
+      name: 'perf',
+      testMatch: /perf[\\/].*\.spec\.ts$/,
+      // HELM_E2E_EXE names a ready build (a release one, for real numbers); otherwise the debug test build
+      dependencies: process.env.HELM_E2E_EXE ? [] : ['build-app'],
+      grep: /@perf/,
+      timeout: 15 * 60_000,
+    },
+    {
       name: 'demo',
       testMatch: /tests[\\/].*\.spec\.ts$/,
       grep: /@demo/,

@@ -2,12 +2,35 @@
 
 A colorful, Apple-style desktop terminal where shells, files and Claude Code agents float on one board, for working across every project in `C:\Code`.
 
-Helm is a single page published as a Claude artifact and installed as a desktop app from the Claude desktop app.
+Helm is a single page, [helm.html](helm.html), that runs two ways: as its own Windows app (built with Tauri, see [Run Helm as an app](#run-helm-as-an-app)) and as a Claude artifact installed from the Claude desktop app.
 
 - **Artifact:** https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK
-- **Source:** [helm.html](helm.html) (everything: styles, markup, script)
+- **Source:** [helm.html](helm.html) (everything: styles, markup, script) and [src-tauri/](src-tauri) (the app's Rust backend)
 
-## Install
+## Run Helm as an app
+
+**Build** (needs Rust and the Tauri CLI: `cargo install tauri-cli --locked`):
+
+```powershell
+cd src-tauri
+cargo tauri build
+```
+
+This makes `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe`, a per-user installer (no admin rights needed to install).
+
+**Install:** run that setup file and follow it. Helm installs to `%LOCALAPPDATA%\Helm`, adds Helm to the Start menu with the Fleet icon, and can be removed from Settings > Apps like any app. Open it from the Start menu.
+
+**Start as administrator** is on by default: Helm asks Windows for approval once when it opens, then Helm and everything it starts (shells, Claude windows, scripts) runs as administrator, and the taskbar reads "Helm (admin)". The switch sits at the bottom of the `+` and right-click shell menus; a change applies the next time Helm starts, and **Restart now** applies it at once. Decline the prompt and Helm opens without admin ("Running without admin"). The setting lives in `%LOCALAPPDATA%\Helm\settings.json`.
+
+**Files and Explorer:** copy or cut files in Explorer, then select a sidebar folder in Helm and press `Ctrl+V` (or right-click the folder > Paste). The other way round, right-click a sidebar file or folder > Copy or Cut (or `Ctrl+C` / `Ctrl+X`), then paste in Explorer. A name that is already there asks Replace, Keep both or Skip. `Ctrl+V` in a terminal while files are on the clipboard types their quoted paths.
+
+**Closing:** the close button, `Alt+F4` and the taskbar all ask about unsaved files first (Save, Don't save, Cancel). When Helm closes, every shell and program it started closes with it.
+
+**Logs:** `%LOCALAPPDATA%\Helm\logs`, one file per day (Settings > Open logs folder). They hold failures and timings, never terminal output, file contents, clipboard contents or anything you type.
+
+**Tests:** `npm run e2e` in `e2e/` tests the app and the demo, see [End-to-end tests](#end-to-end-tests).
+
+## Install as a Claude artifact app
 
 1. Open the artifact link in the Claude desktop app.
 2. Use **Install as app** (artifact menu or the banner on the page). This is a beta feature; if you don't see it, it has not reached your account yet.
@@ -38,7 +61,7 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 
 **Shells**
 - `+` (or right-click) picks PowerShell 7, Windows PowerShell, Command Prompt, Git Bash or WSL. PowerShell 7 is the default; **Set default** changes it.
-- **Run as administrator** is on by default. It needs Sudo for Windows in **Inline** mode (Settings > System > Advanced) or the Claude app running as administrator. Each admin window shows a Windows approval prompt.
+- **Run as administrator** (artifact app; the Windows app has Start as administrator instead) is on by default. It needs Sudo for Windows in **Inline** mode (Settings > System > Advanced) or the Claude app running as administrator. Each admin window shows a Windows approval prompt.
 
 **Bar (mission control)**
 - Lists every terminal and agent with a live working/idle dot, plus a **Files** dropdown of pinned files.
@@ -67,7 +90,7 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 
 ## Develop
 
-There is no build. Edit `helm.html`, preview it, then republish to the same artifact.
+The page has no build: edit `helm.html`, preview it, then republish to the same artifact. For the app, `cargo tauri dev` in `src-tauri` builds and starts a debug Helm on your real folders (its `beforeDevCommand`, `tools/build-web.ps1`, wraps `helm.html` into `dist/index.html`); restart it after editing `helm.html`.
 
 ```powershell
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
@@ -86,6 +109,7 @@ npx playwright install chromium
 npm run e2e        # everything: builds the app and the demo page first
 npm run e2e:app    # the desktop app only
 npm run e2e:demo   # the demo page only
+npm run e2e:perf   # measurements: idle CPU, memory, a 50,000-line burst (not part of npm run e2e)
 ```
 
 The app runs in sandbox mode (`HELM_E2E=1`, `HELM_E2E_ROOT=<temp folder>`): it works on a throwaway folder with test git projects and keeps its settings, logs and browser data inside that folder, so your own folders and settings are never touched. The tests build the app with `e2e/tauri.e2e.json` on top of its config, which adds a test-only permission (resizing the window from the page) and creates the window hidden; a normal build never has either. In sandbox mode the app shows its window centered on the test screen, so it never appears on your main screen first: the screen named by `HELM_E2E_SCREEN` (a display name such as `\\.\DISPLAY1`, or a number counting screens from the left, starting at 0), otherwise the largest screen other than the main one with at least 1280x800 of usable space, otherwise the main screen. Screens smaller than that (such as a small status display) are never used. The demo tests run headless; with `--headed` their browser opens on the same screen. A failed test leaves a screenshot and the app's log in `e2e/test-results/`.

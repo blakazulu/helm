@@ -4,10 +4,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-Helm is a desktop terminal app built as a **Claude artifact**: one self-contained page, `helm.html`, published to claude.ai and meant to be installed as a desktop app through the Claude desktop app's "Install as app" feature. Installed, it uses the artifact `desktop` capability to run real shells (pty), read and write files, and run git. Anywhere else (browser, artifact panel, local preview) it runs a **demo mode** with a fake `~/Code` folder and fake shells.
+Helm is a desktop terminal built from one self-contained page, `helm.html`, that runs in three worlds:
+
+- **The Helm desktop app (Tauri 2, Windows):** `src-tauri/` wraps the page in WebView2 with a Rust backend (real shells, files, git, file watcher, admin, Explorer clipboard). This is the main way Helm runs.
+- **The Claude artifact**, published to claude.ai and installable through the Claude desktop app's "Install as app" feature; installed, it uses the artifact `desktop` capability for shells, files and git.
+- **Demo mode** anywhere else (browser, artifact panel, local preview): a fake `~/Code` folder and fake shells.
 
 - Live artifact: https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK (also in `artifact.json`). There is only one artifact; never publish a new one, always republish to this URL.
-- No build step, no package manager, no tests. Everything is in `helm.html` (CSS, markup, one inline script).
+- The page has no build step: everything is in `helm.html` (CSS, markup, one inline script). The app is `src-tauri/` (Rust) plus `tools/build-web.ps1`, which wraps `helm.html` into `dist/index.html`. Tests live in `e2e/` (Playwright).
 - `mockups/` holds the design rounds that led here; they are reference only, not shipped.
 - `docs/` explains architecture, the decisions the user made, open work, and the feature roadmap (`docs/ROADMAP.md`). Read `docs/DECISIONS.md` before changing behavior or look.
 
@@ -35,6 +39,19 @@ cd e2e; npm run e2e        # all; e2e:app = the Tauri app only, e2e:demo = _prev
 - Tag tests `@app` or `@demo` (projects pick by tag); fixtures `app`, `sandbox`, `preview` come from `e2e/fixtures`. Every feature adds `e2e/tests/<feature>.spec.ts` covering the app, and the demo where the feature exists there.
 - `.taurignore` hides `e2e/` from the Tauri CLI; without it the CLI takes `e2e/package.json` for the front-end folder and `beforeBuildCommand` fails.
 
+The app (Rust and the Tauri CLI; `cargo` lives in `~/.cargo/bin`):
+
+```powershell
+cd src-tauri
+cargo tauri dev     # debug Helm on your real folders; restart it after editing helm.html
+cargo tauri build   # release + per-user NSIS installer: target\release\bundle\nsis\Helm_<version>_x64-setup.exe
+cargo test; cargo clippy
+```
+
+Never run the installer or the release app on the user's behalf (it changes their system and shows a UAC prompt); hand them the installer path.
+
+End-to-end tests (`e2e/`, Node 24): `npm run e2e` builds the debug app with `e2e/tauri.e2e.json` and the demo page, then tests both (`e2e:app`, `e2e:demo` for one). `npm run e2e:perf` measures idle CPU, memory and a 50,000-line burst (see `e2e/perf/perf.spec.ts` for running it on a release build). The app runs in **sandbox mode** (`HELM_E2E=1`, `HELM_E2E_ROOT`): a throwaway folder with its own settings, logs and WebView2 profile, never the user's `C:\Code` or `%LOCALAPPDATA%\Helm`, and never a UAC relaunch. **Second-screen rule:** test windows open on the largest non-primary screen of at least 1280x800 (or `HELM_E2E_SCREEN`), never on the main screen first. Screenshots: only Helm's webview content, never full-screen or desktop captures.
+
 Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the artifact URL above (read the artifact first if this conversation has not published it). The `desktop` capability is stored on the artifact and carries forward; do not pass `capabilities` unless changing them.
 
 ## Artifact page rules that shape the code
@@ -55,7 +72,7 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 **Changes and git.** `REPOS` tracks every git project found in the sidebar (root repo plus any folder containing `.git`, via `findRepos`). `refreshRepo` runs `git status --porcelain` per project; `CHG` is the union of all changes and drives sidebar badges (`updateBadges`), glows and diffs. Only active projects are checked (`activeRepos`: the root's repo, visible project rows, projects with a window or peek): every 4 s while a terminal in them is working, every 15 s otherwise and only while Helm has focus, plus right away when a terminal goes quiet (`refreshSoon`), on focus, and on save (`refreshFor`). In the Tauri app (`IN_TAURI`, via `desktop.helm`): `refreshRepo` gets a project's status in one Rust call (`git_status`, which runs `git --no-optional-locks -c core.quotepath=false status` so it never rewrites `.git/index` and non-ASCII names come through), `findRepos` uses `find_repos`, and a file watcher (`watch_set`, `src-tauri/src/watch.rs`) on the tops of `activeRepos()` calls `refreshFor` on each change (`syncWatch` / `watchHit`, at most once a second per project); the timer then runs every 60 s (`pollMs()`), or 4 s if the watcher cannot start or some project could not be watched (`watchFailed`; those keep the 4 s / 15 s rule, `watched` ones only need 50 s). `git_status` also returns the branch (`-b` header), so the pill follows outside checkouts. In Rust, overflow rescans are throttled (one per 5 s plus one trailing) and Helm's own folders (`e2e::own_dirs`: data, logs, WebView2 profile) are never reported.
 
-**Shells and admin.** `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL (Windows) or login/zsh/bash/fish. "Run as administrator" uses Windows `sudo` in Inline mode (`ADMIN.mode` = `elevated` / `sudo` / `none`); each new window then shows a UAC prompt.
+**Shells and admin.** `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL (Windows) or login/zsh/bash/fish. In the artifact, "Run as administrator" uses Windows `sudo` in Inline mode (`ADMIN.mode` = `elevated` / `sudo` / `none`); each new window then shows a UAC prompt. In the app, Start as administrator elevates Helm itself once at launch (`admin.rs`), so `ADMIN.mode` is `elevated` or `none`.
 
 **Menus.** One menu system: `openMenu()` + `renderMenu()` (shell list, groups, Set default, admin switch), with a stacked sub-menu (`subMenu`, `ctx.sub`). Used by the + button, right-click on board / folders / files / bar, the Files dropdown, and Settings (`buildSettings`, `ctx.build`).
 
@@ -65,13 +82,18 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 **Sizing.** All CSS font sizes and control heights are `calc(Npx*var(--k))`; `--k` = chosen size / 13 (16px default). `applySettings()` sets `--k`, `--ui`, `--mono` and updates open terminals.
 
-## Planned: Tauri
+## The Tauri app
 
-The user plans to wrap Helm in Tauri (Rust backend, WebView2 front end) so it runs as a real app without the artifact install feature. Keep UI code talking only to the `FS` and session interfaces so a third backend (Tauri `invoke` commands) can slot in next to demo and Claude desktop. In Tauri, git refresh comes from a file watcher calling `refreshFor(path)`, with the timer as a 60 s safety net. See `docs/TODO.md`.
+`IN_TAURI` (`window.__TAURI__`) picks the third world. `tauriDesktop()` is a shim with the same names and result shapes as the Claude `desktop` API, each call an `invoke` of a Rust command, so UI code keeps talking only to `FS` and session objects. Keep new features working in all three worlds; Tauri-only behavior goes behind `IN_TAURI`.
+
+Rust modules (`src-tauri/src/`): `commands` (thin command wrappers: worker thread + `logging::timed_with`), `fsops` (list, stat, read, write), `exec` (`cmd /C`, no console, timeouts), `job` (the kill-on-close job: every child dies with Helm), `os`, `pty` (ConPTY shells, batched output over a Channel), `git` (`git_status`, `find_repos`), `watch` (`notify` watcher, `watch_set`; git refresh comes from it, the timer is a 60 s safety net), `admin` + `settings` (Start as administrator, `%LOCALAPPDATA%\Helm\settings.json`), `clip` + `transfer` (Explorer file clipboard, copy and move), `frame` (rounded corners, Mica read-out), `logging` + `perf` (daily log, CPU and memory samples), `e2e` (sandbox mode, test-screen placement). Shim map: `fs.*` to `helm_readdir/stat/exists/read_file/write_file`, `childProcess.exec` to `helm_exec`, `pty.spawn` to `pty_spawn/write/resize/kill`, `shell.openPath` to `helm_open_path`, `os` to `helm_os`, and `desktop.helm.*` for Rust-only actions (`git_status`, `find_repos`, `watch_set`, `admin_state`, `set_start_admin`, `restart_app`, `clip_read/write`, `transfer_plan/run`). Details in `docs/ARCHITECTURE.md`.
+
+The app has no Windows title bar: the page draws the Glass strip (`buildTopbar`, `.tauri .topbar`). Every close request (strip close, Alt+F4, taskbar) goes through `guardClose()`, which asks `confirmUnsavedAll()` first. Logging: failures and timings only; never terminal output, file contents, clipboard contents or typed text. Use the latest stable version of anything added.
 
 ## Working conventions for this project
 
 - Design changes: show options or mockups first and wait for the user's pick (the user's global rule). Small tweaks to an existing direction can go straight in. Present options inline (widget) or in the existing artifact; do not create new artifacts.
 - Keep every existing animation exactly as it looks (springs, materialize, flowing links, pulsing dots, glows, ping). Performance work may make them cheaper, never different.
-- Test with `_preview.html`, either in the browser pane or with the `agent-browser` CLI (preferred from the terminal; it renders WebGL and real animations). The pane is often hidden, which freezes `requestAnimationFrame`: tiles created in rAF and spring moves will not run there, so verify state through JS rather than screenshots.
+- App behavior is tested with `npm run e2e` in `e2e/` (must pass before committing app changes).
+- Test the page with `_preview.html`, either in the browser pane or with the `agent-browser` CLI (preferred from the terminal; it renders WebGL and real animations). The pane is often hidden, which freezes `requestAnimationFrame`: tiles created in rAF and spring moves will not run there, so verify state through JS rather than screenshots.
 - Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`.

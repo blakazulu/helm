@@ -27,6 +27,56 @@ APIs used in real mode: `fs` (readdir, stat, exists, readFile, writeFile), `pty.
 
 Sessions expose `onData / onState / onExit / onError / write / resize / kill` (+ `type` in demo). `onState` drives the busy/idle dots: demo sessions report it directly; real ones are "busy" while output flows and "idle" 1.2 s after it stops.
 
+## The Helm desktop app (Tauri)
+
+The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the same page. `tools/build-web.ps1` wraps `helm.html` in a doctype and charset into `dist/index.html` (Tauri's `beforeDevCommand` and `beforeBuildCommand` run it). `IN_TAURI` (`window.__TAURI__`, `withGlobalTauri`) adds the `tauri` class, builds the window frame and the close guard, and makes `boot()` go straight to `startReal()` with `desktop = tauriDesktop()`: no install banner, no access gate, no `setOptions`.
+
+### The shim
+
+`tauriDesktop()` has the Claude `desktop` API's names and result shapes; each call is an `invoke` (Rust errors become `Error`s so `e.message` works as before).
+
+| Page call | Rust command | Module |
+| --- | --- | --- |
+| `fs.readdir / stat / exists / readFile / writeFile` | `helm_readdir`, `helm_stat`, `helm_exists`, `helm_read_file`, `helm_write_file` | `fsops` |
+| `childProcess.exec(cmd, {cwd, timeout})` | `helm_exec` (`cmd /C`, no console window, timeout ends the whole tree) | `exec` |
+| `pty.spawn(file, args, opts)` and the session's `write / resize / kill` | `pty_spawn` (output and exit over a `Channel`), `pty_write`, `pty_resize`, `pty_kill` | `pty` |
+| `shell.openPath` | `helm_open_path` | `os` |
+| `os.platform / homedir` | `helm_os` (cached) | `os` |
+| `helm.gitStatus(top)`, `helm.findRepos(dirs)` | `git_status`, `find_repos` | `git` |
+| `helm.watchSet(tops, onChange)` | `watch_set` (change events over a `Channel`) | `watch` |
+| `helm.adminState / setStartAdmin / restartApp` | `admin_state`, `set_start_admin`, `restart_app` | `admin`, `settings` |
+| `helm.clipRead / clipWrite`, `helm.transferPlan / transferRun` | `clip_read`, `clip_write`, `transfer_plan`, `transfer_run` (progress over a `Channel`) | `clip`, `transfer` |
+| `log.*` (batched), Settings > Detailed logs / Open logs folder | `log_write`, `log_set_detailed`, `log_open_folder` | `logging` |
+| sandbox check at boot, Reduce effects read-out | `helm_e2e`, `window_frame` | `e2e`, `frame` |
+
+`app.dock.setIcon`, `window.setOptions` and `permissions` are no-ops that answer like a granted, installed app.
+
+### Rust modules
+
+- `lib.rs`: start order. Sandbox setup (`e2e::prepare`), the log, Start as administrator (`admin::startup`, which may relaunch through UAC and end this process before any window), the CPU and memory sampler, the kill-on-close job, then the Tauri builder (state, window corners, test-screen placement, commands). `RunEvent::Exit` logs "Helm closing".
+- `commands`: thin wrappers. Blocking work runs on a worker thread and goes through `logging::timed_with` (failures with their reason, slow calls as warnings).
+- `job`: one global Windows job with kill-on-close. Every child process (shells, `exec`, git) joins it, so when Helm exits or crashes Windows ends everything it started. Shells and `exec` also get a job of their own so `kill` and timeouts end their whole tree.
+- `pty`: ConPTY shells. Per terminal a reader, a pump that batches output (at most one event per 8 ms or 64 KiB, UTF-8 kept whole), a waiter and an input thread.
+- `fsops`, `exec`, `os`: files (long paths, Node-style error codes), commands, OS facts and opening files.
+- `git`, `watch`: one-call project status and discovery; the `notify` watcher (300 ms debounce, build folders ignored, overflow throttled).
+- `admin`, `settings`: Start as administrator and `%LOCALAPPDATA%\Helm\settings.json`.
+- `clip`, `transfer`: the Windows file clipboard (`CF_HDROP` + drop effect) and safe copy and move (temp file + rename, source removed only after a full copy).
+- `frame`: Windows 11 rounded corners and a read-out of the backdrop (Mica or none).
+- `logging`, `perf`: the daily log in `%LOCALAPPDATA%\Helm\logs` and Helm's CPU and memory every 5 minutes.
+- `e2e`: sandbox mode and test-screen placement (below).
+
+### Window and closing
+
+No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws the Glass strip (`buildTopbar`): "Helm", the ADMIN badge, minimize, maximize or restore, close; the strip is the drag region (`data-tauri-drag-region="deep"`). `guardClose()` listens to `onCloseRequested`, so the strip's close, Alt+F4, the taskbar and any other close request all pass through it: with unsaved files it restores and focuses the window and runs `confirmUnsavedAll()` (the per-file Save / Don't save / Cancel prompt). Cancel or a failed save calls `preventDefault`; otherwise the queued log lines are sent and Tauri destroys the window (no second request), the app exits and the kill-on-close job ends every child. A second close request while the prompt is up is ignored.
+
+### Dev loop, build and tests
+
+- `cargo tauri dev` in `src-tauri`: debug Helm on the real folders. Restart it after editing `helm.html`.
+- `cargo tauri build`: release `helm.exe` (no console window) and the per-user NSIS installer `target\release\bundle\nsis\Helm_<version>_x64-setup.exe` (installs to `%LOCALAPPDATA%\Helm`, Start menu shortcut, icon from `src-tauri/icons`, made with `cargo tauri icon icons/app-icon.png` from `drawIcon()` at 1024 px).
+- `npm run e2e` in `e2e/`: builds the debug app with `e2e/tauri.e2e.json` (window created hidden, a test-only resize permission) and the demo page, and runs Playwright against both: the app over the DevTools protocol of its WebView2, the demo in Chromium. `npm run e2e:perf` measures idle CPU, memory and an output burst (`e2e/perf/perf.spec.ts`).
+- **Sandbox mode** (`HELM_E2E=1`, `HELM_E2E_ROOT`): the sidebar root is the throwaway folder, and settings, logs and the WebView2 profile live in `<root>\.helm-e2e\`, never in the user's folders; Helm never relaunches through UAC and Restart now is refused.
+- **Second-screen rule:** in sandbox mode the window opens centered on the test screen (`HELM_E2E_SCREEN`, otherwise the largest screen other than the main one with at least 1280x800 of work area, otherwise the main one), never on the main screen first.
+
 ## Board and windows
 
 - `makeWindow({kind,...})` creates every window: title bar with traffic lights (close / fold / fill), drag (1:1 with grab offset, rubber-banded edges, momentum projection, springs with damping 1, or 0.8 after a fling), corner resize, double-click to fill. Windows live in `tiles[]`.
