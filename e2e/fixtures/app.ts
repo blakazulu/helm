@@ -33,10 +33,22 @@ async function freePort(): Promise<number> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Waits until `fn` returns something truthy, or throws `what` after `ms`. */
-async function until<T>(what: string, ms: number, fn: () => Promise<T | undefined | null | false>): Promise<T> {
+/**
+ * Waits until `fn` returns something truthy, or throws `what` after `ms`.
+ * `abort` is checked before every try: when it returns a reason, the wait ends
+ * at once with that reason (the app exiting during startup, for example)
+ * instead of running out the clock.
+ */
+async function until<T>(
+  what: string,
+  ms: number,
+  fn: () => Promise<T | undefined | null | false>,
+  abort?: () => string | undefined,
+): Promise<T> {
   const end = Date.now() + ms;
   for (;;) {
+    const why = abort?.();
+    if (why) throw new Error(`${why} (while waiting for ${what})`);
     const v = await fn().catch(() => undefined);
     if (v) return v;
     if (Date.now() > end) throw new Error(`Timed out after ${ms} ms: ${what}`);
@@ -68,12 +80,20 @@ export async function launchApp(sandbox: string): Promise<{ app: HelmApp; stop: 
       ...process.env,
       HELM_E2E: '1',
       HELM_E2E_ROOT: sandbox,
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+      // Keep drawing while other windows cover the app: an occluded WebView2 stops
+      // requestAnimationFrame, and Helm opens menus and windows on the next frame.
+      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [
+        `--remote-debugging-port=${port}`,
+        '--disable-features=CalculateNativeWinOcclusion',
+        '--disable-backgrounding-occluded-windows',
+        '--disable-renderer-backgrounding',
+      ].join(' '),
     },
     stdio: 'ignore',
   });
   let exited = false;
   child.on('exit', () => (exited = true));
+  const gone = () => (exited || child.exitCode !== null ? `the app exited during startup (code ${child.exitCode})` : undefined);
 
   let browser: Browser | undefined;
   const stop = async () => {
@@ -83,18 +103,24 @@ export async function launchApp(sandbox: string): Promise<{ app: HelmApp; stop: 
   };
 
   try {
-    await until(`DevTools on port ${port}`, 30_000, async () => {
-      if (exited) throw new Error('the app exited during startup');
-      const r = await fetch(`http://127.0.0.1:${port}/json/version`);
-      return r.ok;
-    });
+    await until(
+      `DevTools on port ${port}`,
+      30_000,
+      async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok,
+      gone,
+    );
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);
     const b = browser;
-    const page = await until('the Helm page', 20_000, async () => {
-      for (const ctx of b.contexts())
-        for (const p of ctx.pages()) if (p.url().includes('tauri.localhost') || (await p.title()) === 'Helm') return p;
-      return undefined;
-    });
+    const page = await until(
+      'the Helm page',
+      20_000,
+      async () => {
+        for (const ctx of b.contexts())
+          for (const p of ctx.pages()) if (p.url().includes('tauri.localhost') || (await p.title()) === 'Helm') return p;
+        return undefined;
+      },
+      gone,
+    );
     const consoleErrors: string[] = [];
     page.on('console', (m) => {
       if (m.type() === 'error') consoleErrors.push(m.text());
@@ -141,7 +167,8 @@ class Host {
 
 /** On failure: a screenshot of the app and a copy of its log in the test's output folder. */
 async function keepEvidence(app: HelmApp, info: TestInfo) {
-  await app.page.screenshot({ path: info.outputPath('app.png') }).catch(() => {});
+  // Bounded: a WebView2 that cannot paint (window hidden, app hung) would otherwise hold the teardown.
+  await app.page.screenshot({ path: info.outputPath('app.png'), timeout: 10_000 }).catch(() => {});
   for (const f of logFiles(sandboxLogs(app.sandbox))) fs.copyFileSync(f, info.outputPath(path.basename(f)));
 }
 

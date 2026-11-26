@@ -8,7 +8,8 @@ import path from 'node:path';
  *
  * - `alpha`: git project; `README.md` and `src/app.js` committed, then
  *   `README.md` modified and `notes.txt` left untracked.
- * - `beta`: clean git project (`index.html` committed).
+ * - `beta`: clean git project (`index.html` and a `package.json` with a `hi`
+ *   script committed).
  * - `notes`: plain folder (`todo.md`), not a git project.
  *
  * It lives in the temp folder, never under C:\Code or the user's profile data.
@@ -28,22 +29,35 @@ export function makeSandbox(): string {
   write('alpha/notes.txt', 'not tracked yet\n');
 
   write('beta/index.html', '<h1>Beta</h1>\n');
+  const pkg = { name: 'beta', private: true, scripts: { hi: `node -e "console.log('hi-e2e')"` } };
+  write('beta/package.json', JSON.stringify(pkg, null, 2) + '\n');
   repo(path.join(root, 'beta'));
 
   write('notes/todo.md', '- write tests\n');
   return root;
 }
 
+/**
+ * git without the user's or the system's git config (no global hooks,
+ * templates, signing or aliases), so the fixture is the same on every machine.
+ */
+const GIT_ENV = {
+  ...process.env,
+  GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+};
+
 /** git init + one commit of everything in `dir`, with a local identity. */
 function repo(dir: string) {
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: dir, stdio: 'pipe', windowsHide: true });
+  const git = (...args: string[]) =>
+    execFileSync('git', args, { cwd: dir, stdio: 'pipe', windowsHide: true, env: GIT_ENV });
   git('init', '--quiet', '--initial-branch=main');
   git('config', 'user.name', 'Helm E2E');
   git('config', 'user.email', 'e2e@helm.invalid');
   git('config', 'core.autocrlf', 'false');
   git('config', 'commit.gpgsign', 'false');
   git('add', '-A');
-  // A throwaway fixture repo: the user's global hooks have no business here.
+  // A throwaway fixture repo: hooks have no business here.
   git('commit', '--quiet', '--no-verify', '-m', 'first commit');
 }
 

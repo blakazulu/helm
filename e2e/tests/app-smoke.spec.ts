@@ -14,8 +14,9 @@ test.describe('app smoke', { tag: '@app' }, () => {
 
     // The Rust side reports sandbox mode and its root.
     expect(await page.evaluate(invoke, 'helm_e2e')).toEqual({ root: sandbox });
-    // The page picked it up as the root to use (Task 4 shows it in the sidebar).
+    // The page picked it up as the root to use, and the sidebar shows it.
     await expect.poll(() => page.evaluate(() => (globalThis as any).eval('E2E_ROOT'))).toBe(sandbox);
+    await expect(page.locator('#root-in')).toHaveValue(sandbox);
 
     // Real Rust file access sees the fixture projects.
     const names = (await page.evaluate(

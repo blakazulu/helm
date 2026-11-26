@@ -16,6 +16,8 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Logging for errors and performance. The desktop app keeps a readable log, one file per day in `%LOCALAPPDATA%\Helm\logs`, named by your local date (14 days kept, a new part after 20 MB, at most 10 parts a day). The same message repeating within 2 seconds is written once, followed by a count, so a burst of errors cannot flood the log. It records every failed action and why it failed, crashes with where they happened, page errors, slow actions (over half a second), long page freezes, startup times, terminal throughput, and Helm's own CPU and memory every 5 minutes. It never records terminal output, file contents, clipboard contents or anything you type.
 - Settings: Detailed logs, which adds step-by-step lines to the log (off by default). The desktop app adds Open logs folder; in the browser and the demo, Copy log copies the last 500 log lines.
 - End-to-end tests: one command (`npm run e2e` in `e2e/`) builds the desktop app and the demo page and tests both, the real app through its own window. The app runs in a sandbox mode for this, on a throwaway folder with its own settings, logs and browser data, so tests never touch your folders or settings. A failed test keeps a screenshot and the app's log.
+- Helm desktop app: Helm now runs for real in the app. The sidebar opens your Code folder (or the folder you last picked), terminals run real shells, files open, edit and save, git changes and side-by-side diffs show, package.json scripts run, and Claude windows start Claude Code. The app goes straight to your board, without the demo banner or the access prompt.
+- End-to-end tests for the app's real mode, on a throwaway folder: the sidebar, a PowerShell terminal, opening, editing and saving a file, git badges and diffs, running a package.json script, and the error for a folder that no longer exists.
 - Project folder with documentation: README, CLAUDE.md, architecture, decisions, open work, and a local preview script.
 - Settings: Terminal history, how many lines each terminal keeps (2,000 by default, was 5,000).
 - Settings: Reduce effects, which turns off the glass blur for a lighter, faster board. Animations stay the same.
@@ -27,6 +29,9 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - The flowing lines between windows keep flowing while you drag a window.
 
 ### Fixed
+- Helm froze as soon as a project had changed files when running for real on Windows (counting changes per folder never finished).
+- Reloading the desktop app's page ends the shells it had started instead of leaving them running unseen.
+- End-to-end tests stop at once when the app quits during startup instead of waiting 30 seconds, keep working while other windows cover the app, and build their test projects without your own git settings.
 - The bottom bar was rebuilt on every chunk of terminal output; now only the window whose state changed is updated.
 - The lines between windows were deleted and recreated on every mouse move during a drag; they are now updated in place.
 - Large files no longer recolor on every keystroke, and line numbers no longer rebuild while typing.

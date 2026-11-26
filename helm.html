@@ -318,6 +318,8 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}
 .xterm .composition-view.active{display:block}
 .xterm .xterm-viewport{background-color:transparent!important;overflow-y:scroll;cursor:default;position:absolute;right:0;left:0;top:0;bottom:0}
+/* xterm 6 scrolls with its own scrollbar; the old native one on the viewport would show through the see-through terminal */
+.xterm .xterm-viewport{scrollbar-width:none}.xterm .xterm-viewport::-webkit-scrollbar{display:none}
 .xterm .xterm-screen{position:relative}
 .xterm .xterm-screen canvas{position:absolute;left:0;top:0}
 .xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}
@@ -774,7 +776,7 @@ const chgOf=p=>CHG.get(FS.norm(p));
    tracked on its own; CHG is the union of all their changes. Polling rotates through projects. */
 const REPOS=new Map();             /* normalized top -> {top, branch, chg:Map, polled, busy} */
 let pollTimer=0,demoPolled=false;
-const repoFor=p=>{const k=FS.norm(p);let best=null;for(const [rk,r] of REPOS)if((k===rk||k.startsWith(rk+FS.norm(FS.sep)))&&(!best||rk.length>FS.norm(best.top).length))best=r;return best;};
+const repoFor=p=>{const k=FS.norm(p);let best=null;for(const [rk,r] of REPOS)if((k===rk||k.startsWith(rk+FS.sep))&&(!best||rk.length>FS.norm(best.top).length))best=r;return best;};
 function rebuildChg(){CHG=new Map();for(const r of REPOS.values())for(const [k,o] of r.chg)CHG.set(k,o);}
 async function refreshRepo(r){
   if(r.busy)return;r.busy=true;r.at=Date.now();
@@ -798,7 +800,7 @@ async function refreshRepo(r){
    - every 4 s while a terminal in it is working, every 15 s otherwise, and idle ones only while Helm has focus;
    - right away when a terminal in it goes quiet, when Helm regains focus, or when you save (refreshFor).
    A future Tauri build can call refreshFor(path) from a file watcher instead of relying on the timer. */
-const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.norm(FS.sep));};
+const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.sep);};
 function activeRepos(){
   const shown=new Set();document.querySelectorAll('#tree .row.repo').forEach(row=>{if(row.offsetParent)shown.add(FS.norm(row.dataset.path));});
   return [...REPOS.values()].filter(r=>inRepo(r,rootPath)||shown.has(FS.norm(r.top))||tiles.some(t=>inRepo(r,t.cwd||t.path))||(peek&&inRepo(r,peek.path)));
@@ -843,7 +845,8 @@ async function findRepos(entries){
 }
 function updateBadges(glow){
   /* count changes per folder once (walking each changed path's parents), so each row is a lookup */
-  const ns=FS.norm(FS.sep),perDir=new Map(),glowDirs=new Set();
+  /* FS.sep, not FS.norm(FS.sep): a real-mode norm trims trailing separators, which turns a lone one into "" (and this walk into an endless loop) */
+  const ns=FS.sep,perDir=new Map(),glowDirs=new Set();
   const up=(p,fn)=>{let i=p.lastIndexOf(ns);while(i>0){p=p.slice(0,i);fn(p);i=p.lastIndexOf(ns);}};
   for(const k of CHG.keys())up(k,d=>perDir.set(d,(perDir.get(d)||0)+1));
   const gl=glow?new Set([...glow].map(p=>FS.norm(p))):null;
@@ -1472,6 +1475,68 @@ function startDemo(){
 function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){busy=true;cb('busy');}clearTimeout(t);t=setTimeout(()=>{busy=false;cb('idle');},1200);};
   return{onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
     write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{})};}
+/* ==================== Tauri host ====================
+   In the Helm desktop app (Tauri), tauriDesktop() stands in for the Claude desktop API: the same
+   names and result shapes, each call going to a Rust command. Everything above FS and the
+   session objects runs unchanged. */
+const IN_TAURI=!!window.__TAURI__;
+if(IN_TAURI)document.documentElement.classList.add('tauri');
+function tauriDesktop(){
+  const {invoke,Channel}=window.__TAURI__.core;
+  /* Rust errors arrive as strings; Helm reads e.message, as with the Claude API */
+  const call=(cmd,args)=>invoke(cmd,args).catch(e=>{throw e instanceof Error?e:new Error(String(e));});
+  const ok=()=>Promise.resolve();
+  let osInfo=null;const osp=()=>osInfo??=call('helm_os');
+  /* terminals still running; a reload or close of the page ends them (nothing could reach them again) */
+  const live=new Set();
+  addEventListener('pagehide',()=>{for(const p of live)p.kill();});
+  /* One terminal. Keys typed before pty_spawn answers are kept and sent once it does (a new ConPTY
+     shell prints nothing until xterm answers its first cursor query, so no input may be lost), and
+     events that come before Helm attaches its handlers wait for them, in order. After the shell
+     ends, write, resize and kill do nothing (Rust has already forgotten the terminal). */
+  function spawn(file,args,{cwd,cols=80,rows=24}={}){
+    let id=null,dead=false,want=null,killWanted=false;const pend=[],queue=[],on={};
+    const flush=()=>{while(queue.length&&on[queue[0][0]]){const [k,v]=queue.shift();on[k](v);}};
+    const emit=(k,v)=>{queue.push([k,v]);flush();};
+    const attach=k=>f=>{on[k]=f;flush();};
+    const ch=new Channel();
+    ch.onmessage=m=>{
+      if(m.event==='data')emit('data',m.data.text);
+      else if(m.event==='exit'){dead=true;live.delete(p);emit('exit',{exitCode:m.data.exitCode});}
+      else if(m.event==='error')emit('error',new Error(m.data.message));};
+    const t0=performance.now();
+    call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,onEvent:ch}).then(n=>{
+      id=n;log.debug('pty','spawned',{id,ms:Math.round(performance.now()-t0)});
+      if(dead)return;
+      if(killWanted)return p.kill();
+      if(pend.length){const data=pend.join('');pend.length=0;invoke('pty_write',{id,data}).catch(()=>{});}
+      if(want&&(want[0]!==cols||want[1]!==rows))invoke('pty_resize',{id,cols:want[0],rows:want[1]}).catch(()=>{});
+    },e=>{dead=true;live.delete(p);pend.length=0;emit('error',e);});
+    /* a call that fails while the shell is still alive is worth a line; after it ended it is expected */
+    const quiet=what=>e=>{if(!dead)log.warn('pty',what+' failed',{id,reason:e?.message??String(e)});};
+    const p={
+      get pid(){return id;},
+      onData:attach('data'),onExit:attach('exit'),onError:attach('error'),
+      write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(quiet('write'));},
+      resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(quiet('resize'));},
+      kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});}};
+    live.add(p);return p;
+  }
+  return{
+    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),exists:path=>call('helm_exists',{path}),
+      readFile:(path,encoding='utf8')=>call('helm_read_file',{path,encoding}),writeFile:(path,data)=>call('helm_write_file',{path,data})},
+    /* cmd.exe itself not starting comes back as code and signal both null (reason in stderr):
+       that rejects, like a failed exec in the Claude API; a non-zero code or a timeout resolves */
+    childProcess:{exec:async(command,{cwd,timeout}={})=>{
+      const r=await call('helm_exec',{command,cwd:cwd??null,timeoutMs:timeout??null});
+      if(r.code==null&&r.signal==null)throw new Error(r.stderr||'the command could not start');return r;}},
+    pty:{spawn},
+    shell:{openPath:path=>call('helm_open_path',{path})},
+    os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
+    app:{dock:{setIcon:ok}},
+    window:{setOptions:()=>Promise.resolve({reloading:false})},
+    permissions:{state:()=>Promise.resolve('granted'),request:names=>Promise.resolve(Object.fromEntries((names||[]).map(n=>[n,'granted']))),manage:ok}};
+}
 async function startReal(){
   REAL=true;const t0=performance.now();
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
@@ -1496,12 +1561,13 @@ async function startReal(){
   /* start claude once the shell has printed something (after any admin approval) */
   makeAgent=(cwd,cols,rows,sh)=>{const s=makeSession(cwd,cols,rows,sh);const on=s.onData;let sent=false;
     s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write('claude\r'),600);}f(d);});return s;};
-  /* the sidebar starts on the Code folder (all projects); falls back to home */
-  let root=store.get('canvas-terminal-root');
+  /* the sidebar starts on the Code folder (all projects); falls back to home.
+     In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
+  let root=E2E_ROOT||store.get('canvas-terminal-root');
   if(!root){const code=win?'C:\\Code':home+'/Code';root=(await desktop.fs.exists(code).catch(()=>false))?code:home;}
   try{if(!(await desktop.fs.exists(root)))root=home;}catch{root=home;}
   setRoot(root);
-  const saved=store.get('canvas-terminal-layout');
+  const saved=E2E_ROOT?null:store.get('canvas-terminal-layout');
   if(Array.isArray(saved)&&saved.length){
     const made=[];for(const s of saved.slice(0,12)){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
     saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();
@@ -1515,7 +1581,15 @@ function showGate(html,actions){
   surface.appendChild(g);return g;
 }
 async function boot(){
-  if(window.__TAURI__)E2E_ROOT=(await window.__TAURI__.core.invoke('helm_e2e').catch(()=>null))?.root??null;
+  /* the Helm desktop app: no install banner, access gate or window options, straight to real mode */
+  if(IN_TAURI){
+    E2E_ROOT=(await window.__TAURI__.core.invoke('helm_e2e').catch(()=>null))?.root??null;
+    /* the sandbox never asks Windows for admin approval: a UAC prompt would stall the tests */
+    if(E2E_ROOT)ADMIN.want=false;
+    desktop=tauriDesktop();
+    phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
+    return startReal().catch(e=>log.error('startup','real mode failed to start',{reason:e?.message??String(e),stack:e?.stack}));
+  }
   desktop=window.claude?await window.claude.use('desktop').catch(()=>null):null;
   if(!desktop?.fs){
     startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});
