@@ -122,6 +122,17 @@ Rust reads and writes the Windows file clipboard (the file-list format Explorer 
 - Reduce effects turns off Mica (solid backdrop) as well as the blur.
 - **The exact look of the top strip and buttons is a visual decision: show the user a mockup before building it** (project rule).
 
+### Logging (added at the user's request)
+
+A complete logging system covering errors and performance, written so a log file can be handed to Claude to diagnose a problem.
+
+- **Files:** `%LOCALAPPDATA%\Helm\logs\helm-YYYY-MM-DD.log`, one per day, kept 14 days, each capped at 20 MB. Plain readable lines: timestamp, level, area, message, then `key=value` details.
+- **Errors:** every failed Rust action (what was attempted and why it failed), every JavaScript error and unhandled promise rejection in the page, and Rust panics with a backtrace. Errors are written to disk immediately.
+- **Performance:** startup phase timings; duration of every Rust action, with a warning above 500 ms; git status and watcher activity; terminal throughput per window; page long tasks over 200 ms; Helm's own CPU and memory every 5 minutes.
+- **Levels:** error, warn and info always on; a **Detailed logs** switch in Settings adds debug. Settings also gets **Open logs folder**.
+- **Privacy:** never terminal output, file contents, clipboard contents or anything typed; only metadata (paths, sizes, timings, exit codes, counts).
+- **Artifact and demo:** no file access, so the same logging calls keep a small in-memory ring buffer that Settings can copy.
+
 ### Closing
 
 Closing the window ends every shell and agent started by Helm (process trees), stops the watcher and exits. Unsaved files still go through Helm's Save / Don't save / Cancel prompt before the window closes.
@@ -135,6 +146,16 @@ Closing the window ends every shell and agent started by Helm (process trees), s
 ### App icon and launch
 
 The Fleet icon (`drawIcon()`) is exported to PNG and turned into the app's icon set. The first build produces the app executable (and, at the builder's choice, a simple installer) plus a Start menu shortcut.
+
+### End-to-end testing (added at the user's request)
+
+Every feature is tested end to end, not only with unit tests.
+
+- **Real app, real Rust:** Playwright (newest stable) connects over the Chrome DevTools Protocol to the built Helm window's WebView2 (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=<port>`) and drives the real interface: clicks, keys, drags, menus. The Rust backend really runs shells, files and git.
+- **Sandbox mode:** when `HELM_E2E=1` is set, Helm uses `HELM_E2E_ROOT` as the sidebar folder, a separate settings and logs folder under it, and never relaunches as administrator. Each run builds a temporary fixture folder with throwaway git projects. It never touches `C:\Code` or the user's settings.
+- **Both worlds:** the same suite runs against the artifact/demo page (`_preview.html`) in a normal browser, so the artifact cannot regress unnoticed.
+- **One command:** `npm run e2e` (in `e2e/`) builds what it needs and runs everything; failures keep a screenshot and the app's log file.
+- **Manual only:** the UAC prompt itself and pasting inside Explorer's own window (Windows does not let tests click them). Everything around them (the admin state Helm reports, the file clipboard Helm reads and writes) is covered automatically.
 
 ## How we'll know it works
 
