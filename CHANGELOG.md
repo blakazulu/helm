@@ -54,7 +54,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Large files no longer recolor on every keystroke, and line numbers no longer rebuild while typing.
 - A window filled with the green light now keeps filling the board when Helm's window gets smaller or bigger, and the green light still brings it back to its own size. A window too big for a smaller board can now be scrolled into view: the board shows thin scrollbars only while a window reaches past its edge.
 - Dragging or resizing a filled window now makes it a normal window again (as in Windows), so it stays where you put it when Helm's window changes size.
-- Helm can always be closed: if its page stops answering, a second close after 3 seconds closes it anyway, and three closes within 5 seconds close it even while a save is stuck (the log names any unsaved files). Closing while another question is on screen no longer stacks a second prompt; Helm just comes to the front.
+- Helm can always be closed: if its page stops answering, a second close after 3 seconds closes it anyway, and three separate closes about a second or more apart close it even while a save is stuck (the log names any unsaved files); a held Alt+F4 or a quick double or triple click on close only keeps the save prompt up. Closing while another question is on screen no longer stacks a second prompt; Helm just comes to the front.
 - The ADMIN badge in the app's top strip now scales with the text size setting.
 
 ### Security

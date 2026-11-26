@@ -66,10 +66,11 @@ function stillRunning(procs: Proc[]): Proc[] {
 }
 
 /**
+ * `times` close requests `gapMs` apart (one PowerShell, so they can come quickly).
  * A close request from Windows, the way Alt+F4 and the taskbar's Close window
  * send it: WM_SYSCOMMAND / SC_CLOSE to Helm's window, posted from outside the app.
  */
-function windowsClose(appPid: number) {
+function windowsClose(appPid: number, times = 1, gapMs = 0) {
   execFileSync(
     'powershell.exe',
     [
@@ -78,7 +79,8 @@ function windowsClose(appPid: number) {
       '-Command',
       `Add-Type -Namespace HelmE2E -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'; ` +
         `$h = (Get-Process -Id ${appPid}).MainWindowHandle; if ($h -eq 0) { throw 'no Helm window' }; ` +
-        `if (-not [HelmE2E.W]::PostMessageW($h, 0x0112, [IntPtr]0xF060, [IntPtr]0)) { throw 'PostMessage failed' }`,
+        `for ($i = 0; $i -lt ${times}; $i++) { if ($i -gt 0) { Start-Sleep -Milliseconds ${gapMs} }; ` +
+        `if (-not [HelmE2E.W]::PostMessageW($h, 0x0112, [IntPtr]0xF060, [IntPtr]0)) { throw 'PostMessage failed' } }`,
     ],
     { stdio: 'pipe', windowsHide: true },
   );
@@ -288,24 +290,38 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
     }
   });
 
-  test('a save that never finishes: the third close request within 5 s closes Helm', async () => {
+  test('quick repeats keep the prompt; three deliberate requests close Helm while a save never finishes', async () => {
     test.setTimeout(150_000);
     const { app, root, file, stop } = await appWithUnsavedFile();
     try {
       const { page } = app;
       const kids = await lastingChildren(app);
-      // The save hangs (an unreachable drive, say).
-      await page.evaluate(() => {
-        for (const t of (globalThis as any).eval('tiles')) if (t.kind === 'file') t.view.save = () => new Promise(() => {});
-      });
       windowsClose(app.pid);
       const dlg = page.locator('.dlg.on');
       await expect(dlg).toContainText('Save changes to app.js?');
+
+      // A held Alt+F4 or a quick burst: 5 requests within 1 s, and a triple click on the strip's
+      // close button. The prompt stays, Helm stays open.
+      windowsClose(app.pid, 5, 200);
+      await page.locator('#tb-close').click({ clickCount: 3, force: true });
+      await page.waitForTimeout(1000);
+      expect(alive(app.pid)).toBe(true);
+      await expect(page.locator('.dlg')).toHaveCount(1);
+      await expect(dlg).toContainText('Save changes to app.js?');
+      expect(logText(root)).not.toContain('closing without waiting');
+
+      // Let those counts expire, then the save hangs (an unreachable drive, say).
+      await page.waitForTimeout(5500);
+      await page.evaluate(() => {
+        for (const t of (globalThis as any).eval('tiles')) if (t.kind === 'file') t.view.save = () => new Promise(() => {});
+      });
       await dlg.locator('button', { hasText: 'Save' }).last().click();
       await expect(page.locator('.dlg')).toHaveCount(0);
-      // The second request only brings Helm to the front...
+      // Three deliberate requests, 1.2 s apart: the first two only bring Helm to the front...
       windowsClose(app.pid);
-      await page.waitForTimeout(500);
+      await page.waitForTimeout(1200);
+      windowsClose(app.pid);
+      await page.waitForTimeout(1200);
       expect(alive(app.pid)).toBe(true);
       // ...the third closes it.
       windowsClose(app.pid);

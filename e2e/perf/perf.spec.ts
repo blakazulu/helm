@@ -6,10 +6,10 @@ import type { Page } from '@playwright/test';
 import { launchApp } from '../fixtures/app';
 import { APP_EXE } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
+import { expect, test } from '../fixtures';
 
 /** HELM_E2E_EXE (this run only): a ready build to measure, otherwise the debug test build. */
 const EXE = process.env.HELM_E2E_EXE || APP_EXE;
-import { expect, test } from '../fixtures';
 
 /**
  * Helm's performance in sandbox mode, measured, not checked: `npm run e2e:perf`.

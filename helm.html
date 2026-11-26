@@ -1800,7 +1800,9 @@ function frameEffects(){
    every process Helm started. Each request is acknowledged to Rust at once (close_ack, with the
    unsaved paths): if the page cannot answer (stuck or crashed), Rust closes Helm on the next request
    after 3 s (closing.rs). While a prompt or another dialog is up, a request only brings Helm to the
-   front; the third request within 5 s closes Helm anyway (a save that never finishes cannot trap it). */
+   front; three deliberate requests while it is up close Helm anyway (a save that never finishes cannot
+   trap it): a request counts only 1 s or more after the last one counted, and all three within 5 s, so a
+   held Alt+F4 or a triple click counts once. */
 function guardClose(){
   const win=window.__TAURI__.window.getCurrentWindow();let asking=false,reqs=[];
   const unsavedPaths=()=>[...(peek?.v?.dirty?[peek.path]:[]),...tiles.filter(t=>t.kind==='file'&&t.view?.dirty).map(t=>t.path)];
@@ -1808,8 +1810,8 @@ function guardClose(){
   win.onCloseRequested(async e=>{
     const unsaved=unsavedPaths();
     try{window.__TAURI__.core.invoke('close_ack',{unsaved}).catch(()=>{});}catch{}
-    const now=Date.now();reqs=reqs.filter(t=>now-t<5000);reqs.push(now);
     if(asking||dialogOpen){
+      const now=Date.now();reqs=reqs.filter(t=>now-t<5000);if(!reqs.length||now-reqs[reqs.length-1]>=1000)reqs.push(now);
       if(reqs.length>=3){log.warn('window','closing without waiting for the prompt',{requests:reqs.length,unsaved:unsaved.length,files:unsaved.join('; ')||null});await log.flush();return;}
       e.preventDefault();front();return;}
     /* the log is written in batches: what is queued goes out before the window does */
@@ -1820,6 +1822,8 @@ function guardClose(){
     finally{asking=false;reqs=[];}
     if(ok){log.info('window','closing',{unsaved:true});await log.flush();}else{e.preventDefault();log.info('window','close cancelled');}
   }).catch(err=>log.error('window','close requests unavailable',{reason:err?.message??String(err)}));
+  /* a held Alt+F4: only the first press asks to close (Windows may still repeat it; the 1 s rule covers that) */
+  addEventListener('keydown',e=>{if(e.repeat&&e.altKey&&e.key==='F4')e.preventDefault();},true);
 }
 if(IN_TAURI){document.documentElement.dataset.backdrop='mica';buildTopbar();guardClose();}
 function tauriDesktop(){
