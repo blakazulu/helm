@@ -195,6 +195,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .menu hr{border:0;height:.5px;background:var(--hair);margin:6px 4px}
 .menu .tg{display:flex;align-items:flex-start;gap:10px;padding:6px 8px 6px 10px;font-size:calc(12px*var(--k))}
 .menu .tg small{display:block;color:var(--faint);font-size:calc(11px*var(--k));line-height:1.4;margin-top:2px}
+.menu .tg .restart{margin-top:6px}
 .switch{margin-left:auto;flex:none;width:34px;height:20px;border-radius:999px;background:rgba(255,255,255,.18);border:0;padding:0;position:relative;cursor:pointer;transition:background 160ms ease-out}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:translate 240ms var(--spring)}
 .switch[aria-checked=true]{background:var(--green)}
@@ -732,11 +733,15 @@ function buildSettings(m){
 /* ==================== shells ==================== */
 const SHELL_C={pwsh:'#0A84FF',powershell:'#5E5CE6',cmd:'#98989D',gitbash:'#FF9F0A',wsl:'#30D158',login:'#64D2FF',zsh:'#64D2FF',bash:'#FF9F0A',fish:'#30D158'};
 let SHELLS=[{id:'pwsh',name:'PowerShell 7',g:'PS'},{id:'powershell',name:'Windows PowerShell',g:'PS'},{id:'cmd',name:'Command Prompt',g:'C:'},{id:'gitbash',name:'Git Bash',g:'$'}];
-const ADMIN={want:store.get('canvas-terminal-admin')??true,mode:'demo',sudoPath:'sudo.exe',warned:false};
+/* want: the artifact's per-window Sudo switch. In the Helm app (Tauri) the switch is Start as administrator instead:
+   app is what Rust reported at launch (elevated, start_admin, declined), start the setting now, launched its value at launch */
+const ADMIN={want:store.get('canvas-terminal-admin')??true,mode:'demo',sudoPath:'sudo.exe',warned:false,app:null,start:true,launched:true,saving:Promise.resolve()};
 const defaultShell=()=>{const id=store.get('canvas-terminal-shell')||'pwsh';return SHELLS.find(s=>s.id===id)||SHELLS[0];};
 const shellById=id=>SHELLS.find(s=>s.id===id)||defaultShell();
 const isElevated=()=>ADMIN.mode==='elevated'||(ADMIN.want&&(ADMIN.mode==='sudo'||ADMIN.mode==='demo'));
-function adminNote(){return{demo:'Applies once installed: each new window asks Windows for admin approval.',elevated:'The Claude app runs as administrator, so every shell is admin.',
+function adminNote(){if(IN_TAURI)return ADMIN.mode==='elevated'?'Helm is running as administrator, so every shell is admin. A change applies when Helm restarts.'
+  :'When on, Windows asks once for admin approval as Helm opens. A change applies when Helm restarts.';
+  return{demo:'Applies once installed: each new window asks Windows for admin approval.',elevated:'The Claude app runs as administrator, so every shell is admin.',
   sudo:'Each new window asks Windows for admin approval (UAC).',none:'Not available yet: turn on Sudo for Windows in Settings > System > Advanced and set it to Inline, or run the Claude app as administrator.',
   na:'Not available on this system.'}[ADMIN.mode];}
 const toPosix=p=>p.replace(/^([A-Za-z]):/,(m,d)=>'/'+d.toLowerCase()).replace(/\\/g,'/');
@@ -749,8 +754,10 @@ async function detectShells(win){
       for(const p of ps)if(await desktop.fs.exists(p).catch(()=>false)){list.push({id,name:id,g:'$',file:p,args:()=>['-l']});break;}
     ADMIN.mode='na';return list;
   }
-  const [pw,ps,cs,wl,su,net,reg]=await Promise.all([ex('where pwsh'),ex('where powershell'),ex('echo %ComSpec%'),ex('wsl.exe --list --quiet'),ex('where sudo'),
-    desktop.childProcess.exec('net session',{timeout:6000}).then(r=>r.code===0).catch(()=>false),ex('reg query HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo /v Enabled')]);
+  /* the Helm app decided admin at launch (Start as administrator): no Sudo or elevation checks there */
+  const T=IN_TAURI;
+  const [pw,ps,cs,wl,su,net,reg]=await Promise.all([ex('where pwsh'),ex('where powershell'),ex('echo %ComSpec%'),ex('wsl.exe --list --quiet'),T?'':ex('where sudo'),
+    T?false:desktop.childProcess.exec('net session',{timeout:6000}).then(r=>r.code===0).catch(()=>false),T?'':ex('reg query HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo /v Enabled')]);
   const list=[];
   if(first(pw))list.push({id:'pwsh',name:'PowerShell 7',g:'PS',file:first(pw),args:cwd=>['-NoLogo','-WorkingDirectory',cwd]});
   list.push({id:'powershell',name:'Windows PowerShell',g:'PS',file:first(ps)||'powershell.exe',args:cwd=>['-NoLogo','-NoExit','-Command',`Set-Location -LiteralPath '${cwd.replace(/'/g,"''")}'`]});
@@ -760,6 +767,7 @@ async function detectShells(win){
   const distro=first((wl||'').replace(/\u0000/g,''));
   if(distro)list.push({id:'wsl',name:'WSL ('+distro+')',g:'~$',file:'wsl.exe',args:cwd=>['--cd',cwd]});
   const m=(reg||'').match(/Enabled\s+REG_DWORD\s+0x([0-9a-f]+)/i),sv=m?parseInt(m[1],16):0;
+  if(T){ADMIN.mode=ADMIN.app?.elevated?'elevated':'none';return list;}
   ADMIN.sudoPath=first(su)||'sudo.exe';
   ADMIN.mode=net?'elevated':(first(su)&&sv===3)?'sudo':'none';
   return list;
@@ -1100,7 +1108,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[sh.id]||'';
   t.el.querySelector('.bar b').after(tag);
   if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.title='Running as administrator';tag.after(a);}
-  if(REAL&&ADMIN.want&&!t.elevated&&ADMIN.mode==='none'&&!ADMIN.warned){ADMIN.warned=true;
+  if(REAL&&!IN_TAURI&&ADMIN.want&&!t.elevated&&ADMIN.mode==='none'&&!ADMIN.warned){ADMIN.warned=true;
     term.write('\x1b[38;2;255;214;10mNot running as admin. Turn on Sudo for Windows (Settings > System > Advanced, mode: Inline), or run the Claude app as administrator.\x1b[0m\r\n');}
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
@@ -1315,6 +1323,20 @@ function askChoice(title,body,buttons,host=surface){return new Promise(res=>{
   document.addEventListener('keydown',key,true);scrim.onclick=()=>done('cancel');
 });}
 const askSave=name=>askChoice('Save changes to '+name+'?',"Your changes will be lost if you don't save them.",[['cancel','Cancel'],['discard',"Don't save"],['save','Save',true]]);
+/* before Helm restarts (or closes): each unsaved file gets the save prompt in turn; false when the user cancels or a save fails */
+async function confirmUnsavedAll(){
+  const views=[];if(peek?.v?.dirty)views.push([peek.path,peek.v]);
+  for(const t of tiles)if(t.kind==='file'&&t.view?.dirty)views.push([t.path,t.view]);
+  for(const [path,v] of views){if(!v.dirty)continue;const r=await askSave(baseName(path));if(r==='cancel')return false;if(r==='save'&&!(await v.save()))return false;}
+  return true;
+}
+/* Restart now (Helm app): the new Helm follows Start as administrator */
+async function restartApp(){
+  await ADMIN.saving;
+  if(!(await confirmUnsavedAll()))return;
+  log.info('admin','restart',{start_admin:ADMIN.start});
+  try{await desktop.helm.restartApp();}catch(e){log.error('admin','restart failed',{reason:e.message||String(e)});toast('Could not restart: '+(e.message||e));}
+}
 async function requestClose(t){
   if(t.kind==='file'&&t.view?.dirty){const r=await askSave(baseName(t.path));if(r==='cancel')return;if(r==='save'&&!(await t.view.save()))return;}
   closeTile(t);
@@ -1407,7 +1429,15 @@ function renderMenu(m,ctx){
     b.onclick=e=>{if(e.target.closest('.def')){if(sh.id!==def.id){store.set('canvas-terminal-shell',sh.id);toast(sh.name+' is now the default');renderMenu(m,ctx);m.querySelectorAll('.mi')[SHELLS.indexOf(sh)+(ctx.before?ctx.before.length:0)]?.focus();}return;}closeMenu();ctx.open(sh);};
     m.appendChild(b);}
   if(ctx.after){m.insertAdjacentHTML('beforeend','<hr>');ctx.after.forEach(x=>item(...x));}
-  if(ADMIN.mode!=='na'){
+  if(ADMIN.mode!=='na'&&IN_TAURI){
+    /* the Helm app: one switch for the whole app, applied on the next launch */
+    m.insertAdjacentHTML('beforeend','<hr><div class="tg"><div>Start as administrator<small></small><button class="mini pri restart" hidden>Restart now</button></div><button class="switch" role="switch" aria-label="Start Helm as administrator"></button></div>');
+    const sw=m.querySelector('.switch'),rs=m.querySelector('.tg .restart');m.querySelector('.tg small').textContent=adminNote();
+    const show=()=>{sw.setAttribute('aria-checked',String(ADMIN.start));rs.hidden=ADMIN.start===ADMIN.launched;};show();
+    sw.onclick=()=>{const on=!ADMIN.start;ADMIN.start=on;show();
+      ADMIN.saving=ADMIN.saving.then(()=>desktop.helm.setStartAdmin(on)).catch(e=>{ADMIN.start=!on;if(sw.isConnected)show();toast('Could not save the setting: '+(e.message||e));});};
+    rs.onclick=()=>{closeMenu();restartApp();};
+  } else if(ADMIN.mode!=='na'){
     m.insertAdjacentHTML('beforeend','<hr><div class="tg"><div>Run as administrator<small></small></div><button class="switch" role="switch" aria-label="Run new windows as administrator"></button></div>');
     const sw=m.querySelector('.switch');const forced=ADMIN.mode==='elevated';
     sw.setAttribute('aria-checked',String(forced||ADMIN.want));sw.disabled=forced;m.querySelector('.tg small').textContent=adminNote();
@@ -1591,7 +1621,10 @@ function tauriDesktop(){
     /* Helm's own Rust actions, with no Claude API counterpart: project status and discovery in one call
        each, and the file watcher (each watch_set gets a new channel; Rust drops the old one) */
     helm:{gitStatus:top=>call('git_status',{top}),findRepos:dirs=>call('find_repos',{dirs}),
-      watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});}},
+      watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
+      /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
+      adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
+      setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title)},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},
@@ -1655,6 +1688,12 @@ async function boot(){
     /* the sandbox never asks Windows for admin approval: a UAC prompt would stall the tests */
     if(E2E_ROOT)ADMIN.want=false;
     desktop=tauriDesktop();
+    /* Start as administrator was settled before the window opened; the page only reports it */
+    ADMIN.app=await desktop.helm.adminState().catch(e=>{log.error('admin','admin state failed',{reason:e.message});return null;});
+    if(ADMIN.app){ADMIN.start=ADMIN.launched=ADMIN.app.start_admin;ADMIN.mode=ADMIN.app.elevated?'elevated':'none';
+      if(ADMIN.app.elevated)desktop.helm.setTitle('Helm (admin)').catch(e=>log.error('admin','could not set the window title',{reason:e.message||String(e)}));
+      if(ADMIN.app.declined)toast('Running without admin');}
+    else ADMIN.mode='none';
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
     return startReal().catch(realFailed);
   }

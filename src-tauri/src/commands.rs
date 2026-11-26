@@ -9,12 +9,14 @@ use std::sync::Arc;
 
 use tauri::ipc::Channel;
 
+use crate::admin::{self, AdminState};
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
 use crate::fsops::{self, DirEntry, Stat};
 use crate::git::{self, Status};
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
+use crate::settings;
 use crate::watch::{SetResult, WatchEvent, Watcher};
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
@@ -223,6 +225,54 @@ pub fn helm_e2e() -> Option<E2eInfo> {
         Ok(info)
     })
     .unwrap_or(None)
+}
+
+// ---- Start as administrator (Tauri only; the artifact keeps its Sudo switch) --
+
+/// Whether Helm runs elevated, the Start as administrator setting (read from
+/// the settings file), and whether a wanted elevation was declined at launch.
+#[tauri::command]
+pub async fn admin_state() -> Result<AdminState, String> {
+    blocking(move || {
+        timed_with("admin", "state", OkLevel::Debug, |kv| {
+            let s = admin::state();
+            kv.num("elevated", s.elevated)
+                .num("start_admin", s.start_admin)
+                .num("declined", s.declined);
+            Ok(s)
+        })
+    })
+    .await?
+}
+
+/// The Start as administrator switch. Applies on the next launch.
+#[tauri::command]
+pub async fn set_start_admin(on: bool) -> Result<(), String> {
+    blocking(move || {
+        timed_with("admin", "set_start_admin", OkLevel::Info, |kv| {
+            kv.num("on", on);
+            let mut s = settings::load();
+            s.start_admin = on;
+            settings::save(&s)
+        })
+    })
+    .await?
+}
+
+/// Restart now: starts a new Helm, then exits this one (which ends its
+/// shells). The page has already asked about unsaved files.
+#[tauri::command]
+pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
+    blocking(move || {
+        timed_with("admin", "restart", OkLevel::Info, |kv| {
+            let how = admin::restart()?;
+            kv.str("as", how);
+            Ok(())
+        })
+    })
+    .await??;
+    app.exit(0);
+    Ok(())
 }
 
 // ---- log --------------------------------------------------------------------

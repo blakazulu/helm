@@ -91,8 +91,11 @@ pub fn sandbox() -> Option<&'static Sandbox> {
         .as_ref()
 }
 
+/// Tests only: `1` plays a declined UAC prompt at launch, so the page shows
+/// "Running without admin". Honored in sandbox mode alone.
+pub const ENV_ADMIN_DECLINED: &str = "HELM_E2E_ADMIN_DECLINED";
+
 /// True in sandbox mode.
-#[allow(dead_code)] // first used by the run-as-administrator relaunch
 pub fn active() -> bool {
     sandbox().is_some()
 }
@@ -112,9 +115,13 @@ fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>) -> Pa
 /// Where Helm keeps its own files (settings file, logs folder). The one place
 /// that decides between the user's folder and the sandbox; `settings.rs`
 /// stores its file here.
-#[allow(dead_code)] // first used by the app settings file
 pub fn app_data_dir() -> PathBuf {
     data_dir_for(sandbox(), std::env::var_os("LOCALAPPDATA").as_deref())
+}
+
+/// True when the tests ask to play a declined UAC prompt (sandbox mode only).
+pub fn simulate_admin_declined() -> bool {
+    active() && std::env::var_os(ENV_ADMIN_DECLINED).is_some_and(|v| v == "1")
 }
 
 /// The log folder: `%LOCALAPPDATA%\Helm\logs`, or the sandbox's.

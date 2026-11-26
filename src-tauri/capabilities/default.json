@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Permissions for the main Helm window",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-set-title"]
 }

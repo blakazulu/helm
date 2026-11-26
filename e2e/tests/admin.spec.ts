@@ -1,0 +1,217 @@
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { launchApp } from '../fixtures/app';
+import { sandboxData } from '../fixtures/paths';
+import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
+import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+
+/**
+ * Start as administrator in the Helm app. The UAC prompt itself is manual
+ * only; sandbox mode never relaunches, so these tests check everything around
+ * it: the state Rust reports, the settings file, the shell-menu switch and
+ * Restart now (with its unsaved-file prompt), and the "Running without admin"
+ * note, played with HELM_E2E_ADMIN_DECLINED=1. The demo page (the artifact)
+ * keeps its per-window Run as administrator switch.
+ */
+
+const invoke = (page: Page, cmd: string, args?: Record<string, unknown>) =>
+  page.evaluate(([cmd, args]) => (window as any).__TAURI__.core.invoke(cmd, args), [cmd, args] as const);
+
+const settingsFile = (root: string) => path.join(sandboxData(root), 'settings.json');
+const readSettings = (root: string) => {
+  try {
+    return JSON.parse(fs.readFileSync(settingsFile(root), 'utf8'));
+  } catch {
+    return null;
+  }
+};
+const logText = (root: string) =>
+  logFiles(sandboxLogs(root))
+    .map((f) => fs.readFileSync(f, 'utf8'))
+    .join('');
+
+/** Whether this test run itself is elevated (the app then inherits it). */
+function runnerElevated(): boolean {
+  try {
+    execFileSync('net', ['session'], { stdio: 'ignore', windowsHide: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Opens the + shell menu and returns it. */
+async function shellMenu(page: Page) {
+  await page.locator('#new-btn').click();
+  const menu = page.locator('.menu.on');
+  await expect(menu).toBeVisible();
+  return menu;
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('start as administrator', { tag: '@app' }, () => {
+  test('Rust reports the admin state, with the setting on by default', async ({ app, sandbox }) => {
+    const { page } = app;
+    // No settings file yet in the sandbox: the default is on.
+    expect(fs.existsSync(settingsFile(sandbox))).toBe(false);
+    expect(await invoke(page, 'admin_state')).toEqual({
+      elevated: runnerElevated(),
+      start_admin: true,
+      declined: false,
+    });
+    // Logged once at startup; sandbox mode never relaunches.
+    await expect.poll(() => logText(sandbox)).toMatch(/admin state .*start_admin=true.*sandbox=true/);
+    expect(logText(sandbox)).not.toContain('started elevated copy');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the shell menu has one Start as administrator switch, no Sudo, and Restart now after a change', async ({
+    app,
+    sandbox,
+  }) => {
+    const { page } = app;
+    // The app never warns about admin in a terminal.
+    await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
+    expect(await page.evaluate(() => (globalThis as any).eval('ADMIN.mode'))).toMatch(/^(elevated|none)$/);
+    const termText = () =>
+      page.evaluate(() => {
+        const t = (globalThis as any).eval('tiles').find((t: any) => t.term);
+        const b = t.term.buffer.active;
+        let s = '';
+        for (let y = 0; y < b.length; y++) s += (b.getLine(y)?.translateToString(true) ?? '') + '\n';
+        return s;
+      });
+    await expect.poll(termText, { timeout: 20_000 }).toContain(sandbox);
+    expect(await termText()).not.toContain('Not running as admin');
+
+    const menu = await shellMenu(page);
+    const tg = menu.locator('.tg');
+    await expect(tg).toContainText('Start as administrator');
+    await expect(tg).toContainText('A change applies when Helm restarts.');
+    await expect(menu).not.toContainText('Run as administrator');
+    await expect(menu).not.toContainText('Sudo');
+    const sw = tg.locator('.switch');
+    const restart = tg.locator('.restart');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await expect(sw).toBeEnabled();
+    await expect(restart).toBeHidden();
+
+    // Off: written to the settings file through set_start_admin, Restart now shows.
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(() => readSettings(sandbox)).toEqual({ start_admin: false });
+    expect((await invoke(page, 'admin_state')).start_admin).toBe(false);
+    await expect(restart).toBeVisible();
+    await expect(restart).toHaveText('Restart now');
+
+    // Back on: same as at launch, so no restart needed.
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await expect.poll(() => readSettings(sandbox)).toEqual({ start_admin: true });
+    await expect(restart).toBeHidden();
+
+    // Off again, for the next test.
+    await sw.click();
+    await expect.poll(() => readSettings(sandbox)).toEqual({ start_admin: false });
+    await expect(restart).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu.on')).toHaveCount(0);
+    expect(logText(sandbox)).toMatch(/set_start_admin done .*on=false/);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Restart now asks about unsaved files first; Cancel keeps Helm open', async ({ app, sandbox }) => {
+    const { page } = app;
+    const file = path.join(sandbox, 'alpha', 'src', 'app.js');
+    await page.evaluate((p) => (globalThis as any).eval('openFileTile')(p), file);
+    const ta = page.locator('section.tile textarea[aria-label="Edit app.js"]');
+    await expect(ta).toHaveValue("console.log('alpha');\n");
+    await ta.fill("console.log('unsaved');\n");
+    await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').some((t: any) => t.view?.dirty))).toBe(
+      true,
+    );
+
+    // Cancel: nothing restarts, the file stays unsaved and open.
+    let menu = await shellMenu(page);
+    await menu.locator('.tg .restart').click();
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText('Save changes to app.js?');
+    await dlg.locator('button', { hasText: 'Cancel' }).click();
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    await expect(ta).toHaveValue("console.log('unsaved');\n");
+    expect(fs.readFileSync(file, 'utf8')).toBe("console.log('alpha');\n");
+    expect(await invoke(page, 'helm_e2e')).toEqual({ root: sandbox });
+    expect(logText(sandbox)).not.toMatch(/area=admin.*restart|restart (done|failed)/);
+
+    // Don't save: the page asks Rust to restart, which sandbox mode refuses (no
+    // new Helm may start during tests), and says so.
+    menu = await shellMenu(page);
+    await menu.locator('.tg .restart').click();
+    await expect(dlg).toContainText('Save changes to app.js?');
+    await dlg.locator('button', { hasText: "Don't save" }).click();
+    await expect(page.locator('#toast')).toHaveText(/Could not restart: restart is off in sandbox mode/);
+    await expect.poll(() => logText(sandbox)).toContain('restart failed');
+    expect(await invoke(page, 'helm_e2e')).toEqual({ root: sandbox });
+    expect(fs.readFileSync(file, 'utf8')).toBe("console.log('alpha');\n");
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the setting is read from the settings file at launch', async () => {
+    const root = makeSandbox();
+    fs.mkdirSync(sandboxData(root), { recursive: true });
+    fs.writeFileSync(settingsFile(root), JSON.stringify({ start_admin: false }));
+    const { app, stop } = await launchApp(root);
+    try {
+      const { page } = app;
+      expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: false, declined: false });
+      await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').length)).toBeGreaterThan(0);
+      const menu = await shellMenu(page);
+      await expect(menu.locator('.tg .switch')).toHaveAttribute('aria-checked', 'false');
+      await expect(menu.locator('.tg .restart')).toBeHidden();
+      await expect(page.locator('#toast')).not.toHaveText('Running without admin');
+      expect(app.consoleErrors).toEqual([]);
+    } finally {
+      await stop();
+      removeSandbox(root);
+    }
+  });
+
+  test('a declined admin prompt opens Helm without admin and says so', async () => {
+    const root = makeSandbox();
+    const { app, stop } = await launchApp(root, { HELM_E2E_ADMIN_DECLINED: '1' });
+    try {
+      const { page } = app;
+      await expect(page.locator('#toast')).toHaveText('Running without admin');
+      expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: true, declined: true });
+      // Normal shells: no ADMIN tag (unless the test run itself is elevated), no Sudo.
+      await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').filter((t: any) => t.term).length)).toBe(1);
+      if (!runnerElevated()) await expect(page.locator('section.tile .adm')).toHaveCount(0);
+      expect(await page.evaluate(() => (globalThis as any).eval('ADMIN.mode'))).not.toBe('sudo');
+      await expect.poll(() => logText(root)).toMatch(/admin state .*declined=true/);
+      expect(app.consoleErrors).toEqual([]);
+    } finally {
+      await stop();
+      removeSandbox(root);
+    }
+  });
+});
+
+test.describe('demo admin switch', { tag: '@demo' }, () => {
+  test('the artifact keeps its per-window Run as administrator switch', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await page.locator('#new-btn').click();
+    const tg = page.locator('.menu.on .tg');
+    await expect(tg).toContainText('Run as administrator');
+    await expect(tg).toContainText('Applies once installed: each new window asks Windows for admin approval.');
+    await expect(tg).not.toContainText('Start as administrator');
+    await expect(tg.locator('.restart')).toHaveCount(0);
+    const sw = tg.locator('.switch');
+    const before = await sw.getAttribute('aria-checked');
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
+    expect(consoleErrors).toEqual([]);
+  });
+});

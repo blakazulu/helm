@@ -1,3 +1,4 @@
+mod admin;
 mod commands;
 mod e2e;
 mod exec;
@@ -8,6 +9,7 @@ mod logging;
 mod os;
 mod perf;
 mod pty;
+mod settings;
 mod watch;
 
 use std::time::Instant;
@@ -26,6 +28,11 @@ pub fn run() {
             webview = sb.webview_dir().to_string_lossy().as_ref(),
             "sandbox mode (end-to-end tests)"
         );
+    }
+    // Start as administrator: decided before any window opens. When an
+    // elevated copy has started, this process ends here.
+    if admin::startup() == admin::Launch::Relaunch {
+        return;
     }
     perf::start_sampler();
     // Create the kill-on-close job before any child process starts.
@@ -61,6 +68,9 @@ pub fn run() {
             commands::log_write,
             commands::log_set_detailed,
             commands::log_open_folder,
+            commands::admin_state,
+            commands::set_start_admin,
+            commands::restart_app,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

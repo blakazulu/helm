@@ -1,0 +1,120 @@
+//! Helm's own settings file, `<app data dir>\settings.json`.
+//!
+//! It holds what must be known before the window opens (the page's own
+//! settings stay in its localStorage): today only **Start as administrator**.
+//! The folder comes from `e2e::app_data_dir()`, so the end-to-end tests use a
+//! file inside their sandbox and never the user's.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::e2e;
+
+/// The settings. A missing file, or a missing field, means the default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AppSettings {
+    /// Start Helm elevated (one UAC prompt at launch). On by default.
+    pub start_admin: bool,
+}
+
+impl Default for AppSettings {
+    fn default() -> Self {
+        AppSettings { start_admin: true }
+    }
+}
+
+/// `<app data dir>\settings.json`.
+pub fn path() -> PathBuf {
+    e2e::app_data_dir().join("settings.json")
+}
+
+/// The settings from `file`; the defaults when it is missing or unreadable.
+pub fn load_from(file: &Path) -> AppSettings {
+    match std::fs::read_to_string(file) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+            tracing::warn!(
+                area = "settings",
+                path = file.to_string_lossy().as_ref(),
+                reason = e.to_string().as_str(),
+                "settings file is not valid; using the defaults"
+            );
+            AppSettings::default()
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => AppSettings::default(),
+        Err(e) => {
+            tracing::warn!(
+                area = "settings",
+                path = file.to_string_lossy().as_ref(),
+                reason = e.to_string().as_str(),
+                "could not read the settings file; using the defaults"
+            );
+            AppSettings::default()
+        }
+    }
+}
+
+/// Writes `s` to `file` (creating its folder).
+pub fn save_to(file: &Path, s: &AppSettings) -> Result<(), String> {
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    }
+    let text = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
+    // Write a side file, then swap it in, so a crash never leaves half a file.
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, text + "\n")
+        .map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
+    std::fs::rename(&tmp, file).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("could not write {}: {e}", file.display())
+    })
+}
+
+/// The settings from Helm's settings file.
+pub fn load() -> AppSettings {
+    load_from(&path())
+}
+
+/// Writes Helm's settings file.
+pub fn save(s: &AppSettings) -> Result<(), String> {
+    save_to(&path(), s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_default_is_start_admin_true() {
+        assert!(AppSettings::default().start_admin);
+        let dir = tempfile::tempdir().unwrap();
+        // No file yet.
+        assert!(load_from(&dir.path().join("settings.json")).start_admin);
+        // A file without the field.
+        let f = dir.path().join("empty.json");
+        std::fs::write(&f, "{}").unwrap();
+        assert!(load_from(&f).start_admin);
+        // A broken file.
+        let f = dir.path().join("broken.json");
+        std::fs::write(&f, "{not json").unwrap();
+        assert!(load_from(&f).start_admin);
+    }
+
+    #[test]
+    fn settings_roundtrip() {
+        let dir = tempfile::tempdir().unwrap();
+        // The folder does not exist yet: save creates it.
+        let f = dir.path().join("Helm").join("settings.json");
+        let off = AppSettings { start_admin: false };
+        save_to(&f, &off).unwrap();
+        assert_eq!(load_from(&f), off);
+        let on = AppSettings { start_admin: true };
+        save_to(&f, &on).unwrap();
+        assert_eq!(load_from(&f), on);
+        // Plain JSON the user could read.
+        let text = std::fs::read_to_string(&f).unwrap();
+        assert!(text.contains("\"start_admin\": true"), "{text}");
+    }
+}
