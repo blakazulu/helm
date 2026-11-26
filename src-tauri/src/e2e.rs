@@ -137,6 +137,48 @@ pub unsafe fn prepare() -> Option<&'static Sandbox> {
     Some(sb)
 }
 
+/// Helm's own folders, which the file watcher must never report: Helm's data
+/// folder (settings and logs) and the WebView2 profile, which is
+/// `WEBVIEW2_USER_DATA_FOLDER` when set (always in sandbox mode), otherwise
+/// Tauri's default `%LOCALAPPDATA%\<identifier>`. Both sit under a
+/// git-tracked home folder for some users, and Helm writes to them all the time.
+fn own_dirs_for(
+    sandbox: Option<&Sandbox>,
+    local_app_data: Option<&OsStr>,
+    webview_env: Option<&OsStr>,
+    identifier: &str,
+) -> Vec<PathBuf> {
+    let mut dirs = vec![data_dir_for(sandbox, local_app_data)];
+    if let Some(s) = sandbox {
+        dirs.push(s.logs_dir());
+        dirs.push(s.webview_dir());
+    }
+    match webview_env.filter(|v| !v.is_empty()) {
+        Some(v) => dirs.push(PathBuf::from(v)),
+        None => dirs.push(
+            local_app_data
+                .map(PathBuf::from)
+                .unwrap_or_else(std::env::temp_dir)
+                .join(identifier),
+        ),
+    }
+    dirs
+}
+
+/// Helm's own folders for this process (see `own_dirs_for`), plus the folder
+/// the log is actually written to.
+pub fn own_dirs(identifier: &str) -> Vec<PathBuf> {
+    let mut dirs = own_dirs_for(
+        sandbox(),
+        std::env::var_os("LOCALAPPDATA").as_deref(),
+        std::env::var_os(ENV_WEBVIEW_DATA).as_deref(),
+        identifier,
+    );
+    dirs.push(logs_dir());
+    dirs.extend(logging::dir());
+    dirs
+}
+
 /// What `helm_e2e` tells the page.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct E2eInfo {
@@ -161,6 +203,29 @@ mod tests {
             Path::new(r"C:\work"),
             Path::new(r"C:\tmp"),
         )
+    }
+
+    #[test]
+    fn own_dirs_cover_helm_data_and_the_webview_profile() {
+        let lad = Some(OsStr::new(r"C:\Users\me\AppData\Local"));
+        assert_eq!(
+            own_dirs_for(None, lad, None, "com.helm.app"),
+            vec![
+                PathBuf::from(r"C:\Users\me\AppData\Local\Helm"),
+                PathBuf::from(r"C:\Users\me\AppData\Local\com.helm.app"),
+            ]
+        );
+        let sb = vars(Some("1"), Some(r"C:\sb")).unwrap();
+        let wv = sb.webview_dir();
+        assert_eq!(
+            own_dirs_for(Some(&sb), lad, Some(wv.as_os_str()), "com.helm.app"),
+            vec![
+                PathBuf::from(r"C:\sb\.helm-e2e"),
+                PathBuf::from(r"C:\sb\.helm-e2e\logs"),
+                PathBuf::from(r"C:\sb\.helm-e2e\webview"),
+                PathBuf::from(r"C:\sb\.helm-e2e\webview"),
+            ]
+        );
     }
 
     #[test]

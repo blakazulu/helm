@@ -32,8 +32,12 @@ pub fn run() {
     job::global();
     tauri::Builder::default()
         .manage(pty::Ptys::default())
-        .manage(std::sync::Arc::new(watch::Watcher::default()))
-        .setup(move |_| {
+        .setup(move |app| {
+            use tauri::Manager;
+            // The watcher never reports Helm's own writes (log, settings,
+            // WebView2 profile), even inside a watched home folder.
+            let own = e2e::own_dirs(&app.config().identifier);
+            app.manage(std::sync::Arc::new(watch::Watcher::new(&own)));
             tracing::info!(
                 area = "startup",
                 ms = started.elapsed().as_millis(),

@@ -12,10 +12,10 @@ use tauri::ipc::Channel;
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
 use crate::fsops::{self, DirEntry, Stat};
-use crate::git::{self, StatusEntry};
+use crate::git::{self, Status};
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
-use crate::watch::{WatchEvent, Watcher};
+use crate::watch::{SetResult, WatchEvent, Watcher};
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(f).await.map_err(|e| {
@@ -143,17 +143,17 @@ pub async fn helm_exec(
 
 // ---- git and the file watcher (Tauri only; the artifact uses exec and stat) --
 
-/// One project's changed files with their modification times, in one call.
+/// One project's branch and changed files with their modification times, in one call.
 /// Frequent, so a quick success is logged at debug, with counts only.
 #[tauri::command]
-pub async fn git_status(top: String) -> Result<Vec<StatusEntry>, String> {
+pub async fn git_status(top: String) -> Result<Status, String> {
     blocking(move || {
         timed_with("git", "status", OkLevel::Debug, |kv| {
             kv.str("top", &top);
-            let entries = git::status(&top)?;
-            let stats = entries.iter().filter(|e| e.mtime_ms.is_some()).count();
-            kv.num("entries", entries.len()).num("stats", stats);
-            Ok(entries)
+            let s = git::status(&top)?;
+            let stats = s.entries.iter().filter(|e| e.mtime_ms.is_some()).count();
+            kv.num("entries", s.entries.len()).num("stats", stats);
+            Ok(s)
         })
     })
     .await?
@@ -173,13 +173,15 @@ pub async fn find_repos(dirs: Vec<String>) -> Result<Vec<String>, String> {
     .await?
 }
 
-/// Replaces the watched projects; changes stream to `on_change`.
+/// Replaces the watched projects; changes stream to `on_change`. The result
+/// lists the projects that could not be watched (`failed`), which the page
+/// keeps checking on the fast timer.
 #[tauri::command]
 pub async fn watch_set(
     state: tauri::State<'_, Arc<Watcher>>,
     tops: Vec<String>,
     on_change: Channel<WatchEvent>,
-) -> Result<usize, String> {
+) -> Result<SetResult, String> {
     let watcher = state.inner().clone();
     blocking(move || {
         timed_with("watch", "set", OkLevel::Info, |kv| {
@@ -188,8 +190,8 @@ pub async fn watch_set(
             kv.num("watching", r.watching)
                 .num("added", r.added)
                 .num("removed", r.removed)
-                .num("failed", r.failed);
-            Ok(r.watching)
+                .num("failed", r.failed.len());
+            Ok(r)
         })
     })
     .await?

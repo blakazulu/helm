@@ -17,8 +17,10 @@ use crate::fsops;
 /// check cannot wake the file watcher (which reacts to `.git/index`) and loop.
 /// `core.quotepath=false`: non-ASCII names (Hebrew, accents) come through as
 /// UTF-8 instead of quoted octal escapes.
+/// `-b`: the first line is `## <branch>...`, so the branch pill follows
+/// checkouts made outside Helm.
 pub const STATUS_COMMAND: &str =
-    "git --no-optional-locks -c core.quotepath=false status --porcelain=v1 -uall";
+    "git --no-optional-locks -c core.quotepath=false status --porcelain=v1 -b -uall";
 /// Most entries returned for one project.
 pub const MAX_ENTRIES: usize = 3000;
 /// Files whose modification time is read (the first ones listed).
@@ -33,6 +35,34 @@ pub struct StatusEntry {
     /// "M" | "U" | "A" | "D"
     pub st: String,
     pub mtime_ms: Option<f64>,
+}
+
+/// One project's status: its branch (from the `## ` header; `HEAD` when
+/// detached) and its changed files.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub branch: Option<String>,
+    pub entries: Vec<StatusEntry>,
+}
+
+/// The branch from `git status -b`'s header: `## main...origin/main [ahead 1]`
+/// gives `main`, `## No commits yet on main` gives `main`, and a detached
+/// `## HEAD (no branch)` gives `HEAD` (what `git rev-parse --abbrev-ref HEAD`
+/// says). `None` without a header.
+pub fn branch_parse(stdout: &str) -> Option<String> {
+    let first = stdout.split('\n').next()?;
+    let head = first
+        .strip_suffix('\r')
+        .unwrap_or(first)
+        .strip_prefix("## ")?;
+    let head = head
+        .strip_prefix("No commits yet on ")
+        .or_else(|| head.strip_prefix("Initial commit on "))
+        .unwrap_or(head);
+    // Branch names hold neither spaces nor "...".
+    let name = head.split("...").next()?.split(' ').next()?;
+    (!name.is_empty()).then(|| name.to_string())
 }
 
 /// `C:\Code\x` from `C:/Code/x/` and the like: backslashes, no trailing separator.
@@ -53,6 +83,10 @@ pub fn porcelain_parse(stdout: &str, top: &str) -> Vec<StatusEntry> {
             break;
         }
         let line = line.strip_suffix('\r').unwrap_or(line);
+        // The branch header (`-b`), read by `branch_parse`.
+        if line.starts_with("## ") {
+            continue;
+        }
         // "XY " then the path; the first three bytes are ASCII.
         let (Some(xy), Some(rest)) = (line.get(..2), line.get(3..)) else {
             continue;
@@ -90,7 +124,7 @@ pub fn porcelain_parse(stdout: &str, top: &str) -> Vec<StatusEntry> {
 /// Runs git status in `top` and reads the modification time of the first
 /// `MAX_STATS` entries (deleted files have none). `Err` says why git could
 /// not answer (not a repository, timed out, could not start).
-pub fn status(top: &str) -> Result<Vec<StatusEntry>, String> {
+pub fn status(top: &str) -> Result<Status, String> {
     let r = exec::run_command(STATUS_COMMAND, Some(top), STATUS_TIMEOUT_MS);
     if let Some(why) = r.failure {
         return Err(why);
@@ -113,7 +147,10 @@ pub fn status(top: &str) -> Result<Vec<StatusEntry>, String> {
             e.mtime_ms = fsops::stat(&e.path).ok().map(|s| s.mtime_ms);
         }
     }
-    Ok(entries)
+    Ok(Status {
+        branch: branch_parse(&r.stdout),
+        entries,
+    })
 }
 
 /// The folders in `dirs` that contain a `.git` (a folder, or a file for a
@@ -159,6 +196,29 @@ mod tests {
                 .iter()
                 .all(|e| e.mtime_ms.is_none())
         );
+    }
+
+    #[test]
+    fn branch_header_gives_the_branch() {
+        for (out, want) in [
+            ("## main...origin/main [ahead 1]\n M a.txt\n", Some("main")),
+            ("## main\n", Some("main")),
+            ("## feature/x-1...origin/feature/x-1\n", Some("feature/x-1")),
+            ("## No commits yet on main\n?? a.txt\n", Some("main")),
+            ("## Initial commit on master\n", Some("master")),
+            ("## HEAD (no branch)\n", Some("HEAD")),
+            ("## ענף\r\n", Some("ענף")),
+            (" M a.txt\n", None),
+            ("", None),
+        ] {
+            assert_eq!(branch_parse(out).as_deref(), want, "{out:?}");
+        }
+    }
+
+    #[test]
+    fn branch_header_is_not_an_entry() {
+        let got = st(&porcelain_parse("## main...origin/main\n M a.txt\n", TOP));
+        assert_eq!(got, vec![(r"C:\Code\proj\a.txt".into(), "M".into())]);
     }
 
     #[test]
@@ -253,7 +313,9 @@ mod tests {
         std::fs::write(dir.path().join("a.txt"), "two\n").unwrap();
         std::fs::write(dir.path().join("שלום.txt"), "hi\n").unwrap();
 
-        let mut got = status(&top).unwrap();
+        let s = status(&top).unwrap();
+        assert_eq!(s.branch.as_deref(), Some("main"));
+        let mut got = s.entries;
         got.sort_by(|a, b| a.path.cmp(&b.path));
         let names: Vec<_> = got.iter().map(|e| (e.path.clone(), e.st.clone())).collect();
         assert_eq!(
@@ -264,6 +326,24 @@ mod tests {
             ]
         );
         assert!(got.iter().all(|e| e.mtime_ms.is_some_and(|m| m > 0.0)));
+    }
+
+    // A checkout made outside Helm shows in the next status.
+    #[test]
+    fn status_follows_a_checkout() {
+        let dir = temp_repo();
+        let top = dir.path().to_string_lossy().into_owned();
+        assert_eq!(status(&top).unwrap().branch.as_deref(), Some("main"));
+        std::fs::write(dir.path().join("a.txt"), "one\n").unwrap();
+        git(dir.path(), &["add", "-A"]);
+        git(
+            dir.path(),
+            &["commit", "--quiet", "--no-verify", "-m", "first"],
+        );
+        git(dir.path(), &["checkout", "--quiet", "-b", "feature/e2e"]);
+        let s = status(&top).unwrap();
+        assert_eq!(s.branch.as_deref(), Some("feature/e2e"));
+        assert!(s.entries.is_empty());
     }
 
     // git status must not rewrite .git/index (the watcher reacts to it).

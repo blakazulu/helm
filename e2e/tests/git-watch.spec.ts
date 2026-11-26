@@ -65,6 +65,39 @@ test.describe('git watcher', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a checkout from outside Helm updates the branch pill', async ({ app, sandbox }) => {
+    const { page } = app;
+    const alpha = path.join(sandbox, 'alpha');
+    await expect(row(page, alpha).locator('.br')).toHaveText('main');
+    git(alpha, 'checkout', '--quiet', '-b', 'e2e-branch');
+    await expect(row(page, alpha).locator('.br')).toHaveText('e2e-branch', { timeout: 2_000 });
+    git(alpha, 'checkout', '--quiet', 'main');
+    await expect(row(page, alpha).locator('.br')).toHaveText('main', { timeout: 2_000 });
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('every project is watched, so none needs the fast timer', async ({ app }) => {
+    const { page } = app;
+    // watch_set reported no project it could not watch.
+    expect(await read<number>(page, 'watchFailed.size')).toBe(0);
+    expect(await read<number>(page, 'watched.size')).toBe(2);
+  });
+
+  test('watch_set names a project it cannot watch', async ({ app, sandbox }) => {
+    const { page } = app;
+    const alpha = path.join(sandbox, 'alpha');
+    const missing = path.join(sandbox, 'no-such-project');
+    const res = await page.evaluate(
+      ([a, m]) => (globalThis as any).eval('desktop').helm.watchSet([a, m], () => {}),
+      [alpha, missing],
+    );
+    expect(res).toMatchObject({ watching: 1, failed: [missing] });
+    // Give the page its own watch back (a fresh sync always sends).
+    await page.evaluate(() => (globalThis as any).eval('watchKey=null;syncWatch()'));
+    await expect.poll(() => read<number>(page, 'watched.size')).toBe(2);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a file with a Hebrew name shows as untracked', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
@@ -74,6 +107,17 @@ test.describe('git watcher', { tag: '@app' }, () => {
     await row(page, alpha).click(); // open the folder
     await expect(row(page, hebrew)).toBeVisible();
     await expect(row(page, hebrew).locator('.badge')).toHaveText('U');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('after a page reload the watcher reports to the new page', async ({ app, sandbox }) => {
+    const { page } = app;
+    const alpha = path.join(sandbox, 'alpha');
+    await page.reload({ waitUntil: 'load' });
+    await expect(row(page, alpha).locator('.badge')).toHaveText('1', { timeout: 20_000 });
+    await expect.poll(() => read<string | null>(page, 'watchKey')).toContain(alpha.toLowerCase());
+    fs.writeFileSync(path.join(alpha, 'after-reload.txt'), 'x\n');
+    await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 2_000 });
     expect(app.consoleErrors).toEqual([]);
   });
 });

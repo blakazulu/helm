@@ -784,8 +784,10 @@ function rebuildChg(){CHG=new Map();for(const r of REPOS.values())for(const [k,o
    The Helm app (Tauri) gets them in one Rust call (git status plus the file times); elsewhere it is
    one exec plus up to 60 stats. */
 async function statusOf(r){
-  if(IN_TAURI){const next=new Map();
-    for(const e of await desktop.helm.gitStatus(r.top)){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
+  if(IN_TAURI){const s=await desktop.helm.gitStatus(r.top),next=new Map();
+    /* the branch comes with every status, so a checkout outside Helm updates the pill */
+    if(s.branch)r.branch=s.branch;
+    for(const e of s.entries){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
     return next;}
   const res=await desktop.childProcess.exec('git status --porcelain=v1 -uall',{cwd:r.top,timeout:8000});
   if(res.code!==0)return null;
@@ -824,7 +826,8 @@ async function refreshChanges(force){
   if(document.hidden)return;
   const now=Date.now(),focused=document.hasFocus();
   const due=activeRepos().filter(r=>{const busy=tiles.some(t=>t.state==='busy'&&inRepo(r,t.cwd));
-    const every=busy?4000:focused?15000:Infinity;return force?now-(r.at||0)>2500:now-(r.at||0)>=every;});
+    /* a project the watcher covers only needs the slow safety net */
+    let every=busy?4000:focused?15000:Infinity;if(watched.has(FS.norm(r.top)))every=Math.max(every,50000);return force?now-(r.at||0)>2500:now-(r.at||0)>=every;});
   for(const r of due.slice(0,6))await refreshRepo(r);
 }
 const soon=new Map();
@@ -834,17 +837,24 @@ document.addEventListener('visibilitychange',()=>{if(REAL&&!document.hidden)refr
 const refreshFor=async p=>{if(!REAL)return refreshChanges();const r=repoFor(p);if(r)await refreshRepo(r);};
 /* ---- the file watcher (Helm app only) ----
    watch_set gets the tops of activeRepos() whenever that set changes (checked 400 ms after the sidebar,
-   the windows or the peek change). A change refreshes its project at once, at most once a second. */
-let watchKey='',watchSyncT=0,watchHits=0,watchOk=true;const watchWait=new Map();
-const pollMs=()=>IN_TAURI&&watchOk?60000:4000;
+   the windows or the peek change). A change refreshes its project at once, at most once a second.
+   watchKey starts as null so the first sync after a (re)load always sends, even an empty set; a failed
+   watch_set clears it so the next sync tries again. watched: the tops the watcher covers; watchFailed: the
+   ones it could not watch, which keep the 4 s / 15 s rule (the timer then stays at 4 s). */
+let watchKey=null,watchSyncT=0,watchHits=0,watchOk=true,watchSeq=0,watched=new Set(),watchFailed=new Set();const watchWait=new Map();
+const pollMs=()=>IN_TAURI&&watchOk&&!watchFailed.size?60000:4000;
 function startPoll(){clearInterval(pollTimer);pollTimer=setInterval(()=>refreshChanges(),pollMs());}
 function watchSoon(){if(!REAL||!IN_TAURI)return;/* REAL first: it is only true once the whole script has run */clearTimeout(watchSyncT);watchSyncT=setTimeout(syncWatch,400);}
 function syncWatch(){
   const tops=activeRepos().map(r=>r.top),key=tops.map(t=>FS.norm(t)).sort().join('|');
-  if(key===watchKey)return;watchKey=key;
+  if(key===watchKey)return;watchKey=key;const seq=++watchSeq;
+  const settle=f=>{if(seq!==watchSeq)return;const before=pollMs();f();if(pollMs()!==before)startPoll();};
   desktop.helm.watchSet(tops,m=>{watchHits++;watchHit(m.paths[0]||m.top);}).then(
-    ()=>{if(!watchOk){watchOk=true;startPoll();}},
-    e=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});if(watchOk){watchOk=false;startPoll();}});
+    res=>settle(()=>{watchOk=true;watchFailed=new Set((res.failed||[]).map(t=>FS.norm(t)));
+      watched=new Set(tops.map(t=>FS.norm(t)).filter(k=>!watchFailed.has(k)));
+      if(watchFailed.size)log.warn('git','some projects cannot be watched',{failed:watchFailed.size});}),
+    e=>settle(()=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});
+      watchOk=false;watchKey=null;watched=new Set();watchFailed=new Set();}));
 }
 function watchHit(p){const r=repoFor(p);if(!r||watchWait.has(r))return;
   watchWait.set(r,setTimeout(()=>{watchWait.delete(r);refreshFor(p);},Math.max(0,(r.at||0)+1000-Date.now())));}
@@ -854,7 +864,8 @@ function diffChg(prev,next){const g=new Set();
 function addRepo(top,branch){
   const k=FS.norm(top);if(REPOS.has(k))return REPOS.get(k);
   const r={top,branch:branch||'',chg:new Map(),polled:false,busy:false};REPOS.set(k,r);
-  if(REAL){desktop.childProcess.exec('git rev-parse --abbrev-ref HEAD',{cwd:top,timeout:5000}).then(x=>{if(x.code===0){r.branch=x.stdout.trim();updateBadges();}}).catch(()=>{});refreshRepo(r);}
+  /* in the app the branch comes with each status (refreshRepo) */
+  if(REAL){if(!IN_TAURI)desktop.childProcess.exec('git rev-parse --abbrev-ref HEAD',{cwd:top,timeout:5000}).then(x=>{if(x.code===0){r.branch=x.stdout.trim();updateBadges();}}).catch(()=>{});refreshRepo(r);}
   else updateBadges();
   return r;
 }
