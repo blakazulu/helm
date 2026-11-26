@@ -10,6 +10,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 ## [Unreleased]
 
 ### Added
+- Roadmap (`docs/ROADMAP.md`): what to add next, based on how Helm's user works across all their projects.
 - Helm desktop app: a Windows app, built with Tauri, that runs Helm in its own window.
 - Helm desktop app: it can now list, read and write files, run commands without a console window, and open files in their default app. Commands that run too long are stopped, and anything Helm starts closes when Helm closes.
 - Helm desktop app: it can now run real shells (PowerShell, cmd, Git Bash and others) in terminals, sending heavy output in small batches so the board stays smooth. Hebrew and other non-English text comes through intact, and closing a terminal also ends everything started in it. Terminals open in folders with non-English names or very long paths; a folder that no longer exists shows an error instead of quietly opening your home folder.
