@@ -56,7 +56,8 @@ pub struct SpawnOptions {
     /// The program; `None` means PowerShell 7 if installed, else Windows PowerShell.
     pub file: Option<String>,
     pub args: Vec<String>,
-    /// Working folder; empty (or missing) means the user's home folder.
+    /// Working folder; empty means the user's home folder. A folder that
+    /// does not exist is an error, never a silent switch to home.
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
@@ -103,12 +104,18 @@ impl Pty {
     /// Ends the shell and every process it started. The pump then sends the
     /// remaining output and `Exit`.
     pub fn kill(&self) {
-        let ended = self.tree.as_ref().is_some_and(|t| t.terminate(1).is_ok());
-        if !ended {
-            let mut k = self.killer.lock().unwrap_or_else(|e| e.into_inner());
-            let _ = k.kill();
-        }
+        let mut k = self.killer.lock().unwrap_or_else(|e| e.into_inner());
+        end_tree(self.tree.as_ref(), &mut **k);
     }
+}
+
+/// Ends a shell and everything it started: its job first (the whole tree),
+/// then the shell itself in case the job could not be made or joined.
+fn end_tree(tree: Option<&Job>, killer: &mut dyn ChildKiller) {
+    if let Some(t) = tree {
+        let _ = t.terminate(1);
+    }
+    let _ = killer.kill();
 }
 
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -144,7 +151,66 @@ pub fn default_shell() -> String {
         .unwrap_or_else(|| "powershell.exe".to_string())
 }
 
+/// Longest working folder Windows accepts for a new process (MAX_PATH less
+/// the trailing backslash and the terminating null).
+const MAX_CWD: usize = 258;
+
+/// The folder to start in: `None` for home, the folder itself, or for a path
+/// longer than Windows allows, its short (8.3) form.
+fn resolve_cwd(cwd: &str) -> Result<Option<String>, String> {
+    if cwd.is_empty() {
+        return Ok(None);
+    }
+    let full = crate::fsops::long_path(cwd);
+    if !full.is_dir() {
+        return Err(format!("the folder {cwd} does not exist"));
+    }
+    if cwd.encode_utf16().count() <= MAX_CWD {
+        return Ok(Some(cwd.to_string()));
+    }
+    match short_path(&full) {
+        Some(short) if short.encode_utf16().count() <= MAX_CWD => Ok(Some(short)),
+        _ => Err(format!(
+            "the folder path is too long to start a terminal in (over {MAX_CWD} characters, \
+             and Windows has no short name for it): {cwd}"
+        )),
+    }
+}
+
+/// The short (8.3) form of an existing path, without a `\\?\` prefix.
+fn short_path(path: &Path) -> Option<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::Win32::Storage::FileSystem::GetShortPathNameW;
+    use windows::core::PCWSTR;
+
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+    let mut buf = vec![0u16; 1024];
+    let n = unsafe { GetShortPathNameW(PCWSTR(wide.as_ptr()), Some(&mut buf)) } as usize;
+    if n == 0 || n >= buf.len() {
+        return None;
+    }
+    let s = String::from_utf16(&buf[..n]).ok()?;
+    Some(match s.strip_prefix(r"\\?\UNC\") {
+        Some(unc) => format!(r"\\{unc}"),
+        None => s.strip_prefix(r"\\?\").map(str::to_string).unwrap_or(s),
+    })
+}
+
+#[cfg(test)]
+fn fail_point(stage: &str) -> Result<(), String> {
+    if FAIL_AT.get() == Some(stage) {
+        return Err(format!("test failure at {stage}"));
+    }
+    Ok(())
+}
+
+#[cfg(not(test))]
+fn fail_point(_stage: &str) -> Result<(), String> {
+    Ok(())
+}
+
 fn start_thread(pid: u32, name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), String> {
+    fail_point(name)?;
     thread::Builder::new()
         .name(format!("pty-{pid}-{name}"))
         .spawn(f)
@@ -155,6 +221,7 @@ fn start_thread(pid: u32, name: &str, f: impl FnOnce() + Send + 'static) -> Resu
 /// Starts a shell in a new pseudo console. Its process joins `outer` (Helm's
 /// global job in the app) and a job of its own for `kill`.
 pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String> {
+    let cwd = resolve_cwd(&opts.cwd)?;
     let pair = native_pty_system()
         .openpty(size(opts.cols, opts.rows))
         .map_err(|e| format!("could not open a terminal: {e}"))?;
@@ -166,8 +233,8 @@ pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String
         .unwrap_or_else(default_shell);
     let mut cmd = CommandBuilder::new(&file);
     cmd.args(&opts.args);
-    if !opts.cwd.is_empty() && Path::new(&opts.cwd).is_dir() {
-        cmd.cwd(&opts.cwd);
+    if let Some(dir) = &cwd {
+        cmd.cwd(dir);
     }
 
     let mut child = pair
@@ -189,48 +256,60 @@ pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String
         None => None,
     };
     let pid = child.process_id().unwrap_or(0);
-    let killer = child.clone_killer();
-
-    let master = pair.master;
-    let (reader, writer) = match (master.try_clone_reader(), master.take_writer()) {
-        (Ok(r), Ok(w)) => (r, w),
-        (Err(e), _) | (_, Err(e)) => {
-            let _ = child.kill();
-            return Err(format!("could not connect to the terminal: {e}"));
-        }
-    };
-    let master: SharedMaster = Arc::new(Mutex::new(Some(master)));
-
-    let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_DEPTH);
-    let (exit_tx, exit_rx) = mpsc::channel::<i32>();
+    #[cfg(test)]
+    LAST_PID.set(pid);
     let (input_tx, input_rx) = mpsc::channel::<Input>();
-
-    let s = sink.clone();
-    start_thread(pid, "read", move || read_loop(reader, chunk_tx, s))?;
-    let s = sink.clone();
-    start_thread(pid, "pump", move || pump(chunk_rx, exit_rx, s))?;
-    let m = master.clone();
-    start_thread(pid, "wait", move || {
-        let code = match child.wait() {
-            Ok(status) => status.exit_code() as i32,
-            Err(_) => -1,
-        };
-        // Closing the console ends the output, so the reader finishes.
-        // Take it out of the lock first: closing can take a moment.
-        let console = m.lock().unwrap_or_else(|e| e.into_inner()).take();
-        drop(console);
-        let _ = exit_tx.send(code);
-    })?;
-    start_thread(pid, "input", move || {
-        input_loop(input_rx, writer, master, sink)
-    })?;
-
-    Ok(Pty {
+    let pty = Pty {
         pid,
         input: input_tx,
-        killer: Mutex::new(killer),
+        killer: Mutex::new(child.clone_killer()),
         tree,
-    })
+    };
+
+    // From here on the shell is running: any failure must end it, or it
+    // would live on with nobody able to reach it.
+    let connected = (|| {
+        fail_point("connect")?;
+        let master = pair.master;
+        let reader = master
+            .try_clone_reader()
+            .map_err(|e| format!("could not connect to the terminal: {e}"))?;
+        let writer = master
+            .take_writer()
+            .map_err(|e| format!("could not connect to the terminal: {e}"))?;
+        let master: SharedMaster = Arc::new(Mutex::new(Some(master)));
+
+        let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_DEPTH);
+        let (exit_tx, exit_rx) = mpsc::channel::<i32>();
+
+        let s = sink.clone();
+        start_thread(pid, "read", move || read_loop(reader, chunk_tx, s))?;
+        let s = sink.clone();
+        start_thread(pid, "pump", move || pump(chunk_rx, exit_rx, s))?;
+        let m = master.clone();
+        start_thread(pid, "wait", move || {
+            let code = match child.wait() {
+                Ok(status) => status.exit_code() as i32,
+                Err(_) => -1,
+            };
+            // Closing the console ends the output, so the reader finishes.
+            // Take it out of the lock first: closing can take a moment.
+            let console = m.lock().unwrap_or_else(|e| e.into_inner()).take();
+            drop(console);
+            let _ = exit_tx.send(code);
+        })?;
+        start_thread(pid, "input", move || {
+            input_loop(input_rx, writer, master, sink)
+        })
+    })();
+
+    match connected {
+        Ok(()) => Ok(pty),
+        Err(e) => {
+            pty.kill();
+            Err(e)
+        }
+    }
 }
 
 fn read_loop(mut reader: Box<dyn Read + Send>, out: SyncSender<Vec<u8>>, sink: Sink) {
@@ -394,11 +473,14 @@ fn incomplete_tail(b: &[u8]) -> usize {
 
 // ---- Tauri commands -------------------------------------------------------
 
-/// Live terminals by id. Removed when they exit or are killed.
+type Live = Arc<Mutex<HashMap<u32, Arc<Pty>>>>;
+
+/// Live terminals by id. Removed when they exit, are killed, or their window
+/// stops listening.
 #[derive(Default)]
 pub struct Ptys {
     next: AtomicU32,
-    live: Arc<Mutex<HashMap<u32, Arc<Pty>>>>,
+    live: Live,
 }
 
 impl Ptys {
@@ -410,6 +492,53 @@ impl Ptys {
             .cloned()
             .ok_or_else(|| format!("no terminal {id}"))
     }
+}
+
+/// Starts a terminal and keeps it in `live` under `id` until it exits.
+/// `deliver` passes an event on and returns false when nobody can receive it
+/// any more (the window closed or reloaded): the terminal is then ended and
+/// forgotten, since nothing could ever reach it again.
+fn start_tracked(
+    live: &Live,
+    id: u32,
+    opts: &SpawnOptions,
+    outer: &Job,
+    deliver: impl Fn(PtyEvent) -> bool + Send + Sync + 'static,
+) -> Result<(), String> {
+    let exited = Arc::new(AtomicBool::new(false));
+    let orphaned = Arc::new(AtomicBool::new(false));
+    let sink: Sink = {
+        let live = live.clone();
+        let exited = exited.clone();
+        let orphaned = orphaned.clone();
+        Arc::new(move |event: PtyEvent| {
+            let is_exit = matches!(event, PtyEvent::Exit { .. });
+            let delivered = deliver(event);
+            if is_exit {
+                exited.store(true, Ordering::SeqCst);
+            }
+            if !delivered {
+                orphaned.store(true, Ordering::SeqCst);
+            }
+            if is_exit || !delivered {
+                let pty = live.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                if let (false, Some(pty)) = (delivered, pty) {
+                    pty.kill();
+                }
+            }
+        })
+    };
+    let pty = Arc::new(spawn(opts, outer, sink)?);
+    let mut map = live.lock().unwrap_or_else(|e| e.into_inner());
+    // The flags are set before the sink takes the lock, so whichever side
+    // comes second sees what the other did.
+    if orphaned.load(Ordering::SeqCst) {
+        drop(map);
+        pty.kill();
+    } else if !exited.load(Ordering::SeqCst) {
+        map.insert(id, pty);
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -424,19 +553,6 @@ pub async fn pty_spawn(
 ) -> Result<u32, String> {
     let id = state.next.fetch_add(1, Ordering::Relaxed) + 1;
     let live = state.live.clone();
-    let exited = Arc::new(AtomicBool::new(false));
-    let sink: Sink = {
-        let live = live.clone();
-        let exited = exited.clone();
-        Arc::new(move |event: PtyEvent| {
-            let is_exit = matches!(event, PtyEvent::Exit { .. });
-            let _ = on_event.send(event);
-            if is_exit {
-                exited.store(true, Ordering::SeqCst);
-                live.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
-            }
-        })
-    };
     let opts = SpawnOptions {
         file,
         args,
@@ -445,12 +561,9 @@ pub async fn pty_spawn(
         rows,
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let pty = Arc::new(spawn(&opts, job::global(), sink)?);
-        let mut map = live.lock().unwrap_or_else(|e| e.into_inner());
-        // A shell can exit before it is added here; then it is not added.
-        if !exited.load(Ordering::SeqCst) {
-            map.insert(id, pty);
-        }
+        start_tracked(&live, id, &opts, job::global(), move |event| {
+            on_event.send(event).is_ok()
+        })?;
         Ok(id)
     })
     .await
@@ -485,6 +598,12 @@ pub fn pty_kill(state: tauri::State<'_, Ptys>, id: u32) -> Result<(), String> {
         .ok_or_else(|| format!("no terminal {id}"))?;
     pty.kill();
     Ok(())
+}
+
+#[cfg(test)]
+thread_local! {
+    static FAIL_AT: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+    static LAST_PID: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -751,6 +870,139 @@ mod tests {
         let text = strip_vt(&seen.text).to_lowercase();
         assert!(text.contains(&cwd.to_lowercase()), "{text:?}");
         assert_eq!(seen.exit, Some(0));
+    }
+
+    #[test]
+    fn spawn_in_non_latin_cwd() {
+        let dir = tempfile::tempdir().unwrap();
+        let hebrew = dir.path().join("שלום עולם");
+        std::fs::create_dir(&hebrew).unwrap();
+        std::fs::write(hebrew.join("marker-file.txt"), "x").unwrap();
+        let cwd = hebrew.to_string_lossy().into_owned();
+        let (sink, rx) = sink();
+        let pty = spawn(
+            &opts("cmd.exe", &["/c", "dir", "/b"], &cwd),
+            crate::job::global(),
+            sink,
+        )
+        .unwrap();
+        let seen = collect(&pty, &rx, Duration::from_secs(10));
+        assert!(strip_vt(&seen.text).contains("marker-file.txt"), "{seen:?}");
+        assert_eq!(seen.exit, Some(0));
+    }
+
+    #[test]
+    fn spawn_in_cwd_over_259_characters() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut long = dir.path().to_path_buf();
+        for i in 0..5 {
+            long.push(format!("folder-{}-{i}", "x".repeat(50)));
+        }
+        let cwd = long.to_string_lossy().into_owned();
+        assert!(cwd.chars().count() > 259, "{}", cwd.len());
+        std::fs::create_dir_all(crate::fsops::long_path(&cwd)).unwrap();
+        let marker = long.join("marker-file.txt");
+        std::fs::write(crate::fsops::long_path(&marker.to_string_lossy()), "x").unwrap();
+        let (sink, rx) = sink();
+        let pty = spawn(
+            &opts("cmd.exe", &["/c", "dir", "/b"], &cwd),
+            crate::job::global(),
+            sink,
+        )
+        .unwrap();
+        let seen = collect(&pty, &rx, Duration::from_secs(10));
+        assert!(strip_vt(&seen.text).contains("marker-file.txt"), "{seen:?}");
+        assert_eq!(seen.exit, Some(0));
+    }
+
+    #[test]
+    fn spawn_in_missing_cwd_fails_instead_of_using_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("not here");
+        let cwd = missing.to_string_lossy().into_owned();
+        let (missing_sink, _rx) = sink();
+        let err = spawn(
+            &opts("cmd.exe", &["/c", "cd"], &cwd),
+            crate::job::global(),
+            missing_sink,
+        )
+        .err()
+        .expect("spawn in a missing folder should fail");
+        assert!(err.contains(&cwd), "{err}");
+        // A file is not a folder either.
+        let file = dir.path().join("file.txt");
+        std::fs::write(&file, "x").unwrap();
+        let (file_sink, _file_rx) = sink();
+        let path = file.to_string_lossy().into_owned();
+        let r = spawn(
+            &opts("cmd.exe", &["/c", "cd"], &path),
+            crate::job::global(),
+            file_sink,
+        );
+        assert!(r.is_err());
+    }
+
+    #[test]
+    fn setup_failure_after_start_kills_the_shell() {
+        for stage in ["connect", "read", "pump", "wait", "input"] {
+            FAIL_AT.set(Some(stage));
+            let (sink, _rx) = sink();
+            let r = spawn(
+                &opts("PING.EXE", &["-t", "127.0.0.1"], ""),
+                crate::job::global(),
+                sink,
+            );
+            FAIL_AT.set(None);
+            assert!(r.is_err(), "{stage}: spawn should fail");
+            let pid = LAST_PID.get();
+            assert!(pid != 0, "{stage}: no pid recorded");
+            assert!(ends_within(pid, 3_000), "{stage}: shell {pid} still alive");
+        }
+    }
+
+    #[test]
+    fn undeliverable_event_kills_and_forgets_the_terminal() {
+        let live: Live = Arc::default();
+        let (tx, rx) = mpsc::channel();
+        let tx = std::sync::Mutex::new(tx);
+        let broken = Arc::new(AtomicBool::new(false));
+        let gone = broken.clone();
+        start_tracked(
+            &live,
+            7,
+            &opts("cmd.exe", &["/c", "ping", "-t", "127.0.0.1"], ""),
+            crate::job::global(),
+            move |e| {
+                if gone.load(Ordering::SeqCst) {
+                    return false; // the window that listened is gone
+                }
+                tx.lock().unwrap().send(e).is_ok()
+            },
+        )
+        .unwrap();
+        let pty = live
+            .lock()
+            .unwrap()
+            .get(&7)
+            .cloned()
+            .expect("terminal tracked");
+        wait_for(&pty, &rx, "127.0.0.1", Duration::from_secs(10));
+        let pings = ping_children(pty.pid());
+        assert!(!pings.is_empty());
+        broken.store(true, Ordering::SeqCst);
+        // ping prints once a second; that next event cannot be delivered.
+        let until = Instant::now() + Duration::from_secs(5);
+        while live.lock().unwrap().contains_key(&7) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        assert!(
+            !live.lock().unwrap().contains_key(&7),
+            "terminal still tracked"
+        );
+        assert!(ends_within(pty.pid(), 3_000), "cmd still alive");
+        for p in pings {
+            assert!(ends_within(p, 3_000), "PING.EXE {p} still alive");
+        }
     }
 
     #[test]
