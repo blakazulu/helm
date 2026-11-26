@@ -6,7 +6,10 @@
 //! - `find_repos` says which of a folder's subfolders hold a `.git`, in place
 //!   of one `exists` call per folder.
 
+use std::io::Read;
 use std::path::Path;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -38,12 +41,135 @@ pub struct StatusEntry {
 }
 
 /// One project's status: its branch (from the `## ` header; `HEAD` when
-/// detached) and its changed files.
+/// detached), its upstream and how far it is ahead of and behind it, and its
+/// changed files.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
     pub branch: Option<String>,
+    /// The upstream branch (`origin/main`), when the branch tracks one.
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
     pub entries: Vec<StatusEntry>,
+}
+
+/// The upstream and the ahead and behind counts from `git status -b`'s
+/// header: `## main...origin/main [ahead 2, behind 1]` gives
+/// `(Some("origin/main"), 2, 1)`; `[gone]` (the upstream was deleted) keeps
+/// the name with zero counts; no `...` means no upstream.
+pub fn sync_parse(stdout: &str) -> (Option<String>, u32, u32) {
+    let Some(first) = stdout.split('\n').next() else {
+        return (None, 0, 0);
+    };
+    let Some(head) = first
+        .strip_suffix('\r')
+        .unwrap_or(first)
+        .strip_prefix("## ")
+    else {
+        return (None, 0, 0);
+    };
+    let Some((_, rest)) = head.split_once("...") else {
+        return (None, 0, 0);
+    };
+    let (name, info) = rest.split_once(' ').unwrap_or((rest, ""));
+    let (mut ahead, mut behind) = (0, 0);
+    let info = info.trim().trim_start_matches('[').trim_end_matches(']');
+    for part in info.split(',') {
+        let part = part.trim();
+        if let Some(n) = part.strip_prefix("ahead ") {
+            ahead = n.trim().parse().unwrap_or(0);
+        } else if let Some(n) = part.strip_prefix("behind ") {
+            behind = n.trim().parse().unwrap_or(0);
+        }
+    }
+    ((!name.is_empty()).then(|| name.to_string()), ahead, behind)
+}
+
+/// A project's last commit, for a clean project's changes popover.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastCommit {
+    /// Short hash.
+    pub hash: String,
+    pub subject: String,
+    /// Relative date from git (`2 days ago`).
+    pub when: String,
+}
+
+/// `%h<US>%s<US>%cr` from `git log -1`; `None` for anything else.
+pub fn last_commit_parse(stdout: &str) -> Option<LastCommit> {
+    let line = stdout.trim_end_matches(['\r', '\n']);
+    let mut it = line.splitn(3, '\u{1f}');
+    let (hash, subject, when) = (it.next()?, it.next()?, it.next()?);
+    if hash.is_empty() || hash.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(LastCommit {
+        hash: hash.to_string(),
+        subject: subject.chars().take(300).collect(),
+        when: when.trim().to_string(),
+    })
+}
+
+const LOG_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The last commit of the project at `top` (`Ok(None)` when it has none).
+/// git runs directly, not through cmd.exe, so the `%` of the format can never
+/// be read as an environment variable.
+pub fn last_commit(top: &str) -> Result<Option<LastCommit>, String> {
+    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new("git");
+    cmd.args([
+        "--no-optional-locks",
+        "log",
+        "-1",
+        "--format=%h%x1f%s%x1f%cr",
+    ])
+    .current_dir(top)
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0);
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("could not start git: {e}"))?;
+    if let Err(e) = crate::job::global().assign(child.as_raw_handle()) {
+        tracing::warn!(
+            area = "git",
+            reason = e.as_str(),
+            "could not join the kill-on-close job"
+        );
+    }
+    let out = child.stdout.take().expect("stdout is piped");
+    let reader = std::thread::spawn(move || {
+        let mut s = Vec::new();
+        let _ = out.take(64 * 1024).read_to_end(&mut s);
+        s
+    });
+    let until = Instant::now() + LOG_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if Instant::now() < until => std::thread::sleep(Duration::from_millis(10)),
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "git log timed out after {} ms",
+                    LOG_TIMEOUT.as_millis()
+                ));
+            }
+            Err(e) => return Err(format!("could not wait for git: {e}")),
+        }
+    };
+    let bytes = reader.join().unwrap_or_default();
+    if !status.success() {
+        // No commits yet (or not a project): nothing to show.
+        return Ok(None);
+    }
+    Ok(last_commit_parse(&String::from_utf8_lossy(&bytes)))
 }
 
 /// The branch from `git status -b`'s header: `## main...origin/main [ahead 1]`
@@ -147,8 +273,12 @@ pub fn status(top: &str) -> Result<Status, String> {
             e.mtime_ms = fsops::stat(&e.path).ok().map(|s| s.mtime_ms);
         }
     }
+    let (upstream, ahead, behind) = sync_parse(&r.stdout);
     Ok(Status {
         branch: branch_parse(&r.stdout),
+        upstream,
+        ahead,
+        behind,
         entries,
     })
 }
@@ -213,6 +343,76 @@ mod tests {
         ] {
             assert_eq!(branch_parse(out).as_deref(), want, "{out:?}");
         }
+    }
+
+    #[test]
+    fn sync_header_gives_upstream_ahead_behind() {
+        for (out, want) in [
+            (
+                "## main...origin/main [ahead 2, behind 1]\n M a\n",
+                (Some("origin/main"), 2, 1),
+            ),
+            (
+                "## main...origin/main [ahead 12]\n",
+                (Some("origin/main"), 12, 0),
+            ),
+            (
+                "## dev...upstream/dev [behind 3]\r\n",
+                (Some("upstream/dev"), 0, 3),
+            ),
+            ("## main...origin/main\n", (Some("origin/main"), 0, 0)),
+            (
+                "## main...origin/main [gone]\n",
+                (Some("origin/main"), 0, 0),
+            ),
+            (
+                "## feature/x...origin/feature/x [ahead 1]\n",
+                (Some("origin/feature/x"), 1, 0),
+            ),
+            ("## main\n", (None, 0, 0)),
+            ("## No commits yet on main\n", (None, 0, 0)),
+            ("## HEAD (no branch)\n", (None, 0, 0)),
+            (" M a.txt\n", (None, 0, 0)),
+            ("", (None, 0, 0)),
+        ] {
+            let (u, a, b) = sync_parse(out);
+            assert_eq!((u.as_deref(), a, b), want, "{out:?}");
+        }
+    }
+
+    #[test]
+    fn last_commit_line_parses() {
+        let got = last_commit_parse("a41c9e2\u{1f}fix: crown badge\u{1f}2 days ago\n").unwrap();
+        assert_eq!(got.hash, "a41c9e2");
+        assert_eq!(got.subject, "fix: crown badge");
+        assert_eq!(got.when, "2 days ago");
+        // a subject may hold anything but the separator
+        let got = last_commit_parse("b1\u{1f}x: 100% done; a|b\u{1f}3 hours ago\r\n").unwrap();
+        assert_eq!(got.subject, "x: 100% done; a|b");
+        assert!(last_commit_parse("").is_none());
+        assert!(last_commit_parse("fatal: bad default revision 'HEAD'\n").is_none());
+    }
+
+    #[test]
+    fn last_commit_of_real_repos() {
+        let dir = temp_repo();
+        let top = dir.path().to_string_lossy().into_owned();
+        assert_eq!(last_commit(&top).unwrap(), None);
+        std::fs::write(dir.path().join("a.txt"), "one\n").unwrap();
+        git(dir.path(), &["add", "-A"]);
+        git(
+            dir.path(),
+            &[
+                "commit",
+                "--quiet",
+                "--no-verify",
+                "-m",
+                "first 100% commit",
+            ],
+        );
+        let c = last_commit(&top).unwrap().unwrap();
+        assert_eq!(c.subject, "first 100% commit");
+        assert!(!c.hash.is_empty() && !c.when.is_empty());
     }
 
     #[test]

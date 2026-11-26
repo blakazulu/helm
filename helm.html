@@ -13,6 +13,7 @@
   --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   --spring:cubic-bezier(.32,.72,0,1);
   --k:1.2308; /* text scale: the chosen size / 13px. 16px by default; set from Settings */
+  --s:calc(var(--k) / 1.2308); /* the same scale, 1 at the 16px default (rail, popovers) */
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
@@ -25,12 +26,15 @@ button,input,textarea{font:inherit;color:inherit}
   radial-gradient(55% 60% at 8% 95%,rgba(100,210,255,.33),transparent 60%),var(--app-ground,var(--ground))}
 
 /* ---- sidebar (heavy material) ---- */
-.side{width:250px;flex:none;border-radius:16px;background:var(--glass-heavy);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+.side{width:250px;flex:none;position:relative;border-radius:16px;background:var(--glass-heavy);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;animation:materialize 420ms var(--spring) both}
 .mac .side{padding-top:26px;app-region:drag}
 .mac .side>*{app-region:no-drag}
+.mac .side>.full,.mac .side>.rail{top:26px}
 .side-head{padding:14px 12px 6px 16px;display:flex;align-items:center;gap:8px}
-.side-head b{font-weight:700;font-size:calc(15px*var(--k));letter-spacing:-.01em}
+.side-head b{font-weight:700;font-size:calc(15px*var(--k));letter-spacing:-.01em;white-space:nowrap}
+.side-head .icon-btn+.icon-btn{margin-left:0}
+.icon-btn svg.ico{width:16px;height:16px}
 .icon-btn{margin-left:auto;width:calc(28px*var(--k));height:calc(28px*var(--k));border-radius:8px;border:0;background:rgba(255,255,255,.08);display:grid;place-items:center;cursor:pointer;font-size:calc(17px*var(--k));line-height:1;transition:background 120ms ease-out,transform 100ms ease-out}
 .icon-btn:hover{background:rgba(255,255,255,.14)}
 .icon-btn:active{transform:scale(.94)}
@@ -75,6 +79,132 @@ button,input,textarea{font:inherit;color:inherit}
 @keyframes glow{0%{background:rgba(255,159,10,.38);box-shadow:0 0 18px rgba(255,159,10,.45)}100%{background:transparent;box-shadow:0 0 0 transparent}}
 .tree .note{padding:4px 10px;color:var(--faint);font-size:calc(12px*var(--k))}
 .side-foot{padding:10px;box-shadow:inset 0 .5px 0 var(--hair)}
+
+/* ---- sidebar: resizable, folds to a rail of project chips; JS springs the sidebar's width ---- */
+.side>.full,.rpeek>.full{position:absolute;left:0;top:0;bottom:0;width:var(--w,250px);display:flex;flex-direction:column}
+.side>.full{transition:opacity 180ms ease-out,visibility 0s}
+.collapsed .side>.full{opacity:0;visibility:hidden;pointer-events:none;transition:opacity 120ms ease-out,visibility 0s 120ms}
+.side-head,.root,.section,.side-foot{flex:none}
+.rail{position:absolute;left:0;top:0;bottom:0;width:var(--rail,44px);display:flex;flex-direction:column;align-items:center;gap:calc(6px*var(--s));padding:calc(12px*var(--s)) 0;
+  opacity:0;visibility:hidden;pointer-events:none;transition:opacity 120ms ease-out,visibility 0s 120ms}
+.collapsed .rail{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 200ms 90ms ease-out,visibility 0s}
+.rail .grow{flex:1}
+.rail .chips{align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:calc(6px*var(--s));min-height:0;flex:0 1 auto;padding:4px 0;overflow:hidden auto;scrollbar-width:none}
+.rail .chips::-webkit-scrollbar{display:none}
+.rbtn{position:relative;width:calc(32px*var(--s));height:calc(32px*var(--s));flex:none;border-radius:9px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--dim);transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
+.rbtn:hover{background:rgba(255,255,255,.1);color:var(--text)}
+.rbtn:active{transform:scale(.94)}
+.rbtn svg{width:calc(17px*var(--s));height:calc(17px*var(--s))}
+.rsep{width:20px;height:1px;background:var(--hair);margin:4px 0;flex:none}
+.chip{--c:var(--blue);position:relative;width:calc(30px*var(--s));height:calc(30px*var(--s));flex:none;border:0;padding:0;border-radius:9px;display:grid;place-items:center;cursor:pointer;
+  font:700 calc(10px*var(--s)) var(--mono);letter-spacing:.02em;color:var(--c);background:color-mix(in srgb,var(--c) 20%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 70%,transparent);
+  transition:transform 100ms ease-out,background 120ms ease-out}
+.chip:hover{background:color-mix(in srgb,var(--c) 32%,transparent)}
+.chip:active{transform:scale(.92)}
+.chip .dot{position:absolute;right:-3px;top:-3px;width:9px;height:9px;border-radius:50%;background:var(--orange);box-shadow:0 0 0 2px #26262e}
+.chip.cur::before{content:"";position:absolute;left:calc(-7px*var(--s));top:8px;bottom:8px;width:3px;border-radius:0 2px 2px 0;background:var(--text)}
+.chip.gh{background:color-mix(in srgb,var(--c) 34%,transparent)}
+.rbtn .spark{width:calc(26px*var(--s));height:calc(26px*var(--s));flex:none;border-radius:50%;background:var(--claude);color:#fff;display:grid;place-items:center;font-size:calc(14px*var(--s));font-weight:700;transition:scale 100ms ease-out}
+.rbtn.cl{transition:scale 300ms var(--spring),background 180ms ease-out,box-shadow 180ms ease-out,outline-color 180ms ease-out;outline:1.5px dashed transparent;outline-offset:-3px}
+.rbtn.cl:hover{background:rgba(217,119,87,.16)}
+.rbtn.cl.open{background:rgba(217,119,87,.22);box-shadow:inset 0 0 0 1.5px var(--claude)}
+.rbtn.cl.hot{scale:1.03;background:rgba(217,119,87,.34);color:#fff;outline-color:rgba(255,255,255,.5)}
+.row.gh{background:rgba(255,255,255,.08)}
+/* the resize edge: lives in the 12px gap between the sidebar and the board */
+.side-edge{position:absolute;left:0;top:12px;bottom:12px;width:16px;cursor:col-resize;z-index:5;touch-action:none}
+.side-edge::before{content:"";position:absolute;top:16px;bottom:16px;left:7px;width:2px;border-radius:2px;background:rgba(255,255,255,0);transition:background 160ms ease-out}
+.side-edge:hover::before{background:rgba(255,255,255,.32);transition-delay:100ms}
+.app.resizing .side-edge::before{background:rgba(255,255,255,.7)}
+.collapsed .side-edge{display:none}
+.app.resizing,.app.resizing *{cursor:col-resize!important;user-select:none!important}
+/* rail peek: the whole sidebar as glass over the board (no layout change) */
+.rpeek{position:absolute;top:12px;bottom:12px;left:12px;width:var(--w,250px);z-index:40;border-radius:16px;overflow:hidden;
+  background:rgba(34,34,42,.8);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 30px 70px rgba(0,0,0,.55);
+  opacity:0;visibility:hidden;pointer-events:none;filter:blur(10px);scale:.96;transform-origin:left center;
+  transition:opacity 150ms ease-out,filter 150ms ease-out,scale 200ms ease-out,visibility 0s 200ms}
+.rpeek.on{opacity:1;visibility:visible;pointer-events:auto;filter:none;scale:1;
+  transition:opacity 200ms ease-out,filter 320ms var(--spring),scale 420ms var(--spring),visibility 0s}
+/* Claude popover: recent sessions and folders, materializes from the zone it belongs to */
+.claude-drop{cursor:pointer}
+.claude-drop:hover{background:rgba(217,119,87,.13);color:var(--text)}
+.claude-drop:active{scale:.98}
+.claude-drop.open{background:rgba(217,119,87,.16);box-shadow:inset 0 0 0 1.5px var(--claude),0 0 24px rgba(217,119,87,.3);color:var(--text)}
+.cpop{position:absolute;z-index:70;width:calc(380px*var(--s));display:flex;flex-direction:column;border-radius:16px;overflow:hidden;
+  background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 30px 70px rgba(0,0,0,.55);
+  opacity:0;visibility:hidden;pointer-events:none;filter:blur(10px);scale:.92;
+  transition:opacity 150ms ease-out,filter 150ms ease-out,scale 180ms ease-out,visibility 0s 180ms}
+.cpop.on{opacity:1;visibility:visible;pointer-events:auto;filter:none;scale:1;
+  transition:opacity 200ms ease-out,filter 300ms var(--spring),scale 420ms var(--spring),visibility 0s}
+.cp-search{display:flex;align-items:center;gap:8px;margin:10px 10px 2px;padding:0 10px;height:calc(30px*var(--k));flex:none;border-radius:9px;background:rgba(255,255,255,.07);color:var(--faint)}
+.cp-search:focus-within{box-shadow:0 0 0 2px rgba(10,132,255,.6)}
+.cp-search input{flex:1;min-width:0;background:none;border:0;outline:0;font-size:calc(12.5px*var(--k));color:var(--text)}
+.cp-search input::placeholder{color:var(--faint)}
+.cp-search svg{width:14px;height:14px;flex:none}
+.cp-list{overflow:auto;padding:0 6px 6px;min-height:0;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+.cp-h{padding:10px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint);letter-spacing:.02em}
+.cp-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;cursor:pointer;transition:background 100ms ease-out,transform 100ms ease-out}
+.cp-row.act{background:rgba(255,255,255,.09)}
+.cp-row:active{transform:scale(.99)}
+.cp-row[hidden],.cp-h[hidden],.cp-empty[hidden]{display:none}
+.cp-row .chip{width:calc(26px*var(--s));height:calc(26px*var(--s));border-radius:8px;font-size:calc(9px*var(--s));cursor:inherit}
+.cp-row .ic{width:calc(26px*var(--s));height:calc(26px*var(--s));display:grid;flex:none}
+.cp-row .ic svg{width:100%;height:100%}
+.cp-main{flex:1;min-width:0;display:grid;gap:1px}
+.cp-top{display:flex;align-items:baseline;gap:8px;min-width:0}
+.cp-top b{font-size:calc(12.5px*var(--k));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-time{margin-left:auto;font-size:calc(11px*var(--k));color:var(--faint);white-space:nowrap}
+.cp-sub{display:flex;align-items:baseline;gap:8px;min-width:0;font-size:calc(12px*var(--k));color:var(--dim)}
+.cp-sub .pr{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cp-sub .n{flex:none;color:var(--faint);font-size:calc(11px*var(--k))}
+.cp-sub .pt{flex:1;min-width:0;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left}
+.cp-row.pulse,.g-row.pulse{animation:cpPulse 650ms ease-out}
+@keyframes cpPulse{0%{background:rgba(217,119,87,.5);box-shadow:0 0 0 0 rgba(217,119,87,.55)}100%{background:rgba(255,255,255,.09);box-shadow:0 0 0 8px rgba(217,119,87,0)}}
+.cp-empty{padding:18px 10px;text-align:center;color:var(--faint);font-size:calc(12px*var(--k))}
+.cp-foot{display:flex;gap:6px;align-items:center;flex:none;padding:8px 12px;box-shadow:inset 0 .5px 0 var(--hair);font-size:calc(11px*var(--k));color:var(--faint)}
+.cp-foot kbd{color:var(--dim)}
+.cp-foot .sp{flex:1}
+/* git changes popover: glass, a nub pointing at the project, scales from the nub side */
+@property --ny{syntax:'<length>';inherits:false;initial-value:26px}
+.gpop{position:absolute;left:0;top:0;z-index:65;width:calc(310px*var(--s));--ny:26px;transform-origin:0 var(--ny);
+  opacity:0;visibility:hidden;pointer-events:none;filter:blur(8px);scale:.9;
+  transition:opacity 140ms ease-out,filter 140ms ease-out,scale 160ms ease-out,visibility 0s 160ms}
+.gpop.on{opacity:1;visibility:visible;pointer-events:auto;filter:none;scale:1;
+  transition:opacity 180ms ease-out,filter 260ms var(--spring),scale 360ms var(--spring),translate 340ms var(--spring),--ny 340ms var(--spring),visibility 0s}
+.gpop::before{content:"";position:absolute;left:-5px;top:calc(var(--ny) - 6px);width:12px;height:12px;rotate:45deg;border-radius:2px;background:rgba(46,46,54,.97);box-shadow:-.5px .5px 0 rgba(255,255,255,.12)}
+.gpop .gin{position:relative;border-radius:14px;overflow:hidden;background:rgba(40,40,48,.9);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.5)}
+.g-head{display:flex;align-items:center;gap:8px;padding:12px 12px 6px}
+.g-head .chip{width:calc(24px*var(--s));height:calc(24px*var(--s));border-radius:7px;font-size:calc(9px*var(--s))}
+.g-head b{font-size:calc(13.5px*var(--k));font-weight:700;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-head .br{margin-left:auto;font:500 calc(10px*var(--k)) var(--mono);padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.07);color:var(--dim);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-sync{display:flex;gap:6px;padding:0 12px 10px;font-size:calc(11px*var(--k));color:var(--faint)}
+.g-sync span{padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.06)}
+.g-sync .up{color:var(--teal);background:rgba(100,210,255,.12)}
+.g-sync .dn{color:var(--purple);background:rgba(191,90,242,.14)}
+.g-sec{padding:8px 12px 2px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint);box-shadow:inset 0 .5px 0 var(--hair)}
+.g-list{padding:2px 6px 6px}
+.g-row{display:flex;align-items:center;gap:8px;height:calc(26px*var(--k));padding:0 6px;border-radius:7px;cursor:pointer;white-space:nowrap;transition:background 100ms ease-out,transform 100ms ease-out}
+.g-row:hover{background:rgba(255,255,255,.08)}
+.g-row:active{transform:scale(.98)}
+.g-row .ic{width:calc(18px*var(--k));height:calc(18px*var(--k));flex:none;display:grid}
+.g-row .ic svg{width:100%;height:100%}
+.g-row .nm{flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;font-size:calc(12.5px*var(--k))}
+.g-row .dir{flex:1;min-width:0;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;direction:rtl;text-align:left}
+.g-row .st{flex:none;width:12px;text-align:center;font:700 calc(10px*var(--k)) var(--mono)}
+.g-row.M .nm,.g-row .st.M{color:var(--yellow)}
+.g-row.A .nm,.g-row .st.A,.g-row.Q .nm,.g-row .st.Q{color:var(--green)}
+.g-row.D .nm{color:var(--red);text-decoration:line-through;text-decoration-color:rgba(255,69,58,.5)}
+.g-row .st.D{color:var(--red)}
+.g-more{padding:2px 12px 10px;font-size:calc(11.5px*var(--k));color:var(--faint);cursor:pointer;transition:color 100ms ease-out}
+.g-more:hover{color:var(--text)}
+.g-clean{display:grid;gap:3px;padding:8px 12px 12px;box-shadow:inset 0 .5px 0 var(--hair)}
+.g-clean b{font-size:calc(12.5px*var(--k));color:var(--green);font-weight:600}
+.g-clean .cm{font-size:calc(12px*var(--k));color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.g-clean .cm:empty,.g-clean .tm:empty{display:none}
+.g-clean code{font:calc(11px*var(--k)) var(--mono);color:var(--faint);margin-right:4px}
+.g-clean .tm{font-size:calc(11px*var(--k));color:var(--faint)}
 kbd{font:calc(10.5px*var(--k)) var(--mono);background:rgba(255,255,255,.08);padding:1px 6px;border-radius:5px}
 
 /* ---- board ---- */
@@ -380,14 +510,14 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 }
 .menu-btn{display:none;position:absolute;left:10px;bottom:10px;z-index:45}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}
-@media (prefers-reduced-transparency:reduce){.side,.surface,.tile,.peek,.strip,.claude-drop,.banner,.gate .card{background:#1c1c22;backdrop-filter:none;-webkit-backdrop-filter:none}}
+@media (prefers-reduced-transparency:reduce){.side,.surface,.tile,.peek,.strip,.claude-drop,.banner,.gate .card,.rpeek,.cpop,.gpop .gin{background:#1c1c22;backdrop-filter:none;-webkit-backdrop-filter:none}}
 /* Settings > Reduce effects: no glass blur (the heaviest thing to draw, worst while dragging stacked windows).
    Surfaces get a little more opaque so text stays readable. Every animation is untouched. */
 .lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 .lite .side{background:rgba(26,26,33,.92)}
 .lite .tile{background:rgba(34,34,42,.95)}
 .lite .tile.k-agent{background:color-mix(in srgb,rgba(34,34,42,.95) 88%,var(--claude))}
-.lite .peek,.lite .menu,.lite .dlg,.lite .gate .card{background:rgba(40,40,48,.97)}
+.lite .peek,.lite .menu,.lite .dlg,.lite .gate .card,.lite .rpeek,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
 .lite .strip,.lite .banner,.lite .toast{background:rgba(32,32,40,.95)}
 
 /* ---- Helm app (Tauri) window: no Windows title bar; a slim glass strip on top drags the window
@@ -416,18 +546,32 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
-    <div class="side-head"><b>Helm</b><button class="icon-btn" id="set-btn" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
+   <div class="full" id="side-full">
+    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn" id="set-btn" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
     <div class="root" title="Folder shown in the sidebar"><input id="root-in" aria-label="Folder shown in the sidebar" spellcheck="false" autocomplete="off"></div>
     <div class="section">Files<span class="count" id="chg-count"></span><label><input type="checkbox" id="hidden-in"> hidden</label></div>
     <ul class="tree" id="tree"></ul>
-    <div class="side-foot"><div class="claude-drop" id="claude-drop" title="Drop a folder to start Claude Code there"><span class="spark">✻</span><span>Drop a folder for Claude</span></div></div>
+    <div class="side-foot"><div class="claude-drop" id="claude-drop" role="button" tabindex="0" aria-haspopup="dialog" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there"><span class="spark">✻</span><span>Drop a folder for Claude</span></div></div>
+   </div>
+   <div class="rail" id="rail" aria-label="Projects">
+    <button class="rbtn" id="rail-show" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button>
+    <div class="rsep"></div>
+    <div class="chips" id="rail-chips"></div>
+    <div class="grow"></div>
+    <button class="rbtn cl" id="rail-claude" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there" aria-label="Claude" aria-haspopup="dialog"><span class="spark">✻</span></button>
+    <button class="rbtn" id="rail-set" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+   </div>
   </aside>
+  <div class="side-edge" id="side-edge" title="Drag to resize, double-click to reset" aria-hidden="true"></div>
   <main class="surface" id="surface">
     <button class="icon-btn menu-btn" id="menu-btn" aria-label="Show files">≡</button>
     <div class="board" id="board"><svg class="links" id="links"></svg><div class="ghost" id="ghost"></div></div>
     <nav class="strip" id="strip" aria-label="Running terminals and agents" hidden><span class="handle" title="Drag to move. Right-click for layouts." aria-hidden="true"></span><div class="items"></div><button class="files-btn" id="files-btn" hidden aria-haspopup="menu"></button><span class="rs" title="Drag to resize" aria-hidden="true"></span><span class="rc" title="Drag to resize" aria-hidden="true"></span></nav>
     <div class="toast" id="toast" role="status"></div>
   </main>
+  <aside class="rpeek" id="rpeek" aria-label="Files (peek)"></aside>
+  <div class="gpop" id="gpop" role="tooltip"></div>
+  <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list" role="listbox"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
 </div>
 
 <script>
@@ -726,7 +870,7 @@ function loadFont(f){
 let applyId=0;
 async function applySettings(save){
   const id=++applyId,ui=uiFont(),code=codeFont(),root=document.documentElement.style;
-  root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);
+  root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);sideSized();
   document.documentElement.classList.toggle('lite',!!SET.lite);
   if(IN_TAURI)frameEffects();
   log.setDetailed(SET.detailedLogs);
@@ -835,13 +979,18 @@ async function statusOf(r){
   if(IN_TAURI){const s=await desktop.helm.gitStatus(r.top),next=new Map();
     /* the branch comes with every status, so a checkout outside Helm updates the pill */
     if(s.branch)r.branch=s.branch;
+    r.upstream=s.upstream||'';r.ahead=s.ahead||0;r.behind=s.behind||0;
     for(const e of s.entries){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
     return next;}
-  const res=await desktop.childProcess.exec('git status --porcelain=v1 -uall',{cwd:r.top,timeout:8000});
+  const res=await desktop.childProcess.exec('git status --porcelain=v1 -b -uall',{cwd:r.top,timeout:8000});
   if(res.code!==0)return null;
   const next=new Map();
+  /* the "## branch...origin/branch [ahead 1, behind 2]" header */
+  const hd=res.stdout.match(/^## ([^\r\n]*)/);
+  if(hd){const [head,info='']=hd[1].replace(/^(No commits yet on |Initial commit on )/,'').split(' [');const [b,up='']=head.split('...');
+    if(b&&!b.startsWith('HEAD'))r.branch=b;r.upstream=up;r.ahead=+(info.match(/ahead (\d+)/)?.[1]||0);r.behind=+(info.match(/behind (\d+)/)?.[1]||0);}
   for(const line of res.stdout.split('\n').slice(0,3000)){
-    if(line.length<4)continue;const xy=line.slice(0,2);let p=line.slice(3).replace(/\r$/,'');
+    if(line.length<4||line.startsWith('## '))continue;const xy=line.slice(0,2);let p=line.slice(3).replace(/\r$/,'');
     if(p.includes(' -> '))p=p.split(' -> ')[1];if(p.startsWith('"'))continue;
     const abs=r.top+FS.sep+p.replace(/\//g,FS.sep).replace(/[\\/]$/,'');
     next.set(FS.norm(abs),{st:xy==='??'?'U':xy.includes('D')?'D':xy.includes('A')?'A':'M',path:abs});
@@ -919,7 +1068,7 @@ function addRepo(top,branch){
 }
 async function gitInit(root){
   clearInterval(pollTimer);REPOS.clear();CHG=new Map();demoPolled=false;updateBadges();
-  if(!REAL){for(const [n,b] of Object.entries(DEMO_REPOS))addRepo(dfull(n),b);return refreshChanges();}
+  if(!REAL){for(const [n,b] of Object.entries(DEMO_REPOS))Object.assign(addRepo(dfull(n),b),DEMO_SYNC[n]);return refreshChanges();}
   try{const r=await desktop.childProcess.exec('git rev-parse --show-toplevel',{cwd:root,timeout:5000});
     if(r.code===0&&r.stdout.trim())addRepo(r.stdout.trim().replace(/\//g,FS.sep));}catch{}
   startPoll();watchSoon();
@@ -953,7 +1102,7 @@ function updateBadges(glow){
     if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
   const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
-  watchSoon();
+  renderRail();watchSoon();
 }
 
 /* ==================== file view: preview, edit, diff ==================== */
@@ -1069,7 +1218,7 @@ function quoteFor(kind,p){
 function quotePaths(t,paths){const k=shellKind(t?.shellId),out=[];
   for(const p of paths){const q=quoteFor(k,p);if(q==null){toast('This name cannot be typed safely into a shell: '+baseName(p),4000);return null;}out.push(q);}
   return out.join(' ');}
-function center(t){return{x:t.x+t.el.offsetWidth/2,y:t.y+t.el.offsetHeight/2};}
+function center(t){return{x:t.x+(t.off||0)+t.el.offsetWidth/2,y:t.y+t.el.offsetHeight/2};}
 /* Links: one path per linked window, kept and updated in place (recreating them every move also
    restarted their flow animation). Calls are coalesced to one update per frame. */
 const linkPaths=new Map();let linkRaf=0;
@@ -1086,9 +1235,10 @@ function drawLinksNow(){
 }
 let saveTimer;function saveLayout(){if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>t.kind==='term');
   store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link)})));},300);}
-const place=t=>{t.el.style.transform=`translate(${t.x}px,${t.y}px)`;};
+/* t.off: the sidebar's spring offset while the board's edge moves (0 at rest) */
+const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;};
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
-  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));}
+  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
 /* a filled window (green light) covers the board with an 8 px inset and follows its size */
 function fillBoard(t){t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=board.clientHeight-16;t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';place(t);}
@@ -1192,7 +1342,7 @@ function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
   setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();},190);
 }
-function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null}){
+function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null}){
   const sh=shell||defaultShell();
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);
@@ -1204,7 +1354,8 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
      xterm 6.0.0: if it ever changes, the scrollbar just fades again. */
   try{term._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}
   try{fit.fit();}catch{}
-  const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh);t.sess=sess;
+  if(agent)t.agentCmd=agentCmd||'claude';
+  const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh,t.agentCmd);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[sh.id]||'';
   t.el.querySelector('.bar b').after(tag);
@@ -1253,14 +1404,14 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   requestAnimationFrame(()=>{t.onFit();drawLinks();});
   renderStrip();saveLayout();return t;
 }
-function openAgent(cwd,{x,y}={}){
+function openAgent(cwd,{x,y,cmd}={}){
   const W=board.clientWidth,w=Math.min(560,W-40);
-  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h:340,agent:true,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL?null:demoTask(cwd).ask});
+  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h:340,agent:true,agentCmd:cmd,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
 }
 
 /* ==================== peek, then pin ==================== */
 let peek=null;
-async function openPeek(path){
+async function openPeek(path,{tab}={}){
   selectRow(path);
   if(peek&&peek.path===path)return;
   if(peek){await closePeek(!peek.v.dirty);if(peek)return;}
@@ -1268,7 +1419,7 @@ async function openPeek(path){
   const card=document.createElement('div');card.className='peek';card.setAttribute('role','dialog');card.setAttribute('aria-label','Preview of '+baseName(path));card.style.setProperty('--c',fileColor(path));
   card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?'<button class="mini open">Open in its app</button>':''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
   card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').title=path;
-  const v=fileView(path,{pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null};closePeek();openFileTile(v.path,st);}});
+  const v=fileView(path,{tab,pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null};closePeek();openFileTile(v.path,st);}});
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
@@ -1457,13 +1608,13 @@ async function requestClose(t){
 
 /* ==================== drops ==================== */
 {
-  const cd=$('#claude-drop');let depth=0;
+  for(const cd of [$('#claude-drop'),$('#rail-claude')]){let depth=0;
   cd.addEventListener('dragenter',e=>{e.preventDefault();e.stopPropagation();depth++;cd.classList.add('hot');});
   cd.addEventListener('dragleave',()=>{if(--depth<=0){depth=0;cd.classList.remove('hot');}});
   cd.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';});
-  cd.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();depth=0;cd.classList.remove('hot');app.classList.remove('armed');
+  cd.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();depth=0;cd.classList.remove('hot');app.classList.remove('armed');closeCPop();
     const p=e.dataTransfer.getData('application/x-canvas-path'),dir=e.dataTransfer.getData('application/x-canvas-dir')==='1';
-    if(!p){toast('Drag a folder from the sidebar');return;}openAgent(dir?p:FS.parent(p));});
+    if(!p){toast('Drag a folder from the sidebar');return;}openAgent(dir?p:FS.parent(p));});}
   let bd=0;
   board.addEventListener('dragenter',e=>{e.preventDefault();bd++;});
   board.addEventListener('dragleave',()=>{if(--bd<=0){bd=0;ghost.classList.remove('on');}});
@@ -1608,7 +1759,7 @@ $('#new-btn').addEventListener('click',e=>{
 });
 document.addEventListener('pointerdown',e=>{
   if(subMenu&&!subMenu.contains(e.target)){if(menu&&menu.contains(e.target)){closeSub();return;}}
-  if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#set-btn,#files-btn')))closeMenu();},true);
+  if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#set-btn,#rail-set,#files-btn')))closeMenu();},true);
 /* right-click on the empty board: a terminal right where you clicked */
 board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
   const bx=pt.x,by=pt.y;
@@ -2013,17 +2164,402 @@ document.addEventListener('keydown',e=>{
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
 document.addEventListener('keydown',e=>{
   if(dialogOpen)return;
+  if(sideKey(e))return;
   if(e.ctrlKey&&e.shiftKey&&(e.key==='T'||e.key==='t')){e.preventDefault();closeMenu();newTerm();}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();setSize(e.key==='0'?SET_DEFAULT.size:SET.size+(e.key==='-'?-1:1));toast('Text size '+SET.size+'px');}
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus();return;}
   if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus();return;}
+  if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
+  else if(e.key==='Escape'&&rp.on){e.preventDefault();rp.hide();}
   if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);
 window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
 /* the board can change size without a window resize too (layout, the app's top strip): same refit, once per size */
 boardSize=board.offsetWidth+'x'+board.offsetHeight;
-new ResizeObserver(()=>{if(board.offsetWidth+'x'+board.offsetHeight!==boardSize)clampAll();}).observe(surface);
+new ResizeObserver(()=>{if(!sideBusy()&&board.offsetWidth+'x'+board.offsetHeight!==boardSize)clampAll();}).observe(surface);
+
+/* ==================== sidebar: resize, rail of projects, peek, popovers ====================
+   One spring drives the sidebar's width (resize release, fold to the rail, unfold). Each window carries an
+   offset spring (t.off, t.ov) that chases the moving board edge, so windows follow the edge with a little lag
+   and settle there; springs start from the current value and velocity, so every motion can be interrupted.
+   While the width moves, the board's refit (clampAll) waits for the end. Widths are kept at the 16px base size
+   (min 220, max 420, default 250, rail 44) and scale with the text size like the rest of Helm. */
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=44;
+const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
+const SIDE=(()=>{const s=store.get(SIDE_KEY)||{};return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed};})();
+const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12};
+const sk=()=>SET.size/16;
+const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
+const slotFor=()=>SIDE.collapsed?railW():sideW();
+const sideSave=()=>store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed});
+const sideBusy=()=>side.moving||side.dragging;
+const tune=(s,resp,damp)=>{s.k=(2*Math.PI/resp)**2;s.c=4*Math.PI*damp/resp;};
+const tuneTiles=bouncy=>tiles.forEach((t,i)=>tune(t,.40+Math.min(i,3)*.07,bouncy?.82:1));
+const SW={x:slotFor(),v:0,to:0,on:false};tune(SW,.42,1);
+let swPrev=SW.x,swRaf=0,swLast=0;
+function sideRender(){
+  sideEl.style.width=SW.x+'px';
+  app.style.setProperty('--w',(side.dragging?side.liveW:sideW())+'px');
+  app.style.setProperty('--rail',railW()+'px');
+  edgeEl.style.transform=`translateX(${(side.pad+SW.x-2).toFixed(1)}px)`;
+  let moved=false;for(const t of tiles)if(t.off||t.placedOff){t.placedOff=!!t.off;place(t);moved=true;}
+  if(moved)drawLinks();
+}
+function sideTick(now){
+  swRaf=0;let dt=Math.min(.064,(now-swLast)/1000);swLast=now;
+  for(const t of tiles)if(t.k==null)tune(t,.4,1);
+  while(dt>0){const h=Math.min(dt,1/240);
+    if(SW.on){SW.v+=(-SW.k*(SW.x-SW.to)-SW.c*SW.v)*h;SW.x+=SW.v*h;}
+    for(const t of tiles)if(t.off||t.ov){t.ov=(t.ov||0)+(-t.k*t.off-t.c*(t.ov||0))*h;t.off+=t.ov*h;}
+    dt-=h;}
+  if(SW.on&&Math.abs(SW.x-SW.to)<.3&&Math.abs(SW.v)<5){SW.x=SW.to;SW.v=0;SW.on=false;}
+  const d=SW.x-swPrev;swPrev=SW.x;
+  for(const t of tiles){if(!side.dragging&&d)t.off=(t.off||0)-d;
+    if(Math.abs(t.off||0)<.3&&Math.abs(t.ov||0)<5){t.off=0;t.ov=0;}}
+  sideRender();
+  if(SW.on||tiles.some(t=>t.off||t.ov))swRaf=requestAnimationFrame(sideTick);else sideSettled();
+}
+function sideKick(){if(!swRaf){swLast=performance.now();swRaf=requestAnimationFrame(sideTick);}}
+/* the width has come to rest: one refit of the board (scrollbars, filled windows, terminals), the bar back on it */
+function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();if(!strip.hidden)placeStrip();saveLayout();watchSoon();}
+/* windows that would end past the board's new right edge are pulled in by their own springs, from where they are */
+function pullTiles(to){
+  const bw=board.clientWidth-(to-SW.x);
+  for(const t of tiles){if(t.saved||t.el.classList.contains('closing'))continue;
+    const max=Math.max(0,bw-t.el.offsetWidth);if(t.x>max){t.off=(t.off||0)+t.x-max;t.x=max;}}
+}
+/* critically damped by default; a little bounce only when a fast drag release carried momentum */
+function sideAim(to,v0){
+  SW.to=to;if(v0!==undefined)SW.v=v0;
+  const bouncy=Math.abs(v0||0)>400;tune(SW,.42,bouncy?.85:1);tuneTiles(bouncy);
+  side.moving=true;pullTiles(to);
+  if(RM.matches){SW.x=to;SW.v=0;SW.on=false;swPrev=to;for(const t of tiles){t.off=0;t.ov=0;}sideRender();for(const t of tiles)place(t);sideSettled();return;}
+  SW.on=true;sideKick();
+}
+function setCollapsed(c){if(c===SIDE.collapsed)return;SIDE.collapsed=c;sideSave();app.classList.toggle('collapsed',c);onCollapse();sideAim(slotFor());}
+function onCollapse(){rp.hide(true);closeCPop();hideGit();renderRail();railCur(true);}
+const sideToggle=()=>setCollapsed(!SIDE.collapsed);
+/* the text size changed: the same widths at the new scale, at once */
+function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPrev=slotFor();sideRender();}
+/* drag the edge: 1:1, rubber-banded past min and max, released into a spring carrying the drag's velocity */
+{
+  let sx=0,sw=0,samples=[],raw=0;
+  edgeEl.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;e.preventDefault();try{edgeEl.setPointerCapture(e.pointerId);}catch{}
+    side.pad=parseFloat(getComputedStyle(app).paddingLeft)||12;
+    side.dragging=true;SW.on=false;sx=e.clientX;sw=SW.x;raw=sw;side.liveW=Math.max(SIDE_MIN*sk(),sw);samples=[[performance.now(),SW.x]];
+    side.fromRail=SIDE.collapsed;if(SIDE.collapsed){SIDE.collapsed=false;app.classList.remove('collapsed');}
+    app.classList.add('resizing');closeCPop();hideGit();
+  });
+  edgeEl.addEventListener('pointermove',e=>{
+    if(!side.dragging)return;
+    const min=SIDE_MIN*sk(),max=SIDE_MAX*sk();raw=sw+(e.clientX-sx);let w=raw;
+    if(w<min)w=min-rubber(min-w,120);else if(w>max)w=max+rubber(w-max,120);
+    side.liveW=clamp(min,w,max);SW.x=w;SW.v=0;swPrev=SW.x;
+    const now=performance.now();samples.push([now,SW.x]);while(samples.length>2&&now-samples[0][0]>90)samples.shift();
+    sideRender();
+  });
+  const end=()=>{
+    if(!side.dragging)return;side.dragging=false;app.classList.remove('resizing');
+    const [t0,x0]=samples[0],[t1,x1]=samples[samples.length-1];const v=t1>t0&&performance.now()-t1<60?(x1-x0)/((t1-t0)/1000):0;
+    SIDE.w=clamp(SIDE_MIN,raw/sk(),SIDE_MAX);sideSave();
+    if(side.fromRail)onCollapse();
+    sideAim(sideW(),v);
+  };
+  edgeEl.addEventListener('pointerup',end);edgeEl.addEventListener('pointercancel',end);
+  edgeEl.addEventListener('dblclick',()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed;SIDE.collapsed=false;app.classList.remove('collapsed');sideSave();if(was)onCollapse();sideAim(sideW());});
+  window.addEventListener('resize',()=>{side.pad=parseFloat(getComputedStyle(app).paddingLeft)||12;sideRender();});
+}
+
+/* ---- the rail: one chip per project (REPOS), lettered and colored, with a dot while it has changes ---- */
+const railChips=new Map();let curTop=null;
+const chipCode=n=>{const parts=n.replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s_.\-]+/).filter(Boolean);
+  const c=parts.length>1?parts[0][0]+parts[1][0]:(n.replace(/[^\p{L}\p{N}]/gu,'')||n).slice(0,2);return c.toUpperCase();};
+const projChip=n=>`<span class="chip" style="--c:${hashColor(n)}" aria-hidden="true">${esc(chipCode(n))}</span>`;
+/* a project's changes as [{path, st}] (the app and Claude desktop keep them per project; the demo has CHG only) */
+function repoChanges(r){
+  if(REAL)return[...r.chg.entries()].map(([k,o])=>({path:o.path||k,st:o.st}));
+  return[...CHG.entries()].filter(([k,o])=>inRepo(r,o.path||k)).map(([k,o])=>({path:o.path||k,st:o.st}));
+}
+function renderRail(){
+  const box=$('#rail-chips'),repos=[...REPOS.values()].sort((a,b)=>NAME_CMP.compare(baseName(a.top),baseName(b.top))),want=new Set();let prev=null;
+  for(const r of repos){const k=FS.norm(r.top),n=baseName(r.top);want.add(k);let b=railChips.get(k);
+    if(!b||b.dataset.top!==r.top){b?.remove();b=document.createElement('button');b.className='chip';b.dataset.top=r.top;b.style.setProperty('--c',hashColor(n));b.setAttribute('aria-label',n);b.textContent=chipCode(n);railChips.set(k,b);}
+    const next=prev?prev.nextSibling:box.firstChild;if(b!==next)box.insertBefore(b,next);prev=b;
+    const c=REAL?r.chg.size:repoChanges(r).length,title=n+(r.branch?' ('+r.branch+')':'')+(c?', '+c+' changed':'');
+    if(b.title!==title)b.title=title;
+    const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();}
+  for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}
+  railCur(true);
+  if(gA&&gA.isConnected&&gpEl.classList.contains('on'))showGit(gA,true);else if(gA&&!gA.isConnected)hideGit();
+}
+/* the current project (the front window's, else the sidebar root's) gets the bar on its chip */
+function railCur(force){
+  const p=front&&(front.cwd||front.path),r=(p&&repoFor(p))||repoFor(rootPath),k=r?FS.norm(r.top):null;
+  if(k===curTop&&!force)return;curTop=k;for(const [kk,b] of railChips)b.classList.toggle('cur',kk===k);
+}
+
+/* ---- rail peek: resting on the empty rail shows the whole sidebar as glass over the board. The sidebar's own
+   contents move into the overlay while it shows (same rows, same state) and back once it has faded. ---- */
+let peekDrag=false;
+const sideBtn=$('#side-btn');
+const SIDE_ICON=sideBtn.innerHTML,SIDE_ON_ICON=SIDE_ICON.replace('</svg>','<path d="M3.9 6.2a2.6 2.6 0 0 1 2.6-1.7h3v15h-3a2.6 2.6 0 0 1-2.6-1.7z" fill="currentColor" stroke="none" opacity=".55"/></svg>');
+function sideBtnState(){const inPeek=sideFull.parentElement===rpeekEl;sideBtn.innerHTML=inPeek?SIDE_ON_ICON:SIDE_ICON;
+  sideBtn.title=inPeek?'Keep the sidebar open (Ctrl+B)':'Collapse to rail (Ctrl+B)';sideBtn.setAttribute('aria-label',inPeek?'Keep the sidebar open':'Collapse to rail');}
+const rp=(()=>{let showT=0,hideT=0,backT=0;const p={on:false};
+  const back=()=>{if(!p.on&&sideFull.parentElement!==sideEl){sideEl.insertBefore(sideFull,railEl);sideBtnState();}};
+  p.hold=()=>!!cpAnchor||(!!gA&&rpeekEl.contains(gA))||!!menu||dialogOpen||!!renaming||peekDrag;
+  p.show=focus=>{clearTimeout(showT);clearTimeout(hideT);clearTimeout(backT);
+    if(sideFull.parentElement!==rpeekEl){rpeekEl.appendChild(sideFull);sideBtnState();}
+    if(!p.on){p.on=true;rpeekEl.classList.add('on');if(gA&&!rpeekEl.contains(gA))hideGit();watchSoon();}
+    if(focus)focusProject(focus);};
+  p.hide=instant=>{clearTimeout(showT);clearTimeout(hideT);if(!p.on){if(instant)back();return;}p.on=false;rpeekEl.classList.remove('on');
+    if(gA&&rpeekEl.contains(gA))hideGit();clearTimeout(backT);if(instant)back();else backT=setTimeout(back,220);};
+  p.later=(ms,focus)=>{clearTimeout(showT);showT=setTimeout(()=>p.show(focus),ms);};
+  p.cancel=()=>clearTimeout(showT);
+  /* the pointer left and nothing holds it open: close after the grace delay */
+  p.release=()=>{clearTimeout(hideT);if(!p.on||p.hold()||rpeekEl.matches(':hover'))return;hideT=setTimeout(()=>{if(!p.hold()&&!rpeekEl.matches(':hover'))p.hide();},220);};
+  rpeekEl.addEventListener('pointerenter',()=>clearTimeout(hideT));
+  rpeekEl.addEventListener('pointerleave',()=>p.release());
+  return p;})();
+/* a project row brought into view: opened, glowing, scrolled to */
+function focusProject(top){
+  const row=rowFor(top);if(!row)return;
+  if(row.classList.contains('dir')&&!row.classList.contains('open'))row._open?.();
+  row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');
+  const tree=$('#tree'),r=row.getBoundingClientRect(),tr=tree.getBoundingClientRect();
+  if(r.top<tr.top||r.bottom>tr.bottom)tree.scrollTop+=r.top-tr.top-tr.height/3;
+}
+/* a project from a popover: the peek (rail) or its row (open sidebar) */
+function openProject(top){if(SIDE.collapsed)rp.show(top);else focusProject(top);}
+railEl.addEventListener('pointerover',e=>{
+  if(!SIDE.collapsed||rp.on)return;
+  if(e.target.closest('button'))rp.cancel();else rp.later(150);
+});
+railEl.addEventListener('pointerleave',()=>rp.cancel());
+railEl.addEventListener('click',e=>{const c=e.target.closest('.chip');if(c){hideGit();rp.show(c.dataset.top);}});
+$('#rail-show').addEventListener('click',()=>{closeCPop();hideGit();setCollapsed(false);});
+sideBtn.addEventListener('click',()=>{closeCPop();hideGit();if(sideFull.parentElement===rpeekEl){rp.hide(true);setCollapsed(false);}else sideToggle();});
+/* a drag out of the peek keeps it open until the drop */
+rpeekEl.addEventListener('dragstart',()=>{peekDrag=true;});
+document.addEventListener('dragend',()=>{if(peekDrag){peekDrag=false;rp.release();}});
+document.addEventListener('drop',()=>{if(peekDrag){peekDrag=false;setTimeout(()=>rp.release(),0);}},true);
+/* a press anywhere else closes the peek (after a menu from it, say) */
+document.addEventListener('pointerdown',e=>{if(!rp.on)return;const t=e.target;
+  if(rpeekEl.contains(t)||railEl.contains(t)||gpEl.contains(t)||cpEl.contains(t)||menu?.contains(t)||subMenu?.contains(t)||t.closest?.('.dlg,.dlg-scrim'))return;rp.hide();},true);
+
+/* ---- git changes popover: right of the sidebar (or the rail, or the peek), its nub pointing at the project.
+   A chip shows it after 120 ms, a project row after 300 ms; moving to another project slides it there. ---- */
+let gA=null,gPending=null,gT=0,gH=0;
+const gitTarget=t=>t?.closest?.('#rail .chip,#tree .row.repo')||null;
+const anchorTop=a=>a.dataset.top||a.dataset.path;
+const DEMO_SYNC={'nebula-app':{upstream:'origin/main',ahead:2,behind:0},'orbit-api':{upstream:'origin/dev',ahead:0,behind:3},'pixel-notes':{upstream:'origin/main',ahead:0,behind:0}};
+const DEMO_LAST={'nebula-app':{hash:'a41c9e2',subject:'feat: orbit view for the dashboard',when:'2 hours ago'},'orbit-api':{hash:'7d03f1b',subject:'fix: health check timeout',when:'yesterday'},'pixel-notes':{hash:'e19b7a0',subject:'chore: tidy the note list',when:'3 days ago'}};
+/* a clean project's last commit, asked when its popover opens and kept for 30 s */
+async function lastCommit(r){
+  if(r.last&&Date.now()-r.last.at<30000)return r.last.v;
+  let v=null;
+  try{if(!REAL)v=DEMO_LAST[baseName(r.top)]||null;
+    else if(IN_TAURI)v=await desktop.helm.lastCommit(r.top);
+    else{const x=await desktop.childProcess.exec('git log -1 --format=%h%x1f%s%x1f%cr',{cwd:r.top,timeout:5000});
+      if(x.code===0){const [hash,subject,when]=x.stdout.replace(/\r?\n$/,'').split('\x1f');if(hash&&when)v={hash,subject:subject||'',when};}}
+  }catch(e){log.warn('git','last commit failed',{reason:e?.message??String(e)});}
+  r.last={at:Date.now(),v};return v;
+}
+const G_ORDER={M:0,A:1,D:2,U:3};
+function gitHTML(r){
+  const name=baseName(r.top),MAX=8,cls=st=>st==='U'?'Q':st,letter=st=>st==='U'?'?':st;
+  const files=repoChanges(r).sort((a,b)=>(G_ORDER[a.st]??4)-(G_ORDER[b.st]??4)||NAME_CMP.compare(a.path,b.path));
+  const remote=r.upstream?r.upstream.split('/')[0]:'';
+  const sync=r.upstream?(r.ahead||r.behind?`${r.ahead?`<span class="up">↑ ${r.ahead} ahead</span>`:''}${r.behind?`<span class="dn">↓ ${r.behind} behind</span>`:''}`:`<span>In sync with ${esc(remote)}</span>`):'<span>No remote branch</span>';
+  const rel=p=>p.slice(r.top.length+1).replace(/\\/g,'/');
+  const body=files.length
+    ?`<div class="g-sec">${files.length} changed file${files.length>1?'s':''}</div><div class="g-list">${files.slice(0,MAX).map(f=>{const rp=rel(f.path),n=baseName(f.path),d=rp.includes('/')?rp.slice(0,rp.lastIndexOf('/')):'';
+      return `<div class="g-row ${cls(f.st)}" data-path="${esc(f.path)}" title="${esc(rp)}"><span class="ic">${fileIcon(n,false)}</span><span class="nm">${esc(n)}</span><span class="dir"><bdi>${esc(d)}</bdi></span><span class="st ${cls(f.st)}">${letter(f.st)}</span></div>`;}).join('')}</div>${files.length>MAX?`<div class="g-more">+${files.length-MAX} more</div>`:''}`
+    :`<div class="g-clean"><b>No changes</b><span class="cm"></span><span class="tm"></span></div>`;
+  return `<div class="gin"><div class="g-head">${projChip(name)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div><div class="g-sync">${sync}</div>${body}</div>`;
+}
+function placeGit(a,fresh){
+  const host=a.closest('.rpeek')||sideEl,hr=host.getBoundingClientRect(),ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect();
+  const left=hr.right-rr.left+10,cy=ar.top+ar.height/2-rr.top,H=gpEl.offsetHeight;
+  const top=clamp(12,cy-26,Math.max(12,rr.height-12-H)),ny=clamp(14,cy-top,H-14);
+  if(fresh)gpEl.style.transition='none';
+  gpEl.style.translate=`${left}px ${top}px`;gpEl.style.setProperty('--ny',ny+'px');
+  if(fresh){void gpEl.offsetWidth;gpEl.style.transition='';}
+}
+function showGit(a,refresh){
+  const r=REPOS.get(FS.norm(anchorTop(a)));if(!r){hideGit();return;}
+  gPending=null;const fresh=!gA&&!refresh;if(gA!==a){gA?.classList.remove('gh');gA=a;a.classList.add('gh');}
+  gpEl.dataset.top=r.top;gpEl.innerHTML=gitHTML(r);placeGit(a,fresh);gpEl.classList.add('on');
+  if(gpEl.querySelector('.g-clean'))lastCommit(r).then(c=>{const cl=gpEl.querySelector('.g-clean');if(!c||!cl||gpEl.dataset.top!==r.top)return;
+    cl.querySelector('.cm').innerHTML=`<code>${esc(c.hash)}</code>${esc(c.subject)}`;cl.querySelector('.tm').textContent='Last commit '+c.when;placeGit(gA||a,false);});
+}
+function hideGit(){
+  clearTimeout(gT);clearTimeout(gH);gPending=null;if(!gA)return;
+  const inPeek=rpeekEl.contains(gA);gA.classList.remove('gh');gA=null;gpEl.classList.remove('on');
+  if(inPeek)rp.release();
+}
+app.addEventListener('pointerover',e=>{
+  const a=gitTarget(e.target);if(!a||cpAnchor||side.dragging||menu||dialogOpen)return;
+  if(a.closest('#rail')&&!SIDE.collapsed)return;
+  clearTimeout(gH);if(gA===a||gPending===a)return;
+  clearTimeout(gT);
+  if(gA)showGit(a);   /* already open: swap the content and slide, no close and reopen */
+  else{gPending=a;gT=setTimeout(()=>{if(a.isConnected)showGit(a);},a.classList.contains('chip')?120:300);}
+});
+app.addEventListener('pointerout',e=>{
+  const a=gitTarget(e.target);if(!a||a.contains(e.relatedTarget))return;
+  const to=e.relatedTarget;if(to&&(gpEl.contains(to)||gitTarget(to)))return;
+  clearTimeout(gT);gPending=null;clearTimeout(gH);gH=setTimeout(hideGit,180);
+});
+gpEl.addEventListener('pointerenter',()=>clearTimeout(gH));
+gpEl.addEventListener('pointerleave',e=>{if(gitTarget(e.relatedTarget))return;clearTimeout(gH);gH=setTimeout(hideGit,180);});
+gpEl.addEventListener('click',e=>{
+  const row=e.target.closest('.g-row');
+  if(row){const p=row.dataset.path;row.classList.remove('pulse');void row.offsetWidth;row.classList.add('pulse');hideGit();rp.hide();openPeek(p,{tab:'Diff'});return;}
+  if(e.target.closest('.g-more,.g-head .chip')){const top=gpEl.dataset.top;hideGit();openProject(top);}
+});
+
+/* ---- Claude popover: recent sessions (resume one) and folders (start Claude there), anchored to the Claude zone
+   or the rail's Claude button. Built when it opens; the list comes from Claude Code's own session files. ---- */
+let cpAnchor=null,cpAct=-1,cpCloseT=0,cpData=null,cpSeq=0,cRecent=null;
+const ago=ms=>{const s=(Date.now()-ms)/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';
+  const d=Math.floor(s/86400);return d<2?'yesterday':d<30?d+' days ago':new Date(ms).toLocaleDateString();};
+const pathTail=p=>p.split(/[\\/]/).filter(Boolean).slice(-2).join(FS.sep);
+function demoClaude(){
+  const m=60000,now=Date.now(),P=n=>dfull(n);
+  const sessions=[['nebula-app','fix the paste into the sidebar root',12*m,24,'a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f'],['nebula-app/src','add the activity bar',48*m,61,'9b17d0aa-2c4e-4f6a-8b1d-3e5f7a9c1b2d'],
+    ['orbit-api','add a staging health check to the api',2*60*m,17,'4c88e310-7a9b-4c2d-8e1f-5a6b7c8d9e0f'],['pixel-notes','the note list flickers when scrolling a long list',3*60*m,6,'e02b55f7-1a2b-4c3d-9e4f-6a7b8c9d0e1f'],
+    ['nebula-app','write the e2e test for clipboard paste',26*60*m,45,'d4e7a2c8-3b4c-4d5e-8f6a-7b8c9d0e1f2a']].map(([n,prompt,age,messages,id])=>({id,cwd:P(n),prompt,messages,modifiedMs:now-age}));
+  const folders=[];for(const s of sessions)if(!folders.some(f=>f.path===s.cwd))folders.push({path:s.cwd,modifiedMs:s.modifiedMs});
+  folders.push({path:P('scripts'),modifiedMs:now-4*86400000});
+  return{sessions,folders};
+}
+/* Claude Code's session files, read the way the app's claude_recent does (Claude desktop app: through its fs API) */
+const CL_WRAP=['<command-name>','<command-message>','<command-args>','<local-command-stdout>','<local-command-stderr>','<local-command-caveat>','<system-reminder>','<user-prompt-submit-hook>','<bash-input>','<bash-stdout>','<bash-stderr>','Caveat: The messages below were generated','[Request interrupted'];
+function parseSession(text){
+  const out={cwd:null,prompt:null,count:0},real=t=>{t=(t||'').trim();return !t||CL_WRAP.some(w=>t.startsWith(w))?null:t.split(/\s+/).join(' ').slice(0,300);};
+  let n=0;for(const line of text.split('\n')){
+    const u=line.includes('"type":"user"');if(u||line.includes('"type":"assistant"'))out.count++;
+    if(++n>200||(out.cwd&&out.prompt)||!(u||(!out.cwd&&line.includes('"cwd"'))))continue;
+    let v;try{v=JSON.parse(line);}catch{continue;}
+    if(!out.cwd&&typeof v.cwd==='string'&&v.cwd)out.cwd=v.cwd;
+    if(!out.prompt&&v.type==='user'&&!v.isMeta&&!v.isSidechain){const c=v.message?.content;
+      if(typeof c==='string')out.prompt=real(c);
+      else if(Array.isArray(c)&&!c.some(i=>i?.type==='tool_result'))for(const i of c){if(i?.type==='text'){const p=real(i.text);if(p){out.prompt=p;break;}}}}}
+  return out;
+}
+async function claudeRecentFs(){
+  const home=FS.home.replace(/[\\/]+$/,'')+FS.sep+'.claude'+FS.sep+'projects',files=[];
+  const dirs=(await desktop.fs.readdir(home)).filter(e=>e.isDirectory).slice(0,120);
+  await Promise.all(dirs.map(async d=>{const p=home+FS.sep+d.name;let es=[];try{es=await desktop.fs.readdir(p);}catch{}
+    for(const e of es)if(!e.isDirectory&&e.name.endsWith('.jsonl'))files.push(p+FS.sep+e.name);}));
+  const st=(await Promise.all(files.slice(0,800).map(f=>desktop.fs.stat(f).then(s=>({f,m:s.mtimeMs,size:s.size}),()=>null)))).filter(Boolean).sort((a,b)=>b.m-a.m).slice(0,25);
+  const out={sessions:[],folders:[]};
+  for(const x of st){const id=baseName(x.f).replace(/\.jsonl$/,'');if(!/^[\w-]{1,80}$/.test(id)||x.size>8*1048576)continue;
+    let s;try{s=parseSession(await desktop.fs.readFile(x.f,'utf8'));}catch{continue;}
+    if(!s.cwd)continue;
+    if(!out.folders.some(f=>f.path.toLowerCase()===s.cwd.toLowerCase())&&out.folders.length<12)out.folders.push({path:s.cwd,modifiedMs:x.m});
+    if(s.prompt)out.sessions.push({id,cwd:s.cwd,prompt:s.prompt,messages:s.count,modifiedMs:x.m});}
+  return out;
+}
+/* kept 30 s (the app's command keeps its own answer 30 s too); a failure shows an empty list */
+function claudeRecent(){
+  if(cRecent&&Date.now()-cRecent.at<30000)return cRecent.p;
+  const t0=performance.now();
+  const p=(!REAL?Promise.resolve(demoClaude()):IN_TAURI?desktop.helm.claudeRecent(30):claudeRecentFs())
+    .then(d=>{log.debug('claude','recent sessions',{sessions:d.sessions.length,folders:d.folders.length,ms:Math.round(performance.now()-t0)});return d;},
+      e=>{log.warn('claude','recent sessions failed',{reason:e?.message??String(e)});cRecent=null;return{sessions:[],folders:[]};});
+  cRecent={at:Date.now(),p};return p;
+}
+const cpRows=()=>[...cpEl.querySelectorAll('.cp-row:not([hidden])')];
+function cpSetAct(i){const r=cpRows();cpAct=r.length?clamp(0,i,r.length-1):-1;cpEl.querySelectorAll('.cp-row.act').forEach(x=>x.classList.remove('act'));r[cpAct]?.classList.add('act');r[cpAct]?.scrollIntoView({block:'nearest'});}
+function cpRender(d){
+  cpData=d;const list=cpEl.querySelector('.cp-list');
+  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.prompt)}</span><span class="n">${s.messages} message${s.messages===1?'':'s'}</span></span></span></div>`;}).join('');
+  const fold=d.folders.map((f,i)=>{const n=baseName(f.path);return `<div class="cp-row" role="option" data-k="f" data-i="${i}" data-q="${esc((n+' '+f.path).toLowerCase())}" title="${esc(f.path)}"><span class="ic">${fileIcon(n,true)}</span><span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(f.modifiedMs))}</span></span><span class="cp-sub"><span class="pt"><bdi>${esc(pathTail(f.path))}</bdi></span></span></span></div>`;}).join('');
+  list.innerHTML=`<div class="cp-h" data-k="s">Recent sessions</div>${sess}<div class="cp-h" data-k="f">Recent folders</div>${fold}<div class="cp-empty" hidden></div>`;
+  cpFilter();
+}
+function cpFilter(){
+  const q=cpInput.value.trim().toLowerCase();let any=false;
+  for(const sec of ['s','f']){let n=0;
+    cpEl.querySelectorAll(`.cp-row[data-k="${sec}"]`).forEach(r=>{const ok=!q||r.dataset.q.includes(q);r.hidden=!ok;if(ok)n++;});
+    const h=cpEl.querySelector(`.cp-h[data-k="${sec}"]`);if(h)h.hidden=!n;any=any||n>0;}
+  const em=cpEl.querySelector('.cp-empty');if(em){em.hidden=any;em.textContent=q?'No sessions or folders match':'No recent Claude sessions yet';}
+  cpSetAct(0);
+}
+function cpPlace(a){
+  const ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect(),W=cpEl.offsetWidth,onRail=a.id==='rail-claude';
+  let left,bottom,maxH;
+  if(onRail){left=ar.right-rr.left+10;bottom=rr.bottom-ar.bottom-6;maxH=ar.bottom-rr.top-24;}
+  else{left=ar.left-rr.left;bottom=rr.bottom-ar.top+8;maxH=ar.top-rr.top-28;}
+  left=Math.max(8,Math.min(left,rr.width-W-12));
+  Object.assign(cpEl.style,{left:left+'px',bottom:bottom+'px',maxHeight:Math.min(600*sk(),maxH)+'px'});
+  /* origin: the zone's middle (below the popover) or the rail button (left of it) */
+  cpEl.style.transformOrigin=onRail?`-10px calc(100% - ${ar.height/2+6}px)`:`${ar.left-rr.left+ar.width/2-left}px calc(100% + 8px)`;
+}
+function openCPop(a){
+  clearTimeout(cpCloseT);rp.cancel();hideGit();closeMenu(true);
+  cpAnchor?.classList.remove('open');cpAnchor=a;a.classList.add('open');a.setAttribute('aria-expanded','true');
+  cpInput.value='';const seq=++cpSeq;
+  if(!cpData){cpEl.querySelector('.cp-list').innerHTML='<div class="cp-empty">Loading…</div>';}else cpFilter();
+  cpPlace(a);cpEl.classList.add('on');
+  /* the search field takes the keys at once (Enter must not reach the button that opened it) */
+  cpInput.focus({preventScroll:true});requestAnimationFrame(()=>{if(cpAnchor)cpInput.focus({preventScroll:true});});
+  claudeRecent().then(d=>{if(seq!==cpSeq||!cpAnchor)return;const q=cpInput.value;cpRender(d);cpInput.value=q;cpFilter();cpPlace(cpAnchor);});
+}
+function closeCPop(){
+  if(!cpAnchor)return;clearTimeout(cpCloseT);cpSeq++;
+  cpAnchor.classList.remove('open');cpAnchor.setAttribute('aria-expanded','false');cpAnchor=null;cpEl.classList.remove('on');
+  if(cpEl.contains(document.activeElement))document.activeElement.blur();
+  rp.release();
+}
+/* a session reopens in a new Claude window in its folder with `claude --resume <id>`; a folder starts a new one */
+async function cpChoose(r){
+  if(!r||!cpData)return;r.classList.remove('pulse');void r.offsetWidth;r.classList.add('pulse');
+  const s=r.dataset.k==='s'?cpData.sessions[+r.dataset.i]:null,f=s?null:cpData.folders[+r.dataset.i];
+  const cwd=s?s.cwd:f?.path;if(!cwd)return;
+  cpCloseT=setTimeout(closeCPop,RM.matches?250:520);
+  if(REAL&&!(await desktop.fs.exists(cwd).catch(()=>false))){toast('That folder is gone: '+cwd,4000);return;}
+  if(s&&!/^[\w-]{1,80}$/.test(s.id))return;
+  const t=openAgent(cwd,s?{cmd:'claude --resume '+s.id}:{});bringToFront(t);ping(t);
+  log.info('claude',s?'session resumed':'claude started in a recent folder');
+}
+app.addEventListener('click',e=>{
+  const a=e.target.closest('#claude-drop,#rail-claude');if(!a)return;
+  if(cpAnchor===a)closeCPop();else openCPop(a);
+});
+$('#claude-drop').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();const a=e.currentTarget;if(cpAnchor===a)closeCPop();else openCPop(a);}});
+cpInput.addEventListener('input',cpFilter);
+cpEl.addEventListener('keydown',e=>{
+  if(e.key==='ArrowDown'){e.preventDefault();cpSetAct(cpAct+1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();cpSetAct(cpAct-1);}
+  else if(e.key==='Enter'){e.preventDefault();cpChoose(cpRows()[cpAct]);}
+});
+cpEl.addEventListener('pointermove',e=>{const r=e.target.closest('.cp-row');if(r&&!r.classList.contains('act'))cpSetAct(cpRows().indexOf(r));});
+cpEl.addEventListener('click',e=>cpChoose(e.target.closest('.cp-row')));
+document.addEventListener('pointerdown',e=>{if(cpAnchor&&!cpEl.contains(e.target)&&!cpAnchor.contains(e.target))closeCPop();},true);
+/* the rail's settings button opens Settings beside it */
+$('#rail-set').addEventListener('click',e=>{
+  e.stopPropagation();if(menu&&menu.dataset.from==='set'){closeMenu();return;}
+  const r=e.currentTarget.getBoundingClientRect();openMenu(r.right+8,r.bottom,{title:'Settings',build:buildSettings}).dataset.from='set';
+});
+/* Ctrl+B folds the sidebar to the rail and back; never from a terminal, an editor or a text field (shells use it) */
+function sideKey(e){
+  if(!(e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyB'||e.key==='b'||e.key==='B')))return false;
+  if(dialogOpen||renaming)return false;
+  const a=document.activeElement;if(a?.closest?.('.xterm,textarea,input,select,[contenteditable]'))return false;
+  e.preventDefault();closeCPop();hideGit();
+  if(rp.on){rp.hide(true);setCollapsed(false);}else sideToggle();
+  return true;
+}
+/* Escape: the Claude popover, then the git popover (the peek after any file peek) */
+function sideEscape(){if(cpAnchor){closeCPop();return true;}if(gA){hideGit();return true;}return false;}
+app.classList.toggle('collapsed',SIDE.collapsed);
+sideRender();
 
 /* ==================== app icon ==================== */
 /* Helm's icon, "Fleet": six terminal windows circling one hub you steer from */
@@ -2216,6 +2752,8 @@ function tauriDesktop(){
     /* Helm's own Rust actions, with no Claude API counterpart: project status and discovery in one call
        each, and the file watcher (each watch_set gets a new channel; Rust drops the old one) */
     helm:{gitStatus:top=>call('git_status',{top}),findRepos:dirs=>call('find_repos',{dirs}),
+      /* a clean project's last commit ({hash,subject,when} or null); recent Claude Code sessions and folders */
+      lastCommit:top=>call('git_last_commit',{top}),claudeRecent:limit=>call('claude_recent',{limit}),
       /* a text file and whether it was valid UTF-8 ({text,lossy}) */
       readText:path=>call('helm_read_text',{path}),
       watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
@@ -2262,8 +2800,8 @@ async function startReal(){
     const s=withActivity(desktop.pty.spawn(file,args,{cwd,cols:clamp(2,cols||80,500),rows:clamp(1,rows||24,300)}));
     s.elevated=ADMIN.mode==='elevated'||viaSudo;return s;};
   /* start claude once the shell has printed something (after any admin approval) */
-  makeAgent=(cwd,cols,rows,sh)=>{const s=makeSession(cwd,cols,rows,sh);const on=s.onData;let sent=false;
-    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write('claude\r'),600);}f(d);});return s;};
+  makeAgent=(cwd,cols,rows,sh,cmd)=>{const s=makeSession(cwd,cols,rows,sh);const on=s.onData;let sent=false;
+    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write((cmd||'claude')+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
   let root=E2E_ROOT||store.get('canvas-terminal-root');

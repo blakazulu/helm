@@ -95,6 +95,11 @@ pub fn sandbox() -> Option<&'static Sandbox> {
 /// "Running without admin". Honored in sandbox mode alone.
 pub const ENV_ADMIN_DECLINED: &str = "HELM_E2E_ADMIN_DECLINED";
 
+/// Tests only: the Claude Code folder the Claude popover reads (sessions in
+/// `<it>\projects`). Honored in sandbox mode alone; without it the sandbox uses
+/// `<sandbox>\.claude`, never the user's.
+pub const ENV_CLAUDE_HOME: &str = "HELM_E2E_CLAUDE_HOME";
+
 /// True in sandbox mode.
 pub fn active() -> bool {
     sandbox().is_some()

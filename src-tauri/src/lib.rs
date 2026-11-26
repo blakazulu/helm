@@ -1,4 +1,5 @@
 mod admin;
+mod claude;
 mod clip;
 mod closing;
 mod commands;
@@ -145,6 +146,8 @@ pub fn run() {
             commands::helm_e2e,
             commands::git_status,
             commands::find_repos,
+            commands::git_last_commit,
+            commands::claude_recent,
             commands::watch_set,
             commands::log_write,
             commands::log_set_detailed,

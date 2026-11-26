@@ -1,0 +1,400 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+
+/**
+ * The sidebar's rail of projects (round 4, variant 1): drag the edge to resize
+ * (220 to 420 px, rubber-banded past them, double-click for 250, remembered),
+ * Ctrl+B folds it to a rail of project chips and back (never from a terminal),
+ * resting on the empty rail peeks the whole sidebar over the board, a chip or a
+ * project row shows its git changes (a file opens its diff), and the Claude zone
+ * or the rail's Claude button lists recent Claude Code sessions (resume one) and
+ * folders. The app reads sessions from a fake `.claude` folder in the sandbox.
+ */
+
+/** Page state read through eval (the script's top-level names are not on window). */
+const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
+const sideWidth = (page: Page) => read<number>(page, "document.querySelector('#side').offsetWidth");
+/** The sidebar width once its spring has come to rest. */
+const settledWidth = async (page: Page) => {
+  await expect.poll(() => read<boolean>(page, 'sideBusy()'), { timeout: 5_000 }).toBe(false);
+  return sideWidth(page);
+};
+
+/** Drags the resize edge by dx, slowly (no fling), and lets go. */
+async function dragEdge(page: Page, dx: number) {
+  const e = (await page.locator('#side-edge').boundingBox())!;
+  const x = e.x + e.width / 2,
+    y = e.y + e.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y, { steps: 12 });
+  await page.waitForTimeout(150); // still: the release carries no velocity
+  await page.mouse.up();
+}
+
+/** A spot on the empty board (no window under it). */
+async function emptyBoardSpot(page: Page) {
+  return page.evaluate(() => {
+    const b = document.querySelector('#board')!.getBoundingClientRect();
+    for (let y = b.bottom - 20; y > b.top + 20; y -= 20)
+      for (let x = b.right - 20; x > b.left + 20; x -= 20) {
+        const el = document.elementFromPoint(x, y);
+        if (el && (el.id === 'board' || el.id === 'links')) return { x, y };
+      }
+    return null;
+  });
+}
+async function clickBoard(page: Page) {
+  const p = await emptyBoardSpot(page);
+  expect(p).not.toBeNull();
+  await page.mouse.click(p!.x, p!.y);
+}
+const collapsed = (page: Page) => read<boolean>(page, "document.querySelector('#app').classList.contains('collapsed')");
+
+/** The empty middle of the rail (no chip or button under it). */
+async function emptyRailSpot(page: Page) {
+  const r = (await page.locator('#rail').boundingBox())!;
+  return { x: r.x + r.width / 2, y: r.y + r.height * 0.62 };
+}
+
+async function hoverAway(page: Page) {
+  const p = await emptyBoardSpot(page);
+  await page.mouse.move(p!.x, p!.y, { steps: 4 });
+}
+
+// ---------------------------------------------------------------- demo
+
+test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
+  test('the edge resizes between 220 and 420, double-click resets, the width is remembered', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    expect(await settledWidth(page)).toBe(250);
+    await dragEdge(page, 100);
+    expect(await settledWidth(page)).toBe(350);
+    // past the maximum: rubber-banded while held, springs back to 420
+    await dragEdge(page, 300);
+    expect(await settledWidth(page)).toBe(420);
+    await dragEdge(page, -400);
+    expect(await settledWidth(page)).toBe(220);
+    await page.locator('#side-edge').dblclick();
+    expect(await settledWidth(page)).toBe(250);
+    await dragEdge(page, 60);
+    expect(await settledWidth(page)).toBe(310);
+    expect(await read(page, "store.get('canvas-terminal-side')")).toEqual({ w: 310, collapsed: false });
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    expect(await settledWidth(page)).toBe(310);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('Ctrl+B folds to the rail and back, but not from a terminal', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    // a terminal has the keys: Ctrl+B is the shell's
+    await page.locator('section.tile .xterm-screen').first().click();
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(400);
+    expect(await collapsed(page)).toBe(false);
+    await clickBoard(page);
+    await page.keyboard.press('Control+b');
+    expect(await collapsed(page)).toBe(true);
+    expect(await settledWidth(page)).toBe(44);
+    await expect(page.locator('#rail')).toBeVisible();
+    await expect(page.locator('#side-full')).toBeHidden();
+    // remembered
+    expect(await read(page, "store.get('canvas-terminal-side').collapsed")).toBe(true);
+    await page.keyboard.press('Control+b');
+    expect(await settledWidth(page)).toBe(250);
+    await expect(page.locator('#rail')).toBeHidden();
+    // the header button folds too
+    await page.locator('#side-btn').click();
+    expect(await settledWidth(page)).toBe(44);
+    await page.locator('#rail-show').click();
+    expect(await settledWidth(page)).toBe(250);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('chips match the projects, with change dots; the empty rail peeks the sidebar', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await page.locator('#side-btn').click();
+    await settledWidth(page);
+    const chips = page.locator('#rail-chips .chip');
+    await expect(chips).toHaveText(['NA', 'OA', 'PN']);
+    const names = await read<string[]>(page, '[...REPOS.values()].map(r=>baseName(r.top)).sort()');
+    expect(names).toEqual(['nebula-app', 'orbit-api', 'pixel-notes']);
+    // a dot exactly on the projects with changes
+    const withChanges = await read<boolean[]>(
+      page,
+      "[...document.querySelectorAll('#rail-chips .chip')].map(c=>repoChanges(REPOS.get(FS.norm(c.dataset.top))).length>0)",
+    );
+    const dots = await chips.evaluateAll((cs) => cs.map((c) => !!c.querySelector('.dot')));
+    expect(dots).toEqual(withChanges);
+    expect(dots).toContain(true);
+    // rest on the empty rail: the sidebar peeks over the board, without changing the layout
+    const spot = await emptyRailSpot(page);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await expect(page.locator('#rpeek #side-full')).toBeVisible();
+    expect(await sideWidth(page)).toBe(44);
+    await hoverAway(page);
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
+    // a chip click opens the peek on that project
+    await chips.nth(1).click();
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await expect(page.locator('#rpeek #tree .row.repo.glow').first()).toContainText('orbit-api');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('a chip and a project row show their git changes; a file opens its diff', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const gp = page.locator('#gpop');
+    // open sidebar: a project row
+    await page.locator('#tree .row.repo', { hasText: 'nebula-app' }).hover();
+    await expect(gp).toHaveClass(/\bon\b/);
+    await expect(gp.locator('.g-head b')).toHaveText('nebula-app');
+    await expect(gp.locator('.g-sync')).toContainText('2 ahead');
+    const n = await read<number>(page, "repoChanges([...REPOS.values()].find(r=>baseName(r.top)==='nebula-app')).length");
+    await expect(gp.locator('.g-sec')).toHaveText(`${n} changed file${n > 1 ? 's' : ''}`);
+    await hoverAway(page);
+    await expect(gp).not.toHaveClass(/\bon\b/);
+    // folded: a chip, then slide to the next one
+    await page.locator('#side-btn').click();
+    await settledWidth(page);
+    await page.locator('#rail-chips .chip', { hasText: 'OA' }).hover();
+    await expect(gp).toHaveClass(/\bon\b/);
+    await expect(gp.locator('.g-head b')).toHaveText('orbit-api');
+    await expect(gp.locator('.g-sync')).toContainText('3 behind');
+    await page.locator('#rail-chips .chip', { hasText: 'NA' }).hover();
+    await expect(gp.locator('.g-head b')).toHaveText('nebula-app');
+    await expect(gp).toHaveClass(/\bon\b/);
+    // a file: its side-by-side diff
+    const file = gp.locator('.g-row').first();
+    const name = (await file.locator('.nm').textContent())!;
+    await file.click();
+    await expect(page.locator('.peek.on')).toBeVisible();
+    await expect(page.locator('.peek.on .peek-head b')).toHaveText(name);
+    await expect(page.locator('.peek.on .seg button[aria-pressed=true]')).toHaveText('Diff');
+    await expect(page.locator('.peek.on .sbs')).toBeVisible();
+    await expect(gp).not.toHaveClass(/\bon\b/);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('the Claude zone lists recent sessions and folders; search, Escape, resume', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const cp = page.locator('#cpop');
+    await page.locator('#claude-drop').click();
+    await expect(cp).toHaveClass(/\bon\b/);
+    await expect(cp.locator('.cp-h[data-k=s]')).toHaveText('Recent sessions');
+    await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(5);
+    await expect(cp.locator('input')).toBeFocused();
+    await page.keyboard.type('orbit');
+    await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(2);
+    await page.keyboard.type('zzz');
+    await expect(cp.locator('.cp-empty')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(cp).not.toHaveClass(/\bon\b/);
+    // from the rail's Claude button: the first session resumes in a new Claude window
+    await page.locator('#side-btn').click();
+    await settledWidth(page);
+    await page.locator('#rail-claude').click();
+    await expect(cp).toHaveClass(/\bon\b/);
+    const id = await read<string>(page, 'cpData.sessions[0].id');
+    const before = await page.locator('section.tile').count();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('section.tile')).toHaveCount(before + 1);
+    expect(await read(page, "tiles.filter(t=>t.kind==='agent').at(-1).agentCmd")).toBe(`claude --resume ${id}`);
+    await expect(cp).not.toHaveClass(/\bon\b/);
+    // a folder starts plain claude there
+    await page.locator('#rail-claude').click();
+    await cp.locator('.cp-row[data-k=f]').first().click();
+    await expect(page.locator('section.tile')).toHaveCount(before + 2);
+    expect(await read(page, "tiles.filter(t=>t.kind==='agent').at(-1).agentCmd")).toBe('claude');
+    await expect(cp).not.toHaveClass(/\bon\b/);
+    // outside click closes
+    await page.locator('#rail-claude').click();
+    await expect(cp).toHaveClass(/\bon\b/);
+    await clickBoard(page);
+    await expect(cp).not.toHaveClass(/\bon\b/);
+    expect(consoleErrors).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- app
+
+const SESSION_A = '0f1e2d3c-4b5a-4968-8776-a1b2c3d4e5f6';
+const SESSION_B = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+/** A fake Claude Code folder in the sandbox: two sessions (alpha, beta) and one with no folder. */
+function writeClaudeFixture(sandbox: string) {
+  const dir = path.join(sandbox, '.claude', 'projects', 'sandbox-project');
+  fs.mkdirSync(dir, { recursive: true });
+  const alpha = path.join(sandbox, 'alpha'),
+    beta = path.join(sandbox, 'beta');
+  const user = (cwd: string | null, content: unknown) =>
+    JSON.stringify({ type: 'user', ...(cwd ? { cwd } : {}), sessionId: 'x', message: { role: 'user', content } });
+  const asst = (cwd: string) => JSON.stringify({ type: 'assistant', cwd, message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } });
+  const put = (id: string, lines: string[], ageS: number) => {
+    const p = path.join(dir, id + '.jsonl');
+    fs.writeFileSync(p, lines.join('\n') + '\n');
+    const t = new Date(Date.now() - ageS * 1000);
+    fs.utimesSync(p, t, t);
+  };
+  put(
+    SESSION_A,
+    [
+      JSON.stringify({ type: 'summary', summary: 'old' }),
+      user(alpha, '<command-name>/clear</command-name>'),
+      user(alpha, [{ type: 'tool_result', tool_use_id: 't', content: 'out' }]),
+      user(alpha, 'rail e2e: fix the alpha readme'),
+      asst(alpha),
+      user(alpha, 'and one more'),
+      asst(alpha),
+    ],
+    60,
+  );
+  put(SESSION_B, [user(beta, [{ type: 'text', text: 'beta session prompt' }]), asst(beta)], 3 * 3600);
+  put('11111111-2222-4333-8444-555555555555', [user(null, 'no folder here')], 10);
+  return { alpha, beta };
+}
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('rail of projects (app)', { tag: '@app' }, () => {
+  test('resize, reset and the remembered width', async ({ app }) => {
+    const { page } = app;
+    await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
+    expect(await settledWidth(page)).toBe(250);
+    await dragEdge(page, 120);
+    expect(await settledWidth(page)).toBe(370);
+    await dragEdge(page, 200);
+    expect(await settledWidth(page)).toBe(420);
+    await dragEdge(page, -300);
+    expect(await settledWidth(page)).toBe(220);
+    await page.locator('#side-edge').dblclick();
+    expect(await settledWidth(page)).toBe(250);
+    await dragEdge(page, 40);
+    expect(await settledWidth(page)).toBe(290);
+    await page.reload({ waitUntil: 'load' });
+    await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
+    expect(await settledWidth(page)).toBe(290);
+    await page.locator('#side-edge').dblclick();
+    expect(await settledWidth(page)).toBe(250);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Ctrl+B folds only when a terminal does not have the keys', async ({ app }) => {
+    const { page } = app;
+    await expect(page.locator('section.tile .xterm')).toHaveCount(1, { timeout: 20_000 });
+    await page.locator('section.tile .xterm-screen').first().click();
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(400);
+    expect(await collapsed(page)).toBe(false);
+    await clickBoard(page);
+    await page.keyboard.press('Control+b');
+    expect(await settledWidth(page)).toBe(44);
+    await expect(page.locator('#rail')).toBeVisible();
+    await page.keyboard.press('Control+b');
+    expect(await settledWidth(page)).toBe(250);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('chips and the changes popover follow the sandbox git state', async ({ app, sandbox }) => {
+    const { page } = app;
+    const alpha = path.join(sandbox, 'alpha');
+    await expect(page.locator(`#tree .row[data-path="${alpha.replace(/\\/g, '\\\\')}"] .badge`)).toHaveText('2', { timeout: 20_000 });
+    // open sidebar: the project row
+    const gp = page.locator('#gpop');
+    await page.locator('#tree .row.repo', { hasText: 'alpha' }).hover();
+    await expect(gp).toHaveClass(/\bon\b/);
+    await expect(gp.locator('.g-head b')).toHaveText('alpha');
+    await hoverAway(page);
+    await expect(gp).not.toHaveClass(/\bon\b/);
+    // folded: one chip per project, a dot on alpha only
+    await page.locator('#side-btn').click();
+    await settledWidth(page);
+    const chips = page.locator('#rail-chips .chip');
+    await expect(chips).toHaveText(['AL', 'BE']);
+    expect(await chips.evaluateAll((cs) => cs.map((c) => !!c.querySelector('.dot')))).toEqual([true, false]);
+    // alpha: 1 modified + 1 untracked, on main, no remote
+    await chips.nth(0).hover();
+    await expect(gp).toHaveClass(/\bon\b/);
+    await expect(gp.locator('.g-head b')).toHaveText('alpha');
+    await expect(gp.locator('.g-head .br')).toHaveText('main');
+    await expect(gp.locator('.g-sync')).toHaveText('No remote branch');
+    await expect(gp.locator('.g-sec')).toHaveText('2 changed files');
+    await expect(gp.locator('.g-row .nm')).toHaveText(['README.md', 'notes.txt']);
+    await expect(gp.locator('.g-row .st')).toHaveText(['M', '?']);
+    // beta: clean, with its last commit
+    await chips.nth(1).hover();
+    await expect(gp.locator('.g-head b')).toHaveText('beta');
+    await expect(gp.locator('.g-clean b')).toHaveText('No changes');
+    await expect(gp.locator('.g-clean .cm')).toContainText('first commit');
+    await expect(gp.locator('.g-clean .tm')).toContainText('Last commit');
+    // back to alpha, open the README diff
+    await chips.nth(0).hover();
+    await expect(gp.locator('.g-head b')).toHaveText('alpha');
+    await gp.locator('.g-row', { hasText: 'README.md' }).click();
+    await expect(page.locator('.peek.on .peek-head b')).toHaveText('README.md');
+    await expect(page.locator('.peek.on .seg button[aria-pressed=true]')).toHaveText('Diff');
+    await expect(page.locator('.peek.on .sbs')).toContainText('A test project, changed.');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.peek.on')).toHaveCount(0);
+    await expect(page.locator('.peek-scrim')).toHaveCount(0);
+    // the peek from the empty rail
+    const spot = await emptyRailSpot(page);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await hoverAway(page);
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    await page.locator('#rail-show').click();
+    expect(await settledWidth(page)).toBe(250);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the Claude popover lists sessions from the Claude folder and resumes one', async ({ app, sandbox }) => {
+    const { page } = app;
+    const { alpha, beta } = writeClaudeFixture(sandbox);
+    // the window opens with `claude --resume <id>`; recorded here instead of running claude
+    await read(page, "(window.__agentCmds=[],(()=>{const real=makeAgent;makeAgent=(c,co,r,sh,cmd)=>{window.__agentCmds.push([c,cmd]);return makeSession(c,co,r,sh);};})())");
+    const cp = page.locator('#cpop');
+    await page.locator('#claude-drop').click();
+    await expect(cp).toHaveClass(/\bon\b/);
+    await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(2);
+    await expect(cp.locator('.cp-row[data-k=s] .pr')).toHaveText(['rail e2e: fix the alpha readme', 'beta session prompt']);
+    await expect(cp.locator('.cp-row[data-k=s] b')).toHaveText(['alpha', 'beta']);
+    await expect(cp.locator('.cp-row[data-k=s] .n')).toHaveText(['6 messages', '2 messages']);
+    await expect(cp.locator('.cp-row[data-k=f] b')).toHaveText(['alpha', 'beta']);
+    // search
+    await page.keyboard.type('beta');
+    await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(cp).not.toHaveClass(/\bon\b/);
+    // resume the alpha session
+    await page.locator('#claude-drop').click();
+    await cp.locator('.cp-row[data-k=s]').first().click();
+    await expect.poll(() => read<string[][]>(page, 'window.__agentCmds')).toEqual([[alpha, `claude --resume ${SESSION_A}`]]);
+    const t = await read<{ cwd: string; cmd: string }>(page, "(t=>({cwd:t.cwd,cmd:t.agentCmd}))(tiles.filter(t=>t.kind==='agent').at(-1))");
+    expect(t).toEqual({ cwd: alpha, cmd: `claude --resume ${SESSION_A}` });
+    await expect(cp).not.toHaveClass(/\bon\b/);
+    // a recent folder starts claude there
+    await page.locator('#claude-drop').click();
+    await cp.locator('.cp-row[data-k=f]', { hasText: 'beta' }).click();
+    await expect.poll(() => read<string[][]>(page, 'window.__agentCmds.at(-1)')).toEqual([beta, 'claude']);
+    // the log has counts, never the prompts
+    const logs = () => logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('');
+    await expect.poll(logs).toContain('recent sessions');
+    expect(logs()).not.toContain('fix the alpha readme');
+    expect(logs()).not.toContain('beta session prompt');
+    expect(app.consoleErrors).toEqual([]);
+  });
+});

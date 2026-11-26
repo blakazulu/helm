@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 
 use crate::admin::{self, AdminState};
+use crate::claude;
 use crate::clip::{self, ClipFiles};
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
@@ -191,6 +192,39 @@ pub async fn find_repos(dirs: Vec<String>) -> Result<Vec<String>, String> {
             let found = git::find_repos(&dirs);
             kv.num("found", found.len());
             Ok(found)
+        })
+    })
+    .await?
+}
+
+/// A clean project's last commit (hash, subject, relative date), or null.
+/// Asked only when its changes popover opens; the page caches it.
+#[tauri::command]
+pub async fn git_last_commit(top: String) -> Result<Option<git::LastCommit>, String> {
+    blocking(move || {
+        timed_with("git", "last commit", OkLevel::Debug, |kv| {
+            kv.str("top", &top);
+            let c = git::last_commit(&top)?;
+            kv.num("found", c.is_some());
+            Ok(c)
+        })
+    })
+    .await?
+}
+
+/// Recent Claude Code sessions and folders for the Claude popover. Prompts
+/// go to the page only: the log gets counts and timings, never their text.
+#[tauri::command]
+pub async fn claude_recent(limit: Option<usize>) -> Result<claude::Recent, String> {
+    blocking(move || {
+        timed_with("claude", "recent sessions", OkLevel::Info, |kv| {
+            let (r, cached) = claude::recent(limit.unwrap_or(30));
+            kv.num("sessions", r.sessions.len())
+                .num("folders", r.folders.len())
+                .num("files", r.files)
+                .num("cached", cached)
+                .num("cut", r.cut);
+            Ok(r)
         })
     })
     .await?
