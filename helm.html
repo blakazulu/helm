@@ -79,6 +79,13 @@ kbd{font:calc(10.5px*var(--k)) var(--mono);background:rgba(255,255,255,.08);padd
 .surface{flex:1;min-width:0;border-radius:16px;position:relative;overflow:hidden;background:var(--glass);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.4);animation:materialize 460ms 40ms var(--spring) both}
 .board{position:absolute;inset:0;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.09) 1px,transparent 0) 0 0/24px 24px}
+/* only while a window reaches past the board's right or bottom edge (boardScroll): thin scrollbars, the dots scroll with the windows */
+.board.scroll{overflow:auto;background-attachment:local}
+.board.scroll svg.links{overflow:visible}
+.board::-webkit-scrollbar{width:8px;height:8px}
+.board::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px}
+.board::-webkit-scrollbar-track{background:transparent;margin:12px}
+.board::-webkit-scrollbar-corner{background:transparent}
 @keyframes materialize{from{opacity:0;filter:blur(10px)}to{opacity:1;filter:blur(0)}}
 svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 9;animation:flow 1.4s linear infinite;opacity:.9}
@@ -1049,7 +1056,33 @@ const place=t=>{t.el.style.transform=`translate(${t.x}px,${t.y}px)`;};
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
-function clampAll(){for(const t of tiles){t.x=clamp(0,t.x,Math.max(0,board.clientWidth-t.el.offsetWidth));t.y=clamp(0,t.y,Math.max(0,board.clientHeight-t.el.offsetHeight));place(t);t.onFit();}drawLinks();}
+/* a filled window (green light) covers the board with an 8 px inset and follows its size */
+function fillBoard(t){t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=board.clientHeight-16;t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';place(t);}
+/* every other window is pulled back onto the board as far as its size allows */
+function pullIn(t){t.x=clamp(0,t.x,Math.max(0,board.clientWidth-t.el.offsetWidth));t.y=clamp(0,t.y,Math.max(0,board.clientHeight-t.el.offsetHeight));place(t);}
+/* The board scrolls only while a window at rest reaches past its right or bottom edge (bigger than the
+   board after a shrink, or unfolded past it); otherwise it does not scroll at all, as before.
+   Measured against the board's full size, so its own scrollbars never decide. True when they came or went. */
+function boardScroll(){
+  const W=board.offsetWidth,H=board.offsetHeight;
+  const need=tiles.some(t=>!t.el.classList.contains('closing')&&!t.el.classList.contains('lift')&&(t.x+t.el.offsetWidth>W+1||t.y+t.el.offsetHeight>H+1));
+  if(need===board.classList.contains('scroll'))return false;
+  if(!need)board.scrollLeft=board.scrollTop=0;
+  board.classList.toggle('scroll',need);return true;
+}
+let boardSize='';
+function clampAll(){
+  const pull=()=>{for(const t of tiles){if(t.saved)fillBoard(t);else pullIn(t);}};
+  pull();if(boardScroll())pull();boardSize=board.offsetWidth+'x'+board.offsetHeight;
+  for(const t of tiles)t.onFit();drawLinks();
+}
+/* after a window changed size or place: scrollbars on or off, and filled windows follow the new board size */
+let fitRaf=0;
+function fitBoardSoon(){if(!fitRaf)fitRaf=requestAnimationFrame(()=>{fitRaf=0;if(!boardScroll())return;
+  for(const t of tiles)if(t.saved){fillBoard(t);t.onFit();}drawLinks();});}
+/* a board point under the mouse, in board coordinates (scrolled in); onBar when it is on the board's scrollbars */
+function boardPoint(e){const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+  return{x:x+board.scrollLeft,y:y+board.scrollTop,onBar:board.classList.contains('scroll')&&(x>=board.clientWidth||y>=board.clientHeight)};}
 function nearestTile(x,y){let best=null,d=1e9;for(const t of tiles){if(t.kind==='file')continue;const c=center(t),dd=Math.hypot(c.x-x,c.y-y);if(dd<d){d=dd;best=t;}}return best;}
 
 function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
@@ -1061,18 +1094,25 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   t.body=el.querySelector('.body');
   board.appendChild(el);tiles.push(t);
   const maxX=()=>Math.max(0,board.clientWidth-el.offsetWidth),maxY=()=>Math.max(0,board.clientHeight-el.offsetHeight);
-  t.x=clamp(0,t.x,maxX());t.y=clamp(0,t.y,maxY());place(t);bringToFront(t);
+  /* a new window lands in the part of the board you can see (scrolled in, when the board scrolls) */
+  const sx=board.scrollLeft,sy=board.scrollTop;t.x=clamp(sx,t.x,sx+maxX());t.y=clamp(sy,t.y,sy+maxY());place(t);bringToFront(t);
   el.addEventListener('pointerdown',()=>bringToFront(t),true);
   el.querySelector('.l-close').addEventListener('click',e=>{e.stopPropagation();requestClose(t);});
-  el.querySelector('.l-min').addEventListener('click',e=>{e.stopPropagation();el.classList.toggle('min');requestAnimationFrame(()=>{drawLinks();if(!el.classList.contains('min'))t.onFit();});});
+  el.querySelector('.l-min').addEventListener('click',e=>{e.stopPropagation();el.classList.toggle('min');requestAnimationFrame(()=>{drawLinks();if(!el.classList.contains('min'))t.onFit();});fitBoardSoon();});
   el.querySelector('.l-max').addEventListener('click',e=>{e.stopPropagation();
-    if(t.saved){Object.assign(t,t.saved);t.saved=null;}else{t.saved={x:t.x,y:t.y,w:t.w,h:t.h};t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=board.clientHeight-16;}
-    el.classList.remove('min');el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);requestAnimationFrame(()=>{t.onFit();drawLinks();});saveLayout();});
+    /* a double-click on the bar also ends a tiny move whose settle spring would put the window back */
+    t.stop.forEach(s=>s());t.stop=[];el.classList.remove('min');
+    if(t.saved){Object.assign(t,t.saved);t.saved=null;el.style.width=t.w+'px';el.style.height=t.h+'px';pullIn(t);}
+    else{t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
+    requestAnimationFrame(()=>{t.onFit();drawLinks();});fitBoardSoon();saveLayout();});
   /* move: 1:1 with the grab offset, rubber-banded edges, then momentum + spring on release */
   const bar=el.querySelector('.bar');
   bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights'))return;
     t.stop.forEach(s=>s());t.stop=[];try{bar.setPointerCapture(e.pointerId);}catch{}el.classList.add('lift');
     const ox=e.clientX-t.x,oy=e.clientY-t.y,hist=[];
+    /* on a scrolling board a window may go anywhere in what can be scrolled to */
+    const scr=board.classList.contains('scroll'),bw=board.scrollWidth,bh=board.scrollHeight;
+    const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,board.clientHeight):board.clientHeight)-el.offsetHeight);
     const mv=ev=>{let nx=ev.clientX-ox,ny=ev.clientY-oy;const mx=maxX(),my=maxY();
       if(nx<0)nx=-rubber(-nx,board.clientWidth);else if(nx>mx)nx=mx+rubber(nx-mx,board.clientWidth);
       if(ny<0)ny=-rubber(-ny,board.clientHeight);else if(ny>my)ny=my+rubber(ny-my,board.clientHeight);
@@ -1082,17 +1122,17 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
       if(r.length>1){const a=r[0],b=r[r.length-1],dt=Math.max(.001,(b.t-a.t)/1000);vx=(b.x-a.x)/dt;vy=(b.y-a.y)/dt;}
       const opt={response:.45,damping:Math.hypot(vx,vy)>400?.8:1};
       const tx=clamp(0,t.x+project(vx),maxX()),ty=clamp(0,t.y+project(vy),maxY());
-      t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done)saveLayout();}));
-      t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done)saveLayout();}));};
+      t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));
+      t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));};
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
   bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights'))el.querySelector('.l-max').click();});
   const grip=el.querySelector('.grip');
   grip.addEventListener('pointerdown',e=>{e.stopPropagation();try{grip.setPointerCapture(e.pointerId);}catch{}const sx=e.clientX,sy=e.clientY,sw=el.offsetWidth,sh=el.offsetHeight;let raf=0;
-    const mv=ev=>{t.w=clamp(300,sw+ev.clientX-sx,board.clientWidth-t.x);t.h=clamp(170,sh+ev.clientY-sy,board.clientHeight-t.y);
+    const mv=ev=>{t.w=clamp(300,sw+ev.clientX-sx,Math.max(board.clientWidth-t.x,sw));t.h=clamp(170,sh+ev.clientY-sy,Math.max(board.clientHeight-t.y,sh));
       el.style.width=t.w+'px';el.style.height=t.h+'px';drawLinks();cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>t.onFit());};
-    const up=()=>{grip.removeEventListener('pointermove',mv);grip.removeEventListener('pointerup',up);t.onFit();saveLayout();};
+    const up=()=>{grip.removeEventListener('pointermove',mv);grip.removeEventListener('pointerup',up);t.onFit();fitBoardSoon();saveLayout();};
     grip.addEventListener('pointermove',mv);grip.addEventListener('pointerup',up);});
-  requestAnimationFrame(drawLinks);
+  requestAnimationFrame(drawLinks);fitBoardSoon();
   return t;
 }
 /* GPU drawing for terminals (xterm WebGL), far cheaper for heavy output. Browsers cap WebGL contexts,
@@ -1113,7 +1153,7 @@ function stripState(t){
 const stripTitle=t=>(t.kind==='agent'?'Claude in ':'Terminal in ')+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
-  setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();renderStrip();saveLayout();},190);
+  setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();},190);
 }
 function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null}){
   const sh=shell||defaultShell();
@@ -1312,6 +1352,7 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
 /* lay every window out again; sizes jump, positions glide on a critically damped spring */
 function arrange(mode){
   const ts=tiles.filter(t=>!t.el.classList.contains('closing'));if(!ts.length)return;
+  board.scrollLeft=board.scrollTop=0;
   if(mode==='focus'&&front)ts.sort((a,b)=>(a===front?-1:b===front?1:0));
   const W=board.clientWidth,H=board.clientHeight,m=12,g=10,n=ts.length;
   const sr=strip.hidden?null:stripRect(),bottomFree=sr&&sr.y>H*.6?H-sr.y+8:m;
@@ -1325,7 +1366,7 @@ function arrange(mode){
   ts.forEach((t,i)=>{const r=rects[i];t.stop.forEach(s=>s());t.stop=[];t.saved=null;t.el.classList.remove('min');
     t.w=Math.max(300,Math.round(r.w));t.h=Math.max(170,Math.round(r.h));t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';t.el.style.zIndex=++z;
     t.stop.push(spring(t.x,r.x,0,{response:.42,damping:1},v=>{t.x=v;place(t);drawLinks();}));
-    t.stop.push(spring(t.y,r.y,0,{response:.42,damping:1},(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.onFit();saveLayout();}}));});
+    t.stop.push(spring(t.y,r.y,0,{response:.42,damping:1},(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.onFit();fitBoardSoon();saveLayout();}}));});
   if(mode==='focus'&&front)bringToFront(front);
   requestAnimationFrame(()=>ts.forEach(t=>t.onFit()));
 }
@@ -1379,13 +1420,13 @@ async function requestClose(t){
   board.addEventListener('dragenter',e=>{e.preventDefault();bd++;});
   board.addEventListener('dragleave',()=>{if(--bd<=0){bd=0;ghost.classList.remove('on');}});
   board.addEventListener('dragover',e=>{e.preventDefault();
-    e.dataTransfer.dropEffect='copy';const r=board.getBoundingClientRect();ghost.classList.add('on');ghost.style.transform=`translate(${e.clientX-r.left-250}px,${e.clientY-r.top-17}px)`;});
+    e.dataTransfer.dropEffect='copy';const pt=boardPoint(e);ghost.classList.add('on');ghost.style.transform=`translate(${pt.x-250}px,${pt.y-17}px)`;});
   board.addEventListener('drop',e=>{e.preventDefault();bd=0;ghost.classList.remove('on');app.classList.remove('armed');
     const p=e.dataTransfer.getData('application/x-canvas-path'),dir=e.dataTransfer.getData('application/x-canvas-dir')==='1';if(!p)return;
-    const r=board.getBoundingClientRect(),x=e.clientX-r.left-250,y=e.clientY-r.top-17,link=nearestTile(x+250,y+150);
+    const pt=boardPoint(e),x=pt.x-250,y=pt.y-17,link=nearestTile(x+250,y+150);
     if(dir)createTerm({cwd:p,x,y,link,type:REAL?null:'ls'});else openFileTile(p,{x,y});});
-  board.addEventListener('dblclick',e=>{if(e.target!==board&&e.target!==svg)return;const r=board.getBoundingClientRect();
-    createTerm({cwd:rootPath,x:e.clientX-r.left-250,y:e.clientY-r.top-17,link:nearestTile(e.clientX-r.left,e.clientY-r.top)});});
+  board.addEventListener('dblclick',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;
+    createTerm({cwd:rootPath,x:pt.x-250,y:pt.y-17,link:nearestTile(pt.x,pt.y)});});
   document.addEventListener('dragend',()=>{app.classList.remove('armed');ghost.classList.remove('on');dragFrom=null;});
   /* remember which window a drag started in, so dropping text back into the same file stays a normal move */
   document.addEventListener('dragstart',e=>{const el=e.target.closest?.('.tile')||e.target.parentElement?.closest?.('.tile');dragFrom=el?tiles.find(t=>t.el===el)||null:null;},true);
@@ -1499,8 +1540,8 @@ document.addEventListener('pointerdown',e=>{
   if(subMenu&&!subMenu.contains(e.target)){if(menu&&menu.contains(e.target)){closeSub();return;}}
   if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#set-btn,#files-btn')))closeMenu();},true);
 /* right-click on the empty board: a terminal right where you clicked */
-board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg)return;e.preventDefault();
-  const r=board.getBoundingClientRect(),bx=e.clientX-r.left,by=e.clientY-r.top;
+board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
+  const bx=pt.x,by=pt.y;
   openMenu(e.clientX,e.clientY,{title:'New terminal here, in '+baseName(rootPath),
     open:sh=>createTerm({cwd:rootPath,x:bx-20,y:by-17,link:nearestTile(bx,by),shell:sh}),
     after:[['✻','Claude here',CLAUDE,()=>openAgent(rootPath,{x:bx-20,y:by-17})]]});});
@@ -1546,6 +1587,9 @@ document.addEventListener('keydown',e=>{
   if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);
 window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
+/* the board can change size without a window resize too (layout, the app's top strip): same refit, once per size */
+boardSize=board.offsetWidth+'x'+board.offsetHeight;
+new ResizeObserver(()=>{if(board.offsetWidth+'x'+board.offsetHeight!==boardSize)clampAll();}).observe(surface);
 
 /* ==================== app icon ==================== */
 /* Helm's icon, "Fleet": six terminal windows circling one hub you steer from */
