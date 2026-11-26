@@ -33,6 +33,18 @@ Do these once with Start as administrator on (Helm shows ADMIN) and once with it
 6. Big folder: copy a folder of about 2,000 files in Explorer, paste in Helm. The toast counts up ("Copying N of M"), and you can drag windows and type in a terminal while it runs.
 7. Terminal: copy two files in Explorer (one with a space in the name), click a terminal, Ctrl+V. Expect `'C:\...\with space.txt' C:\...\other.txt ` at the prompt (PowerShell; Command Prompt uses double quotes). Copy some text in a browser, Ctrl+V in the terminal: text pastes as before.
 8. Into itself: right-click a folder > Copy, then right-click one of its subfolders > Paste. Expect "Cannot paste <name> into itself".
+9. Root: copy a file in Explorer, click empty space under the sidebar rows (no row stays selected), press Ctrl+V: it lands in the sidebar's own folder. Right-click that empty space: Paste and New folder are there.
+10. Cut out, admin: with Helm as admin, Cut a sidebar file and paste it in Explorer. Expect the file to move (gone from its old folder in Explorer, F5) and to disappear from Helm's sidebar within about 5 seconds, or at once when you click back into Helm. If the file stays in its old folder in Explorer, note it: that is the one case the tests could not run (they never run as admin).
+
+### Sidebar file actions (Explorer's ways)
+
+Use a scratch folder open in the sidebar. Once with Helm as admin, once without.
+
+1. Drag a file onto another sidebar folder: the folder lights up with a ring and the file moves. Hold Ctrl when you let go: it is copied instead (the cursor shows a plus). Drag a folder onto one of its own subfolders: the cursor says no, nothing moves. Drag onto the empty space under the rows: it moves to the sidebar's own folder.
+2. Select a file, press Delete: it is gone with no question, and it is in the Recycle Bin (restore it from there). Shift+Delete: "Delete <name> permanently?", Cancel keeps it, Delete permanently removes it (not in the bin).
+3. F2 on a row: type a new name, Enter. Escape keeps the old name. A name with `?` or one that is taken says why and stays open.
+4. Right-click a folder (or empty space) > New folder: "New folder" appears with its name ready to type.
+5. Open a file in Word or Excel (or keep a file open in another program that locks it), then Delete or rename it in Helm: the message names the program, for example "report.docx is in use by: WINWORD.EXE (1234)".
 
 ### Drag and drop with the real mouse
 
@@ -43,6 +55,7 @@ Do these once with Start as administrator on (Helm shows ADMIN) and once with it
 3. Select text in a file window and drag it onto a terminal: the Cancel / Paste popup opens inside the terminal.
 4. Drag a sidebar folder onto "Drop a folder for Claude": a Claude window opens in it.
 5. Drag a file from Explorer onto the sidebar: nothing happens (Helm's page stays).
+6. Drag a sidebar file onto another sidebar folder with the real mouse: it moves; with Ctrl held at the drop, it is copied.
 
 ### Open in its app while Helm is admin
 

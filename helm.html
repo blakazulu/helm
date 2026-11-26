@@ -49,6 +49,8 @@ button,input,textarea{font:inherit;color:inherit}
 .row:hover{background:rgba(255,255,255,.06)}
 .row:active{transform:scale(.98)}
 .row.sel{background:rgba(10,132,255,.24)}
+.row.over,.tree.over{box-shadow:inset 0 0 0 2px var(--c)}
+.row .ren{flex:1;min-width:0;font:inherit;color:var(--text);background:rgba(0,0,0,.35);border:0;outline:2px solid var(--blue);border-radius:4px;padding:1px 4px;margin:0 -4px}
 .row .nm{overflow:hidden;text-overflow:ellipsis}
 .row .dot{width:9px;height:9px;border-radius:50%;background:var(--c);flex:none}
 .row.dir .dot{border-radius:3px;width:12px;height:9px}
@@ -902,7 +904,7 @@ function syncWatch(){
     e=>settle(()=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});
       watchOk=false;watchKey=null;watched=new Set();watchFailed=new Set();}));
 }
-function watchHit(p){const r=repoFor(p);if(!r||watchWait.has(r))return;
+function watchHit(p){syncSoon();const r=repoFor(p);if(!r||watchWait.has(r))return;
   watchWait.set(r,setTimeout(()=>{watchWait.delete(r);refreshFor(p);},Math.max(0,(r.at||0)+1000-Date.now())));}
 function diffChg(prev,next){const g=new Set();
   for(const [k,o] of next){const p=prev.get(k);if(!p||p.st!==o.st||(o.mtime&&p.mtime!==o.mtime))g.add(o.path||k);}
@@ -957,7 +959,7 @@ function updateBadges(glow){
 /* ==================== file view: preview, edit, diff ==================== */
 const views=new Set();
 function fileView(path,opts={}){
-  const ext=extOf(path),md=ext==='md';
+  let ext=extOf(path),md=ext==='md';
   const el=document.createElement('div');el.className='fv';
   el.innerHTML=`<div class="fv-bar"><div class="seg"></div><span class="fv-stat"></span><button class="mini fv-save" title="Save (Ctrl+S)" disabled hidden>Save</button>${opts.pin?'<button class="mini pri fv-pin">Pin to board</button>':''}</div><div class="fv-body"><div class="msg">Loading…</div></div>`;
   const v={path,el,tab:null,dirty:false,draft:opts.draft??null,kind:null,text:'',orig:null,eol:'\n',onDirty:()=>{}};
@@ -1024,6 +1026,8 @@ function fileView(path,opts={}){
     if(chgOf(path)&&v.orig==null){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
     renderSeg();updStat();toast('Saved '+baseName(path));return true;};
   v.show=show;
+  /* the file was renamed or moved (sidebar): the view follows it */
+  v.move=np=>{path=np;v.path=np;ext=extOf(np);md=ext==='md';if(v.kind)show(v.tab);};
   /* insert text at the last cursor spot in this file (the end if it was never clicked), switching to Edit */
   v.insertText=txt=>{if(v.kind!=='text'||v.lossy)return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
     const pre=at&&c[at-1]!=='\n'&&v.caret==null?'\n':'';v.draft=c.slice(0,at)+pre+txt+c.slice(at);v.caret=at+pre.length+txt.length;
@@ -1262,11 +1266,11 @@ async function openPeek(path){
   const card=document.createElement('div');card.className='peek';card.setAttribute('role','dialog');card.setAttribute('aria-label','Preview of '+baseName(path));card.style.setProperty('--c',fileColor(path));
   card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?'<button class="mini open">Open in its app</button>':''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
   card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').title=path;
-  const v=fileView(path,{pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null};closePeek();openFileTile(path,st);}});
+  const v=fileView(path,{pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null};closePeek();openFileTile(v.path,st);}});
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
-  card.querySelector('.open')?.addEventListener('click',()=>desktop.shell.openPath(path).catch(e=>toast('Could not open: '+e.message)));
+  card.querySelector('.open')?.addEventListener('click',()=>desktop.shell.openPath(v.path).catch(e=>toast('Could not open: '+e.message)));
   peek={path,scrim,card,v};watchSoon();
 }
 async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
@@ -1280,7 +1284,7 @@ function openFileTile(path,{tab,x,y,draft}={}){
   const link=tiles.find(t=>t.kind!=='file'&&FS.norm(t.cwd)===FS.norm(FS.parent(path)))||null;
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
   t.path=path;const v=fileView(path,{tab,draft});t.view=v;t.body.appendChild(v.el);
-  v.onDirty=d=>{t.el.querySelector('.bar b').textContent=baseName(path)+(d?'  ●':'');renderStrip();};
+  v.onDirty=d=>{t.el.querySelector('.bar b').textContent=baseName(t.path)+(d?'  ●':'');renderStrip();};
   t.onClose=()=>v.destroy();
   /* text dragged here from another window: ask inside this window, then paste at its cursor */
   let depth=0;const isText=e=>!e.dataTransfer.types.includes('application/x-canvas-path')&&e.dataTransfer.types.includes('text/plain')&&dragFrom!==t;
@@ -1290,8 +1294,8 @@ function openFileTile(path,{tab,x,y,draft}={}){
   t.el.addEventListener('drop',async e=>{if(!isText(e))return;e.preventDefault();e.stopPropagation();depth=0;t.el.classList.remove('over');ghost.classList.remove('on');
     const txt=e.dataTransfer.getData('text/plain').replace(/\r\n/g,'\n');if(!txt||v.kind!=='text'||v.lossy)return;
     bringToFront(t);const n=txt.split('\n').length,first=txt.split('\n')[0].trim();
-    const r=await askChoice('Paste into '+baseName(path)+'?',(n>1?n+' lines, starting with: ':'')+(first.length>60?first.slice(0,60)+'…':first),[['cancel','Cancel'],['paste','Paste',true]],t.el);
-    if(r==='paste'){v.insertText(txt);toast('Pasted into '+baseName(path));}});
+    const r=await askChoice('Paste into '+baseName(t.path)+'?',(n>1?n+' lines, starting with: ':'')+(first.length>60?first.slice(0,60)+'…':first),[['cancel','Cancel'],['paste','Paste',true]],t.el);
+    if(r==='paste'){v.insertText(txt);toast('Pasted into '+baseName(t.path));}});
   ping(t);renderStrip();return t;
 }
 
@@ -1478,7 +1482,7 @@ async function requestClose(t){
 const EXPAND=new Set([DEMO_ROOT,DEMO_ROOT+'/src',DEMO_ROOT+'/src/routes',DEMO_ROOT+'/styles']);
 /* the selected sidebar row (files everywhere; folders too in the Helm app, for copy, cut and paste) */
 let selPath=null;
-function selectRow(p){selPath=p;const k=FS.norm(p);document.querySelectorAll('#tree .row').forEach(r=>r.classList.toggle('sel',FS.norm(r.dataset.path)===k));}
+function selectRow(p){selPath=p;const k=p?FS.norm(p):null;document.querySelectorAll('#tree .row').forEach(r=>r.classList.toggle('sel',k!==null&&FS.norm(r.dataset.path)===k));}
 async function renderDir(dir,ul){
   ul.innerHTML='<li class="note">Loading…</li>';
   let entries;
@@ -1490,7 +1494,7 @@ async function renderDir(dir,ul){
     row.className='row '+(en.dir?'dir':'file');row.draggable=true;row.tabIndex=0;row.dataset.path=en.path;
     row.style.setProperty('--c',en.dir?hashColor(en.name):fileColor(en.name));
     row.innerHTML='<span class="caret">▸</span><span class="ic">'+fileIcon(en.name,en.dir)+'</span><span class="nm"></span><span class="br"></span><span class="badge"></span>';row.querySelector('.nm').textContent=en.name;row.title=en.path;
-    row.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-canvas-path',en.path);e.dataTransfer.setData('application/x-canvas-dir',en.dir?'1':'0');e.dataTransfer.setData('text/plain',en.path);e.dataTransfer.effectAllowed='copy';if(en.dir)app.classList.add('armed');});
+    row.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-canvas-path',en.path);e.dataTransfer.setData('application/x-canvas-dir',en.dir?'1':'0');e.dataTransfer.setData('text/plain',en.path);e.dataTransfer.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir};if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
     if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}};
@@ -1615,39 +1619,61 @@ function runIn(cwd,cmd,label){
   const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,run:cmd});
   toast('Running '+label+' in '+baseName(cwd));return t;
 }
-$('#tree').addEventListener('contextmenu',async e=>{const row=e.target.closest('.row');if(!row)return;e.preventDefault();
-  const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p),x=e.clientX,y=e.clientY;
-  const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28});
-  /* the Helm app: Copy and Cut (for Explorer or a sidebar folder), and Paste on folders when the clipboard has files */
-  if(IN_TAURI)selectRow(p);
-  const clipItems=IN_TAURI?clipMenuItems(p,dir):[];
+$('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input'))return;const row=e.target.closest('.row');
+  const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28}),x=e.clientX,y=e.clientY;
+  /* empty sidebar space stands for the sidebar's own folder (the root), like the background of an Explorer window */
+  if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
+    const m=openMenu(x,y,{title:'Open in '+baseName(rootPath),open:sh=>createTerm({cwd:rootPath,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
+      after:[['✻','Claude in '+baseName(rootPath),CLAUDE,()=>openAgent(rootPath)],'-',...rootMenuItems()]});
+    armPaste(m);return;}
+  e.preventDefault();
+  const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
+  /* the Helm app: Copy, Cut, Paste (folders), New folder (folders), Rename and Delete, as in Explorer */
+  if(SIDE_FILES())selectRow(p);
+  const clipItems=SIDE_FILES()?clipMenuItems(p,dir):[],manage=SIDE_FILES()?manageItems(p,dir):[];
   if(dir){const m=openMenu(x,y,{title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(clipItems.length?['-',...clipItems]:[])]});
-    if(IN_TAURI)armPaste(m);return;}
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]});
+    if(SIDE_FILES())armPaste(m);return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
   if(REAL)before.push(['↗','Open in its app',fileColor(p),()=>desktop.shell.openPath(p).catch(err=>toast('Could not open: '+err.message))]);
   const runners=await fileRunners(p);
-  const groups=runners?[runners]:[];if(clipItems.length)groups.unshift({items:clipItems});
+  const groups=runners?[runners]:[];if(manage.length)groups.unshift({items:manage});if(clipItems.length)groups.unshift({items:clipItems});
   openMenu(x,y,{title:baseName(p),noShells:true,before,groups});});
-/* ==================== Explorer clipboard (Helm app only) ====================
+/* ==================== the sidebar as a file manager (Helm app only) ====================
    Copy or cut sidebar files and folders for Explorer, paste files copied or cut in Explorer into a
-   sidebar folder, and paste them into a terminal as paths. Rust reads and writes the Windows file
-   clipboard, which a page cannot see. None of this exists in the browser or the demo. */
+   sidebar folder (or the sidebar's own folder), paste them into a terminal as paths, drag them between
+   folders, delete, rename and make new folders. Rust reads and writes the Windows file clipboard, which a
+   page cannot see, and does the file work. None of this exists in the browser or the demo, except moving
+   by drag (the demo moves its sample files). */
+const SIDE_FILES=()=>IN_TAURI&&REAL;
 const CLIP_ICONS={
   copy:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="1.8"/><path d="M10.5 3.6v-.3c0-1-.8-1.8-1.8-1.8H3.8C2.8 1.5 2 2.3 2 3.3v4.9c0 1 .8 1.8 1.8 1.8h.3"/></svg>',
   cut:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><circle cx="4.3" cy="11.7" r="2.2"/><circle cx="11.7" cy="11.7" r="2.2"/><path d="M5.8 10.1 12.3 1.8M10.2 10.1 3.7 1.8"/></svg>',
-  paste:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.8" y="2.8" width="10.4" height="11.7" rx="1.8"/><rect x="5.5" y="1.3" width="5" height="3" rx="1"/></svg>'};
+  paste:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" aria-hidden="true"><rect x="2.8" y="2.8" width="10.4" height="11.7" rx="1.8"/><rect x="5.5" y="1.3" width="5" height="3" rx="1"/></svg>',
+  folder:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1.8 4.3c0-.8.6-1.4 1.4-1.4h3l1.5 1.6h5.1c.8 0 1.4.6 1.4 1.4v6.3c0 .8-.6 1.4-1.4 1.4H3.2c-.8 0-1.4-.6-1.4-1.4z"/><path d="M8 7.2v3.6M6.2 9h3.6"/></svg>',
+  rename:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M10.6 2.4l3 3-7.9 7.9-3.6.6.6-3.6z"/><path d="M9.1 3.9l3 3"/></svg>',
+  trash:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.2h11M6.3 4.2V2.6h3.4v1.6M3.8 4.2l.7 9.1c.1.7.6 1.2 1.3 1.2h4.4c.7 0 1.2-.5 1.3-1.2l.7-9.1"/><path d="M6.6 7v4.6M9.4 7v4.6"/></svg>'};
 const CLIP_C='#98989D';
 const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll('#tree .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
 const itemsText=n=>n+(n===1?' item':' items');
+const isRoot=p=>FS.norm(p)===FS.norm(rootPath);
+/* p is q or inside it */
+const within=(p,q)=>{const a=FS.norm(p),b=FS.norm(q);return a===b||a.startsWith(b+FS.sep);};
 /* the right-click items for a sidebar row; folders also get Paste, which armPaste turns on when the clipboard has files */
 function clipMenuItems(p,dir){
-  const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(p,false)],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(p,true)]];
+  const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(p,false),'Ctrl+C'],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(p,true),'Ctrl+X']];
   if(dir)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),'…']);
   return its;
 }
+function manageItems(p,dir){
+  const its=[];if(dir)its.push([CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(p),'Ctrl+Shift+N']);
+  its.push([CLIP_ICONS.rename,'Rename',CLIP_C,()=>{const r=rowFor(p);if(r)startRename(r);},'F2'],[CLIP_ICONS.trash,'Delete',CLIP_C,()=>deleteItem(p,false),'Del']);
+  return its;
+}
+/* empty sidebar space: the sidebar's own folder */
+const rootMenuItems=()=>[[CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(rootPath),'Ctrl+Shift+N'],[CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(rootPath),'…']];
 /* the menu opens at once with Paste off; reading the clipboard (another program may hold it a moment) turns it on */
 function armPaste(m){
   const b=[...m.querySelectorAll('.mi')].find(x=>x.querySelector('.nm')?.textContent==='Paste');if(!b)return;
@@ -1659,10 +1685,18 @@ async function clipPut(p,cut){
   try{await desktop.helm.clipWrite([p],cut);toast((cut?'Cut ':'Copied ')+baseName(p));}
   catch(e){toast('Could not use the clipboard: '+e.message);}
 }
+/* "What is locking this": the programs that hold paths open (asked after a failure; '' when none or unknown) */
+async function lockedBy(paths){
+  if(!IN_TAURI||!paths.length)return '';
+  try{const l=await desktop.helm.lockers(paths);return l.map(x=>x.name+' ('+x.pid+')').join(', ');}
+  catch(e){log.warn('files','could not ask what holds the files',{reason:e.message||String(e)});return '';}
+}
+/* a failure message, or "<name> is in use by: ..." when programs hold it open */
+async function failToast(msg,name,paths){const by=/could not|not deleted|in use|denied/i.test(msg)?await lockedBy(paths):'';toast(by?name+' is in use by: '+by:msg,6000);}
 /* lists a sidebar folder again (after a paste), keeping its open subfolders open and the selection */
 async function reloadDir(dir){
   let ul;
-  if(FS.norm(dir)===FS.norm(rootPath))ul=$('#tree');
+  if(isRoot(dir))ul=$('#tree');
   else{ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');if(!ul?.dataset.loaded)return;}
   const open=[...ul.querySelectorAll('.row.dir.open')].map(r=>r.dataset.path);
   await renderDir(dir,ul);
@@ -1671,22 +1705,54 @@ async function reloadDir(dir){
 }
 /* the folder pasted into opens, freshly listed */
 async function showPasted(dir){
-  const r=FS.norm(dir)===FS.norm(rootPath)?null:rowFor(dir),ul=r?.parentElement.querySelector(':scope>ul');
+  const r=isRoot(dir)?null:rowFor(dir),ul=r?.parentElement.querySelector(':scope>ul');
   if(!r||(ul&&!ul.hidden))return reloadDir(dir);
   if(ul)delete ul.dataset.loaded;await r._open?.();
 }
+/* Like Explorer, the sidebar shows changes made elsewhere (Explorer, a terminal, another program): the listed
+   folders are read again when Helm gets the focus, when the file watcher reports a change, and every few
+   seconds while Helm is shown. A folder is listed again only when its names changed. */
+let syncing=false,syncT=0;
+function rowsKey(entries){return entries.filter(x=>showHidden||!x.name.startsWith('.')).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'})).slice(0,400).map(x=>(x.dir?'d:':'f:')+x.name).join('|');}
+async function syncListings(){
+  if(!SIDE_FILES()||syncing||renaming||dialogOpen||document.hidden)return;syncing=true;
+  try{
+    const lists=[[rootPath,$('#tree')]];
+    for(const r of document.querySelectorAll('#tree .row.dir.open')){const ul=r.parentElement.querySelector(':scope>ul');if(ul?.dataset.loaded)lists.push([r.dataset.path,ul]);}
+    for(const [dir,ul] of lists){
+      if(!ul.isConnected||renaming)continue;
+      let es;try{es=await FS.list(dir);}catch{continue;}
+      const shown=[...ul.querySelectorAll(':scope>li>.row')].map(r=>(r.classList.contains('dir')?'d:':'f:')+baseName(r.dataset.path)).join('|');
+      if(shown!==rowsKey(es)&&ul.isConnected&&!renaming)await reloadDir(dir);
+    }
+  }finally{syncing=false;}
+}
+function syncSoon(){clearTimeout(syncT);syncT=setTimeout(syncListings,300);}
+window.addEventListener('focus',()=>syncSoon());
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSoon();});
+setInterval(syncListings,5000);
 let pasting=false;
-/* Paste the clipboard's files into dir: copied, or moved when they were cut. A name that is already
-   there asks Replace / Keep both / Skip (with Apply to all when more clash); Cancel stops the paste. */
+/* Paste the clipboard's files into dir: copied, or moved when they were cut. */
 async function pasteInto(dir){
   if(pasting){toast('A paste is still running');return;}
-  let clip,clashes;
-  try{clip=await desktop.helm.clipRead();}catch(e){toast('Could not read the clipboard: '+e.message);return;}
+  let clip;
+  try{clip=await desktop.helm.clipRead();}
+  catch(e){log.warn('clip','paste could not read the clipboard',{dest:dir,reason:e.message});toast('Could not read the clipboard: '+e.message);return;}
+  log.info('clip','paste',{dest:dir,items:clip.paths.length,cut:clip.cut});
   if(!clip.paths.length){toast('No files on the clipboard');return;}
-  try{clashes=await desktop.helm.transferPlan(dir,clip.paths);}catch(e){toast(e.message,4000);return;}
+  const sum=await transferInto(dir,clip.paths,clip.cut,'paste');
+  /* like Explorer: once cut files have moved, they leave the clipboard */
+  if(sum&&clip.cut&&sum.moved&&!sum.failed.length)desktop.helm.clipWrite([],false).catch(()=>{});
+}
+/* Copy (or move, when cut) paths into dir. A name that is already there asks Replace / Keep both / Skip (with
+   Apply to all when more clash); Cancel stops it. Used by Paste and by drags inside the sidebar. */
+async function transferInto(dir,paths,cut,via){
+  if(!SIDE_FILES())return demoTransfer(dir,paths,cut);
+  let clashes;
+  try{clashes=await desktop.helm.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});toast(e.message,4000);return null;}
   /* Apply to all covers the clashes of the same kind only: a Merge picked for folders never becomes a
      Replace for files, nor the other way round */
-  const how={},all={},kinds=await Promise.all(clashes.map(name=>{const src=clip.paths.find(s=>baseName(s)===name);
+  const how={},all={},kinds=await Promise.all(clashes.map(name=>{const src=paths.find(s=>baseName(s)===name);
     return src?desktop.fs.stat(src).then(s=>s.isDirectory,()=>false):false;}));
   const mixed=kinds.some(Boolean)&&!kinds.every(Boolean);
   for(let i=0;i<clashes.length;i++){const name=clashes[i],folder=kinds[i],kind=folder?'folder':'file';
@@ -1698,38 +1764,162 @@ async function pasteInto(dir){
       folder?'Merge: files with the same name are replaced, others are kept. Keep both pastes it with a number added. Skip leaves it out.'
         :'Replace it, keep both (the pasted one gets a number), or skip it.',
       [['cancel','Cancel'],['skip','Skip'],['replace',folder?'Merge':'Replace'],['keepBoth','Keep both',true]],surface,check);
-    if(r==='cancel')return;
+    if(r==='cancel'){log.info('clip',via+' cancelled',{dest:dir});return null;}
     how[name]=r;if(check?.on)all[kind]=r;}
-  const items=clip.paths.map(src=>({src,action:how[baseName(src)]||'keepBoth'}));
-  const verb=clip.cut?'Moving':'Copying',t0=performance.now();
+  const items=paths.map(src=>({src,action:how[baseName(src)]||'keepBoth'}));
+  const verb=cut?'Moving':'Copying',t0=performance.now();
   pasting=true;toastHold(verb+' '+itemsText(items.length)+'…');
   let sum;
-  try{sum=await desktop.helm.transferRun(dir,items,clip.cut,p=>{if(!p.error&&p.total>1)toastHold(verb+' '+p.done+' of '+p.total+': '+p.current);});}
-  catch(e){toast('Could not paste: '+e.message,4000);return;}
+  try{sum=await desktop.helm.transferRun(dir,items,cut,p=>{if(!p.error&&p.total>1)toastHold(verb+' '+p.done+' of '+p.total+': '+p.current);});}
+  catch(e){log.warn('clip',via+' failed',{dest:dir,reason:e.message});toast('Could not paste: '+e.message,4000);return null;}
   finally{pasting=false;}
-  log.info('clip','paste',{items:items.length,cut:clip.cut,copied:sum.copied,moved:sum.moved,skipped:sum.skipped,failed:sum.failed.length,ms:Math.round(performance.now()-t0)});
+  log.info('clip',via+' done',{dest:dir,items:items.length,cut,copied:sum.copied,moved:sum.moved,skipped:sum.skipped,failed:sum.failed.length,ms:Math.round(performance.now()-t0)});
   const said=[];
   if(sum.copied)said.push('Copied '+itemsText(sum.copied));
   if(sum.moved)said.push('Moved '+itemsText(sum.moved));
   if(sum.skipped)said.push(sum.skipped+' skipped');
   if(sum.failed.length)said.push(sum.failed.length+' could not be pasted: '+sum.failed[0]);
-  toast(said.join('. ')||'Nothing pasted',sum.failed.length?6000:2600);
-  /* like Explorer: once cut files have moved, they leave the clipboard */
-  if(clip.cut&&sum.moved&&!sum.failed.length)desktop.helm.clipWrite([],false).catch(()=>{});
+  const msg=said.join('. ')||'Nothing pasted';
+  if(sum.failed.length){
+    /* an item that failed because a program holds it: say which program */
+    const bad=sum.failed.map(f=>f.slice(0,f.indexOf(':'))),srcs=paths.filter(s=>bad.includes(baseName(s)));
+    const by=await lockedBy([...srcs,...bad.map(n=>dir.replace(/[\\/]+$/,'')+FS.sep+n)]);
+    toast(by?msg+'. '+bad[0]+' is in use by: '+by:msg,6000);
+  } else toast(msg,2600);
+  /* windows showing a moved file follow it (names kept as they were) */
+  if(cut)for(const it of items)if(!sum.failed.some(f=>f.startsWith(baseName(it.src)+':'))&&!clashes.includes(baseName(it.src)))followMove(it.src,dir.replace(/[\\/]+$/,'')+FS.sep+baseName(it.src));
   await showPasted(dir);
-  if(clip.cut&&sum.moved){const k=FS.norm(dir);for(const p of new Set(clip.paths.map(s=>FS.parent(s))))if(FS.norm(p)!==k)await reloadDir(p);}
+  if(cut&&sum.moved){for(const p of new Set(paths.map(s=>FS.parent(s))))if(FS.norm(p)!==FS.norm(dir))await reloadDir(p);}
+  refreshFor(dir);
+  return sum;
 }
-/* Ctrl+C, Ctrl+X and Ctrl+V on the selected sidebar row (Ctrl+V pastes into a selected folder, or a
-   selected file's folder). Only while the sidebar has the focus: never in an editor, a terminal,
-   an input, a menu or a dialog. The key's position counts, so it also works on the Hebrew layout. */
+/* the demo moves (or copies) its sample files; a name that is taken is refused */
+async function demoTransfer(dir,paths,cut){
+  const d=drel(dir),pre=d?d+'/':'';
+  for(const src of paths){const s=drel(src),name=baseName(src);
+    if(demoList(d).some(x=>x.name===name)){toast(name+' is already in '+baseName(dir));return null;}
+    for(const k of Object.keys(FILES))if(k===s||k.startsWith(s+'/')){const nk=pre+name+k.slice(s.length);
+      FILES[nk]=FILES[k];ORIG[nk]=k in ORIG?ORIG[k]:null;if(cut){delete FILES[k];delete ORIG[k];}}
+    if(cut)followMove(src,dfull(pre+name));}
+  toast((cut?'Moved ':'Copied ')+itemsText(paths.length));
+  await showPasted(dir);
+  if(cut)for(const p of new Set(paths.map(s=>FS.parent(s))))if(p!==dir)await reloadDir(p);
+  refreshChanges();
+  return {copied:cut?0:paths.length,moved:cut?paths.length:0,skipped:0,failed:[]};
+}
+/* windows and the peek showing from (or a file inside it) follow it to its new place */
+function followMove(from,to){
+  const k=FS.norm(from),map=p=>{const q=FS.norm(p);return q===k?to:q.startsWith(k+FS.sep)?to+p.slice(from.length):null;};
+  for(const t of tiles){if(t.kind!=='file')continue;const np=map(t.path);if(!np)continue;
+    t.path=np;t.view.move(np);t.el.querySelector('.bar b').textContent=baseName(np)+(t.view.dirty?'  ●':'');
+    t.el.querySelector('.path bdi').textContent=np;t.el.querySelector('.path').title=np;t.el.setAttribute('aria-label',baseName(np));}
+  if(peek){const np=map(peek.path);if(np){peek.path=np;peek.v.move(np);peek.card.querySelector('.peek-head b').textContent=baseName(np);
+    peek.card.querySelector('.pp bdi').textContent=np;peek.card.querySelector('.pp').title=np;}}
+  if(selPath){const np=map(selPath);if(np)selPath=np;}
+  renderStrip();watchSoon();
+}
+/* ---- Delete, Rename, New folder ---- */
+/* Delete: to the Recycle Bin, no question (the Windows 11 default). Shift+Delete: gone for good, after asking.
+   Windows and the peek showing it (or a file inside it) close; unsaved changes there are asked about first. */
+async function deleteItem(p,permanent){
+  const name=baseName(p),wins=tiles.filter(t=>t.kind==='file'&&within(t.path,p)),pk=peek&&within(peek.path,p)?peek:null;
+  const dv=[...wins.map(t=>[t.path,t.view]),...(pk?[[pk.path,pk.v]]:[])].filter(x=>x[1].dirty),dirty=dv.length;
+  if(permanent){
+    const r=await askChoice('Delete '+name+' permanently?','It skips the Recycle Bin and cannot be undone.'+(dirty?' Unsaved changes in it are lost too.':''),[['cancel','Cancel'],['delete','Delete permanently',true]]);
+    if(r!=='delete')return;
+  } else if(dirty){
+    const r=await askChoice(dirty===1&&FS.norm(dv[0][0])===FS.norm(p)?name+' has unsaved changes':'Unsaved changes in '+name,'Deleting it loses them.',[['cancel','Cancel'],['delete','Delete',true]]);
+    if(r!=='delete')return;
+  }
+  log.info('files',permanent?'delete permanently':'delete',{path:p});
+  try{await (permanent?desktop.helm.deletePermanent(p):desktop.helm.recycle(p));}
+  catch(e){log.warn('files','delete failed',{path:p,reason:e.message});await failToast(e.message,name,[p]);await reloadDir(FS.parent(p));return;}
+  wins.forEach(closeTile);if(pk&&peek===pk)await closePeek(true);
+  if(selPath&&within(selPath,p))selPath=null;
+  toast(permanent?'Deleted '+name:'Moved '+name+' to the Recycle Bin');
+  await reloadDir(FS.parent(p));refreshFor(FS.parent(p));
+}
+/* "New folder" (or "New folder (2)"...) in dir, then its name is ready to type */
+async function newFolderIn(dir){
+  let p;try{p=await desktop.helm.newFolder(dir);}catch(e){toast(e.message,4000);return;}
+  log.info('files','new folder',{path:p});
+  await showPasted(dir);const r=rowFor(p);if(!r)return;
+  selectRow(p);r.scrollIntoView({block:'nearest'});startRename(r);
+}
+/* F2: the row's name becomes a text field. Enter or a click elsewhere renames, Escape keeps the old name.
+   A bad or taken name says why and stays open to fix (a click elsewhere then gives up). */
+let renaming=null;
+function startRename(row){
+  if(renaming||!row.isConnected)return;
+  const p=row.dataset.path,nm=row.querySelector('.nm'),old=baseName(p),inp=document.createElement('input');
+  inp.className='ren';inp.value=old;inp.spellcheck=false;inp.autocomplete='off';inp.setAttribute('aria-label','New name for '+old);
+  nm.hidden=true;nm.after(inp);row.draggable=false;renaming={row,p};
+  const dot=row.classList.contains('dir')?-1:old.lastIndexOf('.');
+  inp.focus();inp.setSelectionRange(0,dot>0?dot:old.length);
+  let busy=false,done=false;
+  const end=()=>{if(done)return;done=true;inp.remove();nm.hidden=false;row.draggable=true;renaming=null;};
+  const commit=async blur=>{if(busy||done)return;const v=inp.value;
+    if(v===old||!v.trim()){end();if(!blur)row.focus();return;}
+    busy=true;let np;
+    try{np=await desktop.helm.rename(p,v);}
+    catch(e){busy=false;log.info('files','rename refused',{path:p,reason:e.message});
+      await failToast(e.message,old,[p]);
+      if(blur||done){end();return;}inp.focus();return;}
+    end();log.info('files','rename',{path:p,to:np});
+    followMove(p,np);
+    await reloadDir(FS.parent(p));selectRow(np);rowFor(np)?.focus();refreshFor(FS.parent(p));};
+  inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit(false);}else if(e.key==='Escape'){e.preventDefault();end();row.focus();}});
+  inp.addEventListener('blur',()=>{if(!busy)commit(true);});
+  for(const ev of ['click','dblclick','mousedown'])inp.addEventListener(ev,e=>e.stopPropagation());
+}
+/* a click on empty sidebar space selects nothing (the sidebar's own folder), like in Explorer, and keeps the
+   keys working there: Ctrl+V and Ctrl+Shift+N then act on the sidebar's own folder */
+$('#tree').tabIndex=-1;
+$('#tree').addEventListener('mousedown',e=>{if(!SIDE_FILES()||e.target.closest('.row,input'))return;selectRow(null);$('#tree').focus({preventScroll:true});});
+/* ---- drag inside the sidebar: a file or folder dropped on a folder (or on empty space, the sidebar's own
+   folder) moves there; with Ctrl held at the drop it is copied, as in Explorer. A file row stands for its
+   folder. Dropping a folder into itself or into one of its own folders is refused. ---- */
+/* sideDropEffect: what the last dragover chose (move, copy or none), for the tests (synthetic drags cannot read dropEffect back) */
+let sideDrag=null,sideDropEffect='none';
+{
+  const tree=$('#tree');let lit=null;
+  const light=el=>{if(lit===el)return;lit?.classList.remove('over');lit=el;el?.classList.add('over');};
+  const can=()=>SIDE_FILES()||!REAL;
+  /* the folder a drop at e lands in */
+  const destOf=e=>{const r=e.target.closest?.('.row');if(r&&tree.contains(r))return r.classList.contains('dir')?r.dataset.path:FS.parent(r.dataset.path);
+    return e.target.closest?.('#tree')?rootPath:null;};
+  const litFor=d=>isRoot(d)?tree:rowFor(d);
+  const allowed=(src,d,copy)=>!(src.dir&&within(d,src.path))&&(copy||FS.norm(FS.parent(src.path))!==FS.norm(d));
+  tree.addEventListener('dragover',e=>{if(!sideDrag||!can())return;const d=destOf(e);if(!d)return;
+    e.preventDefault();e.stopPropagation();const copy=e.ctrlKey;
+    if(!allowed(sideDrag,d,copy)){e.dataTransfer.dropEffect=sideDropEffect='none';light(null);return;}
+    e.dataTransfer.dropEffect=sideDropEffect=copy?'copy':'move';tree.style.setProperty('--c',hashColor(baseName(rootPath)));light(litFor(d));});
+  tree.addEventListener('dragleave',e=>{if(!tree.contains(e.relatedTarget))light(null);});
+  tree.addEventListener('drop',e=>{if(!sideDrag||!can())return;const d=destOf(e);if(!d)return;
+    e.preventDefault();e.stopPropagation();light(null);app.classList.remove('armed');
+    const src=sideDrag,copy=e.ctrlKey;sideDrag=null;
+    if(!allowed(src,d,copy)){if(src.dir&&within(d,src.path))toast('Cannot move '+baseName(src.path)+' into itself');return;}
+    if(pasting){toast('A paste is still running');return;}
+    log.info('files',copy?'drag copy':'drag move',{path:src.path,dest:d});
+    transferInto(d,[src.path],!copy,copy?'drag copy':'drag move');});
+  document.addEventListener('dragend',()=>{sideDrag=null;light(null);});
+}
+/* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
+   Ctrl+C, Ctrl+X, Ctrl+V on the selected row (Ctrl+V pastes into a selected folder, a selected file's folder,
+   or the sidebar's own folder when nothing is selected), Delete (Recycle Bin), Shift+Delete (permanently),
+   F2 (rename), Ctrl+Shift+N (new folder). The key's position counts, so it also works on the Hebrew layout. */
 document.addEventListener('keydown',e=>{
-  if(!IN_TAURI||!REAL||dialogOpen||menu||!e.ctrlKey||e.shiftKey||e.altKey||e.metaKey)return;
-  const k={KeyC:'c',KeyX:'x',KeyV:'v'}[e.code]||e.key.toLowerCase();if(k!=='c'&&k!=='x'&&k!=='v')return;
+  if(!SIDE_FILES()||dialogOpen||menu||renaming||e.altKey||e.metaKey)return;
   const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
-  const row=a.closest('.row')||(selPath&&rowFor(selPath));if(!row)return;
-  e.preventDefault();
-  const p=row.dataset.path,dir=row.classList.contains('dir');
-  if(k==='v')pasteInto(dir?p:FS.parent(p));else clipPut(p,k==='x');
+  const row=a.closest('.row')||(selPath&&rowFor(selPath)),p=row?.dataset.path,dir=!!row?.classList.contains('dir');
+  if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyN'||e.key.toLowerCase()==='n')){e.preventDefault();newFolderIn(!row?rootPath:dir?p:FS.parent(p));return;}
+  if(e.ctrlKey&&!e.shiftKey){
+    const k={KeyC:'c',KeyX:'x',KeyV:'v'}[e.code]||e.key.toLowerCase();if(k!=='c'&&k!=='x'&&k!=='v')return;
+    if(k==='v'){e.preventDefault();pasteInto(!row?rootPath:dir?p:FS.parent(p));return;}
+    if(!row)return;e.preventDefault();clipPut(p,k==='x');return;}
+  if(!row||e.ctrlKey)return;
+  if(e.key==='Delete'){e.preventDefault();deleteItem(p,e.shiftKey);return;}
+  if(e.key==='F2'&&!e.shiftKey){e.preventDefault();startRename(row);}
 });
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
 document.addEventListener('keydown',e=>{
@@ -1945,6 +2135,11 @@ function tauriDesktop(){
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
       clipRead:()=>call('clip_read'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
+         its path), and the programs holding files open ([{name,pid}]) */
+      recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),
+      rename:(path,name)=>call('fs_rename',{path,name}),newFolder:dir=>call('fs_new_folder',{dir}),
+      lockers:paths=>call('fs_lockers',{paths}),
       transferPlan:(dest,paths)=>call('transfer_plan',{dest,paths}),
       transferRun:(dest,items,cut,onProgress)=>{const ch=new Channel();ch.onmessage=onProgress;return call('transfer_run',{dest,items,cut,onProgress:ch});}},
     shell:{openPath:path=>call('helm_open_path',{path})},

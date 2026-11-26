@@ -14,9 +14,11 @@ use crate::admin::{self, AdminState};
 use crate::clip::{self, ClipFiles};
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
+use crate::fileops;
 use crate::frame::{self, FrameState};
 use crate::fsops::{self, DirEntry, Stat, TextFile};
 use crate::git::{self, Status};
+use crate::locks;
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
 use crate::settings;
@@ -317,7 +319,7 @@ pub fn window_frame(window: tauri::WebviewWindow) -> Result<FrameState, String> 
 #[tauri::command]
 pub async fn clip_read() -> Result<ClipFiles, String> {
     blocking(move || {
-        timed_with("clip", "read", OkLevel::Debug, |kv| {
+        timed_with("clip", "read", OkLevel::Info, |kv| {
             let c = clip::read()?;
             kv.num("files", c.paths.len()).num("cut", c.cut);
             Ok(c)
@@ -385,6 +387,77 @@ pub async fn transfer_run(
                 tracing::warn!(area = "transfer", reason = f.as_str(), "item not pasted");
             }
             Ok(s)
+        })
+    })
+    .await?
+}
+
+// ---- sidebar file actions (Tauri only) --------------------------------------
+
+/// Delete: the item goes to the Recycle Bin.
+#[tauri::command]
+pub async fn fs_recycle(path: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("files", "recycle", OkLevel::Info, |kv| {
+            kv.str("path", &path);
+            fileops::recycle(&path)
+        })
+    })
+    .await?
+}
+
+/// Shift+Delete (after the page asked): deleted for good, links as links.
+#[tauri::command]
+pub async fn fs_delete(path: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("files", "delete permanently", OkLevel::Info, |kv| {
+            kv.str("path", &path);
+            fileops::delete_permanent(&path)
+        })
+    })
+    .await?
+}
+
+/// Renames in place; returns the new path. A taken name is refused.
+#[tauri::command]
+pub async fn fs_rename(path: String, name: String) -> Result<String, String> {
+    blocking(move || {
+        timed_with("files", "rename", OkLevel::Info, |kv| {
+            kv.str("path", &path);
+            let to = fileops::rename(&path, &name)?;
+            kv.str("to", &to);
+            Ok(to)
+        })
+    })
+    .await?
+}
+
+/// Creates "New folder" (or the next free "New folder (n)") in `dir`.
+#[tauri::command]
+pub async fn fs_new_folder(dir: String) -> Result<String, String> {
+    blocking(move || {
+        timed_with("files", "new folder", OkLevel::Info, |kv| {
+            kv.str("dir", &dir);
+            let p = fileops::new_folder(&dir)?;
+            kv.str("path", &p);
+            Ok(p)
+        })
+    })
+    .await?
+}
+
+/// The programs holding `paths` (or the files under a folder) open, asked
+/// after a delete, rename, move or paste failed. Logs the count and the
+/// program names only.
+#[tauri::command]
+pub async fn fs_lockers(paths: Vec<String>) -> Result<Vec<locks::Locker>, String> {
+    blocking(move || {
+        timed_with("files", "lockers", OkLevel::Info, |kv| {
+            kv.num("paths", paths.len());
+            let l = locks::lockers(&paths)?;
+            let names: Vec<&str> = l.iter().map(|x| x.name.as_str()).collect();
+            kv.num("programs", l.len()).str("names", &names.join(","));
+            Ok(l)
         })
     })
     .await?

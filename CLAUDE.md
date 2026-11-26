@@ -74,6 +74,8 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 **Shells and admin.** `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL (Windows) or login/zsh/bash/fish. In the artifact, "Run as administrator" uses Windows `sudo` in Inline mode (`ADMIN.mode` = `elevated` / `sudo` / `none`); each new window then shows a UAC prompt. In the app, Start as administrator elevates Helm itself once at launch (`admin.rs`), so `ADMIN.mode` is `elevated` or `none`.
 
+**Sidebar as a file manager (Tauri app, `SIDE_FILES()`).** Works like Explorer: copy / cut / paste with the Windows clipboard, drag to move (Ctrl copies), Delete to the Recycle Bin, Shift+Delete for good, F2 rename, New folder; empty sidebar space (focused `#tree`, no selection) stands for the root. Paste and drags share `transferInto`; `followMove` keeps windows on a moved file; `syncListings` shows outside changes; failures name the programs holding a file (`lockers`, Restart Manager). Rust: `clip`, `transfer`, `fileops`, `locks`. See docs/ARCHITECTURE.md.
+
 **Menus.** One menu system: `openMenu()` + `renderMenu()` (shell list, groups, Set default, admin switch), with a stacked sub-menu (`subMenu`, `ctx.sub`). Used by the + button, right-click on board / folders / files / bar, the Files dropdown, and Settings (`buildSettings`, `ctx.build`).
 
 **Bar ("mission control").** `renderStrip()` lists terminals and agents with live state plus a Files dropdown; it can be moved, resized in both directions (`fitStrip` rescales its buttons via `--ss`) and remembers its place (`canvas-terminal-strip`).

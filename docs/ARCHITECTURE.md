@@ -47,6 +47,7 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 | `helm.watchSet(tops, onChange)` | `watch_set` (change events over a `Channel`) | `watch` |
 | `helm.adminState / setStartAdmin / restartApp` | `admin_state`, `set_start_admin`, `restart_app` | `admin`, `settings` |
 | `helm.clipRead / clipWrite`, `helm.transferPlan / transferRun` | `clip_read`, `clip_write`, `transfer_plan`, `transfer_run` (progress over a `Channel`) | `clip`, `transfer` |
+| `helm.recycle / deletePermanent / rename / newFolder`, `helm.lockers` | `fs_recycle`, `fs_delete`, `fs_rename`, `fs_new_folder`, `fs_lockers` | `fileops`, `locks` |
 | `log.*` (batched), Settings > Detailed logs / Open logs folder | `log_write`, `log_set_detailed`, `log_open_folder` | `logging` |
 | sandbox check at boot, Reduce effects read-out | `helm_e2e`, `window_frame` | `e2e`, `frame` |
 | close handler started (unsaved paths) | `close_ack` | `closing` |
@@ -63,6 +64,8 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 - `git`, `watch`: one-call project status and discovery; the `notify` watcher (300 ms debounce, build folders ignored, overflow throttled).
 - `admin`, `settings`: Start as administrator and `%LOCALAPPDATA%\Helm\settings.json`.
 - `clip`, `transfer`: the Windows file clipboard (`CF_HDROP` + drop effect) and safe copy and move (temp file + rename, source removed only after a full copy).
+- `fileops`: the sidebar's Delete (Recycle Bin through `IFileOperation` with undo; network shares refused), permanent delete (links removed as links, never followed), rename (never replaces; Explorer's name rules) and New folder.
+- `locks`: "what is locking this" from the Restart Manager (a folder stands for up to 200 files under it; answers within 2 s or gives up), asked by the page after a failed delete, rename, move or paste.
 - `frame`: Windows 11 rounded corners and a read-out of the backdrop (Mica or none).
 - `closing`: the close fallback (above, under Window and closing) and the `close_ack` state.
 - `logging`, `perf`: the daily log in `%LOCALAPPDATA%\Helm\logs` and Helm's CPU and memory every 5 minutes.
@@ -96,6 +99,10 @@ No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws
 - **Diff:** `diffLines()` (trimmed LCS, long unchanged runs folded) turned into side-by-side rows by `sideRows()`.
 
 `openPeek` / `closePeek` handle the overlay; closing or switching a dirty view goes through `askSave`. `askChoice(title, body, buttons, host)` is the one dialog; `host` = a window element puts it inside that window.
+
+## The sidebar as a file manager (Helm app)
+
+`SIDE_FILES()` (Tauri and real mode) turns on Explorer's ways in the sidebar. The selection is one row (`selPath`); a click on empty space clears it and focuses `#tree` (`tabIndex=-1`), which then stands for the sidebar's own folder (`rootPath`): Ctrl+V, Ctrl+Shift+N and the empty-space right-click menu act there. Keys (only while the sidebar has the focus, never in an input, editor, terminal, menu or dialog): Ctrl+C / X / V, Delete (`deleteItem`, Recycle Bin), Shift+Delete (asks, then for good), F2 (`startRename`, an inline input), Ctrl+Shift+N (`newFolderIn`). Paste and sidebar drags share `transferInto(dir, paths, cut)` (`transfer_plan`, the clash dialog, `transfer_run`); a drag sets `sideDrag` on `dragstart`, the drop target is the folder row under the pointer (a file row stands for its folder, empty space for the root), Ctrl at the drop copies, a folder into itself is refused, and the target gets the `over` ring. In the demo, `demoTransfer` moves the sample files. `followMove(from, to)` points file windows, the peek and the selection at a renamed or moved item (`fileView`'s `v.move`). After a failure, `failToast` asks `lockers` which programs hold the item. `syncListings()` lists the open folders again when their names changed (focus, watcher hits, every 5 s).
 
 ## Projects and changes
 

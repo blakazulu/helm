@@ -13,6 +13,7 @@ import {
   setClipImageAndHtml,
   setClipText,
 } from '../fixtures/clipboard';
+import { ExplorerVerb } from '../fixtures/explorer';
 
 /**
  * The Explorer clipboard in the Tauri app: files copied or cut in Explorer paste
@@ -377,6 +378,95 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     await expect(menuItem(page, 'Paste')).toContainText('1 item');
     await page.evaluate(() => (globalThis as any).__restoreClipRead());
     await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test("Explorer's own Copy pastes into a selected folder, and with nothing selected into the sidebar's folder", async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const src = path.join(outside, 'ex-copy.txt');
+    write(src, 'ex\n');
+    // The shell's real data object (delay-rendered), owned by a live process as Explorer would own it.
+    const ex = await ExplorerVerb.run('copy', [src]);
+    try {
+      expect(await clipRead(page)).toEqual({ paths: [src], cut: false });
+      await row(page, notes).click();
+      await page.keyboard.press('Control+v');
+      await expect(page.locator('#toast')).toHaveText('Copied 1 item');
+      expect(fs.readFileSync(path.join(notes, 'ex-copy.txt'), 'utf8')).toBe('ex\n');
+
+      // A click on empty sidebar space selects nothing; Ctrl+V then pastes into the sidebar's own folder.
+      // The tree's own padding, left of the rows: empty space.
+      const tree = (await page.locator('#tree').boundingBox())!;
+      await page.mouse.click(tree.x + 3, tree.y + tree.height - 4);
+      await expect(page.locator('#tree .row.sel')).toHaveCount(0);
+      await expect(page.locator('#tree')).toBeFocused();
+      await page.keyboard.press('Control+v');
+      await expect.poll(() => fs.existsSync(path.join(sandbox, 'ex-copy.txt'))).toBe(true);
+      expect(fs.readFileSync(path.join(sandbox, 'ex-copy.txt'), 'utf8')).toBe('ex\n');
+      await expect(row(page, path.join(sandbox, 'ex-copy.txt'))).toBeVisible();
+
+      // Right-click on empty space: Paste there too (the name is taken now, so it asks).
+      await page.mouse.click(tree.x + 3, tree.y + tree.height - 4, { button: 'right' });
+      await expect(menuItem(page, 'Paste')).toContainText('1 item');
+      await menuItem(page, 'Paste').click();
+      await page.locator('.dlg.on').getByRole('button', { name: 'Keep both' }).click();
+      await expect.poll(() => fs.existsSync(path.join(sandbox, 'ex-copy (2).txt'))).toBe(true);
+    } finally {
+      await ex.end();
+    }
+    expect(fs.existsSync(src)).toBe(true);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test("Explorer's own Cut moves into a folder with right-click Paste", async ({ app, sandbox }) => {
+    const { page } = app;
+    const beta = path.join(sandbox, 'beta');
+    const src = path.join(outside, 'ex-cut.txt');
+    write(src, 'cut by explorer\n');
+    const ex = await ExplorerVerb.run('cut', [src]);
+    try {
+      expect(await clipRead(page)).toEqual({ paths: [src], cut: true });
+      await row(page, beta).click({ button: 'right' });
+      await expect(menuItem(page, 'Paste')).toContainText('1 item');
+      await menuItem(page, 'Paste').click();
+      await expect(page.locator('#toast')).toHaveText('Moved 1 item');
+    } finally {
+      await ex.end();
+    }
+    expect(fs.readFileSync(path.join(beta, 'ex-cut.txt'), 'utf8')).toBe('cut by explorer\n');
+    expect(fs.existsSync(src)).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test("Helm's Copy and Cut paste with Explorer's own Paste: copy keeps the source, cut moves it", async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const dest = fs.mkdtempSync(path.join(outside, 'explorer-dest-'));
+    const a = path.join(notes, 'to-explorer.txt');
+    const b = path.join(notes, 'cut-to-explorer.txt');
+    write(a, 'copy me\n');
+    write(b, 'move me\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+
+    await row(page, a).click({ button: 'right' });
+    await menuItem(page, 'Copy').click();
+    let ex = await ExplorerVerb.run('paste', [dest]);
+    await expect.poll(() => fs.existsSync(path.join(dest, 'to-explorer.txt')), { timeout: 20_000 }).toBe(true);
+    await ex.end();
+    expect(fs.readFileSync(path.join(dest, 'to-explorer.txt'), 'utf8')).toBe('copy me\n');
+    expect(fs.existsSync(a)).toBe(true);
+
+    await row(page, b).focus();
+    await page.keyboard.press('Control+x');
+    await expect(page.locator('#toast')).toHaveText('Cut cut-to-explorer.txt');
+    ex = await ExplorerVerb.run('paste', [dest]);
+    await expect.poll(() => fs.existsSync(path.join(dest, 'cut-to-explorer.txt')), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => fs.existsSync(b), { timeout: 20_000 }).toBe(false);
+    await ex.end();
+    expect(fs.readFileSync(path.join(dest, 'cut-to-explorer.txt'), 'utf8')).toBe('move me\n');
+    // The sidebar shows the move made outside Helm.
+    await expect(row(page, b)).toHaveCount(0, { timeout: 15_000 });
     expect(app.consoleErrors).toEqual([]);
   });
 

@@ -4,10 +4,12 @@ mod closing;
 mod commands;
 mod e2e;
 mod exec;
+mod fileops;
 mod frame;
 mod fsops;
 mod git;
 mod job;
+mod locks;
 mod logging;
 mod os;
 mod perf;
@@ -156,6 +158,11 @@ pub fn run() {
             commands::clip_write,
             commands::transfer_plan,
             commands::transfer_run,
+            commands::fs_recycle,
+            commands::fs_delete,
+            commands::fs_rename,
+            commands::fs_new_folder,
+            commands::fs_lockers,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,
