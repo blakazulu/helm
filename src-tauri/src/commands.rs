@@ -396,11 +396,13 @@ pub async fn transfer_run(
 
 /// Delete: the item goes to the Recycle Bin.
 #[tauri::command]
-pub async fn fs_recycle(path: String) -> Result<(), String> {
+pub async fn fs_recycle(window: tauri::WebviewWindow, path: String) -> Result<(), String> {
+    // Helm's window owns any prompt Windows shows (0: none known).
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || {
         timed_with("files", "recycle", OkLevel::Info, |kv| {
             kv.str("path", &path);
-            fileops::recycle(&path)
+            fileops::recycle(&path, owner)
         })
     })
     .await?

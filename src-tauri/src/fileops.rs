@@ -96,7 +96,7 @@ pub fn rename(path: &str, name: &str) -> Result<String, String> {
     if fs::symlink_metadata(long_path(path)).is_err() {
         return Err(format!("Could not rename {old}: it is not there any more"));
     }
-    if !old.eq_ignore_ascii_case(&name) && fs::symlink_metadata(long_path(&target)).is_ok() {
+    if !same_name(&old, &name) && fs::symlink_metadata(long_path(&target)).is_ok() {
         return Err(format!("{name} is already there"));
     }
     move_no_replace(&long_path(path), &long_path(&target)).map_err(|e| match e.kind() {
@@ -104,6 +104,27 @@ pub fn rename(path: &str, name: &str) -> Result<String, String> {
         _ => say(e, &format!("rename {old}")),
     })?;
     Ok(target)
+}
+
+/// Whether two names are the same file name to Windows (case ignored the way
+/// NTFS does it, for every letter: "Ä.txt" and "ä.txt" are one name).
+pub fn same_name(a: &str, b: &str) -> bool {
+    use windows::Win32::Globalization::{CSTR_EQUAL, CompareStringOrdinal};
+    let (x, y): (Vec<u16>, Vec<u16>) = (a.encode_utf16().collect(), b.encode_utf16().collect());
+    // SAFETY: two slices with their lengths; nothing is kept.
+    unsafe { CompareStringOrdinal(&x, &y, true) == CSTR_EQUAL }
+}
+
+/// Refuses a drive root, a share root or a path with no folder above it: Helm
+/// never deletes a whole drive.
+fn not_a_root(path: &str) -> Result<(), String> {
+    let p = Path::new(path.trim_end_matches(['\\', '/']));
+    match p.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() && p.file_name().is_some() => Ok(()),
+        _ => Err(format!(
+            "Helm does not delete {path}: it is a drive or has no folder above it"
+        )),
+    }
 }
 
 /// MoveFileExW without MOVEFILE_REPLACE_EXISTING (std's rename would replace).
@@ -153,6 +174,7 @@ pub fn new_folder(dir: &str) -> Result<String, String> {
 /// too, like in Explorer. Keeps going past an entry it cannot delete and
 /// reports the first failure.
 pub fn delete_permanent(path: &str) -> Result<(), String> {
+    not_a_root(path)?;
     let p = long_path(path);
     let m = fs::symlink_metadata(&p).map_err(|e| say(e, &format!("delete {}", name_of(path))))?;
     remove_entry(&p, &m).map_err(|e| say(e, &format!("delete {}", name_of(path))))
@@ -213,7 +235,8 @@ fn retry_writable(p: &Path, m: &fs::Metadata, op: impl Fn() -> io::Result<()>) -
 /// Sends `path` to the Recycle Bin, like Delete in Explorer: no question
 /// asked, except Windows's own one when the item cannot be recycled (then it
 /// would be deleted for good). Paths on network shares are refused.
-pub fn recycle(path: &str) -> Result<(), String> {
+pub fn recycle(path: &str, owner: isize) -> Result<(), String> {
+    not_a_root(path)?;
     let name = name_of(path);
     if path.starts_with(r"\\") {
         return Err(format!(
@@ -225,7 +248,7 @@ pub fn recycle(path: &str) -> Result<(), String> {
     }
     let p = path.to_string();
     // The shell wants a single-threaded COM apartment: a thread of its own.
-    let r = std::thread::spawn(move || shell_recycle(&p))
+    let r = std::thread::spawn(move || shell_recycle(&p, owner))
         .join()
         .map_err(|_| "Could not delete: the Recycle Bin call failed".to_string())?;
     r?;
@@ -235,7 +258,7 @@ pub fn recycle(path: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn shell_recycle(path: &str) -> Result<(), String> {
+fn shell_recycle(path: &str, owner: isize) -> Result<(), String> {
     use windows::Win32::System::Com::{
         CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
         CoInitializeEx, CoUninitialize,
@@ -263,6 +286,12 @@ fn shell_recycle(path: &str) -> Result<(), String> {
                     | FOFX_RECYCLEONDELETE
                     | FOFX_EARLYFAILURE,
             )?;
+            // Any prompt Windows shows (an item too big for the bin) sits in front of Helm.
+            if owner != 0 {
+                op.SetOwnerWindow(windows::Win32::Foundation::HWND(
+                    owner as *mut core::ffi::c_void,
+                ))?;
+            }
             let item: IShellItem = SHCreateItemFromParsingName(&HSTRING::from(path), None)?;
             op.DeleteItem(&item, None)?;
             op.PerformOperations()?;
@@ -274,7 +303,15 @@ fn shell_recycle(path: &str) -> Result<(), String> {
         match r {
             Ok(false) => Ok(()),
             Ok(true) => Err(format!("{name} was not deleted")),
-            Err(e) => Err(format!("Could not delete {name}: {}", e.message())),
+            Err(e) => {
+                let m = e.message();
+                let why = if m.trim().is_empty() {
+                    format!("error 0x{:08X}", e.code().0 as u32)
+                } else {
+                    m.trim().to_string()
+                };
+                Err(format!("Could not delete {name}: {why}"))
+            }
         }
     }
 }
@@ -411,15 +448,50 @@ mod tests {
     #[test]
     fn recycling_refuses_network_shares_and_missing_items() {
         assert!(
-            recycle(r"\\server\share\x.txt")
+            recycle(r"\\server\share\x.txt", 0)
                 .unwrap_err()
                 .contains("no Recycle Bin")
         );
         let d = tempfile::tempdir().unwrap();
         assert!(
-            recycle(&s(&d.path().join("missing.txt")))
+            recycle(&s(&d.path().join("missing.txt")), 0)
                 .unwrap_err()
                 .contains("not there")
         );
+    }
+
+    #[test]
+    fn a_drive_or_a_path_without_a_parent_is_never_deleted() {
+        for p in [r"C:\", "C:", r"C:\\", r"\\server\share\", "/", ""] {
+            assert!(
+                recycle(p, 0).unwrap_err().contains("Helm does not delete"),
+                "recycle {p:?}"
+            );
+            assert!(
+                delete_permanent(p)
+                    .unwrap_err()
+                    .contains("Helm does not delete"),
+                "delete {p:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_case_only_rename_works_for_every_letter() {
+        assert!(same_name("Ä.txt", "ä.txt"));
+        assert!(same_name("ÉCOLE", "école"));
+        assert!(same_name("Readme.MD", "readme.md"));
+        assert!(!same_name("a.txt", "b.txt"));
+        let d = tempfile::tempdir().unwrap();
+        let a = d.path().join("Ä.txt");
+        fs::write(&a, "umlaut").unwrap();
+        let to = rename(&s(&a), "ä.txt").unwrap();
+        assert!(to.ends_with("ä.txt"), "{to}");
+        let names: Vec<String> = fs::read_dir(d.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(names, vec!["ä.txt".to_string()]);
+        assert_eq!(fs::read_to_string(&to).unwrap(), "umlaut");
     }
 }

@@ -71,6 +71,12 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Helm desktop app: a test build started without the test runner now shows its window instead of staying invisible.
 - Helm desktop app: files copied or cut in Explorer can be pasted into the sidebar's own folder: press Ctrl+V after clicking the empty space under the rows (or with nothing selected), or right-click that space and choose Paste. Before, a paste there did nothing.
 - Helm desktop app: after you Cut a sidebar file and paste it in Explorer, the file now leaves Helm's sidebar too; before, it stayed listed in its old folder, so the move looked like it had not happened.
+- Helm desktop app: a sidebar drag that was cut short (its row was listed again mid-drag) can no longer move that file later when something else, such as files from Explorer, is dragged over the sidebar. A drop always moves what its own drag carries.
+- Helm desktop app: the sidebar picks up outside changes without redrawing: new and removed items are put in or taken out in place, so the scroll position, the selected row, the focus and open folders stay. The 5-second check runs only while Helm has the focus.
+- Helm desktop app: holding Delete (or F2, Ctrl+X) acts once, and an item that is being moved, pasted, deleted or renamed cannot be deleted, renamed or dragged again until that ends (a short note says so). A peek that a click opens just as its file is deleted no longer stays open.
+- Helm desktop app: renaming a file such as Ä.txt to ä.txt (a change of case only, in any language) works. Renaming or moving a project folder keeps its git changes and branch, subfolders that were open stay open, and a file window inside keeps its cursor, edits and undo.
+- Helm desktop app: a drop or a right-click on a subfolder's indent or its Empty folder note now means that subfolder, not the sidebar's own folder, and a click there or on the scrollbar keeps the selection.
+- Helm desktop app: when a folder cannot be deleted, renamed or moved because one of Helm's terminals works in it, the message says so ("Terminal 2 (pwsh) is in this folder"). Helm never deletes a whole drive, and a Windows prompt about the Recycle Bin appears in front of Helm.
 - Helm desktop app: the log now records every clipboard read (number of files and whether they were cut, never the names) and every paste: where to, how many, and how it ended.
 
 ### Security

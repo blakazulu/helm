@@ -1027,7 +1027,9 @@ function fileView(path,opts={}){
     renderSeg();updStat();toast('Saved '+baseName(path));return true;};
   v.show=show;
   /* the file was renamed or moved (sidebar): the view follows it */
-  v.move=np=>{path=np;v.path=np;ext=extOf(np);md=ext==='md';if(v.kind)show(v.tab);};
+  /* the editor stays as it is (caret, selection, undo); the tabs and the status line follow the new name */
+  v.move=np=>{path=np;v.path=np;ext=extOf(np);md=ext==='md';if(v.kind){renderSeg();updStat();}
+    const ta=body.querySelector('textarea');if(ta)ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(np));};
   /* insert text at the last cursor spot in this file (the end if it was never clicked), switching to Edit */
   v.insertText=txt=>{if(v.kind!=='text'||v.lossy)return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
     const pre=at&&c[at-1]!=='\n'&&v.caret==null?'\n':'';v.draft=c.slice(0,at)+pre+txt+c.slice(at);v.caret=at+pre.length+txt.length;
@@ -1483,13 +1485,33 @@ const EXPAND=new Set([DEMO_ROOT,DEMO_ROOT+'/src',DEMO_ROOT+'/src/routes',DEMO_RO
 /* the selected sidebar row (files everywhere; folders too in the Helm app, for copy, cut and paste) */
 let selPath=null;
 function selectRow(p){selPath=p;const k=p?FS.norm(p):null;document.querySelectorAll('#tree .row').forEach(r=>r.classList.toggle('sel',k!==null&&FS.norm(r.dataset.path)===k));}
+/* one name order for every listing: folders first, then numbers in names as numbers, case and accents ignored */
+const NAME_CMP=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
+const sortEntries=es=>es.filter(x=>showHidden||!x.name.startsWith('.')).sort((a,b)=>(b.dir-a.dir)||NAME_CMP.compare(a.name,b.name));
+const entryKey=(name,dir)=>(dir?'d:':'f:')+name;
 async function renderDir(dir,ul){
   ul.innerHTML='<li class="note">Loading…</li>';
   let entries;
   try{entries=await FS.list(dir);}catch(e){const m=String(e&&e.message||e);ul.innerHTML=`<li class="note">${/EACCES|EPERM/.test(m)?'No access to this folder':'Cannot open this folder'}</li>`;return;}
-  entries=entries.filter(x=>showHidden||!x.name.startsWith('.')).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
-  ul.innerHTML=entries.length?'':'<li class="note">Empty folder</li>';
-  for(const en of entries.slice(0,400)){
+  ul.innerHTML='';patchDir(ul,sortEntries(entries));
+}
+/* Brings a listed folder's rows in line with its entries (sorted): rows that went away are removed, new ones
+   are put in their place, and the rest stay as they are, so open subfolders, the selection, the focus and
+   the scroll position are kept. */
+function patchDir(ul,entries){
+  const want=entries.slice(0,400),have=new Map();
+  for(const li of [...ul.children]){const r=li.querySelector(':scope>.row');if(!r){li.remove();continue;}have.set(entryKey(baseName(r.dataset.path),r.classList.contains('dir')),li);}
+  const keep=new Set(want.map(en=>entryKey(en.name,en.dir)));
+  for(const [k,li] of have)if(!keep.has(k)){li.remove();have.delete(k);}
+  const added=[];let prev=null;
+  for(const en of want){let li=have.get(entryKey(en.name,en.dir));if(!li){li=entryLi(en);added.push(en);}
+    const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
+  if(!want.length)ul.insertAdjacentHTML('beforeend','<li class="note">Empty folder</li>');
+  if(entries.length>400)ul.insertAdjacentHTML('beforeend',`<li class="note">${entries.length-400} more not shown</li>`);
+  if(added.length){findRepos(added);if(selPath)selectRow(selPath);}
+  updateBadges();
+}
+function entryLi(en){
     const li=document.createElement('li'),row=document.createElement('div');
     row.className='row '+(en.dir?'dir':'file');row.draggable=true;row.tabIndex=0;row.dataset.path=en.path;
     row.style.setProperty('--c',en.dir?hashColor(en.name):fileColor(en.name));
@@ -1497,7 +1519,10 @@ async function renderDir(dir,ul){
     row.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-canvas-path',en.path);e.dataTransfer.setData('application/x-canvas-dir',en.dir?'1':'0');e.dataTransfer.setData('text/plain',en.path);e.dataTransfer.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir};if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
     if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
-      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}};
+      /* a folder listed before and opened again is brought up to date (patched, not listed from scratch) */
+      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();
+        if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
+        else if(open&&SIDE_FILES())FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden)patchDir(sub,sortEntries(es));},()=>{});};
       row.addEventListener('click',()=>{if(IN_TAURI)selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
       row._open=()=>sub.hidden?toggle():null;
       row.addEventListener('dblclick',e=>{e.stopPropagation();createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
@@ -1505,15 +1530,11 @@ async function renderDir(dir,ul){
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
       let clickT=0;
-      row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);selectRow(en.path);clickT=setTimeout(()=>openPeek(en.path),220);});
+      row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
       row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
       row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPeek(en.path);}});
     }
-    ul.appendChild(li);
-  }
-  if(entries.length>400)ul.insertAdjacentHTML('beforeend',`<li class="note">${entries.length-400} more not shown</li>`);
-  findRepos(entries);
-  updateBadges();
+    return li;
 }
 function setRoot(p){rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
@@ -1619,7 +1640,9 @@ function runIn(cwd,cmd,label){
   const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,run:cmd});
   toast('Running '+label+' in '+baseName(cwd));return t;
 }
-$('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input'))return;const row=e.target.closest('.row');
+$('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input'))return;let row=e.target.closest('.row');
+  /* a listed subfolder's indent or note stands for that folder */
+  if(!row&&SIDE_FILES()){const f=folderAt(e.target);if(f&&!isRoot(f))row=rowFor(f);}
   const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28}),x=e.clientX,y=e.clientY;
   /* empty sidebar space stands for the sidebar's own folder (the root), like the background of an Explorer window */
   if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
@@ -1692,16 +1715,18 @@ async function lockedBy(paths){
   catch(e){log.warn('files','could not ask what holds the files',{reason:e.message||String(e)});return '';}
 }
 /* a failure message, or "<name> is in use by: ..." when programs hold it open */
-async function failToast(msg,name,paths){const by=/could not|not deleted|in use|denied/i.test(msg)?await lockedBy(paths):'';toast(by?name+' is in use by: '+by:msg,6000);}
-/* lists a sidebar folder again (after a paste), keeping its open subfolders open and the selection */
+async function failToast(msg,name,paths){
+  const by=/could not|not deleted|in use|denied/i.test(msg)?await lockedBy(paths):'';
+  toast((by?name+' is in use by: '+by:msg)+(/could not|not deleted|in use|denied/i.test(msg)?termsNote(paths):''),6000);
+}
+/* the list element of a listed folder (the root's is #tree), or null when it is not listed */
+function listOf(dir){if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
+/* lists a sidebar folder again (after a paste, a rename, a delete...), in place: open subfolders, the selection,
+   the focus and the scroll position stay */
 async function reloadDir(dir){
-  let ul;
-  if(isRoot(dir))ul=$('#tree');
-  else{ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');if(!ul?.dataset.loaded)return;}
-  const open=[...ul.querySelectorAll('.row.dir.open')].map(r=>r.dataset.path);
-  await renderDir(dir,ul);
-  for(const p of open)await rowFor(p)?._open?.(); /* parents come first, so their children exist by then */
-  if(selPath)selectRow(selPath);
+  const ul=listOf(dir);if(!ul)return;
+  let es;try{es=await FS.list(dir);}catch{return;}
+  if(ul.isConnected)patchDir(ul,sortEntries(es));
 }
 /* the folder pasted into opens, freshly listed */
 async function showPasted(dir){
@@ -1709,28 +1734,28 @@ async function showPasted(dir){
   if(!r||(ul&&!ul.hidden))return reloadDir(dir);
   if(ul)delete ul.dataset.loaded;await r._open?.();
 }
-/* Like Explorer, the sidebar shows changes made elsewhere (Explorer, a terminal, another program): the listed
-   folders are read again when Helm gets the focus, when the file watcher reports a change, and every few
-   seconds while Helm is shown. A folder is listed again only when its names changed. */
+/* Like Explorer, the sidebar shows changes made elsewhere (Explorer, a terminal, another program): the open
+   folders are read again when Helm gets the focus, when the file watcher reports a change, and every 5 s while
+   Helm has the focus. A folder whose names changed is patched in place (patchDir); nothing happens while a
+   drag, a rename or a dialog is on. */
 let syncing=false,syncT=0;
-function rowsKey(entries){return entries.filter(x=>showHidden||!x.name.startsWith('.')).sort((a,b)=>(b.dir-a.dir)||a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'})).slice(0,400).map(x=>(x.dir?'d:':'f:')+x.name).join('|');}
 async function syncListings(){
-  if(!SIDE_FILES()||syncing||renaming||dialogOpen||document.hidden)return;syncing=true;
+  if(!SIDE_FILES()||syncing||renaming||sideDrag||dialogOpen||document.hidden)return;syncing=true;
   try{
     const lists=[[rootPath,$('#tree')]];
     for(const r of document.querySelectorAll('#tree .row.dir.open')){const ul=r.parentElement.querySelector(':scope>ul');if(ul?.dataset.loaded)lists.push([r.dataset.path,ul]);}
     for(const [dir,ul] of lists){
-      if(!ul.isConnected||renaming)continue;
+      if(!ul.isConnected||renaming||sideDrag)continue;
       let es;try{es=await FS.list(dir);}catch{continue;}
-      const shown=[...ul.querySelectorAll(':scope>li>.row')].map(r=>(r.classList.contains('dir')?'d:':'f:')+baseName(r.dataset.path)).join('|');
-      if(shown!==rowsKey(es)&&ul.isConnected&&!renaming)await reloadDir(dir);
+      const want=sortEntries(es),shown=[...ul.querySelectorAll(':scope>li>.row')].map(r=>entryKey(baseName(r.dataset.path),r.classList.contains('dir'))).join('|');
+      if(shown!==want.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|')&&ul.isConnected&&!renaming&&!sideDrag)patchDir(ul,want);
     }
   }finally{syncing=false;}
 }
 function syncSoon(){clearTimeout(syncT);syncT=setTimeout(syncListings,300);}
 window.addEventListener('focus',()=>syncSoon());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncSoon();});
-setInterval(syncListings,5000);
+setInterval(()=>{if(document.hasFocus())syncListings();},5000);
 let pasting=false;
 /* Paste the clipboard's files into dir: copied, or moved when they were cut. */
 async function pasteInto(dir){
@@ -1744,10 +1769,35 @@ async function pasteInto(dir){
   /* like Explorer: once cut files have moved, they leave the clipboard */
   if(sum&&clip.cut&&sum.moved&&!sum.failed.length)desktop.helm.clipWrite([],false).catch(()=>{});
 }
+/* ---- one operation at a time per item ----
+   Each running operation marks its paths: deep ones (an item being moved, copied, deleted or renamed, and
+   the names a paste is creating) clash with anything inside or above them; a folder being pasted into only
+   clashes with a delete, rename or move of that folder or one above it. An operation that clashes with a
+   running one is refused with a short note instead of racing it. */
+const busyOps=[];
+const deepOp=p=>({path:p,deep:true}),intoOp=p=>({path:p,deep:false});
+const opsClash=(a,b)=>a.deep&&b.deep?within(a.path,b.path)||within(b.path,a.path):a.deep?within(b.path,a.path):b.deep?within(a.path,b.path):false;
+async function withBusy(ops,fn){
+  const hit=busyOps.find(b=>ops.some(o=>opsClash(o,b)));
+  if(hit){toast(baseName(hit.path)+' is busy right now. Try again when it is done');return null;}
+  busyOps.push(...ops);
+  try{return await fn();}finally{for(const o of ops)busyOps.splice(busyOps.indexOf(o),1);}
+}
+const inDir=(dir,name)=>dir.replace(/[\\/]+$/,'')+FS.sep+name;
+/* Helm's own terminals and Claude windows working in folder p, named as in the bar ("Terminal 2 (pwsh)"):
+   a shell holds its folder, so Windows refuses to delete, rename or move it */
+function termsIn(p){
+  return tiles.filter(t=>t.kind!=='file').map((t,i)=>[t,i]).filter(([t])=>t.cwd&&within(t.cwd,p))
+    .map(([t,i])=>(t.kind==='agent'?'Claude ':'Terminal ')+(i+1)+' ('+(t.shellId||'shell')+')');
+}
+const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))];return ts.length?'. '+ts.join(', ')+(ts.length>1?' are':' is')+' in this folder':'';};
 /* Copy (or move, when cut) paths into dir. A name that is already there asks Replace / Keep both / Skip (with
    Apply to all when more clash); Cancel stops it. Used by Paste and by drags inside the sidebar. */
 async function transferInto(dir,paths,cut,via){
   if(!SIDE_FILES())return demoTransfer(dir,paths,cut);
+  return withBusy([intoOp(dir),...paths.map(deepOp),...paths.map(s=>deepOp(inDir(dir,baseName(s))))],()=>transferNow(dir,paths,cut,via));
+}
+async function transferNow(dir,paths,cut,via){
   let clashes;
   try{clashes=await desktop.helm.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});toast(e.message,4000);return null;}
   /* Apply to all covers the clashes of the same kind only: a Merge picked for folders never becomes a
@@ -1783,11 +1833,11 @@ async function transferInto(dir,paths,cut,via){
   if(sum.failed.length){
     /* an item that failed because a program holds it: say which program */
     const bad=sum.failed.map(f=>f.slice(0,f.indexOf(':'))),srcs=paths.filter(s=>bad.includes(baseName(s)));
-    const by=await lockedBy([...srcs,...bad.map(n=>dir.replace(/[\\/]+$/,'')+FS.sep+n)]);
-    toast(by?msg+'. '+bad[0]+' is in use by: '+by:msg,6000);
+    const by=await lockedBy([...srcs,...bad.map(n=>inDir(dir,n))]);
+    toast((by?msg+'. '+bad[0]+' is in use by: '+by:msg)+(cut?termsNote(srcs):''),6000);
   } else toast(msg,2600);
   /* windows showing a moved file follow it (names kept as they were) */
-  if(cut)for(const it of items)if(!sum.failed.some(f=>f.startsWith(baseName(it.src)+':'))&&!clashes.includes(baseName(it.src)))followMove(it.src,dir.replace(/[\\/]+$/,'')+FS.sep+baseName(it.src));
+  if(cut)for(const it of items)if(!sum.failed.some(f=>f.startsWith(baseName(it.src)+':'))&&!clashes.includes(baseName(it.src)))followMove(it.src,inDir(dir,baseName(it.src)));
   await showPasted(dir);
   if(cut&&sum.moved){for(const p of new Set(paths.map(s=>FS.parent(s))))if(FS.norm(p)!==FS.norm(dir))await reloadDir(p);}
   refreshFor(dir);
@@ -1816,12 +1866,22 @@ function followMove(from,to){
   if(peek){const np=map(peek.path);if(np){peek.path=np;peek.v.move(np);peek.card.querySelector('.peek-head b').textContent=baseName(np);
     peek.card.querySelector('.pp bdi').textContent=np;peek.card.querySelector('.pp').title=np;}}
   if(selPath){const np=map(selPath);if(np)selPath=np;}
+  moveRepos(from,to);
   renderStrip();watchSoon();
+}
+/* git projects at or under from follow it to `to`, or are dropped when it was deleted (to null) */
+function moveRepos(from,to){
+  let hit=false;
+  for(const [k,r] of [...REPOS]){if(!within(r.top,from))continue;REPOS.delete(k);hit=true;if(to)addRepo(to+r.top.slice(from.length),r.branch);}
+  if(hit){rebuildChg();updateBadges();watchSoon();}
 }
 /* ---- Delete, Rename, New folder ---- */
 /* Delete: to the Recycle Bin, no question (the Windows 11 default). Shift+Delete: gone for good, after asking.
    Windows and the peek showing it (or a file inside it) close; unsaved changes there are asked about first. */
 async function deleteItem(p,permanent){
+  return withBusy([deepOp(p)],()=>deleteNow(p,permanent));
+}
+async function deleteNow(p,permanent){
   const name=baseName(p),wins=tiles.filter(t=>t.kind==='file'&&within(t.path,p)),pk=peek&&within(peek.path,p)?peek:null;
   const dv=[...wins.map(t=>[t.path,t.view]),...(pk?[[pk.path,pk.v]]:[])].filter(x=>x[1].dirty),dirty=dv.length;
   if(permanent){
@@ -1834,14 +1894,17 @@ async function deleteItem(p,permanent){
   log.info('files',permanent?'delete permanently':'delete',{path:p});
   try{await (permanent?desktop.helm.deletePermanent(p):desktop.helm.recycle(p));}
   catch(e){log.warn('files','delete failed',{path:p,reason:e.message});await failToast(e.message,name,[p]);await reloadDir(FS.parent(p));return;}
-  wins.forEach(closeTile);if(pk&&peek===pk)await closePeek(true);
+  /* the peek too, even one that opened while the delete ran (a click's peek comes a moment later) */
+  wins.forEach(closeTile);if(peek&&within(peek.path,p))await closePeek(true);
   if(selPath&&within(selPath,p))selPath=null;
+  moveRepos(p,null);
   toast(permanent?'Deleted '+name:'Moved '+name+' to the Recycle Bin');
   await reloadDir(FS.parent(p));refreshFor(FS.parent(p));
 }
 /* "New folder" (or "New folder (2)"...) in dir, then its name is ready to type */
 async function newFolderIn(dir){
-  let p;try{p=await desktop.helm.newFolder(dir);}catch(e){toast(e.message,4000);return;}
+  let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFolder(dir));}catch(e){toast(e.message,4000);return;}
+  if(!p)return;
   log.info('files','new folder',{path:p});
   await showPasted(dir);const r=rowFor(p);if(!r)return;
   selectRow(p);r.scrollIntoView({block:'nearest'});startRename(r);
@@ -1852,6 +1915,7 @@ let renaming=null;
 function startRename(row){
   if(renaming||!row.isConnected)return;
   const p=row.dataset.path,nm=row.querySelector('.nm'),old=baseName(p),inp=document.createElement('input');
+  const hit=busyOps.find(b=>opsClash(deepOp(p),b));if(hit){toast(baseName(hit.path)+' is busy right now. Try again when it is done');return;}
   inp.className='ren';inp.value=old;inp.spellcheck=false;inp.autocomplete='off';inp.setAttribute('aria-label','New name for '+old);
   nm.hidden=true;nm.after(inp);row.draggable=false;renaming={row,p};
   const dot=row.classList.contains('dir')?-1:old.lastIndexOf('.');
@@ -1861,13 +1925,16 @@ function startRename(row){
   const commit=async blur=>{if(busy||done)return;const v=inp.value;
     if(v===old||!v.trim()){end();if(!blur)row.focus();return;}
     busy=true;let np;
-    try{np=await desktop.helm.rename(p,v);}
-    catch(e){busy=false;log.info('files','rename refused',{path:p,reason:e.message});
-      await failToast(e.message,old,[p]);
-      if(blur||done){end();return;}inp.focus();return;}
+    /* the subfolders open under a folder being renamed open again under its new name */
+    const opened=[...row.parentElement.querySelectorAll('.row.dir.open')].map(r=>r.dataset.path);
+    try{np=await withBusy([deepOp(p)],()=>desktop.helm.rename(p,v));if(!np)throw new Error('');}
+    catch(e){busy=false;if(e.message){log.info('files','rename refused',{path:p,reason:e.message});await failToast(e.message,old,[p]);}
+      if(blur||done||!e.message){end();return;}inp.focus();return;}
     end();log.info('files','rename',{path:p,to:np});
     followMove(p,np);
-    await reloadDir(FS.parent(p));selectRow(np);rowFor(np)?.focus();refreshFor(FS.parent(p));};
+    await reloadDir(FS.parent(p));
+    for(const o of opened)await rowFor(np+o.slice(p.length))?._open?.(); /* parents come first */
+    selectRow(np);rowFor(np)?.focus();refreshFor(FS.parent(p));};
   inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit(false);}else if(e.key==='Escape'){e.preventDefault();end();row.focus();}});
   inp.addEventListener('blur',()=>{if(!busy)commit(true);});
   for(const ev of ['click','dblclick','mousedown'])inp.addEventListener(ev,e=>e.stopPropagation());
@@ -1875,7 +1942,20 @@ function startRename(row){
 /* a click on empty sidebar space selects nothing (the sidebar's own folder), like in Explorer, and keeps the
    keys working there: Ctrl+V and Ctrl+Shift+N then act on the sidebar's own folder */
 $('#tree').tabIndex=-1;
-$('#tree').addEventListener('mousedown',e=>{if(!SIDE_FILES()||e.target.closest('.row,input'))return;selectRow(null);$('#tree').focus({preventScroll:true});});
+/* Only the tree's own empty space counts: a click on a subfolder's indent, its "Empty folder" note or the
+   scrollbar keeps the selection. */
+$('#tree').addEventListener('mousedown',e=>{const tree=$('#tree');if(!SIDE_FILES())return;
+  const own=e.target===tree||e.target.matches?.('#tree>li.note');
+  if(!own||e.offsetX>=tree.clientWidth||e.offsetY>=tree.clientHeight)return;
+  selectRow(null);tree.focus({preventScroll:true});});
+/* the folder a spot in the sidebar stands for: a folder row, a file row's folder, a listed subfolder's indent or
+   note, or empty space (the sidebar's own folder); null outside the sidebar */
+function folderAt(el){
+  const tree=$('#tree');if(!el?.closest||!tree.contains(el))return null;
+  const r=el.closest('.row');if(r)return r.classList.contains('dir')?r.dataset.path:FS.parent(r.dataset.path);
+  const ul=el.closest('ul');if(!ul||ul===tree)return rootPath;
+  return ul.parentElement?.querySelector(':scope>.row')?.dataset.path??rootPath;
+}
 /* ---- drag inside the sidebar: a file or folder dropped on a folder (or on empty space, the sidebar's own
    folder) moves there; with Ctrl held at the drop it is copied, as in Explorer. A file row stands for its
    folder. Dropping a folder into itself or into one of its own folders is refused. ---- */
@@ -1886,23 +1966,30 @@ let sideDrag=null,sideDropEffect='none';
   const light=el=>{if(lit===el)return;lit?.classList.remove('over');lit=el;el?.classList.add('over');};
   const can=()=>SIDE_FILES()||!REAL;
   /* the folder a drop at e lands in */
-  const destOf=e=>{const r=e.target.closest?.('.row');if(r&&tree.contains(r))return r.classList.contains('dir')?r.dataset.path:FS.parent(r.dataset.path);
-    return e.target.closest?.('#tree')?rootPath:null;};
+  const destOf=e=>folderAt(e.target);
   const litFor=d=>isRoot(d)?tree:rowFor(d);
   const allowed=(src,d,copy)=>!(src.dir&&within(d,src.path))&&(copy||FS.norm(FS.parent(src.path))!==FS.norm(d));
-  tree.addEventListener('dragover',e=>{if(!sideDrag||!can())return;const d=destOf(e);if(!d)return;
+  /* only a drag of a sidebar row counts (files from Explorer and text never do) */
+  const ours=e=>[...(e.dataTransfer?.types||[])].includes('application/x-canvas-path');
+  tree.addEventListener('dragover',e=>{if(!sideDrag||!ours(e)||!can())return;const d=destOf(e);if(!d)return;
     e.preventDefault();e.stopPropagation();const copy=e.ctrlKey;
     if(!allowed(sideDrag,d,copy)){e.dataTransfer.dropEffect=sideDropEffect='none';light(null);return;}
     e.dataTransfer.dropEffect=sideDropEffect=copy?'copy':'move';tree.style.setProperty('--c',hashColor(baseName(rootPath)));light(litFor(d));});
   tree.addEventListener('dragleave',e=>{if(!tree.contains(e.relatedTarget))light(null);});
-  tree.addEventListener('drop',e=>{if(!sideDrag||!can())return;const d=destOf(e);if(!d)return;
+  tree.addEventListener('drop',e=>{if(!ours(e)||!can())return;const d=destOf(e);if(!d)return;
+    /* what is dropped is what the drag carries, never a remembered drag that ended elsewhere */
+    const sp=e.dataTransfer.getData('application/x-canvas-path');sideDrag=null;if(!sp)return;
     e.preventDefault();e.stopPropagation();light(null);app.classList.remove('armed');
-    const src=sideDrag,copy=e.ctrlKey;sideDrag=null;
+    const src={path:sp,dir:e.dataTransfer.getData('application/x-canvas-dir')==='1'},copy=e.ctrlKey;
     if(!allowed(src,d,copy)){if(src.dir&&within(d,src.path))toast('Cannot move '+baseName(src.path)+' into itself');return;}
     if(pasting){toast('A paste is still running');return;}
     log.info('files',copy?'drag copy':'drag move',{path:src.path,dest:d});
     transferInto(d,[src.path],!copy,copy?'drag copy':'drag move');});
+  /* a sidebar drag ends with any drop or dragend anywhere, and any other drag starts clean (a row replaced
+     mid-drag never sends its dragend) */
   document.addEventListener('dragend',()=>{sideDrag=null;light(null);});
+  document.addEventListener('drop',()=>setTimeout(()=>{sideDrag=null;light(null);}),true);
+  document.addEventListener('dragstart',()=>{sideDrag=null;},true);
 }
 /* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
    Ctrl+C, Ctrl+X, Ctrl+V on the selected row (Ctrl+V pastes into a selected folder, a selected file's folder,
@@ -1911,6 +1998,8 @@ let sideDrag=null,sideDropEffect='none';
 document.addEventListener('keydown',e=>{
   if(!SIDE_FILES()||dialogOpen||menu||renaming||e.altKey||e.metaKey)return;
   const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
+  /* a held key acts once (holding Delete recycles one item, not the next ones too) */
+  if(e.repeat){if(e.key==='Delete'||e.key==='F2'||e.ctrlKey)e.preventDefault();return;}
   const row=a.closest('.row')||(selPath&&rowFor(selPath)),p=row?.dataset.path,dir=!!row?.classList.contains('dir');
   if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyN'||e.key.toLowerCase()==='n')){e.preventDefault();newFolderIn(!row?rootPath:dir?p:FS.parent(p));return;}
   if(e.ctrlKey&&!e.shiftKey){

@@ -315,14 +315,278 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('changes made outside Helm show in the sidebar', async ({ app, sandbox }) => {
+  test('changes made outside Helm show in the sidebar when Helm comes back, in place', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
+    // Mark the rows, select one and give it the focus, then sync with nothing changed: the very same rows stay.
+    await row(page, path.join(notes, 'todo.md')).click();
+    await row(page, path.join(notes, 'todo.md')).focus();
+    const n = await page.evaluate(() => {
+      document.querySelectorAll('#tree .row').forEach((r: any) => (r.__mark = 1));
+      return document.querySelectorAll('#tree .row').length;
+    });
+    const scroll = await page.evaluate(() => document.getElementById('tree')!.scrollTop);
+    await page.evaluate(() => (globalThis as any).eval('syncListings')());
+    expect(await page.evaluate(() => [...document.querySelectorAll('#tree .row')].every((r: any) => r.__mark === 1))).toBe(true);
+    expect(await page.evaluate(() => document.querySelectorAll('#tree .row').length)).toBe(n);
+    await expect(row(page, path.join(notes, 'todo.md'))).toBeFocused();
+
+    // A file added outside: Helm getting the focus back lists it; the other rows, the selection and focus stay.
     write(path.join(notes, 'from-outside.txt'), 'x\n');
-    await expect(row(page, path.join(notes, 'from-outside.txt'))).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await expect(row(page, path.join(notes, 'from-outside.txt'))).toBeVisible({ timeout: 10_000 });
+    expect(await page.evaluate(() => [...document.querySelectorAll('#tree .row')].filter((r: any) => r.__mark !== 1).length)).toBe(1);
+    await expect(row(page, path.join(notes, 'todo.md'))).toHaveClass(/\bsel\b/);
+    await expect(row(page, path.join(notes, 'todo.md'))).toBeFocused();
+    expect(await page.evaluate(() => document.getElementById('tree')!.scrollTop)).toBe(scroll);
     fs.rmSync(path.join(notes, 'from-outside.txt'));
-    await expect(row(page, path.join(notes, 'from-outside.txt'))).toHaveCount(0, { timeout: 15_000 });
+    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await expect(row(page, path.join(notes, 'from-outside.txt'))).toHaveCount(0, { timeout: 10_000 });
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a drag that never ended (its row was replaced) cannot move anything later', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const beta = path.join(sandbox, 'beta2');
+    const stale = path.join(notes, 'stale.txt');
+    write(stale, 'stale\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+    const r = await page.evaluate(
+      ([from, to]) => {
+        const tree = document.getElementById('tree')!;
+        // A drag starts on a row, and the row is replaced before its dragend (a re-listing): no dragend ever comes.
+        document.querySelector(from)!.dispatchEvent(new DragEvent('dragstart', { dataTransfer: new DataTransfer(), bubbles: true, cancelable: true }));
+        // Then files from Explorer are dragged over a folder: not a sidebar drag.
+        const files = new DataTransfer();
+        files.items.add(new File(['x'], 'report.txt', { type: 'text/plain' }));
+        const target = document.querySelector(to)!;
+        const over = new DragEvent('dragover', { dataTransfer: files, bubbles: true, cancelable: true });
+        target.dispatchEvent(over);
+        const lit = !!tree.querySelector('.over') || tree.classList.contains('over');
+        target.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }));
+        return { lit, left: (globalThis as any).eval('sideDrag') };
+      },
+      [rowSel(stale), rowSel(beta)] as const,
+    );
+    await page.waitForTimeout(500);
+    expect(r.lit).toBe(false);
+    expect(await page.evaluate(() => (globalThis as any).eval('sideDrag'))).toBe(null);
+    expect(fs.existsSync(stale)).toBe(true);
+    expect(fs.existsSync(path.join(beta, 'stale.txt'))).toBe(false);
+    // A drop always moves what its own drag carries, never a remembered one.
+    const todo = path.join(notes, 'todo.md');
+    await page.evaluate(
+      ([from, to, carried]) => {
+        document.querySelector(from)!.dispatchEvent(new DragEvent('dragstart', { dataTransfer: new DataTransfer(), bubbles: true }));
+        const dt = new DataTransfer();
+        dt.setData('application/x-canvas-path', carried as string);
+        dt.setData('application/x-canvas-dir', '0');
+        const t = document.querySelector(to)!;
+        t.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+        t.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      },
+      [rowSel(todo), rowSel(beta), stale] as const,
+    );
+    await expect.poll(() => fs.existsSync(path.join(beta, 'stale.txt'))).toBe(true);
+    expect(fs.existsSync(todo)).toBe(true);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test("a drop on a subfolder's indent goes into that subfolder, not the root", async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    write(path.join(sandbox, 'indent-me.txt'), 'i\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), sandbox);
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), notes);
+    await expect(row(page, notes)).toHaveClass(/\bopen\b/);
+    const r = await drag(page, rowSel(path.join(sandbox, 'indent-me.txt')), `${rowSel(notes)} + ul`);
+    expect(r.accepted).toBe(true);
+    await expect.poll(() => fs.existsSync(path.join(notes, 'indent-me.txt'))).toBe(true);
+    expect(fs.existsSync(path.join(sandbox, 'indent-me.txt'))).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('holding Delete recycles one item once; an item being worked on is not touched twice', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const a = path.join(notes, 'hold-a.txt');
+    const b = path.join(notes, 'hold-b.txt');
+    write(a, 'a\n');
+    write(b, 'b\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+    await row(page, a).click();
+    await row(page, a).focus();
+    // The click's peek opens a moment later; it closes with the delete too.
+    await expect(page.locator('.peek.on[aria-label="Preview of hold-a.txt"]')).toHaveCount(1);
+    await row(page, a).focus();
+    await page.keyboard.down('Delete');
+    await page.keyboard.down('Delete'); // repeats while held
+    await page.keyboard.down('Delete');
+    await page.keyboard.up('Delete');
+    await expect(page.locator('#toast')).toHaveText('Moved hold-a.txt to the Recycle Bin');
+    await expect(page.locator('.peek.on')).toHaveCount(0);
+    await page.waitForTimeout(500);
+    expect(fs.existsSync(a)).toBe(false);
+    expect(fs.existsSync(b)).toBe(true);
+    expect(takeFromRecycleBin(notes, 'hold-a')).toBe(1);
+    // Two deletes of one item at once: the second is refused while the first runs.
+    const said = await page.evaluate(async (p) => {
+      const del = (globalThis as any).eval('deleteItem');
+      const first = del(p, false);
+      await del(p, false);
+      const second = document.getElementById('toast')!.textContent;
+      await first;
+      return second;
+    }, b);
+    expect(said).toBe('hold-b.txt is busy right now. Try again when it is done');
+    await expect(page.locator('#toast')).toHaveText('Moved hold-b.txt to the Recycle Bin');
+    expect(takeFromRecycleBin(notes, 'hold-b')).toBe(1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Delete and F2 do nothing to files from a terminal or an editor; in the rename field Delete edits the text', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const p = path.join(notes, 'guard.txt');
+    write(p, 'guard\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+    // Selected in the sidebar (without the peek a click opens).
+    await page.evaluate((x) => (globalThis as any).eval('selectRow')(x), p);
+    // In a terminal.
+    await page.locator('section.tile.k-term .term').first().click();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('F2');
+    // In a file editor.
+    await row(page, p).dblclick();
+    const tile = page.locator('section.tile.k-file', { hasText: 'guard.txt' });
+    await tile.locator('textarea').click();
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Shift+Delete');
+    await page.waitForTimeout(400);
+    expect(fs.existsSync(p)).toBe(true);
+    await expect(page.locator('.dlg.on')).toHaveCount(0);
+    await expect(page.locator('#tree input.ren')).toHaveCount(0);
+    // In the rename field, Delete deletes a character of the name, not the file.
+    await row(page, p).focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Home');
+    await page.keyboard.press('Delete');
+    await expect(row(page, p).locator('input.ren')).toHaveValue('uard.txt');
+    await page.keyboard.press('Escape');
+    expect(fs.existsSync(p)).toBe(true);
+    await tile.locator('.l-close').click();
+    const dlg = page.locator('.dlg.on');
+    if (await dlg.count()) await dlg.getByRole('button', { name: /Don.t save/ }).click();
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('deleting a folder that holds a file with unsaved edits asks first', async ({ app, sandbox }) => {
+    const { page } = app;
+    const dir = path.join(sandbox, 'notes', 'with-unsaved');
+    const f = path.join(dir, 'draft.txt');
+    write(f, 'draft\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), path.join(sandbox, 'notes'));
+    await row(page, dir).click();
+    await row(page, f).dblclick();
+    const tile = page.locator('section.tile.k-file', { hasText: 'draft.txt' });
+    await tile.locator('textarea').click();
+    await page.keyboard.type('more ');
+    await row(page, dir).focus();
+    await page.keyboard.press('Delete');
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText('Unsaved changes in with-unsaved');
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    expect(fs.existsSync(f)).toBe(true);
+    await row(page, dir).focus();
+    await page.keyboard.press('Delete');
+    await page.locator('.dlg.on').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.locator('#toast')).toHaveText('Moved with-unsaved to the Recycle Bin');
+    await expect(tile).toHaveCount(0);
+    expect(takeFromRecycleBin(path.join(sandbox, 'notes'), 'with-unsaved')).toBe(1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('renaming a folder: windows inside follow it without losing edits, open subfolders stay open, a project follows', async ({ app, sandbox }) => {
+    const { page } = app;
+    const alpha = path.join(sandbox, 'alpha');
+    const src = path.join(alpha, 'src');
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), alpha);
+    await expect(row(page, src)).toBeVisible();
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), src);
+    await row(page, path.join(src, 'app.js')).dblclick();
+    const tile = page.locator('section.tile.k-file', { hasText: 'app.js' });
+    const ta = tile.locator('textarea');
+    await ta.click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('// typed');
+    await ta.evaluate((t: any) => (t.__mark = 1));
+    await row(page, alpha).focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.type('alpha-renamed');
+    await page.keyboard.press('Enter');
+    const na = path.join(sandbox, 'alpha-renamed');
+    await expect(row(page, na)).toBeVisible();
+    expect(fs.existsSync(path.join(na, 'src', 'app.js'))).toBe(true);
+    // The window points at the new place and is the same editor, with the typed text.
+    await expect(tile.locator('.path bdi')).toHaveText(path.join(na, 'src', 'app.js'));
+    expect(await ta.evaluate((t: any) => t.__mark === 1 && t.value.includes('// typed'))).toBe(true);
+    // The folders that were open are open again under the new name.
+    await expect(row(page, path.join(na, 'src'))).toHaveClass(/\bopen\b/);
+    await expect(row(page, path.join(na, 'src', 'app.js'))).toBeVisible();
+    // The git project moved with it.
+    const tops = await page.evaluate(() => [...(globalThis as any).eval('REPOS').values()].map((r: any) => r.top));
+    expect(tops).toContain(na);
+    expect(tops).not.toContain(alpha);
+    await tile.locator('.l-close').click();
+    await page.locator('.dlg.on').getByRole('button', { name: /Don.t save/ }).click();
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a case-only rename works for every letter (Ä.txt to ä.txt)', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const p = path.join(notes, 'Ä.txt');
+    write(p, 'umlaut\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+    await row(page, p).focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.press('Control+a');
+    await page.keyboard.type('ä.txt');
+    await page.keyboard.press('Enter');
+    await expect(row(page, path.join(notes, 'ä.txt'))).toBeVisible();
+    expect(fs.readdirSync(notes)).toContain('ä.txt');
+    expect(fs.readdirSync(notes)).not.toContain('Ä.txt');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a folder a terminal works in cannot be renamed, and the message says which terminal', async ({ app, sandbox }) => {
+    const { page } = app;
+    const dir = path.join(sandbox, 'notes', 'busy-dir');
+    fs.mkdirSync(dir, { recursive: true });
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), path.join(sandbox, 'notes'));
+    const count = await page.evaluate((d) => {
+      (globalThis as any).eval('createTerm')({ cwd: d, x: 60, y: 60 });
+      return (globalThis as any).eval('tiles').filter((t: any) => t.kind !== 'file').length;
+    }, dir);
+    // Wait until the shell runs there (it holds the folder).
+    await expect
+      .poll(() => page.evaluate(() => ((globalThis as any).eval('tiles').filter((t: any) => t.term).at(-1)?.term.buffer.active.getLine(0)?.translateToString(true) ?? '').length), { timeout: 20_000 })
+      .toBeGreaterThan(0);
+    await page.waitForTimeout(1500);
+    await row(page, dir).focus();
+    await page.keyboard.press('F2');
+    await page.keyboard.type('busy-dir2');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#toast')).toContainText(new RegExp(`Terminal ${count} \\(\\w+\\) is in this folder`), { timeout: 15_000 });
+    await page.keyboard.press('Escape');
+    expect(fs.existsSync(dir)).toBe(true);
+    await page.evaluate(() => {
+      const ts = (globalThis as any).eval('tiles');
+      (globalThis as any).eval('closeTile')(ts.filter((t: any) => t.term).at(-1));
+    });
     expect(app.consoleErrors).toEqual([]);
   });
 });

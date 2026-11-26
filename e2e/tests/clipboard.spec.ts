@@ -465,8 +465,9 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     await expect.poll(() => fs.existsSync(b), { timeout: 20_000 }).toBe(false);
     await ex.end();
     expect(fs.readFileSync(path.join(dest, 'cut-to-explorer.txt'), 'utf8')).toBe('move me\n');
-    // The sidebar shows the move made outside Helm.
-    await expect(row(page, b)).toHaveCount(0, { timeout: 15_000 });
+    // The sidebar shows the move made outside Helm once Helm has the focus again.
+    await page.evaluate(() => dispatchEvent(new Event('focus')));
+    await expect(row(page, b)).toHaveCount(0, { timeout: 10_000 });
     expect(app.consoleErrors).toEqual([]);
   });
 

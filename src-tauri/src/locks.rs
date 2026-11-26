@@ -60,13 +60,17 @@ pub fn files_of(paths: &[String], max: usize) -> Vec<PathBuf> {
 /// The programs holding any of `paths` open (one entry per process). Errors
 /// when the Restart Manager fails or does not answer within two seconds.
 pub fn lockers(paths: &[String]) -> Result<Vec<Locker>, String> {
-    let files = files_of(paths, MAX_FILES);
-    if files.is_empty() {
-        return Ok(Vec::new());
-    }
+    let paths = paths.to_vec();
     let (tx, rx) = mpsc::channel();
+    // The folder walk runs inside the time box too (a huge or slow folder).
     std::thread::spawn(move || {
-        let _ = tx.send(win::query(&files));
+        let files = files_of(&paths, MAX_FILES);
+        let r = if files.is_empty() {
+            Ok(Vec::new())
+        } else {
+            win::query(&files)
+        };
+        let _ = tx.send(r);
     });
     rx.recv_timeout(TIME_BOX)
         .map_err(|_| "the Restart Manager did not answer in time".to_string())?
