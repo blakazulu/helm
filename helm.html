@@ -1963,7 +1963,7 @@ async function startReal(){
       if(st.size>2*1048576)return{kind:'large',size:st.size};
       /* lossy: not valid UTF-8, so its bad bytes became U+FFFD and a save would destroy them (shown read-only).
          The Helm app knows for sure; the Claude API only gives the text, where U+FFFD is the sign. */
-      let text,lossy;if(IN_TAURI)({text,lossy}=await desktop.helm.readText(p));else{text=await desktop.fs.readFile(p,'utf8');lossy=text.includes('�');}
+      let text,lossy;if(IN_TAURI)({text,lossy}=await desktop.helm.readText(p));else{text=await desktop.fs.readFile(p,'utf8');lossy=text.includes('\uFFFD');}
       if(text.includes('\u0000'))return{kind:'binary'};return{kind:'text',text,lossy};},
     async orig(p){const o=chgOf(p),repo=repoFor(p);if(!o||!repo)return null;if(o.st==='U'||o.st==='A')return '';
       const rel=p.slice(repo.top.length+1).replace(/\\/g,'/');
