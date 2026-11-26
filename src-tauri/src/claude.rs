@@ -49,6 +49,8 @@ pub struct Session {
     pub cwd: String,
     pub prompt: String,
     pub messages: u32,
+    /// The count stopped early (`COUNT_BYTES` or the time box): the page shows "N+ messages".
+    pub more: bool,
     pub modified_ms: f64,
 }
 
@@ -152,6 +154,8 @@ fn is_type(line: &str, kind: &str) -> bool {
 pub struct Scan {
     pub head: Head,
     pub messages: u32,
+    /// The file goes on past what was read (the count is a lower bound).
+    pub partial: bool,
     /// A typed prompt still waiting for its assistant turn.
     pending: bool,
     lines: usize,
@@ -270,6 +274,7 @@ impl Finder {
 /// `COUNT_BYTES` or the deadline.
 fn read_session(path: &Path, deadline: Instant) -> Option<Scan> {
     let f = File::open(path).ok()?;
+    let len = f.metadata().map_or(0, |m| m.len());
     let mut r = BufReader::with_capacity(64 * 1024, f);
     let mut buf = Vec::with_capacity(64 * 1024);
     let mut scan = Scan::default();
@@ -317,6 +322,7 @@ fn read_session(path: &Path, deadline: Instant) -> Option<Scan> {
         }
         scan.line(None, f.user, f.assistant, f.tool_result);
     }
+    scan.partial = read < len;
     Some(scan)
 }
 
@@ -413,6 +419,7 @@ pub fn recent_in(home: &Path, limit: usize) -> Recent {
                 cwd,
                 prompt,
                 messages: scan.messages,
+                more: scan.partial,
                 modified_ms,
             });
         }
@@ -723,6 +730,34 @@ mod tests {
         assert_eq!(r.sessions[0].cwd, r"C:\p");
         // typed, its (huge) answer, typed
         assert_eq!(r.sessions[0].messages, 3);
+        assert!(!r.sessions[0].more);
+    }
+
+    // A file longer than COUNT_BYTES: the count stops there and says it is partial.
+    #[test]
+    fn a_count_cut_short_is_marked() {
+        let home = tempfile::tempdir().unwrap();
+        let a = home.path().join("projects").join("p");
+        std::fs::create_dir_all(&a).unwrap();
+        let pad = "y".repeat(512 * 1024);
+        let mut lines = vec![line(r"C:\\p", "user", "first")];
+        let answer = format!(r#"{{"type":"assistant","message":{{"content":"{pad}"}}}}"#);
+        let prompt = line(r"C:\\p", "user", "again");
+        while lines.iter().map(|l| l.len() as u64 + 1).sum::<u64>() < COUNT_BYTES + 1024 * 1024 {
+            lines.push(answer.clone());
+            lines.push(prompt.clone());
+        }
+        write_session(&a, ID_A, &lines, 1);
+        let r = recent_in(home.path(), 10);
+        assert!(r.sessions[0].more);
+        assert!(r.sessions[0].messages > 2);
+        // a short file is whole
+        let b = home.path().join("projects").join("q");
+        std::fs::create_dir_all(&b).unwrap();
+        write_session(&b, ID_B, &[line(r"C:\\q", "user", "x")], 0);
+        let r = recent_in(home.path(), 10);
+        assert_eq!(r.sessions[0].id, ID_B);
+        assert!(!r.sessions[0].more);
     }
 
     // A marker split across two chunks of a streamed line is still found.

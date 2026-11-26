@@ -1,3 +1,4 @@
+import { execSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -220,6 +221,83 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     expect(await read<boolean>(page, 'peekDrag')).toBe(false);
     expect(consoleErrors).toEqual([]);
+  });
+
+  test('a drag from the peek that never ends lets the peek close after a second, and comes back with the drag', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await clickBoard(page);
+    await page.keyboard.press('Control+b');
+    await settledWidth(page);
+    const spot = await emptyRailSpot(page);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    // a row drag starts in the peek and is cancelled where the page never hears of it
+    await read(page, "(globalThis.__dt=new DataTransfer(),document.querySelector('#rpeek #tree .row.file').dispatchEvent(new DragEvent('dragstart',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true})))");
+    expect(await read<boolean>(page, 'peekDrag')).toBe(true);
+    await hoverAway(page);
+    // no dragover for a second: the drag counts as over, and the peek closes
+    await expect.poll(() => read<boolean>(page, 'peekDrag'), { timeout: 3_000 }).toBe(false);
+    expect(await read(page, 'sideDrag')).toBe(null);
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    // the same drag back over Helm: both come back
+    await read(page, "document.querySelector('#board').dispatchEvent(new DragEvent('dragover',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true}))");
+    expect(await read<boolean>(page, 'peekDrag')).toBe(true);
+    expect(await read<boolean>(page, '!!sideDrag')).toBe(true);
+    await read(page, "document.dispatchEvent(new DragEvent('dragend',{bubbles:true}))");
+    expect(await read<boolean>(page, 'peekDrag')).toBe(false);
+    expect(await read(page, 'sideDrag')).toBe(null);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('narrow window (under 720 px): no resize edge, and windows never take offsets', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await page.setViewportSize({ width: 700, height: 700 });
+    await expect(page.locator('#side-edge')).toBeHidden();
+    // watch every frame while the sidebar folds and unfolds
+    const maxOff = await page.evaluate(async () => {
+      const g = globalThis as any;
+      let max = 0;
+      const look = () => {
+        for (const t of g.eval('tiles')) max = Math.max(max, Math.abs(t.off || 0), Math.abs(t.ov || 0));
+      };
+      g.eval('setCollapsed(true)');
+      for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(() => (look(), r(null))));
+      g.eval('setCollapsed(false)');
+      for (let i = 0; i < 40; i++) await new Promise((r) => requestAnimationFrame(() => (look(), r(null))));
+      return max;
+    });
+    expect(maxOff).toBe(0);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('the head-read command keeps any path out of every shell and string', async ({ preview }) => {
+    const { page } = preview;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-head-'));
+    try {
+      for (const name of ["it's", 'O\u2019Neil', 'a\u201bb', 'x$(calc)y', '50%off%', 'a&b', 'a;b', "q'$(calc)'q"]) {
+        const folder = path.join(dir, name);
+        fs.mkdirSync(folder);
+        const file = path.join(folder, `s ${name}.jsonl`);
+        const head = `HEAD-OK ${name}`;
+        fs.writeFileSync(file, head + '\n' + 'x'.repeat(200));
+        const bytes = Buffer.byteLength(head);
+        const cmd = await page.evaluate(([f, n]) => (globalThis as any).eval('headCommand')(f, n, true), [file, bytes] as const);
+        // only base64 after the fixed part: nothing in the path reaches a shell
+        expect(cmd).toMatch(/^powershell -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/]+=*$/);
+        // run it the way a cmd.exe and a PowerShell outer shell would
+        expect(execSync(cmd, { encoding: 'utf8', windowsHide: true })).toBe(head);
+        expect(execSync(cmd, { encoding: 'utf8', windowsHide: true, shell: 'powershell.exe' })).toBe(head);
+        // sh: single-quoted, so $(...) stays text
+        const sh = await page.evaluate(([f]) => (globalThis as any).eval('headCommand')(f, 10, false), [file] as const);
+        expect(sh!.startsWith("head -c 10 -- '")).toBe(true);
+      }
+      // a name with a control character cannot be quoted for sh: no command at all
+      expect(await page.evaluate(() => (globalThis as any).eval('headCommand')('/tmp/a\nb', 10, false))).toBeNull();
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test('windows follow the moving edge on their own springs and settle where they were on the board', async ({ preview }) => {

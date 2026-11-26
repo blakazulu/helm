@@ -2146,16 +2146,22 @@ let sideDrag=null,sideDropEffect='none';
     transferInto(d,[src.path],!copy,copy?'drag copy':'drag move');});
   /* a sidebar drag ends with any drop or dragend anywhere, and any other drag starts clean (a row replaced
      mid-drag never sends its dragend) */
-  document.addEventListener('dragend',()=>{sideDrag=dragGone=null;light(null);},true);
-  document.addEventListener('drop',()=>setTimeout(()=>{sideDrag=dragGone=null;light(null);}),true);
-  document.addEventListener('dragstart',()=>{sideDrag=dragGone=null;peekDrag=false;},true);
+  document.addEventListener('dragend',()=>{sideDrag=dragGone=null;gonePeek=false;light(null);},true);
+  document.addEventListener('drop',()=>setTimeout(()=>{sideDrag=dragGone=null;gonePeek=false;light(null);}),true);
+  document.addEventListener('dragstart',()=>{sideDrag=dragGone=null;peekDrag=gonePeek=false;},true);
   /* A drag cancelled with Escape whose source row was patched away (or removed) sends no dragend the page can
      see, which would leave sideDrag set and the listing sync paused. With no dragover anywhere for a second the
      drag counts as over; if it comes back over Helm (it was only outside the window) it is picked up again. */
-  let dragSeen=0,dragDog=0,dragGone=null;
-  const dog=()=>{dragDog=0;if(!sideDrag)return;if(Date.now()-dragSeen>1000){dragGone=sideDrag;sideDrag=null;light(null);if(peekDrag){peekDrag=false;peekRelease();}return;}dragDog=setTimeout(dog,500);};
-  document.addEventListener('dragstart',()=>{if(!sideDrag)return;dragSeen=Date.now();clearTimeout(dragDog);dragDog=setTimeout(dog,500);});
-  document.addEventListener('dragover',e=>{dragSeen=Date.now();if(!sideDrag&&dragGone&&ours(e)){sideDrag=dragGone;dragGone=null;clearTimeout(dragDog);dragDog=setTimeout(dog,500);}},true);
+  let dragSeen=0,dragDog=0,dragGone=null,gonePeek=false;
+  const watch=()=>{clearTimeout(dragDog);dragDog=setTimeout(dog,500);};
+  const dog=()=>{dragDog=0;if(!sideDrag&&!peekDrag)return;
+    if(Date.now()-dragSeen>1000){dragGone=sideDrag;gonePeek=peekDrag;sideDrag=null;light(null);if(peekDrag){peekDrag=false;peekRelease();}return;}watch();};
+  /* a sidebar row's drag, or any drag that starts in the peek (peekDrag is set by then) */
+  document.addEventListener('dragstart',()=>{if(!sideDrag&&!peekDrag)return;dragSeen=Date.now();watch();});
+  document.addEventListener('dragover',e=>{dragSeen=Date.now();let back=false;
+    if(!sideDrag&&dragGone&&ours(e)){sideDrag=dragGone;dragGone=null;back=true;}
+    if(!peekDrag&&gonePeek){peekDrag=true;gonePeek=false;back=true;}
+    if(back)watch();},true);
 }
 /* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
    Ctrl+C, Ctrl+X, Ctrl+V on the selected row (Ctrl+V pastes into a selected folder, a selected file's folder,
@@ -2494,11 +2500,24 @@ function parseSession(text,cut){
   return out;
 }
 /* the first bytes of a big file, without reading all of it (the Claude desktop fs API reads whole files only) */
-async function headOf(path,bytes){
-  if(FS.sep==='\\'){if(/[%"]/.test(path))return null;
-    const ps=`[Console]::OutputEncoding=[Text.Encoding]::UTF8;$f=[IO.File]::OpenRead('${path.replace(/'/g,"''")}');$b=New-Object byte[] ${bytes};$n=$f.Read($b,0,$b.Length);$f.Close();[Console]::Out.Write([Text.Encoding]::UTF8.GetString($b,0,$n))`;
-    const r=await desktop.childProcess.exec(`powershell -NoProfile -NonInteractive -Command "${ps}"`,{timeout:4000});return r.code===0?r.stdout:null;}
-  const r=await desktop.childProcess.exec(`head -c ${bytes} -- ${quoteFor('sh',path)}`,{timeout:4000});return r.code===0?r.stdout:null;
+/* The command that prints a file's first bytes. Windows: PowerShell with -EncodedCommand (UTF-16LE base64), the
+   path inside it base64 too, so no quote of any kind (', the curly ones, "), $(...), %, & or ; in a path reaches any shell or
+   string. Elsewhere: head with the path single-quoted for sh; null when it cannot be quoted safely. */
+const b64=str=>{let bin='';for(const c of new TextEncoder().encode(str))bin+=String.fromCharCode(c);return btoa(bin);};
+const b64utf16=str=>{let bin='';for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);bin+=String.fromCharCode(c&255,c>>8);}return btoa(bin);};
+function headCommand(path,bytes,win){
+  bytes=Math.max(1,Math.floor(bytes));
+  if(win){
+    const ps=`[Console]::OutputEncoding=[Text.Encoding]::UTF8;$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64(path)}'));`+
+      `$f=[IO.File]::OpenRead($p);try{$b=New-Object byte[] ${bytes};$n=$f.Read($b,0,$b.Length)}finally{$f.Close()};[Console]::Out.Write([Text.Encoding]::UTF8.GetString($b,0,$n))`;
+    return 'powershell -NoProfile -NonInteractive -EncodedCommand '+b64utf16(ps);}
+  const q=quoteFor('sh',path);return q==null?null:`head -c ${bytes} -- ${q}`;
+}
+/* the first bytes of a big file, without reading all of it (the Claude desktop fs API reads whole files only);
+   ms: what is left of the time box */
+async function headOf(path,bytes,ms){
+  const cmd=headCommand(path,bytes,FS.sep==='\\');if(cmd==null||ms<200)return null;
+  const r=await desktop.childProcess.exec(cmd,{timeout:Math.min(4000,Math.floor(ms))});return r.code===0?r.stdout:null;
 }
 async function claudeRecentFs(){
   const until=performance.now()+3000,home=FS.home.replace(/[\\/]+$/,'')+FS.sep+'.claude'+FS.sep+'projects',files=[];
@@ -2513,7 +2532,7 @@ async function claudeRecentFs(){
   for(const x of st.slice(0,25)){
     if(performance.now()>until)break;
     const id=baseName(x.f).slice(0,-6);let s;
-    try{const big=x.size>CAP,text=big?await headOf(x.f,1048576):await desktop.fs.readFile(x.f,'utf8');if(text==null)continue;s=parseSession(text,big);}catch{continue;}
+    try{const big=x.size>CAP,text=big?await headOf(x.f,1048576,until-performance.now()):await desktop.fs.readFile(x.f,'utf8');if(text==null)continue;s=parseSession(text,big);}catch{continue;}
     /* one file at a time, with a breath between them, so the page never stalls */
     await new Promise(r=>setTimeout(r,0));
     if(!s.cwd)continue;
