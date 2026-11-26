@@ -2,6 +2,7 @@ mod admin;
 mod commands;
 mod e2e;
 mod exec;
+mod frame;
 mod fsops;
 mod git;
 mod job;
@@ -45,6 +46,11 @@ pub fn run() {
             // WebView2 profile), even inside a watched home folder.
             let own = e2e::own_dirs(&app.config().identifier);
             app.manage(std::sync::Arc::new(watch::Watcher::new(&own)));
+            // No Windows title bar: ask for the rounded corners Windows 11
+            // gives normal windows (the page draws Helm's own top strip).
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = logging::timed("window", "round corners", || frame::round_corners(&main));
+            }
             tracing::info!(
                 area = "startup",
                 ms = started.elapsed().as_millis(),
@@ -71,6 +77,7 @@ pub fn run() {
             commands::admin_state,
             commands::set_start_admin,
             commands::restart_app,
+            commands::window_frame,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

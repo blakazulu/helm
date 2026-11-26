@@ -17,7 +17,11 @@
         "width": 1280,
         "height": 820,
         "minWidth": 720,
-        "minHeight": 480
+        "minHeight": 480,
+        "decorations": false,
+        "transparent": true,
+        "theme": "Dark",
+        "windowEffects": { "effects": ["mica"] }
       }
     ],
     "security": {

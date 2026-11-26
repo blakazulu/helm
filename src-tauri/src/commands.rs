@@ -12,6 +12,7 @@ use tauri::ipc::Channel;
 use crate::admin::{self, AdminState};
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
+use crate::frame::{self, FrameState};
 use crate::fsops::{self, DirEntry, Stat};
 use crate::git::{self, Status};
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
@@ -275,6 +276,20 @@ pub async fn restart_app(app: tauri::AppHandle) -> Result<(), String> {
     .await??;
     app.exit(0);
     Ok(())
+}
+
+// ---- window frame (Tauri only) ------------------------------------------------
+
+/// The backdrop (Mica or none) and corners Windows draws for Helm's window.
+/// Lets Settings > Reduce effects be checked end to end.
+#[tauri::command]
+pub fn window_frame(window: tauri::WebviewWindow) -> Result<FrameState, String> {
+    timed_with("window", "frame state", OkLevel::Debug, |kv| {
+        let s = frame::state(&window)?;
+        kv.str("backdrop", &s.backdrop)
+            .str("corners", s.corners.as_deref().unwrap_or("?"));
+        Ok(s)
+    })
 }
 
 // ---- log --------------------------------------------------------------------
