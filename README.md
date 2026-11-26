@@ -47,6 +47,13 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 
 **Settings** (gear next to `+`)
 - Interface font, code font and text size (16px default, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
+- Terminal history: how many lines each terminal keeps (2,000 by default).
+- Reduce effects: turns off the glass blur, the heaviest thing to draw. Animations stay the same.
+
+**Performance notes**
+- Terminals draw on the GPU, so heavy output (installs, builds) stays smooth.
+- Git is checked only for projects you are using, and right after a terminal finishes, not on a constant timer.
+- Each window is a real shell process. PowerShell 7 uses noticeably more memory than Command Prompt or Git Bash, so pick a lighter default shell if you keep many windows open.
 
 ## Keyboard
 
@@ -63,7 +70,7 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 There is no build. Edit `helm.html`, preview it, then republish to the same artifact.
 
 ```powershell
-.\tools\preview.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 ```
 
 Serve the folder (`python -m http.server 5517`, also in `.claude/launch.json`) and open `http://localhost:5517/_preview.html`. The local preview always runs demo mode.

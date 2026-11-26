@@ -46,7 +46,7 @@ Sessions expose `onData / onState / onExit / onError / write / resize / kill` (+
 
 ## Projects and changes
 
-`REPOS` maps each git project to `{top, branch, chg}`. Projects are found from the root (`git rev-parse --show-toplevel`) and from any listed folder that holds `.git` (`findRepos`, at most 80 folders per listing). `refreshChanges()` polls up to 6 projects every 4 s (round robin, only while the page is visible); `refreshRepo()` parses porcelain output and stats up to 60 files for mtimes so edits to already-changed files still glow. `CHG` (normalized path to `{st, mtime}`) is the union; `updateBadges()` paints rows (M, U, D, a dot on folders, branch pill and change count on project rows).
+`REPOS` maps each git project to `{top, branch, chg}`. Projects are found from the root (`git rev-parse --show-toplevel`) and from any listed folder that holds `.git` (`findRepos`, at most 80 folders per listing). `refreshChanges()` runs every 4 s but only checks *active* projects (`activeRepos()`: the root's repo, project rows visible in the sidebar, projects with a window or the peek in them), each when due: 4 s if a terminal in it is working, 15 s otherwise and only while Helm has focus, never while hidden. `refreshSoon()` checks a project 400 ms after one of its terminals goes from working to idle; focus and visibility changes check due projects right away; saves call `refreshFor()`. `refreshRepo()` parses porcelain output and stats up to 60 files for mtimes so edits to already-changed files still glow. `CHG` (normalized path to `{st, mtime}`) is the union; `updateBadges()` first counts changes per folder by walking each changed path's parents once, then paints rows (M, U, D, a dot on folders, branch pill and change count on project rows).
 
 Paths are compared with `FS.norm` (Windows: backslashes, lower case, no trailing slash).
 
@@ -55,6 +55,15 @@ Paths are compared with `FS.norm` (Windows: backslashes, lower case, no trailing
 - `detectShells(win)` runs `where pwsh`, `where powershell`, `%ComSpec%`, `wsl --list --quiet` and checks Git Bash paths. Each shell has `file` and `args(cwd)`; the working folder is passed as arguments too (pwsh `-WorkingDirectory`, cmd `/k cd /d`, Git Bash `CHERE_INVOKING` + `cd`) so it survives `sudo`.
 - Admin: `net session` succeeding means the app is already elevated; otherwise `reg query HKLM\...\Sudo /v Enabled` = 3 means sudo Inline, and shells spawn as `sudo.exe <shell> <args>`.
 - `fileRunners()` builds the file right-click run items: `package.json` scripts with the folder's package manager (lockfile detection), or a direct run command per extension.
+
+## Performance design
+
+- **Terminal drawing:** `useGpu(t)` loads `@xterm/addon-webgl@0.18.0` (matches xterm 5.5) on up to 12 terminals; transparency still works. A lost WebGL context disposes the addon and xterm falls back to its DOM renderer.
+- **Activity:** `withActivity()` reports busy only on the idle-to-busy edge. `setState()` ignores repeats and calls `stripState()`, which updates one button and the summary instead of rebuilding the bar. `bringToFront()` only toggles the `cur` class.
+- **Links:** `drawLinks()` schedules one `drawLinksNow()` per frame; paths live in `linkPaths` and only their `d` changes, so the flow animation keeps running during drags.
+- **Editor:** the gutter is one text node rebuilt only when the line count changes; files over about 60 KB recolor after a 150 ms pause instead of every frame.
+- **Reduce effects:** `html.lite` removes every `backdrop-filter` and raises surface opacity. No animation changes.
+- Browsers do not paint hidden windows, so the looping CSS animations (flow, pulse) already cost nothing while Helm is hidden; they were left exactly as they were.
 
 ## Menus, bar, settings
 
@@ -72,5 +81,5 @@ The `canvas-terminal-` prefix is from the app's first name and is kept so nothin
 | `canvas-terminal-layout` | Terminal windows: folder, shell, position, size, links (real mode) |
 | `canvas-terminal-shell` | Default shell id |
 | `canvas-terminal-admin` | Run as administrator on/off |
-| `canvas-terminal-settings` | Fonts and size |
+| `canvas-terminal-settings` | Fonts, size, terminal history, Reduce effects |
 | `canvas-terminal-strip` | Bar position and size |

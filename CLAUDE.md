@@ -16,8 +16,10 @@ Helm is a desktop terminal app built as a **Claude artifact**: one self-containe
 Local preview (demo mode only; real mode needs the installed app):
 
 ```powershell
-.\tools\preview.ps1
+pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 ```
+
+PowerShell 7 is required, and script execution is disabled by default on this machine, hence the bypass flag.
 
 That writes `_preview.html` (git-ignored): `helm.html` wrapped in a doctype and `<meta charset=utf8>`, the way the artifact host serves it. Without the wrapper the page renders in quirks mode with broken characters. Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`.
 
@@ -39,7 +41,7 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 **File view.** `fileView()` is shared by the peek overlay (`openPeek`) and pinned file windows: Preview (Markdown, images), Edit (textarea over a highlighted `<pre>`, `hl()`), and a side-by-side Diff (`diffLines` + `sideRows`) against the last commit. Saves go through `FS.write`; closing an unsaved file goes through `askSave` / `askChoice`.
 
-**Changes and git.** `REPOS` tracks every git project found in the sidebar (root repo plus any folder containing `.git`, via `findRepos`). `refreshRepo` runs `git status --porcelain` per project; `CHG` is the union of all changes and drives sidebar badges (`updateBadges`), glows and diffs. Polling rotates up to 6 repos every 4 s.
+**Changes and git.** `REPOS` tracks every git project found in the sidebar (root repo plus any folder containing `.git`, via `findRepos`). `refreshRepo` runs `git status --porcelain` per project; `CHG` is the union of all changes and drives sidebar badges (`updateBadges`), glows and diffs. Only active projects are checked (`activeRepos`: the root's repo, visible project rows, projects with a window or peek): every 4 s while a terminal in them is working, every 15 s otherwise and only while Helm has focus, plus right away when a terminal goes quiet (`refreshSoon`), on focus, and on save (`refreshFor`).
 
 **Shells and admin.** `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL (Windows) or login/zsh/bash/fish. "Run as administrator" uses Windows `sudo` in Inline mode (`ADMIN.mode` = `elevated` / `sudo` / `none`); each new window then shows a UAC prompt.
 
@@ -47,11 +49,17 @@ Publish: use the Artifact tool with `file_path` = `helm.html` and `url` = the ar
 
 **Bar ("mission control").** `renderStrip()` lists terminals and agents with live state plus a Files dropdown; it can be moved, resized in both directions (`fitStrip` rescales its buttons via `--ss`) and remembers its place (`canvas-terminal-strip`).
 
+**Performance rules.** Terminals use the xterm WebGL renderer (`useGpu`, max 12, falls back on context loss). State changes update one bar button (`stripState`), never rebuild the bar. `drawLinks()` is coalesced per frame and updates existing paths. Settings has Terminal history (default 2000 lines) and Reduce effects (`html.lite`, no backdrop blur). Do not reintroduce per-output-chunk DOM work.
+
 **Sizing.** All CSS font sizes and control heights are `calc(Npx*var(--k))`; `--k` = chosen size / 13 (16px default). `applySettings()` sets `--k`, `--ui`, `--mono` and updates open terminals.
+
+## Planned: Tauri
+
+The user plans to wrap Helm in Tauri (Rust backend, WebView2 front end) so it runs as a real app without the artifact install feature. Keep UI code talking only to the `FS` and session interfaces so a third backend (Tauri `invoke` commands) can slot in next to demo and Claude desktop. In Tauri, git refresh should come from a file watcher calling `refreshFor(path)` instead of the timer. See `docs/TODO.md`.
 
 ## Working conventions for this project
 
 - Design changes: show options or mockups first and wait for the user's pick (the user's global rule). Small tweaks to an existing direction can go straight in. Present options inline (widget) or in the existing artifact; do not create new artifacts.
 - Keep every existing animation exactly as it looks (springs, materialize, flowing links, pulsing dots, glows, ping). Performance work may make them cheaper, never different.
-- Test in the browser pane with `_preview.html`. The pane is often hidden, which freezes `requestAnimationFrame`: tiles created in rAF and spring moves will not run there, so verify state through JS rather than screenshots.
+- Test with `_preview.html`, either in the browser pane or with the `agent-browser` CLI (preferred from the terminal; it renders WebGL and real animations). The pane is often hidden, which freezes `requestAnimationFrame`: tiles created in rAF and spring moves will not run there, so verify state through JS rather than screenshots.
 - Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`.

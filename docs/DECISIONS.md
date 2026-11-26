@@ -32,6 +32,16 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - **The bar:** movable, resizable in width and height (contents refit), remembers its place. Right-click: Show / Fold / Close per window and layouts (Grid, Side by side, Stacked, Cascade, Focus). Ends with a **Files** dropdown; right-clicking a file there opens Show / Fold / Close on top of the list without closing it.
 - **Dragging selected text** shows the blue drag ghost. Dropping it on another window (file or terminal) opens a popup **inside that window** with only **Cancel** and **Paste**.
 
+## Performance
+
+- Goal: "fast, not memory/cpu hogging". Rule: every existing animation keeps its exact look; only make it cheaper.
+- Approved: a **Reduce effects** switch in Settings that turns off the glass blur (off by default).
+- Terminal history defaults to 2,000 lines, adjustable in Settings.
+
+## Next: Tauri
+
+- The user plans to move Helm to **Tauri** (Rust backend, web front end) so it runs as a real Windows app without waiting for the artifact install feature. The artifact stays as the fast design playground.
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.

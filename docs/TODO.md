@@ -11,24 +11,20 @@
 - package.json scripts and file run commands.
 - Window options, the drawn Fleet icon, layout restore.
 
-## Performance pass (requested, deferred)
+## Performance pass: done, still to measure
 
-The user's goal: "fast, not memory/cpu hogging." Hard rule: every existing animation keeps its look; only make it cheaper or smoother. Nothing below was measured yet.
+Done in the page (see the "Performance design" section of ARCHITECTURE.md): smarter git checks, GPU terminals, no bar rebuild per output chunk, link lines updated in place, lighter editor gutter, Terminal history setting (2,000 default), Reduce effects switch, faster badge counting.
 
-**Idle**
-1. Git polling runs `git status` on up to 6 projects plus up to 60 `fs.stat` calls each, every 4 s. Poll only while the window is focused and visible, only projects that are expanded or have a terminal open in them, and refresh when a terminal goes from busy to idle instead of on a fixed timer.
-2. Looping animations (the flowing link lines, the pulsing working dots) keep the page redrawing. Keep them identical but pause them while the window is hidden or unfocused, and use compositor-friendly techniques.
+Left on purpose:
+- The looping animations (flowing lines, pulsing dots) were not changed. Browsers already stop painting them while Helm is hidden. While visible, flowing lines that pass under glass windows make the blur recompute each frame; Reduce effects removes that cost.
+- Nothing was measured on the real app yet. Once Helm runs for real (installed artifact or Tauri), profile idle CPU with several terminals and projects open, and heavy output (an `npm install`), before doing more.
 
-**Working**
-3. `backdrop-filter` blur on windows, sidebar, bar and menus is the heaviest GPU cost, worst while dragging stacked windows. This changes the look, so it needs the user's OK first. Idea: an optional "Reduce effects" switch in Settings.
-4. Use the xterm WebGL renderer (`@xterm/addon-webgl` from jsdelivr) with a fallback to the DOM renderer; check that transparency still works.
-5. `withActivity()` reports busy on every output chunk and `setState()` rebuilds the bar each time. Only update when the state actually changes.
-6. `drawLinks()` recreates every SVG path on each pointer move. Keep one path per link and update its `d`.
+## Tauri build (planned)
 
-**Memory**
-7. Every window is a real shell process; PowerShell 7 is heavier than cmd or Git Bash. Nothing to fix in code, worth a line in the docs.
-8. Scrollback is 5000 lines per terminal. Consider 2000 plus a Settings option.
-9. The editor re-highlights the whole file per edit (frame-throttled). Fine for normal files; limit to visible lines for big ones.
-10. `updateBadges()` is O(rows x changed files) per poll.
+Goal: Helm as a real Windows app (Rust backend, WebView2 front end) that runs today, without the artifact install feature.
 
-Before any UI edits in this pass, load the `animate` skill and read `~/.agents/skills/review-animations/SKILL.md`.
+- Add a third backend next to demo and Claude desktop: Tauri `invoke` commands for shells (pty, for example the `portable-pty` crate), files (list, read, write, stat), git, and opening files. Pick the backend at startup; UI code keeps using `FS` and sessions.
+- Replace git polling with a file watcher (`notify` crate) that calls `refreshFor(path)`.
+- Handle admin shells natively instead of through Sudo for Windows.
+- Keep the artifact as the design playground; decide how the two stay in sync (one shared `helm.html`).
+- Plan it before building: brainstorm and write a plan first.

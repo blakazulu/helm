@@ -134,7 +134,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .fv-body{flex:1;min-height:0;margin:0 6px 6px;border-radius:10px;background:rgba(0,0,0,.24);overflow:hidden;position:relative}
 .msg{height:100%;display:grid;place-items:center;align-content:center;gap:10px;color:var(--dim);text-align:center;padding:20px}
 .ed{display:flex;height:100%;font:calc(12.5px*var(--k))/1.6 var(--mono)}
-.gut{width:44px;flex:none;overflow:hidden;color:var(--faint);text-align:right;padding:10px 8px 10px 0;user-select:none}
+.gut{width:44px;flex:none;overflow:hidden;color:var(--faint);text-align:right;padding:10px 8px 10px 0;user-select:none;white-space:pre}
 .ed-main{position:relative;flex:1;min-width:0}
 .ed-hl,.ed textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 6px;font:inherit;white-space:pre;tab-size:4;border:0;letter-spacing:0}
 .ed-hl{pointer-events:none;overflow:hidden;color:#EBEBF5}
@@ -348,11 +348,20 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .menu-btn{display:none;position:absolute;left:10px;bottom:10px;z-index:45}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}
 @media (prefers-reduced-transparency:reduce){.side,.surface,.tile,.peek,.strip,.claude-drop,.banner,.gate .card{background:#1c1c22;backdrop-filter:none;-webkit-backdrop-filter:none}}
+/* Settings > Reduce effects: no glass blur (the heaviest thing to draw, worst while dragging stacked windows).
+   Surfaces get a little more opaque so text stays readable. Every animation is untouched. */
+.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.lite .side{background:rgba(26,26,33,.92)}
+.lite .tile{background:rgba(34,34,42,.95)}
+.lite .tile.k-agent{background:color-mix(in srgb,rgba(34,34,42,.95) 88%,var(--claude))}
+.lite .peek,.lite .menu,.lite .dlg,.lite .gate .card{background:rgba(40,40,48,.97)}
+.lite .strip,.lite .banner,.lite .toast{background:rgba(32,32,40,.95)}
 </style>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.18.0/lib/addon-webgl.js"></script>
 
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
@@ -607,7 +616,8 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false};
+const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
 const codeFont=()=>CODE_FONTS.find(f=>f.id===SET.code)||CODE_FONTS[0];
@@ -621,7 +631,9 @@ let applyId=0;
 async function applySettings(save){
   const id=++applyId,ui=uiFont(),code=codeFont(),root=document.documentElement.style;
   root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);
+  document.documentElement.classList.toggle('lite',!!SET.lite);
   if(save)store.set('canvas-terminal-settings',SET);
+  for(const t of tiles)if(t.term&&t.term.options.scrollback!==SET.history)t.term.options.scrollback=SET.history;
   loadFont(ui);await loadFont(code);if(id!==applyId)return;
   root.setProperty('--mono',code.css);
   for(const t of tiles)if(t.term){t.term.options.fontFamily=code.css;t.term.options.fontSize=SET.size;t.onFit();}
@@ -636,7 +648,12 @@ function buildSettings(m){
     <div class="row2"><label for="s-code">Code font</label><select id="s-code">${opts(CODE_FONTS,SET.code)}</select></div>
     <div class="row2"><span>Font size</span><div class="stepper"><button class="dn" aria-label="Smaller text" title="Smaller (Ctrl+-)">−</button><output aria-live="polite">${SET.size}px</output><button class="up" aria-label="Larger text" title="Larger (Ctrl+=)">+</button></div></div>
     <div class="sample"><span>Helm keeps your terminals in view.</span><span class="code">PS ~/nebula-app> git status</span></div>
+    <hr>
+    <div class="row2"><label for="s-hist">Terminal history</label><select id="s-hist">${HISTORY_OPTS.map(n=>`<option value="${n}"${n===SET.history?' selected':''}>${n.toLocaleString('en-US')} lines</option>`).join('')}</select></div>
+    <div class="tg"><div>Reduce effects<small>Turns off the glass blur, the heaviest thing to draw. Animations stay the same.</small></div><button class="switch" id="s-lite" role="switch" aria-label="Reduce effects" aria-checked="${!!SET.lite}"></button></div>
     <hr><button class="mini reset">Reset to defaults</button>`;
+  m.querySelector('#s-hist').onchange=e=>{SET.history=+e.target.value;applySettings(true);};
+  m.querySelector('#s-lite').onclick=e=>{SET.lite=!SET.lite;e.currentTarget.setAttribute('aria-checked',String(SET.lite));applySettings(true);};
   m.querySelector('#s-ui').onchange=e=>{SET.ui=e.target.value;applySettings(true);};
   m.querySelector('#s-code').onchange=e=>{SET.code=e.target.value;applySettings(true);};
   m.querySelector('.dn').onclick=()=>setSize(SET.size-1);
@@ -690,11 +707,11 @@ const chgOf=p=>CHG.get(FS.norm(p));
 /* Every git project found in the sidebar (the root's own repo, plus any folder holding a .git) is
    tracked on its own; CHG is the union of all their changes. Polling rotates through projects. */
 const REPOS=new Map();             /* normalized top -> {top, branch, chg:Map, polled, busy} */
-let pollTimer=0,pollAt=0,demoPolled=false;
+let pollTimer=0,demoPolled=false;
 const repoFor=p=>{const k=FS.norm(p);let best=null;for(const [rk,r] of REPOS)if((k===rk||k.startsWith(rk+FS.norm(FS.sep)))&&(!best||rk.length>FS.norm(best.top).length))best=r;return best;};
 function rebuildChg(){CHG=new Map();for(const r of REPOS.values())for(const [k,o] of r.chg)CHG.set(k,o);}
 async function refreshRepo(r){
-  if(r.busy)return;r.busy=true;
+  if(r.busy)return;r.busy=true;r.at=Date.now();
   try{
     const res=await desktop.childProcess.exec('git status --porcelain=v1 -uall',{cwd:r.top,timeout:8000});
     if(res.code!==0)return;
@@ -710,13 +727,28 @@ async function refreshRepo(r){
     updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);
   }catch{}finally{r.busy=false;}
 }
-async function refreshChanges(){
-  if(!REAL){const next=demoChanges(),first=!demoPolled;demoPolled=true;const glow=diffChg(CHG,next);CHG=next;updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);return;}
-  const all=[...REPOS.values()];if(!all.length)return;
-  /* up to 6 projects per tick, round robin, so a folder full of repos stays light */
-  const batch=all.length<=6?all:Array.from({length:6},(_,i)=>all[(pollAt+i)%all.length]);pollAt=(pollAt+6)%Math.max(1,all.length);
-  for(const r of batch)await refreshRepo(r);
+/* Which projects need checking, and how often:
+   - only "active" ones: the sidebar root's repo, a project row you can see, or one with a window or peek in it;
+   - every 4 s while a terminal in it is working, every 15 s otherwise, and idle ones only while Helm has focus;
+   - right away when a terminal in it goes quiet, when Helm regains focus, or when you save (refreshFor).
+   A future Tauri build can call refreshFor(path) from a file watcher instead of relying on the timer. */
+const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.norm(FS.sep));};
+function activeRepos(){
+  const shown=new Set();document.querySelectorAll('#tree .row.repo').forEach(row=>{if(row.offsetParent)shown.add(FS.norm(row.dataset.path));});
+  return [...REPOS.values()].filter(r=>inRepo(r,rootPath)||shown.has(FS.norm(r.top))||tiles.some(t=>inRepo(r,t.cwd||t.path))||(peek&&inRepo(r,peek.path)));
 }
+async function refreshChanges(force){
+  if(!REAL){const next=demoChanges(),first=!demoPolled;demoPolled=true;const glow=diffChg(CHG,next);CHG=next;updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);return;}
+  if(document.hidden)return;
+  const now=Date.now(),focused=document.hasFocus();
+  const due=activeRepos().filter(r=>{const busy=tiles.some(t=>t.state==='busy'&&inRepo(r,t.cwd));
+    const every=busy?4000:focused?15000:Infinity;return force?now-(r.at||0)>2500:now-(r.at||0)>=every;});
+  for(const r of due.slice(0,6))await refreshRepo(r);
+}
+const soon=new Map();
+function refreshSoon(p){if(!REAL)return;const r=repoFor(p);if(!r)return;clearTimeout(soon.get(r));soon.set(r,setTimeout(()=>{soon.delete(r);refreshRepo(r);},400));}
+window.addEventListener('focus',()=>{if(REAL)refreshChanges(true);});
+document.addEventListener('visibilitychange',()=>{if(REAL&&!document.hidden)refreshChanges(true);});
 const refreshFor=async p=>{if(!REAL)return refreshChanges();const r=repoFor(p);if(r)await refreshRepo(r);};
 function diffChg(prev,next){const g=new Set();
   for(const [k,o] of next){const p=prev.get(k);if(!p||p.st!==o.st||(o.mtime&&p.mtime!==o.mtime))g.add(o.path||k);}
@@ -733,26 +765,31 @@ async function gitInit(root){
   if(!REAL){for(const [n,b] of Object.entries(DEMO_REPOS))addRepo(dfull(n),b);return refreshChanges();}
   try{const r=await desktop.childProcess.exec('git rev-parse --show-toplevel',{cwd:root,timeout:5000});
     if(r.code===0&&r.stdout.trim())addRepo(r.stdout.trim().replace(/\//g,FS.sep));}catch{}
-  pollTimer=setInterval(()=>{if(!document.hidden)refreshChanges();},4000);
+  pollTimer=setInterval(()=>refreshChanges(),4000);
 }
 /* while listing a folder, spot the projects in it */
 async function findRepos(entries){
   if(!REAL)return;
   const dirs=entries.filter(e=>e.dir&&!e.name.startsWith('.')&&e.name!=='node_modules').slice(0,80);
   const hits=await Promise.all(dirs.map(e=>desktop.fs.exists(e.path+FS.sep+'.git').catch(()=>false)));
-  dirs.forEach((e,i)=>{if(hits[i])addRepo(e.path);});
+  /* projects that come back into view get a fresh check if their last one is old */
+  dirs.forEach((e,i)=>{if(!hits[i])return;const known=REPOS.get(FS.norm(e.path));if(!known)addRepo(e.path);else if(Date.now()-(known.at||0)>15000)refreshRepo(known);});
 }
 function updateBadges(glow){
-  const sep=FS.sep;const keys=[...CHG.keys()];
-  const gl=glow?[...glow].map(p=>FS.norm(p)):[];
+  /* count changes per folder once (walking each changed path's parents), so each row is a lookup */
+  const ns=FS.norm(FS.sep),perDir=new Map(),glowDirs=new Set();
+  const up=(p,fn)=>{let i=p.lastIndexOf(ns);while(i>0){p=p.slice(0,i);fn(p);i=p.lastIndexOf(ns);}};
+  for(const k of CHG.keys())up(k,d=>perDir.set(d,(perDir.get(d)||0)+1));
+  const gl=glow?new Set([...glow].map(p=>FS.norm(p))):null;
+  if(gl)for(const g of gl)up(g,d=>glowDirs.add(d));
   document.querySelectorAll('#tree .row').forEach(row=>{
     const k=FS.norm(row.dataset.path),dir=row.classList.contains('dir'),o=CHG.get(k),repo=dir&&REPOS.get(k);
-    const inside=dir?keys.filter(c=>c.startsWith(k+FS.norm(sep))).length:0;
+    const inside=dir?perDir.get(k)||0:0;
     const st=dir?(inside?(repo?String(inside):'•'):''):o?(o.st==='A'?'U':o.st):'';
     row.classList.toggle('repo',!!repo);const br=row.querySelector('.br');br.textContent=repo?repo.branch:'';br.title=repo?'Git project, branch '+repo.branch:'';
     row.classList.toggle('chg',!dir&&!!st);row.classList.toggle('new',st==='U');row.classList.toggle('gone',st==='D');row.classList.toggle('has-chg',dir&&!!st);
     row.querySelector('.badge').textContent=st;row.querySelector('.badge').title=repo&&inside?inside+' changed files':'';
-    if(gl.length&&gl.some(g=>g===k||(dir&&g.startsWith(k+FS.norm(sep))))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
+    if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
   const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
 }
@@ -805,9 +842,13 @@ function fileView(path,opts={}){
     const w=document.createElement('div');w.className='ed';
     w.innerHTML='<div class="gut"></div><div class="ed-main"><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
     const ta=w.querySelector('textarea'),pre=w.querySelector('pre'),gut=w.querySelector('.gut');ta.value=cur();ta.setAttribute('aria-label','Edit '+baseName(path));
-    let raf=0;const paint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';const n=ta.value.split('\n').length;if(gut.childElementCount!==n)gut.innerHTML=Array.from({length:n},(_,i)=>`<div>${i+1}</div>`).join('');};
+    /* line numbers are one text node, rebuilt only when the line count changes */
+    let raf=0,lines=-1;const paint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
+      if(n!==lines){lines=n;gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');}};
     paint();
-    ta.addEventListener('input',()=>{v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>{paint();updStat();});});
+    ta.addEventListener('input',()=>{v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);
+      /* recolor once per frame; big files (over ~60 KB) wait for a pause in typing instead */
+      cancelAnimationFrame(raf);clearTimeout(raf);const go=()=>{paint();updStat();};raf=ta.value.length>60000?setTimeout(go,150):requestAnimationFrame(go);});
     ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;gut.scrollTop=ta.scrollTop;});
     const keep=()=>{v.caret=ta.selectionEnd;};['keyup','mouseup','select','blur'].forEach(ev=>ta.addEventListener(ev,keep));
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
@@ -841,17 +882,25 @@ const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84F
   brightBlack:'#636366',brightRed:'#FF6961',brightGreen:'#4AE07A',brightYellow:'#FFE14D',brightBlue:'#409CFF',brightMagenta:'#DA8FFF',brightCyan:'#99E6FF',brightWhite:'#FFFFFF'};
 const quote=p=>/[\s'"&()]/.test(p)?`"${p}"`:p;
 function center(t){return{x:t.x+t.el.offsetWidth/2,y:t.y+t.el.offsetHeight/2};}
-function drawLinks(){
-  svg.querySelectorAll('path').forEach(p=>p.remove());
-  for(const t of tiles){if(!t.link||!tiles.includes(t.link))continue;
+/* Links: one path per linked window, kept and updated in place (recreating them every move also
+   restarted their flow animation). Calls are coalesced to one update per frame. */
+const linkPaths=new Map();let linkRaf=0;
+function drawLinks(){if(!linkRaf)linkRaf=requestAnimationFrame(()=>{linkRaf=0;drawLinksNow();});}
+function drawLinksNow(){
+  const seen=new Set();
+  for(const t of tiles){if(!t.link||!tiles.includes(t.link))continue;seen.add(t);
     const a=center(t.link),b=center(t),mx=(a.x+b.x)/2;
-    const p=document.createElementNS('http://www.w3.org/2000/svg','path');
-    p.setAttribute('d',`M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x},${b.y}`);p.setAttribute('stroke',t.color);svg.appendChild(p);}
+    let p=linkPaths.get(t);
+    if(!p){p=document.createElementNS('http://www.w3.org/2000/svg','path');svg.appendChild(p);linkPaths.set(t,p);}
+    p.setAttribute('d',`M${a.x},${a.y} C${mx},${a.y} ${mx},${b.y} ${b.x},${b.y}`);
+    if(p.getAttribute('stroke')!==t.color)p.setAttribute('stroke',t.color);}
+  for(const [t,p] of linkPaths)if(!seen.has(t)){p.remove();linkPaths.delete(t);}
 }
 let saveTimer;function saveLayout(){if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>t.kind==='term');
   store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link)})));},300);}
 const place=t=>{t.el.style.transform=`translate(${t.x}px,${t.y}px)`;};
-function bringToFront(t){t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');renderStrip();}
+function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
+  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
 function clampAll(){for(const t of tiles){t.x=clamp(0,t.x,Math.max(0,board.clientWidth-t.el.offsetWidth));t.y=clamp(0,t.y,Math.max(0,board.clientHeight-t.el.offsetHeight));place(t);t.onFit();}drawLinks();}
 function nearestTile(x,y){let best=null,d=1e9;for(const t of tiles){if(t.kind==='file')continue;const c=center(t),dd=Math.hypot(c.x-x,c.y-y);if(dd<d){d=dd;best=t;}}return best;}
@@ -899,7 +948,22 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   requestAnimationFrame(drawLinks);
   return t;
 }
-function setState(t,s){if(t.state==='dead')return;t.state=s;t.el.querySelector('.state').className='state '+s;renderStrip();}
+/* GPU drawing for terminals (xterm WebGL), far cheaper for heavy output. Browsers cap WebGL contexts,
+   so at most 12 terminals use it; a lost context or any failure falls back to the normal renderer. */
+function useGpu(t){
+  if(!window.WebglAddon||tiles.filter(x=>x.gpu).length>=12)return;
+  try{const gl=new WebglAddon.WebglAddon();gl.onContextLoss(()=>{try{gl.dispose();}catch{}t.gpu=null;});t.term.loadAddon(gl);t.gpu=gl;}catch{t.gpu=null;}
+}
+/* state changes touch only the window's dot and its button in the bar; going quiet refreshes git for its project */
+function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.state;t.state=s;t.el.querySelector('.state').className='state '+s;stripState(t);
+  if(prev==='busy'&&s==='idle'&&t.cwd)refreshSoon(t.cwd);}
+function stripState(t){
+  const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return renderStrip();
+  b.querySelector('.state').className='state '+t.state;b.title=stripTitle(t);
+  const items=tiles.filter(x=>x.kind!=='file'),busy=items.filter(x=>x.state==='busy').length,sum=strip.querySelector('.items .sum');
+  if(sum)sum.textContent=busy?busy+' working':'All idle';
+}
+const stripTitle=t=>(t.kind==='agent'?'Claude in ':'Terminal in ')+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
   setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();renderStrip();saveLayout();},190);
@@ -909,8 +973,8 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
-  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:5000,theme:TERM_THEME});
-  const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;
+  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,theme:TERM_THEME});
+  const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   try{fit.fit();}catch{}
   const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
@@ -998,7 +1062,7 @@ function openFileTile(path,{tab,x,y,draft}={}){
     bringToFront(t);const n=txt.split('\n').length,first=txt.split('\n')[0].trim();
     const r=await askChoice('Paste into '+baseName(path)+'?',(n>1?n+' lines, starting with: ':'')+(first.length>60?first.slice(0,60)+'…':first),[['cancel','Cancel'],['paste','Paste',true]],t.el);
     if(r==='paste'){v.insertText(txt);toast('Pasted into '+baseName(path));}});
-  ping(t);return t;
+  ping(t);renderStrip();return t;
 }
 
 /* ==================== mission control strip ==================== */
@@ -1013,7 +1077,7 @@ function renderStrip(){
   const busy=items.filter(t=>t.state==='busy').length;
   box.innerHTML=items.length?`<span class="sum">${busy?busy+' working':'All idle'}</span>`:'';
   for(const t of items){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
-    b.title=(t.kind==='agent'?'Claude in ':'Terminal in ')+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
+    b.title=stripTitle(t);
     b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
     b.onclick=()=>jump(t);box.appendChild(b);}
   if(wasHidden)placeStrip();else fitStrip();
@@ -1338,7 +1402,7 @@ function startDemo(){
   }));
 }
 /* activity-based state for real processes: busy while output flows, idle after a quiet moment */
-function withActivity(p){let cb=()=>{},t=0;const kick=()=>{cb('busy');clearTimeout(t);t=setTimeout(()=>cb('idle'),1200);};
+function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){busy=true;cb('busy');}clearTimeout(t);t=setTimeout(()=>{busy=false;cb('idle');},1200);};
   return{onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
     write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{})};}
 async function startReal(){
