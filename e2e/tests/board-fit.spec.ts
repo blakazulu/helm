@@ -112,6 +112,35 @@ async function filledFollowsBoard(page: Page, i: number, resize: Resize, small: 
   await expect.poll(() => tileOf(page, i)).toMatchObject({ w: before.w, h: before.h, filled: false });
 }
 
+/** Fill window `i` on a smaller board, drag it a little: it is no longer filled (like Windows), so a bigger board keeps its place and size. */
+async function dragUnfills(page: Page, i: number, resize: Resize, start: [number, number], big: [number, number]) {
+  await resize(...start);
+  await front(page, i);
+  await lightMax(page, i).click();
+  await expect.poll(async () => (await tileOf(page, i)).filled).toBe(true);
+  const filled = await tileOf(page, i);
+  // drag by the title bar, right of the demo banner, slowly (no glide)
+  const bar = (await page.locator('section.tile').nth(i).locator('.bar').boundingBox())!;
+  const gx = bar.x + bar.width - 80,
+    gy = bar.y + bar.height / 2;
+  await page.mouse.move(gx, gy);
+  await page.mouse.down();
+  await page.mouse.move(gx + 100, gy + 100, { steps: 10 });
+  await page.waitForTimeout(200);
+  await page.mouse.up();
+  // the window is nearly as big as the board, so the drag ends clamped at the board's edge
+  const b = await boardOf(page);
+  const want = { x: Math.max(0, b.cw - filled.w), y: Math.max(0, b.ch - filled.h), w: filled.w, h: filled.h, filled: false };
+  expect(want.x).toBeGreaterThan(8);
+  await expect.poll(() => tileOf(page, i)).toMatchObject(want);
+
+  // a bigger board: it stays where it was dragged, at its size (a filled window would grow to the new board)
+  await resize(...big);
+  await expect.poll(async () => (await boardOf(page)).cw).toBeGreaterThan(b.cw);
+  await expect.poll(() => tileOf(page, i)).toMatchObject(want);
+  await expectNoScroll(page);
+}
+
 /** Grow window `i` with its corner grip to the board's edges, shrink: the board scrolls to all of it; grow: no scrolling. */
 async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [number, number], big: [number, number], bars: number) {
   await front(page, i);
@@ -230,11 +259,19 @@ test.describe('board fit in the demo', { tag: '@demo' }, () => {
     await bigWindowScrolls(page, i, resizer(page), [900, 560], [1280, 800], 0);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('dragging a filled window unfills it', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const [i] = await tilesOf(page, 'term');
+    await dragUnfills(page, i, resizer(page), [1100, 700], [1280, 800]);
+    expect(consoleErrors).toEqual([]);
+  });
 });
 
-test.describe.configure({ mode: 'serial' });
-
 test.describe('board fit in the app', { tag: '@app' }, () => {
+  test.describe.configure({ mode: 'serial' });
+
   /** Resizes Helm's own window (logical pixels) and waits for the page to see it. */
   const resizer =
     (page: Page): Resize =>
@@ -269,6 +306,8 @@ test.describe('board fit in the app', { tag: '@app' }, () => {
     await filledFollowsBoard(page, i, resizer(page), [820, 560], original);
     // and the terminal too: its columns follow the board
     await filledFollowsBoard(page, k, resizer(page), [820, 560], original);
+    // dragged, the file window is no longer filled
+    await dragUnfills(page, i, resizer(page), [1000, 680], original);
     expect(app.consoleErrors).toEqual([]);
   });
 

@@ -1113,7 +1113,10 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     /* on a scrolling board a window may go anywhere in what can be scrolled to */
     const scr=board.classList.contains('scroll'),bw=board.scrollWidth,bh=board.scrollHeight;
     const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,board.clientHeight):board.clientHeight)-el.offsetHeight);
-    const mv=ev=>{let nx=ev.clientX-ox,ny=ev.clientY-oy;const mx=maxX(),my=maxY();
+    /* a real move (not the presses of a double-click) unfills a filled window, like Windows does */
+    const px=e.clientX,py=e.clientY;
+    const mv=ev=>{if(t.saved&&Math.hypot(ev.clientX-px,ev.clientY-py)>3)t.saved=null;
+      let nx=ev.clientX-ox,ny=ev.clientY-oy;const mx=maxX(),my=maxY();
       if(nx<0)nx=-rubber(-nx,board.clientWidth);else if(nx>mx)nx=mx+rubber(nx-mx,board.clientWidth);
       if(ny<0)ny=-rubber(-ny,board.clientHeight);else if(ny>my)ny=my+rubber(ny-my,board.clientHeight);
       t.x=nx;t.y=ny;place(t);drawLinks();hist.push({x:ev.clientX,y:ev.clientY,t:performance.now()});if(hist.length>6)hist.shift();};
@@ -1128,7 +1131,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights'))el.querySelector('.l-max').click();});
   const grip=el.querySelector('.grip');
   grip.addEventListener('pointerdown',e=>{e.stopPropagation();try{grip.setPointerCapture(e.pointerId);}catch{}const sx=e.clientX,sy=e.clientY,sw=el.offsetWidth,sh=el.offsetHeight;let raf=0;
-    const mv=ev=>{t.w=clamp(300,sw+ev.clientX-sx,Math.max(board.clientWidth-t.x,sw));t.h=clamp(170,sh+ev.clientY-sy,Math.max(board.clientHeight-t.y,sh));
+    const mv=ev=>{t.saved=null;t.w=clamp(300,sw+ev.clientX-sx,Math.max(board.clientWidth-t.x,sw));t.h=clamp(170,sh+ev.clientY-sy,Math.max(board.clientHeight-t.y,sh));
       el.style.width=t.w+'px';el.style.height=t.h+'px';drawLinks();cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>t.onFit());};
     const up=()=>{grip.removeEventListener('pointermove',mv);grip.removeEventListener('pointerup',up);t.onFit();fitBoardSoon();saveLayout();};
     grip.addEventListener('pointermove',mv);grip.addEventListener('pointerup',up);});
@@ -1352,7 +1355,8 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
 /* lay every window out again; sizes jump, positions glide on a critically damped spring */
 function arrange(mode){
   const ts=tiles.filter(t=>!t.el.classList.contains('closing'));if(!ts.length)return;
-  board.scrollLeft=board.scrollTop=0;
+  /* laid out for the board without scrollbars: they go away once the windows settle */
+  board.scrollLeft=board.scrollTop=0;board.classList.remove('scroll');
   if(mode==='focus'&&front)ts.sort((a,b)=>(a===front?-1:b===front?1:0));
   const W=board.clientWidth,H=board.clientHeight,m=12,g=10,n=ts.length;
   const sr=strip.hidden?null:stripRect(),bottomFree=sr&&sr.y>H*.6?H-sr.y+8:m;

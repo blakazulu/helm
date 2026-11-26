@@ -43,6 +43,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - The lines between windows were deleted and recreated on every mouse move during a drag; they are now updated in place.
 - Large files no longer recolor on every keystroke, and line numbers no longer rebuild while typing.
 - A window filled with the green light now keeps filling the board when Helm's window gets smaller or bigger, and the green light still brings it back to its own size. A window too big for a smaller board can now be scrolled into view: the board shows thin scrollbars only while a window reaches past its edge.
+- Dragging or resizing a filled window now makes it a normal window again (as in Windows), so it stays where you put it when Helm's window changes size.
 
 ### Security
 - The terminal scripts Helm loads from the CDN are pinned with integrity hashes, so a changed or tampered copy is refused instead of run.

@@ -88,6 +88,6 @@ npm run e2e:app    # the desktop app only
 npm run e2e:demo   # the demo page only
 ```
 
-The app runs in sandbox mode (`HELM_E2E=1`, `HELM_E2E_ROOT=<temp folder>`): it works on a throwaway folder with test git projects and keeps its settings, logs and browser data inside that folder, so your own folders and settings are never touched. A failed test leaves a screenshot and the app's log in `e2e/test-results/`.
+The app runs in sandbox mode (`HELM_E2E=1`, `HELM_E2E_ROOT=<temp folder>`): it works on a throwaway folder with test git projects and keeps its settings, logs and browser data inside that folder, so your own folders and settings are never touched. The tests build the app with `e2e/tauri.e2e.json` on top of its config, which adds a test-only permission (resizing the window from the page); a normal build never has it. A failed test leaves a screenshot and the app's log in `e2e/test-results/`.
 
 More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md), [docs/TODO.md](docs/TODO.md), [CHANGELOG.md](CHANGELOG.md).

@@ -4,7 +4,7 @@ import path from 'node:path';
 
 /** The repository root (this file is e2e/fixtures/paths.ts). */
 export const REPO = path.resolve(__dirname, '..', '..');
-/** The debug build of the app that `cargo tauri build --debug --no-bundle` makes. */
+/** The debug build of the app that `cargo tauri build --debug --no-bundle --config e2e/tauri.e2e.json` makes (with the test-only capability). */
 export const APP_EXE = path.join(REPO, 'src-tauri', 'target', 'debug', 'helm.exe');
 /** The demo page that tools/preview.ps1 builds. */
 export const PREVIEW_HTML = path.join(REPO, '_preview.html');
