@@ -6,13 +6,14 @@
 use std::io::Read;
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
-use std::process::{Command, Stdio};
-use std::sync::mpsc;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
+use windows::Win32::Foundation::{HANDLE, WAIT_EVENT, WAIT_OBJECT_0, WAIT_TIMEOUT};
 use windows::Win32::System::Threading::{CREATE_NO_WINDOW, INFINITE, WaitForSingleObject};
 
 use crate::job::{self, Job};
@@ -20,6 +21,11 @@ use crate::job::{self, Job};
 pub const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 /// Most bytes kept per stream; the rest is read and dropped.
 pub const OUTPUT_CAP: usize = 4 * 1024 * 1024;
+/// How long to wait for the output pipes to close once cmd.exe has exited or
+/// been ended. A process started in the background can hold them open for
+/// as long as it runs; after this Helm returns what it has and lets the
+/// reader threads finish on their own.
+const PIPE_GRACE: Duration = Duration::from_millis(1500);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,29 +49,63 @@ impl ExecResult {
     }
 }
 
-/// Reads a stream to the end, keeping at most `OUTPUT_CAP` bytes.
-fn drain(mut stream: impl Read) -> (Vec<u8>, bool) {
-    let mut kept = Vec::new();
-    let mut truncated = false;
+/// Output read so far from one stream, shared with its reader thread.
+#[derive(Default)]
+struct Captured {
+    bytes: Vec<u8>,
+    truncated: bool,
+}
+
+type Sink = Arc<Mutex<Captured>>;
+
+/// Reads a stream to the end into `sink`, keeping at most `OUTPUT_CAP` bytes.
+fn drain(mut stream: impl Read, sink: Sink) {
     let mut buf = vec![0u8; 64 * 1024];
     loop {
         match stream.read(&mut buf) {
             Ok(0) | Err(_) => break,
             Ok(n) => {
-                let room = OUTPUT_CAP - kept.len();
+                let mut c = sink.lock().unwrap_or_else(|e| e.into_inner());
+                let room = OUTPUT_CAP.saturating_sub(c.bytes.len());
                 if n > room {
-                    truncated = true;
+                    c.truncated = true;
                 }
-                kept.extend_from_slice(&buf[..n.min(room)]);
+                c.bytes.extend_from_slice(&buf[..n.min(room)]);
             }
         }
     }
-    (kept, truncated)
+}
+
+fn take(sink: &Sink) -> (String, bool) {
+    let mut c = sink.lock().unwrap_or_else(|e| e.into_inner());
+    let bytes = std::mem::take(&mut c.bytes);
+    (String::from_utf8_lossy(&bytes).into_owned(), c.truncated)
+}
+
+/// Waits until `count` readers report done, or `grace` passes.
+fn wait_readers(done: &Receiver<()>, count: usize, grace: Duration) {
+    let until = Instant::now() + grace;
+    for _ in 0..count {
+        let left = until.saturating_duration_since(Instant::now());
+        if done.recv_timeout(left).is_err() {
+            return;
+        }
+    }
+}
+
+fn wait_process(child: &Child, ms: u32) -> WAIT_EVENT {
+    unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), ms) }
 }
 
 /// Runs `command` with `cmd /d /s /c "<command>"` (the form Node's exec uses,
 /// which keeps quotes inside the command intact). `timeout_ms` 0 means no limit.
 pub fn run_command(command: &str, cwd: Option<&str>, timeout_ms: u64) -> ExecResult {
+    run(command, cwd, timeout_ms, true)
+}
+
+/// `own_job` false skips the per-command job, so a timeout ends only cmd.exe
+/// (the fallback path when that job cannot be created; tests use it).
+fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> ExecResult {
     let mut cmd = Command::new("cmd.exe");
     cmd.raw_arg(format!("/d /s /c \"{command}\""))
         .stdin(Stdio::null())
@@ -84,80 +124,73 @@ pub fn run_command(command: &str, cwd: Option<&str>, timeout_ms: u64) -> ExecRes
     if let Err(e) = job::global().assign(child.as_raw_handle()) {
         eprintln!("helm: {e}");
     }
-    let tree = Job::plain()
-        .and_then(|j| j.assign(child.as_raw_handle()).map(|_| j))
-        .ok();
-
-    let (tx, rx) = mpsc::channel();
-    let out = child.stdout.take().unwrap();
-    let err = child.stderr.take().unwrap();
-    let tx2 = tx.clone();
-    thread::spawn(move || {
-        let _ = tx.send((true, drain(out)));
-    });
-    thread::spawn(move || {
-        let _ = tx2.send((false, drain(err)));
-    });
-
-    let deadline = (timeout_ms > 0).then(|| Instant::now() + Duration::from_millis(timeout_ms));
-    let left = |d: Option<Instant>| match d {
-        None => INFINITE,
-        Some(d) => d
-            .saturating_duration_since(Instant::now())
-            .as_millis()
-            .min(u32::MAX as u128 - 1) as u32,
+    let tree = if own_job {
+        Job::plain()
+            .and_then(|j| j.assign(child.as_raw_handle()).map(|_| j))
+            .ok()
+    } else {
+        None
     };
 
-    let kill = |child: &mut std::process::Child| match &tree {
-        Some(t) => {
-            let _ = t.terminate(1);
-        }
-        None => {
-            let _ = child.kill();
-        }
+    let (done_tx, done) = mpsc::channel();
+    let out_sink = Sink::default();
+    let err_sink = Sink::default();
+    for (stream, sink) in [
+        (
+            Box::new(child.stdout.take().unwrap()) as Box<dyn Read + Send>,
+            out_sink.clone(),
+        ),
+        (Box::new(child.stderr.take().unwrap()), err_sink.clone()),
+    ] {
+        let tx = done_tx.clone();
+        thread::spawn(move || {
+            drain(stream, sink);
+            let _ = tx.send(());
+        });
+    }
+
+    let wait_ms = match timeout_ms {
+        0 => INFINITE,
+        ms => ms.min(INFINITE as u64 - 1) as u32,
     };
+    let waited = wait_process(&child, wait_ms);
 
-    let exited = unsafe { WaitForSingleObject(HANDLE(child.as_raw_handle()), left(deadline)) }
-        == WAIT_OBJECT_0;
-    let mut timed_out = !exited;
-    if timed_out {
-        kill(&mut child);
-    }
-    let status = child.wait().ok();
-
-    // Output pipes close when cmd and anything it started are gone. Something
-    // left running past the deadline still holding them gets ended.
-    let mut stdout = (Vec::new(), false);
-    let mut stderr = (Vec::new(), false);
-    for _ in 0..2 {
-        let got = match deadline {
-            None => rx.recv().ok(),
-            Some(_) => match rx.recv_timeout(Duration::from_millis(left(deadline) as u64)) {
-                Ok(v) => Some(v),
-                Err(_) => {
-                    timed_out = true;
-                    kill(&mut child);
-                    rx.recv().ok()
-                }
-            },
-        };
-        match got {
-            Some((true, v)) => stdout = v,
-            Some((false, v)) => stderr = v,
-            None => break,
-        }
-    }
-
-    ExecResult {
-        stdout: String::from_utf8_lossy(&stdout.0).into_owned(),
-        stderr: String::from_utf8_lossy(&stderr.0).into_owned(),
-        code: if timed_out {
-            None
+    let mut code = None;
+    let mut signal = None;
+    let mut note = String::new();
+    if waited == WAIT_OBJECT_0 {
+        code = child.wait().ok().and_then(|s| s.code());
+    } else {
+        if waited == WAIT_TIMEOUT {
+            signal = Some("SIGTERM".to_string());
         } else {
-            status.and_then(|s| s.code())
-        },
-        signal: timed_out.then(|| "SIGTERM".to_string()),
-        truncated: stdout.1 || stderr.1,
+            note = format!(
+                "\nhelm: could not wait for cmd.exe: {}",
+                std::io::Error::last_os_error()
+            );
+        }
+        match &tree {
+            Some(t) => {
+                let _ = t.terminate(1);
+            }
+            None => {
+                let _ = child.kill();
+            }
+        }
+    }
+
+    // The pipes close once cmd.exe and everything holding them are gone.
+    // Never wait for them longer than the grace period.
+    wait_readers(&done, 2, PIPE_GRACE);
+    let (stdout, out_cut) = take(&out_sink);
+    let (mut stderr, err_cut) = take(&err_sink);
+    stderr.push_str(&note);
+    ExecResult {
+        stdout,
+        stderr,
+        code,
+        signal,
+        truncated: out_cut || err_cut,
     }
 }
 
@@ -219,5 +252,51 @@ mod tests {
         let r = run_command("echo \"a b\" & echo oops 1>&2", None, 30_000);
         assert_eq!(r.stdout.trim(), "\"a b\"");
         assert_eq!(r.stderr.trim(), "oops");
+    }
+
+    // cmd.exe exits with 4 at once, but a background ping keeps stdout open
+    // for about 3 s, well past the 1 s timeout. The command did not time out,
+    // so its exit code comes back, along with the output read so far, after
+    // the pipe grace period rather than after the ping.
+    #[test]
+    fn exec_exit_before_deadline_keeps_code_when_grandchild_holds_pipe() {
+        let start = Instant::now();
+        let r = run_command("start /b ping -n 4 127.0.0.1 & exit /b 4", None, 1_000);
+        let took = start.elapsed();
+        assert_eq!(r.code, Some(4));
+        assert_eq!(r.signal, None);
+        assert!(
+            took < PIPE_GRACE + Duration::from_millis(1_000),
+            "took {took:?}"
+        );
+    }
+
+    // A command that exits shortly before its deadline reports its exit code.
+    #[test]
+    fn exec_exit_just_before_deadline_reports_code() {
+        let r = run_command("ping -n 2 127.0.0.1 >nul & exit /b 5", None, 1_800);
+        assert_eq!(r.code, Some(5));
+        assert_eq!(r.signal, None);
+    }
+
+    // Without the per-command job a timeout ends only cmd.exe, and two pings
+    // keep the pipes open for about 5 s. The call still returns within the
+    // timeout plus the grace period, with whatever output it has.
+    #[test]
+    fn exec_timeout_without_tree_job_returns_within_grace() {
+        let start = Instant::now();
+        let r = run(
+            "start /b ping -n 6 127.0.0.1 & ping -n 6 127.0.0.1",
+            None,
+            300,
+            false,
+        );
+        let took = start.elapsed();
+        assert_eq!(r.signal.as_deref(), Some("SIGTERM"));
+        assert_eq!(r.code, None);
+        assert!(
+            took < Duration::from_millis(300) + PIPE_GRACE + Duration::from_millis(1_000),
+            "took {took:?}"
+        );
     }
 }
