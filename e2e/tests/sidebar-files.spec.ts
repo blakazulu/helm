@@ -562,6 +562,44 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a folder merged into one that is open shows its new files at once', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const dest = path.join(notes, 'merge-me');
+    const srcParent = path.join(sandbox, 'merge-src');
+    const src = path.join(srcParent, 'merge-me');
+    write(path.join(dest, 'old.txt'), 'old\n');
+    write(path.join(src, 'new.txt'), 'new\n');
+    // No listing sync during this test: only the paste itself may bring the new file into view.
+    await page.evaluate(() => {
+      const g = globalThis as any;
+      g.__realSync = g.eval('syncListings');
+      g.eval('syncListings=()=>{}');
+    });
+    try {
+      await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), sandbox);
+      await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+      for (const p of [notes, dest, srcParent]) {
+        await expect(row(page, p)).toHaveCount(1);
+        await page.evaluate((p) => (globalThis as any).eval('rowFor')(p)._open?.(), p);
+      }
+      await expect(row(page, path.join(dest, 'old.txt'))).toBeVisible();
+      await expect(row(page, src)).toBeVisible();
+      await drag(page, rowSel(src), rowSel(notes));
+      const dlg = page.locator('.dlg.on');
+      await expect(dlg).toContainText('merge-me is already in notes');
+      await dlg.getByRole('button', { name: 'Merge' }).click();
+      await expect.poll(() => fs.existsSync(path.join(dest, 'new.txt'))).toBe(true);
+      // the open subfolder was listed again with the paste, in place: the old file and the merged one
+      await expect(row(page, path.join(dest, 'new.txt'))).toBeVisible({ timeout: 3_000 });
+      await expect(row(page, path.join(dest, 'old.txt'))).toBeVisible();
+      await expect(row(page, dest)).toHaveClass(/\bopen\b/);
+    } finally {
+      await page.evaluate(() => (globalThis as any).eval('syncListings=globalThis.__realSync'));
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a folder a terminal works in cannot be renamed, and the message says which terminal', async ({ app, sandbox }) => {
     const { page } = app;
     const dir = path.join(sandbox, 'notes', 'busy-dir');
@@ -580,7 +618,9 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.keyboard.press('F2');
     await page.keyboard.type('busy-dir2');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#toast')).toContainText(new RegExp(`Terminal ${count} \\(\\w+\\) is in this folder`), { timeout: 15_000 });
+    // named the way the bar names it: by its folder
+    expect(count).toBeGreaterThan(0);
+    await expect(page.locator('#toast')).toContainText('Terminal busy-dir is in this folder', { timeout: 15_000 });
     await page.keyboard.press('Escape');
     expect(fs.existsSync(dir)).toBe(true);
     await page.evaluate(() => {

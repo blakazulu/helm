@@ -1158,7 +1158,7 @@ function fileView(path,opts={}){
     w.innerHTML='<div class="gut"></div><div class="ed-main"><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
     const ta=w.querySelector('textarea'),pre=w.querySelector('pre'),gut=w.querySelector('.gut');ta.value=cur();ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(path));ta.readOnly=!!v.lossy;
     /* line numbers are one text node, rebuilt only when the line count changes */
-    let raf=0,lines=-1;const paint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
+    let raf=0,lines=-1;const paint=v.repaint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
       if(n!==lines){lines=n;gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');}};
     paint();
     ta.addEventListener('input',()=>{v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);
@@ -1177,8 +1177,8 @@ function fileView(path,opts={}){
   v.show=show;
   /* the file was renamed or moved (sidebar): the view follows it */
   /* the editor stays as it is (caret, selection, undo); the tabs and the status line follow the new name */
-  v.move=np=>{path=np;v.path=np;ext=extOf(np);md=ext==='md';if(v.kind){renderSeg();updStat();}
-    const ta=body.querySelector('textarea');if(ta)ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(np));};
+  v.move=np=>{const was=ext;path=np;v.path=np;ext=extOf(np);md=ext==='md';if(v.kind){renderSeg();updStat();}
+    const ta=body.querySelector('textarea');if(ta){ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(np));if(ext!==was)v.repaint?.();}};
   /* insert text at the last cursor spot in this file (the end if it was never clicked), switching to Edit */
   v.insertText=txt=>{if(v.kind!=='text'||v.lossy)return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
     const pre=at&&c[at-1]!=='\n'&&v.caret==null?'\n':'';v.draft=c.slice(0,at)+pre+txt+c.slice(at);v.caret=at+pre.length+txt.length;
@@ -1673,7 +1673,7 @@ function entryLi(en){
       /* a folder listed before and opened again is brought up to date (patched, not listed from scratch) */
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();
         if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
-        else if(open&&SIDE_FILES())FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden)patchDir(sub,sortEntries(es));},()=>{});};
+        else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
       row.addEventListener('click',()=>{if(IN_TAURI)selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
       row._open=()=>sub.hidden?toggle():null;
       row.addEventListener('dblclick',e=>{e.stopPropagation();createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
@@ -1874,15 +1874,21 @@ async function failToast(msg,name,paths){
 function listOf(dir){if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
 /* lists a sidebar folder again (after a paste, a rename, a delete...), in place: open subfolders, the selection,
    the focus and the scroll position stay */
-async function reloadDir(dir){
+async function reloadDir(dir,deep){
   const ul=listOf(dir);if(!ul)return;
   let es;try{es=await FS.list(dir);}catch{return;}
-  if(ul.isConnected)patchDir(ul,sortEntries(es));
+  if(!ul.isConnected)return;patchDir(ul,sortEntries(es));
+  if(!deep)return;
+  /* deep (after a paste): folders open inside it are listed again too, so a folder merged into one that was
+     already open shows its new files (patched in place, like the sync) */
+  const open=[...ul.querySelectorAll('ul[data-loaded]')].filter(sub=>!sub.closest('ul[hidden]')).slice(0,40);
+  await Promise.all(open.map(sub=>{const p=sub.parentElement.querySelector(':scope>.row')?.dataset.path;if(!p)return null;
+    return FS.list(p).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});}));
 }
 /* the folder pasted into opens, freshly listed */
 async function showPasted(dir){
   const r=isRoot(dir)?null:rowFor(dir),ul=r?.parentElement.querySelector(':scope>ul');
-  if(!r||(ul&&!ul.hidden))return reloadDir(dir);
+  if(!r||(ul&&!ul.hidden))return reloadDir(dir,true);
   if(ul)delete ul.dataset.loaded;await r._open?.();
 }
 /* Like Explorer, the sidebar shows changes made elsewhere (Explorer, a terminal, another program): the open
@@ -1935,13 +1941,12 @@ async function withBusy(ops,fn){
   try{return await fn();}finally{for(const o of ops)busyOps.splice(busyOps.indexOf(o),1);}
 }
 const inDir=(dir,name)=>dir.replace(/[\\/]+$/,'')+FS.sep+name;
-/* Helm's own terminals and Claude windows working in folder p, named as in the bar ("Terminal 2 (pwsh)"):
-   a shell holds its folder, so Windows refuses to delete, rename or move it */
+/* Helm's own terminals and Claude windows working in folder p, named as the bar names them (a terminal by its
+   folder, a Claude window as "Claude · folder"): a shell holds its folder, so Windows refuses to delete, rename or move it */
 function termsIn(p){
-  return tiles.filter(t=>t.kind!=='file').map((t,i)=>[t,i]).filter(([t])=>t.cwd&&within(t.cwd,p))
-    .map(([t,i])=>(t.kind==='agent'?'Claude ':'Terminal ')+(i+1)+' ('+(t.shellId||'shell')+')');
+  return tiles.filter(t=>t.kind!=='file'&&t.cwd&&within(t.cwd,p)).map(t=>(t.kind==='agent'?'':'terminal ')+(t.label||baseName(t.cwd)));
 }
-const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))];return ts.length?'. '+ts.join(', ')+(ts.length>1?' are':' is')+' in this folder':'';};
+const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))];if(!ts.length)return '';const s=ts.join(', ');return '. '+s[0].toUpperCase()+s.slice(1)+(ts.length>1?' are':' is')+' in this folder';};
 /* Copy (or move, when cut) paths into dir. A name that is already there asks Replace / Keep both / Skip (with
    Apply to all when more clash); Cancel stops it. Used by Paste and by drags inside the sidebar. */
 async function transferInto(dir,paths,cut,via){
@@ -2138,9 +2143,16 @@ let sideDrag=null,sideDropEffect='none';
     transferInto(d,[src.path],!copy,copy?'drag copy':'drag move');});
   /* a sidebar drag ends with any drop or dragend anywhere, and any other drag starts clean (a row replaced
      mid-drag never sends its dragend) */
-  document.addEventListener('dragend',()=>{sideDrag=null;light(null);});
-  document.addEventListener('drop',()=>setTimeout(()=>{sideDrag=null;light(null);}),true);
-  document.addEventListener('dragstart',()=>{sideDrag=null;},true);
+  document.addEventListener('dragend',()=>{sideDrag=dragGone=null;light(null);},true);
+  document.addEventListener('drop',()=>setTimeout(()=>{sideDrag=dragGone=null;light(null);}),true);
+  document.addEventListener('dragstart',()=>{sideDrag=dragGone=null;},true);
+  /* A drag cancelled with Escape whose source row was patched away (or removed) sends no dragend the page can
+     see, which would leave sideDrag set and the listing sync paused. With no dragover anywhere for a second the
+     drag counts as over; if it comes back over Helm (it was only outside the window) it is picked up again. */
+  let dragSeen=0,dragDog=0,dragGone=null;
+  const dog=()=>{dragDog=0;if(!sideDrag)return;if(Date.now()-dragSeen>1000){dragGone=sideDrag;sideDrag=null;light(null);return;}dragDog=setTimeout(dog,500);};
+  document.addEventListener('dragstart',()=>{if(!sideDrag)return;dragSeen=Date.now();clearTimeout(dragDog);dragDog=setTimeout(dog,500);});
+  document.addEventListener('dragover',e=>{dragSeen=Date.now();if(!sideDrag&&dragGone&&ours(e)){sideDrag=dragGone;dragGone=null;clearTimeout(dragDog);dragDog=setTimeout(dog,500);}},true);
 }
 /* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
    Ctrl+C, Ctrl+X, Ctrl+V on the selected row (Ctrl+V pastes into a selected folder, a selected file's folder,

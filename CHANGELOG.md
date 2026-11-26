@@ -55,6 +55,11 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - End-to-end tests open their windows on a second screen when there is one (the largest screen other than the main one, at least 1280x800; small screens are never used), so the main screen stays free while they run. `HELM_E2E_SCREEN` picks another screen.
 
 ### Fixed
+- Sidebar: a message about a folder that is in use names the terminals working there the way the bar does (by their folder, or "Claude · folder"), not "Terminal 2".
+- Sidebar: after a paste or drop that merges a folder into one that is already open in the sidebar, the open folder shows its new files right away.
+- Sidebar: a drag cancelled with Escape, after its row had been refreshed away, no longer pauses the sidebar's updates from outside changes.
+- Sidebar: opening a folder again while a rename or a sidebar drag is in progress no longer refreshes its listing under it.
+- Editor: renaming a file to another extension recolors its code at once instead of after the next keystroke.
 - Helm froze as soon as a project had changed files when running for real on Windows (counting changes per folder never finished).
 - Reloading the desktop app's page ends the shells it had started instead of leaving them running unseen.
 - In the desktop app, a problem while a terminal is running (for example a failed resize) is noted in the terminal and the log instead of marking the window as ended, and if Helm cannot start at all it says why instead of showing an empty board.
