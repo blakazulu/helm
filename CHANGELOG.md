@@ -10,6 +10,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 ## [Unreleased]
 
 ### Added
+- Helm desktop app (first step): a Windows app window, built with Tauri, that opens Helm. For now it shows the same demo board as the browser preview; real shells, files and git come in later steps.
 - Project folder with documentation: README, CLAUDE.md, architecture, decisions, open work, and a local preview script.
 - Settings: Terminal history, how many lines each terminal keeps (2,000 by default, was 5,000).
 - Settings: Reduce effects, which turns off the glass blur for a lighter, faster board. Animations stay the same.
