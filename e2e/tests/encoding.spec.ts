@@ -42,9 +42,10 @@ test.describe('files that are not UTF-8', { tag: '@app' }, () => {
     const ta = peek.locator('textarea');
     await expect(ta).toHaveAttribute('readonly', '');
     await expect(ta).toHaveAttribute('aria-label', 'Read-only: legacy.txt');
-    // Typing, Ctrl+S and a paste from another window all do nothing.
+    // Typing, Tab, Ctrl+S and a paste from another window all do nothing.
     await ta.click();
     await page.keyboard.type('typed');
+    await ta.press('Tab');
     await ta.press('Control+s');
     expect(await page.evaluate(() => (globalThis as any).eval('peek').v.insertText('pasted'))).toBe(false);
     expect(await page.evaluate(() => (globalThis as any).eval('peek').v.save())).toBe(false);

@@ -1016,7 +1016,7 @@ function fileView(path,opts={}){
     ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;gut.scrollTop=ta.scrollTop;});
     const keep=()=>{v.caret=ta.selectionEnd;};['keyup','mouseup','select','blur'].forEach(ev=>ta.addEventListener(ev,keep));
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
-    ta.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.ctrlKey){e.preventDefault();ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'));}});
+    ta.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.ctrlKey){e.preventDefault();if(ta.readOnly)return;ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'));}});
     return w;}
   v.save=async()=>{if(v.lossy)return false;if(!v.dirty)return;const text=v.draft;
     try{await FS.write(path,v.eol==='\n'?text:text.replace(/\n/g,v.eol));}catch(e){toast('Could not save: '+(e.message||e));return false;}
