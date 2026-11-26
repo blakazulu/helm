@@ -186,6 +186,194 @@ pub fn own_dirs(identifier: &str) -> Vec<PathBuf> {
     dirs
 }
 
+// ---- the screen the test window opens on ---------------------------------------
+
+/// Tests only: the screen Helm's window opens on in sandbox mode, as a display
+/// device name (`\\.\DISPLAY1`) or a 0-based index counted from the left.
+pub const ENV_SCREEN: &str = "HELM_E2E_SCREEN";
+/// The smallest work area a test window may open on; smaller screens (such as
+/// a status display inside the case) are never used.
+const MIN_SCREEN: (u32, u32) = (1280, 800);
+
+/// A rectangle in physical pixels: x, y, width, height.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+}
+
+/// One monitor, as the picker sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Screen {
+    pub name: String,
+    pub primary: bool,
+    pub bounds: Rect,
+    /// The bounds minus the taskbar.
+    pub work: Rect,
+}
+
+impl Screen {
+    fn big_enough(&self) -> bool {
+        self.work.w >= MIN_SCREEN.0 && self.work.h >= MIN_SCREEN.1
+    }
+    fn area(&self) -> u64 {
+        u64::from(self.work.w) * u64::from(self.work.h)
+    }
+}
+
+/// Picks the screen for the test window: the one `choice` names (a device
+/// name, or a 0-based index from the left) if it is big enough; otherwise the
+/// largest non-primary screen whose work area is at least 1280 x 800;
+/// otherwise the primary screen. Returns its index in `screens` and why it
+/// was picked. `e2e/fixtures/screen.ts` has the same rule for the tests.
+pub fn pick_screen(screens: &[Screen], choice: Option<&str>) -> Option<(usize, &'static str)> {
+    // Left to right (then top to bottom), so an index means the same on every run.
+    let mut order: Vec<usize> = (0..screens.len()).collect();
+    order.sort_by_key(|&i| (screens[i].bounds.x, screens[i].bounds.y));
+    if let Some(c) = choice.map(str::trim).filter(|c| !c.is_empty()) {
+        let named = screens
+            .iter()
+            .position(|s| s.name.eq_ignore_ascii_case(c))
+            .or_else(|| c.parse::<usize>().ok().and_then(|n| order.get(n).copied()));
+        match named {
+            Some(i) if screens[i].big_enough() => return Some((i, "HELM_E2E_SCREEN")),
+            Some(_) => tracing::warn!(
+                area = "window",
+                "{ENV_SCREEN} names a screen smaller than 1280x800; not used"
+            ),
+            None => tracing::warn!(area = "window", "{ENV_SCREEN} matches no screen; not used"),
+        }
+    }
+    let largest = order
+        .iter()
+        .copied()
+        .filter(|&i| !screens[i].primary && screens[i].big_enough())
+        .fold(None, |best: Option<usize>, i| match best {
+            Some(b) if screens[b].area() >= screens[i].area() => Some(b),
+            _ => Some(i),
+        });
+    if let Some(i) = largest {
+        return Some((i, "largest other screen"));
+    }
+    screens
+        .iter()
+        .position(|s| s.primary)
+        .or(order.first().copied())
+        .map(|i| (i, "primary screen"))
+}
+
+/// Where a window of `want` physical pixels goes on `work`: its size clamped
+/// to the work area, centered in it.
+pub fn center_in(work: Rect, want: (u32, u32)) -> Rect {
+    let w = want.0.min(work.w);
+    let h = want.1.min(work.h);
+    Rect {
+        x: work.x + ((work.w - w) / 2) as i32,
+        y: work.y + ((work.h - h) / 2) as i32,
+        w,
+        h,
+    }
+}
+
+fn rect_text(r: Rect) -> String {
+    format!("{},{} {}x{}", r.x, r.y, r.w, r.h)
+}
+
+/// Sandbox mode only: moves the (still hidden) main window to the test screen
+/// (see [`pick_screen`]), centered at its configured size, then shows it, so
+/// it never appears on the primary screen first. `logical` is the configured
+/// size in logical pixels; `focus` whether the window takes focus when shown,
+/// as a window that starts visible does. The window is shown even when
+/// placing it fails.
+pub fn place_window<R: tauri::Runtime>(
+    win: &tauri::WebviewWindow<R>,
+    logical: (f64, f64),
+    focus: bool,
+) {
+    use tauri::{PhysicalPosition, PhysicalSize};
+    let _ = logging::timed("window", "place on the test screen", || {
+        let monitors = win.available_monitors().map_err(|e| e.to_string())?;
+        let primary = win
+            .primary_monitor()
+            .ok()
+            .flatten()
+            .and_then(|m| m.name().cloned());
+        let screens: Vec<Screen> = monitors
+            .iter()
+            .map(|m| {
+                let name = m.name().cloned().unwrap_or_default();
+                let (p, s, wa) = (m.position(), m.size(), m.work_area());
+                Screen {
+                    primary: primary.as_deref() == Some(name.as_str())
+                        || (primary.is_none() && p.x == 0 && p.y == 0),
+                    name,
+                    bounds: Rect {
+                        x: p.x,
+                        y: p.y,
+                        w: s.width,
+                        h: s.height,
+                    },
+                    work: Rect {
+                        x: wa.position.x,
+                        y: wa.position.y,
+                        w: wa.size.width,
+                        h: wa.size.height,
+                    },
+                }
+            })
+            .collect();
+        let choice = std::env::var(ENV_SCREEN).ok();
+        let (i, why) = pick_screen(&screens, choice.as_deref()).ok_or("no screens")?;
+        let (screen, scale) = (&screens[i], monitors[i].scale_factor());
+        let want = (
+            (logical.0 * scale).round() as u32,
+            (logical.1 * scale).round() as u32,
+        );
+        let target = center_in(screen.work, want);
+        // Move first: crossing to a screen with another scale makes Windows
+        // rescale the window, so the size is set on the new screen and the
+        // position set again from the size the window really has.
+        let pos = PhysicalPosition::new(target.x, target.y);
+        win.set_position(pos).map_err(|e| e.to_string())?;
+        win.set_size(PhysicalSize::new(target.w, target.h))
+            .map_err(|e| e.to_string())?;
+        let size = win.outer_size().map_err(|e| e.to_string())?;
+        let at = center_in(screen.work, (size.width, size.height));
+        win.set_position(PhysicalPosition::new(at.x, at.y))
+            .map_err(|e| e.to_string())?;
+        let got = win.outer_position().map_err(|e| e.to_string())?;
+        tracing::info!(
+            area = "window",
+            screen = screen.name.as_str(),
+            bounds = rect_text(screen.bounds).as_str(),
+            work = rect_text(screen.work).as_str(),
+            scale = scale,
+            why = why,
+            window = rect_text(Rect {
+                x: got.x,
+                y: got.y,
+                w: size.width,
+                h: size.height
+            })
+            .as_str(),
+            "test window placed"
+        );
+        Ok(())
+    });
+    if let Err(e) = win.show() {
+        tracing::error!(
+            area = "window",
+            reason = e.to_string().as_str(),
+            "show failed"
+        );
+    }
+    if focus {
+        let _ = win.set_focus();
+    }
+}
+
 /// What `helm_e2e` tells the page.
 #[derive(Debug, Serialize, PartialEq, Eq)]
 pub struct E2eInfo {
@@ -279,6 +467,98 @@ mod tests {
             data_dir_for(None, lad),
             Path::new(r"C:\Users\u\AppData\Local\Helm")
         );
+    }
+
+    fn screen(name: &str, primary: bool, x: i32, w: u32, h: u32) -> Screen {
+        let bounds = Rect { x, y: 0, w, h };
+        Screen {
+            name: name.into(),
+            primary,
+            bounds,
+            work: Rect {
+                h: h.saturating_sub(48),
+                ..bounds
+            },
+        }
+    }
+
+    /// The development PC: primary in the middle, a same-size screen on the
+    /// left and a 1920x480 status display inside the case on the right.
+    fn three() -> Vec<Screen> {
+        vec![
+            screen(r"\\.\DISPLAY2", true, 0, 2560, 1440),
+            screen(r"\\.\DISPLAY1", false, -2560, 2560, 1440),
+            screen(r"\\.\DISPLAY26", false, 2560, 1920, 480),
+        ]
+    }
+
+    #[test]
+    fn picks_the_largest_other_screen_never_a_small_one() {
+        assert_eq!(
+            pick_screen(&three(), None),
+            Some((1, "largest other screen"))
+        );
+        let mut s = three();
+        s.push(screen(r"\\.\DISPLAY3", false, 4480, 3840, 2160));
+        assert_eq!(pick_screen(&s, None), Some((3, "largest other screen")));
+    }
+
+    #[test]
+    fn falls_back_to_the_primary_screen() {
+        let only = vec![screen(r"\\.\DISPLAY1", true, 0, 1920, 1080)];
+        assert_eq!(pick_screen(&only, None), Some((0, "primary screen")));
+        let mut s = three();
+        s.remove(1);
+        assert_eq!(pick_screen(&s, None), Some((0, "primary screen")));
+        assert_eq!(pick_screen(&[], None), None);
+    }
+
+    #[test]
+    fn the_variable_names_a_screen_by_name_or_index_from_the_left() {
+        let s = three();
+        assert_eq!(
+            pick_screen(&s, Some(r"\\.\display2")),
+            Some((0, "HELM_E2E_SCREEN"))
+        );
+        assert_eq!(pick_screen(&s, Some("0")), Some((1, "HELM_E2E_SCREEN")));
+        assert_eq!(pick_screen(&s, Some("1")), Some((0, "HELM_E2E_SCREEN")));
+        // the status display and unknown names are ignored: the normal rule applies
+        assert_eq!(
+            pick_screen(&s, Some("2")),
+            Some((1, "largest other screen"))
+        );
+        assert_eq!(
+            pick_screen(&s, Some(r"\\.\DISPLAY26")),
+            Some((1, "largest other screen"))
+        );
+        assert_eq!(
+            pick_screen(&s, Some("nope")),
+            Some((1, "largest other screen"))
+        );
+        assert_eq!(
+            pick_screen(&s, Some(" ")),
+            Some((1, "largest other screen"))
+        );
+    }
+
+    #[test]
+    fn centers_in_the_work_area_and_clamps_the_size() {
+        let work = Rect {
+            x: -2560,
+            y: 0,
+            w: 2560,
+            h: 1392,
+        };
+        assert_eq!(
+            center_in(work, (1280, 820)),
+            Rect {
+                x: -1920,
+                y: 286,
+                w: 1280,
+                h: 820
+            }
+        );
+        assert_eq!(center_in(work, (3000, 2000)), work);
     }
 
     #[test]

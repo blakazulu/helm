@@ -57,6 +57,14 @@ pub fn run() {
             // gives normal windows (the page draws Helm's own top strip).
             if let Some(main) = app.get_webview_window("main") {
                 let _ = logging::timed("window", "round corners", || frame::round_corners(&main));
+                // End-to-end tests: the test build creates the window hidden
+                // (e2e/tauri.e2e.json); it opens on the test screen, never the
+                // primary one first. Normal launches skip this.
+                if e2e::active() {
+                    let conf = app.config().app.windows.iter().find(|w| w.label == "main");
+                    let size = conf.map_or((1280.0, 820.0), |w| (w.width, w.height));
+                    e2e::place_window(&main, size, conf.is_none_or(|w| w.focus));
+                }
             }
             tracing::info!(
                 area = "startup",

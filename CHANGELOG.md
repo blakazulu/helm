@@ -35,6 +35,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Terminals draw on the GPU, so heavy output stays smooth; Helm falls back to the normal renderer if the GPU is not available.
 - Git is checked only for projects you are using: every 4 seconds while a terminal there is working, every 15 seconds otherwise, and only while Helm is in front. It also checks right after a terminal finishes, when you come back to Helm, and when you save. In the desktop app each check is a single call, and finding the projects in a folder is too.
 - The flowing lines between windows keep flowing while you drag a window.
+- End-to-end tests open their windows on a second screen when there is one (the largest screen other than the main one, at least 1280x800; small screens are never used), so the main screen stays free while they run. `HELM_E2E_SCREEN` picks another screen.
 
 ### Fixed
 - Helm froze as soon as a project had changed files when running for real on Windows (counting changes per folder never finished).

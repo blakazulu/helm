@@ -4,6 +4,7 @@ import http from 'node:http';
 import type net from 'node:net';
 import path from 'node:path';
 import { PREVIEW_HTML, REPO } from './paths';
+import { windowPosition } from './screen';
 
 /** The demo page (`_preview.html`) open in Playwright's Chromium. */
 export type Preview = {
@@ -41,6 +42,15 @@ async function serveRepo(): Promise<{ url: string; close: () => Promise<void> }>
 }
 
 export const previewTest = base.extend<{ preview: Preview }, { previewServer: string }>({
+  // A headed browser (`--headed`) opens on the test screen (see screen.ts); headless stays as is.
+  launchOptions: [
+    async ({ launchOptions }, use, info) => {
+      // `headless` itself cannot be a dependency here (it depends on launchOptions).
+      const pos = info.project.use.headless === false ? windowPosition() : undefined;
+      await use(pos ? { ...launchOptions, args: [...(launchOptions.args ?? []), `--window-position=${pos}`] } : launchOptions);
+    },
+    { scope: 'worker' },
+  ],
   previewServer: [
     async ({}, use) => {
       if (!fs.existsSync(PREVIEW_HTML)) throw new Error('No _preview.html. The build-demo setup project makes it.');
