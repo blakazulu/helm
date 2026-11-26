@@ -389,11 +389,23 @@ const log=(()=>{
   const RING=[],MAX=500;let q=[],timer=0,detailed=null;
   const ipc=()=>window.__TAURI__?.core?.invoke;
   function flush(){clearTimeout(timer);timer=0;if(!q.length)return;const entries=q;q=[];try{ipc()('log_write',{entries}).catch(()=>{});}catch{}}
+  function put(level,area,msg,data){
+    const e={t:Date.now(),level,area,msg,data:data??null};
+    RING.push(e);if(RING.length>MAX)RING.shift();
+    if(ipc()){q.push({level,area,msg,data:e.data});if(level==='error')flush();else if(!timer)timer=setTimeout(flush,1000);}
+  }
+  /* flood guard: the same level+area+message again within 2 s is counted, not written;
+     each 2 s window that saw repeats ends with one "(repeated N times)" line */
+  const REP=new Map(),REP_MS=2000;
   function add(level,area,msg,data){
     if(level==='debug'&&!detailed)return;
-    const e={t:Date.now(),level,area:String(area),msg:String(msg),data:data??null};
-    RING.push(e);if(RING.length>MAX)RING.shift();
-    if(ipc()){q.push({level,area:e.area,msg:e.msg,data:e.data});if(level==='error')flush();else if(!timer)timer=setTimeout(flush,1000);}
+    area=String(area);msg=String(msg);
+    const k=level+'\n'+area+'\n'+msg,r=REP.get(k);
+    if(r){r.n++;return;}
+    put(level,area,msg,data);
+    const w={n:0};REP.set(k,w);
+    const close=()=>{if(w.n){put(level,area,msg+' (repeated '+w.n+' times)');w.n=0;setTimeout(close,REP_MS);}else REP.delete(k);};
+    setTimeout(close,REP_MS);
   }
   const val=v=>typeof v==='string'?'"'+v.replace(/"/g,'\\"').replace(/\r/g,'\\r').replace(/\n/g,'\\n')+'"':typeof v==='object'?val(JSON.stringify(v)):String(v);
   const fields=d=>d==null?'':typeof d!=='object'?'  data='+val(d):(s=>s?'  '+s:'')(Object.entries(d).filter(([,v])=>v!=null).map(([k,v])=>k+'='+val(v)).join(' '));

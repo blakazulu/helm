@@ -1,11 +1,13 @@
 //! Helm's log: one readable file per day, written so it can be handed to
 //! Claude to diagnose a problem.
 //!
-//! - `<dir>\helm-YYYY-MM-DD.log` (UTC dates, the same clock as the line
-//!   timestamps). A file that would pass `MAX_BYTES` continues in
-//!   `helm-YYYY-MM-DD.1.log`, then `.2.log` and so on. Files of the newest
-//!   `KEEP_DAYS` days are kept; older Helm log files are deleted whenever a
-//!   day's file is opened.
+//! - `<dir>\helm-YYYY-MM-DD.log`, named by the local date (line timestamps
+//!   stay UTC). A file that would pass `MAX_BYTES` continues in
+//!   `helm-YYYY-MM-DD.1.log`, then `.2.log` and so on, up to `MAX_PARTS`
+//!   parts; then one "log cap reached" line and nothing more that day. Files
+//!   of the newest `KEEP_DAYS` days are kept; older Helm log files are deleted
+//!   whenever a day's file is opened. A file that cannot be opened is tried
+//!   again at most every 30 s.
 //! - One line per event:
 //!   `2026-11-26T14:03:22.481Z INFO  git  status done  top="C:\Code\x" ms=42 entries=7`
 //!   (time, level, area, message, then `key=value` details; text values are
@@ -26,7 +28,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 use tracing::field::{Field, Visit};
@@ -37,6 +39,10 @@ use tracing_subscriber::layer::{Context, Layer, SubscriberExt};
 
 /// Largest size of one log file before it continues in the next part.
 pub const MAX_BYTES: u64 = 20 * 1024 * 1024;
+/// Most parts per day (`MAX_BYTES` each); after that the day's log stops.
+pub const MAX_PARTS: u32 = 10;
+/// Wait before trying again to open a log file that could not be opened.
+const RETRY_OPEN: Duration = Duration::from_secs(30);
 /// Days of log files kept.
 pub const KEEP_DAYS: usize = 14;
 /// Actions slower than this are logged as a warning.
@@ -64,9 +70,43 @@ pub fn fmt_ts(t: SystemTime) -> String {
     )
 }
 
-/// `2026-11-26` (UTC).
-fn date_of(t: SystemTime) -> String {
-    fmt_ts(t)[..10].to_string()
+/// `2026-11-26`: the date at `t` in a time zone `offset_min` minutes east of UTC.
+fn date_at(t: SystemTime, offset_min: i64) -> String {
+    let ms = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis()) as i64;
+    let (y, m, d) = civil((ms.div_euclid(1000) + offset_min * 60).div_euclid(86_400));
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// Minutes the local time is ahead of UTC at `t` (Windows' time zone,
+/// daylight saving time included). 0 if Windows cannot say.
+fn local_offset_min(t: SystemTime) -> i64 {
+    use windows::Win32::Foundation::{FILETIME, SYSTEMTIME};
+    use windows::Win32::System::Time::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime};
+    // FILETIME counts 100 ns ticks since 1601-01-01.
+    let ms = t.duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis()) as u64;
+    let ticks = ms * 10_000 + 116_444_736_000_000_000;
+    let ft = FILETIME {
+        dwLowDateTime: ticks as u32,
+        dwHighDateTime: (ticks >> 32) as u32,
+    };
+    let (mut utc, mut local) = (SYSTEMTIME::default(), SYSTEMTIME::default());
+    let ok = unsafe {
+        FileTimeToSystemTime(&ft, &mut utc).is_ok()
+            && SystemTimeToTzSpecificLocalTime(None, &utc, &mut local).is_ok()
+    };
+    if !ok {
+        return 0;
+    }
+    let minutes = |s: &SYSTEMTIME| {
+        let days = days_from_civil(i64::from(s.wYear), u32::from(s.wMonth), u32::from(s.wDay));
+        days * 1440 + i64::from(s.wHour) * 60 + i64::from(s.wMinute)
+    };
+    minutes(&local) - minutes(&utc)
+}
+
+/// `2026-11-26`: the local date at `t`, which names the day's log file.
+fn local_date(t: SystemTime) -> String {
+    date_at(t, local_offset_min(t))
 }
 
 /// Days since 1970-01-01 to (year, month, day), proleptic Gregorian.
@@ -81,6 +121,17 @@ fn civil(days: i64) -> (i64, u32, u32) {
     let m = (if mp < 10 { mp + 3 } else { mp - 9 }) as u32;
     let y = yoe + era * 400 + i64::from(m <= 2);
     (y, m, d)
+}
+
+/// (year, month, day) to days since 1970-01-01, the inverse of `civil`.
+fn days_from_civil(y: i64, m: u32, d: u32) -> i64 {
+    let y = if m <= 2 { y - 1 } else { y };
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let m = i64::from(m);
+    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + i64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
 }
 
 /// Escapes line breaks and other control characters so a value stays on one line.
@@ -288,13 +339,24 @@ fn prune(dir: &Path, today: &str, keep: usize) {
 }
 
 /// The day's log file, continued in a new part once it reaches `cap`.
+/// After `max_parts` parts it writes one "log cap reached" line and then
+/// nothing more until the next day. If the file cannot be opened it tries
+/// again at most every `RETRY_OPEN`, dropping lines meanwhile.
 struct RollingFile {
     dir: PathBuf,
     cap: u64,
+    max_parts: u32,
+    /// The day a time belongs to (the local date; fixed in tests).
+    day_of: fn(SystemTime) -> String,
     day: String,
     part: u32,
     file: Option<File>,
     size: u64,
+    capped: bool,
+    /// When a failed open may be tried again.
+    retry_at: Option<Instant>,
+    /// Times the day's file was opened (for tests).
+    opens: u32,
 }
 
 impl RollingFile {
@@ -302,10 +364,15 @@ impl RollingFile {
         RollingFile {
             dir: dir.to_path_buf(),
             cap,
+            max_parts: MAX_PARTS,
+            day_of: local_date,
             day: String::new(),
             part: 0,
             file: None,
             size: 0,
+            capped: false,
+            retry_at: None,
+            opens: 0,
         }
     }
 
@@ -318,19 +385,31 @@ impl RollingFile {
 
     fn open_part(&mut self) {
         let _ = std::fs::create_dir_all(&self.dir);
-        self.file = OpenOptions::new()
+        let opened = OpenOptions::new()
             .create(true)
             .append(true)
-            .open(self.path())
-            .ok();
-        self.size = self
-            .file
-            .as_ref()
-            .and_then(|f| f.metadata().ok())
-            .map_or(0, |m| m.len());
+            .open(self.path());
+        match opened {
+            Ok(f) => {
+                self.size = f.metadata().map_or(0, |m| m.len());
+                self.file = Some(f);
+                self.retry_at = None;
+            }
+            Err(e) => {
+                self.file = None;
+                self.size = 0;
+                self.retry_at = Some(Instant::now() + RETRY_OPEN);
+                eprintln!(
+                    "helm: could not open the log file {}: {e} (trying again in {} s)",
+                    self.path().display(),
+                    RETRY_OPEN.as_secs()
+                );
+            }
+        }
     }
 
     fn open_day(&mut self, day: String) {
+        self.opens += 1;
         self.part = log_files(&self.dir)
             .iter()
             .filter(|(_, d, _)| *d == day)
@@ -338,17 +417,44 @@ impl RollingFile {
             .max()
             .unwrap_or(0);
         self.day = day;
+        self.capped = false;
         self.open_part();
-        prune(&self.dir, &self.day, KEEP_DAYS);
+        if self.file.is_some() {
+            prune(&self.dir, &self.day, KEEP_DAYS);
+        }
     }
 
     fn write(&mut self, now: SystemTime, line: &str) {
-        let day = date_of(now);
-        if self.file.is_none() || day != self.day {
+        let day = (self.day_of)(now);
+        if day != self.day {
+            // A new day starts over, even right after a failed open.
+            self.file = None;
+            self.retry_at = None;
+        }
+        if self.file.is_none() {
+            if self.retry_at.is_some_and(|t| Instant::now() < t) {
+                return;
+            }
             self.open_day(day);
+        }
+        if self.capped {
+            return;
         }
         let len = line.len() as u64;
         if self.size > 0 && self.size + len > self.cap {
+            if self.part + 1 >= self.max_parts {
+                self.capped = true;
+                let note = format!(
+                    "{} WARN  log  log cap reached, nothing more is written today  parts={} part_bytes={}\n",
+                    fmt_ts(now),
+                    self.max_parts,
+                    self.cap
+                );
+                if let Some(f) = &mut self.file {
+                    let _ = f.write_all(note.as_bytes());
+                }
+                return;
+            }
             self.part += 1;
             self.open_part();
         }
@@ -652,7 +758,6 @@ pub fn write_js(entries: &[LogEntry]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, UNIX_EPOCH};
 
     fn lines(dir: &Path) -> Vec<String> {
         let mut names: Vec<_> = std::fs::read_dir(dir)
@@ -815,6 +920,97 @@ mod tests {
             assert!(len <= 1000, "file of {len} bytes");
         }
         assert_eq!(entries(tmp.path()).len(), 40);
+    }
+
+    fn at(ms: u64) -> SystemTime {
+        UNIX_EPOCH + Duration::from_millis(ms)
+    }
+
+    #[test]
+    fn file_names_follow_the_local_day() {
+        // 2026-11-26T22:30:00Z
+        let late = at(1_795_732_200_000);
+        assert_eq!(date_at(late, 0), "2026-11-26");
+        assert_eq!(date_at(late, 120), "2026-11-27"); // Israel, winter
+        assert_eq!(date_at(late, 90), "2026-11-27");
+        assert_eq!(date_at(late, 89), "2026-11-26");
+        // 2026-11-27T01:00:00Z, five hours west of UTC
+        assert_eq!(date_at(at(1_795_741_200_000), -300), "2026-11-26");
+        // Line timestamps stay UTC.
+        assert_eq!(fmt_ts(late), "2026-11-26T22:30:00.000Z");
+
+        // This machine's local day, as Windows reports it.
+        let st = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        let today = format!("{:04}-{:02}-{:02}", st.wYear, st.wMonth, st.wDay);
+        assert_eq!(local_date(SystemTime::now()), today);
+    }
+
+    fn names(dir: &Path) -> Vec<String> {
+        let mut n: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        n.sort();
+        n
+    }
+
+    #[test]
+    fn parts_per_day_are_capped() {
+        let tmp = tempfile::tempdir().unwrap();
+        let mut f = RollingFile::new(tmp.path(), 200);
+        f.max_parts = 3;
+        f.day_of = |t| date_at(t, 0);
+        let day1 = at(1_795_701_802_481);
+        let line = format!("{}\n", "x".repeat(59));
+        for _ in 0..40 {
+            f.write(day1, &line);
+        }
+        let got = names(tmp.path());
+        assert_eq!(
+            got,
+            [
+                "helm-2026-11-26.1.log",
+                "helm-2026-11-26.2.log",
+                "helm-2026-11-26.log"
+            ],
+            "{got:?}"
+        );
+        let all = lines(tmp.path());
+        let caps: Vec<_> = all
+            .iter()
+            .filter(|l| l.contains("log cap reached"))
+            .collect();
+        assert_eq!(caps.len(), 1, "{all:#?}");
+        assert!(
+            caps[0].contains("WARN  log  log cap reached"),
+            "{}",
+            caps[0]
+        );
+        let last = std::fs::read_to_string(tmp.path().join("helm-2026-11-26.2.log")).unwrap();
+        assert!(
+            last.trim_end().ends_with(caps[0].as_str()),
+            "cap line is not last: {last}"
+        );
+        // The next day writes again.
+        f.write(day1 + Duration::from_secs(86_400), &line);
+        assert!(names(tmp.path()).contains(&"helm-2026-11-27.log".to_string()));
+    }
+
+    #[test]
+    fn unopenable_folder_is_retried_at_most_every_30s() {
+        let tmp = tempfile::tempdir().unwrap();
+        // A file where the folder should be: nothing can be created inside it.
+        let blocked = tmp.path().join("blocked");
+        std::fs::write(&blocked, "not a folder").unwrap();
+        let mut f = RollingFile::new(&blocked, MAX_BYTES);
+        for _ in 0..50 {
+            f.write(SystemTime::now(), "line\n");
+        }
+        assert_eq!(f.opens, 1, "open attempts");
+        // Once the wait is over it tries again.
+        f.retry_at = Some(Instant::now());
+        f.write(SystemTime::now(), "line\n");
+        assert_eq!(f.opens, 2, "open attempts after the wait");
     }
 
     #[test]

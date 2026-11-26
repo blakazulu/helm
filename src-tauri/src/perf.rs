@@ -86,7 +86,7 @@ pub fn start_sampler() {
                     area = "perf",
                     cpu = %format!("{:.1}", got.cpu_percent),
                     mem_mb = %format!("{:.0}", got.working_set_mb),
-                    "process"
+                    "process (cpu is percent of all cores)"
                 );
             }
         });
