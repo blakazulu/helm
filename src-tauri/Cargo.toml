@@ -23,6 +23,8 @@ notify = { version = "=9.0.0", default-features = false }
 notify-debouncer-mini = { version = "=0.8.0", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
+# The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).
+webview2-com = "0.39.1"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

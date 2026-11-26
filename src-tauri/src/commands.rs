@@ -15,7 +15,7 @@ use crate::clip::{self, ClipFiles};
 use crate::e2e::{self, E2eInfo};
 use crate::exec::{self, ExecResult};
 use crate::frame::{self, FrameState};
-use crate::fsops::{self, DirEntry, Stat};
+use crate::fsops::{self, DirEntry, Stat, TextFile};
 use crate::git::{self, Status};
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
@@ -79,6 +79,21 @@ pub async fn helm_read_file(path: String, encoding: String) -> Result<String, St
             let data = fsops::read_file(&path, &encoding)?;
             kv.num("bytes", data.len());
             Ok(data)
+        })
+    })
+    .await?
+}
+
+/// A text file for the file view, with `lossy` set when it is not valid UTF-8
+/// (the page then shows it read-only, so a save cannot destroy its bytes).
+#[tauri::command]
+pub async fn helm_read_text(path: String) -> Result<TextFile, String> {
+    blocking(move || {
+        timed_with("fs", "read_text", OkLevel::Info, |kv| {
+            kv.str("path", &path);
+            let t = fsops::read_text(&path)?;
+            kv.num("bytes", t.text.len()).num("lossy", t.lossy);
+            Ok(t)
         })
     })
     .await?

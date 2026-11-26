@@ -180,6 +180,38 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a close request during a paste says so first: Wait keeps Helm open, Close anyway goes on', async ({ app, sandbox }) => {
+    const { page } = app;
+    const setPasting = (on: boolean) => page.evaluate((on) => (globalThis as any).eval(`pasting=${on}`), on);
+    // A paste in progress (the flag pasteInto sets while Rust copies).
+    await setPasting(true);
+    try {
+      windowsClose(app.pid);
+      const dlg = page.locator('.dlg.on');
+      await expect(dlg).toContainText('A paste is in progress');
+      await expect(dlg).toContainText('stops it partway');
+      await dlg.locator('button', { hasText: 'Wait' }).click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      await page.waitForTimeout(1000);
+      expect(alive(app.pid)).toBe(true);
+
+      // Close anyway moves on to the unsaved file; its Cancel still keeps Helm open.
+      windowsClose(app.pid);
+      await expect(dlg).toContainText('A paste is in progress');
+      await dlg.locator('button', { hasText: 'Close anyway' }).click();
+      await expect(page.locator('.dlg.on')).toContainText('Save changes to app.js?');
+      await page.locator('.dlg.on button', { hasText: 'Cancel' }).click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      await page.waitForTimeout(1000);
+      expect(alive(app.pid)).toBe(true);
+      expect(await dirty(page)).toBe(true);
+      await expect.poll(() => logText(sandbox)).toContain('closing during a paste');
+    } finally {
+      await setPasting(false);
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test("Don't save closes Helm, and nothing Helm started is left running", async ({ app, sandbox }) => {
     test.setTimeout(120_000);
     const { page } = app;

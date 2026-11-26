@@ -36,7 +36,11 @@ const BATCH_BYTES: usize = 64 * 1024;
 /// Read size for the console output pipe.
 const READ_BYTES: usize = 64 * 1024;
 /// Reads queued between the reader and the pump. When it is full the reader
-/// waits, which in turn makes the shell wait: back pressure, not unbounded memory.
+/// waits for the pump, which bounds the memory between the two. It is not back
+/// pressure from the page: the pump hands each batch to a Tauri channel, whose
+/// send never blocks (the page's own queue takes it), so a page that falls
+/// behind does not slow the shell down; the 8 ms batching is what keeps the
+/// number of events small.
 const QUEUE_DEPTH: usize = 64;
 
 #[derive(Debug, Clone, Serialize, PartialEq)]

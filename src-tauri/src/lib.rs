@@ -18,6 +18,40 @@ mod watch;
 
 use std::time::Instant;
 
+/// Whether the main window must be shown at startup: a window created hidden
+/// (the test build) that sandbox mode will not place and show.
+fn must_show(sandbox: bool, visible: bool) -> bool {
+    !sandbox && !visible
+}
+
+/// Turns off WebView2's browser accelerator keys (F5, Ctrl+R, Ctrl+F, Ctrl+P,
+/// Alt+Left and the like). The page still gets every key, so a terminal keeps
+/// Ctrl+R for its reverse search.
+/// The change runs on the main thread after setup and is logged there.
+fn browser_keys_off(main: &tauri::WebviewWindow) -> Result<(), String> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows::core::Interface;
+    main.with_webview(|wv| {
+        let r = (|| -> windows::core::Result<()> {
+            unsafe {
+                let settings = wv.controller().CoreWebView2()?.Settings()?;
+                settings
+                    .cast::<ICoreWebView2Settings3>()?
+                    .SetAreBrowserAcceleratorKeysEnabled(false)
+            }
+        })();
+        match r {
+            Ok(()) => tracing::info!(area = "window", "browser keys turned off"),
+            Err(e) => tracing::warn!(
+                area = "window",
+                reason = e.to_string().as_str(),
+                "could not turn off the browser keys; the page still blocks reloads"
+            ),
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
@@ -64,10 +98,29 @@ pub fn run() {
                 // End-to-end tests: the test build creates the window hidden
                 // (e2e/tauri.e2e.json); it opens on the test screen, never the
                 // primary one first. Normal launches skip this.
-                if e2e::active() {
+                let sandbox = e2e::active();
+                if sandbox {
                     let conf = app.config().app.windows.iter().find(|w| w.label == "main");
                     let size = conf.map_or((1280.0, 820.0), |w| (w.width, w.height));
                     e2e::place_window(&main, size, conf.is_none_or(|w| w.focus));
+                } else if must_show(sandbox, main.is_visible().unwrap_or(true)) {
+                    // A test build started by hand (no HELM_E2E): its window was
+                    // created hidden, and nothing else would ever show it.
+                    let _ = main.show();
+                    let _ = main.set_focus();
+                    tracing::info!(
+                        area = "window",
+                        "hidden window shown (test build without sandbox mode)"
+                    );
+                }
+                // No browser keys in an app: F5 or Ctrl+R would reload the page and
+                // end every shell. The page blocks them too (helm.html).
+                if let Err(e) = browser_keys_off(&main) {
+                    tracing::warn!(
+                        area = "window",
+                        reason = e.as_str(),
+                        "could not reach the webview to turn off the browser keys"
+                    );
                 }
             }
             tracing::info!(
@@ -82,6 +135,7 @@ pub fn run() {
             commands::helm_stat,
             commands::helm_exists,
             commands::helm_read_file,
+            commands::helm_read_text,
             commands::helm_write_file,
             commands::helm_exec,
             commands::helm_open_path,
@@ -128,4 +182,20 @@ pub fn run() {
                 );
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::must_show;
+
+    #[test]
+    fn a_hidden_window_is_shown_unless_sandbox_mode_places_it() {
+        // A test build started by hand: hidden, no sandbox: show it.
+        assert!(must_show(false, false));
+        // Sandbox mode shows it on the test screen itself.
+        assert!(!must_show(true, false));
+        // The shipped app's window is visible from the start.
+        assert!(!must_show(false, true));
+        assert!(!must_show(true, true));
+    }
 }

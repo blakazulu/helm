@@ -56,9 +56,19 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Dragging or resizing a filled window now makes it a normal window again (as in Windows), so it stays where you put it when Helm's window changes size.
 - Helm can always be closed: if its page stops answering, a second close after 3 seconds closes it anyway, and three separate closes about a second or more apart close it even while a save is stuck (the log names any unsaved files); a held Alt+F4 or a quick double or triple click on close only keeps the save prompt up. Closing while another question is on screen no longer stacks a second prompt; Helm just comes to the front.
 - The ADMIN badge in the app's top strip now scales with the text size setting.
+- Helm desktop app: drag and drop works again: a sidebar folder dragged onto the board opens a terminal there, a file or folder dropped on a terminal types its path, text dragged between windows offers Paste, and "Drop a folder for Claude" opens a Claude window. A file dragged in from Explorer onto a spot that does not take it no longer replaces Helm's page.
+- Helm desktop app: F5, Ctrl+R, Ctrl+Shift+R and Ctrl+F5 no longer reload Helm (which ended every shell and lost unsaved edits), and the browser's own right-click menu (Back, Reload, Print) no longer shows; text fields keep their Cut, Copy and Paste menu. Ctrl+R still reaches a terminal, for PowerShell's reverse search.
+- A text file that is not UTF-8 (an older Windows-1252 file, for example) now opens read-only with the note "Not UTF-8: open it in its app to edit", instead of letting a save replace its accented letters and symbols for good.
+- Helm desktop app: saving a file writes it to a temporary file first and swaps it into place, so a save that fails or is cut off never leaves a half-written file. The file keeps its attributes (hidden, for example); a read-only file is still refused.
+- In Explorer clipboard pastes, Apply to all now only answers clashes of the same kind: picking Merge for a folder no longer replaces clashing files, and the other way round. When both kinds clash it reads Apply to all folders or Apply to all files.
+- In Explorer clipboard pastes, two items with the same name (from different folders) no longer overwrite each other: the second is kept beside the first with a number added, so a cut file is never lost.
+- Helm desktop app: closing Helm while a paste is running now asks first: "A paste is in progress", with Wait or Close anyway.
+- Helm desktop app: a test build started without the test runner now shows its window instead of staying invisible.
 
 ### Security
 - The terminal scripts Helm loads from the CDN are pinned with integrity hashes, so a changed or tampered copy is refused instead of run.
+- A file name can no longer run as a command when its path is typed into a terminal (dropped from the sidebar, pasted with Ctrl+V, or a file's Run command): paths are quoted the way each shell reads them (PowerShell, Command Prompt, Git Bash, WSL and others), so characters such as `;`, `$`, a backtick, `'`, `%` and `&` stay part of the name. A package.json script name is quoted the same way. A name with a line break is refused with a note.
+- Helm desktop app: Open in its app no longer starts the app as administrator when Helm runs as administrator; it opens as your normal user.
 
 ## [0.6.0] - 2026-11-26
 

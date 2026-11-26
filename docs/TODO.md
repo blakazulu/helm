@@ -31,8 +31,22 @@ Do these once with Start as administrator on (Helm shows ADMIN) and once with it
 4. Cut out: in Helm click a sidebar folder, Ctrl+X. In Explorer paste into another folder. Expect the folder to move; Helm's sidebar drops it within a second or two.
 5. Clash: copy a file in Explorer that already exists in the target sidebar folder, paste in Helm three times: Skip (nothing changes), Keep both (`name (2).ext` appears), Replace (content replaced). Copy two clashing files and tick Apply to all once.
 6. Big folder: copy a folder of about 2,000 files in Explorer, paste in Helm. The toast counts up ("Copying N of M"), and you can drag windows and type in a terminal while it runs.
-7. Terminal: copy two files in Explorer (one with a space in the name), click a terminal, Ctrl+V. Expect `"C:\...\with space.txt" C:\...\other.txt ` at the prompt. Copy some text in a browser, Ctrl+V in the terminal: text pastes as before.
+7. Terminal: copy two files in Explorer (one with a space in the name), click a terminal, Ctrl+V. Expect `'C:\...\with space.txt' C:\...\other.txt ` at the prompt (PowerShell; Command Prompt uses double quotes). Copy some text in a browser, Ctrl+V in the terminal: text pastes as before.
 8. Into itself: right-click a folder > Copy, then right-click one of its subfolders > Paste. Expect "Cannot paste <name> into itself".
+
+### Drag and drop with the real mouse
+
+`npm run e2e` drags with the real mouse pointer (`e2e/tests/dragdrop.spec.ts`), but Windows refuses that synthetic input in some sessions (the tests then skip with "blocked"), so check it once by hand:
+
+1. Drag a sidebar folder onto an empty spot of the board: a terminal opens there, in that folder.
+2. Drag a sidebar file onto a terminal: its quoted path is typed at the prompt.
+3. Select text in a file window and drag it onto a terminal: the Cancel / Paste popup opens inside the terminal.
+4. Drag a sidebar folder onto "Drop a folder for Claude": a Claude window opens in it.
+5. Drag a file from Explorer onto the sidebar: nothing happens (Helm's page stays).
+
+### Open in its app while Helm is admin
+
+With Start as administrator on (Helm shows ADMIN), right-click a sidebar `.txt` file > Open in its app. Notepad (or your default editor) opens it; in Task Manager > Details, add the Elevated column: the editor shows No. Do the same with a folder: Explorer opens it.
 
 ### Your real folders
 

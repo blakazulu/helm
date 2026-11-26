@@ -132,6 +132,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .seg button{border:0;background:none;height:calc(22px*var(--k));padding:0 10px;border-radius:6px;font-size:calc(11.5px*var(--k));font-weight:500;color:var(--dim);cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out}
 .seg button[aria-pressed=true]{background:rgba(255,255,255,.15);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.3)}
 .fv-stat{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fv-stat.ro{color:#FF9F0A}
 .mini{height:calc(24px*var(--k));padding:0 10px;border-radius:7px;border:0;background:rgba(255,255,255,.09);font-size:calc(11.5px*var(--k));font-weight:600;cursor:pointer;white-space:nowrap;transition:transform 100ms ease-out,filter 120ms ease-out}
 .mini:hover{filter:brightness(1.25)}
 .mini:active{transform:scale(.96)}
@@ -146,6 +147,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .ed-hl,.ed textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 6px;font:inherit;white-space:pre;tab-size:4;border:0;letter-spacing:0}
 .ed-hl{pointer-events:none;overflow:hidden;color:#EBEBF5}
 .ed textarea{background:transparent;color:transparent;caret-color:var(--blue);resize:none;outline:0;overflow:auto}
+.ed textarea[readonly]{caret-color:transparent}
 .ed textarea::selection{background:rgba(10,132,255,.4);color:transparent}
 .ed textarea::-webkit-scrollbar,.md::-webkit-scrollbar,.diff::-webkit-scrollbar{width:8px;height:8px}
 .ed textarea::-webkit-scrollbar-thumb,.md::-webkit-scrollbar-thumb,.diff::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px}
@@ -617,7 +619,7 @@ function demoList(r){const pre=r?r+'/':'',seen=new Map();
 function demoChanges(){const m=new Map();for(const k of Object.keys(FILES)){if(k.endsWith('.png'))continue;if(ORIG[k]===null)m.set(dfull(k),{st:'U'});else if(FILES[k]!==ORIG[k])m.set(dfull(k),{st:'M'});}return m;}
 const demoFS={sep:'/',home:DEMO_TOP,norm:p=>p,
   async list(dir){const r=drel(dir);if(!demoIsDir(r))throw new Error('ENOENT');return demoList(r);},
-  async load(p){const r=drel(p);if(IMG_MIME[extOf(r)])return{kind:'image',src:drawIcon(),info:'256 x 256 PNG'};if(!(r in FILES))throw new Error('Not found');return{kind:'text',text:FILES[r]};},
+  async load(p){const r=drel(p);if(IMG_MIME[extOf(r)])return{kind:'image',src:drawIcon(),info:'256 x 256 PNG'};if(!(r in FILES))throw new Error('Not found');return{kind:'text',text:FILES[r],lossy:false};},
   async orig(p){const o=ORIG[drel(p)];return o==null?'':o;},
   async write(p,text){FILES[drel(p)]=text;},
   parent:p=>p.slice(0,p.lastIndexOf('/'))||p};
@@ -965,16 +967,20 @@ function fileView(path,opts={}){
   const setDirty=d=>{v.dirty=d;saveBtn.disabled=!d;v.onDirty(d);updStat();};
   async function load(){
     try{const r=await FS.load(path);v.kind=r.kind;v.info=r.info;v.src=r.src;v.size=r.size;
-      if(r.kind==='text'){v.eol=r.text.includes('\r\n')?'\r\n':'\n';v.text=r.text.replace(/\r\n/g,'\n');}}
+      if(r.kind==='text'){v.eol=r.text.includes('\r\n')?'\r\n':'\n';v.text=r.text.replace(/\r\n/g,'\n');}
+      /* not UTF-8: read-only, since saving the text would replace its other bytes for good */
+      v.lossy=r.kind==='text'&&!!r.lossy;if(v.lossy)v.draft=null;}
     catch(e){v.kind='error';v.err=String(e&&e.message||e);}
     v.orig=null;
     if(v.kind==='text'&&chgOf(path)){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
-    saveBtn.hidden=v.kind!=='text';
+    saveBtn.hidden=v.kind!=='text'||v.lossy;
   }
   function renderSeg(){seg.innerHTML='';for(const n of tabs()){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',String(n===v.tab));b.onclick=()=>show(n);seg.appendChild(b);}}
   function updStat(){
     if(v.kind==='image'){stat.textContent=v.info||'';return;}
     if(v.kind!=='text'){stat.textContent='';return;}
+    stat.classList.toggle('ro',!!v.lossy);stat.title='';
+    if(v.lossy){stat.textContent='Not UTF-8: open it in its app to edit';stat.title='This file is not UTF-8 text, so Helm shows it read-only: saving it here would change its characters.';return;}
     const o=chgOf(path),st=o?({M:'modified',U:'new file',A:'added',D:'deleted'}[o.st]):'';
     stat.textContent=cur().split('\n').length+' lines'+(st?'  ·  '+st:'')+(v.dirty?'  ·  unsaved':'');}
   function message(text,withOpen){const w=document.createElement('div');w.className='msg';w.innerHTML='<span></span>';w.firstChild.textContent=text;
@@ -999,7 +1005,7 @@ function fileView(path,opts={}){
   function editor(){
     const w=document.createElement('div');w.className='ed';
     w.innerHTML='<div class="gut"></div><div class="ed-main"><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
-    const ta=w.querySelector('textarea'),pre=w.querySelector('pre'),gut=w.querySelector('.gut');ta.value=cur();ta.setAttribute('aria-label','Edit '+baseName(path));
+    const ta=w.querySelector('textarea'),pre=w.querySelector('pre'),gut=w.querySelector('.gut');ta.value=cur();ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(path));ta.readOnly=!!v.lossy;
     /* line numbers are one text node, rebuilt only when the line count changes */
     let raf=0,lines=-1;const paint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
       if(n!==lines){lines=n;gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');}};
@@ -1012,14 +1018,14 @@ function fileView(path,opts={}){
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
     ta.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.ctrlKey){e.preventDefault();ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'));}});
     return w;}
-  v.save=async()=>{if(!v.dirty)return;const text=v.draft;
+  v.save=async()=>{if(v.lossy)return false;if(!v.dirty)return;const text=v.draft;
     try{await FS.write(path,v.eol==='\n'?text:text.replace(/\n/g,v.eol));}catch(e){toast('Could not save: '+(e.message||e));return false;}
     v.text=text;v.draft=null;setDirty(false);v.selfSave=true;await refreshFor(path);v.selfSave=false;
     if(chgOf(path)&&v.orig==null){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
     renderSeg();updStat();toast('Saved '+baseName(path));return true;};
   v.show=show;
   /* insert text at the last cursor spot in this file (the end if it was never clicked), switching to Edit */
-  v.insertText=txt=>{if(v.kind!=='text')return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
+  v.insertText=txt=>{if(v.kind!=='text'||v.lossy)return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
     const pre=at&&c[at-1]!=='\n'&&v.caret==null?'\n':'';v.draft=c.slice(0,at)+pre+txt+c.slice(at);v.caret=at+pre.length+txt.length;
     setDirty(v.draft!==v.text);show('Edit');return true;};
   v.refresh=async()=>{if(v.dirty||v.selfSave)return;await load();v.draft=null;show(v.tab);};
@@ -1039,7 +1045,24 @@ const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84F
   scrollbarSliderBackground:'rgba(255,255,255,.16)',scrollbarSliderHoverBackground:'rgba(255,255,255,.24)',scrollbarSliderActiveBackground:'rgba(255,255,255,.3)',overviewRulerBorder:'rgba(0,0,0,0)',
   black:'#1C1C1E',red:'#FF453A',green:'#30D158',yellow:'#FFD60A',blue:'#0A84FF',magenta:'#BF5AF2',cyan:'#64D2FF',white:'#EBEBF5',
   brightBlack:'#636366',brightRed:'#FF6961',brightGreen:'#4AE07A',brightYellow:'#FFE14D',brightBlue:'#409CFF',brightMagenta:'#DA8FFF',brightCyan:'#99E6FF',brightWhite:'#FFFFFF'};
-const quote=p=>/[\s'"&()]/.test(p)?`"${p}"`:p;
+/* A path typed into a shell, quoted the way that shell reads it, so no name can run as a command (even
+   in an admin shell). Plain names (letters, digits, _ . : \ / -) stay as they are. PowerShell: single
+   quotes, a quote (also its curly forms) doubled. cmd: double quotes, and each % outside them behind ^ so
+   no %variable% expands. bash, zsh, WSL: single quotes, ' as '\''. fish also escapes \ in single quotes.
+   A control character (a newline would press Enter) cannot be typed safely anywhere: null. */
+const shellKind=id=>({pwsh:'ps',powershell:'ps',cmd:'cmd',gitbash:'sh',wsl:'sh',login:'sh',zsh:'sh',bash:'sh',fish:'fish'})[id]||(FS.sep==='\\'?'ps':'sh');
+function quoteFor(kind,p){
+  p=String(p);if(/[\x00-\x1f\x7f]/.test(p)||(kind==='cmd'&&p.includes('"')))return null;
+  if(/^[\w.:\\/][\w.:\\/-]*$/.test(p))return p;
+  if(kind==='cmd')return '"'+p.replace(/%/g,'"^%"')+'"';
+  if(kind==='sh')return "'"+p.replace(/'/g,"'\\''")+"'";
+  if(kind==='fish')return "'"+p.replace(/[\\']/g,'\\$&')+"'";
+  return "'"+p.replace(/['\u2018\u2019\u201A\u201B]/g,'$&$&')+"'";
+}
+/* quoted paths for a terminal window's shell, joined by spaces; null (and a note) when one cannot be typed safely */
+function quotePaths(t,paths){const k=shellKind(t?.shellId),out=[];
+  for(const p of paths){const q=quoteFor(k,p);if(q==null){toast('This name cannot be typed safely into a shell: '+baseName(p),4000);return null;}out.push(q);}
+  return out.join(' ');}
 function center(t){return{x:t.x+t.el.offsetWidth/2,y:t.y+t.el.offsetHeight/2};}
 /* Links: one path per linked window, kept and updated in place (recreating them every move also
    restarted their flow animation). Calls are coalesced to one update per frame. */
@@ -1193,7 +1216,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   let held=null;
   term.onData(d=>held?held.push(d):sess.write(d));
   const pasteKey=()=>{if(held)return;held=[];
-    desktop.helm.clipRead().then(c=>c.paths.length?c.paths.map(quote).join(' ')+' ':'\x16',e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
+    desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   term.attachCustomKeyEventHandler(e=>{
@@ -1203,7 +1226,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     return true;});
   t.onFit=()=>{try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
-  if(pre)setTimeout(()=>sess.write(quote(pre)+' '),REAL?600:200);
+  if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */
   let depth=0;
   t.el.addEventListener('dragenter',e=>{e.preventDefault();depth++;t.el.classList.add('over');});
@@ -1212,7 +1235,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   t.el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();depth=0;t.el.classList.remove('over');app.classList.remove('armed');
     /* a sidebar row or an OS file pastes its quoted path; selected text (from an editor or preview) pastes as-is */
     const p=e.dataTransfer.getData('application/x-canvas-path')||(e.dataTransfer.files[0]&&(e.dataTransfer.files[0].path||e.dataTransfer.files[0].name));
-    if(p){sess.write(quote(p)+' ');term.focus();return;}
+    if(p){const q=quotePaths(t,[p]);if(q!=null)sess.write(q+' ');term.focus();return;}
     const txt=e.dataTransfer.getData('text/plain');
     if(!txt)return;
     const clean=txt.replace(/\r\n/g,'\n').replace(/\n+$/,''),n=clean.split('\n').length,first=clean.split('\n')[0].trim();
@@ -1265,7 +1288,7 @@ function openFileTile(path,{tab,x,y,draft}={}){
   t.el.addEventListener('dragleave',e=>{if(!isText(e))return;if(--depth<=0){depth=0;t.el.classList.remove('over');}});
   t.el.addEventListener('dragover',e=>{if(!isText(e))return;e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';});
   t.el.addEventListener('drop',async e=>{if(!isText(e))return;e.preventDefault();e.stopPropagation();depth=0;t.el.classList.remove('over');ghost.classList.remove('on');
-    const txt=e.dataTransfer.getData('text/plain').replace(/\r\n/g,'\n');if(!txt||v.kind!=='text')return;
+    const txt=e.dataTransfer.getData('text/plain').replace(/\r\n/g,'\n');if(!txt||v.kind!=='text'||v.lossy)return;
     bringToFront(t);const n=txt.split('\n').length,first=txt.split('\n')[0].trim();
     const r=await askChoice('Paste into '+baseName(path)+'?',(n>1?n+' lines, starting with: ':'')+(first.length>60?first.slice(0,60)+'…':first),[['cancel','Cancel'],['paste','Paste',true]],t.el);
     if(r==='paste'){v.insertText(txt);toast('Pasted into '+baseName(path));}});
@@ -1570,18 +1593,23 @@ board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg)ret
 /* right-click on a sidebar row: open things in that folder (or the file's folder) */
 /* what a file can run: package.json scripts (with the folder's package manager), or the file itself */
 async function fileRunners(p){
-  const name=baseName(p).toLowerCase(),e=extOf(p),dir=FS.parent(p),q=quote(p),win=FS.sep==='\\';
+  /* the command is typed into a new terminal with the default shell, so names are quoted for that shell */
+  const name=baseName(p).toLowerCase(),e=extOf(p),dir=FS.parent(p),k=shellKind(defaultShell().id),q=quoteFor(k,p),win=FS.sep==='\\';
+  if(q==null)return null;
   if(name==='package.json'){
     let scripts={};try{const r=await FS.load(p);scripts=JSON.parse(r.text||'{}').scripts||{};}catch{}
     const names=Object.keys(scripts);if(!names.length)return null;
     let pm='npm';
     if(REAL){for(const [f,m] of [['pnpm-lock.yaml','pnpm'],['yarn.lock','yarn'],['bun.lockb','bun'],['bun.lock','bun']])if(await desktop.fs.exists(dir+FS.sep+f).catch(()=>false)){pm=m;break;}}
-    const run=s=>pm==='npm'?'npm run '+s:pm+' run '+s;
-    return{title:'Scripts ('+pm+')',items:names.slice(0,20).map(s=>['▶',s,'#30D158',()=>runIn(dir,run(s),s),String(scripts[s])])};
+    /* a script name comes from the file, so it is quoted like a path */
+    const run=s=>pm+' run '+quoteFor(k,s);
+    return{title:'Scripts ('+pm+')',items:names.slice(0,20).filter(s=>quoteFor(k,s)!=null).map(s=>['▶',s,'#30D158',()=>runIn(dir,run(s),s),String(scripts[s])])};
   }
-  const cmd={ps1:`& ${q.startsWith('"')?q:"'"+p+"'"}`,py:'python '+q,js:'node '+q,mjs:'node '+q,ts:'npx tsx '+q,sh:'bash '+q,bat:q,cmd:q,go:'go run '+q}[e];
+  /* PowerShell runs a quoted path with &; other shells start PowerShell for a .ps1 */
+  const ps1=k==='ps'?'& '+q:(win&&!SHELLS.some(s=>s.id==='pwsh')?'powershell -File ':'pwsh -File ')+q;
+  const cmd={ps1,py:'python '+q,js:'node '+q,mjs:'node '+q,ts:'npx tsx '+q,sh:'bash '+q,bat:k==='ps'?'& '+q:q,cmd:k==='ps'?'& '+q:q,go:'go run '+q}[e];
   if(!cmd)return null;
-  return{title:'Run',items:[['▶','Run '+baseName(p),'#30D158',()=>runIn(dir,e==='ps1'&&!win?'pwsh -File '+q:cmd,baseName(p)),cmd]]};
+  return{title:'Run',items:[['▶','Run '+baseName(p),'#30D158',()=>runIn(dir,cmd,baseName(p)),cmd]]};
 }
 function runIn(cwd,cmd,label){
   const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,run:cmd});
@@ -1656,18 +1684,22 @@ async function pasteInto(dir){
   try{clip=await desktop.helm.clipRead();}catch(e){toast('Could not read the clipboard: '+e.message);return;}
   if(!clip.paths.length){toast('No files on the clipboard');return;}
   try{clashes=await desktop.helm.transferPlan(dir,clip.paths);}catch(e){toast(e.message,4000);return;}
-  const how={};let all=null;
-  for(let i=0;i<clashes.length;i++){const name=clashes[i];
-    if(all){how[name]=all;continue;}
-    const check=clashes.length-i>1?{label:'Apply to all ('+(clashes.length-i)+')'}:null;
+  /* Apply to all covers the clashes of the same kind only: a Merge picked for folders never becomes a
+     Replace for files, nor the other way round */
+  const how={},all={},kinds=await Promise.all(clashes.map(name=>{const src=clip.paths.find(s=>baseName(s)===name);
+    return src?desktop.fs.stat(src).then(s=>s.isDirectory,()=>false):false;}));
+  const mixed=kinds.some(Boolean)&&!kinds.every(Boolean);
+  for(let i=0;i<clashes.length;i++){const name=clashes[i],folder=kinds[i],kind=folder?'folder':'file';
+    if(all[kind]){how[name]=all[kind];continue;}
+    const left=kinds.slice(i).filter(k=>k===folder).length;
+    const check=left>1?{label:'Apply to all '+(mixed?(folder?'folders ':'files '):'')+'('+left+')'}:null;
     /* a folder is merged into the one that is there, never wiped first */
-    const src=clip.paths.find(s=>baseName(s)===name),folder=src?await desktop.fs.stat(src).then(s=>s.isDirectory,()=>false):false;
     const r=await askChoice(name+' is already in '+baseName(dir),
       folder?'Merge: files with the same name are replaced, others are kept. Keep both pastes it with a number added. Skip leaves it out.'
         :'Replace it, keep both (the pasted one gets a number), or skip it.',
       [['cancel','Cancel'],['skip','Skip'],['replace',folder?'Merge':'Replace'],['keepBoth','Keep both',true]],surface,check);
     if(r==='cancel')return;
-    how[name]=r;if(check?.on)all=r;}
+    how[name]=r;if(check?.on)all[kind]=r;}
   const items=clip.paths.map(src=>({src,action:how[baseName(src)]||'keepBoth'}));
   const verb=clip.cut?'Moving':'Copying',t0=performance.now();
   pasting=true;toastHold(verb+' '+itemsText(items.length)+'…');
@@ -1815,17 +1847,36 @@ function guardClose(){
       if(reqs.length>=3){log.warn('window','closing without waiting for the prompt',{requests:reqs.length,unsaved:unsaved.length,files:unsaved.join('; ')||null});await log.flush();return;}
       e.preventDefault();front();return;}
     /* the log is written in batches: what is queued goes out before the window does */
-    if(!unsaved.length){log.info('window','closing');await log.flush();return;}
+    if(!unsaved.length&&!pasting){log.info('window','closing');await log.flush();return;}
     asking=true;let ok=true;
-    try{await front();ok=await confirmUnsavedAll();}
+    try{await front();
+      /* a paste still running would stop partway: say so first (Wait keeps Helm open) */
+      if(pasting){ok=(await askChoice('A paste is in progress','Closing Helm now stops it partway, so some items may not be pasted yet.',[['wait','Wait',true],['close','Close anyway']]))==='close';
+        if(ok)log.warn('window','closing during a paste');}
+      if(ok)ok=await confirmUnsavedAll();}
     catch(err){log.error('window','close prompt failed',{reason:err?.message??String(err)});}
     finally{asking=false;reqs=[];}
-    if(ok){log.info('window','closing',{unsaved:true});await log.flush();}else{e.preventDefault();log.info('window','close cancelled');}
+    if(ok){log.info('window','closing',{unsaved:unsaved.length>0});await log.flush();}else{e.preventDefault();log.info('window','close cancelled');}
   }).catch(err=>log.error('window','close requests unavailable',{reason:err?.message??String(err)}));
   /* a held Alt+F4: only the first press asks to close (Windows may still repeat it; the 1 s rule covers that) */
   addEventListener('keydown',e=>{if(e.repeat&&e.altKey&&e.key==='F4')e.preventDefault();},true);
 }
-if(IN_TAURI){document.documentElement.dataset.backdrop='mica';buildTopbar();guardClose();}
+/* the Helm app is an app, not a browser tab:
+   - F5, Ctrl+R, Ctrl+Shift+R and Ctrl+F5 would reload the page and end every shell and unsaved edit. Their
+     default is blocked (Rust also turns WebView2's browser keys off) but the keys still go on, so a terminal
+     gets Ctrl+R for its reverse search.
+   - The browser's own right-click menu (Back, Reload, Print...) does not show; text fields keep theirs.
+   - Files dragged in from Explorer onto a spot that does not take them do nothing (a webview would open
+     the file in place of Helm). Helm's own drop spots handle their drops before this. */
+function guardPage(){
+  addEventListener('keydown',e=>{const k=e.key;
+    if(k==='F5'||k==='BrowserRefresh'||((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyR'||k==='r'||k==='R')))e.preventDefault();},true);
+  document.addEventListener('contextmenu',e=>{if(!e.defaultPrevented&&!e.target?.closest?.('input,textarea,[contenteditable]:not([contenteditable=false])'))e.preventDefault();});
+  const files=e=>[...(e.dataTransfer?.types||[])].includes('Files');
+  document.addEventListener('dragover',e=>{if(files(e)&&!e.defaultPrevented){e.preventDefault();e.dataTransfer.dropEffect='none';}});
+  document.addEventListener('drop',e=>{if(files(e))e.preventDefault();});
+}
+if(IN_TAURI){document.documentElement.dataset.backdrop='mica';buildTopbar();guardClose();guardPage();}
 function tauriDesktop(){
   const {invoke,Channel}=window.__TAURI__.core;
   /* Rust errors arrive as strings; Helm reads e.message, as with the Claude API */
@@ -1886,6 +1937,8 @@ function tauriDesktop(){
     /* Helm's own Rust actions, with no Claude API counterpart: project status and discovery in one call
        each, and the file watcher (each watch_set gets a new channel; Rust drops the old one) */
     helm:{gitStatus:top=>call('git_status',{top}),findRepos:dirs=>call('find_repos',{dirs}),
+      /* a text file and whether it was valid UTF-8 ({text,lossy}) */
+      readText:path=>call('helm_read_text',{path}),
       watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
       /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
@@ -1908,7 +1961,10 @@ async function startReal(){
     async load(p){const st=await desktop.fs.stat(p);const mime=IMG_MIME[extOf(p)];
       if(mime){if(st.size>15*1048576)return{kind:'large',size:st.size};return{kind:'image',src:'data:'+mime+';base64,'+await desktop.fs.readFile(p,'base64')};}
       if(st.size>2*1048576)return{kind:'large',size:st.size};
-      const text=await desktop.fs.readFile(p,'utf8');if(text.includes('\u0000'))return{kind:'binary'};return{kind:'text',text};},
+      /* lossy: not valid UTF-8, so its bad bytes became U+FFFD and a save would destroy them (shown read-only).
+         The Helm app knows for sure; the Claude API only gives the text, where U+FFFD is the sign. */
+      let text,lossy;if(IN_TAURI)({text,lossy}=await desktop.helm.readText(p));else{text=await desktop.fs.readFile(p,'utf8');lossy=text.includes('�');}
+      if(text.includes('\u0000'))return{kind:'binary'};return{kind:'text',text,lossy};},
     async orig(p){const o=chgOf(p),repo=repoFor(p);if(!o||!repo)return null;if(o.st==='U'||o.st==='A')return '';
       const rel=p.slice(repo.top.length+1).replace(/\\/g,'/');
       const r=await desktop.childProcess.exec(`git show "HEAD:${rel}"`,{cwd:repo.top,timeout:8000});return r.code===0&&!r.truncated?r.stdout:null;},

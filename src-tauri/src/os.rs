@@ -1,6 +1,7 @@
 //! Operating system facts and opening files in their default app.
 
-use std::path::Path;
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 use windows::Win32::System::Com::{
@@ -9,6 +10,8 @@ use windows::Win32::System::Com::{
 use windows::Win32::UI::Shell::ShellExecuteW;
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR, w};
+
+use crate::admin;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,11 +30,63 @@ pub fn os_info() -> OsInfo {
     }
 }
 
-/// Opens a file or folder with its default app (ShellExecute "open").
+/// How "Open in its app" starts the default app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenVia {
+    /// ShellExecute from Helm itself: the app runs as Helm runs.
+    Shell,
+    /// Through Explorer, started with the desktop user's token: an elevated
+    /// Helm must not hand its admin rights to whatever app opens the file.
+    DesktopUser,
+}
+
+pub fn open_via(elevated: bool) -> OpenVia {
+    if elevated {
+        OpenVia::DesktopUser
+    } else {
+        OpenVia::Shell
+    }
+}
+
+/// The command line that has Explorer open `path` with its default app:
+/// backslashes, and no trailing separator (Explorer reads `"C:\dir\"` badly)
+/// except on a drive root.
+fn explorer_line(explorer: &Path, path: &str) -> String {
+    let mut p = path.replace('/', "\\");
+    while p.len() > 3 && p.ends_with('\\') {
+        p.pop();
+    }
+    format!(
+        "{} {}",
+        admin::quote_arg(explorer.as_os_str()),
+        admin::quote_arg(OsStr::new(&p))
+    )
+}
+
+fn explorer_exe() -> PathBuf {
+    std::env::var_os("SystemRoot")
+        .map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from)
+        .join("explorer.exe")
+}
+
+/// Opens a file or folder with its default app. When Helm runs elevated the
+/// app is started as the desktop user (through Explorer), never elevated.
 pub fn open_path(path: &str) -> Result<(), String> {
     if !Path::new(path).exists() {
         return Err(format!("ENOENT: no such file or directory, open '{path}'"));
     }
+    match open_via(admin::is_elevated()) {
+        OpenVia::Shell => shell_open(path),
+        OpenVia::DesktopUser => {
+            let exe = explorer_exe();
+            admin::spawn_as_desktop_user(exe.as_os_str(), &explorer_line(&exe, path), None)
+                .map_err(|e| format!("EIO: could not open '{path}' without admin rights ({e})"))
+        }
+    }
+}
+
+/// ShellExecute "open".
+fn shell_open(path: &str) -> Result<(), String> {
     let file = HSTRING::from(path);
     let result = unsafe {
         // ShellExecute wants COM on the calling thread.
@@ -69,6 +124,37 @@ mod tests {
         let info = os_info();
         assert_eq!(info.platform, "win32");
         assert!(Path::new(&info.homedir).is_dir());
+    }
+
+    #[test]
+    fn an_elevated_helm_opens_files_as_the_desktop_user() {
+        assert_eq!(open_via(true), OpenVia::DesktopUser);
+        assert_eq!(open_via(false), OpenVia::Shell);
+    }
+
+    #[test]
+    fn explorer_gets_one_quoted_path() {
+        let ex = Path::new(r"C:\Windows\explorer.exe");
+        assert_eq!(
+            explorer_line(ex, r"C:\a b\c.txt"),
+            r#"C:\Windows\explorer.exe "C:\a b\c.txt""#
+        );
+        assert_eq!(
+            explorer_line(ex, r"C:\a b\dir\"),
+            r#"C:\Windows\explorer.exe "C:\a b\dir""#
+        );
+        assert_eq!(
+            explorer_line(ex, "C:/x/y.md"),
+            r"C:\Windows\explorer.exe C:\x\y.md"
+        );
+        assert_eq!(explorer_line(ex, r"C:\"), r"C:\Windows\explorer.exe C:\");
+        assert_eq!(
+            explorer_line(
+                Path::new(r"C:\Win dows\explorer.exe"),
+                r"C:\it's & 100%.txt"
+            ),
+            r#""C:\Win dows\explorer.exe" "C:\it's & 100%.txt""#
+        );
     }
 
     #[test]

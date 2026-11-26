@@ -203,6 +203,46 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('Apply to all covers clashes of the same kind: a Merge for folders never replaces files', async ({ app, sandbox }) => {
+    const { page } = app;
+    const dest = path.join(sandbox, 'beta');
+    const src = path.join(outside, 'kinds');
+    for (const f of ['fa', 'fb']) {
+      write(path.join(src, f, 'new.txt'), 'new\n');
+      write(path.join(dest, f, 'old.txt'), 'old\n');
+    }
+    for (const f of ['x.txt', 'y.txt']) {
+      write(path.join(src, f), 'pasted\n');
+      write(path.join(dest, f), 'old\n');
+    }
+    // Folders and files interleaved on the clipboard.
+    setClipFiles(['fa', 'x.txt', 'fb', 'y.txt'].map((n) => path.join(src, n)));
+    await row(page, dest).click({ button: 'right' });
+    await menuItem(page, 'Paste').click();
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText('fa is already in beta');
+    await expect(dlg.locator('.chk')).toContainText('Apply to all folders (2)');
+    await dlg.locator('.chk input').check();
+    await dlg.getByRole('button', { name: 'Merge' }).click();
+    // The file clash still asks: the folders' answer is not used for it.
+    await expect(page.locator('.dlg.on')).toContainText('x.txt is already in beta');
+    await expect(page.locator('.dlg.on .chk')).toContainText('Apply to all files (2)');
+    await page.locator('.dlg.on .chk input').check();
+    await page.locator('.dlg.on').getByRole('button', { name: 'Keep both' }).click();
+    await expect(page.locator('#toast')).toHaveText('Copied 4 items');
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    for (const f of ['fa', 'fb']) {
+      expect(fs.readFileSync(path.join(dest, f, 'old.txt'), 'utf8')).toBe('old\n');
+      expect(fs.readFileSync(path.join(dest, f, 'new.txt'), 'utf8')).toBe('new\n');
+    }
+    for (const f of ['x', 'y']) {
+      expect(fs.readFileSync(path.join(dest, `${f}.txt`), 'utf8')).toBe('old\n');
+      expect(fs.readFileSync(path.join(dest, `${f} (2).txt`), 'utf8')).toBe('pasted\n');
+    }
+    expect(fs.existsSync(path.join(dest, 'fa (2)'))).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a folder pasted into itself is refused', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
@@ -233,7 +273,8 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     await page.keyboard.press('Control+c');
     expect(await clipRead(page)).toEqual({ paths: files, cut: false });
     await page.keyboard.press('Control+v');
-    await expect.poll(() => termText(page, 0), { timeout: 10_000 }).toContain(`"${files[0]}" ${files[1]}`);
+    // Quoted for PowerShell (single quotes: nothing in a name expands or runs).
+    await expect.poll(() => termText(page, 0), { timeout: 10_000 }).toContain(`'${files[0]}' ${files[1]}`);
     await page.keyboard.press('Escape'); // PowerShell clears the line
     // Text: Ctrl+V still reaches the shell, which pastes it (PSReadLine).
     setClipText('plain-text-e2e');

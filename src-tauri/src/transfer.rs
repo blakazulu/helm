@@ -13,6 +13,7 @@
 //!
 //! Only metadata is logged by the caller: counts, paths, timings, reasons.
 
+use std::collections::HashSet;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -158,6 +159,10 @@ struct Ctx<'a> {
     current: String,
     on: &'a mut dyn FnMut(&Progress),
     copied: Vec<(PathBuf, bool)>,
+    /// What this paste has put in place so far (`key` of each target). Two
+    /// clipboard items with the same name never overwrite each other: the
+    /// second one is kept beside the first, whatever was asked for the clash.
+    written: HashSet<String>,
 }
 
 impl Ctx<'_> {
@@ -387,7 +392,14 @@ fn one(dest: &Path, it: &TransferItem, cut: bool, ctx: &mut Ctx) -> Result<Done,
             ctx.tick(entries);
             return Ok(Done::Skipped);
         }
-        match it.action.as_str() {
+        // Put there by this same paste (another item with this name): never
+        // replaced or merged, or a moved original would be lost.
+        let action = if ctx.written.contains(&key(&target)) {
+            "keepBoth"
+        } else {
+            it.action.as_str()
+        };
+        match action {
             "skip" => {
                 ctx.tick(entries);
                 return Ok(Done::Skipped);
@@ -411,18 +423,23 @@ fn one(dest: &Path, it: &TransferItem, cut: bool, ctx: &mut Ctx) -> Result<Done,
         let file_over_file =
             !meta.is_dir() && fs::symlink_metadata(lp(&target)).is_ok_and(|m| !m.is_dir());
         if (!there || file_over_file) && fs::rename(lp(src), lp(&target)).is_ok() {
+            ctx.written.insert(key(&target));
             ctx.tick(entries);
             return Ok(Done::Moved);
         }
         // Another drive, or the rename was refused: copy, then delete the
         // source only once all of it was copied, and only what was copied.
         ctx.copied.clear();
-        copy_entry(src, &target, ctx)?;
+        let r = copy_entry(src, &target, ctx);
+        ctx.written.insert(key(&target));
+        r?;
         let copied = std::mem::take(&mut ctx.copied);
         remove_copied(&copied)?;
         return Ok(Done::Moved);
     }
-    copy_entry(src, &target, ctx)?;
+    let r = copy_entry(src, &target, ctx);
+    ctx.written.insert(key(&target));
+    r?;
     Ok(Done::Copied)
 }
 
@@ -442,6 +459,7 @@ pub fn run(
         current: String::new(),
         on,
         copied: Vec::new(),
+        written: HashSet::new(),
     };
     let mut sum = TransferSummary::default();
     for (it, size) in items.iter().zip(sizes) {
@@ -717,6 +735,62 @@ mod tests {
         assert_eq!(sum.skipped, 1);
         assert_eq!(read(&dest.join("b.txt")), "new");
         no_parts(&dest);
+    }
+
+    #[test]
+    fn two_items_with_the_same_name_never_overwrite_each_other() {
+        let d = tempfile::tempdir().unwrap();
+        let (a, b, dest) = (
+            d.path().join("a"),
+            d.path().join("b"),
+            d.path().join("dest"),
+        );
+        write(&a.join("x.txt"), "from a");
+        write(&b.join("x.txt"), "from b");
+        write(&a.join("f").join("one.txt"), "a1");
+        write(&b.join("f").join("one.txt"), "b1");
+        write(&dest.join("x.txt"), "old");
+        write(&dest.join("f").join("one.txt"), "old");
+        // Cut, Replace (Merge for the folder) for every clash: the first of each
+        // name replaces what was there, the second is kept beside it.
+        let items = [
+            item(&a.join("x.txt"), "replace"),
+            item(&b.join("x.txt"), "replace"),
+            item(&a.join("f"), "replace"),
+            item(&b.join("f"), "replace"),
+        ];
+        let (sum, _) = run_all(&dest, &items, true);
+        assert_eq!(
+            sum,
+            TransferSummary {
+                moved: 4,
+                ..Default::default()
+            }
+        );
+        assert_eq!(read(&dest.join("x.txt")), "from a");
+        assert_eq!(read(&dest.join("x (2).txt")), "from b");
+        assert_eq!(read(&dest.join("f").join("one.txt")), "a1");
+        assert_eq!(read(&dest.join("f (2)").join("one.txt")), "b1");
+        assert!(!a.join("x.txt").exists() && !b.join("x.txt").exists());
+        assert!(!a.join("f").exists() && !b.join("f").exists());
+        // Copy, no clash in the destination: the second is kept beside the first too.
+        let dest2 = d.path().join("dest2");
+        fs::create_dir_all(&dest2).unwrap();
+        write(&a.join("y.txt"), "ya");
+        write(&b.join("y.txt"), "yb");
+        let (sum, _) = run_all(
+            &dest2,
+            &[
+                item(&a.join("y.txt"), "replace"),
+                item(&b.join("y.txt"), "replace"),
+            ],
+            false,
+        );
+        assert_eq!(sum.copied, 2);
+        assert_eq!(read(&dest2.join("y.txt")), "ya");
+        assert_eq!(read(&dest2.join("y (2).txt")), "yb");
+        no_parts(&dest);
+        no_parts(&dest2);
     }
 
     #[test]

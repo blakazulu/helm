@@ -159,7 +159,7 @@ fn report(at_launch: AdminState, setting_now: bool) -> AdminState {
 }
 
 /// One argument quoted for a Windows command line (the CommandLineToArgvW rules).
-fn quote_arg(arg: &OsStr) -> String {
+pub(crate) fn quote_arg(arg: &OsStr) -> String {
     let a = arg.to_string_lossy();
     if !a.is_empty() && !a.contains([' ', '\t', '\n', '\x0b', '"']) {
         return a.into_owned();
@@ -406,7 +406,11 @@ pub fn startup() -> Launch {
 
 /// Starts `cmdline` as the desktop user (the token of the shell, Explorer),
 /// which an elevated process needs to start a normal one.
-fn spawn_as_desktop_user(exe: &OsStr, cmdline: &str, cwd: Option<&OsStr>) -> Result<(), String> {
+pub(crate) fn spawn_as_desktop_user(
+    exe: &OsStr,
+    cmdline: &str,
+    cwd: Option<&OsStr>,
+) -> Result<(), String> {
     unsafe {
         let shell = GetShellWindow();
         if shell.is_invalid() {

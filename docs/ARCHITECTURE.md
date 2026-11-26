@@ -40,7 +40,8 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 | `fs.readdir / stat / exists / readFile / writeFile` | `helm_readdir`, `helm_stat`, `helm_exists`, `helm_read_file`, `helm_write_file` | `fsops` |
 | `childProcess.exec(cmd, {cwd, timeout})` | `helm_exec` (`cmd /C`, no console window, timeout ends the whole tree) | `exec` |
 | `pty.spawn(file, args, opts)` and the session's `write / resize / kill` | `pty_spawn` (output and exit over a `Channel`), `pty_write`, `pty_resize`, `pty_kill` | `pty` |
-| `shell.openPath` | `helm_open_path` | `os` |
+| `helm.readText(path)` (file view: text plus `lossy` when not UTF-8, shown read-only) | `helm_read_text` | `fsops` |
+| `shell.openPath` | `helm_open_path` (an elevated Helm opens through Explorer as the desktop user) | `os` |
 | `os.platform / homedir` | `helm_os` (cached) | `os` |
 | `helm.gitStatus(top)`, `helm.findRepos(dirs)` | `git_status`, `find_repos` | `git` |
 | `helm.watchSet(tops, onChange)` | `watch_set` (change events over a `Channel`) | `watch` |
@@ -58,7 +59,7 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 - `commands`: thin wrappers. Blocking work runs on a worker thread and goes through `logging::timed_with` (failures with their reason, slow calls as warnings).
 - `job`: one global Windows job with kill-on-close. Every child process (shells, `exec`, git) joins it, so when Helm exits or crashes Windows ends everything it started. Shells and `exec` also get a job of their own so `kill` and timeouts end their whole tree.
 - `pty`: ConPTY shells. Per terminal a reader, a pump that batches output (at most one event per 8 ms or 64 KiB, UTF-8 kept whole), a waiter and an input thread.
-- `fsops`, `exec`, `os`: files (long paths, Node-style error codes), commands, OS facts and opening files.
+- `fsops`, `exec`, `os`: files (long paths, Node-style error codes; saves go to a temp file swapped in with `ReplaceFileW`, keeping attributes, in place only when another program holds the file), commands, OS facts and opening files.
 - `git`, `watch`: one-call project status and discovery; the `notify` watcher (300 ms debounce, build folders ignored, overflow throttled).
 - `admin`, `settings`: Start as administrator and `%LOCALAPPDATA%\Helm\settings.json`.
 - `clip`, `transfer`: the Windows file clipboard (`CF_HDROP` + drop effect) and safe copy and move (temp file + rename, source removed only after a full copy).
@@ -69,7 +70,7 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 
 ### Window and closing
 
-No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws the Glass strip (`buildTopbar`): "Helm", the ADMIN badge, minimize, maximize or restore, close; the strip is the drag region (`data-tauri-drag-region="deep"`). `guardClose()` listens to `onCloseRequested`, so the strip's close, Alt+F4, the taskbar and any other close request all pass through it: with unsaved files it restores and focuses the window and runs `confirmUnsavedAll()` (the per-file Save / Don't save / Cancel prompt). Cancel or a failed save calls `preventDefault`; otherwise the queued log lines are sent and Tauri destroys the window (no second request), the app exits and the kill-on-close job ends every child. Every request is acknowledged to Rust at once (`close_ack`, with the unsaved paths). Helm can always close: `closing.rs` (`on_window_event`) closes the app when a request finds the previous one unacknowledged for 3 s (a stuck or crashed page), logging the last known unsaved paths; and while the prompt or any other dialog is up, a request only brings Helm to the front, but three deliberate requests while it is up (each at least 1 s after the last one counted, all within 5 s) close it without waiting (a save that never finishes); quick repeats (a held Alt+F4, a triple click) count once, logged as a warning with the unsaved paths.
+No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws the Glass strip (`buildTopbar`): "Helm", the ADMIN badge, minimize, maximize or restore, close; the strip is the drag region (`data-tauri-drag-region="deep"`). The window sets `dragDropEnabled: false` (otherwise Tauri replaces the webview's drop target and no HTML5 drop fires); `guardPage()` blocks the reload keys (F5, Ctrl+R; Rust also turns WebView2's browser keys off), the browser's right-click menu outside text fields, and Explorer file drops outside Helm's drop spots. A close request during a paste first asks Wait / Close anyway. `guardClose()` listens to `onCloseRequested`, so the strip's close, Alt+F4, the taskbar and any other close request all pass through it: with unsaved files it restores and focuses the window and runs `confirmUnsavedAll()` (the per-file Save / Don't save / Cancel prompt). Cancel or a failed save calls `preventDefault`; otherwise the queued log lines are sent and Tauri destroys the window (no second request), the app exits and the kill-on-close job ends every child. Every request is acknowledged to Rust at once (`close_ack`, with the unsaved paths). Helm can always close: `closing.rs` (`on_window_event`) closes the app when a request finds the previous one unacknowledged for 3 s (a stuck or crashed page), logging the last known unsaved paths; and while the prompt or any other dialog is up, a request only brings Helm to the front, but three deliberate requests while it is up (each at least 1 s after the last one counted, all within 5 s) close it without waiting (a save that never finishes); quick repeats (a held Alt+F4, a triple click) count once, logged as a warning with the unsaved paths.
 
 ### Dev loop, build and tests
 
@@ -82,7 +83,7 @@ No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws
 ## Board and windows
 
 - `makeWindow({kind,...})` creates every window: title bar with traffic lights (close / fold / fill), drag (1:1 with grab offset, rubber-banded edges, momentum projection, springs with damping 1, or 0.8 after a fling), corner resize, double-click to fill. Windows live in `tiles[]`.
-- `createTerm()` adds xterm.js (+ fit addon) for kinds `term` and `agent`, the shell label and ADMIN tag, path drops (quoted path), text drops (in-window Cancel / Paste popup), and an optional `run` command typed after the first output.
+- `createTerm()` adds xterm.js (+ fit addon) for kinds `term` and `agent`, the shell label and ADMIN tag, path drops (quoted for the window's shell by `quoteFor(shellKind(id), path)`: PowerShell single quotes, cmd double quotes with `%` escaped, bash single quotes), text drops (in-window Cancel / Paste popup), and an optional `run` command typed after the first output.
 - `openFileTile()` adds a `file` window around a `fileView`.
 - `drawLinks()` draws the dotted SVG curves between `t.link` pairs. `arrange(mode)` lays all windows out (grid, cols, rows, cascade, focus) with springs.
 

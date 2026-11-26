@@ -21,7 +21,8 @@
         "decorations": false,
         "transparent": true,
         "theme": "Dark",
-        "windowEffects": { "effects": ["mica"] }
+        "windowEffects": { "effects": ["mica"] },
+        "dragDropEnabled": false
       }
     ],
     "security": {

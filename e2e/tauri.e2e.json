@@ -13,6 +13,7 @@
         "transparent": true,
         "theme": "Dark",
         "windowEffects": { "effects": ["mica"] },
+        "dragDropEnabled": false,
         "visible": false
       }
     ],
@@ -21,9 +22,9 @@
         "default",
         {
           "identifier": "e2e",
-          "description": "Test builds only (npm run e2e): lets the tests resize the Helm window from the page",
+          "description": "Test builds only (npm run e2e): lets the tests resize the Helm window from the page, and keep it on top during a real mouse drag",
           "windows": ["main"],
-          "permissions": ["core:window:allow-set-size"]
+          "permissions": ["core:window:allow-set-size", "core:window:allow-set-always-on-top"]
         }
       ]
     }
