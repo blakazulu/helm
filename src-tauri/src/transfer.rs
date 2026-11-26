@@ -99,6 +99,17 @@ fn into_itself(name: &str) -> String {
     format!("Cannot paste {name} into itself")
 }
 
+fn over_its_parent(name: &str) -> String {
+    format!("Cannot paste {name} over a folder that contains it")
+}
+
+/// Whether pasting the folder `src` onto `target` (which is there) would
+/// merge it with a folder that contains it or that it contains: the merge
+/// would copy the source onto itself, and a move would then delete both.
+fn over_container(src: &Path, target: &Path) -> bool {
+    lp(src).is_dir() && key(src) != key(target) && (inside(src, target) || inside(target, src))
+}
+
 /// The names among `paths` that already exist in `dest`. Refuses (with a
 /// message for the user) a folder pasted into itself or its own subfolder.
 pub fn plan(dest: &str, paths: &[String]) -> Result<Vec<String>, String> {
@@ -113,7 +124,12 @@ pub fn plan(dest: &str, paths: &[String]) -> Result<Vec<String>, String> {
         if lp(src).is_dir() && inside(dest, src) {
             return Err(into_itself(&name));
         }
-        if fs::symlink_metadata(lp(&dest.join(&name))).is_ok() && !clashes.contains(&name) {
+        let target = dest.join(&name);
+        let there = fs::symlink_metadata(lp(&target)).is_ok();
+        if there && over_container(src, &target) {
+            return Err(over_its_parent(&name));
+        }
+        if there && !clashes.contains(&name) {
             clashes.push(name);
         }
     }
@@ -133,12 +149,15 @@ fn count(p: &Path) -> u32 {
         .unwrap_or(0)
 }
 
-/// Progress for one run: counts entries and reports each one.
+/// Progress for one run: counts entries and reports each one. `copied`
+/// lists the source entries of the current item that were copied, children
+/// before their folder, so a move deletes exactly those and nothing else.
 struct Ctx<'a> {
     done: u32,
     total: u32,
     current: String,
     on: &'a mut dyn FnMut(&Progress),
+    copied: Vec<(PathBuf, bool)>,
 }
 
 impl Ctx<'_> {
@@ -184,16 +203,51 @@ fn io_msg(e: &io::Error) -> String {
     }
 }
 
+/// Clears the read-only attribute of a file (not a folder). True when it was
+/// read-only and is now writable.
+fn make_writable(p: &Path) -> bool {
+    match fs::symlink_metadata(lp(p)) {
+        Ok(m) if !m.is_dir() && m.permissions().readonly() => {
+            let mut perm = m.permissions();
+            #[allow(clippy::permissions_set_readonly_false)]
+            perm.set_readonly(false);
+            fs::set_permissions(lp(p), perm).is_ok()
+        }
+        _ => false,
+    }
+}
+
+fn set_readonly(p: &Path) {
+    if let Ok(m) = fs::symlink_metadata(lp(p)) {
+        let mut perm = m.permissions();
+        perm.set_readonly(true);
+        let _ = fs::set_permissions(lp(p), perm);
+    }
+}
+
+/// Removes a temporary part file, read-only or not (a copy keeps the
+/// source's read-only attribute).
+fn discard(part: &Path) {
+    make_writable(part);
+    let _ = fs::remove_file(lp(part));
+}
+
 /// Copies one file: to a temporary name in the target folder first, then
 /// renamed into place (replacing what is there only once the copy is whole).
+/// A read-only file being replaced is made writable just before the rename,
+/// as Explorer does, and read-only again if the rename fails.
 fn copy_file(src: &Path, target: &Path) -> Result<(), String> {
     let part = part_name(target);
     if let Err(e) = fs::copy(lp(src), lp(&part)) {
-        let _ = fs::remove_file(lp(&part));
+        discard(&part);
         return Err(io_msg(&e));
     }
+    let was_readonly = make_writable(target);
     if let Err(e) = fs::rename(lp(&part), lp(target)) {
-        let _ = fs::remove_file(lp(&part));
+        if was_readonly {
+            set_readonly(target);
+        }
+        discard(&part);
         return Err(io_msg(&e));
     }
     Ok(())
@@ -241,7 +295,10 @@ fn copy_entry(src: &Path, target: &Path, ctx: &mut Ctx) -> Result<(), String> {
             }
         }
         return match first {
-            None => Ok(()),
+            None => {
+                ctx.copied.push((src.to_path_buf(), true));
+                Ok(())
+            }
             Some(why) if failed == 1 => Err(why),
             Some(why) => Err(format!(
                 "{failed} entries could not be copied, the first: {why}"
@@ -253,36 +310,57 @@ fn copy_entry(src: &Path, target: &Path, ctx: &mut Ctx) -> Result<(), String> {
         return Err(format!("a folder named {} is in the way", target.display()));
     }
     let r = copy_file(src, target);
+    if r.is_ok() {
+        ctx.copied.push((src.to_path_buf(), false));
+    }
     ctx.tick(1);
     r
 }
 
-/// Removes a moved source once its copy is complete. Read-only files are
+/// Removes a moved source once its copy is complete: only the entries that
+/// were copied (children first), so a file that appeared in the source while
+/// it was being copied stays, and so does its folder. Read-only files are
 /// made writable first (Explorer deletes them too).
-fn remove_source(p: &Path) -> io::Result<()> {
-    let m = fs::symlink_metadata(lp(p))?;
-    if m.is_dir() {
-        for e in fs::read_dir(lp(p))? {
-            remove_source(&p.join(e?.file_name()))?;
+fn remove_copied(copied: &[(PathBuf, bool)]) -> Result<(), String> {
+    let mut first: Option<String> = None;
+    let mut failed = 0u32;
+    // Folders kept because something not moved is in them (a file that
+    // appeared during the move); their parents are kept for the same reason.
+    let mut kept = 0u32;
+    for (p, dir) in copied {
+        let r = if *dir {
+            match fs::remove_dir(lp(p)) {
+                Err(e) if e.kind() == io::ErrorKind::DirectoryNotEmpty => {
+                    kept += 1;
+                    Ok(())
+                }
+                other => other.map_err(|e| io_msg(&e)),
+            }
+        } else {
+            fs::remove_file(lp(p))
+                .or_else(|e| {
+                    if e.kind() == io::ErrorKind::PermissionDenied && make_writable(p) {
+                        fs::remove_file(lp(p))
+                    } else {
+                        Err(e)
+                    }
+                })
+                .map_err(|e| io_msg(&e))
+        };
+        if let Err(why) = r {
+            failed += 1;
+            first.get_or_insert(why);
         }
-        return fs::remove_dir(lp(p));
     }
-    // A link (to a file or a folder) is removed, never what it points to.
-    let rm = |p: &Path| {
-        if m.file_type().is_symlink() && fs::remove_dir(lp(p)).is_ok() {
-            return Ok(());
-        }
-        fs::remove_file(lp(p))
-    };
-    match rm(p) {
-        Err(e) if e.kind() == io::ErrorKind::PermissionDenied && m.permissions().readonly() => {
-            let mut perm = m.permissions();
-            #[allow(clippy::permissions_set_readonly_false)]
-            perm.set_readonly(false);
-            fs::set_permissions(lp(p), perm)?;
-            rm(p)
-        }
-        other => other,
+    match first {
+        None if kept == 0 => Ok(()),
+        None => Err(
+            "copied, but files added to the original while it was being moved were left there"
+                .to_string(),
+        ),
+        Some(why) => Err(format!(
+            "copied, but {failed} of the original could not be removed, the first: {why}"
+        )),
     }
 }
 
@@ -318,7 +396,12 @@ fn one(dest: &Path, it: &TransferItem, cut: bool, ctx: &mut Ctx) -> Result<Done,
                 target = keep_both_name(dest, &name);
                 there = false;
             }
-            "replace" => {}
+            "replace" => {
+                if over_container(src, &target) {
+                    ctx.tick(entries);
+                    return Err(over_its_parent(&name));
+                }
+            }
             other => return Err(format!("EINVAL: unknown action '{other}'")),
         }
     }
@@ -332,14 +415,11 @@ fn one(dest: &Path, it: &TransferItem, cut: bool, ctx: &mut Ctx) -> Result<Done,
             return Ok(Done::Moved);
         }
         // Another drive, or the rename was refused: copy, then delete the
-        // source only once all of it was copied.
+        // source only once all of it was copied, and only what was copied.
+        ctx.copied.clear();
         copy_entry(src, &target, ctx)?;
-        remove_source(src).map_err(|e| {
-            format!(
-                "copied, but the original could not be removed: {}",
-                io_msg(&e)
-            )
-        })?;
+        let copied = std::mem::take(&mut ctx.copied);
+        remove_copied(&copied)?;
         return Ok(Done::Moved);
     }
     copy_entry(src, &target, ctx)?;
@@ -361,10 +441,12 @@ pub fn run(
         total: sizes.iter().sum(),
         current: String::new(),
         on,
+        copied: Vec::new(),
     };
     let mut sum = TransferSummary::default();
     for (it, size) in items.iter().zip(sizes) {
         ctx.current = name_of(Path::new(&it.src)).unwrap_or_else(|_| it.src.clone());
+        ctx.copied.clear();
         let expected = (ctx.done + size).min(ctx.total);
         let r = if lp(dest).is_dir() {
             one(dest, it, cut, &mut ctx)
@@ -701,5 +783,152 @@ mod tests {
         assert_eq!(read(&src.join("locked").join("in.txt")), "I");
         assert!(src.join("busy.txt").exists());
         no_parts(&dest);
+    }
+
+    fn readonly(p: &Path, on: bool) {
+        let mut perm = fs::metadata(p).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(on);
+        fs::set_permissions(p, perm).unwrap();
+    }
+
+    #[test]
+    fn replace_over_a_folder_that_contains_the_source_is_refused() {
+        // p\x\x\x\b.txt: cut p\x\x, paste into p, Replace the clash on x.
+        // Merging p\x\x into p\x would copy it onto itself, and the move
+        // would then delete both copies of b.txt.
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("p");
+        let b = p.join("x").join("x").join("x").join("b.txt");
+        write(&b, "B");
+        let src = p.join("x").join("x");
+        let err = plan(&s(&p), &[s(&src)]).unwrap_err();
+        assert!(err.contains("over a folder that contains it"), "{err}");
+        for cut in [true, false] {
+            let (sum, seen) = run_all(&p, &[item(&src, "replace")], cut);
+            assert_eq!(sum.failed.len(), 1, "cut={cut} {sum:?}");
+            assert!(
+                sum.failed[0].contains("over a folder that contains it"),
+                "{sum:?}"
+            );
+            assert!(seen.iter().any(|p| p.error.is_some()));
+            assert_eq!(read(&b), "B", "cut={cut}");
+            assert_eq!(fs::read_dir(p.join("x")).unwrap().count(), 1);
+        }
+        // Keep both is fine: it becomes a new folder next to x.
+        let (sum, _) = run_all(&p, &[item(&src, "keepBoth")], false);
+        assert_eq!(sum.copied, 1, "{sum:?}");
+        assert_eq!(read(&p.join("x (2)").join("x").join("b.txt")), "B");
+        assert_eq!(read(&b), "B");
+        no_parts(&p);
+    }
+
+    #[test]
+    fn move_keeps_files_added_during_the_copy() {
+        // The move has to copy (it merges into an existing folder). A file
+        // that appears in the source after its folder was copied is not
+        // moved, so it must not be deleted either.
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("src");
+        let dest = d.path().join("dest");
+        write(&src.join("f").join("a_sub").join("one.txt"), "1");
+        write(&src.join("f").join("z.txt"), "Z");
+        fs::create_dir_all(dest.join("f")).unwrap();
+        let late = src.join("f").join("a_sub").join("late.txt");
+        let mut seen = Vec::new();
+        let sum = run(
+            &s(&dest),
+            &[item(&src.join("f"), "replace")],
+            true,
+            &mut |p| {
+                // After the last file, a_sub was copied long ago.
+                if p.done == p.total && !late.exists() {
+                    fs::write(&late, "LATE").unwrap();
+                }
+                seen.push(p.clone());
+            },
+        );
+        assert_eq!(read(&dest.join("f").join("a_sub").join("one.txt")), "1");
+        assert_eq!(read(&dest.join("f").join("z.txt")), "Z");
+        assert_eq!(read(&late), "LATE");
+        // What was copied is gone from the source; the folder holding the
+        // new file is kept, and the item says so.
+        assert!(!src.join("f").join("z.txt").exists());
+        assert!(!src.join("f").join("a_sub").join("one.txt").exists());
+        assert_eq!(sum.moved, 0, "{sum:?}");
+        assert_eq!(sum.failed.len(), 1, "{sum:?}");
+        assert!(sum.failed[0].contains("were left there"), "{sum:?}");
+        no_parts(&dest);
+    }
+
+    #[test]
+    fn read_only_source_and_target() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let src = d.path().join("src");
+        let dest = d.path().join("dest");
+        // Like .git/objects: read-only files in a folder tree.
+        let obj = src.join("objects").join("ab").join("cdef");
+        write(&obj, "blob");
+        readonly(&obj, true);
+        write(&src.join("a.txt"), "new");
+        readonly(&src.join("a.txt"), true);
+        write(&dest.join("a.txt"), "old");
+        readonly(&dest.join("a.txt"), true);
+
+        // Copy, with Replace over a read-only file (Explorer replaces it).
+        let (sum, _) = run_all(
+            &dest,
+            &[
+                item(&src.join("objects"), "keepBoth"),
+                item(&src.join("a.txt"), "replace"),
+            ],
+            false,
+        );
+        assert_eq!(
+            sum,
+            TransferSummary {
+                copied: 2,
+                ..Default::default()
+            }
+        );
+        assert_eq!(read(&dest.join("objects").join("ab").join("cdef")), "blob");
+        assert_eq!(read(&dest.join("a.txt")), "new");
+        no_parts(&dest);
+
+        // Moving the read-only tree onto the copy (a merge, so copy then
+        // delete) removes the read-only source files.
+        let (sum, _) = run_all(&dest, &[item(&src.join("objects"), "replace")], true);
+        assert_eq!(
+            sum,
+            TransferSummary {
+                moved: 1,
+                ..Default::default()
+            }
+        );
+        assert!(!src.join("objects").exists());
+        no_parts(&dest);
+
+        // A read-only source whose copy cannot be put in place (the target is
+        // in use): the item fails and its read-only part file is not left.
+        write(&src.join("r.txt"), "R new");
+        readonly(&src.join("r.txt"), true);
+        write(&dest.join("r.txt"), "R old");
+        let hold = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(dest.join("r.txt"))
+            .unwrap();
+        let (sum, _) = run_all(&dest, &[item(&src.join("r.txt"), "replace")], false);
+        drop(hold);
+        assert_eq!(sum.failed.len(), 1, "{sum:?}");
+        assert_eq!(read(&dest.join("r.txt")), "R old");
+        no_parts(&dest);
+        // Let the temp folder go.
+        for p in [src.join("a.txt"), src.join("r.txt"), dest.join("a.txt")] {
+            let _ = fs::metadata(&p).map(|_| readonly(&p, false));
+        }
+        let _ = fs::metadata(dest.join("objects").join("ab").join("cdef"))
+            .map(|_| readonly(&dest.join("objects").join("ab").join("cdef"), false));
     }
 }

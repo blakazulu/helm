@@ -194,6 +194,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .menu .hd{padding:6px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint)}
 .menu .mi{display:flex;align-items:center;gap:10px;width:100%;height:calc(32px*var(--k));padding:0 6px 0 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer;color:var(--text);transition:background 100ms ease-out}
 .menu .mi:hover,.menu .mi:focus-visible{background:rgba(255,255,255,.08)}
+.menu .mi:disabled{opacity:.45;cursor:default;background:none}
 .menu .mi .g{font:700 calc(10.5px*var(--k)) var(--mono);width:24px;color:var(--c);flex:none}
 .menu .mi .def{margin-left:auto;font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);padding:3px 8px;border-radius:999px;opacity:0;transition:opacity 100ms ease-out,background 100ms ease-out}
 .menu .mi:hover .def,.menu .mi:focus-visible .def{opacity:1}
@@ -1591,10 +1592,11 @@ $('#tree').addEventListener('contextmenu',async e=>{const row=e.target.closest('
   const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28});
   /* the Helm app: Copy and Cut (for Explorer or a sidebar folder), and Paste on folders when the clipboard has files */
   if(IN_TAURI)selectRow(p);
-  const clipItems=IN_TAURI?await clipMenuItems(p,dir):[];
-  if(dir){openMenu(x,y,{title:'Open in '+baseName(p),
+  const clipItems=IN_TAURI?clipMenuItems(p,dir):[];
+  if(dir){const m=openMenu(x,y,{title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(clipItems.length?['-',...clipItems]:[])]});return;}
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(clipItems.length?['-',...clipItems]:[])]});
+    if(IN_TAURI)armPaste(m);return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
   if(REAL)before.push(['↗','Open in its app',fileColor(p),()=>desktop.shell.openPath(p).catch(err=>toast('Could not open: '+err.message))]);
@@ -1612,12 +1614,18 @@ const CLIP_ICONS={
 const CLIP_C='#98989D';
 const rowFor=p=>{const k=FS.norm(p);for(const r of document.querySelectorAll('#tree .row'))if(FS.norm(r.dataset.path)===k)return r;return null;};
 const itemsText=n=>n+(n===1?' item':' items');
-/* the right-click items for a sidebar row; Paste only on folders, and only when the clipboard has files */
-async function clipMenuItems(p,dir){
+/* the right-click items for a sidebar row; folders also get Paste, which armPaste turns on when the clipboard has files */
+function clipMenuItems(p,dir){
   const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(p,false)],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(p,true)]];
-  if(dir){const n=(await desktop.helm.clipRead().catch(()=>null))?.paths.length||0;
-    if(n)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),itemsText(n)]);}
+  if(dir)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),'…']);
   return its;
+}
+/* the menu opens at once with Paste off; reading the clipboard (another program may hold it a moment) turns it on */
+function armPaste(m){
+  const b=[...m.querySelectorAll('.mi')].find(x=>x.querySelector('.nm')?.textContent==='Paste');if(!b)return;
+  const sub=b.querySelector('.sub');b.disabled=true;
+  desktop.helm.clipRead().then(c=>c.paths.length,()=>0).then(n=>{if(!b.isConnected)return;
+    b.disabled=!n;sub.textContent=n?itemsText(n):'no files';b.title=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
 }
 async function clipPut(p,cut){
   try{await desktop.helm.clipWrite([p],cut);toast((cut?'Cut ':'Copied ')+baseName(p));}
@@ -1652,8 +1660,12 @@ async function pasteInto(dir){
   for(let i=0;i<clashes.length;i++){const name=clashes[i];
     if(all){how[name]=all;continue;}
     const check=clashes.length-i>1?{label:'Apply to all ('+(clashes.length-i)+')'}:null;
-    const r=await askChoice(name+' is already in '+baseName(dir),'Replace it, keep both (the pasted one gets a number), or skip it.',
-      [['cancel','Cancel'],['skip','Skip'],['replace','Replace'],['keepBoth','Keep both',true]],surface,check);
+    /* a folder is merged into the one that is there, never wiped first */
+    const src=clip.paths.find(s=>baseName(s)===name),folder=src?await desktop.fs.stat(src).then(s=>s.isDirectory,()=>false):false;
+    const r=await askChoice(name+' is already in '+baseName(dir),
+      folder?'Merge: files with the same name are replaced, others are kept. Keep both pastes it with a number added. Skip leaves it out.'
+        :'Replace it, keep both (the pasted one gets a number), or skip it.',
+      [['cancel','Cancel'],['skip','Skip'],['replace',folder?'Merge':'Replace'],['keepBoth','Keep both',true]],surface,check);
     if(r==='cancel')return;
     how[name]=r;if(check?.on)all=r;}
   const items=clip.paths.map(src=>({src,action:how[baseName(src)]||'keepBoth'}));
@@ -1695,7 +1707,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus();return;}
   if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
-  if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
+  if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);
 window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
 /* the board can change size without a window resize too (layout, the app's top strip): same refit, once per size */

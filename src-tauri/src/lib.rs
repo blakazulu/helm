@@ -19,6 +19,11 @@ use std::time::Instant;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
+    // keeper runs instead of the app, and nothing else starts.
+    if let Some(code) = clip::e2e_keeper() {
+        std::process::exit(code);
+    }
     let started = Instant::now();
     // SAFETY: first thing in the process; no other thread runs yet.
     let sandbox = unsafe { e2e::prepare() };

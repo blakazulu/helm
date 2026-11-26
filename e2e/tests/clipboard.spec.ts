@@ -4,14 +4,23 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { clearClip, getClipFiles, restoreClip, saveClip, setClipFiles, setClipText } from '../fixtures/clipboard';
+import {
+  ClipKeeper,
+  clearClip,
+  getClipFiles,
+  getClipImageAndHtml,
+  setClipFiles,
+  setClipImageAndHtml,
+  setClipText,
+} from '../fixtures/clipboard';
 
 /**
  * The Explorer clipboard in the Tauri app: files copied or cut in Explorer paste
  * into a sidebar folder, sidebar items go to the clipboard for Explorer, name
  * clashes ask, a folder is never pasted into itself, and files on the clipboard
  * paste into a terminal as quoted paths. The Windows clipboard is shared with
- * the user, so it is saved before and put back after.
+ * the user, so all of it (text, images, HTML, files...) is kept by a helper
+ * process before and put back after.
  * Pasting inside Explorer's own window stays a manual check.
  */
 
@@ -45,7 +54,7 @@ const write = (p: string, text: string) => {
   fs.writeFileSync(p, text);
 };
 
-let saved: ReturnType<typeof saveClip>;
+let keeper: ClipKeeper;
 /** Files "in Explorer": a folder outside the sandbox. */
 let outside: string;
 const denied: string[] = [];
@@ -53,11 +62,11 @@ const denied: string[] = [];
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Explorer clipboard', { tag: '@app' }, () => {
-  test.beforeAll(() => {
-    saved = saveClip();
+  test.beforeAll(async () => {
+    keeper = await ClipKeeper.start();
     outside = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-e2e-clip-'));
   });
-  test.afterAll(() => {
+  test.afterAll(async () => {
     for (const d of denied) {
       try {
         allow(d);
@@ -65,7 +74,7 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
         // already gone
       }
     }
-    restoreClip(saved);
+    await keeper.restore();
     fs.rmSync(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   });
 
@@ -112,7 +121,7 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     await expect.poll(async () => (await clipRead(page)).paths.length).toBe(0);
     await row(page, beta).click({ button: 'right' });
     await expect(menuItem(page, 'Copy')).toBeVisible();
-    await expect(menuItem(page, 'Paste')).toHaveCount(0);
+    await expect(menuItem(page, 'Paste')).toBeDisabled();
     await page.keyboard.press('Escape');
     expect(app.consoleErrors).toEqual([]);
   });
@@ -250,7 +259,8 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     await menuItem(page, 'Paste').click();
     const dlg = page.locator('.dlg');
     await expect(dlg).toContainText('locked is already in notes');
-    await dlg.getByRole('button', { name: 'Replace' }).click();
+    await expect(dlg).toContainText('Merge: files with the same name are replaced, others are kept');
+    await dlg.getByRole('button', { name: 'Merge' }).click();
     await expect(page.locator('#toast')).toContainText('Moved 2 items. 1 could not be pasted: locked:');
     expect(fs.readFileSync(path.join(notes, 'x.txt'), 'utf8')).toBe('x\n');
     expect(fs.readFileSync(path.join(notes, 'y.txt'), 'utf8')).toBe('y\n');
@@ -290,5 +300,56 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     expect(fs.readdirSync(path.join(beta, 'many')).length).toBe(2000);
     expect(app.consoleErrors).toEqual([]);
     clearClip();
+  });
+
+  test('a folder over the folder that holds it is refused, and nothing is lost', async ({ app, sandbox }) => {
+    const { page } = app;
+    // p/x/x/x/b.txt: cut p/x/x and paste it into p, where x is already there.
+    const p = path.join(sandbox, 'notes', 'p');
+    const b = path.join(p, 'x', 'x', 'x', 'b.txt');
+    write(b, 'B\n');
+    await page.evaluate((n) => (globalThis as any).eval('showPasted')(n), path.join(sandbox, 'notes'));
+    setClipFiles([path.join(p, 'x', 'x')], true);
+    await row(page, p).click({ button: 'right' });
+    await menuItem(page, 'Paste').click();
+    await expect(page.locator('#toast')).toHaveText('Cannot paste x over a folder that contains it');
+    expect(fs.readFileSync(b, 'utf8')).toBe('B\n');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the right-click menu opens at once; Paste turns on when the clipboard answers', async ({ app, sandbox }) => {
+    const { page } = app;
+    setClipFiles([path.join(outside, 'one.txt')]);
+    // Hold the clipboard answer back, to see the menu before it.
+    await page.evaluate(() => {
+      const h = (globalThis as any).eval('desktop').helm;
+      const real = h.clipRead;
+      (globalThis as any).__releaseClip = null;
+      h.clipRead = () => new Promise((res) => ((globalThis as any).__releaseClip = () => res(real())));
+      (globalThis as any).__restoreClipRead = () => (h.clipRead = real);
+    });
+    await row(page, path.join(sandbox, 'beta')).click({ button: 'right' });
+    await expect(menuItem(page, 'Copy')).toBeVisible();
+    await expect(menuItem(page, 'Paste')).toBeDisabled();
+    await page.evaluate(() => (globalThis as any).__releaseClip());
+    await expect(menuItem(page, 'Paste')).toBeEnabled();
+    await expect(menuItem(page, 'Paste')).toContainText('1 item');
+    await page.evaluate(() => (globalThis as any).__restoreClipRead());
+    await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the clipboard keeper puts back an image and HTML, not just text and files', async () => {
+    const marker = 'helm-e2e-keep-' + Date.now();
+    setClipImageAndHtml(marker);
+    const before = getClipImageAndHtml(marker);
+    expect(before).toEqual({ image: '3x2 ffff0000', html: true, text: marker });
+    // A clipboard test inside a keeper, like this whole file.
+    const inner = await ClipKeeper.start();
+    setClipFiles([path.join(outside, 'one.txt')]);
+    expect(getClipFiles().paths.length).toBe(1);
+    await inner.restore();
+    expect(getClipImageAndHtml(marker)).toEqual(before);
+    expect(getClipFiles().paths).toEqual([]);
   });
 });
