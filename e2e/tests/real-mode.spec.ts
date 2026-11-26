@@ -174,4 +174,58 @@ test.describe('real mode', { tag: '@app' }, () => {
     await expect(page.locator('section.tile').last().locator('.state')).toHaveClass(/\bdead\b/);
     expect(app.consoleErrors).toEqual([]);
   });
+
+  test('a problem while a terminal runs is noted, and the window keeps working', async ({ app }) => {
+    const { page } = app;
+    const before = await termCount(page);
+    // Catch the event handler of the next terminal's channel, so the test can play a runtime error event from Rust.
+    await page.evaluate(() => {
+      const w = window as any;
+      const proto = w.__TAURI__.core.Channel.prototype;
+      const d = Object.getOwnPropertyDescriptor(proto, 'onmessage')!;
+      w.__handlers = [];
+      Object.defineProperty(proto, 'onmessage', {
+        configurable: true,
+        get: d.get,
+        set(h: any) {
+          w.__handlers.push(h);
+          d.set!.call(this, h);
+        },
+      });
+      try {
+        w.eval('newTerm()');
+      } finally {
+        Object.defineProperty(proto, 'onmessage', d);
+      }
+    });
+    await expect.poll(() => termCount(page)).toBe(before + 1);
+    await expect.poll(() => termText(page, before), { timeout: 20_000 }).toMatch(/PS .+>/);
+    await page.evaluate(() => (window as any).__handlers[0]({ event: 'error', data: { message: 'e2e resize problem' } }));
+    await expect.poll(() => termText(page, before)).toContain('Helm: e2e resize problem');
+    const tile = page.locator('section.tile').nth(before);
+    await expect(tile.locator('.state')).not.toHaveClass(/\bdead\b/);
+    expect(await termText(page, before)).not.toContain('Could not start a shell here');
+    const logged = await page.evaluate(() =>
+      (window as any).eval('log').entries().filter((e: any) => e.area === 'pty' && e.msg === 'terminal error').length,
+    );
+    expect(logged).toBe(1);
+    // still a working shell
+    await tile.locator('.term').click();
+    await page.keyboard.type('echo still-e2e');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => termText(page, before), { timeout: 15_000 }).toMatch(/^still-e2e\s*$/m);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('if real mode cannot start, Helm says why, and Try again starts it', async ({ app, sandbox }) => {
+    const { page } = app;
+    await page.evaluate(() => (window as any).eval('realFailed')(new Error('e2e startup problem')));
+    const gate = page.locator('.gate');
+    await expect(gate).toContainText('Helm could not start');
+    await expect(gate).toContainText('e2e startup problem');
+    await gate.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.gate')).toHaveCount(0);
+    await expect(page.locator('#root-in')).toHaveValue(sandbox);
+    await expect.poll(() => termCount(page)).toBe(1);
+  });
 });

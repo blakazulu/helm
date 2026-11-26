@@ -351,6 +351,8 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .xterm .xterm-scrollable-element>.shadow.top-left-corner{display:block;top:0;left:0;height:3px;width:3px}
 .xterm .xterm-scrollable-element>.shadow.top.left{box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset}
 .xterm .xterm-scrollable-element>.scrollbar>.slider{border-radius:8px}
+/* shown at once, like the native scrollbar it replaces (createTerm keeps it shown while there is scrollback) */
+.xterm .xterm-scrollable-element>.scrollbar.vertical{transition:none}
 .xterm .xterm-decoration-overview-ruler{display:none!important}
 
 @media (max-width:720px){
@@ -1045,6 +1047,10 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
   const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
+  /* xterm 6 hides its scrollbar a moment after scrolling stops ("auto"); "visible" (3) keeps the thumb shown
+     whenever there is scrollback and hides it when there is none, as before. Internal API of the pinned
+     xterm 6.0.0: if it ever changes, the scrollbar just fades again. */
+  try{term._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}
   try{fit.fit();}catch{}
   const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
@@ -1486,7 +1492,8 @@ function tauriDesktop(){
   /* Rust errors arrive as strings; Helm reads e.message, as with the Claude API */
   const call=(cmd,args)=>invoke(cmd,args).catch(e=>{throw e instanceof Error?e:new Error(String(e));});
   const ok=()=>Promise.resolve();
-  let osInfo=null;const osp=()=>osInfo??=call('helm_os');
+  /* cached once it has answered; a failed call is tried again next time */
+  let osInfo=null;const osp=()=>osInfo??=call('helm_os').catch(e=>{osInfo=null;throw e;});
   /* terminals still running; a reload or close of the page ends them (nothing could reach them again) */
   const live=new Set();
   addEventListener('pagehide',()=>{for(const p of live)p.kill();});
@@ -1503,22 +1510,28 @@ function tauriDesktop(){
     ch.onmessage=m=>{
       if(m.event==='data')emit('data',m.data.text);
       else if(m.event==='exit'){dead=true;live.delete(p);emit('exit',{exitCode:m.data.exitCode});}
-      else if(m.event==='error')emit('error',new Error(m.data.message));};
+      /* a problem while the shell runs (Rust could not read, write or resize): logged and shown as a dim
+         line; it does not end the window. Only a shell that could not start reaches onError. */
+      else if(m.event==='error'){log.error('pty','terminal error',{id,reason:m.data.message});
+        emit('data','\r\n\x1b[38;2;152;152;157mHelm: '+m.data.message+'\x1b[0m\r\n');}};
     const t0=performance.now();
     call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,onEvent:ch}).then(n=>{
       id=n;log.debug('pty','spawned',{id,ms:Math.round(performance.now()-t0)});
       if(dead)return;
       if(killWanted)return p.kill();
-      if(pend.length){const data=pend.join('');pend.length=0;invoke('pty_write',{id,data}).catch(()=>{});}
-      if(want&&(want[0]!==cols||want[1]!==rows))invoke('pty_resize',{id,cols:want[0],rows:want[1]}).catch(()=>{});
+      if(pend.length){const data=pend.join('');pend.length=0;call('pty_write',{id,data}).catch(failed('write'));}
+      if(want&&(want[0]!==cols||want[1]!==rows))call('pty_resize',{id,cols:want[0],rows:want[1]}).catch(failed('resize'));
     },e=>{dead=true;live.delete(p);pend.length=0;emit('error',e);});
-    /* a call that fails while the shell is still alive is worth a line; after it ended it is expected */
-    const quiet=what=>e=>{if(!dead)log.warn('pty',what+' failed',{id,reason:e?.message??String(e)});};
+    /* a call that fails while the shell is alive is an error; once it has ended (Rust says so, or the exit
+       event is still on its way) it is expected */
+    const failed=what=>e=>{const reason=e?.message??String(e);
+      if(dead||/no terminal|has closed/.test(reason))log.debug('pty',what+' after the terminal ended',{id});
+      else log.error('pty',what+' failed',{id,reason});};
     const p={
       get pid(){return id;},
       onData:attach('data'),onExit:attach('exit'),onError:attach('error'),
-      write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(quiet('write'));},
-      resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(quiet('resize'));},
+      write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(failed('write'));},
+      resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(failed('resize'));},
       kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});}};
     live.add(p);return p;
   }
@@ -1575,6 +1588,13 @@ async function startReal(){
   front?.term?.focus();
   phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});
 }
+/* real mode could not start (desktop app): say so instead of leaving an empty board */
+function realFailed(e){
+  const reason=e?.message??String(e);
+  log.error('startup','real mode failed to start',{reason,stack:e?.stack});
+  showGate('<h2>Helm could not start</h2><p>Helm could not open your shell and files: '+esc(reason)+'</p><p>Try again, or send the log from Settings &gt; Open logs folder.</p>',
+    [['Try again',()=>location.reload()]]);
+}
 function showGate(html,actions){
   const g=document.createElement('div');g.className='gate';g.innerHTML=`<div class="card">${html}<div style="display:flex;gap:8px;flex-wrap:wrap" class="acts"></div></div>`;
   for(const [label,fn] of actions){const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=()=>fn(g,b);g.querySelector('.acts').appendChild(b);}
@@ -1588,7 +1608,7 @@ async function boot(){
     if(E2E_ROOT)ADMIN.want=false;
     desktop=tauriDesktop();
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
-    return startReal().catch(e=>log.error('startup','real mode failed to start',{reason:e?.message??String(e),stack:e?.stack}));
+    return startReal().catch(realFailed);
   }
   desktop=window.claude?await window.claude.use('desktop').catch(()=>null):null;
   if(!desktop?.fs){

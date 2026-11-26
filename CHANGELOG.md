@@ -10,7 +10,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 ## [Unreleased]
 
 ### Added
-- Helm desktop app (first step): a Windows app window, built with Tauri, that opens Helm. For now it shows the same demo board as the browser preview; real shells, files and git come in later steps.
+- Helm desktop app: a Windows app, built with Tauri, that runs Helm in its own window.
 - Helm desktop app: it can now list, read and write files, run commands without a console window, and open files in their default app. Commands that run too long are stopped, and anything Helm starts closes when Helm closes.
 - Helm desktop app: it can now run real shells (PowerShell, cmd, Git Bash and others) in terminals, sending heavy output in small batches so the board stays smooth. Hebrew and other non-English text comes through intact, and closing a terminal also ends everything started in it. Terminals open in folders with non-English names or very long paths; a folder that no longer exists shows an error instead of quietly opening your home folder.
 - Logging for errors and performance. The desktop app keeps a readable log, one file per day in `%LOCALAPPDATA%\Helm\logs`, named by your local date (14 days kept, a new part after 20 MB, at most 10 parts a day). The same message repeating within 2 seconds is written once, followed by a count, so a burst of errors cannot flood the log. It records every failed action and why it failed, crashes with where they happened, page errors, slow actions (over half a second), long page freezes, startup times, terminal throughput, and Helm's own CPU and memory every 5 minutes. It never records terminal output, file contents, clipboard contents or anything you type.
@@ -23,7 +23,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Settings: Reduce effects, which turns off the glass blur for a lighter, faster board. Animations stay the same.
 
 ### Changed
-- Terminals now use xterm 6, the newest version of the terminal engine. They look and work as before; the thin scrollbar is now drawn by xterm itself and fades out while you are not scrolling.
+- Terminals now use xterm 6, the newest version of the terminal engine. They look and work as before, including the thin scrollbar, which stays visible whenever there is history to scroll.
 - Terminals draw on the GPU, so heavy output stays smooth; Helm falls back to the normal renderer if the GPU is not available.
 - Git is checked only for projects you are using: every 4 seconds while a terminal there is working, every 15 seconds otherwise, and only while Helm is in front. It also checks right after a terminal finishes, when you come back to Helm, and when you save.
 - The flowing lines between windows keep flowing while you drag a window.
@@ -31,6 +31,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 ### Fixed
 - Helm froze as soon as a project had changed files when running for real on Windows (counting changes per folder never finished).
 - Reloading the desktop app's page ends the shells it had started instead of leaving them running unseen.
+- In the desktop app, a problem while a terminal is running (for example a failed resize) is noted in the terminal and the log instead of marking the window as ended, and if Helm cannot start at all it says why instead of showing an empty board.
 - End-to-end tests stop at once when the app quits during startup instead of waiting 30 seconds, keep working while other windows cover the app, and build their test projects without your own git settings.
 - The bottom bar was rebuilt on every chunk of terminal output; now only the window whose state changed is updated.
 - The lines between windows were deleted and recreated on every mouse move during a drag; they are now updated in place.
