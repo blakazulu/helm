@@ -502,6 +502,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 
 @media (max-width:720px){
   .app{padding:8px;gap:8px}
+  .side-edge{display:none}
   .side{position:absolute;z-index:70;left:8px;top:8px;bottom:8px;translate:calc(-100% - 16px) 0;transition:translate 360ms var(--spring)}
   .app.show-side .side{translate:0 0}
   .menu-btn{display:grid!important}
@@ -817,7 +818,7 @@ function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
   if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};
   if(r.startsWith('scripts'))return{ask:'Let deploy read the environment from the command line',file:'scripts/deploy.py',edit:s=>s.replace('import subprocess','import subprocess\nimport sys').replace('    deploy()','    deploy(sys.argv[1] if len(sys.argv) > 1 else "staging")'),p:2,m:1};
   return{ask:'Add rate limiting to the login route',file:'src/routes/auth.ts',edit:s=>s.replace('import { Router } from "express";','import { Router } from "express";\nimport { rateLimit } from "../limits";').replace('export const auth = Router();','export const auth = Router();\nauth.use("/login", rateLimit({ max: 5, window: "1m" }));'),p:2,m:0};}
-function demoAgent(cwd){
+function demoAgent(cwd,cols,rows,sh,cmd,resumed){
   let dataCb=()=>{},stateCb=()=>{},buf='',busy=false;const timers=[];
   const W=s=>dataCb(s),P=()=>W(C(CLAUDE,'> ')),dot=C(CLAUDE,'● ');
   const steps=lines=>{busy=true;stateCb('busy');let i=0;
@@ -830,7 +831,8 @@ function demoAgent(cwd){
       [0,()=>{FILES[NP+tk.file]=tk.edit(FILES[NP+tk.file]);refreshChanges();}],[900,dot+'Run '+C('#FFD60A','npm test')],[1100,'  '+C('#30D158','12 passed')],[300,''],[100,'Done. '+tk.file+' changed. Click it in the sidebar for the diff.']]);
   }
   const s={
-    onData(cb){dataCb=cb;setTimeout(()=>{W(C(CLAUDE,'✻ ')+'\x1b[1mClaude Code\x1b[0m'+C('#8E8E93','  demo')+'\r\n'+C('#8E8E93',cwd)+'\r\n\r\n');P();},0);},
+    onData(cb){dataCb=cb;setTimeout(()=>{W(C(CLAUDE,'✻ ')+'\x1b[1mClaude Code\x1b[0m'+C('#8E8E93','  demo')+'\r\n'+C('#8E8E93',cwd)+'\r\n\r\n');
+      if(resumed)W(C(CLAUDE,'Resumed: ')+resumed+'\r\n\r\n');P();},0);},
     onState(cb){stateCb=cb;},onExit(){},onError(){},resize(){},kill(){timers.forEach(clearTimeout);},
     write(d){if(busy||d.startsWith('\x1b'))return;
       for(const ch of d){
@@ -1342,7 +1344,7 @@ function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
   setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();},190);
 }
-function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null}){
+function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
   const sh=shell||defaultShell();
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);
@@ -1355,7 +1357,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   try{term._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}
   try{fit.fit();}catch{}
   if(agent)t.agentCmd=agentCmd||'claude';
-  const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh,t.agentCmd);t.sess=sess;
+  const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh,t.agentCmd,resumed);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[sh.id]||'';
   t.el.querySelector('.bar b').after(tag);
@@ -1404,9 +1406,9 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   requestAnimationFrame(()=>{t.onFit();drawLinks();});
   renderStrip();saveLayout();return t;
 }
-function openAgent(cwd,{x,y,cmd}={}){
+function openAgent(cwd,{x,y,cmd,resumed}={}){
   const W=board.clientWidth,w=Math.min(560,W-40);
-  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h:340,agent:true,agentCmd:cmd,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
+  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h:340,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
 }
 
 /* ==================== peek, then pin ==================== */
@@ -1579,7 +1581,7 @@ function askChoice(title,body,buttons,host=surface,check=null){return new Promis
   d.innerHTML='<h3></h3><p></p><div class="acts"></div>';d.querySelector('h3').textContent=title;d.querySelector('p').textContent=body;
   if(check){const l=document.createElement('label');l.className='chk';l.innerHTML='<input type="checkbox"> <span></span>';l.querySelector('span').textContent=check.label;d.querySelector('.acts').before(l);}
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done('cancel');}};
-  const done=r=>{if(check)check.on=!!d.querySelector('.chk input')?.checked;dialogOpen=false;document.removeEventListener('keydown',key,true);scrim.classList.remove('on');d.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);res(r);};
+  const done=r=>{if(check)check.on=!!d.querySelector('.chk input')?.checked;dialogOpen=false;document.removeEventListener('keydown',key,true);scrim.classList.remove('on');d.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);res(r);peekRelease();};
   let primary=null;if(buttons.length>3)d.classList.add('wide');
   for(const [id,label,pri] of buttons){const b=document.createElement('button');b.className='btn'+(pri?'':' ghosty');b.textContent=label;b.onclick=()=>done(id);d.querySelector('.acts').appendChild(b);if(pri)primary=b;}
   if(host!==surface){scrim.classList.add('in-win');d.classList.add('in-win');}
@@ -1698,7 +1700,7 @@ let menu=null;
 /* a sub-menu opens on top of the menu that opened it; closing the parent closes both */
 let subMenu=null;
 function closeSub(instant){if(!subMenu)return;const s=subMenu;subMenu=null;s.classList.remove('on');if(instant)s.remove();else setTimeout(()=>s.remove(),160);}
-function closeMenu(instant){closeSub(instant);if(!menu)return;const m=menu;menu=null;m.classList.remove('on');$('#new-btn').setAttribute('aria-expanded','false');$('#files-btn').setAttribute('aria-expanded','false');if(instant)m.remove();else setTimeout(()=>m.remove(),160);}
+function closeMenu(instant){closeSub(instant);if(!menu)return;const m=menu;menu=null;m.classList.remove('on');$('#new-btn').setAttribute('aria-expanded','false');$('#files-btn').setAttribute('aria-expanded','false');if(instant)m.remove();else setTimeout(()=>m.remove(),160);peekRelease();}
 function renderMenu(m,ctx){
   const def=defaultShell();
   m.innerHTML='<div class="hd"></div>';m.firstChild.textContent=ctx.title;
@@ -1943,10 +1945,11 @@ async function withBusy(ops,fn){
 const inDir=(dir,name)=>dir.replace(/[\\/]+$/,'')+FS.sep+name;
 /* Helm's own terminals and Claude windows working in folder p, named as the bar names them (a terminal by its
    folder, a Claude window as "Claude · folder"): a shell holds its folder, so Windows refuses to delete, rename or move it */
-function termsIn(p){
-  return tiles.filter(t=>t.kind!=='file'&&t.cwd&&within(t.cwd,p)).map(t=>(t.kind==='agent'?'':'terminal ')+(t.label||baseName(t.cwd)));
-}
-const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))];if(!ts.length)return '';const s=ts.join(', ');return '. '+s[0].toUpperCase()+s.slice(1)+(ts.length>1?' are':' is')+' in this folder';};
+function termsIn(p){return tiles.filter(t=>t.kind!=='file'&&t.cwd&&within(t.cwd,p));}
+const termName=t=>(t.kind==='agent'?'':'terminal ')+(t.label||baseName(t.cwd));
+/* every window once, even when two share a name ("terminal x and terminal x are in this folder") */
+const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))].map(termName);if(!ts.length)return '';
+  const s=ts.length>1?ts.slice(0,-1).join(', ')+' and '+ts[ts.length-1]:ts[0];return '. '+s[0].toUpperCase()+s.slice(1)+(ts.length>1?' are':' is')+' in this folder';};
 /* Copy (or move, when cut) paths into dir. A name that is already there asks Replace / Keep both / Skip (with
    Apply to all when more clash); Cancel stops it. Used by Paste and by drags inside the sidebar. */
 async function transferInto(dir,paths,cut,via){
@@ -2077,7 +2080,7 @@ function startRename(row){
   const dot=row.classList.contains('dir')?-1:old.lastIndexOf('.');
   inp.focus();inp.setSelectionRange(0,dot>0?dot:old.length);
   let busy=false,done=false;
-  const end=()=>{if(done)return;done=true;inp.remove();nm.hidden=false;row.draggable=true;renaming=null;};
+  const end=()=>{if(done)return;done=true;inp.remove();nm.hidden=false;row.draggable=true;renaming=null;peekRelease();};
   const commit=async blur=>{if(busy||done)return;const v=inp.value;
     if(v===old||!v.trim()){end();if(!blur)row.focus();return;}
     busy=true;let np;
@@ -2145,12 +2148,12 @@ let sideDrag=null,sideDropEffect='none';
      mid-drag never sends its dragend) */
   document.addEventListener('dragend',()=>{sideDrag=dragGone=null;light(null);},true);
   document.addEventListener('drop',()=>setTimeout(()=>{sideDrag=dragGone=null;light(null);}),true);
-  document.addEventListener('dragstart',()=>{sideDrag=dragGone=null;},true);
+  document.addEventListener('dragstart',()=>{sideDrag=dragGone=null;peekDrag=false;},true);
   /* A drag cancelled with Escape whose source row was patched away (or removed) sends no dragend the page can
      see, which would leave sideDrag set and the listing sync paused. With no dragover anywhere for a second the
      drag counts as over; if it comes back over Helm (it was only outside the window) it is picked up again. */
   let dragSeen=0,dragDog=0,dragGone=null;
-  const dog=()=>{dragDog=0;if(!sideDrag)return;if(Date.now()-dragSeen>1000){dragGone=sideDrag;sideDrag=null;light(null);return;}dragDog=setTimeout(dog,500);};
+  const dog=()=>{dragDog=0;if(!sideDrag)return;if(Date.now()-dragSeen>1000){dragGone=sideDrag;sideDrag=null;light(null);if(peekDrag){peekDrag=false;peekRelease();}return;}dragDog=setTimeout(dog,500);};
   document.addEventListener('dragstart',()=>{if(!sideDrag)return;dragSeen=Date.now();clearTimeout(dragDog);dragDog=setTimeout(dog,500);});
   document.addEventListener('dragover',e=>{dragSeen=Date.now();if(!sideDrag&&dragGone&&ours(e)){sideDrag=dragGone;dragGone=null;clearTimeout(dragDog);dragDog=setTimeout(dog,500);}},true);
 }
@@ -2183,7 +2186,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus();return;}
   if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
-  else if(e.key==='Escape'&&rp.on){e.preventDefault();rp.hide();}
+  else if(e.key==='Escape'&&rp.on&&!renaming){e.preventDefault();rp.hide();}
   if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);
 window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
@@ -2207,6 +2210,8 @@ const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
 const slotFor=()=>SIDE.collapsed?railW():sideW();
 const sideSave=()=>store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed});
 const sideBusy=()=>side.moving||side.dragging;
+/* under 720 px the sidebar slides over the board (CSS), so the board's edge never moves */
+const NARROW=matchMedia('(max-width:720px)');
 const tune=(s,resp,damp)=>{s.k=(2*Math.PI/resp)**2;s.c=4*Math.PI*damp/resp;};
 const tuneTiles=bouncy=>tiles.forEach((t,i)=>tune(t,.40+Math.min(i,3)*.07,bouncy?.82:1));
 const SW={x:slotFor(),v:0,to:0,on:false};tune(SW,.42,1);
@@ -2228,7 +2233,7 @@ function sideTick(now){
     dt-=h;}
   if(SW.on&&Math.abs(SW.x-SW.to)<.3&&Math.abs(SW.v)<5){SW.x=SW.to;SW.v=0;SW.on=false;}
   const d=SW.x-swPrev;swPrev=SW.x;
-  for(const t of tiles){if(!side.dragging&&d)t.off=(t.off||0)-d;
+  for(const t of tiles){if(!side.dragging&&d&&!NARROW.matches)t.off=(t.off||0)-d;
     if(Math.abs(t.off||0)<.3&&Math.abs(t.ov||0)<5){t.off=0;t.ov=0;}}
   sideRender();
   if(SW.on||tiles.some(t=>t.off||t.ov))swRaf=requestAnimationFrame(sideTick);else sideSettled();
@@ -2238,6 +2243,7 @@ function sideKick(){if(!swRaf){swLast=performance.now();swRaf=requestAnimationFr
 function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();if(!strip.hidden)placeStrip();saveLayout();watchSoon();}
 /* windows that would end past the board's new right edge are pulled in by their own springs, from where they are */
 function pullTiles(to){
+  if(NARROW.matches)return;
   const bw=board.clientWidth-(to-SW.x);
   for(const t of tiles){if(t.saved||t.el.classList.contains('closing'))continue;
     const max=Math.max(0,bw-t.el.offsetWidth);if(t.x>max){t.off=(t.off||0)+t.x-max;t.x=max;}}
@@ -2265,16 +2271,17 @@ function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPre
     side.fromRail=SIDE.collapsed;if(SIDE.collapsed){SIDE.collapsed=false;app.classList.remove('collapsed');}
     app.classList.add('resizing');closeCPop();hideGit();
   });
-  edgeEl.addEventListener('pointermove',e=>{
-    if(!side.dragging)return;
-    const min=SIDE_MIN*sk(),max=SIDE_MAX*sk();raw=sw+(e.clientX-sx);let w=raw;
+  /* pointer moves are coalesced: one width (and layout) per frame */
+  let moveX=0,moveRaf=0;
+  const apply=()=>{moveRaf=0;if(!side.dragging)return;
+    const min=SIDE_MIN*sk(),max=SIDE_MAX*sk();raw=sw+(moveX-sx);let w=raw;
     if(w<min)w=min-rubber(min-w,120);else if(w>max)w=max+rubber(w-max,120);
     side.liveW=clamp(min,w,max);SW.x=w;SW.v=0;swPrev=SW.x;
     const now=performance.now();samples.push([now,SW.x]);while(samples.length>2&&now-samples[0][0]>90)samples.shift();
-    sideRender();
-  });
+    sideRender();};
+  edgeEl.addEventListener('pointermove',e=>{if(!side.dragging)return;moveX=e.clientX;if(!moveRaf)moveRaf=requestAnimationFrame(apply);});
   const end=()=>{
-    if(!side.dragging)return;side.dragging=false;app.classList.remove('resizing');
+    if(!side.dragging)return;if(moveRaf){cancelAnimationFrame(moveRaf);apply();}side.dragging=false;app.classList.remove('resizing');
     const [t0,x0]=samples[0],[t1,x1]=samples[samples.length-1];const v=t1>t0&&performance.now()-t1<60?(x1-x0)/((t1-t0)/1000):0;
     SIDE.w=clamp(SIDE_MIN,raw/sk(),SIDE_MAX);sideSave();
     if(side.fromRail)onCollapse();
@@ -2320,11 +2327,19 @@ const sideBtn=$('#side-btn');
 const SIDE_ICON=sideBtn.innerHTML,SIDE_ON_ICON=SIDE_ICON.replace('</svg>','<path d="M3.9 6.2a2.6 2.6 0 0 1 2.6-1.7h3v15h-3a2.6 2.6 0 0 1-2.6-1.7z" fill="currentColor" stroke="none" opacity=".55"/></svg>');
 function sideBtnState(){const inPeek=sideFull.parentElement===rpeekEl;sideBtn.innerHTML=inPeek?SIDE_ON_ICON:SIDE_ICON;
   sideBtn.title=inPeek?'Keep the sidebar open (Ctrl+B)':'Collapse to rail (Ctrl+B)';sideBtn.setAttribute('aria-label',inPeek?'Keep the sidebar open':'Collapse to rail');}
+/* moving the sidebar's contents (into the peek or back) keeps the tree's scroll and the focus inside it */
+function moveSideFull(to,before){
+  const tree=$('#tree'),top=tree.scrollTop,left=tree.scrollLeft,a=document.activeElement,had=sideFull.contains(a)&&a!==document.body;
+  to.insertBefore(sideFull,before||null);tree.scrollTop=top;tree.scrollLeft=left;
+  if(had&&a.isConnected)a.focus({preventScroll:true});sideBtnState();
+}
 const rp=(()=>{let showT=0,hideT=0,backT=0;const p={on:false};
-  const back=()=>{if(!p.on&&sideFull.parentElement!==sideEl){sideEl.insertBefore(sideFull,railEl);sideBtnState();}};
-  p.hold=()=>!!cpAnchor||(!!gA&&rpeekEl.contains(gA))||!!menu||dialogOpen||!!renaming||peekDrag;
+  const back=()=>{if(!p.on&&sideFull.parentElement!==sideEl)moveSideFull(sideEl,railEl);};
+  /* a field being typed in (or anything reached with the keyboard) inside the peek keeps it open too */
+  const typing=()=>{const a=document.activeElement;return !!a&&rpeekEl.contains(a)&&(a.matches('input,textarea,select')||a.matches(':focus-visible'));};
+  p.hold=()=>!!cpAnchor||(!!gA&&rpeekEl.contains(gA))||!!menu||dialogOpen||!!renaming||peekDrag||typing();
   p.show=focus=>{clearTimeout(showT);clearTimeout(hideT);clearTimeout(backT);
-    if(sideFull.parentElement!==rpeekEl){rpeekEl.appendChild(sideFull);sideBtnState();}
+    if(sideFull.parentElement!==rpeekEl)moveSideFull(rpeekEl);
     if(!p.on){p.on=true;rpeekEl.classList.add('on');if(gA&&!rpeekEl.contains(gA))hideGit();watchSoon();}
     if(focus)focusProject(focus);};
   p.hide=instant=>{clearTimeout(showT);clearTimeout(hideT);if(!p.on){if(instant)back();return;}p.on=false;rpeekEl.classList.remove('on');
@@ -2336,6 +2351,8 @@ const rp=(()=>{let showT=0,hideT=0,backT=0;const p={on:false};
   rpeekEl.addEventListener('pointerenter',()=>clearTimeout(hideT));
   rpeekEl.addEventListener('pointerleave',()=>p.release());
   return p;})();
+/* a menu, a rename or a dialog (which held the peek open) has closed */
+function peekRelease(){if(rp.on)rp.release();}
 /* a project row brought into view: opened, glowing, scrolled to */
 function focusProject(top){
   const row=rowFor(top);if(!row)return;
@@ -2437,6 +2454,7 @@ gpEl.addEventListener('click',e=>{
 /* ---- Claude popover: recent sessions (resume one) and folders (start Claude there), anchored to the Claude zone
    or the rail's Claude button. Built when it opens; the list comes from Claude Code's own session files. ---- */
 let cpAnchor=null,cpAct=-1,cpCloseT=0,cpData=null,cpSeq=0,cRecent=null;
+const SESSION_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ago=ms=>{const s=(Date.now()-ms)/1000;if(s<60)return 'just now';if(s<3600)return Math.floor(s/60)+' min ago';if(s<86400)return Math.floor(s/3600)+' h ago';
   const d=Math.floor(s/86400);return d<2?'yesterday':d<30?d+' days ago':new Date(ms).toLocaleDateString();};
 const pathTail=p=>p.split(/[\\/]/).filter(Boolean).slice(-2).join(FS.sep);
@@ -2449,32 +2467,58 @@ function demoClaude(){
   folders.push({path:P('scripts'),modifiedMs:now-4*86400000});
   return{sessions,folders};
 }
-/* Claude Code's session files, read the way the app's claude_recent does (Claude desktop app: through its fs API) */
+/* Claude Code's session files, read the way the app's claude_recent does (Claude desktop app: through its fs API).
+   A session's messages are the prompts someone typed plus the assistant turns answering them. */
 const CL_WRAP=['<command-name>','<command-message>','<command-args>','<local-command-stdout>','<local-command-stderr>','<local-command-caveat>','<system-reminder>','<user-prompt-submit-hook>','<bash-input>','<bash-stdout>','<bash-stderr>','Caveat: The messages below were generated','[Request interrupted'];
-function parseSession(text){
-  const out={cwd:null,prompt:null,count:0},real=t=>{t=(t||'').trim();return !t||CL_WRAP.some(w=>t.startsWith(w))?null:t.split(/\s+/).join(' ').slice(0,300);};
-  let n=0;for(const line of text.split('\n')){
-    const u=line.includes('"type":"user"');if(u||line.includes('"type":"assistant"'))out.count++;
-    if(++n>200||(out.cwd&&out.prompt)||!(u||(!out.cwd&&line.includes('"cwd"'))))continue;
-    let v;try{v=JSON.parse(line);}catch{continue;}
-    if(!out.cwd&&typeof v.cwd==='string'&&v.cwd)out.cwd=v.cwd;
-    if(!out.prompt&&v.type==='user'&&!v.isMeta&&!v.isSidechain){const c=v.message?.content;
-      if(typeof c==='string')out.prompt=real(c);
-      else if(Array.isArray(c)&&!c.some(i=>i?.type==='tool_result'))for(const i of c){if(i?.type==='text'){const p=real(i.text);if(p){out.prompt=p;break;}}}}}
+const clReal=t=>{t=(t||'').trim();return !t||CL_WRAP.some(w=>t.startsWith(w))?null:t.split(/\s+/).join(' ').slice(0,300);};
+function clPrompt(v){
+  if(v.type!=='user'||v.isMeta||v.isSidechain)return null;const c=v.message?.content;
+  if(typeof c==='string')return clReal(c);
+  if(!Array.isArray(c)||c.some(i=>i?.type==='tool_result'))return null;
+  for(const i of c)if(i?.type==='text'){const p=clReal(i.text);if(p)return p;}return null;
+}
+/* text: a session file, or its first bytes (cut: the file goes on). One line at a time (indexOf, no split);
+   only lines under 1 MB are parsed, and only for the folder (first 200 lines) or a possible typed prompt. */
+function parseSession(text,cut){
+  const out={cwd:null,prompt:null,count:0,more:!!cut};let pending=false,n=0,i=0;
+  while(i<text.length){
+    let j=text.indexOf('\n',i);if(j<0){if(cut)break;j=text.length;}
+    const line=text.slice(i,j),big=line.length>1048576,head=++n<=200;i=j+1;
+    const user=line.includes('"type":"user"'),asst=line.includes('"type":"assistant"');
+    const needCwd=head&&!out.cwd&&!big&&line.includes('"cwd"'),cand=user&&!line.includes('"tool_result"');
+    let v=null;if(!big&&(needCwd||cand)){try{v=JSON.parse(line);}catch{}}
+    if(needCwd&&typeof v?.cwd==='string'&&v.cwd)out.cwd=v.cwd;
+    if(cand){const pr=v?clPrompt(v):null;if(pr||big){out.count++;pending=true;if(head&&!out.prompt)out.prompt=pr;}}
+    if(asst&&pending){out.count++;pending=false;}
+  }
   return out;
 }
+/* the first bytes of a big file, without reading all of it (the Claude desktop fs API reads whole files only) */
+async function headOf(path,bytes){
+  if(FS.sep==='\\'){if(/[%"]/.test(path))return null;
+    const ps=`[Console]::OutputEncoding=[Text.Encoding]::UTF8;$f=[IO.File]::OpenRead('${path.replace(/'/g,"''")}');$b=New-Object byte[] ${bytes};$n=$f.Read($b,0,$b.Length);$f.Close();[Console]::Out.Write([Text.Encoding]::UTF8.GetString($b,0,$n))`;
+    const r=await desktop.childProcess.exec(`powershell -NoProfile -NonInteractive -Command "${ps}"`,{timeout:4000});return r.code===0?r.stdout:null;}
+  const r=await desktop.childProcess.exec(`head -c ${bytes} -- ${quoteFor('sh',path)}`,{timeout:4000});return r.code===0?r.stdout:null;
+}
 async function claudeRecentFs(){
-  const home=FS.home.replace(/[\\/]+$/,'')+FS.sep+'.claude'+FS.sep+'projects',files=[];
-  const dirs=(await desktop.fs.readdir(home)).filter(e=>e.isDirectory).slice(0,120);
+  const until=performance.now()+3000,home=FS.home.replace(/[\\/]+$/,'')+FS.sep+'.claude'+FS.sep+'projects',files=[];
+  const dirs=(await desktop.fs.readdir(home)).filter(e=>e.isDirectory);
   await Promise.all(dirs.map(async d=>{const p=home+FS.sep+d.name;let es=[];try{es=await desktop.fs.readdir(p);}catch{}
-    for(const e of es)if(!e.isDirectory&&e.name.endsWith('.jsonl'))files.push(p+FS.sep+e.name);}));
-  const st=(await Promise.all(files.slice(0,800).map(f=>desktop.fs.stat(f).then(s=>({f,m:s.mtimeMs,size:s.size}),()=>null)))).filter(Boolean).sort((a,b)=>b.m-a.m).slice(0,25);
-  const out={sessions:[],folders:[]};
-  for(const x of st){const id=baseName(x.f).replace(/\.jsonl$/,'');if(!/^[\w-]{1,80}$/.test(id)||x.size>8*1048576)continue;
-    let s;try{s=parseSession(await desktop.fs.readFile(x.f,'utf8'));}catch{continue;}
+    for(const e of es)if(!e.isDirectory&&e.name.endsWith('.jsonl')&&SESSION_ID.test(e.name.slice(0,-6)))files.push(p+FS.sep+e.name);}));
+  /* every session file's time first, then the newest 25 */
+  const st=[];for(let k=0;k<files.length&&performance.now()<until;k+=200)
+    st.push(...(await Promise.all(files.slice(k,k+200).map(f=>desktop.fs.stat(f).then(s=>({f,m:s.mtimeMs,size:s.size}),()=>null)))).filter(Boolean));
+  st.sort((a,b)=>b.m-a.m);
+  const out={sessions:[],folders:[]},CAP=4*1048576;
+  for(const x of st.slice(0,25)){
+    if(performance.now()>until)break;
+    const id=baseName(x.f).slice(0,-6);let s;
+    try{const big=x.size>CAP,text=big?await headOf(x.f,1048576):await desktop.fs.readFile(x.f,'utf8');if(text==null)continue;s=parseSession(text,big);}catch{continue;}
+    /* one file at a time, with a breath between them, so the page never stalls */
+    await new Promise(r=>setTimeout(r,0));
     if(!s.cwd)continue;
     if(!out.folders.some(f=>f.path.toLowerCase()===s.cwd.toLowerCase())&&out.folders.length<12)out.folders.push({path:s.cwd,modifiedMs:x.m});
-    if(s.prompt)out.sessions.push({id,cwd:s.cwd,prompt:s.prompt,messages:s.count,modifiedMs:x.m});}
+    if(s.prompt)out.sessions.push({id,cwd:s.cwd,prompt:s.prompt,messages:s.count,more:s.more,modifiedMs:x.m});}
   return out;
 }
 /* kept 30 s (the app's command keeps its own answer 30 s too); a failure shows an empty list */
@@ -2490,7 +2534,7 @@ const cpRows=()=>[...cpEl.querySelectorAll('.cp-row:not([hidden])')];
 function cpSetAct(i){const r=cpRows();cpAct=r.length?clamp(0,i,r.length-1):-1;cpEl.querySelectorAll('.cp-row.act').forEach(x=>x.classList.remove('act'));r[cpAct]?.classList.add('act');r[cpAct]?.scrollIntoView({block:'nearest'});}
 function cpRender(d){
   cpData=d;const list=cpEl.querySelector('.cp-list');
-  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.prompt)}</span><span class="n">${s.messages} message${s.messages===1?'':'s'}</span></span></span></div>`;}).join('');
+  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;}).join('');
   const fold=d.folders.map((f,i)=>{const n=baseName(f.path);return `<div class="cp-row" role="option" data-k="f" data-i="${i}" data-q="${esc((n+' '+f.path).toLowerCase())}" title="${esc(f.path)}"><span class="ic">${fileIcon(n,true)}</span><span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(f.modifiedMs))}</span></span><span class="cp-sub"><span class="pt"><bdi>${esc(pathTail(f.path))}</bdi></span></span></span></div>`;}).join('');
   list.innerHTML=`<div class="cp-h" data-k="s">Recent sessions</div>${sess}<div class="cp-h" data-k="f">Recent folders</div>${fold}<div class="cp-empty" hidden></div>`;
   cpFilter();
@@ -2536,8 +2580,8 @@ async function cpChoose(r){
   const cwd=s?s.cwd:f?.path;if(!cwd)return;
   cpCloseT=setTimeout(closeCPop,RM.matches?250:520);
   if(REAL&&!(await desktop.fs.exists(cwd).catch(()=>false))){toast('That folder is gone: '+cwd,4000);return;}
-  if(s&&!/^[\w-]{1,80}$/.test(s.id))return;
-  const t=openAgent(cwd,s?{cmd:'claude --resume '+s.id}:{});bringToFront(t);ping(t);
+  if(s&&!SESSION_ID.test(s.id))return;
+  const t=openAgent(cwd,s?{cmd:'claude --resume '+s.id,resumed:s.prompt}:{});bringToFront(t);ping(t);
   log.info('claude',s?'session resumed':'claude started in a recent folder');
 }
 app.addEventListener('click',e=>{

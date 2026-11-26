@@ -394,6 +394,30 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a drag cancelled after its row went away ends after a second, and is picked up again if it comes back', async ({ app, sandbox }) => {
+    const { page } = app;
+    const todo = path.join(sandbox, 'notes', 'todo.md');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), path.join(sandbox, 'notes'));
+    await expect(row(page, todo)).toHaveCount(1);
+    // A drag starts and never ends where the page can see it (Escape after its row was re-listed away).
+    await page.evaluate((sel) => {
+      (globalThis as any).__dt = new DataTransfer();
+      document.querySelector(sel)!.dispatchEvent(new DragEvent('dragstart', { dataTransfer: (globalThis as any).__dt, bubbles: true, cancelable: true }));
+    }, rowSel(todo));
+    expect(await page.evaluate(() => !!(globalThis as any).eval('sideDrag'))).toBe(true);
+    // no dragover anywhere for a second: the drag is over, so the listing sync runs again
+    await expect.poll(() => page.evaluate(() => (globalThis as any).eval('sideDrag')), { timeout: 3_000 }).toBe(null);
+    // the same drag back over Helm (it was only outside the window): picked up again
+    await page.evaluate(() => {
+      document.getElementById('tree')!.dispatchEvent(new DragEvent('dragover', { dataTransfer: (globalThis as any).__dt, bubbles: true, cancelable: true }));
+    });
+    expect(await page.evaluate(() => (globalThis as any).eval('sideDrag')?.path)).toBe(todo);
+    // and a dragend ends it for good
+    await page.evaluate(() => document.dispatchEvent(new DragEvent('dragend', { bubbles: true })));
+    expect(await page.evaluate(() => (globalThis as any).eval('sideDrag'))).toBe(null);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test("a drop on a subfolder's indent goes into that subfolder, not the root", async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
@@ -632,6 +656,20 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
 });
 
 test.describe('sidebar drag in the demo', { tag: '@demo' }, () => {
+  test('a folder-in-use note names every window working there, as the bar does', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const notes = await page.evaluate(() => {
+      const g = globalThis as any;
+      const root = g.eval('DEMO_ROOT');
+      // the demo's third window works in styles; a second one joins it
+      g.eval('createTerm')({ cwd: root + '/styles', x: 60, y: 60 });
+      return [g.eval('termsNote')([root + '/styles']), g.eval('termsNote')([root + '/src']), g.eval('termsNote')([root + '/assets'])];
+    });
+    expect(notes).toEqual(['. Terminal styles and terminal styles are in this folder', '. Claude · src is in this folder', '']);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('a demo file dragged onto a folder moves there', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     const top: string = await page.evaluate(() => (globalThis as any).eval('DEMO_TOP'));

@@ -1,7 +1,10 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+import { launchApp } from '../fixtures/app';
+import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
  * The sidebar's rail of projects (round 4, variant 1): drag the edge to resize
@@ -51,6 +54,12 @@ async function clickBoard(page: Page) {
   expect(p).not.toBeNull();
   await page.mouse.click(p!.x, p!.y);
 }
+/** The text in a terminal window (its xterm buffer). */
+const termText = (page: Page, expr: string) =>
+  read<string>(
+    page,
+    `(t=>{const b=t.term.buffer.active,o=[];for(let y=0;y<b.length;y++)o.push(b.getLine(y)?.translateToString(true)??'');return o.join('\\n');})(${expr})`,
+  );
 const collapsed = (page: Page) => read<boolean>(page, "document.querySelector('#app').classList.contains('collapsed')");
 
 /** The empty middle of the rail (no chip or button under it). */
@@ -151,6 +160,89 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('Ctrl+B is left to editors and fields; while peeking it opens the sidebar', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    // the file editor (in the peek) keeps Ctrl+B
+    await page.locator('#tree .row.file').first().click();
+    const ta = page.locator('.peek.on textarea');
+    await expect(ta).toBeVisible();
+    await ta.click();
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(300);
+    expect(await collapsed(page)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.peek')).toHaveCount(0);
+    // so does a text field
+    await page.locator('#root-in').click();
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(300);
+    expect(await collapsed(page)).toBe(false);
+    // folded and peeking: Ctrl+B opens the sidebar for good
+    await clickBoard(page);
+    await page.keyboard.press('Control+b');
+    expect(await settledWidth(page)).toBe(44);
+    const spot = await emptyRailSpot(page);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await page.keyboard.press('Control+b');
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    expect(await settledWidth(page)).toBe(250);
+    expect(await collapsed(page)).toBe(false);
+    await expect(page.locator('#side #side-full')).toBeVisible();
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('the peek keeps the tree scroll, and stays open while a row is dragged out of it', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await clickBoard(page);
+    await page.keyboard.press('Control+b');
+    await settledWidth(page);
+    expect(await read<boolean>(page, "(t=>t.scrollHeight>t.clientHeight+60)(document.querySelector('#tree'))")).toBe(true);
+    await read(page, "document.querySelector('#tree').scrollTop=60");
+    const spot = await emptyRailSpot(page);
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    expect(await read<number>(page, "document.querySelector('#tree').scrollTop")).toBe(60);
+    await hoverAway(page);
+    await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
+    expect(await read<number>(page, "document.querySelector('#tree').scrollTop")).toBe(60);
+    // a drag from the peek: it stays open after the pointer leaves, until the drag ends
+    await page.mouse.move(spot.x, spot.y);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await read(page, "(globalThis.__dt=new DataTransfer(),document.querySelector('#rpeek #tree .row.file').dispatchEvent(new DragEvent('dragstart',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true})))");
+    expect(await read<boolean>(page, 'peekDrag')).toBe(true);
+    await hoverAway(page);
+    await page.waitForTimeout(600);
+    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await read(page, "document.querySelector('#rpeek #tree .row.file').dispatchEvent(new DragEvent('dragend',{dataTransfer:globalThis.__dt,bubbles:true}))");
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    expect(await read<boolean>(page, 'peekDrag')).toBe(false);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('windows follow the moving edge on their own springs and settle where they were on the board', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await page.waitForTimeout(600);
+    const before = await read<number[]>(page, 'tiles.map(t=>Math.round(t.x))');
+    await clickBoard(page);
+    await page.keyboard.press('Control+b');
+    // while the sidebar folds, the windows lag behind the board's edge
+    await expect.poll(() => read<boolean>(page, 'tiles.some(t=>Math.abs(t.off||0)>1)'), { timeout: 2_000, intervals: [16, 16, 32] }).toBe(true);
+    expect(await settledWidth(page)).toBe(44);
+    expect(await read<boolean>(page, 'tiles.every(t=>!t.off&&!t.ov)')).toBe(true);
+    // board coordinates unchanged (the board grew), and each window drawn exactly there
+    expect(await read<number[]>(page, 'tiles.map(t=>Math.round(t.x))')).toEqual(before);
+    const drift = await read<number>(
+      page,
+      "(b=>Math.max(...tiles.map(t=>Math.abs(t.el.getBoundingClientRect().left-(b.left+t.x-board.scrollLeft)))))(document.querySelector('#board').getBoundingClientRect())",
+    );
+    expect(drift).toBeLessThan(1);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('a chip and a project row show their git changes; a file opens its diff', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
@@ -213,6 +305,9 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     await page.keyboard.press('Enter');
     await expect(page.locator('section.tile')).toHaveCount(before + 1);
     expect(await read(page, "tiles.filter(t=>t.kind==='agent').at(-1).agentCmd")).toBe(`claude --resume ${id}`);
+    // the demo agent says which session it resumed
+    const prompt = await read<string>(page, 'cpData.sessions[0].prompt');
+    await expect.poll(() => termText(page, "tiles.filter(t=>t.kind==='agent').at(-1)")).toContain(`Resumed: ${prompt}`);
     await expect(cp).not.toHaveClass(/\bon\b/);
     // a folder starts plain claude there
     await page.locator('#rail-claude').click();
@@ -299,6 +394,16 @@ test.describe('rail of projects (app)', { tag: '@app' }, () => {
     await page.keyboard.press('Control+b');
     await page.waitForTimeout(400);
     expect(await collapsed(page)).toBe(false);
+    // the rename field keeps it too
+    const notes = page.locator('#tree .row.dir', { hasText: 'notes' });
+    await notes.focus();
+    await page.keyboard.press('F2');
+    await expect(page.locator('#tree .row .ren')).toBeFocused();
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(300);
+    expect(await collapsed(page)).toBe(false);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#tree .row .ren')).toHaveCount(0);
     await clickBoard(page);
     await page.keyboard.press('Control+b');
     expect(await settledWidth(page)).toBe(44);
@@ -372,7 +477,7 @@ test.describe('rail of projects (app)', { tag: '@app' }, () => {
     await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(2);
     await expect(cp.locator('.cp-row[data-k=s] .pr')).toHaveText(['rail e2e: fix the alpha readme', 'beta session prompt']);
     await expect(cp.locator('.cp-row[data-k=s] b')).toHaveText(['alpha', 'beta']);
-    await expect(cp.locator('.cp-row[data-k=s] .n')).toHaveText(['6 messages', '2 messages']);
+    await expect(cp.locator('.cp-row[data-k=s] .n')).toHaveText(['4 messages', '2 messages']);
     await expect(cp.locator('.cp-row[data-k=f] b')).toHaveText(['alpha', 'beta']);
     // search
     await page.keyboard.type('beta');
@@ -396,5 +501,40 @@ test.describe('rail of projects (app)', { tag: '@app' }, () => {
     expect(logs()).not.toContain('fix the alpha readme');
     expect(logs()).not.toContain('beta session prompt');
     expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('the Claude folder in sandbox mode', { tag: '@app' }, () => {
+  test('HELM_E2E_CLAUDE_HOME points the Claude popover at another folder', async () => {
+    const root = makeSandbox();
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-claude-home-'));
+    const dir = path.join(home, 'projects', 'elsewhere');
+    fs.mkdirSync(dir, { recursive: true });
+    const id = 'abcdef01-2345-4678-89ab-cdef01234567';
+    const cwd = path.join(root, 'beta');
+    fs.writeFileSync(
+      path.join(dir, id + '.jsonl'),
+      [
+        JSON.stringify({ type: 'user', cwd, message: { role: 'user', content: 'from the other claude home' } }),
+        JSON.stringify({ type: 'assistant', cwd, message: { role: 'assistant', content: [{ type: 'text', text: 'ok' }] } }),
+      ].join('\n') + '\n',
+    );
+    // what the sandbox's own .claude folder holds is not shown when the variable is set
+    writeClaudeFixture(root);
+    const { app, stop } = await launchApp(root, { HELM_E2E_CLAUDE_HOME: home });
+    try {
+      const { page } = app;
+      await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
+      await page.locator('#claude-drop').click();
+      const cp = page.locator('#cpop');
+      await expect(cp).toHaveClass(/\bon\b/);
+      await expect(cp.locator('.cp-row[data-k=s] .pr')).toHaveText(['from the other claude home']);
+      expect(await read<string>(page, 'cpData.sessions[0].id')).toBe(id);
+      expect(app.consoleErrors).toEqual([]);
+    } finally {
+      await stop();
+      removeSandbox(root);
+      fs.rmSync(home, { recursive: true, force: true });
+    }
   });
 });
