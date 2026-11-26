@@ -27,6 +27,7 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 
 use crate::job::{self, Job};
+use crate::logging::{OkLevel, timed_with};
 
 /// Longest a `Data` event waits to collect more output.
 const BATCH_INTERVAL: Duration = Duration::from_millis(8);
@@ -249,7 +250,12 @@ pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String
     let tree = match child.as_raw_handle() {
         Some(h) => {
             if let Err(e) = outer.assign(h) {
-                eprintln!("helm: {e}");
+                tracing::warn!(
+                    area = "pty",
+                    pid = child.process_id().unwrap_or(0),
+                    reason = e.as_str(),
+                    "could not join the kill-on-close job"
+                );
             }
             Job::plain().and_then(|j| j.assign(h).map(|_| j)).ok()
         }
@@ -430,6 +436,58 @@ fn input_loop(
     }
 }
 
+/// How often a terminal with output reports its throughput.
+const METER_WINDOW: Duration = Duration::from_secs(60);
+
+/// Output counters for one terminal (sizes and counts only, never text).
+struct Meter {
+    started: Instant,
+    window: Instant,
+    win_bytes: u64,
+    win_msgs: u64,
+    bytes: u64,
+    msgs: u64,
+}
+
+impl Meter {
+    fn new(now: Instant) -> Meter {
+        Meter {
+            started: now,
+            window: now,
+            win_bytes: 0,
+            win_msgs: 0,
+            bytes: 0,
+            msgs: 0,
+        }
+    }
+
+    /// Counts one `Data` event. Once a minute has passed since the window
+    /// started, returns the window's (bytes, messages) and starts a new one.
+    fn data(&mut self, bytes: usize, now: Instant) -> Option<(u64, u64)> {
+        self.win_bytes += bytes as u64;
+        self.win_msgs += 1;
+        self.bytes += bytes as u64;
+        self.msgs += 1;
+        if now.duration_since(self.window) < METER_WINDOW {
+            return None;
+        }
+        let out = (self.win_bytes, self.win_msgs);
+        self.window = now;
+        self.win_bytes = 0;
+        self.win_msgs = 0;
+        Some(out)
+    }
+
+    /// (bytes, messages, seconds) since the terminal started.
+    fn totals(&self, now: Instant) -> (u64, u64, u64) {
+        (
+            self.bytes,
+            self.msgs,
+            now.duration_since(self.started).as_secs(),
+        )
+    }
+}
+
 /// Turns a byte stream into text, holding back a character split across
 /// reads until the rest of it arrives.
 #[derive(Default)]
@@ -494,6 +552,56 @@ impl Ptys {
     }
 }
 
+/// Logs what a terminal event says about the terminal (sizes, counts and
+/// exit codes; never its text).
+fn log_event(id: u32, event: &PtyEvent, meter: &Mutex<Meter>) {
+    let now = Instant::now();
+    let mut m = meter.lock().unwrap_or_else(|e| e.into_inner());
+    match event {
+        PtyEvent::Data { text } => {
+            if let Some((bytes, msgs)) = m.data(text.len(), now) {
+                tracing::info!(
+                    area = "pty",
+                    id = id,
+                    bytes = bytes,
+                    msgs = msgs,
+                    "output last minute"
+                );
+            }
+        }
+        PtyEvent::Exit { exit_code } => {
+            let (bytes, msgs, secs) = m.totals(now);
+            tracing::info!(
+                area = "pty",
+                id = id,
+                code = exit_code,
+                secs = secs,
+                bytes = bytes,
+                msgs = msgs,
+                "exit"
+            );
+        }
+        PtyEvent::Error { message } => {
+            tracing::error!(
+                area = "pty",
+                id = id,
+                reason = message.as_str(),
+                "terminal error"
+            );
+        }
+    }
+}
+
+/// The program's file name, without its folder (`pwsh.exe`).
+fn program_name(file: &Option<String>) -> String {
+    match file.as_deref().filter(|f| !f.is_empty()) {
+        Some(f) => Path::new(f)
+            .file_name()
+            .map_or_else(|| f.to_string(), |n| n.to_string_lossy().into_owned()),
+        None => "default".into(),
+    }
+}
+
 /// Starts a terminal and keeps it in `live` under `id` until it exits.
 /// `deliver` passes an event on and returns false when nobody can receive it
 /// any more (the window closed or reloaded): the terminal is then ended and
@@ -507,18 +615,24 @@ fn start_tracked(
 ) -> Result<(), String> {
     let exited = Arc::new(AtomicBool::new(false));
     let orphaned = Arc::new(AtomicBool::new(false));
+    let meter = Mutex::new(Meter::new(Instant::now()));
     let sink: Sink = {
         let live = live.clone();
         let exited = exited.clone();
         let orphaned = orphaned.clone();
         Arc::new(move |event: PtyEvent| {
             let is_exit = matches!(event, PtyEvent::Exit { .. });
+            log_event(id, &event, &meter);
             let delivered = deliver(event);
             if is_exit {
                 exited.store(true, Ordering::SeqCst);
             }
-            if !delivered {
-                orphaned.store(true, Ordering::SeqCst);
+            if !delivered && !orphaned.swap(true, Ordering::SeqCst) {
+                tracing::warn!(
+                    area = "pty",
+                    id = id,
+                    "window stopped listening, terminal ended"
+                );
             }
             if is_exit || !delivered {
                 let pty = live.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
@@ -561,13 +675,28 @@ pub async fn pty_spawn(
         rows,
     };
     tauri::async_runtime::spawn_blocking(move || {
-        start_tracked(&live, id, &opts, job::global(), move |event| {
-            on_event.send(event).is_ok()
-        })?;
-        Ok(id)
+        timed_with("pty", "spawn", OkLevel::Info, |kv| {
+            kv.num("id", id)
+                .str("shell", &program_name(&opts.file))
+                .num("args", opts.args.len())
+                .str("cwd", &opts.cwd)
+                .num("cols", opts.cols)
+                .num("rows", opts.rows);
+            start_tracked(&live, id, &opts, job::global(), move |event| {
+                on_event.send(event).is_ok()
+            })?;
+            Ok(id)
+        })
     })
     .await
-    .map_err(|e| format!("could not start the terminal: {e}"))?
+    .map_err(|e| {
+        tracing::error!(
+            area = "pty",
+            reason = e.to_string().as_str(),
+            "spawn worker failed"
+        );
+        format!("could not start the terminal: {e}")
+    })?
 }
 
 // Sync commands run on the main thread; these only queue work or make one
@@ -575,7 +704,12 @@ pub async fn pty_spawn(
 
 #[tauri::command]
 pub fn pty_write(state: tauri::State<'_, Ptys>, id: u32, data: String) -> Result<(), String> {
-    state.get(id)?.write(&data)
+    // One call per keystroke: only failures and slow calls are logged, and
+    // never what was typed.
+    timed_with("pty", "write", OkLevel::Silent, |kv| {
+        kv.num("id", id);
+        state.get(id)?.write(&data)
+    })
 }
 
 #[tauri::command]
@@ -585,19 +719,25 @@ pub fn pty_resize(
     cols: u16,
     rows: u16,
 ) -> Result<(), String> {
-    state.get(id)?.resize(cols, rows)
+    timed_with("pty", "resize", OkLevel::Debug, |kv| {
+        kv.num("id", id).num("cols", cols).num("rows", rows);
+        state.get(id)?.resize(cols, rows)
+    })
 }
 
 #[tauri::command]
 pub fn pty_kill(state: tauri::State<'_, Ptys>, id: u32) -> Result<(), String> {
-    let pty = state
-        .live
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .remove(&id)
-        .ok_or_else(|| format!("no terminal {id}"))?;
-    pty.kill();
-    Ok(())
+    timed_with("pty", "kill", OkLevel::Info, |kv| {
+        kv.num("id", id);
+        let pty = state
+            .live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(&id)
+            .ok_or_else(|| format!("no terminal {id}"))?;
+        pty.kill();
+        Ok(())
+    })
 }
 
 #[cfg(test)]
@@ -789,6 +929,18 @@ mod tests {
             }
             std::thread::sleep(Duration::from_millis(50));
         }
+    }
+
+    #[test]
+    fn meter_reports_once_a_minute_while_output_flows() {
+        let t0 = Instant::now();
+        let mut m = Meter::new(t0);
+        assert_eq!(m.data(100, t0 + Duration::from_secs(1)), None);
+        assert_eq!(m.data(50, t0 + Duration::from_secs(30)), None);
+        assert_eq!(m.data(10, t0 + Duration::from_secs(61)), Some((160, 3)));
+        assert_eq!(m.data(5, t0 + Duration::from_secs(62)), None);
+        assert_eq!(m.data(5, t0 + Duration::from_secs(150)), Some((10, 2)));
+        assert_eq!(m.totals(t0 + Duration::from_secs(200)), (170, 5, 200));
     }
 
     #[test]

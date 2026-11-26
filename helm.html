@@ -380,6 +380,37 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 </div>
 
 <script>
+/* ==================== log ====================
+   Errors, slow moments and startup timings, so a log can be handed to Claude to find a problem.
+   In the Tauri app entries go to the day's log file (batched every second, errors at once);
+   in the artifact and the demo they stay in memory (the last 500), for Settings > Copy log.
+   Metadata only: never terminal text, file contents, clipboard contents or anything typed. */
+const log=(()=>{
+  const RING=[],MAX=500;let q=[],timer=0,detailed=null;
+  const ipc=()=>window.__TAURI__?.core?.invoke;
+  function flush(){clearTimeout(timer);timer=0;if(!q.length)return;const entries=q;q=[];try{ipc()('log_write',{entries}).catch(()=>{});}catch{}}
+  function add(level,area,msg,data){
+    if(level==='debug'&&!detailed)return;
+    const e={t:Date.now(),level,area:String(area),msg:String(msg),data:data??null};
+    RING.push(e);if(RING.length>MAX)RING.shift();
+    if(ipc()){q.push({level,area:e.area,msg:e.msg,data:e.data});if(level==='error')flush();else if(!timer)timer=setTimeout(flush,1000);}
+  }
+  const val=v=>typeof v==='string'?'"'+v.replace(/"/g,'\\"').replace(/\r/g,'\\r').replace(/\n/g,'\\n')+'"':typeof v==='object'?val(JSON.stringify(v)):String(v);
+  const fields=d=>d==null?'':typeof d!=='object'?'  data='+val(d):(s=>s?'  '+s:'')(Object.entries(d).filter(([,v])=>v!=null).map(([k,v])=>k+'='+val(v)).join(' '));
+  const line=e=>new Date(e.t).toISOString()+' '+e.level.toUpperCase().padEnd(5)+' '+e.area+'  '+e.msg+fields(e.data);
+  addEventListener('pagehide',flush);
+  return{error:(a,m,d)=>add('error',a,m,d),warn:(a,m,d)=>add('warn',a,m,d),info:(a,m,d)=>add('info',a,m,d),debug:(a,m,d)=>add('debug',a,m,d),
+    entries:()=>RING.slice(),text:()=>RING.map(line).join('\n'),get tauri(){return !!ipc();},
+    setDetailed(on){on=!!on;if(on===detailed)return;detailed=on;try{ipc()?.('log_set_detailed',{on}).catch(()=>{});}catch{}}};
+})();
+addEventListener('error',e=>{if(e instanceof ErrorEvent)log.error('page','uncaught error',{message:e.message,source:e.filename,line:e.lineno,col:e.colno,stack:e.error?.stack});});
+addEventListener('unhandledrejection',e=>{const r=e.reason;log.error('page','unhandled rejection',{message:r?.message??String(r),stack:r?.stack});});
+try{if(PerformanceObserver.supportedEntryTypes?.includes('longtask'))new PerformanceObserver(l=>{for(const t of l.getEntries())if(t.duration>200)log.warn('page','long task',{ms:Math.round(t.duration)});}).observe({type:'longtask',buffered:true});}catch{}
+const T0=performance.now();
+let firstTermLogged=false;
+/* startup timings: ms since the page started loading, unless a phase gives its own duration */
+const phase=(name,data)=>log.info('startup',name,Object.assign({ms:Math.round(performance.now())},data));
+
 /* ==================== helpers ==================== */
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -616,7 +647,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -632,6 +663,7 @@ async function applySettings(save){
   const id=++applyId,ui=uiFont(),code=codeFont(),root=document.documentElement.style;
   root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);
   document.documentElement.classList.toggle('lite',!!SET.lite);
+  log.setDetailed(SET.detailedLogs);
   if(save)store.set('canvas-terminal-settings',SET);
   for(const t of tiles)if(t.term&&t.term.options.scrollback!==SET.history)t.term.options.scrollback=SET.history;
   loadFont(ui);await loadFont(code);if(id!==applyId)return;
@@ -651,9 +683,15 @@ function buildSettings(m){
     <hr>
     <div class="row2"><label for="s-hist">Terminal history</label><select id="s-hist">${HISTORY_OPTS.map(n=>`<option value="${n}"${n===SET.history?' selected':''}>${n.toLocaleString('en-US')} lines</option>`).join('')}</select></div>
     <div class="tg"><div>Reduce effects<small>Turns off the glass blur, the heaviest thing to draw. Animations stay the same.</small></div><button class="switch" id="s-lite" role="switch" aria-label="Reduce effects" aria-checked="${!!SET.lite}"></button></div>
+    <div class="tg"><div>Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div><button class="switch" id="s-dlog" role="switch" aria-label="Detailed logs" aria-checked="${!!SET.detailedLogs}"></button></div>
+    <div class="row2"><span>${log.tauri?'Log files':'Log'}</span><button class="mini" id="s-log">${log.tauri?'Open logs folder':'Copy log'}</button></div>
     <hr><button class="mini reset">Reset to defaults</button>`;
   m.querySelector('#s-hist').onchange=e=>{SET.history=+e.target.value;applySettings(true);};
   m.querySelector('#s-lite').onclick=e=>{SET.lite=!SET.lite;e.currentTarget.setAttribute('aria-checked',String(SET.lite));applySettings(true);};
+  m.querySelector('#s-dlog').onclick=e=>{SET.detailedLogs=!SET.detailedLogs;e.currentTarget.setAttribute('aria-checked',String(SET.detailedLogs));applySettings(true);};
+  m.querySelector('#s-log').onclick=()=>{
+    if(log.tauri)window.__TAURI__.core.invoke('log_open_folder').catch(()=>toast('Could not open the logs folder'));
+    else navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));};
   m.querySelector('#s-ui').onchange=e=>{SET.ui=e.target.value;applySettings(true);};
   m.querySelector('#s-code').onchange=e=>{SET.code=e.target.value;applySettings(true);};
   m.querySelector('.dn').onclick=()=>setSize(SET.size-1);
@@ -985,9 +1023,9 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     term.write('\x1b[38;2;255;214;10mNot running as admin. Turn on Sudo for Windows (Settings > System > Advanced, mode: Inline), or run the Claude app as administrator.\x1b[0m\r\n');}
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
-  let ran=!run;sess.onData(d=>{term.write(d);if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
+  let ran=!run;sess.onData(d=>{term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
   sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
-  sess.onError(e=>{setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
+  sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   term.onData(d=>sess.write(d));
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   term.attachCustomKeyEventHandler(e=>{
@@ -1406,7 +1444,7 @@ function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){
   return{onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
     write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{})};}
 async function startReal(){
-  REAL=true;
+  REAL=true;const t0=performance.now();
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
   FS={sep,home,norm:win?p=>p.replace(/\//g,'\\').replace(/\\+$/,'').toLowerCase():p=>p.replace(/\/+$/,''),
     async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
@@ -1440,6 +1478,7 @@ async function startReal(){
     saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();
   } else createTerm({cwd:root,x:28,y:56,w:Math.min(620,board.clientWidth-56),h:360});
   front?.term?.focus();
+  phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});
 }
 function showGate(html,actions){
   const g=document.createElement('div');g.className='gate';g.innerHTML=`<div class="card">${html}<div style="display:flex;gap:8px;flex-wrap:wrap" class="acts"></div></div>`;
@@ -1449,7 +1488,7 @@ function showGate(html,actions){
 async function boot(){
   desktop=window.claude?await window.claude.use('desktop').catch(()=>null):null;
   if(!desktop?.fs){
-    startDemo();
+    startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});
     const st=await desktop?.install?.state().catch(()=>'unavailable');
     const bn=document.createElement('div');bn.className='banner';
     if(st==='available'){bn.innerHTML='<span>Demo with sample files. Install it for your real shell and files.</span><button class="btn">Install as app</button>';
@@ -1464,6 +1503,7 @@ async function boot(){
     const r=await desktop.window.setOptions(opts);if(r.reloading)return;
   }catch{}
   const state=await desktop.permissions.state('full-access').catch(()=>'unavailable');
+  phase('boot',{script:Math.round(performance.now()-T0),mode:'real',access:state});
   if(state==='granted')return startReal();
   $('#root-in').value='';$('#tree').innerHTML='<li class="note">Your files show here once access is allowed.</li>';
   if(state==='prompt'){

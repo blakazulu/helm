@@ -35,16 +35,21 @@ pub struct ExecResult {
     pub code: Option<i32>,
     pub signal: Option<String>,
     pub truncated: bool,
+    /// Why Helm could not run or wait for the command (for the log; the
+    /// page sees the same text in `stderr`).
+    #[serde(skip)]
+    pub failure: Option<String>,
 }
 
 impl ExecResult {
     fn failed(message: String) -> ExecResult {
         ExecResult {
             stdout: String::new(),
-            stderr: message,
+            stderr: message.clone(),
             code: None,
             signal: None,
             truncated: false,
+            failure: Some(message),
         }
     }
 }
@@ -122,7 +127,11 @@ fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> Exec
 
     // Global job first, so the per-command job nests inside it.
     if let Err(e) = job::global().assign(child.as_raw_handle()) {
-        eprintln!("helm: {e}");
+        tracing::warn!(
+            area = "exec",
+            reason = e.as_str(),
+            "could not join the kill-on-close job"
+        );
     }
     let tree = if own_job {
         Job::plain()
@@ -158,16 +167,19 @@ fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> Exec
     let mut code = None;
     let mut signal = None;
     let mut note = String::new();
+    let mut failure = None;
     if waited == WAIT_OBJECT_0 {
         code = child.wait().ok().and_then(|s| s.code());
     } else {
         if waited == WAIT_TIMEOUT {
             signal = Some("SIGTERM".to_string());
         } else {
-            note = format!(
-                "\nhelm: could not wait for cmd.exe: {}",
+            let why = format!(
+                "could not wait for cmd.exe: {}",
                 std::io::Error::last_os_error()
             );
+            note = format!("\nhelm: {why}");
+            failure = Some(why);
         }
         match &tree {
             Some(t) => {
@@ -191,6 +203,7 @@ fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> Exec
         code,
         signal,
         truncated: out_cut || err_cut,
+        failure,
     }
 }
 

@@ -1,39 +1,99 @@
 //! The Tauri commands the front end calls. Each one is a thin wrapper that runs
-//! its blocking work on a worker thread, off the main thread.
+//! its blocking work on a worker thread, off the main thread, and goes through
+//! `logging::timed_with`: failures are logged with their reason, slow calls
+//! as warnings, and quick successes at info (or debug for frequent calls).
+//! Only metadata is logged: paths, sizes, counts, exit codes, timings.
+
+use std::path::Path;
 
 use crate::exec::{self, ExecResult};
 use crate::fsops::{self, DirEntry, Stat};
+use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
 
 async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
-    tauri::async_runtime::spawn_blocking(f)
-        .await
-        .map_err(|e| format!("EIO: worker failed: {e}"))
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| {
+        tracing::error!(
+            area = "app",
+            reason = e.to_string().as_str(),
+            "worker failed"
+        );
+        format!("EIO: worker failed: {e}")
+    })
 }
 
 #[tauri::command]
 pub async fn helm_readdir(path: String) -> Result<Vec<DirEntry>, String> {
-    blocking(move || fsops::read_dir(&path)).await?
+    blocking(move || {
+        timed_with("fs", "readdir", OkLevel::Debug, |kv| {
+            kv.str("path", &path);
+            let entries = fsops::read_dir(&path)?;
+            kv.num("entries", entries.len());
+            Ok(entries)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]
 pub async fn helm_stat(path: String) -> Result<Stat, String> {
-    blocking(move || fsops::stat(&path)).await?
+    blocking(move || {
+        timed_with("fs", "stat", OkLevel::Debug, |kv| {
+            kv.str("path", &path);
+            fsops::stat(&path)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]
 pub async fn helm_exists(path: String) -> Result<bool, String> {
-    blocking(move || fsops::exists(&path)).await
+    blocking(move || {
+        timed_with("fs", "exists", OkLevel::Debug, |kv| {
+            kv.str("path", &path);
+            let found = fsops::exists(&path);
+            kv.num("found", found);
+            Ok(found)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]
 pub async fn helm_read_file(path: String, encoding: String) -> Result<String, String> {
-    blocking(move || fsops::read_file(&path, &encoding)).await?
+    blocking(move || {
+        timed_with("fs", "read_file", OkLevel::Info, |kv| {
+            kv.str("path", &path).str("encoding", &encoding);
+            let data = fsops::read_file(&path, &encoding)?;
+            kv.num("bytes", data.len());
+            Ok(data)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]
 pub async fn helm_write_file(path: String, data: String) -> Result<(), String> {
-    blocking(move || fsops::write_file(&path, &data)).await?
+    blocking(move || {
+        timed_with("fs", "write_file", OkLevel::Info, |kv| {
+            kv.str("path", &path).num("bytes", data.len());
+            fsops::write_file(&path, &data)
+        })
+    })
+    .await?
+}
+
+/// The program a command line starts (`git` for `git status`), never its
+/// arguments, which can hold secrets.
+fn program_of(command: &str) -> String {
+    let c = command.trim_start();
+    let first = match c.strip_prefix('"') {
+        Some(rest) => rest.split('"').next().unwrap_or(""),
+        None => c.split_whitespace().next().unwrap_or(""),
+    };
+    Path::new(first)
+        .file_name()
+        .map_or_else(|| first.to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 #[tauri::command]
@@ -43,15 +103,103 @@ pub async fn helm_exec(
     timeout_ms: Option<u64>,
 ) -> Result<ExecResult, String> {
     let timeout = timeout_ms.unwrap_or(exec::DEFAULT_TIMEOUT_MS);
-    blocking(move || exec::run_command(&command, cwd.as_deref(), timeout)).await
+    blocking(move || {
+        let mut out = None;
+        // The result goes back to the page either way; the log calls a
+        // command that could not run, or ran out of time, a failure. Output
+        // is never logged, only its size.
+        let _ = timed_with("exec", "run", OkLevel::Debug, |kv| {
+            kv.str("program", &program_of(&command))
+                .str("cwd", cwd.as_deref().unwrap_or(""));
+            if logging::detailed() {
+                kv.str("command", &command);
+            }
+            let r = exec::run_command(&command, cwd.as_deref(), timeout);
+            match r.code {
+                Some(code) => kv.num("code", code),
+                None => kv.str("code", "none"),
+            };
+            kv.num("out_bytes", r.stdout.len())
+                .num("err_bytes", r.stderr.len())
+                .num("truncated", r.truncated);
+            let verdict = match (&r.failure, &r.signal) {
+                (Some(why), _) => Err(why.clone()),
+                (None, Some(_)) => Err(format!("timed out after {timeout} ms")),
+                (None, None) => Ok(()),
+            };
+            out = Some(r);
+            verdict
+        });
+        out.expect("run_command always returns")
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn helm_open_path(path: String) -> Result<(), String> {
-    blocking(move || os::open_path(&path)).await?
+    blocking(move || {
+        timed_with("os", "open_path", OkLevel::Info, |kv| {
+            kv.str("path", &path);
+            os::open_path(&path)
+        })
+    })
+    .await?
 }
 
 #[tauri::command]
 pub fn helm_os() -> OsInfo {
-    os::os_info()
+    timed("os", "info", || Ok(os::os_info())).expect("os_info cannot fail")
+}
+
+// ---- log --------------------------------------------------------------------
+
+/// Lines from the page (errors, long tasks, startup timings). Only failures
+/// and slow calls of this command itself are logged.
+#[tauri::command]
+pub fn log_write(entries: Vec<LogEntry>) {
+    let _ = timed_with("log", "write", OkLevel::Silent, |kv| {
+        kv.num("entries", entries.len());
+        logging::write_js(&entries);
+        Ok(())
+    });
+}
+
+/// Settings > Detailed logs.
+#[tauri::command]
+pub fn log_set_detailed(on: bool) {
+    let _ = timed_with("log", "set_detailed", OkLevel::Silent, |_| {
+        logging::set_detailed(on);
+        Ok(())
+    });
+}
+
+/// Settings > Open logs folder.
+#[tauri::command]
+pub async fn log_open_folder() -> Result<(), String> {
+    blocking(move || {
+        timed_with("log", "open_folder", OkLevel::Info, |kv| {
+            let dir = logging::dir().ok_or("the log is not running")?;
+            let dir = dir.to_string_lossy().into_owned();
+            kv.str("path", &dir);
+            std::fs::create_dir_all(&dir).map_err(|e| format!("could not create {dir}: {e}"))?;
+            os::open_path(&dir)
+        })
+    })
+    .await?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn program_of_keeps_only_the_program() {
+        assert_eq!(program_of("git show \"HEAD:a b.txt\""), "git");
+        assert_eq!(program_of("  npm run build -- --token=x"), "npm");
+        assert_eq!(
+            program_of("\"C:\\Program Files\\Git\\bin\\git.exe\" status"),
+            "git.exe"
+        );
+        assert_eq!(program_of(""), "");
+    }
 }
