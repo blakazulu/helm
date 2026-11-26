@@ -427,3 +427,12 @@ mod tests {
         assert_eq!(program_of(""), "");
     }
 }
+
+// ---- closing ----------------------------------------------------------------
+
+/// The page's close handler has started (see `closing.rs`), with the paths of
+/// its unsaved files. Nothing is logged here; a forced close logs the paths.
+#[tauri::command]
+pub fn close_ack(unsaved: Vec<String>, guard: tauri::State<'_, crate::closing::CloseGuard>) {
+    guard.ack(unsaved);
+}

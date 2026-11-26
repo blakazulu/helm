@@ -95,7 +95,8 @@ function killStrayWebViews(sandbox: string) {
 /**
  * Starts the debug build in sandbox mode on `sandbox` and connects to its WebView2.
  * `extraEnv` adds variables for one launch (test switches such as HELM_E2E_ADMIN_DECLINED),
- * `args` command-line arguments (such as Helm's own `--deelevate-failed`).
+ * `args` command-line arguments (such as Helm's own `--deelevate-failed`), `exe` another build
+ * of the app (only the performance run uses one).
  * The page is reloaded once with listeners attached, so console errors from
  * startup are caught too.
  */
@@ -103,10 +104,11 @@ export async function launchApp(
   sandbox: string,
   extraEnv: Record<string, string> = {},
   args: string[] = [],
+  exe: string = APP_EXE,
 ): Promise<{ app: HelmApp; stop: () => Promise<void> }> {
-  if (!fs.existsSync(APP_EXE)) throw new Error(`No app build at ${APP_EXE}. The build-app setup project makes it.`);
+  if (!fs.existsSync(exe)) throw new Error(`No app build at ${exe}. The build-app setup project makes it.`);
   const port = await freePort();
-  const child = spawn(APP_EXE, args, {
+  const child = spawn(exe, args, {
     env: {
       ...process.env,
       HELM_E2E: '1',

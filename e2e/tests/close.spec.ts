@@ -2,6 +2,8 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { launchApp, type HelmApp } from '../fixtures/app';
+import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 
 /**
@@ -158,6 +160,24 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a close request while another dialog is up does not stack a second prompt', async ({ app }) => {
+    const { page } = app;
+    // Any other dialog (a paste clash, Restart now's prompt): here a plain one.
+    await page.evaluate(() => {
+      (globalThis as any).eval('askChoice')('Another question', 'Something else is being asked.', [['cancel', 'Cancel'], ['ok', 'OK', true]]);
+    });
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText('Another question');
+    windowsClose(app.pid);
+    await page.waitForTimeout(800);
+    await expect(page.locator('.dlg')).toHaveCount(1);
+    await expect(dlg).toContainText('Another question');
+    expect(alive(app.pid)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test("Don't save closes Helm, and nothing Helm started is left running", async ({ app, sandbox }) => {
     test.setTimeout(120_000);
     const { page } = app;
@@ -205,5 +225,98 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     expect(fs.readFileSync(path.join(sandbox, 'alpha', 'src', 'app.js'), 'utf8')).toBe("console.log('alpha');\n");
     expect(logText(sandbox)).toMatch(/closing .*unsaved=true/);
     expect(logText(sandbox)).toContain('Helm closing');
+  });
+});
+
+/** A fresh app with one unsaved edit in alpha/src/app.js and its PowerShell terminal ready. */
+async function appWithUnsavedFile(): Promise<{ app: HelmApp; root: string; file: string; stop: () => Promise<void> }> {
+  const root = makeSandbox();
+  const { app, stop } = await launchApp(root);
+  const { page } = app;
+  await expect.poll(() => termText(page, 0), { timeout: 30_000 }).toContain(root);
+  const file = path.join(root, 'alpha', 'src', 'app.js');
+  await page.evaluate((p) => (globalThis as any).eval('openFileTile')(p), file);
+  const ta = page.locator('section.tile textarea[aria-label="Edit app.js"]');
+  await expect(ta).toHaveValue("console.log('alpha');\n");
+  await ta.fill("console.log('unsaved');\n");
+  await expect.poll(() => dirty(page)).toBe(true);
+  return { app, root, file, stop };
+}
+
+/** The processes Helm started that stay running (a shell's short startup helpers left out). */
+async function lastingChildren(app: HelmApp): Promise<Proc[]> {
+  let kids: Proc[] = [];
+  await expect.poll(() => (kids = helmChildren(app.pid)).map((k) => k.name.toLowerCase()), { timeout: 20_000 }).toContain('pwsh.exe');
+  await new Promise((r) => setTimeout(r, 1500));
+  return stillRunning(kids);
+}
+
+test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () => {
+  test('a stuck page: the next close request after 3 s closes Helm, and its children go too', async () => {
+    test.setTimeout(150_000);
+    const { app, root, file, stop } = await appWithUnsavedFile();
+    try {
+      const { page } = app;
+      // One answered request first, so Rust knows the unsaved file.
+      windowsClose(app.pid);
+      await expect(page.locator('.dlg.on')).toContainText('Save changes to app.js?');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      const kids = await lastingChildren(app);
+
+      // The page's main thread is stuck for a minute (not awaited: it never answers).
+      void page.evaluate(() => {
+        const end = Date.now() + 60_000;
+        while (Date.now() < end) {
+          /* stuck */
+        }
+      }).catch(() => {});
+      await new Promise((r) => setTimeout(r, 500));
+      windowsClose(app.pid);
+      await new Promise((r) => setTimeout(r, 3500));
+      expect(alive(app.pid)).toBe(true); // the first unanswered request only starts the wait
+      windowsClose(app.pid);
+      await expect.poll(() => alive(app.pid), { timeout: 15_000 }).toBe(false);
+      await expect.poll(() => stillRunning(kids).map((k) => `${k.name} ${k.pid}`), { timeout: 10_000 }).toEqual([]);
+      const log = logText(root);
+      expect(log).toMatch(/did not answer a close request within 3 s; closing anyway.*unsaved=1/);
+      expect(log).toContain(file);
+      expect(fs.readFileSync(file, 'utf8')).toBe("console.log('alpha');\n");
+    } finally {
+      await stop();
+      removeSandbox(root);
+    }
+  });
+
+  test('a save that never finishes: the third close request within 5 s closes Helm', async () => {
+    test.setTimeout(150_000);
+    const { app, root, file, stop } = await appWithUnsavedFile();
+    try {
+      const { page } = app;
+      const kids = await lastingChildren(app);
+      // The save hangs (an unreachable drive, say).
+      await page.evaluate(() => {
+        for (const t of (globalThis as any).eval('tiles')) if (t.kind === 'file') t.view.save = () => new Promise(() => {});
+      });
+      windowsClose(app.pid);
+      const dlg = page.locator('.dlg.on');
+      await expect(dlg).toContainText('Save changes to app.js?');
+      await dlg.locator('button', { hasText: 'Save' }).last().click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      // The second request only brings Helm to the front...
+      windowsClose(app.pid);
+      await page.waitForTimeout(500);
+      expect(alive(app.pid)).toBe(true);
+      // ...the third closes it.
+      windowsClose(app.pid);
+      await expect.poll(() => alive(app.pid), { timeout: 15_000 }).toBe(false);
+      await expect.poll(() => stillRunning(kids).map((k) => `${k.name} ${k.pid}`), { timeout: 10_000 }).toEqual([]);
+      const log = logText(root);
+      expect(log).toMatch(/closing without waiting for the prompt.*requests=3 unsaved=1/);
+      expect(log).toContain(file);
+    } finally {
+      await stop();
+      removeSandbox(root);
+    }
   });
 });

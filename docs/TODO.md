@@ -9,7 +9,7 @@ Everything else is covered by `npm run e2e` (sandbox mode). These need your real
 1. Run `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe` (after `cargo tauri build` in `src-tauri`). It asks no admin rights and installs to `%LOCALAPPDATA%\Helm`.
 2. Start menu: **Helm** is there with the Fleet icon. Open it.
 3. The taskbar shows the Fleet icon. Close Helm and check Task Manager: no `pwsh`, `cmd`, `bash` or `claude` left from Helm.
-4. Settings > Apps > Installed apps lists Helm; uninstalling it keeps your logs and `settings.json`.
+4. Settings > Apps > Installed apps lists Helm. Uninstall with **Delete the application data** unticked: `%LOCALAPPDATA%\Helm\logs`, `%LOCALAPPDATA%\Helm\settings.json` and `%LOCALAPPDATA%\com.helm.app` all stay. Install again, then uninstall with it ticked: all three are gone (and `%LOCALAPPDATA%\Helm` if nothing else is in it).
 
 ### Start as administrator (UAC)
 

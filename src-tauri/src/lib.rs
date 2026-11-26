@@ -1,5 +1,6 @@
 mod admin;
 mod clip;
+mod closing;
 mod commands;
 mod e2e;
 mod exec;
@@ -47,6 +48,9 @@ pub fn run() {
     job::global();
     tauri::Builder::default()
         .manage(pty::Ptys::default())
+        .manage(closing::CloseGuard::default())
+        // A close request the page does not answer in time closes Helm anyway.
+        .on_window_event(closing::on_window_event)
         .setup(move |app| {
             use tauri::Manager;
             // The watcher never reports Helm's own writes (log, settings,
@@ -89,6 +93,7 @@ pub fn run() {
             commands::log_write,
             commands::log_set_detailed,
             commands::log_open_folder,
+            commands::close_ack,
             commands::admin_state,
             commands::set_start_admin,
             commands::restart_app,

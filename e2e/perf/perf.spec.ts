@@ -6,6 +6,9 @@ import type { Page } from '@playwright/test';
 import { launchApp } from '../fixtures/app';
 import { APP_EXE } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
+
+/** HELM_E2E_EXE (this run only): a ready build to measure, otherwise the debug test build. */
+const EXE = process.env.HELM_E2E_EXE || APP_EXE;
 import { expect, test } from '../fixtures';
 
 /**
@@ -121,10 +124,10 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
   const idleS = Number(process.env.HELM_PERF_IDLE_S || 120);
   const root = makeSandbox(); // alpha and beta (git), notes
   for (const n of ['gamma', 'delta', 'epsilon']) addProject(root, n); // 5 git projects in all
-  const { app, stop } = await launchApp(root);
+  const { app, stop } = await launchApp(root, {}, [], EXE);
   const result: Record<string, unknown> = {
     date: new Date().toISOString(),
-    exe: APP_EXE,
+    exe: EXE,
     cores: os.cpus().length,
     cpu: os.cpus()[0]?.model,
   };

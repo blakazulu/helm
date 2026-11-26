@@ -47,7 +47,7 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 | `helm.adminState / setStartAdmin / restartApp` | `admin_state`, `set_start_admin`, `restart_app` | `admin`, `settings` |
 | `helm.clipRead / clipWrite`, `helm.transferPlan / transferRun` | `clip_read`, `clip_write`, `transfer_plan`, `transfer_run` (progress over a `Channel`) | `clip`, `transfer` |
 | `log.*` (batched), Settings > Detailed logs / Open logs folder | `log_write`, `log_set_detailed`, `log_open_folder` | `logging` |
-| sandbox check at boot, Reduce effects read-out | `helm_e2e`, `window_frame` | `e2e`, `frame` |
+| sandbox check at boot, Reduce effects read-out | `helm_e2e`, `window_frame` | `e2e`, `frame` |\n| close handler started (unsaved paths) | `close_ack` | `closing` |
 
 `app.dock.setIcon`, `window.setOptions` and `permissions` are no-ops that answer like a granted, installed app.
 
@@ -61,18 +61,18 @@ The third world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the s
 - `git`, `watch`: one-call project status and discovery; the `notify` watcher (300 ms debounce, build folders ignored, overflow throttled).
 - `admin`, `settings`: Start as administrator and `%LOCALAPPDATA%\Helm\settings.json`.
 - `clip`, `transfer`: the Windows file clipboard (`CF_HDROP` + drop effect) and safe copy and move (temp file + rename, source removed only after a full copy).
-- `frame`: Windows 11 rounded corners and a read-out of the backdrop (Mica or none).
+- `frame`: Windows 11 rounded corners and a read-out of the backdrop (Mica or none).\n- `closing`: the close fallback (above, under Window and closing) and the `close_ack` state.
 - `logging`, `perf`: the daily log in `%LOCALAPPDATA%\Helm\logs` and Helm's CPU and memory every 5 minutes.
 - `e2e`: sandbox mode and test-screen placement (below).
 
 ### Window and closing
 
-No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws the Glass strip (`buildTopbar`): "Helm", the ADMIN badge, minimize, maximize or restore, close; the strip is the drag region (`data-tauri-drag-region="deep"`). `guardClose()` listens to `onCloseRequested`, so the strip's close, Alt+F4, the taskbar and any other close request all pass through it: with unsaved files it restores and focuses the window and runs `confirmUnsavedAll()` (the per-file Save / Don't save / Cancel prompt). Cancel or a failed save calls `preventDefault`; otherwise the queued log lines are sent and Tauri destroys the window (no second request), the app exits and the kill-on-close job ends every child. A second close request while the prompt is up is ignored.
+No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws the Glass strip (`buildTopbar`): "Helm", the ADMIN badge, minimize, maximize or restore, close; the strip is the drag region (`data-tauri-drag-region="deep"`). `guardClose()` listens to `onCloseRequested`, so the strip's close, Alt+F4, the taskbar and any other close request all pass through it: with unsaved files it restores and focuses the window and runs `confirmUnsavedAll()` (the per-file Save / Don't save / Cancel prompt). Cancel or a failed save calls `preventDefault`; otherwise the queued log lines are sent and Tauri destroys the window (no second request), the app exits and the kill-on-close job ends every child. Every request is acknowledged to Rust at once (`close_ack`, with the unsaved paths). Helm can always close: `closing.rs` (`on_window_event`) closes the app when a request finds the previous one unacknowledged for 3 s (a stuck or crashed page), logging the last known unsaved paths; and while the prompt or any other dialog is up, a request only brings Helm to the front, but the third within 5 s closes it without waiting (a save that never finishes), logged as a warning with the unsaved paths.
 
 ### Dev loop, build and tests
 
 - `cargo tauri dev` in `src-tauri`: debug Helm on the real folders. Restart it after editing `helm.html`.
-- `cargo tauri build`: release `helm.exe` (no console window) and the per-user NSIS installer `target\release\bundle\nsis\Helm_<version>_x64-setup.exe` (installs to `%LOCALAPPDATA%\Helm`, Start menu shortcut, icon from `src-tauri/icons`, made with `cargo tauri icon icons/app-icon.png` from `drawIcon()` at 1024 px).
+- `cargo tauri build`: release `helm.exe` (no console window) and the per-user NSIS installer `target\release\bundle\nsis\Helm_<version>_x64-setup.exe` (installs to `%LOCALAPPDATA%\Helm`, Start menu shortcut; `src-tauri/windows/hooks.nsh` makes the uninstaller's Delete the application data box also remove `%LOCALAPPDATA%\Helm\logs` and `settings.json`; icon from `src-tauri/icons`, made with `cargo tauri icon icons/app-icon.png` from `drawIcon()` at 1024 px).
 - `npm run e2e` in `e2e/`: builds the debug app with `e2e/tauri.e2e.json` (window created hidden, a test-only resize permission) and the demo page, and runs Playwright against both: the app over the DevTools protocol of its WebView2, the demo in Chromium. `npm run e2e:perf` measures idle CPU, memory and an output burst (`e2e/perf/perf.spec.ts`).
 - **Sandbox mode** (`HELM_E2E=1`, `HELM_E2E_ROOT`): the sidebar root is the throwaway folder, and settings, logs and the WebView2 profile live in `<root>\.helm-e2e\`, never in the user's folders; Helm never relaunches through UAC and Restart now is refused.
 - **Second-screen rule:** in sandbox mode the window opens centered on the test screen (`HELM_E2E_SCREEN`, otherwise the largest screen other than the main one with at least 1280x800 of work area, otherwise the main one), never on the main screen first.

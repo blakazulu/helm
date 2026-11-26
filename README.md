@@ -18,13 +18,13 @@ cargo tauri build
 
 This makes `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe`, a per-user installer (no admin rights needed to install).
 
-**Install:** run that setup file and follow it. Helm installs to `%LOCALAPPDATA%\Helm`, adds Helm to the Start menu with the Fleet icon, and can be removed from Settings > Apps like any app. Open it from the Start menu.
+**Install:** run that setup file and follow it. Helm installs to `%LOCALAPPDATA%\Helm`, adds Helm to the Start menu with the Fleet icon, and can be removed from Settings > Apps like any app. Open it from the Start menu. When you uninstall, ticking **Delete the application data** also removes Helm's saved layout, settings and logs; left unticked, they all stay for the next install.
 
 **Start as administrator** is on by default: Helm asks Windows for approval once when it opens, then Helm and everything it starts (shells, Claude windows, scripts) runs as administrator, and the taskbar reads "Helm (admin)". The switch sits at the bottom of the `+` and right-click shell menus; a change applies the next time Helm starts, and **Restart now** applies it at once. Decline the prompt and Helm opens without admin ("Running without admin"). The setting lives in `%LOCALAPPDATA%\Helm\settings.json`.
 
 **Files and Explorer:** copy or cut files in Explorer, then select a sidebar folder in Helm and press `Ctrl+V` (or right-click the folder > Paste). The other way round, right-click a sidebar file or folder > Copy or Cut (or `Ctrl+C` / `Ctrl+X`), then paste in Explorer. A name that is already there asks Replace, Keep both or Skip. `Ctrl+V` in a terminal while files are on the clipboard types their quoted paths.
 
-**Closing:** the close button, `Alt+F4` and the taskbar all ask about unsaved files first (Save, Don't save, Cancel). When Helm closes, every shell and program it started closes with it.
+**Closing:** the close button, `Alt+F4` and the taskbar all ask about unsaved files first (Save, Don't save, Cancel). When Helm closes, every shell and program it started closes with it. If Helm ever stops answering, press close again after a few seconds and it closes anyway.
 
 **Logs:** `%LOCALAPPDATA%\Helm\logs`, one file per day (Settings > Open logs folder). They hold failures and timings, never terminal output, file contents, clipboard contents or anything you type.
 

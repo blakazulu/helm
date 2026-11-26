@@ -28,7 +28,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - End-to-end tests for the Explorer clipboard: pasting copied and cut files, Copy and Cut for Explorer, all three answers to a name clash and Apply to all, a folder pasted into itself, paths pasted into a terminal, a destination without write access, and a 2,000-file folder with progress. While the tests run, a helper keeps everything on your clipboard that is plain data (text, images, HTML, rich text, files and the like) and puts it back when they finish; anything it cannot keep is named in the test output instead of being wiped silently, and if your clipboard cannot be saved at all it is left alone. What the tests put on the clipboard stays out of Windows clipboard history.
 - Helm desktop app: closing Helm asks about unsaved files first, the same Save, Don't save or Cancel prompt as closing a file window, whether you use the close button on the strip, Alt+F4 or the taskbar. Cancel keeps Helm open; a minimized Helm comes back to ask. When Helm closes, every shell and program it started closes with it.
 - Helm desktop app: an installer. `cargo tauri build` makes `Helm_<version>_x64-setup.exe`, which installs Helm for your user only (no admin rights needed) with a Start menu shortcut, and Helm shows the Fleet icon in the Start menu, the taskbar and its window.
-- End-to-end tests for closing: the prompt from the strip's close button and from a Windows close request (as Alt+F4 and the taskbar send it), Cancel keeping Helm open, and Don't save closing Helm with none of its shells or their programs left running.
+- End-to-end tests for closing: the prompt from the strip's close button and from a Windows close request (as Alt+F4 and the taskbar send it), Cancel keeping Helm open, no second prompt over another dialog, Don't save closing Helm with none of its shells or their programs left running, and Helm still closing when its page is stuck or a save never finishes.
 - Performance measurements (`npm run e2e:perf` in `e2e/`): idle CPU with 3 terminals and 5 projects, memory, and a 50,000-line burst in a terminal. The numbers are in `docs/TODO.md`.
 - Project folder with documentation: README, CLAUDE.md, architecture, decisions, open work, and a local preview script.
 - Settings: Terminal history, how many lines each terminal keeps (2,000 by default, was 5,000).
@@ -41,6 +41,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - The flowing lines between windows keep flowing while you drag a window.
 - The spacing in the app's top strip now grows and shrinks with the text size setting, like the rest of Helm.
 - `npm run e2e` runs the app and demo tests only; the performance run is separate.
+- Uninstalling with Delete the application data ticked now also removes Helm's logs and settings file; unticked, everything stays as before.
 - End-to-end tests open their windows on a second screen when there is one (the largest screen other than the main one, at least 1280x800; small screens are never used), so the main screen stays free while they run. `HELM_E2E_SCREEN` picks another screen.
 
 ### Fixed
@@ -53,6 +54,8 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - Large files no longer recolor on every keystroke, and line numbers no longer rebuild while typing.
 - A window filled with the green light now keeps filling the board when Helm's window gets smaller or bigger, and the green light still brings it back to its own size. A window too big for a smaller board can now be scrolled into view: the board shows thin scrollbars only while a window reaches past its edge.
 - Dragging or resizing a filled window now makes it a normal window again (as in Windows), so it stays where you put it when Helm's window changes size.
+- Helm can always be closed: if its page stops answering, a second close after 3 seconds closes it anyway, and three closes within 5 seconds close it even while a save is stuck (the log names any unsaved files). Closing while another question is on screen no longer stacks a second prompt; Helm just comes to the front.
+- The ADMIN badge in the app's top strip now scales with the text size setting.
 
 ### Security
 - The terminal scripts Helm loads from the CDN are pinned with integrity hashes, so a changed or tampered copy is refused instead of run.

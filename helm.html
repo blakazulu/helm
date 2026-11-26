@@ -396,7 +396,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .tauri .topbar{position:fixed;left:0;right:0;top:0;z-index:90;height:calc(34px*var(--k));display:flex;align-items:center;gap:calc(10px*var(--k));padding-left:calc(14px*var(--k));
   background:rgba(22,22,32,.5);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 -.5px 0 rgba(255,255,255,.08);user-select:none;cursor:default}
 .tauri .topbar .tb-name{font-weight:600;font-size:calc(12px*var(--k));color:rgba(255,255,255,.9)}
-.tauri .topbar .tb-adm{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.05em;color:#FFD60A;background:rgba(255,214,10,.15);padding:2px 7px;border-radius:999px}
+.tauri .topbar .tb-adm{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.05em;color:#FFD60A;background:rgba(255,214,10,.15);padding:calc(2px*var(--k)) calc(7px*var(--k));border-radius:999px}
 .tauri .topbar .tb-adm[hidden]{display:none}
 .tauri .topbar .tb-ctl{margin-left:auto;height:100%;display:flex}
 .tauri .topbar .tb-ctl button{width:calc(46px*var(--k));height:100%;padding:0;border:0;background:none;color:rgba(255,255,255,.82);display:grid;place-items:center;cursor:default}
@@ -1797,18 +1797,27 @@ function frameEffects(){
 /* closing Helm (the strip's close, Alt+F4, the taskbar, any other close request): unsaved files get
    the save prompt first, as when closing a file window. Cancel (or a failed save) keeps Helm open;
    otherwise Tauri destroys the window, which does not ask again, and the kill-on-close job ends
-   every process Helm started. A second request while the prompt is up is ignored. */
+   every process Helm started. Each request is acknowledged to Rust at once (close_ack, with the
+   unsaved paths): if the page cannot answer (stuck or crashed), Rust closes Helm on the next request
+   after 3 s (closing.rs). While a prompt or another dialog is up, a request only brings Helm to the
+   front; the third request within 5 s closes Helm anyway (a save that never finishes cannot trap it). */
 function guardClose(){
-  const win=window.__TAURI__.window.getCurrentWindow();let asking=false;
+  const win=window.__TAURI__.window.getCurrentWindow();let asking=false,reqs=[];
+  const unsavedPaths=()=>[...(peek?.v?.dirty?[peek.path]:[]),...tiles.filter(t=>t.kind==='file'&&t.view?.dirty).map(t=>t.path)];
+  const front=async()=>{if(await win.isMinimized().catch(()=>false))await win.unminimize().catch(()=>{});await win.setFocus().catch(()=>{});};
   win.onCloseRequested(async e=>{
-    if(asking){e.preventDefault();return;}
+    const unsaved=unsavedPaths();
+    try{window.__TAURI__.core.invoke('close_ack',{unsaved}).catch(()=>{});}catch{}
+    const now=Date.now();reqs=reqs.filter(t=>now-t<5000);reqs.push(now);
+    if(asking||dialogOpen){
+      if(reqs.length>=3){log.warn('window','closing without waiting for the prompt',{requests:reqs.length,unsaved:unsaved.length,files:unsaved.join('; ')||null});await log.flush();return;}
+      e.preventDefault();front();return;}
     /* the log is written in batches: what is queued goes out before the window does */
-    const dirty=peek?.v?.dirty||tiles.some(t=>t.kind==='file'&&t.view?.dirty);
-    if(!dirty){log.info('window','closing');await log.flush();return;}
+    if(!unsaved.length){log.info('window','closing');await log.flush();return;}
     asking=true;let ok=true;
-    try{if(await win.isMinimized().catch(()=>false))await win.unminimize().catch(()=>{});await win.setFocus().catch(()=>{});ok=await confirmUnsavedAll();}
+    try{await front();ok=await confirmUnsavedAll();}
     catch(err){log.error('window','close prompt failed',{reason:err?.message??String(err)});}
-    finally{asking=false;}
+    finally{asking=false;reqs=[];}
     if(ok){log.info('window','closing',{unsaved:true});await log.flush();}else{e.preventDefault();log.info('window','close cancelled');}
   }).catch(err=>log.error('window','close requests unavailable',{reason:err?.message??String(err)}));
 }
