@@ -1696,7 +1696,7 @@ function selItems(row){
 /* a click with Ctrl or Shift only changes the selection (no peek, no folder opening); true when it did */
 function selClick(e,p){if(!e.ctrlKey&&!e.shiftKey)return false;if(e.shiftKey)selRange(p,e.ctrlKey);else selToggle(p);return true;}
 /* Arrow keys, Home and End move through the visible rows and select the one reached (with Shift: the range from
-   the anchor, with Ctrl: the focus only); Ctrl+A selects the focused row's folder. Everywhere, demo included. */
+   the anchor, with Ctrl: the focus only, the lead stays a selected row); Ctrl+A selects the focused row's folder. Everywhere, demo included. */
 $('#tree').addEventListener('keydown',e=>{
   if(dialogOpen||menu||renaming||e.altKey||e.metaKey||e.target.matches('input,textarea,select'))return;
   const k=e.key,row=e.target.closest('.row');
@@ -1705,7 +1705,7 @@ $('#tree').addEventListener('keydown',e=>{
     const i=row?rs.indexOf(row):-1,down=k==='ArrowDown';
     const r=rs[k==='Home'?0:k==='End'?rs.length-1:i<0?(down?0:rs.length-1):clamp(0,i+(down?1:-1),rs.length-1)];
     r.focus();r.scrollIntoView({block:'nearest'});
-    if(e.shiftKey)selRange(r.dataset.path,e.ctrlKey);else if(e.ctrlKey)selPath=r.dataset.path;else selectRow(r.dataset.path);
+    if(e.shiftKey)selRange(r.dataset.path,e.ctrlKey);else if(!e.ctrlKey)selectRow(r.dataset.path);
     return;}
   if(e.ctrlKey&&!e.shiftKey&&(e.code==='KeyA'||k.toLowerCase()==='a')){e.preventDefault();selAll(row);}
 });
@@ -1755,7 +1755,7 @@ function entryLi(en){
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(!open)selDrop(en.path,true);
         if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
         else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
-      row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+      row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
       row._open=()=>sub.hidden?toggle():null;
       row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
@@ -1764,7 +1764,7 @@ function entryLi(en){
       let clickT=0;
       row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
       row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey)return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
-      row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openPeek(en.path);}});
+      row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);openPeek(en.path);}});
     }
     return li;
 }
@@ -2278,19 +2278,21 @@ let sideDrag=null,sideDropEffect='none';
 }
 /* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
    Ctrl+C, Ctrl+X, Delete (Recycle Bin, after asking), Shift+Delete (permanently, after asking) on the selection
-   (nothing when nothing is selected, whatever row has the focus); Ctrl+V pastes into one folder: the focused folder, a
-   focused file's folder, or the sidebar's own folder when nothing is selected; F2 (rename the focused row),
-   Ctrl+Shift+N (new folder). The key's position counts, so it also works on the Hebrew layout. */
+   (nothing when nothing is selected, whatever row has the focus). Ctrl+V pastes into one folder and Ctrl+Shift+N
+   makes one there: a highlighted row's (the focused row when it is selected, else the lead row when it is
+   selected: that folder, or a file's folder), else the sidebar's own folder. F2 renames the focused row. The key's position counts, so it also works on the Hebrew layout. */
 document.addEventListener('keydown',e=>{
   if(!SIDE_FILES()||dialogOpen||menu||renaming||e.altKey||e.metaKey)return;
   const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
   /* a held key acts once (holding Delete recycles one item, not the next ones too) */
   if(e.repeat){if(e.key==='Delete'||e.key==='F2'||e.ctrlKey)e.preventDefault();return;}
-  const row=a.closest('.row')||(selPath&&rowFor(selPath)),p=row?.dataset.path,dir=!!row?.classList.contains('dir');
-  if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyN'||e.key.toLowerCase()==='n')){e.preventDefault();newFolderIn(!row?rootPath:dir?p:FS.parent(p));return;}
+  const fr=a.closest('.row'),lead=selPath&&isSel(selPath)?rowFor(selPath):null,row=fr||lead,p=row?.dataset.path;
+  /* where Paste and New folder go: only ever a highlighted (selected) row, never one that only has the focus */
+  const hl=fr&&isSel(fr.dataset.path)?fr:lead,into=!hl?rootPath:hl.classList.contains('dir')?hl.dataset.path:FS.parent(hl.dataset.path);
+  if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyN'||e.key.toLowerCase()==='n')){e.preventDefault();newFolderIn(into);return;}
   if(e.ctrlKey&&!e.shiftKey){
     const k={KeyC:'c',KeyX:'x',KeyV:'v'}[e.code]||e.key.toLowerCase();if(k!=='c'&&k!=='x'&&k!=='v')return;
-    if(k==='v'){e.preventDefault();pasteInto(!row?rootPath:dir?p:FS.parent(p));return;}
+    if(k==='v'){e.preventDefault();pasteInto(into);return;}
     e.preventDefault();const ps=selItems().map(x=>x.path);if(ps.length)clipPut(ps,k==='x');return;}
   if(e.ctrlKey)return;
   /* the selection only, never a focused row that is not in it (nothing selected: nothing happens); after

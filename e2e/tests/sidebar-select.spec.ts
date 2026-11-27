@@ -455,4 +455,26 @@ test.describe('selecting many sidebar rows in the demo', { tag: '@demo' }, () =>
     expect((await page.locator('section.tile.k-file .bar b').allTextContents()).map((t) => t.trim()).sort()).toEqual(['main.css', 'theme.css']);
     expect(consoleErrors).toEqual([]);
   });
+
+  test('Enter on a focused row that is not selected selects it, then opens it', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const root: string = await read(page, 'DEMO_ROOT');
+    const [main, theme] = [root + '/styles/main.css', root + '/styles/theme.css'];
+    await expect(row(page, theme)).toBeVisible();
+    await read(page, `selectRow(${JSON.stringify(main)})`);
+    await row(page, theme).focus();
+    await page.keyboard.press('Enter');
+    expect(await selected(page)).toEqual([theme]);
+    await expect(page.locator('.peek.on .peek-head b')).toHaveText('theme.css');
+    await page.keyboard.press('Escape');
+    // a folder: selected, then opened or closed
+    const styles = root + '/styles';
+    await read(page, `selectRow(${JSON.stringify(main)})`);
+    await row(page, styles).focus();
+    await page.keyboard.press('Enter');
+    expect(await selected(page)).toEqual([styles]);
+    await expect(row(page, styles)).not.toHaveClass(/open/);
+    expect(consoleErrors).toEqual([]);
+  });
 });

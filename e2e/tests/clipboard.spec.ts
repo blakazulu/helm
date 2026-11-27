@@ -192,6 +192,36 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('Ctrl+V pastes into a highlighted folder only, never into a folder that only has the focus', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const beta = path.join(sandbox, 'beta');
+    const src = path.join(outside, 'target-check.txt');
+    write(src, 't\n');
+    setClipFiles([src]);
+    await read(page, 'selectRow(null)');
+    // notes and beta selected, then beta Ctrl+clicked out: beta keeps the focus, the paste goes into notes
+    await row(page, notes).click({ modifiers: ['Control'] });
+    await row(page, beta).click({ modifiers: ['Control'] });
+    await row(page, beta).click({ modifiers: ['Control'] });
+    await expect(row(page, beta)).toBeFocused();
+    await page.keyboard.press('Control+v');
+    await expect.poll(() => fs.existsSync(path.join(notes, 'target-check.txt'))).toBe(true);
+    expect(fs.existsSync(path.join(beta, 'target-check.txt'))).toBe(false);
+    // nothing selected any more (notes Ctrl+clicked out too): the sidebar's own folder
+    await row(page, notes).click({ modifiers: ['Control'] });
+    await expect(row(page, notes)).toBeFocused();
+    await page.keyboard.press('Control+v');
+    await expect.poll(() => fs.existsSync(path.join(sandbox, 'target-check.txt'))).toBe(true);
+    expect(fs.existsSync(path.join(beta, 'target-check.txt'))).toBe(false);
+    // Ctrl+Down moves the focus only: no row becomes the lead
+    await read(page, `selectRow(null)`);
+    await row(page, notes).focus();
+    await page.keyboard.press('Control+ArrowDown');
+    expect(await read<string | null>(page, 'selPath')).toBe(null);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a clash asks Replace, Keep both or Skip, and each answer does what it says', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
