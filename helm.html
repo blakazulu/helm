@@ -1598,7 +1598,7 @@ const KEYS=[
   {id:'file.pin',k:[KM('Double-click')],d:'On a file: open it as a window'},
   {id:'file.fit',k:[KM('Double-click')],d:'On a table\'s column edge: fit the column'}]},
  {area:'Search',c:'#66D4CF',items:[
-  {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal or the editor unless Settings > Search allows it'},
+  {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal, the editor or a text field unless Settings > Search allows it'},
   {id:'search.content',k:['Ctrl','Shift','F'],d:'Search in files',s:'Works from a terminal too. Again or Esc closes it'},
   {id:'search.mode',k:['Tab','|','/'],d:'Switch between file names and search in files',s:'Or start with / or #'},
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
@@ -1711,7 +1711,7 @@ const PF_ROW={
  /* the artifact: Sudo for Windows per window (the app's switch is Start as administrator) */
  runAdmin:()=>`<div class="pf-row top"><div class="lb">Run as administrator<small data-out="adminNote">${esc(adminNote())}</small></div>${pfSwitch('runAdmin','Run new windows as administrator',ADMIN.mode==='elevated'||ADMIN.want,ADMIN.mode==='elevated')}</div>`,
  startAdmin:()=>`<div class="pf-row top"><div class="lb">Start as administrator<small data-out="adminNote">${esc(adminNote())}</small><button class="mini pri restart" data-act="restart"${adminMismatch()?'':' hidden'}>Restart now</button></div>${pfSwitch('startAdmin','Start Helm as administrator',ADMIN.start)}</div>`,
- shiftSearch:()=>`<div class="pf-row top"><div class="lb">Shift twice works inside a terminal<small>Off: in a terminal or the editor, Shift goes to them and the file search stays closed</small></div>${pfSwitch('shiftSearch','Shift twice works inside a terminal',SET.shiftSearch)}</div>`,
+ shiftSearch:()=>`<div class="pf-row top"><div class="lb">Shift twice works inside a terminal or editor<small>Off: in a terminal, the editor or a text field, Shift goes to them and the file search stays closed</small></div>${pfSwitch('shiftSearch','Shift twice works inside a terminal or editor',SET.shiftSearch)}</div>`,
  index:()=>`<div class="pf-row top"><div class="lb">Index<small data-out="index">${esc(spIndexText())}</small></div></div>`,
  dlog:()=>`<div class="pf-row top"><div class="lb">Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div>${pfSwitch('detailedLogs','Detailed logs',SET.detailedLogs)}</div>`,
  logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
@@ -2241,11 +2241,16 @@ function fileView(path,opts={}){
   v.ready=load().then(()=>{if(v.draft!=null&&v.draft!==v.text)setDirty(true);show(v.line&&v.kind==='text'?'Edit':opts.tab||(v.kind==='image'||v.kind==='doc'||(pk&&v.kind==='text')?'Preview':'Edit'));});
   views.add(v);return v;
 }
-/* the editor's match layer: the text with every match of find ({src,flags}) in a mark (at most 5,000) */
-function findHTML(text,find){let re;try{re=new RegExp(find.src,find.flags.includes('g')?find.flags:find.flags+'g');}catch{return '';}
-  let out='',last=0,n=0,m;
-  while((m=re.exec(text))&&n<5000){if(!m[0]){re.lastIndex++;continue;}out+=esc(text.slice(last,m.index))+'<mark>'+esc(m[0])+'</mark>';last=m.index+m[0].length;n++;}
-  return out+esc(text.slice(last))+'\n';}
+/* the editor's match layer: the text with the ranges search found marked (find: {lines:[[n,[[a,b],...]],...]},
+   UTF-16 offsets in each line). The user's pattern never runs again here: Rust's regex is not the browser's
+   (a pattern can be fine there and hang here), so only what the search returned is marked. */
+function findHTML(text,find){const by=new Map(find?.lines||[]);if(!by.size)return '';
+  const L=text.split('\n');let out='';
+  for(let i=0;i<L.length;i++){const t=L[i],r=by.get(i+1);
+    if(r){let p=0;for(const [a,b] of r){if(a<p||a>=t.length)continue;const z=Math.min(b,t.length);out+=esc(t.slice(p,a))+'<mark>'+esc(t.slice(a,z))+'</mark>';p=z;}out+=esc(t.slice(p));}
+    else out+=esc(t);
+    out+='\n';}
+  return out;}
 function fileChanged(p){const k=FS.norm(p);views.forEach(v=>{if(FS.norm(v.path)===k)v.refresh();});}
 
 /* ==================== file previews: PDF, Word, HTML, CSV and Excel ====================
@@ -3194,8 +3199,8 @@ const PK_UP='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3
 const PK_DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function peekFind(p){
   p.v.ready.then(()=>{if(peek!==p||!p.v.find||p.v.kind!=='text')return;
-    let re;try{re=new RegExp(p.v.find.src,p.v.find.flags.replace('g',''));}catch{return;}
-    const lines=(p.v.draft??p.v.text).split('\n'),hits=[];for(let i=0;i<lines.length&&hits.length<20000;i++)if(re.test(lines[i]))hits.push(i+1);
+    /* the matching lines are the ones search returned */
+    const hits=[...new Set((p.v.find.lines||[]).map(x=>x[0]))].sort((a,b)=>a-b);
     p.hits=hits;const acts=p.card.querySelector('.acts');acts.querySelector('.pk-find')?.remove();if(!hits.length)return;
     const w=document.createElement('span');w.className='pk-find';w.style.display='contents';
     w.innerHTML=`<span class="mc"></span><button class="mini ico" data-pk="prev" aria-label="Previous match (Shift+Enter)" title="Previous match (Shift+Enter)">${PK_UP}</button><button class="mini ico" data-pk="next" aria-label="Next match (Enter)" title="Next match (Enter)">${PK_DOWN}</button>`;
@@ -3292,12 +3297,16 @@ function fzy(q,s,B,want){
   const pos=new Array(n);let req=false,j=m-1;
   for(let i=n-1;i>=0;i--){for(;j>=0;j--){const k=i*m+j;if(D[k]!==-Infinity&&(req||D[k]===M[k])){req=i>0&&j>0&&M[k]===D[k-m-1]+FZ.CONSEC;pos[i]=j--;break;}}}
   return{score,pos};}
-/* list: [{rel,path,ns}] (ns: where the name starts) */
-function jsNames(list,raw,limit,recent){
+/* list: [{rel,path,ns}] (ns: where the name starts). Time-sliced (a long rg --files list never blocks the page
+   for more than a few ms at a time); alive() false: a newer query took over, so it stops (null) */
+async function jsNames(list,raw,limit,recent,alive=()=>true){
   const q=raw.toLowerCase().replace(/\\/g,'/').replace(/\s+/g,'');if(!q)return{top:[],total:0};
-  const hits=[];
-  outer:for(const f of list){const s=f.lk||(f.lk=f.rel.toLowerCase().replace(/\\/g,'/'));let j=0;
-    for(let i=0;i<q.length;i++){j=s.indexOf(q[i],j);if(j<0)continue outer;j++;}
+  const hits=[];let last=performance.now();
+  for(let k=0;k<list.length;k++){const f=list[k];
+    if((k&1023)===0&&performance.now()-last>8){await new Promise(r=>setTimeout(r,0));if(!alive())return null;last=performance.now();}
+    const s=f.lk||(f.lk=f.rel.toLowerCase().replace(/\\/g,'/'));let j=0,ok=true;
+    for(let i=0;i<q.length;i++){j=s.indexOf(q[i],j);if(j<0){ok=false;break;}j++;}
+    if(!ok)continue;
     const B=f.b||(f.b=fzBonus(f.rel,f.ns)),r=fzy(q,s,B,false);if(!r)continue;
     let sc=r.score;const nm=s.slice(f.ns);if(nm===q||nm.replace(/\..*$/,'')===q)sc+=3;else if(nm.startsWith(q))sc+=1.2;
     if(recent.has(FS.norm(f.path)))sc+=1.2;hits.push({f,sc});}
@@ -3307,9 +3316,8 @@ const spItem=(f,pos)=>({path:f.path,rel:f.rel,name:f.ns,pos,proj:''});
 
 /* ---- search in files in the page: regex, globs, scope ---- */
 const spEscRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
-/* the match as a JS regex ({src,flags}) for the preview and the editor's marks; null when JS cannot read it */
-function spFind(st){if(!st.q)return null;let src=st.rx?st.q:spEscRe(st.q);if(st.ww)src='\\b(?:'+src+')\\b';const flags=st.cs?'g':'gi';
-  try{new RegExp(src,flags);return{src,flags};}catch{return null;}}
+/* the matches of one file, for the peek and the editor: [[line,[[a,b],...]],...] with offsets in the whole line */
+const spFindOf=g=>({lines:g.lines.map(l=>[l.n,l.r.map(([a,b])=>[a+(l.cut||0),b+(l.cut||0)])])});
 function spSplitGlobs(s){const out=[];let d=0,cur='';for(const c of s){if(c==='{')d++;if(c==='}')d--;if(c===','&&d<=0){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out.map(x=>x.trim().replace(/\\/g,'/')).filter(Boolean);}
 function spGlobSrc(g){let s='';for(let i=0;i<g.length;i++){const c=g[i];
   if(c==='*'){if(g[i+1]==='*'){s+='.*';i++;if(g[i+1]==='/')i++;}else s+='[^/]*';}
@@ -3337,7 +3345,7 @@ async function jsGrep(files,o,getText,cb){
   const inc=spGlobs(o.include),exc=spGlobs(o.exclude);
   /* globs see the path below the searched folder, as ripgrep's do */
   const dl=o.dir.replace(/[\\/]+$/,'').length+1;
-  const list=files.filter(f=>{if(!within(f.path,o.dir))return false;const r=f.path.slice(dl).replace(/\\/g,'/');return (!inc||inc(r))&&!(exc&&exc(r));});
+  const list=files.filter(f=>{if(!within(f.path,o.dir)||IMG_MIME[extOf(f.path)])return false;const r=f.path.slice(dl).replace(/\\/g,'/');return (!inc||inc(r))&&!(exc&&exc(r));});
   let matches=0,nfiles=0,searched=0,capped=false,batch=[],last=performance.now();
   for(const f of list){if(cb.dead())return;let text=null;try{text=await getText(f);}catch{}
     if(cb.dead())return;if(text==null||text.includes('\u0000'))continue;searched++;
@@ -3348,20 +3356,23 @@ async function jsGrep(files,o,getText,cb){
 /* ---- backends ---- */
 const spTauri={
   names:(q,limit,recent)=>desktop.helm.indexQuery(q,limit,recent),
-  content(o,cb){desktop.helm.grepStart(o,m=>{if(cb.dead())return;if(m.kind==='batch')cb.batch(m.files);else if(m.kind==='done')cb.done(m);else if(m.kind==='error')cb.error(m.message);}).catch(e=>cb.error(e.message||String(e)));
-    return()=>desktop.helm.grepCancel().catch(()=>{});},
+  content(o,cb){let id=null,gone=false;
+    desktop.helm.grepStart(o,m=>{if(cb.dead())return;if(m.kind==='batch')cb.batch(m.files);else if(m.kind==='done')cb.done(m);else if(m.kind==='error')cb.error(m.message);})
+      .then(x=>{id=x;if(gone)desktop.helm.grepCancel(id).catch(()=>{});}).catch(e=>cb.error(e.message||String(e)));
+    return()=>{gone=true;if(id!=null)desktop.helm.grepCancel(id).catch(()=>{});};},
   count:()=>IDX.files,building:()=>IDX.building};
 const spDemo={
   list(){if(SP.list?.root===DEMO_TOP&&SP.list.n===Object.keys(FILES).length)return SP.list.list;
     const list=Object.keys(FILES).filter(r=>!r.split('/').some(s=>SP_SKIP.has(s))).sort().map(r=>({rel:r,path:dfull(r),ns:r.lastIndexOf('/')+1}));
     SP.list={root:DEMO_TOP,n:Object.keys(FILES).length,list};return list;},
-  async names(q,limit,recent){const t=performance.now(),list=this.list(),r=jsNames(list,q,limit,new Set(recent.map(p=>FS.norm(p))));
+  async names(q,limit,recent,alive){const t=performance.now(),list=this.list(),r=await jsNames(list,q,limit,new Set(recent.map(p=>FS.norm(p))),alive);if(!r)return null;
     return{items:r.top.map(x=>spItem(x.f,x.pos)),total:r.total,indexed:list.length,ms:performance.now()-t};},
   content(o,cb){const files=this.list().filter(f=>{const e=extOf(f.rel);return !IMG_MIME[e]&&!DEMO_BIN[f.rel]&&!DEMO_BIG[f.rel];});
     jsGrep(files,o,f=>demoText(f.rel)??null,cb);return()=>{};},
   count(){return this.list().length;},building:()=>false};
 /* the Claude app: rg when it is installed, else a walk of the folders (capped) */
-const spQ=s=>FS.sep==='\\'?'"'+s.replace(/"/g,'')+'"':"'"+s.replace(/'/g,"'\\''")+"'";
+/* a quoted argument: cmd keeps a final backslash from escaping the closing quote only if it is doubled */
+const spQ=s=>FS.sep==='\\'?'"'+s.replace(/"/g,'').replace(/(\\+)$/,'$1$1')+'"':"'"+s.replace(/'/g,"'\\''")+"'";
 /* a regex for cmd.exe's quotes: a literal " or % becomes \x{..} (their meaning in a regex is the same) */
 const spRgPat=src=>FS.sep!=='\\'?src:src.replace(/(\\*)(["%])/g,(m,bs,c)=>{const hx='\\x{'+c.charCodeAt(0).toString(16)+'}';return bs.length%2?bs.slice(1)+hx:bs+hx;});
 const SP_RG_SKIP=[...SP_SKIP].map(d=>'-g '+spQ('!'+d)).join(' ');
@@ -3378,39 +3389,61 @@ const spClaude={
     if(!paths)paths=await spWalk(root,20000);
     const list=paths.map(p=>{const rel=spRel(p);return{rel,path:p,ns:Math.max(rel.lastIndexOf('/'),rel.lastIndexOf('\\'))+1};});
     SP.list={root,at:Date.now(),list};return list;},
-  async names(q,limit,recent){const t=performance.now(),list=await this.list(),r=jsNames(list,q,limit,new Set(recent.map(p=>FS.norm(p))));
+  async names(q,limit,recent,alive){const t=performance.now(),list=await this.list();if(!alive())return null;const r=await jsNames(list,q,limit,new Set(recent.map(p=>FS.norm(p))),alive);if(!r)return null;
     return{items:r.top.map(x=>spItem(x.f,x.pos)),total:r.total,indexed:list.length,ms:performance.now()-t};},
-  content(o,cb){let dead=false;const c={...cb,dead:()=>dead||cb.dead()};
-    (async()=>{
-      if(await spHasRg()){
-        let src=o.regex?o.query:spEscRe(o.query);
-        const g=s=>spSplitGlobs(s).filter(x=>!/["%]/.test(x));
-        const cmd=['rg --json --no-messages --hidden --no-require-git',SP_RG_SKIP,'--max-filesize 4M -m 500',o.case?'-s':'-i',o.word?'-w':'',
-          ...g(o.include).map(x=>'-g '+spQ(x)),...g(o.exclude).map(x=>'-g '+spQ('!'+x)),'-e',spQ(spRgPat(src)),'--',spQ(o.dir)].filter(Boolean).join(' ');
-        let r;try{r=await desktop.childProcess.exec(cmd,{cwd:o.dir,timeout:60000});}catch(e){if(!c.dead())c.error(e.message||String(e));return;}
-        if(c.dead())return;
-        if(r.code===2&&!r.stdout){c.error((r.stderr||'rg failed').split('\n')[0].slice(0,200));return;}
-        const by=new Map(),enc=new TextEncoder(),dec=new TextDecoder();let matches=0;
-        for(const ln of r.stdout.split('\n')){if(!ln.startsWith('{"type":"match"'))continue;let j;try{j=JSON.parse(ln);}catch{continue;}
-          const d=j.data,p=d.path?.text,t=d.lines?.text;if(p==null||t==null)continue;
-          const b=enc.encode(t),u=x=>dec.decode(b.subarray(0,x)).length,line=t.replace(/\r?\n$/,'');
-          let f=by.get(p);if(!f){f={path:p,rel:spRel(p),n:0,lines:[]};by.set(p,f);}
-          const rr=d.submatches.slice(0,60).map(s=>[u(s.start),u(s.end)]).filter(([a,z])=>z>a);f.n+=rr.length;matches+=rr.length;
-          let cut=0,text=line;if(line.length>400&&rr[0]&&rr[0][0]>80){cut=rr[0][0]-60;text=line.slice(cut,cut+400);}else if(line.length>400)text=line.slice(0,400);
-          f.lines.push({n:d.line_number,text,cut,r:rr.map(([a,z])=>[a-cut,Math.min(z-cut,text.length)]).filter(([a])=>a>=0&&a<text.length)});
-          if(matches>=SP_MAX)break;}
-        const files=[...by.values()];for(let i=0;i<files.length&&!c.dead();i+=100)c.batch(files.slice(i,i+100));
-        if(!c.dead())c.done({files:files.length,matches:Math.min(matches,SP_MAX),searched:files.length,capped:matches>=SP_MAX||!!r.truncated});return;}
-      const paths=await spWalk(o.dir,4000);if(c.dead())return;
-      jsGrep(paths.map(p=>({path:p,rel:spRel(p)})),o,async f=>{const x=await FS.load(f.path);return x.kind==='text'?x.text:null;},c);
-    })();
-    return()=>{dead=true;};},
+  nameDelay:120,contentDelay:350,
+  /* one rg at a time: a search asked for while one runs waits, and a newer one replaces it (it never starts);
+     the running one cannot be stopped, so its results are dropped when it ends */
+  content(o,cb){const job={o,cb,dead:false};const c={...cb,dead:()=>job.dead||cb.dead()};job.c=c;
+    if(SP.rgBusy){if(SP.rgNext)SP.rgNext.dead=true;SP.rgNext=job;}else spRgRun(job);
+    return()=>{job.dead=true;};},
   count:()=>SP.list?.list?.length||0,building:()=>false};
+/* a temp folder for rg's pattern file (the Claude app), asked once */
+async function spTempDir(){if(SP.tmp!==undefined)return SP.tmp;SP.tmp=null;
+  try{if(FS.sep==='\\'){const r=await desktop.childProcess.exec('echo %TEMP%',{timeout:5000});const t=r.stdout.trim();if(r.code===0&&t&&!t.includes('%'))SP.tmp=t;}else SP.tmp='/tmp';}catch{}
+  return SP.tmp;}
+async function spRgRun(job){
+  SP.rgBusy=true;
+  try{await spRgSearch(job.o,job.c);}catch(e){if(!job.c.dead())job.c.error(e.message||String(e));}
+  finally{SP.rgBusy=false;const n=SP.rgNext;SP.rgNext=null;if(n&&!n.dead)spRgRun(n);}}
+async function spRgSearch(o,c){
+  /* a % in the folder would be read by cmd: the page's own walk instead */
+  const walk=async()=>{const paths=(await spWalk(o.dir,4000)).filter(p=>!IMG_MIME[extOf(p)]);if(c.dead())return;
+    await jsGrep(paths.map(p=>({path:p,rel:spRel(p)})),o,async f=>{const x=await FS.load(f.path);return x.kind==='text'?x.text:null;},c);};
+  if(!(await spHasRg())||(FS.sep==='\\'&&o.dir.includes('%'))){await walk();return;}
+  if(c.dead())return;
+  const src=o.regex?o.query:spEscRe(o.query),g=s=>spSplitGlobs(s).filter(x=>!/["%]/.test(x));
+  /* the pattern goes in a file (nothing of it reaches the command line), deleted right after */
+  let pat=['-e',spQ(spRgPat(src))],tmp=null;const dir=await spTempDir();
+  if(dir){tmp=dir+FS.sep+'helm-rg-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8)+'.txt';
+    try{await desktop.fs.writeFile(tmp,src,'utf8');pat=['-f',spQ(tmp)];}catch{tmp=null;}}
+  const cmd=['rg --json --no-messages --hidden --no-require-git',SP_RG_SKIP,'--max-filesize 1M -m 100 --max-columns 2000',o.case?'-s':'-i',o.word?'-w':'',
+    ...g(o.include).map(x=>'-g '+spQ(x)),...g(o.exclude).map(x=>'-g '+spQ('!'+x)),...pat,'--',spQ(o.dir)].filter(Boolean).join(' ');
+  let r;try{r=await desktop.childProcess.exec(cmd,{cwd:o.dir,timeout:60000});}
+  finally{if(tmp)desktop.childProcess.exec((FS.sep==='\\'?'del /q ':'rm -f ')+spQ(tmp),{timeout:5000}).catch(()=>{});}
+  if(c.dead())return;
+  if(r.code===2&&!r.stdout){c.error((r.stderr||'rg failed').split('\n')[0].slice(0,200));return;}
+  /* at most 8 MB of its output is read */
+  const out=r.stdout.length>8388608?r.stdout.slice(0,r.stdout.lastIndexOf('\n',8388608)):r.stdout;
+  const by=new Map(),enc=new TextEncoder(),dec=new TextDecoder();let matches=0;
+  for(const ln of out.split('\n')){if(!ln.startsWith('{"type":"match"'))continue;let j;try{j=JSON.parse(ln);}catch{continue;}
+    const d=j.data,p=d.path?.text,t=d.lines?.text;if(p==null||t==null)continue;
+    const b=enc.encode(t),u=x=>dec.decode(b.subarray(0,x)).length,line=t.replace(/\r?\n$/,'');
+    let f=by.get(p);if(!f){f={path:p,rel:spRel(p),n:0,lines:[]};by.set(p,f);}
+    const rr=d.submatches.slice(0,60).map(s=>[u(s.start),u(s.end)]).filter(([a,z])=>z>a);f.n+=rr.length;matches+=rr.length;
+    let cut=0,text=line;if(line.length>400&&rr[0]&&rr[0][0]>80){cut=rr[0][0]-60;text=line.slice(cut,cut+400);}else if(line.length>400)text=line.slice(0,400);
+    f.lines.push({n:d.line_number,text,cut,r:rr.map(([a,z])=>[a-cut,Math.min(z-cut,text.length)]).filter(([a])=>a>=0&&a<text.length)});
+    if(matches>=SP_MAX)break;}
+  const files=[...by.values()];for(let i=0;i<files.length&&!c.dead();i+=100)c.batch(files.slice(i,i+100));
+  if(!c.dead())c.done({files:files.length,matches:Math.min(matches,SP_MAX),searched:files.length,capped:matches>=SP_MAX||!!r.truncated||out.length<r.stdout.length});}
 const spBackend=()=>!REAL?spDemo:IN_TAURI?spTauri:spClaude;
-/* the Helm app: the index of the sidebar root starts with it (setRoot) and follows it */
+/* the Helm app: the index of the sidebar root is built in the background a few seconds after the root is set
+   (so startup is not slowed), or at once when Spotlight opens first; then it follows the root */
+function idxSoon(root){clearTimeout(IDX.t);IDX.root=root;IDX.started=null;IDX.t=setTimeout(()=>idxStart(root),4000);}
+function idxNow(){if(IN_TAURI&&REAL&&IDX.root&&IDX.started!==IDX.root){clearTimeout(IDX.t);idxStart(IDX.root);}}
 function idxStart(root){
-  IDX.building=true;IDX.ready=false;IDX.repos=[];
-  desktop.helm.indexStart(root,e=>{IDX.files=e.files;IDX.bytes=e.bytes;
+  IDX.started=root;IDX.building=true;IDX.ready=false;IDX.repos=[];IDX.capped=false;
+  desktop.helm.indexStart(root,e=>{IDX.files=e.files;IDX.bytes=e.bytes;IDX.capped=!!e.capped;
     if(e.kind==='ready'){IDX.building=false;IDX.ready=true;log.info('search','index ready',{files:e.files,bytes:e.bytes,ms:e.ms});
       desktop.helm.indexInfo().then(i=>{IDX.repos=i.repos||[];}).catch(()=>{});}
     spIndexChanged();pfIndexRow();})
@@ -3422,6 +3455,7 @@ function spIndexChanged(){if(!SP.open||SP.mode!=='names')return;clearTimeout(SP.
 function pfIndexRow(){const o=PF.el?.querySelector('[data-out=index]');if(o)o.textContent=spIndexText();}
 function spIndexText(){const n=spBackend().count(),root=spRoot(),skip='Skips .git, node_modules, build folders and .gitignored files';
   if(IN_TAURI&&REAL&&IDX.building&&!n)return 'Indexing the file names under '+root+'… '+skip;
+  if(IN_TAURI&&REAL&&IDX.capped)return 'Index limit reached: '+nf(n)+' file names under '+root+' are in it, the rest are not found by name. Choose a smaller folder in the sidebar. '+skip;
   return (n?nf(n)+' file names under '+root:'File names under '+root+', read when you search')+'. '+skip+(IN_TAURI&&REAL&&IDX.bytes?' ('+fmtSize(IDX.bytes)+' in memory)':'');}
 
 /* ---- the bar ---- */
@@ -3448,7 +3482,7 @@ function spBuild(){
   el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
   SP.inp.addEventListener('input',()=>{const v=SP.inp.value;
     if(SP.mode==='names'&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
-    if(SP.mode==='names')spNames(v);else{SP.st.q=v;SP.c.run(false);}});
+    if(SP.mode==='names'){const d=spBackend().nameDelay||0;clearTimeout(SP.nT);if(d){SP.nseq++;SP.nT=setTimeout(()=>spNames(v),d);}else spNames(v);}else{SP.st.q=v;SP.c.run(false);}});
   /* keys: search.mode search.move search.peek search.pin search.toggles */
   el.addEventListener('keydown',e=>{
     const main=e.target===SP.inp,glob=!!e.target.matches?.('.sp-gl input');if(!main&&!glob)return;
@@ -3463,7 +3497,7 @@ function spBuild(){
   SP.nl.addEventListener('mousedown',e=>{if(e.target.closest('.sp-nr'))e.preventDefault();});
   SP.nl.addEventListener('click',e=>{const r=e.target.closest('.sp-nr');if(!r)return;SP.sel=+r.dataset.i;spNameOpen(e.ctrlKey||e.metaKey);});
   let lx=-1,ly=-1;SP.nl.addEventListener('mousemove',e=>{if(e.clientX===lx&&e.clientY===ly)return;lx=e.clientX;ly=e.clientY;const r=e.target.closest('.sp-nr');if(r&&+r.dataset.i!==SP.sel)spNameSel(+r.dataset.i,true);});
-  SP.pv.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;const s=SP.pvSel;if(!a||!s)return;spOpenHit(s.g.path,s.h.n,a==='pin');});
+  SP.pv.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;const s=SP.pvSel;if(!a||!s)return;spOpenHit(s.g,s.h.n,a==='pin');});
   spSyncFilters();
 }
 const SP_HINTS={names:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>peek</span><span><kbd>Ctrl+Enter</kbd>pin</span><span><kbd>Tab</kbd>or <kbd>/</kbd> search in files</span><span><kbd>Esc</kbd>close</span>',
@@ -3482,7 +3516,7 @@ function spMode(m){if(m===SP.mode)return;
 /* opts.now: from the keyboard, so no motion; opts.scope: search in that project or folder */
 function spOpen(m,o={}){
   if(dialogOpen||PF.el)return;
-  spBuild();closeMenu(true);
+  idxNow();spBuild();closeMenu(true);
   if(peek&&!peek.v.dirty)closePeek(true);
   if(o.scope){SP.st.scope=o.scope;spSyncFilters();}
   if(!SP.open){
@@ -3520,12 +3554,12 @@ async function spNames(q,quiet){
   const my=++SP.nseq,t=performance.now(),be=spBackend();
   if(!q.trim()){SP.items=spRecentItems();SP.recent=true;SP.sel=0;spNameRender();
     const n=be.count();spStatus(be.building()&&!n?'Indexing…':n?nf(n)+' files indexed':'');return;}
-  let r;try{r=await be.names(q,50,RECENT.map(x=>x.p));}catch(e){if(my===SP.nseq)spStatus('Search failed: '+esc(e.message||String(e)),true);return;}
-  if(my!==SP.nseq||!SP.open||SP.mode!=='names')return;
+  let r;try{r=await be.names(q,50,RECENT.map(x=>x.p),()=>my===SP.nseq);}catch(e){if(my===SP.nseq)spStatus('Search failed: '+esc(e.message||String(e)),true);return;}
+  if(!r||my!==SP.nseq||!SP.open||SP.mode!=='names')return;
   const ms=performance.now()-t;
   SP.items=r.items||[];SP.recent=false;if(!quiet)SP.sel=0;else SP.sel=clamp(0,SP.sel,Math.max(0,SP.items.length-1));spNameRender();
   if(r.building)spStatus('Indexing the files under '+esc(spRoot())+'…');
-  else spStatus(`<b>${nf(r.total)}</b> of ${nf(r.indexed)} files, ${ms<1?ms.toFixed(1):Math.round(ms)} ms`);
+  else spStatus(`<b>${nf(r.total)}</b> of ${nf(r.indexed)} files, ${ms<1?ms.toFixed(1):Math.round(ms)} ms${IDX.capped&&IN_TAURI&&REAL?' (index limit reached)':''}`);
   if(ms>200)log.info('search','slow name search',{ms:Math.round(ms),files:r.indexed,total:r.total});
 }
 function spNameRow(it,i){
@@ -3541,7 +3575,7 @@ function spNameSel(i,hover){if(!SP.items.length)return;SP.sel=clamp(0,i,SP.items
   for(const r of SP.nl.querySelectorAll('.sp-nr')){const on=+r.dataset.i===SP.sel;r.classList.toggle('sel',on);r.setAttribute('aria-selected',String(on));if(on&&!hover)r.scrollIntoView({block:'nearest'});}}
 const spNameMove=d=>spNameSel(SP.sel+d,false);
 function spNameOpen(pin){const it=SP.items[SP.sel];if(!it)return false;spClose(false,true);if(pin)openFileTile(it.path);else openPeek(it.path);return true;}
-function spOpenHit(path,line,pin){const find=SP.find;spClose(false,true);if(pin)openFileTile(path,{tab:'Edit',line,find});else openPeek(path,{line,find});}
+function spOpenHit(g,line,pin){const find=spFindOf(g),path=g.path;spClose(false,true);if(pin)openFileTile(path,{tab:'Edit',line,find});else openPeek(path,{line,find});}
 
 /* ---- contents: filters and scope ---- */
 const spScopeDir=sc=>sc.type==='root'?spRoot():sc.path;
@@ -3596,9 +3630,10 @@ function spContentCtl(){
   const vl=spVList(SP.vs,{h:r=>r.t==='f'?rowF():rowL(),render(r,el,s){
     if(r.t==='f'){const g=r.g,ns=Math.max(g.rel.lastIndexOf('/'),g.rel.lastIndexOf('\\'))+1,name=g.rel.slice(ns);
       el.className='sp-vr f'+(collapsed.has(g.path)?' col':'')+(s?' sel':'');
+      if(el._g===g)return;el._g=g;
       el.innerHTML=`<span class="cv">${SP_CHEV}</span><span class="ic">${fileIcon(name,false)}</span><span class="fn"></span><span class="fd"><bdi></bdi></span><span class="cnt">${nf(g.n)}</span>`;
       el.querySelector('.fn').textContent=name;el.querySelector('bdi').textContent=spDirOf(g.rel,ns);el.title=g.path;}
-    else{el.className='sp-vr l'+(s?' sel':'');el.innerHTML=`<span class="ln">${r.h.n}</span><span class="lt">${spSnippet(r.h)}</span>`;}}});
+    else{el._g=null;el.className='sp-vr l'+(s?' sel':'');el.innerHTML=`<span class="ln">${r.h.n}</span><span class="lt">${spSnippet(r.h)}</span>`;}}});
   const empty=document.createElement('div');empty.className='sp-empty';SP.vs.appendChild(empty);
   const EMPTY=()=>'Type to search the contents of every text file under '+esc(spRoot())+'.<br>Try <b>TODO</b>, or a regex like <b>use\\w+Store</b> with <b>.*</b> on.';
   const setEmpty=h=>{empty.innerHTML=h;empty.style.display=h?'':'none';};
@@ -3612,7 +3647,7 @@ function spContentCtl(){
   function stop(){token++;clearTimeout(timer);cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
   function start(){
     stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;first=true;collapsed.clear();vl.sel=-1;
-    SP.find=spFind(st);build(false);vl.top();
+    build(false);vl.top();
     if(!st.q){done=true;setEmpty(EMPTY());spStatus('');spPreview(null);return;}
     setEmpty('');done=false;t0=performance.now();SP.prog.classList.add('on');stat();
     const o={dir:spScopeDir(st.scope),root:spRoot(),query:st.q,case:!!st.cs,word:!!st.ww,regex:!!st.rx,include:st.inc,exclude:st.exc};
@@ -3628,17 +3663,17 @@ function spContentCtl(){
   function select(i,from){if(i<0||i>=rows.length)return;vl.sel=i;vl.reveal(i);vl.draw();const r=rows[i];spPreview({g:r.g,h:r.t==='l'?r.h:r.g.lines[0]},from);}
   function move(d){if(!rows.length)return;let i=vl.sel;do{i+=d;}while(i>=0&&i<rows.length&&rows[i].t==='f'&&!collapsed.has(rows[i].g.path));if(i<0||i>=rows.length)return;select(i,'key');}
   function toggle(g){if(collapsed.has(g.path))collapsed.delete(g.path);else collapsed.add(g.path);build(true);if(vl.sel<0){vl.sel=rows.findIndex(r=>r.g===g&&r.t==='f');vl.draw();}}
-  function open(pin){const r=rows[vl.sel];if(!r)return false;if(r.t==='f'){toggle(r.g);return true;}spOpenHit(r.g.path,r.h.n,pin);return true;}
+  function open(pin){const r=rows[vl.sel];if(!r)return false;if(r.t==='f'){toggle(r.g);return true;}spOpenHit(r.g,r.h.n,pin);return true;}
   /* pointer: a short rest on a line previews it, a click peeks it, Ctrl+click pins, a file row folds */
   let hov=0;
   SP.vs.addEventListener('mousedown',e=>{if(e.target.closest('.sp-vr'))e.preventDefault();});
   SP.vs.addEventListener('click',e=>{const el=e.target.closest('.sp-vr');if(!el)return;const i=+el.dataset.i,r=rows[i];if(!r)return;
-    if(r.t==='f'){vl.sel=i;toggle(r.g);return;}vl.sel=i;vl.draw();spOpenHit(r.g.path,r.h.n,e.ctrlKey||e.metaKey);});
+    if(r.t==='f'){vl.sel=i;toggle(r.g);return;}vl.sel=i;vl.draw();spOpenHit(r.g,r.h.n,e.ctrlKey||e.metaKey);});
   SP.vs.addEventListener('mousemove',e=>{const el=e.target.closest('.sp-vr.l');if(!el)return;clearTimeout(hov);const i=+el.dataset.i;
     hov=setTimeout(()=>{const r=rows[i];if(r&&r.t==='l'&&vl.sel!==i){vl.sel=i;vl.draw();spPreview({g:r.g,h:r.h},'hover');}},70);});
   /* typing: the running search stops at once (its late results are dropped), the next starts after a light
      debounce (100 ms); the bar says it is searching at once, so no old count stays up */
-  return{run(now){clearTimeout(timer);if(now){start();return;}stop();if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}timer=setTimeout(start,100);},cancel:stop,move,open,vl,get rows(){return rows;}};
+  return{run(now){clearTimeout(timer);if(now){start();return;}stop();if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}timer=setTimeout(start,spBackend().contentDelay||100);},cancel:stop,move,open,vl,get rows(){return rows;}};
 }
 
 /* ---- contents: the preview of the selected match (the lines around it, matches marked) ---- */
@@ -3665,10 +3700,9 @@ async function spPreview(sel){
   if(tok!==SP.pvTok)return;
   let body;
   if(text==null)body=`<div class="sp-pv-empty">${esc(name)} cannot be shown here.</div>`;
-  else{const L=text.split('\n'),a=Math.max(1,line-120),b=Math.min(L.length,line+120);let re=null;if(SP.find)try{re=new RegExp(SP.find.src,SP.find.flags);}catch{}
-    let out='';for(let i=a;i<=b;i++){const s=L[i-1]??'';let r=null;
-      if(re){re.lastIndex=0;let m;while((m=re.exec(s))){if(!m[0].length){re.lastIndex++;continue;}(r||(r=[])).push([m.index,m.index+m[0].length]);if(r.length>60)break;}}
-      else if(i===line)r=h.r.map(([x,y])=>[x+h.cut,y+h.cut]);
+  else{const L=text.split('\n'),a=Math.max(1,line-120),b=Math.min(L.length,line+120),by=new Map(spFindOf(g).lines);
+    /* only the lines and ranges the search returned are marked */
+    let out='';for(let i=a;i<=b;i++){const s=L[i-1]??'',r=by.get(i)||null;
       out+=`<div class="sp-cl${r?' hit':''}${i===line?' cur':''}" data-n="${i}"><span class="n">${i}</span><span class="c">${spLineHTML(s,ext,r)||' '}</span></div>`;}
     body=`<div class="sp-code">${out}</div>`;}
   pv.innerHTML=head+body;pv.querySelector('.sp-pv-h b').textContent=name;pv.querySelector('.sp-pv-h bdi').textContent=spDirOf(g.rel,ns);
@@ -3689,23 +3723,29 @@ function spKey(e){
   e.preventDefault();e.stopPropagation();spClose(true);return true;
 }
 /* keys: search.names
-   Shift pressed twice: two quick taps (the second within 400 ms of the first one's release) with no other key
-   or click between or during them. Not while a terminal or the editor has the keys, unless Settings > Search allows it
-   (there Shift belongs to them). Never while Settings, a question or the Ship sheet is open. */
-const SHIFT2={up:-1e9,clean:false,other:false};
+   Shift pressed twice: two taps, each pressed and released within 300 ms with no other key, modifier, click or
+   wheel during or between them, the second pressed within 400 ms of the first one's release. It fires on the
+   second release, so Alt+Shift (a layout switch), Shift held for a capital or Shift+click never count. Not while
+   a terminal, the editor or a text field has the keys (rename, the root box, a sheet's search, an answer field),
+   unless Settings > Search allows it; never while Settings, a question or the Ship sheet is open. */
+const SHIFT2={down:0,other:false,tapUp:-1e9};
+const spTyping=t=>!!t?.closest?.('.xterm,.ed,input,textarea,select,[contenteditable]:not([contenteditable=false])')&&!t.closest('.spot');
 addEventListener('keydown',e=>{
-  if(e.key==='Shift'){if(e.repeat)return;const now=performance.now();
-    if(SHIFT2.clean&&now-SHIFT2.up<400&&!e.ctrlKey&&!e.altKey&&!e.metaKey){SHIFT2.clean=false;
-      if(dialogOpen||PF.el||SH.el)return;
-      const t=e.target,typing=!!t?.closest?.('.xterm,.ed');
-      if(typing&&!SET.shiftSearch)return;
-      spOpen('names',{now:true});}
-    SHIFT2.other=false;return;}
-  SHIFT2.clean=false;SHIFT2.other=true;},true);
-addEventListener('keyup',e=>{if(e.key==='Shift'){SHIFT2.clean=!SHIFT2.other;SHIFT2.up=performance.now();}},true);
-addEventListener('blur',()=>{SHIFT2.clean=false;});
-/* a click while Shift is held (Shift+click selects a range) counts as another key */
-addEventListener('pointerdown',()=>{SHIFT2.clean=false;SHIFT2.other=true;},true);
+  if(e.key==='Shift'){if(!e.repeat){SHIFT2.down=performance.now();SHIFT2.other=e.ctrlKey||e.altKey||e.metaKey;}return;}
+  SHIFT2.other=true;SHIFT2.tapUp=-1e9;},true);
+addEventListener('keyup',e=>{
+  if(e.key!=='Shift')return;const now=performance.now();
+  const tap=!SHIFT2.other&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&now-SHIFT2.down<300;
+  if(!tap){SHIFT2.tapUp=-1e9;return;}
+  if(SHIFT2.down-SHIFT2.tapUp>=400){SHIFT2.tapUp=now;return;}
+  SHIFT2.tapUp=-1e9;
+  if(dialogOpen||PF.el||SH.el)return;
+  if(spTyping(e.target)&&!SET.shiftSearch)return;
+  spOpen('names',{now:true});},true);
+const shiftReset=()=>{SHIFT2.other=true;SHIFT2.tapUp=-1e9;};
+addEventListener('blur',shiftReset);
+addEventListener('pointerdown',shiftReset,true);
+addEventListener('wheel',shiftReset,{capture:true,passive:true});
 
 /* ==================== mission control strip ==================== */
 function renderStrip(){
@@ -4036,7 +4076,7 @@ function entryLi(en){
     return li;
 }
 function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
-  SP.list=null;if(IN_TAURI&&REAL)idxStart(p);}
+  SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
   if(REAL&&v.startsWith('~'))v=FS.home+v.slice(1);
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
@@ -6186,7 +6226,7 @@ function tauriDesktop(){
       indexStart:(root,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('index_start',{root,onEvent:ch});},
       indexQuery:(q,limit,recent)=>call('index_query',{q,limit,recent}),indexInfo:()=>call('index_info'),
       grepStart:(opts,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('grep_start',{opts,onEvent:ch});},
-      grepCancel:()=>call('grep_cancel')},
+      grepCancel:id=>call('grep_cancel',{id})},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},

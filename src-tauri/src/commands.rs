@@ -806,8 +806,11 @@ pub async fn index_query(
 }
 
 #[tauri::command]
-pub fn index_info(state: tauri::State<'_, Arc<crate::search::Names>>) -> crate::search::IndexInfo {
-    state.info()
+pub async fn index_info(
+    state: tauri::State<'_, Arc<crate::search::Names>>,
+) -> Result<crate::search::IndexInfo, String> {
+    let names = state.inner().clone();
+    blocking(move || names.info()).await
 }
 
 /// Starts a search in files (cancelling the running one); results stream to
@@ -822,6 +825,6 @@ pub fn grep_start(
 }
 
 #[tauri::command]
-pub fn grep_cancel(state: tauri::State<'_, Arc<crate::grep::Greps>>) {
-    state.cancel();
+pub fn grep_cancel(state: tauri::State<'_, Arc<crate::grep::Greps>>, id: u64) {
+    state.cancel(id);
 }

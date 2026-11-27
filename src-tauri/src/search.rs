@@ -1,30 +1,40 @@
 //! Search, part one: the file name index behind Spotlight (Shift twice).
 //!
 //! Every file under the sidebar root, as a path relative to it, in one arena
-//! string with 8-byte entries (offset, length, where the name starts) and one
-//! 8-byte hash per entry for lookups: about 70 bytes per file for a C:\Code
-//! tree. It is built off the main thread with `ignore`'s parallel walker,
-//! skipping `.git`, dependency and build folders and `.gitignore`d files, and
-//! kept current by its own `notify` watcher on the root (the git watcher only
-//! covers the active projects): each change is applied in place, never a
-//! rebuild, except after a watcher overflow, which loses changes.
+//! string with 8-byte entries (offset, length, where the name starts), a hash
+//! map from a path's hash to its entry and a count of files per folder (for
+//! "is this folder known"), so every change the watcher reports is O(1) apart
+//! from removing a whole folder, which is one pass however many folders went.
+//! About 100 bytes per file on a C:\Code-like tree. Capped at `MAX_FILES` or
+//! `MAX_BYTES`: past that the build stops and the page says so.
+//!
+//! The build runs on background-priority threads (about half the cores; CPU
+//! and disk both yield to everything else) with `ignore`'s parallel walker,
+//! skipping version control, dependency, build and cache folders (`SKIP_DIRS`),
+//! hidden system folders, the home folder's AppData, Helm's own folders and
+//! `.gitignore`d files. Its own `notify` watcher on the root keeps it current:
+//! each batch is planned under a read lock (file system calls, walks of new
+//! folders) and applied under a short write lock, so queries never wait on the
+//! disk. A watcher overflow or a change to the root's `.gitignore` rebuilds it
+//! in the background (at most one per `REBUILD_EVERY`, plus one trailing),
+//! while the old index keeps answering.
 //!
 //! A query matches the fuzzy pattern (nucleo, fzf's scoring) against every
 //! path on all cores and returns the top N with the matched letters; a match
 //! inside the file name ranks higher than one spread over folders.
 //!
-//! Logged: builds (files, bytes, ms), watcher trouble and slow queries, as
-//! counts and times. Never a query: it can hold anything the user typed.
+//! Logged: builds (reason, files, bytes, ms), watcher trouble and slow queries,
+//! as counts and times. Never a query: it can hold anything the user typed.
 
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, RwLock};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, RwLock};
 use std::time::{Duration, Instant};
 
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
-use ignore::{WalkBuilder, WalkState};
+use ignore::{DirEntry, WalkBuilder, WalkState};
 use notify_debouncer_mini::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_mini::{DebounceEventResult, DebouncedEventBatch, Debouncer, new_debouncer};
 use nucleo_matcher::pattern::{AtomKind, CaseMatching, Normalization, Pattern};
@@ -32,25 +42,39 @@ use nucleo_matcher::{Config, Matcher, Utf32Str};
 use serde::Serialize;
 
 /// Folders never indexed or searched, at any depth (case ignored): version
-/// control, dependencies, build output and caches.
+/// control, dependencies, build output, caches and virtual environments.
+/// (`bin` and `out` are left to `.gitignore`: some projects keep sources there.)
 pub const SKIP_DIRS: &[&str] = &[
     ".git",
     ".hg",
     ".svn",
     "node_modules",
     "bower_components",
+    ".yarn",
+    ".pnpm-store",
     "target",
     "dist",
     "build",
+    "obj",
+    "coverage",
     ".next",
     ".nuxt",
     ".svelte-kit",
     ".turbo",
     ".cache",
     ".parcel-cache",
-    "__pycache__",
-    ".venv",
+    ".dart_tool",
     ".gradle",
+    "Pods",
+    "__pycache__",
+    "venv",
+    ".venv",
+    "site-packages",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    "$Recycle.Bin",
+    "System Volume Information",
 ];
 
 /// Quiet time before the watcher reports a batch of changes.
@@ -60,6 +84,14 @@ const DEBOUNCE: Duration = Duration::from_millis(200);
 const PENDING_MAX: usize = 200_000;
 /// Below this many files one thread is quicker than starting several.
 const PARALLEL_FROM: usize = 20_000;
+/// The index stops growing past this many files...
+pub const MAX_FILES: usize = 2_000_000;
+/// ...or this many bytes.
+pub const MAX_BYTES: usize = 128 << 20;
+/// At most one background rebuild (overflow, root `.gitignore`) per this, plus one trailing.
+const REBUILD_EVERY: Duration = Duration::from_secs(45);
+/// `.gitignore` matchers kept; past this the cache starts over.
+const IGNORES_MAX: usize = 4096;
 
 pub fn skip_name(name: &str) -> bool {
     SKIP_DIRS.iter().any(|d| name.eq_ignore_ascii_case(d))
@@ -67,18 +99,19 @@ pub fn skip_name(name: &str) -> bool {
 
 /// Helm's own folders (log, settings, WebView2 profile; in sandbox mode they sit
 /// inside the root): never indexed or searched. Set once at startup.
-static OWN: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+static OWN: OnceLock<Vec<String>> = OnceLock::new();
 
 pub fn set_own_dirs(dirs: &[PathBuf]) {
-    let _ = OWN.set(
-        dirs.iter()
-            .map(|d| {
-                d.to_string_lossy()
-                    .trim_end_matches(['\\', '/'])
-                    .to_lowercase()
-            })
-            .collect(),
-    );
+    let _ = OWN.set(dirs.iter().map(|d| key(&d.to_string_lossy())).collect());
+}
+
+/// A path as a comparable key: lower case, backslashes, no trailing separator.
+fn key(p: &str) -> String {
+    p.replace('/', "\\").trim_end_matches('\\').to_lowercase()
+}
+
+fn inside_key(k: &str, d: &str) -> bool {
+    k == d || (k.starts_with(d) && k.as_bytes().get(d.len()) == Some(&b'\\'))
 }
 
 /// True for one of Helm's own folders or anything inside one.
@@ -87,20 +120,55 @@ pub fn own(p: &Path) -> bool {
     if own.is_empty() {
         return false;
     }
-    let k = p.to_string_lossy().to_lowercase();
-    own.iter().any(|d| {
-        k == *d
-            || (k.starts_with(d.as_str())
-                && matches!(k.as_bytes().get(d.len()), Some(b'\\' | b'/')))
-    })
+    let k = key(&p.to_string_lossy());
+    own.iter().any(|d| inside_key(&k, d))
+}
+
+/// The home folder's AppData (when the root is the home folder, it would be
+/// most of the index and none of the user's work).
+fn home_appdata(p: &Path) -> bool {
+    static H: OnceLock<Option<String>> = OnceLock::new();
+    let h = H.get_or_init(|| {
+        std::env::var_os("USERPROFILE").map(|h| key(&h.to_string_lossy()) + "\\appdata")
+    });
+    h.as_deref().is_some_and(|h| key(&p.to_string_lossy()) == h)
+}
+
+/// A folder Windows marks hidden and system ($Recycle.Bin, System Volume
+/// Information, and the like on other drives).
+#[cfg(windows)]
+fn hidden_system(e: &DirEntry) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const HIDDEN: u32 = 0x2;
+    const SYSTEM: u32 = 0x4;
+    e.metadata()
+        .is_ok_and(|m| m.file_attributes() & (HIDDEN | SYSTEM) == HIDDEN | SYSTEM)
+}
+#[cfg(not(windows))]
+fn hidden_system(_: &DirEntry) -> bool {
+    false
+}
+
+/// Lowers the calling thread to background mode (CPU and disk priority), for
+/// the index build: it must never compete with the shells and the page.
+pub fn background_thread() {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::Threading::{
+            GetCurrentThread, SetThreadPriority, THREAD_MODE_BACKGROUND_BEGIN,
+        };
+        // SAFETY: only the calling thread's own priority changes; it ends with the thread.
+        let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN) };
+    }
 }
 
 /// The walker every search uses: `.gitignore` files are read everywhere
-/// (inside a git project or not), dotfiles are kept, `SKIP_DIRS` are never
-/// entered and links are not followed. `parents`: also read the
-/// `.gitignore` files above `dir` (a walk of one subfolder of the root).
-/// `see_git`: `.git` folders still come out (never entered by the caller,
-/// which skips them), so the index learns where the git projects are.
+/// (inside a git project or not), dotfiles are kept, `SKIP_DIRS`, hidden
+/// system folders, the home folder's AppData and Helm's own folders are never
+/// entered, and links are not followed. `parents`: also read the `.gitignore`
+/// files above `dir` (a walk of one subfolder of the root). `see_git`: `.git`
+/// folders still come out (the caller skips them with `WalkState::Skip`), so
+/// the index learns where the git projects are.
 pub fn walker(dir: &Path, parents: bool, see_git: bool) -> WalkBuilder {
     let mut b = WalkBuilder::new(dir);
     b.hidden(false)
@@ -116,42 +184,58 @@ pub fn walker(dir: &Path, parents: bool, see_git: bool) -> WalkBuilder {
                 return true;
             }
             let name = e.file_name().to_string_lossy();
-            ((see_git && name.eq_ignore_ascii_case(".git")) || !skip_name(&name)) && !own(e.path())
+            if see_git && name.eq_ignore_ascii_case(".git") {
+                return true;
+            }
+            !skip_name(&name) && !own(e.path()) && !home_appdata(e.path()) && !hidden_system(e)
         });
     b
 }
 
 /// FNV-1a over the path with ASCII case and separators folded (Windows
 /// paths ignore case): equal paths, equal hashes.
+const FNV0: u64 = 0xcbf2_9ce4_8422_2325;
+fn fnv(h: u64, b: u8) -> u64 {
+    let b = if b == b'/' {
+        b'\\'
+    } else {
+        b.to_ascii_lowercase()
+    };
+    (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3)
+}
 fn path_hash(rel: &str) -> u64 {
-    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
-    for &b in rel.as_bytes() {
-        let b = if b == b'/' {
-            b'\\'
-        } else {
-            b.to_ascii_lowercase()
-        };
-        h ^= u64::from(b);
-        h = h.wrapping_mul(0x0100_0000_01b3);
+    rel.bytes().fold(FNV0, fnv)
+}
+/// Calls `f` with the hash of every folder above `rel` ("a", "a\b" for "a\b\c.txt").
+fn folder_hashes(rel: &str, mut f: impl FnMut(u64)) {
+    let mut h = FNV0;
+    for b in rel.bytes() {
+        if b == b'\\' || b == b'/' {
+            f(h);
+        }
+        h = fnv(h, b);
     }
-    h
 }
 
-fn same_path(a: &str, b: &str) -> bool {
+/// Equal paths, ignoring ASCII case and the kind of separator; on bytes, so a
+/// multi-byte character never splits.
+fn same_bytes(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len()
-        && a.bytes().zip(b.bytes()).all(|(x, y)| {
-            x.eq_ignore_ascii_case(&y) || (matches!(x, b'/' | b'\\') && matches!(y, b'/' | b'\\'))
+        && a.iter().zip(b).all(|(x, y)| {
+            x.eq_ignore_ascii_case(y) || (matches!(x, b'/' | b'\\') && matches!(y, b'/' | b'\\'))
         })
 }
+fn same_path(a: &str, b: &str) -> bool {
+    same_bytes(a.as_bytes(), b.as_bytes())
+}
 
-/// True when `rel` is `dir` itself or inside it.
+/// True when `rel` is inside `dir` ("" holds everything).
 fn under(rel: &str, dir: &str) -> bool {
     if dir.is_empty() {
         return true;
     }
-    rel.len() > dir.len()
-        && matches!(rel.as_bytes()[dir.len()], b'\\' | b'/')
-        && same_path(&rel[..dir.len()], dir)
+    let (r, d) = (rel.as_bytes(), dir.as_bytes());
+    r.len() > d.len() && matches!(r[d.len()], b'\\' | b'/') && same_bytes(&r[..d.len()], d)
 }
 
 /// One file: where its relative path sits in the arena, its length (0 for a
@@ -168,10 +252,18 @@ pub struct Index {
     root: PathBuf,
     arena: String,
     ents: Vec<Ent>,
-    hashes: Vec<u64>,
     live: usize,
+    /// Path hash -> entry (the first with that hash; a second one goes to `extra`).
+    map: HashMap<u64, u32>,
+    extra: Vec<u32>,
+    /// Folder hash -> files under it.
+    dirs: HashMap<u64, u32>,
     /// Git projects (folders holding `.git`), relative to the root ("" for the root itself).
     repos: Vec<String>,
+    /// It reached its limit and stopped growing.
+    capped: bool,
+    max_files: usize,
+    max_bytes: usize,
 }
 
 /// A scored entry: score, shorter path first on a tie, its index.
@@ -205,15 +297,36 @@ pub struct NameHits {
     pub building: bool,
 }
 
+/// What the watcher changes come to, worked out with the file system before
+/// the index is locked for writing (`plan`), then applied at once (`commit`).
+#[derive(Debug, Default)]
+pub struct Plan {
+    /// Paths that are gone (a file, or a folder and everything in it).
+    remove: Vec<String>,
+    /// Files to add.
+    add: Vec<String>,
+    /// Files whose name only changed case (the new spelling).
+    recase: Vec<String>,
+    repos_add: Vec<String>,
+    repos_remove: Vec<String>,
+    /// The root's `.gitignore` changed: build again.
+    pub rebuild: bool,
+}
+
 impl Index {
     pub fn new(root: &Path) -> Index {
         Index {
             root: root.to_path_buf(),
             arena: String::new(),
             ents: Vec::new(),
-            hashes: Vec::new(),
             live: 0,
+            map: HashMap::new(),
+            extra: Vec::new(),
+            dirs: HashMap::new(),
             repos: Vec::new(),
+            capped: false,
+            max_files: MAX_FILES,
+            max_bytes: MAX_BYTES,
         }
     }
 
@@ -225,16 +338,31 @@ impl Index {
         self.live == 0
     }
 
-    /// Heap bytes the index holds (arena, entries, hashes, projects).
+    pub fn capped(&self) -> bool {
+        self.capped
+    }
+
+    /// Heap bytes the index holds (arena, entries, maps, projects).
     pub fn bytes(&self) -> usize {
+        // a hash map bucket: key, value and one control byte
         self.arena.capacity()
             + self.ents.capacity() * std::mem::size_of::<Ent>()
-            + self.hashes.capacity() * 8
+            + self.map.capacity() * 17
+            + self.dirs.capacity() * 13
+            + self.extra.capacity() * 4
             + self.repos.iter().map(|r| r.capacity() + 24).sum::<usize>()
+    }
+
+    fn full(&self) -> bool {
+        self.live >= self.max_files || self.arena.len() + self.live * 30 >= self.max_bytes
     }
 
     fn rel(&self, e: Ent) -> &str {
         &self.arena[e.off as usize..e.off as usize + e.len as usize]
+    }
+
+    fn rel_at(&self, i: u32) -> &str {
+        self.rel(self.ents[i as usize])
     }
 
     /// Every live relative path (tests).
@@ -261,49 +389,101 @@ impl Index {
         }
     }
 
-    pub fn find(&self, rel: &str) -> Option<usize> {
+    pub fn find(&self, rel: &str) -> Option<u32> {
         let h = path_hash(rel);
-        self.hashes
+        if let Some(&i) = self.map.get(&h)
+            && same_path(self.rel_at(i), rel)
+        {
+            return Some(i);
+        }
+        self.extra
             .iter()
-            .enumerate()
-            .filter(|&(_, &x)| x == h)
-            .map(|(i, _)| i)
-            .find(|&i| self.ents[i].len > 0 && same_path(self.rel(self.ents[i]), rel))
+            .copied()
+            .find(|&i| same_path(self.rel_at(i), rel))
     }
 
     pub fn contains(&self, rel: &str) -> bool {
         self.find(rel).is_some()
     }
 
-    /// Adds a file (once); false when it was there already or the path is too long.
+    /// Adds a file (once); false when it was there already, the path is too
+    /// long, or the index is full (then `capped`).
     pub fn add(&mut self, rel: &str) -> bool {
         if rel.is_empty() || self.contains(rel) {
+            return false;
+        }
+        if self.full() {
+            self.capped = true;
             return false;
         }
         self.push(rel)
     }
 
     fn push(&mut self, rel: &str) -> bool {
-        let Ok(len) = u16::try_from(rel.len()) else {
-            return false;
-        };
-        let Ok(off) = u32::try_from(self.arena.len()) else {
+        let (Ok(len), Ok(off)) = (u16::try_from(rel.len()), u32::try_from(self.arena.len())) else {
             return false;
         };
         let name = rel.rfind(['\\', '/']).map_or(0, |i| i + 1) as u16;
         self.arena.push_str(rel);
         self.ents.push(Ent { off, len, name });
-        self.hashes.push(path_hash(rel));
         self.live += 1;
+        self.link((self.ents.len() - 1) as u32);
         true
     }
 
-    fn kill(&mut self, i: usize) {
-        self.ents[i].len = 0;
-        self.hashes[i] = 0;
+    /// Puts entry `i` into the lookup maps.
+    fn link(&mut self, i: u32) {
+        let rel = self.rel_at(i);
+        let h = path_hash(rel);
+        let mut folders = Vec::new();
+        folder_hashes(rel, |d| folders.push(d));
+        match self.map.entry(h) {
+            std::collections::hash_map::Entry::Vacant(v) => {
+                v.insert(i);
+            }
+            std::collections::hash_map::Entry::Occupied(_) => self.extra.push(i),
+        }
+        for d in folders {
+            *self.dirs.entry(d).or_insert(0) += 1;
+        }
+    }
+
+    fn kill(&mut self, i: u32) {
+        let e = self.ents[i as usize];
+        if e.len == 0 {
+            return;
+        }
+        let rel = self.rel(e);
+        let h = path_hash(rel);
+        let mut folders = Vec::new();
+        folder_hashes(rel, |d| folders.push(d));
+        if self.map.get(&h) == Some(&i) {
+            self.map.remove(&h);
+            // another entry with the same hash takes its place
+            if let Some(pos) = self
+                .extra
+                .iter()
+                .position(|&j| path_hash(self.rel_at(j)) == h)
+            {
+                let j = self.extra.swap_remove(pos);
+                self.map.insert(h, j);
+            }
+        } else {
+            self.extra.retain(|&j| j != i);
+        }
+        for d in folders {
+            if let Some(n) = self.dirs.get_mut(&d) {
+                *n -= 1;
+                if *n == 0 {
+                    self.dirs.remove(&d);
+                }
+            }
+        }
+        self.ents[i as usize].len = 0;
         self.live -= 1;
     }
 
+    #[cfg(test)]
     pub fn remove(&mut self, rel: &str) -> bool {
         match self.find(rel) {
             Some(i) => {
@@ -315,26 +495,48 @@ impl Index {
         }
     }
 
-    /// Removes every file inside `dir` (relative); returns how many.
-    pub fn remove_under(&mut self, dir: &str) -> usize {
-        let mut n = 0;
-        for i in 0..self.ents.len() {
-            let e = self.ents[i];
-            if e.len > 0 && under(self.rel(e), dir) {
-                self.kill(i);
-                n += 1;
+    /// Removes every file inside any of `dirs` (relative), in one pass; returns how many.
+    pub fn remove_under_many(&mut self, dirs: &[String]) -> usize {
+        let gone: HashSet<u64> = dirs
+            .iter()
+            .filter(|d| self.has_under(d))
+            .map(|d| path_hash(d))
+            .collect();
+        let all = dirs.iter().any(|d| d.is_empty());
+        if gone.is_empty() && !all {
+            return 0;
+        }
+        let mut doomed = Vec::new();
+        for (i, &e) in self.ents.iter().enumerate() {
+            if e.len == 0 {
+                continue;
+            }
+            let mut hit = all;
+            if !hit {
+                folder_hashes(self.rel(e), |d| hit |= gone.contains(&d));
+            }
+            if hit {
+                doomed.push(i as u32);
             }
         }
-        if n > 0 {
-            self.maybe_compact();
+        for &i in &doomed {
+            self.kill(i);
         }
-        n
+        self.maybe_compact();
+        doomed.len()
     }
 
+    #[cfg(test)]
+    pub fn remove_under(&mut self, dir: &str) -> usize {
+        self.remove_under_many(&[dir.to_string()])
+    }
+
+    /// Whether any file inside `dir` is indexed.
     pub fn has_under(&self, dir: &str) -> bool {
-        self.ents
-            .iter()
-            .any(|&e| e.len > 0 && under(self.rel(e), dir))
+        if dir.is_empty() {
+            return self.live > 0;
+        }
+        self.dirs.contains_key(&path_hash(dir))
     }
 
     /// Removed entries are dropped for good once they are a fifth of the index.
@@ -343,27 +545,40 @@ impl Index {
         if dead < 1024 || dead * 5 < self.ents.len() {
             return;
         }
-        let mut arena = String::with_capacity(self.arena.len());
+        let mut arena = String::with_capacity(self.arena.len() - dead * 8);
         let mut ents = Vec::with_capacity(self.live);
-        let mut hashes = Vec::with_capacity(self.live);
-        for (i, &e) in self.ents.iter().enumerate() {
+        for &e in &self.ents {
             if e.len == 0 {
                 continue;
             }
             let off = arena.len() as u32;
             arena.push_str(self.rel(e));
             ents.push(Ent { off, ..e });
-            hashes.push(self.hashes[i]);
         }
         self.arena = arena;
         self.ents = ents;
-        self.hashes = hashes;
+        self.relink();
+        self.shrink();
+    }
+
+    /// Rebuilds the lookup maps from the entries.
+    fn relink(&mut self) {
+        self.map = HashMap::with_capacity(self.live);
+        self.dirs = HashMap::new();
+        self.extra = Vec::new();
+        for i in 0..self.ents.len() as u32 {
+            if self.ents[i as usize].len > 0 {
+                self.link(i);
+            }
+        }
     }
 
     fn shrink(&mut self) {
         self.arena.shrink_to_fit();
         self.ents.shrink_to_fit();
-        self.hashes.shrink_to_fit();
+        self.map.shrink_to_fit();
+        self.dirs.shrink_to_fit();
+        self.extra.shrink_to_fit();
         self.repos.sort_by_key(|r| r.to_lowercase());
         self.repos.dedup_by(|a, b| same_path(a, b));
     }
@@ -387,52 +602,39 @@ impl Index {
             .map(String::as_str)
     }
 
-    /// Adds every file a walk of `dir` (absolute, inside the root) finds; returns how many were new.
-    pub fn add_walk(&mut self, dir: &Path) -> usize {
-        let root = self.root.clone();
-        let found: Mutex<(Vec<String>, Vec<String>)> = Mutex::new((Vec::new(), Vec::new()));
-        walker(dir, true, true).threads(2).build_parallel().run(|| {
-            let (root, found) = (&root, &found);
-            Box::new(move |e| {
-                let Ok(e) = e else { return WalkState::Continue };
-                let Some(rel) = rel_of(root, e.path()) else {
-                    return WalkState::Continue;
-                };
-                if e.file_name().eq_ignore_ascii_case(".git") {
-                    lock(found).1.push(parent_rel(&rel));
-                    return WalkState::Skip;
-                }
-                if e.file_type().is_some_and(|t| t.is_file()) {
-                    lock(found).0.push(rel);
-                }
-                WalkState::Continue
-            })
-        });
-        let (found, repos) = found.into_inner().unwrap_or_else(|e| e.into_inner());
-        for r in repos {
-            self.add_repo(&r);
-        }
-        self.add_many(found)
-    }
-
-    /// Adds files (once each); a set of the known hashes makes a large batch linear.
-    pub fn add_many(&mut self, rels: Vec<String>) -> usize {
-        if rels.len() < 64 {
-            return rels.iter().map(|r| usize::from(self.add(r))).sum();
-        }
-        let mut known: std::collections::HashSet<u64> =
-            self.hashes.iter().copied().filter(|&h| h != 0).collect();
+    /// Applies a plan; returns how many entries changed.
+    pub fn commit(&mut self, p: Plan) -> usize {
         let mut n = 0;
-        for r in rels {
-            let h = path_hash(&r);
-            if known.contains(&h) && self.contains(&r) {
-                continue;
+        for r in &p.repos_add {
+            self.add_repo(r);
+        }
+        for r in &p.repos_remove {
+            self.remove_repo(r);
+        }
+        let mut folders = Vec::new();
+        for r in &p.remove {
+            match self.find(r) {
+                Some(i) => {
+                    self.kill(i);
+                    n += 1;
+                }
+                None => folders.push(r.clone()),
             }
-            if self.push(&r) {
-                known.insert(h);
+        }
+        n += self.remove_under_many(&folders);
+        for r in &p.add {
+            n += usize::from(self.add(r));
+        }
+        for r in &p.recase {
+            if let Some(i) = self.find(r)
+                && self.rel_at(i) != r
+            {
+                self.kill(i);
+                self.push(r);
                 n += 1;
             }
         }
+        self.maybe_compact();
         n
     }
 
@@ -493,7 +695,7 @@ impl Index {
                         sc += 40;
                     }
                 }
-                if !recent.is_empty() && recent.contains(&self.hashes[i]) {
+                if !recent.is_empty() && recent.contains(&path_hash(s)) {
                     sc += 60;
                 }
                 let item = (sc, Reverse(e.len), i as u32);
@@ -583,26 +785,31 @@ fn utf16_at(s: &str, c: u32) -> u32 {
         .sum()
 }
 
-/// `p` relative to `root` ("" never: the root itself is not a file), case ignored.
+/// `p` relative to `root` ("" never: the root itself is not a file), case
+/// ignored. Compared as bytes, so a path whose multi-byte characters straddle
+/// the root's length is simply not inside it.
 pub fn rel_of(root: &Path, p: &Path) -> Option<String> {
     let r = root.to_string_lossy();
     let r = r.trim_end_matches(['\\', '/']);
     let s = p.to_string_lossy();
-    if s.len() <= r.len() + 1
-        || !same_path(&s[..r.len()], r)
-        || !matches!(s.as_bytes()[r.len()], b'\\' | b'/')
+    let (rb, sb) = (r.as_bytes(), s.as_bytes());
+    if sb.len() <= rb.len() + 1
+        || !matches!(sb[rb.len()], b'\\' | b'/')
+        || !same_bytes(&sb[..rb.len()], rb)
     {
         return None;
     }
-    if !s.is_char_boundary(r.len()) {
-        return None;
-    }
-    Some(s[r.len() + 1..].replace('/', "\\"))
+    // the byte after the root is a separator (ASCII), so this is a character boundary
+    Some(s[rb.len() + 1..].replace('/', "\\"))
 }
 
 fn parent_rel(rel: &str) -> String {
     rel.rfind('\\')
         .map_or(String::new(), |i| rel[..i].to_string())
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// What one walker thread collects.
@@ -628,23 +835,52 @@ impl Drop for Part {
     }
 }
 
-/// Builds the index of `root` with a parallel walk; `stop` ends it early (a
-/// newer root, Helm closing).
-pub fn build(root: &Path, stop: &(dyn Fn() -> bool + Sync)) -> Index {
+/// The build's limits (tests use small ones).
+#[derive(Clone, Copy)]
+pub struct Limits {
+    pub files: usize,
+    pub bytes: usize,
+    /// Walker threads.
+    pub threads: usize,
+}
+
+impl Default for Limits {
+    fn default() -> Limits {
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        Limits {
+            files: MAX_FILES,
+            bytes: MAX_BYTES,
+            threads: (cores / 2).clamp(1, 8),
+        }
+    }
+}
+
+/// Builds the index of `root` with a parallel walk on background-priority
+/// threads; `stop` ends it early (a newer root, Helm closing). Past the limits
+/// the walk stops and the index is marked `capped`.
+pub fn build(root: &Path, stop: &(dyn Fn() -> bool + Sync), lim: Limits) -> Index {
     let parts: Arc<Mutex<Vec<Collected>>> = Arc::new(Mutex::new(Vec::new()));
-    let threads = std::thread::available_parallelism()
-        .map_or(4, |n| n.get())
-        .clamp(2, 12);
+    let (files, bytes, capped) = (
+        AtomicUsize::new(0),
+        AtomicUsize::new(0),
+        AtomicBool::new(false),
+    );
     walker(root, false, true)
-        .threads(threads)
+        .threads(lim.threads)
         .build_parallel()
         .run(|| {
             let mut part = Part {
                 data: Collected::default(),
                 out: parts.clone(),
             };
+            let mut low = false;
+            let (files, bytes, capped) = (&files, &bytes, &capped);
             Box::new(move |res| {
-                if stop() {
+                if !low {
+                    background_thread();
+                    low = true;
+                }
+                if stop() || capped.load(Ordering::Relaxed) {
                     return WalkState::Quit;
                 }
                 let Ok(e) = res else {
@@ -668,6 +904,12 @@ pub fn build(root: &Path, stop: &(dyn Fn() -> bool + Sync)) -> Index {
                 else {
                     return WalkState::Continue;
                 };
+                let n = files.fetch_add(1, Ordering::Relaxed) + 1;
+                let b = bytes.fetch_add(rel.len() + 30, Ordering::Relaxed) + rel.len() + 30;
+                if n > lim.files || b > lim.bytes {
+                    capped.store(true, Ordering::Relaxed);
+                    return WalkState::Quit;
+                }
                 let name = rel.rfind('\\').map_or(0, |i| i + 1) as u16;
                 d.arena.push_str(&rel);
                 d.ents.push((off, len, name));
@@ -676,8 +918,11 @@ pub fn build(root: &Path, stop: &(dyn Fn() -> bool + Sync)) -> Index {
         });
     let parts = std::mem::take(&mut *lock(&parts));
     let mut idx = Index::new(root);
-    let total: usize = parts.iter().map(|p| p.arena.len()).sum();
-    idx.arena.reserve_exact(total);
+    idx.max_files = lim.files;
+    idx.max_bytes = lim.bytes;
+    idx.capped = capped.load(Ordering::Relaxed);
+    idx.arena
+        .reserve_exact(parts.iter().map(|p| p.arena.len()).sum());
     idx.ents
         .reserve_exact(parts.iter().map(|p| p.ents.len()).sum());
     for mut p in parts {
@@ -692,18 +937,33 @@ pub fn build(root: &Path, stop: &(dyn Fn() -> bool + Sync)) -> Index {
         }
         idx.repos.append(&mut p.repos);
     }
-    idx.hashes = idx
-        .ents
-        .iter()
-        .map(|&e| path_hash(&idx.arena[e.off as usize..e.off as usize + e.len as usize]))
-        .collect();
     idx.live = idx.ents.len();
+    idx.relink();
     idx.shrink();
     idx
 }
 
-fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|e| e.into_inner())
+/// Every file a walk of `dir` (inside the root) finds, and the projects in it.
+fn walk_files(root: &Path, dir: &Path) -> (Vec<String>, Vec<String>) {
+    let found: Mutex<(Vec<String>, Vec<String>)> = Mutex::new((Vec::new(), Vec::new()));
+    walker(dir, true, true).threads(2).build_parallel().run(|| {
+        let found = &found;
+        Box::new(move |e| {
+            let Ok(e) = e else { return WalkState::Continue };
+            let Some(rel) = rel_of(root, e.path()) else {
+                return WalkState::Continue;
+            };
+            if e.file_name().eq_ignore_ascii_case(".git") {
+                lock(found).1.push(parent_rel(&rel));
+                return WalkState::Skip;
+            }
+            if e.file_type().is_some_and(|t| t.is_file()) {
+                lock(found).0.push(rel);
+            }
+            WalkState::Continue
+        })
+    });
+    found.into_inner().unwrap_or_else(|e| e.into_inner())
 }
 
 /// `.gitignore` matchers by folder (relative, lower case), read on first use.
@@ -712,6 +972,9 @@ pub struct Ignores(HashMap<String, Option<Gitignore>>);
 
 impl Ignores {
     fn get(&mut self, root: &Path, dir_rel: &str) -> Option<&Gitignore> {
+        if self.0.len() > IGNORES_MAX {
+            self.0.clear();
+        }
         let k = dir_rel.to_lowercase();
         self.0
             .entry(k)
@@ -726,9 +989,8 @@ impl Ignores {
                     return None;
                 }
                 let mut b = GitignoreBuilder::new(&dir);
-                if b.add(&file).is_some() {
-                    // a line it cannot read is skipped; the rest still counts
-                }
+                // a line it cannot read is skipped; the rest still counts
+                let _ = b.add(&file);
                 b.build().ok()
             })
             .as_ref()
@@ -766,20 +1028,36 @@ impl Ignores {
     }
 }
 
-/// Brings the index in line with the files at `paths` (what the watcher saw
-/// change): new files are added, gone ones (and everything under a gone
-/// folder) removed, a new folder is walked, a changed `.gitignore` re-reads its
-/// folder. Returns how many entries changed.
-pub fn apply(idx: &mut Index, ign: &mut Ignores, paths: &[PathBuf]) -> usize {
+/// The name `rel` really has on disk (a case-only rename reports both spellings).
+fn true_case(root: &Path, rel: &str) -> Option<String> {
+    let abs = root.join(rel);
+    let want = abs.file_name()?.to_string_lossy().into_owned();
+    let found = std::fs::read_dir(abs.parent()?)
+        .ok()?
+        .flatten()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .find(|n| n.eq_ignore_ascii_case(&want) || n.to_lowercase() == want.to_lowercase())?;
+    Some(match rel.rfind('\\') {
+        Some(i) => format!("{}\\{found}", &rel[..i]),
+        None => found,
+    })
+}
+
+/// Works out what the watcher's `paths` mean for the index, with the file
+/// system (stats, folder walks) but without changing it: new files to add,
+/// gone paths to remove (a gone folder takes everything in it), a new folder
+/// walked, a known folder Windows reported (it does when a file in it is
+/// created) checked one level deep, a changed `.gitignore` re-reading its
+/// folder (the root's: a rebuild instead), case-only renames.
+pub fn plan(idx: &Index, ign: &mut Ignores, paths: &[PathBuf]) -> Plan {
     let root = idx.root.clone();
-    let before = (idx.live, idx.ents.len());
-    let mut changed = 0usize;
-    let mut resync: Vec<String> = Vec::new();
-    for p in paths {
-        if own(p) {
+    let mut p = Plan::default();
+    let mut gitignores: Vec<String> = Vec::new();
+    for path in paths {
+        if own(path) {
             continue;
         }
-        let Some(rel) = rel_of(&root, p) else {
+        let Some(rel) = rel_of(&root, path) else {
             continue;
         };
         let parts: Vec<&str> = rel.split('\\').collect();
@@ -788,95 +1066,94 @@ pub fn apply(idx: &mut Index, ign: &mut Ignores, paths: &[PathBuf]) -> usize {
             continue;
         }
         if name.eq_ignore_ascii_case(".git") {
-            if p.exists() {
-                idx.add_repo(&parent_rel(&rel));
+            if path.exists() {
+                p.repos_add.push(parent_rel(&rel));
             } else {
-                idx.remove_repo(&parent_rel(&rel));
+                p.repos_remove.push(parent_rel(&rel));
             }
             continue;
         }
-        match std::fs::symlink_metadata(p) {
-            Err(_) => {
-                changed += usize::from(idx.remove(&rel));
-                changed += idx.remove_under(&rel);
-                if name.eq_ignore_ascii_case(".gitignore") {
-                    resync.push(parent_rel(&rel));
-                }
-            }
+        if name.eq_ignore_ascii_case(".gitignore") {
+            gitignores.push(parent_rel(&rel));
+        }
+        match std::fs::symlink_metadata(path) {
+            Err(_) => p.remove.push(rel.clone()),
             Ok(md) if md.is_dir() => {
-                if skip_name(name) {
+                if skip_name(name) || home_appdata(path) {
                     continue;
                 }
                 if ign.ignored(&root, &rel, true) {
-                    changed += idx.remove_under(&rel);
-                    continue;
+                    p.remove.push(rel.clone());
+                } else if !idx.has_under(&rel) {
+                    let (files, repos) = walk_files(&root, path);
+                    p.add.extend(files);
+                    p.repos_add.extend(repos);
+                } else if let Ok(rd) = std::fs::read_dir(path) {
+                    for e in rd.flatten() {
+                        let n = e.file_name().to_string_lossy().into_owned();
+                        let child = format!("{rel}\\{n}");
+                        let Ok(ft) = e.file_type() else { continue };
+                        if ft.is_dir() {
+                            if n.eq_ignore_ascii_case(".git") {
+                                p.repos_add.push(rel.clone());
+                            } else if !skip_name(&n)
+                                && !idx.has_under(&child)
+                                && !ign.ignored(&root, &child, true)
+                            {
+                                let (files, repos) = walk_files(&root, &e.path());
+                                p.add.extend(files);
+                                p.repos_add.extend(repos);
+                            }
+                        } else if ft.is_file()
+                            && !idx.contains(&child)
+                            && !ign.ignored(&root, &child, false)
+                        {
+                            p.add.push(child);
+                        }
+                    }
                 }
-                changed += reconcile_dir(idx, ign, &rel, p);
             }
             Ok(md) if md.is_file() => {
-                if name.eq_ignore_ascii_case(".gitignore") {
-                    resync.push(parent_rel(&rel));
-                }
                 if ign.ignored(&root, &rel, false) {
-                    changed += usize::from(idx.remove(&rel));
+                    p.remove.push(rel.clone());
+                } else if let Some(i) = idx.find(&rel) {
+                    if idx.rel_at(i) != rel
+                        && let Some(real) = true_case(&root, &rel)
+                        && real != idx.rel_at(i)
+                    {
+                        p.recase.push(real);
+                    }
                 } else {
-                    changed += usize::from(idx.add(&rel));
+                    p.add.push(rel.clone());
                 }
             }
             Ok(_) => {}
         }
     }
-    resync.sort();
-    resync.dedup();
-    for dir in resync {
+    gitignores.sort();
+    gitignores.dedup();
+    for dir in gitignores {
         ign.forget(&dir);
-        changed += idx.remove_under(&dir);
-        let abs = if dir.is_empty() {
-            root.clone()
-        } else {
-            root.join(&dir)
-        };
-        if dir.is_empty() || !ign.ignored(&root, &dir, true) {
-            changed += idx.add_walk(&abs);
+        if dir.is_empty() {
+            p.rebuild = true;
+            continue;
+        }
+        p.remove.push(dir.clone());
+        let abs = root.join(&dir);
+        if abs.is_dir() && !ign.ignored(&root, &dir, true) {
+            let (files, repos) = walk_files(&root, &abs);
+            p.add.extend(files);
+            p.repos_add.extend(repos);
         }
     }
-    if changed == 0 && (idx.live, idx.ents.len()) != before {
-        changed = 1;
-    }
-    changed
+    p
 }
 
-/// A folder the watcher reported: one it has never seen is walked whole; a
-/// known one only gets its direct files checked (Windows reports a folder
-/// whenever a file in it is created), plus a walk of any new subfolder.
-fn reconcile_dir(idx: &mut Index, ign: &mut Ignores, rel: &str, abs: &Path) -> usize {
-    if !idx.has_under(rel) {
-        return idx.add_walk(abs);
-    }
-    let root = idx.root.clone();
-    let Ok(rd) = std::fs::read_dir(abs) else {
-        return 0;
-    };
-    let mut n = 0;
-    for e in rd.flatten() {
-        let name = e.file_name().to_string_lossy().into_owned();
-        let child = format!("{rel}\\{name}");
-        let Ok(ft) = e.file_type() else { continue };
-        if ft.is_dir() {
-            if skip_name(&name) {
-                if name.eq_ignore_ascii_case(".git") {
-                    idx.add_repo(rel);
-                }
-                continue;
-            }
-            if !idx.has_under(&child) && !ign.ignored(&root, &child, true) {
-                n += idx.add_walk(&e.path());
-            }
-        } else if ft.is_file() && !ign.ignored(&root, &child, false) {
-            n += usize::from(idx.add(&child));
-        }
-    }
-    n
+/// `plan` then `commit` (tests).
+#[cfg(test)]
+pub fn apply(idx: &mut Index, ign: &mut Ignores, paths: &[PathBuf]) -> usize {
+    let p = plan(idx, ign, paths);
+    idx.commit(p)
 }
 
 /// What the page hears about the index (over a Channel).
@@ -888,6 +1165,8 @@ pub struct IndexEvent {
     pub files: usize,
     pub bytes: usize,
     pub ms: u64,
+    /// The index reached its limit and does not hold every file.
+    pub capped: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -898,6 +1177,7 @@ pub struct IndexInfo {
     pub bytes: usize,
     pub building: bool,
     pub watching: bool,
+    pub capped: bool,
     /// Build time of the current index.
     pub ms: u64,
     /// Git projects found under the root (full paths).
@@ -910,8 +1190,11 @@ type Sink = Box<dyn Fn(IndexEvent) -> bool + Send + Sync>;
 struct Ctl {
     root: Option<PathBuf>,
     building: bool,
-    /// Build again when this one ends (a watcher overflow while building).
+    /// Build again when this one ends (an overflow while building).
     again: bool,
+    /// A rebuild waits for the end of the current `REBUILD_EVERY`.
+    trailing: bool,
+    last_build: Option<Instant>,
     pending: Vec<PathBuf>,
     ignores: Ignores,
     sink: Option<Sink>,
@@ -935,10 +1218,7 @@ pub struct Names {
 }
 
 fn same_root(a: &Path, b: &Path) -> bool {
-    same_path(
-        a.to_string_lossy().trim_end_matches(['\\', '/']),
-        b.to_string_lossy().trim_end_matches(['\\', '/']),
-    )
+    key(&a.to_string_lossy()) == key(&b.to_string_lossy())
 }
 
 impl Names {
@@ -955,29 +1235,28 @@ impl Names {
             let mut ctl = lock(&sh.ctl);
             ctl.sink = Some(Box::new(sink));
             if ctl.root.as_deref().is_some_and(|r| same_root(r, root)) {
-                if !ctl.building {
-                    let (files, bytes) = read_index(&sh)
-                        .as_ref()
-                        .map_or((0, 0), |i| (i.len(), i.bytes()));
-                    let ms = ctl.built_ms;
-                    if let Some(s) = ctl.sink.as_ref() {
-                        s(IndexEvent {
-                            kind: "ready",
-                            files,
-                            bytes,
-                            ms,
-                        });
-                    }
+                if read_index(&sh).is_some()
+                    && let Some(s) = ctl.sink.as_ref()
+                {
+                    let idx = read_index(&sh);
+                    let i = idx.as_ref().expect("checked");
+                    s(IndexEvent {
+                        kind: "ready",
+                        files: i.len(),
+                        bytes: i.bytes(),
+                        ms: ctl.built_ms,
+                        capped: i.capped,
+                    });
                 }
                 drop(ctl);
                 return self.info();
             }
             let epoch = sh.epoch.fetch_add(1, Ordering::SeqCst) + 1;
             ctl.root = Some(root.to_path_buf());
-            ctl.building = true;
             ctl.again = false;
+            ctl.trailing = false;
+            ctl.last_build = None;
             ctl.pending.clear();
-            ctl.ignores = Ignores::default();
             *sh.index.write().unwrap_or_else(|e| e.into_inner()) = None;
             drop(ctl);
 
@@ -1012,8 +1291,9 @@ impl Names {
                 }
             };
             drop(w);
-            lock(&sh.ctl).watching = watching;
-            spawn_build(sh.clone(), epoch);
+            let mut ctl = lock(&sh.ctl);
+            ctl.watching = watching;
+            start_build(&sh, &mut ctl, epoch, "start");
         }
         self.info()
     }
@@ -1031,6 +1311,7 @@ impl Names {
             bytes: idx.as_ref().map_or(0, Index::bytes),
             building: ctl.building,
             watching: ctl.watching,
+            capped: idx.as_ref().is_some_and(Index::capped),
             ms: ctl.built_ms,
             repos: idx.as_ref().map(Index::repos).unwrap_or_default(),
         }
@@ -1060,7 +1341,7 @@ impl Names {
     pub fn wait_ready(&self, max: Duration) -> bool {
         let end = Instant::now() + max;
         while Instant::now() < end {
-            if !lock(&self.shared.ctl).building {
+            if !lock(&self.shared.ctl).building && read_index(&self.shared).is_some() {
                 return true;
             }
             std::thread::sleep(Duration::from_millis(20));
@@ -1081,17 +1362,63 @@ fn read_index(sh: &Shared) -> std::sync::RwLockReadGuard<'_, Option<Index>> {
     sh.index.read().unwrap_or_else(|e| e.into_inner())
 }
 
-fn spawn_build(sh: Arc<Shared>, epoch: u64) {
-    let back = sh.clone();
+/// A rebuild on request (overflow, the root's `.gitignore`): at once when the
+/// last build is older than `REBUILD_EVERY`, else one trailing rebuild at the end
+/// of that time; while a build runs, one more after it.
+fn request_rebuild(sh: &Arc<Shared>, ctl: &mut Ctl, epoch: u64, reason: &'static str) {
+    if ctl.building {
+        ctl.again = true;
+        return;
+    }
+    let since = ctl.last_build.map(|t| t.elapsed());
+    match since {
+        Some(d) if d < REBUILD_EVERY => {
+            if ctl.trailing {
+                return;
+            }
+            ctl.trailing = true;
+            let wait = REBUILD_EVERY - d;
+            let sh = sh.clone();
+            let spawned = std::thread::Builder::new()
+                .name("helm index wait".into())
+                .spawn(move || {
+                    std::thread::sleep(wait);
+                    if sh.epoch.load(Ordering::SeqCst) != epoch {
+                        return;
+                    }
+                    let mut ctl = lock(&sh.ctl);
+                    ctl.trailing = false;
+                    if ctl.building {
+                        ctl.again = true;
+                    } else {
+                        start_build(&sh, &mut ctl, epoch, reason);
+                    }
+                });
+            if spawned.is_err() {
+                ctl.trailing = false;
+            }
+        }
+        _ => start_build(sh, ctl, epoch, reason),
+    }
+}
+
+/// Starts a build on its own background thread; the old index (if any) keeps
+/// answering until the new one is ready.
+fn start_build(sh: &Arc<Shared>, ctl: &mut Ctl, epoch: u64, reason: &'static str) {
+    ctl.building = true;
+    ctl.last_build = Some(Instant::now());
+    ctl.ignores = Ignores::default();
+    let sh = sh.clone();
     let spawned = std::thread::Builder::new()
         .name("helm index".into())
         .spawn(move || {
+            background_thread();
             let Some(root) = lock(&sh.ctl).root.clone() else {
                 return;
             };
             let t = Instant::now();
             let stop = || sh.epoch.load(Ordering::SeqCst) != epoch;
-            let idx = build(&root, &stop);
+            let mut idx = build(&root, &stop, Limits::default());
             if stop() {
                 return;
             }
@@ -1100,28 +1427,39 @@ fn spawn_build(sh: Arc<Shared>, epoch: u64) {
             if stop() {
                 return;
             }
-            let mut idx = idx;
             let pending = std::mem::take(&mut ctl.pending);
             if !pending.is_empty() {
-                apply(&mut idx, &mut ctl.ignores, &pending);
+                let p = plan(&idx, &mut ctl.ignores, &pending);
+                idx.commit(p);
             }
-            let (files, bytes, projects) = (idx.len(), idx.bytes(), idx.repos.len());
+            let (files, bytes, projects, capped) =
+                (idx.len(), idx.bytes(), idx.repos.len(), idx.capped);
             *sh.index.write().unwrap_or_else(|e| e.into_inner()) = Some(idx);
             ctl.built_ms = ms;
-            tracing::info!(area = "search", files, bytes, ms, projects, "index built");
+            tracing::info!(
+                area = "search",
+                reason,
+                files,
+                bytes,
+                ms,
+                projects,
+                capped,
+                "index built"
+            );
             if ctl.again {
                 ctl.again = false;
-                drop(ctl);
-                spawn_build(sh.clone(), epoch);
-                return;
+                ctl.building = false;
+                request_rebuild(&sh, &mut ctl, epoch, "overflow");
+            } else {
+                ctl.building = false;
             }
-            ctl.building = false;
             if let Some(s) = ctl.sink.as_ref() {
                 s(IndexEvent {
                     kind: "ready",
                     files,
                     bytes,
                     ms,
+                    capped,
                 });
             }
         });
@@ -1131,11 +1469,12 @@ fn spawn_build(sh: Arc<Shared>, epoch: u64) {
             reason = e.to_string().as_str(),
             "could not start the index build"
         );
-        lock(&back.ctl).building = false;
+        ctl.building = false;
     }
 }
 
-/// The index's watcher batch (its own thread).
+/// The index's watcher batch (its own thread). The plan is made under a read
+/// lock (queries go on meanwhile); only the commit takes the write lock.
 fn on_events(sh: &Arc<Shared>, epoch: u64, res: DebounceEventResult) {
     if sh.epoch.load(Ordering::SeqCst) != epoch {
         return;
@@ -1144,7 +1483,7 @@ fn on_events(sh: &Arc<Shared>, epoch: u64, res: DebounceEventResult) {
     match res {
         Ok(DebouncedEventBatch::Events(events)) => {
             let paths: Vec<PathBuf> = events.into_iter().map(|e| e.path).collect();
-            if ctl.building {
+            if ctl.building && read_index(sh).is_none() {
                 if ctl.pending.len() + paths.len() > PENDING_MAX {
                     ctl.pending.clear();
                     ctl.again = true;
@@ -1153,11 +1492,21 @@ fn on_events(sh: &Arc<Shared>, epoch: u64, res: DebounceEventResult) {
                 }
                 return;
             }
+            if ctl.building {
+                // a rebuild is running: the old index takes the change now, the new one after
+                ctl.pending.extend(paths.iter().cloned());
+            }
             let t = Instant::now();
+            let p = {
+                let guard = read_index(sh);
+                let Some(idx) = guard.as_ref() else { return };
+                plan(idx, &mut ctl.ignores, &paths)
+            };
+            let rebuild = p.rebuild;
             let mut guard = sh.index.write().unwrap_or_else(|e| e.into_inner());
             let Some(idx) = guard.as_mut() else { return };
-            let n = apply(idx, &mut ctl.ignores, &paths);
-            let (files, bytes) = (idx.len(), idx.bytes());
+            let n = idx.commit(p);
+            let (files, bytes, capped) = (idx.len(), idx.bytes(), idx.capped);
             drop(guard);
             let ms = t.elapsed().as_millis() as u64;
             tracing::debug!(
@@ -1176,20 +1525,17 @@ fn on_events(sh: &Arc<Shared>, epoch: u64, res: DebounceEventResult) {
                     files,
                     bytes,
                     ms,
+                    capped,
                 });
+            }
+            if rebuild {
+                request_rebuild(sh, &mut ctl, epoch, "gitignore");
             }
         }
         Ok(DebouncedEventBatch::Rescan) => {
-            // changes were lost (a burst overflowed the watcher): the index is built again
-            tracing::info!(area = "search", "index watcher overflow; building again");
-            if ctl.building {
-                ctl.again = true;
-            } else {
-                // the old index keeps answering until the new one is ready
-                ctl.building = true;
-                drop(ctl);
-                spawn_build(sh.clone(), epoch);
-            }
+            // changes were lost (a burst overflowed the watcher): build again, throttled
+            tracing::debug!(area = "search", "index watcher overflow");
+            request_rebuild(sh, &mut ctl, epoch, "overflow");
         }
         Ok(_) => {}
         Err(e) => tracing::warn!(
@@ -1216,6 +1562,10 @@ mod tests {
         v
     }
 
+    fn built(root: &Path) -> Index {
+        build(root, &|| false, Limits::default())
+    }
+
     fn tree() -> tempfile::TempDir {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
@@ -1228,6 +1578,10 @@ mod tests {
         write(r, r"alpha\target\debug\app.exe", "x");
         write(r, r"alpha\dist\bundle.js", "x");
         write(r, r"alpha\build\out.js", "x");
+        write(r, r"alpha\venv\lib\site.py", "x");
+        write(r, r"alpha\obj\Debug\a.dll", "x");
+        write(r, r"alpha\.yarn\cache\x.zip", "x");
+        write(r, r"alpha\coverage\lcov.info", "x");
         fs::create_dir_all(r.join(r"alpha\.git\objects")).unwrap();
         write(r, r"alpha\.git\HEAD", "ref");
         write(r, r"beta\PlayerCard.tsx", "x");
@@ -1239,7 +1593,7 @@ mod tests {
     #[test]
     fn build_skips_git_dependencies_build_folders_and_gitignored_files() {
         let d = tree();
-        let idx = build(d.path(), &|| false);
+        let idx = built(d.path());
         assert_eq!(
             sorted(idx.paths()),
             [
@@ -1252,7 +1606,90 @@ mod tests {
             ]
         );
         assert_eq!(idx.repos, vec!["alpha".to_string()]);
-        assert!(idx.bytes() > 0);
+        assert!(idx.bytes() > 0 && !idx.capped());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn hidden_system_folders_are_skipped() {
+        use windows::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_SYSTEM, SetFileAttributesW,
+        };
+        use windows::core::HSTRING;
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), r"sys\inside.txt", "x");
+        write(d.path(), r"hidden-only\kept.txt", "x");
+        write(d.path(), r"plain\kept.txt", "x");
+        // SAFETY: plain attribute changes on folders this test made.
+        unsafe {
+            SetFileAttributesW(
+                &HSTRING::from(d.path().join("sys").as_os_str()),
+                FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM,
+            )
+            .unwrap();
+            SetFileAttributesW(
+                &HSTRING::from(d.path().join("hidden-only").as_os_str()),
+                FILE_ATTRIBUTE_HIDDEN,
+            )
+            .unwrap();
+        }
+        assert_eq!(
+            sorted(built(d.path()).paths()),
+            [r"hidden-only\kept.txt", r"plain\kept.txt"]
+        );
+    }
+
+    #[test]
+    fn the_cap_stops_the_build_and_further_adds() {
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..50 {
+            write(d.path(), &format!(r"f\{i}.txt"), "x");
+        }
+        let idx = build(
+            d.path(),
+            &|| false,
+            Limits {
+                files: 10,
+                bytes: MAX_BYTES,
+                threads: 2,
+            },
+        );
+        assert!(idx.capped());
+        assert!(idx.len() <= 10, "{}", idx.len());
+        let mut idx = idx;
+        let n = idx.len();
+        while idx.add(&format!(r"g\{}.txt", idx.len())) {}
+        assert!(idx.len() <= 10 && idx.len() >= n);
+    }
+
+    #[test]
+    fn rel_of_never_splits_a_character() {
+        let root = Path::new(r"C:\Code");
+        // "C:\שלום\x.txt": byte 7 is inside a Hebrew letter
+        assert_eq!(rel_of(root, Path::new(r"C:\שלום\x.txt")), None);
+        assert_eq!(rel_of(root, Path::new(r"C:\Cod\שלום.txt")), None);
+        assert_eq!(
+            rel_of(root, Path::new(r"c:\code\שלום\a.md")).as_deref(),
+            Some(r"שלום\a.md")
+        );
+        assert_eq!(
+            rel_of(Path::new(r"C:\קוד"), Path::new(r"C:\קודם\a.txt")),
+            None
+        );
+        assert_eq!(
+            rel_of(Path::new(r"C:\קוד"), Path::new(r"C:\קוד\a.txt")).as_deref(),
+            Some("a.txt")
+        );
+        assert_eq!(rel_of(Path::new(r"C:\קוד"), Path::new(r"C:\ק")), None);
+        // recent files outside the root do not break a query
+        let mut idx = Index::new(root);
+        idx.add(r"notes\todo.md");
+        let (hits, _) = idx.query(
+            "todo",
+            5,
+            &[r"C:\שלום\todo.md".into(), r"C:\Codeש\x".into()],
+        );
+        assert_eq!(hits.len(), 1);
     }
 
     #[test]
@@ -1262,17 +1699,37 @@ mod tests {
         assert!(!idx.add(r"A\B\C.TXT"), "case is ignored");
         assert!(idx.add(r"a\b\d.txt"));
         assert!(idx.add(r"a\bc\e.txt"));
-        assert!(idx.has_under(r"a\b"));
+        assert!(idx.has_under(r"a\b") && idx.has_under("a") && !idx.has_under(r"a\x"));
         assert_eq!(idx.remove_under(r"a\b"), 2);
+        assert!(!idx.has_under(r"a\b") && idx.has_under("a"));
         assert_eq!(idx.paths(), vec![r"a\bc\e.txt".to_string()]);
         assert!(idx.remove(r"a\bc\e.txt"));
-        assert!(idx.is_empty());
-        // many removals compact the arena
+        assert!(idx.is_empty() && !idx.has_under("a"));
+        // many removals compact the arena and the maps
         for i in 0..5000 {
             idx.add(&format!(r"x\f{i}.txt"));
         }
-        assert_eq!(idx.remove_under("x"), 5000);
-        assert!(idx.ents.is_empty() && idx.arena.is_empty());
+        assert_eq!(idx.remove_under_many(&["x".into(), "nothing".into()]), 5000);
+        assert!(
+            idx.ents.is_empty()
+                && idx.arena.is_empty()
+                && idx.map.is_empty()
+                && idx.dirs.is_empty()
+        );
+        assert!(idx.add(r"x\f1.txt") && idx.contains(r"X\F1.TXT"));
+    }
+
+    #[test]
+    fn hash_collisions_still_find_each_path() {
+        let mut idx = Index::new(Path::new(r"C:\Code"));
+        idx.add("a.txt");
+        idx.add("b.txt");
+        // force the second into the overflow list, as a colliding hash would
+        let hb = path_hash("b.txt");
+        let ib = idx.map.remove(&hb).unwrap();
+        idx.extra.push(ib);
+        assert!(idx.contains("b.txt"));
+        assert!(idx.remove("b.txt") && !idx.contains("b.txt") && idx.contains("a.txt"));
     }
 
     #[test]
@@ -1296,7 +1753,6 @@ mod tests {
             r"Work\songhunt\src\components\player\PlayerCard.tsx"
         );
         assert_eq!(hits[0].proj, r"C:\Code\Work\songhunt");
-        // the marked letters are inside the name: P l (layer) C a r d
         let name = hits[0].name as usize;
         let marked: String = hits[0]
             .pos
@@ -1309,14 +1765,11 @@ mod tests {
             hits[0].pos
         );
         assert_eq!(marked.to_lowercase(), "plcard");
-        // an exact name wins
         let (hits, _) = idx.query("watch.rs", 3, &[]);
         assert_eq!(hits[0].rel, r"Personal\helm\src-tauri\src\watch.rs");
-        // folders count too ("/" works as a separator), and several words must all match
         let (hits, _) = idx.query("helm/docs road", 3, &[]);
         assert_eq!(hits[0].rel, r"Personal\helm\docs\ROADMAP.md");
         assert!(idx.query("zzzz", 5, &[]).0.is_empty());
-        // a recent file ranks above an equal one
         let (a, _) = idx.query("player", 2, &[]);
         let other = if a[0].rel.ends_with("PlayerCard.tsx") {
             r"C:\Code\Work\songhunt\src\components\player\PlayerList.tsx"
@@ -1347,9 +1800,8 @@ mod tests {
     fn apply_adds_removes_renames_and_respects_gitignore() {
         let d = tree();
         let r = d.path();
-        let mut idx = build(r, &|| false);
+        let mut idx = built(r);
         let mut ign = Ignores::default();
-        // a new file, an ignored one, one in node_modules
         write(r, r"beta\new.ts", "x");
         write(r, r"alpha\trace.log", "x");
         write(r, r"alpha\node_modules\x\y.js", "x");
@@ -1363,9 +1815,7 @@ mod tests {
             ],
         );
         assert_eq!(n, 1);
-        assert!(idx.contains(r"beta\new.ts"));
-        assert!(!idx.contains(r"alpha\trace.log"));
-        // a rename: old gone, new there
+        assert!(idx.contains(r"beta\new.ts") && !idx.contains(r"alpha\trace.log"));
         fs::rename(r.join(r"beta\new.ts"), r.join(r"beta\renamed.ts")).unwrap();
         apply(
             &mut idx,
@@ -1373,6 +1823,15 @@ mod tests {
             &[r.join(r"beta\new.ts"), r.join(r"beta\renamed.ts")],
         );
         assert!(!idx.contains(r"beta\new.ts") && idx.contains(r"beta\renamed.ts"));
+        // a case-only rename takes the new spelling
+        fs::rename(r.join(r"beta\renamed.ts"), r.join(r"beta\Renamed.ts")).unwrap();
+        apply(
+            &mut idx,
+            &mut ign,
+            &[r.join(r"beta\renamed.ts"), r.join(r"beta\Renamed.ts")],
+        );
+        assert!(idx.paths().contains(&r"beta\Renamed.ts".to_string()));
+        assert!(!idx.paths().contains(&r"beta\renamed.ts".to_string()));
         // a folder moved in is walked; deleted, everything under it goes
         write(r, r"incoming\deep\a.txt", "x");
         write(r, r"incoming\b.txt", "x");
@@ -1381,15 +1840,17 @@ mod tests {
         fs::remove_dir_all(r.join("incoming")).unwrap();
         apply(&mut idx, &mut ign, &[r.join("incoming")]);
         assert!(!idx.has_under("incoming"));
-        // a known folder reported (Windows does when a file in it is created): its new file is found
         write(r, r"notes\later.md", "x");
         apply(&mut idx, &mut ign, &[r.join("notes")]);
         assert!(idx.contains(r"notes\later.md"));
         // a changed .gitignore re-reads its folder
         write(r, r"alpha\.gitignore", "*.log\n");
         apply(&mut idx, &mut ign, &[r.join(r"alpha\.gitignore")]);
-        assert!(idx.contains(r"alpha\secret\key.txt"));
-        assert!(!idx.contains(r"alpha\debug.log"));
+        assert!(idx.contains(r"alpha\secret\key.txt") && !idx.contains(r"alpha\debug.log"));
+        // the root's own .gitignore asks for a rebuild instead of a walk under the lock
+        write(r, ".gitignore", "notes/\n");
+        let p = plan(&idx, &mut ign, &[r.join(".gitignore")]);
+        assert!(p.rebuild && p.add.len() <= 1);
     }
 
     #[test]
@@ -1402,7 +1863,7 @@ mod tests {
         names.start(&r, move |e| lock(&tx).send(e).is_ok());
         assert!(names.wait_ready(Duration::from_secs(10)));
         let first = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!((first.kind, first.files), ("ready", 6));
+        assert_eq!((first.kind, first.files, first.capped), ("ready", 6, false));
         write(&r, r"notes\fresh.md", "x");
         let ev = rx
             .recv_timeout(Duration::from_secs(3))
@@ -1425,21 +1886,41 @@ mod tests {
             std::thread::sleep(Duration::from_millis(50));
         }
         assert!(!names.paths().contains(&r"notes\moved.md".to_string()));
-        let hits = names.query("todo", 5, &[]);
-        assert_eq!(hits.items[0].rel, r"notes\todo.md");
+        assert_eq!(names.query("todo", 5, &[]).items[0].rel, r"notes\todo.md");
     }
 
-    /// A C:\Code-sized tree (300,000 paths, as deep and as long as real projects):
-    /// name queries answer well under 20 ms and the index stays small.
     #[test]
-    fn large_index_is_fast_and_small() {
-        let mut idx = Index::new(Path::new(r"C:\Code"));
+    fn rebuilds_are_throttled_with_one_trailing() {
+        let d = tree();
+        let names = Names::default();
+        names.start(d.path(), |_| true);
+        assert!(names.wait_ready(Duration::from_secs(10)));
+        let sh = &names.shared;
+        let epoch = sh.epoch.load(Ordering::SeqCst);
+        let mut ctl = lock(&sh.ctl);
+        // the start build was just now: a request waits, and more requests fold into it
+        request_rebuild(sh, &mut ctl, epoch, "overflow");
+        assert!(ctl.trailing && !ctl.building);
+        request_rebuild(sh, &mut ctl, epoch, "overflow");
+        assert!(ctl.trailing && !ctl.building);
+        // an old last build: at once
+        ctl.trailing = false;
+        ctl.last_build = Some(Instant::now() - REBUILD_EVERY - Duration::from_secs(1));
+        request_rebuild(sh, &mut ctl, epoch, "overflow");
+        assert!(ctl.building);
+        drop(ctl);
+        assert!(names.wait_ready(Duration::from_secs(10)));
+    }
+
+    /// A synthetic C:\Code-sized index (300,000 paths, as deep and as long as real projects).
+    fn big(root: &Path, n: usize) -> Index {
+        let mut idx = Index::new(root);
         let words = [
             "player", "card", "list", "header", "modal", "panel", "button", "form", "grid",
             "badge", "menu", "dialog", "view", "toolbar", "tabs", "chart",
         ];
         let exts = ["tsx", "ts", "css", "json", "md", "rs", "py", "js"];
-        let mut n = 0u64;
+        let mut k = 0u64;
         let mut seed = 0x2545_f491_4f6c_dd1du64;
         let mut rnd = || {
             seed ^= seed << 13;
@@ -1447,7 +1928,7 @@ mod tests {
             seed ^= seed << 17;
             seed
         };
-        while idx.len() < 300_000 {
+        while idx.len() < n {
             let proj = rnd() % 40;
             let depth = 2 + rnd() % 4;
             let mut p = format!(
@@ -1458,11 +1939,10 @@ mod tests {
                 p.push('\\');
                 p.push_str(words[(rnd() % 16) as usize]);
             }
-            let w1 = words[(rnd() % 16) as usize];
-            let w2 = words[(rnd() % 16) as usize];
-            p.push_str(&format!(r"\{}{}{n}.{}", w1, w2, exts[(rnd() % 8) as usize]));
+            let (w1, w2) = (words[(rnd() % 16) as usize], words[(rnd() % 16) as usize]);
+            p.push_str(&format!(r"\{w1}{w2}{k}.{}", exts[(rnd() % 8) as usize]));
             idx.push(&p);
-            n += 1;
+            k += 1;
         }
         for proj in 0..40 {
             idx.add_repo(&format!(
@@ -1471,6 +1951,13 @@ mod tests {
             ));
         }
         idx.shrink();
+        idx
+    }
+
+    /// Name queries answer well under 20 ms and the index stays small.
+    #[test]
+    fn large_index_is_fast_and_small() {
+        let idx = big(Path::new(r"C:\Code"), 300_000);
         let bytes = idx.bytes();
         let per = bytes / idx.len();
         eprintln!(
@@ -1490,13 +1977,11 @@ mod tests {
             "zzqq",
             "badge chart json",
         ] {
-            // warm once, then the best of three (the test machine may be busy)
             let _ = idx.query(q, 50, &[]);
             let best = (0..3)
                 .map(|_| {
                     let t = Instant::now();
-                    let (hits, total) = idx.query(q, 50, &[]);
-                    std::hint::black_box((hits, total));
+                    std::hint::black_box(idx.query(q, 50, &[]));
                     t.elapsed()
                 })
                 .min()
@@ -1504,5 +1989,149 @@ mod tests {
             eprintln!("query {q:?}: {:.2} ms", best.as_secs_f64() * 1000.0);
             assert!(best < Duration::from_millis(20), "{q:?} took {best:?}");
         }
+    }
+
+    /// 10,000 new files land in one watcher batch on a 300,000-file index: the
+    /// plan runs beside the queries, the write lock is short, no query waits over 50 ms.
+    #[test]
+    fn a_burst_of_changes_never_stalls_queries() {
+        let d = tempfile::tempdir().unwrap();
+        let mut paths = Vec::new();
+        for i in 0..10_000 {
+            let rel = format!(r"burst\{}\new-file-{i}.ts", i % 100);
+            write(d.path(), &rel, "");
+            paths.push(d.path().join(rel));
+        }
+        let shared = Arc::new(RwLock::new(big(d.path(), 300_000)));
+        let done = Arc::new(AtomicBool::new(false));
+        let q = {
+            let (shared, done) = (shared.clone(), done.clone());
+            std::thread::spawn(move || {
+                let mut worst = Duration::ZERO;
+                let mut n = 0;
+                while !done.load(Ordering::SeqCst) || n < 5 {
+                    let t = Instant::now();
+                    let g = shared.read().unwrap();
+                    std::hint::black_box(g.query("newfile", 20, &[]));
+                    drop(g);
+                    worst = worst.max(t.elapsed());
+                    n += 1;
+                    // keystrokes, not a busy loop (a reader that never lets go starves the writer)
+                    std::thread::sleep(Duration::from_millis(3));
+                }
+                (worst, n)
+            })
+        };
+        std::thread::sleep(Duration::from_millis(30));
+        let mut ign = Ignores::default();
+        let t = Instant::now();
+        let p = plan(&shared.read().unwrap(), &mut ign, &paths);
+        let planned = t.elapsed();
+        let mut g = shared.write().unwrap();
+        let t = Instant::now();
+        let n = g.commit(p);
+        let locked = t.elapsed();
+        drop(g);
+        done.store(true, Ordering::SeqCst);
+        let (worst, queries) = q.join().unwrap();
+        eprintln!(
+            "burst: {n} files, plan {planned:?}, write lock {locked:?}, {queries} queries, slowest {worst:?}"
+        );
+        assert_eq!(n, 10_000);
+        assert!(
+            shared.read().unwrap().query("new-file-9999", 1, &[]).0[0]
+                .rel
+                .ends_with("new-file-9999.ts")
+        );
+        assert!(locked < Duration::from_millis(40), "{locked:?}");
+        assert!(worst < Duration::from_millis(50), "{worst:?}");
+    }
+
+    /// A real 300,000-file tree on disk, built at background priority: time, CPU and memory.
+    /// `cargo test --release -- --ignored build_of_a_large_tree --nocapture` (makes and removes the files).
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "makes 300,000 files; run by hand for the numbers"]
+    fn build_of_a_large_tree() {
+        use windows::Win32::Foundation::FILETIME;
+        use windows::Win32::System::ProcessStatus::{
+            GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS,
+        };
+        use windows::Win32::System::Threading::{GetCurrentProcess, GetProcessTimes};
+        let d = tempfile::tempdir().unwrap();
+        let t = Instant::now();
+        let mut k = 0;
+        'outer: for a in 0..60 {
+            for b in 0..50 {
+                let dir = d.path().join(format!(r"proj-{a}\src\mod-{b}"));
+                fs::create_dir_all(&dir).unwrap();
+                for c in 0..100 {
+                    fs::write(dir.join(format!("component-{a}-{b}-{c}.tsx")), "").unwrap();
+                    k += 1;
+                    if k == 300_000 {
+                        break 'outer;
+                    }
+                }
+            }
+        }
+        eprintln!("made {k} files in {:?}", t.elapsed());
+        let cpu = || {
+            let (mut c, mut e, mut kt, mut ut) = (
+                FILETIME::default(),
+                FILETIME::default(),
+                FILETIME::default(),
+                FILETIME::default(),
+            );
+            // SAFETY: plain queries on this process.
+            unsafe {
+                GetProcessTimes(GetCurrentProcess(), &mut c, &mut e, &mut kt, &mut ut).unwrap()
+            };
+            let f = |t: FILETIME| {
+                (u64::from(t.dwHighDateTime) << 32 | u64::from(t.dwLowDateTime)) as f64 / 1e7
+            };
+            f(kt) + f(ut)
+        };
+        let mem = || {
+            let mut m = PROCESS_MEMORY_COUNTERS::default();
+            // SAFETY: plain query on this process.
+            unsafe {
+                GetProcessMemoryInfo(
+                    GetCurrentProcess(),
+                    &mut m,
+                    std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32,
+                )
+                .unwrap()
+            };
+            (m.WorkingSetSize, m.PeakWorkingSetSize)
+        };
+        let (ws0, _) = mem();
+        let c0 = cpu();
+        let t = Instant::now();
+        let idx = std::thread::spawn({
+            let root = d.path().to_path_buf();
+            move || {
+                background_thread();
+                build(&root, &|| false, Limits::default())
+            }
+        })
+        .join()
+        .unwrap();
+        let wall = t.elapsed().as_secs_f64();
+        let used = cpu() - c0;
+        let (ws1, peak) = mem();
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        eprintln!(
+            "build: {} files in {:.2} s on {} threads, CPU {:.2} s = {:.1} cores on average ({:.0}% of {cores}), index {} MB, working set +{} MB, peak {} MB",
+            idx.len(),
+            wall,
+            Limits::default().threads,
+            used,
+            used / wall,
+            used / wall / cores as f64 * 100.0,
+            idx.bytes() >> 20,
+            (ws1.saturating_sub(ws0)) >> 20,
+            peak >> 20
+        );
+        assert_eq!(idx.len(), 300_000);
     }
 }

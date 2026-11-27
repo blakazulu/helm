@@ -101,7 +101,16 @@ pub enum GrepEvent {
         id: u64,
         message: String,
     },
+    /// Sent while nothing else is (every `ALIVE_EVERY`): a page that is gone
+    /// stops a search that finds nothing.
+    Progress {
+        id: u64,
+        searched: usize,
+    },
 }
+
+/// How often a search with nothing to report checks that the page still listens.
+const ALIVE_EVERY: Duration = Duration::from_millis(500);
 
 /// The running search (Tauri state): its id and its stop flag.
 #[derive(Default)]
@@ -111,13 +120,12 @@ pub struct Greps {
 }
 
 impl Greps {
-    /// Stops the running search, if any.
-    pub fn cancel(&self) {
-        if let Some((_, stop)) = self
-            .current
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .take()
+    /// Stops search `id` if it is still the running one (a late cancel never
+    /// stops a newer search).
+    pub fn cancel(&self, id: u64) {
+        let mut cur = self.current.lock().unwrap_or_else(|e| e.into_inner());
+        if cur.as_ref().is_some_and(|(c, _)| *c == id)
+            && let Some((_, stop)) = cur.take()
         {
             stop.store(true, Ordering::SeqCst);
         }
@@ -159,6 +167,9 @@ pub fn matcher(o: &GrepOpts) -> Result<RegexMatcher, String> {
         .word(o.word)
         .fixed_strings(!o.regex)
         .line_terminator(Some(b'\n'))
+        // a pattern that would compile into something huge is refused, not built
+        .size_limit(10 << 20)
+        .dfa_size_limit(64 << 20)
         .build(&o.query)
         .map_err(|e| e.to_string())
 }
@@ -349,6 +360,14 @@ pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -
                     stop.store(true, Ordering::SeqCst);
                 }
                 last = Instant::now();
+            } else if batch.is_empty() && last.elapsed() >= ALIVE_EVERY {
+                if !sink(GrepEvent::Progress {
+                    id,
+                    searched: searched_r.load(Ordering::Relaxed),
+                }) {
+                    stop.store(true, Ordering::SeqCst);
+                }
+                last = Instant::now();
             }
         }
         let _ = walk.join();
@@ -410,16 +429,30 @@ fn line_hit(n: u64, line: &str, ranges: &[(usize, usize)]) -> LineHit {
         .nth(LINE_CHARS)
         .map_or(line.len(), |(i, _)| start + i);
     let text = &line[start..end];
+    // a byte-level regex can end a match inside a character: widen it to whole characters
+    let down = |mut b: usize| {
+        while !text.is_char_boundary(b) {
+            b -= 1;
+        }
+        b
+    };
+    let up = |mut b: usize| {
+        while !text.is_char_boundary(b) {
+            b += 1;
+        }
+        b
+    };
     let u16_at = |b: usize| -> u32 { text[..b].encode_utf16().count() as u32 };
     let r = ranges
         .iter()
         .filter(|&&(a, _)| a >= start && a < end)
-        .map(|&(a, b)| [u16_at(a - start), u16_at(b.min(end) - start)])
+        .map(|&(a, b)| [u16_at(down(a - start)), u16_at(up(b.min(end) - start))])
         .collect();
     LineHit {
         n,
         text: text.to_string(),
-        cut: line[..start].chars().count() as u32,
+        // UTF-16 units, as the page counts
+        cut: line[..start].encode_utf16().count() as u32,
         r,
     }
 }
@@ -433,6 +466,7 @@ pub fn collect(o: &GrepOpts) -> (Vec<FileHits>, GrepEvent) {
     run(1, o, &stop, &|e| {
         match e {
             GrepEvent::Batch { files, .. } => out.lock().unwrap().extend(files),
+            GrepEvent::Progress { .. } => {}
             other => *done.lock().unwrap() = Some(other),
         }
         true
@@ -634,6 +668,50 @@ mod tests {
         let (files1, cancelled1) = done[&first];
         assert!(cancelled1, "the first search was cancelled");
         assert!(files1 < 3000, "{files1}");
+    }
+
+    #[test]
+    fn a_match_inside_a_character_is_widened_not_a_panic() {
+        // "é" is two bytes; a range ending in its middle
+        let h = line_hit(1, "café au lait", &[(0, 4)]);
+        assert_eq!(h.r, vec![[0, 4]]);
+        let d = tempfile::tempdir().unwrap();
+        write(d.path(), "a.txt", "café au lait\n".as_bytes());
+        let mut o = opts(d.path(), r"(?-u:\xC3)");
+        o.regex = true;
+        let (files, _) = collect(&o);
+        assert_eq!(files[0].lines[0].r, vec![[3, 4]]);
+    }
+
+    #[test]
+    fn a_closed_page_stops_a_search_that_finds_nothing() {
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..3000 {
+            write(
+                d.path(),
+                &format!(r"f\{}\{i}.txt", i % 50),
+                "nothing here\n".repeat(200).as_bytes(),
+            );
+        }
+        let stop = AtomicBool::new(false);
+        let t = Instant::now();
+        // the page is gone from the start: every send fails
+        run(1, &opts(d.path(), "zzz-never"), &stop, &|_| false);
+        assert!(stop.load(Ordering::SeqCst) || t.elapsed() < ALIVE_EVERY * 2);
+        let greps = Greps::default();
+        let id = greps.start(opts(d.path(), "zzz"), |_| true);
+        greps.cancel(id + 1); // not the running one: nothing happens
+        assert!(greps.current.lock().unwrap().is_some());
+        greps.cancel(id);
+        assert!(greps.current.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn huge_patterns_are_refused() {
+        let d = tempfile::tempdir().unwrap();
+        let mut o = opts(d.path(), r"\w{1000}\w{1000}\w{1000}");
+        o.regex = true;
+        assert!(matcher(&o).is_err());
     }
 
     #[test]

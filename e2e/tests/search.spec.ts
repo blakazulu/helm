@@ -114,6 +114,28 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
   await page.waitForTimeout(150);
   expect(await isOpen(page)).toBe(false);
   await read(page, 'selectRow(null)');
+  // nor Alt+Shift (a keyboard layout switch) followed by a capital letter
+  await focusSidebar(page);
+  await page.keyboard.press('Alt+Shift');
+  await page.keyboard.press('Shift+KeyA');
+  await page.waitForTimeout(150);
+  expect(await isOpen(page)).toBe(false);
+  // nor Shift held a while, twice
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.down('Shift');
+    await page.waitForTimeout(350);
+    await page.keyboard.up('Shift');
+  }
+  await page.waitForTimeout(150);
+  expect(await isOpen(page)).toBe(false);
+  // nor in a text field such as the sidebar's folder box (the setting is off)
+  await page.locator('#root-in').focus();
+  await page.waitForTimeout(500);
+  await shiftTwice(page);
+  await page.waitForTimeout(150);
+  expect(await isOpen(page)).toBe(false);
+  await page.waitForTimeout(500);
 
   // a file peeked before is listed first, before anything is typed
   const recent = [d.root, d.proj, 'docs', 'crowns.md'].join(d.sep);
@@ -415,6 +437,53 @@ test.describe('search (app)', { tag: '@app' }, () => {
     await expect(nameRows(page).first().locator('.tx b')).toHaveText('zebrafile-deep.ts', { timeout: 5_000 });
     await expect(nameRows(page).first().locator('.sp-pj span')).toHaveText('beta');
     await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('search safety (app)', { tag: '@app' }, () => {
+  /** Answers from the page within `ms`, or "stuck" when its main thread is busy. */
+  const responsive = (page: Page, ms = 3000) =>
+    Promise.race([page.evaluate(() => 'ok'), new Promise<string>((r) => setTimeout(() => r('stuck'), ms))]);
+
+  test('a regex that would hang the browser\'s engine never runs in the page: the preview and the peek mark only what Rust found', async ({ app, sandbox }) => {
+    const { page } = app;
+    await setup(page, 'app', sandbox);
+    // "(\w+)*;" backtracks for ages in JavaScript on a long word with no ";" (Rust's engine is linear)
+    fs.writeFileSync(path.join(sandbox, 'notes', 'slow.txt'), 'x;\n' + 'a'.repeat(40) + '!\n' + 'yy;\n');
+    await closeAll(page);
+    await contentSearch(page, 'never-there');
+    await page.locator('.spot .sp-tg[data-t="rx"]').click();
+    await input(page).fill('(\\w+)*;');
+    const r = await done(page);
+    expect(r.files).toBeGreaterThanOrEqual(1);
+    expect(await responsive(page)).toBe('ok');
+    const rows = await read<{ rel: string; n: number }[]>(page, "SP.c.rows.filter(r=>r.t==='l').map(r=>({rel:r.g.rel,n:r.h.n}))");
+    const i = rows.findIndex((x) => x.rel.endsWith('slow.txt'));
+    expect(i).toBeGreaterThanOrEqual(0);
+    // to that file's first line, then peek it: the long line sits in the preview and the editor, unmarked
+    while ((await read<string>(page, "SP.c.rows[SP.c.vl.sel]?.g.rel||''")).endsWith('slow.txt') === false) await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.spot .sp-pv .sp-cl.cur mark')).toHaveText('x;');
+    expect(await responsive(page)).toBe('ok');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.peek.on .ed-find mark')).toHaveCount(2);
+    await expect(page.locator('.peek.on .mc')).toHaveText('1 of 2 lines');
+    expect(await responsive(page)).toBe('ok');
+    await read(page, 'closePeek(true)');
+    await read(page, 'SP.st.rx=false');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a recent file outside the root whose Hebrew name straddles the root\'s length does not break the name search', async ({ app, sandbox }) => {
+    const { page } = app;
+    await setup(page, 'app', sandbox);
+    // the root minus its last character, then Hebrew: the byte where the root ends falls inside a letter
+    const odd = sandbox.slice(0, -1) + 'שלום\\todo.md';
+    const res = await page.evaluate(
+      ([p]) => (globalThis as any).eval('desktop').helm.indexQuery('todo', 5, [p, 'C:\\שלום\\todo.md']),
+      [odd],
+    );
+    expect(res.items.map((x: any) => x.rel)).toContain('notes\\todo.md');
     expect(app.consoleErrors).toEqual([]);
   });
 });
