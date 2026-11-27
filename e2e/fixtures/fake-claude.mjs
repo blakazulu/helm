@@ -11,7 +11,9 @@
  * path) it runs the hook commands found there, like Claude Code does, with the
  * same stdin JSON (prompt text included, which Helm must never keep).
  *
- * FAKE_CLAUDE_SCENARIO: "full" (default) or "stubborn" (works forever, ignores Ctrl+C).
+ * FAKE_CLAUDE_SCENARIO: "full" (default), "stubborn" (works forever, ignores Ctrl+C) or "loop"
+ * (the stress runs: rounds of work, a permission menu it answers itself after a few seconds,
+ * a question, idle, then the next round, forever; the transcript keeps its last 400 lines).
  * FAKE_CLAUDE_CTRL: a file the test writes "swap" into to change the open menu
  * (another question, other options), or "swapcmd" for the same question about another command.
  * FAKE_CLAUDE_FIRST_CMD: the command its first permission dialog asks about.
@@ -78,7 +80,11 @@ function draw() {
   const room = Math.max(1, rows() - bottom.length - 1);
   process.stdout.write('\x1b[H\x1b[2J' + [...tr.slice(-room), ...bottom].join('\r\n'));
 }
-const say = (...l) => tr.push(...l);
+const say = (...l) => {
+  tr.push(...l);
+  if (tr.length > 400) tr.splice(0, tr.length - 400);
+};
+const rand = (a, b) => a + Math.floor(Math.random() * (b - a));
 function work(what, ms, then, list) {
   mode = 'working';
   task = what;
@@ -102,6 +108,27 @@ function idle(stop = true) {
   clearInterval(spinT);
   draw();
   if (stop) hook('Stop');
+  if (SCENARIO === 'loop') {
+    clearTimeout(timer);
+    timer = setTimeout(() => mode === 'idle' && prompt(next ? 'Yes to both' : `round ${round + 1}`), rand(4000, 15000));
+  }
+}
+function loopRound() {
+  const td = [
+    ['Read the code', false],
+    ['Make the change', false],
+    ['Run the tests', false],
+  ];
+  work(`Working on round ${round}`, rand(4000, 16000), () => {
+    td[0][1] = true;
+    for (let i = 0; i < 30; i++) say(`● Read(src/module${i}.js)`, `  ⎿  Read ${(i * 37) % 500} lines`);
+    say('');
+    mode = 'menu';
+    menu = { q: 'Do you want to proceed?', cmd: 'npm test', opts: ['Yes', "Yes, and don't ask again", 'No, and tell Claude what to do differently (esc)'], sel: 0 };
+    draw();
+    hook('Notification', { message: 'Claude needs your permission to use Bash', notification_type: 'permission_prompt' });
+    timer = setTimeout(() => mode === 'menu' && pick(0), rand(3000, 9000));
+  }, td);
 }
 function prompt(text) {
   say('❯ ' + text, '');
@@ -109,6 +136,7 @@ function prompt(text) {
   hook('UserPromptSubmit', { prompt: text });
   round++;
   if (SCENARIO === 'stubborn') return work('Thinking very hard', null, () => {});
+  if (SCENARIO === 'loop' && !next) return loopRound();
   if (next) {
     const f = next;
     next = null;
@@ -212,3 +240,4 @@ if (CTRL)
 say(' ▐▛███▛█   Claude Code (fake, for tests)', '▝▜██████▀  no service, no prompts leave this machine', ' ▝▝   ▝▝   ' + process.cwd(), '');
 draw();
 if (process.argv[2]) setTimeout(() => prompt(process.argv.slice(2).join(' ')), 300);
+else if (SCENARIO === 'loop') setTimeout(() => prompt('round 1'), rand(1000, 4000));

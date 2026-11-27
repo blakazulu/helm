@@ -45,6 +45,17 @@ export default defineConfig({
       timeout: 15 * 60_000,
     },
     {
+      // Stress and soak runs: only with `npm run stress` (see e2e/stress/run.mjs); one at a time.
+      name: 'stress',
+      testMatch: /stress[\\/].*\.spec\.ts$/,
+      grep: /@soak|@flood|@churn|@disk|@search|@failure|@uptime/,
+      fullyParallel: false,
+      // Playwright empties a project's output folder when it starts: the stress CSVs and
+      // summaries (e2e/test-results/stress) sit beside this one, so a stress run keeps them.
+      outputDir: 'test-results/stress/playwright',
+      timeout: 6 * 60 * 60_000,
+    },
+    {
       name: 'demo',
       testMatch: /tests[\\/].*\.spec\.ts$/,
       grep: /@demo/,

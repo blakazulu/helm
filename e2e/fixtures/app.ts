@@ -16,6 +16,8 @@ export type HelmApp = {
   sandbox: string;
   /** Console errors and uncaught page errors since the page (re)loaded under test. */
   consoleErrors: string[];
+  /** The WebView2 DevTools port (a test that loses its page can connect again). */
+  cdpPort: number;
 };
 
 /** A free TCP port on 127.0.0.1. */
@@ -168,7 +170,7 @@ export async function launchApp(
     });
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
     await page.reload({ waitUntil: 'load' });
-    return { app: { page, browser: b, pid: child.pid!, sandbox, consoleErrors }, stop };
+    return { app: { page, browser: b, pid: child.pid!, sandbox, consoleErrors, cdpPort: port }, stop };
   } catch (e) {
     await stop();
     throw e;
