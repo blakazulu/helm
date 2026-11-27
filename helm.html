@@ -7568,6 +7568,9 @@ async function boot(){
       if(ADMIN.app.declined)toast('Running without admin');
       else if(ADMIN.app.deelevate_failed)toast('Could not start without admin, so Helm is still running as admin');}
     else ADMIN.mode='none';
+    /* Rust reloads the page when WebView2's page process died (lib.rs, page_recovers): say so once */
+    if(location.hash==='#recovered'){history.replaceState(null,'',location.pathname+location.search);log.warn('app','page reloaded after its process stopped');
+      setTimeout(()=>toast('Helm\'s window stopped working and was reloaded. Its terminals started again; any unsaved edits were lost.',7000),600);}
     frameAdmin();
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
     return startReal().catch(realFailed);

@@ -121,6 +121,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - End-to-end tests open their windows on a second screen when there is one (the largest screen other than the main one, at least 1280x800; small screens are never used), so the main screen stays free while they run. `HELM_E2E_SCREEN` picks another screen.
 
 ### Fixed
+- If the part of Helm that draws its window stops (a crash, running out of memory, a graphics driver reset, or something ending that process), Helm reloads it within a second or two and says so, instead of leaving an empty window that could not even be closed from its own buttons. Its terminals start again; anything unsaved in that moment is lost. If it keeps stopping right away, Helm stops reloading after three tries in a minute.
 - Sidebar: a message about a folder that is in use names every terminal working there the way the bar does (by their folder, or "Claude · folder"), not "Terminal 2".
 - Sidebar: after a paste or drop that merges a folder into one that is already open in the sidebar, the open folder shows its new files right away.
 - Sidebar: a drag cancelled with Escape, after its row had been refreshed away, no longer pauses the sidebar's updates from outside changes.

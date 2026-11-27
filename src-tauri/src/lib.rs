@@ -102,6 +102,124 @@ fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// What Helm does when one of WebView2's processes fails.
+#[derive(Debug, PartialEq)]
+enum Recovery {
+    /// The page's process ended: load the page again (it says so in a toast).
+    Reload,
+    /// The page died again and again: stop reloading, so a page that crashes at
+    /// start does not loop forever (the window can still be closed).
+    GiveUp,
+    /// The whole WebView2 browser is gone; nothing can be reloaded in it.
+    Restart,
+    /// Only logged: a busy page (it recovers by itself; a reload would end every
+    /// shell), a preview frame, the GPU process (WebView2 starts a new one and
+    /// terminals fall back from WebGL), utility processes.
+    Log,
+}
+
+/// Reloads allowed within `RELOAD_WINDOW` before Helm gives up.
+const MAX_RELOADS: usize = 3;
+const RELOAD_WINDOW: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Decides what a process failure of `kind` calls for, given the times of the
+/// reloads so far (pruned to `RELOAD_WINDOW` here).
+fn recovery(kind: i32, reloads: &mut Vec<Instant>, now: Instant) -> Recovery {
+    // COREWEBVIEW2_PROCESS_FAILED_KIND: 0 browser exited, 1 render process
+    // exited, 2 render process unresponsive, 3 frame render process exited,
+    // 4 utility, 5 sandbox helper, 6 GPU, 7-9 plugins and unknown.
+    match kind {
+        0 => Recovery::Restart,
+        1 => {
+            reloads.retain(|t| now.duration_since(*t) < RELOAD_WINDOW);
+            if reloads.len() >= MAX_RELOADS {
+                return Recovery::GiveUp;
+            }
+            reloads.push(now);
+            Recovery::Reload
+        }
+        _ => Recovery::Log,
+    }
+}
+
+/// The page lives in a WebView2 renderer process. If that process ends (a crash,
+/// out of memory, the GPU driver taking it down, someone ending it), WebView2
+/// leaves the window empty and Helm, whose title bar and controls are part of
+/// the page, could not be used or even closed from its own buttons. wry does not
+/// watch for this, so Helm does: the page is loaded again (with `#recovered`, so
+/// it tells the user). The old page's terminals end on their own (their events
+/// can no longer be delivered, see `pty::start_tracked`).
+fn page_recovers(main: &tauri::WebviewWindow) -> Result<(), String> {
+    use std::sync::Mutex;
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PROCESS_FAILED_KIND;
+    use webview2_com::ProcessFailedEventHandler;
+    use windows::core::{HSTRING, PWSTR};
+    let app = main.app_handle().clone();
+    main.with_webview(move |wv| {
+        let reloads = Mutex::new(Vec::<Instant>::new());
+        let r = (|| -> windows::core::Result<()> {
+            unsafe {
+                let core = wv.controller().CoreWebView2()?;
+                let mut token = 0i64;
+                core.add_ProcessFailed(
+                    &ProcessFailedEventHandler::create(Box::new(move |sender, args| {
+                        let (Some(wv), Some(args)) = (sender, args) else {
+                            return Ok(());
+                        };
+                        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                        args.ProcessFailedKind(&mut kind)?;
+                        let mut list = reloads.lock().unwrap_or_else(|e| e.into_inner());
+                        match recovery(kind.0, &mut list, Instant::now()) {
+                            Recovery::Reload => {
+                                tracing::error!(
+                                    area = "window",
+                                    kind = kind.0,
+                                    "page process ended, reloading the page"
+                                );
+                                let mut uri = PWSTR::null();
+                                wv.Source(&mut uri)?;
+                                let uri = webview2_com::take_pwstr(uri);
+                                let base = uri.split('#').next().unwrap_or(&uri).to_string();
+                                wv.Navigate(&HSTRING::from(format!("{base}#recovered")))?;
+                            }
+                            Recovery::GiveUp => tracing::error!(
+                                area = "window",
+                                kind = kind.0,
+                                reloads = MAX_RELOADS,
+                                "page process ended again; not reloading any more"
+                            ),
+                            Recovery::Restart => {
+                                tracing::error!(area = "window", "WebView2 browser process ended");
+                                if e2e::active() {
+                                    app.exit(1);
+                                } else {
+                                    app.restart();
+                                }
+                            }
+                            Recovery::Log => tracing::warn!(
+                                area = "window",
+                                kind = kind.0,
+                                "a WebView2 process failed"
+                            ),
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )
+            }
+        })();
+        if let Err(e) = r {
+            tracing::warn!(
+                area = "window",
+                reason = e.to_string().as_str(),
+                "could not watch the page process"
+            );
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
 /// Ctrl+C in a terminal must stop the program running there. Whether a process
 /// ignores Ctrl+C is inherited from its parent: a Helm started by a program that
 /// ignores it (a test runner, another tool's shell) would hand that on to every
@@ -223,6 +341,13 @@ pub fn run() {
                         "could not reach the webview to guard frames"
                     );
                 }
+                if let Err(e) = page_recovers(&main) {
+                    tracing::warn!(
+                        area = "window",
+                        reason = e.as_str(),
+                        "could not reach the webview to watch the page process"
+                    );
+                }
                 if let Err(e) = browser_keys_off(&main) {
                     tracing::warn!(
                         area = "window",
@@ -339,7 +464,49 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::must_show;
+    use super::{MAX_RELOADS, RELOAD_WINDOW, Recovery, must_show, recovery};
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_dead_page_is_reloaded_but_not_in_a_loop() {
+        let mut reloads = Vec::new();
+        let t0 = Instant::now();
+        for i in 0..MAX_RELOADS {
+            assert_eq!(
+                recovery(1, &mut reloads, t0 + Duration::from_secs(i as u64)),
+                Recovery::Reload
+            );
+        }
+        // a fourth crash within the minute: give up
+        assert_eq!(
+            recovery(1, &mut reloads, t0 + Duration::from_secs(10)),
+            Recovery::GiveUp
+        );
+        // later on, a crash is reloaded again
+        assert_eq!(
+            recovery(
+                1,
+                &mut reloads,
+                t0 + RELOAD_WINDOW + Duration::from_secs(10)
+            ),
+            Recovery::Reload
+        );
+    }
+
+    #[test]
+    fn only_the_page_process_reloads() {
+        let mut reloads = Vec::new();
+        let now = Instant::now();
+        assert_eq!(recovery(0, &mut reloads, now), Recovery::Restart);
+        for kind in [2, 3, 4, 5, 6, 7, 8, 9] {
+            assert_eq!(
+                recovery(kind, &mut reloads, now),
+                Recovery::Log,
+                "kind {kind}"
+            );
+        }
+        assert!(reloads.is_empty());
+    }
 
     #[test]
     fn a_hidden_window_is_shown_unless_sandbox_mode_places_it() {
