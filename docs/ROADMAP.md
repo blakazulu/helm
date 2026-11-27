@@ -24,7 +24,7 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 
 ## Phase 1: the agent cockpit (done)
 
-Built (round 7, all three designs combined): the Needs you inbox and answer tray, live status per agent with notifications and the Running panel, and Ship per project. See ARCHITECTURE (The agent cockpit) and DECISIONS. Left from the original list: hiding keep-alive sessions (the Prism keeper) from counts and notifications.
+Built (round 7, all three designs combined): the Needs you inbox and answer tray, live status per agent with notifications and the Running panel, and Ship per project. See ARCHITECTURE (The agent cockpit) and DECISIONS.
 
 ## Workspace basics (requested by the user)
 

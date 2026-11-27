@@ -106,20 +106,19 @@ fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
 fn ctrl_c_reaches_children() {
     use windows::Win32::System::Console::SetConsoleCtrlHandler;
     // SAFETY: no handler routine; only the process's "ignore Ctrl+C" flag changes.
-    if let Err(e) = unsafe { SetConsoleCtrlHandler(None, false) } {
-        tracing::debug!(area = "app", reason = e.to_string().as_str(), "Ctrl+C flag unchanged");
-    }
+    // It runs before the log starts; a failure only leaves the inherited flag.
+    let _ = unsafe { SetConsoleCtrlHandler(None, false) };
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
-    // keeper runs instead of the app, and nothing else starts.
     // Claude Code's hook (helm.exe --agent-hook): write the state file, exit.
     if let Some(code) = agents::hook_main() {
         std::process::exit(code);
     }
     ctrl_c_reaches_children();
+    // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
+    // keeper runs instead of the app, and nothing else starts.
     if let Some(code) = clip::e2e_keeper() {
         std::process::exit(code);
     }

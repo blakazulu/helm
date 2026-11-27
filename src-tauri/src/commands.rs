@@ -651,7 +651,7 @@ pub async fn hooks_install() -> Result<agents::HooksDone, String> {
         timed_with("agents", "hooks install", OkLevel::Info, |kv| {
             let path = claude_settings()?;
             kv.str("path", &path.to_string_lossy());
-            let d = agents::install(&path, &hook_exe()?)?;
+            let d = agents::install(&path, &hook_exe()?, &agents::backups_dir())?;
             kv.num("backup", d.backup.is_some());
             Ok(d)
         })
@@ -666,7 +666,7 @@ pub async fn hooks_uninstall() -> Result<agents::HooksDone, String> {
         timed_with("agents", "hooks uninstall", OkLevel::Info, |kv| {
             let path = claude_settings()?;
             kv.str("path", &path.to_string_lossy());
-            let d = agents::uninstall(&path)?;
+            let d = agents::uninstall(&path, &agents::backups_dir())?;
             kv.num("backup", d.backup.is_some());
             Ok(d)
         })
@@ -690,12 +690,11 @@ pub fn agent_notify(
             return Ok(false);
         }
         use tauri_plugin_notification::NotificationExt;
-        app.notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show()
-            .map_err(|e| e.to_string())?;
+        let mut n = app.notification().builder().title(title);
+        if !body.is_empty() {
+            n = n.body(body);
+        }
+        n.show().map_err(|e| e.to_string())?;
         Ok(true)
     })
 }

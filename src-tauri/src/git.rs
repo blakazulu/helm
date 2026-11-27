@@ -173,9 +173,11 @@ pub fn last_commit(top: &str) -> Result<Option<LastCommit>, String> {
 }
 
 /// Why Helm refuses to run a git command for Ship, or `None` when it may run.
-/// Ship never force-pushes and never rewrites history: no `--force`,
-/// `--force-with-lease`, `-f` or `+refspec` on a push, and only the
-/// subcommands Ship needs.
+/// Ship never force-pushes, never deletes or prunes remote branches, never
+/// discards changes and never changes branches or remotes: only the
+/// subcommands it needs, `branch` and `remote` only in their read-only forms,
+/// a push only with plain `<remote> <branch>` refspecs, and no `-c` other than
+/// `core.quotepath=false`.
 pub fn ship_refusal(args: &[String]) -> Option<String> {
     const ALLOWED: &[&str] = &[
         "status",
@@ -192,56 +194,104 @@ pub fn ship_refusal(args: &[String]) -> Option<String> {
         "remote",
         "diff",
         "show-ref",
+        "show",
     ];
-    // the subcommand: the first word that is not an option or a `-c` value
+    // global options before the subcommand: only `-c core.quotepath=false`
     let mut at = None;
     let mut i = 0;
     while i < args.len() {
-        if args[i] == "-c" || args[i] == "-C" {
+        let a = args[i].as_str();
+        if a == "-c" {
+            if args.get(i + 1).map(String::as_str) != Some("core.quotepath=false") {
+                return Some("Ship sets no git configuration".into());
+            }
             i += 2;
             continue;
         }
-        if !args[i].starts_with('-') {
-            at = Some(i);
-            break;
+        if a.starts_with('-') {
+            return Some(format!("git {a} is not part of Ship"));
         }
-        i += 1;
+        at = Some(i);
+        break;
     }
     let Some(at) = at else {
         return Some("no git subcommand".into());
     };
-    let sub = &args[at];
-    if args[..at].iter().any(|a| a == "-C") {
-        return Some("Ship runs git in the project only".into());
-    }
-    if !ALLOWED.contains(&sub.as_str()) {
+    let sub = args[at].as_str();
+    if !ALLOWED.contains(&sub) {
         return Some(format!("git {sub} is not part of Ship"));
     }
-    let after: Vec<&String> = args[at + 1..].iter().collect();
-    if sub == "push"
-        && after.iter().any(|a| {
-            a.starts_with("--force")
-                || a.as_str() == "-f"
-                || a.as_str() == "--mirror"
-                || a.as_str() == "--delete"
-                || a.as_str() == "-d"
-                || a.starts_with('+')
-                || a.contains(":+")
-                || (a.starts_with('-') && !a.starts_with("--") && a.contains('f'))
-        })
-    {
-        return Some("Ship never force-pushes or deletes remote branches".into());
-    }
-    if sub == "checkout"
-        && after
-            .iter()
-            .any(|a| a.as_str() == "-f" || a.as_str() == "--force" || a.as_str() == "--")
-    {
-        return Some("Ship never discards changes".into());
+    let after: Vec<&str> = args[at + 1..].iter().map(String::as_str).collect();
+    match sub {
+        "push" => {
+            const FLAGS: &[&str] = &[
+                "-u",
+                "--set-upstream",
+                "-q",
+                "--quiet",
+                "-v",
+                "--verbose",
+                "--porcelain",
+            ];
+            for a in &after {
+                if a.starts_with('-') {
+                    if !FLAGS.contains(a) {
+                        return Some(format!("Ship never pushes with {a}"));
+                    }
+                } else if a.starts_with('+')
+                    || a.starts_with(':')
+                    || a.contains(":+")
+                    || a.ends_with(':')
+                {
+                    return Some("Ship never force-pushes or deletes remote branches".into());
+                }
+            }
+        }
+        "checkout" => {
+            if after.iter().any(|a| a.starts_with('-') || *a == ".") {
+                return Some("Ship only switches branches, never discards changes".into());
+            }
+        }
+        "branch" => {
+            const READ: &[&str] = &[
+                "--show-current",
+                "--list",
+                "-a",
+                "-r",
+                "-v",
+                "-vv",
+                "--all",
+                "--remotes",
+            ];
+            if after.iter().any(|a| !READ.contains(a)) {
+                return Some("Ship only lists branches".into());
+            }
+        }
+        "remote" => {
+            let ok = match after.as_slice() {
+                [] | ["-v"] => true,
+                ["get-url", name] => !name.starts_with('-'),
+                _ => false,
+            };
+            if !ok {
+                return Some("Ship only reads remotes".into());
+            }
+        }
+        "fetch"
+            if after.iter().any(|a| {
+                a.starts_with("--prune")
+                    || *a == "-p"
+                    || *a == "--all"
+                    || a.starts_with('+')
+                    || a.contains(':')
+            }) =>
+        {
+            return Some("Ship only fetches, never prunes".into());
+        }
+        _ => {}
     }
     None
 }
-
 /// What Ship's git calls send back.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct RunResult {
@@ -729,6 +779,30 @@ mod tests {
             &["reset", "--hard"],
             &["clean", "-fdx"],
             &[],
+            // empty source or + in a refspec, pruning, all branches, mirrors
+            &["push", "origin", ":main"],
+            &["push", "origin", "main:"],
+            &["push", "--prune", "origin", "main"],
+            &["push", "--all", "origin"],
+            &["push", "--mirror", "origin"],
+            &["push", "-d", "origin", "x"],
+            &["push", "--no-verify", "origin", "main"],
+            &["fetch", "--prune", "origin"],
+            &["fetch", "origin", "+refs/heads/*:refs/heads/*"],
+            // only -c core.quotepath=false, and no -C
+            &["-c", "core.hooksPath=x", "push", "origin", "main"],
+            &["-C", "..", "status"],
+            &["--git-dir=x", "status"],
+            // branch and remote: read-only forms only
+            &["branch", "-D", "main"],
+            &["branch", "new"],
+            &["branch", "-m", "a", "b"],
+            &["remote", "add", "origin", "x"],
+            &["remote", "set-url", "origin", "x"],
+            &["remote", "remove", "origin"],
+            &["checkout", "-b", "x"],
+            &["checkout", "--", "a.txt"],
+            &["checkout", "."],
         ] {
             assert!(ship_refusal(&v(bad)).is_some(), "{bad:?}");
         }
@@ -739,6 +813,14 @@ mod tests {
             &["commit", "-F", "msg.txt"],
             &["merge", "--no-edit", "main"],
             &["rev-list", "--left-right", "--count", "origin/main...main"],
+            &["push", "-u", "origin", "main:main"],
+            &["fetch", "origin"],
+            &["branch", "--show-current"],
+            &["branch"],
+            &["remote", "-v"],
+            &["remote", "get-url", "origin"],
+            &["show", "origin/main:package.json"],
+            &["checkout", "staging"],
         ] {
             assert_eq!(ship_refusal(&v(ok)), None, "{ok:?}");
         }
@@ -768,7 +850,7 @@ mod tests {
         let msg = run_ok(&["log", "-1", "--format=%s"]);
         assert_eq!(msg.stdout.trim(), "feat: a & b | %PATH% \"quoted\"");
         let remote = bare.path().to_string_lossy().into_owned();
-        run_ok(&["remote", "add", "origin", &remote]);
+        git(dir.path(), &["remote", "add", "origin", &remote]);
         run_ok(&["push", "-u", "origin", "main"]);
         let c = run_ok(&["rev-list", "--left-right", "--count", "origin/main...main"]);
         assert_eq!(c.stdout.split_whitespace().collect::<Vec<_>>(), ["0", "0"]);

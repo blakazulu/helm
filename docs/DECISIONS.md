@@ -60,7 +60,8 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - **Ctrl+J** cycles through waiting windows, but stays the terminal's while a terminal has the focus (Claude Code's new line, Enter in shells): never steal keys a terminal needs. Ctrl+Shift+J cycles from inside a terminal too (desktop app).
 - **Ship is a sheet** like Settings, reachable from the panel's Ship tab, the Ship pill and the rail's git popover. Conventions are an editable table in Settings > Ship, prefilled from the user's push rules, not logic spread around. A commit only happens with a message the user typed, after the files are shown. Never a force-push. Two modes: Run here, or Hand to Claude ("push" in a new agent window).
 - **State comes from the screen** (Claude Code's TUI read from xterm's buffer, on output-quiet edges and, while Helm has the focus, every 1.5 s for working agents in view), with **Claude Code hooks as the optional, preferred signal** installed only from Settings on a click (backup first, merge, never removing anything; uninstall removes exactly Helm's entries). Helm never answers for the user.
-- **Notifications** only when Helm is in the background or the window is out of sight; muting is per window.
+- **Notifications** only when Helm is in the background or the window is out of sight; muting is per window. By default they carry only the project and its state; the screen's text needs Settings > Agents > Show the message in notifications.
+- **Answers are never stale:** a button answers only the question it was drawn for (the screen is read again on the click), and menus are answered with the option's number key. Keep-alive windows (only ever "hi") stay out of counts and notifications.
 
 ## Search (round 9)
 

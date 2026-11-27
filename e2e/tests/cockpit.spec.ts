@@ -88,11 +88,11 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     await expect.poll(() => js(page, `front===${agent(a)}`)).toBe(true);
     await expect(page.locator('section.tile.k-agent').first()).toHaveClass(/ping/);
     await expect(page.locator('section.tile.k-agent').first()).toHaveClass(/pa/);
-    // option 2 in the tray: one arrow down from the highlighted 1, then Enter
+    // option 2 in the tray: Claude Code picks a menu option on its number key, so only "2" is typed
     const before = records(logA).length;
     await tray.locator('.ck-opt', { hasText: "Yes, and don't ask again" }).click();
     await expect.poll(() => records(logA).find((r) => r.ev === 'pick')?.option, { timeout: 10_000 }).toBe(2);
-    expect(records(logA).slice(before).filter((r) => r.ev === 'key').map((r) => r.data)).toEqual(['\x1b[B', '\r']);
+    expect(records(logA).slice(before).filter((r) => r.ev === 'key').map((r) => r.data)).toEqual(['2']);
     // then two questions: "yes to all" types the multi-part answer
     await expect.poll(() => js(page, `${agent(a)}.ag.ask?.kind`), { timeout: 20_000 }).toBe('multi');
     await page.locator('section.tile.k-agent .ck-tray.on .ck-qk', { hasText: 'yes to all' }).click();
@@ -106,6 +106,8 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     await js(page, `${agent(a)}.el.querySelector('.l-min').click()`);
     await js(page, `${agent(a)}.term.input('again\\r')`);
     await expect.poll(() => js(page, `CK.sent.map(s=>s.kind+':'+s.title)`), { timeout: 20_000 }).toContain('waiting:alpha needs you');
+    // by default only the project and its state, never the screen's text
+    expect(await js(page, `CK.sent.every(s=>s.body==='')`)).toBe(true);
     await page.locator('#strip .items button', { hasText: 'Claude · alpha' }).click();
     await js(page, `CK.sent.length=0`);
     await page.locator('section.tile.k-agent .ck-bell').first().click();
@@ -123,13 +125,25 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     test.setTimeout(150_000);
     const { page } = app;
     const logB = path.join(sandbox, '.helm-e2e', 'fake-b.jsonl');
-    await useFake(page, logB);
+    const ctrlB = path.join(sandbox, '.helm-e2e', 'fake-b.ctrl');
+    await useFake(page, logB, { FAKE_CLAUDE_CTRL: ctrlB });
     const b = await openFake(page, path.join(sandbox, 'beta'));
     await expect.poll(() => st(page, b), { timeout: 30_000 }).toBe('idle');
     await js(page, `${agent(b)}.term.input('go\\r')`);
     await expect.poll(() => st(page, b), { timeout: 25_000 }).toBe('waiting');
     // alpha still waits from the last test: two now
     await expect(page.locator('#ck-need [data-ckn=need]')).toHaveText('2');
+    // a tray drawn for one question never answers the next: the menu changes on screen, the old answer is refused
+    const key = await js<string>(page, `${agent(b)}.ag.askKey`);
+    const keysB = () => records(logB).filter((r) => r.ev === 'key').length;
+    const k0 = keysB();
+    fs.writeFileSync(ctrlB, 'swap');
+    await expect.poll(() => records(logB).some((r) => r.ev === 'swapped'), { timeout: 10_000 }).toBe(true);
+    expect(await js(page, `ckTryAnswer(${agent(b)},${JSON.stringify(key)},{opt:'1'})`)).toBe(false);
+    await expect(page.locator('#toast')).toContainText('The question changed');
+    await page.waitForTimeout(600);
+    expect(keysB()).toBe(k0);
+    await expect.poll(() => js(page, `${agent(b)}.ag.ask?.q`)).toBe('Do you want to run the deploy script?');
     await js(page, 'document.activeElement?.blur()');
     await page.keyboard.press('Control+j');
     const first = await js<string>(page, 'front.aid');
@@ -138,6 +152,12 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     const second = await js<string>(page, 'front.aid');
     expect(second).not.toBe(first);
     await expect(page.locator('#ck-need .of')).toHaveText('2 of 2');
+    // Ctrl+J puts the focus on the tray, not on an answer: Enter right after it answers nothing
+    const logA = path.join(sandbox, '.helm-e2e', 'fake-a.jsonl');
+    const ka = records(logA).length, kb = records(logB).length;
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+    expect([records(logA).length, records(logB).length]).toEqual([ka, kb]);
     // inside a terminal Ctrl+J stays the terminal's; Ctrl+Shift+J still cycles
     await page.locator('section.tile.k-term .term').first().click();
     await page.keyboard.press('Control+j');
@@ -183,6 +203,18 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     await expect(dev).toHaveCount(0, { timeout: 20_000 });
     await expect.poll(() => js(page, `tiles[${tIdx}].dev`)).toBe('');
     await page.keyboard.press('Control+Period');
+    // a keep-alive window (it only ever gets "hi") stays out of the counts and notifications
+    const logK = path.join(sandbox, '.helm-e2e', 'fake-k.jsonl');
+    await useFake(page, logK);
+    const k = await openFake(page, path.join(sandbox, 'notes'));
+    await expect.poll(() => st(page, k), { timeout: 30_000 }).toBe('idle');
+    const need0 = await page.locator('#ck-need [data-ckn=need]').textContent();
+    await js(page, `CK.sent.length=0;${agent(k)}.el.querySelector('.l-min').click()`);
+    await js(page, `${agent(k)}.term.input('hi\\r')`);
+    await expect.poll(() => st(page, k), { timeout: 20_000 }).toBe('waiting');
+    await page.waitForTimeout(500);
+    await expect(page.locator('#ck-need [data-ckn=need]')).toHaveText(need0!);
+    expect(await js(page, `CK.sent.filter(s=>s.id===${agent(k)}.aid).length`)).toBe(0);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -203,9 +235,13 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     await expect(dlg.locator('pre')).toContainText('--agent-hook');
     await expect(dlg.locator('pre')).toContainText('UserPromptSubmit');
     await dlg.getByRole('button', { name: 'Install' }).click();
-    await expect.poll(() => fs.readdirSync(path.dirname(settings)).some((f) => f.startsWith('settings.json.helm-backup-'))).toBe(true);
-    const backup = fs.readdirSync(path.dirname(settings)).find((f) => f.startsWith('settings.json.helm-backup-'))!;
-    expect(fs.readFileSync(path.join(path.dirname(settings), backup), 'utf8')).toBe(original);
+    // the backup goes with Helm's own data (the sandbox's), never next to Claude Code's settings
+    const backups = path.join(sandboxData(sandbox), 'backups');
+    await expect.poll(() => fs.existsSync(backups) && fs.readdirSync(backups).some((f) => f.startsWith('claude-settings-'))).toBe(true);
+    const backup = fs.readdirSync(backups).find((f) => f.startsWith('claude-settings-'))!;
+    // (read again while Windows may still hold the new file for a moment)
+    await expect.poll(() => { try { return fs.readFileSync(path.join(backups, backup), 'utf8'); } catch { return ''; } }).toBe(original);
+    expect(fs.readdirSync(path.dirname(settings)).filter((f) => f !== 'settings.json')).toEqual([]);
     const merged = JSON.parse(fs.readFileSync(settings, 'utf8'));
     expect(merged.model).toBe('opus');
     expect(merged.hooks.Stop).toHaveLength(2);
@@ -278,7 +314,22 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     expect(git(bare, 'merge-base', '--is-ancestor', 'main', 'staging') === '').toBe(true);
     expect(git(alpha, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
     expect(git(alpha, 'status', '--porcelain').trim()).toBe('');
+    // shipped and clean: nothing more to ship until something changes
+    await expect(sheet.locator('[data-sh=ship]')).toHaveText('Shipped');
+    await expect(sheet.locator('[data-sh=ship]')).toBeDisabled();
+    // a new change: Ship starts over (ready, a fresh checklist) and ships it too
+    fs.writeFileSync(path.join(alpha, 'more.txt'), 'more\n');
+    await js(page, `refreshFor(${JSON.stringify(alpha)})`);
+    await expect(sheet.locator('[data-sh=ship]')).toHaveText('Ship', { timeout: 15_000 });
+    await expect(sheet.locator('.ck-step.ok')).toHaveCount(0);
+    await sheet.locator('[data-sh-msg]').fill('feat: second ship');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0', 'staging 0 0'], { timeout: 40_000 });
+    expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: second ship');
     // Hand to Claude: an agent window in the project gets "push"
+    fs.writeFileSync(path.join(alpha, 'again.txt'), 'again\n');
+    await js(page, `refreshFor(${JSON.stringify(alpha)})`);
+    await expect(sheet.locator('[data-sh=ship]')).toHaveText('Ship', { timeout: 15_000 });
     const logP = path.join(sandbox, '.helm-e2e', 'fake-p.jsonl');
     await useFake(page, logP);
     await sheet.locator('[data-sh=mode][data-v=agent]').click();
@@ -293,6 +344,145 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
   });
 });
 
+test.describe('Ship conventions in the app', { tag: '@app' }, () => {
+  test.describe.configure({ mode: 'serial' });
+  /** A sandbox repo with a bare remote, `files` committed on main and pushed. */
+  function repoWithRemote(sandbox: string, name: string, files: Record<string, string>) {
+    const dir = path.join(sandbox, name);
+    const bare = path.join(sandbox, '.remotes', name + '.git');
+    fs.mkdirSync(bare, { recursive: true });
+    for (const [f, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+      fs.writeFileSync(path.join(dir, f), text);
+    }
+    git(bare, 'init', '--quiet', '--bare', '--initial-branch=main');
+    git(dir, 'init', '--quiet', '--initial-branch=main');
+    for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '--quiet', '--no-verify', '-m', 'first');
+    git(dir, 'remote', 'add', 'origin', bare);
+    git(dir, 'push', '--quiet', '-u', 'origin', 'main');
+    return { dir, bare };
+  }
+  const sheetFor = async (page: Page, dir: string) => {
+    await js(page, `(async(d)=>{SHIP_MODE.v='direct';addRepo(d);await refreshFor(d);closeShip(true);openShip(d);})(${JSON.stringify(dir)})`);
+    return page.locator('.prefs.ck-ship');
+  };
+
+  test('push twice: the hook stops the first push by design; a hook that always refuses stops Ship', async ({ app, sandbox }) => {
+    test.setTimeout(120_000);
+    const { page } = app;
+    await expect.poll(() => js(page, `REAL`), { timeout: 30_000 }).toBe(true);
+    const { dir, bare } = repoWithRemote(sandbox, 'gamma', { 'a.txt': 'a\n' });
+    // the convention row names the project by its full path (a path match wins over a folder name)
+    await js(page, `SHIPCONV.push({p:'gamma',br:'main, staging',before:'',twice:false},{p:${JSON.stringify(dir)},br:'main',before:'',twice:true})`);
+    expect(await js(page, `convFor(${JSON.stringify(dir)})`)).toMatchObject({ br: ['main'], twice: true });
+    const hook = path.join(dir, '.git', 'hooks', 'pre-push');
+    fs.writeFileSync(hook, '#!/bin/sh\nif [ -f .git/pushed-once ]; then rm .git/pushed-once; exit 0; fi\ntouch .git/pushed-once\necho "version bumped, push again" >&2\nexit 1\n');
+    fs.writeFileSync(path.join(dir, 'b.txt'), 'b\n');
+    let sheet = await sheetFor(page, dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: twice');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0'], { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step.warn', { hasText: 'Push main' })).toContainText('stopped this push (expected)');
+    await expect(sheet.locator('.ck-step', { hasText: 'Push main again' })).toHaveClass(/\bok\b/);
+    expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: twice');
+    // a hook that always refuses: the second push fails and Ship stops there
+    fs.writeFileSync(hook, '#!/bin/sh\necho "refused by the hook" >&2\nexit 1\n');
+    fs.writeFileSync(path.join(dir, 'c.txt'), 'c\n');
+    await js(page, `refreshFor(${JSON.stringify(dir)})`);
+    sheet = await sheetFor(page, dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: refused');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-step.fail')).toContainText('refused by the hook', { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step.fail b')).toHaveText('Push main again');
+    expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: twice');
+    await js(page, 'closeShip(true)');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a version bump runs only when origin has the same version, and moves [Unreleased] into the release', async ({ app, sandbox }) => {
+    test.setTimeout(120_000);
+    const { page } = app;
+    const bump = "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));const v=p.version.split('.');v[2]=+v[2]+1;p.version=v.join('.');fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\\n');";
+    const changelog = '# Changelog\n\n## [Unreleased]\n\n### Added\n- A thing\n\n## [1.0.0] - 2026-01-01\n\n- First\n\n[Unreleased]: https://github.com/x/delta/compare/v1.0.0...HEAD\n[1.0.0]: https://github.com/x/delta/releases/tag/v1.0.0\n';
+    const { dir, bare } = repoWithRemote(sandbox, 'delta', { 'package.json': JSON.stringify({ name: 'delta', version: '1.0.0' }, null, 2) + '\n', 'CHANGELOG.md': changelog, 'bump-version.js': bump });
+    await js(page, `SHIPCONV.push({p:${JSON.stringify(dir)},br:'main',before:'node bump-version.js',twice:false})`);
+    fs.writeFileSync(path.join(dir, 'feature.txt'), 'new\n');
+    let sheet = await sheetFor(page, dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: delta feature');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0'], { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step', { hasText: 'Bump the version' })).toContainText('1.0.0 -> 1.0.1');
+    const today = await js<string>(page, 'ymd()');
+    const shipped = git(bare, 'show', 'main:CHANGELOG.md');
+    expect(shipped).toContain(`## [Unreleased]\n\n## [1.0.1] - ${today}\n\n### Added\n- A thing`);
+    expect(shipped).toContain('[Unreleased]: https://github.com/x/delta/compare/v1.0.1...HEAD');
+    expect(shipped).toContain('[1.0.1]: https://github.com/x/delta/compare/v1.0.0...v1.0.1');
+    expect(JSON.parse(git(bare, 'show', 'main:package.json')).version).toBe('1.0.1');
+    // one commit holds the bump, the changelog and the change
+    expect(git(bare, 'show', '--name-only', '--format=', 'main').trim().split(/\r?\n/).sort()).toEqual(['CHANGELOG.md', 'feature.txt', 'package.json']);
+    // already bumped here (and not pushed yet): the bump is skipped
+    fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'delta', version: '1.0.5' }, null, 2) + '\n');
+    git(dir, 'commit', '--quiet', '--no-verify', '-am', 'chore: 1.0.5');
+    await js(page, `refreshFor(${JSON.stringify(dir)})`);
+    sheet = await sheetFor(page, dir);
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0'], { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step', { hasText: 'Bump the version' })).toContainText('Already bumped: 1.0.5');
+    expect(JSON.parse(git(bare, 'show', 'main:package.json')).version).toBe('1.0.5');
+    await js(page, 'closeShip(true)');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a merge that conflicts is undone and the first branch checked out again; Push all skips a busy project', async ({ app, sandbox }) => {
+    test.setTimeout(150_000);
+    const { page } = app;
+    const { dir, bare } = repoWithRemote(sandbox, 'epsilon', { 'index.html': '<h1>one</h1>\n' });
+    // staging on the remote changed the same line
+    git(dir, 'checkout', '--quiet', '-b', 'staging');
+    fs.writeFileSync(path.join(dir, 'index.html'), '<h1>staging</h1>\n');
+    git(dir, 'commit', '--quiet', '--no-verify', '-am', 'staging change');
+    git(dir, 'push', '--quiet', 'origin', 'staging');
+    git(dir, 'checkout', '--quiet', 'main');
+    git(dir, 'branch', '--quiet', '-D', 'staging');
+    await js(page, `SHIPCONV.push({p:${JSON.stringify(dir)},br:'main, staging',before:'',twice:false})`);
+    fs.writeFileSync(path.join(dir, 'index.html'), '<h1>main</h1>\n');
+    const sheet = await sheetFor(page, dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: main change');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-step.fail')).toContainText('was undone', { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step.fail')).toContainText('main is checked out again');
+    expect(git(dir, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
+    expect(git(dir, 'status', '--porcelain').trim()).toBe('');
+    expect(fs.existsSync(path.join(dir, '.git', 'MERGE_HEAD'))).toBe(false);
+    expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: main change');
+    await js(page, 'closeShip(true)');
+    // Push all: zeta has a working Claude, so it is skipped; eta ships; epsilon fails again; the run goes on
+    const zeta = repoWithRemote(sandbox, 'zeta', { 'z.txt': 'z\n' });
+    const eta = repoWithRemote(sandbox, 'eta', { 'e.txt': 'e\n' });
+    fs.writeFileSync(path.join(zeta.dir, 'z2.txt'), 'z2\n');
+    fs.writeFileSync(path.join(eta.dir, 'e2.txt'), 'e2\n');
+    const logZ = path.join(sandbox, '.helm-e2e', 'fake-z.jsonl');
+    await useFake(page, logZ, { FAKE_CLAUDE_SCENARIO: 'stubborn' });
+    const z = await openFake(page, zeta.dir);
+    await expect.poll(() => st(page, z), { timeout: 30_000 }).toBe('idle');
+    await js(page, `${agent(z)}.term.input('work\\r')`);
+    await expect.poll(() => st(page, z), { timeout: 15_000 }).toBe('working');
+    for (const d of [zeta.dir, eta.dir]) await js(page, `addRepo(${JSON.stringify(d)});refreshFor(${JSON.stringify(d)})`);
+    await js(page, `shipOf(${JSON.stringify(zeta.dir)}).msg='feat: zeta';shipOf(${JSON.stringify(eta.dir)}).msg='feat: eta'`);
+    await expect.poll(() => js<string[]>(page, 'shipList().map(baseName)'), { timeout: 15_000 }).toEqual(expect.arrayContaining(['eta', 'zeta']));
+    await js(page, "SHIP_MODE.v='direct';CK.pushAll=null;shipAll()");
+    await expect.poll(() => js(page, 'CK.pushAll'), { timeout: 90_000 }).not.toBeNull();
+    const res = await js<{ done: string[]; busy: string[]; failed: string[] }>(page, 'CK.pushAll');
+    expect(res.busy).toContain('zeta');
+    expect(res.done).toContain('eta');
+    expect(res.failed).not.toContain('eta');
+    expect(git(eta.bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: eta');
+    expect(git(zeta.bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('first');
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
 test.describe('agent cockpit in the demo', { tag: '@demo' }, () => {
   test('the demo agent: working, a permission menu, answered from the tray, a question, finished', async ({ preview }) => {
     test.setTimeout(90_000);

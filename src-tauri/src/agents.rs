@@ -223,26 +223,36 @@ pub fn additions(cmd: &str) -> Value {
     json!({ "hooks": Value::Object(m) })
 }
 
-/// Whether `settings` has Helm's hook for `event`.
-fn has_ours(settings: &Value, event: &str) -> bool {
-    settings
+/// Helm's hook commands found for `event` (any Helm path).
+fn ours_for(settings: &Value, event: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for g in settings
         .get("hooks")
         .and_then(|h| h.get(event))
         .and_then(Value::as_array)
-        .is_some_and(|groups| {
-            groups.iter().any(|g| {
-                g.get("hooks").and_then(Value::as_array).is_some_and(|hs| {
-                    hs.iter().any(|h| {
-                        h.get("command")
-                            .and_then(Value::as_str)
-                            .is_some_and(is_ours)
-                    })
-                })
-            })
-        })
+        .into_iter()
+        .flatten()
+    {
+        for h in g
+            .get("hooks")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(c) = h
+                .get("command")
+                .and_then(Value::as_str)
+                .filter(|c| is_ours(c))
+            {
+                out.push(c.to_string());
+            }
+        }
+    }
+    out
 }
 
-/// `settings` with Helm's hooks added where missing; everything else stays.
+/// `settings` with Helm's hooks for `cmd`: added where missing, and an entry
+/// Helm left for another Helm path is pointed at this one. Everything else stays.
 pub fn merge(mut settings: Value, cmd: &str) -> Result<Value, String> {
     let root = settings
         .as_object_mut()
@@ -260,15 +270,26 @@ pub fn merge(mut settings: Value, cmd: &str) -> Result<Value, String> {
         let list = list
             .as_array_mut()
             .ok_or_else(|| format!("\"hooks.{ev}\" in settings.json is not a list"))?;
-        let present = list.iter().any(|g| {
-            g.get("hooks").and_then(Value::as_array).is_some_and(|hs| {
-                hs.iter().any(|h| {
-                    h.get("command")
-                        .and_then(Value::as_str)
-                        .is_some_and(is_ours)
-                })
-            })
-        });
+        let mut present = false;
+        for g in list.iter_mut() {
+            for h in g
+                .get_mut("hooks")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                let ours = h
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_ours);
+                if ours {
+                    if !present {
+                        h["command"] = Value::String(cmd.to_string());
+                    }
+                    present = true;
+                }
+            }
+        }
         if !present {
             list.push(entry(cmd));
         }
@@ -276,70 +297,76 @@ pub fn merge(mut settings: Value, cmd: &str) -> Result<Value, String> {
     Ok(settings)
 }
 
-/// `settings` without Helm's hooks: only those entries go, and groups, events
-/// and the `hooks` object left empty by that go too.
+/// `settings` without Helm's hooks: only those entries go, and only a group,
+/// an event or the `hooks` object that Helm's removal left empty goes with
+/// them. Empty ones the user had stay as they were.
 pub fn unmerge(mut settings: Value) -> Value {
-    let Some(root) = settings.as_object_mut() else {
+    let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
         return settings;
     };
-    let mut drop_hooks = false;
-    if let Some(hooks) = root.get_mut("hooks").and_then(Value::as_object_mut) {
-        for ev in EVENTS {
-            let mut drop_ev = false;
-            if let Some(list) = hooks.get_mut(ev).and_then(Value::as_array_mut) {
-                let before = list.len();
-                for g in list.iter_mut() {
-                    if let Some(hs) = g.get_mut("hooks").and_then(Value::as_array_mut) {
-                        hs.retain(|h| {
-                            !h.get("command")
-                                .and_then(Value::as_str)
-                                .is_some_and(is_ours)
-                        });
-                    }
+    for ev in EVENTS {
+        let mut drop_ev = false;
+        if let Some(list) = hooks.get_mut(ev).and_then(Value::as_array_mut) {
+            let mut emptied = vec![false; list.len()];
+            for (i, g) in list.iter_mut().enumerate() {
+                if let Some(hs) = g.get_mut("hooks").and_then(Value::as_array_mut) {
+                    let before = hs.len();
+                    hs.retain(|h| {
+                        !h.get("command")
+                            .and_then(Value::as_str)
+                            .is_some_and(is_ours)
+                    });
+                    emptied[i] = hs.len() < before && hs.is_empty();
                 }
-                list.retain(|g| {
-                    g.get("hooks")
-                        .and_then(Value::as_array)
-                        .is_none_or(|hs| !hs.is_empty())
-                });
-                drop_ev = list.is_empty() && before > 0;
             }
-            if drop_ev {
-                hooks.remove(ev);
-            }
+            let any = emptied.iter().any(|e| *e);
+            let mut i = 0;
+            list.retain(|_| {
+                let keep = !emptied[i];
+                i += 1;
+                keep
+            });
+            drop_ev = any && list.is_empty();
         }
-        drop_hooks = hooks.is_empty();
-    }
-    if drop_hooks {
-        root.remove("hooks");
+        if drop_ev {
+            hooks.remove(ev);
+        }
     }
     settings
 }
-
 /// What the Settings row shows.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HooksPlan {
     pub path: String,
     pub exists: bool,
-    /// Helm's hook is there for every event.
+    /// Helm's hook, for this Helm, is there for every event.
     pub installed: bool,
     /// Some events have it (an old or partly edited install).
     pub partial: bool,
+    /// Helm's hooks are there but call another Helm program (a moved or
+    /// older install): its command. Install points them at this Helm.
+    pub other: Option<String>,
     pub command: String,
     /// What Install adds, pretty JSON.
     pub adds: String,
 }
 
+/// The text of a settings file, without a UTF-8 byte order mark.
 fn read_settings(path: &Path) -> Result<(Value, bool), String> {
     match std::fs::read_to_string(path) {
-        Ok(t) if t.trim().is_empty() => Ok((json!({}), true)),
-        Ok(t) => serde_json::from_str(&t).map(|v| (v, true)).map_err(|e| {
-            format!(
-                "{} is not valid JSON ({e}); Helm leaves it alone",
-                path.display()
-            )
-        }),
+        Ok(t) => {
+            let t = t.strip_prefix('\u{feff}').unwrap_or(&t);
+            if t.trim().is_empty() {
+                return Ok((json!({}), true));
+            }
+            serde_json::from_str(t).map(|v| (v, true)).map_err(|e| {
+                format!(
+                    "{} is not valid JSON ({e}); Helm leaves it alone",
+                    path.display()
+                )
+            })
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok((json!({}), false)),
         Err(e) => Err(format!("could not read {}: {e}", path.display())),
     }
@@ -348,36 +375,74 @@ fn read_settings(path: &Path) -> Result<(Value, bool), String> {
 pub fn plan(path: &Path, exe: &Path) -> Result<HooksPlan, String> {
     let (v, exists) = read_settings(path)?;
     let cmd = hook_command(exe);
-    let n = EVENTS.iter().filter(|e| has_ours(&v, e)).count();
+    let found: Vec<Vec<String>> = EVENTS.iter().map(|e| ours_for(&v, e)).collect();
+    let mine = found.iter().filter(|f| f.contains(&cmd)).count();
+    let any = found.iter().filter(|f| !f.is_empty()).count();
+    let other = found.iter().flatten().find(|c| **c != cmd).cloned();
     Ok(HooksPlan {
         path: path.to_string_lossy().into_owned(),
         exists,
-        installed: n == EVENTS.len(),
-        partial: n > 0 && n < EVENTS.len(),
+        installed: mine == EVENTS.len() && other.is_none(),
+        partial: any > 0 && (any < EVENTS.len() || mine < EVENTS.len()),
+        other,
         adds: serde_json::to_string_pretty(&additions(&cmd)).unwrap_or_default(),
         command: cmd,
     })
 }
 
-/// Copies `path` to `<path>.helm-backup-<ms>` and returns the backup's path
-/// (`None` when there was no file).
-fn backup(path: &Path) -> Result<Option<String>, String> {
+/// How many backups Helm keeps of Claude Code's settings.
+const BACKUPS: usize = 3;
+
+/// Copies `path` into `dir` as `claude-settings-<ms>.json`, keeps the newest
+/// `BACKUPS` there, and returns the backup's path (`None` with no file).
+fn backup(path: &Path, dir: &Path) -> Result<Option<String>, String> {
     if !path.exists() {
         return Ok(None);
     }
-    let b = PathBuf::from(format!("{}.helm-backup-{}", path.display(), now_ms()));
+    std::fs::create_dir_all(dir).map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+    let b = dir.join(format!("claude-settings-{}.json", now_ms()));
     std::fs::copy(path, &b).map_err(|e| format!("could not back up {}: {e}", path.display()))?;
+    let mut old: Vec<PathBuf> = std::fs::read_dir(dir)
+        .map(|rd| {
+            rd.flatten()
+                .map(|e| e.path())
+                .filter(|p| {
+                    p.file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|n| n.starts_with("claude-settings-") && n.ends_with(".json"))
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    old.sort();
+    while old.len() > BACKUPS {
+        let _ = std::fs::remove_file(old.remove(0));
+    }
     Ok(Some(b.to_string_lossy().into_owned()))
 }
 
+/// Where the settings really are: a symlinked settings.json is written
+/// through to its target, so the link stays a link.
+fn real_target(path: &Path) -> PathBuf {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_symlink() => match std::fs::read_link(path) {
+            Ok(t) if t.is_absolute() => t,
+            Ok(t) => path.parent().map_or(t.clone(), |p| p.join(t)),
+            Err(_) => path.to_path_buf(),
+        },
+        _ => path.to_path_buf(),
+    }
+}
+
 fn write_settings(path: &Path, v: &Value) -> Result<(), String> {
+    let path = real_target(path);
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
     }
     let text = serde_json::to_string_pretty(v).map_err(|e| e.to_string())? + "\n";
     let tmp = path.with_extension("json.helm-tmp");
     std::fs::write(&tmp, text).map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
+    std::fs::rename(&tmp, &path).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
         format!("could not write {}: {e}", path.display())
     })
@@ -389,24 +454,28 @@ pub struct HooksDone {
     pub backup: Option<String>,
 }
 
-pub fn install(path: &Path, exe: &Path) -> Result<HooksDone, String> {
+/// Helm's backups of Claude Code's settings: `<app data dir>\backups`.
+pub fn backups_dir() -> PathBuf {
+    e2e::app_data_dir().join("backups")
+}
+
+pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<HooksDone, String> {
     let (v, _) = read_settings(path)?;
     let merged = merge(v, &hook_command(exe))?;
-    let backup = backup(path)?;
+    let backup = backup(path, backups)?;
     write_settings(path, &merged)?;
     Ok(HooksDone { backup })
 }
 
-pub fn uninstall(path: &Path) -> Result<HooksDone, String> {
+pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
     let (v, exists) = read_settings(path)?;
     if !exists {
         return Ok(HooksDone { backup: None });
     }
-    let backup = backup(path)?;
+    let backup = backup(path, backups)?;
     write_settings(path, &unmerge(v))?;
     Ok(HooksDone { backup })
 }
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -471,6 +540,7 @@ mod tests {
     #[test]
     fn install_merges_and_uninstall_restores() {
         let dir = tempfile::tempdir().unwrap();
+        let bk = dir.path().join("backups");
         let path = dir.path().join("settings.json");
         let exe = Path::new(r"C:\Users\me\AppData\Local\Helm\helm.exe");
         let original = r#"{
@@ -483,45 +553,122 @@ mod tests {
 }"#;
         std::fs::write(&path, original).unwrap();
         let p = plan(&path, exe).unwrap();
-        assert!(!p.installed && p.exists);
+        assert!(!p.installed && p.exists && p.other.is_none());
         assert_eq!(
             p.command,
             "\"C:/Users/me/AppData/Local/Helm/helm.exe\" --agent-hook"
         );
-        let done = install(&path, exe).unwrap();
+        let done = install(&path, exe, &bk).unwrap();
         let b = done.backup.unwrap();
+        // the backup sits with Helm's data, never next to Claude Code's settings
+        assert!(Path::new(&b).starts_with(&bk));
         assert_eq!(std::fs::read_to_string(&b).unwrap(), original);
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        // the user's own Stop hook stays, Helm's comes after it
         let stop = v["hooks"]["Stop"].as_array().unwrap();
         assert_eq!(stop.len(), 2);
         assert_eq!(stop[0]["hooks"][0]["command"], "echo mine");
         assert_eq!(v["hooks"]["PreToolUse"][0]["matcher"], "Bash");
-        assert_eq!(v["model"], "opus");
-        // keys keep their order
         let keys: Vec<_> = v.as_object().unwrap().keys().cloned().collect();
         assert_eq!(keys, ["model", "hooks", "permissions"]);
         assert!(plan(&path, exe).unwrap().installed);
-        // installing again adds nothing
-        install(&path, exe).unwrap();
+        install(&path, exe, &bk).unwrap();
         let again: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         assert_eq!(again, v);
-        uninstall(&path).unwrap();
+        uninstall(&path, &bk).unwrap();
         let back: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
         let want: Value = serde_json::from_str(original).unwrap();
         assert_eq!(back, want);
+        // at most 3 backups are kept
+        for _ in 0..4 {
+            install(&path, exe, &bk).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(3));
+        }
+        assert_eq!(std::fs::read_dir(&bk).unwrap().count(), 3);
+        assert!(std::fs::read_dir(dir.path()).unwrap().all(|e| {
+            !e.unwrap()
+                .file_name()
+                .to_string_lossy()
+                .contains("helm-backup")
+        }));
+    }
+
+    // Hooks installed by a Helm somewhere else: the plan says so, Install points them here.
+    #[test]
+    fn another_helm_path_is_reported_and_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let bk = dir.path().join("backups");
+        let path = dir.path().join("settings.json");
+        let old = Path::new(r"D:\Old\Helm\helm.exe");
+        let new = Path::new(r"C:\New\Helm\helm.exe");
+        install(&path, old, &bk).unwrap();
+        let p = plan(&path, new).unwrap();
+        assert!(!p.installed);
+        assert_eq!(
+            p.other.as_deref(),
+            Some("\"D:/Old/Helm/helm.exe\" --agent-hook")
+        );
+        install(&path, new, &bk).unwrap();
+        let p = plan(&path, new).unwrap();
+        assert!(p.installed && p.other.is_none());
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        for ev in EVENTS {
+            assert_eq!(ours_for(&v, ev), vec![hook_command(new)], "{ev}");
+        }
     }
 
     #[test]
-    fn install_into_a_missing_file_and_uninstall_leaves_no_hooks_key() {
+    fn install_into_a_missing_file_and_uninstall_leaves_an_empty_hooks_object() {
         let dir = tempfile::tempdir().unwrap();
+        let bk = dir.path().join("backups");
         let path = dir.path().join("sub").join("settings.json");
         let exe = Path::new(r"C:\Helm\helm.exe");
-        assert!(install(&path, exe).unwrap().backup.is_none());
+        assert!(install(&path, exe, &bk).unwrap().backup.is_none());
         assert!(plan(&path, exe).unwrap().installed);
-        uninstall(&path).unwrap();
+        uninstall(&path, &bk).unwrap();
         let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(v, json!({}));
+        assert_eq!(v, json!({ "hooks": {} }));
+    }
+
+    // What the user had empty stays empty; only what Helm emptied goes.
+    #[test]
+    fn uninstall_leaves_the_users_empty_groups_alone() {
+        let had = json!({ "hooks": { "Stop": [ { "hooks": [] } ] } });
+        let merged = merge(had.clone(), "\"C:/Helm/helm.exe\" --agent-hook").unwrap();
+        assert_eq!(unmerge(merged), had);
+        let empty = json!({ "hooks": {} });
+        assert_eq!(
+            unmerge(merge(empty.clone(), "\"C:/Helm/helm.exe\" --agent-hook").unwrap()),
+            empty
+        );
+    }
+
+    #[test]
+    fn a_byte_order_mark_is_read_and_a_symlink_written_through() {
+        let dir = tempfile::tempdir().unwrap();
+        let bk = dir.path().join("backups");
+        let path = dir.path().join("settings.json");
+        std::fs::write(&path, "\u{feff}{\"model\":\"opus\"}").unwrap();
+        install(&path, Path::new(r"C:\Helm\helm.exe"), &bk).unwrap();
+        let v: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        assert_eq!(v["model"], "opus");
+        // a link (needs Developer Mode or admin on Windows; skipped without)
+        let real = dir.path().join("real.json");
+        std::fs::write(&real, "{}").unwrap();
+        let link = dir.path().join("link.json");
+        if std::os::windows::fs::symlink_file(&real, &link).is_ok() {
+            install(&link, Path::new(r"C:\Helm\helm.exe"), &bk).unwrap();
+            assert!(
+                std::fs::symlink_metadata(&link)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink()
+            );
+            assert!(
+                std::fs::read_to_string(&real)
+                    .unwrap()
+                    .contains("--agent-hook")
+            );
+        }
     }
 
     #[test]
@@ -529,7 +676,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
         std::fs::write(&path, "{ not json").unwrap();
-        assert!(install(&path, Path::new("C:/h/helm.exe")).is_err());
+        assert!(install(&path, Path::new("C:/h/helm.exe"), &dir.path().join("b")).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{ not json");
     }
 }

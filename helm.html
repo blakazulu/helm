@@ -857,6 +857,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
   background:rgba(44,40,34,.9);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(255,197,61,.35),0 -10px 30px rgba(0,0,0,.35);
   translate:0 calc(100% + 12px);opacity:0;visibility:hidden;transition:translate 240ms ease-out,opacity 180ms ease-out,visibility 0s 240ms}
+.ck-tray:focus{outline:none}.ck-tray:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}
 .ck-tray.on{translate:0 0;opacity:1;visibility:visible;transition:translate 480ms var(--spring),opacity 200ms ease-out,visibility 0s}
 .lite .ck-tray{background:rgba(44,40,34,.97)}
 /* an ask card (tray, panel) */
@@ -1529,7 +1530,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,shiftSearch:false};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -1720,7 +1721,8 @@ const PF_ROW={
  reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`,
  /* Agents: notifications, and Claude Code hooks (the Helm app; only on a click, after showing what changes) */
  notify:()=>`<div class="pf-row top"><div class="lb">Notifications<small>When an agent finishes, fails or starts waiting, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.</small></div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
- hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). Adds three entries to Claude Code's settings.json after a backup; nothing else changes.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
+notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in notifications<small>Off: a notification says only the project and what happened ("alpha needs you"). On: it also shows the question or the last line from that Claude's screen, which Windows may keep in its notification list.</small></div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
+ hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). Adds three entries to Claude Code's settings.json after a backup (kept with Helm's own data); nothing else changes. Applies to new Claude sessions.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" title="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
  convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`};
@@ -1728,7 +1730,7 @@ const PF_ROW={
 async function pfHooks(){
   if(!IN_TAURI||!PF.el)return;const out=PF.el.querySelector('[data-out=hooks]');if(!out)return;
   try{const p=await desktop.helm.hooksPlan();if(!PF.el)return;
-    out.textContent=(p.installed?'Installed':p.partial?'Partly installed':'Not installed')+' in '+p.path;
+    out.textContent=p.other?'Installed for another Helm program ('+p.other.replace(/\s+--agent-hook$/,'')+'). Install points them at this one. '+p.path:(p.installed?'Installed':p.partial?'Partly installed':'Not installed')+' in '+p.path;
     PF.el.querySelector('[data-act=hooks-install]').hidden=p.installed;PF.el.querySelector('[data-act=hooks-uninstall]').hidden=!p.installed&&!p.partial;}
   catch(e){out.textContent='Cannot read Claude Code settings: '+(e.message||e);}
 }
@@ -1749,14 +1751,14 @@ const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']],...(!IN_TAURI&&ADMIN.mode!=='na'?[['Administrator',['runAdmin']]]:[])],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','hooks']]],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','hooks']]],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
 }
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
 function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -1856,6 +1858,7 @@ function pfClick(e){
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
+    else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
     else if(k==='runAdmin'){if(ADMIN.mode==='elevated')return;ADMIN.want=!ADMIN.want;store.set('canvas-terminal-admin',ADMIN.want);pfSync();}
     else if(k==='startAdmin'){
       /* the Helm app: one switch for the whole app, kept in its settings file and applied on the next launch */
@@ -2102,6 +2105,8 @@ function updateBadges(glow){
   });
   const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
   renderRail();watchSoon();
+  /* Ship starts over for a project that has something new to ship */
+  try{shipSync();}catch{}
 }
 
 /* ==================== file view: preview, edit, diff ==================== */
@@ -3113,14 +3118,14 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   let ran=!run;sess.onData(d=>{term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
-  sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
+  sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
      anything else goes to the shell as before (Ctrl+V, which PowerShell reads as paste). Keys typed
      while the clipboard is read wait their turn. */
   let held=null;
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
-  term.onData(d=>{held?held.push(d):sess.write(d);if(agent)ckSoon(t,900);});
+  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);}});
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
@@ -5188,14 +5193,25 @@ const AGP=(()=>{
 })();
 /* @agp-end */
 
-const CK={dir:null,hooks:new Map(),sent:[],cyc:-1,tab:'need',panel:false,seq:0,ticker:0,timer:0,hc:null,
+const CK={dir:null,hooks:new Map(),sess:new Map(),sent:[],cyc:-1,tab:'need',panel:false,seq:0,ticker:0,timer:0,hc:null,
   /* the command an agent window starts with (tests point it at a fake Claude) */
   agentCmd:()=>store.get('canvas-terminal-agent-cmd')||'claude'};
 const CK_LABEL={starting:'Starting',working:'Working',waiting:'Needs you',idle:'Idle',done:'Finished',failed:'Failed',ended:'Ended'};
 const CK_KIND={permission:'Permission',choice:'Question',ask:'Question',multi:'Questions',open:'Asked, then stopped',hook:'Needs you'};
 const ckSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ckAgents=()=>tiles.filter(t=>t.kind==='agent');
-const ckWaiting=()=>ckAgents().filter(t=>t.ag?.st==='waiting');
+/* a keep-alive window (every prompt typed there was just "hi", like the Prism keeper) stays out of the counts and notifications */
+const ckKeeper=t=>!!t.ckPrompts&&!t.ckReal;
+function ckTyped(t,d){
+  if(d.startsWith('\x1b'))return;
+  t.ckLine??='';
+  for(const ch of d){
+    if(ch==='\r'){const w=t.ckLine.trim().toLowerCase();t.ckLine='';if(!w)continue;t.ckPrompts=(t.ckPrompts||0)+1;if(w!=='hi')t.ckReal=true;}
+    else if(ch==='\x7f'||ch==='\b')t.ckLine=t.ckLine.slice(0,-1);
+    else if(ch==='\x03'||ch==='\x15')t.ckLine='';
+    else if(ch>=' '&&t.ckLine.length<64)t.ckLine+=ch;}
+}
+const ckWaiting=()=>ckAgents().filter(t=>t.ag?.st==='waiting'&&!ckKeeper(t));
 const ckAlive=t=>t.ag&&t.ag.st!=='ended';
 const ckName=t=>{const r=t.cwd&&repoFor(t.cwd);return baseName(r?r.top:t.cwd||'');};
 function ckFmt(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`;}
@@ -5211,8 +5227,11 @@ function ckOf(t){return t.ag||(t.ag={st:'starting',scr:'unknown',scrAt:0,since:D
 /* the bottom of a terminal's buffer, as plain lines (wrapped rows joined) */
 function ckLines(t,max=90){
   const b=t.term?.buffer?.active;if(!b)return [];
-  const out=[];const from=Math.max(0,b.length-max);
-  for(let y=from;y<b.length;y++){const l=b.getLine(y);if(!l)continue;const s=l.translateToString(true);if(l.isWrapped&&out.length)out[out.length-1]+=s;else out.push(s);}
+  /* up to the cursor's row, or the last written row below it in view (status lines), never the blank rest */
+  let end=b.baseY+b.cursorY+1;
+  for(let y=b.length-1;y>=end;y--){const l=b.getLine(y);if(l&&l.translateToString(true).trim()){end=y+1;break;}}
+  const out=[];const from=Math.max(0,end-max);
+  for(let y=from;y<end;y++){const l=b.getLine(y);if(!l)continue;const s=l.translateToString(true);if(l.isWrapped&&out.length)out[out.length-1]+=s;else out.push(s);}
   return out;
 }
 /* ---- reading ---- */
@@ -5231,8 +5250,9 @@ function ckEdge(t,prev,s){
   if(t.kind!=='agent')ckPaint();
 }
 const HOOK_ST={UserPromptSubmit:'working',Stop:'idle'};
+const ckSigOf=a=>JSON.stringify([a.st,a.task,a.todo,a.last,a.ctx,a.err,a.subs,a.askKey,a.src,a.since]);
 function ckApply(t,p){
-  const a=ckOf(t),now=Date.now(),prev=a.st;
+  const a=ckOf(t),now=Date.now(),prev=a.st,sig0=ckSigOf(a);
   /* ended: until Claude Code shows up again in that window (claude run once more at its shell) */
   if(a.st==='ended'&&(t.state==='dead'||!(p.box||p.ask||p.st==='working')))return;
   if(p.box||p.ask||p.st==='working')a.seen=true;
@@ -5263,9 +5283,11 @@ function ckApply(t,p){
     else if(st==='done'&&prev==='working')ckNotify(t,'done',a.last||'');
     else if(st==='failed')ckNotify(t,'failed',a.err||a.last||'');
     if(st==='waiting'&&CK.cyc>=0)CK.cyc=Math.min(CK.cyc,ckWaiting().length-1);
+    if(st==='ended')CK.sess.delete(t.aid);
     ckDot(t);
   }
-  ckPaint();
+  /* repaint only when something shown changed */
+  if(ckSigOf(a)!==sig0)ckPaint();
 }
 /* the window's dot and its bar button follow the agent's state (amber while it waits) */
 function ckDot(t){
@@ -5278,7 +5300,14 @@ function ckDot(t){
 /* ---- hooks (Helm app): one state file per window under the agents folder, watched ---- */
 async function ckHooksRead(){
   if(!IN_TAURI||!desktop?.helm?.agentsStates)return;
-  try{const list=await desktop.helm.agentsStates();CK.hooks=new Map(list.map(s=>[s.id,s]));
+  /* a window's hooks belong to the first Claude session that reported there: a nested claude (claude -p run by
+     that Claude inherits HELM_AGENT_ID) writes the same file with another session id, which is ignored */
+  try{const list=await desktop.helm.agentsStates(),next=new Map();
+    for(const s of list){const known=CK.sess.get(s.id);
+      if(!known&&s.session)CK.sess.set(s.id,s.session);
+      if(known&&s.session&&s.session!==known){const keep=CK.hooks.get(s.id);if(keep)next.set(s.id,keep);continue;}
+      next.set(s.id,s);}
+    CK.hooks=next;
     for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);}
   catch(e){log.warn('agents','hook states could not be read',{reason:e?.message??String(e)});}
 }
@@ -5298,7 +5327,8 @@ function ckTimerSync(){
 addEventListener('focus',ckTimerSync);addEventListener('blur',ckTimerSync);document.addEventListener('visibilitychange',ckTimerSync);
 /* the elapsed times tick once a second while Helm is visible and something shows one */
 function ckTickSync(){
-  const need=!document.hidden&&(ckAgents().length||tiles.some(t=>t.busySince||t.dev));
+  /* only while Helm has the focus: nobody reads a ticking clock in a window in the background */
+  const need=!document.hidden&&document.hasFocus()&&(ckAgents().length||tiles.some(t=>t.busySince||t.dev));
   if(need&&!CK.ticker)CK.ticker=setInterval(ckTick,1000);
   else if(!need&&CK.ticker){clearInterval(CK.ticker);CK.ticker=0;}
 }
@@ -5324,11 +5354,12 @@ function ckPing(t,kind){
   b.classList.remove('ck-ping');void b.offsetWidth;b.classList.add('ck-ping');setTimeout(()=>b.classList.remove('ck-ping'),820);
 }
 function ckNotify(t,kind,text){
-  const a=t.ag;if(!a||a.muted)return;
+  const a=t.ag;if(!a||a.muted||ckKeeper(t))return;
   ckPing(t,kind);
   const away=document.hidden||!document.hasFocus()||!ckSeen(t);
   if(!away||SET.notify===false)return;
-  const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=String(text||'').slice(0,180);
+  /* by default only the project and its state: the screen's text goes out only with Settings > Agents > Show the message */
+  const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=SET.notifyText?String(text||'').slice(0,180):'';
   const rec={kind,title,body,id:t.aid,at:Date.now(),os:IN_TAURI};CK.sent.push(rec);if(CK.sent.length>50)CK.sent.shift();
   if(IN_TAURI)desktop.helm.notify(kind,title,body).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));
   else ckNoteCard(kind,title,body,t);
@@ -5343,10 +5374,23 @@ function ckNoteCard(kind,title,body,t){
 }
 /* ---- actions: one set, used by the tray, the panel, the bar and the keys ---- */
 /* never answers on its own: every answer comes from a click (or a key) on one of its buttons */
+/* the question a button was drawn for (`key`) must still be the one on screen: Helm reads the screen again
+   first and refuses (with a note) if it changed, so a stale tray never answers a newer question */
+function ckTryAnswer(t,key,ans){
+  if(!t?.ag)return false;
+  ckScan(t);
+  if(t.ag.st!=='waiting'||t.ag.askKey!==key){toast('The question changed. Read it again before answering',3600);log.info('agents','stale answer refused');ckPaint();return false;}
+  ckAnswer(t,ans);return true;
+}
 async function ckAnswer(t,ans){
   const a=t.ag;if(!a||a.st!=='waiting'||!t.sess)return;
   const ask=a.ask,keys=[];
-  if(ask?.menu&&ans.opt!=null){const want=+ans.opt,cur=ask.sel??+ask.opts[0].k,d=want-cur;for(let i=0;i<Math.abs(d);i++)keys.push(d>0?'\x1b[B':'\x1b[A');keys.push('\r');}
+  if(ask?.menu&&ans.opt!=null){
+    /* a select menu: Claude Code picks an option on its number key (checked against its own menu), so up to 9
+       options get the digit alone, never arrows counted from a highlight read earlier */
+    const want=+ans.opt;
+    if(ask.opts.length<=9&&want>=1&&want<=9)keys.push(String(want));
+    else{const cur=ask.sel??+ask.opts[0].k,d=want-cur;for(let i=0;i<Math.abs(d);i++)keys.push(d>0?'\x1b[B':'\x1b[A');keys.push('\r');}}
   else{const txt=String(ans.text??ans.opt??'').replace(/[\r\n]+/g,' ').trim();if(!txt)return;keys.push(txt,'\r');}
   a.st='working';a.since=Date.now();a.ask=null;a.src='screen';a.quietUntil=Date.now()+2500;a.answeredKey=a.askKey;ckDot(t);ckPaint();
   log.info('agents','answered',{kind:ask?.kind||'none',how:ask?.menu?'menu':'text'});
@@ -5356,8 +5400,8 @@ async function ckAnswer(t,ans){
 function ckFocus(t){
   if(!tiles.includes(t))return;
   t.el.classList.toggle('pa',t.ag?.st==='waiting');jump(t);
-  /* a waiting window: its first answer button takes the keys */
-  if(t.ag?.st==='waiting')requestAnimationFrame(()=>t.el.querySelector('.ck-tray.on .ck-opt,.ck-tray.on .ck-qk')?.focus({preventScroll:true}));
+  /* a waiting window: its tray takes the focus (not an answer button, so Ctrl+J then Enter never answers) */
+  if(t.ag?.st==='waiting')requestAnimationFrame(()=>{const tr=t.el.querySelector('.ck-tray.on');if(tr)tr.focus({preventScroll:true});});
 }
 function ckCycle(){
   const w=ckWaiting();if(!w.length){CK.cyc=-1;toast('Nothing is waiting on you');ckCounts();return;}
@@ -5369,7 +5413,7 @@ function ckEnd(t){
   if(t.state==='dead')return;
   try{t.sess.kill();}catch{}
   setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';t.busySince=0;
-  if(t.ag){t.ag.st='ended';t.ag.ask=null;ckDot(t);}
+  if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);}
   renderStrip();ckPaint();
 }
 /* Stop: Ctrl+C to the terminal; if it still runs, end it after asking */
@@ -5394,7 +5438,7 @@ function ckWindow(t){
   bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});bar.appendChild(bell);
   /* filled now, at its final height, so the terminal fits under it from the start */
   const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
-  const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');t.body.appendChild(tray);t.ckTray=tray;
+  const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');tray.tabIndex=-1;t.body.appendChild(tray);t.ckTray=tray;
   tray.addEventListener('click',ckClick);
   a.sig='';ckTickSync();
 }
@@ -5408,9 +5452,10 @@ function ckAskHTML(t,where){
   let quick='';
   if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer" data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks">Send picks</button>`;
   else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer" data-opt="${esc(y.k)}">yes</button>`;}
-  else if(!k.menu)quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer" data-text="${x}">${x}</button>`).join('');
-  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
-  return `<div class="ck-ask"><div class="ck-ask-h">${projChip(name)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
+  else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer" data-text="${x}">${x}</button>`).join('');
+  /* a wait known only from the hooks (no menu or question on screen): nothing to answer from here, only Show */
+  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
+  return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
     `<div class="ck-q">${esc(k.q||'')}</div>${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
 }
 function ckStripHTML(t){
@@ -5452,7 +5497,7 @@ function ckRunItems(){
   return{ag,subs,cmds};
 }
 function ckCounts(){
-  const n=ckWaiting().length,run=ckRunItems(),nr=run.ag.filter(x=>x.t.ag.st==='working'||x.t.ag.st==='waiting').length+run.subs.length+run.cmds.length,ns=shipList().length;
+  const n=ckWaiting().length,run=ckRunItems(),nr=run.ag.filter(x=>!ckKeeper(x.t)&&(x.t.ag.st==='working'||x.t.ag.st==='waiting')).length+run.subs.length+run.cmds.length,ns=shipList().length;
   if(CK.cyc>=n)CK.cyc=n-1;
   for(const el of document.querySelectorAll('[data-ckn]')){const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;}
   const pill=$('#ck-need');if(pill){pill.classList.toggle('zero',!n);const of=pill.querySelector('.of'),t=n&&CK.cyc>=0?(CK.cyc+1)+' of '+n:'';if(of.textContent!==t)of.textContent=t;
@@ -5542,10 +5587,10 @@ function ckClick(e){
   const host=el.closest('[data-aid]'),t=host?tiles.find(x=>x.aid===host.dataset.aid):tiles.find(x=>x.ckTray&&x.ckTray.contains(el));
   const act=el.dataset.ck;
   switch(act){
-    case 'answer':if(t)ckAnswer(t,el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});break;
+    case 'answer':if(t)ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});break;
     case 'pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]);p[+el.dataset.i]=el.dataset.v;ckPaint();}break;
-    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckAnswer(t,{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
-    case 'tray-off':if(t){t.ag.trayOff=true;ckPaint();t.term?.focus();}break;
+    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
+    case 'tray-off':case 'show-term':if(t){t.ag.trayOff=true;ckPaint();t.term?.focus();}break;
     case 'focus':if(t)ckFocus(t);break;
     case 'stop':e.stopPropagation();if(t)ckStop(t);break;
     case 'cycle':ckCycle();break;
@@ -5576,26 +5621,39 @@ const SHIP_DEFAULT=[
   {p:'showcase',br:'main',before:'',twice:false},
   {p:'Rainmeter',br:'main',before:'',twice:false}];
 let SHIPCONV=(()=>{const s=store.get(SHIP_KEY);return Array.isArray(s)?s:SHIP_DEFAULT.map(r=>({...r}));})();
+/* a row names a project by its folder name, or by its full path (a path match wins) */
 function convFor(top){
-  const n=baseName(top).toLowerCase(),r=SHIPCONV.find(x=>String(x.p||'').trim().toLowerCase()===n);
+  const n=baseName(top).toLowerCase(),key=FS.norm(top),isPath=x=>/[\\/]/.test(String(x.p||''));
+  const r=SHIPCONV.find(x=>isPath(x)&&FS.norm(String(x.p).trim())===key)||SHIPCONV.find(x=>!isPath(x)&&String(x.p||'').trim().toLowerCase()===n);
   if(r)return{br:String(r.br||'').split(',').map(s=>s.trim()).filter(Boolean),before:String(r.before||'').trim(),twice:!!r.twice,row:true};
   /* the demo's sample project shows a two-branch convention */
   if(!REAL&&n==='nebula-app')return{br:['main','staging'],before:'',twice:false,row:false};
   return null;
 }
 const SHIPS=new Map();
-const shipOf=top=>{const k=FS.norm(top);let s=SHIPS.get(k);if(!s){s={top,st:'ready',steps:[],i:0,msg:'',mode:'direct'};SHIPS.set(k,s);}return s;};
+const shipOf=top=>{const k=FS.norm(top);let s=SHIPS.get(k);if(!s){s={top,st:'ready',steps:[],i:0,msg:'',mode:'direct',done:null};SHIPS.set(k,s);}return s;};
 const SHIP_MODE={v:'direct'};
+const repoDirty=r=>!!r&&(repoChanges(r).length>0||(r.ahead||0)>0);
+/* the projects Ship lists: changes or commits to push, or a run going or stopped; kept until the next git check */
+let shipMemo=null;
 function shipList(){
-  const out=[];for(const r of REPOS.values()){const n=repoChanges(r).length,s=SHIPS.get(FS.norm(r.top));if(n||r.ahead||(s&&s.st!=='ready'))out.push(r.top);}
-  return out.sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b)));
+  if(shipMemo)return shipMemo.slice();
+  const out=[];for(const r of REPOS.values()){const s=SHIPS.get(FS.norm(r.top));if(repoDirty(r)||s?.st==='running'||s?.st==='failed')out.push(r.top);}
+  shipMemo=out.sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b)));return shipMemo.slice();
 }
-const shipAgents=top=>ckAgents().filter(t=>inRepo({top},t.cwd)&&ckAlive(t)&&(t.ag.st==='working'||t.ag.st==='waiting'||t.ag.st==='starting'));
+/* after every git check: a shipped project with new changes or commits starts over (ready, a fresh checklist) */
+function shipSync(){
+  shipMemo=null;
+  for(const s of SHIPS.values()){if(!s.done)continue;const r=REPOS.get(FS.norm(s.top));if(repoDirty(r)){s.done=null;if(s.st!=='running')s.steps=[];}}
+  ckPaint();
+}
+/* Claude windows that hold a project back: working, waiting, or starting (for at most a minute) */
+const shipAgents=top=>ckAgents().filter(t=>inRepo({top},t.cwd)&&ckAlive(t)&&(t.ag.st==='working'||t.ag.st==='waiting'||(t.ag.st==='starting'&&Date.now()-t.ag.born<60000)));
 function shipStatus(top){
   const r=REPOS.get(FS.norm(top)),s=SHIPS.get(FS.norm(top)),n=r?repoChanges(r).length:0;
   if(s?.st==='running')return{c:'run',t:'Shipping: '+(s.steps[s.i]?.t||'')};
   if(s?.st==='failed')return{c:'bad',t:(s.steps[s.i]?.t||'A step')+' failed'};
-  if(s?.st==='done')return{c:'ok',t:'Shipped, '+s.br.map(x=>x+' 0 0').join(', ')};
+  if(s?.done&&!repoDirty(r))return{c:'ok',t:'Shipped, '+s.done.br.map(x=>x+' 0 0').join(', ')};
   const busy=shipAgents(top);if(busy.length)return{c:'w',t:'Waits for its Claude window'+(busy.length>1?'s':'')};
   return{c:'',t:n?n+' change'+(n>1?'s':'')+(r?.ahead?', '+r.ahead+' to push':''):r?.ahead?r.ahead+' to push':'clean'};
 }
@@ -5615,12 +5673,28 @@ const shipGit={
     if(!REAL){await ckSleep(500);return{code:0,out:'demo: '+cmd+' ran'};}
     const r=await desktop.childProcess.exec(cmd,{cwd:top,timeout});return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
   }};
+/* a push can wait on a hook or a slow network: 10 minutes; every other git call 2 minutes */
+const PUSH_MS=600000;
 const tailOf=(s,n=12)=>String(s||'').replace(/\r/g,'').split('\n').filter(x=>x.trim()).slice(-n).join('\n');
 const okBranch=b=>/^[\w.\/-]+$/.test(b)&&!b.startsWith('-')&&!b.includes('..');
+async function pkgVersion(top){try{const f=await FS.load(top+FS.sep+'package.json');return f.kind==='text'?String(JSON.parse(f.text).version||''):'';}catch{return '';}}
+const ymd=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');};
+/* after a version bump: ## [Unreleased] moves into ## [x.y.z] - YYYY-MM-DD (Keep a Changelog), compare links too */
+async function changelogRelease(top,v){
+  const p=top+FS.sep+'CHANGELOG.md';let text;
+  try{const f=await FS.load(p);if(f.kind!=='text'||f.lossy)return{ok:false,msg:'CHANGELOG.md could not be read as text; move [Unreleased] by hand'};text=f.text;}catch{return{ok:false,msg:'No CHANGELOG.md; nothing moved'};}
+  const nl=text.includes('\r\n')?'\r\n':'\n';
+  if(!/^##[ \t]*\[Unreleased\][ \t]*(?=\r?$)/mi.test(text))return{ok:false,msg:'CHANGELOG.md is not in Keep a Changelog form (no ## [Unreleased]); move the entries by hand'};
+  if(new RegExp('^##\\s*\\['+v.replace(/\./g,'\\.')+'\\]','m').test(text))return{ok:true,msg:'CHANGELOG.md already has ['+v+']'};
+  let out=text.replace(/^##[ \t]*\[Unreleased\][ \t]*(?=\r?$)/mi,m=>m+nl+nl+'## ['+v+'] - '+ymd());
+  out=out.replace(/^\[Unreleased\]:[ \t]*(\S+)\/compare\/(\S+?)\.\.\.HEAD[ \t]*(?=\r?$)/mi,(m,base,from)=>`[Unreleased]: ${base}/compare/v${v}...HEAD${nl}[${v}]: ${base}/compare/${from}...v${v}`);
+  await FS.write(p,out);return{ok:true,msg:'CHANGELOG.md: [Unreleased] is now ['+v+'] - '+ymd()};
+}
 function shipSteps(top){
-  const r=REPOS.get(FS.norm(top)),conv=convFor(top),br=conv?.br.length?conv.br:[r?.branch||'main'],[b,b2]=br,g=a=>shipGit.run(top,a),s=shipOf(top);
+  const r=REPOS.get(FS.norm(top)),conv=convFor(top),br=conv?.br.length?conv.br:[r?.branch||'main'],[b,b2]=br,g=(a,ms)=>shipGit.run(top,a,ms),s=shipOf(top);
   const ok=out=>({st:'ok',out}),warn=out=>({st:'warn',out}),fail=out=>({st:'fail',out}),skip=out=>({st:'skip',out});
   s.br=br;
+  const bump=!!conv?.before&&/version/i.test(conv.before);
   const steps=[];
   steps.push({id:'log',t:'Changelog has an [Unreleased] entry',c:'CHANGELOG.md',run:async()=>{
     let text='';try{const f=await FS.load(top+FS.sep+'CHANGELOG.md');text=f.kind==='text'?f.text:'';}catch{return warn('No CHANGELOG.md in this project');}
@@ -5633,28 +5707,43 @@ function shipSteps(top){
   steps.push({id:'branch',t:'On '+b,c:'git rev-parse --abbrev-ref HEAD',run:async()=>{
     const x=await g(['rev-parse','--abbrev-ref','HEAD']),cur=(x.out||'').trim().split('\n').pop().trim();
     return cur===b?ok('On '+b):fail('On '+(cur||'?')+'. This project ships from '+b+': check it out first.');}});
-  if(conv?.before)steps.push({id:'before',t:'Before push',c:conv.before,run:async()=>{const x=await shipGit.exec(top,conv.before);return x.code===0?ok(tailOf(x.out)):fail(tailOf(x.out)||'exit code '+x.code);}});
+  if(conv?.before)steps.push({id:'before',t:bump?'Bump the version':'Before push',c:conv.before,run:async()=>{
+    /* a bump runs only when the version still matches origin's (the same check as the pre-push hook) */
+    let was='';
+    if(bump){was=await pkgVersion(top);const sh=await g(['show','origin/'+b+':package.json']);let remote='';try{remote=sh.code===0?String(JSON.parse(sh.out).version||''):'';}catch{}
+      if(was&&remote&&was!==remote)return skip('Already bumped: '+was+' here, '+remote+' on origin/'+b);}
+    const x=await shipGit.exec(top,conv.before);if(x.code!==0)return fail(tailOf(x.out)||'exit code '+x.code);
+    if(!bump)return ok(tailOf(x.out));
+    const now=await pkgVersion(top);if(!now||now===was)return warn(tailOf(x.out,6)+'\nThe version did not change ('+(now||'no package.json')+'); CHANGELOG.md left as it is.');
+    const cl=await changelogRelease(top,now);return(cl.ok?ok:warn)(tailOf(x.out,4)+'\n'+was+' -> '+now+'. '+cl.msg);}});
   steps.push({id:'commit',t:'Commit',c:'git add -A, git commit -m "…"',run:async()=>{
     const st=await g(['status','--porcelain=v1','-uall']);if(st.code!==0)return fail(tailOf(st.out));
     if(!st.out.trim())return skip('Nothing to commit');
     const msg=s.msg.trim();if(!msg)return fail('There are changes to commit: type a commit message first.');
     const ad=await g(['add','-A']);if(ad.code!==0)return fail(tailOf(ad.out));
     const c=await shipGit.commit(top,msg);return c.code===0?ok(tailOf(c.out,4)):fail(tailOf(c.out));}});
-  steps.push({id:'push',t:'Push '+b,c:'git push origin '+b,run:async()=>{
-    const x=await g(['push','origin',b]);if(x.code===0)return ok(tailOf(x.out,6)||b+' pushed');
+  steps.push({id:'push',t:'Push '+b,c:'git push -u origin '+b,run:async()=>{
+    const x=await g(['push','-u','origin',b],PUSH_MS);if(x.code===0)return ok(tailOf(x.out,6)||b+' pushed');
     return conv?.twice?warn('The pre-push hook stopped this push (expected). Pushing again.\n'+tailOf(x.out,6)):fail(tailOf(x.out));}});
   if(conv?.twice)steps.push({id:'push-again',t:'Push '+b+' again',c:'git push origin '+b,run:async()=>{
     if(s.steps.find(x=>x.id==='push')?.st==='ok')return skip('The first push went through');
-    const x=await g(['push','origin',b]);return x.code===0?ok(tailOf(x.out,6)||b+' pushed'):fail(tailOf(x.out));}});
+    const x=await g(['push','-u','origin',b],PUSH_MS);return x.code===0?ok(tailOf(x.out,6)||b+' pushed'):fail(tailOf(x.out));}});
   if(b2){
     steps.push({id:'merge',t:'Merge '+b+' into '+b2,c:'git checkout '+b2+', git merge '+b+', git checkout '+b,run:async()=>{
+      /* never switch branches over uncommitted work */
+      const st=await g(['status','--porcelain=v1','-uall']);if(st.code!==0)return fail(tailOf(st.out));
+      if(st.out.trim())return fail('There are uncommitted changes, so Ship does not switch to '+b2+':\n'+tailOf(st.out,8));
       let o='';const co=await g(['checkout',b2]);o+=co.out;if(co.code!==0)return fail(tailOf(o));
+      /* going back to the first branch, with what happened if it does not */
+      const back=async why=>{const k=await g(['checkout',b]);return why+(k.code===0?' '+b+' is checked out again.':'\nCould not check out '+b+' again ('+tailOf(k.out,3)+'): you are still on '+b2+'.');};
       const remote=(await g(['rev-parse','--verify','--quiet','refs/remotes/origin/'+b2])).code===0;
-      if(remote){const ff=await g(['merge','--ff-only','origin/'+b2]);o+=ff.out;if(ff.code!==0){await g(['checkout',b]);return fail(tailOf(o)+'\n'+b2+' has commits that are not on origin/'+b2+'. '+b+' is checked out again.');}}
+      if(remote){const ff=await g(['merge','--ff-only','origin/'+b2]);o+=ff.out;if(ff.code!==0)return fail(tailOf(o)+'\n'+await back(b2+' has commits that are not on origin/'+b2+'.'));}
       const mg=await g(['merge','--no-edit',b]);o+=mg.out;
-      if(mg.code!==0){await g(['merge','--abort']);await g(['checkout',b]);return fail(tailOf(o)+'\nThe merge stopped, so nothing was merged. '+b+' is checked out again.');}
-      const back=await g(['checkout',b]);o+=back.out;return back.code===0?ok(tailOf(o,6)):fail(tailOf(o));}});
-    steps.push({id:'push2',t:'Push '+b2,c:'git push origin '+b2,run:async()=>{const x=await g(['push','origin',b2]);return x.code===0?ok(tailOf(x.out,6)||b2+' pushed'):fail(tailOf(x.out));}});
+      if(mg.code!==0){const ab=await g(['merge','--abort']);
+        const why=ab.code===0?'The merge stopped (conflicts?) and was undone, so nothing was merged.':'The merge stopped and could not be undone ('+tailOf(ab.out,3)+'): finish or abort it on '+b2+' by hand.';
+        return fail(tailOf(o)+'\n'+(ab.code===0?await back(why):why));}
+      const k=await g(['checkout',b]);o+=k.out;return k.code===0?ok(tailOf(o,6)):fail(tailOf(o)+'\nMerged, but could not check out '+b+' again: you are on '+b2+'.');}});
+    steps.push({id:'push2',t:'Push '+b2,c:'git push origin '+b2,run:async()=>{const x=await g(['push','origin',b2],PUSH_MS);return x.code===0?ok(tailOf(x.out,6)||b2+' pushed'):fail(tailOf(x.out));}});
   }
   steps.push({id:'verify',t:'Verify 0 0',c:br.map(x=>`git rev-list --left-right --count origin/${x}...${x}`).join(' ; '),run:async()=>{
     const res=[];for(const x of br){const v=await g(['rev-list','--left-right','--count','origin/'+x+'...'+x]);const nums=(v.out||'').trim().split(/\s+/);res.push({x,ok:v.code===0&&nums[0]==='0'&&nums[1]==='0',n:v.code===0?nums.join(' '):'?'});}
@@ -5662,28 +5751,37 @@ function shipSteps(top){
   return steps.map(x=>({...x,st:'pend',out:''}));
 }
 async function shipRun(top,from=0){
-  const s=shipOf(top);if(s.st==='running')return;
+  const s=shipOf(top);if(s.st==='running')return false;
   if(from===0)s.steps=shipSteps(top);
-  s.st='running';s.mode='direct';ckPaint();log.info('ship','start',{steps:s.steps.length,from});
+  s.st='running';s.done=null;s.mode='direct';shipMemo=null;ckPaint();log.info('ship','start',{steps:s.steps.length,from});
   for(let i=from;i<s.steps.length;i++){
     const k=s.steps[i];s.i=i;k.st='run';k.out='';ckPaint();
     let r;try{r=await k.run();}catch(e){r={st:'fail',out:e?.message??String(e)};}
     k.st=r.st;k.out=r.out||'';k.zz=r.zz;log.info('ship','step',{step:k.id,result:r.st});ckPaint();
-    if(r.st==='fail'){s.st='failed';ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
+    if(r.st==='fail'){s.st='failed';shipMemo=null;ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
   }
-  s.st='done';s.msg='';log.info('ship','done',{branches:s.br.length});await refreshFor(top);ckPaint();toast(baseName(top)+' shipped');return true;
+  /* back to ready: the checklist stays on show as "Shipped" until the project has something new to ship */
+  s.st='ready';s.done={at:Date.now(),br:s.br};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);ckPaint();toast(baseName(top)+' shipped');return true;
 }
 /* Hand to Claude: an agent window in the project gets the user's own word for it */
 function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' push'});log.info('ship','handed to Claude');toast('Claude got "push" in '+baseName(top));return t;}
+/* Push all: every project with something to ship, one after another. A project whose Claude windows are busy
+   (checked again just before its turn) is skipped; one that fails does not stop the others. */
 async function shipAll(){
-  const tops=shipList().filter(top=>shipOf(top).st!=='running'&&shipOf(top).st!=='done');
-  const go=tops.filter(top=>!shipAgents(top).length),skipped=tops.length-go.length;
-  if(!go.length){toast(tops.length?'Every project with changes still has a Claude window working':'Nothing to ship');return;}
-  if(SHIP_MODE.v==='agent'){go.forEach(shipHand);return;}
-  log.info('ship','push all',{projects:go.length,skipped});
-  for(const top of go){const ok=await shipRun(top);if(!ok)break;}
-}
-/* the sheet (like Settings): Push all, then one item per project */
+  const tops=shipList().filter(top=>shipOf(top).st!=='running');
+  if(!tops.length){toast('Nothing to ship');return;}
+  if(SHIP_MODE.v==='agent'){const go=tops.filter(top=>!shipAgents(top).length);go.forEach(shipHand);if(!go.length)toast('Every project with changes still has a Claude window working');return;}
+  log.info('ship','push all',{projects:tops.length});
+  const done=[],busy=[],failed=[];
+  for(const top of tops){
+    if(shipAgents(top).length){busy.push(baseName(top));continue;}
+    if(await shipRun(top))done.push(baseName(top));else failed.push(baseName(top));
+  }
+  CK.pushAll={done,busy,failed};
+  const parts=[done.length&&'shipped '+done.length,busy.length&&'skipped '+busy.join(', ')+' (Claude still working)',failed.length&&'failed: '+failed.join(', ')].filter(Boolean);
+  log.info('ship','push all done',{done:done.length,skipped:busy.length,failed:failed.length});
+  toast('Push all: '+parts.join('; '),6000);
+}/* the sheet (like Settings): Push all, then one item per project */
 const SH={el:null,scrim:null,cur:'all',back:null};
 function openShip(which){
   if(dialogOpen)return;closePrefs(true);ckPanel(false);hideGit();
@@ -5716,7 +5814,7 @@ function shipRender(){
   const el=SH.el;if(!el)return;
   const tops=shipList();if(SH.cur!=='all'&&!tops.some(t=>FS.norm(t)===FS.norm(SH.cur)))tops.unshift(SH.cur);
   const nav=`<button class="pf-it" data-sh="go" data-top="all" aria-current="${SH.cur==='all'}" style="--c:var(--blue)"><span class="sq">${CK_SHIP}</span><span class="lbl">Push all</span><span class="ct2">${shipList().length}</span></button><hr>`+
-    tops.map(top=>{const s=SHIPS.get(FS.norm(top)),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0;return `<button class="pf-it" data-sh="go" data-top="${esc(top)}" aria-current="${SH.cur!=='all'&&FS.norm(SH.cur)===FS.norm(top)}">${projChip(baseName(top))}<span class="lbl">${esc(baseName(top))}</span><span class="ck-sdot ${s?.st==='running'?'running':s?.st==='done'?'done':s?.st==='failed'?'failed':''}"></span>${n?`<span class="ct2">${n}</span>`:''}</button>`;}).join('');
+    tops.map(top=>{const s=SHIPS.get(FS.norm(top)),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0;return `<button class="pf-it" data-sh="go" data-top="${esc(top)}" aria-current="${SH.cur!=='all'&&FS.norm(SH.cur)===FS.norm(top)}">${projChip(baseName(top))}<span class="lbl">${esc(baseName(top))}</span><span class="ck-sdot ${s?.st==='running'?'running':s?.done&&!repoDirty(r)?'done':s?.st==='failed'?'failed':''}"></span>${n?`<span class="ct2">${n}</span>`:''}</button>`;}).join('');
   const navEl=el.querySelector('.ck-shnav');if(navEl._h!==nav){navEl._h=nav;navEl.innerHTML=nav;}
   const mode=`<div class="ck-seg"><button data-sh="mode" data-v="direct" aria-pressed="${SHIP_MODE.v==='direct'}">Run here</button><button data-sh="mode" data-v="agent" aria-pressed="${SHIP_MODE.v==='agent'}">Hand to Claude</button></div>`;
   const head=el.querySelector('.pf-head'),body=el.querySelector('.pf-body');let h,b,key;
@@ -5725,17 +5823,17 @@ function shipRender(){
     h=`<h2>Push all</h2><span style="flex:1"></span>${mode}<button class="mini pri" data-sh="pushall"${list.length?'':' disabled'}>Push all ${list.length}</button>`;
     b=`<div class="ck-pane-top"><small>Every project with changes whose Claude windows are all idle, one after another, each by its own convention. A project with uncommitted changes needs a commit message.</small></div>`+
       (list.length?list.map(top=>{const st=shipStatus(top),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0,c=convFor(top),s=shipOf(top);
-        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top))}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n&&s.st!=='done'?`<input data-sh-msg="${esc(top)}" placeholder="Commit message for ${n} change${n>1?'s':''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
+        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top))}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n?`<input data-sh-msg="${esc(top)}" placeholder="Commit message for ${n} change${n>1?'s':''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
   }else{
     const top=SH.cur,s=shipOf(top),c=convFor(top),r=REPOS.get(FS.norm(top)),br=c?.br.length?c.br:[r?.branch||'?'],n=r?repoChanges(r).length:0,busy=shipAgents(top);key=top;
-    if(s.st==='ready'||!s.steps.length)s.steps=shipSteps(top);
+    if(!s.steps.length||(s.st==='ready'&&!s.done))s.steps=shipSteps(top);
     h=`${projChip(baseName(top))}<h2>${esc(baseName(top))}</h2><span class="br"><bdi>${esc(top)}</bdi></span>`;
     const rule=c?(br.length>1?br[0]+', then merge into '+br[1]:br[0]+' only')+(c.before?'; before the push: '+c.before:'')+(c.twice?'; the pre-push hook stops the first push by design, so it pushes again once':''):'No convention for this project: the current branch only';
-    const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry.'}:s.st==='done'?{c:'ok',t:'Shipped, '+s.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
+    const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry.'}:s.done&&!repoDirty(r)?{c:'ok',t:'Shipped, '+s.done.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
     b=`<div class="ck-flow"><div class="nd"><span class="bn">${esc(br[0])}</span><small>push</small></div>${br[1]?`<div class="ln"><span>merge</span></div><div class="nd"><span class="bn t2">${esc(br[1])}</span><small>push</small></div>`:''}<span class="rule">${esc(rule)}</span></div>`+
       shipFilesHTML(top)+
-      (n&&s.st!=='done'?`<div class="ck-msg"><input data-sh-msg="${esc(top)}" placeholder="Commit message (required to commit)" value="${esc(s.msg)}" aria-label="Commit message" spellcheck="false"></div>`:'')+
-      `<div class="ck-ctl">${mode}<span class="sp"></span><button class="mini pri" data-sh="ship"${s.st==='running'?' disabled':''}>${s.st==='running'?'Shipping…':s.st==='done'?'Ship again':'Ship'}</button></div>`+
+      (n?`<div class="ck-msg"><input data-sh-msg="${esc(top)}" placeholder="Commit message (required to commit)" value="${esc(s.msg)}" aria-label="Commit message" spellcheck="false"></div>`:'')+
+      `<div class="ck-ctl">${mode}<span class="sp"></span><button class="mini pri" data-sh="ship"${s.st==='running'||(s.done&&!repoDirty(r))?' disabled':''}>${s.st==='running'?'Shipping…':s.done&&!repoDirty(r)?'Shipped':'Ship'}</button></div>`+
       `<div class="ck-note2 ${note.c}">${esc(note.t)}</div>`+shipStepsHTML(s);
   }
   if(head._h!==h){head._h=h;head.innerHTML=h;}
