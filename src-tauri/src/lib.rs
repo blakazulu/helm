@@ -56,6 +56,45 @@ fn browser_keys_off(main: &tauri::WebviewWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// Frames never leave the HTML preview's origin: a frame navigation anywhere
+/// else (a preview page setting `location`, a meta refresh, a link) is cancelled
+/// before it starts, so the frame keeps its page. Helm has no other frames.
+fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
+    use webview2_com::NavigationStartingEventHandler;
+    use windows::core::PWSTR;
+    main.with_webview(|wv| {
+        let r = (|| -> windows::core::Result<()> {
+            unsafe {
+                let core = wv.controller().CoreWebView2()?;
+                let mut token = 0i64;
+                core.add_FrameNavigationStarting(
+                    &NavigationStartingEventHandler::create(Box::new(|_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let mut uri = PWSTR::null();
+                        args.Uri(&mut uri)?;
+                        let uri = webview2_com::take_pwstr(uri);
+                        if !preview::frame_may_load(&uri) {
+                            args.SetCancel(true)?;
+                            // never the address: it comes from the previewed file
+                            tracing::warn!(area = "preview", "frame navigation blocked");
+                        }
+                        Ok(())
+                    })),
+                    &mut token,
+                )
+            }
+        })();
+        if let Err(e) = r {
+            tracing::warn!(
+                area = "window",
+                reason = e.to_string().as_str(),
+                "could not watch frame navigations; the app CSP (frame-src) still blocks them"
+            );
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
@@ -131,6 +170,13 @@ pub fn run() {
                 }
                 // No browser keys in an app: F5 or Ctrl+R would reload the page and
                 // end every shell. The page blocks them too (helm.html).
+                if let Err(e) = frames_stay(&main) {
+                    tracing::warn!(
+                        area = "window",
+                        reason = e.as_str(),
+                        "could not reach the webview to guard frames"
+                    );
+                }
                 if let Err(e) = browser_keys_off(&main) {
                     tracing::warn!(
                         area = "window",

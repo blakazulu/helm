@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 
 /** Committed sample files (tiny): a Word document with headings and a workbook with two sheets. */
 export const FIXTURE_FILES = path.join(__dirname, 'files');
@@ -61,7 +62,7 @@ export function csvFixture(): string {
  * scripts on it must find no Tauri global API, no parent document and no storage, and its attempt to have
  * Helm write `target` (through Tauri's IPC, which the frame can see in the app) must get no answer.
  */
-export function htmlProbe(target: string) {
+export function htmlProbe(target: string, navigate = false) {
   return `<!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Probe page</title></head>
@@ -86,10 +87,55 @@ try {
   }
 } catch (e) { r.invoke = 'threw'; }
 show();
+${navigate ? `setTimeout(() => { location.href = 'https://example.invalid/href'; }, 4000);
+setTimeout(() => {
+  const m = document.createElement('meta');
+  m.httpEquiv = 'refresh';
+  m.content = '0;url=https://example.invalid/refresh';
+  document.head.append(m);
+}, 6000);` : ''}
 </script>
 </body>
 </html>
 `;
+}
+
+/**
+ * A "zip bomb" Word or Excel file: a valid zip whose main part inflates from a few hundred KB to 210 MB of
+ * zeros (over the 200 MB preview limit). Built in memory, never written large.
+ */
+export function zipBomb(kind: 'docx' | 'xlsx'): Buffer {
+  const files: [string, Buffer, boolean][] = [
+    ['[Content_Types].xml', Buffer.from('<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'), false],
+    [kind === 'docx' ? 'word/document.xml' : 'xl/worksheets/sheet1.xml', Buffer.alloc(210 * 1048576), true],
+  ];
+  const parts: Buffer[] = [];
+  const central: Buffer[] = [];
+  let off = 0;
+  for (const [name, data, deflate] of files) {
+    const nm = Buffer.from(name);
+    const body = deflate ? zlib.deflateRawSync(data, { level: 9 }) : data;
+    const crc = zlib.crc32(data);
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(deflate ? 8 : 0, 8);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(body.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nm.length, 26);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(deflate ? 8 : 0, 10);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(body.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42);
+    parts.push(h, nm, body);
+    central.push(c, nm);
+    off += 30 + nm.length + body.length;
+  }
+  const cl = central.reduce((a, b) => a + b.length, 0);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cl, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, ...central, end]);
+}
+
+/** A CSV with 200,000 columns: a header row and one row of numbers. */
+export function wideCsv(): string {
+  const n = 200_000;
+  return Array.from({ length: n }, (_, i) => 'c' + i).join(',') + '\n' + Array.from({ length: n }, (_, i) => String(i % 10)).join(',') + '\n';
 }
 
 /** Writes every preview sample into `dir` and returns their paths. */
@@ -99,7 +145,10 @@ export function writePreviewFiles(dir: string) {
   fs.writeFileSync(p('report.pdf'), minimalPdf(PDF_PAGES));
   fs.copyFileSync(path.join(FIXTURE_FILES, 'contract.docx'), p('contract.docx'));
   fs.copyFileSync(path.join(FIXTURE_FILES, 'two-sheets.xlsx'), p('two-sheets.xlsx'));
-  fs.writeFileSync(p('probe.html'), htmlProbe(p('pwned.txt')));
+  fs.writeFileSync(p('probe.html'), htmlProbe(p('pwned.txt'), true));
+  fs.writeFileSync(p('bomb.docx'), zipBomb('docx'));
+  fs.writeFileSync(p('bomb.xlsx'), zipBomb('xlsx'));
+  fs.writeFileSync(p('wide.csv'), wideCsv());
   fs.writeFileSync(p('people.csv'), csvFixture());
   return {
     pdf: p('report.pdf'),
@@ -107,6 +156,9 @@ export function writePreviewFiles(dir: string) {
     xlsx: p('two-sheets.xlsx'),
     html: p('probe.html'),
     pwned: p('pwned.txt'),
+    bombDocx: p('bomb.docx'),
+    bombXlsx: p('bomb.xlsx'),
+    wide: p('wide.csv'),
     csv: p('people.csv'),
   };
 }

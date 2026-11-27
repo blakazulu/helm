@@ -14,11 +14,13 @@
 //! Tauri API objects that can be removed; the rest are inert there because
 //! the frame's CSP blocks the IPC transport.
 //!
-//! Only the latest few pages are kept (`KEEP`), and only in memory.
+//! Only the latest few pages are kept (`KEEP`), and only in memory. Ids are
+//! 128 random bits from the operating system. Every answer, a 404 too, carries
+//! a CSP with `sandbox`. The preview never gets a real (non-opaque) origin and
+//! a preview URL is never opened in a window of its own.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use tauri::http::{Request, Response, StatusCode, header};
 
@@ -47,17 +49,16 @@ pub struct Previews {
     pages: Mutex<VecDeque<Page>>,
 }
 
-static NEXT: AtomicU64 = AtomicU64::new(1);
-
-/// An id nobody can guess from the outside: a counter and the time.
-fn new_id() -> String {
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    let t = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    format!("{n:x}{:x}", t ^ ((n as u128) << 64))
+/// 128 random bits from the operating system (BCryptGenRandom on Windows),
+/// as hex: an id that cannot be guessed or enumerated.
+fn new_id() -> Result<String, String> {
+    let mut b = [0u8; 16];
+    getrandom::fill(&mut b).map_err(|e| format!("EIO: no random source: {e}"))?;
+    Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
+
+/// The CSP of every other answer (unknown id, wrong method): nothing at all.
+const CSP_NONE: &str = "default-src 'none'; sandbox";
 
 /// The CSP the preview is served with.
 pub fn csp(scripts: bool) -> String {
@@ -80,7 +81,7 @@ impl Previews {
         if html.len() > MAX_BYTES {
             return Err("E2BIG: the page is too large to preview".into());
         }
-        let id = new_id();
+        let id = new_id()?;
         let mut pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
         pages.push_back(Page {
             id: id.clone(),
@@ -121,10 +122,19 @@ impl Previews {
             None => b
                 .status(StatusCode::NOT_FOUND)
                 .header(header::CONTENT_TYPE, "text/plain")
+                .header(header::CONTENT_SECURITY_POLICY, CSP_NONE)
                 .body(b"not found".to_vec()),
         }
         .unwrap_or_else(|_| Response::new(Vec::new()))
     }
+}
+
+/// Where a frame may go: only a page of the preview origin (and the empty
+/// first document of a new frame).
+pub fn frame_may_load(uri: &str) -> bool {
+    uri.starts_with("http://helmpreview.localhost/")
+        || uri.starts_with("https://helmpreview.localhost/")
+        || uri == "about:blank"
 }
 
 #[cfg(test)]
@@ -145,6 +155,10 @@ mod tests {
         let off = p.put("<p>hi</p>".into(), false).unwrap();
         let on = p.put("<p>on</p>".into(), true).unwrap();
         assert_ne!(off, on);
+        assert!(
+            off.len() == 32 && off.chars().all(|c| c.is_ascii_hexdigit()),
+            "{off}"
+        );
         let r = get(&p, &off);
         assert_eq!(r.status(), StatusCode::OK);
         assert_eq!(r.body(), b"<p>hi</p>");
@@ -169,9 +183,21 @@ mod tests {
     }
 
     #[test]
+    fn frames_only_load_preview_pages() {
+        assert!(frame_may_load("http://helmpreview.localhost/0123abcd"));
+        assert!(frame_may_load("about:blank"));
+        assert!(!frame_may_load("https://example.invalid/"));
+        assert!(!frame_may_load("http://tauri.localhost/"));
+        assert!(!frame_may_load("http://helmpreview.localhost.evil.test/"));
+        assert!(!frame_may_load("http://ipc.localhost/helm_exec"));
+    }
+
+    #[test]
     fn unknown_dropped_and_old_pages_are_gone() {
         let p = Previews::default();
-        assert_eq!(get(&p, "nope").status(), StatusCode::NOT_FOUND);
+        let r = get(&p, "nope");
+        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+        assert_eq!(r.headers()[header::CONTENT_SECURITY_POLICY], CSP_NONE);
         let first = p.put("a".into(), false).unwrap();
         let second = p.put("b".into(), false).unwrap();
         p.drop_page(&second);

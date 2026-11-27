@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { csvFixture, FIXTURE_FILES, htmlProbe, minimalPdf, PDF_PAGES, writePreviewFiles } from '../fixtures/files';
+import { csvFixture, FIXTURE_FILES, htmlProbe, minimalPdf, PDF_PAGES, wideCsv, writePreviewFiles, zipBomb } from '../fixtures/files';
 
 /**
  * File previews with the Inspector (mockups/round5-previews.html, variant 2): PDF (pages, zoom, thumbnails,
@@ -12,7 +12,7 @@ import { csvFixture, FIXTURE_FILES, htmlProbe, minimalPdf, PDF_PAGES, writePrevi
  * into its sample file system. No console errors and no CSP violations anywhere.
  */
 
-type Kind = 'pdf' | 'docx' | 'xlsx' | 'html' | 'csv';
+type Kind = 'pdf' | 'docx' | 'xlsx' | 'html' | 'csv' | 'bombDocx' | 'bombXlsx' | 'wide';
 type World = { page: Page; errors: string[]; files: Record<Kind, string>; big: string; bigText: RegExp; pwned?: string; app?: boolean };
 
 const g = (page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr);
@@ -37,6 +37,7 @@ async function clean(w: World) {
 /** Opens a file in the peek and waits for its preview (not the loading message) to show. */
 async function open(w: World, file: string) {
   await w.page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+  await expect(w.page.locator('.peek')).toHaveCount(0);
   await w.page.evaluate((p) => (globalThis as any).eval('openPeek')(p), file);
   const peek = w.page.locator('.peek');
   await expect(peek.locator('.split .main > :not(.msg)')).toBeVisible({ timeout: 30_000 });
@@ -50,12 +51,15 @@ async function demoFiles(page: Page): Promise<Record<Kind, string>> {
     'report.pdf': { bytes: [...minimalPdf(PDF_PAGES)] },
     'contract.docx': { bytes: bin('contract.docx') },
     'two-sheets.xlsx': { bytes: bin('two-sheets.xlsx') },
-    'probe.html': { text: htmlProbe('C:\nowhere\pwned.txt') },
+    'probe.html': { text: htmlProbe('C:/nowhere/pwned.txt') },
     'people.csv': { text: csvFixture() },
+    'bomb.docx': { bytes: [...zipBomb('docx')] },
+    'bomb.xlsx': { bytes: [...zipBomb('xlsx')] },
+    'wide.csv': { text: wideCsv() },
   };
   const paths: Record<string, string> = await page.evaluate((files) => {
     const g = globalThis as any;
-    const FILES = g.eval('FILES'), BIN = g.eval('DEMO_BIN'), NP = g.eval('NP'), dfull = g.eval('dfull');
+    const FILES = g.eval('FILES'), ORIG = g.eval('ORIG'), BIN = g.eval('DEMO_BIN'), NP = g.eval('NP'), dfull = g.eval('dfull');
     const out: Record<string, string> = {};
     for (const [name, f] of Object.entries(files) as [string, any][]) {
       const rel = NP + 'e2e/' + name;
@@ -65,11 +69,13 @@ async function demoFiles(page: Page): Promise<Record<Kind, string>> {
         const u = new Uint8Array(f.bytes);
         BIN[rel] = () => u;
       }
+      // unchanged against the "last commit", so the demo's change check never reloads the view mid-test
+      ORIG[rel] = FILES[rel];
       out[name] = dfull(rel);
     }
     return out;
   }, files);
-  return { pdf: paths['report.pdf'], docx: paths['contract.docx'], xlsx: paths['two-sheets.xlsx'], html: paths['probe.html'], csv: paths['people.csv'] };
+  return { pdf: paths['report.pdf'], docx: paths['contract.docx'], xlsx: paths['two-sheets.xlsx'], html: paths['probe.html'], csv: paths['people.csv'], bombDocx: paths['bomb.docx'], bombXlsx: paths['bomb.xlsx'], wide: paths['wide.csv'] };
 }
 
 /* ---------------- the checks, the same in both worlds ---------------- */
@@ -114,7 +120,7 @@ async function checkPdf(w: World) {
   await expect(sum).toHaveText('2 of 3 matches');
   await expect(peek.locator('.res[aria-current="true"]')).toHaveAttribute('data-i', '1');
   await expect(peek.locator('.textLayer mark.hit.cur')).toHaveText('Revenue');
-  await expect(peek.locator('.pgno input')).toHaveValue('2');
+  await expect(peek.locator('.textLayer mark.hit.cur')).toBeInViewport();
   // per-page counts on the thumbnails
   await peek.locator('.insp-in .seg button', { hasText: 'Pages' }).click();
   await expect(peek.locator('.th .hc')).toHaveText(['1', '2', '']);
@@ -155,7 +161,7 @@ async function checkHtml(w: World) {
   const frame = peek.locator('iframe');
   await expect(frame).toHaveAttribute('sandbox', '');
   // the app loads the page from its own origin (a srcdoc frame would inherit the app's script hashes)
-  if (w.app) await expect(frame).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/\w+$/);
+  if (w.app) await expect(frame).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}$/);
   const inner = peek.frameLocator('iframe');
   const out = inner.locator('#out');
   await expect(out).toHaveText('scripts did not run');
@@ -175,6 +181,25 @@ async function checkHtml(w: World) {
   const r = JSON.parse((await out.textContent()) ?? '{}');
   expect(r).toEqual({ ran: true, tauri: 'undefined', parent: 'blocked', storage: 'blocked', invoke: w.app ? 'no answer' : 'none' });
   if (w.pwned) expect(fs.existsSync(w.pwned)).toBe(false);
+  // Ctrl+I from inside the page (scripts on): the frame's one fixed message toggles the Inspector
+  await inner.locator('h1').click();
+  await w.page.keyboard.press('Control+i');
+  await expect(peek.locator('.insp-tog')).toHaveAttribute('aria-pressed', 'false');
+  await w.page.keyboard.press('Control+i');
+  await expect(peek.locator('.insp-tog')).toHaveAttribute('aria-pressed', 'true');
+  if (w.app) {
+    // the page tries to leave (location.href after 4 s, a meta refresh after 6 s): the app CSP's frame-src
+    // refuses both before anything loads, so the frame shows the browser's blocked page at worst and never a
+    // remote one (the Rust frame guard would cancel it too)
+    const fh = await frame.elementHandle();
+    const url = async () => (await fh!.contentFrame())!.url();
+    expect(await url()).toMatch(/^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}$/);
+    await w.page.waitForTimeout(7000);
+    expect(await url()).toMatch(/^(http:\/\/helmpreview\.localhost\/[0-9a-f]{32}|chrome-error:\/\/chromewebdata\/)$/);
+    w.errors.splice(0, w.errors.length, ...w.errors.filter((e) => !/example\.invalid/.test(e)));
+    const csp: string[] = await w.page.evaluate(() => (globalThis as any).__csp.splice(0));
+    expect(csp.length > 0 && csp.every((c) => c === 'frame-src https://example.invalid')).toBe(true);
+  }
   // the probe's own blocked attempt is the only error
   const blocked = w.errors.filter((e) => /ipc\.localhost/.test(e));
   expect(blocked.length > 0).toBe(!!w.app);
@@ -285,6 +310,7 @@ async function checkToggle(w: World) {
   expect(await stored()).toBe('{"open":true}');
   // never from a terminal: Ctrl+I there is the shell's
   await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+  await expect(page.locator('.peek')).toHaveCount(0);
   await page.evaluate((p) => (globalThis as any).eval('openFileTile')(p), w.files.csv);
   await page.evaluate(() => (globalThis as any).eval('tiles').find((t: any) => t.term).term.focus());
   await expect(page.locator('.xterm textarea:focus')).toHaveCount(1);
@@ -303,9 +329,33 @@ async function checkToggle(w: World) {
   await clean(w);
 }
 
+/* one hostile file cannot take the board down: zip bombs are refused before unpacking, wide sheets are cut */
+async function checkLimits(w: World) {
+  const { page } = w;
+  for (const f of [w.files.bombDocx, w.files.bombXlsx]) {
+    const t0 = Date.now();
+    await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+    await expect(page.locator('.peek')).toHaveCount(0);
+    await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), f);
+    const peek = page.locator('.peek');
+    await expect(peek.locator('.big b')).toHaveText('This file unpacks to 210 MB, more than Helm previews.');
+    await expect(peek.locator('.big button')).toHaveText('Open in its app');
+    expect(Date.now() - t0).toBeLessThan(5000);
+  }
+  const peek = await open(w, w.files.wide);
+  await expect(peek.locator('.sheet thead th[data-c]')).toHaveCount(500);
+  await expect(peek.locator('.sheet thead th[data-c]').last()).toHaveText('c499');
+  await expect(peek.locator('.shv .more')).toContainText('the first 500 of 200,000 columns');
+  await expect(peek.locator('.insp-in .is-item[data-c]')).toHaveCount(500);
+  await expect(peek.locator('.insp-in .is-h', { hasText: 'Columns' })).toContainText('500 of 200,000');
+  await expect(peek.locator('.fv-stat')).toHaveText('1 row  ·  500 of 200,000 columns');
+  await clean(w);
+}
+
 async function checkBig(w: World) {
   const { page } = w;
   await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+  await expect(page.locator('.peek')).toHaveCount(0);
   await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), w.big);
   const peek = page.locator('.peek');
   await expect(peek.locator('.big b')).toHaveText(w.bigText);
@@ -322,6 +372,7 @@ const CHECKS: [string, (w: World) => Promise<void>][] = [
   ['an Excel workbook shows its sheets', checkXlsx],
   ['Ctrl+I toggles the Inspector in file windows only, and is remembered', checkToggle],
   ['a file over the limit keeps Open in its app', checkBig],
+  ['zip bombs are refused and very wide sheets are cut to 500 columns', checkLimits],
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -386,6 +437,7 @@ test.describe('file previews (demo)', { tag: '@demo' }, () => {
       ['landing.html', 'iframe'],
     ]) {
       await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+      await expect(page.locator('.peek')).toHaveCount(0);
       await page.evaluate((n) => (globalThis as any).eval(`openPeek(dfull(NP+'docs/${n}'))`), name);
       await expect(page.locator('.peek ' + sel).first()).toBeVisible({ timeout: 30_000 });
     }

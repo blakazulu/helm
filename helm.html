@@ -456,6 +456,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .sw{display:flex;align-items:center;gap:10px;width:100%;padding:6px 8px;border:0;background:none;border-radius:7px;cursor:pointer;font-size:calc(12px*var(--k));color:var(--text);text-align:left}
 .sw:hover{background:rgba(255,255,255,.05)}
 .sw .switch{display:block}
+.sw:disabled{opacity:.5;cursor:default}
 .sw[aria-checked=true] .switch{background:var(--green)}
 .sw[aria-checked=true] .switch::after{translate:14px 0}
 .is-fixed{display:flex;align-items:center;gap:10px;padding:6px 8px;font-size:calc(12px*var(--k));color:var(--dim)}
@@ -1023,10 +1024,10 @@ function demoList(r){const pre=r?r+'/':'',seen=new Map();
 function demoChanges(){const m=new Map();for(const k of Object.keys(FILES)){if(k.endsWith('.png'))continue;if(ORIG[k]===null)m.set(dfull(k),{st:'U'});else if(FILES[k]!==ORIG[k])m.set(dfull(k),{st:'M'});}return m;}
 const demoFS={sep:'/',home:DEMO_TOP,norm:p=>p,
   async list(dir){const r=drel(dir);if(!demoIsDir(r))throw new Error('ENOENT');return demoList(r);},
-  async load(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};if(IMG_MIME[extOf(r)])return{kind:'image',src:drawIcon(),info:'256 x 256 PNG'};if(!(r in FILES))throw new Error('Not found');if(DEMO_BIN[r])return{kind:'binary'};return{kind:'text',text:FILES[r],lossy:false};},
+  async load(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};if(IMG_MIME[extOf(r)])return{kind:'image',src:drawIcon(),info:'256 x 256 PNG'};if(!(r in FILES))throw new Error('Not found');if(DEMO_BIN[r])return{kind:'binary'};return{kind:'text',text:demoText(r),lossy:false};},
   /* a file's bytes for the previews (the first `cap` with `head`, else the whole file or "large") */
   async bytes(p,cap,head){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};let b;
-    if(DEMO_BIN[r])b=DEMO_BYTES[r]??=DEMO_BIN[r]();else if(r in FILES)b=new TextEncoder().encode(FILES[r]);else throw new Error('Not found');
+    if(DEMO_BIN[r])b=DEMO_BYTES[r]??=DEMO_BIN[r]();else if(r in FILES)b=new TextEncoder().encode(demoText(r));else throw new Error('Not found');
     if(b.length>cap&&!head)return{kind:'large',size:b.length};return{kind:'bytes',bytes:b.length>cap?b.subarray(0,cap):b,size:b.length,partial:b.length>cap};},
   async orig(p){const o=ORIG[drel(p)];return o==null?'':o;},
   async write(p,text){FILES[drel(p)]=text;},
@@ -1631,10 +1632,13 @@ function fileView(path,opts={}){
   const setDirty=d=>{v.dirty=d;saveBtn.disabled=!d;v.onDirty(d);updStat();};
   async function load(){
     v.bytes=null;v.partial=false;
-    try{if(pk&&PV_MAX[pk]){const r=await FS.bytes(path,PV_MAX[pk]);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;}}
+    v.why=null;
+    try{if(pk&&PV_MAX[pk]){const r=await FS.bytes(path,PV_MAX[pk]);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;}
+        if(v.kind==='doc'&&pk!=='pdf'){const z=zipSafe(v.bytes);if(!z.ok){v.kind='large';v.bytes=null;v.why='This file unpacks to '+fmtSize(z.us)+', more than Helm previews.';
+          log.warn('preview','zip refused',{type:pk,bytes:v.size,unpacked:z.us});}}}
       else{const r=await FS.load(path);v.kind=r.kind;v.info=r.info;v.src=r.src;v.size=r.size;
       /* a CSV or TSV too large to edit: its first part as a table */
-      if(r.kind==='large'&&(pk==='csv'||pk==='tsv')){const b=await FS.bytes(path,PV_HEAD,true);v.kind='doc';v.bytes=b.bytes;v.size=b.size;v.partial=!!b.partial;}
+      if(r.kind==='large'&&(pk==='csv'||pk==='tsv')){const b=await FS.bytes(path,PV_HEAD,true);v.size=b.size;if(b.kind!=='large'){v.kind='doc';v.bytes=b.bytes;v.partial=!!b.partial;}}
       if(r.kind==='text'){v.size=r.size??new Blob([r.text]).size;v.eol=r.text.includes('\r\n')?'\r\n':'\n';v.text=r.text.replace(/\r\n/g,'\n');}
       /* not UTF-8: read-only, since saving the text would replace its other bytes for good */
       v.lossy=r.kind==='text'&&!!r.lossy;if(v.lossy)v.draft=null;}}
@@ -1657,7 +1661,7 @@ function fileView(path,opts={}){
     return w;}
   /* the large-file card: icon, size, Open in its app (in the demo it says where that works) */
   function bigView(){const w=pvDiv('big');w.innerHTML=`<div class="bigic">${fileIcon(baseName(path),false)}</div><b></b><span></span><button class="mini pri">Open in its app</button>`;
-    w.querySelector('b').textContent='This file is too large to preview ('+fmtSize(v.size)+').';w.querySelector('span').textContent=(ext?ext.toUpperCase()+' file':'File')+'  ·  '+fmtSize(v.size);
+    w.querySelector('b').textContent=v.why||'This file is too large to preview ('+fmtSize(v.size)+').';w.querySelector('span').textContent=(ext?ext.toUpperCase()+' file':'File')+'  ·  '+fmtSize(v.size);
     w.querySelector('button').onclick=()=>REAL?desktop.shell.openPath(path).catch(e=>toast('Could not open: '+e.message)):toast('Files open in their own apps in the installed Helm.');return w;}
   /* Preview of a PDF, Word, HTML, CSV or Excel file: the viewer next to the Inspector */
   let split=null;
@@ -1813,19 +1817,37 @@ function pdfLib(){return pdfReady??=(async()=>{
 
 /* ---- bytes ---- */
 function b64bytes(s){if(Uint8Array.fromBase64)return Uint8Array.fromBase64(s);const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u;}
-/* one entry of a zip (docx metadata), or null */
-async function unzipEntry(bytes,name){
+/* a zip's central directory: [{name, m (method), cs, us (compressed and declared uncompressed size), lo}], or null */
+function zipDir(bytes){
   const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);let e=bytes.length-22;
   while(e>=Math.max(0,bytes.length-65557)&&dv.getUint32(e,true)!==0x06054b50)e--;
   if(e<0||e<bytes.length-65557)return null;
-  let n=dv.getUint16(e+10,true),o=dv.getUint32(e+16,true);const td=new TextDecoder();
-  while(n-->0&&o+46<=bytes.length){if(dv.getUint32(o,true)!==0x02014b50)return null;
-    const m=dv.getUint16(o+10,true),cs=dv.getUint32(o+20,true),fl=dv.getUint16(o+28,true),xl=dv.getUint16(o+30,true),cl=dv.getUint16(o+32,true),lo=dv.getUint32(o+42,true);
-    const nm=td.decode(bytes.subarray(o+46,o+46+fl));o+=46+fl+xl+cl;if(nm!==name)continue;
-    if(lo+30>bytes.length)return null;const d=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true),raw=bytes.subarray(d,d+cs);
-    if(m===0)return raw;if(m!==8||cs>4*1048576)return null;
-    try{return new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());}catch{return null;}}
-  return null;
+  let n=dv.getUint16(e+10,true),o=dv.getUint32(e+16,true);const td=new TextDecoder(),out=[];
+  while(n-->0){if(o+46>bytes.length||dv.getUint32(o,true)!==0x02014b50)return null;
+    const fl=dv.getUint16(o+28,true);
+    out.push({name:td.decode(bytes.subarray(o+46,Math.min(bytes.length,o+46+fl))),m:dv.getUint16(o+10,true),cs:dv.getUint32(o+20,true),us:dv.getUint32(o+24,true),lo:dv.getUint32(o+42,true)});
+    o+=46+fl+dv.getUint16(o+30,true)+dv.getUint16(o+32,true);}
+  return out;
+}
+/* Word and Excel files are zips: one that would unpack to far more than it is (a "zip bomb") is refused before
+   a library unpacks it: over 200 MB in all, an entry over 100 MB, or over 100 times its size once past 16 MB */
+const ZIP_TOTAL=200*1048576,ZIP_ENTRY=100*1048576,ZIP_RATIO=100;
+function zipSafe(bytes){
+  const d=zipDir(bytes);if(!d)return{ok:true};let total=0;
+  for(const x of d){if(x.us>ZIP_ENTRY)return{ok:false,us:x.us};total+=x.us;}
+  if(total>ZIP_TOTAL||(total>16*1048576&&total>bytes.length*ZIP_RATIO))return{ok:false,us:total};
+  return{ok:true,us:total};
+}
+/* one small entry of a zip (docx metadata), or null: at most 1 MB unpacked, and inflating stops there */
+async function unzipEntry(bytes,name,max=1048576){
+  const d=zipDir(bytes),x=d?.find(y=>y.name===name);if(!x||x.us>max)return null;
+  const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);if(x.lo+30>bytes.length)return null;
+  const at=x.lo+30+dv.getUint16(x.lo+26,true)+dv.getUint16(x.lo+28,true),raw=bytes.subarray(at,at+x.cs);
+  if(x.m===0)return raw.length>max?null:raw;if(x.m!==8)return null;
+  try{const rd=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader(),parts=[];let n=0;
+    for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;if(n>max){rd.cancel().catch(()=>{});return null;}parts.push(value);}
+    const out=new Uint8Array(n);let p=0;for(const a of parts){out.set(a,p);p+=a.length;}return out;}
+  catch{return null;}
 }
 
 /* ==================== demo samples (built on first open, small) ==================== */
@@ -1951,7 +1973,10 @@ const DEMO_PDF_PAGES=[
 const DEMO_BIN={'nebula-app/docs/Q3-report.pdf':()=>demoPdf(DEMO_PDF_PAGES),'nebula-app/docs/contract.docx':demoDocx,'nebula-app/docs/sales.xlsx':demoXlsx};
 const DEMO_BIG={'nebula-app/docs/launch-film.mov':1535115264},DEMO_BYTES={};
 /* the demo's docs folder: one sample of every preview, unchanged against the last commit */
-{const docs={'Q3-report.pdf':'','contract.docx':'','sales.xlsx':'','customers.csv':demoCsv(),'landing.html':DEMO_HTML,'launch-film.mov':''};
+/* text samples built on first open too (demoText) */
+const DEMO_LAZY={'nebula-app/docs/customers.csv':demoCsv};
+const demoText=r=>{const f=DEMO_LAZY[r];if(f&&FILES[r]===''&&ORIG[r]===''){FILES[r]=ORIG[r]=INIT[r]=f();}return FILES[r];};
+{const docs={'Q3-report.pdf':'','contract.docx':'','sales.xlsx':'','customers.csv':'','landing.html':DEMO_HTML,'launch-film.mov':''};
   for(const [n,t] of Object.entries(docs)){const k=NP+'docs/'+n;INIT[k]=ORIG[k]=FILES[k]=t;}}
 
 /* ==================== viewers ==================== */
@@ -1959,7 +1984,7 @@ const scrollIntoPanel=(b,sc,pad)=>{if(!b||!sc)return;const br=b.getBoundingClien
 
 async function pdfViewer(host){
   const lib=await pdfLib();if(host.dead())return null;
-  const t0=performance.now(),task=lib.getDocument({data:host.bytes.slice(),verbosity:0,disableWorkerRendering:true,enableXfa:false});
+  const t0=performance.now(),task=lib.getDocument({data:host.bytes.slice(),verbosity:0,disableWorkerRendering:true,enableXfa:false,isEvalSupported:false});
   let doc;try{doc=await task.promise;}catch(e){task.destroy();throw e;}
   if(host.dead()){task.destroy();return null;}
   const N=doc.numPages,first=(await doc.getPage(1)).getViewport({scale:1}),W0=first.width,H0=first.height;
@@ -2018,12 +2043,13 @@ async function pdfViewer(host){
     pend=-1;for(const m of ms){m.classList.remove('cur');void m.offsetWidth;m.classList.add('cur');}
     const r=ms[0].getBoundingClientRect(),er=el.getBoundingClientRect();
     const left=(r.left<er.left+20||r.right>er.right-20)?el.scrollLeft+r.left-er.left-el.clientWidth/2:el.scrollLeft;
-    el.scrollTo({top:el.scrollTop+r.top-er.top-el.clientHeight/2,left,behavior:pvBeh()});}
+    /* while the zoom spring runs it sets the scroll every frame, which would stop a smooth scroll: jump then */
+    el.scrollTo({top:el.scrollTop+r.top-er.top-el.clientHeight/2,left,behavior:Z.moving?'auto':pvBeh()});}
   const STEPS=[.25,.5,.67,.75,.9,1,1.1,1.25,1.5,1.75,2,2.5,3];
   let tcleanup=null;
   const v={type:'pdf',el,ev,pages:N,
     get page(){return page;},get zoom(){return Z.target;},get mode(){return mode;},get hits(){return hits;},get cur(){return cur;},get query(){return q;},get searching(){return searching;},
-    goto(n){n=clamp(0,n,N-1);el.scrollTo({top:P[n].el.offsetTop-16,behavior:pvBeh()});if(page!==n){page=n;ev.emit('page');}},
+    goto(n){n=clamp(0,n,N-1);el.scrollTo({top:P[n].el.offsetTop-16,behavior:Z.moving?'auto':pvBeh()});if(page!==n){page=n;ev.emit('page');}},
     setZoom(z){if(z==='fit'||z==='auto'){mode=z;Z.to(target());}else{mode='num';Z.to(clamp(.25,z,3));}ev.emit('zoom');},
     zoomBy(d){const c=Z.target;v.setZoom(d>0?(STEPS.find(s=>s>c+.001)||3):([...STEPS].reverse().find(s=>s<c-.001)||.25));},
     async search(qq){qq=qq.trim();if(qq===q)return;q=qq;const g=++gen;hits=[];cur=-1;pend=-1;P.forEach((_,i)=>unmark(i));
@@ -2121,14 +2147,19 @@ function pvSrcdoc(text,scripts){
   /* scripts off: they are taken out too (the sandbox would block them anyway, but noisily). Handler attributes
      go before the page is parsed, since a parsed one counts as a blocked inline handler under Helm's own CSP. */
   if(!scripts){try{for(let was='';was!==text;){was=text;text=text.replace(/(<[a-z][^>]*?)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,'$1');}
-    const d=new DOMParser().parseFromString(text,'text/html');d.querySelectorAll('script').forEach(x=>x.remove());
+    const d=new DOMParser().parseFromString(text,'text/html');d.querySelectorAll('script,meta[http-equiv="refresh" i]').forEach(x=>x.remove());
     for(const e of d.querySelectorAll('*'))for(const a of [...e.attributes])if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))e.removeAttribute(a.name);
     text=(d.doctype?'<!doctype html>':'')+d.documentElement.outerHTML;}catch{text='';}}
   const csp=`default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src ${scripts?"'unsafe-inline'":"'none'"}; form-action 'none'; base-uri 'none'`;
-  const meta=`<meta http-equiv="Content-Security-Policy" content="${csp}">`,m=/^\uFEFF?\s*<!doctype[^>]*>/i.exec(text);
+  /* with scripts on, Ctrl+I inside the page still toggles the Inspector: one fixed message to the parent, which
+     takes it only from this frame and only toggles the panel (PV_CTRL_I) */
+  const relay=scripts?`<script>addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyI'||e.key==='i'||e.key==='I')){e.preventDefault();parent.postMessage('${PV_CTRL_I}','*');}},true);<\/script>`:'';
+  const meta=`<meta http-equiv="Content-Security-Policy" content="${csp}">`+relay,m=/^\uFEFF?\s*<!doctype[^>]*>/i.exec(text);
   return m?text.slice(0,m[0].length)+meta+text.slice(m[0].length):meta+text;
 }
-const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']];
+const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='helm-preview:ctrl-i';
+/* the Claude desktop app has no separate origin for the page, so Run scripts stays off there */
+const pvScriptsOk=()=>!(REAL&&!IN_TAURI);
 function htmlViewer(host){
   const ev=pvEmitter(),el=pvDiv('htv'),text=host.text;
   el.innerHTML=`<div class="hstage"><div class="hdev"></div></div>`;
@@ -2142,18 +2173,20 @@ function htmlViewer(host){
   let pid=null,gen=0;const viaApp=IN_TAURI&&!!desktop?.helm?.previewPut;
   async function load(on){const doc=pvSrcdoc(text,on),g=++gen;fr.setAttribute('sandbox',on?'allow-scripts':'');
     if(!viaApp){fr.srcdoc=doc;if(!fr.isConnected)dev.append(fr);return;}
-    try{const id=await desktop.helm.previewPut(doc,on);if(g!==gen||dead){desktop.helm.previewDrop(id);return;}
-      if(pid)desktop.helm.previewDrop(pid);pid=id;fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');if(!fr.isConnected)dev.append(fr);}
-    catch(e){log.warn('preview','html page not kept',{reason:e?.name||'Error'});}}
+    const drop=id=>{desktop.helm.previewDrop(id).catch(()=>{});};
+    try{const id=await desktop.helm.previewPut(doc,on);if(g!==gen||dead){drop(id);return;}
+      if(pid)drop(pid);pid=id;fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');if(!fr.isConnected)dev.append(fr);}
+    catch(e){if(g!==gen||dead)return;log.warn('preview','html page not kept',{reason:e?.name||'Error'});fr.remove();
+      const m=pvDiv('msg');m.textContent='Cannot show this page. '+String(e?.message||e).slice(0,200);dev.replaceChildren(m);}}
   let dead=false;load(false);
   const avail=()=>({w:Math.max(200,stage.clientWidth-32),h:Math.max(200,stage.clientHeight-32)});
   function layout(w){const a=avail();if(!w)w=a.w;scale=Math.min(1,a.w/w);dev.style.width=w+'px';dev.style.height=(a.h/scale)+'px';dev.style.transform=`scale(${scale})`;}
   const W=sval(0,(w,done)=>{layout(w);if(done)ev.emit('device');},{response:.44,eps:.3});
   const ro=new ResizeObserver(()=>{if(!stage.clientWidth)return;if(!W.moving)W.jump(device||avail().w);});ro.observe(stage);
   const v={type:'html',el,ev,lines,title,
-    get device(){return device;},get scale(){return scale;},get scripts(){return scripts;},
+    get device(){return device;},get scale(){return scale;},get scripts(){return scripts;},get frameWin(){return fr.contentWindow;},
     setDevice(d){device=d;W.to(d||avail().w);ev.emit('device');},
-    setScripts(on){scripts=on;load(on);log.info('preview','html scripts',{on});ev.emit('scripts');},
+    setScripts(on){if(on&&!pvScriptsOk())return;scripts=on;load(on);log.info('preview','html scripts',{on});ev.emit('scripts');},
     stat(){return (scripts?'Sandboxed: scripts on, network off':'Sandboxed: scripts and network off')+(device?`  ·  ${device} px${scale<1?' at '+Math.round(scale*100)+'%':''}`:'');},
     destroy(){dead=true;gen++;ro.disconnect();W.stop();if(pid)desktop.helm.previewDrop(pid).catch(()=>{});pid=null;fr.remove();}};
   log.info('preview','opened',{type:'html',bytes:host.size});
@@ -2179,7 +2212,9 @@ async function parseDelimited(text,sep,dead){
 const NUM_RE=/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][-+]?\d+)?$/,DATE_RE=/^\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?$/;
 /* rows of cell values (the first is the header) into a sheet: column types (text, number, date, true/false) and widths */
 function makeSheet(name,rows){
-  const head=rows[0]||[],body=rows.slice(1),w=Math.max(head.length,...body.slice(0,2000).map(r=>r.length),1),cols=[];
+  /* at most SHEET_COLS columns are shown (allCols keeps the real count for the notes) */
+  let all=head0(rows);const head=rows[0]||[],body=rows.slice(1);for(let i=0;i<Math.min(body.length,2000);i++)if(body[i].length>all)all=body[i].length;
+  const w=Math.max(1,Math.min(SHEET_COLS,all)),cols=[];
   for(let c=0;c<w;c++){let t=null;
     for(const r of body){const x=r[c];if(x==null||x==='')continue;
       const k=typeof x==='number'?'num':typeof x==='boolean'?'bool':x instanceof Date?'date':NUM_RE.test(x)?'num':DATE_RE.test(x)?'date':'text';
@@ -2190,8 +2225,9 @@ function makeSheet(name,rows){
       if(x instanceof Date)x=iso(x);if(t==='num')x=typeof x==='number'?x:+x;else if(t==='bool')x=!!x;else if(t!=='date')x=typeof x==='boolean'?(x?'TRUE':'FALSE'):String(x);o[c]=x;}
     o.i=i;return o;});
   cols.forEach((col,c)=>{let m=col.n.length+3;for(let i=0;i<Math.min(80,out.length);i++){const x=out[i][c];if(x!=null)m=Math.max(m,sheetFmt(x,col.t).length);}col.w=Math.round(clamp(64,m*7.4+28,320));});
-  return{name,cols,rows:out};
+  return{name,cols,rows:out,allCols:Math.max(all,w)};
 }
+const SHEET_COLS=500,head0=rows=>(rows[0]||[]).length;
 function sheetFmt(v,t){if(v==null)return '';if(t==='num'&&typeof v==='number')return nf(v);if(t==='bool')return v?'TRUE':'FALSE';return String(v);}
 const sheetNum=t=>t==='num';
 const TYPE_TAG={text:['ABC','#98989D'],num:['123','#64D2FF'],date:['DATE','#BF5AF2'],bool:['T/F','#FF9F0A']};
@@ -2224,9 +2260,10 @@ function sheetViewer(host,book){
   const rowsHTML=(rows,a,b,fresh)=>{const cols=sh().cols;let h='';for(let i=a;i<b;i++){const r=rows[i];h+=`<tr${fresh?' class="fresh"':''}><td class="rn">${r.i+2}</td>`;
     for(let c=0;c<cols.length;c++){const t=cols[c].t,x=sheetFmt(r[c],t);h+=`<td class="${sheetNum(t)?'n':''}${c===0?' f':''}"${x.length>14?` title="${esc(x.length>400?x.slice(0,400)+'...':x)}"`:''}>${esc(x)}</td>`;}h+='</tr>';}return h;};
   function moreHTML(){const s=S(),n=view().length,all=sh().rows.length;
-    const part=host.partial?` <span class="part">(first ${fmtSize(host.bytes.length)} of ${fmtSize(host.size)})</span>`:'';
+    const part=(host.partial?` <span class="part">(first ${fmtSize(host.bytes.length)} of ${fmtSize(host.size)})</span>`:'')+colsNote();
     if(s.shown<n)return `<div class="more"><span>Showing <b>${nf(s.shown)}</b> of <b>${nf(n)}</b> rows${n<all?' (filtered)':''}${part}</span><button class="mini" data-more>Load ${nf(Math.min(PAGE_ROWS,n-s.shown))} more</button></div>`;
     return `<div class="more"><span>${n<all?`<b>${nf(n)}</b> of ${nf(all)} rows match`:`All <b>${nf(n)}</b> rows`}${part}</span></div>`;}
+  const colsNote=()=>{const h=sh();return h.allCols>h.cols.length?`<span class="part">, the first <b>${nf(h.cols.length)}</b> of <b>${nf(h.allCols)}</b> columns</span>`:'';};
   const tw=()=>56+S().widths.reduce((a,b)=>a+b,0);
   function render(){const h=sh(),s=S(),rows=view();
     grid.innerHTML=`<table class="sheet" style="width:${tw()}px"><colgroup><col style="width:56px">${h.cols.map((c,i)=>`<col style="width:${s.widths[i]}px"${s.sel===i?' class="sel"':''}>`).join('')}</colgroup>
@@ -2265,8 +2302,9 @@ function sheetViewer(host,book){
       const top=[...cnt].sort((a,b)=>b[1]-a[1]).slice(0,4);
       if(t==='date'){let mn=null,mx=null;for(const k of cnt.keys()){if(mn===null||k<mn)mn=k;if(mx===null||k>mx)mx=k;}return{t,n,distinct:cnt.size,min:mn,max:mx,top};}
       return{t,n,distinct:cnt.size,top};},
-    stat(){const i=v.info();let s=i.shown<i.total?`Showing ${nf(i.shown)} of ${nf(i.total)} rows`:`${nf(i.total)} rows`;
+    stat(){const i=v.info();let s=i.shown<i.total?`Showing ${nf(i.shown)} of ${nf(i.total)} rows`:`${nf(i.total)} row${i.total===1?'':'s'}`;
       if(i.filter)s+='  ·  filtered';if(i.sort){const col=i.cols[i.sort.c];s+=`  ·  by ${col.n}, ${sheetNum(col.t)?(i.sort.dir<0?'high to low':'low to high'):(i.sort.dir>0?'A to Z':'Z to A')}`;}
+      if(sh().allCols>i.cols.length)s+=`  ·  ${nf(i.cols.length)} of ${nf(sh().allCols)} columns`;
       if(host.partial)s+=`  ·  first ${fmtSize(host.bytes.length)}`;return s;},
     destroy(){}};
   render();
@@ -2320,7 +2358,7 @@ function inspPanel(host,v){
     const draw=()=>{const i=v.info(),s=v.state,sel=s.sel>=0?s.sel:0,col=i.cols[sel];
       let h=`<div class="is-h">${host.kind==='xlsx'?'Sheets':'File'}<span class="r">${v.sheets.length}</span></div><div class="is-list">${v.sheets.map((x,k)=>`<button class="is-item" data-s="${k}"${k===v.si?' aria-current="true"':''}><span class="t">${esc(x.name)}</span><span class="r">${nf(x.rows.length)} rows</span></button>`).join('')}</div>`;
       if(host.partial)h+=`<div class="is-sum">Only the first ${fmtSize(host.bytes.length)} of ${fmtSize(host.size)} is shown. Open it in its app for the rest.</div>`;
-      h+=`<div class="is-h">Columns<span class="r">${i.cols.length}</span></div><div class="is-list">${i.cols.map((c,k)=>{const tag=TYPE_TAG[c.t];const note=[i.filter&&i.filter.c===k?'Filtered':'',i.sort&&i.sort.c===k?(i.sort.dir>0?'Ascending':'Descending'):''].filter(Boolean).join(', ');
+      h+=`<div class="is-h">Columns<span class="r">${v.sheet.allCols>i.cols.length?`${nf(i.cols.length)} of ${nf(v.sheet.allCols)}`:i.cols.length}</span></div><div class="is-list">${i.cols.map((c,k)=>{const tag=TYPE_TAG[c.t];const note=[i.filter&&i.filter.c===k?'Filtered':'',i.sort&&i.sort.c===k?(i.sort.dir>0?'Ascending':'Descending'):''].filter(Boolean).join(', ');
         return `<button class="is-item" data-c="${k}"${k===sel?' aria-current="true"':''}><span class="tt" style="--c:${tag[1]}">${tag[0]}</span><span class="t">${esc(c.n)}</span>${note?`<span class="r">${note}</span>`:''}</button>`;}).join('')}</div>`;
       if(col){const stt=v.stats(sel),num=sheetNum(col.t);
         h+=`<div class="is-h"><span class="t">${esc(col.n)}</span><span class="r">${TYPE_NAME[col.t]}</span></div><dl class="kv">`;
@@ -2353,7 +2391,7 @@ function inspPanel(host,v){
     const draw=()=>{const a=document.activeElement,had=a&&P.contains(a)?(a.dataset.w??(a.matches('[data-sw]')?'sw':null)):null;
       P.innerHTML=`<div class="is-h">Device width</div><div class="devs">${DEVICES.map(([w,n])=>`<button class="dev" data-w="${w}" aria-pressed="${v.device===w}"><b>${n}</b><span>${w?w+' px':'window'}</span></button>`).join('')}</div>
       <div class="is-sum">${v.device?`${v.device} px wide${v.scale<1?`, scaled to ${Math.round(v.scale*100)}% to fit`:''}`:'The page fills the window.'}</div>
-      <div class="is-h">Sandbox</div><button class="sw" role="switch" aria-checked="${v.scripts}" data-sw>Run scripts<span class="switch" aria-hidden="true"></span></button>
+      <div class="is-h">Sandbox</div><button class="sw" role="switch" aria-checked="${v.scripts}" data-sw${pvScriptsOk()?'':' disabled'}>Run scripts<span class="switch" aria-hidden="true"></span></button>${pvScriptsOk()?'':'<div class="is-sum">Run scripts is available in the Helm app.</div>'}
       <div class="is-fixed">Network<span>blocked</span></div><div class="is-fixed">Cookies and storage<span>blocked</span></div><div class="is-fixed">Forms and pop-ups<span>blocked</span></div>
       <div class="is-sum">Files next to it (CSS, images, scripts) do not load here, so the page may look unstyled.</div>
       <div class="is-h">Page</div><dl class="kv">${v.title?`<dt>Title</dt><dd title="${esc(v.title)}">${esc(v.title)}</dd>`:''}<dt>Lines</dt><dd>${nf(v.lines)}</dd><dt>Size</dt><dd>${fmtSize(host.size)}</dd></dl>`;
@@ -2388,6 +2426,8 @@ function pvKey(e){
   if(x.pv.type!=='pdf')return false;
   e.preventDefault();e.stopPropagation();if(!INSP.open)setInsp(true,null);x.pv.panel?.openSearch?.();return true;
 }
+addEventListener('message',e=>{if(e.data!==PV_CTRL_I||!e.source)return;
+  for(const x of views)if(x.pv?.type==='html'&&x.pv.frameWin===e.source){setInsp(!INSP.open,null);return;}});
 /* Escape in a preview's field with text clears the field (its own handler) instead of closing the peek */
 /* keys: file.clear */
 const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv input')&&!!document.activeElement.value;
