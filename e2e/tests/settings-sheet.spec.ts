@@ -236,7 +236,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await page.keyboard.press('Escape');
       await closed(page);
 
-      // Ctrl+, and Ctrl+/ from a terminal: the sheet opens at once, and Escape gives the terminal its focus back
+      // Ctrl+, from a terminal: the sheet opens at once, and Escape gives the terminal its focus back
       await page.locator('section.tile .xterm').first().click();
       await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
       await page.keyboard.press('Control+Comma');
@@ -249,6 +249,32 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await page.keyboard.press('Escape');
       await closed(page);
       expect(await page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
+      // Ctrl+/ in a terminal stays the shell's (undo): the sheet stays shut and the terminal sends Ctrl+_ (0x1f) to its
+      // shell. The key event goes straight to the terminal's textarea, with the key code xterm reads, so no layout matters.
+      for (const which of ['term', 'agent'])
+        if (await read<boolean>(page, `tiles.some(t=>t.kind==='${which}')`)) {
+          const sent = await page.evaluate((which) => {
+            const t = (globalThis as any).eval('tiles').find((t: any) => t.kind === which);
+            const out: string[] = [];
+            const sub = t.term.onData((d: string) => out.push(d));
+            const e = new KeyboardEvent('keydown', { key: '/', code: 'Slash', ctrlKey: true, bubbles: true, cancelable: true });
+            Object.defineProperty(e, 'keyCode', { get: () => 191 });
+            Object.defineProperty(e, 'which', { get: () => 191 });
+            t.term.textarea.dispatchEvent(e);
+            sub.dispose();
+            return out;
+          }, which);
+          expect(sent, which).toEqual(['\x1f']);
+          await page.waitForTimeout(200);
+          await expect(sheet(page)).toHaveCount(0);
+        }
+      // ...and the same key from the sidebar opens the shortcuts
+      await page.locator('#tree').focus();
+      await page.keyboard.press('Control+Slash');
+      await expect(heading(page)).toHaveText('Keyboard shortcuts');
+      await page.keyboard.press('Escape');
+      await closed(page);
+      await page.locator('section.tile .xterm').first().click();
       // the keys on the Hebrew layout: the key's position counts, not its letter
       await page.evaluate(() =>
         document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ת', code: 'Comma', ctrlKey: true, bubbles: true, cancelable: true })),
@@ -263,7 +289,9 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await page.waitForTimeout(200);
       await expect(sheet(page)).toHaveCount(0);
 
-      // The dimmed board closes it
+      // The dimmed board closes it (opened from an empty spot of the board)
+      await page.locator('#board').focus();
+      await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
       await page.keyboard.press('Control+Slash');
       await expect(sheet(page)).toHaveClass(/\bon\b/);
       const vp = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
@@ -385,6 +413,7 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
 
 bodies.push(['Shortcuts: one table, every row has a handler, and the search filters', async (page, errors, w) => {
       await ready(page);
+      await page.locator('#tree').focus();
       await page.keyboard.press('Control+Slash');
       await expect(heading(page)).toHaveText('Keyboard shortcuts');
 

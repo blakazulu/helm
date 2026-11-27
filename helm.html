@@ -1157,7 +1157,7 @@ const KM=m=>({m});
 const KEYS=[
  {area:'App',c:'#0A84FF',items:[
   {id:'app.settings',k:['Ctrl',','],d:'Open Settings',s:'Anywhere, terminals included, except inside an HTML preview'},
-  {id:'app.shortcuts',k:['Ctrl','/'],d:'Show keyboard shortcuts',s:'Anywhere except inside an HTML preview. In a terminal it comes here, not to the shell (Ctrl+_ still undoes in bash)'},
+  {id:'app.shortcuts',k:['Ctrl','/'],d:'Show keyboard shortcuts',s:'Not inside a terminal, where it is undo for the shell, or inside an HTML preview'},
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
@@ -1175,7 +1175,8 @@ const KEYS=[
  {area:'Terminal',c:'#30D158',items:[
   {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text'},
   {id:'term.paste',k:['Ctrl','V'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
-  {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'}]},
+  {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'},
+  {id:'term.undo',k:['Ctrl','/'],d:'Goes to the shell as Ctrl+_',s:'Undo in bash'}]},
  {area:'Files',c:'#FF9F0A',items:[
   {id:'file.save',k:['Ctrl','S'],d:'Save the file',s:'In the editor, in a peek or a file window'},
   {id:'file.tab',k:['Tab'],d:'Indent by two spaces in the editor'},
@@ -1408,9 +1409,9 @@ function pfClick(e){
   else if(a==='restart'){closePrefs(true);restartApp();}
 }
 /* keys: app.settings app.shortcuts app.escape
-   Ctrl+, and Ctrl+/ work everywhere except while a dialog asks something (and inside an HTML preview's frame,
-   whose keys never reach Helm). In a terminal they come to Helm instead of the shell: Ctrl+/ would reach bash
-   as Ctrl+_ (undo), which Ctrl+_ itself still does. The key's position counts, so they also work on the Hebrew
+   Ctrl+, works everywhere except while a dialog asks something (and inside an HTML preview's frame, whose keys
+   never reach Helm), terminals included. Ctrl+/ too, except in a terminal (agent windows included): there it
+   stays the shell's (xterm sends it as Ctrl+_, undo), as the user decided. The key's position counts, so they also work on the Hebrew
    layout; but a key that types one of Helm's own text size signs (- = + 0) is that key (Ctrl+- on the German
    and Spanish layouts is on the Slash key and still makes the text smaller). While
    the sheet is open it holds the keyboard. Escape clears its search or closes it, Tab stays inside, and only
@@ -1419,6 +1420,7 @@ function prefsKey(e){
   if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){
     const own='-=+0'.includes(e.key)&&e.key.length===1;
     const c=own?'':e.code==='Comma'?',':e.code==='Slash'?'/':(!e.code||e.code==='Unidentified')?e.key:'';
+    if(c==='/'&&e.target?.closest?.('.xterm'))return false;
     if(c===','||c==='/'){e.preventDefault();e.stopPropagation();if(!e.repeat)openPrefs(c==='/'?'keys':'settings',true);return true;}
   }
   if(!PF.el)return false;
@@ -2630,9 +2632,12 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
-  /* keys: term.copy term.paste term.ctrlc win.new (Ctrl+C itself is left to the shell). By the key's position too
-     (other layouts), but never with Alt: Ctrl+Alt is AltGr on Windows, which types letters such as Polish Ć */
+  /* keys: term.copy term.paste term.ctrlc term.undo win.new (Ctrl+C itself is left to the shell). By the key's position
+     too (other layouts), but never with Alt: Ctrl+Alt is AltGr on Windows, which types letters such as Polish Ć.
+     Ctrl+/ stays the shell's (the user's decision): xterm 6 sends nothing for it, so it goes out as Ctrl+_ (0x1f),
+     as other terminals send it (undo in bash); a key that types - = + or 0 there is Helm's text size instead. */
   term.attachCustomKeyEventHandler(e=>{
+    if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='Slash'&&!'-=+0'.includes(e.key)){e.preventDefault();term.input('');return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyT'||e.key==='T'||e.key==='t'))return false;
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
