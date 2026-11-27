@@ -4257,7 +4257,8 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     term.write('\x1b[38;2;255;214;10mNot running as admin. Turn on Sudo for Windows (Settings > System > Advanced, mode: Inline), or run the Claude app as administrator.\x1b[0m\r\n');}
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
-  let ran=!run;sess.onData(d=>{term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
+  /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
+  let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
   sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
@@ -7250,7 +7251,7 @@ function startDemo(){
 /* activity-based state for real processes: busy while output flows, idle after a quiet moment */
 function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){busy=true;cb('busy');}clearTimeout(t);t=setTimeout(()=>{busy=false;cb('idle');},1200);};
   return{onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
-    write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{})};}
+    write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{}),ack:n=>p.ack?.(n)};}
 /* ==================== Tauri host ====================
    In the Helm desktop app (Tauri), tauriDesktop() stands in for the Claude desktop API: the same
    names and result shapes, each call going to a Rust command. Everything above FS and the
@@ -7385,7 +7386,10 @@ function tauriDesktop(){
      events that come before Helm attaches its handlers wait for them, in order. After the shell
      ends, write, resize and kill do nothing (Rust has already forgotten the terminal). */
   function spawn(file,args,{cwd,cols=80,rows=24,env=null}={}){
-    let id=null,dead=false,want=null,killWanted=false;const pend=[],queue=[],on={};
+    let id=null,dead=false,want=null,killWanted=false,ackN=0,ackT=0;const pend=[],queue=[],on={};
+    /* flow control: Rust holds a terminal's output while over 512K of it is not yet acknowledged, so a flood waits
+       for xterm instead of piling up in the page; what xterm has parsed is acknowledged, coalesced */
+    const ackFlush=()=>{clearTimeout(ackT);ackT=0;if(dead||id==null||!ackN)return;const units=ackN;ackN=0;call('pty_ack',{id,units}).catch(()=>{});};
     const flush=()=>{while(queue.length&&on[queue[0][0]]){const [k,v]=queue.shift();on[k](v);}};
     const emit=(k,v)=>{queue.push([k,v]);flush();};
     const attach=k=>f=>{on[k]=f;flush();};
@@ -7401,6 +7405,7 @@ function tauriDesktop(){
     call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,env,onEvent:ch}).then(n=>{
       id=n;log.debug('pty','spawned',{id,ms:Math.round(performance.now()-t0)});
       if(dead)return;
+      if(ackN)ackFlush();
       if(killWanted)return p.kill();
       if(pend.length){const data=pend.join('');pend.length=0;call('pty_write',{id,data}).catch(failed('write'));}
       if(want&&(want[0]!==cols||want[1]!==rows))call('pty_resize',{id,cols:want[0],rows:want[1]}).catch(failed('resize'));
@@ -7415,7 +7420,8 @@ function tauriDesktop(){
       onData:attach('data'),onExit:attach('exit'),onError:attach('error'),
       write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(failed('write'));},
       resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(failed('resize'));},
-      kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});}};
+      kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});},
+      ack(n){if(dead)return;ackN+=n;if(ackN>=131072)ackFlush();else if(!ackT)ackT=setTimeout(ackFlush,10);}};
     live.add(p);return p;
   }
   return{

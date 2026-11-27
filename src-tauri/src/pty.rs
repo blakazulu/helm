@@ -12,13 +12,20 @@
 //!
 //! Every shell joins Helm's kill-on-close job and a job of its own, so `kill`
 //! ends the shell and everything it started.
+//!
+//! Flow control: the page acknowledges output once xterm has parsed it
+//! (`pty_ack`). With more than `FLOW_HIGH` unacknowledged, the pump waits, the
+//! reader stops reading and the shell's own writes block, the way a real
+//! terminal slows a program that prints faster than it can be drawn. Without it
+//! a flood (millions of lines) piled up in the page: gigabytes of memory, and
+//! xterm dropping output ("write data discarded").
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -36,12 +43,77 @@ const BATCH_BYTES: usize = 64 * 1024;
 /// Read size for the console output pipe.
 const READ_BYTES: usize = 64 * 1024;
 /// Reads queued between the reader and the pump. When it is full the reader
-/// waits for the pump, which bounds the memory between the two. It is not back
-/// pressure from the page: the pump hands each batch to a Tauri channel, whose
-/// send never blocks (the page's own queue takes it), so a page that falls
-/// behind does not slow the shell down; the 8 ms batching is what keeps the
-/// number of events small.
+/// waits for the pump, which bounds the memory between the two. The pump in
+/// turn waits for the page (`Flow`), so a page that falls behind slows the
+/// shell down instead of queueing its output.
 const QUEUE_DEPTH: usize = 64;
+/// Output (UTF-16 code units, as the page counts it) sent to the page and not
+/// yet acknowledged, above which the pump waits.
+const FLOW_HIGH: usize = 512 * 1024;
+/// A page that acknowledges nothing for this long (hung, or gone) gets the next
+/// batch anyway: a hung one slowly, a gone one so that the failed send ends the
+/// terminal.
+const FLOW_STALL: Duration = Duration::from_secs(2);
+
+/// Output in flight between the pump and the page.
+#[derive(Default)]
+pub struct Flow {
+    inflight: Mutex<usize>,
+    room: Condvar,
+    closed: AtomicBool,
+}
+
+impl Flow {
+    fn lock(&self) -> std::sync::MutexGuard<'_, usize> {
+        self.inflight.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Waits while more than `FLOW_HIGH` is unacknowledged: at most
+    /// `FLOW_STALL` without any acknowledgement, and not at all once closed.
+    /// Returns true when it stopped waiting because the page stalled.
+    fn wait_room(&self) -> bool {
+        let mut n = self.lock();
+        let mut last = *n;
+        let mut since = Instant::now();
+        while *n > FLOW_HIGH && !self.closed.load(Ordering::SeqCst) {
+            let (g, _) = self
+                .room
+                .wait_timeout(n, Duration::from_millis(100))
+                .unwrap_or_else(|e| e.into_inner());
+            n = g;
+            if *n < last {
+                last = *n;
+                since = Instant::now();
+            } else if since.elapsed() >= FLOW_STALL {
+                return true;
+            }
+        }
+        false
+    }
+
+    fn sent(&self, units: usize) {
+        *self.lock() += units;
+    }
+
+    /// The page has parsed `units` more.
+    pub fn ack(&self, units: usize) {
+        let mut n = self.lock();
+        *n = n.saturating_sub(units);
+        drop(n);
+        self.room.notify_all();
+    }
+
+    /// The terminal is ending: never wait again.
+    fn close(&self) {
+        self.closed.store(true, Ordering::SeqCst);
+        self.room.notify_all();
+    }
+
+    #[cfg(test)]
+    fn inflight(&self) -> usize {
+        *self.lock()
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "event", content = "data", rename_all = "camelCase")]
@@ -69,6 +141,8 @@ pub struct SpawnOptions {
     /// Variables added for the shell: only names that start with `HELM_`
     /// (which terminal and agent this is, for Claude Code hooks).
     pub env: Vec<(String, String)>,
+    /// Wait for the page's acknowledgements (`Pty::ack`); the app always does.
+    pub flow_control: bool,
 }
 
 /// True for a variable the page may set on a shell: `HELM_` plus capitals,
@@ -99,6 +173,8 @@ pub struct Pty {
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     /// The shell's own job, so `kill` can end the whole tree.
     tree: Option<Job>,
+    /// Output sent to the page and not yet acknowledged (`None`: no flow control).
+    flow: Option<Arc<Flow>>,
 }
 
 impl Pty {
@@ -124,8 +200,18 @@ impl Pty {
     /// Ends the shell and every process it started. The pump then sends the
     /// remaining output and `Exit`.
     pub fn kill(&self) {
+        if let Some(f) = &self.flow {
+            f.close();
+        }
         let mut k = self.killer.lock().unwrap_or_else(|e| e.into_inner());
         end_tree(self.tree.as_ref(), &mut **k);
+    }
+
+    /// The page has parsed `units` (UTF-16 code units) of output.
+    pub fn ack(&self, units: usize) {
+        if let Some(f) = &self.flow {
+            f.ack(units);
+        }
     }
 }
 
@@ -289,11 +375,13 @@ pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String
     #[cfg(test)]
     LAST_PID.set(pid);
     let (input_tx, input_rx) = mpsc::channel::<Input>();
+    let flow = opts.flow_control.then(|| Arc::new(Flow::default()));
     let pty = Pty {
         pid,
         input: input_tx,
         killer: Mutex::new(child.clone_killer()),
         tree,
+        flow: flow.clone(),
     };
 
     // From here on the shell is running: any failure must end it, or it
@@ -315,7 +403,7 @@ pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String
         let s = sink.clone();
         start_thread(pid, "read", move || read_loop(reader, chunk_tx, s))?;
         let s = sink.clone();
-        start_thread(pid, "pump", move || pump(chunk_rx, exit_rx, s))?;
+        start_thread(pid, "pump", move || pump(chunk_rx, exit_rx, s, flow))?;
         let m = master.clone();
         start_thread(pid, "wait", move || {
             let code = match child.wait() {
@@ -365,17 +453,30 @@ fn read_loop(mut reader: Box<dyn Read + Send>, out: SyncSender<Vec<u8>>, sink: S
 
 /// Batches output into `Data` events, then sends `Exit` once the reader is
 /// done and the shell has ended.
-fn pump(chunks: Receiver<Vec<u8>>, exit: Receiver<i32>, sink: Sink) {
+fn pump(chunks: Receiver<Vec<u8>>, exit: Receiver<i32>, sink: Sink, flow: Option<Arc<Flow>>) {
     let mut pending: Vec<u8> = Vec::new();
     let mut carry = Utf8Carry::default();
     // When the last Data went out; None means long enough ago.
     let mut last: Option<Instant> = None;
+    let mut stalled = false;
 
-    let send = |bytes: &[u8], carry: &mut Utf8Carry| {
+    let mut send = |bytes: &[u8], carry: &mut Utf8Carry| {
         let text = carry.push(bytes);
-        if !text.is_empty() {
-            sink(PtyEvent::Data { text });
+        if text.is_empty() {
+            return;
         }
+        if let Some(f) = &flow {
+            if f.wait_room() && !stalled {
+                stalled = true;
+                tracing::debug!(
+                    area = "pty",
+                    "the page stopped acknowledging output; sending anyway"
+                );
+            }
+            // counted before it goes, so an acknowledgement never comes first
+            f.sent(text.encode_utf16().count());
+        }
+        sink(PtyEvent::Data { text });
     };
 
     loop {
@@ -704,6 +805,8 @@ pub async fn pty_spawn(
             .into_iter()
             .filter(|(k, _)| env_allowed(k))
             .collect(),
+        // the page acknowledges what xterm has parsed (pty_ack)
+        flow_control: true,
     };
     tauri::async_runtime::spawn_blocking(move || {
         timed_with("pty", "spawn", OkLevel::Info, |kv| {
@@ -756,6 +859,15 @@ pub fn pty_resize(
     })
 }
 
+/// The page has parsed `units` (UTF-16 code units) of this terminal's output.
+/// Called a few times a second while output flows; never logged.
+#[tauri::command]
+pub fn pty_ack(state: tauri::State<'_, Ptys>, id: u32, units: usize) {
+    if let Ok(pty) = state.get(id) {
+        pty.ack(units);
+    }
+}
+
 #[tauri::command]
 pub fn pty_kill(state: tauri::State<'_, Ptys>, id: u32) -> Result<(), String> {
     timed_with("pty", "kill", OkLevel::Info, |kv| {
@@ -800,7 +912,84 @@ mod tests {
             cols: 200,
             rows: 50,
             env: Vec::new(),
+            flow_control: false,
         }
+    }
+
+    #[test]
+    fn flow_waits_for_acknowledgements_and_resumes() {
+        let flow = Arc::new(Flow::default());
+        flow.sent(FLOW_HIGH + 10);
+        let f = flow.clone();
+        let t0 = Instant::now();
+        let waiter = std::thread::spawn(move || f.wait_room());
+        std::thread::sleep(Duration::from_millis(300));
+        assert!(!waiter.is_finished(), "waits while over the mark");
+        flow.ack(100);
+        let stalled = waiter.join().unwrap();
+        assert!(!stalled);
+        assert!(t0.elapsed() >= Duration::from_millis(300));
+        assert_eq!(flow.inflight(), FLOW_HIGH - 90);
+    }
+
+    #[test]
+    fn flow_gives_up_on_a_stalled_page_and_never_waits_once_closed() {
+        let flow = Flow::default();
+        flow.sent(FLOW_HIGH * 2);
+        let t0 = Instant::now();
+        assert!(flow.wait_room(), "a page that acknowledges nothing stalls");
+        assert!(t0.elapsed() >= FLOW_STALL && t0.elapsed() < FLOW_STALL * 2);
+        flow.close();
+        let t1 = Instant::now();
+        assert!(!flow.wait_room());
+        assert!(t1.elapsed() < Duration::from_millis(50));
+    }
+
+    #[test]
+    fn pump_holds_output_until_the_page_catches_up() {
+        // 4 MB of output and a page that acknowledges once: the pump sends a
+        // little over FLOW_HIGH, waits, and after the acknowledgement as much again
+        let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_DEPTH);
+        let (exit_tx, exit_rx) = mpsc::channel::<i32>();
+        let (sink, rx) = sink();
+        let flow = Arc::new(Flow::default());
+        let f = flow.clone();
+        let pump = std::thread::spawn(move || pump(chunk_rx, exit_rx, sink, Some(f)));
+        let feeder = std::thread::spawn(move || {
+            for _ in 0..64 {
+                if chunk_tx.send(vec![b'x'; 64 * 1024]).is_err() {
+                    break;
+                }
+            }
+        });
+        std::thread::sleep(Duration::from_millis(500));
+        let sent = |rx: &Receiver<PtyEvent>| -> usize {
+            rx.try_iter()
+                .map(|e| match e {
+                    PtyEvent::Data { text } => text.len(),
+                    _ => 0,
+                })
+                .sum()
+        };
+        let first = sent(&rx);
+        assert!(
+            first > FLOW_HIGH && first <= FLOW_HIGH + BATCH_BYTES,
+            "sent {first}"
+        );
+        flow.ack(1024 * 1024);
+        std::thread::sleep(Duration::from_millis(500));
+        let second = sent(&rx);
+        // everything was acknowledged: up to the mark again, then it waits
+        assert!(
+            second > FLOW_HIGH && second <= FLOW_HIGH + BATCH_BYTES,
+            "then {second}"
+        );
+        // the terminal ends: the rest goes out without waiting
+        flow.close();
+        feeder.join().unwrap();
+        exit_tx.send(0).unwrap();
+        pump.join().unwrap();
+        assert_eq!(first + second + sent(&rx), 64 * 64 * 1024);
     }
 
     #[test]
@@ -1290,7 +1479,7 @@ mod tests {
         let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_DEPTH);
         let (exit_tx, exit_rx) = mpsc::channel::<i32>();
         let (sink, rx) = sink();
-        let pump = std::thread::spawn(move || pump(chunk_rx, exit_rx, sink));
+        let pump = std::thread::spawn(move || pump(chunk_rx, exit_rx, sink, None));
         for piece in original.as_bytes().chunks(7) {
             chunk_tx.send(piece.to_vec()).unwrap();
         }
