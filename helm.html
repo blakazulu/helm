@@ -7388,7 +7388,8 @@ function tauriDesktop(){
   function spawn(file,args,{cwd,cols=80,rows=24,env=null}={}){
     let id=null,dead=false,want=null,killWanted=false,ackN=0,ackT=0;const pend=[],queue=[],on={};
     /* flow control: Rust holds a terminal's output while over 512K of it is not yet acknowledged, so a flood waits
-       for xterm instead of piling up in the page; what xterm has parsed is acknowledged, coalesced */
+       for xterm instead of piling up in the page. What xterm has parsed is acknowledged: at once from 128K, else
+       within 250 ms (one call a few times a second, not one per chunk of a quiet log) */
     const ackFlush=()=>{clearTimeout(ackT);ackT=0;if(dead||id==null||!ackN)return;const units=ackN;ackN=0;call('pty_ack',{id,units}).catch(()=>{});};
     const flush=()=>{while(queue.length&&on[queue[0][0]]){const [k,v]=queue.shift();on[k](v);}};
     const emit=(k,v)=>{queue.push([k,v]);flush();};
@@ -7421,7 +7422,7 @@ function tauriDesktop(){
       write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(failed('write'));},
       resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(failed('resize'));},
       kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});},
-      ack(n){if(dead)return;ackN+=n;if(ackN>=131072)ackFlush();else if(!ackT)ackT=setTimeout(ackFlush,10);}};
+      ack(n){if(dead)return;ackN+=n;if(ackN>=131072)ackFlush();else if(!ackT)ackT=setTimeout(ackFlush,250);}};
     live.add(p);return p;
   }
   return{
