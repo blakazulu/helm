@@ -39,7 +39,6 @@ The user runs many Claude sessions in parallel and spends most of their typing o
 - Hide keep-alive sessions (the Prism keeper that only receives "hi") from counts and notifications.
 
 ### 3. Ship button per project
-- Sidebar project rows gain ahead/behind counts against origin and a dirty count (already have changes).
 - One Ship action that follows the repo's push convention from the global CLAUDE.md (songhunt master to staging with the version bump hook, `poc` main to staging, `aiemd_platform`/`home` main to dev, ScalpelPDF's push-twice hook, main-only repos).
 - Checklist with live steps: changelog has an `[Unreleased]` entry, commit, push, merge to the second branch, push again, final `git rev-list --left-right --count` showing `0 0` as a green check.
 - "Push all": ship every project with changes, including edits from other sessions, after all agents in it are idle.
@@ -53,11 +52,6 @@ Visual items here need mockups and a pick before building.
 Done for PDF, Word, HTML, CSV, TSV and Excel (the Inspector design, `mockups/round5-previews.html` variant 2; see ARCHITECTURE, Files). Still open:
 - **Images:** zoom and pan, fit / actual size, checkerboard behind transparency, size and dimensions; SVG, WebP, GIF, ICO too.
 - **Video and audio:** a player (mp4, webm, mov, mp3, wav), with scrubbing and frame size; covers the Voice Studio and render outputs. Large videos need a streaming read in the Tauri backend (`helm_read_bytes` reads whole files up to its cap).
-
-### Sidebar: resizable and collapsible
-- Drag the sidebar's edge to change its width (with a minimum and maximum), double-click the edge to reset; the width is remembered (`store`, keeping the `canvas-terminal-*` key prefix).
-- Collapse it to a thin rail (or hide it fully) with a button and a hotkey; the board takes the space, and windows spring to the new edge.
-- Hovering the collapsed rail can peek the sidebar over the board without changing the layout.
 
 ### Custom scrollbars everywhere, one per window
 Today only some parts have a styled scrollbar (the editor, Markdown preview, diff, sidebar list, and xterm's own); the rest use the default one or hide it.
@@ -78,7 +72,7 @@ Today only some parts have a styled scrollbar (the editor, Markdown preview, dif
 
 ### Hotkeys
 Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), drawn from the `KEYS` table in helm.html; `Ctrl+,` opens Settings. Add:
-- Toggle sidebar, new Claude window, close window, fold / fill window.
+- New Claude window, close window, fold / fill window.
 - Next and previous window, jump to window 1 to 9 (matching bar order), focus the "needs you" inbox.
 - Arrange layouts (grid, side by side, stacked, cascade, focus).
 - `Shift` twice: file name search; `Ctrl+Shift+F`: search in files (see Search below).
@@ -87,7 +81,7 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 ## Phase 2: the dev loop around the agents
 
 ### 4. Sessions: history, resume, move, continue later
-- Per project, list past Claude sessions (from `~/.claude/projects/*/*.jsonl`) with date, first prompt and size; open one with `claude --resume <id>` in a new agent window.
+- Per project session list (today the Claude popover lists recent sessions across all projects with search).
 - Restore the board after a restart: reopen each project's terminals and agents where they were.
 - "Continue at HH:MM": type `continue` into an agent at a set time (used when hitting usage limits).
 - Move a session to another folder when a repo is renamed or moved.
@@ -115,7 +109,6 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 ### 8. Machine strip
 - CPU, RAM, GPU load, VRAM and temperatures in the bar or a small window; the top processes by VRAM and RAM with a kill button.
 - GPU power cap presets (for example 60% and 90% through `nvidia-smi -pl`) for training and generation runs that make the PC unusable.
-- "What is locking this folder" when a delete fails.
 
 ### 9. Android device panel
 - Connected devices (`adb devices`), saved wireless pairings (IP, port, code), connect in one click.
@@ -141,5 +134,5 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
 2. Phase 1 needs a reliable agent state signal. Start with the hooks-based state file (item 1), since items 1 and 2 both use it.
 3. Item 3 (Ship) only needs git through `childProcess.exec` and works in both real modes.
-4. Workspace basics need no backend work beyond binary file reads, so they can go in alongside any phase; hotkeys and the sidebar are the quickest wins.
+4. Workspace basics can go in alongside any phase; hotkeys are the quickest win, search the biggest.
 5. Phases 2 and 3 are independent of each other and can be picked in any order.
