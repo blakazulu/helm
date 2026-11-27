@@ -22,10 +22,6 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 | Manages sessions across windows | ~40 | "/compact", "i accidentally closed the session - continue", "continue automatically at 14:01", "move all claude sessions to the new repo" |
 | Runs scheduled or repeating jobs | ~30 | "create a /loop that checks every 30 minutes", "when is the next scan?", "backup twice a day" |
 
-## Phase 1: the agent cockpit (done)
-
-Built (round 7, all three designs combined): the Needs you inbox and answer tray, live status per agent with notifications and the Running panel, and Ship per project. See ARCHITECTURE (The agent cockpit) and DECISIONS.
-
 ## Workspace basics (requested by the user)
 
 Visual items here need mockups and a pick before building.
@@ -63,15 +59,11 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 - From any terminal: "Send selection to Claude" and "Send last error to Claude", with errors highlighted in the output.
 - Drop or paste an image into an agent window to pass its path (screenshots and phone photos come up often).
 
-## Phase 3: the machine and the long jobs
-
-Done: the machine strip, the Android panel, scheduled jobs and watches (round 10: the strip, the Control center and dock windows combined; see `docs/DECISIONS.md`).
-
 ## Later and smaller ideas
 
 - Jira for the work projects: open tickets for the repo, start an agent on a ticket, mark done after shipping.
 - Project env view: see and set `.env` and Netlify environment variables without pasting secrets into chat.
-- A "recently created" list ("where are the mocks?", "where is the doc you created?"); file and content search is built (Spotlight).
+- A "recently created" list ("where are the mocks?", "where is the doc you created?").
 - Hebrew-layout decoder hint for text typed on the wrong keyboard layout.
 - Hook warnings (oversized CLAUDE.md, blocked turns) shown as bar notices instead of chat text.
 - Handoff for interactive commands an agent cannot run (logins, password prompts): open a real terminal pre-filled with the command, tell the agent when it exits.
@@ -80,5 +72,4 @@ Done: the machine strip, the Android panel, scheduled jobs and watches (round 10
 ## Order and dependencies
 
 1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
-2. Workspace basics can go in alongside any phase; hotkeys are the quickest win (search is done).
-3. Phase 3 is built; Phase 2 is independent of it.
+2. Workspace basics (hotkeys) can go in alongside Phase 2 and are the quickest win.
