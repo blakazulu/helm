@@ -152,6 +152,41 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('Copy and Cut of many selected rows put them all on the clipboard; Paste still goes into one folder', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const beta = path.join(sandbox, 'beta');
+    const many = ['many-1.txt', 'many-2.txt', 'many-3.txt'].map((n) => path.join(notes, n));
+    for (const p of many) write(p, path.basename(p) + '\n');
+    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open?.(), notes);
+    await expect(row(page, many[2])).toBeVisible();
+    await read(page, 'selectRow(null)');
+    // Ctrl+click two, Ctrl+C: both, in the sidebar's order
+    await row(page, many[1]).click({ modifiers: ['Control'] });
+    await row(page, many[0]).click({ modifiers: ['Control'] });
+    await page.keyboard.press('Control+c');
+    await expect(page.locator('#toast')).toHaveText('Copied 2 items');
+    expect(await clipRead(page)).toEqual({ paths: [many[0], many[1]], cut: false });
+    expect(getClipFiles()).toEqual({ paths: [many[0], many[1]], cut: false });
+    // the right-click menu of a selection of three: Cut
+    await row(page, many[2]).click({ modifiers: ['Control'] });
+    await row(page, many[1]).click({ button: 'right' });
+    await expect(page.locator('.menu.on .hd').first()).toHaveText('3 items');
+    await menuItem(page, 'Cut').click();
+    await expect(page.locator('#toast')).toHaveText('Cut 3 items');
+    expect(await clipRead(page)).toEqual({ paths: many, cut: true });
+    // Paste into one folder (the focused one): all three move there
+    await row(page, beta).click();
+    await page.keyboard.press('Control+v');
+    await expect(page.locator('#toast')).toHaveText('Moved 3 items');
+    for (const p of many) {
+      expect(fs.existsSync(p)).toBe(false);
+      expect(fs.readFileSync(path.join(beta, path.basename(p)), 'utf8')).toBe(path.basename(p) + '\n');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a clash asks Replace, Keep both or Skip, and each answer does what it says', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');

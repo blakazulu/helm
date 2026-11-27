@@ -7,8 +7,8 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
  * The sidebar as a file manager, like Explorer: drag a file or folder onto a
- * folder to move it (Ctrl: copy), Delete to the Recycle Bin, Shift+Delete for
- * good after asking, F2 to rename, New folder, and "in use by" when a program
+ * folder to move it (Ctrl: copy), Delete to the Recycle Bin and Shift+Delete for
+ * good (each after asking), F2 to rename, New folder, and "in use by" when a program
  * holds a file. Drags are dispatched DragEvents (real-mouse drags are a manual
  * check, docs/TODO.md). The clipboard side (Explorer copy, cut and paste) is in
  * clipboard.spec.ts, which owns the Windows clipboard during the run.
@@ -125,14 +125,26 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('Delete sends the selected item to the Recycle Bin, with no question', async ({ app, sandbox }) => {
+  test('Delete asks first, then sends the selected item to the Recycle Bin', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     const name = 'helm-e2e-bin-' + Date.now() + '.txt';
     write(path.join(notes, name), 'bin\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await row(page, path.join(notes, name)).focus();
+    // Escape (Cancel) keeps it
     await page.keyboard.press('Delete');
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
+    await expect(dlg.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    expect(fs.existsSync(path.join(notes, name))).toBe(true);
+    // Enter (Delete) recycles it
+    await row(page, path.join(notes, name)).focus();
+    await page.keyboard.press('Delete');
+    await expect(dlg.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toHaveText(`Moved ${name} to the Recycle Bin`);
     await expect(page.locator('.dlg')).toHaveCount(0);
     expect(fs.existsSync(path.join(notes, name))).toBe(false);
@@ -146,6 +158,8 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await row(page, dir).click({ button: 'right' });
     await menuItem(page, 'Delete').click();
+    await expect(dlg).toContainText(`Move ${path.basename(dir)} to the Recycle Bin?`);
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.locator('#toast')).toHaveText(`Moved ${path.basename(dir)} to the Recycle Bin`);
     expect(fs.existsSync(dir)).toBe(false);
     expect(takeFromRecycleBin(notes, path.basename(dir))).toBe(1);
@@ -187,6 +201,9 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await row(page, p).focus();
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
+    // first the confirm, then the unsaved changes
+    await expect(dlg).toContainText('Move edited.txt to the Recycle Bin?');
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(dlg).toContainText('edited.txt has unsaved changes');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     expect(fs.existsSync(p)).toBe(true);
@@ -297,6 +314,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     try {
       await row(page, p).focus();
       await page.keyboard.press('Delete');
+      await page.locator('.dlg.on').getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(page.locator('#toast')).toHaveText(new RegExp(`^held\\.txt is in use by: .*powershell\\.exe \\(${holder.pid}\\)`), { timeout: 20_000 });
       expect(fs.existsSync(p)).toBe(true);
       await row(page, p).focus();
@@ -432,7 +450,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('holding Delete recycles one item once; an item being worked on is not touched twice', async ({ app, sandbox }) => {
+  test('holding Delete asks once and recycles one item; an item being worked on is not touched twice', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     const a = path.join(notes, 'hold-a.txt');
@@ -449,22 +467,25 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.keyboard.down('Delete'); // repeats while held
     await page.keyboard.down('Delete');
     await page.keyboard.up('Delete');
+    await expect(page.locator('.dlg.on')).toHaveCount(1);
+    await expect(page.locator('.dlg.on')).toContainText('Move hold-a.txt to the Recycle Bin?');
+    await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toHaveText('Moved hold-a.txt to the Recycle Bin');
     await expect(page.locator('.peek.on')).toHaveCount(0);
     await page.waitForTimeout(500);
     expect(fs.existsSync(a)).toBe(false);
     expect(fs.existsSync(b)).toBe(true);
     expect(takeFromRecycleBin(notes, 'hold-a')).toBe(1);
-    // Two deletes of one item at once: the second is refused while the first runs.
+    // Two deletes of one item at once: the second is refused while the first runs (asking counts as running).
     const said = await page.evaluate(async (p) => {
       const del = (globalThis as any).eval('deleteItem');
-      const first = del(p, false);
+      (globalThis as any).__first = del(p, false);
       await del(p, false);
-      const second = document.getElementById('toast')!.textContent;
-      await first;
-      return second;
+      return document.getElementById('toast')!.textContent;
     }, b);
     expect(said).toBe('hold-b.txt is busy right now. Try again when it is done');
+    await page.locator('.dlg.on').getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.evaluate(() => (globalThis as any).__first);
     await expect(page.locator('#toast')).toHaveText('Moved hold-b.txt to the Recycle Bin');
     expect(takeFromRecycleBin(notes, 'hold-b')).toBe(1);
     expect(app.consoleErrors).toEqual([]);
@@ -521,12 +542,17 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await row(page, dir).focus();
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText('Move with-unsaved to the Recycle Bin?');
+    await page.keyboard.press('Enter');
     await expect(dlg).toContainText('Unsaved changes in with-unsaved');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     expect(fs.existsSync(f)).toBe(true);
     await row(page, dir).focus();
     await page.keyboard.press('Delete');
-    await page.locator('.dlg.on').getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(dlg).toContainText('Move with-unsaved to the Recycle Bin?');
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(dlg).toContainText('Unsaved changes in with-unsaved');
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
     await expect(page.locator('#toast')).toHaveText('Moved with-unsaved to the Recycle Bin');
     await expect(tile).toHaveCount(0);
     expect(takeFromRecycleBin(path.join(sandbox, 'notes'), 'with-unsaved')).toBe(1);

@@ -11,7 +11,8 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
  * The sidebar's rail of projects (round 4, variant 1): drag the edge to resize
  * (220 to 420 px, rubber-banded past them, double-click for 250, remembered),
  * Ctrl+B folds it to a rail of project chips and back (never from a terminal),
- * resting on the empty rail peeks the whole sidebar over the board, a chip or a
+ * a chip click peeks the whole sidebar over the board at that project (resting
+ * on the rail does not), a chip or a
  * project row shows its git changes (a file opens its diff), and the Claude zone
  * or the rail's Claude button lists recent Claude Code sessions (resume one) and
  * folders. The app reads sessions from a fake `.claude` folder in the sandbox.
@@ -67,6 +68,21 @@ const collapsed = (page: Page) => read<boolean>(page, "document.querySelector('#
 async function emptyRailSpot(page: Page) {
   const r = (await page.locator('#rail').boundingBox())!;
   return { x: r.x + r.width / 2, y: r.y + r.height * 0.62 };
+}
+/** Opens the rail peek the only way there is: a chip click (the first chip unless told). */
+async function chipPeek(page: Page, i = 0) {
+  await page.locator('#rail-chips .chip').nth(i).click();
+  await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+}
+/** Resting on the empty rail never peeks (only a chip click does). */
+async function restOnRail(page: Page) {
+  const spot = await emptyRailSpot(page);
+  await page.mouse.move(spot.x, spot.y, { steps: 3 });
+  await page.waitForTimeout(600);
+  await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+  await page.mouse.move(spot.x, spot.y + 12, { steps: 3 });
+  await page.waitForTimeout(400);
+  await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
 }
 
 async function hoverAway(page: Page) {
@@ -126,7 +142,7 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('chips match the projects, with change dots; the empty rail peeks the sidebar', async ({ preview }) => {
+  test('chips match the projects, with change dots; the empty rail never peeks, a chip click does', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     await page.locator('#side-btn').click();
@@ -143,21 +159,32 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     const dots = await chips.evaluateAll((cs) => cs.map((c) => !!c.querySelector('.dot')));
     expect(dots).toEqual(withChanges);
     expect(dots).toContain(true);
-    // rest on the empty rail: the sidebar peeks over the board, without changing the layout
-    const spot = await emptyRailSpot(page);
-    await page.mouse.move(spot.x, spot.y);
+    // rest on the empty rail: nothing peeks, the files stay hidden
+    await restOnRail(page);
+    await expect(page.locator('#side-full')).toBeHidden();
+    // a chip still shows its git changes on hover, without the peek
+    await chips.nth(1).hover();
+    await expect(page.locator('#gpop')).toHaveClass(/\bon\b/);
+    await expect(page.locator('#gpop .g-head b')).toHaveText('orbit-api');
+    await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    // a chip click opens the peek on that project, over the board, without changing the layout
+    await chips.nth(1).click();
     await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
     await expect(page.locator('#rpeek #side-full')).toBeVisible();
     expect(await sideWidth(page)).toBe(44);
+    await expect(page.locator('#rpeek #tree .row.repo.glow', { hasText: 'orbit-api' })).toHaveCount(1);
     await hoverAway(page);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
-    // a chip click opens the peek on that project
-    await chips.nth(1).click();
+    await chips.nth(0).click();
     await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
-    await expect(page.locator('#rpeek #tree .row.repo.glow').first()).toContainText('orbit-api');
     await page.keyboard.press('Escape');
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
+    // and the rail's Claude button still opens its popover
+    await page.locator('#rail-claude').click();
+    await expect(page.locator('#cpop')).toHaveClass(/\bon\b/);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#cpop')).not.toHaveClass(/\bon\b/);
     expect(consoleErrors).toEqual([]);
   });
 
@@ -183,9 +210,7 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     await clickBoard(page);
     await page.keyboard.press('Control+b');
     expect(await settledWidth(page)).toBe(44);
-    const spot = await emptyRailSpot(page);
-    await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await chipPeek(page);
     await page.keyboard.press('Control+b');
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     expect(await settledWidth(page)).toBe(250);
@@ -202,16 +227,15 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     await settledWidth(page);
     expect(await read<boolean>(page, "(t=>t.scrollHeight>t.clientHeight+60)(document.querySelector('#tree'))")).toBe(true);
     await read(page, "document.querySelector('#tree').scrollTop=60");
-    const spot = await emptyRailSpot(page);
-    await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
-    expect(await read<number>(page, "document.querySelector('#tree').scrollTop")).toBe(60);
+    await chipPeek(page);
+    await page.waitForTimeout(300);
+    // moving into the peek and back keeps the tree's scroll (wherever the chip's project put it)
+    const kept = await read<number>(page, "document.querySelector('#tree').scrollTop");
     await hoverAway(page);
     await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
-    expect(await read<number>(page, "document.querySelector('#tree').scrollTop")).toBe(60);
+    expect(await read<number>(page, "document.querySelector('#tree').scrollTop")).toBe(kept);
     // a drag from the peek: it stays open after the pointer leaves, until the drag ends
-    await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await chipPeek(page);
     await read(page, "(globalThis.__dt=new DataTransfer(),document.querySelector('#rpeek #tree .row.file').dispatchEvent(new DragEvent('dragstart',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true})))");
     expect(await read<boolean>(page, 'peekDrag')).toBe(true);
     await hoverAway(page);
@@ -229,9 +253,7 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     await clickBoard(page);
     await page.keyboard.press('Control+b');
     await settledWidth(page);
-    const spot = await emptyRailSpot(page);
-    await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    await chipPeek(page);
     // a row drag starts in the peek and is cancelled where the page never hears of it
     await read(page, "(globalThis.__dt=new DataTransfer(),document.querySelector('#rpeek #tree .row.file').dispatchEvent(new DragEvent('dragstart',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true})))");
     expect(await read<boolean>(page, 'peekDrag')).toBe(true);
@@ -533,10 +555,10 @@ test.describe('rail of projects (app)', { tag: '@app' }, () => {
     await page.keyboard.press('Escape');
     await expect(page.locator('.peek.on')).toHaveCount(0);
     await expect(page.locator('.peek-scrim')).toHaveCount(0);
-    // the peek from the empty rail
-    const spot = await emptyRailSpot(page);
-    await page.mouse.move(spot.x, spot.y);
-    await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
+    // resting on the empty rail never peeks; a chip click does
+    await restOnRail(page);
+    await chipPeek(page, 1);
+    await expect(page.locator('#rpeek #tree .row.repo.glow', { hasText: 'beta' })).toHaveCount(1);
     await hoverAway(page);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     await page.locator('#rail-show').click();

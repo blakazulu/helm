@@ -10,6 +10,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 ## [Unreleased]
 
 ### Added
+- Sidebar: select many files and folders, as in Explorer. Ctrl+click adds or removes a row, Shift+click selects every visible row from the last one you clicked (across folders too), Shift+Up and Shift+Down extend the selection, the arrow keys, Home and End move through the rows, and Ctrl+A selects everything in the focused row's folder. A plain click still selects one row. Drag any selected row to move them all (hold Ctrl to copy), and in the desktop app Copy, Cut, Delete and Shift+Delete act on all of them; Paste still goes into one folder. Right-click a selected row to get a menu for the whole selection ("3 items"); right-clicking a row that is not selected selects just that row. If you select a folder and something inside it, only the folder is moved or deleted (what is inside goes with it). Dragging several rows onto a terminal types all their paths. Selecting and dragging several works in the demo too.
 - Roadmap (`docs/ROADMAP.md`): what to add next, based on how Helm's user works across all their projects.
 - Helm desktop app: a Windows app, built with Tauri, that runs Helm in its own window.
 - Helm desktop app: it can now list, read and write files, run commands without a console window, and open files in their default app. Commands that run too long are stopped, and anything Helm starts closes when Helm closes.
@@ -46,6 +47,8 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - End-to-end tests for the rail and its popovers in the app and the demo: resizing with its limits, reset and the remembered width, Ctrl+B (and not from a terminal), the chips and their change dots, the peek, the changes popover against the test projects' real git state and its diff, and the Claude popover reading sessions from a test folder, its search, Escape and resuming a session.
 
 ### Changed
+- Sidebar: Delete now asks before it moves anything to the Recycle Bin: "Move <name> to the Recycle Bin?" (or "Move 3 items to the Recycle Bin?"), with Delete (Enter) and Cancel (Escape). Unsaved files in what you delete are asked about after that, as before. Shift+Delete keeps its own question, now worded for several items too.
+- Collapsed sidebar: resting the pointer on the rail no longer opens the files overlay. Click a project chip to see the files at that project; hovering a chip still shows its git changes, and the Claude button and Ctrl+B work as before.
 - Terminals now use xterm 6, the newest version of the terminal engine. They look and work as before, including the thin scrollbar, which stays visible whenever there is history to scroll.
 - Terminals draw on the GPU, so heavy output stays smooth; Helm falls back to the normal renderer if the GPU is not available.
 - Git is checked only for projects you are using: every 4 seconds while a terminal there is working, every 15 seconds otherwise, and only while Helm is in front. It also checks right after a terminal finishes, when you come back to Helm, and when you save. In the desktop app each check is a single call, and finding the projects in a folder is too.

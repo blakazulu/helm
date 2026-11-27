@@ -1394,7 +1394,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   t.el.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();depth=0;t.el.classList.remove('over');app.classList.remove('armed');
     /* a sidebar row or an OS file pastes its quoted path; selected text (from an editor or preview) pastes as-is */
     const p=e.dataTransfer.getData('application/x-canvas-path')||(e.dataTransfer.files[0]&&(e.dataTransfer.files[0].path||e.dataTransfer.files[0].name));
-    if(p){const q=quotePaths(t,[p]);if(q!=null)sess.write(q+' ');term.focus();return;}
+    if(p){const q=quotePaths(t,dragPaths(e.dataTransfer)||[p]);if(q!=null)sess.write(q+' ');term.focus();return;}
     const txt=e.dataTransfer.getData('text/plain');
     if(!txt)return;
     const clean=txt.replace(/\r\n/g,'\n').replace(/\n+$/,''),n=clean.split('\n').length,first=clean.split('\n')[0].trim();
@@ -1414,7 +1414,7 @@ function openAgent(cwd,{x,y,cmd,resumed}={}){
 /* ==================== peek, then pin ==================== */
 let peek=null;
 async function openPeek(path,{tab}={}){
-  selectRow(path);
+  if(isSel(path))selPath=path;else selectRow(path);
   if(peek&&peek.path===path)return;
   if(peek){await closePeek(!peek.v.dirty);if(peek)return;}
   const scrim=document.createElement('div');scrim.className='peek-scrim';
@@ -1635,9 +1635,64 @@ async function requestClose(t){
 
 /* ==================== sidebar ==================== */
 const EXPAND=new Set([DEMO_ROOT,DEMO_ROOT+'/src',DEMO_ROOT+'/src/routes',DEMO_ROOT+'/styles']);
-/* the selected sidebar row (files everywhere; folders too in the Helm app, for copy, cut and paste) */
-let selPath=null;
-function selectRow(p){selPath=p;const k=p?FS.norm(p):null;document.querySelectorAll('#tree .row').forEach(r=>r.classList.toggle('sel',k!==null&&FS.norm(r.dataset.path)===k));}
+/* The sidebar selection, as in Explorer: one row or many. A click selects one row, Ctrl+click adds or removes a
+   row, Shift+click and Shift+arrows take the visible rows from the anchor to that row (Ctrl+Shift adds them).
+   SEL holds the selected paths by FS.norm key; selPath is the lead (the row last clicked or reached with the
+   keys), selAnchor is where a Shift range starts. Paths that go away (deleted, gone from a listing, folded
+   away) leave the selection; moved ones follow (followMove). */
+const SEL=new Map();let selPath=null,selAnchor=null;
+const isSel=p=>SEL.has(FS.norm(p));
+function paintSel(){for(const r of document.querySelectorAll('#tree .row'))r.classList.toggle('sel',SEL.has(FS.norm(r.dataset.path)));}
+function selectRow(p){SEL.clear();if(p)SEL.set(FS.norm(p),p);selPath=selAnchor=p;paintSel();}
+function selToggle(p){const k=FS.norm(p);if(SEL.has(k))SEL.delete(k);else SEL.set(k,p);selPath=selAnchor=p;paintSel();}
+/* the rows you can see, top to bottom (rows of a folded folder do not count) */
+const visRows=()=>[...document.querySelectorAll('#tree .row')].filter(r=>!r.closest('ul[hidden]'));
+function selRange(p,add){
+  const rs=visRows(),key=r=>FS.norm(r.dataset.path),kp=FS.norm(p),b=rs.findIndex(r=>key(r)===kp);if(b<0)return;
+  let a=selAnchor?rs.findIndex(r=>key(r)===FS.norm(selAnchor)):-1;if(a<0){a=b;selAnchor=p;}
+  if(!add)SEL.clear();for(const r of rs.slice(Math.min(a,b),Math.max(a,b)+1))SEL.set(key(r),r.dataset.path);
+  selPath=p;paintSel();
+}
+/* Ctrl+A: the rows of the focused row's folder (that level only, as Explorer selects a folder's items), or of
+   the sidebar's own folder when no row has the focus */
+function selAll(row){
+  const ul=row?.closest('ul')||$('#tree'),rs=[...ul.querySelectorAll(':scope>li>.row')];if(!rs.length)return;
+  SEL.clear();for(const r of rs)SEL.set(FS.norm(r.dataset.path),r.dataset.path);
+  selAnchor=rs[0].dataset.path;selPath=row?.dataset.path??rs[rs.length-1].dataset.path;paintSel();
+}
+/* paths at or inside p leave the selection (inside only, with inner) */
+function selDrop(p,inner){
+  const out=q=>within(q,p)&&!(inner&&FS.norm(q)===FS.norm(p));let hit=false;
+  for(const [k,q] of [...SEL])if(out(q)){SEL.delete(k);hit=true;}
+  if(selPath&&out(selPath))selPath=null;if(selAnchor&&out(selAnchor))selAnchor=null;
+  if(hit)paintSel();
+}
+/* after a folder is listed from scratch: paths inside it with no row any more leave the selection */
+function selPrune(dir){let hit=false;for(const [k,q] of [...SEL])if(within(q,dir)&&FS.norm(q)!==FS.norm(dir)&&!rowFor(q)){SEL.delete(k);hit=true;}if(hit)paintSel();}
+/* a folder and something inside it: only the folder (its contents go with it), as in Explorer */
+const topOnly=ps=>{const seen=new Set();return ps.filter(p=>{const k=FS.norm(p);if(seen.has(k))return false;seen.add(k);return !ps.some(q=>FS.norm(q)!==k&&within(p,q));});};
+/* what an operation acts on, in the sidebar's order: the selection, or row alone when it is not in it */
+function selItems(row){
+  if(row&&!isSel(row.dataset.path))return [{path:row.dataset.path,dir:row.classList.contains('dir')}];
+  const its=visRows().filter(r=>isSel(r.dataset.path)).map(r=>({path:r.dataset.path,dir:r.classList.contains('dir')}));
+  const keep=new Set(topOnly(its.map(x=>x.path)));return its.filter(x=>keep.has(x.path));
+}
+/* a click with Ctrl or Shift only changes the selection (no peek, no folder opening); true when it did */
+function selClick(e,p){if(!e.ctrlKey&&!e.shiftKey)return false;if(e.shiftKey)selRange(p,e.ctrlKey);else selToggle(p);return true;}
+/* Arrow keys, Home and End move through the visible rows and select the one reached (with Shift: the range from
+   the anchor, with Ctrl: the focus only); Ctrl+A selects the focused row's folder. Everywhere, demo included. */
+$('#tree').addEventListener('keydown',e=>{
+  if(dialogOpen||menu||renaming||e.altKey||e.metaKey||e.target.matches('input,textarea,select'))return;
+  const k=e.key,row=e.target.closest('.row');
+  if(k==='ArrowUp'||k==='ArrowDown'||k==='Home'||k==='End'){
+    const rs=visRows();if(!rs.length)return;e.preventDefault();
+    const i=row?rs.indexOf(row):-1,down=k==='ArrowDown';
+    const r=rs[k==='Home'?0:k==='End'?rs.length-1:i<0?(down?0:rs.length-1):clamp(0,i+(down?1:-1),rs.length-1)];
+    r.focus();r.scrollIntoView({block:'nearest'});
+    if(e.shiftKey)selRange(r.dataset.path,e.ctrlKey);else if(e.ctrlKey)selPath=r.dataset.path;else selectRow(r.dataset.path);
+    return;}
+  if(e.ctrlKey&&!e.shiftKey&&(e.code==='KeyA'||k.toLowerCase()==='a')){e.preventDefault();selAll(row);}
+});
 /* one name order for every listing: folders first, then numbers in names as numbers, case and accents ignored */
 const NAME_CMP=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
 const sortEntries=es=>es.filter(x=>showHidden||!x.name.startsWith('.')).sort((a,b)=>(b.dir-a.dir)||NAME_CMP.compare(a.name,b.name));
@@ -1646,7 +1701,7 @@ async function renderDir(dir,ul){
   ul.innerHTML='<li class="note">Loading…</li>';
   let entries;
   try{entries=await FS.list(dir);}catch(e){const m=String(e&&e.message||e);ul.innerHTML=`<li class="note">${/EACCES|EPERM/.test(m)?'No access to this folder':'Cannot open this folder'}</li>`;return;}
-  ul.innerHTML='';patchDir(ul,sortEntries(entries));
+  ul.innerHTML='';patchDir(ul,sortEntries(entries));selPrune(dir);
 }
 /* Brings a listed folder's rows in line with its entries (sorted): rows that went away are removed, new ones
    are put in their place, and the rest stay as they are, so open subfolders, the selection, the focus and
@@ -1655,13 +1710,13 @@ function patchDir(ul,entries){
   const want=entries.slice(0,400),have=new Map();
   for(const li of [...ul.children]){const r=li.querySelector(':scope>.row');if(!r){li.remove();continue;}have.set(entryKey(baseName(r.dataset.path),r.classList.contains('dir')),li);}
   const keep=new Set(want.map(en=>entryKey(en.name,en.dir)));
-  for(const [k,li] of have)if(!keep.has(k)){li.remove();have.delete(k);}
+  for(const [k,li] of have)if(!keep.has(k)){li.remove();have.delete(k);selDrop(li.querySelector(':scope>.row').dataset.path);}
   const added=[];let prev=null;
   for(const en of want){let li=have.get(entryKey(en.name,en.dir));if(!li){li=entryLi(en);added.push(en);}
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
   if(!want.length)ul.insertAdjacentHTML('beforeend','<li class="note">Empty folder</li>');
   if(entries.length>400)ul.insertAdjacentHTML('beforeend',`<li class="note">${entries.length-400} more not shown</li>`);
-  if(added.length){findRepos(added);if(selPath)selectRow(selPath);}
+  if(added.length){findRepos(added);if(SEL.size)paintSel();}
   updateBadges();
 }
 function entryLi(en){
@@ -1669,27 +1724,33 @@ function entryLi(en){
     row.className='row '+(en.dir?'dir':'file');row.draggable=true;row.tabIndex=0;row.dataset.path=en.path;
     row.style.setProperty('--c',en.dir?hashColor(en.name):fileColor(en.name));
     row.innerHTML='<span class="caret">▸</span><span class="ic">'+fileIcon(en.name,en.dir)+'</span><span class="nm"></span><span class="br"></span><span class="badge"></span>';row.querySelector('.nm').textContent=en.name;row.title=en.path;
-    row.addEventListener('dragstart',e=>{e.dataTransfer.setData('application/x-canvas-path',en.path);e.dataTransfer.setData('application/x-canvas-dir',en.dir?'1':'0');e.dataTransfer.setData('text/plain',en.path);e.dataTransfer.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir};if(en.dir)app.classList.add('armed');});
+    /* a selected row drags the whole selection (x-canvas-paths); an unselected one becomes the selection first,
+       as in Explorer. x-canvas-path stays the row itself, for drops that take one item (board, Claude). */
+    row.addEventListener('dragstart',e=>{if(!isSel(en.path))selectRow(en.path);
+      const its=selItems(row),dt=e.dataTransfer;
+      dt.setData('application/x-canvas-path',en.path);dt.setData('application/x-canvas-dir',en.dir?'1':'0');
+      dt.setData('application/x-canvas-paths',JSON.stringify(its));
+      dt.setData('text/plain',its.map(x=>x.path).join('\n'));dt.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir,items:its};if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
     if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
       /* a folder listed before and opened again is brought up to date (patched, not listed from scratch) */
-      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();
+      const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(!open)selDrop(en.path,true);
         if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
         else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
-      row.addEventListener('click',()=>{if(IN_TAURI)selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+      row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
       row._open=()=>sub.hidden?toggle():null;
-      row.addEventListener('dblclick',e=>{e.stopPropagation();createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
+      row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
       let clickT=0;
-      row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
-      row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
+      row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
+      row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey)return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
       row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPeek(en.path);}});
     }
     return li;
 }
-function setRoot(p){rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);}
+function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
   if(REAL&&v.startsWith('~'))v=FS.home+v.slice(1);
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
@@ -1804,8 +1865,12 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
     armPaste(m);return;}
   e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
+  /* a row of a selection of many: the menu for all of them (the Helm app: Copy, Cut, Delete); an unselected row
+     is selected alone first, as in Explorer (so is any row in the demo, which has nothing to do with many) */
+  if(SIDE_FILES()&&isSel(p)&&SEL.size>1){const its=selItems(row).map(x=>x.path);
+    if(its.length>1){selPath=p;openMenu(x,y,{title:itemsText(its.length),noShells:true,groups:[{items:clipMenuItems(null,false,its)},{items:[deleteMenuItem(its)]}]});return;}}
+  if(!isSel(p)||SEL.size>1)selectRow(p);
   /* the Helm app: Copy, Cut, Paste (folders), New folder (folders), Rename and Delete, as in Explorer */
-  if(SIDE_FILES())selectRow(p);
   const clipItems=SIDE_FILES()?clipMenuItems(p,dir):[],manage=SIDE_FILES()?manageItems(p,dir):[];
   if(dir){const m=openMenu(x,y,{title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
@@ -1838,14 +1903,15 @@ const isRoot=p=>FS.norm(p)===FS.norm(rootPath);
 /* p is q or inside it */
 const within=(p,q)=>{const a=FS.norm(p),b=FS.norm(q);return a===b||a.startsWith(b+FS.sep);};
 /* the right-click items for a sidebar row; folders also get Paste, which armPaste turns on when the clipboard has files */
-function clipMenuItems(p,dir){
-  const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(p,false),'Ctrl+C'],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(p,true),'Ctrl+X']];
+function clipMenuItems(p,dir,paths=[p]){
+  const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(paths,false),'Ctrl+C'],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(paths,true),'Ctrl+X']];
   if(dir)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),'…']);
   return its;
 }
+const deleteMenuItem=paths=>[CLIP_ICONS.trash,'Delete',CLIP_C,()=>deleteItems(paths,false),'Del'];
 function manageItems(p,dir){
   const its=[];if(dir)its.push([CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(p),'Ctrl+Shift+N']);
-  its.push([CLIP_ICONS.rename,'Rename',CLIP_C,()=>{const r=rowFor(p);if(r)startRename(r);},'F2'],[CLIP_ICONS.trash,'Delete',CLIP_C,()=>deleteItem(p,false),'Del']);
+  its.push([CLIP_ICONS.rename,'Rename',CLIP_C,()=>{const r=rowFor(p);if(r)startRename(r);},'F2'],deleteMenuItem([p]));
   return its;
 }
 /* empty sidebar space: the sidebar's own folder */
@@ -1857,8 +1923,9 @@ function armPaste(m){
   desktop.helm.clipRead().then(c=>c.paths.length,()=>0).then(n=>{if(!b.isConnected)return;
     b.disabled=!n;sub.textContent=n?itemsText(n):'no files';b.title=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
 }
-async function clipPut(p,cut){
-  try{await desktop.helm.clipWrite([p],cut);toast((cut?'Cut ':'Copied ')+baseName(p));}
+async function clipPut(paths,cut){
+  if(!paths.length)return;
+  try{await desktop.helm.clipWrite(paths,cut);toast((cut?'Cut ':'Copied ')+(paths.length>1?itemsText(paths.length):baseName(paths[0])));}
   catch(e){toast('Could not use the clipboard: '+e.message);}
 }
 /* "What is locking this": the programs that hold paths open (asked after a failure; '' when none or unknown) */
@@ -1868,9 +1935,9 @@ async function lockedBy(paths){
   catch(e){log.warn('files','could not ask what holds the files',{reason:e.message||String(e)});return '';}
 }
 /* a failure message, or "<name> is in use by: ..." when programs hold it open */
-async function failToast(msg,name,paths){
+async function failToast(msg,name,paths,pre=''){
   const by=/could not|not deleted|in use|denied/i.test(msg)?await lockedBy(paths):'';
-  toast((by?name+' is in use by: '+by:msg)+(/could not|not deleted|in use|denied/i.test(msg)?termsNote(paths):''),6000);
+  toast(pre+(by?name+' is in use by: '+by:msg)+(/could not|not deleted|in use|denied/i.test(msg)?termsNote(paths):''),6000);
 }
 /* the list element of a listed folder (the root's is #tree), or null when it is not listed */
 function listOf(dir){if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
@@ -2025,6 +2092,8 @@ function followMove(from,to){
   if(peek){const np=map(peek.path);if(np){peek.path=np;peek.v.move(np);peek.card.querySelector('.peek-head b').textContent=baseName(np);
     peek.card.querySelector('.pp bdi').textContent=np;peek.card.querySelector('.pp').title=np;}}
   if(selPath){const np=map(selPath);if(np)selPath=np;}
+  if(selAnchor){const np=map(selAnchor);if(np)selAnchor=np;}
+  for(const [kk,q] of [...SEL]){const np=map(q);if(np){SEL.delete(kk);SEL.set(FS.norm(np),np);}}
   moveRepos(from,to);
   renderStrip();watchSoon();
 }
@@ -2035,30 +2104,48 @@ function moveRepos(from,to){
   if(hit){rebuildChg();updateBadges();watchSoon();}
 }
 /* ---- Delete, Rename, New folder ---- */
-/* Delete: to the Recycle Bin, no question (the Windows 11 default). Shift+Delete: gone for good, after asking.
-   Windows and the peek showing it (or a file inside it) close; unsaved changes there are asked about first. */
-async function deleteItem(p,permanent){
-  return withBusy([deepOp(p)],()=>deleteNow(p,permanent));
+/* Delete: to the Recycle Bin, after asking. Shift+Delete: gone for good, after asking (a different question).
+   One item or many (a folder's own contents selected with it go with it). Windows and the peek showing them (or
+   a file inside them) close; unsaved changes there are asked about next (Shift+Delete says so in its question).
+   Each item is marked busy for the whole run, so a clash with a running operation refuses it. */
+async function deleteItem(p,permanent){return deleteItems([p],permanent);}
+async function deleteItems(paths,permanent){
+  paths=topOnly(paths);if(!paths.length)return;
+  return withBusy(paths.map(deepOp),()=>deleteNow(paths,permanent));
 }
-async function deleteNow(p,permanent){
-  const name=baseName(p),wins=tiles.filter(t=>t.kind==='file'&&within(t.path,p)),pk=peek&&within(peek.path,p)?peek:null;
-  const dv=[...wins.map(t=>[t.path,t.view]),...(pk?[[pk.path,pk.v]]:[])].filter(x=>x[1].dirty),dirty=dv.length;
+async function deleteNow(paths,permanent){
+  const n=paths.length,one=n===1,name=baseName(paths[0]),what=one?name:itemsText(n),inAny=q=>paths.some(p=>within(q,p));
+  const dirtyViews=()=>[...tiles.filter(t=>t.kind==='file'&&inAny(t.path)).map(t=>[t.path,t.view]),...(peek&&inAny(peek.path)?[[peek.path,peek.v]]:[])].filter(x=>x[1].dirty);
+  let dv=dirtyViews();
   if(permanent){
-    const r=await askChoice('Delete '+name+' permanently?','It skips the Recycle Bin and cannot be undone.'+(dirty?' Unsaved changes in it are lost too.':''),[['cancel','Cancel'],['delete','Delete permanently',true]]);
+    const r=await askChoice('Delete '+what+' permanently?',(one?'It skips':'They skip')+' the Recycle Bin and cannot be undone.'+(dv.length?' Unsaved changes in '+(one?'it':'them')+' are lost too.':''),[['cancel','Cancel'],['delete','Delete permanently',true]]);
     if(r!=='delete')return;
-  } else if(dirty){
-    const r=await askChoice(dirty===1&&FS.norm(dv[0][0])===FS.norm(p)?name+' has unsaved changes':'Unsaved changes in '+name,'Deleting it loses them.',[['cancel','Cancel'],['delete','Delete',true]]);
+  } else {
+    const r=await askChoice('Move '+what+' to the Recycle Bin?','You can restore '+(one?'it':'them')+' from the Recycle Bin.',[['cancel','Cancel'],['delete','Delete',true]]);
     if(r!=='delete')return;
+    dv=dirtyViews();
+    if(dv.length){
+      const own=dv.length===1&&paths.some(p=>FS.norm(p)===FS.norm(dv[0][0]));
+      const r2=await askChoice(own?baseName(dv[0][0])+' has unsaved changes':'Unsaved changes in '+what,(one?'Deleting it loses them.':'Deleting them loses those changes.'),[['cancel','Cancel'],['delete','Delete',true]]);
+      if(r2!=='delete')return;
+    }
   }
-  log.info('files',permanent?'delete permanently':'delete',{path:p});
-  try{await (permanent?desktop.helm.deletePermanent(p):desktop.helm.recycle(p));}
-  catch(e){log.warn('files','delete failed',{path:p,reason:e.message});await failToast(e.message,name,[p]);await reloadDir(FS.parent(p));return;}
-  /* the peek too, even one that opened while the delete ran (a click's peek comes a moment later) */
-  wins.forEach(closeTile);if(peek&&within(peek.path,p))await closePeek(true);
-  if(selPath&&within(selPath,p))selPath=null;
-  moveRepos(p,null);
-  toast(permanent?'Deleted '+name:'Moved '+name+' to the Recycle Bin');
-  await reloadDir(FS.parent(p));refreshFor(FS.parent(p));
+  const done=[],failed=[];
+  for(const p of paths){
+    log.info('files',permanent?'delete permanently':'delete',{path:p});
+    try{await (permanent?desktop.helm.deletePermanent(p):desktop.helm.recycle(p));done.push(p);}
+    catch(e){log.warn('files','delete failed',{path:p,reason:e.message});failed.push([p,e.message]);}
+  }
+  if(n>1)log.info('files','delete done',{items:n,deleted:done.length,failed:failed.length});
+  /* the windows and the peek too, even a peek that opened while the delete ran (a click's peek comes a moment later) */
+  const gone=q=>done.some(p=>within(q,p));
+  tiles.filter(t=>t.kind==='file'&&gone(t.path)).forEach(closeTile);if(peek&&gone(peek.path))await closePeek(true);
+  for(const p of done){selDrop(p);moveRepos(p,null);}
+  const said=done.length?(permanent?'Deleted ':'Moved ')+(one?name:itemsText(done.length))+(permanent?'':' to the Recycle Bin'):'';
+  if(failed.length){const [fp,msg]=failed[0];
+    await failToast(msg,baseName(fp),[fp],(said?said+'. ':'')+(failed.length>1?failed.length+' could not be deleted. ':''));}
+  else toast(said);
+  for(const d of new Set(paths.map(p=>FS.parent(p)))){await reloadDir(d);if(done.length)refreshFor(d);}
 }
 /* "New folder" (or "New folder (2)"...) in dir, then its name is ready to type */
 async function newFolderIn(dir){
@@ -2115,9 +2202,14 @@ function folderAt(el){
   const ul=el.closest('ul');if(!ul||ul===tree)return rootPath;
   return ul.parentElement?.querySelector(':scope>.row')?.dataset.path??rootPath;
 }
-/* ---- drag inside the sidebar: a file or folder dropped on a folder (or on empty space, the sidebar's own
-   folder) moves there; with Ctrl held at the drop it is copied, as in Explorer. A file row stands for its
-   folder. Dropping a folder into itself or into one of its own folders is refused. ---- */
+/* ---- drag inside the sidebar: a file or folder (or the whole selection, when a selected row is dragged)
+   dropped on a folder (or on empty space, the sidebar's own folder) moves there; with Ctrl held at the drop it
+   is copied, as in Explorer. A file row stands for its folder. Dropping a folder into itself or into one of its
+   own folders is refused. ---- */
+/* the items a sidebar drag carries ([{path, dir}]: the selection, a folder's own contents left out), or null for other drags */
+function dragItems(dt){const raw=dt?.getData('application/x-canvas-paths');if(!raw)return null;
+  try{const its=JSON.parse(raw);return Array.isArray(its)&&its.length&&its.every(x=>typeof x?.path==='string')?its.map(x=>({path:x.path,dir:!!x.dir})):null;}catch{return null;}}
+const dragPaths=dt=>dragItems(dt)?.map(x=>x.path)||null;
 /* sideDropEffect: what the last dragover chose (move, copy or none), for the tests (synthetic drags cannot read dropEffect back) */
 let sideDrag=null,sideDropEffect='none';
 {
@@ -2127,23 +2219,26 @@ let sideDrag=null,sideDropEffect='none';
   /* the folder a drop at e lands in */
   const destOf=e=>folderAt(e.target);
   const litFor=d=>isRoot(d)?tree:rowFor(d);
-  const allowed=(src,d,copy)=>!(src.dir&&within(d,src.path))&&(copy||FS.norm(FS.parent(src.path))!==FS.norm(d));
+  /* never a folder into itself; a move needs at least one item that is not in d already */
+  const allowed=(its,d,copy)=>!its.some(s=>s.dir&&within(d,s.path))&&(copy||its.some(s=>FS.norm(FS.parent(s.path))!==FS.norm(d)));
   /* only a drag of a sidebar row counts (files from Explorer and text never do) */
   const ours=e=>[...(e.dataTransfer?.types||[])].includes('application/x-canvas-path');
   tree.addEventListener('dragover',e=>{if(!sideDrag||!ours(e)||!can())return;const d=destOf(e);if(!d)return;
     e.preventDefault();e.stopPropagation();const copy=e.ctrlKey;
-    if(!allowed(sideDrag,d,copy)){e.dataTransfer.dropEffect=sideDropEffect='none';light(null);return;}
+    if(!allowed(sideDrag.items,d,copy)){e.dataTransfer.dropEffect=sideDropEffect='none';light(null);return;}
     e.dataTransfer.dropEffect=sideDropEffect=copy?'copy':'move';tree.style.setProperty('--c',hashColor(baseName(rootPath)));light(litFor(d));});
   tree.addEventListener('dragleave',e=>{if(!tree.contains(e.relatedTarget))light(null);});
   tree.addEventListener('drop',e=>{if(!ours(e)||!can())return;const d=destOf(e);if(!d)return;
     /* what is dropped is what the drag carries, never a remembered drag that ended elsewhere */
     const sp=e.dataTransfer.getData('application/x-canvas-path');sideDrag=null;if(!sp)return;
     e.preventDefault();e.stopPropagation();light(null);app.classList.remove('armed');
-    const src={path:sp,dir:e.dataTransfer.getData('application/x-canvas-dir')==='1'},copy=e.ctrlKey;
-    if(!allowed(src,d,copy)){if(src.dir&&within(d,src.path))toast('Cannot move '+baseName(src.path)+' into itself');return;}
+    const its=dragItems(e.dataTransfer)||[{path:sp,dir:e.dataTransfer.getData('application/x-canvas-dir')==='1'}],copy=e.ctrlKey;
+    if(!allowed(its,d,copy)){const self=its.find(s=>s.dir&&within(d,s.path));if(self)toast('Cannot move '+baseName(self.path)+' into itself');return;}
     if(pasting){toast('A paste is still running');return;}
-    log.info('files',copy?'drag copy':'drag move',{path:src.path,dest:d});
-    transferInto(d,[src.path],!copy,copy?'drag copy':'drag move');});
+    /* a move leaves out what is in d already */
+    const go=(copy?its:its.filter(s=>FS.norm(FS.parent(s.path))!==FS.norm(d))).map(s=>s.path);
+    log.info('files',copy?'drag copy':'drag move',go.length>1?{items:go.length,path:go[0],dest:d}:{path:go[0],dest:d});
+    transferInto(d,go,!copy,copy?'drag copy':'drag move');});
   /* a sidebar drag ends with any drop or dragend anywhere, and any other drag starts clean (a row replaced
      mid-drag never sends its dragend) */
   document.addEventListener('dragend',()=>{sideDrag=dragGone=null;gonePeek=false;light(null);},true);
@@ -2164,9 +2259,10 @@ let sideDrag=null,sideDropEffect='none';
     if(back)watch();},true);
 }
 /* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
-   Ctrl+C, Ctrl+X, Ctrl+V on the selected row (Ctrl+V pastes into a selected folder, a selected file's folder,
-   or the sidebar's own folder when nothing is selected), Delete (Recycle Bin), Shift+Delete (permanently),
-   F2 (rename), Ctrl+Shift+N (new folder). The key's position counts, so it also works on the Hebrew layout. */
+   Ctrl+C, Ctrl+X, Delete (Recycle Bin, after asking), Shift+Delete (permanently, after asking) on the selection
+   (or on the focused row alone when it is not selected); Ctrl+V pastes into one folder: the focused folder, a
+   focused file's folder, or the sidebar's own folder when nothing is selected; F2 (rename the focused row),
+   Ctrl+Shift+N (new folder). The key's position counts, so it also works on the Hebrew layout. */
 document.addEventListener('keydown',e=>{
   if(!SIDE_FILES()||dialogOpen||menu||renaming||e.altKey||e.metaKey)return;
   const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
@@ -2177,10 +2273,11 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&!e.shiftKey){
     const k={KeyC:'c',KeyX:'x',KeyV:'v'}[e.code]||e.key.toLowerCase();if(k!=='c'&&k!=='x'&&k!=='v')return;
     if(k==='v'){e.preventDefault();pasteInto(!row?rootPath:dir?p:FS.parent(p));return;}
-    if(!row)return;e.preventDefault();clipPut(p,k==='x');return;}
+    if(!row)return;e.preventDefault();clipPut(selItems(row).map(x=>x.path),k==='x');return;}
   if(!row||e.ctrlKey)return;
-  if(e.key==='Delete'){e.preventDefault();deleteItem(p,e.shiftKey);return;}
-  if(e.key==='F2'&&!e.shiftKey){e.preventDefault();startRename(row);}
+  if(e.key==='Delete'){e.preventDefault();deleteItems(selItems(row).map(x=>x.path),e.shiftKey);return;}
+  /* F2 renames the focused row, which becomes the selection */
+  if(e.key==='F2'&&!e.shiftKey){e.preventDefault();if(!isSel(p)||SEL.size>1)selectRow(p);startRename(row);}
 });
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
 document.addEventListener('keydown',e=>{
@@ -2326,8 +2423,9 @@ function railCur(force){
   if(k===curTop&&!force)return;curTop=k;for(const [kk,b] of railChips)b.classList.toggle('cur',kk===k);
 }
 
-/* ---- rail peek: resting on the empty rail shows the whole sidebar as glass over the board. The sidebar's own
-   contents move into the overlay while it shows (same rows, same state) and back once it has faded. ---- */
+/* ---- rail peek: a chip click shows the whole sidebar as glass over the board, at that project (resting on the
+   rail does not: only a click opens it). The sidebar's own contents move into the overlay while it shows (same
+   rows, same state) and back once it has faded. ---- */
 let peekDrag=false;
 const sideBtn=$('#side-btn');
 const SIDE_ICON=sideBtn.innerHTML,SIDE_ON_ICON=SIDE_ICON.replace('</svg>','<path d="M3.9 6.2a2.6 2.6 0 0 1 2.6-1.7h3v15h-3a2.6 2.6 0 0 1-2.6-1.7z" fill="currentColor" stroke="none" opacity=".55"/></svg>');
@@ -2339,19 +2437,17 @@ function moveSideFull(to,before){
   to.insertBefore(sideFull,before||null);tree.scrollTop=top;tree.scrollLeft=left;
   if(had&&a.isConnected)a.focus({preventScroll:true});sideBtnState();
 }
-const rp=(()=>{let showT=0,hideT=0,backT=0;const p={on:false};
+const rp=(()=>{let hideT=0,backT=0;const p={on:false};
   const back=()=>{if(!p.on&&sideFull.parentElement!==sideEl)moveSideFull(sideEl,railEl);};
   /* a field being typed in (or anything reached with the keyboard) inside the peek keeps it open too */
   const typing=()=>{const a=document.activeElement;return !!a&&rpeekEl.contains(a)&&(a.matches('input,textarea,select')||a.matches(':focus-visible'));};
   p.hold=()=>!!cpAnchor||(!!gA&&rpeekEl.contains(gA))||!!menu||dialogOpen||!!renaming||peekDrag||typing();
-  p.show=focus=>{clearTimeout(showT);clearTimeout(hideT);clearTimeout(backT);
+  p.show=focus=>{clearTimeout(hideT);clearTimeout(backT);
     if(sideFull.parentElement!==rpeekEl)moveSideFull(rpeekEl);
     if(!p.on){p.on=true;rpeekEl.classList.add('on');if(gA&&!rpeekEl.contains(gA))hideGit();watchSoon();}
     if(focus)focusProject(focus);};
-  p.hide=instant=>{clearTimeout(showT);clearTimeout(hideT);if(!p.on){if(instant)back();return;}p.on=false;rpeekEl.classList.remove('on');
+  p.hide=instant=>{clearTimeout(hideT);if(!p.on){if(instant)back();return;}p.on=false;rpeekEl.classList.remove('on');
     if(gA&&rpeekEl.contains(gA))hideGit();clearTimeout(backT);if(instant)back();else backT=setTimeout(back,220);};
-  p.later=(ms,focus)=>{clearTimeout(showT);showT=setTimeout(()=>p.show(focus),ms);};
-  p.cancel=()=>clearTimeout(showT);
   /* the pointer left and nothing holds it open: close after the grace delay */
   p.release=()=>{clearTimeout(hideT);if(!p.on||p.hold()||rpeekEl.matches(':hover'))return;hideT=setTimeout(()=>{if(!p.hold()&&!rpeekEl.matches(':hover'))p.hide();},220);};
   rpeekEl.addEventListener('pointerenter',()=>clearTimeout(hideT));
@@ -2369,12 +2465,9 @@ function focusProject(top){
 }
 /* a project from a popover: the peek (rail) or its row (open sidebar) */
 function openProject(top){if(SIDE.collapsed)rp.show(top);else focusProject(top);}
-railEl.addEventListener('pointerover',e=>{
-  if(!SIDE.collapsed||rp.on)return;
-  if(e.target.closest('button'))rp.cancel();else rp.later(150);
-});
-railEl.addEventListener('pointerleave',()=>rp.cancel());
 railEl.addEventListener('click',e=>{const c=e.target.closest('.chip');if(c){hideGit();rp.show(c.dataset.top);}});
+/* the peek opens under the pointer; a pointer that leaves the rail without ever crossing the peek lets it go too */
+railEl.addEventListener('pointerleave',e=>{if(rp.on&&!rpeekEl.contains(e.relatedTarget))rp.release();});
 $('#rail-show').addEventListener('click',()=>{closeCPop();hideGit();setCollapsed(false);});
 sideBtn.addEventListener('click',()=>{closeCPop();hideGit();if(sideFull.parentElement===rpeekEl){rp.hide(true);setCollapsed(false);}else sideToggle();});
 /* a drag out of the peek keeps it open until the drop */
@@ -2577,7 +2670,7 @@ function cpPlace(a){
   cpEl.style.transformOrigin=onRail?`-10px calc(100% - ${ar.height/2+6}px)`:`${ar.left-rr.left+ar.width/2-left}px calc(100% + 8px)`;
 }
 function openCPop(a){
-  clearTimeout(cpCloseT);rp.cancel();hideGit();closeMenu(true);
+  clearTimeout(cpCloseT);hideGit();closeMenu(true);
   cpAnchor?.classList.remove('open');cpAnchor=a;a.classList.add('open');a.setAttribute('aria-expanded','true');
   cpInput.value='';const seq=++cpSeq;
   if(!cpData){cpEl.querySelector('.cp-list').innerHTML='<div class="cp-empty">Loading…</div>';}else cpFilter();

@@ -41,7 +41,8 @@ Do these once with Start as administrator on (Helm shows ADMIN) and once with it
 Use a scratch folder open in the sidebar. Once with Helm as admin, once without.
 
 1. Drag a file onto another sidebar folder: the folder lights up with a ring and the file moves. Hold Ctrl when you let go: it is copied instead (the cursor shows a plus). Drag a folder onto one of its own subfolders: the cursor says no, nothing moves. Drag onto the empty space under the rows: it moves to the sidebar's own folder.
-2. Select a file, press Delete: it is gone with no question, and it is in the Recycle Bin (restore it from there). Shift+Delete: "Delete <name> permanently?", Cancel keeps it, Delete permanently removes it (not in the bin).
+2. Select a file, press Delete: "Move <name> to the Recycle Bin?"; Cancel (or Escape) keeps it, Delete (or Enter) sends it to the Recycle Bin (restore it from there). Shift+Delete: "Delete <name> permanently?", Cancel keeps it, Delete permanently removes it (not in the bin).
+2a. Ctrl+click and Shift+click several rows (and Shift+arrows, Ctrl+A): they all highlight. Drag one of them onto a folder: all move. Right-click one: the menu says "3 items" with Copy, Cut and Delete; Copy and paste them in Explorer; Delete asks "Move 3 items to the Recycle Bin?".
 3. F2 on a row: type a new name, Enter. Escape keeps the old name. A name with `?` or one that is taken says why and stays open.
 4. Right-click a folder (or empty space) > New folder: "New folder" appears with its name ready to type.
 5. Open a file in Word or Excel (or keep a file open in another program that locks it), then Delete or rename it in Helm: the message names the program, for example "report.docx is in use by: WINWORD.EXE (1234)".

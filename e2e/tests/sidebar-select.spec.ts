@@ -1,0 +1,322 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+import { takeFromRecycleBin } from '../fixtures/recycle';
+
+/**
+ * Selecting many sidebar rows, as in Explorer: a click selects one row,
+ * Ctrl+click adds or removes one, Shift+click and Shift+arrows take the visible
+ * rows from the anchor (across folders), Ctrl+A the focused row's folder.
+ * Drag, Delete and Shift+Delete act on the whole selection (a folder's own
+ * contents selected with it go with it, once), and a right-click on a selected
+ * row gives the menu for all of them. Plain Delete asks first. Copy and Cut of
+ * many are in clipboard.spec.ts, which owns the Windows clipboard.
+ */
+
+const rowSel = (p: string) => `#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`;
+const row = (page: Page, p: string) => page.locator(rowSel(p));
+const menuItem = (page: Page, label: string) => page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) });
+const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
+/** The selected rows, top to bottom. */
+const selected = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#tree .row.sel')].map((r) => (r as HTMLElement).dataset.path!));
+const reload = (page: Page, dir: string) => page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), dir);
+const clearSel = (page: Page) => read(page, 'selectRow(null)');
+const write = (p: string, text: string) => {
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+};
+
+/** A sidebar drag from one row to a row (or '#tree'), dropped with or without Ctrl. */
+const drag = (page: Page, from: string, to: string, ctrl = false) =>
+  page.evaluate(
+    ([f, t, ctrl]) => {
+      const a = document.querySelector(f as string)!;
+      const b = document.querySelector(t as string)!;
+      const dt = new DataTransfer();
+      a.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const over = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, ctrlKey: !!ctrl });
+      b.dispatchEvent(over);
+      const effect = (globalThis as any).eval('sideDropEffect');
+      b.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, ctrlKey: !!ctrl }));
+      a.dispatchEvent(new DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
+      return { accepted: over.defaultPrevented, effect };
+    },
+    [from, to, ctrl] as const,
+  );
+
+test.describe.configure({ mode: 'serial' });
+
+test.describe('selecting many sidebar rows in the app', { tag: '@app' }, () => {
+  test('Ctrl+click, Shift+click, Shift+arrows and Ctrl+A select like Explorer; a plain click selects one', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const [a, b, c, d] = ['sel-a.txt', 'sel-b.txt', 'sel-c.txt', 'sel-d.txt'].map((n) => path.join(notes, n));
+    const todo = path.join(notes, 'todo.md');
+    for (const p of [a, b, c, d]) write(p, 'x\n');
+    await expect(row(page, notes)).toBeVisible({ timeout: 20_000 });
+    await reload(page, sandbox);
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), notes);
+    await expect(row(page, d)).toBeVisible();
+    await clearSel(page);
+
+    // Ctrl+click adds and removes, and never peeks
+    await row(page, a).click({ modifiers: ['Control'] });
+    await row(page, c).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([a, c]);
+    await row(page, c).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([a]);
+    await row(page, c).click({ modifiers: ['Control'] });
+    // Shift+click: the range from the anchor (the last Ctrl+clicked row)
+    await row(page, a).click({ modifiers: ['Shift'] });
+    expect(await selected(page)).toEqual([a, b, c]);
+    // across folders, over the visible rows
+    await row(page, path.join(sandbox, 'beta')).click({ modifiers: ['Shift'] });
+    expect(await selected(page)).toEqual([path.join(sandbox, 'beta'), notes, a, b, c]);
+    await page.waitForTimeout(400);
+    await expect(page.locator('.peek.on')).toHaveCount(0);
+
+    // a plain click selects just that row (and peeks it, as before)
+    await row(page, b).click();
+    expect(await selected(page)).toEqual([b]);
+    await expect(page.locator('.peek.on')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.peek.on')).toHaveCount(0);
+
+    // Shift+arrows extend from the anchor, a plain arrow selects the row it reaches
+    await row(page, b).focus();
+    await page.keyboard.press('Shift+ArrowDown');
+    await page.keyboard.press('Shift+ArrowDown');
+    expect(await selected(page)).toEqual([b, c, d]);
+    await page.keyboard.press('Shift+ArrowUp');
+    expect(await selected(page)).toEqual([b, c]);
+    await page.keyboard.press('ArrowDown');
+    expect(await selected(page)).toEqual([d]);
+    await expect(row(page, d)).toBeFocused();
+
+    // Ctrl+A: the focused row's folder (that level only)
+    await page.keyboard.press('Control+a');
+    expect(await selected(page)).toEqual([a, b, c, d, todo]);
+
+    // right-click on a selected row: the menu for all of them, without the one-item entries
+    await row(page, b).click({ button: 'right' });
+    await expect(page.locator('.menu.on .hd').first()).toHaveText('5 items');
+    await expect(menuItem(page, 'Copy')).toBeVisible();
+    await expect(menuItem(page, 'Cut')).toBeVisible();
+    await expect(menuItem(page, 'Delete')).toBeVisible();
+    for (const one of ['Rename', 'Peek', 'Pin to board', 'New folder', 'Paste']) await expect(menuItem(page, one)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    expect(await selected(page)).toEqual([a, b, c, d, todo]);
+    // right-click on an unselected row: it alone is selected, with its own menu
+    await row(page, path.join(sandbox, 'beta')).click({ button: 'right' });
+    expect(await selected(page)).toEqual([path.join(sandbox, 'beta')]);
+    await expect(page.locator('.menu.on .hd').first()).toHaveText('Open in beta');
+    await page.keyboard.press('Escape');
+
+    // the selection survives a listing sync; a path that went away leaves it
+    await row(page, d).focus();
+    await page.keyboard.press('Control+a');
+    fs.rmSync(d);
+    write(path.join(notes, 'sel-e.txt'), 'e\n');
+    await read(page, 'syncListings()');
+    await expect(row(page, d)).toHaveCount(0);
+    await expect(row(page, path.join(notes, 'sel-e.txt'))).toBeVisible();
+    expect(await selected(page)).toEqual([a, b, c, todo]);
+    expect(await read<number>(page, 'SEL.size')).toBe(4);
+    // folding the folder (Enter on it) drops the rows inside it
+    await row(page, notes).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([notes, a, b, c, todo]);
+    await row(page, notes).focus();
+    await page.keyboard.press('Enter');
+    await expect(row(page, notes)).not.toHaveClass(/\bopen\b/);
+    expect(await selected(page)).toEqual([notes]);
+    expect(await read<number>(page, 'SEL.size')).toBe(1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a drag of a selected row moves the whole selection; Ctrl copies; a folder takes its own file along once', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const beta = path.join(sandbox, 'beta');
+    const alpha = path.join(sandbox, 'alpha');
+    const [d1, d2, d3] = ['drag-1.txt', 'drag-2.txt', 'drag-3.txt'].map((n) => path.join(notes, n));
+    for (const p of [d1, d2, d3]) write(p, path.basename(p) + '\n');
+    write(path.join(notes, 'pack', 'in.txt'), 'in\n');
+    await expect(row(page, notes)).toBeVisible({ timeout: 20_000 });
+    await reload(page, sandbox);
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), notes);
+    await expect(row(page, d3)).toBeVisible();
+    await clearSel(page);
+
+    // two selected, the drag starts on one of them: both move
+    await row(page, d1).click({ modifiers: ['Control'] });
+    await row(page, d2).click({ modifiers: ['Control'] });
+    expect(await drag(page, rowSel(d2), rowSel(beta))).toEqual({ accepted: true, effect: 'move' });
+    await expect(page.locator('#toast')).toHaveText('Moved 2 items');
+    for (const n of ['drag-1.txt', 'drag-2.txt']) {
+      expect(fs.existsSync(path.join(beta, n))).toBe(true);
+      expect(fs.existsSync(path.join(notes, n))).toBe(false);
+    }
+    expect(fs.existsSync(d3)).toBe(true);
+    // the moved rows stay selected where they went
+    await expect(row(page, path.join(beta, 'drag-1.txt'))).toHaveClass(/\bsel\b/);
+    await expect(row(page, path.join(beta, 'drag-2.txt'))).toHaveClass(/\bsel\b/);
+
+    // Ctrl at the drop: both copied, the sources stay
+    expect((await drag(page, rowSel(path.join(beta, 'drag-1.txt')), rowSel(alpha), true)).effect).toBe('copy');
+    await expect(page.locator('#toast')).toHaveText('Copied 2 items');
+    for (const n of ['drag-1.txt', 'drag-2.txt']) {
+      expect(fs.existsSync(path.join(alpha, n))).toBe(true);
+      expect(fs.existsSync(path.join(beta, n))).toBe(true);
+    }
+
+    // an unselected row drags alone, and becomes the selection
+    expect((await drag(page, rowSel(d3), rowSel(beta))).accepted).toBe(true);
+    await expect(page.locator('#toast')).toHaveText('Moved 1 item');
+    expect(fs.existsSync(path.join(beta, 'drag-3.txt'))).toBe(true);
+    expect(fs.existsSync(path.join(alpha, 'drag-3.txt'))).toBe(false);
+
+    // a folder and its own file: the folder moves, with the file inside it, once
+    const pack = path.join(notes, 'pack');
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), pack);
+    await expect(row(page, path.join(pack, 'in.txt'))).toBeVisible();
+    await clearSel(page);
+    await row(page, pack).click({ modifiers: ['Control'] });
+    await row(page, path.join(pack, 'in.txt')).click({ modifiers: ['Control'] });
+    await read(page, "toast('')");
+    await drag(page, rowSel(path.join(pack, 'in.txt')), rowSel(alpha));
+    await expect(page.locator('#toast')).toHaveText('Moved 1 item');
+    await expect.poll(() => fs.existsSync(path.join(alpha, 'pack', 'in.txt'))).toBe(true);
+    expect(fs.readFileSync(path.join(alpha, 'pack', 'in.txt'), 'utf8')).toBe('in\n');
+    expect(fs.existsSync(path.join(alpha, 'in.txt'))).toBe(false);
+    expect(fs.existsSync(pack)).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Delete of many asks once: Cancel keeps them all, Delete recycles them all; Shift+Delete deletes them for good', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const stem = 'helm-e2e-many-' + Date.now();
+    const bin = [1, 2, 3].map((i) => path.join(notes, `${stem}-${i}.txt`));
+    for (const p of bin) write(p, 'bin\n');
+    await reload(page, notes);
+    await expect(row(page, bin[2])).toBeVisible();
+    await read(page, `selectRow(${JSON.stringify(bin[0])})`);
+    await row(page, bin[2]).click({ modifiers: ['Shift'] });
+    expect(await selected(page)).toEqual(bin);
+
+    await page.keyboard.press('Delete');
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg.locator('h3')).toHaveText('Move 3 items to the Recycle Bin?');
+    await expect(dlg).toContainText('You can restore them from the Recycle Bin.');
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    for (const p of bin) expect(fs.existsSync(p)).toBe(true);
+    expect(await selected(page)).toEqual(bin);
+
+    await row(page, bin[2]).focus();
+    await page.keyboard.press('Delete');
+    await expect(dlg.locator('h3')).toHaveText('Move 3 items to the Recycle Bin?');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#toast')).toHaveText('Moved 3 items to the Recycle Bin');
+    for (const p of bin) expect(fs.existsSync(p)).toBe(false);
+    for (const p of bin) await expect(row(page, p)).toHaveCount(0);
+    expect(await read<number>(page, 'SEL.size')).toBe(0);
+    expect(takeFromRecycleBin(notes, stem)).toBe(3);
+
+    // from the right-click menu of the selection
+    const menuStem = 'helm-e2e-menu-' + Date.now();
+    const viaMenu = [1, 2].map((i) => path.join(notes, `${menuStem}-${i}.txt`));
+    for (const p of viaMenu) write(p, 'menu\n');
+    await reload(page, notes);
+    await clearSel(page);
+    for (const p of viaMenu) await row(page, p).click({ modifiers: ['Control'] });
+    await row(page, viaMenu[0]).click({ button: 'right' });
+    await expect(page.locator('.menu.on .hd').first()).toHaveText('2 items');
+    await menuItem(page, 'Delete').click();
+    await expect(dlg.locator('h3')).toHaveText('Move 2 items to the Recycle Bin?');
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    await expect(page.locator('#toast')).toHaveText('Moved 2 items to the Recycle Bin');
+    for (const p of viaMenu) expect(fs.existsSync(p)).toBe(false);
+    expect(takeFromRecycleBin(notes, menuStem)).toBe(2);
+
+    // Shift+Delete: its own question, worded for many; gone for good
+    const goneStem = 'helm-e2e-gone-many-' + Date.now();
+    const gone = [1, 2].map((i) => path.join(notes, `${goneStem}-${i}.txt`));
+    for (const p of gone) write(p, 'gone\n');
+    await reload(page, notes);
+    await clearSel(page);
+    for (const p of gone) await row(page, p).click({ modifiers: ['Control'] });
+    await page.keyboard.press('Shift+Delete');
+    await expect(dlg.locator('h3')).toHaveText('Delete 2 items permanently?');
+    await expect(dlg).toContainText('They skip the Recycle Bin and cannot be undone.');
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    for (const p of gone) expect(fs.existsSync(p)).toBe(true);
+    await row(page, gone[1]).focus();
+    await page.keyboard.press('Shift+Delete');
+    await dlg.getByRole('button', { name: 'Delete permanently' }).click();
+    await expect(page.locator('#toast')).toHaveText('Deleted 2 items');
+    for (const p of gone) expect(fs.existsSync(p)).toBe(false);
+    expect(takeFromRecycleBin(notes, goneStem)).toBe(0);
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('selecting many sidebar rows in the demo', { tag: '@demo' }, () => {
+  test('Ctrl and Shift select, Shift+arrows extend, Ctrl+A takes the folder, and a drag of several moves them all', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const root: string = await read(page, 'DEMO_ROOT');
+    const top: string = await read(page, 'DEMO_TOP');
+    const src = root + '/src';
+    const [components, routes] = [src + '/components', src + '/routes'];
+    const [api, auth] = [routes + '/api.ts', routes + '/auth.ts'];
+    const [idx, srv] = [src + '/index.ts', src + '/server.ts'];
+    const dest = top + '/orbit-api';
+    await expect(row(page, auth)).toBeVisible();
+    await clearSel(page);
+
+    await row(page, idx).click({ modifiers: ['Control'] });
+    await row(page, srv).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([idx, srv]);
+    await row(page, idx).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([srv]);
+    // Shift+click across folders: from the anchor (the last Ctrl+clicked row, index.ts) up to the routes folder
+    await row(page, routes).click({ modifiers: ['Shift'] });
+    expect(await selected(page)).toEqual([routes, api, auth, idx]);
+    // Ctrl+Shift adds a range to what is selected
+    await read(page, `selectRow(${JSON.stringify(srv)})`);
+    await row(page, auth).click({ modifiers: ['Control', 'Shift'] });
+    expect(await selected(page)).toEqual([auth, idx, srv]);
+    // Shift+arrows
+    await row(page, idx).focus();
+    await read(page, `selectRow(${JSON.stringify(idx)})`);
+    await page.keyboard.press('Shift+ArrowDown');
+    expect(await selected(page)).toEqual([idx, srv]);
+    await page.keyboard.press('Shift+ArrowUp');
+    expect(await selected(page)).toEqual([idx]);
+    await page.keyboard.press('Shift+ArrowUp');
+    expect(await selected(page)).toEqual([auth, idx]);
+    await expect(row(page, auth)).toBeFocused();
+    // Ctrl+A on a row of src: that folder's rows (not the ones inside its subfolders)
+    await row(page, idx).focus();
+    await page.keyboard.press('Control+a');
+    expect(await selected(page)).toEqual([components, routes, idx, srv]);
+    await row(page, components).click({ modifiers: ['Control'] });
+    await row(page, routes).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([idx, srv]);
+    await page.waitForTimeout(300);
+    await expect(page.locator('.peek.on')).toHaveCount(0);
+
+    // a drag of one of them moves both
+    const r = await drag(page, rowSel(idx), rowSel(dest));
+    expect(r).toEqual({ accepted: true, effect: 'move' });
+    await expect(page.locator('#toast')).toHaveText('Moved 2 items');
+    await expect(row(page, idx)).toHaveCount(0);
+    await expect(row(page, srv)).toHaveCount(0);
+    await expect(row(page, dest + '/index.ts')).toBeVisible();
+    await expect(row(page, dest + '/server.ts')).toBeVisible();
+    await expect(row(page, dest + '/index.ts')).toHaveClass(/\bsel\b/);
+    expect(consoleErrors).toEqual([]);
+  });
+});
