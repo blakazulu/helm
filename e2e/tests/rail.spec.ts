@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
 import { launchApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -387,9 +387,9 @@ test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
     await expect(cp.locator('.cp-h[data-k=s]')).toHaveText('Recent sessions');
     await expect(cp.locator('.cp-row[data-k=s]')).toHaveCount(5);
     await expect(cp.locator('input')).toBeFocused();
-    await page.keyboard.type('orbit');
+    await typeText(page, 'orbit');
     await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(2);
-    await page.keyboard.type('zzz');
+    await typeText(page, 'zzz');
     await expect(cp.locator('.cp-empty')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(cp).not.toHaveClass(/\bon\b/);
@@ -580,7 +580,7 @@ test.describe('rail of projects (app)', { tag: '@app' }, () => {
     await expect(cp.locator('.cp-row[data-k=s] .n')).toHaveText(['4 messages', '2 messages']);
     await expect(cp.locator('.cp-row[data-k=f] b')).toHaveText(['alpha', 'beta']);
     // search
-    await page.keyboard.type('beta');
+    await typeText(page, 'beta');
     await expect(cp.locator('.cp-row:not([hidden])')).toHaveCount(2);
     await page.keyboard.press('Escape');
     await expect(cp).not.toHaveClass(/\bon\b/);
@@ -633,7 +633,7 @@ test.describe('the Claude folder in sandbox mode', { tag: '@app' }, () => {
       expect(app.consoleErrors).toEqual([]);
     } finally {
       await stop();
-      removeSandbox(root);
+      await removeSandbox(root);
       fs.rmSync(home, { recursive: true, force: true });
     }
   });

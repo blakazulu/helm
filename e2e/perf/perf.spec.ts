@@ -197,6 +197,6 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
     console.log(JSON.stringify(result, null, 2));
     fs.writeFileSync(info.outputPath('perf.json'), JSON.stringify(result, null, 2));
     await stop();
-    removeSandbox(root);
+    await removeSandbox(root);
   }
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test, typeText } from '../fixtures';
 
 /**
  * Helm's real mode inside the Tauri app (the tauriDesktop() shim over the Rust
@@ -55,7 +55,7 @@ test.describe('real mode', { tag: '@app' }, () => {
     // The shell is ready once it has printed its prompt (ConPTY waits for xterm to answer its cursor query).
     await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);
     await tile.locator('.term').click();
-    await page.keyboard.type('echo hello-e2e');
+    await typeText(page, 'echo hello-e2e');
     await page.keyboard.press('Enter');
     await expect.poll(() => termText(page, 0), { timeout: 15_000 }).toMatch(/^hello-e2e\s*$/m);
     expect(app.consoleErrors).toEqual([]);
@@ -211,7 +211,7 @@ test.describe('real mode', { tag: '@app' }, () => {
     expect(logged).toBe(1);
     // still a working shell
     await tile.locator('.term').click();
-    await page.keyboard.type('echo still-e2e');
+    await typeText(page, 'echo still-e2e');
     await page.keyboard.press('Enter');
     await expect.poll(() => termText(page, before), { timeout: 15_000 }).toMatch(/^still-e2e\s*$/m);
     expect(app.consoleErrors).toEqual([]);

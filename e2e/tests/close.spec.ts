@@ -1,10 +1,10 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { launchApp, type HelmApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
-import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
 
 /**
  * Closing Helm in the app. Every close request (the strip's close button,
@@ -66,25 +66,77 @@ function stillRunning(procs: Proc[]): Proc[] {
 }
 
 /**
- * `times` close requests `gapMs` apart (one PowerShell, so they can come quickly).
- * A close request from Windows, the way Alt+F4 and the taskbar's Close window
- * send it: WM_SYSCOMMAND / SC_CLOSE to Helm's window, posted from outside the app.
+ * Close requests from Windows, the way Alt+F4 and the taskbar's Close window send them:
+ * WM_SYSCOMMAND / SC_CLOSE posted to Helm's window from outside the app. One Windows
+ * PowerShell serves the whole file (its C# helper compiles once), so a request goes out
+ * within milliseconds of the call: the close rules count requests by their timing (1 s
+ * apart, three within 5 s), and a new PowerShell per request took seconds to start when
+ * the machine was busy, which moved the requests out of those windows.
  */
-function windowsClose(appPid: number, times = 1, gapMs = 0) {
-  execFileSync(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      `Add-Type -Namespace HelmE2E -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);'; ` +
-        `$h = (Get-Process -Id ${appPid}).MainWindowHandle; if ($h -eq 0) { throw 'no Helm window' }; ` +
-        `for ($i = 0; $i -lt ${times}; $i++) { if ($i -gt 0) { Start-Sleep -Milliseconds ${gapMs} }; ` +
-        `if (-not [HelmE2E.W]::PostMessageW($h, 0x0112, [IntPtr]0xF060, [IntPtr]0)) { throw 'PostMessage failed' } }`,
-    ],
-    { stdio: 'pipe', windowsHide: true },
-  );
+class WindowsCloser {
+  private child?: ChildProcess;
+  private out = '';
+
+  private start(): ChildProcess {
+    const child = spawn(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `$ErrorActionPreference='Stop';` +
+          `Add-Type -Namespace HelmE2E -Name W -MemberDefinition '[DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);';` +
+          `[Console]::Out.WriteLine('ready');` +
+          `while(($l=[Console]::In.ReadLine()) -ne $null){try{$a=$l.Split(' ');` +
+          `$h=(Get-Process -Id ([int]$a[0])).MainWindowHandle;if($h -eq 0){throw 'no Helm window'};` +
+          `for($i=0;$i -lt [int]$a[1];$i++){if($i -gt 0){Start-Sleep -Milliseconds ([int]$a[2])};` +
+          `if(-not [HelmE2E.W]::PostMessageW($h,0x0112,[IntPtr]0xF060,[IntPtr]0)){throw 'PostMessage failed'}};` +
+          `[Console]::Out.WriteLine('done')}catch{[Console]::Out.WriteLine('error '+$_.Exception.Message)}}`,
+      ],
+      { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true },
+    );
+    child.stdout!.setEncoding('utf8');
+    child.stdout!.on('data', (s: string) => (this.out += s));
+    return child;
+  }
+
+  /** Waits for the helper's next answer line. */
+  private async answer(what: string): Promise<string> {
+    const end = Date.now() + 30_000;
+    for (;;) {
+      const i = this.out.indexOf('\n');
+      if (i >= 0) {
+        const line = this.out.slice(0, i).trim();
+        this.out = this.out.slice(i + 1);
+        return line;
+      }
+      if (this.child?.exitCode != null) throw new Error(`the close helper ended (${what})`);
+      if (Date.now() > end) throw new Error(`the close helper did not answer (${what})`);
+      await new Promise((r) => setTimeout(r, 10));
+    }
+  }
+
+  /** `times` close requests `gapMs` apart to the window of `appPid`; resolves once they are posted. */
+  async post(appPid: number, times = 1, gapMs = 0) {
+    if (!this.child) {
+      this.child = this.start();
+      const first = await this.answer('start');
+      if (first !== 'ready') throw new Error(`the close helper did not start: ${first}`);
+    }
+    this.child.stdin!.write(`${appPid} ${times} ${gapMs}\n`);
+    const res = await this.answer('post');
+    if (res !== 'done') throw new Error(`close request: ${res}`);
+  }
+
+  end() {
+    this.child?.stdin?.end();
+    this.child = undefined;
+  }
 }
+
+const closer = new WindowsCloser();
+test.afterAll(() => closer.end());
+const windowsClose = (appPid: number, times = 1, gapMs = 0) => closer.post(appPid, times, gapMs);
 
 function alive(pid: number): boolean {
   try {
@@ -151,7 +203,7 @@ test.describe('closing Helm', { tag: '@app' }, () => {
 
   test('a close request from Windows (Alt+F4, the taskbar) asks too; Cancel keeps Helm open', async ({ app }) => {
     const { page } = app;
-    windowsClose(app.pid);
+    await windowsClose(app.pid);
     const dlg = page.locator('.dlg.on');
     await expect(dlg).toContainText('Save changes to app.js?');
     await page.keyboard.press('Escape'); // Escape is Cancel
@@ -170,7 +222,7 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     });
     const dlg = page.locator('.dlg.on');
     await expect(dlg).toContainText('Another question');
-    windowsClose(app.pid);
+    await windowsClose(app.pid);
     await page.waitForTimeout(800);
     await expect(page.locator('.dlg')).toHaveCount(1);
     await expect(dlg).toContainText('Another question');
@@ -186,7 +238,7 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     // A paste in progress (the flag pasteInto sets while Rust copies).
     await setPasting(true);
     try {
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       const dlg = page.locator('.dlg.on');
       await expect(dlg).toContainText('A paste is in progress');
       await expect(dlg).toContainText('stops it partway');
@@ -196,7 +248,7 @@ test.describe('closing Helm', { tag: '@app' }, () => {
       expect(alive(app.pid)).toBe(true);
 
       // Close anyway moves on to the unsaved file; its Cancel still keeps Helm open.
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await expect(dlg).toContainText('A paste is in progress');
       await dlg.locator('button', { hasText: 'Close anyway' }).click();
       await expect(page.locator('.dlg.on')).toContainText('Save changes to app.js?');
@@ -228,7 +280,7 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     const cmdIndex = 1;
     await expect.poll(() => termText(page, cmdIndex), { timeout: 20_000 }).toContain(sandbox);
     await page.evaluate((i) => (globalThis as any).eval('tiles').filter((t: any) => t.term)[i].term.focus(), cmdIndex);
-    await page.keyboard.type('ping -n 600 127.0.0.1');
+    await typeText(page, 'ping -n 600 127.0.0.1');
     await page.keyboard.press('Enter');
 
     let kids: Proc[] = [];
@@ -249,7 +301,7 @@ test.describe('closing Helm', { tag: '@app' }, () => {
     expect(kids.map((k) => k.name.toLowerCase())).toEqual(expect.arrayContaining(['pwsh.exe', 'cmd.exe', 'ping.exe']));
     test.info().annotations.push({ type: 'Helm children', description: kids.map((k) => k.name).join(', ') });
 
-    windowsClose(app.pid);
+    await windowsClose(app.pid);
     const dlg = page.locator('.dlg.on');
     await expect(dlg).toContainText('Save changes to app.js?');
     await dlg.locator('button', { hasText: "Don't save" }).click().catch(() => {}); // the page goes with the app
@@ -292,7 +344,7 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
     try {
       const { page } = app;
       // One answered request first, so Rust knows the unsaved file.
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await expect(page.locator('.dlg.on')).toContainText('Save changes to app.js?');
       await page.keyboard.press('Escape');
       await expect(page.locator('.dlg')).toHaveCount(0);
@@ -306,10 +358,10 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
         }
       }).catch(() => {});
       await new Promise((r) => setTimeout(r, 500));
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await new Promise((r) => setTimeout(r, 3500));
       expect(alive(app.pid)).toBe(true); // the first unanswered request only starts the wait
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await expect.poll(() => alive(app.pid), { timeout: 15_000 }).toBe(false);
       await expect.poll(() => stillRunning(kids).map((k) => `${k.name} ${k.pid}`), { timeout: 10_000 }).toEqual([]);
       const log = logText(root);
@@ -318,7 +370,7 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
       expect(fs.readFileSync(file, 'utf8')).toBe("console.log('alpha');\n");
     } finally {
       await stop();
-      removeSandbox(root);
+      await removeSandbox(root);
     }
   });
 
@@ -328,13 +380,13 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
     try {
       const { page } = app;
       const kids = await lastingChildren(app);
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       const dlg = page.locator('.dlg.on');
       await expect(dlg).toContainText('Save changes to app.js?');
 
       // A held Alt+F4 or a quick burst: 5 requests within 1 s, and a triple click on the strip's
       // close button. The prompt stays, Helm stays open.
-      windowsClose(app.pid, 5, 200);
+      await windowsClose(app.pid, 5, 200);
       await page.locator('#tb-close').click({ clickCount: 3, force: true });
       await page.waitForTimeout(1000);
       expect(alive(app.pid)).toBe(true);
@@ -350,13 +402,13 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
       await dlg.locator('button', { hasText: 'Save' }).last().click();
       await expect(page.locator('.dlg')).toHaveCount(0);
       // Three deliberate requests, 1.2 s apart: the first two only bring Helm to the front...
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await page.waitForTimeout(1200);
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await page.waitForTimeout(1200);
       expect(alive(app.pid)).toBe(true);
       // ...the third closes it.
-      windowsClose(app.pid);
+      await windowsClose(app.pid);
       await expect.poll(() => alive(app.pid), { timeout: 15_000 }).toBe(false);
       await expect.poll(() => stillRunning(kids).map((k) => `${k.name} ${k.pid}`), { timeout: 10_000 }).toEqual([]);
       const log = logText(root);
@@ -364,7 +416,7 @@ test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () =>
       expect(log).toContain(file);
     } finally {
       await stop();
-      removeSandbox(root);
+      await removeSandbox(root);
     }
   });
 });

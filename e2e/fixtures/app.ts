@@ -1,5 +1,5 @@
 import { test as base, chromium, type Browser, type Page, type TestInfo } from '@playwright/test';
-import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -56,40 +56,46 @@ async function until<T>(
   }
 }
 
-/** Kills the app and everything it started (WebView2, shells). */
-function killTree(child: ChildProcess) {
-  if (child.pid && child.exitCode === null) {
-    try {
-      execFileSync('taskkill', ['/T', '/F', '/PID', String(child.pid)], { stdio: 'ignore', windowsHide: true });
-    } catch {
-      // already gone
-    }
-  }
-}
-
 /**
- * Ends WebView2 processes still using the sandbox's browser data. When the app
- * closes itself (a test presses its close button), its WebView2 processes are
- * no longer its children, so killTree cannot reach them, and they can hold the
- * sandbox for several seconds.
+ * Ends the app and every process that used its sandbox, and waits until they
+ * have exited, so the sandbox can be deleted right after:
+ *
+ * - the app's process tree (WebView2's browser process, shells and what they
+ *   run), walked from `pid` only while that pid is still this build of the app;
+ * - every process whose command line names a path in the sandbox: WebView2's renderer,
+ *   GPU and utility processes carry its profile folder (`--user-data-dir`), and
+ *   once the app has closed itself (a test pressed its close button) they are
+ *   nobody's children any more, so a tree walk misses them.
+ *
+ * Nothing else is touched: never a process of the user's (their own Helm
+ * included). Values go in through environment variables. Returns what was still
+ * running when `waitMs` ran out (empty when all exited).
  */
-function killStrayWebViews(sandbox: string) {
-  try {
-    execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        `Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | ` +
-          `Where-Object { $_.CommandLine -and $_.CommandLine.ToLower().Contains($env:HELM_SANDBOX.ToLower()) } | ` +
-          `ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
-      ],
-      { stdio: 'ignore', windowsHide: true, env: { ...process.env, HELM_SANDBOX: sandbox } },
-    );
-  } catch {
-    // none left
-  }
+function endSandboxProcesses(sandbox: string, pid: number | undefined, exe: string, waitMs = 20_000): string[] {
+  const script = [
+    "$ErrorActionPreference='Stop'",
+    '$root=$env:HELM_SANDBOX.ToLower().TrimEnd([char]92)+[char]92;$pid0=[int]$env:HELM_PID;$exe=$env:HELM_EXE.ToLower()',
+    '$all=@(Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CommandLine,CreationDate,ExecutablePath)',
+    '$mine=@{}',
+    // the tree, only from a live app of this build, and only processes started after it (no reused ids)
+    '$top=$all|Where-Object{$_.ProcessId -eq $pid0 -and $_.ExecutablePath -and $_.ExecutablePath.ToLower() -eq $exe}|Select-Object -First 1',
+    'if($top){$mine[[int]$top.ProcessId]=$top;do{$grew=$false;foreach($p in $all){$id=[int]$p.ProcessId;' +
+      'if(-not $mine.ContainsKey($id) -and $mine.ContainsKey([int]$p.ParentProcessId) -and $p.CreationDate -ge $top.CreationDate){$mine[$id]=$p;$grew=$true}}}while($grew)}',
+    'foreach($p in $all){if($p.CommandLine -and $p.CommandLine.ToLower().Contains($root)){$mine[[int]$p.ProcessId]=$p}}',
+    // the app first: its kill-on-close job then ends the shells
+    'if($top){Stop-Process -Id $top.ProcessId -Force -ErrorAction SilentlyContinue};foreach($p in @($mine.Values)){Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue}',
+    // exited means: no process with that id and that start time
+    '$end=(Get-Date).AddMilliseconds([int]$env:HELM_WAIT);do{$left=@($mine.Values|Where-Object{$q=Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue;$q -and [math]::Abs(($q.StartTime-$_.CreationDate).TotalSeconds) -lt 1});' +
+      'if(-not $left.Count){break};Start-Sleep -Milliseconds 100}while((Get-Date) -lt $end)',
+    "@($left|ForEach-Object{\"$($_.Name) $($_.ProcessId)\"})-join\"`n\"",
+  ].join(';');
+  const out = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, HELM_SANDBOX: sandbox, HELM_PID: String(pid ?? 0), HELM_EXE: exe, HELM_WAIT: String(waitMs) },
+  });
+  return out.split(/\r?\n/).filter(Boolean);
 }
 
 /**
@@ -130,10 +136,11 @@ export async function launchApp(
   const gone = () => (exited || child.exitCode !== null ? `the app exited during startup (code ${child.exitCode})` : undefined);
 
   let browser: Browser | undefined;
+  /** Ends the app and everything that used the sandbox, and waits until they are gone. */
   const stop = async () => {
     await browser?.close().catch(() => {});
-    killTree(child);
-    await until('the app to exit', 15_000, async () => exited || child.exitCode !== null).catch(() => {});
+    const left = endSandboxProcesses(sandbox, child.pid, exe);
+    if (left.length) console.warn(`[app] still running after the app was stopped, holding ${sandbox}: ${left.join(', ')}`);
   };
 
   try {
@@ -194,10 +201,7 @@ class Host {
     const r = this.running;
     this.running = undefined;
     await r?.stop();
-    if (this.root) {
-      killStrayWebViews(this.root);
-      removeSandbox(this.root);
-    }
+    if (this.root) await removeSandbox(this.root);
     this.root = this.file = undefined;
   }
 }

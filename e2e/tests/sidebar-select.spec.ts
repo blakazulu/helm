@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test, typeText } from '../fixtures';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
@@ -324,7 +324,7 @@ test.describe('selecting many sidebar rows in the app', { tag: '@app' }, () => {
     await row(page, p).dblclick();
     const tile = page.locator('section.tile.k-file', { hasText: 'held-enter.txt' });
     await tile.locator('textarea').click();
-    await page.keyboard.type('more ');
+    await typeText(page, 'more ');
     await read(page, `selectRow(${JSON.stringify(p)})`);
     await row(page, p).focus();
     await page.keyboard.press('Delete');

@@ -203,7 +203,7 @@ test.describe('start as administrator', { tag: '@app' }, () => {
       expect(app.consoleErrors).toEqual([]);
     } finally {
       await stop();
-      removeSandbox(root);
+      await removeSandbox(root);
     }
   });
 
@@ -229,7 +229,7 @@ test.describe('start as administrator', { tag: '@app' }, () => {
       expect(app.consoleErrors).toEqual([]);
     } finally {
       await stop();
-      removeSandbox(root);
+      await removeSandbox(root);
     }
   });
 
@@ -245,7 +245,7 @@ test.describe('start as administrator', { tag: '@app' }, () => {
       expect(app.consoleErrors).toEqual([]);
     } finally {
       await stop();
-      removeSandbox(root);
+      await removeSandbox(root);
     }
   });
 });

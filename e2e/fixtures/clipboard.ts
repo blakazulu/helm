@@ -7,13 +7,48 @@ import { APP_EXE } from './paths';
  * Values go in through an environment variable, never through the command line.
  * What the tests put there is marked so Windows clipboard history and cloud
  * clipboard leave it out.
+ *
+ * Every program that watches the clipboard (Explorer, clipboard history, Ditto,
+ * graphics and remote-desktop tools) opens it for a moment after each change,
+ * and Windows Forms gives up after 1 s ("Requested Clipboard operation did not
+ * succeed"). Only that error is tried again, for up to 10 s; if it still fails,
+ * the error names the program that has the clipboard open.
  */
 function ps(script: string, data: unknown = null): string {
-  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', script], {
-    encoding: 'utf8',
-    windowsHide: true,
-    env: { ...process.env, HELM_CLIP: JSON.stringify(data) },
-  }).trim();
+  const end = Date.now() + 10_000;
+  for (;;) {
+    try {
+      return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-STA', '-Command', script], {
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, HELM_CLIP: JSON.stringify(data) },
+      }).trim();
+    } catch (e: any) {
+      if (!/Requested Clipboard operation did not succeed/.test(String(e?.stderr))) throw e;
+      if (Date.now() > end) throw new Error(`The clipboard stayed busy for 10 s (open by: ${clipboardHolder()}).\n${e.message}`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250); // a synchronous pause
+    }
+  }
+}
+
+/** The program that has the clipboard open right now, if Windows can tell. */
+function clipboardHolder(): string {
+  try {
+    return execFileSync(
+      'powershell.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        `Add-Type -Namespace HelmE2E -Name Clip -MemberDefinition '[DllImport("user32.dll")] public static extern System.IntPtr GetOpenClipboardWindow(); [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(System.IntPtr h, out uint pid);';` +
+          `$h=[HelmE2E.Clip]::GetOpenClipboardWindow();if($h -eq [IntPtr]::Zero){'nobody it can name'}else{$p=0;[void][HelmE2E.Clip]::GetWindowThreadProcessId($h,[ref]$p);(Get-Process -Id $p).ProcessName+' ('+$p+')'}`,
+      ],
+      { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
+    ).trim();
+  } catch {
+    return 'unknown';
+  }
 }
 
 const PRE =

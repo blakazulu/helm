@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test, typeText } from '../fixtures';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
@@ -203,7 +203,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await row(page, p).dblclick();
     const tile = page.locator('section.tile.k-file', { hasText: 'edited.txt' });
     await tile.locator('textarea').click();
-    await page.keyboard.type('more ');
+    await typeText(page, 'more ');
     await pick(page, p);
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
@@ -240,23 +240,23 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await expect(input).toBeFocused();
     // The name without its extension is selected, as in Explorer.
     expect(await input.evaluate((i: HTMLInputElement) => [i.selectionStart, i.selectionEnd])).toEqual([0, 'name-me'.length]);
-    await page.keyboard.type('nope');
+    await typeText(page, 'nope');
     await page.keyboard.press('Escape');
     await expect(input).toHaveCount(0);
     expect(fs.existsSync(p)).toBe(true);
 
     await pick(page, p);
     await page.keyboard.press('F2');
-    await page.keyboard.type('taken');
+    await typeText(page, 'taken');
     await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toHaveText('taken.md is already there');
     await expect(row(page, p).locator('input.ren')).toBeFocused(); // still open to fix
     await page.keyboard.press('Control+a');
-    await page.keyboard.type('bad|name.md');
+    await typeText(page, 'bad|name.md');
     await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toContainText('cannot contain');
     await page.keyboard.press('Control+a');
-    await page.keyboard.type('renamed.md');
+    await typeText(page, 'renamed.md');
     await page.keyboard.press('Enter');
     const np = path.join(notes, 'renamed.md');
     await expect(row(page, np)).toBeVisible();
@@ -271,7 +271,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     // The right-click Rename works on folders too.
     await row(page, path.join(sandbox, 'beta')).click({ button: 'right' });
     await menuItem(page, 'Rename').click();
-    await page.keyboard.type('beta2');
+    await typeText(page, 'beta2');
     await page.keyboard.press('Enter');
     await expect(row(page, path.join(sandbox, 'beta2'))).toBeVisible();
     expect(fs.existsSync(path.join(sandbox, 'beta2', 'index.html'))).toBe(true);
@@ -287,7 +287,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const nf = path.join(notes, 'New folder');
     await expect(row(page, nf).locator('input.ren')).toBeFocused();
     expect(fs.statSync(nf).isDirectory()).toBe(true);
-    await page.keyboard.type('made');
+    await typeText(page, 'made');
     await page.keyboard.press('Enter');
     await expect(row(page, path.join(notes, 'made'))).toBeVisible();
     expect(fs.statSync(path.join(notes, 'made')).isDirectory()).toBe(true);
@@ -325,7 +325,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
       expect(fs.existsSync(p)).toBe(true);
       await pick(page, p);
       await page.keyboard.press('F2');
-      await page.keyboard.type('held2');
+      await typeText(page, 'held2');
       await page.keyboard.press('Enter');
       await expect(page.locator('#toast')).toHaveText(new RegExp(`^held\\.txt is in use by: .*powershell\\.exe \\(${holder.pid}\\)`));
       await page.keyboard.press('Escape');
@@ -545,7 +545,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await row(page, f).dblclick();
     const tile = page.locator('section.tile.k-file', { hasText: 'draft.txt' });
     await tile.locator('textarea').click();
-    await page.keyboard.type('more ');
+    await typeText(page, 'more ');
     await pick(page, dir);
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
@@ -579,11 +579,11 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const ta = tile.locator('textarea');
     await ta.click();
     await page.keyboard.press('End');
-    await page.keyboard.type('// typed');
+    await typeText(page, '// typed');
     await ta.evaluate((t: any) => (t.__mark = 1));
     await pick(page, alpha);
     await page.keyboard.press('F2');
-    await page.keyboard.type('alpha-renamed');
+    await typeText(page, 'alpha-renamed');
     await page.keyboard.press('Enter');
     const na = path.join(sandbox, 'alpha-renamed');
     await expect(row(page, na)).toBeVisible();
@@ -612,7 +612,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await pick(page, p);
     await page.keyboard.press('F2');
     await page.keyboard.press('Control+a');
-    await page.keyboard.type('ä.txt');
+    await typeText(page, 'ä.txt');
     await page.keyboard.press('Enter');
     await expect(row(page, path.join(notes, 'ä.txt'))).toBeVisible();
     expect(fs.readdirSync(notes)).toContain('ä.txt');
@@ -674,7 +674,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.waitForTimeout(1500);
     await pick(page, dir);
     await page.keyboard.press('F2');
-    await page.keyboard.type('busy-dir2');
+    await typeText(page, 'busy-dir2');
     await page.keyboard.press('Enter');
     // named the way the bar names it: by its folder
     expect(count).toBeGreaterThan(0);

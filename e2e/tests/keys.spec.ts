@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
 
 /**
  * Browser keys in the app: F5, Ctrl+R, Ctrl+Shift+R and Ctrl+F5 would reload the
@@ -66,7 +66,7 @@ test.describe('browser keys in the app', { tag: '@app' }, () => {
     const { page } = app;
     const tile = page.locator('section.tile').first();
     await tile.locator('.term').click();
-    await page.keyboard.type('echo keys-e2e');
+    await typeText(page, 'echo keys-e2e');
     await page.keyboard.press('Enter');
     await expect.poll(() => termText(page, 0), { timeout: 15_000 }).toMatch(/^keys-e2e\s*$/m);
     await page.keyboard.press('Control+r');

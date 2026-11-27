@@ -61,7 +61,15 @@ function repo(dir: string) {
   git('commit', '--quiet', '--no-verify', '-m', 'first commit');
 }
 
-/** Deletes a sandbox. Retries for a while: a just-killed app may still hold files. */
-export function removeSandbox(root: string) {
-  fs.rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+/**
+ * Deletes a sandbox. Stop its app first (`stop()` from launchApp waits until
+ * every process that used the sandbox has exited). What can still hold a file
+ * for a moment after that is Windows itself (Defender or the search indexer
+ * looking at new files), so EBUSY, EPERM and ENOTEMPTY are retried for about 5 s.
+ *
+ * The promise form on purpose: Node 24's `fs.rmSync` ignores `maxRetries` and
+ * fails on the first locked file (it then names the root folder, not the file).
+ */
+export async function removeSandbox(root: string) {
+  await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }

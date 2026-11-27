@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test, typeText } from '../fixtures';
 
 /**
  * Paths typed into a shell (a sidebar item dropped on a terminal, files pasted
@@ -128,13 +128,16 @@ test.describe('quoting paths for a real shell', { tag: '@app' }, () => {
         [sh.id, dir] as const,
       );
       await page.evaluate((i) => (globalThis as any).eval('tiles').filter((t: any) => t.term)[i].term.focus(), i);
-      await page.keyboard.type('echo READY-E2E');
+      await typeText(page, 'echo READY-E2E');
       await page.keyboard.press('Enter');
       await expect.poll(() => termText(page, i), { timeout: 45_000 }).toMatch(/^READY-E2E\s*$/m);
 
-      for (const n of NAMES) {
-        await page.keyboard.type(sh.before);
-        await page.waitForTimeout(150);
+      // One command at a time, each step waiting for the shell instead of a fixed pause: a
+      // command typed while the previous one still runs can be lost (Git Bash under load).
+      const lastLine = async () => (await termText(page, i)).split('\n').map((l) => l.trimEnd()).filter(Boolean).at(-1) ?? '';
+      for (const [k, n] of NAMES.entries()) {
+        await typeText(page, sh.before);
+        await expect.poll(lastLine, { message: `${sh.before.trim()} echoed` }).toContain(sh.before.trim());
         await page.evaluate(
           ([i, p]) => {
             const t = (globalThis as any).eval('tiles').filter((t: any) => t.term)[i];
@@ -144,14 +147,23 @@ test.describe('quoting paths for a real shell', { tag: '@app' }, () => {
           },
           [i, path.join(dir, n)] as const,
         );
-        await page.waitForTimeout(150);
-        if (sh.after) await page.keyboard.type(sh.after);
+        // the path's start echoed (the rest may wrap or be quoted differently per shell)
+        await expect.poll(lastLine, { message: `the path of ${n} echoed` }).toContain(n.slice(0, 4));
+        if (sh.after) await typeText(page, sh.after);
         await page.keyboard.press('Enter');
-        await page.waitForTimeout(250);
+        // It printed its line, and the prompt is back (PowerShell and cmd end it with >, bash with $).
+        await expect
+          .poll(
+            async () => {
+              const text = await termText(page, i);
+              const found = count(text, /^FOUND-E2E\s*$/gm);
+              const after = text.slice(text.lastIndexOf('FOUND-E2E')).split('\n').slice(1).map((l) => l.trimEnd()).filter(Boolean);
+              return found === k + 1 && /[>$]$/.test(after.at(-1) ?? '') ? 'done' : `${found} printed`;
+            },
+            { timeout: 30_000, message: `${n} printed once, then the prompt` },
+          )
+          .toBe('done');
       }
-      await expect
-        .poll(async () => count(await termText(page, i), /^FOUND-E2E\s*$/gm), { timeout: 30_000 })
-        .toBe(NAMES.length);
       const text = await termText(page, i);
       // Nothing in a name ran: no PWN line, and the files are all there is.
       expect(count(text, /^PWN-E2E\s*$/gm), text).toBe(0);

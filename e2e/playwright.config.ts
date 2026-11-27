@@ -1,3 +1,4 @@
+import os from 'node:os';
 import { defineConfig, devices } from '@playwright/test';
 
 /**
@@ -6,7 +7,17 @@ import { defineConfig, devices } from '@playwright/test';
  * - `demo` (`@demo`): the artifact/demo page (`_preview.html`) in Playwright's Chromium.
  * Each depends on a setup project that builds what it needs, so `npm run e2e:demo`
  * does not build the app and `npm run e2e:app` does not need the demo page.
+ *
+ * App tests run at most APP_WORKERS at a time: each one starts Helm with its WebView2,
+ * shells, git and Windows PowerShell helpers. With 12 at once (Playwright's default on
+ * 24 logical processors) the machine sat at 100% CPU with a run queue of up to 200 for
+ * half a minute, and timing-dependent checks failed somewhere in almost every run. With a
+ * quarter of the logical processors the app tests alone stay near 60% CPU; with the demo
+ * tests filling the other workers the run queue stays mostly under 40.
+ * HELM_E2E_APP_WORKERS overrides it.
  */
+const APP_WORKERS = Number(process.env.HELM_E2E_APP_WORKERS) || Math.max(2, Math.floor(os.availableParallelism() / 4));
+
 export default defineConfig({
   testDir: '.',
   outputDir: 'test-results',
@@ -22,6 +33,7 @@ export default defineConfig({
       testMatch: /tests[\\/].*\.spec\.ts$/,
       grep: /@app/,
       dependencies: ['build-app'],
+      workers: APP_WORKERS,
     },
     {
       // Measurements, not checks: only with `npm run e2e:perf` (see e2e/perf/perf.spec.ts).

@@ -93,6 +93,20 @@ async function checkPdf(w: World) {
   // thumbnails in the Inspector; a click jumps to that page
   await expect(peek.locator('.th')).toHaveCount(3);
   await expect(peek.locator('.th').first().locator('canvas')).toBeVisible();
+  // The view has settled (same width and zoom on two looks in a row): while the fit-to-width zoom
+  // spring still runs it sets the scroll every frame, which cuts the thumbnail's smooth scroll short.
+  let last = '';
+  await expect
+    .poll(
+      async () => {
+        const now = await peek.locator('.pdfv').evaluate((e: HTMLElement) => `${e.clientWidth} ${e.style.getPropertyValue('--z')}`);
+        const same = now === last;
+        last = now;
+        return same;
+      },
+      { intervals: [150] },
+    )
+    .toBe(true);
   await peek.locator('.th[data-p="2"]').click();
   await expect(peek.locator('.pgno input')).toHaveValue('3');
   await expect(peek.locator('.th[data-p="2"]')).toHaveAttribute('aria-current', 'true');
@@ -388,7 +402,8 @@ test.describe('file previews', { tag: '@app' }, () => {
         big = path.join(sandbox, 'notes', 'docs', 'huge.pdf');
         fs.writeFileSync(big, Buffer.alloc(65 * 1048576));
       }
-      await app.page.waitForFunction(() => (globalThis as any).eval('REAL'));
+      // Polled from here: a waitForFunction predicate keeps polling inside the page, where its CSP forbids eval.
+      await expect.poll(() => app.page.evaluate(() => !!(globalThis as any).eval('REAL')), { timeout: 30_000 }).toBe(true);
       await watchCsp(app.page);
       await check({ page: app.page, errors: app.consoleErrors, files, big, bigText: /^This file is too large to preview \(65 MB\)\.$/, pwned: path.join(sandbox, 'notes', 'docs', 'pwned.txt'), app: true });
     });

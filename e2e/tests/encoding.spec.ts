@@ -22,8 +22,9 @@ test.describe('files that are not UTF-8', { tag: '@app' }, () => {
     const { page } = app;
     const legacy = path.join(sandbox, 'notes', 'legacy.txt');
     fs.writeFileSync(legacy, CP1252);
-    // The page boots after load: wait for the app's desktop shim.
-    await page.waitForFunction(() => (globalThis as any).eval('desktop')?.helm);
+    // The page boots after load: wait for the app's desktop shim. Polled from here: a waitForFunction
+    // predicate that is not true at once keeps polling inside the page, where the CSP forbids eval.
+    await expect.poll(() => page.evaluate(() => !!(globalThis as any).eval('desktop')?.helm), { timeout: 30_000 }).toBe(true);
     const read = (p: string) => page.evaluate((p) => (globalThis as any).eval('desktop').helm.readText(p), p);
     expect(await read(legacy)).toEqual({ text: 'caf� na�ve � 50�\r\n', lossy: true });
     expect(await read(path.join(sandbox, 'notes', 'todo.md'))).toEqual({ text: '- write tests\n', lossy: false });
