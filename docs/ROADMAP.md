@@ -30,19 +30,6 @@ Built (round 7, all three designs combined): the Needs you inbox and answer tray
 
 Visual items here need mockups and a pick before building.
 
-### File previews for more types
-Done for PDF, Word, HTML, CSV, TSV and Excel (the Inspector design, `mockups/round5-previews.html` variant 2; see ARCHITECTURE, Files). Still open:
-- **Images:** zoom and pan, fit / actual size, checkerboard behind transparency, size and dimensions; SVG, WebP, GIF, ICO too.
-- **Video and audio:** a player (mp4, webm, mov, mp3, wav), with scrubbing and frame size; covers the Voice Studio and render outputs. Large videos need a streaming read in the Tauri backend (`helm_read_bytes` reads whole files up to its cap).
-
-### Custom scrollbars everywhere, one per window
-Today only some parts have a styled scrollbar (the editor, Markdown preview, diff, sidebar list, and xterm's own); the rest use the default one or hide it.
-- One Helm scrollbar look for every scrollable area: sidebar, file views (edit, preview, diff, and the new PDF, sheet and document previews), menus and sub-menus, Settings, the inbox and panels, the bar's Files dropdown, dialogs. Thin and see-through at rest, wider and brighter on hover or drag, fading out when idle; it matches the terminal scrollbar so everything feels like one app.
-- Every open window scrolls on its own when its content does not fit: its own scrollbar inside its glass frame, never a page-level scroll, and scrolling one window never moves another or the board.
-- Wheel and trackpad scroll go to the window under the pointer, with rubber-banding at the ends to match the window springs.
-- Horizontal scrollbars where content is wide (diffs, sheets, long lines with wrap off).
-- Built with CSS (`scrollbar-width`, `::-webkit-scrollbar`, which WebView2 supports) plus a small shared overlay only where CSS cannot do the fade or the hover growth; no per-scroll-event DOM work (performance rule).
-
 ### Hotkeys
 Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), drawn from the `KEYS` table in helm.html; `Ctrl+,` opens Settings. Add:
 - New Claude window, close window, fold / fill window.

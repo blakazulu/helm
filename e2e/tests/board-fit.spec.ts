@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures';
  * The board when Helm's window gets smaller or bigger:
  * - a window filled with the green light keeps filling the board (8 px inset) and comes back
  *   to its own size when restored;
- * - a window bigger than the board makes the board scroll (thin scrollbars) so all of it can be
+ * - a window bigger than the board makes the board scroll (quiet overlay scrollbars) so all of it can be
  *   reached; with room again the scrollbars go away.
  * Same page code in both worlds: the demo resizes Playwright's viewport, the app its own window.
  */
@@ -174,8 +174,7 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
   expect(b.overflow).toBe('auto');
   expect(b.sw).toBeGreaterThan(b.cw);
   expect(b.sh).toBeGreaterThan(b.ch);
-  // Helm's thin scrollbars (8 px), on the board itself; the bar and banner live outside it.
-  // Headless Chromium hides scrollbars (0 px); the app's WebView2 draws them.
+  // Helm's overlay scrollbars take no room (native bars are hidden everywhere); the bar and banner live outside it.
   expect(b.ow - b.cw).toBe(bars);
   expect(b.oh - b.ch).toBe(bars);
   expect(await page.evaluate(() => !!document.querySelector('#board #strip, #board .banner'))).toBe(false);
@@ -315,7 +314,7 @@ test.describe('board fit in the app', { tag: '@app' }, () => {
     const { page } = app;
     const [i] = await tilesOf(page, 'term');
     try {
-      await bigWindowScrolls(page, i, resizer(page), [820, 560], original, 8);
+      await bigWindowScrolls(page, i, resizer(page), [820, 560], original, 0);
     } finally {
       await resizer(page)(...original).catch(() => {});
     }

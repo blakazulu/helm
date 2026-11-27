@@ -14,6 +14,7 @@ mod grep;
 mod job;
 mod locks;
 mod logging;
+mod media;
 mod os;
 mod perf;
 mod preview;
@@ -147,6 +148,7 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(closing::CloseGuard::default())
         .manage(preview::Previews::default())
+        .manage(std::sync::Arc::new(media::Media::default()))
         .manage(std::sync::Arc::new(search::Names::default()))
         .manage(std::sync::Arc::new(grep::Greps::default()))
         .manage(std::sync::Arc::new(commands::AgentsWatcher(
@@ -158,6 +160,17 @@ pub fn run() {
         .register_uri_scheme_protocol(preview::SCHEME, |ctx, req| {
             use tauri::Manager;
             ctx.app_handle().state::<preview::Previews>().respond(&req)
+        })
+        // Video and audio previews: one file per random token, in ranges, read on
+        // a worker thread (never the main thread, never a whole file).
+        .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, req, responder| {
+            use tauri::Manager;
+            let m = ctx
+                .app_handle()
+                .state::<std::sync::Arc<media::Media>>()
+                .inner()
+                .clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(m.respond(&req)));
         })
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("helm-frames")
@@ -228,6 +241,8 @@ pub fn run() {
             commands::helm_read_bytes,
             commands::preview_put,
             commands::preview_drop,
+            commands::media_open,
+            commands::media_close,
             commands::helm_write_file,
             commands::helm_exec,
             commands::helm_open_path,

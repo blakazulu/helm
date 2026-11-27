@@ -118,6 +118,32 @@ pub fn preview_put(
     })
 }
 
+/// A token for streaming one video or audio file to the preview
+/// (`http://helmmedia.localhost/<id>`, served in ranges by `media::Media`).
+/// Logged with the type and size only.
+#[tauri::command]
+pub async fn media_open(
+    state: tauri::State<'_, Arc<crate::media::Media>>,
+    path: String,
+) -> Result<crate::media::Opened, String> {
+    let m = state.inner().clone();
+    blocking(move || {
+        timed_with("media", "open", OkLevel::Info, |kv| {
+            kv.str("type", crate::media::mime_of(&path).unwrap_or("other"));
+            let o = m.open(&path)?;
+            kv.num("bytes", o.size);
+            Ok(o)
+        })
+    })
+    .await?
+}
+
+/// Forgets a media token (its preview closed).
+#[tauri::command]
+pub fn media_close(state: tauri::State<'_, Arc<crate::media::Media>>, id: String) {
+    state.close(&id);
+}
+
 /// Forgets a preview page (its view closed or changed).
 #[tauri::command]
 pub fn preview_drop(state: tauri::State<'_, crate::preview::Previews>, id: String) {

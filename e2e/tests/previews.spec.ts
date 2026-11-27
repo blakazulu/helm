@@ -40,7 +40,7 @@ async function open(w: World, file: string) {
   await expect(w.page.locator('.peek')).toHaveCount(0);
   await w.page.evaluate((p) => (globalThis as any).eval('openPeek')(p), file);
   const peek = w.page.locator('.peek');
-  await expect(peek.locator('.split .main > :not(.msg)')).toBeVisible({ timeout: 30_000 });
+  await expect(peek.locator('.split .main > :not(.msg):not(.mm):not(.qsb)')).toBeVisible({ timeout: 30_000 });
   return peek;
 }
 
