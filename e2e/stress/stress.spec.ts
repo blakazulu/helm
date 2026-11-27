@@ -17,6 +17,7 @@ import {
   readProcCsv,
   FLOOD,
   OUT_DIR,
+  PAGE_SAMPLE,
   PROBE,
   PageSampler,
   gc,
@@ -179,6 +180,7 @@ test('soak: 12 terminals and 6 agents with steady output', { tag: '@soak' }, asy
       if (round % 10 === 0) await dump(`${round}m`);
     }
     const alive = await js<number>(pg, `tiles.filter(t=>t.term&&t.state!=='dead').length`);
+    const pageEnd = await js<Record<string, number>>(pg, PAGE_SAMPLE).catch(() => null);
     expect(alive, 'terminals still alive').toBe(18);
     const warmS = Math.min(600, (MINUTES * 60) / 4);
     await dump('end');
@@ -190,7 +192,7 @@ test('soak: 12 terminals and 6 agents with steady output', { tag: '@soak' }, asy
     await dump('end-after-gc');
     const afterGc = { rendererMbBefore: beforeGc, rendererMbAfter: rend(), ...gcHeap };
     if (DETACHED) await br.close().catch(() => {});
-    report(`soak-${MINUTES}m${DETACHED ? '-detached' : ''}${LABEL}`, { machine: machine(), exe: EXE, minutes: MINUTES, detached: DETACHED, dir: r.dir, typing: stats(latency), afterGc, memoryDumps: dumps, ...summaryOf(r, r.samplers.page, warmS) });
+    report(`soak-${MINUTES}m${DETACHED ? '-detached' : ''}${LABEL}`, { machine: machine(), exe: EXE, minutes: MINUTES, detached: DETACHED, dir: r.dir, typing: stats(latency), pageEnd, afterGc, memoryDumps: dumps, ...summaryOf(r, r.samplers.page, warmS) });
   } finally {
     await finish(r);
   }
@@ -228,8 +230,9 @@ test('flood: 4 terminals at full speed, typing into a fifth', { tag: '@flood' },
       await sleep(5000);
     }
     const done = await Promise.all([0, 1, 2].map(async (i) => /flood-done/.test(await termText(page, i))));
-    // stop the floods (Ctrl+C) and check the page is still alive and terminals answer
-    for (let i = 0; i < 4; i++) await js(page, `${term(i)}.sess.write('\\x03')`);
+    // stop the floods still running (Ctrl+C) and check the page is still alive and terminals answer.
+    // Never at an idle prompt: PSReadLine then garbles the line typed right after it (with or without Helm's fixes).
+    for (let i = 0; i < 4; i++) if (i === 3 || !done[i]) await js(page, `${term(i)}.sess.write('\\x03')`);
     await sleep(3000);
     await run(page, 0, 'echo after-flood-ok');
     await until('terminal 0 answers after the flood', 120_000, async () => /^after-flood-ok\s*$/m.test(await termText(page, 0)));
