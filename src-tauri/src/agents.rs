@@ -251,9 +251,43 @@ fn ours_for(settings: &Value, event: &str) -> Vec<String> {
     out
 }
 
-/// `settings` with Helm's hooks for `cmd`: added where missing, and an entry
-/// Helm left for another Helm path is pointed at this one. Everything else stays.
-pub fn merge(mut settings: Value, cmd: &str) -> Result<Value, String> {
+/// Removes Helm's hook entries from one event's groups (`keep_first`: all but
+/// the first). Returns whether a group was emptied by that, after dropping it.
+fn drop_ours(list: &mut Vec<Value>, keep_first: bool) -> bool {
+    let mut seen = false;
+    let mut emptied = vec![false; list.len()];
+    for (i, g) in list.iter_mut().enumerate() {
+        if let Some(hs) = g.get_mut("hooks").and_then(Value::as_array_mut) {
+            let before = hs.len();
+            hs.retain(|h| {
+                let ours = h
+                    .get("command")
+                    .and_then(Value::as_str)
+                    .is_some_and(is_ours);
+                if ours && keep_first && !seen {
+                    seen = true;
+                    return true;
+                }
+                !ours
+            });
+            emptied[i] = hs.len() < before && hs.is_empty();
+        }
+    }
+    let any = emptied.iter().any(|e| *e);
+    let mut i = 0;
+    list.retain(|_| {
+        let keep = !emptied[i];
+        i += 1;
+        keep
+    });
+    any
+}
+
+/// `settings` with Helm's hooks for `cmd`: added where missing; every entry
+/// Helm left (for any Helm path) is pointed at this one, and duplicates go.
+/// Everything else stays. Also returns the events whose list Helm created, so
+/// Uninstall removes only those lists.
+pub fn merge(mut settings: Value, cmd: &str) -> Result<(Value, Vec<String>), String> {
     let root = settings
         .as_object_mut()
         .ok_or("settings.json is not a JSON object")?;
@@ -263,71 +297,55 @@ pub fn merge(mut settings: Value, cmd: &str) -> Result<Value, String> {
     let hooks = hooks
         .as_object_mut()
         .ok_or("\"hooks\" in settings.json is not an object")?;
+    let mut created = Vec::new();
     for ev in EVENTS {
+        if !hooks.contains_key(ev) {
+            created.push(ev.to_string());
+        }
         let list = hooks
             .entry(ev.to_string())
             .or_insert_with(|| Value::Array(Vec::new()));
         let list = list
             .as_array_mut()
             .ok_or_else(|| format!("\"hooks.{ev}\" in settings.json is not a list"))?;
+        drop_ours(list, true);
         let mut present = false;
-        for g in list.iter_mut() {
-            for h in g
-                .get_mut("hooks")
-                .and_then(Value::as_array_mut)
-                .into_iter()
-                .flatten()
+        for h in list
+            .iter_mut()
+            .filter_map(|g| g.get_mut("hooks").and_then(Value::as_array_mut))
+            .flatten()
+        {
+            if h.get("command")
+                .and_then(Value::as_str)
+                .is_some_and(is_ours)
             {
-                let ours = h
-                    .get("command")
-                    .and_then(Value::as_str)
-                    .is_some_and(is_ours);
-                if ours {
-                    if !present {
-                        h["command"] = Value::String(cmd.to_string());
-                    }
-                    present = true;
-                }
+                h["command"] = Value::String(cmd.to_string());
+                present = true;
             }
         }
         if !present {
             list.push(entry(cmd));
         }
     }
-    Ok(settings)
+    Ok((settings, created))
 }
 
-/// `settings` without Helm's hooks: only those entries go, and only a group,
-/// an event or the `hooks` object that Helm's removal left empty goes with
-/// them. Empty ones the user had stay as they were.
-pub fn unmerge(mut settings: Value) -> Value {
+/// `settings` without Helm's hooks: only those entries go, a group Helm's
+/// removal left empty goes with them, and an event list only when Helm
+/// created it (`created`) and it is now empty. A user's own empty lists and
+/// groups, and the `hooks` object, stay.
+pub fn unmerge(mut settings: Value, created: &[String]) -> Value {
     let Some(hooks) = settings.get_mut("hooks").and_then(Value::as_object_mut) else {
         return settings;
     };
     for ev in EVENTS {
-        let mut drop_ev = false;
-        if let Some(list) = hooks.get_mut(ev).and_then(Value::as_array_mut) {
-            let mut emptied = vec![false; list.len()];
-            for (i, g) in list.iter_mut().enumerate() {
-                if let Some(hs) = g.get_mut("hooks").and_then(Value::as_array_mut) {
-                    let before = hs.len();
-                    hs.retain(|h| {
-                        !h.get("command")
-                            .and_then(Value::as_str)
-                            .is_some_and(is_ours)
-                    });
-                    emptied[i] = hs.len() < before && hs.is_empty();
-                }
+        let drop_ev = match hooks.get_mut(ev).and_then(Value::as_array_mut) {
+            Some(list) => {
+                drop_ours(list, false);
+                list.is_empty() && created.iter().any(|c| c == ev)
             }
-            let any = emptied.iter().any(|e| *e);
-            let mut i = 0;
-            list.retain(|_| {
-                let keep = !emptied[i];
-                i += 1;
-                keep
-            });
-            drop_ev = any && list.is_empty();
-        }
+            None => false,
+        };
         if drop_ev {
             hooks.remove(ev);
         }
@@ -459,11 +477,36 @@ pub fn backups_dir() -> PathBuf {
     e2e::app_data_dir().join("backups")
 }
 
+/// The event lists Install created, kept with the backups so Uninstall removes
+/// only those (`hooks-created.json`).
+fn created_file(backups: &Path) -> PathBuf {
+    backups.join("hooks-created.json")
+}
+
+fn read_created(backups: &Path) -> Vec<String> {
+    std::fs::read_to_string(created_file(backups))
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or_default()
+}
+
 pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<HooksDone, String> {
     let (v, _) = read_settings(path)?;
-    let merged = merge(v, &hook_command(exe))?;
+    let (merged, created) = merge(v, &hook_command(exe))?;
     let backup = backup(path, backups)?;
     write_settings(path, &merged)?;
+    let mut all = read_created(backups);
+    for c in created {
+        if !all.contains(&c) {
+            all.push(c);
+        }
+    }
+    std::fs::create_dir_all(backups).map_err(|e| e.to_string())?;
+    std::fs::write(
+        created_file(backups),
+        serde_json::to_string(&all).unwrap_or_default(),
+    )
+    .map_err(|e| format!("could not note what Install added: {e}"))?;
     Ok(HooksDone { backup })
 }
 
@@ -473,7 +516,8 @@ pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
         return Ok(HooksDone { backup: None });
     }
     let backup = backup(path, backups)?;
-    write_settings(path, &unmerge(v))?;
+    write_settings(path, &unmerge(v, &read_created(backups)))?;
+    let _ = std::fs::remove_file(created_file(backups));
     Ok(HooksDone { backup })
 }
 #[cfg(test)]
@@ -583,7 +627,17 @@ mod tests {
             install(&path, exe, &bk).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(3));
         }
-        assert_eq!(std::fs::read_dir(&bk).unwrap().count(), 3);
+        let kept = std::fs::read_dir(&bk)
+            .unwrap()
+            .filter(|e| {
+                e.as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("claude-settings-")
+            })
+            .count();
+        assert_eq!(kept, 3);
         assert!(std::fs::read_dir(dir.path()).unwrap().all(|e| {
             !e.unwrap()
                 .file_name()
@@ -629,19 +683,42 @@ mod tests {
         assert_eq!(v, json!({ "hooks": {} }));
     }
 
-    // What the user had empty stays empty; only what Helm emptied goes.
+    // What the user had empty stays empty (an empty "Stop": [] list too); only
+    // what Helm emptied and created goes.
     #[test]
-    fn uninstall_leaves_the_users_empty_groups_alone() {
-        let had = json!({ "hooks": { "Stop": [ { "hooks": [] } ] } });
-        let merged = merge(had.clone(), "\"C:/Helm/helm.exe\" --agent-hook").unwrap();
-        assert_eq!(unmerge(merged), had);
+    fn uninstall_leaves_the_users_empty_lists_and_groups_alone() {
+        let cmd = "\"C:/Helm/helm.exe\" --agent-hook";
+        let had = json!({ "hooks": { "Stop": [], "Notification": [ { "hooks": [] } ] } });
+        let (merged, created) = merge(had.clone(), cmd).unwrap();
+        assert_eq!(created, ["UserPromptSubmit"]);
+        assert_eq!(unmerge(merged, &created), had);
         let empty = json!({ "hooks": {} });
-        assert_eq!(
-            unmerge(merge(empty.clone(), "\"C:/Helm/helm.exe\" --agent-hook").unwrap()),
-            empty
-        );
+        let (m, c) = merge(empty.clone(), cmd).unwrap();
+        assert_eq!(unmerge(m, &c), empty);
     }
 
+    // Several Helm entries in one event (old installs, other paths): one is
+    // left, pointing at this Helm; Uninstall removes them all.
+    #[test]
+    fn every_helm_entry_is_repointed_or_removed() {
+        let old = "\"D:/Old/helm.exe\" --agent-hook";
+        let older = "\"E:/Older/Helm/helm.exe\" --agent-hook";
+        let had = json!({ "hooks": { "Stop": [
+            { "hooks": [ { "type": "command", "command": old } ] },
+            { "hooks": [ { "type": "command", "command": "echo mine" }, { "type": "command", "command": older } ] }
+        ] } });
+        let cmd = "\"C:/Helm/helm.exe\" --agent-hook";
+        let (m, c) = merge(had, cmd).unwrap();
+        for ev in EVENTS {
+            assert_eq!(ours_for(&m, ev), vec![cmd.to_string()], "{ev}");
+        }
+        assert_eq!(m["hooks"]["Stop"][1]["hooks"][0]["command"], "echo mine");
+        let back = unmerge(m, &c);
+        assert_eq!(
+            back,
+            json!({ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo mine" } ] } ] } })
+        );
+    }
     #[test]
     fn a_byte_order_mark_is_read_and_a_symlink_written_through() {
         let dir = tempfile::tempdir().unwrap();

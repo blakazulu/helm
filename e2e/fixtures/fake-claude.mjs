@@ -13,7 +13,8 @@
  *
  * FAKE_CLAUDE_SCENARIO: "full" (default) or "stubborn" (works forever, ignores Ctrl+C).
  * FAKE_CLAUDE_CTRL: a file the test writes "swap" into to change the open menu
- * (another question, other options), as Claude Code does when a new prompt comes.
+ * (another question, other options), or "swapcmd" for the same question about another command.
+ * FAKE_CLAUDE_FIRST_CMD: the command its first permission dialog asks about.
  * Usage: node fake-claude.mjs [prompt]
  */
 import { spawn } from 'node:child_process';
@@ -124,7 +125,7 @@ function prompt(text) {
     td[1][1] = true;
     say('● Read(docs/ROADMAP.md)', '  ⎿  Read 139 lines', '', '● Bash(git commit -m "feat: staging seed script")', '  ⎿  [main 4c1e9a2] 2 files changed', '');
     mode = 'menu';
-    menu = { q: 'Do you want to proceed?', cmd: 'git push origin main', opts: ['Yes', "Yes, and don't ask again for git push commands in this project", 'No, and tell Claude what to do differently (esc)'], sel: 0 };
+    menu = { q: 'Do you want to proceed?', cmd: process.env.FAKE_CLAUDE_FIRST_CMD || 'git push origin main', opts: ['Yes', "Yes, and don't ask again for git push commands in this project", 'No, and tell Claude what to do differently (esc)'], sel: 0 };
     draw();
     hook('Notification', { message: 'Claude needs your permission to use Bash', notification_type: 'permission_prompt' });
   }, td);
@@ -196,6 +197,12 @@ if (CTRL)
       return;
     }
     fs.rmSync(CTRL, { force: true });
+    if (c === 'swapcmd' && mode === 'menu') {
+      // the same question and options, another command (a second permission dialog in a row)
+      menu = { ...menu, cmd: 'rm -rf node_modules', sel: 0 };
+      record({ ev: 'swapped-cmd' });
+      draw();
+    }
     if (c === 'swap' && mode === 'menu') {
       menu = { q: 'Do you want to run the deploy script?', cmd: 'npm run deploy -- --prod', opts: ['Yes', 'No, and tell Claude what to do differently (esc)'], sel: 0 };
       record({ ev: 'swapped' });

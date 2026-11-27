@@ -248,9 +248,29 @@ pub fn ship_refusal(args: &[String]) -> Option<String> {
             }
         }
         "checkout" => {
-            if after.iter().any(|a| a.starts_with('-') || *a == ".") {
+            // exactly one branch name: never a path, `.`, `--` or an option
+            let ok = matches!(after.as_slice(), [b] if !b.starts_with('-') && *b != "." && !b.contains(':'));
+            if !ok {
                 return Some("Ship only switches branches, never discards changes".into());
             }
+        }
+        "commit" => {
+            // only a message (-m <text> or -F <file>) and -q: never --amend or skipping hooks
+            let mut i = 0;
+            while i < after.len() {
+                match after[i] {
+                    "-m" | "-F" if i + 1 < after.len() => i += 2,
+                    "-q" | "--quiet" => i += 1,
+                    other => return Some(format!("Ship never commits with {other}")),
+                }
+            }
+        }
+        "diff" | "show" | "log"
+            if after
+                .iter()
+                .any(|a| a.starts_with("--output") || *a == "-o") =>
+        {
+            return Some("Ship never writes git output to a file".into());
         }
         "branch" => {
             const READ: &[&str] = &[
@@ -277,16 +297,17 @@ pub fn ship_refusal(args: &[String]) -> Option<String> {
                 return Some("Ship only reads remotes".into());
             }
         }
-        "fetch"
-            if after.iter().any(|a| {
-                a.starts_with("--prune")
-                    || *a == "-p"
-                    || *a == "--all"
-                    || a.starts_with('+')
-                    || a.contains(':')
-            }) =>
-        {
-            return Some("Ship only fetches, never prunes".into());
+        "fetch" => {
+            // only `fetch [-q] <remote>`: no prune, refspecs, upload-pack, refmap or force
+            let plain = |a: &&str| {
+                *a == "-q"
+                    || *a == "--quiet"
+                    || (!a.starts_with('-') && !a.contains(':') && !a.starts_with('+'))
+            };
+            if !after.iter().all(plain) || after.iter().filter(|a| !a.starts_with('-')).count() > 1
+            {
+                return Some("Ship only fetches from a remote, never prunes".into());
+            }
         }
         _ => {}
     }
@@ -803,6 +824,18 @@ mod tests {
             &["checkout", "-b", "x"],
             &["checkout", "--", "a.txt"],
             &["checkout", "."],
+            &["checkout", "main", "a.txt"],
+            &["checkout"],
+            &["fetch", "-P", "origin"],
+            &["fetch", "--upload-pack=x", "origin"],
+            &["fetch", "-f", "origin"],
+            &["fetch", "--refmap=x", "origin"],
+            &["fetch", "origin", "other"],
+            &["commit", "--amend", "-m", "x"],
+            &["commit", "--no-verify", "-m", "x"],
+            &["commit", "-m"],
+            &["diff", "--output=x.txt"],
+            &["show", "--output", "x.txt"],
         ] {
             assert!(ship_refusal(&v(bad)).is_some(), "{bad:?}");
         }
@@ -811,6 +844,9 @@ mod tests {
             &["push", "-u", "origin", "main"],
             &["-c", "core.quotepath=false", "status"],
             &["commit", "-F", "msg.txt"],
+            &["commit", "-q", "-m", "feat: x"],
+            &["fetch", "-q", "origin"],
+            &["rev-parse", "--abbrev-ref", "main@{upstream}"],
             &["merge", "--no-edit", "main"],
             &["rev-list", "--left-right", "--count", "origin/main...main"],
             &["push", "-u", "origin", "main:main"],
@@ -841,12 +877,7 @@ mod tests {
             r
         };
         run_ok(&["add", "-A"]);
-        run_ok(&[
-            "commit",
-            "--no-verify",
-            "-m",
-            "feat: a & b | %PATH% \"quoted\"",
-        ]);
+        run_ok(&["commit", "-m", "feat: a & b | %PATH% \"quoted\""]);
         let msg = run_ok(&["log", "-1", "--format=%s"]);
         assert_eq!(msg.stdout.trim(), "feat: a & b | %PATH% \"quoted\"");
         let remote = bare.path().to_string_lossy().into_owned();

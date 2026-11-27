@@ -129,6 +129,24 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
   }
   await page.waitForTimeout(150);
   expect(await isOpen(page)).toBe(false);
+  // nor both Shift keys pressed together (left and right at once), twice, or once and then a single tap
+  await page.waitForTimeout(500);
+  for (let i = 0; i < 2; i++) {
+    await page.keyboard.down('ShiftLeft');
+    await page.keyboard.down('ShiftRight');
+    await page.keyboard.up('ShiftRight');
+    await page.keyboard.up('ShiftLeft');
+  }
+  await page.keyboard.press('ShiftLeft');
+  await page.waitForTimeout(150);
+  expect(await isOpen(page)).toBe(false);
+  // while one tap of the right Shift and one of the left still counts
+  await page.waitForTimeout(500);
+  await page.keyboard.press('ShiftRight');
+  await page.keyboard.press('ShiftLeft');
+  await expect.poll(() => isOpen(page)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => isOpen(page)).toBe(false);
   // nor in a text field such as the sidebar's folder box (the setting is off)
   await page.locator('#root-in').focus();
   await page.waitForTimeout(500);

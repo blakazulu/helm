@@ -876,6 +876,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .ck-opt kbd{flex:none;min-width:calc(20px*var(--k));text-align:center;background:rgba(255,255,255,.1);color:var(--text)}
 .ck-opt.no{color:#FFB3AE}
 .ck-opt.sel{box-shadow:inset 0 0 0 1px rgba(255,197,61,.35)}
+.ck-opt:disabled,.ck-qk:disabled{opacity:.5;pointer-events:none}
 .ck-opt:focus-visible,.ck-qk:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
 .ck-quick{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
 .ck-quick .sp{flex:1}
@@ -3473,6 +3474,8 @@ function spBuild(){
   Object.assign(SP,{el,scrim,inp:el.querySelector('.sp-in'),body:el.querySelector('.sp-body'),nl:el.querySelector('.sp-names'),vs:el.querySelector('.sp-vs'),
     prog:el.querySelector('.sp-prog'),pv:el.querySelector('.sp-pv'),stEl:el.querySelector('.sp-st'),hints:el.querySelector('.sp-hints')});
   SP.c=spContentCtl();
+  /* a search still running when the page goes (reload, close) is cancelled in Rust too */
+  if(!SP.pagehide){SP.pagehide=true;addEventListener('pagehide',()=>{try{SP.c?.cancel();}catch{}});}
   scrim.addEventListener('click',()=>spClose(false));
   el.querySelector('.sp-tok').onclick=()=>{spMode('names');SP.inp.focus();};
   for(const b of el.querySelectorAll('.sp-seg button,.sp-tg,.sp-tok'))b.addEventListener('mousedown',e=>e.preventDefault());
@@ -3625,7 +3628,7 @@ function spSnippet(h){const s=h.text,lead=s.length-s.trimStart().length;let cut=
   for(const [a,b] of r){if(b<=p)continue;const aa=Math.max(a,p);out+=esc(s.slice(p,aa))+'<mark>'+esc(s.slice(aa,b))+'</mark>';p=b;if(p-cut>300)break;}
   return out+esc(s.slice(p,p+300));}
 function spContentCtl(){
-  let groups=[],rows=[],token=0,timer=0,files=0,matches=0,searched=0,capped=false,done=true,t0=0,ms=0,cancel=null,buildRaf=0,first=true;const collapsed=new Set();
+  let groups=[],rows=[],token=0,timer=0,files=0,matches=0,searched=0,capped=false,timedOut=false,done=true,t0=0,ms=0,cancel=null,buildRaf=0,first=true;const collapsed=new Set();
   const rowF=()=>Math.round(27*spK()),rowL=()=>Math.round(21*spK());
   const vl=spVList(SP.vs,{h:r=>r.t==='f'?rowF():rowL(),render(r,el,s){
     if(r.t==='f'){const g=r.g,ns=Math.max(g.rel.lastIndexOf('/'),g.rel.lastIndexOf('\\'))+1,name=g.rel.slice(ns);
@@ -3643,20 +3646,20 @@ function spContentCtl(){
   const buildSoon=()=>{if(!buildRaf)buildRaf=requestAnimationFrame(()=>{buildRaf=0;build(true);
     if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();});};
   function stat(){const st=SP.st;if(!st.q){spStatus('');return;}
-    spStatus(done?`<b>${nf(matches)}${capped?'+':''}</b> matches in <b>${nf(files)}</b> files, ${Math.round(ms)} ms`:`Searching: <b>${nf(matches)}</b> matches in <b>${nf(files)}</b> files`);}
+    spStatus(done?`<b>${nf(matches)}${capped?'+':''}</b> matches in <b>${nf(files)}</b> files, ${Math.round(ms)} ms${timedOut?'. Search timed out, so some files were not searched':''}`:`Searching: <b>${nf(matches)}</b> matches in <b>${nf(files)}</b> files`);}
   function stop(){token++;clearTimeout(timer);cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
   function start(){
-    stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;first=true;collapsed.clear();vl.sel=-1;
+    stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;timedOut=false;first=true;collapsed.clear();vl.sel=-1;
     build(false);vl.top();
     if(!st.q){done=true;setEmpty(EMPTY());spStatus('');spPreview(null);return;}
     setEmpty('');done=false;t0=performance.now();SP.prog.classList.add('on');stat();
     const o={dir:spScopeDir(st.scope),root:spRoot(),query:st.q,case:!!st.cs,word:!!st.ww,regex:!!st.rx,include:st.inc,exclude:st.exc};
     cancel=spBackend().content(o,{dead:()=>my!==token,
       batch(fs){if(my!==token)return;for(const f of fs){groups.push(f);files++;matches+=f.n;}buildSoon();},
-      done(d){if(my!==token)return;done=true;ms=performance.now()-t0;capped=!!d.capped;files=d.files??files;matches=d.matches??matches;searched=d.searched||0;
+      done(d){if(my!==token)return;done=true;ms=performance.now()-t0;capped=!!d.capped;timedOut=!!d.timedOut;files=d.files??files;matches=d.matches??matches;searched=d.searched||0;
         SP.prog.classList.remove('on');cancelAnimationFrame(buildRaf);buildRaf=0;build(true);if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();
-        if(!groups.length){setEmpty(`No results for <b>${esc(st.q)}</b>${st.scope.type!=='root'?' in '+esc(spScopeLabel(st.scope)):''}.`);spPreview(null);}
-        log.debug('search','in files',{files,matches,searched,ms:Math.round(ms),capped});
+        if(!groups.length){setEmpty(`No results for <b>${esc(st.q)}</b>${st.scope.type!=='root'?' in '+esc(spScopeLabel(st.scope)):''}.${timedOut?' Search timed out before every file was searched.':''}`);spPreview(null);}
+        log.debug('search','in files',{files,matches,searched,ms:Math.round(ms),capped,timedOut});
         if(ms>3000)log.info('search','slow search in files',{files,matches,searched,ms:Math.round(ms)});},
       error(msg){if(my!==token)return;done=true;SP.prog.classList.remove('on');setEmpty('');spPreview(null);spStatus(esc(msg),true);}});
   }
@@ -3728,13 +3731,20 @@ function spKey(e){
    second release, so Alt+Shift (a layout switch), Shift held for a capital or Shift+click never count. Not while
    a terminal, the editor or a text field has the keys (rename, the root box, a sheet's search, an answer field),
    unless Settings > Search allows it; never while Settings, a question or the Ship sheet is open. */
-const SHIFT2={down:0,other:false,tapUp:-1e9};
+const SHIFT2={down:0,other:false,tapUp:-1e9,held:new Set()};
 const spTyping=t=>!!t?.closest?.('.xterm,.ed,input,textarea,select,[contenteditable]:not([contenteditable=false])')&&!t.closest('.spot');
+/* which Shift (left or right): both down together is a chord, never a tap */
+const shiftKey=e=>e.code||'Shift'+e.location;
 addEventListener('keydown',e=>{
-  if(e.key==='Shift'){if(!e.repeat){SHIFT2.down=performance.now();SHIFT2.other=e.ctrlKey||e.altKey||e.metaKey;}return;}
+  if(e.key==='Shift'){if(!e.repeat){SHIFT2.held.add(shiftKey(e));
+      if(SHIFT2.held.size>1){SHIFT2.other=true;SHIFT2.tapUp=-1e9;}
+      else{SHIFT2.down=performance.now();SHIFT2.other=e.ctrlKey||e.altKey||e.metaKey;}}return;}
   SHIFT2.other=true;SHIFT2.tapUp=-1e9;},true);
 addEventListener('keyup',e=>{
   if(e.key!=='Shift')return;const now=performance.now();
+  SHIFT2.held.delete(shiftKey(e));
+  /* the first of two held Shifts let go: still a chord until both are up */
+  if(SHIFT2.held.size){SHIFT2.other=true;return;}
   const tap=!SHIFT2.other&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&now-SHIFT2.down<300;
   if(!tap){SHIFT2.tapUp=-1e9;return;}
   if(SHIFT2.down-SHIFT2.tapUp>=400){SHIFT2.tapUp=now;return;}
@@ -3742,7 +3752,7 @@ addEventListener('keyup',e=>{
   if(dialogOpen||PF.el||SH.el)return;
   if(spTyping(e.target)&&!SET.shiftSearch)return;
   spOpen('names',{now:true});},true);
-const shiftReset=()=>{SHIFT2.other=true;SHIFT2.tapUp=-1e9;};
+const shiftReset=()=>{SHIFT2.other=true;SHIFT2.tapUp=-1e9;SHIFT2.held.clear();};
 addEventListener('blur',shiftReset);
 addEventListener('pointerdown',shiftReset,true);
 addEventListener('wheel',shiftReset,{capture:true,passive:true});
@@ -5196,7 +5206,8 @@ const AGP=(()=>{
     const n=L.length;if(!n)return out;
     const b=box(L);let end=n;
     if(b&&L.slice(b.end+1).filter(s=>s.trim()).length<=10&&!SHELLP.some(r=>r.test(L[n-1]))){out.box=true;end=b.top;}
-    const m=out.box?null:menu(L,Math.max(0,n-45));
+    /* no menu under a shell prompt: Claude Code has ended there, and a digit must never go to the shell */
+    const m=out.box||SHELLP.some(r=>r.test(L[n-1]))?null:menu(L,Math.max(0,n-45));
     if(m){out.ask=m;end=m.top;}
     out.ctx=ctxOf(L);
     /* working: Claude's spinner line ("✻ Pondering… (12s · esc to interrupt)") near the bottom */
@@ -5311,7 +5322,9 @@ function ckApply(t,p){
   if(p.last)a.last=p.last;if(p.ctx!=null)a.ctx=p.ctx;a.err=p.error;a.subs=st==='working'?p.subs:[];
   a.ask=st==='waiting'?ask:null;
   /* a new question shows the tray again and clears the picks */
-  const ak=a.ask?JSON.stringify([a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];}
+  /* the key names the exact question: its kind, the tool and its command (two permission dialogs with the same
+     question and options are still different answers), the question, the options */
+  const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];}
   if(st!==prev){
     a.st=st;a.since=now;
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
@@ -5345,7 +5358,11 @@ async function ckHooksRead(){
   try{const list=await desktop.helm.agentsStates(),next=new Map();
     for(const s of list){const known=CK.sess.get(s.id);
       if(!known&&s.session)CK.sess.set(s.id,s.session);
-      if(known&&s.session&&s.session!==known){const keep=CK.hooks.get(s.id);if(keep)next.set(s.id,keep);continue;}
+      /* another session id: a nested claude while this one works is ignored; a new session after /clear (the
+         window not working) takes the window over */
+      if(known&&s.session&&s.session!==known){const w=tiles.find(x=>x.aid===s.id);
+        if(w?.ag?.st==='working'){const keep=CK.hooks.get(s.id);if(keep)next.set(s.id,keep);continue;}
+        CK.sess.set(s.id,s.session);}
       next.set(s.id,s);}
     CK.hooks=next;
     for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);}
@@ -5419,6 +5436,8 @@ function ckNoteCard(kind,title,body,t){
 function ckTryAnswer(t,key,ans){
   if(!t?.ag)return false;
   ckScan(t);
+  /* a second click (a double-click) on a question just answered: the screen may still show it for a moment */
+  if(key===t.ag.answeredKey&&Date.now()<(t.ag.quietUntil||0)){log.info('agents','repeat answer ignored');return false;}
   if(t.ag.st!=='waiting'||t.ag.askKey!==key){toast('The question changed. Read it again before answering',3600);log.info('agents','stale answer refused');ckPaint();return false;}
   ckAnswer(t,ans);return true;
 }
@@ -5482,17 +5501,20 @@ function ckWindow(t){
   tray.addEventListener('click',ckClick);
   a.sig='';ckTickSync();
 }
+/* one click per question: its answer buttons turn off at once (a double-click sends one answer) */
+function ckLock(el){for(const b of el.closest('.ck-ask')?.querySelectorAll('[data-ck=answer],[data-ck=send-picks]')||[])b.disabled=true;}
 function ckAskHTML(t,where){
   const a=t.ag,k=a.ask;if(!k)return '';
+  const off=a.askKey===a.answeredKey&&Date.now()<(a.quietUntil||0)?' disabled':'';
   const name=ckName(t),picks=a.picks||[];let body='';
   if(k.cmd)body+=`<div class="ck-cmd">${esc((k.head&&!/^bash/i.test(k.head)?k.head+': ':'')+k.cmd)}</div>`;
   /* keys: agent.answer */
-  if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer" data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
+  if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer"${off} data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
   if(k.kind==='multi')body+=`<div class="ck-mq">${k.items.map((q,i)=>`<div class="ck-mq-row"><span class="n">${i+1}</span><span class="t">${esc(q)}</span><span class="ck-seg"><button data-ck="pick" data-i="${i}" data-v="yes" aria-pressed="${picks[i]==='yes'}">yes</button><button data-ck="pick" data-i="${i}" data-v="no" aria-pressed="${picks[i]==='no'}">no</button></span></div>`).join('')}</div>`;
   let quick='';
-  if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer" data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks">Send picks</button>`;
-  else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer" data-opt="${esc(y.k)}">yes</button>`;}
-  else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer" data-text="${x}">${x}</button>`).join('');
+  if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer"${off} data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks"${off}>Send picks</button>`;
+  else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer"${off} data-opt="${esc(y.k)}">yes</button>`;}
+  else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer"${off} data-text="${x}">${x}</button>`).join('');
   /* a wait known only from the hooks (no menu or question on screen): nothing to answer from here, only Show */
   const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
   return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
@@ -5627,9 +5649,9 @@ function ckClick(e){
   const host=el.closest('[data-aid]'),t=host?tiles.find(x=>x.aid===host.dataset.aid):tiles.find(x=>x.ckTray&&x.ckTray.contains(el));
   const act=el.dataset.ck;
   switch(act){
-    case 'answer':if(t)ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});break;
+    case 'answer':if(t){ckLock(el);ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});}break;
     case 'pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]);p[+el.dataset.i]=el.dataset.v;ckPaint();}break;
-    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
+    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckLock(el);ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
     case 'tray-off':case 'show-term':if(t){t.ag.trayOff=true;ckPaint();t.term?.focus();}break;
     case 'focus':if(t)ckFocus(t);break;
     case 'stop':e.stopPropagation();if(t)ckStop(t);break;
@@ -5673,7 +5695,9 @@ function convFor(top){
 const SHIPS=new Map();
 const shipOf=top=>{const k=FS.norm(top);let s=SHIPS.get(k);if(!s){s={top,st:'ready',steps:[],i:0,msg:'',mode:'direct',done:null};SHIPS.set(k,s);}return s;};
 const SHIP_MODE={v:'direct'};
-const repoDirty=r=>!!r&&(repoChanges(r).length>0||(r.ahead||0)>0);
+/* something to ship: changes, or commits ahead of the upstream beyond what the last Ship left (a branch tracking
+   another remote stays ahead of it after Ship pushed to origin) */
+const repoDirty=r=>{if(!r)return false;const s=SHIPS.get(FS.norm(r.top));return repoChanges(r).length>0||(r.ahead||0)>(s?.done?.ahead??0);};
 /* the projects Ship lists: changes or commits to push, or a run going or stopped; kept until the next git check */
 let shipMemo=null;
 function shipList(){
@@ -5723,18 +5747,24 @@ const ymd=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()
 async function changelogRelease(top,v){
   const p=top+FS.sep+'CHANGELOG.md';let text;
   try{const f=await FS.load(p);if(f.kind!=='text'||f.lossy)return{ok:false,msg:'CHANGELOG.md could not be read as text; move [Unreleased] by hand'};text=f.text;}catch{return{ok:false,msg:'No CHANGELOG.md; nothing moved'};}
-  const nl=text.includes('\r\n')?'\r\n':'\n';
-  if(!/^##[ \t]*\[Unreleased\][ \t]*(?=\r?$)/mi.test(text))return{ok:false,msg:'CHANGELOG.md is not in Keep a Changelog form (no ## [Unreleased]); move the entries by hand'};
-  if(new RegExp('^##\\s*\\['+v.replace(/\./g,'\\.')+'\\]','m').test(text))return{ok:true,msg:'CHANGELOG.md already has ['+v+']'};
-  let out=text.replace(/^##[ \t]*\[Unreleased\][ \t]*(?=\r?$)/mi,m=>m+nl+nl+'## ['+v+'] - '+ymd());
-  out=out.replace(/^\[Unreleased\]:[ \t]*(\S+)\/compare\/(\S+?)\.\.\.HEAD[ \t]*(?=\r?$)/mi,(m,base,from)=>`[Unreleased]: ${base}/compare/v${v}...HEAD${nl}[${v}]: ${base}/compare/${from}...v${v}`);
+  const nl=text.includes('\r\n')?'\r\n':'\n',rx=x=>x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const head=/^##[ \t]*\[Unreleased\][ \t]*(?=\r?$)/mi;
+  if(!head.test(text))return{ok:false,msg:'CHANGELOG.md is not in Keep a Changelog form (no ## [Unreleased]); move the entries by hand'};
+  if(new RegExp('^##[ \\t]*\\['+rx(v)+'\\]','m').test(text))return{ok:true,msg:'CHANGELOG.md already has ['+v+']'};
+  /* nothing under [Unreleased]: no empty release section */
+  const body=text.match(/^##[ \t]*\[Unreleased\][^\n]*\n([\s\S]*?)(?=^##[ \t]*\[|^\[[^\]]+\]:|(?![\s\S]))/mi)?.[1]||'';
+  if(!/^\s*[-*]\s+\S/m.test(body))return{ok:false,msg:'[Unreleased] is empty, so no ['+v+'] section was added; add the entries, then move them'};
+  let out=text.replace(head,m=>m+nl+nl+'## ['+v+'] - '+ymd());
+  /* compare links keep the project's own tag style (v1.2.3 or 1.2.3), taken from the link that is there */
+  out=out.replace(/^\[Unreleased\]:[ \t]*(\S+)\/compare\/(\S+?)\.\.\.HEAD[ \t]*(?=\r?$)/mi,(m,base,from)=>{const pre=from.replace(/\d+\.\d+\.\d+.*$/,'');return `[Unreleased]: ${base}/compare/${pre}${v}...HEAD${nl}[${v}]: ${base}/compare/${from}...${pre}${v}`;});
   await FS.write(p,out);return{ok:true,msg:'CHANGELOG.md: [Unreleased] is now ['+v+'] - '+ymd()};
-}
-function shipSteps(top){
+}function shipSteps(top){
   const r=REPOS.get(FS.norm(top)),conv=convFor(top),br=conv?.br.length?conv.br:[r?.branch||'main'],[b,b2]=br,g=(a,ms)=>shipGit.run(top,a,ms),s=shipOf(top);
   const ok=out=>({st:'ok',out}),warn=out=>({st:'warn',out}),fail=out=>({st:'fail',out}),skip=out=>({st:'skip',out});
   s.br=br;
   const bump=!!conv?.before&&/version/i.test(conv.before);
+  /* -u only for a branch with no upstream yet; one tracking another remote keeps it */
+  const pushArgs=async x=>(await g(['rev-parse','--abbrev-ref',x+'@{upstream}'])).code===0?['push','origin',x]:['push','-u','origin',x];
   const steps=[];
   steps.push({id:'log',t:'Changelog has an [Unreleased] entry',c:'CHANGELOG.md',run:async()=>{
     let text='';try{const f=await FS.load(top+FS.sep+'CHANGELOG.md');text=f.kind==='text'?f.text:'';}catch{return warn('No CHANGELOG.md in this project');}
@@ -5751,7 +5781,8 @@ function shipSteps(top){
     /* a bump runs only when the version still matches origin's (the same check as the pre-push hook) */
     let was='';
     if(bump){was=await pkgVersion(top);const sh=await g(['show','origin/'+b+':package.json']);let remote='';try{remote=sh.code===0?String(JSON.parse(sh.out).version||''):'';}catch{}
-      if(was&&remote&&was!==remote)return skip('Already bumped: '+was+' here, '+remote+' on origin/'+b);}
+      /* already bumped: no second bump, but the changelog still gets its section for this version */
+      if(was&&remote&&was!==remote){const cl=await changelogRelease(top,was);return(cl.ok?skip:warn)('Already bumped: '+was+' here, '+remote+' on origin/'+b+'. '+cl.msg);}}
     const x=await shipGit.exec(top,conv.before);if(x.code!==0)return fail(tailOf(x.out)||'exit code '+x.code);
     if(!bump)return ok(tailOf(x.out));
     const now=await pkgVersion(top);if(!now||now===was)return warn(tailOf(x.out,6)+'\nThe version did not change ('+(now||'no package.json')+'); CHANGELOG.md left as it is.');
@@ -5762,12 +5793,12 @@ function shipSteps(top){
     const msg=s.msg.trim();if(!msg)return fail('There are changes to commit: type a commit message first.');
     const ad=await g(['add','-A']);if(ad.code!==0)return fail(tailOf(ad.out));
     const c=await shipGit.commit(top,msg);return c.code===0?ok(tailOf(c.out,4)):fail(tailOf(c.out));}});
-  steps.push({id:'push',t:'Push '+b,c:'git push -u origin '+b,run:async()=>{
-    const x=await g(['push','-u','origin',b],PUSH_MS);if(x.code===0)return ok(tailOf(x.out,6)||b+' pushed');
+  steps.push({id:'push',t:'Push '+b,c:'git push origin '+b,run:async()=>{
+    const x=await g(await pushArgs(b),PUSH_MS);if(x.code===0)return ok(tailOf(x.out,6)||b+' pushed');
     return conv?.twice?warn('The pre-push hook stopped this push (expected). Pushing again.\n'+tailOf(x.out,6)):fail(tailOf(x.out));}});
   if(conv?.twice)steps.push({id:'push-again',t:'Push '+b+' again',c:'git push origin '+b,run:async()=>{
     if(s.steps.find(x=>x.id==='push')?.st==='ok')return skip('The first push went through');
-    const x=await g(['push','-u','origin',b],PUSH_MS);return x.code===0?ok(tailOf(x.out,6)||b+' pushed'):fail(tailOf(x.out));}});
+    const x=await g(await pushArgs(b),PUSH_MS);return x.code===0?ok(tailOf(x.out,6)||b+' pushed'):fail(tailOf(x.out));}});
   if(b2){
     steps.push({id:'merge',t:'Merge '+b+' into '+b2,c:'git checkout '+b2+', git merge '+b+', git checkout '+b,run:async()=>{
       /* never switch branches over uncommitted work */
@@ -5783,7 +5814,7 @@ function shipSteps(top){
         const why=ab.code===0?'The merge stopped (conflicts?) and was undone, so nothing was merged.':'The merge stopped and could not be undone ('+tailOf(ab.out,3)+'): finish or abort it on '+b2+' by hand.';
         return fail(tailOf(o)+'\n'+(ab.code===0?await back(why):why));}
       const k=await g(['checkout',b]);o+=k.out;return k.code===0?ok(tailOf(o,6)):fail(tailOf(o)+'\nMerged, but could not check out '+b+' again: you are on '+b2+'.');}});
-    steps.push({id:'push2',t:'Push '+b2,c:'git push origin '+b2,run:async()=>{const x=await g(['push','origin',b2],PUSH_MS);return x.code===0?ok(tailOf(x.out,6)||b2+' pushed'):fail(tailOf(x.out));}});
+    steps.push({id:'push2',t:'Push '+b2,c:'git push origin '+b2,run:async()=>{const x=await g(await pushArgs(b2),PUSH_MS);return x.code===0?ok(tailOf(x.out,6)||b2+' pushed'):fail(tailOf(x.out));}});
   }
   steps.push({id:'verify',t:'Verify 0 0',c:br.map(x=>`git rev-list --left-right --count origin/${x}...${x}`).join(' ; '),run:async()=>{
     const res=[];for(const x of br){const v=await g(['rev-list','--left-right','--count','origin/'+x+'...'+x]);const nums=(v.out||'').trim().split(/\s+/);res.push({x,ok:v.code===0&&nums[0]==='0'&&nums[1]==='0',n:v.code===0?nums.join(' '):'?'});}
@@ -5801,7 +5832,7 @@ async function shipRun(top,from=0){
     if(r.st==='fail'){s.st='failed';shipMemo=null;ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
   }
   /* back to ready: the checklist stays on show as "Shipped" until the project has something new to ship */
-  s.st='ready';s.done={at:Date.now(),br:s.br};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);ckPaint();toast(baseName(top)+' shipped');return true;
+  s.st='ready';s.done={at:Date.now(),br:s.br,ahead:Infinity};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);s.done.ahead=REPOS.get(FS.norm(top))?.ahead||0;shipMemo=null;ckPaint();toast(baseName(top)+' shipped');return true;
 }
 /* Hand to Claude: an agent window in the project gets the user's own word for it */
 function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' push'});log.info('ship','handed to Claude');toast('Claude got "push" in '+baseName(top));return t;}
@@ -5863,7 +5894,7 @@ function shipRender(){
     h=`<h2>Push all</h2><span style="flex:1"></span>${mode}<button class="mini pri" data-sh="pushall"${list.length?'':' disabled'}>Push all ${list.length}</button>`;
     b=`<div class="ck-pane-top"><small>Every project with changes whose Claude windows are all idle, one after another, each by its own convention. A project with uncommitted changes needs a commit message.</small></div>`+
       (list.length?list.map(top=>{const st=shipStatus(top),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0,c=convFor(top),s=shipOf(top);
-        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top))}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n?`<input data-sh-msg="${esc(top)}" placeholder="Commit message for ${n} change${n>1?'s':''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
+        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top))}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n||c?.before?`<input data-sh-msg="${esc(top)}" placeholder="Commit message${n?' for '+n+' change'+(n>1?'s':''):''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
   }else{
     const top=SH.cur,s=shipOf(top),c=convFor(top),r=REPOS.get(FS.norm(top)),br=c?.br.length?c.br:[r?.branch||'?'],n=r?repoChanges(r).length:0,busy=shipAgents(top);key=top;
     if(!s.steps.length||(s.st==='ready'&&!s.done))s.steps=shipSteps(top);
@@ -5872,7 +5903,7 @@ function shipRender(){
     const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry.'}:s.done&&!repoDirty(r)?{c:'ok',t:'Shipped, '+s.done.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
     b=`<div class="ck-flow"><div class="nd"><span class="bn">${esc(br[0])}</span><small>push</small></div>${br[1]?`<div class="ln"><span>merge</span></div><div class="nd"><span class="bn t2">${esc(br[1])}</span><small>push</small></div>`:''}<span class="rule">${esc(rule)}</span></div>`+
       shipFilesHTML(top)+
-      (n?`<div class="ck-msg"><input data-sh-msg="${esc(top)}" placeholder="Commit message (required to commit)" value="${esc(s.msg)}" aria-label="Commit message" spellcheck="false"></div>`:'')+
+      (n||c?.before?`<div class="ck-msg"><input data-sh-msg="${esc(top)}" placeholder="${n?'Commit message (required to commit)':'Commit message (for what '+esc(c.before)+' changes)'}" value="${esc(s.msg)}" aria-label="Commit message" spellcheck="false"></div>`:'')+
       `<div class="ck-ctl">${mode}<span class="sp"></span><button class="mini pri" data-sh="ship"${s.st==='running'||(s.done&&!repoDirty(r))?' disabled':''}>${s.st==='running'?'Shipping…':s.done&&!repoDirty(r)?'Shipped':'Ship'}</button></div>`+
       `<div class="ck-note2 ${note.c}">${esc(note.t)}</div>`+shipStepsHTML(s);
   }
