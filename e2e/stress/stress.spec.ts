@@ -53,6 +53,10 @@ const EXE = process.env.HELM_E2E_EXE || (fs.existsSync(PERF_EXE) ? PERF_EXE : AP
 const MINUTES = Number(process.env.HELM_STRESS_MINUTES || 60);
 const SAMPLE_S = Number(process.env.HELM_STRESS_SAMPLE_S || 15);
 const BIG = Number(process.env.HELM_STRESS_BIG || 100_000);
+/** Soak without DevTools attached during the run (only the process sampler), to rule the test's own client out. */
+const DETACHED = process.env.HELM_STRESS_DETACHED === '1';
+/** Added to result names, so two runs side by side (two builds) keep their own. */
+const LABEL = process.env.HELM_STRESS_LABEL ? `-${process.env.HELM_STRESS_LABEL}` : '';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -67,7 +71,7 @@ async function start(name: string, extraEnv: Record<string, string> = {}, sbOpts
   await page.addInitScript(PROBE);
   await page.reload({ waitUntil: 'load' });
   await until('real mode and the first terminal', 60_000, () => js<boolean>(page, `REAL&&tiles.some(t=>t.kind==='term'&&t.term)`));
-  const dir = path.join(OUT_DIR, `${stamp()}-${name}`);
+  const dir = path.join(OUT_DIR, `${stamp()}-${name}${LABEL}`);
   fs.mkdirSync(dir, { recursive: true });
   const pageCsv = path.join(dir, 'page.csv'), procCsv = path.join(dir, 'proc.csv');
   const ps = new PageSampler(page, pageCsv, sb.root);
@@ -143,38 +147,50 @@ test('soak: 12 terminals and 6 agents with steady output', { tag: '@soak' }, asy
 
     const latency: number[] = [];
     const dumps: Record<string, unknown> = {};
+    let br = r.app.browser;
+    let pg = page;
     const dump = async (label: string) => {
-      dumps[label] = await memoryDump(r.app.browser).catch((e) => String(e));
+      dumps[label] = await memoryDump(br).catch((e) => String(e));
     };
     await sleep(60_000);
     await dump('start');
     const t0 = Date.now();
     let round = 0;
-    while (Date.now() - t0 < MINUTES * 60_000) {
+    if (DETACHED) {
+      // nothing attached for the run (DevTools agents keep data of their own): only the process sampler
+      await r.samplers.page.stop();
+      await br.close().catch(() => {});
+      await sleep(MINUTES * 60_000);
+      br = await chromium.connectOverCDP(`http://127.0.0.1:${r.app.cdpPort}`);
+      pg = br.contexts().flatMap((c) => c.pages()).find((x) => x.url().includes('tauri.localhost'))!;
+      latency.push(...(await typingLatency(pg, 0, 8)));
+    }
+    while (!DETACHED && Date.now() - t0 < MINUTES * 60_000) {
       await sleep(60_000);
       round++;
       // every 5 minutes: a name search, a content search, a few keys typed
       if (round % 5 === 0) {
-        await js(page, `spOpen('names',{now:true})`);
-        await page.keyboard.insertText('needle');
+        await js(pg, `spOpen('names',{now:true})`);
+        await pg.keyboard.insertText('needle');
         await sleep(1500);
-        await js(page, `spClose(true)`);
-        latency.push(...(await typingLatency(page, 0, 8)));
+        await js(pg, `spClose(true)`);
+        latency.push(...(await typingLatency(pg, 0, 8)));
       }
       if (round % 10 === 0) await dump(`${round}m`);
-      const alive = await js<number>(page, `tiles.filter(t=>t.term&&t.state!=='dead').length`);
-      expect(alive, 'terminals still alive').toBe(18);
     }
+    const alive = await js<number>(pg, `tiles.filter(t=>t.term&&t.state!=='dead').length`);
+    expect(alive, 'terminals still alive').toBe(18);
     const warmS = Math.min(600, (MINUTES * 60) / 4);
     await dump('end');
     // collectable or kept: a full GC, then the renderer's private bytes and another dump
     const rend = () => readProcCsv(r.procCsv).filter((x) => x.group === 'renderer').at(-1)?.private_mb;
     const beforeGc = rend();
-    const gcHeap = await heapAfterGc(page);
+    const gcHeap = await heapAfterGc(pg);
     await sleep(45_000);
     await dump('end-after-gc');
     const afterGc = { rendererMbBefore: beforeGc, rendererMbAfter: rend(), ...gcHeap };
-    report(`soak-${MINUTES}m`, { machine: machine(), exe: EXE, minutes: MINUTES, dir: r.dir, typing: stats(latency), afterGc, memoryDumps: dumps, ...summaryOf(r, r.samplers.page, warmS) });
+    if (DETACHED) await br.close().catch(() => {});
+    report(`soak-${MINUTES}m${DETACHED ? '-detached' : ''}${LABEL}`, { machine: machine(), exe: EXE, minutes: MINUTES, detached: DETACHED, dir: r.dir, typing: stats(latency), afterGc, memoryDumps: dumps, ...summaryOf(r, r.samplers.page, warmS) });
   } finally {
     await finish(r);
   }

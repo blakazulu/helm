@@ -20,7 +20,9 @@ const APP_WORKERS = Number(process.env.HELM_E2E_APP_WORKERS) || Math.max(2, Math
 
 export default defineConfig({
   testDir: '.',
-  outputDir: 'test-results',
+  // Each project empties its own output folder when it starts: the tests' folder is test-results/e2e,
+  // so a test run never deletes the stress results beside it (test-results/stress).
+  outputDir: 'test-results/e2e',
   timeout: 60_000,
   expect: { timeout: 10_000 },
   forbidOnly: !!process.env.CI,
@@ -50,8 +52,7 @@ export default defineConfig({
       testMatch: /stress[\\/].*\.spec\.ts$/,
       grep: /@soak|@flood|@churn|@disk|@search|@failure|@uptime/,
       fullyParallel: false,
-      // Playwright empties a project's output folder when it starts: the stress CSVs and
-      // summaries (e2e/test-results/stress) sit beside this one, so a stress run keeps them.
+      // The stress CSVs and summaries (e2e/test-results/stress) sit beside this folder, so a stress run keeps them.
       outputDir: 'test-results/stress/playwright',
       timeout: 6 * 60 * 60_000,
     },
