@@ -328,6 +328,13 @@ pub async fn helm_open_path(path: String) -> Result<(), String> {
     .await?
 }
 
+/// Windows' "Always show scrollbars" setting: the page then keeps thin native
+/// bars instead of its fading overlays.
+#[tauri::command]
+pub fn os_scrollbars_always() -> bool {
+    os::scrollbars_always()
+}
+
 #[tauri::command]
 pub fn helm_os() -> OsInfo {
     timed("os", "info", || Ok(os::os_info())).expect("os_info cannot fail")

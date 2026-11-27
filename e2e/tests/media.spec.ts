@@ -284,6 +284,34 @@ async function checkLog(w: World, type: string) {
   expect(logged).not.toMatch(/alpha\.png|tone\.wav|probe|tiny\.|band\.gif|two\.ico|notes|nebula/);
 }
 
+/* a WAV declaring hours of sound would decode to gigabytes: no waveform (a note instead), no crash, it still plays */
+async function checkLongAudio(w: World) {
+  const { page } = w;
+  const peek = await open(w, w.files['long.wav']);
+  await expect(peek.locator('.audv .au-note')).toHaveText('Too long for a waveform here: the timeline moves through it.');
+  await expect(peek.locator('.audv .tl')).toBeVisible();
+  await expect(peek.locator('.audv .wf')).toHaveCount(0);
+  await expect(kv(peek)).toContainText('Sample rate48 kHz');
+  await expect(kv(peek)).toContainText('Channels2');
+  expect(await pv(page, 'pv.wave')).toBeNull();
+  await capClick(peek, 'Play (Space)');
+  await expect.poll(() => media(page, 'm.currentTime'), { timeout: 10_000 }).toBeGreaterThan(0.1);
+  await capClick(peek, 'Pause (Space)');
+  clean(w);
+}
+
+/* an image declaring 900 megapixels is refused from its header, before any decoding */
+async function checkHugeImage(w: World) {
+  const { page } = w;
+  await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+  await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), w.files['huge.png']);
+  const peek = page.locator('.peek');
+  await expect(peek.locator('.big b')).toHaveText('This image is 30,000 x 30,000 pixels, more than Helm previews.');
+  await expect(peek.locator('.big button')).toHaveText('Open in its app');
+  await expect(peek.locator('.imv')).toHaveCount(0);
+  clean(w);
+}
+
 const CHECKS: [string, (w: World) => Promise<void>][] = [
   ['a PNG zooms at the pointer, pans with rubber-banding, fits, shows actual size and backdrops', checkPng],
   ['an SVG shows only as an image: its script never runs', checkSvg],
@@ -291,6 +319,8 @@ const CHECKS: [string, (w: World) => Promise<void>][] = [
   ['audio plays, seeks on its waveform, and has speed, loop, volume and mute', checkAudio],
   ['a WebM video plays, measures its frame rate, steps frames and scrubs', (w) => checkVideo(w, w.files['tiny.webm'])],
   ['an MP4 plays where the codec is there, and says so plainly where it is not', checkMp4],
+  ['audio too long to decode gets no waveform, a note, and still plays', checkLongAudio],
+  ['an image over 100 megapixels is refused from its header', checkHugeImage],
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -352,6 +382,29 @@ test.describe('media previews', { tag: '@app' }, () => {
       await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
       await expect.poll(() => { try { fs.rmSync(big, { force: true }); return !fs.existsSync(big); } catch { return false; } }, { timeout: 15_000 }).toBe(true);
     }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a stream the app dropped is opened again where it was', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page);
+    const file = path.join(sandbox, 'notes', 'media', 'again.webm');
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, mediaFiles()['tiny.webm']);
+    const peek = await open({ page, errors: app.consoleErrors, files: {} as any, app: true }, file);
+    await expect(peek.locator('.vidv video')).toBeVisible();
+    const first: string = await media(page, 'm.src');
+    // the token goes away behind the player's back (as when the app drops the least recently used one)
+    await page.evaluate((id) => (globalThis as any).eval('desktop').helm.mediaClose(id), first.split('/').pop());
+    await pv(page, `(pv.p.el.src=pv.p.el.src+'?gone',pv.p.seek(1))`);
+    await expect.poll(() => media(page, 'm.src'), { timeout: 10_000 }).toMatch(/^http:\/\/helmmedia\.localhost\/[0-9a-f]{32}$/);
+    expect(await media(page, 'm.src')).not.toBe(first);
+    await expect.poll(() => media(page, 'm.readyState'), { timeout: 10_000 }).toBeGreaterThan(0);
+    await capClick(peek, 'Play (Space)');
+    await expect.poll(() => media(page, 'm.currentTime'), { timeout: 10_000 }).toBeGreaterThan(0.1);
+    const logged = JSON.stringify(await g(page, `log.entries().filter(e=>e.area==='preview')`));
+    expect(logged).toContain('media reopened');
+    app.consoleErrors.splice(0, app.consoleErrors.length, ...app.consoleErrors.filter((e) => !/status of 404 \(Not Found\)/.test(e)));
     expect(app.consoleErrors).toEqual([]);
   });
 

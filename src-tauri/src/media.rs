@@ -8,9 +8,10 @@
 //! from the file at that offset, at most `CHUNK` bytes, on a worker thread.
 //!
 //! This is never a general file server: the URL carries only the token, never
-//! a path, and a token stands for exactly the one file it was made for. Only
-//! the latest few tokens are kept (`KEEP`), only in memory, and the page drops
-//! a token when its preview closes. Unknown tokens, anything that is not
+//! a path, and a token stands for exactly the one file it was made for. Tokens
+//! live in memory until the page closes them (`media_close`, when its preview
+//! closes); past `KEEP` the one used longest ago goes (the page then asks for a
+//! new token for the same file if that view is still open). Unknown tokens, anything that is not
 //! `/<token>`, and methods other than GET and HEAD get a 404 or 405. Only
 //! video and audio types can be opened at all.
 //!
@@ -27,8 +28,9 @@ use tauri::http::{Method, Request, Response, StatusCode, header};
 
 /// The URI scheme the media elements load from.
 pub const SCHEME: &str = "helmmedia";
-/// Files kept open for previews (a peek plus a few pinned windows).
-const KEEP: usize = 8;
+/// Tokens kept at most: far more than the views a board holds; past it the
+/// least recently used goes.
+const KEEP: usize = 32;
 /// The most bytes one answer carries; the element asks again for the rest.
 pub const CHUNK: u64 = 4 * 1024 * 1024;
 
@@ -44,6 +46,8 @@ struct Entry {
     id: String,
     path: PathBuf,
     mime: &'static str,
+    /// When it was made or last served: the least recent goes past `KEEP`.
+    used: std::time::Instant,
 }
 
 #[derive(Default)]
@@ -139,7 +143,7 @@ fn plain(status: StatusCode, text: &'static str) -> Response<Vec<u8>> {
 }
 
 impl Media {
-    /// Makes a token for one video or audio file; the oldest go once there are `KEEP`.
+    /// Makes a token for one video or audio file; past `KEEP` the least recently used goes.
     pub fn open(&self, path: &str) -> Result<Opened, String> {
         let mime = mime_of(path).ok_or("EINVAL: not a video or audio file")?;
         let meta = std::fs::metadata(path).map_err(|e| format!("ENOENT: {e}"))?;
@@ -152,9 +156,18 @@ impl Media {
             id: id.clone(),
             path: PathBuf::from(path),
             mime,
+            used: std::time::Instant::now(),
         });
         while files.len() > KEEP {
-            files.pop_front();
+            let Some(old) = files
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, f)| f.used)
+                .map(|(i, _)| i)
+            else {
+                break;
+            };
+            files.remove(old);
         }
         Ok(Opened {
             id,
@@ -182,11 +195,11 @@ impl Media {
             return plain(StatusCode::NOT_FOUND, "not found");
         }
         let found = {
-            let files = self.files.lock().unwrap_or_else(|e| e.into_inner());
-            files
-                .iter()
-                .find(|f| f.id == id)
-                .map(|f| (f.path.clone(), f.mime))
+            let mut files = self.files.lock().unwrap_or_else(|e| e.into_inner());
+            files.iter_mut().find(|f| f.id == id).map(|f| {
+                f.used = std::time::Instant::now();
+                (f.path.clone(), f.mime)
+            })
         };
         let Some((path, mime)) = found else {
             return plain(StatusCode::NOT_FOUND, "not found");
@@ -364,15 +377,25 @@ mod tests {
         assert_eq!(mime_of("a.m4a"), Some("audio/mp4"));
         let p = media_file(&dir, "s.mp3", 5);
         let first = m.open(&p).unwrap();
-        for _ in 0..KEEP {
+        let second = m.open(&p).unwrap();
+        for _ in 2..KEEP {
             m.open(&p).unwrap();
         }
-        let r = get(
-            &m,
-            &format!("http://helmmedia.localhost/{}", first.id),
-            None,
-            Method::GET,
+        // the first is used again, so one more token pushes out the second (least recently used)
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        let url = |id: &str| format!("http://helmmedia.localhost/{id}");
+        assert_eq!(
+            get(&m, &url(&first.id), None, Method::GET).status(),
+            StatusCode::PARTIAL_CONTENT
         );
-        assert_eq!(r.status(), StatusCode::NOT_FOUND);
+        m.open(&p).unwrap();
+        assert_eq!(
+            get(&m, &url(&first.id), None, Method::GET).status(),
+            StatusCode::PARTIAL_CONTENT
+        );
+        assert_eq!(
+            get(&m, &url(&second.id), None, Method::GET).status(),
+            StatusCode::NOT_FOUND
+        );
     }
 }

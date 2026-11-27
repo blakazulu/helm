@@ -115,9 +115,44 @@ fn shell_open(path: &str) -> Result<(), String> {
     }
 }
 
+/// Windows' "Always show scrollbars" (Settings > Accessibility > Visual
+/// effects): `HKCU\Control Panel\Accessibility\DynamicScrollbars` is 0
+/// when it is on. Missing or unreadable means the default (bars may hide).
+#[cfg(windows)]
+pub fn scrollbars_always() -> bool {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+    let mut v: u32 = 1;
+    let mut n = std::mem::size_of::<u32>() as u32;
+    // SAFETY: a DWORD read into a u32 of the stated size.
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!("Control Panel\\Accessibility"),
+            w!("DynamicScrollbars"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some((&mut v as *mut u32).cast()),
+            Some(&mut n),
+        )
+    };
+    r.is_ok() && v == 0
+}
+
+#[cfg(not(windows))]
+pub fn scrollbars_always() -> bool {
+    false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scrollbar_setting_reads_without_failing() {
+        // either answer is fine (it is the user's setting); it must not panic or block
+        let _ = scrollbars_always();
+    }
 
     #[test]
     fn os_info_is_win32_with_home() {

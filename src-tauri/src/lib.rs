@@ -249,6 +249,7 @@ pub fn run() {
             commands::preview_drop,
             commands::media_open,
             commands::media_close,
+            commands::os_scrollbars_always,
             commands::helm_write_file,
             commands::helm_exec,
             commands::helm_open_path,

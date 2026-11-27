@@ -26,16 +26,17 @@ test.describe('demo page', { tag: '@demo' }, () => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     const bar = page.locator('section.tile .scrollbar.vertical').nth(2);
-    await expect(bar).toHaveClass(/\binvisible\b/);
+    const op = () => bar.evaluate((e) => Number(getComputedStyle(e).opacity));
+    expect(await op()).toBe(0);
     await page.mouse.move(5, 795);
     await page.evaluate(() => {
       const t = (window as any).eval('tiles').filter((t: any) => t.kind === 'term')[1];
       for (let i = 0; i < 60; i++) t.term.write('row ' + i + '\r\n');
     });
-    // new output scrolls it: shown at once (xterm's "auto" mode, like every other Helm scrollbar)
-    await expect(bar).toHaveClass(/(^|\s)visible\b/);
+    // new output scrolls it: shown at once, like every other Helm scrollbar
+    await expect.poll(op).toBe(1);
     // idle, with the pointer elsewhere: it fades
-    await expect(bar).toHaveClass(/\binvisible\b/, { timeout: 5000 });
+    await expect.poll(op, { timeout: 5000 }).toBe(0);
     // the thumb is the slim one, the same color as the other bars
     expect(await bar.locator('.slider').evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(4);
     // no history left: no scrollbar

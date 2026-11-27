@@ -173,10 +173,82 @@ async function checkWheelTarget(page: Page, f: Files) {
   await expect(page.locator('section.tile.k-file')).toHaveCount(0);
 }
 
+/* the wheel past an end pulls the content a bounded way and it springs back; never under reduced motion */
+async function checkRubber(page: Page, f: Files) {
+  await g(page, `openFileTile(${JSON.stringify(f.long)},{x:20,y:20})`);
+  const tile = page.locator('section.tile.k-file', { has: page.locator('textarea') }).last();
+  const ta = tile.locator('textarea'), ed = tile.locator('.ed');
+  await expect(ta).toHaveValue(/part 595/);
+  const r = (await ta.boundingBox())!;
+  await page.mouse.move(r.x + 120, r.y + 120);
+  await page.mouse.move(r.x + 130, r.y + 130);
+  await page.waitForTimeout(100);
+  const shift = () => ed.evaluate((e) => { const m = /translate3d\(0px, (-?[\d.]+)px/.exec(e.style.transform); return m ? Number(m[1]) : 0; });
+  // at the top: pulled down, less than the wheel moved, then back
+  await page.mouse.wheel(0, -300);
+  await expect.poll(shift).toBeGreaterThan(10);
+  const top = await shift();
+  expect(top).toBeLessThan(300 * 0.6);
+  expect(await ta.evaluate((t) => t.scrollTop)).toBe(0);
+  await expect.poll(shift, { timeout: 3000 }).toBe(0);
+  await expect.poll(() => ed.evaluate((e) => e.style.transform)).toBe('');
+  // at the bottom: pulled up
+  await ta.evaluate((t) => (t.scrollTop = t.scrollHeight));
+  await page.waitForTimeout(100);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(shift).toBeLessThan(-10);
+  await expect.poll(shift, { timeout: 3000 }).toBe(0);
+  // in the middle the wheel just scrolls
+  await ta.evaluate((t) => (t.scrollTop = 2000));
+  await page.mouse.wheel(0, 200);
+  await expect.poll(() => ta.evaluate((t) => t.scrollTop)).toBeGreaterThan(2100);
+  expect(await shift()).toBe(0);
+  // reduced motion: no pull at all
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ta.evaluate((t) => (t.scrollTop = 0));
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(250);
+  expect(await ed.evaluate((e) => e.style.transform)).toBe('');
+  await page.emulateMedia({ reducedMotion: null });
+  await g(page, `tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t))`);
+  await expect(page.locator('section.tile.k-file')).toHaveCount(0);
+}
+
+/* a terminal's own bar: shown while it scrolls or with the pointer at its right edge, never just for hovering it */
+async function checkTerminalBar(page: Page) {
+  if (!(await g(page, `tiles.some(t=>t.kind==='term')`))) await g(page, `createTerm({cwd:rootPath,x:40,y:40,w:520,h:320})`);
+  const i = await g(page, `tiles.findIndex(t=>t.kind==='term')`);
+  const host = page.locator('section.tile').nth(await g(page, `[...document.querySelectorAll('section.tile')].indexOf(tiles[${i}].el)`)).locator('.term');
+  await g(page, `(t=>{bringToFront(t);t.el.style.zIndex=9999})(tiles[${i}])`);
+  const bar = host.locator('.scrollbar.vertical');
+  const op = () => bar.evaluate((e) => Number(getComputedStyle(e).opacity));
+  await page.mouse.move(2, 2);
+  await g(page, `(t=>{for(let k=0;k<80;k++)t.term.write('history '+k+'\\r\\n')})(tiles[${i}])`);
+  await expect(host).toHaveClass(/qs-on/);
+  await expect.poll(op).toBe(1);
+  // idle: gone, even with the pointer resting over the terminal's middle
+  const r = (await host.boundingBox())!;
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await expect.poll(op, { timeout: 4000 }).toBe(0);
+  await page.mouse.move(r.x + r.width / 2 + 10, r.y + r.height / 2 + 5);
+  await page.waitForTimeout(600);
+  expect(await op()).toBe(0);
+  await expect(host).not.toHaveClass(/qs-nv/);
+  // at its right edge: shown
+  await page.mouse.move(r.x + r.width - 5, r.y + r.height / 2);
+  await expect(host).toHaveClass(/qs-nv/);
+  await expect.poll(op).toBe(1);
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await expect(host).not.toHaveClass(/qs-nv/);
+  await expect.poll(op, { timeout: 4000 }).toBe(0);  await g(page, `tiles[${i}].el.style.zIndex='1'`);
+}
+
 const CHECKS: [string, (p: Page, f: Files) => Promise<void>][] = [
   ['scrollbars are hidden at rest, show while scrolling, widen at the edge, drag, and fade', checkQuiet],
   ['long content gets a slim minimap that scrolls on click and drag; wide content a horizontal bar', checkMinimap],
   ['the wheel scrolls the window under the pointer, never another window, the board or the page', checkWheelTarget],
+  ['past an end the wheel pulls the content and it springs back; reduced motion: no pull', checkRubber],
+  ['the terminal bar shows while it scrolls or at its edge, not on hover anywhere', (p) => checkTerminalBar(p)],
 ];
 
 test.describe.configure({ mode: 'serial' });
@@ -189,6 +261,29 @@ test.describe('scrollbars', { tag: '@app' }, () => {
       await check(app.page, files);
       expect(app.consoleErrors).toEqual([]);
     });
+});
+
+test.describe('Always show scrollbars', { tag: '@app' }, () => {
+  test('the Windows setting is read, and with it the bars are thin native ones that never hide', async ({ app, sandbox }) => {
+    const { page } = app;
+    await expect.poll(() => g(page, 'REAL'), { timeout: 30_000 }).toBe(true);
+    expect(typeof (await page.evaluate(() => (globalThis as any).eval('desktop').helm.scrollbarsAlways()))).toBe('boolean');
+    const f = await setup(page, sandbox);
+    await g(page, `(QSB.off=true,document.documentElement.classList.add('bars-always'))`);
+    await g(page, `(t=>{bringToFront(t);t.el.style.zIndex='99999'})(openFileTile(${JSON.stringify(f.long)},{x:20,y:20}))`);
+    const ta = page.locator('section.tile.k-file textarea').last();
+    await expect(ta).toHaveValue(/part 595/);
+    // a native bar takes its room again (WebView2 draws it), and no overlay is made
+    await expect.poll(() => ta.evaluate((t) => t.offsetWidth - t.clientWidth)).toBeGreaterThan(0);
+    const r = (await ta.boundingBox())!;
+    await page.mouse.move(r.x + 100, r.y + 100);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => ta.evaluate((t) => t.scrollTop)).toBeGreaterThan(100);
+    await page.waitForTimeout(200);
+    expect(await g(page, `QSB.bars.has(document.querySelector('section.tile.k-file:last-of-type textarea'))`)).toBe(false);
+    await g(page, `(QSB.off=false,document.documentElement.classList.remove('bars-always'),tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t)))`);
+    expect(app.consoleErrors).toEqual([]);
+  });
 });
 
 test.describe('scrollbars (demo)', { tag: '@demo' }, () => {

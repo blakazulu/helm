@@ -296,9 +296,6 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .diff .del{background:rgba(255,69,58,.14)}.diff .del .sg{color:var(--red)}
 .diff .del .tx{color:rgba(235,235,245,.6)}
 .diff .gap{color:var(--faint);padding:2px 0 2px 58px;background:rgba(255,255,255,.03)}
-.img{height:100%;display:grid;place-items:center;gap:8px;align-content:center;padding:16px;background:repeating-conic-gradient(rgba(255,255,255,.04) 0 25%,transparent 0 50%) 0 0/20px 20px}
-.img img{max-width:100%;max-height:calc(100% - 30px);object-fit:contain;border-radius:8px;box-shadow:0 20px 50px rgba(0,0,0,.5)}
-.img span{font:calc(11px*var(--k)) var(--mono);color:var(--faint)}
 /* ---- file previews (PDF, Word, HTML, sheets) with the Inspector; values from mockups/round5-previews.html ---- */
 .fv:focus{outline:0}
 .fv-bar{min-width:0;overflow:hidden}
@@ -1199,6 +1196,8 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .au-time span{font:calc(11px*var(--k)) var(--mono);color:var(--faint)}
 .audv .wf{height:calc(110px*var(--k));flex:none}
 .audv .tl{flex:none}
+.au-note{margin-top:-8px;text-align:center;font-size:calc(11.5px*var(--k));color:var(--faint)}
+.au-note[hidden]{display:none}
 .cap{position:absolute;left:50%;bottom:16px;z-index:8;display:flex;align-items:center;gap:3px;padding:5px;border-radius:999px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;
   background:rgba(26,26,34,.78);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
   box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.55),0 16px 36px rgba(0,0,0,.5);
@@ -1265,8 +1264,15 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 .xterm .xterm-scrollable-element>.scrollbar>.slider{border-radius:8px}
 /* the quiet look: shown while scrolling or with the pointer over the terminal, then fading like the other bars;
    a 4px thumb that widens on hover (the bar is 8px wide, overviewRuler.width) */
-.xterm .xterm-scrollable-element>.invisible.fade{transition:opacity 480ms ease-out}
-.xterm .xterm-scrollable-element>.visible{transition:opacity 120ms ease-out}
+.term .xterm .xterm-scrollable-element>.scrollbar.vertical{opacity:0!important;transition:opacity 480ms ease-out!important}
+.term.qs-on .xterm .xterm-scrollable-element>.scrollbar.vertical,.term.qs-nv .xterm .xterm-scrollable-element>.scrollbar.vertical{opacity:1!important;pointer-events:auto!important;transition-duration:120ms!important}
+/* Windows' "Always show scrollbars" (Settings > Accessibility > Visual effects) or forced colors: thin native bars
+   that never hide, and the terminal's own shown whenever it has history */
+.bars-always *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.34) transparent}
+.bars-always .xterm .xterm-viewport{scrollbar-width:none}
+.bars-always .qsb{display:none}
+.bars-always .term .xterm .xterm-scrollable-element>.scrollbar.vertical.visible{opacity:1!important}
+@media (forced-colors:active){*{scrollbar-width:auto}.qsb{display:none}.term .xterm .xterm-scrollable-element>.scrollbar.vertical.visible{opacity:1!important}}
 .xterm .xterm-scrollable-element>.scrollbar.vertical>.slider{width:4px!important;left:auto!important;right:2px;transition:width 180ms var(--out),right 180ms var(--out)}
 .xterm .xterm-scrollable-element>.scrollbar.vertical:hover>.slider,.xterm .xterm-scrollable-element>.scrollbar.vertical>.slider.active{width:7px!important;right:1px}
 .xterm .xterm-decoration-overview-ruler{display:none!important}
@@ -1859,7 +1865,7 @@ function demoBin(r){if(DEMO_BIN[r])return DEMO_BYTES[r]??=DEMO_BIN[r]();if(IMG_M
 function demoChanges(){const m=new Map();for(const k of Object.keys(FILES)){if(k.endsWith('.png'))continue;if(ORIG[k]===null)m.set(dfull(k),{st:'U'});else if(FILES[k]!==ORIG[k])m.set(dfull(k),{st:'M'});}return m;}
 const demoFS={sep:'/',home:DEMO_TOP,norm:p=>p,
   async list(dir){const r=drel(dir);if(!demoIsDir(r))throw new Error('ENOENT');return demoList(r);},
-  async load(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};if(IMG_MIME[extOf(r)]&&extOf(r)!=='svg')return{kind:'image',src:drawIcon(),info:'256 x 256 PNG'};if(!(r in FILES))throw new Error('Not found');if(DEMO_BIN[r])return{kind:'binary'};return{kind:'text',text:demoText(r),lossy:false};},
+  async load(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};if(!(r in FILES))throw new Error('Not found');if(DEMO_BIN[r])return{kind:'binary'};return{kind:'text',text:demoText(r),lossy:false};},
   /* a file's bytes for the previews (the first `cap` with `head`, else the whole file or "large") */
   async bytes(p,cap,head){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};let b=demoBin(r);
     if(!b){if(r in FILES)b=new TextEncoder().encode(demoText(r));else throw new Error('Not found');}
@@ -1867,7 +1873,7 @@ const demoFS={sep:'/',home:DEMO_TOP,norm:p=>p,
   /* video and audio as a data URL (the demo's samples, or files a test put in) */
   async media(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};const b=demoBin(r);if(!b)throw new Error('Not found');
     if(b.length>PV_B64)return{kind:'large',size:b.length};const mime=MEDIA_MIME[extOf(r)]||'application/octet-stream';
-    return{kind:'url',url:await dataUrl(b,mime),size:b.length,mime,stream:false,read:async()=>b.length<=waveCap(r)?b:null,close(){}};},
+    return{kind:'url',url:await dataUrl(b,mime),size:b.length,mime,stream:false,read:async()=>b.length<=waveCap(r)?b.slice():null,close(){}};},
   async orig(p){const o=ORIG[drel(p)];return o==null?'':o;},
   async write(p,text){FILES[drel(p)]=text;},
   parent:p=>p.slice(0,p.lastIndexOf('/'))||p};
@@ -2525,12 +2531,13 @@ function fileView(path,opts={}){
   const tools=el.querySelector('.fv-tools'),inspWrap=el.querySelector('.fv-insp'),inspBtn=inspWrap.firstChild;
   const cur=()=>v.draft??v.text;
   /* kind "doc": a file shown only as a preview (PDF, Word, Excel, the head of a large CSV) */
-  const tabs=()=>v.kind==='image'||v.kind==='doc'?['Preview']:v.kind!=='text'?[]:[...(md||pk?['Preview']:[]),'Edit',...(v.orig!=null&&chgOf(path)?['Diff']:[])];
+  const tabs=()=>v.kind==='doc'?['Preview']:v.kind!=='text'?[]:[...(md||pk?['Preview']:[]),'Edit',...(v.orig!=null&&chgOf(path)?['Diff']:[])];
   const setDirty=d=>{v.dirty=d;saveBtn.disabled=!d;v.onDirty(d);updStat();};
   async function load(){
     v.bytes=null;v.partial=false;
     v.why=null;
-    try{if(pk==='image'&&ext!=='svg'){const r=await FS.bytes(path,IMG_MAX);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;}}
+    try{if(pk==='image'&&ext!=='svg'){const r=await FS.bytes(path,IMG_MAX);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;
+          const d=imgDims(r.bytes,ext);if(d&&d.w*d.h>IMG_PIXELS){v.kind='large';v.bytes=null;v.why=`This image is ${nf(d.w)} x ${nf(d.h)} pixels, more than Helm previews.`;log.warn('preview','image refused',{type:ext,bytes:r.size,mp:Math.round(d.w*d.h/1e6)});}}}
       /* video and audio: a stream (the Helm app) or a data URL; the token is closed with the view or on reload */
       else if(pk==='video'||pk==='audio'){v.media?.close();v.media=null;const r=await FS.media(path);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.media=r;}}
       else if(pk&&PV_MAX[pk]){const r=await FS.bytes(path,PV_MAX[pk]);v.size=r.size;if(r.kind==='large')v.kind='large';else{v.kind='doc';v.bytes=r.bytes;}
@@ -2550,7 +2557,6 @@ function fileView(path,opts={}){
   function renderSeg(){seg.innerHTML='';for(const n of tabs()){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',String(n===v.tab));b.onclick=()=>show(n);seg.appendChild(b);}}
   function updStat(){
     if(v.tab==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text')){stat.classList.remove('ro');stat.textContent=v.pv?v.pv.stat():'';stat.title=stat.textContent;return;}
-    if(v.kind==='image'){stat.textContent=v.info||'';return;}
     if(v.kind!=='text'){stat.textContent='';return;}
     stat.classList.toggle('ro',!!v.lossy);stat.title='';
     if(v.lossy){stat.textContent='Not UTF-8: open it in its app to edit';stat.title='This file is not UTF-8 text, so Helm shows it read-only: saving it here would change its characters.';return;}
@@ -2593,7 +2599,6 @@ function fileView(path,opts={}){
     else if(v.kind==='binary')body.appendChild(message('This is a binary file, so there is nothing to preview here.',true));
     else if(v.kind==='large')body.appendChild(bigView());
     else if(n==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text'))pvMount();
-    else if(n==='Preview'&&v.kind==='image'){const w=document.createElement('div');w.className='img';const im=new Image();im.alt=baseName(path);im.src=v.src;im.onload=()=>{if(!v.info){v.info=im.naturalWidth+' x '+im.naturalHeight;updStat();}};const cap=document.createElement('span');cap.textContent=baseName(path);w.append(im,cap);body.appendChild(w);}
     else if(n==='Preview'){const w=document.createElement('div');w.className='md';w.innerHTML=mdHtml(cur());body.appendChild(w);mmAdd({box:w,sc:w,draw:MM_MD});}
     else if(n==='Diff'){
       /* side by side: before on the left, now on the right; removed and added runs are paired line by line */
@@ -2651,7 +2656,7 @@ function fileView(path,opts={}){
   /* keys: file.save */
   el.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyS'||e.key.toLowerCase()==='s')){e.preventDefault();e.stopPropagation();v.save();}});
   if(opts.pin)el.querySelector('.fv-pin').onclick=()=>opts.pin(v);
-  v.ready=load().then(()=>{if(v.draft!=null&&v.draft!==v.text)setDirty(true);show(v.line&&v.kind==='text'?'Edit':opts.tab||(v.kind==='image'||v.kind==='doc'||(pk&&v.kind==='text')?'Preview':'Edit'));});
+  v.ready=load().then(()=>{if(v.draft!=null&&v.draft!==v.text)setDirty(true);show(v.line&&v.kind==='text'?'Edit':opts.tab||(v.kind==='doc'||(pk&&v.kind==='text')?'Preview':'Edit'));});
   views.add(v);return v;
 }
 /* the editor's match layer: the text with the ranges search found marked (find: {lines:[[n,[[a,b],...]],...]},
@@ -3408,12 +3413,16 @@ const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv inp
    an area that scrolls, or has the pointer at its right or bottom edge, gets a small overlay (.qsb) in its nearest
    positioned ancestor, so it is clipped and stacked with its window. Scroll events only note the area; the work
    happens once per frame: measure that one area, move the thumb with a transform, toggle classes on change.
-   Pointer moves are coalesced the same way and skipped while a button is held (window drags). Wheel scrolling is
-   the browser's own and goes to the area under the pointer; overscroll-behavior keeps it from chaining to the board.
-   No rubber-banding on native scroll areas: it would mean moving their content on every wheel event (the image
-   view has its own, with the window springs). xterm keeps its own scrollbar, styled to match (QSB_SKIP). */
-const QSB={bars:new Map(),pending:new Set(),raf:0,no:new WeakMap(),pt:null,praf:0,hover:null};
+   Pointer moves are coalesced the same way and skipped while a button is held (window drags); the area under the
+   pointer is looked up once per target, and measured only when its edge state changes. Wheel scrolling is the
+   browser's own and goes to the area under the pointer; overscroll-behavior keeps it from chaining to the board.
+   At the ends the wheel pulls the area's content with resistance (Helm's rubber()) and a spring brings it back:
+   only while already at the end, by transform, never under reduced motion. xterm keeps its own scrollbar, styled
+   to match; it shows while the terminal scrolls or with the pointer at its edge, like the rest (qsbTerm).
+   Windows' "Always show scrollbars" (and forced colors) turn all of this off for thin native bars (bars-always). */
+const QSB={bars:new Map(),pending:new Set(),raf:0,no:new WeakMap(),pt:null,praf:0,hover:null,lt:null,lb:null,term:null,off:false};
 const QSB_SKIP='.xterm,.rail .chips,.strip .items,.qsb,.mm,.cview,iframe';
+const qsbOff=()=>QSB.off||matchMedia('(forced-colors: active)').matches;
 /* 1 = scrolls vertically, 2 = horizontally; areas whose style can never scroll are remembered per class name */
 function qsbAxes(el){
   if(!(el instanceof Element)||el===document.documentElement||el===document.body)return 0;
@@ -3425,9 +3434,9 @@ function qsbAxes(el){
 function qsbFor(sc){
   let b=QSB.bars.get(sc);const host=sc.offsetParent||document.body;
   if(b&&b.el.parentNode===host)return b;
-  b?.el.remove();
+  if(b)qsbDrop(b);
   const el=pvDiv('qsb','<div class="qv"><i></i></div><div class="qh"><i></i></div>');el.setAttribute('aria-hidden','true');host.appendChild(el);
-  b={sc,host,el,qv:el.firstChild,qh:el.lastChild,tv:el.firstChild.firstChild,th:el.lastChild.firstChild,on:false,t:0,geo:'',vlen:-1,hlen:-1,m:{},cls:''};
+  b={sc,host,el,qv:el.firstChild,qh:el.lastChild,tv:el.firstChild.firstChild,th:el.lastChild.firstChild,on:false,t:0,geo:'',vlen:-1,hlen:-1,m:{},ac:new AbortController()};
   QSB.bars.set(sc,b);qsbWire(b);return b;
 }
 function qsbCls(b,c,on){if(b.el.classList.contains(c)!==on)b.el.classList.toggle(c,on);}
@@ -3448,30 +3457,53 @@ function qsbPlace(b){
     b.th.style.transform=`translate3d(${(sl/Math.max(1,sw-cw))*(hl-len)}px,0,0)`;}
   b.m={ch,sh,cw,sw,vl,hl,yv,xv};
 }
-function qsbDrop(b){clearTimeout(b.t);b.el.remove();QSB.bars.delete(b.sc);if(QSB.hover===b)QSB.hover=null;}
+function qsbDrop(b){clearTimeout(b.t);b.ac.abort();b.rub?.stop();b.el.remove();QSB.bars.delete(b.sc);if(QSB.hover===b)QSB.hover=null;if(QSB.lb===b){QSB.lt=QSB.lb=null;}}
+/* a window closed: its areas' bars go with it at once (not on the next scroll) */
+function qsbForget(root){for(const b of [...QSB.bars.values()])if(root.contains(b.sc)||root.contains(b.el))qsbDrop(b);if(QSB.term&&root.contains(QSB.term.host))QSB.term=null;}
 function qsbPoke(b){if(!b.on){b.on=true;qsbCls(b,'on',true);}clearTimeout(b.t);b.t=setTimeout(()=>{b.on=false;qsbCls(b,'on',false);},850);}
 function qsbKick(){if(!QSB.raf)QSB.raf=requestAnimationFrame(qsbFrame);}
 function qsbFrame(){QSB.raf=0;
+  if(qsbOff()){QSB.pending.clear();return;}
   for(const sc of QSB.pending){const b=QSB.bars.get(sc)||(qsbAxes(sc)?qsbFor(sc):null);if(!b)continue;qsbPlace(b);if(b.m.yv||b.m.xv)qsbPoke(b);}
   QSB.pending.clear();
   for(const b of QSB.bars.values())if(!b.sc.isConnected)qsbDrop(b);}
 /* an area changed shape (a minimap came or went): its bar is measured again */
 function qsbRefresh(sc){const b=QSB.bars.get(sc);if(b){QSB.pending.add(sc);qsbKick();}}
 document.addEventListener('scroll',e=>{const t=e.target;if(!(t instanceof Element))return;QSB.pending.add(t);qsbKick();},{capture:true,passive:true});
+/* terminals: xterm's bar fades by itself; Helm shows it only while the terminal scrolls (qs-on, a frame after
+   xterm's onScroll, so never per output chunk) or with the pointer within 14 px of its right edge (qs-nv) */
+const QSB_TERMS=new WeakMap();
+function qsbTermScrolled(t){if(t.qsRaf||qsbOff())return;t.qsRaf=requestAnimationFrame(()=>{t.qsRaf=0;const h=t.body.querySelector('.term');if(!h)return;
+  if(!h.classList.contains('qs-on'))h.classList.add('qs-on');clearTimeout(t.qsT);t.qsT=setTimeout(()=>h.classList.remove('qs-on'),850);});}
+function qsbTermEdge(te,p){const cur=QSB.term;
+  if(cur&&cur.host!==te){cur.host.classList.remove('qs-nv');QSB.term=null;}
+  if(!te)return;const t=QSB_TERMS.get(te);if(!t)return;
+  const r=te.getBoundingClientRect(),near=r.right-p.x<14&&p.x<=r.right&&(t.term?.buffer.active.baseY||0)>0;
+  if(te.classList.contains('qs-nv')!==near)te.classList.toggle('qs-nv',near);QSB.term={host:te};}
 /* the pointer at an area's right or bottom edge shows its bar, wider */
-function qsbHover(){QSB.praf=0;const p=QSB.pt;if(!p)return;
+function qsbHover(){QSB.praf=0;const p=QSB.pt;if(!p||qsbOff())return;
+  const te=p.target?.closest?.('.term');qsbTermEdge(te,p);
   let b=null;const own=p.target?.closest?.('.qsb');
-  if(own){for(const x of QSB.bars.values())if(x.el===own){b=x;break;}}
-  else{for(let el=p.target;el&&el!==document.body;el=el.parentElement){const ax=qsbAxes(el);if(ax){b=qsbFor(el);break;}}}
+  if(p.target===QSB.lt&&(!QSB.lb||QSB.bars.has(QSB.lb.sc)))b=QSB.lb;
+  else{if(own){for(const x of QSB.bars.values())if(x.el===own){b=x;break;}}
+    else if(!te){for(let el=p.target;el&&el!==document.body;el=el.parentElement){const ax=qsbAxes(el);if(ax){b=qsbFor(el);break;}}}
+    QSB.lt=p.target;QSB.lb=b;}
   if(QSB.hover&&QSB.hover!==b&&!QSB.hover.drag){qsbCls(QSB.hover,'nv',false);qsbCls(QSB.hover,'nh',false);}
   QSB.hover=b;if(!b||b.drag)return;
-  qsbPlace(b);const r=b.sc.getBoundingClientRect();
-  qsbCls(b,'nv',!!own&&b.el.classList.contains('nv')||(b.m.yv&&r.right-p.x<14&&p.x<=r.right&&p.y>=r.top&&p.y<=r.bottom));
-  qsbCls(b,'nh',!!own&&b.el.classList.contains('nh')||(b.m.xv&&r.bottom-p.y<14&&p.y<=r.bottom&&p.x>=r.left&&p.x<=r.right));}
+  if(!b.m.ch)qsbPlace(b);
+  const r=b.sc.getBoundingClientRect(),m=b.m,wasV=b.el.classList.contains('nv'),wasH=b.el.classList.contains('nh');
+  const nv=own?wasV:!!m.yv&&r.right-p.x<14&&p.x<=r.right&&p.y>=r.top&&p.y<=r.bottom;
+  const nh=own?wasH:!!m.xv&&r.bottom-p.y<14&&p.y<=r.bottom&&p.x>=r.left&&p.x<=r.right;
+  /* measured again only when the bar is about to show */
+  if((nv&&!wasV)||(nh&&!wasH)){qsbPlace(b);}
+  qsbCls(b,'nv',nv&&!!b.m.yv);qsbCls(b,'nh',nh&&!!b.m.xv);}
 document.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')return;QSB.pt={x:e.clientX,y:e.clientY,target:e.target};if(!QSB.praf)QSB.praf=requestAnimationFrame(qsbHover);},{capture:true,passive:true});
-document.addEventListener('pointerleave',()=>{QSB.pt=null;const b=QSB.hover;if(b&&!b.drag){qsbCls(b,'nv',false);qsbCls(b,'nh',false);}QSB.hover=null;});
-/* drag a thumb, click the track to page, the wheel on the bar scrolls its area */
+document.addEventListener('pointerleave',()=>{QSB.pt=null;const b=QSB.hover;if(b&&!b.drag){qsbCls(b,'nv',false);qsbCls(b,'nh',false);}QSB.hover=null;qsbTermEdge(null);});
+/* the inverse of rubber(): how far the wheel has pulled for a given stretch */
+const rubberInv=(d,dim,k=.55)=>d*dim/(k*Math.max(1,dim-d));
+/* drag a thumb, click the track to page, the wheel on the bar scrolls its area; rubber-banding at the ends */
 function qsbWire(b){
+  const sig={signal:b.ac.signal};
   for(const [track,thumb,ax] of [[b.qv,b.tv,'y'],[b.qh,b.th,'x']]){
     track.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();const sc=b.sc,m=b.m;
       if(e.target!==thumb){const r=thumb.getBoundingClientRect(),before=ax==='y'?e.clientY<r.top:e.clientX<r.left,amt=(ax==='y'?m.ch:m.cw)*.9*(before?-1:1);
@@ -3483,6 +3515,22 @@ function qsbWire(b){
       const up=()=>{b.drag=false;qsbCls(b,cl,false);qsbPoke(b);track.removeEventListener('pointermove',mv);track.removeEventListener('pointerup',up);track.removeEventListener('pointercancel',up);};
       track.addEventListener('pointermove',mv);track.addEventListener('pointerup',up);track.addEventListener('pointercancel',up);});}
   b.el.addEventListener('wheel',e=>{e.preventDefault();const k=e.deltaMode===1?16:e.deltaMode===2?b.sc.clientHeight:1;b.sc.scrollBy(e.deltaX*k,e.deltaY*k);},{passive:false});
+  /* rubber-banding (vertical): only when the area is already at that end; the content (the whole editor for a
+     textarea) moves by transform, then springs back 140 ms after the last wheel event. Not on the board. */
+  const sc=b.sc;if(sc===board)return;
+  const tgt=sc.closest('.ed')||sc;let oy=0,dy=0,rt=0;
+  const apply=()=>{tgt.style.transform=Math.abs(dy)>.2?`translate3d(0,${-dy}px,0)`:'';};
+  const S=b.rub=sval(0,x=>{dy=x;apply();},{response:.42,eps:.15});
+  const release=()=>{oy=0;S.jump(dy);S.to(0);};
+  sc.addEventListener('wheel',e=>{
+    if(e.ctrlKey||e.defaultPrevented||pvRM()||qsbOff())return;
+    const k=e.deltaMode===1?16:e.deltaMode===2?sc.clientHeight:1,wy=e.deltaY*k;if(!wy||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
+    const max=sc.scrollHeight-sc.clientHeight;if(max<=1)return;
+    const st=sc.scrollTop,h=sc.clientHeight;
+    if(S.moving){S.stop();oy=Math.sign(dy)*rubberInv(Math.abs(dy),h);}
+    if(oy===0&&!((wy<0&&st<=0)||(wy>0&&st>=max-1)))return;
+    const n=oy+wy;oy=(oy!==0&&Math.sign(n)!==Math.sign(oy))?0:n;dy=Math.sign(oy)*rubber(Math.abs(oy),h);
+    e.preventDefault();apply();qsbPoke(b);clearTimeout(rt);rt=setTimeout(release,140);},{passive:false,...sig});
 }
 
 /* ---- the minimap: long content drawn small beside it; the outlined window is the thumb (drag it, or click to jump).
@@ -3532,16 +3580,17 @@ function minimap({box,sc,draw,watch=true}){
 const MM_TEXT='rgba(230,230,238,.5)',MM_DIM='rgba(142,142,147,.55)';
 const mmText=(getText,ta)=>(x,{W,sy})=>{
   const cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight)||20,top=parseFloat(cs.paddingTop)||0,cw=Math.min(1.1,(W-6)/90);
-  const lines=getText().split('\n'),n=Math.min(lines.length,40000),h=Math.max(1,lh*sy*.62);
-  for(let i=0;i<n;i++){const l=lines[i],y=(top+i*lh)*sy;if(!l)continue;const t=l.trimStart();
+  /* past 40,000 lines every k-th line is drawn, so the whole file is still covered */
+  const lines=getText().split('\n'),n=lines.length,step=Math.ceil(n/40000),h=Math.max(1,lh*sy*.62*Math.min(step,3));
+  for(let i=0;i<n;i+=step){const l=lines[i],y=(top+i*lh)*sy;if(!l)continue;const t=l.trimStart();
     x.fillStyle=/^(\/\/|#|\/\*|\*|<!--|--)/.test(t)?MM_DIM:MM_TEXT;
     if(n>6000){const a=l.length-t.length;x.fillRect(4+a*cw,y,Math.max(.6,Math.min(W-6,(t.trimEnd().length)*cw)),h);continue;}
     let c=0,s=-1;for(let k=0;k<=l.length;k++){const ch=l[k];const sp=ch===undefined||ch===' '||ch==='\t';
       if(!sp&&s<0)s=c;if(sp&&s>=0){const x0=4+s*cw;if(x0<W)x.fillRect(x0,y,Math.max(.6,(c-s)*cw),h);s=-1;}c+=ch==='\t'?4:1;}}};
 const mmBlocks=(sel,paint)=>(x,{W,sy,sc})=>{
   const sr=sc.getBoundingClientRect(),oy=sr.top-sc.scrollTop,ox=sr.left,sw=Math.max(1,sc.clientWidth);
-  const els=sc.querySelectorAll(sel),n=Math.min(els.length,6000);
-  for(let i=0;i<n;i++){const e=els[i],r=e.getBoundingClientRect();if(!r.height)continue;
+  const els=sc.querySelectorAll(sel),n=els.length,step=Math.ceil(n/6000);
+  for(let i=0;i<n;i+=step){const e=els[i],r=e.getBoundingClientRect();if(!r.height)continue;
     paint(x,e,{y:(r.top-oy)*sy,h:Math.max(1,r.height*sy),x0:Math.max(2,(r.left-ox)/sw*W),w:Math.max(2,r.width/sw*W),W,sy});}};
 const mmPage=(x,e,{y,h,x0,w,W})=>{const t=e.tagName;
   if(t==='PRE'){x.fillStyle='rgba(0,0,0,.45)';x.fillRect(4,y,W-8,h);x.fillStyle='rgba(103,183,164,.6)';for(let k=1;k<h-1;k+=2.2)x.fillRect(7,y+k,(W-16)*(.35+.5*((k*7)%10)/10),1);return;}
@@ -3563,10 +3612,11 @@ const MM_DIFF=mmBlocks('.sr',(x,e,{y,h,W})=>{const add=e.querySelector('.add'),d
 const MM_SHEET=(x,{W,sy,sc})=>{const t=sc.querySelector('table.sheet');if(!t)return;const sr=sc.getBoundingClientRect(),oy=sr.top-sc.scrollTop,tw=t.offsetWidth||1,sx=(W-4)/tw;
   const cols=[...t.querySelectorAll('col')].map(c=>c.offsetWidth||parseFloat(c.style.width)||80);
   const head=t.tHead?.getBoundingClientRect();if(head){x.fillStyle='rgba(255,255,255,.14)';x.fillRect(0,(head.top-oy)*sy,W,Math.max(1,head.height*sy));}
-  const rows=t.tBodies[0]?.rows||[],n=Math.min(rows.length,5000);if(!n)return;
+  const rows=t.tBodies[0]?.rows||[],n=rows.length,step=Math.ceil(n/5000);if(!n)return;
   const r0=rows[0].getBoundingClientRect(),rh=r0.height,y0=r0.top-oy;
-  for(let i=0;i<n;i++){const cells=rows[i].cells,y=(y0+i*rh)*sy+rh*sy*.2,h=Math.max(.6,rh*sy*.6);let cx=0;
-    for(let c=0;c<cells.length;c++){const cw=cols[c]||80,len=cells[c].textContent.length;
+  for(let i=0;i<n;i+=step){const cells=rows[i].cells,y=(y0+i*rh)*sy+rh*sy*.2,h=Math.max(.6,rh*sy*.6*Math.min(step,3));let cx=0;
+    /* only the columns that land on the minimap */
+    for(let c=0;c<cells.length&&c<500&&cx*sx<W;c++){const cw=cols[c]||80,len=cells[c].textContent.length;
       if(len&&c>0){x.fillStyle=cells[c].classList.contains('n')?'rgba(100,210,255,.5)':'rgba(255,255,255,.28)';const L=Math.min(cw-12,len*6.4)*sx;x.fillRect(2+(cells[c].classList.contains('n')?cx+cw-6:cx+6)*sx-(cells[c].classList.contains('n')?L:0),y,Math.max(.5,L),h);}
       cx+=cw;}}};
 
@@ -3620,6 +3670,24 @@ function icoUrl(u,e){if(e.png)return dataUrl(u.subarray(e.off,e.off+e.size),'ima
 function svgSize(text){const m=/<svg\b[^>]*>/i.exec(text||'');if(!m)return null;const a=n=>{const r=new RegExp('\\s'+n+'\\s*=\\s*["\']([^"\']*)["\']','i').exec(m[0]);return r?r[1]:null;};
   const w=parseFloat(a('width')),h=parseFloat(a('height')),vb=(a('viewBox')||'').trim().split(/[\s,]+/).map(Number);
   if(w>0&&h>0&&!/%/.test(a('width')||''))return{w,h};if(vb.length===4&&vb[2]>0&&vb[3]>0)return{w:vb[2],h:vb[3]};return null;}
+/* an image's size from its header, before anything decodes it (PNG, GIF, WebP, BMP, ICO, JPEG, AVIF) */
+function imgDims(u,ext){if(!u||u.length<16)return null;const dv=new DataView(u.buffer,u.byteOffset,u.byteLength),s4=o=>String.fromCharCode(u[o],u[o+1],u[o+2],u[o+3]);
+  try{
+    if(u[0]===0x89&&u[1]===0x50&&u.length>=24)return{w:dv.getUint32(16),h:dv.getUint32(20)};
+    if(s4(0)==='GIF8')return{w:dv.getUint16(6,true),h:dv.getUint16(8,true)};
+    if(s4(0)==='RIFF'&&s4(8)==='WEBP'&&u.length>=30){const t=s4(12);
+      if(t==='VP8X')return{w:1+(u[24]|u[25]<<8|u[26]<<16),h:1+(u[27]|u[28]<<8|u[29]<<16)};
+      if(t==='VP8L'){const b=dv.getUint32(21,true);return{w:1+(b&0x3FFF),h:1+((b>>>14)&0x3FFF)};}
+      if(t==='VP8 ')return{w:dv.getUint16(26,true)&0x3FFF,h:dv.getUint16(28,true)&0x3FFF};}
+    if(u[0]===0x42&&u[1]===0x4D&&u.length>=26)return{w:Math.abs(dv.getInt32(18,true)),h:Math.abs(dv.getInt32(22,true))};
+    if(ext==='ico'){const e=icoEntries(u);return e.length?{w:e[0].w,h:e[0].h}:null;}
+    if(u[0]===0xFF&&u[1]===0xD8){let o=2;while(o+9<u.length){if(u[o]!==0xFF){o++;continue;}const mk=u[o+1];if(mk===0xD8||mk===0x01||(mk>=0xD0&&mk<=0xD7)){o+=2;continue;}
+        const len=dv.getUint16(o+2);if(mk>=0xC0&&mk<=0xCF&&mk!==0xC4&&mk!==0xC8&&mk!==0xCC)return{w:dv.getUint16(o+7),h:dv.getUint16(o+5)};o+=2+len;}return null;}
+    if(ext==='avif'){const n=Math.min(u.length-16,65536);for(let o=4;o<n;o++)if(u[o]===0x69&&s4(o)==='ispe')return{w:dv.getUint32(o+8),h:dv.getUint32(o+12)};}
+  }catch{}
+  return null;}
+/* the most pixels Helm decodes (about 100 megapixels: 400 MB as RGBA); a bigger image keeps Open in its app */
+const IMG_PIXELS=100e6;
 const IMG_KIND={png:'PNG image',jpg:'JPEG image',jpeg:'JPEG image',gif:'GIF image',webp:'WebP image',svg:'SVG drawing',ico:'Windows icon',bmp:'Bitmap image',avif:'AVIF image'};
 
 /* ---- the image view: zoom at the pointer, pan with momentum and rubber-banded edges, pinch, fit and actual size ---- */
@@ -3681,7 +3749,8 @@ async function imageViewer(host){
       x=mx-(pinch.mx-pinch.x0)*(z1/pinch.z0);y=my-(pinch.my-pinch.y0)*(z1/pinch.z0);z=z1;mode='free';apply();showHud();return;}
     if(drag){const rx=drag.x0+(e.clientX-drag.sx),ry=drag.y0+(e.clientY-drag.sy),b=bounds(z);
       if(Math.abs(e.clientX-drag.sx)+Math.abs(e.clientY-drag.sy)>3)root.classList.add('drag');
-      x=rx<b.lx?b.lx-rubber(b.lx-rx,vw()):rx>b.hx?b.hx+rubber(rx-b.hx,vw()):rx;y=ry<b.ly?b.ly-rubber(b.ly-ry,vh()):ry>b.hy?b.hy+rubber(ry-b.hy,vh()):ry;
+      if(pvRM()){x=clamp(b.lx,rx,b.hx);y=clamp(b.ly,ry,b.hy);}
+      else{x=rx<b.lx?b.lx-rubber(b.lx-rx,vw()):rx>b.hx?b.hx+rubber(rx-b.hx,vw()):rx;y=ry<b.ly?b.ly-rubber(b.ly-ry,vh()):ry>b.hy?b.hy+rubber(ry-b.hy,vh()):ry;}
       if(x!==drag.x0||y!==drag.y0)mode='free';
       drag.hist.push({t:e.timeStamp,x:e.clientX,y:e.clientY});if(drag.hist.length>6)drag.hist.shift();apply();}});
   const end=e=>{pts.delete(e.pointerId);root.classList.remove('drag');
@@ -3766,14 +3835,25 @@ function autoHide(host,cap,canHide){let t=0;
   show();return{show,hide,destroy(){clearTimeout(t);}};}
 const mediaErr=m=>{const c=m.error?.code;return c===4?'This format or codec does not play here (Helm plays H.264, VP8, VP9 and AV1 video, and AAC, MP3, Opus, Vorbis, FLAC and WAV audio).':c===3?'The file could not be decoded.':c===2?'The file could not be read.':'The file could not be opened.';};
 function wavFacts(u){if(!u||u.length<44||String.fromCharCode(u[0],u[1],u[2],u[3])!=='RIFF'||String.fromCharCode(u[8],u[9],u[10],u[11])!=='WAVE')return null;
-  const dv=new DataView(u.buffer,u.byteOffset,u.byteLength);let o=12;
+  const dv=new DataView(u.buffer,u.byteOffset,u.byteLength);let o=12,f=null;
   while(o+8<=u.length){const id=String.fromCharCode(u[o],u[o+1],u[o+2],u[o+3]),n=dv.getUint32(o+4,true);
-    if(id==='fmt '&&o+24<=u.length)return{ch:dv.getUint16(o+10,true),sr:dv.getUint32(o+12,true),bits:dv.getUint16(o+22,true)};o+=8+n+(n&1);}
-  return null;}
+    if(id==='fmt '&&o+24<=u.length)f={ch:dv.getUint16(o+10,true),sr:dv.getUint32(o+12,true),bits:dv.getUint16(o+22,true)};
+    else if(id==='data'){if(f)f.data=n;break;}
+    o+=8+n+(n&1);}
+  return f;}
+/* what decoding would take: decodeAudioData makes the whole file into floats at its own rate before anything is
+   resampled, so the waveform is skipped over WAVE_DECODED (WAV: its header, the larger of the declared data and
+   the player's duration; anything else: 48 kHz stereo assumed). Never when the duration is unknown. */
+const WAVE_DECODED=256*1048576;
+function waveCost(dur,f){
+  if(f&&f.sr&&f.ch){const fromData=f.data&&f.bits?f.data/(f.bits/8)/f.ch/f.sr:0,d=Math.max(isFinite(dur)?dur:0,fromData);if(!d&&!isFinite(dur))return Infinity;return d*f.sr*f.ch*4*2;}
+  return isFinite(dur)&&dur>0?dur*48000*2*4*2:Infinity;}
 /* peaks for the waveform: decoded by WebAudio (off the main thread) at 8 kHz, gathered in slices between frames */
 async function audioPeaks(bytes,dead){
   const AC=window.OfflineAudioContext;if(!AC)return null;
-  const buf=await new AC(1,1,8000).decodeAudioData(bytes.slice().buffer);if(dead())return null;
+  /* the bytes are this view's own copy (FS.media's read()), handed over without another one */
+  const whole=bytes.byteOffset===0&&bytes.byteLength===bytes.buffer.byteLength;
+  const buf=await new AC(1,1,8000).decodeAudioData(whole?bytes.buffer:bytes.slice().buffer);if(dead())return null;
   const N=1600,len=buf.length,ch=buf.numberOfChannels,data=[];for(let c=0;c<ch;c++)data.push(buf.getChannelData(c));
   const peaks=new Float32Array(N),per=Math.max(1,len/N);let pk=0,sq=0,i=0;
   while(i<len){const end=Math.min(len,i+200000);for(;i<end;i++){let m=0;for(let c=0;c<ch;c++){const v=Math.abs(data[c][i]);if(v>m)m=v;}
@@ -3855,8 +3935,15 @@ async function mediaViewer(host){
   if(!isFinite(m.duration)){m.currentTime=1e7;await new Promise(r=>{const f=()=>{if(isFinite(m.duration)){m.removeEventListener('durationchange',f);r();}};m.addEventListener('durationchange',f);setTimeout(r,3000);});m.currentTime=0;}
   if(host.dead()){m.removeAttribute('src');m.load();return null;}
   log.info('preview','media opened',{type:ext,bytes:host.size,stream:!!src.stream,ms:Math.round(performance.now()-t0)});
-  const p=mediaPlayer(m,isV),view=pvDiv('cview'),parts=[];let wave=null,facts=null;
+  const p=mediaPlayer(m,isV),view=pvDiv('cview'),parts=[];let wave=null,facts=null,closed=false,tries=0;
   p.ev.on((k,err)=>{if(k==='error')toast('Playback did not start: '+(err?.name||'blocked')+'. Press play again.');});
+  /* the stream failed after it opened (the app dropped the token, the file went away): one new token, at the
+     same place, twice at most; then a plain message */
+  m.addEventListener('error',async()=>{if(closed)return;
+    if(!src.reopen||tries>=2){toast('Playback stopped: the file could not be read.',4000);log.warn('preview','media stopped',{type:ext,code:m.error?.code||0});return;}
+    tries++;const at=m.currentTime,was=!m.paused;
+    try{const u=await src.reopen();if(closed)return;m.addEventListener('loadedmetadata',()=>{m.currentTime=at;if(was)p.play();},{once:true});m.src=u;log.info('preview','media reopened',{type:ext});}
+    catch{if(!closed)toast('Playback stopped: the file could not be read.',4000);}});
   let content;
   if(isV){content=pvDiv('vidv');const g=pvDiv('glyph');content.append(m,g);content.tabIndex=0;content.setAttribute('aria-label','Video, '+m.videoWidth+' by '+m.videoHeight);
     content.addEventListener('click',()=>{p.toggle();if(pvRM())return;g.innerHTML=pic(p.playing?'play':'pause');g.classList.remove('go');void g.offsetWidth;g.classList.add('go');});}
@@ -3866,14 +3953,20 @@ async function mediaViewer(host){
     content.querySelector('.au-time span').textContent='of '+fmtT(p.dur,1);
     const tb=content.querySelector('.au-time b');let last='';p.ev.on(k=>{if(k==='time'){const s=fmtT(p.t,1);if(s!==last){last=s;tb.textContent=s;}}});
     const strip=timeline(p);parts.push(strip);content.append(strip);
-    /* the waveform replaces the plain timeline once its peaks are in (files over waveCap keep the timeline) */
-    (async()=>{try{const b=await src.read?.();if(!b||host.dead())return;const t1=performance.now();
-        if(ext==='wav')facts=wavFacts(b);const pk=await audioPeaks(b,host.dead);if(!pk||host.dead())return;
+    /* the waveform replaces the plain timeline once its peaks are in. A WAV's header comes first (its sample
+       rate shows even for huge files); files over waveCap, or that would decode to over WAVE_DECODED, keep the
+       timeline with a note */
+    const note=pvDiv('au-note');note.hidden=true;content.append(note);
+    (async()=>{try{
+        if(ext==='wav'){const r=await FS.bytes(host.path,65536,true).catch(()=>null);if(r?.kind==='bytes')facts=wavFacts(r.bytes);if(host.dead())return;v.ev.emit('wave');}
+        const cost=waveCost(m.duration,facts);
+        if(!(cost<=WAVE_DECODED)||host.size>waveCap(host.name)){note.textContent='Too long for a waveform here: the timeline moves through it.';note.hidden=false;
+          log.info('preview','waveform skipped',{type:ext,bytes:host.size});return;}
+        const b=await src.read?.();if(!b||host.dead())return;const t1=performance.now();
+        const pk=await audioPeaks(b,host.dead);if(!pk||host.dead())return;
         wave=pk;const wf=waveform(p,pk.peaks);parts.push(wf);strip.replaceWith(wf);v.ev.emit('wave');
         log.info('preview','waveform drawn',{type:ext,bytes:b.length,ms:Math.round(performance.now()-t1)});}
       catch(e){log.warn('preview','no waveform',{type:ext,bytes:host.size,reason:e?.name||'Error'});}})();}
-  /* a WAV's header tells its sample rate even when the file is too large for a waveform */
-  if(!isV&&ext==='wav'&&!facts)FS.bytes(host.path,65536,true).then(r=>{if(r.kind==='bytes'&&!facts){facts=wavFacts(r.bytes);v.ev.emit('wave');}}).catch(()=>{});
   view.append(content);
   /* the floating capsule */
   const cap=pvDiv('cap'),play=ibtn('play','Play (Space)'),loop=ibtn('loop','Loop (L)'),mute=ibtn('vol','Mute (M)'),speed=document.createElement('button'),vol=document.createElement('input');
@@ -3902,7 +3995,7 @@ async function mediaViewer(host){
       if(k===','||k==='.'){isV?p.step(k===','?-1:1):p.seek(p.t+(k===','?-.1:.1));return true;}
       if(k==='l'||k==='L'){p.setLoop(!p.loop);return true;}if(k==='m'||k==='M'){p.setMuted(!p.muted);return true;}
       return false;},
-    destroy(){p.destroy();ah.destroy();parts.forEach(x=>x.destroy?.());}};
+    destroy(){closed=true;p.destroy();ah.destroy();parts.forEach(x=>x.destroy?.());}};
   view.addEventListener('keydown',e=>{if(v.key(e)){e.preventDefault();e.stopPropagation();ah.show();}});
   return v;
 }
@@ -4072,7 +4165,7 @@ const stripTitle=t=>t.kind==='agent'?'':t.kind==='dock'?t.label+' (Control cente
 function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
   if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
-  setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();},190);
+  setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();},190);
 }
 let ckIds=0;
 function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
@@ -4086,7 +4179,10 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
   const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
-  /* xterm 6's own scrollbar stays in its "auto" mode: shown while scrolling or hovering, fading when idle (the quiet look) */
+  /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
+     with Windows' "Always show scrollbars" it stays (visible, 3) */
+  QSB_TERMS.set(host,t);term.onScroll(()=>qsbTermScrolled(t));
+  if(QSB.off)try{term._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}
   try{fit.fit();}catch{}
   if(agent)t.agentCmd=agentCmd||'claude';
   const sess=agent?makeAgent(cwd,term.cols,term.rows,sh,t.agentCmd,resumed,env):makeSession(cwd,term.cols,term.rows,sh,env);t.sess=sess;
@@ -7215,6 +7311,8 @@ function tauriDesktop(){
       previewPut:(html,scripts)=>call('preview_put',{html,scripts}),previewDrop:id=>call('preview_drop',{id}),
       /* a token for streaming one video or audio file (http://helmmedia.localhost/<id>, ranges), and dropping it */
       mediaOpen:path=>call('media_open',{path}),mediaClose:id=>call('media_close',{id}),
+      /* Windows' "Always show scrollbars" accessibility setting (true when it is on) */
+      scrollbarsAlways:()=>call('os_scrollbars_always'),
       watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
       /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
@@ -7261,8 +7359,7 @@ async function startReal(){
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
   FS={sep,home,norm:win?p=>p.replace(/\//g,'\\').replace(/\\+$/,'').toLowerCase():p=>p.replace(/\/+$/,''),
     async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
-    async load(p){const st=await desktop.fs.stat(p);const mime=extOf(p)==='svg'?null:IMG_MIME[extOf(p)];
-      if(mime){if(st.size>15*1048576)return{kind:'large',size:st.size};return{kind:'image',src:'data:'+mime+';base64,'+await desktop.fs.readFile(p,'base64')};}
+    async load(p){const st=await desktop.fs.stat(p);
       if(st.size>2*1048576)return{kind:'large',size:st.size};
       /* lossy: not valid UTF-8, so its bad bytes became U+FFFD and a save would destroy them (shown read-only).
          The Helm app knows for sure; the Claude API only gives the text, where U+FFFD is the sign. */
@@ -7277,10 +7374,13 @@ async function startReal(){
     /* video and audio: the Helm app streams them (a token for this one file, media.rs); the Claude app reads
        them whole as base64, up to PV_B64, into a data URL */
     async media(p){const mime=MEDIA_MIME[extOf(p)]||'application/octet-stream',cap=waveCap(p);
-      if(IN_TAURI){const o=await desktop.helm.mediaOpen(p);let open=true;
-        return{kind:'url',url:'http://helmmedia.localhost/'+o.id,size:o.size,mime,stream:true,
+      if(IN_TAURI){const o=await desktop.helm.mediaOpen(p);let open=true,id=o.id;
+        const m={kind:'url',url:'http://helmmedia.localhost/'+id,size:o.size,mime,stream:true,
           read:async()=>o.size<=cap?new Uint8Array(await desktop.helm.readBytes(p,cap)):null,
-          close(){if(open){open=false;desktop.helm.mediaClose(o.id).catch(()=>{});}}};}
+          /* a new token for the same file (the player lost its stream), the old one dropped */
+          async reopen(){const n=await desktop.helm.mediaOpen(p);if(!open){desktop.helm.mediaClose(n.id).catch(()=>{});throw new Error('closed');}
+            desktop.helm.mediaClose(id).catch(()=>{});id=n.id;return m.url='http://helmmedia.localhost/'+id;},
+          close(){if(open){open=false;desktop.helm.mediaClose(id).catch(()=>{});}}};return m;}
       const st=await desktop.fs.stat(p);if(st.size>PV_B64)return{kind:'large',size:st.size};const b64=await desktop.fs.readFile(p,'base64');
       return{kind:'url',url:'data:'+mime+';base64,'+b64,size:st.size,mime,stream:false,read:async()=>st.size<=cap?b64bytes(b64):null,close(){}};},
     async orig(p){const o=chgOf(p),repo=repoFor(p);if(!o||!repo)return null;if(o.st==='U'||o.st==='A')return '';
@@ -7288,6 +7388,8 @@ async function startReal(){
       const r=await desktop.childProcess.exec(`git show "HEAD:${rel}"`,{cwd:repo.top,timeout:8000});return r.code===0&&!r.truncated?r.stdout:null;},
     async write(p,text){await desktop.fs.writeFile(p,text,'utf8');},
     parent:p=>{const i=Math.max(p.lastIndexOf('\\'),p.lastIndexOf('/'));return i>0?(win&&i===2?p.slice(0,3):p.slice(0,i)):p;}};
+  if(IN_TAURI)desktop.helm.scrollbarsAlways?.().then(on=>{if(!on)return;QSB.off=true;document.documentElement.classList.add('bars-always');
+    for(const b of [...QSB.bars.values()])qsbDrop(b);log.info('scroll','always show scrollbars');}).catch(()=>{});
   SHELLS=await detectShells(win);
   /* hook state files (the Helm app): the folder goes to every shell as HELM_AGENT_DIR, so start it first */
   await ckHooksStart();

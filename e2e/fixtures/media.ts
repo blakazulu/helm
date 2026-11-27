@@ -115,7 +115,26 @@ export function bigWav(file: string, bytes: number) {
   fs.truncateSync(file, bytes);
 }
 
-export const MEDIA_NAMES = ['alpha.png', 'probe.svg', 'band.gif', 'two.ico', 'alpha.webp', 'tone.wav', 'tiny.webm', 'tiny.mp4'] as const;
+/** A WAV whose header claims about 2 GB of 48 kHz stereo (over 3 hours) around 1 s of real sound. */
+export function lyingWav(): Buffer {
+  const sr = 48000, real = sr * 4, b = Buffer.alloc(44 + real);
+  b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(0x7fffff00 + 36, 4); b.write('WAVE', 8, 'latin1'); b.write('fmt ', 12, 'latin1');
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
+  b.write('data', 36, 'latin1'); b.writeUInt32LE(0x7fffff00, 40);
+  for (let i = 0; i < sr; i++) { const v = Math.round(Math.sin((2 * Math.PI * 330 * i) / sr) * 8000); b.writeInt16LE(v, 44 + i * 4); b.writeInt16LE(v, 46 + i * 4); }
+  return b;
+}
+
+/** A tiny PNG whose header declares 30000 x 30000 pixels (900 megapixels): refused before decoding. */
+export function hugePng(): Buffer {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(30000, 0);
+  ihdr.writeUInt32BE(30000, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.alloc(64))), chunk('IEND', Buffer.alloc(0))]);
+}
+
+export const MEDIA_NAMES = ['alpha.png', 'probe.svg', 'band.gif', 'two.ico', 'alpha.webp', 'tone.wav', 'tiny.webm', 'tiny.mp4', 'long.wav', 'huge.png'] as const;
 export type MediaName = (typeof MEDIA_NAMES)[number];
 
 /** Every media sample's bytes, by name. */
@@ -130,5 +149,7 @@ export function mediaFiles(): Record<MediaName, Buffer> {
     'tone.wav': wav(2),
     'tiny.webm': bin('tiny.webm'),
     'tiny.mp4': bin('tiny.mp4'),
+    'long.wav': lyingWav(),
+    'huge.png': hugePng(),
   };
 }
