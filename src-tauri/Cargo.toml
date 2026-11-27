@@ -23,6 +23,12 @@ tracing = { version = "=0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "=0.3.23", default-features = false, features = ["registry", "std"] }
 notify = { version = "=9.0.0", default-features = false }
 notify-debouncer-mini = { version = "=0.8.0", default-features = false }
+# Search (Spotlight): ripgrep's own crates for walking and content search, nucleo for fuzzy file names.
+ignore = "0.4.35"
+grep-searcher = "0.1.18"
+grep-regex = "0.1.15"
+grep-matcher = "0.1.10"
+nucleo-matcher = "0.3.1"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).
@@ -49,6 +55,28 @@ windows = { version = "0.62.2", features = [
 
 [dev-dependencies]
 tempfile = "3.27.0"
+
+# Search stays fast in debug and test builds too: the matching and walking crates are built optimized.
+[profile.dev.package.nucleo-matcher]
+opt-level = 3
+[profile.dev.package.grep-searcher]
+opt-level = 3
+[profile.dev.package.grep-regex]
+opt-level = 3
+[profile.dev.package.regex-automata]
+opt-level = 3
+[profile.dev.package.regex-syntax]
+opt-level = 3
+[profile.dev.package.memchr]
+opt-level = 3
+[profile.dev.package.aho-corasick]
+opt-level = 3
+[profile.dev.package.ignore]
+opt-level = 3
+[profile.dev.package.globset]
+opt-level = 3
+[profile.dev.package.bstr]
+opt-level = 3
 
 [target.'cfg(windows)'.dev-dependencies]
 windows = { version = "0.62.2", features = ["Win32_System_Diagnostics_ToolHelp", "Win32_System_SystemInformation"] }

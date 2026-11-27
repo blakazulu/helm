@@ -277,7 +277,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .ed{display:flex;height:100%;font:calc(12.5px*var(--k))/1.6 var(--mono)}
 .gut{width:44px;flex:none;overflow:hidden;color:var(--faint);text-align:right;padding:10px 8px 10px 0;user-select:none;white-space:pre}
 .ed-main{position:relative;flex:1;min-width:0}
-.ed-hl,.ed textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 6px;font:inherit;white-space:pre;tab-size:4;border:0;letter-spacing:0}
+.ed-hl,.ed-find,.ed textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 6px;font:inherit;white-space:pre;tab-size:4;border:0;letter-spacing:0}
 .ed-hl{pointer-events:none;overflow:hidden;color:#EBEBF5}
 .ed textarea{background:transparent;color:transparent;caret-color:var(--blue);resize:none;outline:0;overflow:auto}
 .ed textarea[readonly]{caret-color:transparent}
@@ -483,6 +483,136 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .peek-head .pp{font:calc(11px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;direction:rtl;text-align:left}
 .peek-head .acts{margin-left:auto;display:flex;gap:6px}
 .peek kbd{font-size:calc(10px*var(--k));background:rgba(255,255,255,.1);padding:1px 5px;border-radius:4px;margin-left:5px}
+/* a peek or file window opened from a search match: the line and every match in the editor */
+.peek:focus{outline:0}
+.peek-head .mc{font:calc(10.5px*var(--k)) var(--mono);color:var(--dim);margin-right:2px;align-self:center;white-space:nowrap}
+.peek-head .mini.ico{width:calc(24px*var(--k));padding:0;display:inline-grid;place-items:center}
+.peek-head .mini.ico svg{width:12px;height:12px}
+.ed-find{pointer-events:none;overflow:hidden;color:transparent}
+.ed-find mark{color:transparent;background:rgba(255,214,10,.3);border-radius:3px;box-shadow:0 0 0 1px rgba(255,214,10,.22)}
+.ed-cur{position:absolute;left:0;right:0;top:0;pointer-events:none;background:rgba(255,214,10,.1);box-shadow:inset 3px 0 0 var(--yellow)}
+.ed-cur[hidden]{display:none}
+.ed-cur.flash{animation:edFlash 1100ms ease-out}
+@keyframes edFlash{0%{background:rgba(255,214,10,.42)}100%{background:rgba(255,214,10,.1)}}
+
+/* ---- Spotlight: file names (Shift twice) and search in files (Ctrl+Shift+F); round 9, variant 1 ---- */
+.sp-scrim{position:absolute;inset:0;z-index:40;background:rgba(0,0,0,.18);opacity:0;pointer-events:none;transition:opacity 180ms ease-out}
+.sp-scrim.on{opacity:1;pointer-events:auto}
+.spot{position:absolute;z-index:41;left:50%;top:9%;width:min(680px,calc(100% - 40px));translate:-50% -8px;scale:.97;transform-origin:50% 0;opacity:0;visibility:hidden;pointer-events:none;
+  border-radius:20px;display:flex;flex-direction:column;overflow:hidden;background:rgba(40,40,50,.78);backdrop-filter:blur(50px) saturate(190%);-webkit-backdrop-filter:blur(50px) saturate(190%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.6),0 50px 110px rgba(0,0,0,.6),0 10px 30px rgba(0,0,0,.3);
+  transition:opacity 140ms ease-out,scale 160ms ease-out,translate 160ms ease-out,visibility 0s 160ms}
+.spot.on{opacity:1;scale:1;translate:-50% 0;visibility:visible;pointer-events:auto;transition:opacity 180ms ease-out,scale 300ms var(--out),translate 300ms var(--out),visibility 0s}
+/* opened or closed from the keyboard: no motion */
+.spot.now,.sp-scrim.now{transition:none}
+.lite .spot{background:rgba(40,40,48,.97)}
+.spot[data-mode=content]{width:min(1140px,calc(100% - 40px))}
+.spot kbd{font:calc(10px*var(--k)) var(--mono);background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px;color:var(--dim)}
+.sp-top{display:flex;align-items:center;gap:10px;height:calc(52px*var(--k));padding:0 12px 0 18px;flex:none}
+.sp-top>svg{width:calc(19px*var(--k));height:calc(19px*var(--k));color:var(--dim);flex:none}
+.sp-in{flex:1;min-width:0;border:0;outline:0;background:none;font-size:calc(19px*var(--k));font-weight:400;letter-spacing:-.01em;color:#fff}
+.sp-in::placeholder{color:rgba(235,235,245,.3)}
+.sp-tok{display:none;align-items:center;gap:6px;height:calc(24px*var(--k));padding:0 4px 0 9px;border-radius:7px;background:rgba(100,210,255,.18);color:var(--teal);font-size:calc(11.5px*var(--k));font-weight:600;flex:none;border:0;cursor:pointer}
+.sp-tok span{opacity:.7;font-size:calc(10px*var(--k));padding:0 4px}
+.spot[data-mode=content] .sp-tok{display:inline-flex}
+.sp-tgs{display:flex;gap:2px;flex:none}
+.spot[data-mode=names] .sp-tgs{display:none}
+.sp-tg{min-width:calc(24px*var(--k));height:calc(22px*var(--k));padding:0 5px;border:0;border-radius:6px;background:none;color:var(--dim);font:600 calc(11.5px*var(--k)) var(--mono);cursor:pointer;display:grid;place-items:center;transition:background 120ms ease-out,color 120ms ease-out,box-shadow 120ms ease-out,transform 100ms ease-out}
+.sp-tg:active{transform:scale(.92)}
+.sp-tg[aria-pressed=true]{background:rgba(10,132,255,.28);color:#fff;box-shadow:inset 0 0 0 1px rgba(10,132,255,.8)}
+.sp-tg .ww{text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1.5px}
+.sp-seg{display:flex;padding:2px;border-radius:9px;background:rgba(255,255,255,.07);flex:none}
+.sp-seg button{border:0;background:none;height:calc(24px*var(--k));padding:0 11px;border-radius:7px;font-size:calc(11.5px*var(--k));font-weight:500;color:var(--dim);cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out;white-space:nowrap}
+.sp-seg button[aria-pressed=true]{background:rgba(255,255,255,.15);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.sp-seg button kbd{font-size:calc(9px*var(--k));margin-left:6px;padding:0 4px;background:rgba(255,255,255,.06)}
+.sp-flt{display:none;align-items:center;gap:8px;padding:0 14px 10px 18px;flex:none}
+.spot[data-mode=content] .sp-flt{display:flex}
+.sp-gl{flex:1;display:flex;align-items:center;gap:8px;min-width:0;height:calc(28px*var(--k));padding:0 10px;border-radius:8px;background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);cursor:text}
+.sp-gl:focus-within{box-shadow:0 0 0 2px rgba(10,132,255,.6)}
+.sp-gl span{font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);flex:none}
+.sp-gl input{flex:1;min-width:0;border:0;outline:0;background:none;font:calc(11.5px*var(--k)) var(--mono);color:var(--text)}
+.sp-gl input::placeholder{color:rgba(235,235,245,.22)}
+.sp-scope{display:flex;align-items:center;gap:7px;height:calc(28px*var(--k));padding:0 8px 0 6px;border:0;border-radius:8px;background:rgba(255,255,255,.06);color:var(--text);font-size:calc(11.5px*var(--k));cursor:pointer;min-width:0;max-width:34%;white-space:nowrap;transition:background 120ms ease-out,transform 100ms ease-out}
+.sp-scope:active{transform:scale(.97)}
+.sp-scope .lb{font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint)}
+.sp-scope .nm{overflow:hidden;text-overflow:ellipsis;font-family:var(--mono);font-size:calc(11px*var(--k))}
+.sp-scope .ic{width:calc(16px*var(--k));height:calc(16px*var(--k));display:grid;flex:none}.sp-scope .ic svg{width:100%;height:100%}
+.sp-scope.folder{box-shadow:inset 0 0 0 1px rgba(100,210,255,.5)}
+.sp-body{flex:none;min-height:0;position:relative;box-shadow:inset 0 .5px 0 var(--hair);overflow:hidden}
+.sp-names{max-height:calc(46px*var(--k)*9 + 40px);padding:4px 0 8px;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.sp-split{display:none;height:100%}
+.spot[data-mode=content] .sp-names{display:none}
+.spot[data-mode=content] .sp-split{display:flex}
+.sp-nh{padding:10px 14px 4px;font-size:calc(10.5px*var(--k));font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.sp-nr{display:flex;align-items:center;gap:10px;height:calc(46px*var(--k));padding:0 12px;margin:0 6px;border-radius:9px;cursor:default;user-select:none;min-width:0}
+.sp-nr .ic{width:calc(22px*var(--k));height:calc(22px*var(--k));display:grid;flex:none}.sp-nr .ic svg{width:100%;height:100%}
+.sp-nr .tx{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.3}
+.sp-nr .tx b{font-weight:500;font-size:calc(13px*var(--k));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-nr .tx small{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-nr.sel{background:rgba(10,132,255,.28)}
+.sp-nr.sel .tx small{color:var(--dim)}
+.sp-nr .when{font-size:calc(10.5px*var(--k));color:var(--faint);flex:none}
+.sp-fz{color:var(--teal);font-weight:700}
+.sp-pj{--c:var(--blue);display:inline-flex;align-items:center;gap:6px;flex:none;font-size:calc(11px*var(--k));color:var(--dim);white-space:nowrap;max-width:30%;overflow:hidden}
+.sp-pj i{font:normal 700 calc(9px*var(--k)) var(--mono);letter-spacing:.02em;color:var(--c);width:calc(20px*var(--k));height:calc(20px*var(--k));border-radius:6px;display:grid;place-items:center;flex:none;
+  background:color-mix(in srgb,var(--c) 20%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 70%,transparent)}
+.sp-resw{position:relative;width:44%;min-width:300px;flex:none;display:flex;flex-direction:column;box-shadow:inset -.5px 0 0 var(--hair)}
+.sp-vs{flex:1;position:relative;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent;outline:0}
+.sp-vl{position:relative}
+.sp-vr{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:8px;padding:0 10px;cursor:default;white-space:nowrap;user-select:none}
+.sp-vr.f{font-size:calc(12px*var(--k))}
+.sp-vr.f .cv{width:12px;flex:none;color:var(--faint);display:grid;place-items:center;transition:transform 200ms var(--spring)}
+.sp-vr.f .cv svg{width:9px;height:9px;rotate:90deg}
+.sp-vr.f.col .cv{transform:rotate(-90deg)}
+.sp-vr.f .ic{width:calc(17px*var(--k));height:calc(17px*var(--k));display:grid;flex:none}.sp-vr .ic svg{width:100%;height:100%}
+.sp-vr.f .fn{font-weight:600;flex:none}
+.sp-vr.f .fd{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;min-width:0;direction:rtl;text-align:left}
+.sp-vr.f .cnt{margin-left:auto;flex:none;font:600 calc(10px*var(--k)) var(--mono);color:var(--dim);background:rgba(255,255,255,.08);padding:1px 7px;border-radius:999px}
+.sp-vr.l{font:calc(11.5px*var(--k)) var(--mono);color:rgba(235,235,245,.78);padding-left:30px}
+.sp-vr.l .ln{width:38px;flex:none;text-align:right;color:var(--faint);font-size:calc(10.5px*var(--k))}
+.sp-vr.l .lt{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sp-vr.sel{background:rgba(10,132,255,.28);color:var(--text)}
+.sp-vr.sel .ln{color:var(--text)}
+.spot mark{background:rgba(255,214,10,.3);color:inherit;border-radius:3px;box-shadow:0 0 0 1px rgba(255,214,10,.22)}
+.sp-prog{position:absolute;left:0;right:0;top:0;height:2px;z-index:3;overflow:hidden;opacity:0;transition:opacity 200ms ease-out;pointer-events:none}
+.sp-prog::after{content:"";position:absolute;top:0;bottom:0;width:30%;background:linear-gradient(90deg,transparent,var(--teal),transparent);animation:spSweep 900ms linear infinite}
+.sp-prog:not(.on)::after{animation:none}
+.sp-prog.on{opacity:1}
+@keyframes spSweep{from{left:-30%}to{left:100%}}
+.sp-empty{padding:28px 16px;text-align:center;color:var(--faint);font-size:calc(12px*var(--k))}
+.sp-empty b{color:var(--dim);font-weight:600}
+.sp-pv{flex:1;min-width:0;display:flex;flex-direction:column;background:rgba(0,0,0,.16)}
+.sp-pv-h{display:flex;align-items:center;gap:8px;height:calc(36px*var(--k));padding:0 10px 0 14px;flex:none;box-shadow:inset 0 -.5px 0 var(--hair);min-width:0}
+.sp-pv-h .ic{width:calc(17px*var(--k));height:calc(17px*var(--k));display:grid;flex:none}.sp-pv-h .ic svg{width:100%;height:100%}
+.sp-pv-h b{font-size:calc(12.5px*var(--k));font-weight:600;white-space:nowrap}
+.sp-pv-h .ln{font:calc(11px*var(--k)) var(--mono);color:var(--yellow)}
+.sp-pv-h .pp{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;direction:rtl;text-align:left}
+.sp-pv-h .acts{margin-left:auto;display:flex;gap:6px;flex:none}
+.sp-pv-h .mini kbd{font-size:calc(9.5px*var(--k));background:rgba(255,255,255,.12);padding:0 5px;color:inherit;opacity:.85;margin-left:6px}
+.sp-code{flex:1;min-height:0;overflow:auto;font:calc(12px*var(--k))/1.65 var(--mono);padding:8px 0;color:#EBEBF5;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.sp-cl{display:flex;white-space:pre;min-width:max-content;padding-right:18px}
+.sp-cl .n{width:52px;flex:none;text-align:right;padding-right:14px;color:var(--faint);user-select:none}
+.sp-cl.hit .n{color:var(--dim)}
+.sp-cl.cur{background:rgba(255,214,10,.1);box-shadow:inset 3px 0 0 var(--yellow)}
+.sp-cl.cur .n{color:var(--yellow)}
+.sp-cl.cur mark{background:rgba(255,214,10,.52)}
+.sp-pv-empty{flex:1;display:grid;place-items:center;color:var(--faint);font-size:calc(12px*var(--k));text-align:center;padding:20px}
+.sp-foot{display:flex;align-items:center;gap:14px;height:calc(32px*var(--k));padding:0 14px 0 18px;flex:none;box-shadow:inset 0 .5px 0 var(--hair);font-size:calc(11px*var(--k));color:var(--faint);background:rgba(0,0,0,.1)}
+.sp-hints{display:flex;gap:12px;white-space:nowrap;overflow:hidden;min-width:0}
+.sp-hints kbd{margin-right:3px;font-size:calc(9.5px*var(--k))}
+.sp-st{margin-left:auto;flex:none;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);white-space:nowrap}
+.sp-st b{color:var(--dim);font-weight:600}
+.sp-st.err{color:var(--red)}
+@media (hover:hover) and (pointer:fine){
+  .sp-tg:hover{background:rgba(255,255,255,.08);color:var(--text)}
+  .sp-scope:hover{background:rgba(255,255,255,.1)}
+  .sp-vr:hover{background:rgba(255,255,255,.05)}
+}
+@media (prefers-reduced-motion:reduce){
+  .spot,.spot.on{scale:1;translate:-50% 0;transition:opacity 120ms ease-out,visibility 0s}
+  .sp-prog::after,.ed-cur.flash{animation:none}
+  .sp-vr.f .cv{transition:none}
+}
 
 /* ---- shell picker ---- */
 .app{position:relative}
@@ -1399,7 +1529,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,shiftSearch:false};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -1466,6 +1596,17 @@ const KEYS=[
   {id:'file.peek',k:[KM('Click')],d:'On a file: peek it'},
   {id:'file.pin',k:[KM('Double-click')],d:'On a file: open it as a window'},
   {id:'file.fit',k:[KM('Double-click')],d:'On a table\'s column edge: fit the column'}]},
+ {area:'Search',c:'#66D4CF',items:[
+  {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal or the editor unless Settings > Search allows it'},
+  {id:'search.content',k:['Ctrl','Shift','F'],d:'Search in files',s:'Works from a terminal too. Again or Esc closes it'},
+  {id:'search.mode',k:['Tab','|','/'],d:'Switch between file names and search in files',s:'Or start with / or #'},
+  {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
+  {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file'},
+  {id:'search.pin',k:['Ctrl','Enter'],d:'Pin it as a window',s:'In the results, or in a peek opened from them'},
+  {id:'search.toggles',k:['Alt','C'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
+  {id:'search.next',k:['Enter','|','Shift','Enter'],d:'In a peek opened from a match: next or previous matching line'},
+  {id:'search.folder',k:[KM('Right-click')],d:'On a folder: Search in this folder'},
+  {id:'search.close',k:['Esc'],d:'Close the search'}]},
  {area:'Sidebar',c:'#64D2FF',items:[
   {id:'side.move',k:['↑','|','↓'],d:'Move and select',s:'Home and End jump to the ends'},
   {id:'side.extend',k:['Shift','↑'],d:'Extend the selection',s:'Shift+↓ too'},
@@ -1540,6 +1681,7 @@ const PF_IC={
 const PF_SECTIONS=[
  {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance'},
  {id:'terminal',name:'Terminal',c:'#30D158',ic:'term',k:'code font monospace terminal history scrollback lines'},
+ {id:'search',name:'Search',c:'#66D4CF',ic:'search',k:'search find file names contents shift twice terminal index ripgrep'},
  {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl',kWeb:'run as administrator admin sudo'},
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
@@ -1568,6 +1710,8 @@ const PF_ROW={
  /* the artifact: Sudo for Windows per window (the app's switch is Start as administrator) */
  runAdmin:()=>`<div class="pf-row top"><div class="lb">Run as administrator<small data-out="adminNote">${esc(adminNote())}</small></div>${pfSwitch('runAdmin','Run new windows as administrator',ADMIN.mode==='elevated'||ADMIN.want,ADMIN.mode==='elevated')}</div>`,
  startAdmin:()=>`<div class="pf-row top"><div class="lb">Start as administrator<small data-out="adminNote">${esc(adminNote())}</small><button class="mini pri restart" data-act="restart"${adminMismatch()?'':' hidden'}>Restart now</button></div>${pfSwitch('startAdmin','Start Helm as administrator',ADMIN.start)}</div>`,
+ shiftSearch:()=>`<div class="pf-row top"><div class="lb">Shift twice works inside a terminal<small>Off: in a terminal or the editor, Shift goes to them and the file search stays closed</small></div>${pfSwitch('shiftSearch','Shift twice works inside a terminal',SET.shiftSearch)}</div>`,
+ index:()=>`<div class="pf-row top"><div class="lb">Index<small data-out="index">${esc(spIndexText())}</small></div></div>`,
  dlog:()=>`<div class="pf-row top"><div class="lb">Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div>${pfSwitch('detailedLogs','Detailed logs',SET.detailedLogs)}</div>`,
  logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
@@ -1603,7 +1747,7 @@ async function hooksUninstall(){
 }
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
-  return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],
+  return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']],...(!IN_TAURI&&ADMIN.mode!=='na'?[['Administrator',['runAdmin']]]:[])],
     admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','hooks']]],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
 }
@@ -1612,7 +1756,7 @@ function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,notify:SET.notify!==false,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -1710,7 +1854,7 @@ function pfClick(e){
   const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus();return;}
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
-    if(k==='lite'||k==='detailedLogs'){SET[k]=!SET[k];applySettings(true);}
+    if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='runAdmin'){if(ADMIN.mode==='elevated')return;ADMIN.want=!ADMIN.want;store.set('canvas-terminal-admin',ADMIN.want);pfSync();}
     else if(k==='startAdmin'){
@@ -1966,7 +2110,7 @@ function fileView(path,opts={}){
   let ext=extOf(path),md=ext==='md',pk=pvKind(path);
   const el=document.createElement('div');el.className='fv';el.tabIndex=-1;
   el.innerHTML=`<div class="fv-bar"><div class="seg"></div><span class="fv-tools"></span><span class="fv-stat"></span><span class="tg fv-insp" hidden><button class="ib insp-tog" title="Inspector (Ctrl+I)" aria-label="Inspector" aria-pressed="false">${pic('panel')}</button></span><button class="mini fv-save" title="Save (Ctrl+S)" disabled hidden>Save</button>${opts.pin?'<button class="mini pri fv-pin">Pin to board</button>':''}</div><div class="fv-body"><div class="msg">Loading…</div></div>`;
-  const v={path,el,tab:null,dirty:false,draft:opts.draft??null,kind:null,text:'',orig:null,eol:'\n',onDirty:()=>{}};
+  const v={path,el,tab:null,dirty:false,draft:opts.draft??null,kind:null,text:'',orig:null,eol:'\n',onDirty:()=>{},line:opts.line||0,find:opts.find||null};
   const seg=el.querySelector('.seg'),body=el.querySelector('.fv-body'),stat=el.querySelector('.fv-stat'),saveBtn=el.querySelector('.fv-save');
   const tools=el.querySelector('.fv-tools'),inspWrap=el.querySelector('.fv-insp'),inspBtn=inspWrap.firstChild;
   const cur=()=>v.draft??v.text;
@@ -2044,16 +2188,23 @@ function fileView(path,opts={}){
     updStat();}
   function editor(){
     const w=document.createElement('div');w.className='ed';
-    w.innerHTML='<div class="gut"></div><div class="ed-main"><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
-    const ta=w.querySelector('textarea'),pre=w.querySelector('pre'),gut=w.querySelector('.gut');ta.value=cur();ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(path));ta.readOnly=!!v.lossy;
+    w.innerHTML='<div class="gut"></div><div class="ed-main"><div class="ed-cur" hidden></div><pre class="ed-find" aria-hidden="true"></pre><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
+    const ta=w.querySelector('textarea'),pre=w.querySelector('.ed-hl'),gut=w.querySelector('.gut'),band=w.querySelector('.ed-cur'),fnd=w.querySelector('.ed-find');ta.value=cur();ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(path));ta.readOnly=!!v.lossy;
     /* line numbers are one text node, rebuilt only when the line count changes */
     let raf=0,lines=-1;const paint=v.repaint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
       if(n!==lines){lines=n;gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');}};
     paint();
-    ta.addEventListener('input',()=>{v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);
+    /* opened from a search match: a band on that line and every match marked (until the first edit) */
+    const lh=()=>parseFloat(getComputedStyle(ta).lineHeight)||20,padTop=()=>parseFloat(getComputedStyle(ta).paddingTop)||0;
+    const place=()=>{if(!v.line){band.hidden=true;return;}band.hidden=false;const h=lh();band.style.height=h+'px';band.style.transform=`translateY(${padTop()+(v.line-1)*h-ta.scrollTop}px)`;};
+    v.goLine=(n,flash)=>{v.line=n;const h=lh();ta.scrollTop=Math.max(0,padTop()+(n-1)*h-ta.clientHeight/2+h/2);pre.scrollTop=fnd.scrollTop=gut.scrollTop=ta.scrollTop;place();
+      if(flash&&!pvRM()){band.classList.remove('flash');void band.offsetWidth;band.classList.add('flash');}};
+    v.marks=()=>{fnd.innerHTML=v.find?findHTML(ta.value,v.find):'';fnd.scrollTop=ta.scrollTop;fnd.scrollLeft=ta.scrollLeft;};
+    v.marks();if(v.line)requestAnimationFrame(()=>v.goLine(v.line,true));
+    ta.addEventListener('input',()=>{if(v.find){v.find=null;fnd.innerHTML='';}v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);
       /* recolor once per frame; big files (over ~60 KB) wait for a pause in typing instead */
       cancelAnimationFrame(raf);clearTimeout(raf);const go=()=>{paint();updStat();};raf=ta.value.length>60000?setTimeout(go,150):requestAnimationFrame(go);});
-    ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;gut.scrollTop=ta.scrollTop;});
+    ta.addEventListener('scroll',()=>{pre.scrollTop=fnd.scrollTop=ta.scrollTop;pre.scrollLeft=fnd.scrollLeft=ta.scrollLeft;gut.scrollTop=ta.scrollTop;if(v.line)place();});
     const keep=()=>{v.caret=ta.selectionEnd;};['keyup','mouseup','select','blur'].forEach(ev=>ta.addEventListener(ev,keep));
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
     /* keys: file.tab */
@@ -2065,6 +2216,9 @@ function fileView(path,opts={}){
     if(chgOf(path)&&v.orig==null){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
     renderSeg();updStat();toast('Saved '+baseName(path));return true;};
   v.show=show;
+  /* a search match: the editor at that line with its matches marked (find: {src,flags}) */
+  v.goto=(line,find)=>{v.line=line||0;if(find)v.find=find;if(v.kind!=='text')return;
+    if(v.tab!=='Edit'||!body.querySelector('.ed'))show('Edit');else{v.marks?.();v.goLine?.(v.line,true);}};
   /* the file was renamed or moved (sidebar): the view follows it */
   /* the editor stays as it is (caret, selection, undo); the tabs and the status line follow the new name */
   v.move=np=>{const was=ext;path=np;v.path=np;ext=extOf(np);md=ext==='md';pk=pvKind(np);if(v.kind){renderSeg();updStat();}
@@ -2079,9 +2233,14 @@ function fileView(path,opts={}){
   /* keys: file.save */
   el.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyS'||e.key.toLowerCase()==='s')){e.preventDefault();e.stopPropagation();v.save();}});
   if(opts.pin)el.querySelector('.fv-pin').onclick=()=>opts.pin(v);
-  load().then(()=>{if(v.draft!=null&&v.draft!==v.text)setDirty(true);show(opts.tab||(v.kind==='image'||v.kind==='doc'||(pk&&v.kind==='text')?'Preview':'Edit'));});
+  v.ready=load().then(()=>{if(v.draft!=null&&v.draft!==v.text)setDirty(true);show(v.line&&v.kind==='text'?'Edit':opts.tab||(v.kind==='image'||v.kind==='doc'||(pk&&v.kind==='text')?'Preview':'Edit'));});
   views.add(v);return v;
 }
+/* the editor's match layer: the text with every match of find ({src,flags}) in a mark (at most 5,000) */
+function findHTML(text,find){let re;try{re=new RegExp(find.src,find.flags.includes('g')?find.flags:find.flags+'g');}catch{return '';}
+  let out='',last=0,n=0,m;
+  while((m=re.exec(text))&&n<5000){if(!m[0]){re.lastIndex++;continue;}out+=esc(text.slice(last,m.index))+'<mark>'+esc(m[0])+'</mark>';last=m.index+m[0].length;n++;}
+  return out+esc(text.slice(last))+'\n';}
 function fileChanged(p){const k=FS.norm(p);views.forEach(v=>{if(FS.norm(v.path)===k)v.refresh();});}
 
 /* ==================== file previews: PDF, Word, HTML, CSV and Excel ====================
@@ -3006,32 +3165,59 @@ function openAgent(cwd,{x,y,cmd,resumed}={}){
 
 /* ==================== peek, then pin ==================== */
 let peek=null;
-async function openPeek(path,{tab}={}){
+/* line and find: a search match (the editor at that line, its matches marked, a counter to step through them) */
+async function openPeek(path,{tab,line,find}={}){
   if(isSel(path))selPath=path;else selectRow(path);
-  if(peek&&peek.path===path)return;
+  recentAdd(path);
+  if(peek&&peek.path===path){if(line){peek.v.goto(line,find);peekFind(peek);}return;}
   if(peek){await closePeek(!peek.v.dirty);if(peek)return;}
   const scrim=document.createElement('div');scrim.className='peek-scrim';
   const card=document.createElement('div');card.className='peek';card.setAttribute('role','dialog');card.setAttribute('aria-label','Preview of '+baseName(path));card.style.setProperty('--c',fileColor(path));
   card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?'<button class="mini open">Open in its app</button>':''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
   card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').title=path;
-  const v=fileView(path,{tab,pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null};closePeek();openFileTile(v.path,st);}});
+  const v=fileView(path,{tab,line,find,pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null,line:v.line,find:v.find};closePeek();openFileTile(v.path,st);}});
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
   card.querySelector('.open')?.addEventListener('click',()=>desktop.shell.openPath(v.path).catch(e=>toast('Could not open: '+e.message)));
   peek={path,scrim,card,v};watchSoon();
+  if(line){card.tabIndex=-1;card.focus({preventScroll:true});peekFind(peek);}
+}
+/* the match counter of a peek opened from search: "2 of 5 lines" with previous and next (Shift+Enter, Enter),
+   Ctrl+Enter pins it at the line. Built once the text is loaded. */
+const PK_UP='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const PK_DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+function peekFind(p){
+  p.v.ready.then(()=>{if(peek!==p||!p.v.find||p.v.kind!=='text')return;
+    let re;try{re=new RegExp(p.v.find.src,p.v.find.flags.replace('g',''));}catch{return;}
+    const lines=(p.v.draft??p.v.text).split('\n'),hits=[];for(let i=0;i<lines.length&&hits.length<20000;i++)if(re.test(lines[i]))hits.push(i+1);
+    p.hits=hits;const acts=p.card.querySelector('.acts');acts.querySelector('.pk-find')?.remove();if(!hits.length)return;
+    const w=document.createElement('span');w.className='pk-find';w.style.display='contents';
+    w.innerHTML=`<span class="mc"></span><button class="mini ico" data-pk="prev" aria-label="Previous match (Shift+Enter)" title="Previous match (Shift+Enter)">${PK_UP}</button><button class="mini ico" data-pk="next" aria-label="Next match (Enter)" title="Next match (Enter)">${PK_DOWN}</button>`;
+    acts.prepend(w);
+    const count=()=>{const i=hits.indexOf(p.v.line);w.querySelector('.mc').textContent=(i<0?'-':i+1)+' of '+nf(hits.length)+(hits.length===1?' line':' lines');};count();
+    p.go=d=>{let i=hits.indexOf(p.v.line);if(i<0){i=d>0?hits.findIndex(n=>n>p.v.line):hits.length-1-[...hits].reverse().findIndex(n=>n<p.v.line);if(i<0||i>=hits.length)i=d>0?0:hits.length-1;}else i=(i+d+hits.length)%hits.length;
+      p.v.goto(hits[i]);count();};
+    w.addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(b)p.go(b.dataset.pk==='next'?1:-1);});
+    if(!p.keys){p.keys=true;
+      /* keys: search.next search.pin */
+      p.card.addEventListener('keydown',e=>{if(!p.go||e.target.closest?.('textarea,input,select'))return;
+        if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();const st={tab:'Edit',line:p.v.line,find:p.v.find,draft:p.v.dirty?p.v.draft:null};closePeek(true);openFileTile(p.path,st);}
+        else if(e.key==='Enter'&&!e.altKey){e.preventDefault();e.stopPropagation();p.go(e.shiftKey?-1:1);}});}
+  });
 }
 async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
   if(p.v.dirty&&!instant){const r=await askSave(baseName(p.path));if(r==='cancel')return;if(r==='save'&&!(await p.v.save()))return;if(peek!==p)return;}
   peek=null;watchSoon();p.v.destroy();p.scrim.classList.remove('on');p.card.classList.remove('on');
   setTimeout(()=>{p.scrim.remove();p.card.remove();},instant?0:260);}
-function openFileTile(path,{tab,x,y,draft}={}){
+function openFileTile(path,{tab,x,y,draft,line,find}={}){
+  recentAdd(path);
   const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
-  if(ex){bringToFront(ex);ping(ex);if(tab)ex.view.show(tab);return ex;}
+  if(ex){bringToFront(ex);ping(ex);if(line)ex.view.ready.then(()=>ex.view.goto(line,find));else if(tab)ex.view.show(tab);return ex;}
   const pv=!!pvKind(path),W=board.clientWidth,H=board.clientHeight,w=Math.min(pv?860:520,W-40),h=Math.min(pv?540:380,H-110),n=tiles.filter(t=>t.kind==='file').length;
   const link=tiles.find(t=>t.kind!=='file'&&FS.norm(t.cwd)===FS.norm(FS.parent(path)))||null;
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
-  t.path=path;const v=fileView(path,{tab,draft});t.view=v;t.body.appendChild(v.el);
+  t.path=path;const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);
   v.onDirty=d=>{t.el.querySelector('.bar b').textContent=baseName(t.path)+(d?'  ●':'');renderStrip();};
   t.onClose=()=>v.destroy();
   /* text dragged here from another window: ask inside this window, then paste at its cursor */
@@ -3046,6 +3232,475 @@ function openFileTile(path,{tab,x,y,draft}={}){
     if(r==='paste'){v.insertText(txt);toast('Pasted into '+baseName(t.path));}});
   ping(t);renderStrip();return t;
 }
+
+/* ==================== search: Spotlight (round 9, variant 1) ====================
+   One centered glass bar for both searches: file names (Shift pressed twice) and search in files (Ctrl+Shift+F).
+   Tab, or "/" or "#" typed first, switches between them in the same bar. Before anything is typed it lists the
+   recently opened files. Enter peeks (a match: at its line, the match marked), Ctrl+Enter pins, Esc closes.
+   Three backends with one shape:
+   - Helm app (Rust): index_* (search.rs) is an in-memory index of every file under the sidebar root, built at
+     startup off the main thread and kept current by its own watcher, fuzzy matched on all cores per keystroke;
+     grep_* (grep.rs) searches contents with ripgrep's crates on all cores, streams results in batches over a
+     Channel and cancels the running search when a new one starts.
+   - Claude app: rg through childProcess.exec when it is installed (rg --files, rg --json), else a capped walk here.
+   - Demo: the sample FILES.
+   Results of a content search are a virtualized list (only the rows in view are in the DOM). Opened from the
+   keyboard the bar shows at once (no motion); from a click (Search in this folder) it fades in. Nothing of it
+   runs while it is closed. The log gets counts and times only, never what was typed (it can hold secrets). */
+const SP={el:null,open:false,mode:'names',back:null,nameQ:'',nseq:0,items:[],sel:0,recent:false,timer:0,list:null,rg:null,
+  st:{q:'',cs:false,ww:false,rx:false,inc:'',exc:'',scope:{type:'root'}},find:null};
+const IDX={files:0,bytes:0,building:false,ready:false,watching:false,repos:[]};
+const RECENT_KEY='canvas-terminal-recent-files';
+let RECENT=(()=>{const r=store.get(RECENT_KEY);return Array.isArray(r)?r.filter(x=>x&&typeof x.p==='string').slice(0,20):[];})();
+function recentAdd(p){if(!p)return;const k=FS.norm(p);RECENT=[{p,t:Date.now()},...RECENT.filter(x=>FS.norm(x.p)!==k)].slice(0,20);store.set(RECENT_KEY,RECENT);}
+const SP_CHEV='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5L8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const SP_SKIP=new Set(['.git','.hg','.svn','node_modules','bower_components','target','dist','build','.next','.nuxt','.svelte-kit','.turbo','.cache','.parcel-cache','__pycache__','.venv','.gradle']);
+const SP_MAX=20000;
+const spK=()=>SET.size/13;
+const spRoot=()=>rootPath.replace(/[\\/]+$/,'')||rootPath;
+/* a path under the root, relative to it (the root's own separator) */
+const spRel=p=>{const r=spRoot();return FS.norm(p).startsWith(FS.norm(r)+FS.sep)?p.slice(r.length+1):p;};
+const spDirOf=(rel,ns)=>ns>0?rel.slice(0,ns-1):'';
+const spPj=top=>{if(!top)return '';const n=baseName(top);return `<span class="sp-pj" style="--c:${hashColor(n)}" title="${esc(top)}"><i>${esc(chipCode(n))}</i><span>${esc(n)}</span></span>`;};
+const spProjOf=(path,proj)=>proj||repoFor(path)?.top||IDX.repos.filter(r=>within(path,r)).sort((a,b)=>b.length-a.length)[0]||'';
+/* s with the letters at set (offsets from off) in the teal of a fuzzy match */
+function spMarked(s,set,off){let o='',on=false;for(let i=0;i<s.length;i++){const h=set.has(i+off);if(h!==on){o+=h?'<span class="sp-fz">':'</span>';on=h;}o+=esc(s[i]);}return o+(on?'</span>':'');}
+
+/* ---- fuzzy file names in the page (demo and the Claude app): fzy's scoring, the name counts more ---- */
+const FZ={GI:-.01,GT:-.005,GL:-.005,CONSEC:1,SLASH:.9,WORD:.8,CAP:.7,DOT:.6,NAME:.45};
+let FZ_D=new Float64Array(64*256),FZ_M=new Float64Array(64*256);
+function fzBonus(s,ns){const b=new Float32Array(s.length);let prev='/';
+  for(let i=0;i<s.length;i++){const c=s[i];
+    b[i]=prev==='/'||prev==='\\'?FZ.SLASH:(prev==='-'||prev==='_'||prev===' ')?FZ.WORD:prev==='.'?FZ.DOT:(prev>='a'&&prev<='z'&&c>='A'&&c<='Z')?FZ.CAP:0;
+    if(i>=ns)b[i]+=FZ.NAME;prev=c;}
+  const dot=s.lastIndexOf('.');if(dot>ns)for(let i=dot+1;i<s.length;i++)b[i]-=.9;return b;}
+function fzy(q,s,B,want){
+  const n=q.length,m=s.length;if(n>m||n>64)return null;
+  if(FZ_D.length<n*m){FZ_D=new Float64Array(n*m);FZ_M=new Float64Array(n*m);}
+  const D=FZ_D,M=FZ_M,NEG=-Infinity;
+  for(let i=0;i<n;i++){let prev=NEG;const gap=i===n-1?FZ.GT:FZ.GI,qc=q[i];
+    for(let j=0;j<m;j++){const k=i*m+j;
+      if(qc===s[j]){let sc=NEG;if(i===0)sc=j*FZ.GL+B[j];else if(j>0){const a=M[k-m-1]+B[j],c=D[k-m-1]+FZ.CONSEC;sc=a>c?a:c;}
+        D[k]=sc;M[k]=prev=sc>prev+gap?sc:prev+gap;}
+      else{D[k]=NEG;M[k]=prev=prev+gap;}}}
+  const score=M[n*m-1];if(score===-Infinity)return null;if(!want)return{score};
+  const pos=new Array(n);let req=false,j=m-1;
+  for(let i=n-1;i>=0;i--){for(;j>=0;j--){const k=i*m+j;if(D[k]!==-Infinity&&(req||D[k]===M[k])){req=i>0&&j>0&&M[k]===D[k-m-1]+FZ.CONSEC;pos[i]=j--;break;}}}
+  return{score,pos};}
+/* list: [{rel,path,ns}] (ns: where the name starts) */
+function jsNames(list,raw,limit,recent){
+  const q=raw.toLowerCase().replace(/\\/g,'/').replace(/\s+/g,'');if(!q)return{top:[],total:0};
+  const hits=[];
+  outer:for(const f of list){const s=f.lk||(f.lk=f.rel.toLowerCase().replace(/\\/g,'/'));let j=0;
+    for(let i=0;i<q.length;i++){j=s.indexOf(q[i],j);if(j<0)continue outer;j++;}
+    const B=f.b||(f.b=fzBonus(f.rel,f.ns)),r=fzy(q,s,B,false);if(!r)continue;
+    let sc=r.score;const nm=s.slice(f.ns);if(nm===q||nm.replace(/\..*$/,'')===q)sc+=3;else if(nm.startsWith(q))sc+=1.2;
+    if(recent.has(FS.norm(f.path)))sc+=1.2;hits.push({f,sc});}
+  hits.sort((a,b)=>b.sc-a.sc||a.f.rel.length-b.f.rel.length);
+  return{top:hits.slice(0,limit).map(h=>({f:h.f,pos:fzy(q,h.f.lk,h.f.b,true).pos})),total:hits.length};}
+const spItem=(f,pos)=>({path:f.path,rel:f.rel,name:f.ns,pos,proj:''});
+
+/* ---- search in files in the page: regex, globs, scope ---- */
+const spEscRe=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+/* the match as a JS regex ({src,flags}) for the preview and the editor's marks; null when JS cannot read it */
+function spFind(st){if(!st.q)return null;let src=st.rx?st.q:spEscRe(st.q);if(st.ww)src='\\b(?:'+src+')\\b';const flags=st.cs?'g':'gi';
+  try{new RegExp(src,flags);return{src,flags};}catch{return null;}}
+function spSplitGlobs(s){const out=[];let d=0,cur='';for(const c of s){if(c==='{')d++;if(c==='}')d--;if(c===','&&d<=0){out.push(cur);cur='';}else cur+=c;}out.push(cur);return out.map(x=>x.trim().replace(/\\/g,'/')).filter(Boolean);}
+function spGlobSrc(g){let s='';for(let i=0;i<g.length;i++){const c=g[i];
+  if(c==='*'){if(g[i+1]==='*'){s+='.*';i++;if(g[i+1]==='/')i++;}else s+='[^/]*';}
+  else if(c==='?')s+='[^/]';else if(c==='{')s+='(?:';else if(c==='}')s+=')';else if(c===',')s+='|';else s+=c.replace(/[.+^$()|[\]\\/]/g,'\\$&');}return s;}
+/* a test on a path relative to the searched folder, with "/": a glob without "/" matches the name or any folder in the path */
+function spGlobs(str){const pats=spSplitGlobs(str||'');if(!pats.length)return null;
+  const tests=pats.map(g=>{const src=spGlobSrc(g.replace(/^\/+/,''));
+    if(!g.includes('/')){const re=new RegExp('^(?:'+src+')$','i');return rel=>rel.split('/').some(seg=>re.test(seg));}
+    /* a folder glob matches at any depth; a leading "/" ties it to the top */
+    const re=new RegExp((g.startsWith('/')?'^':'(?:^|/)')+src+'$','i');return rel=>re.test(rel)||re.test(rel+'/');});
+  return rel=>tests.some(t=>t(rel));}
+/* one file's matching lines, in the shape Rust sends: {path,rel,n,lines:[{n,text,cut,r:[[a,b]]}]} */
+function spGrepText(f,text,re){
+  const L=text.split('\n'),lines=[];let n=0;
+  for(let i=0;i<L.length&&lines.length<500;i++){const s=L[i].replace(/\r$/,'');re.lastIndex=0;let m,r=null;
+    while((m=re.exec(s))){if(!m[0].length){re.lastIndex++;continue;}(r||(r=[])).push([m.index,m.index+m[0].length]);if(r.length>=60)break;}
+    if(!r)continue;n+=r.length;let cut=0,t=s;
+    if(s.length>400&&r[0][0]>80){cut=r[0][0]-60;t=s.slice(cut,cut+400);}else if(s.length>400)t=s.slice(0,400);
+    lines.push({n:i+1,text:t,cut,r:r.map(([a,b])=>[a-cut,b-cut]).filter(([a])=>a>=0&&a<t.length).map(([a,b])=>[a,Math.min(b,t.length)])});}
+  return lines.length?{path:f.path,rel:f.rel,n,lines}:null;}
+/* searches files one by one (time-sliced), batches every ~30 ms; cb: {dead,batch,done,error} */
+async function jsGrep(files,o,getText,cb){
+  let src=o.regex?o.query:spEscRe(o.query);if(o.word)src='\\b(?:'+src+')\\b';
+  let re;try{re=new RegExp(src,o.case?'g':'gi');}catch(e){cb.error('Not a valid regular expression: '+String(e.message).replace(/^Invalid regular expression: /,''));return;}
+  const inc=spGlobs(o.include),exc=spGlobs(o.exclude);
+  /* globs see the path below the searched folder, as ripgrep's do */
+  const dl=o.dir.replace(/[\\/]+$/,'').length+1;
+  const list=files.filter(f=>{if(!within(f.path,o.dir))return false;const r=f.path.slice(dl).replace(/\\/g,'/');return (!inc||inc(r))&&!(exc&&exc(r));});
+  let matches=0,nfiles=0,searched=0,capped=false,batch=[],last=performance.now();
+  for(const f of list){if(cb.dead())return;let text=null;try{text=await getText(f);}catch{}
+    if(cb.dead())return;if(text==null||text.includes('\u0000'))continue;searched++;
+    const g=spGrepText(f,text,re);if(g){batch.push(g);nfiles++;matches+=g.n;if(matches>=SP_MAX){capped=true;break;}}
+    if(performance.now()-last>30){if(batch.length)cb.batch(batch);batch=[];await new Promise(r=>setTimeout(r,0));last=performance.now();}}
+  if(cb.dead())return;if(batch.length)cb.batch(batch);cb.done({files:nfiles,matches:Math.min(matches,SP_MAX),searched,capped});}
+
+/* ---- backends ---- */
+const spTauri={
+  names:(q,limit,recent)=>desktop.helm.indexQuery(q,limit,recent),
+  content(o,cb){desktop.helm.grepStart(o,m=>{if(cb.dead())return;if(m.kind==='batch')cb.batch(m.files);else if(m.kind==='done')cb.done(m);else if(m.kind==='error')cb.error(m.message);}).catch(e=>cb.error(e.message||String(e)));
+    return()=>desktop.helm.grepCancel().catch(()=>{});},
+  count:()=>IDX.files,building:()=>IDX.building};
+const spDemo={
+  list(){if(SP.list?.root===DEMO_TOP&&SP.list.n===Object.keys(FILES).length)return SP.list.list;
+    const list=Object.keys(FILES).filter(r=>!r.split('/').some(s=>SP_SKIP.has(s))).sort().map(r=>({rel:r,path:dfull(r),ns:r.lastIndexOf('/')+1}));
+    SP.list={root:DEMO_TOP,n:Object.keys(FILES).length,list};return list;},
+  async names(q,limit,recent){const t=performance.now(),list=this.list(),r=jsNames(list,q,limit,new Set(recent.map(p=>FS.norm(p))));
+    return{items:r.top.map(x=>spItem(x.f,x.pos)),total:r.total,indexed:list.length,ms:performance.now()-t};},
+  content(o,cb){const files=this.list().filter(f=>{const e=extOf(f.rel);return !IMG_MIME[e]&&!DEMO_BIN[f.rel]&&!DEMO_BIG[f.rel];});
+    jsGrep(files,o,f=>demoText(f.rel)??null,cb);return()=>{};},
+  count(){return this.list().length;},building:()=>false};
+/* the Claude app: rg when it is installed, else a walk of the folders (capped) */
+const spQ=s=>FS.sep==='\\'?'"'+s.replace(/"/g,'')+'"':"'"+s.replace(/'/g,"'\\''")+"'";
+/* a regex for cmd.exe's quotes: a literal " or % becomes \x{..} (their meaning in a regex is the same) */
+const spRgPat=src=>FS.sep!=='\\'?src:src.replace(/(\\*)(["%])/g,(m,bs,c)=>{const hx='\\x{'+c.charCodeAt(0).toString(16)+'}';return bs.length%2?bs.slice(1)+hx:bs+hx;});
+const SP_RG_SKIP=[...SP_SKIP].map(d=>'-g '+spQ('!'+d)).join(' ');
+async function spHasRg(){if(SP.rg!=null)return SP.rg;try{const r=await desktop.childProcess.exec('rg --version',{timeout:5000});SP.rg=r.code===0;}catch{SP.rg=false;}return SP.rg;}
+async function spWalk(root,cap){const out=[],queue=[root];
+  while(queue.length&&out.length<cap){const dir=queue.shift();let es;try{es=await FS.list(dir);}catch{continue;}
+    for(const e of es){if(e.dir){if(!SP_SKIP.has(e.name.toLowerCase()))queue.push(e.path);}else out.push(e.path);if(out.length>=cap)break;}}
+  return out;}
+const spClaude={
+  async list(){const root=spRoot();if(SP.list?.root===root&&Date.now()-SP.list.at<60000)return SP.list.list;
+    let paths=null;
+    if(await spHasRg()){try{const r=await desktop.childProcess.exec('rg --files --hidden --no-require-git --no-messages '+SP_RG_SKIP+' -- '+spQ(root),{cwd:root,timeout:30000});
+      if(r.stdout)paths=r.stdout.split(/\r?\n/).filter(Boolean);}catch{}}
+    if(!paths)paths=await spWalk(root,20000);
+    const list=paths.map(p=>{const rel=spRel(p);return{rel,path:p,ns:Math.max(rel.lastIndexOf('/'),rel.lastIndexOf('\\'))+1};});
+    SP.list={root,at:Date.now(),list};return list;},
+  async names(q,limit,recent){const t=performance.now(),list=await this.list(),r=jsNames(list,q,limit,new Set(recent.map(p=>FS.norm(p))));
+    return{items:r.top.map(x=>spItem(x.f,x.pos)),total:r.total,indexed:list.length,ms:performance.now()-t};},
+  content(o,cb){let dead=false;const c={...cb,dead:()=>dead||cb.dead()};
+    (async()=>{
+      if(await spHasRg()){
+        let src=o.regex?o.query:spEscRe(o.query);
+        const g=s=>spSplitGlobs(s).filter(x=>!/["%]/.test(x));
+        const cmd=['rg --json --no-messages --hidden --no-require-git',SP_RG_SKIP,'--max-filesize 4M -m 500',o.case?'-s':'-i',o.word?'-w':'',
+          ...g(o.include).map(x=>'-g '+spQ(x)),...g(o.exclude).map(x=>'-g '+spQ('!'+x)),'-e',spQ(spRgPat(src)),'--',spQ(o.dir)].filter(Boolean).join(' ');
+        let r;try{r=await desktop.childProcess.exec(cmd,{cwd:o.dir,timeout:60000});}catch(e){if(!c.dead())c.error(e.message||String(e));return;}
+        if(c.dead())return;
+        if(r.code===2&&!r.stdout){c.error((r.stderr||'rg failed').split('\n')[0].slice(0,200));return;}
+        const by=new Map(),enc=new TextEncoder(),dec=new TextDecoder();let matches=0;
+        for(const ln of r.stdout.split('\n')){if(!ln.startsWith('{"type":"match"'))continue;let j;try{j=JSON.parse(ln);}catch{continue;}
+          const d=j.data,p=d.path?.text,t=d.lines?.text;if(p==null||t==null)continue;
+          const b=enc.encode(t),u=x=>dec.decode(b.subarray(0,x)).length,line=t.replace(/\r?\n$/,'');
+          let f=by.get(p);if(!f){f={path:p,rel:spRel(p),n:0,lines:[]};by.set(p,f);}
+          const rr=d.submatches.slice(0,60).map(s=>[u(s.start),u(s.end)]).filter(([a,z])=>z>a);f.n+=rr.length;matches+=rr.length;
+          let cut=0,text=line;if(line.length>400&&rr[0]&&rr[0][0]>80){cut=rr[0][0]-60;text=line.slice(cut,cut+400);}else if(line.length>400)text=line.slice(0,400);
+          f.lines.push({n:d.line_number,text,cut,r:rr.map(([a,z])=>[a-cut,Math.min(z-cut,text.length)]).filter(([a])=>a>=0&&a<text.length)});
+          if(matches>=SP_MAX)break;}
+        const files=[...by.values()];for(let i=0;i<files.length&&!c.dead();i+=100)c.batch(files.slice(i,i+100));
+        if(!c.dead())c.done({files:files.length,matches:Math.min(matches,SP_MAX),searched:files.length,capped:matches>=SP_MAX||!!r.truncated});return;}
+      const paths=await spWalk(o.dir,4000);if(c.dead())return;
+      jsGrep(paths.map(p=>({path:p,rel:spRel(p)})),o,async f=>{const x=await FS.load(f.path);return x.kind==='text'?x.text:null;},c);
+    })();
+    return()=>{dead=true;};},
+  count:()=>SP.list?.list?.length||0,building:()=>false};
+const spBackend=()=>!REAL?spDemo:IN_TAURI?spTauri:spClaude;
+/* the Helm app: the index of the sidebar root starts with it (setRoot) and follows it */
+function idxStart(root){
+  IDX.building=true;IDX.ready=false;IDX.repos=[];
+  desktop.helm.indexStart(root,e=>{IDX.files=e.files;IDX.bytes=e.bytes;
+    if(e.kind==='ready'){IDX.building=false;IDX.ready=true;log.info('search','index ready',{files:e.files,bytes:e.bytes,ms:e.ms});
+      desktop.helm.indexInfo().then(i=>{IDX.repos=i.repos||[];}).catch(()=>{});}
+    spIndexChanged();pfIndexRow();})
+  .then(i=>{IDX.files=i.files;IDX.building=i.building;IDX.watching=i.watching;if(!i.building)IDX.ready=true;pfIndexRow();})
+  .catch(e=>{IDX.building=false;log.warn('search','index could not start',{reason:e?.message??String(e)});});
+}
+/* the watcher changed the index: an open name search follows (once the burst is over) */
+function spIndexChanged(){if(!SP.open||SP.mode!=='names')return;clearTimeout(SP.ixT);SP.ixT=setTimeout(()=>{if(SP.open&&SP.mode==='names')spNames(SP.inp.value,true);},150);}
+function pfIndexRow(){const o=PF.el?.querySelector('[data-out=index]');if(o)o.textContent=spIndexText();}
+function spIndexText(){const n=spBackend().count(),root=spRoot(),skip='Skips .git, node_modules, build folders and .gitignored files';
+  if(IN_TAURI&&REAL&&IDX.building&&!n)return 'Indexing the file names under '+root+'… '+skip;
+  return (n?nf(n)+' file names under '+root:'File names under '+root+', read when you search')+'. '+skip+(IN_TAURI&&REAL&&IDX.bytes?' ('+fmtSize(IDX.bytes)+' in memory)':'');}
+
+/* ---- the bar ---- */
+function spBuild(){
+  if(SP.el)return;
+  const scrim=document.createElement('div');scrim.className='sp-scrim';
+  const el=document.createElement('div');el.className='spot';el.dataset.mode='names';el.setAttribute('role','dialog');el.setAttribute('aria-label','Search');
+  el.innerHTML=`<div class="sp-top">${PF_IC.search}<button class="sp-tok" title="Back to file names (Backspace in an empty box)">In files<span>×</span></button><input class="sp-in" spellcheck="false" autocomplete="off" aria-label="Search">`+
+    `<span class="sp-tgs"><button class="sp-tg" data-t="cs" title="Match case (Alt+C)" aria-label="Match case" aria-pressed="false">Aa</button><button class="sp-tg" data-t="ww" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button><button class="sp-tg" data-t="rx" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button></span>`+
+    `<div class="sp-seg" role="tablist"><button data-m="names" aria-pressed="true">Names</button><button data-m="content" aria-pressed="false">In files<kbd>Tab</kbd></button></div></div>`+
+    `<div class="sp-flt"><label class="sp-gl"><span>Include</span><input data-g="inc" placeholder="src/**, *.ts" spellcheck="false" autocomplete="off" aria-label="Files to include"></label><label class="sp-gl"><span>Exclude</span><input data-g="exc" placeholder="*.test.*, docs/**" spellcheck="false" autocomplete="off" aria-label="Files to exclude"></label><button class="sp-scope" aria-haspopup="menu"></button></div>`+
+    `<div class="sp-body"><div class="sp-names" role="listbox" aria-label="Files"></div><div class="sp-split"><div class="sp-resw"><div class="sp-prog"></div><div class="sp-vs" role="listbox" aria-label="Matches"></div></div><div class="sp-pv"></div></div></div>`+
+    `<div class="sp-foot"><span class="sp-hints"></span><span class="sp-st" aria-live="polite"></span></div>`;
+  surface.append(scrim,el);
+  Object.assign(SP,{el,scrim,inp:el.querySelector('.sp-in'),body:el.querySelector('.sp-body'),nl:el.querySelector('.sp-names'),vs:el.querySelector('.sp-vs'),
+    prog:el.querySelector('.sp-prog'),pv:el.querySelector('.sp-pv'),stEl:el.querySelector('.sp-st'),hints:el.querySelector('.sp-hints')});
+  SP.c=spContentCtl();
+  scrim.addEventListener('click',()=>spClose(false));
+  el.querySelector('.sp-tok').onclick=()=>{spMode('names');SP.inp.focus();};
+  for(const b of el.querySelectorAll('.sp-seg button,.sp-tg,.sp-tok'))b.addEventListener('mousedown',e=>e.preventDefault());
+  el.querySelectorAll('.sp-seg button').forEach(b=>b.onclick=()=>{spMode(b.dataset.m);SP.inp.focus();});
+  el.querySelectorAll('.sp-tg').forEach(b=>b.onclick=()=>{SP.st[b.dataset.t]=!SP.st[b.dataset.t];spSyncFilters();SP.c.run(true);});
+  el.querySelectorAll('[data-g]').forEach(i=>i.oninput=()=>{SP.st[i.dataset.g]=i.value;SP.c.run(false);});
+  el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
+  SP.inp.addEventListener('input',()=>{const v=SP.inp.value;
+    if(SP.mode==='names'&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
+    if(SP.mode==='names')spNames(v);else{SP.st.q=v;SP.c.run(false);}});
+  /* keys: search.mode search.move search.peek search.pin search.toggles */
+  el.addEventListener('keydown',e=>{
+    const main=e.target===SP.inp,glob=!!e.target.matches?.('.sp-gl input');if(!main&&!glob)return;
+    if(e.key==='Tab'&&main&&!e.ctrlKey&&!e.altKey){e.preventDefault();spMode(SP.mode==='names'?'content':'names');return;}
+    if(SP.mode==='content'&&e.altKey&&!e.ctrlKey&&!e.metaKey){const k={KeyC:'cs',KeyW:'ww',KeyR:'rx'}[e.code];if(k){e.preventDefault();SP.st[k]=!SP.st[k];spSyncFilters();SP.c.run(true);return;}}
+    if(e.key==='Backspace'&&main&&SP.mode==='content'&&!SP.inp.value){e.preventDefault();spMode('names');return;}
+    const ctl=SP.mode==='names'?{move:spNameMove,open:spNameOpen}:SP.c;
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();ctl.move(e.key==='ArrowDown'?1:-1);}
+    else if(e.key==='PageDown'||e.key==='PageUp'){e.preventDefault();for(let i=0;i<8;i++)ctl.move(e.key==='PageDown'?1:-1);}
+    else if(e.key==='Enter'&&!e.altKey){e.preventDefault();ctl.open(e.ctrlKey||e.metaKey);}});
+  /* names: a click peeks (Ctrl+click pins); the pointer moves the highlight */
+  SP.nl.addEventListener('mousedown',e=>{if(e.target.closest('.sp-nr'))e.preventDefault();});
+  SP.nl.addEventListener('click',e=>{const r=e.target.closest('.sp-nr');if(!r)return;SP.sel=+r.dataset.i;spNameOpen(e.ctrlKey||e.metaKey);});
+  let lx=-1,ly=-1;SP.nl.addEventListener('mousemove',e=>{if(e.clientX===lx&&e.clientY===ly)return;lx=e.clientX;ly=e.clientY;const r=e.target.closest('.sp-nr');if(r&&+r.dataset.i!==SP.sel)spNameSel(+r.dataset.i,true);});
+  SP.pv.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;const s=SP.pvSel;if(!a||!s)return;spOpenHit(s.g.path,s.h.n,a==='pin');});
+  spSyncFilters();
+}
+const SP_HINTS={names:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>peek</span><span><kbd>Ctrl+Enter</kbd>pin</span><span><kbd>Tab</kbd>or <kbd>/</kbd> search in files</span><span><kbd>Esc</kbd>close</span>',
+  content:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>peek at the line</span><span><kbd>Ctrl+Enter</kbd>pin</span><span><kbd>Alt+C</kbd><kbd>W</kbd><kbd>R</kbd>case, word, regex</span><span><kbd>Tab</kbd>file names</span>'};
+const spStatus=(html,err)=>{SP.stEl.innerHTML=html||'';SP.stEl.classList.toggle('err',!!err);};
+function spSizeBody(){if(SP.mode==='content'){const top=SP.el.offsetTop||surface.clientHeight*.09;SP.body.style.height=Math.round(Math.max(260,Math.min(600,surface.clientHeight-top-150*spK()/1.2308)))+'px';}else SP.body.style.height='';}
+function spModeUI(){const m=SP.mode;SP.el.dataset.mode=m;SP.el.querySelectorAll('.sp-seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
+  SP.hints.innerHTML=SP_HINTS[m];SP.inp.placeholder=m==='names'?'Search files by name':'Search in files';spSizeBody();}
+/* Tab, "/" or "#": the same bar switches between names and contents, carrying what was typed */
+function spMode(m){if(m===SP.mode)return;
+  if(SP.mode==='names')SP.nameQ=SP.inp.value;else SP.st.q=SP.inp.value;
+  SP.mode=m;spModeUI();
+  if(m==='names'){SP.inp.value=SP.st.q;SP.c.cancel();spNames(SP.inp.value);}
+  else{SP.inp.value=SP.inp.value||SP.nameQ;SP.st.q=SP.inp.value;SP.c.run(true);}
+  log.debug('search','mode',{mode:m});}
+/* opts.now: from the keyboard, so no motion; opts.scope: search in that project or folder */
+function spOpen(m,o={}){
+  if(dialogOpen||PF.el)return;
+  spBuild();closeMenu(true);
+  if(peek&&!peek.v.dirty)closePeek(true);
+  if(o.scope){SP.st.scope=o.scope;spSyncFilters();}
+  if(!SP.open){
+    SP.back=document.activeElement;SP.open=true;SP.mode=m;spModeUI();
+    for(const x of [SP.el,SP.scrim])x.classList.toggle('now',!!o.now);
+    SP.el.classList.add('on');SP.scrim.classList.add('on');
+    if(o.now)requestAnimationFrame(()=>{SP.el.classList.remove('now');SP.scrim.classList.remove('now');});
+    SP.inp.value=m==='names'?SP.nameQ:SP.st.q;spSizeBody();
+    if(m==='names')spNames(SP.inp.value);else SP.c.run(true);
+    log.debug('search','opened',{mode:m,from:o.now?'key':'click'});}
+  else if(m!==SP.mode)spMode(m);
+  else if(o.scope&&m==='content')SP.c.run(true);
+  SP.inp.focus();SP.inp.select();
+}
+/* toPeek: a result is opening, so the focus goes there rather than back */
+function spClose(now,toPeek){
+  if(!SP.open)return false;SP.open=false;
+  if(SP.mode==='names')SP.nameQ=SP.inp.value;else SP.st.q=SP.inp.value;
+  for(const x of [SP.el,SP.scrim])x.classList.toggle('now',!!now);
+  SP.el.classList.remove('on');SP.scrim.classList.remove('on');
+  if(now)requestAnimationFrame(()=>{SP.el.classList.remove('now');SP.scrim.classList.remove('now');});
+  SP.c.cancel();clearTimeout(SP.ixT);
+  if(menu?.dataset.from==='sp-scope')closeMenu(true);
+  const b=SP.back;SP.back=null;
+  if(!toPeek&&b?.isConnected&&b!==document.body)b.focus({preventScroll:true});else if(SP.el.contains(document.activeElement))document.activeElement.blur();
+  return true;
+}
+
+/* ---- file names ---- */
+function spRecentItems(){
+  const out=[];for(const x of RECENT){if(!within(x.p,spRoot())||FS.norm(x.p)===FS.norm(spRoot()))continue;const rel=spRel(x.p);
+    out.push({path:x.p,rel,name:Math.max(rel.lastIndexOf('/'),rel.lastIndexOf('\\'))+1,pos:[],proj:'',t:x.t});if(out.length>=8)break;}
+  return out;}
+async function spNames(q,quiet){
+  const my=++SP.nseq,t=performance.now(),be=spBackend();
+  if(!q.trim()){SP.items=spRecentItems();SP.recent=true;SP.sel=0;spNameRender();
+    const n=be.count();spStatus(be.building()&&!n?'Indexing…':n?nf(n)+' files indexed':'');return;}
+  let r;try{r=await be.names(q,50,RECENT.map(x=>x.p));}catch(e){if(my===SP.nseq)spStatus('Search failed: '+esc(e.message||String(e)),true);return;}
+  if(my!==SP.nseq||!SP.open||SP.mode!=='names')return;
+  const ms=performance.now()-t;
+  SP.items=r.items||[];SP.recent=false;if(!quiet)SP.sel=0;else SP.sel=clamp(0,SP.sel,Math.max(0,SP.items.length-1));spNameRender();
+  if(r.building)spStatus('Indexing the files under '+esc(spRoot())+'…');
+  else spStatus(`<b>${nf(r.total)}</b> of ${nf(r.indexed)} files, ${ms<1?ms.toFixed(1):Math.round(ms)} ms`);
+  if(ms>200)log.info('search','slow name search',{ms:Math.round(ms),files:r.indexed,total:r.total});
+}
+function spNameRow(it,i){
+  const set=new Set(it.pos||[]),nm=it.rel.slice(it.name),dir=spDirOf(it.rel,it.name)||baseName(spRoot());
+  const when=SP.recent&&it.t?`<span class="when">${esc(ago(it.t))}</span>`:'';
+  return `<div class="sp-nr${i===SP.sel?' sel':''}" data-i="${i}" role="option" aria-selected="${i===SP.sel}" title="${esc(it.path)}"><span class="ic">${fileIcon(nm,false)}</span><span class="tx"><b>${spMarked(nm,set,it.name)}</b><small>${spMarked(spDirOf(it.rel,it.name)?dir:'',set,0)||esc(dir)}</small></span>${when}${spPj(spProjOf(it.path,it.proj))}</div>`;}
+function spNameRender(){
+  const q=SP.inp.value.trim();
+  SP.nl.innerHTML=SP.items.length?(SP.recent?'<div class="sp-nh">Recent files</div>':'')+SP.items.map(spNameRow).join('')
+    :q?`<div class="sp-empty">No file names match <b>${esc(q)}</b>.</div>`:'<div class="sp-empty">Type part of a file name. Letters can skip, as in <b>plcard</b> for PlayerCard.</div>';
+  SP.nl.scrollTop=0;}
+function spNameSel(i,hover){if(!SP.items.length)return;SP.sel=clamp(0,i,SP.items.length-1);
+  for(const r of SP.nl.querySelectorAll('.sp-nr')){const on=+r.dataset.i===SP.sel;r.classList.toggle('sel',on);r.setAttribute('aria-selected',String(on));if(on&&!hover)r.scrollIntoView({block:'nearest'});}}
+const spNameMove=d=>spNameSel(SP.sel+d,false);
+function spNameOpen(pin){const it=SP.items[SP.sel];if(!it)return false;spClose(false,true);if(pin)openFileTile(it.path);else openPeek(it.path);return true;}
+function spOpenHit(path,line,pin){const find=SP.find;spClose(false,true);if(pin)openFileTile(path,{tab:'Edit',line,find});else openPeek(path,{line,find});}
+
+/* ---- contents: filters and scope ---- */
+const spScopeDir=sc=>sc.type==='root'?spRoot():sc.path;
+const spScopeLabel=sc=>sc.type==='root'?spRoot():sc.type==='project'?baseName(sc.path):sc.path.split(/[\\/]/).filter(Boolean).slice(-2).join(FS.sep);
+function spSyncFilters(){
+  const st=SP.st,el=SP.el;
+  /* a scope outside the current root (the root changed) goes back to the root */
+  if(st.scope.type!=='root'&&!within(st.scope.path,spRoot()))st.scope={type:'root'};
+  el.querySelectorAll('.sp-tg').forEach(b=>b.setAttribute('aria-pressed',String(!!st[b.dataset.t])));
+  el.querySelectorAll('[data-g]').forEach(i=>{if(i.value!==st[i.dataset.g])i.value=st[i.dataset.g];});
+  const b=el.querySelector('.sp-scope'),sc=st.scope;
+  const ic=sc.type==='project'?`<span class="sp-pj" style="--c:${hashColor(baseName(sc.path))}"><i>${esc(chipCode(baseName(sc.path)))}</i></span>`:fileIcon(sc.type==='root'?'Code':baseName(sc.path),true);
+  b.innerHTML=`<span class="lb">In</span><span class="ic">${ic}</span><span class="nm"></span><span class="dn">▾</span>`;b.querySelector('.nm').textContent=spScopeLabel(sc);
+  b.classList.toggle('folder',sc.type==='folder');b.title='Search in '+spScopeDir(sc)+'. One folder: right-click it in the sidebar, then Search in this folder';}
+function spProjects(){const tops=new Map();for(const r of REPOS.values())if(within(r.top,spRoot()))tops.set(FS.norm(r.top),r.top);for(const r of IDX.repos)if(within(r,spRoot()))tops.set(FS.norm(r),r);
+  return [...tops.values()].sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b))).slice(0,40);}
+function spScopeMenu(btn){
+  if(menu?.dataset.from==='sp-scope'){closeMenu();SP.inp.focus();return;}
+  const st=SP.st,set=sc=>{st.scope=sc;spSyncFilters();SP.c.run(true);SP.inp.focus();},r=btn.getBoundingClientRect();
+  const projs=spProjects();
+  const groups=[{title:'Search in',items:[[fileIcon('Code',true),spRoot()+', everything','#98989D',()=>set({type:'root'}),st.scope.type==='root'?'✓':'']]}];
+  if(projs.length)groups.push({title:'One project',items:projs.map(p=>[chipCode(baseName(p)),baseName(p),hashColor(baseName(p)),()=>set({type:'project',path:p}),st.scope.type==='project'&&FS.norm(st.scope.path)===FS.norm(p)?'✓':''])});
+  if(st.scope.type==='folder')groups.push({title:'One folder',items:[[fileIcon(baseName(st.scope.path),true),spScopeLabel(st.scope),'#64D2FF',()=>set(st.scope),'✓']]});
+  const m=openMenu(r.left,r.bottom+4,{title:'Search in',noShells:true,groups:groups.map((g,i)=>i?g:{items:g.items})});
+  m.dataset.from='sp-scope';
+}
+
+/* ---- contents: the virtualized list (only the rows in view, plus a few, are in the DOM) ---- */
+function spVList(sc,{h,render}){
+  const inner=document.createElement('div');inner.className='sp-vl';sc.appendChild(inner);
+  let rows=[],off=new Float64Array(1),raf=0,ver=0;const els=new Map();
+  const first=y=>{let lo=0,hi=rows.length;while(lo<hi){const m=lo+hi>>1;if(off[m+1]<=y)lo=m+1;else hi=m;}return lo;};
+  function draw(){const top=sc.scrollTop,H=sc.clientHeight||500,a=Math.max(0,first(top)-6),b=Math.min(rows.length,first(top+H)+7);
+    for(const [i,el] of els)if(i<a||i>=b){el.remove();els.delete(i);}
+    for(let i=a;i<b;i++){let el=els.get(i);if(!el){el=document.createElement('div');inner.appendChild(el);els.set(i,el);el._v=-1;}
+      const s=api.sel===i;if(el._v!==ver||el._s!==s){el._v=ver;el._s=s;el.dataset.i=i;el.style.transform=`translateY(${off[i]}px)`;el.style.height=(off[i+1]-off[i])+'px';render(rows[i],el,s);}}}
+  const api={sel:-1,get rows(){return rows;},get count(){return els.size;},
+    set(r){rows=r;off=new Float64Array(r.length+1);for(let i=0;i<r.length;i++)off[i+1]=off[i]+h(r[i]);inner.style.height=off[r.length]+'px';ver++;draw();},
+    draw,reveal(i){if(i<0||i>=rows.length)return;const t=off[i],b=off[i+1];if(t<sc.scrollTop)sc.scrollTop=t;else if(b>sc.scrollTop+sc.clientHeight)sc.scrollTop=b-sc.clientHeight;draw();},
+    top(){sc.scrollTop=0;}};
+  sc.addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;draw();});},{passive:true});
+  new ResizeObserver(()=>{if(SP.open)draw();}).observe(sc);
+  return api;}
+/* a match line: leading space trimmed, the first match in view, every match marked */
+function spSnippet(h){const s=h.text,lead=s.length-s.trimStart().length;let cut=lead;const r=h.r;
+  if(r.length&&r[0][0]-cut>40)cut=r[0][0]-16;let out=(cut>lead||h.cut)?'… ':'',p=cut;
+  for(const [a,b] of r){if(b<=p)continue;const aa=Math.max(a,p);out+=esc(s.slice(p,aa))+'<mark>'+esc(s.slice(aa,b))+'</mark>';p=b;if(p-cut>300)break;}
+  return out+esc(s.slice(p,p+300));}
+function spContentCtl(){
+  let groups=[],rows=[],token=0,timer=0,files=0,matches=0,searched=0,capped=false,done=true,t0=0,ms=0,cancel=null,buildRaf=0,first=true;const collapsed=new Set();
+  const rowF=()=>Math.round(27*spK()),rowL=()=>Math.round(21*spK());
+  const vl=spVList(SP.vs,{h:r=>r.t==='f'?rowF():rowL(),render(r,el,s){
+    if(r.t==='f'){const g=r.g,ns=Math.max(g.rel.lastIndexOf('/'),g.rel.lastIndexOf('\\'))+1,name=g.rel.slice(ns);
+      el.className='sp-vr f'+(collapsed.has(g.path)?' col':'')+(s?' sel':'');
+      el.innerHTML=`<span class="cv">${SP_CHEV}</span><span class="ic">${fileIcon(name,false)}</span><span class="fn"></span><span class="fd"><bdi></bdi></span><span class="cnt">${nf(g.n)}</span>`;
+      el.querySelector('.fn').textContent=name;el.querySelector('bdi').textContent=spDirOf(g.rel,ns);el.title=g.path;}
+    else{el.className='sp-vr l'+(s?' sel':'');el.innerHTML=`<span class="ln">${r.h.n}</span><span class="lt">${spSnippet(r.h)}</span>`;}}});
+  const empty=document.createElement('div');empty.className='sp-empty';SP.vs.appendChild(empty);
+  const EMPTY=()=>'Type to search the contents of every text file under '+esc(spRoot())+'.<br>Try <b>TODO</b>, or a regex like <b>use\\w+Store</b> with <b>.*</b> on.';
+  const setEmpty=h=>{empty.innerHTML=h;empty.style.display=h?'':'none';};
+  function build(keep){const was=vl.rows[vl.sel];rows=[];
+    for(const g of groups){rows.push({t:'f',g});if(!collapsed.has(g.path))for(const h of g.lines)rows.push({t:'l',g,h});}
+    if(keep&&was)vl.sel=rows.findIndex(r=>r.g===was.g&&r.h===was.h);vl.set(rows);}
+  const buildSoon=()=>{if(!buildRaf)buildRaf=requestAnimationFrame(()=>{buildRaf=0;build(true);
+    if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();});};
+  function stat(){const st=SP.st;if(!st.q){spStatus('');return;}
+    spStatus(done?`<b>${nf(matches)}${capped?'+':''}</b> matches in <b>${nf(files)}</b> files, ${Math.round(ms)} ms`:`Searching: <b>${nf(matches)}</b> matches in <b>${nf(files)}</b> files`);}
+  function stop(){token++;clearTimeout(timer);cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
+  function start(){
+    stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;first=true;collapsed.clear();vl.sel=-1;
+    SP.find=spFind(st);build(false);vl.top();
+    if(!st.q){done=true;setEmpty(EMPTY());spStatus('');spPreview(null);return;}
+    setEmpty('');done=false;t0=performance.now();SP.prog.classList.add('on');stat();
+    const o={dir:spScopeDir(st.scope),root:spRoot(),query:st.q,case:!!st.cs,word:!!st.ww,regex:!!st.rx,include:st.inc,exclude:st.exc};
+    cancel=spBackend().content(o,{dead:()=>my!==token,
+      batch(fs){if(my!==token)return;for(const f of fs){groups.push(f);files++;matches+=f.n;}buildSoon();},
+      done(d){if(my!==token)return;done=true;ms=performance.now()-t0;capped=!!d.capped;files=d.files??files;matches=d.matches??matches;searched=d.searched||0;
+        SP.prog.classList.remove('on');cancelAnimationFrame(buildRaf);buildRaf=0;build(true);if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();
+        if(!groups.length){setEmpty(`No results for <b>${esc(st.q)}</b>${st.scope.type!=='root'?' in '+esc(spScopeLabel(st.scope)):''}.`);spPreview(null);}
+        log.debug('search','in files',{files,matches,searched,ms:Math.round(ms),capped});
+        if(ms>3000)log.info('search','slow search in files',{files,matches,searched,ms:Math.round(ms)});},
+      error(msg){if(my!==token)return;done=true;SP.prog.classList.remove('on');setEmpty('');spPreview(null);spStatus(esc(msg),true);}});
+  }
+  function select(i,from){if(i<0||i>=rows.length)return;vl.sel=i;vl.reveal(i);vl.draw();const r=rows[i];spPreview({g:r.g,h:r.t==='l'?r.h:r.g.lines[0]},from);}
+  function move(d){if(!rows.length)return;let i=vl.sel;do{i+=d;}while(i>=0&&i<rows.length&&rows[i].t==='f'&&!collapsed.has(rows[i].g.path));if(i<0||i>=rows.length)return;select(i,'key');}
+  function toggle(g){if(collapsed.has(g.path))collapsed.delete(g.path);else collapsed.add(g.path);build(true);if(vl.sel<0){vl.sel=rows.findIndex(r=>r.g===g&&r.t==='f');vl.draw();}}
+  function open(pin){const r=rows[vl.sel];if(!r)return false;if(r.t==='f'){toggle(r.g);return true;}spOpenHit(r.g.path,r.h.n,pin);return true;}
+  /* pointer: a short rest on a line previews it, a click peeks it, Ctrl+click pins, a file row folds */
+  let hov=0;
+  SP.vs.addEventListener('mousedown',e=>{if(e.target.closest('.sp-vr'))e.preventDefault();});
+  SP.vs.addEventListener('click',e=>{const el=e.target.closest('.sp-vr');if(!el)return;const i=+el.dataset.i,r=rows[i];if(!r)return;
+    if(r.t==='f'){vl.sel=i;toggle(r.g);return;}vl.sel=i;vl.draw();spOpenHit(r.g.path,r.h.n,e.ctrlKey||e.metaKey);});
+  SP.vs.addEventListener('mousemove',e=>{const el=e.target.closest('.sp-vr.l');if(!el)return;clearTimeout(hov);const i=+el.dataset.i;
+    hov=setTimeout(()=>{const r=rows[i];if(r&&r.t==='l'&&vl.sel!==i){vl.sel=i;vl.draw();spPreview({g:r.g,h:r.h},'hover');}},70);});
+  /* typing: the running search stops at once (its late results are dropped), the next starts after a light
+     debounce (100 ms); the bar says it is searching at once, so no old count stays up */
+  return{run(now){clearTimeout(timer);if(now){start();return;}stop();if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}timer=setTimeout(start,100);},cancel:stop,move,open,vl,get rows(){return rows;}};
+}
+
+/* ---- contents: the preview of the selected match (the lines around it, matches marked) ---- */
+const SP_TEXT=new Map();
+async function spText(path){if(SP_TEXT.has(path))return SP_TEXT.get(path);const r=await FS.load(path);const t=r.kind==='text'?r.text.replace(/\r\n/g,'\n'):null;
+  SP_TEXT.set(path,t);if(SP_TEXT.size>6)SP_TEXT.delete(SP_TEXT.keys().next().value);return t;}
+function spLineHTML(s,ext,ranges){
+  const re=ext==='md'?RE_MD:HASH_LANGS.test(ext)?RE_HASH:RE_C,cls=ext==='md'?'m':'t',segs=[];let last=0,m;re.lastIndex=0;
+  if(s.length<2000)while((m=re.exec(s))){if(!m[0]){re.lastIndex++;continue;}if(m.index>last)segs.push(['',last,m.index]);segs.push([cls+m.slice(1).findIndex(x=>x!==undefined),m.index,m.index+m[0].length]);last=m.index+m[0].length;}
+  if(last<s.length)segs.push(['',last,s.length]);
+  const wrap=(c,h)=>c?`<span class="${c}">${h}</span>`:h;
+  if(!ranges||!ranges.length)return segs.map(([c,a,b])=>wrap(c,esc(s.slice(a,b)))).join('');
+  let out='';for(const [c,a,b] of segs){let p=a;
+    while(p<b){const r=ranges.find(r=>r[0]<=p&&p<r[1]);let q;
+      if(r){q=Math.min(b,r[1]);out+=wrap(c,'<mark>'+esc(s.slice(p,q))+'</mark>');}
+      else{let nx=b;for(const r2 of ranges)if(r2[0]>p&&r2[0]<nx)nx=r2[0];q=nx;out+=wrap(c,esc(s.slice(p,q)));}p=q;}}
+  return out;}
+async function spPreview(sel){
+  const pv=SP.pv;SP.pvSel=sel;const tok=SP.pvTok=(SP.pvTok||0)+1;
+  if(!sel){pv.innerHTML='<div class="sp-pv-empty">Move to a result to see it here</div>';return;}
+  const {g,h}=sel,line=h.n,ns=Math.max(g.rel.lastIndexOf('/'),g.rel.lastIndexOf('\\'))+1,name=g.rel.slice(ns),ext=extOf(name);
+  const head=`<div class="sp-pv-h"><span class="ic">${fileIcon(name,false)}</span><b></b><span class="ln">:${line}</span><span class="pp"><bdi></bdi></span><span class="acts"><button class="mini" data-a="peek">Peek<kbd>Enter</kbd></button><button class="mini" data-a="pin">Pin<kbd>Ctrl+Enter</kbd></button></span></div>`;
+  let text=null;try{text=await spText(g.path);}catch{}
+  if(tok!==SP.pvTok)return;
+  let body;
+  if(text==null)body=`<div class="sp-pv-empty">${esc(name)} cannot be shown here.</div>`;
+  else{const L=text.split('\n'),a=Math.max(1,line-120),b=Math.min(L.length,line+120);let re=null;if(SP.find)try{re=new RegExp(SP.find.src,SP.find.flags);}catch{}
+    let out='';for(let i=a;i<=b;i++){const s=L[i-1]??'';let r=null;
+      if(re){re.lastIndex=0;let m;while((m=re.exec(s))){if(!m[0].length){re.lastIndex++;continue;}(r||(r=[])).push([m.index,m.index+m[0].length]);if(r.length>60)break;}}
+      else if(i===line)r=h.r.map(([x,y])=>[x+h.cut,y+h.cut]);
+      out+=`<div class="sp-cl${r?' hit':''}${i===line?' cur':''}" data-n="${i}"><span class="n">${i}</span><span class="c">${spLineHTML(s,ext,r)||' '}</span></div>`;}
+    body=`<div class="sp-code">${out}</div>`;}
+  pv.innerHTML=head+body;pv.querySelector('.sp-pv-h b').textContent=name;pv.querySelector('.sp-pv-h bdi').textContent=spDirOf(g.rel,ns);
+  const code=pv.querySelector('.sp-code'),cur=code?.querySelector('.sp-cl.cur');if(cur)code.scrollTop=cur.offsetTop-code.clientHeight/2+cur.offsetHeight/2;
+}
+window.addEventListener('resize',()=>{if(SP.open)spSizeBody();});
+
+/* ---- keys ----
+   keys: search.content search.close
+   Ctrl+Shift+F (by the key's position) opens search in files from anywhere, terminals included, and closes it
+   again; Escape closes the bar (a scope menu first). Both at once, with no motion. */
+function spKey(e){
+  if(e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyF'||((!e.code||e.code==='Unidentified')&&(e.key==='f'||e.key==='F')))){
+    if(dialogOpen||PF.el||SH.el)return false;e.preventDefault();e.stopPropagation();if(e.repeat)return true;
+    if(SP.open&&SP.mode==='content')spClose(true);else spOpen('content',{now:true});return true;}
+  if(!SP.open||e.key!=='Escape')return false;
+  if(menu){if(menu.dataset.from!=='sp-scope')return false;e.preventDefault();e.stopPropagation();closeMenu(true);SP.inp.focus();return true;}
+  e.preventDefault();e.stopPropagation();spClose(true);return true;
+}
+/* keys: search.names
+   Shift pressed twice: two quick taps (the second within 400 ms of the first one's release) with no other key
+   or click between or during them. Not while a terminal or the editor has the keys, unless Settings > Search allows it
+   (there Shift belongs to them). Never while Settings, a question or the Ship sheet is open. */
+const SHIFT2={up:-1e9,clean:false,other:false};
+addEventListener('keydown',e=>{
+  if(e.key==='Shift'){if(e.repeat)return;const now=performance.now();
+    if(SHIFT2.clean&&now-SHIFT2.up<400&&!e.ctrlKey&&!e.altKey&&!e.metaKey){SHIFT2.clean=false;
+      if(dialogOpen||PF.el||SH.el)return;
+      const t=e.target,typing=!!t?.closest?.('.xterm,.ed');
+      if(typing&&!SET.shiftSearch)return;
+      spOpen('names',{now:true});}
+    SHIFT2.other=false;return;}
+  SHIFT2.clean=false;SHIFT2.other=true;},true);
+addEventListener('keyup',e=>{if(e.key==='Shift'){SHIFT2.clean=!SHIFT2.other;SHIFT2.up=performance.now();}},true);
+addEventListener('blur',()=>{SHIFT2.clean=false;});
+/* a click while Shift is held (Shift+click selects a range) counts as another key */
+addEventListener('pointerdown',()=>{SHIFT2.clean=false;SHIFT2.other=true;},true);
 
 /* ==================== mission control strip ==================== */
 function renderStrip(){
@@ -3375,7 +4030,8 @@ function entryLi(en){
     }
     return li;
 }
-function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);}
+function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
+  SP.list=null;if(IN_TAURI&&REAL)idxStart(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
   if(REAL&&v.startsWith('~'))v=FS.home+v.slice(1);
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
@@ -3481,9 +4137,12 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   if(!isSel(p)||SEL.size>1)selectRow(p);
   /* the Helm app: Copy, Cut, Paste (folders), New folder (folders), Rename and Delete, as in Explorer */
   const clipItems=SIDE_FILES()?clipMenuItems(p,dir):[],manage=SIDE_FILES()?manageItems(p,dir):[];
+  /* keys: search.folder */
+  const proj=repoFor(p),search=[[PF_IC.search,proj&&FS.norm(proj.top)===FS.norm(p)?'Search in '+baseName(p):'Search in this folder','#66D4CF',()=>spOpen('content',{scope:proj&&FS.norm(proj.top)===FS.norm(p)?{type:'project',path:p}:{type:'folder',path:p}}),'Ctrl+Shift+F'],
+    ...(proj&&FS.norm(proj.top)!==FS.norm(p)&&within(p,proj.top)?[[chipCode(baseName(proj.top)),'Search in '+baseName(proj.top),hashColor(baseName(proj.top)),()=>spOpen('content',{scope:{type:'project',path:proj.top}})]]:[])];
   if(dir){const m=openMenu(x,y,{title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]});
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]});
     if(SIDE_FILES())armPaste(m);return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
@@ -3919,6 +4578,7 @@ function shipKey(e){
 document.addEventListener('keydown',e=>{
   if(dialogOpen)return;
   if(prefsKey(e))return;
+  if(spKey(e))return;
   if(shipKey(e))return;
   if(ckKey(e))return;
   if(e.key==='Escape'&&CK.panel&&$('#ck-panel').contains(document.activeElement)){e.preventDefault();ckPanel(false,true);return;}
@@ -5422,7 +6082,13 @@ function tauriDesktop(){
       agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
-      notify:(kind,title,body)=>call('agent_notify',{kind,title,body})},
+      notify:(kind,title,body)=>call('agent_notify',{kind,title,body}),
+      /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
+         watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
+      indexStart:(root,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('index_start',{root,onEvent:ch});},
+      indexQuery:(q,limit,recent)=>call('index_query',{q,limit,recent}),indexInfo:()=>call('index_info'),
+      grepStart:(opts,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('grep_start',{opts,onEvent:ch});},
+      grepCancel:()=>call('grep_cancel')},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},

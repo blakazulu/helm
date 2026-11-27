@@ -10,6 +10,7 @@ mod fileops;
 mod frame;
 mod fsops;
 mod git;
+mod grep;
 mod job;
 mod locks;
 mod logging;
@@ -17,6 +18,7 @@ mod os;
 mod perf;
 mod preview;
 mod pty;
+mod search;
 mod settings;
 mod transfer;
 mod watch;
@@ -146,6 +148,8 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(closing::CloseGuard::default())
         .manage(preview::Previews::default())
+        .manage(std::sync::Arc::new(search::Names::default()))
+        .manage(std::sync::Arc::new(grep::Greps::default()))
         .manage(std::sync::Arc::new(commands::AgentsWatcher(
             watch::Watcher::new(&[]),
         )))
@@ -168,6 +172,7 @@ pub fn run() {
             // The watcher never reports Helm's own writes (log, settings,
             // WebView2 profile), even inside a watched home folder.
             let own = e2e::own_dirs(&app.config().identifier);
+            search::set_own_dirs(&own);
             app.manage(std::sync::Arc::new(watch::Watcher::new(&own)));
             // No Windows title bar: ask for the rounded corners Windows 11
             // gives normal windows (the page draws Helm's own top strip).
@@ -260,6 +265,11 @@ pub fn run() {
             commands::hooks_install,
             commands::hooks_uninstall,
             commands::agent_notify,
+            commands::index_start,
+            commands::index_query,
+            commands::index_info,
+            commands::grep_start,
+            commands::grep_cancel,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

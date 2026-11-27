@@ -62,6 +62,12 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - **State comes from the screen** (Claude Code's TUI read from xterm's buffer, on output-quiet edges and, while Helm has the focus, every 1.5 s for working agents in view), with **Claude Code hooks as the optional, preferred signal** installed only from Settings on a click (backup first, merge, never removing anything; uninstall removes exactly Helm's entries). Helm never answers for the user.
 - **Notifications** only when Helm is in the background or the window is out of sight; muting is per window.
 
+## Search (round 9)
+
+- **Three designs were mocked** (`mockups/round9-search.html`: Spotlight, Sidebar search, Search window). **Picked: variant 1, Spotlight**: one centered glass bar for both file names and search in files; Tab, "/" or "#" switches between them in the same bar; content mode widens it with the results on the left and a live preview on the right.
+- **Shift twice** opens file names (two quick taps, no other key between); it stays with a terminal or the editor unless Settings > Search turns that on (off by default). **Ctrl+Shift+F** opens search in files from anywhere, terminals included; again or Esc closes it. Opened from the keyboard the bar shows at once (no motion); from a click (Search in this folder) it fades in.
+- **Speed is the main requirement:** the app keeps an in-memory index of every file under the sidebar root (built off the main thread, kept current by a watcher, fuzzy matched on all cores) and searches contents with ripgrep's own crates, streaming results and cancelling on each keystroke. Queries are never logged.
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.

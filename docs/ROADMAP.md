@@ -43,21 +43,11 @@ Today only some parts have a styled scrollbar (the editor, Markdown preview, dif
 - Horizontal scrollbars where content is wide (diffs, sheets, long lines with wrap off).
 - Built with CSS (`scrollbar-width`, `::-webkit-scrollbar`, which WebView2 supports) plus a small shared overlay only where CSS cannot do the fade or the hover growth; no per-scroll-event DOM work (performance rule).
 
-### Search: file names and file contents, both very fast
-- **File name search (`Shift` pressed twice):** a popup over the board with a search box. Fuzzy match on file names and paths across the sidebar root (`C:\Code`), results as you type, highlighted matched letters, chip icons and the project name per result. Enter peeks the file, `Ctrl+Enter` pins it, arrows move, `Esc` closes. Recently opened files show first before typing. The double press must be two quick `Shift` taps with no other key in between, and must not fire while typing in a terminal (only when the terminal is not focused, or make it a setting).
-- **Search in files (`Ctrl+Shift+F`):** the sidebar switches from the file tree to a search view: query box with match case, whole word and regex toggles, include / exclude globs, and a scope (whole root, one project, one folder from right-click). Results group by file with the matching lines and a count; clicking a line peeks the file scrolled to that line with the match highlighted. `Esc` or the same hotkey returns to the tree.
-- **Speed is the main requirement:**
-  - File names: an in-memory index of every path under the root, built once in Rust at startup (skipping `.git`, `node_modules`, build folders and `.gitignore`d files) and kept current by the file watcher, so each keystroke searches memory only and answers in a few milliseconds even for hundreds of thousands of files.
-  - Contents: run in Rust with ripgrep's own crates (`ignore` for parallel, gitignore-aware walking, `grep-searcher` / `grep-regex`), across all CPU cores, skipping binary and very large files. Results stream to the page in batches as they are found, a new keystroke cancels the running search, and typing is debounced lightly (about 100 ms).
-  - The page renders results with a virtualized list, so thousands of hits never build thousands of DOM rows.
-  - Claude desktop mode (no Rust): fall back to `rg` through `childProcess.exec` when it is installed, otherwise a slower JS walk. Demo mode searches the in-memory `FILES`.
-
 ### Hotkeys
 Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), drawn from the `KEYS` table in helm.html; `Ctrl+,` opens Settings. Add:
 - New Claude window, close window, fold / fill window.
 - Next and previous window, jump to window 1 to 9 (matching bar order), focus the "needs you" inbox.
 - Arrange layouts (grid, side by side, stacked, cascade, focus).
-- `Shift` twice: file name search; `Ctrl+Shift+F`: search in files (see Search below).
 - Changing them in Settings > Keyboard shortcuts; hotkeys must not steal keys a terminal needs (`Ctrl+C`, `Ctrl+D`, `Ctrl+R` and the like stay with the shell while a terminal has focus).
 
 ## Phase 2: the dev loop around the agents
@@ -105,7 +95,7 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 
 - Jira for the work projects: open tickets for the repo, start an agent on a ticket, mark done after shipping.
 - Project env view: see and set `.env` and Netlify environment variables without pasting secrets into chat.
-- A "recently created" list ("where are the mocks?", "where is the doc you created?"); search itself is under Workspace basics.
+- A "recently created" list ("where are the mocks?", "where is the doc you created?"); file and content search is built (Spotlight).
 - Hebrew-layout decoder hint for text typed on the wrong keyboard layout.
 - Hook warnings (oversized CLAUDE.md, blocked turns) shown as bar notices instead of chat text.
 - Handoff for interactive commands an agent cannot run (logins, password prompts): open a real terminal pre-filled with the command, tell the agent when it exits.
@@ -114,5 +104,5 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 ## Order and dependencies
 
 1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
-2. Workspace basics can go in alongside any phase; hotkeys are the quickest win, search the biggest.
+2. Workspace basics can go in alongside any phase; hotkeys are the quickest win (search is done).
 3. Phases 2 and 3 are independent of each other and can be picked in any order.

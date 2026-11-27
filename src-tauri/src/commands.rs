@@ -761,3 +761,68 @@ mod tests {
 pub fn close_ack(unsaved: Vec<String>, guard: tauri::State<'_, crate::closing::CloseGuard>) {
     guard.ack(unsaved);
 }
+
+// ---- search (Spotlight) ----------------------------------------------------------
+// The query, the globs and the paths are never logged: they can hold anything
+// the user typed. Only counts and times.
+
+/// Builds the file name index of the sidebar root off the main thread (once per
+/// root) and keeps it current; `on_event` hears "ready" and "changed".
+#[tauri::command]
+pub async fn index_start(
+    state: tauri::State<'_, Arc<crate::search::Names>>,
+    root: String,
+    on_event: Channel<crate::search::IndexEvent>,
+) -> Result<crate::search::IndexInfo, String> {
+    let names = state.inner().clone();
+    blocking(move || {
+        timed_with("search", "index start", OkLevel::Debug, |kv| {
+            let info = names.start(Path::new(&root), move |e| on_event.send(e).is_ok());
+            kv.num("files", info.files)
+                .num("building", info.building)
+                .num("watching", info.watching);
+            Ok(info)
+        })
+    })
+    .await?
+}
+
+/// The best file names for `q` (fuzzy). Silent unless slow (it runs per keystroke).
+#[tauri::command]
+pub async fn index_query(
+    state: tauri::State<'_, Arc<crate::search::Names>>,
+    q: String,
+    limit: usize,
+    recent: Vec<String>,
+) -> Result<crate::search::NameHits, String> {
+    let names = state.inner().clone();
+    blocking(move || {
+        timed_with("search", "names", OkLevel::Silent, |kv| {
+            let r = names.query(&q, limit, &recent);
+            kv.num("total", r.total).num("indexed", r.indexed);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+pub fn index_info(state: tauri::State<'_, Arc<crate::search::Names>>) -> crate::search::IndexInfo {
+    state.info()
+}
+
+/// Starts a search in files (cancelling the running one); results stream to
+/// `on_event`. Returns the search's id at once.
+#[tauri::command]
+pub fn grep_start(
+    state: tauri::State<'_, Arc<crate::grep::Greps>>,
+    opts: crate::grep::GrepOpts,
+    on_event: Channel<crate::grep::GrepEvent>,
+) -> u64 {
+    state.start(opts, move |e| on_event.send(e).is_ok())
+}
+
+#[tauri::command]
+pub fn grep_cancel(state: tauri::State<'_, Arc<crate::grep::Greps>>) {
+    state.cancel();
+}
