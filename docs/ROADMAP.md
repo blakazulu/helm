@@ -2,7 +2,7 @@
 
 What to add to Helm next, based on how the user actually works. Built from every Claude Code session on this PC (about 420 session files across 50 projects, 2026-09-14 to 2026-11-26): 4,056 typed prompts plus the shell commands Claude ran for them. Counts below are approximate.
 
-Prior art: the user's own `watch` mod for Claude Code (`~/.claude/mods/watch`) already does several of these inside one Claude session (waiting questions with answers, a ship button, CI, deploys, running items, machine stats, crons). Helm should do the same across all projects and sessions at once. Reuse its parsing logic (`waiting.ts`, `ship.ts`, `poll.ts`) where it fits.
+Prior art: the user's own `watch` mod for Claude Code (`~/.claude/mods/watch`) already does several of these inside one Claude session (waiting questions with answers, a ship button, CI, deploys, running items, machine stats, crons). Helm should do the same across all projects and sessions at once. Its `waiting.ts` reads a reply with a model call, so the cockpit reads Claude Code's screen instead; its ship request shaped Hand to Claude.
 
 Every item keeps the Helm rules: works through the `FS` and session interfaces (demo, Claude desktop, Tauri), design changes get mockups first, existing animations stay as they are.
 
@@ -22,27 +22,9 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 | Manages sessions across windows | ~40 | "/compact", "i accidentally closed the session - continue", "continue automatically at 14:01", "move all claude sessions to the new repo" |
 | Runs scheduled or repeating jobs | ~30 | "create a /loop that checks every 30 minutes", "when is the next scan?", "backup twice a day" |
 
-## Phase 1: the agent cockpit (highest value)
+## Phase 1: the agent cockpit (done)
 
-The user runs many Claude sessions in parallel and spends most of their typing on three things: answering, asking for status, and pushing. Helm already hosts the agents, so it is the natural place for all three.
-
-### 1. "Needs you" inbox and answer chips
-- Detect when an agent window is waiting on the user: a question with numbered or lettered options, a yes/no, a permission prompt, or plain idle after a question.
-- Show it on the agent window, its bar button (a distinct "waiting" state next to working and idle) and in one inbox listing every waiting agent across projects.
-- Render the options as buttons; one click types the answer into that session. Quick buttons for "yes", "continue", "do it", and "yes to all" for multi-part questions ("1: yes, 2: yes").
-- Source of truth: Claude Code hooks (`Notification`, `Stop`) writing a small state file per session that Helm watches, with output parsing as a fallback. The watch mod's `waiting.ts` already parses options.
-
-### 2. Live status per agent, so "status?" is never needed
-- On each agent window and bar button: elapsed time, the current task or todo item, the last meaningful output line, and context used.
-- Desktop notification (and a ping on the bar) when an agent finishes, fails, or starts waiting. Option to mute per window.
-- A "Running" panel: every agent, subagent, background command, dev server and long script, with elapsed time and a stop button.
-- Hide keep-alive sessions (the Prism keeper that only receives "hi") from counts and notifications.
-
-### 3. Ship button per project
-- One Ship action that follows the repo's push convention from the global CLAUDE.md (songhunt master to staging with the version bump hook, `poc` main to staging, `aiemd_platform`/`home` main to dev, ScalpelPDF's push-twice hook, main-only repos).
-- Checklist with live steps: changelog has an `[Unreleased]` entry, commit, push, merge to the second branch, push again, final `git rev-list --left-right --count` showing `0 0` as a green check.
-- "Push all": ship every project with changes, including edits from other sessions, after all agents in it are idle.
-- Two modes: run the steps directly, or hand them to an agent window (like the watch mod's ship request) when judgment is needed.
+Built (round 7, all three designs combined): the Needs you inbox and answer tray, live status per agent with notifications and the Running panel, and Ship per project. See ARCHITECTURE (The agent cockpit) and DECISIONS. Left from the original list: hiding keep-alive sessions (the Prism keeper) from counts and notifications.
 
 ## Workspace basics (requested by the user)
 
@@ -132,7 +114,5 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 ## Order and dependencies
 
 1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
-2. Phase 1 needs a reliable agent state signal. Start with the hooks-based state file (item 1), since items 1 and 2 both use it.
-3. Item 3 (Ship) only needs git through `childProcess.exec` and works in both real modes.
-4. Workspace basics can go in alongside any phase; hotkeys are the quickest win, search the biggest.
-5. Phases 2 and 3 are independent of each other and can be picked in any order.
+2. Workspace basics can go in alongside any phase; hotkeys are the quickest win, search the biggest.
+3. Phases 2 and 3 are independent of each other and can be picked in any order.

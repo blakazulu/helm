@@ -51,6 +51,17 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - **Latest versions:** use the latest stable version of anything added (Tauri 2.12, Rust edition 2024, xterm 6; Tauri 3 was alpha, so not used).
 - **Installer:** NSIS, per-user (no admin rights to install), product name Helm, Start menu shortcut, Fleet icon.
 
+## The agent cockpit (round 7)
+
+- **Three designs were mocked** (`mockups/round7-cockpit.html`: Bar-centric, Cockpit panel, On the windows). **Picked: all three combined**, on one state model and one set of actions, with one change to the bar.
+- **The bar:** an agent's button turns amber while it waits; **hovering it shows the rich status card** (state, task, todo progress, last line, elapsed, context); **a click brings the window forward with a ping**. The bar **never shows answer chips** (variant 1's expanding chips were dropped).
+- **The panel:** a right glass panel with Needs you, Running and Ship tabs, toggled by **Ctrl+.** (taken everywhere, terminals included: shells and Claude Code have no use for it and xterm sends nothing for it). It lies over the board's right edge instead of narrowing the board, so no window is resized or refit while it moves. From the keyboard it shows and hides at once.
+- **The windows:** a status strip under every agent window's title bar (one strip, the full variant 3 look), an answer tray that slides up inside a waiting window (options, plus yes, continue, do it, and yes to all for several questions), a NEEDS YOU tag, a bell to mute the window. The top bar holds the Needs you pill (with "1 of N"), Running, Ship and the panel button; in the browser version they sit in a small capsule at the board's top right.
+- **Ctrl+J** cycles through waiting windows, but stays the terminal's while a terminal has the focus (Claude Code's new line, Enter in shells): never steal keys a terminal needs. Ctrl+Shift+J cycles from inside a terminal too (desktop app).
+- **Ship is a sheet** like Settings, reachable from the panel's Ship tab, the Ship pill and the rail's git popover. Conventions are an editable table in Settings > Ship, prefilled from the user's push rules, not logic spread around. A commit only happens with a message the user typed, after the files are shown. Never a force-push. Two modes: Run here, or Hand to Claude ("push" in a new agent window).
+- **State comes from the screen** (Claude Code's TUI read from xterm's buffer, on output-quiet edges and, while Helm has the focus, every 1.5 s for working agents in view), with **Claude Code hooks as the optional, preferred signal** installed only from Settings on a click (backup first, merge, never removing anything; uninstall removes exactly Helm's entries). Helm never answers for the user.
+- **Notifications** only when Helm is in the background or the window is out of sight; muting is per window.
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.

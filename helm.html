@@ -680,6 +680,303 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .strip button.cur{background:rgba(255,255,255,.11);color:var(--text)}
 .strip .g{font:700 calc(10.5px*var(--k)) var(--mono);color:var(--c)}
 
+/* ---- agent cockpit (round 7, mockups/round7-cockpit.html: the bar, the panel and the windows, combined) ---- */
+:root{--amber:#FFC53D}
+.state.waiting{background:var(--amber);animation:ck-halo 1.6s ease-out infinite}
+.state.failed{background:var(--red);animation:none}
+@keyframes ck-halo{0%{box-shadow:0 0 0 0 rgba(255,197,61,.6)}100%{box-shadow:0 0 0 7px rgba(255,197,61,0)}}
+.tile.need{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px rgba(255,197,61,.6),0 0 30px rgba(255,197,61,.16),0 18px 40px rgba(0,0,0,.4)}
+.tile.need.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 2px rgba(255,197,61,.85),0 0 40px rgba(255,197,61,.26),0 24px 54px rgba(0,0,0,.5)}
+.tile.ping.pa::after{box-shadow:0 0 0 2px var(--amber)}
+.bar .ck-tag{flex:none;font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.03em;padding:2px 8px;border-radius:999px;color:#1a1405;background:var(--amber);opacity:0;scale:.6;transition:opacity 160ms ease-out,scale 360ms var(--spring);pointer-events:none}
+.tile.need .bar .ck-tag{opacity:1;scale:1}
+.tile:not(.need) .bar .ck-tag{width:0;padding:0;margin-left:-8px;overflow:hidden}
+.bar .ck-bell{flex:none;width:calc(22px*var(--k));height:calc(20px*var(--k));border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
+.bar .ck-bell:hover{background:rgba(255,255,255,.09);color:var(--text)}
+.bar .ck-bell:active{transform:scale(.9)}
+.bar .ck-bell svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+.bar .ck-bell .off,.bar .ck-bell[aria-pressed=true] .on{display:none}
+.bar .ck-bell[aria-pressed=true]{color:var(--red)}
+.bar .ck-bell[aria-pressed=true] .off{display:block}
+/* the status strip under an agent window's title bar */
+.ck-st{flex:none;margin:0 8px 4px;padding:7px 10px 8px;border-radius:9px;background:rgba(0,0,0,.22);display:grid;gap:5px;font-size:calc(11px*var(--k));color:var(--dim);min-width:0}
+.ck-st .r1{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap}
+.ck-st .tk{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.ck-st .tm,.ck-tm{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+.ck-cx{display:flex;align-items:center;gap:4px;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);flex:none}
+.ck-cx:empty{display:none}
+.ck-st .pb{height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.ck-st .pb i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--p,0));background:var(--claude);border-radius:3px;transition:transform 600ms var(--spring)}
+.ck-st .ln{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-lb{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.03em;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--dim);flex:none}
+.ck-lb.working{background:rgba(255,159,10,.18);color:var(--orange)}
+.ck-lb.waiting{background:var(--amber);color:#1a1405}
+.ck-lb.done,.ck-lb.idle{background:rgba(48,209,88,.2);color:var(--green)}
+.ck-lb.failed{background:var(--red);color:#fff}
+.ck-st.waiting .tk{color:#FFE3A3}
+.ck-st.failed .tk{color:#FFB3AE}
+.ck-st.done .pb i{background:var(--green)}
+.ck-st.failed .pb i{background:var(--red)}
+.ck-ring{width:14px;height:14px;rotate:-90deg;flex:none}
+.ck-ring circle{fill:none;stroke-width:3}
+.ck-ring .bg{stroke:rgba(255,255,255,.12)}
+.ck-ring .fg{stroke:var(--rc,var(--teal));stroke-linecap:round}
+/* the answer tray: slides up inside a waiting window (the body clips it while it is down) */
+.tile.k-agent .body{overflow:hidden}
+.ck-tray{position:absolute;left:6px;right:6px;bottom:6px;z-index:3;padding:10px 12px 12px;border-radius:12px;max-height:calc(100% - 12px);overflow:auto;scrollbar-width:thin;
+  background:rgba(44,40,34,.9);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(255,197,61,.35),0 -10px 30px rgba(0,0,0,.35);
+  translate:0 calc(100% + 12px);opacity:0;visibility:hidden;transition:translate 240ms ease-out,opacity 180ms ease-out,visibility 0s 240ms}
+.ck-tray.on{translate:0 0;opacity:1;visibility:visible;transition:translate 480ms var(--spring),opacity 200ms ease-out,visibility 0s}
+.lite .ck-tray{background:rgba(44,40,34,.97)}
+/* an ask card (tray, panel) */
+.ck-ask{display:grid;gap:8px}
+.ck-ask-h{display:flex;align-items:center;gap:8px;min-width:0}
+.ck-ask-h .chip{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;font-size:calc(8.5px*var(--s));cursor:inherit}
+.ck-ask-h b{font-size:calc(12.5px*var(--k));font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-kind{font:600 calc(10px*var(--k)) var(--ui);letter-spacing:.03em;padding:1px 7px;border-radius:999px;background:rgba(255,197,61,.16);color:var(--amber);white-space:nowrap}
+.ck-ago{margin-left:auto;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);white-space:nowrap}
+.ck-q{font-size:calc(12.5px*var(--k));line-height:1.4;color:var(--text);text-wrap:pretty;overflow-wrap:anywhere}
+.ck-cmd{font:calc(11px*var(--k)) var(--mono);color:var(--orange);background:rgba(0,0,0,.3);padding:5px 9px;border-radius:7px;overflow-wrap:anywhere}
+.ck-opts{display:grid;gap:4px}
+.ck-opt{display:flex;align-items:center;gap:9px;min-height:calc(28px*var(--k));padding:4px 10px 4px 6px;border:0;border-radius:8px;background:rgba(255,255,255,.07);text-align:left;font-size:calc(12px*var(--k));cursor:pointer;transition:background 120ms ease-out,transform 100ms ease-out}
+.ck-opt:hover{background:rgba(255,255,255,.13)}
+.ck-opt:active{transform:scale(.98)}
+.ck-opt kbd{flex:none;min-width:calc(20px*var(--k));text-align:center;background:rgba(255,255,255,.1);color:var(--text)}
+.ck-opt.no{color:#FFB3AE}
+.ck-opt.sel{box-shadow:inset 0 0 0 1px rgba(255,197,61,.35)}
+.ck-opt:focus-visible,.ck-qk:focus-visible{outline:2px solid var(--amber);outline-offset:1px}
+.ck-quick{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.ck-quick .sp{flex:1}
+.ck-qk{height:calc(24px*var(--k));padding:0 11px;border:0;border-radius:999px;background:rgba(255,197,61,.14);color:#FFE3A3;font-size:calc(11.5px*var(--k));font-weight:600;cursor:pointer;white-space:nowrap;transition:background 120ms ease-out,transform 100ms ease-out}
+.ck-qk:hover{background:rgba(255,197,61,.26)}
+.ck-qk:active{transform:scale(.95)}
+.ck-qk.pri{background:var(--amber);color:#1a1405}
+.ck-qk.ck-ghost{background:rgba(255,255,255,.07);color:var(--dim)}
+.ck-mq{display:grid;gap:5px}
+.ck-mq-row{display:flex;align-items:center;gap:8px;font-size:calc(12px*var(--k))}
+.ck-mq-row .n{font:700 calc(10.5px*var(--k)) var(--mono);color:var(--amber);width:12px;flex:none}
+.ck-mq-row .t{flex:1;min-width:0}
+.ck-seg{display:flex;padding:2px;border-radius:8px;background:rgba(255,255,255,.07);flex:none}
+.ck-seg button{border:0;background:none;height:calc(22px*var(--k));padding:0 10px;border-radius:6px;font-size:calc(11.5px*var(--k));font-weight:500;color:var(--dim);cursor:pointer;white-space:nowrap;transition:background 120ms ease-out,color 120ms ease-out}
+.ck-seg button[aria-pressed=true]{background:rgba(255,255,255,.15);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.mini.amb{background:var(--amber);color:#1a1405}
+.mini.ok{background:rgba(48,209,88,.18);color:var(--green)}
+/* the bar: a waiting agent's button turns amber; a state change pings it */
+.strip button.waiting{background:rgba(255,197,61,.1);color:#FFE3A3;box-shadow:inset 0 0 0 1px rgba(255,197,61,.45),0 0 16px rgba(255,197,61,.28)}
+.strip button.waiting:hover{background:rgba(255,197,61,.18)}
+.strip button.failed{color:#FFB3AE}
+.strip button{position:relative}
+.strip button.ck-ping::after{content:"";position:absolute;inset:0;border-radius:10px;box-shadow:0 0 0 2px var(--pc,var(--amber));animation:ck-sping 800ms ease-out forwards;pointer-events:none}
+@keyframes ck-sping{from{opacity:1;scale:1}to{opacity:0;scale:1.12}}
+.strip .sum em{font-style:normal;color:var(--amber)}
+/* the hover card over an agent's bar button */
+.ck-hcard{position:absolute;z-index:72;width:calc(300px*var(--k));padding:12px 14px;border-radius:14px;pointer-events:none;left:0;bottom:0;
+  background:rgba(40,40,48,.92);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.5);
+  opacity:0;translate:0 6px;scale:.97;transform-origin:50% 100%;transition:opacity 120ms ease-out,translate 160ms ease-out,scale 160ms ease-out}
+.ck-hcard.on{opacity:1;translate:0 0;scale:1;transition:opacity 160ms ease-out,translate 360ms var(--spring),scale 360ms var(--spring)}
+.lite .ck-hcard{background:rgba(40,40,48,.97)}
+.ck-hc-h{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-width:0}
+.ck-hc-h b{font-size:calc(13px*var(--k));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-hc-h .ck-lb{margin-left:auto}
+.ck-hc-task{font-size:calc(12px*var(--k));color:var(--text);margin-bottom:6px;overflow-wrap:anywhere}
+.ck-hc-todo{display:flex;align-items:center;gap:8px;font-size:calc(11.5px*var(--k));color:var(--dim);margin-bottom:6px;min-width:0}
+.ck-hc-todo .pb{flex:1;height:3px;border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden;min-width:30px}
+.ck-hc-todo .pb i{display:block;height:100%;width:100%;transform-origin:0 50%;transform:scaleX(var(--p,0));background:var(--claude)}
+.ck-hc-todo span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:55%}
+.ck-hc-last{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);padding:6px 8px;border-radius:7px;background:rgba(0,0,0,.25);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:8px}
+.ck-hc-meta{display:flex;align-items:center;gap:12px;font:calc(11px*var(--k)) var(--mono);color:var(--dim)}
+.ck-hc-meta .mu{margin-left:auto;font-family:var(--ui);color:var(--faint)}
+.ck-hc-hint{margin-top:8px;font-size:calc(11px*var(--k));color:var(--faint)}
+/* the pills: in the app's top bar; elsewhere at the end of the bar (there is no top bar there) */
+.ck-pills{display:flex;align-items:center;gap:6px}
+html:not(.tauri) .ck-pills .bd{display:none}
+/* the bar sizes itself to its buttons plus the pills (until it is moved or resized by hand); centered with left:50%,
+   its own width would otherwise be capped at half the board */
+html:not(.tauri) .strip:not(.placed){width:max-content;flex-wrap:wrap;justify-content:flex-end}
+html:not(.tauri) .strip:not(.placed) .items{flex:1 1 auto}
+html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(--ss))}
+.tauri .ck-pills{--k2:var(--k)}
+.ck-pills .ck-pill{display:flex;align-items:center;gap:7px;height:calc(24px*var(--k2));padding:0 10px;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--dim);font-size:calc(12px*var(--k2));cursor:pointer;white-space:nowrap;
+  transition:background 140ms ease-out,color 140ms ease-out,transform 100ms ease-out,box-shadow 200ms ease-out}
+.tauri .ck-pill{cursor:default}
+.ck-pills .ck-pill:hover{background:rgba(255,255,255,.12);color:var(--text)}
+.ck-pills .ck-pill:active{transform:scale(.96)}
+.ck-pills .ck-pill b{font:700 calc(11px*var(--k)) var(--mono);color:var(--text)}
+.ck-pills .ck-pill svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+.ck-pills .ck-pill.need{background:rgba(255,197,61,.16);color:#FFE3A3;box-shadow:inset 0 0 0 1px rgba(255,197,61,.35)}
+.ck-pills .ck-pill.need:hover{background:rgba(255,197,61,.24)}
+.ck-pills .ck-pill.need b{color:var(--amber)}
+.ck-pills .ck-pill.need.zero{background:rgba(255,255,255,.07);color:var(--dim);box-shadow:none}
+.ck-pills .ck-pill.need.zero b{color:var(--text)}
+.ck-pills .ck-pill.need.zero .state{background:var(--green);animation:none}
+.ck-pills .ck-pill .of{font:calc(10.5px*var(--k)) var(--mono);color:rgba(255,227,163,.6)}
+.ck-pills .ck-pill .of:empty{display:none}
+.ck-pills .ck-pill[aria-expanded=true]{background:rgba(255,255,255,.16);color:#fff}
+.ck-pills .ck-pill.ic{width:calc(28px*var(--k2));padding:0;justify-content:center;position:relative}
+.ck-pills .ck-pill .bd{position:absolute;right:-3px;top:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--amber);color:#1a1405;font:700 10px/15px var(--ui);text-align:center}
+.ck-pills .ck-pill .bd:empty,.ck-pill .bd[data-n="0"]{display:none}
+.ck-pills .ck-pill:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+/* the cockpit panel: right glass panel over the board */
+.ck-panel{position:absolute;top:12px;right:12px;bottom:12px;z-index:41;width:calc(340px*var(--k));max-width:calc(100% - 24px);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
+  background:var(--glass-heavy);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.45);
+  /* hidden, it stays inside the app's box: anything past its edge would let a focused field scroll the whole page sideways */
+  translate:12px 0;scale:.98;transform-origin:100% 50%;opacity:0;visibility:hidden;transition:translate 200ms ease-out,scale 200ms ease-out,opacity 160ms ease-out,visibility 0s 200ms}
+.ck-panel.on{translate:0 0;scale:1;opacity:1;visibility:visible;transition:translate 420ms var(--spring),scale 420ms var(--spring),opacity 200ms ease-out,visibility 0s}
+.ck-panel.now{transition:none}
+.lite .ck-panel{background:rgba(26,26,33,.96)}
+.ck-head{display:flex;align-items:center;gap:8px;padding:14px 12px 8px 16px}
+.ck-head b{font-size:calc(15px*var(--k));font-weight:700;letter-spacing:-.01em}
+.ck-head .sp{flex:1}
+.ck-head .x{width:24px;height:24px;border:0;border-radius:7px;background:rgba(255,255,255,.08);display:grid;place-items:center;cursor:pointer;color:var(--dim);font-size:14px}
+.ck-head .x:hover{background:rgba(255,255,255,.14);color:var(--text)}
+.ck-tabs{margin:0 12px 6px;display:grid;grid-template-columns:repeat(3,1fr)}
+.ck-tabs button{display:flex;align-items:center;justify-content:center;gap:6px;height:calc(26px*var(--k))}
+.ck-tabs .n{font:600 calc(10px*var(--k)) var(--mono);padding:0 6px;border-radius:999px;background:rgba(255,255,255,.1)}
+.ck-tabs .n.amb{background:var(--amber);color:#1a1405}
+.ck-tabs .n[data-n="0"]{background:rgba(255,255,255,.1);color:var(--dim)}
+.ck-body{flex:1;min-height:0;overflow:auto;padding:4px 10px 12px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.16) transparent}
+.ck-pane[hidden]{display:none}
+.ck-pane.in{animation:pfPane 220ms var(--out) both}
+.ck-card{padding:10px 12px 12px;border-radius:12px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.07)}
+.ck-card+.ck-card{margin-top:6px}
+.ck-li{animation:ck-liIn 380ms var(--spring) both}
+@keyframes ck-liIn{from{opacity:0;translate:0 8px;scale:.98}}
+.ck-li.out{animation:ck-liOut 200ms ease-out forwards;pointer-events:none}
+@keyframes ck-liOut{to{opacity:0;scale:.97;translate:0 -4px}}
+.ck-li.hl{animation:ck-hl 900ms ease-out}
+@keyframes ck-hl{0%{box-shadow:0 0 0 2px var(--amber),0 0 24px rgba(255,197,61,.4)}100%{box-shadow:0 0 0 2px rgba(255,197,61,0)}}
+.ck-empty{padding:22px 12px;text-align:center;color:var(--faint);font-size:calc(12px*var(--k))}
+.ck-empty b{display:block;color:var(--green);font-size:calc(13px*var(--k));margin-bottom:2px}
+.ck-list:not(:empty)+.ck-empty{display:none}
+.ck-rh{padding:10px 8px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint);letter-spacing:.02em;display:flex;gap:6px}
+.ck-rh .n{color:var(--dim)}
+.ck-rh small{font-weight:400;margin-left:auto}
+.ck-rr{display:flex;align-items:center;gap:9px;padding:6px 6px 6px 8px;border-radius:9px;transition:background 100ms ease-out;cursor:pointer}
+.ck-rr:hover{background:rgba(255,255,255,.06)}
+.ck-rr .ic{width:calc(22px*var(--k));height:calc(22px*var(--k));border-radius:7px;flex:none;display:grid;place-items:center;font:700 calc(10px*var(--k)) var(--mono);background:rgba(255,255,255,.08);color:var(--dim)}
+.ck-rr .ic.ag{background:rgba(217,119,87,.2);color:var(--claude)}
+.ck-rr .ic.sv{background:rgba(48,209,88,.15);color:var(--green)}
+.ck-rr .ic.sa{background:rgba(191,90,242,.18);color:var(--purple)}
+.ck-rr .m{flex:1;min-width:0;display:grid;gap:1px}
+.ck-rr .m b{font-size:calc(12px*var(--k));font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-rr .m b code{font:calc(11.5px*var(--k)) var(--mono);font-weight:500}
+.ck-rr .m small{font-size:calc(11px*var(--k));color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-rr .m small.w{color:var(--amber)}
+.ck-rr .el{font:calc(11px*var(--k)) var(--mono);color:var(--dim);flex:none;font-variant-numeric:tabular-nums}
+.ck-stop{width:calc(24px*var(--k));height:calc(24px*var(--k));flex:none;border:0;border-radius:7px;background:rgba(255,69,58,.12);color:var(--red);display:grid;place-items:center;cursor:pointer;transition:background 120ms ease-out,transform 100ms ease-out}
+.ck-stop:hover{background:rgba(255,69,58,.24)}
+.ck-stop:active{transform:scale(.9)}
+.ck-stop i{width:8px;height:8px;border-radius:2px;background:currentColor}
+.ck-pane-top{display:flex;align-items:center;gap:8px;padding:4px 2px 8px}
+.ck-pane-top .sp{flex:1}
+.ck-pane-top small{color:var(--faint);font-size:calc(11px*var(--k))}
+.ck-sc{display:flex;align-items:center;gap:9px;padding:9px 10px 9px 12px;cursor:pointer}
+.ck-sc .chip{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;font-size:calc(8.5px*var(--s));cursor:inherit}
+.ck-sc .m{flex:1;min-width:0;display:grid;gap:1px}
+.ck-sc .m b{font-size:calc(12.5px*var(--k))}
+.ck-sc .m small{font-size:calc(11px*var(--k));color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ck-sc .m small.w,.ck-pa .m small.w{color:var(--amber)}
+.ck-sc .m small.ok,.ck-pa .m small.ok{color:var(--green)}
+.ck-sc .m small.bad,.ck-pa .m small.bad{color:#FFB3AE}
+.ck-sc .m small.run,.ck-pa .m small.run{color:var(--teal)}
+.ck-card.ck-sh{padding:0}
+/* the in-app notes (demo and artifact; the Helm app uses Windows notifications) */
+.ck-notes{position:absolute;right:14px;bottom:calc(62px*var(--k));z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.ck-note{pointer-events:auto;width:calc(300px*var(--k));display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer;border:0;text-align:left;color:inherit;
+  background:rgba(40,40,48,.92);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 .5px 0 var(--edge),0 16px 40px rgba(0,0,0,.45);
+  opacity:0;translate:24px 0;scale:.96;transition:opacity 200ms ease-out,translate 460ms var(--spring),scale 460ms var(--spring),background 120ms ease-out}
+.ck-note.on{opacity:1;translate:0 0;scale:1}
+.ck-note.out{opacity:0;translate:16px 0;transition:opacity 220ms ease-out,translate 220ms ease-out}
+.ck-note:hover{background:rgba(50,50,60,.95)}
+.ck-note .nd{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:var(--green)}
+.ck-note.waiting .nd{background:var(--amber)}.ck-note.failed .nd{background:var(--red)}
+.ck-note .nm{flex:1;min-width:0;display:grid;gap:1px}
+.ck-note .nm b{font-size:calc(12.5px*var(--k))}
+.ck-note .nm span{font-size:calc(11.5px*var(--k));color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* Ship: a sheet like Settings */
+.ck-shnav{display:flex;flex-direction:column;gap:2px}
+.ck-ship .pf-it .chip{width:calc(20px*var(--s));height:calc(20px*var(--s));border-radius:6px;font-size:calc(8px*var(--s));cursor:inherit}
+.ck-ship .pf-it .lbl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-ship .pf-it .ct2{font:600 calc(10px*var(--k)) var(--mono);color:var(--dim);padding:0 6px;border-radius:999px;background:rgba(255,255,255,.08)}
+.ck-ship .pf-it[aria-current=true] .ct2{color:#fff;background:rgba(255,255,255,.2)}
+.ck-sdot{width:8px;height:8px;border-radius:50%;flex:none;background:transparent}
+.ck-sdot.running{background:var(--teal);animation:pulse 1s ease-in-out infinite}
+.ck-sdot.done{background:var(--green)}
+.ck-sdot.failed{background:var(--red)}
+.ck-ship .pf-head .br{font:500 calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;direction:rtl;text-align:left}
+.ck-flow{display:flex;align-items:center;padding:16px 18px;border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);margin-bottom:12px;gap:0}
+.ck-flow .nd{display:grid;gap:2px;text-align:center}
+.ck-flow .bn{font:700 calc(12px*var(--k)) var(--mono);padding:4px 12px;border-radius:999px;background:rgba(100,210,255,.12);color:var(--teal)}
+.ck-flow .bn.t2{background:rgba(191,90,242,.15);color:var(--purple)}
+.ck-flow .nd small{font-size:calc(10.5px*var(--k));color:var(--faint)}
+.ck-flow .ln{flex:0 1 120px;min-width:40px;height:2px;margin:0 10px 16px;background:linear-gradient(90deg,rgba(100,210,255,.5),rgba(191,90,242,.5));border-radius:2px;position:relative}
+.ck-flow .ln::after{content:"";position:absolute;right:-1px;top:-4px;border:5px solid transparent;border-left-color:rgba(191,90,242,.7);border-right:0}
+.ck-flow .ln span{position:absolute;left:50%;top:-20px;translate:-50% 0;font-size:calc(10.5px*var(--k));color:var(--faint);white-space:nowrap}
+.ck-flow .rule{margin-left:auto;padding-left:12px;font-size:calc(11px*var(--k));color:var(--dim);max-width:50%;text-align:right}
+.ck-files{border-radius:10px;background:rgba(0,0,0,.2);padding:6px 8px;margin-bottom:10px;max-height:calc(150px*var(--k));overflow:auto;scrollbar-width:thin}
+.ck-files .g-row{cursor:default}
+.ck-files .g-row:active{transform:none}
+.ck-files .g-row .stg{font:600 calc(9.5px*var(--k)) var(--ui);color:var(--teal);padding:0 6px;border-radius:999px;background:rgba(100,210,255,.12)}
+.ck-msg{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ck-msg input{flex:1;min-width:0;height:calc(30px*var(--k));padding:0 10px;border:0;border-radius:8px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12.5px*var(--k));transition:box-shadow 160ms ease-out}
+.ck-msg input:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.ck-ctl{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.ck-ctl .sp{flex:1}
+.ck-note2{font-size:calc(11.5px*var(--k));color:var(--amber);margin-bottom:8px}
+.ck-note2:empty{display:none}
+.ck-note2.ok{color:var(--green)}
+.ck-note2.bad{color:#FFB3AE}
+.ck-steps{list-style:none;margin:0;padding:6px 4px;border-radius:10px;background:rgba(0,0,0,.2);display:grid}
+.ck-step{display:flex;align-items:flex-start;gap:9px;padding:5px 8px;border-radius:8px;transition:background 200ms ease-out,opacity 200ms ease-out}
+.ck-step.pend{opacity:.5}
+.ck-step.run{background:rgba(100,210,255,.07)}
+.ck-step.fail{background:rgba(255,69,58,.1)}
+.ck-step .ci{width:16px;height:16px;flex:none;margin-top:1px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3);transition:background 200ms ease-out,box-shadow 200ms ease-out;font:800 11px var(--ui)}
+.ck-step .ci svg{width:10px;height:10px;stroke:currentColor;fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.ck-step.run .ci{box-shadow:inset 0 0 0 2px rgba(100,210,255,.25);border-top:2px solid var(--teal);animation:ck-spin 700ms linear infinite}
+.ck-step.ok .ci{background:var(--green);box-shadow:none;color:#06260f;animation:ck-pop 420ms var(--spring)}
+.ck-step.warn .ci{background:var(--amber);box-shadow:none;color:#1a1405;animation:ck-pop 420ms var(--spring)}
+.ck-step.fail .ci{background:var(--red);box-shadow:none;color:#fff;animation:ck-pop 420ms var(--spring)}
+.ck-step.skip .ci{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.15)}
+@keyframes ck-spin{to{rotate:360deg}}
+@keyframes ck-pop{from{scale:.4}}
+.ck-step .ct{flex:1;min-width:0;display:grid;gap:1px}
+.ck-step .ct b{font-size:calc(12px*var(--k));font-weight:600}
+.ck-step .ct code{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ck-step .co{font:calc(10.5px*var(--k)) var(--mono);color:var(--dim);white-space:pre-wrap;overflow-wrap:anywhere;max-height:calc(110px*var(--k));overflow:auto}
+.ck-step .co:empty{display:none}
+.ck-step.fail .co{color:#FF6961}
+.ck-step.warn .co{color:var(--amber)}
+.ck-zz{display:inline-block;margin:2px 6px 0 0;padding:1px 8px;border-radius:999px;background:rgba(48,209,88,.18);color:var(--green);font-weight:700}
+.ck-step .retry{display:none;margin-top:1px}
+.ck-step.fail .retry{display:block}
+.ck-pa{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px}
+.ck-pa+.ck-pa{box-shadow:inset 0 .5px 0 var(--hair)}
+.ck-pa .chip{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;font-size:calc(8.5px*var(--s));cursor:inherit}
+.ck-pa .m{flex:1;min-width:0;display:grid;gap:3px}
+.ck-pa .m b{font-size:calc(12.5px*var(--k))}
+.ck-pa .m small{font-size:calc(11px*var(--k));color:var(--faint)}
+.ck-pa .m input{height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12px*var(--k))}
+.ck-pa .m input:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.ck-pa .fl{font:600 calc(10.5px*var(--k)) var(--mono);color:var(--teal);white-space:nowrap}
+.gpop .g-ship{display:flex;align-items:center;gap:8px;padding:8px 12px;box-shadow:inset 0 .5px 0 var(--hair);font-size:calc(11px*var(--k));color:var(--faint)}
+.gpop .g-ship .sp{flex:1}
+/* Settings: the conventions table and the hooks row */
+.ck-conv{display:grid;gap:6px;width:100%;padding:6px 0}
+.ck-conv-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) minmax(0,1.2fr) auto auto;gap:6px;align-items:center}
+.ck-conv-row.h{font-size:calc(11px*var(--k));color:var(--faint);font-weight:600}
+.ck-conv-row input{min-width:0;height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12px*var(--k))}
+.ck-conv-row input:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.ck-conv-row label{display:flex;align-items:center;gap:4px;font-size:calc(11px*var(--k));color:var(--dim);white-space:nowrap}
+.ck-conv-row .rm{width:calc(24px*var(--k));height:calc(24px*var(--k));border:0;border-radius:7px;background:rgba(255,255,255,.06);color:var(--faint);cursor:pointer}
+.ck-conv-row .rm:hover{background:rgba(255,69,58,.2);color:var(--red)}
+.dlg pre{margin:4px 0 0;max-height:calc(220px*var(--k));overflow:auto;padding:8px 10px;border-radius:8px;background:rgba(0,0,0,.3);font:calc(10.5px*var(--k))/1.45 var(--mono);color:var(--teal);white-space:pre;scrollbar-width:thin}
+.dlg.code{width:min(560px,calc(100% - 32px))}
+@media (prefers-reduced-motion:reduce){.ck-tray,.ck-panel,.ck-hcard,.ck-note{translate:none!important;scale:1!important}}
+
 /* ---- gate / banner / toast ---- */
 .gate{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:50}
 .gate .card{max-width:420px;padding:24px;border-radius:18px;background:rgba(36,36,44,.8);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 1px 0 var(--edge),0 30px 70px rgba(0,0,0,.5);display:grid;gap:12px;animation:materialize 360ms var(--spring) both}
@@ -831,6 +1128,13 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
   <aside class="rpeek" id="rpeek" aria-label="Files (peek)"></aside>
   <div class="gpop" id="gpop" role="tooltip"></div>
   <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list" role="listbox"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
+  <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
+   <div class="ck-seg ck-tabs" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button></div>
+   <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
+    <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
+    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div></div></aside>
+  <div class="ck-hcard" id="ck-hcard" aria-hidden="true"></div>
+  <div class="ck-notes" id="ck-notes" aria-live="polite"></div>
 </div>
 
 <script>
@@ -1080,31 +1384,6 @@ function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
   if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};
   if(r.startsWith('scripts'))return{ask:'Let deploy read the environment from the command line',file:'scripts/deploy.py',edit:s=>s.replace('import subprocess','import subprocess\nimport sys').replace('    deploy()','    deploy(sys.argv[1] if len(sys.argv) > 1 else "staging")'),p:2,m:1};
   return{ask:'Add rate limiting to the login route',file:'src/routes/auth.ts',edit:s=>s.replace('import { Router } from "express";','import { Router } from "express";\nimport { rateLimit } from "../limits";').replace('export const auth = Router();','export const auth = Router();\nauth.use("/login", rateLimit({ max: 5, window: "1m" }));'),p:2,m:0};}
-function demoAgent(cwd,cols,rows,sh,cmd,resumed){
-  let dataCb=()=>{},stateCb=()=>{},buf='',busy=false;const timers=[];
-  const W=s=>dataCb(s),P=()=>W(C(CLAUDE,'> ')),dot=C(CLAUDE,'● ');
-  const steps=lines=>{busy=true;stateCb('busy');let i=0;
-    const nx=()=>{if(i>=lines.length){busy=false;stateCb('idle');P();return;}const [d,f]=lines[i++];timers.push(setTimeout(()=>{typeof f==='function'?f():W(f+'\r\n');nx();},d));};nx();};
-  function work(){
-    const tk=demoTask(cwd);
-    if(APPLIED.has(tk.file)){steps([[500,C('#8E8E93','  Thinking...')],[700,'This is a demo agent. Installed, this window runs the real Claude Code in '+baseName(cwd)+'.']]);return;}
-    APPLIED.add(tk.file);
-    steps([[500,C('#8E8E93','  Thinking...')],[800,dot+'Read '+C('#64D2FF',tk.file)],[900,dot+'Update '+C('#64D2FF',tk.file)+'  '+C('#30D158','+'+tk.p)+' '+C('#FF453A','-'+tk.m)],
-      [0,()=>{FILES[NP+tk.file]=tk.edit(FILES[NP+tk.file]);refreshChanges();}],[900,dot+'Run '+C('#FFD60A','npm test')],[1100,'  '+C('#30D158','12 passed')],[300,''],[100,'Done. '+tk.file+' changed. Click it in the sidebar for the diff.']]);
-  }
-  const s={
-    onData(cb){dataCb=cb;setTimeout(()=>{W(C(CLAUDE,'✻ ')+'\x1b[1mClaude Code\x1b[0m'+C('#8E8E93','  demo')+'\r\n'+C('#8E8E93',cwd)+'\r\n\r\n');
-      if(resumed)W(C(CLAUDE,'Resumed: ')+resumed+'\r\n\r\n');P();},0);},
-    onState(cb){stateCb=cb;},onExit(){},onError(){},resize(){},kill(){timers.forEach(clearTimeout);},
-    write(d){if(busy||d.startsWith('\x1b'))return;
-      for(const ch of d){
-        if(ch==='\r'){const a=buf.trim();buf='';W('\r\n');if(a)work();else P();}
-        else if(ch==='\x7f'||ch==='\b'){if(buf){buf=buf.slice(0,-1);W('\b \b');}}
-        else if(ch>=' '){buf+=ch;W(ch);}
-      }}};
-  s.type=typer(s);return s;
-}
-
 /* ==================== settings: fonts and size ==================== */
 const UI_FONTS=[
   {id:'system',name:'System',css:'-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif'},
@@ -1120,7 +1399,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -1210,7 +1489,12 @@ const KEYS=[
   {id:'claude.move',k:['↑','|','↓'],d:'Move through sessions and folders'},
   {id:'claude.open',k:['Enter'],d:'Open the highlighted one',s:'A session resumes in a new Claude window'},
   {id:'claude.close',k:['Esc'],d:'Close the list'},
-  {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'}]}];
+  {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'}]},
+ {area:'Agents',c:'#FFC53D',items:[
+  {id:'agent.panel',k:['Ctrl','.'],d:'Show or hide the cockpit',s:'Needs you, Running and Ship. Works inside terminals too'},
+  {id:'agent.next',k:['Ctrl','J'],d:'Next window that needs you',s:'Not inside a terminal, where Ctrl+J is a new line. The Needs you pill does the same'},
+  {id:'agent.next-term',k:['Ctrl','Shift','J'],d:'Next window that needs you, from inside a terminal too',app:true},
+  {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
 const keyText=k=>k.filter(x=>x!=='|').map(x=>typeof x==='object'?x.m:x).join('+');
@@ -1249,13 +1533,17 @@ const PF_IC={
  stack:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
  shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z"/></svg>',
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M9 13h6M9 17h6"/></svg>',
- info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7.5v.01"/></svg>'};
+ info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7.5v.01"/></svg>',
+ spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/></svg>',
+ ship:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'};
 /* k: words the left search finds a section by (kWeb: only outside the app). app: only in the Helm desktop app */
 const PF_SECTIONS=[
  {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance'},
  {id:'terminal',name:'Terminal',c:'#30D158',ic:'term',k:'code font monospace terminal history scrollback lines'},
  {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl',kWeb:'run as administrator admin sudo'},
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
+ {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
+ {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm artifact link claude.ai reset defaults'},
  {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
@@ -1285,18 +1573,46 @@ const PF_ROW={
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
  about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small></div></div>`,
  aboutUrl:()=>`<div class="pf-row"><div class="lb">Helm on claude.ai<small class="url">${ARTIFACT_URL}</small></div>${IN_TAURI?'<button class="mini" data-act="copyurl">Copy link</button>':`<a class="mini" href="${ARTIFACT_URL}" target="_blank" rel="noopener">Open</a>`}</div>`,
- reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`};
+ reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`,
+ /* Agents: notifications, and Claude Code hooks (the Helm app; only on a click, after showing what changes) */
+ notify:()=>`<div class="pf-row top"><div class="lb">Notifications<small>When an agent finishes, fails or starts waiting, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.</small></div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
+ hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). Adds three entries to Claude Code's settings.json after a backup; nothing else changes.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
+  :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
+ conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" title="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
+ convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`};
+/* the hooks row: installed or not, from Claude Code's settings.json */
+async function pfHooks(){
+  if(!IN_TAURI||!PF.el)return;const out=PF.el.querySelector('[data-out=hooks]');if(!out)return;
+  try{const p=await desktop.helm.hooksPlan();if(!PF.el)return;
+    out.textContent=(p.installed?'Installed':p.partial?'Partly installed':'Not installed')+' in '+p.path;
+    PF.el.querySelector('[data-act=hooks-install]').hidden=p.installed;PF.el.querySelector('[data-act=hooks-uninstall]').hidden=!p.installed&&!p.partial;}
+  catch(e){out.textContent='Cannot read Claude Code settings: '+(e.message||e);}
+}
+async function hooksInstall(){
+  let p;try{p=await desktop.helm.hooksPlan();}catch(e){toast('Cannot read Claude Code settings: '+(e.message||e),5000);return;}
+  const r=await askChoice('Install Helm hooks?',(p.exists?'Helm backs up '+p.path+' first, then adds these entries to it. Nothing is removed.':'Helm creates '+p.path+' with these entries.'),[['cancel','Cancel'],['install','Install',true]],surface,null,p.adds);
+  if(r!=='install')return;
+  try{const d=await desktop.helm.hooksInstall();log.info('agents','hooks installed',{backup:!!d.backup});toast('Hooks installed'+(d.backup?'. Backup: '+baseName(d.backup):''),5000);}
+  catch(e){log.warn('agents','hooks install failed',{reason:e.message||String(e)});toast('Could not install the hooks: '+(e.message||e),6000);}
+}
+async function hooksUninstall(){
+  const r=await askChoice('Remove Helm hooks?','Helm backs up Claude Code\'s settings.json, then removes only its own three entries.',[['cancel','Cancel'],['remove','Remove',true]]);
+  if(r!=='remove')return;
+  try{const d=await desktop.helm.hooksUninstall();log.info('agents','hooks removed',{backup:!!d.backup});toast('Hooks removed'+(d.backup?'. Backup: '+baseName(d.backup):''),5000);}
+  catch(e){toast('Could not remove the hooks: '+(e.message||e),6000);}
+}
+const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']],...(!IN_TAURI&&ADMIN.mode!=='na'?[['Administrator',['runAdmin']]]:[])],
-    admin:[['Elevation',['startAdmin']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','hooks']]],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
 }
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
 function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,notify:SET.notify!==false,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -1319,6 +1635,7 @@ function pfShow(id,anim){
     pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
+  if(id==='agents')pfHooks();
   pfButtons();
 }
 /* which: 'keys' opens Keyboard shortcuts, anything else Settings at the last section shown;
@@ -1382,6 +1699,7 @@ function pfInput(e){
       b.classList.toggle('dim',!hit);if(hit&&!first)first=s.id;}
     if(q&&first&&first!==PF.cur)pfShow(first,false);
     return;}
+  if(t.dataset.conv!=null){const r=SHIPCONV[+t.dataset.conv];if(!r)return;r[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;convSave();ckPaint();return;}
   const k=t.dataset.set;if(!k)return;
   if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
   SET[k]=k==='history'?+t.value:t.value;applySettings(true);
@@ -1393,6 +1711,7 @@ function pfClick(e){
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'){SET[k]=!SET[k];applySettings(true);}
+    else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='runAdmin'){if(ADMIN.mode==='elevated')return;ADMIN.want=!ADMIN.want;store.set('canvas-terminal-admin',ADMIN.want);pfSync();}
     else if(k==='startAdmin'){
       /* the Helm app: one switch for the whole app, kept in its settings file and applied on the next launch */
@@ -1407,6 +1726,14 @@ function pfClick(e){
   else if(a==='copyurl')navigator.clipboard?.writeText(ARTIFACT_URL).then(()=>toast('Link copied')).catch(()=>toast('Copy was blocked'));
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
   else if(a==='restart'){closePrefs(true);restartApp();}
+  else if(a==='hooks-install')hooksInstall();
+  else if(a==='hooks-uninstall')hooksUninstall();
+  else if(a==='conv-add'||a==='conv-rm'||a==='conv-reset'){
+    if(a==='conv-add')SHIPCONV.push({p:'',br:'main',before:'',twice:false});
+    else if(a==='conv-rm')SHIPCONV.splice(+t.closest('[data-act]').dataset.i,1);
+    else SHIPCONV=SHIP_DEFAULT.map(r=>({...r}));
+    convSave();pfShow('ship',false);ckPaint();
+    if(a==='conv-add')PF.el.querySelector('.ck-conv-row:last-child input')?.focus();}
 }
 /* keys: app.settings app.shortcuts app.escape
    Ctrl+, works everywhere except while a dialog asks something (and inside an HTML preview's frame, whose keys
@@ -2585,23 +2912,29 @@ function useGpu(t){
   try{const gl=new WebglAddon.WebglAddon();gl.onContextLoss(()=>{try{gl.dispose();}catch{}t.gpu=null;});t.term.loadAddon(gl);t.gpu=gl;}catch{t.gpu=null;}
 }
 /* state changes touch only the window's dot and its button in the bar; going quiet refreshes git for its project */
-function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.state;t.state=s;t.el.querySelector('.state').className='state '+s;stripState(t);
-  if(prev==='busy'&&s==='idle'&&t.cwd)refreshSoon(t.cwd);}
+function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.state;t.state=s;t.el.querySelector('.bar .state').className='state '+s;stripState(t);
+  if(prev==='busy'&&s==='idle'&&t.cwd)refreshSoon(t.cwd);
+  /* the cockpit reads the screen once per edge (never per output chunk) */
+  ckEdge(t,prev,s);}
 function stripState(t){
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return renderStrip();
-  b.querySelector('.state').className='state '+t.state;b.title=stripTitle(t);
-  const items=tiles.filter(x=>x.kind!=='file'),busy=items.filter(x=>x.state==='busy').length,sum=strip.querySelector('.items .sum');
-  if(sum)sum.textContent=busy?busy+' working':'All idle';
+  b.title=stripTitle(t);ckDot(t);ckSum();
 }
-const stripTitle=t=>(t.kind==='agent'?'Claude in ':'Terminal in ')+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
+const stripTitle=t=>t.kind==='agent'?'':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
-  setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();},190);
+  if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
+  setTimeout(()=>{t.el.remove();const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();},190);
 }
+let ckIds=0;
 function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
   const sh=shell||defaultShell();
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);
+  /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
+  t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
+  const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir}:null;
+  if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
   const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
@@ -2611,7 +2944,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   try{term._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}
   try{fit.fit();}catch{}
   if(agent)t.agentCmd=agentCmd||'claude';
-  const sess=(agent?makeAgent:makeSession)(cwd,term.cols,term.rows,sh,t.agentCmd,resumed);t.sess=sess;
+  const sess=agent?makeAgent(cwd,term.cols,term.rows,sh,t.agentCmd,resumed,env):makeSession(cwd,term.cols,term.rows,sh,env);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[sh.id]||'';
   t.el.querySelector('.bar b').after(tag);
@@ -2621,13 +2954,14 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   let ran=!run;sess.onData(d=>{term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
-  sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
-  sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.state').className='state dead';renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
+  sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
+  sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
      anything else goes to the shell as before (Ctrl+V, which PowerShell reads as paste). Keys typed
      while the clipboard is read wait their turn. */
   let held=null;
-  term.onData(d=>held?held.push(d):sess.write(d));
+  /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
+  term.onData(d=>{held?held.push(d):sess.write(d);if(agent)ckSoon(t,900);});
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
@@ -2728,7 +3062,8 @@ function renderStrip(){
   for(const t of items){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
     b.title=stripTitle(t);
     b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
-    b.onclick=()=>jump(t);box.appendChild(b);}
+    b.onclick=()=>jump(t);box.appendChild(b);if(t.ag)ckDot(t);}
+  ckSum();
   if(wasHidden)placeStrip();else fitStrip();
 }
 /* a resized bar scales its buttons to the height, wrapping into rows when it is tall enough */
@@ -2757,7 +3092,8 @@ $('#files-btn').addEventListener('click',e=>{
 /* right-clicking the Files button opens the same list */
 $('#files-btn').addEventListener('contextmenu',e=>{e.preventDefault();if(!(menu&&menu.dataset.from==='files'))e.currentTarget.click();});
 const winItems=t=>[['◎','Show',t.color,()=>jump(t)],['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>t.el.querySelector('.l-min').click()],['×','Close','#FF5F57',()=>requestClose(t)]];
-function jump(t){if(t.el.classList.contains('min'))t.el.querySelector('.l-min').click();bringToFront(t);ping(t);t.term?.focus();}
+/* show a window: unfolded, in front, a ping around it (amber while its agent waits on you) */
+function jump(t){if(t.el.classList.contains('min'))t.el.querySelector('.l-min').click();t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);ping(t);t.term?.focus();}
 
 /* the bar: drag the dotted handle to move it, the right edge to resize it; it stays where you put it */
 const STRIP_KEY='canvas-terminal-strip';
@@ -2834,11 +3170,14 @@ function arrange(mode){
 let dialogOpen=false;
 /* a small glass dialog; buttons are [id,label,primary?]; Esc or the backdrop answers 'cancel'.
    check ({label}) adds a checkbox above the buttons; its state is left in check.on. */
-function askChoice(title,body,buttons,host=surface,check=null){return new Promise(res=>{
-  closePrefs(true);dialogOpen=true;
+function askChoice(title,body,buttons,host=surface,check=null,code=null){return new Promise(res=>{
+  /* nothing may sit over a question: Settings, Ship and the cockpit panel close first */
+  closePrefs(true);closeShip(true);if(host===surface)ckPanel(false,true);dialogOpen=true;
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',title);
   d.innerHTML='<h3></h3><p></p><div class="acts"></div>';d.querySelector('h3').textContent=title;d.querySelector('p').textContent=body;
+  /* code: text shown as is in a small code box (what Install hooks adds) */
+  if(code!=null){const pre=document.createElement('pre');pre.textContent=code;d.querySelector('p').after(pre);d.classList.add('code');}
   if(check){const l=document.createElement('label');l.className='chk';l.innerHTML='<input type="checkbox"> <span></span>';l.querySelector('span').textContent=check.label;d.querySelector('.acts').before(l);}
   /* a key held down (auto-repeat) or pressed in the first 150 ms never answers: a held Enter that confirmed the
      dialog before must not confirm the next one unread */
@@ -3558,9 +3897,31 @@ document.addEventListener('keydown',e=>{
 });
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
 /* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys win.new */
+/* keys: agent.panel agent.next agent.next-term
+   The cockpit's keys. Ctrl+. (by the key's position) works everywhere, terminals included: shells and Claude Code
+   have no use for it, and xterm sends nothing for it. Ctrl+J stays the terminal's while a terminal has the focus
+   (a new line in Claude Code, Enter in shells); Ctrl+Shift+J works there too. From the keyboard the panel shows and
+   hides at once, with no motion. */
+function ckKey(e){
+  if(!e.ctrlKey||e.altKey||e.metaKey||SH.el)return false;
+  if(!e.shiftKey&&(e.code==='Period'||((!e.code||e.code==='Unidentified')&&e.key==='.'))){e.preventDefault();e.stopPropagation();if(!e.repeat)ckPanel(undefined,true);return true;}
+  if(e.code==='KeyJ'||((!e.code||e.code==='Unidentified')&&(e.key==='j'||e.key==='J'))){
+    if(!e.shiftKey&&e.target?.closest?.('.xterm'))return false;
+    e.preventDefault();e.stopPropagation();if(!e.repeat)ckCycle();return true;}
+  return false;
+}
+/* the Ship sheet holds Escape (it closes at once from the keyboard) */
+function shipKey(e){
+  if(!SH.el)return false;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeShip(true);return true;}
+  return false;
+}
 document.addEventListener('keydown',e=>{
   if(dialogOpen)return;
   if(prefsKey(e))return;
+  if(shipKey(e))return;
+  if(ckKey(e))return;
+  if(e.key==='Escape'&&CK.panel&&$('#ck-panel').contains(document.activeElement)){e.preventDefault();ckPanel(false,true);return;}
   if(sideKey(e))return;
   if(pvKey(e))return;
   if(pvEscape(e))return;
@@ -3789,7 +4150,10 @@ function gitHTML(r){
     ?`<div class="g-sec">${files.length} changed file${files.length>1?'s':''}</div><div class="g-list">${files.slice(0,MAX).map(f=>{const rp=rel(f.path),n=baseName(f.path),d=rp.includes('/')?rp.slice(0,rp.lastIndexOf('/')):'';
       return `<div class="g-row ${cls(f.st)}" data-path="${esc(f.path)}" title="${esc(rp)}"><span class="ic">${fileIcon(n,false)}</span><span class="nm">${esc(n)}</span><span class="dir"><bdi>${esc(d)}</bdi></span><span class="st ${cls(f.st)}">${letter(f.st)}</span></div>`;}).join('')}</div>${files.length>MAX?`<div class="g-more">+${files.length-MAX} more</div>`:''}`
     :`<div class="g-clean"><b>No changes</b><span class="cm"></span><span class="tm"></span></div>`;
-  return `<div class="gin"><div class="g-head">${projChip(name)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div><div class="g-sync">${sync}</div>${body}</div>`;
+  /* Ship, per project (the cockpit's sheet opens at it) */
+  const c=convFor(r.top),br=c?.br.length?c.br:[r.branch||''];
+  const ship=files.length||r.ahead?`<div class="g-ship"><span>${esc(br.filter(Boolean).join(' then '))}</span><span class="sp"></span><button class="mini pri" data-ship="${esc(r.top)}">Ship</button></div>`:'';
+  return `<div class="gin"><div class="g-head">${projChip(name)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div><div class="g-sync">${sync}</div>${body}${ship}</div>`;
 }
 function placeGit(a,fresh){
   const host=a.closest('.rpeek')||sideEl,hr=host.getBoundingClientRect(),ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect();
@@ -3827,6 +4191,7 @@ app.addEventListener('pointerout',e=>{
 gpEl.addEventListener('pointerenter',()=>clearTimeout(gH));
 gpEl.addEventListener('pointerleave',e=>{if(gitTarget(e.relatedTarget))return;clearTimeout(gH);gH=setTimeout(hideGit,180);});
 gpEl.addEventListener('click',e=>{
+  const sb=e.target.closest('[data-ship]');if(sb){const top=sb.dataset.ship;hideGit();rp.hide();openShip(top);return;}
   const row=e.target.closest('.g-row');
   if(row){const p=row.dataset.path;row.classList.remove('pulse');void row.offsetWidth;row.classList.add('pulse');hideGit();rp.hide();openPeek(p,{tab:'Diff'});return;}
   if(e.target.closest('.g-more,.g-head .chip')){const top=gpEl.dataset.top;hideGit();openProject(top);}
@@ -4011,6 +4376,811 @@ function sideEscape(){if(cpAnchor){closeCPop();return true;}if(gA){hideGit();ret
 app.classList.toggle('collapsed',SIDE.collapsed);
 sideRender();
 
+/* ==================== agent cockpit ====================
+   Round 7 (mockups/round7-cockpit.html), all three variants combined on one state model (t.ag on each window) and one
+   set of actions (ckAnswer, ckFocus, ckCycle, ckStop, ckMute, Ship):
+   - the bar: an agent's button turns amber while it waits; hovering it shows its status card; a click shows the window;
+   - the cockpit panel (Ctrl+.): Needs you, Running and Ship;
+   - the windows: a status strip under each agent's title bar, an answer tray inside a waiting one, the pills (Needs you,
+     Running, Ship; Ctrl+J cycles through waiting windows) and Ship as a sheet like Settings.
+   State is read from the terminal's own buffer (AGP below): on output-quiet edges, and every 1.5 s for working agents
+   in view while Helm has the focus; never per output chunk. Claude Code hooks (Settings > Agents, Helm app) write a
+   small state file per window that wins when it is newer. Nothing here logs terminal text or anything typed. */
+
+/* @agp-start: the pure screen reader (no DOM, no globals); e2e/tests/cockpit-parser.spec.ts runs it on captured screens */
+const AGP=(()=>{
+  const RULE=/^\s*[─━▔═]{8,}\s*$/,SEP=/^\s*[╌┄]{8,}\s*$/,OLDTOP=/^\s*╭[─━]{4,}/;
+  const PROMPT=/^\s*[❯>](?: |$)/,OLDPROMPT=/^\s*│\s*>(?: |$)/;
+  const OPT=/^\s*[│ ]?\s*([❯›>▸])?\s*(\d{1,2})[.)]\s+(\S.*?)\s*│?\s*$/;
+  const MORE=/^\s*[↑↓]\s*\d+\s+more\b/;
+  const MARK=/^\s*[│ ]?\s*[❯›]\s/;
+  const SPIN=/^\s*([·✢✳✶✻✽✺✹✸*⠂⠐])\s+(\S[^…]*?)(?:…|\.\.\.)/;
+  const BUSY=/esc to interrupt|\(\s*\d+(?:\.\d+)?s\b[^)]*(?:tokens|esc|·)[^)]*\)/i;
+  const BULLET=/^\s*[●⏺]\s+(\S.*?)\s*$/;
+  const TODO=/^\s*(?:⎿\s+)?([☐☒■□◼◻✔✓☑])\s+(\S.*?)\s*$/;
+  const TOOL=/^([A-Za-z][\w:.-]*)\((.*)\)(?:\s.*)?$/;
+  const PLAIN=new Set(['Bash','Read','Edit','MultiEdit','Write','Update','Grep','Glob','Search','WebFetch','Fetch','WebSearch','TodoWrite','NotebookEdit','List','LS','Create','Delete','BashOutput','KillShell','Skill','SlashCommand']);
+  const FOOT=/Esc to (cancel|exit|go back)|Enter to (select|confirm|save|submit|expand|continue)/i;
+  const HEAD=/^(Bash command|Bash|Edit file|Edit|Write|Write file|Create file|Read file|Fetch|Web ?Fetch|Web ?Search|Tool use|MCP\b.*|Notebook ?edit|Update)\s*$/i;
+  const PERM=/^(Do you want to|Would you like to|Allow\b|Do you trust)/i;
+  const YESNO=/\b(should I|shall I|want me to|do you want|would you like|ok to|okay to|can I|go ahead|proceed|is that ok)\b/i;
+  const SHELLP=[/^PS [^>\n]*>\s*$/,/^[A-Za-z]:\\[^>\n]*>\s*$/,/^[^\s]*[@:~\/][^\s]*\s?[$#%]\s*$/,/^[$#]\s*$/,/^\S+ ❯\s*$/];
+  const URL=/\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\]|[\w-]+\.local)(?::\d{2,5})[^\s'")\]]*/i;
+  const cl=s=>String(s).replace(/\s+/g,' ').trim();
+  const label=s=>cl(String(s).split(/\s{2,}/)[0].replace(/[✔✓]\s*$/,'').replace(/\*\*/g,''));
+  const unbox=s=>s.replace(/^\s*│/,'').replace(/│\s*$/,'');
+  /* the input box: a rule, the ❯ prompt line (and any lines typed), a rule; or the older ╭ │ > ╰ box */
+  function box(L){
+    for(let i=L.length-1;i>=1;i--){
+      if(PROMPT.test(L[i])&&RULE.test(L[i-1]))for(let j=i+1;j<Math.min(L.length,i+10);j++)if(RULE.test(L[j]))return{top:i-1,end:j};
+      if(OLDPROMPT.test(L[i])&&OLDTOP.test(L[i-1]))return{top:i-1,end:i+1};
+    }
+    return null;
+  }
+  /* a select menu (permission, AskUserQuestion, /model...): numbered options in a row, one marked ❯, or a footer */
+  function menu(L,lo){
+    let last=-1;for(let i=L.length-1;i>=lo;i--)if(OPT.test(L[i])){last=i;break;}
+    if(last<0)return null;
+    const opts=[];let first=last,prev=null,gap=0;
+    for(let i=last;i>=lo&&gap<=3;i--){
+      const m=L[i].match(OPT);
+      if(m){const n=+m[2];if(prev!=null&&n!==prev-1)break;opts.unshift({k:m[2],label:label(m[3]),sel:!!m[1]});prev=n;first=i;gap=0;}
+      else if(MORE.test(L[i]))gap=0;
+      else gap++;
+    }
+    if(opts.length<2)return null;
+    let marked=opts.some(o=>o.sel),foot=false;
+    for(let i=first;i<Math.min(L.length,last+7);i++){if(FOOT.test(L[i]))foot=true;if(!OPT.test(L[i])&&MARK.test(L[i]))marked=true;}
+    if(!marked&&!foot)return null;
+    /* the question: the text right above the options (skipping "↑ n more" and blank lines) */
+    let qi=first-1;while(qi>=lo&&(!L[qi].trim()||MORE.test(L[qi])))qi--;
+    const ql=[];while(qi>=lo&&L[qi].trim()&&!RULE.test(L[qi])&&!SEP.test(L[qi])&&!OLDTOP.test(L[qi])&&ql.length<3){ql.unshift(cl(unbox(L[qi])));qi--;}
+    /* the dialog's header ("Bash command") and its command, under the rule that opens it */
+    let head='',cmd='';
+    for(let i=qi;i>=Math.max(lo,first-18);i--){
+      if(RULE.test(L[i])||OLDTOP.test(L[i])){
+        for(let j=i+1;j<first;j++){const t=cl(unbox(L[j]));if(!t)continue;if(!head){head=t;continue;}if(ql.includes(t))break;cmd=t;break;}
+        break;}
+    }
+    const isHead=HEAD.test(head),q=ql.join(' ')||head;
+    const sel=opts.find(o=>o.sel);
+    return{menu:true,kind:PERM.test(q)||isHead?'permission':'choice',q,head,cmd:isHead?cmd:'',opts:opts.map(o=>({k:o.k,label:o.label})),sel:sel?+sel.k:null,top:Math.max(lo,qi)};
+  }
+  /* Claude's last message, read as a question it asked before it stopped */
+  function prose(block){
+    const lines=block.map(l=>l.replace(/^\s*[●⏺]\s+/,'').trim()).filter(Boolean);
+    if(!lines.length)return null;
+    const OPTL=/^(?:[-*•]\s+)?\(?([0-9]{1,2}|[a-hA-H])[.)]\s+(\S.*)$/;
+    let run=[],best=[];
+    for(const l of lines){const m=l.match(OPTL);
+      if(m){const k=m[1],want=run.length?(/\d/.test(k)?String(+run[run.length-1].k+1):String.fromCharCode(run[run.length-1].k.charCodeAt(0)+1)):null;
+        if(!run.length?(k==='1'||k.toLowerCase()==='a'):k.toLowerCase()===String(want).toLowerCase())run.push({k,label:cl(m[2].replace(/\*\*/g,''))});
+        else{if(run.length>=best.length)best=run;run=(k==='1'||k.toLowerCase()==='a')?[{k,label:cl(m[2].replace(/\*\*/g,''))}]:[];}}
+      else if(run.length&&!/^\s/.test(l)&&l.length<3){}
+    }
+    if(run.length>=best.length)best=run;
+    const opts=best.length>=2?best:[];
+    const firstOpt=opts.length?lines.findIndex(l=>OPTL.test(l)&&l.match(OPTL)[2].replace(/\*\*/g,'').trim().startsWith(opts[0].label.slice(0,12))):-1;
+    const lead=firstOpt>0?lines[firstOpt-1]:'';
+    const qs=opts.filter(o=>/\?["')\]*]*$/.test(o.label));
+    if(qs.length>=2)return{kind:'multi',q:lead&&!OPTL.test(lead)?lead:'A few questions',items:qs.map(o=>o.label),opts:[]};
+    const tail=lines.slice(-8),qline=[...tail].reverse().find(l=>/\?["')\]*]*\s*$/.test(l));
+    if(!qline)return null;
+    /* the whole paragraph the question ends (Claude wraps long lines) */
+    const paras=[];let cur=[];
+    for(const raw of block.map(l=>l.replace(/^\s*[●⏺]\s+/,'').trim())){if(!raw){if(cur.length)paras.push(cur);cur=[];}else cur.push(raw);}
+    if(cur.length)paras.push(cur);
+    const para=paras.find(p=>p.includes(qline)&&!OPTL.test(qline));
+    const q=OPTL.test(qline)?(lead||qline):para?para.join(' '):qline;
+    return{kind:'ask',q:cl(q.replace(/\*\*/g,'')),opts,yesno:YESNO.test(q)&&!opts.length};
+  }
+  function ctxOf(L){
+    for(let i=L.length-1;i>=Math.max(0,L.length-16);i--){const s=L[i];let m;
+      if((m=s.match(/(\d{1,3})%\s+[\d.,]+\s*[kKmM]?\s*\/\s*[\d.,]+\s*[kKmM]?\s*tokens/)))return+m[1];
+      if((m=s.match(/Context left until auto-compact:\s*(\d{1,3})%/i)))return 100-+m[1];
+      if((m=s.match(/(\d{1,3})%\s+context\s+(?:left|remaining)/i)))return 100-+m[1];
+      if((m=s.match(/(\d{1,3})%\s+(?:of\s+)?context\b/i)))return+m[1];
+      if((m=s.match(/\bcontext[:\s]+(\d{1,3})%/i)))return+m[1];}
+    return null;
+  }
+  /* lines: the bottom of an agent window's buffer, top to bottom */
+  function screen(lines){
+    const L=lines.map(s=>String(s).replace(/\s+$/,''));
+    while(L.length&&!L[L.length-1].trim())L.pop();
+    const out={st:'unknown',box:false,ask:null,task:'',todo:null,last:'',ctx:null,error:'',interrupted:false,subs:[],gone:false};
+    const n=L.length;if(!n)return out;
+    const b=box(L);let end=n;
+    if(b&&L.slice(b.end+1).filter(s=>s.trim()).length<=10&&!SHELLP.some(r=>r.test(L[n-1]))){out.box=true;end=b.top;}
+    const m=out.box?null:menu(L,Math.max(0,n-45));
+    if(m){out.ask=m;end=m.top;}
+    out.ctx=ctxOf(L);
+    /* working: Claude's spinner line ("✻ Pondering… (12s · esc to interrupt)") near the bottom */
+    let spin=-1;
+    if(!m)for(let i=end-1;i>=Math.max(0,end-16);i--){const s=L[i];if((SPIN.test(s)&&BUSY.test(s))||/esc to interrupt/i.test(s)){spin=i;break;}}
+    if(spin>=0){
+      const sm=L[spin].match(SPIN);
+      out.task=cl(sm?sm[2]:L[spin].replace(/\(.*$/,'').replace(/^\s*\S\s+/,'').replace(/…\s*$/,''));
+      let done=0,total=0,cur='';
+      for(let i=spin+1;i<end;i++){const t=L[i].match(TODO);if(!t)continue;total++;if(/[☒✔✓☑]/.test(t[1]))done++;else if(!cur)cur=cl(t[2]);}
+      if(total)out.todo={done,total,cur};
+    }
+    let bi=-1;
+    for(let i=(spin>=0?spin:end)-1;i>=Math.max(0,end-90);i--){const x=L[i].match(BULLET);if(x){bi=i;out.last=cl(x[1]).slice(0,200);break;}}
+    const tail=L.slice(bi>=0?bi:Math.max(0,end-12),end);
+    const err=tail.find(s=>/API Error|^\s*⎿\s+Error\b|^\s*Error:/.test(s));if(err)out.error=cl(err.replace(/^\s*⎿\s+/,'')).slice(0,180);
+    out.interrupted=tail.some(s=>/Interrupted\b/.test(s));
+    if(out.box&&spin<0&&bi>=0&&!TOOL.test(out.last)&&!out.error)out.ask=prose(L.slice(bi,end));
+    if(spin>=0)for(let i=Math.max(0,end-70);i<end;i++){const x=L[i].match(BULLET);const tm=x&&x[1].match(TOOL);if(!tm||PLAIN.has(tm[1]))continue;
+      let k=i+1,act=false,fin=false;for(;k<end&&!BULLET.test(L[k]);k++){if(/\+\d+ more tool uses?|\btool uses?\b|Running…/.test(L[k]))act=true;if(/\bDone \(/.test(L[k]))fin=true;}
+      if(act&&!fin)out.subs.push({name:tm[1],desc:cl(tm[2]).slice(0,120)});}
+    out.st=m?'waiting':spin>=0?'working':out.box?(out.ask?'waiting':'idle'):'unknown';
+    if(out.st==='unknown'){const lastL=L[n-1]||'';out.gone=SHELLP.some(r=>r.test(lastL));}
+    return out;
+  }
+  /* a plain terminal: a dev server's localhost address with no shell prompt after it */
+  function term(lines){
+    const L=lines.map(s=>String(s).replace(/\s+$/,'')).filter(s=>s.trim());let url='',ui=-1;
+    for(let i=L.length-1;i>=Math.max(0,L.length-40);i--){const x=L[i].match(URL);if(x){url=x[0].replace(/[),.;:]+$/,'');ui=i;break;}}
+    const prompt=SHELLP.some(r=>r.test(L[L.length-1]||''));
+    return{url:url&&!(prompt&&ui<L.length-1)?url:'',prompt};
+  }
+  return{screen,term};
+})();
+/* @agp-end */
+
+const CK={dir:null,hooks:new Map(),sent:[],cyc:-1,tab:'need',panel:false,seq:0,ticker:0,timer:0,hc:null,
+  /* the command an agent window starts with (tests point it at a fake Claude) */
+  agentCmd:()=>store.get('canvas-terminal-agent-cmd')||'claude'};
+const CK_LABEL={starting:'Starting',working:'Working',waiting:'Needs you',idle:'Idle',done:'Finished',failed:'Failed',ended:'Ended'};
+const CK_KIND={permission:'Permission',choice:'Question',ask:'Question',multi:'Questions',open:'Asked, then stopped',hook:'Needs you'};
+const ckSleep=ms=>new Promise(r=>setTimeout(r,ms));
+const ckAgents=()=>tiles.filter(t=>t.kind==='agent');
+const ckWaiting=()=>ckAgents().filter(t=>t.ag?.st==='waiting');
+const ckAlive=t=>t.ag&&t.ag.st!=='ended';
+const ckName=t=>{const r=t.cwd&&repoFor(t.cwd);return baseName(r?r.top:t.cwd||'');};
+function ckFmt(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`;}
+const ckAgo=ms=>{const s=Math.max(0,(Date.now()-ms)/1000);return s<60?Math.floor(s)+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';};
+function ckRing(p){if(p==null)return '';const c=2*Math.PI*7,col=p>=85?'var(--orange)':p>=60?'var(--yellow)':'var(--teal)';
+  return `<svg class="ck-ring" viewBox="0 0 20 20" style="--rc:${col}" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="7"/><circle class="fg" cx="10" cy="10" r="7" stroke-dasharray="${(c*p/100).toFixed(1)} ${c.toFixed(1)}"/></svg>${p}%`;}
+/* elapsed: the run that is going (or how long the last one took); waiting: since when */
+function ckTimeHTML(a){
+  if(a.st==='waiting')return `<span class="ck-tm" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span>`;
+  if(a.runAt)return `<span class="ck-tm" data-ck-t0="${a.runAt}"${a.st==='working'?'':` data-ck-t1="${a.endAt||Date.now()}"`}>${ckFmt(((a.st==='working'?Date.now():a.endAt||Date.now())-a.runAt)/1000)}</span>`;
+  return `<span class="ck-tm" data-ck-t0="${a.born}">${ckFmt((Date.now()-a.born)/1000)}</span>`;}
+function ckOf(t){return t.ag||(t.ag={st:'starting',scr:'unknown',scrAt:0,since:Date.now(),born:Date.now(),runAt:0,endAt:0,worked:false,seen:false,task:'',todo:null,last:'',ctx:null,ask:null,err:'',subs:[],muted:false,src:'screen',sig:''});}
+/* the bottom of a terminal's buffer, as plain lines (wrapped rows joined) */
+function ckLines(t,max=90){
+  const b=t.term?.buffer?.active;if(!b)return [];
+  const out=[];const from=Math.max(0,b.length-max);
+  for(let y=from;y<b.length;y++){const l=b.getLine(y);if(!l)continue;const s=l.translateToString(true);if(l.isWrapped&&out.length)out[out.length-1]+=s;else out.push(s);}
+  return out;
+}
+/* ---- reading ---- */
+function ckScan(t){
+  if(!t.term||t.state==='dead'&&t.kind!=='agent')return;
+  if(t.kind!=='agent'){const p=AGP.term(ckLines(t,60)),was=t.dev||'';t.dev=p.url;if(was!==t.dev)ckPaint();return;}
+  const p=AGP.screen(ckLines(t));ckApply(t,p);
+}
+const ckDue=new Map();
+function ckSoon(t,ms){const at=Date.now()+ms,cur=ckDue.get(t);if(cur&&cur.at<=at)return;if(cur)clearTimeout(cur.id);
+  ckDue.set(t,{at,id:setTimeout(()=>{ckDue.delete(t);if(tiles.includes(t))ckScan(t);},ms)});}
+/* the session's busy and idle edges (output flowing or quiet): one coalesced read each, never per chunk */
+function ckEdge(t,prev,s){
+  if(s==='busy'){t.busySince=Date.now();ckSoon(t,t.kind==='agent'?700:4000);ckTickSync();}
+  else if(prev==='busy'){t.busySince=0;ckSoon(t,150);}
+  if(t.kind!=='agent')ckPaint();
+}
+const HOOK_ST={UserPromptSubmit:'working',Stop:'idle'};
+function ckApply(t,p){
+  const a=ckOf(t),now=Date.now(),prev=a.st;
+  /* ended: until Claude Code shows up again in that window (claude run once more at its shell) */
+  if(a.st==='ended'&&(t.state==='dead'||!(p.box||p.ask||p.st==='working')))return;
+  if(p.box||p.ask||p.st==='working')a.seen=true;
+  let scr=p.st;
+  if(scr==='unknown')scr=a.seen?(p.gone?'ended':a.scr):'starting';
+  if(scr!==a.scr){a.scr=scr;a.scrAt=now;}
+  /* hooks win when newer than the screen's last change; a menu on screen always means waiting */
+  const h=t.aid&&CK.hooks.get(t.aid);let st=scr;a.src='screen';
+  if(h&&h.ts>a.scrAt&&scr!=='ended'&&!(p.ask&&p.ask.menu)){const hs=h.event==='Notification'?(h.kind==='permission'?'waiting':h.kind==='idle'?'idle':null):HOOK_ST[h.event];if(hs){st=hs;a.src='hooks';}}
+  let ask=st==='waiting'||st==='idle'?p.ask:null;
+  if(st==='idle'&&ask)st='waiting';
+  if(st==='waiting'&&!ask)ask={kind:'hook',q:'Claude needs you in this window',opts:[]};
+  if(st==='idle'&&p.error&&a.worked)st='failed';
+  else if(st==='idle'&&a.worked)st='done';
+  if(p.task)a.task=p.task;if(p.todo)a.todo=p.todo;
+  if(p.last)a.last=p.last;if(p.ctx!=null)a.ctx=p.ctx;a.err=p.error;a.subs=st==='working'?p.subs:[];
+  a.ask=st==='waiting'?ask:null;
+  /* a new question shows the tray again and clears the picks */
+  const ak=a.ask?JSON.stringify([a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];}
+  if(st!==prev){
+    a.st=st;a.since=now;
+    if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
+    if(st==='working')a.worked=true;
+    if(prev==='working'&&st!=='working'&&st!=='waiting')a.endAt=now;
+    log.debug('agents','state',{from:prev,to:st,src:a.src});
+    /* just answered: the screen may still show the question for a moment, so no second ping for it */
+    if(st==='waiting'&&!(now<(a.quietUntil||0)&&a.askKey===a.answeredKey))ckNotify(t,'waiting',a.ask?.q||'');
+    else if(st==='done'&&prev==='working')ckNotify(t,'done',a.last||'');
+    else if(st==='failed')ckNotify(t,'failed',a.err||a.last||'');
+    if(st==='waiting'&&CK.cyc>=0)CK.cyc=Math.min(CK.cyc,ckWaiting().length-1);
+    ckDot(t);
+  }
+  ckPaint();
+}
+/* the window's dot and its bar button follow the agent's state (amber while it waits) */
+function ckDot(t){
+  const a=t.ag,extra=a&&(a.st==='waiting'?' waiting':a.st==='failed'?' failed':'');
+  const d=t.el.querySelector('.bar .state');if(d)d.className='state '+t.state+(t.state==='dead'?'':extra||'');
+  const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);
+  if(b){b.querySelector('.state').className='state '+t.state+(t.state==='dead'?'':extra||'');b.classList.toggle('waiting',a?.st==='waiting');b.classList.toggle('failed',a?.st==='failed');}
+  t.el.classList.toggle('need',a?.st==='waiting');
+}
+/* ---- hooks (Helm app): one state file per window under the agents folder, watched ---- */
+async function ckHooksRead(){
+  if(!IN_TAURI||!desktop?.helm?.agentsStates)return;
+  try{const list=await desktop.helm.agentsStates();CK.hooks=new Map(list.map(s=>[s.id,s]));
+    for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);}
+  catch(e){log.warn('agents','hook states could not be read',{reason:e?.message??String(e)});}
+}
+async function ckHooksStart(){
+  if(!IN_TAURI)return;
+  try{CK.dir=(await desktop.helm.agentsInfo()).dir;
+    let t=0;await desktop.helm.agentsWatch(()=>{clearTimeout(t);t=setTimeout(ckHooksRead,60);});ckHooksRead();}
+  catch(e){log.warn('agents','hook watcher failed',{reason:e?.message??String(e)});}
+}
+/* ---- the timer: only while Helm has the focus, and only working agents you can see ---- */
+function ckTimerSync(){
+  const on=!document.hidden&&document.hasFocus();
+  if(on&&!CK.timer)CK.timer=setInterval(()=>{for(const t of ckAgents())if(t.state==='busy'&&!t.el.classList.contains('min'))ckScan(t);},1500);
+  else if(!on&&CK.timer){clearInterval(CK.timer);CK.timer=0;}
+  ckTickSync();
+}
+addEventListener('focus',ckTimerSync);addEventListener('blur',ckTimerSync);document.addEventListener('visibilitychange',ckTimerSync);
+/* the elapsed times tick once a second while Helm is visible and something shows one */
+function ckTickSync(){
+  const need=!document.hidden&&(ckAgents().length||tiles.some(t=>t.busySince||t.dev));
+  if(need&&!CK.ticker)CK.ticker=setInterval(ckTick,1000);
+  else if(!need&&CK.ticker){clearInterval(CK.ticker);CK.ticker=0;}
+}
+function ckTick(){
+  const now=Date.now();
+  for(const el of document.querySelectorAll('[data-ck-t0]')){const t1=+el.dataset.ckT1||now;el.textContent=ckFmt((t1-el.dataset.ckT0)/1000);}
+  for(const el of document.querySelectorAll('[data-ck-w]'))el.textContent='waiting '+ckAgo(+el.dataset.ckW);
+  ckCounts();
+  /* a terminal busy for 10 s joins Running */
+  if(CK.panel&&CK.tab==='run')ckRenderRun();
+}
+/* ---- notifications: when an agent finishes, fails or starts waiting ---- */
+function ckSeen(t){
+  if(t.el.classList.contains('min')||!t.el.isConnected)return false;
+  const r=t.el.getBoundingClientRect(),br=board.getBoundingClientRect();
+  const x=clamp(br.left+4,r.left+r.width/2,br.right-4),y=clamp(br.top+4,r.top+Math.min(r.height/2,60),br.bottom-4);
+  if(r.right<br.left||r.left>br.right||r.bottom<br.top||r.top>br.bottom)return false;
+  const hit=document.elementFromPoint(x,y);return !!hit&&t.el.contains(hit);
+}
+function ckPing(t,kind){
+  const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return;
+  b.style.setProperty('--pc',kind==='failed'?'var(--red)':kind==='done'?'var(--green)':'var(--amber)');
+  b.classList.remove('ck-ping');void b.offsetWidth;b.classList.add('ck-ping');setTimeout(()=>b.classList.remove('ck-ping'),820);
+}
+function ckNotify(t,kind,text){
+  const a=t.ag;if(!a||a.muted)return;
+  ckPing(t,kind);
+  const away=document.hidden||!document.hasFocus()||!ckSeen(t);
+  if(!away||SET.notify===false)return;
+  const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=String(text||'').slice(0,180);
+  const rec={kind,title,body,id:t.aid,at:Date.now(),os:IN_TAURI};CK.sent.push(rec);if(CK.sent.length>50)CK.sent.shift();
+  if(IN_TAURI)desktop.helm.notify(kind,title,body).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));
+  else ckNoteCard(kind,title,body,t);
+}
+function ckNoteCard(kind,title,body,t){
+  const box=$('#ck-notes'),n=document.createElement('button');n.className='ck-note '+kind;n.type='button';
+  n.innerHTML='<span class="nd"></span><span class="nm"><b></b><span></span></span>';n.querySelector('b').textContent=title;n.querySelector('.nm span').textContent=body;
+  const go=()=>{n.classList.add('out');setTimeout(()=>n.remove(),240);};
+  n.onclick=()=>{go();if(tiles.includes(t))ckFocus(t);};
+  box.appendChild(n);while(box.children.length>4)box.firstChild.remove();
+  requestAnimationFrame(()=>n.classList.add('on'));setTimeout(go,5200);
+}
+/* ---- actions: one set, used by the tray, the panel, the bar and the keys ---- */
+/* never answers on its own: every answer comes from a click (or a key) on one of its buttons */
+async function ckAnswer(t,ans){
+  const a=t.ag;if(!a||a.st!=='waiting'||!t.sess)return;
+  const ask=a.ask,keys=[];
+  if(ask?.menu&&ans.opt!=null){const want=+ans.opt,cur=ask.sel??+ask.opts[0].k,d=want-cur;for(let i=0;i<Math.abs(d);i++)keys.push(d>0?'\x1b[B':'\x1b[A');keys.push('\r');}
+  else{const txt=String(ans.text??ans.opt??'').replace(/[\r\n]+/g,' ').trim();if(!txt)return;keys.push(txt,'\r');}
+  a.st='working';a.since=Date.now();a.ask=null;a.src='screen';a.quietUntil=Date.now()+2500;a.answeredKey=a.askKey;ckDot(t);ckPaint();
+  log.info('agents','answered',{kind:ask?.kind||'none',how:ask?.menu?'menu':'text'});
+  for(const k of keys){t.sess.write(k);await ckSleep(80);}
+  ckSoon(t,500);
+}
+function ckFocus(t){
+  if(!tiles.includes(t))return;
+  t.el.classList.toggle('pa',t.ag?.st==='waiting');jump(t);
+  /* a waiting window: its first answer button takes the keys */
+  if(t.ag?.st==='waiting')requestAnimationFrame(()=>t.el.querySelector('.ck-tray.on .ck-opt,.ck-tray.on .ck-qk')?.focus({preventScroll:true}));
+}
+function ckCycle(){
+  const w=ckWaiting();if(!w.length){CK.cyc=-1;toast('Nothing is waiting on you');ckCounts();return;}
+  CK.cyc=(CK.cyc+1)%w.length;ckFocus(w[CK.cyc]);ckCounts();
+}
+function ckMute(t){const a=ckOf(t);a.muted=!a.muted;const b=t.el.querySelector('.ck-bell');b?.setAttribute('aria-pressed',String(a.muted));if(b)b.title=a.muted?'Notifications are off for this window (click to turn on)':'Mute notifications for this window';
+  toast((a.muted?'Muted ':'Unmuted ')+t.label);ckPaint();}
+function ckEnd(t){
+  if(t.state==='dead')return;
+  try{t.sess.kill();}catch{}
+  setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';t.busySince=0;
+  if(t.ag){t.ag.st='ended';t.ag.ask=null;ckDot(t);}
+  renderStrip();ckPaint();
+}
+/* Stop: Ctrl+C to the terminal; if it still runs, end it after asking */
+async function ckStop(t){
+  if(!t?.sess||t.state==='dead')return;
+  t.sess.write('\x03');log.info('agents','stop sent',{kind:t.kind});
+  /* give it up to 4 s to stop (a shell can take a moment to show its prompt again) */
+  const still=()=>t.kind==='agent'?t.ag?.st==='working':(t.state==='busy'||!!t.dev);
+  for(let i=0;i<10;i++){await ckSleep(400);if(!tiles.includes(t)||t.state==='dead')return;ckScan(t);if(!still())return;}
+  const r=await askChoice('End '+t.label+'?','It is still running after Ctrl+C. End its terminal? Whatever it runs stops at once.',[['cancel','Keep it'],['end','End it',true]]);
+  if(r==='end'){log.info('agents','ended after stop',{kind:t.kind});ckEnd(t);}
+}
+/* ---- views ---- */
+const CK_BELL='<svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8"/><path d="M10 21h4M4 4l16 16"/></svg>';
+const CK_SHIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
+const CK_PANEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 9h1.5M17 12h1.5"/></svg>';
+/* an agent window's extras: the NEEDS YOU tag, the bell (mute), the status strip and the answer tray */
+function ckWindow(t){
+  const a=ckOf(t),bar=t.el.querySelector('.bar');
+  const tag=document.createElement('span');tag.className='ck-tag';tag.textContent='NEEDS YOU';bar.querySelector('.path').before(tag);
+  const bell=document.createElement('button');bell.className='ck-bell';bell.type='button';bell.innerHTML=CK_BELL;bell.setAttribute('aria-pressed','false');bell.title='Mute notifications for this window';bell.setAttribute('aria-label','Mute notifications for this window');
+  bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});bar.appendChild(bell);
+  /* filled now, at its final height, so the terminal fits under it from the start */
+  const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
+  const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');t.body.appendChild(tray);t.ckTray=tray;
+  tray.addEventListener('click',ckClick);
+  a.sig='';ckTickSync();
+}
+function ckAskHTML(t,where){
+  const a=t.ag,k=a.ask;if(!k)return '';
+  const name=ckName(t),picks=a.picks||[];let body='';
+  if(k.cmd)body+=`<div class="ck-cmd">${esc((k.head&&!/^bash/i.test(k.head)?k.head+': ':'')+k.cmd)}</div>`;
+  /* keys: agent.answer */
+  if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer" data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
+  if(k.kind==='multi')body+=`<div class="ck-mq">${k.items.map((q,i)=>`<div class="ck-mq-row"><span class="n">${i+1}</span><span class="t">${esc(q)}</span><span class="ck-seg"><button data-ck="pick" data-i="${i}" data-v="yes" aria-pressed="${picks[i]==='yes'}">yes</button><button data-ck="pick" data-i="${i}" data-v="no" aria-pressed="${picks[i]==='no'}">no</button></span></div>`).join('')}</div>`;
+  let quick='';
+  if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer" data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks">Send picks</button>`;
+  else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer" data-opt="${esc(y.k)}">yes</button>`;}
+  else if(!k.menu)quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer" data-text="${x}">${x}</button>`).join('');
+  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
+  return `<div class="ck-ask"><div class="ck-ask-h">${projChip(name)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
+    `<div class="ck-q">${esc(k.q||'')}</div>${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
+}
+function ckStripHTML(t){
+  const a=t.ag,st=a.st;
+  const tk=st==='waiting'?(a.ask?.q||'Needs you'):st==='failed'?(a.err||a.last||'Failed'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||(st==='starting'?'Starting Claude Code':st==='ended'?'Claude Code ended':st==='done'?'Finished':st==='idle'?'Ready for a prompt':'Working');
+  const p=a.todo?a.todo.done/a.todo.total:st==='done'?1:0;
+  const ln=(a.todo?a.todo.done+'/'+a.todo.total+(a.last?' · ':''):'')+(a.last?'● '+a.last:'');
+  return `<div class="r1"><span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span><span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
+}
+let ckRaf=0;
+function ckPaint(){if(!ckRaf)ckRaf=requestAnimationFrame(()=>{ckRaf=0;ckRender();});}
+function ckRender(){
+  for(const t of ckAgents()){
+    const a=ckOf(t);if(!t.ckSt)continue;
+    const sig=[a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted].join('\u0001');
+    if(sig!==t.ckSig){t.ckSig=sig;t.ckSt.className='ck-st '+a.st;t.ckSt.innerHTML=ckStripHTML(t);}
+    const on=a.st==='waiting'&&!!a.ask&&!a.trayOff,asig=on?JSON.stringify([a.ask,a.picks,a.since]):'';
+    if(asig!==t.ckAsk){t.ckAsk=asig;if(on)t.ckTray.innerHTML=ckAskHTML(t,'tray');}
+    t.ckTray.classList.toggle('on',on);
+  }
+  ckSum();ckCounts();
+  if(CK.panel)ckRenderPanel();
+  if(CK.hc)ckCardPaint();
+  if(SH.el)shipRender();
+}
+/* the bar's summary: working and waiting */
+function ckSum(){
+  const sum=strip.querySelector('.items .sum');if(!sum)return;
+  const items=tiles.filter(x=>x.kind!=='file'),busy=items.filter(x=>x.state==='busy'&&x.ag?.st!=='waiting').length,n=ckWaiting().length;
+  const html=(busy?busy+' working':'')+(busy&&n?' · ':'')+(n?`<em>${n} need${n>1?'':'s'} you</em>`:'')+(!busy&&!n?'All idle':'');
+  if(sum._h!==html){sum._h=html;sum.innerHTML=html;}
+}
+function ckRunItems(){
+  const now=Date.now(),ag=[],subs=[],cmds=[];
+  for(const t of tiles){
+    if(t.kind==='agent'&&ckAlive(t)){ag.push({k:'a'+t.aid,t});for(const [i,s] of (t.ag.subs||[]).entries())subs.push({k:'s'+t.aid+i,t,s});}
+    else if(t.kind==='term'&&t.state!=='dead'){if(t.dev)cmds.push({k:'d'+t.aid,t,dev:t.dev});else if(t.state==='busy'&&t.busySince&&now-t.busySince>10000)cmds.push({k:'c'+t.aid,t});}
+  }
+  return{ag,subs,cmds};
+}
+function ckCounts(){
+  const n=ckWaiting().length,run=ckRunItems(),nr=run.ag.filter(x=>x.t.ag.st==='working'||x.t.ag.st==='waiting').length+run.subs.length+run.cmds.length,ns=shipList().length;
+  if(CK.cyc>=n)CK.cyc=n-1;
+  for(const el of document.querySelectorAll('[data-ckn]')){const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;}
+  const pill=$('#ck-need');if(pill){pill.classList.toggle('zero',!n);const of=pill.querySelector('.of'),t=n&&CK.cyc>=0?(CK.cyc+1)+' of '+n:'';if(of.textContent!==t)of.textContent=t;
+    pill.title=n?n+' waiting on you. Click or press Ctrl+J for the next one':'Nothing is waiting on you';}
+}
+/* ---- the pills: Needs you, Running, Ship and the panel ---- */
+function ckPills(){
+  const p=document.createElement('div');p.className='ck-pills';p.id='ck-pills';
+  /* keys: agent.next */
+  p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" title="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
+    `<button class="ck-pill" data-ck="open-run" title="Running agents, commands and servers">Running <b data-ckn="run">0</b></button>`+
+    `<button class="ck-pill" data-ck="open-ship" title="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
+    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}<span class="bd" data-ckn="need">0</span></button>`;
+  p.addEventListener('click',ckClick);
+  if(IN_TAURI){for(const b of p.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());$('#tb-keys').after(p);}
+  else strip.insertBefore(p,strip.querySelector('.rs'));
+}
+/* ---- the panel ---- */
+function ckPanel(on,now){
+  on=on??!CK.panel;if(on===CK.panel)return;CK.panel=on;const el=$('#ck-panel');
+  el.classList.toggle('now',!!now);el.classList.toggle('on',on);if(now)requestAnimationFrame(()=>el.classList.remove('now'));
+  for(const b of document.querySelectorAll('[data-ck=panel][aria-expanded]'))b.setAttribute('aria-expanded',String(on));
+  if(on)ckRenderPanel();
+  else if(el.contains(document.activeElement))front?.term?.focus();
+}
+function ckTab(v){
+  CK.tab=v;for(const b of document.querySelectorAll('.ck-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));
+  for(const p of document.querySelectorAll('.ck-pane')){const on=p.dataset.pane===v;if(on&&p.hidden){p.hidden=false;p.classList.remove('in');void p.offsetWidth;p.classList.add('in');}else if(!on)p.hidden=true;}
+  ckRenderPanel();
+}
+/* a keyed list: rows come and go with a short animation, unchanged rows stay as they are */
+function ckSync(box,items,render,sigf){
+  if(!box)return;const keep=new Set(items.map(x=>x.k));
+  for(const el of [...box.children])if(!keep.has(el.dataset.k)&&!el.classList.contains('out')){el.classList.add('out');setTimeout(()=>el.remove(),210);}
+  let prev=null;
+  for(const it of items){
+    let el=[...box.children].find(e=>e.dataset.k===it.k&&!e.classList.contains('out'));const sig=sigf?sigf(it):'';
+    if(!el||el._sig!==sig){const w=document.createElement('div');w.innerHTML=render(it);const n=w.firstElementChild;n.dataset.k=it.k;n._sig=sig;
+      if(el){n.classList.remove('ck-li');el.replaceWith(n);}else if(prev)prev.after(n);else box.prepend(n);el=n;}
+    prev=el;}
+}
+function ckRenderPanel(){
+  if(!CK.panel)return;
+  if(CK.tab==='need')ckSync($('#ck-needs'),ckWaiting().map(t=>({k:t.aid,t})),it=>`<div class="ck-card ck-li" data-aid="${it.t.aid}">${ckAskHTML(it.t,'panel')}</div>`,it=>JSON.stringify([it.t.ag.ask,it.t.ag.picks,it.t.ag.since]));
+  else if(CK.tab==='run')ckRenderRun();
+  else ckSync($('#ck-ship'),shipList().map(top=>({k:FS.norm(top),top})),it=>`<div class="ck-card ck-sh ck-li"><div class="ck-sc" data-ck="ship" data-top="${esc(it.top)}">${projChip(baseName(it.top))}<div class="m"><b>${esc(baseName(it.top))}</b><small class="${shipStatus(it.top).c}">${esc(shipStatus(it.top).t)}</small></div><span aria-hidden="true">›</span></div></div>`,it=>JSON.stringify(shipStatus(it.top)));
+}
+function ckRenderRun(){
+  const box=$('#ck-run');if(!box)return;const {ag,subs,cmds}=ckRunItems();
+  if(!box.dataset.ok){box.dataset.ok='1';box.innerHTML=`<div class="ck-rh">Agents <span class="n" data-rn="0"></span></div><div class="ck-list" data-rg="0"></div><div class="ck-rh">Subagents <span class="n" data-rn="1"></span><small>read from the screen</small></div><div class="ck-list" data-rg="1"></div><div class="ck-rh">Commands and servers <span class="n" data-rn="2"></span></div><div class="ck-list" data-rg="2"></div>`;}
+  const row=it=>{const t=it.t;
+    if(it.s)return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic sa">◆</span><div class="m"><b>${esc(it.s.name+': '+it.s.desc)}</b><small>subagent of Claude · ${esc(ckName(t))}</small></div></div>`;
+    if(t.kind==='agent'){const a=t.ag,w=a.st==='waiting';
+      return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ag">✻</span><div class="m"><b>Claude · ${esc(ckName(t))}</b><small class="${w?'w':''}">${esc(w?'Needs you: '+(a.ask?.q||''):CK_LABEL[a.st]+(a.task&&a.st==='working'?': '+a.task:a.todo?' '+a.todo.done+'/'+a.todo.total:''))}</small></div><span class="ck-cx">${ckRing(a.ctx)}</span><span class="el">${ckTimeHTML(a)}</span><button class="ck-stop" data-ck="stop" title="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;}
+    return `<div class="ck-rr ck-li" data-aid="${t.aid}" data-ck="focus"><span class="ic ${it.dev?'sv':''}">${it.dev?'●':'&gt;_'}</span><div class="m"><b>${it.dev?'Dev server':'Long command'}</b><small>${esc(baseName(t.cwd)+(it.dev?' · '+it.dev:' · busy'))}</small></div><span class="el">${it.dev?'':`<span class="ck-tm" data-ck-t0="${t.busySince}">${ckFmt((Date.now()-t.busySince)/1000)}</span>`}</span><button class="ck-stop" data-ck="stop" title="Stop (Ctrl+C)" aria-label="Stop"><i></i></button></div>`;};
+  [ag,subs,cmds].forEach((its,i)=>{ckSync(box.querySelector(`[data-rg="${i}"]`),its,row,it=>it.t.kind==='agent'&&!it.s?[it.t.ag.st,it.t.ag.task,it.t.ag.ask?.q,it.t.ag.ctx].join():it.dev||'');box.querySelector(`[data-rn="${i}"]`).textContent=its.length;});
+}
+/* ---- the hover card over an agent's bar button ---- */
+function ckCardPaint(){
+  const t=CK.hc,c=$('#ck-hcard');if(!t||!tiles.includes(t)){ckCardHide(true);return;}
+  const a=ckOf(t),name=ckName(t),st=a.st;
+  const task=st==='waiting'?(a.ask?.q||'Needs you'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||CK_LABEL[st];
+  const html=`<div class="ck-hc-h"><span class="state ${st==='working'?'busy':st}"></span><b>✻ Claude · ${esc(name)}</b><span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span></div><div class="ck-hc-task">${esc(task)}</div>`+
+    (a.todo?`<div class="ck-hc-todo"><span>${a.todo.done}/${a.todo.total}</span><span class="pb" style="--p:${(a.todo.done/a.todo.total).toFixed(3)}"><i></i></span><span>${esc(a.todo.cur||'')}</span></div>`:'')+
+    (a.last?`<div class="ck-hc-last">● ${esc(a.last)}</div>`:'')+
+    `<div class="ck-hc-meta"><span>${ckTimeHTML(a)}</span>${a.ctx!=null?`<span class="ck-cx">${ckRing(a.ctx)} context</span>`:''}<span class="mu">${a.muted?'Muted':'Notifies'}</span></div><div class="ck-hc-hint">${st==='waiting'?'Click to show the window and answer':'Click to show the window'}</div>`;
+  if(c._h!==html){c._h=html;c.innerHTML=html;}
+}
+function ckCardShow(t,b){
+  CK.hc=t;const c=$('#ck-hcard');ckCardPaint();
+  const ar=app.getBoundingClientRect(),r=b.getBoundingClientRect(),w=c.offsetWidth;
+  c.style.left=clamp(8,r.left-ar.left+r.width/2-w/2,ar.width-w-8)+'px';c.style.bottom=(ar.bottom-r.top+10)+'px';c.style.top='auto';
+  c.classList.add('on');
+}
+function ckCardHide(now){CK.hc=null;const c=$('#ck-hcard');c.classList.remove('on');if(now)c._h='';}
+{
+  let showT=0,hideT=0,shown=false;
+  /* the status card: after a short rest on an agent's button, then at once while moving along the bar */
+  strip.addEventListener('pointerover',e=>{const b=e.target.closest('.items button');if(!b?._tile||b._tile.kind!=='agent')return;clearTimeout(hideT);clearTimeout(showT);
+    const go=()=>{if(b.isConnected&&!menu){ckCardShow(b._tile,b);shown=true;}};if(shown)go();else showT=setTimeout(go,380);});
+  strip.addEventListener('pointerout',e=>{const b=e.target.closest('.items button');if(!b||b.contains(e.relatedTarget))return;clearTimeout(showT);hideT=setTimeout(()=>{ckCardHide();shown=false;},120);});
+  strip.addEventListener('pointerdown',()=>{clearTimeout(showT);ckCardHide();shown=false;});
+}
+/* ---- one click handler for every cockpit button (tray, panel, pills, notes) ---- */
+function ckClick(e){
+  const el=e.target.closest('[data-ck]');if(!el)return;
+  const host=el.closest('[data-aid]'),t=host?tiles.find(x=>x.aid===host.dataset.aid):tiles.find(x=>x.ckTray&&x.ckTray.contains(el));
+  const act=el.dataset.ck;
+  switch(act){
+    case 'answer':if(t)ckAnswer(t,el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});break;
+    case 'pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]);p[+el.dataset.i]=el.dataset.v;ckPaint();}break;
+    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckAnswer(t,{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
+    case 'tray-off':if(t){t.ag.trayOff=true;ckPaint();t.term?.focus();}break;
+    case 'focus':if(t)ckFocus(t);break;
+    case 'stop':e.stopPropagation();if(t)ckStop(t);break;
+    case 'cycle':ckCycle();break;
+    case 'panel':ckPanel();break;
+    case 'tab':ckTab(el.dataset.v);break;
+    case 'open-run':ckPanel(true);ckTab('run');break;
+    case 'open-ship':openShip('all');break;
+    case 'ship':openShip(el.dataset.top);break;
+    case 'pushall':openShip('all');break;
+  }
+}
+$('#ck-panel').addEventListener('click',ckClick);
+
+/* ==================== Ship ====================
+   One Ship action per project that follows its push convention (Settings > Ship, prefilled from the user's rules):
+   changelog check (a warning, never a stop), commit (only with a message you typed, after showing the files), push,
+   merge into the second branch and push it, then git rev-list 0 0 for every branch involved. Each step shows its
+   output and stops on failure with Retry. Run here, or Hand to Claude (an agent window in the project gets "push").
+   git runs directly (Helm app: git_run, no shell, never a force-push); the log gets commands and exit codes only. */
+const SHIP_KEY='canvas-terminal-ship';
+const SHIP_DEFAULT=[
+  {p:'songhunt',br:'master, staging',before:'npm run bump-version',twice:false},
+  {p:'poc',br:'main, staging',before:'',twice:false},
+  {p:'aiemd_platform',br:'main, dev',before:'',twice:false},
+  {p:'home',br:'main, dev',before:'',twice:false},
+  {p:'ScalpelPDF',br:'main',before:'',twice:true},
+  {p:'sh-overwolf',br:'main',before:'',twice:false},
+  {p:'showcase',br:'main',before:'',twice:false},
+  {p:'Rainmeter',br:'main',before:'',twice:false}];
+let SHIPCONV=(()=>{const s=store.get(SHIP_KEY);return Array.isArray(s)?s:SHIP_DEFAULT.map(r=>({...r}));})();
+function convFor(top){
+  const n=baseName(top).toLowerCase(),r=SHIPCONV.find(x=>String(x.p||'').trim().toLowerCase()===n);
+  if(r)return{br:String(r.br||'').split(',').map(s=>s.trim()).filter(Boolean),before:String(r.before||'').trim(),twice:!!r.twice,row:true};
+  /* the demo's sample project shows a two-branch convention */
+  if(!REAL&&n==='nebula-app')return{br:['main','staging'],before:'',twice:false,row:false};
+  return null;
+}
+const SHIPS=new Map();
+const shipOf=top=>{const k=FS.norm(top);let s=SHIPS.get(k);if(!s){s={top,st:'ready',steps:[],i:0,msg:'',mode:'direct'};SHIPS.set(k,s);}return s;};
+const SHIP_MODE={v:'direct'};
+function shipList(){
+  const out=[];for(const r of REPOS.values()){const n=repoChanges(r).length,s=SHIPS.get(FS.norm(r.top));if(n||r.ahead||(s&&s.st!=='ready'))out.push(r.top);}
+  return out.sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b)));
+}
+const shipAgents=top=>ckAgents().filter(t=>inRepo({top},t.cwd)&&ckAlive(t)&&(t.ag.st==='working'||t.ag.st==='waiting'||t.ag.st==='starting'));
+function shipStatus(top){
+  const r=REPOS.get(FS.norm(top)),s=SHIPS.get(FS.norm(top)),n=r?repoChanges(r).length:0;
+  if(s?.st==='running')return{c:'run',t:'Shipping: '+(s.steps[s.i]?.t||'')};
+  if(s?.st==='failed')return{c:'bad',t:(s.steps[s.i]?.t||'A step')+' failed'};
+  if(s?.st==='done')return{c:'ok',t:'Shipped, '+s.br.map(x=>x+' 0 0').join(', ')};
+  const busy=shipAgents(top);if(busy.length)return{c:'w',t:'Waits for its Claude window'+(busy.length>1?'s':'')};
+  return{c:'',t:n?n+' change'+(n>1?'s':'')+(r?.ahead?', '+r.ahead+' to push':''):r?.ahead?r.ahead+' to push':'clean'};
+}
+/* git through the world's own path: the Helm app's git_run (no shell), Claude desktop's exec, the demo's fake */
+const shipGit={
+  async run(top,args,timeout=120000){
+    if(!REAL)return demoGit(top,args);
+    if(IN_TAURI){const r=await desktop.helm.gitRun(top,args,timeout);return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};}
+    if(args.some(a=>/["%\r\n^&|<>]/.test(a)))throw new Error('this argument cannot be passed safely to the shell');
+    const r=await desktop.childProcess.exec('git '+args.map(a=>/^[\w.:\/@=+-]+$/.test(a)?a:'"'+a+'"').join(' '),{cwd:top,timeout});return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
+  },
+  async commit(top,msg){
+    if(!REAL||IN_TAURI)return this.run(top,['commit','-m',msg]);
+    const f=top+FS.sep+'.git'+FS.sep+'HELM_SHIP_MSG';await desktop.fs.writeFile(f,msg,'utf8');return this.run(top,['commit','-F','.git/HELM_SHIP_MSG']);
+  },
+  async exec(top,cmd,timeout=300000){
+    if(!REAL){await ckSleep(500);return{code:0,out:'demo: '+cmd+' ran'};}
+    const r=await desktop.childProcess.exec(cmd,{cwd:top,timeout});return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
+  }};
+const tailOf=(s,n=12)=>String(s||'').replace(/\r/g,'').split('\n').filter(x=>x.trim()).slice(-n).join('\n');
+const okBranch=b=>/^[\w.\/-]+$/.test(b)&&!b.startsWith('-')&&!b.includes('..');
+function shipSteps(top){
+  const r=REPOS.get(FS.norm(top)),conv=convFor(top),br=conv?.br.length?conv.br:[r?.branch||'main'],[b,b2]=br,g=a=>shipGit.run(top,a),s=shipOf(top);
+  const ok=out=>({st:'ok',out}),warn=out=>({st:'warn',out}),fail=out=>({st:'fail',out}),skip=out=>({st:'skip',out});
+  s.br=br;
+  const steps=[];
+  steps.push({id:'log',t:'Changelog has an [Unreleased] entry',c:'CHANGELOG.md',run:async()=>{
+    let text='';try{const f=await FS.load(top+FS.sep+'CHANGELOG.md');text=f.kind==='text'?f.text:'';}catch{return warn('No CHANGELOG.md in this project');}
+    const m=text.match(/^##\s*\[Unreleased\][^\n]*\n([\s\S]*?)(?=^##\s*\[|(?![\s\S]))/mi);
+    if(!m)return warn('No ## [Unreleased] section');
+    return /^\s*[-*]\s+\S/m.test(m[1])?ok('[Unreleased] has entries'):warn('[Unreleased] is empty');}});
+  steps.push({id:'fetch',t:'Fetch origin',c:'git fetch origin',run:async()=>{
+    if(!br.every(okBranch))return fail('A branch name in the convention is not valid: '+br.join(', '));
+    const x=await g(['fetch','origin']);return x.code===0?ok(tailOf(x.out)||'Up to date'):fail(tailOf(x.out)||'git fetch failed');}});
+  steps.push({id:'branch',t:'On '+b,c:'git rev-parse --abbrev-ref HEAD',run:async()=>{
+    const x=await g(['rev-parse','--abbrev-ref','HEAD']),cur=(x.out||'').trim().split('\n').pop().trim();
+    return cur===b?ok('On '+b):fail('On '+(cur||'?')+'. This project ships from '+b+': check it out first.');}});
+  if(conv?.before)steps.push({id:'before',t:'Before push',c:conv.before,run:async()=>{const x=await shipGit.exec(top,conv.before);return x.code===0?ok(tailOf(x.out)):fail(tailOf(x.out)||'exit code '+x.code);}});
+  steps.push({id:'commit',t:'Commit',c:'git add -A, git commit -m "…"',run:async()=>{
+    const st=await g(['status','--porcelain=v1','-uall']);if(st.code!==0)return fail(tailOf(st.out));
+    if(!st.out.trim())return skip('Nothing to commit');
+    const msg=s.msg.trim();if(!msg)return fail('There are changes to commit: type a commit message first.');
+    const ad=await g(['add','-A']);if(ad.code!==0)return fail(tailOf(ad.out));
+    const c=await shipGit.commit(top,msg);return c.code===0?ok(tailOf(c.out,4)):fail(tailOf(c.out));}});
+  steps.push({id:'push',t:'Push '+b,c:'git push origin '+b,run:async()=>{
+    const x=await g(['push','origin',b]);if(x.code===0)return ok(tailOf(x.out,6)||b+' pushed');
+    return conv?.twice?warn('The pre-push hook stopped this push (expected). Pushing again.\n'+tailOf(x.out,6)):fail(tailOf(x.out));}});
+  if(conv?.twice)steps.push({id:'push-again',t:'Push '+b+' again',c:'git push origin '+b,run:async()=>{
+    if(s.steps.find(x=>x.id==='push')?.st==='ok')return skip('The first push went through');
+    const x=await g(['push','origin',b]);return x.code===0?ok(tailOf(x.out,6)||b+' pushed'):fail(tailOf(x.out));}});
+  if(b2){
+    steps.push({id:'merge',t:'Merge '+b+' into '+b2,c:'git checkout '+b2+', git merge '+b+', git checkout '+b,run:async()=>{
+      let o='';const co=await g(['checkout',b2]);o+=co.out;if(co.code!==0)return fail(tailOf(o));
+      const remote=(await g(['rev-parse','--verify','--quiet','refs/remotes/origin/'+b2])).code===0;
+      if(remote){const ff=await g(['merge','--ff-only','origin/'+b2]);o+=ff.out;if(ff.code!==0){await g(['checkout',b]);return fail(tailOf(o)+'\n'+b2+' has commits that are not on origin/'+b2+'. '+b+' is checked out again.');}}
+      const mg=await g(['merge','--no-edit',b]);o+=mg.out;
+      if(mg.code!==0){await g(['merge','--abort']);await g(['checkout',b]);return fail(tailOf(o)+'\nThe merge stopped, so nothing was merged. '+b+' is checked out again.');}
+      const back=await g(['checkout',b]);o+=back.out;return back.code===0?ok(tailOf(o,6)):fail(tailOf(o));}});
+    steps.push({id:'push2',t:'Push '+b2,c:'git push origin '+b2,run:async()=>{const x=await g(['push','origin',b2]);return x.code===0?ok(tailOf(x.out,6)||b2+' pushed'):fail(tailOf(x.out));}});
+  }
+  steps.push({id:'verify',t:'Verify 0 0',c:br.map(x=>`git rev-list --left-right --count origin/${x}...${x}`).join(' ; '),run:async()=>{
+    const res=[];for(const x of br){const v=await g(['rev-list','--left-right','--count','origin/'+x+'...'+x]);const nums=(v.out||'').trim().split(/\s+/);res.push({x,ok:v.code===0&&nums[0]==='0'&&nums[1]==='0',n:v.code===0?nums.join(' '):'?'});}
+    return res.every(z=>z.ok)?{st:'ok',out:'',zz:res.map(z=>z.x)}:fail(res.map(z=>z.x+': '+z.n).join('\n'));}});
+  return steps.map(x=>({...x,st:'pend',out:''}));
+}
+async function shipRun(top,from=0){
+  const s=shipOf(top);if(s.st==='running')return;
+  if(from===0)s.steps=shipSteps(top);
+  s.st='running';s.mode='direct';ckPaint();log.info('ship','start',{steps:s.steps.length,from});
+  for(let i=from;i<s.steps.length;i++){
+    const k=s.steps[i];s.i=i;k.st='run';k.out='';ckPaint();
+    let r;try{r=await k.run();}catch(e){r={st:'fail',out:e?.message??String(e)};}
+    k.st=r.st;k.out=r.out||'';k.zz=r.zz;log.info('ship','step',{step:k.id,result:r.st});ckPaint();
+    if(r.st==='fail'){s.st='failed';ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
+  }
+  s.st='done';s.msg='';log.info('ship','done',{branches:s.br.length});await refreshFor(top);ckPaint();toast(baseName(top)+' shipped');return true;
+}
+/* Hand to Claude: an agent window in the project gets the user's own word for it */
+function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' push'});log.info('ship','handed to Claude');toast('Claude got "push" in '+baseName(top));return t;}
+async function shipAll(){
+  const tops=shipList().filter(top=>shipOf(top).st!=='running'&&shipOf(top).st!=='done');
+  const go=tops.filter(top=>!shipAgents(top).length),skipped=tops.length-go.length;
+  if(!go.length){toast(tops.length?'Every project with changes still has a Claude window working':'Nothing to ship');return;}
+  if(SHIP_MODE.v==='agent'){go.forEach(shipHand);return;}
+  log.info('ship','push all',{projects:go.length,skipped});
+  for(const top of go){const ok=await shipRun(top);if(!ok)break;}
+}
+/* the sheet (like Settings): Push all, then one item per project */
+const SH={el:null,scrim:null,cur:'all',back:null};
+function openShip(which){
+  if(dialogOpen)return;closePrefs(true);ckPanel(false);hideGit();
+  SH.cur=which||'all';
+  if(!SH.el){
+    SH.back=document.activeElement;
+    const sc=document.createElement('div');sc.className='pf-scrim';const el=document.createElement('div');el.className='prefs ck-ship';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label','Ship');
+    el.innerHTML=`<nav class="pf-nav" aria-label="Projects"><div class="pf-lights"><button class="x" data-sh="close" title="Close (Esc)" aria-label="Close Ship"></button><span></span><span></span></div><div class="ck-shnav"></div></nav><div class="pf-main"><div class="pf-head"></div><div class="pf-body"></div><div class="toast" role="status"></div></div>`;
+    sc.addEventListener('click',()=>closeShip());el.addEventListener('click',shipClick);el.addEventListener('input',shipInput);
+    document.body.append(sc,el);SH.el=el;SH.scrim=sc;$('#app').inert=true;
+    requestAnimationFrame(()=>{sc.classList.add('on');el.classList.add('on');});
+  }
+  SH.body='';shipRender();SH.el.querySelector('.pf-it[aria-current=true]')?.focus({preventScroll:true});
+}
+function closeShip(now){
+  if(!SH.el)return false;const el=SH.el,sc=SH.scrim,back=SH.back;SH.el=SH.scrim=null;$('#app').inert=false;
+  if(now){el.remove();sc.remove();}else{el.classList.add('out');el.classList.remove('on');sc.classList.remove('on');setTimeout(()=>{el.remove();sc.remove();},220);}
+  if(back?.isConnected&&back!==document.body)back.focus({preventScroll:true});return true;
+}
+function shipFilesHTML(top){
+  const r=REPOS.get(FS.norm(top));if(!r)return '';const files=repoChanges(r).sort((a,b)=>NAME_CMP.compare(a.path,b.path));if(!files.length)return '';
+  const rel=p=>p.slice(r.top.length+1).replace(/\\/g,'/');
+  return `<div class="pf-card-t">${files.length} changed file${files.length>1?'s':''} (all of them go into the commit)</div><div class="ck-files">${files.slice(0,200).map(f=>`<div class="g-row ${f.st==='U'?'Q':f.st}" title="${esc(rel(f.path))}"><span class="ic">${fileIcon(baseName(f.path),false)}</span><span class="nm">${esc(baseName(f.path))}</span><span class="dir"><bdi>${esc(rel(f.path).includes('/')?rel(f.path).slice(0,rel(f.path).lastIndexOf('/')):'')}</bdi></span><span class="st ${f.st==='U'?'Q':f.st}">${f.st==='U'?'?':f.st}</span></div>`).join('')}${files.length>200?`<div class="g-more">+${files.length-200} more</div>`:''}</div>`;
+}
+const SHIP_IC={ok:'<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>',fail:'<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>',warn:'!'};
+function shipStepsHTML(s){
+  return `<ol class="ck-steps">${s.steps.map((k,i)=>`<li class="ck-step ${k.st}" data-i="${i}"><span class="ci">${SHIP_IC[k.st]||''}</span><div class="ct"><b>${esc(k.t)}</b><code>${esc(k.c)}</code><div class="co">${k.zz?k.zz.map(x=>`<span class="ck-zz">${esc(x)} 0 0</span>`).join(''):esc(k.out||'')}</div></div><button class="mini retry" data-sh="retry">Retry</button></li>`).join('')}</ol>`;
+}
+function shipRender(){
+  const el=SH.el;if(!el)return;
+  const tops=shipList();if(SH.cur!=='all'&&!tops.some(t=>FS.norm(t)===FS.norm(SH.cur)))tops.unshift(SH.cur);
+  const nav=`<button class="pf-it" data-sh="go" data-top="all" aria-current="${SH.cur==='all'}" style="--c:var(--blue)"><span class="sq">${CK_SHIP}</span><span class="lbl">Push all</span><span class="ct2">${shipList().length}</span></button><hr>`+
+    tops.map(top=>{const s=SHIPS.get(FS.norm(top)),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0;return `<button class="pf-it" data-sh="go" data-top="${esc(top)}" aria-current="${SH.cur!=='all'&&FS.norm(SH.cur)===FS.norm(top)}">${projChip(baseName(top))}<span class="lbl">${esc(baseName(top))}</span><span class="ck-sdot ${s?.st==='running'?'running':s?.st==='done'?'done':s?.st==='failed'?'failed':''}"></span>${n?`<span class="ct2">${n}</span>`:''}</button>`;}).join('');
+  const navEl=el.querySelector('.ck-shnav');if(navEl._h!==nav){navEl._h=nav;navEl.innerHTML=nav;}
+  const mode=`<div class="ck-seg"><button data-sh="mode" data-v="direct" aria-pressed="${SHIP_MODE.v==='direct'}">Run here</button><button data-sh="mode" data-v="agent" aria-pressed="${SHIP_MODE.v==='agent'}">Hand to Claude</button></div>`;
+  const head=el.querySelector('.pf-head'),body=el.querySelector('.pf-body');let h,b,key;
+  if(SH.cur==='all'){
+    const list=shipList();key='all';
+    h=`<h2>Push all</h2><span style="flex:1"></span>${mode}<button class="mini pri" data-sh="pushall"${list.length?'':' disabled'}>Push all ${list.length}</button>`;
+    b=`<div class="ck-pane-top"><small>Every project with changes whose Claude windows are all idle, one after another, each by its own convention. A project with uncommitted changes needs a commit message.</small></div>`+
+      (list.length?list.map(top=>{const st=shipStatus(top),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0,c=convFor(top),s=shipOf(top);
+        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top))}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n&&s.st!=='done'?`<input data-sh-msg="${esc(top)}" placeholder="Commit message for ${n} change${n>1?'s':''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
+  }else{
+    const top=SH.cur,s=shipOf(top),c=convFor(top),r=REPOS.get(FS.norm(top)),br=c?.br.length?c.br:[r?.branch||'?'],n=r?repoChanges(r).length:0,busy=shipAgents(top);key=top;
+    if(s.st==='ready'||!s.steps.length)s.steps=shipSteps(top);
+    h=`${projChip(baseName(top))}<h2>${esc(baseName(top))}</h2><span class="br"><bdi>${esc(top)}</bdi></span>`;
+    const rule=c?(br.length>1?br[0]+', then merge into '+br[1]:br[0]+' only')+(c.before?'; before the push: '+c.before:'')+(c.twice?'; the pre-push hook stops the first push by design, so it pushes again once':''):'No convention for this project: the current branch only';
+    const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry.'}:s.st==='done'?{c:'ok',t:'Shipped, '+s.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
+    b=`<div class="ck-flow"><div class="nd"><span class="bn">${esc(br[0])}</span><small>push</small></div>${br[1]?`<div class="ln"><span>merge</span></div><div class="nd"><span class="bn t2">${esc(br[1])}</span><small>push</small></div>`:''}<span class="rule">${esc(rule)}</span></div>`+
+      shipFilesHTML(top)+
+      (n&&s.st!=='done'?`<div class="ck-msg"><input data-sh-msg="${esc(top)}" placeholder="Commit message (required to commit)" value="${esc(s.msg)}" aria-label="Commit message" spellcheck="false"></div>`:'')+
+      `<div class="ck-ctl">${mode}<span class="sp"></span><button class="mini pri" data-sh="ship"${s.st==='running'?' disabled':''}>${s.st==='running'?'Shipping…':s.st==='done'?'Ship again':'Ship'}</button></div>`+
+      `<div class="ck-note2 ${note.c}">${esc(note.t)}</div>`+shipStepsHTML(s);
+  }
+  if(head._h!==h){head._h=h;head.innerHTML=h;}
+  /* the body is rebuilt only when what it shows changes; a field being typed in keeps its focus and caret */
+  const a=document.activeElement,typing=a&&body.contains(a)&&a.matches('input')?{k:a.dataset.shMsg,s:a.selectionStart,e:a.selectionEnd}:null;
+  if(body._h!==b||SH.body!==key){
+    const fresh=SH.body!==key;SH.body=key;body._h=b;body.innerHTML=`<div class="pf-pane${fresh?' in':''}">${b}</div>`;if(fresh)body.scrollTop=0;
+    if(typing){const i=body.querySelector(`[data-sh-msg="${CSS.escape(typing.k)}"]`);if(i){i.focus();try{i.setSelectionRange(typing.s,typing.e);}catch{}}}}
+}
+function shipInput(e){const i=e.target.closest('[data-sh-msg]');if(!i)return;shipOf(i.dataset.shMsg).msg=i.value;}
+function shipClick(e){
+  const el=e.target.closest('[data-sh]');if(!el)return;const act=el.dataset.sh;
+  if(act==='close')return closeShip();
+  if(act==='go'){SH.cur=el.dataset.top;shipRender();return;}
+  if(act==='mode'){SHIP_MODE.v=el.dataset.v;shipRender();return;}
+  if(act==='pushall'){shipAll();return;}
+  const top=SH.cur;if(top==='all')return;
+  if(act==='ship'){if(SHIP_MODE.v==='agent'){closeShip();shipHand(top);return;}shipRun(top);}
+  else if(act==='retry'){const s=shipOf(top);if(s.st==='failed')shipRun(top,s.i);}
+}
+
+/* the demo's git for Ship: commits make the sample changes the committed state, pushes and merges move counts */
+const DEMO_GIT={};
+async function demoGit(top,args){
+  await ckSleep(220+Math.random()*260);
+  const r=REPOS.get(FS.norm(top)),name=baseName(top),sub=args.find(a=>!a.startsWith('-'))||'',last=args[args.length-1];
+  const g=DEMO_GIT[name]||(DEMO_GIT[name]={branch:r?.branch||'main',ahead:{[r?.branch||'main']:r?.ahead||0}});
+  const hex=()=>Math.floor(Math.random()*0xfffffff).toString(16).padStart(7,'0');
+  switch(sub){
+    case 'fetch':return{code:0,out:''};
+    case 'rev-parse':return{code:0,out:args.includes('--abbrev-ref')?g.branch+'\n':'ok\n'};
+    case 'status':return{code:0,out:(r?repoChanges(r):[]).map(c=>(c.st==='U'?'?? ':' M ')+c.path.slice(top.length+1)).join('\n')};
+    case 'add':return{code:0,out:''};
+    case 'commit':{const ch=r?repoChanges(r):[];for(const c of ch){const k=drel(c.path);if(k in FILES)ORIG[k]=FILES[k];}
+      g.ahead[g.branch]=(g.ahead[g.branch]||0)+1;await refreshChanges();return{code:0,out:`[${g.branch} ${hex()}] ${args[args.indexOf('-m')+1]||''}\n ${ch.length} file${ch.length===1?'':'s'} changed`};}
+    case 'push':{g.ahead[last]=0;if(r&&last===r.branch)r.ahead=0;return{code:0,out:`To github.com:demo/${name}.git\n   ${hex()}..${hex()}  ${last} -> ${last}`};}
+    case 'checkout':g.branch=last;return{code:0,out:`Switched to branch '${last}'`};
+    case 'merge':if(args.includes('--ff-only')||args.includes('--abort'))return{code:0,out:'Already up to date.'};g.ahead[g.branch]=(g.ahead[g.branch]||0)+1;return{code:0,out:'Merge made by the \'ort\' strategy.'};
+    case 'rev-list':{const x=last.split('...')[1];return{code:0,out:`0\t${g.ahead[x]||0}\n`};}
+  }
+  return{code:0,out:''};
+}
+
+/* ==================== the demo's Claude: a scripted Claude Code screen ====================
+   Prints what Claude Code shows (spinner and todos, a permission menu, a question, the input box) so the cockpit
+   reads it the same way as the real one; arrows, Enter and typed answers work as in Claude Code. */
+function demoAgent(cwd,cols,rows,sh,cmd,resumed){
+  let dataCb=()=>{},stateCb=()=>{},W=Math.max(40,cols||80),H=Math.max(12,rows||24);
+  const tr=[],timers=[];let mode='idle',input='',spin=0,spinT=0,task='',todos=null,menuS=null,after=null,t0=0,queued=[];
+  const later=(f,ms)=>{const id=setTimeout(f,ms);timers.push(id);return id;};
+  const GL='·✢✳✶✻✽',rule='─'.repeat(Math.min(W-2,120));
+  const draw=()=>{
+    const bottom=[];
+    if(mode==='working'){bottom.push(C(CLAUDE,GL[spin%GL.length])+' '+task+'… '+C('#8E8E93','('+Math.floor((Date.now()-t0)/1000)+'s · esc to interrupt)'));
+      if(todos)todos.forEach((x,i)=>bottom.push((i?'     ':'  ⎿  ')+(x[1]?'☒ ':'☐ ')+x[0]));bottom.push('');}
+    if(mode==='menu'){bottom.push(C('#8E8E93',rule),' '+menuS.head,'','   '+C('#FFD60A',menuS.cmd),'',' '+menuS.q);
+      menuS.opts.forEach((o,i)=>bottom.push((menuS.sel===i?C('#64D2FF',' ❯ '):'   ')+(i+1)+'. '+o));bottom.push('',C('#8E8E93',' Esc to cancel'));}
+    else{bottom.push(C('#8E8E93',rule),C(CLAUDE,'❯ ')+input,C('#8E8E93',rule),C('#8E8E93','  ? for shortcuts'));}
+    const room=Math.max(1,H-bottom.length),lines=tr.slice(-room);
+    dataCb('\x1b[H\x1b[2J'+[...lines,...bottom].join('\r\n'));
+  };
+  const say=(...l)=>{tr.push(...l);};
+  const work=(what,ms,next,td)=>{mode='working';task=what;todos=td||todos;t0=Date.now();stateCb('busy');
+    clearInterval(spinT);spinT=setInterval(()=>{spin++;draw();},160);timers.push(spinT);draw();later(()=>{clearInterval(spinT);next();},ms);};
+  const idle=()=>{mode='idle';clearInterval(spinT);stateCb('idle');draw();};
+  const tk=demoTask(cwd);
+  function start(prompt){
+    say(C(CLAUDE,'❯ ')+prompt,'');
+    if(/^push\b/i.test(prompt)){work('Shipping',1800,()=>{say(C(CLAUDE,'● ')+'Demo: in the app, Claude would push this project following your rules.','');idle();});return;}
+    if(APPLIED.has(tk.file)){work('Thinking',1400,()=>{say(C(CLAUDE,'● ')+'This is a demo agent. Installed, this window runs the real Claude Code in '+baseName(cwd)+'.','');idle();});return;}
+    const td=[['Read '+tk.file,false],['Update '+tk.file,false],['Run the tests',false]];
+    work('Reading '+baseName(tk.file),2600,()=>{td[0][1]=true;say(C(CLAUDE,'● ')+'Read('+tk.file+')','  ⎿  Read '+FILES[NP+tk.file].split('\n').length+' lines','');
+      mode='menu';menuS={head:'Edit file',cmd:tk.file,q:'Do you want to make this edit to '+baseName(tk.file)+'?',opts:['Yes','Yes, allow all edits during this session (shift+tab)','No, and tell Claude what to do differently (esc)'],sel:0,
+        pick:i=>{if(i===2){say(C('#FF453A','  ⎿  Rejected'),'',C(CLAUDE,'● ')+'Okay. What should I do instead?','');idle();return;}
+          APPLIED.add(tk.file);FILES[NP+tk.file]=tk.edit(FILES[NP+tk.file]);refreshChanges();td[1][1]=true;
+          say(C(CLAUDE,'● ')+'Update('+tk.file+')','  ⎿  '+C('#30D158','+'+tk.p)+' '+C('#FF453A','-'+tk.m),'');
+          work('Running the tests',2200,()=>{td[2][1]=true;say(C(CLAUDE,'● ')+'Bash(npm test)','  ⎿  12 passed','',C(CLAUDE,'● ')+'Done. '+tk.file+' changed; click it in the sidebar for the diff.','  Should I also add the same limit to the signup route?','');
+            todos=null;after=a=>{const yes=/^(y|yes|continue|do it|1)\b/i.test(a);work(yes?'Adding it to signup':'Wrapping up',1600,()=>{say(C(CLAUDE,'● ')+(yes?'Added it to the signup route too.':'Okay, leaving signup as it is.'),'');idle();});};idle();},td);}};
+      stateCb('idle');draw();},td);
+  }
+  const s={
+    onData(cb){dataCb=cb;setTimeout(()=>{say(C(CLAUDE,'✻ ')+'\x1b[1mClaude Code\x1b[0m'+C('#8E8E93','  demo'),C('#8E8E93',cwd),'');
+      if(resumed)say(C(CLAUDE,'Resumed: ')+resumed,'');draw();
+      const p=/\spush$/.test(cmd||'')?'push':null;if(p)later(()=>start(p),400);queued.forEach(f=>f());queued=[];},0);},
+    onState(cb){stateCb=cb;},onExit(){},onError(){},kill(){timers.forEach(x=>{clearTimeout(x);clearInterval(x);});},
+    resize(c,r){W=Math.max(40,c);H=Math.max(12,r);draw();},
+    write(d){
+      if(mode==='menu'){
+        if(d==='\x1b[A'){menuS.sel=Math.max(0,menuS.sel-1);draw();return;}
+        if(d==='\x1b[B'){menuS.sel=Math.min(menuS.opts.length-1,menuS.sel+1);draw();return;}
+        if(/^[1-9]$/.test(d)&&+d<=menuS.opts.length){menuS.sel=+d-1;d='\r';}
+        if(d==='\r'){const m=menuS;menuS=null;mode='idle';m.pick(m.sel);return;}
+        if(d==='\x1b'){menuS=null;say(C('#FF453A','  ⎿  Interrupted · What should Claude do instead?'),'');idle();}
+        return;}
+      if(mode==='working'){if(d==='\x03'||d==='\x1b'){timers.forEach(x=>{clearTimeout(x);clearInterval(x);});say(C('#FF453A','  ⎿  Interrupted by user'),'');idle();}return;}
+      if(d.startsWith('\x1b'))return;
+      for(const ch of d){
+        if(ch==='\r'){const a=input.trim();input='';if(!a){draw();continue;}if(after){const f=after;after=null;say(C(CLAUDE,'❯ ')+a,'');f(a);}else start(a);}
+        else if(ch==='\x7f'||ch==='\b'){input=input.slice(0,-1);draw();}
+        else if(ch==='\x03'){input='';draw();}
+        else if(ch>=' '){input+=ch;draw();}
+      }}};
+  s.type=typer(s);return s;
+}
+
 /* ==================== app icon ==================== */
 /* Helm's icon, "Fleet": six terminal windows circling one hub you steer from */
 function paintIcon(c){
@@ -4179,7 +5349,7 @@ function tauriDesktop(){
      shell prints nothing until xterm answers its first cursor query, so no input may be lost), and
      events that come before Helm attaches its handlers wait for them, in order. After the shell
      ends, write, resize and kill do nothing (Rust has already forgotten the terminal). */
-  function spawn(file,args,{cwd,cols=80,rows=24}={}){
+  function spawn(file,args,{cwd,cols=80,rows=24,env=null}={}){
     let id=null,dead=false,want=null,killWanted=false;const pend=[],queue=[],on={};
     const flush=()=>{while(queue.length&&on[queue[0][0]]){const [k,v]=queue.shift();on[k](v);}};
     const emit=(k,v)=>{queue.push([k,v]);flush();};
@@ -4193,7 +5363,7 @@ function tauriDesktop(){
       else if(m.event==='error'){log.error('pty','terminal error',{id,reason:m.data.message});
         emit('data','\r\n\x1b[38;2;152;152;157mHelm: '+m.data.message+'\x1b[0m\r\n');}};
     const t0=performance.now();
-    call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,onEvent:ch}).then(n=>{
+    call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,env,onEvent:ch}).then(n=>{
       id=n;log.debug('pty','spawned',{id,ms:Math.round(performance.now()-t0)});
       if(dead)return;
       if(killWanted)return p.kill();
@@ -4245,7 +5415,14 @@ function tauriDesktop(){
       rename:(path,name)=>call('fs_rename',{path,name}),newFolder:dir=>call('fs_new_folder',{dir}),
       lockers:paths=>call('fs_lockers',{paths}),
       transferPlan:(dest,paths)=>call('transfer_plan',{dest,paths}),
-      transferRun:(dest,items,cut,onProgress)=>{const ch=new Channel();ch.onmessage=onProgress;return call('transfer_run',{dest,items,cut,onProgress:ch});}},
+      transferRun:(dest,items,cut,onProgress)=>{const ch=new Channel();ch.onmessage=onProgress;return call('transfer_run',{dest,items,cut,onProgress:ch});},
+      /* the agent cockpit: Ship's git (no shell, never a force-push), the hook state files and their watcher,
+         installing Claude Code hooks (only from Settings, on a click), desktop notifications */
+      gitRun:(top,args,timeoutMs)=>call('git_run',{top,args,timeoutMs:timeoutMs??null}),
+      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsForget:id=>call('agents_forget',{id}),
+      agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
+      hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
+      notify:(kind,title,body)=>call('agent_notify',{kind,title,body})},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},
@@ -4276,14 +5453,16 @@ async function startReal(){
     async write(p,text){await desktop.fs.writeFile(p,text,'utf8');},
     parent:p=>{const i=Math.max(p.lastIndexOf('\\'),p.lastIndexOf('/'));return i>0?(win&&i===2?p.slice(0,3):p.slice(0,i)):p;}};
   SHELLS=await detectShells(win);
-  makeSession=(cwd,cols,rows,sh)=>{
+  /* hook state files (the Helm app): the folder goes to every shell as HELM_AGENT_DIR, so start it first */
+  await ckHooksStart();
+  makeSession=(cwd,cols,rows,sh,env)=>{
     sh=sh||defaultShell();let file=sh.file,args=sh.args?sh.args(cwd):[];
     const viaSudo=ADMIN.want&&ADMIN.mode==='sudo';
     if(viaSudo){args=[file||'powershell.exe',...args];file=ADMIN.sudoPath;}
-    const s=withActivity(desktop.pty.spawn(file,args,{cwd,cols:clamp(2,cols||80,500),rows:clamp(1,rows||24,300)}));
+    const s=withActivity(desktop.pty.spawn(file,args,{cwd,cols:clamp(2,cols||80,500),rows:clamp(1,rows||24,300),...(env?{env}:{})}));
     s.elevated=ADMIN.mode==='elevated'||viaSudo;return s;};
   /* start claude once the shell has printed something (after any admin approval) */
-  makeAgent=(cwd,cols,rows,sh,cmd)=>{const s=makeSession(cwd,cols,rows,sh);const on=s.onData;let sent=false;
+  makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
     s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write((cmd||'claude')+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
@@ -4361,5 +5540,6 @@ async function boot(){
   }
 }
 applySettings();
+ckPills();ckTimerSync();
 boot();
 </script>
