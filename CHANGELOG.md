@@ -122,6 +122,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ### Fixed
 - If the part of Helm that draws its window stops (a crash, running out of memory, a graphics driver reset, or something ending that process), Helm reloads it within a second or two and says so, instead of leaving an empty window that could not even be closed from its own buttons. Its terminals start again; anything unsaved in that moment is lost. If it keeps stopping right away, Helm stops reloading after three tries in a minute.
+- A project folder deleted or moved outside Helm while a window was still open in it is no longer checked for git changes every minute (each check failed and wrote an error to the log for as long as the window stayed open); its stale change badges go away, and the project comes back on its own if the folder does.
 - Sidebar: a message about a folder that is in use names every terminal working there the way the bar does (by their folder, or "Claude · folder"), not "Terminal 2".
 - Sidebar: after a paste or drop that merges a folder into one that is already open in the sidebar, the open folder shows its new files right away.
 - Sidebar: a drag cancelled with Escape, after its row had been refreshed away, no longer pauses the sidebar's updates from outside changes.

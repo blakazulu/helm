@@ -2441,7 +2441,11 @@ async function refreshRepo(r){
     const next=await statusOf(r);if(!next)return;
     const glow=diffChg(r.chg,next),first=!r.polled;r.polled=true;r.chg=next;rebuildChg();
     updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);
-  }catch{}finally{r.busy=false;if(r.again){r.again=false;refreshRepo(r);}}
+  }catch{
+    /* the project's folder is gone (deleted or moved outside Helm): stop checking it, or every check would fail and log
+       for as long as a window there stays open; the sidebar finds it again if it comes back */
+    if(REAL&&REPOS.get(FS.norm(r.top))===r&&!(await desktop.fs.exists(r.top).catch(()=>true))){r.again=false;log.info('git','project folder gone, no longer checked');moveRepos(r.top,null);}
+  }finally{r.busy=false;if(r.again){r.again=false;refreshRepo(r);}}
 }
 /* Which projects need checking, and how often:
    - only "active" ones: the sidebar root's repo, a project row you can see, or one with a window or peek in it;
