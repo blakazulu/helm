@@ -1,4 +1,5 @@
 mod admin;
+mod agents;
 mod claude;
 mod clip;
 mod closing;
@@ -95,10 +96,28 @@ fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
+/// Ctrl+C in a terminal must stop the program running there. Whether a process
+/// ignores Ctrl+C is inherited from its parent: a Helm started by a program that
+/// ignores it (a test runner, another tool's shell) would hand that on to every
+/// shell and program it starts, and Ctrl+C (or the cockpit's Stop) would do
+/// nothing. Helm clears it for itself, so its shells start with Ctrl+C working.
+fn ctrl_c_reaches_children() {
+    use windows::Win32::System::Console::SetConsoleCtrlHandler;
+    // SAFETY: no handler routine; only the process's "ignore Ctrl+C" flag changes.
+    if let Err(e) = unsafe { SetConsoleCtrlHandler(None, false) } {
+        tracing::debug!(area = "app", reason = e.to_string().as_str(), "Ctrl+C flag unchanged");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
     // keeper runs instead of the app, and nothing else starts.
+    // Claude Code's hook (helm.exe --agent-hook): write the state file, exit.
+    if let Some(code) = agents::hook_main() {
+        std::process::exit(code);
+    }
+    ctrl_c_reaches_children();
     if let Some(code) = clip::e2e_keeper() {
         std::process::exit(code);
     }
@@ -127,6 +146,10 @@ pub fn run() {
         .manage(pty::Ptys::default())
         .manage(closing::CloseGuard::default())
         .manage(preview::Previews::default())
+        .manage(std::sync::Arc::new(commands::AgentsWatcher(
+            watch::Watcher::new(&[]),
+        )))
+        .plugin(tauri_plugin_notification::init())
         // The HTML preview's own origin (a sandboxed frame with its own CSP), and
         // no Tauri global API in frames.
         .register_uri_scheme_protocol(preview::SCHEME, |ctx, req| {
@@ -228,6 +251,15 @@ pub fn run() {
             commands::fs_rename,
             commands::fs_new_folder,
             commands::fs_lockers,
+            commands::git_run,
+            commands::agents_info,
+            commands::agents_states,
+            commands::agents_forget,
+            commands::agents_watch,
+            commands::hooks_plan,
+            commands::hooks_install,
+            commands::hooks_uninstall,
+            commands::agent_notify,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

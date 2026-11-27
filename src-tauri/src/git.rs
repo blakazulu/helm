@@ -172,6 +172,111 @@ pub fn last_commit(top: &str) -> Result<Option<LastCommit>, String> {
     Ok(last_commit_parse(&String::from_utf8_lossy(&bytes)))
 }
 
+/// Why Helm refuses to run a git command for Ship, or `None` when it may run.
+/// Ship never force-pushes and never rewrites history: no `--force`,
+/// `--force-with-lease`, `-f` or `+refspec` on a push, and only the
+/// subcommands Ship needs.
+pub fn ship_refusal(args: &[String]) -> Option<String> {
+    const ALLOWED: &[&str] = &[
+        "status",
+        "add",
+        "commit",
+        "push",
+        "fetch",
+        "checkout",
+        "merge",
+        "rev-list",
+        "rev-parse",
+        "branch",
+        "log",
+        "remote",
+        "diff",
+        "show-ref",
+    ];
+    // the subcommand: the first word that is not an option or a `-c` value
+    let mut at = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "-c" || args[i] == "-C" {
+            i += 2;
+            continue;
+        }
+        if !args[i].starts_with('-') {
+            at = Some(i);
+            break;
+        }
+        i += 1;
+    }
+    let Some(at) = at else {
+        return Some("no git subcommand".into());
+    };
+    let sub = &args[at];
+    if args[..at].iter().any(|a| a == "-C") {
+        return Some("Ship runs git in the project only".into());
+    }
+    if !ALLOWED.contains(&sub.as_str()) {
+        return Some(format!("git {sub} is not part of Ship"));
+    }
+    let after: Vec<&String> = args[at + 1..].iter().collect();
+    if sub == "push"
+        && after.iter().any(|a| {
+            a.starts_with("--force")
+                || a.as_str() == "-f"
+                || a.as_str() == "--mirror"
+                || a.as_str() == "--delete"
+                || a.as_str() == "-d"
+                || a.starts_with('+')
+                || a.contains(":+")
+                || (a.starts_with('-') && !a.starts_with("--") && a.contains('f'))
+        })
+    {
+        return Some("Ship never force-pushes or deletes remote branches".into());
+    }
+    if sub == "checkout"
+        && after
+            .iter()
+            .any(|a| a.as_str() == "-f" || a.as_str() == "--force" || a.as_str() == "--")
+    {
+        return Some("Ship never discards changes".into());
+    }
+    None
+}
+
+/// What Ship's git calls send back.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct RunResult {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Runs git with `args` in `top` for Ship: directly (no shell, so a commit
+/// message is never read by cmd.exe), no console window, in the kill-on-close
+/// job, never asking for a password in a terminal (`GIT_TERMINAL_PROMPT=0`).
+pub fn run(top: &str, args: &[String], timeout_ms: u64) -> Result<RunResult, String> {
+    if let Some(why) = ship_refusal(args) {
+        return Err(why);
+    }
+    let r = exec::run_program(
+        "git",
+        args,
+        Some(top),
+        &[("GIT_TERMINAL_PROMPT", "0")],
+        timeout_ms,
+    );
+    if let Some(f) = r.failure {
+        return Err(f);
+    }
+    if r.signal.is_some() {
+        return Err(format!("git timed out after {timeout_ms} ms"));
+    }
+    Ok(RunResult {
+        code: r.code,
+        stdout: r.stdout,
+        stderr: r.stderr,
+    })
+}
+
 /// The branch from `git status -b`'s header: `## main...origin/main [ahead 1]`
 /// gives `main`, `## No commits yet on main` gives `main`, and a detached
 /// `## HEAD (no branch)` gives `HEAD` (what `git rev-parse --abbrev-ref HEAD`
@@ -604,5 +709,69 @@ mod tests {
             hebrew.clone(),
         ]);
         assert_eq!(got, vec![repo, worktree, hebrew]);
+    }
+
+    fn v(args: &[&str]) -> Vec<String> {
+        args.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn ship_never_force_pushes() {
+        for bad in [
+            &["push", "--force", "origin", "main"][..],
+            &["push", "-f", "origin", "main"],
+            &["push", "--force-with-lease", "origin"],
+            &["push", "origin", "+main"],
+            &["push", "origin", "main:+main"],
+            &["push", "--delete", "origin", "x"],
+            &["push", "-uf", "origin", "main"],
+            &["checkout", "-f", "main"],
+            &["reset", "--hard"],
+            &["clean", "-fdx"],
+            &[],
+        ] {
+            assert!(ship_refusal(&v(bad)).is_some(), "{bad:?}");
+        }
+        for ok in [
+            &["push", "origin", "main"][..],
+            &["push", "-u", "origin", "main"],
+            &["-c", "core.quotepath=false", "status"],
+            &["commit", "-F", "msg.txt"],
+            &["merge", "--no-edit", "main"],
+            &["rev-list", "--left-right", "--count", "origin/main...main"],
+        ] {
+            assert_eq!(ship_refusal(&v(ok)), None, "{ok:?}");
+        }
+    }
+
+    // Ship's git: a commit message with shell characters goes in untouched, and
+    // a push to a local bare remote leaves rev-list at 0 0.
+    #[test]
+    fn run_commits_and_pushes_to_a_bare_remote() {
+        let dir = temp_repo();
+        let top = dir.path().to_string_lossy().into_owned();
+        let bare = tempfile::tempdir().unwrap();
+        git(bare.path(), &["init", "--quiet", "--bare"]);
+        std::fs::write(dir.path().join("a.txt"), "one\n").unwrap();
+        let run_ok = |args: &[&str]| {
+            let r = run(&top, &v(args), 30_000).unwrap();
+            assert_eq!(r.code, Some(0), "git {args:?}: {}", r.stderr);
+            r
+        };
+        run_ok(&["add", "-A"]);
+        run_ok(&[
+            "commit",
+            "--no-verify",
+            "-m",
+            "feat: a & b | %PATH% \"quoted\"",
+        ]);
+        let msg = run_ok(&["log", "-1", "--format=%s"]);
+        assert_eq!(msg.stdout.trim(), "feat: a & b | %PATH% \"quoted\"");
+        let remote = bare.path().to_string_lossy().into_owned();
+        run_ok(&["remote", "add", "origin", &remote]);
+        run_ok(&["push", "-u", "origin", "main"]);
+        let c = run_ok(&["rev-list", "--left-right", "--count", "origin/main...main"]);
+        assert_eq!(c.stdout.split_whitespace().collect::<Vec<_>>(), ["0", "0"]);
+        assert!(run(&top, &v(&["push", "--force", "origin", "main"]), 5_000).is_err());
     }
 }

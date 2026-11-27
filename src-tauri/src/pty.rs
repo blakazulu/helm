@@ -66,6 +66,21 @@ pub struct SpawnOptions {
     pub cwd: String,
     pub cols: u16,
     pub rows: u16,
+    /// Variables added for the shell: only names that start with `HELM_`
+    /// (which terminal and agent this is, for Claude Code hooks).
+    pub env: Vec<(String, String)>,
+}
+
+/// True for a variable the page may set on a shell: `HELM_` plus capitals,
+/// digits and underscores.
+pub fn env_allowed(name: &str) -> bool {
+    name.len() <= 64
+        && name.strip_prefix("HELM_").is_some_and(|rest| {
+            !rest.is_empty()
+                && rest
+                    .bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        })
 }
 
 enum Input {
@@ -238,6 +253,11 @@ pub fn spawn(opts: &SpawnOptions, outer: &Job, sink: Sink) -> Result<Pty, String
         .unwrap_or_else(default_shell);
     let mut cmd = CommandBuilder::new(&file);
     cmd.args(&opts.args);
+    for (k, v) in &opts.env {
+        if env_allowed(k) {
+            cmd.env(k, v);
+        }
+    }
     if let Some(dir) = &cwd {
         cmd.cwd(dir);
     }
@@ -660,6 +680,7 @@ fn start_tracked(
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // a Tauri command's arguments are the page's named fields
 pub async fn pty_spawn(
     state: tauri::State<'_, Ptys>,
     file: Option<String>,
@@ -667,6 +688,7 @@ pub async fn pty_spawn(
     cwd: String,
     cols: u16,
     rows: u16,
+    env: Option<std::collections::HashMap<String, String>>,
     on_event: Channel<PtyEvent>,
 ) -> Result<u32, String> {
     let id = state.next.fetch_add(1, Ordering::Relaxed) + 1;
@@ -677,6 +699,11 @@ pub async fn pty_spawn(
         cwd,
         cols,
         rows,
+        env: env
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|(k, _)| env_allowed(k))
+            .collect(),
     };
     tauri::async_runtime::spawn_blocking(move || {
         timed_with("pty", "spawn", OkLevel::Info, |kv| {
@@ -772,6 +799,18 @@ mod tests {
             cwd: cwd.to_string(),
             cols: 200,
             rows: 50,
+            env: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn only_helm_variables_reach_a_shell() {
+        assert!(env_allowed("HELM_AGENT_ID"));
+        assert!(env_allowed("HELM_AGENT_DIR"));
+        for bad in [
+            "PATH", "HELM_", "helm_x", "HELM_a", "HELM_X-Y", "COMSPEC", "",
+        ] {
+            assert!(!env_allowed(bad), "{bad}");
         }
     }
 

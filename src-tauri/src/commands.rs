@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
 
 use crate::admin::{self, AdminState};
+use crate::agents;
 use crate::claude;
 use crate::clip::{self, ClipFiles};
 use crate::e2e::{self, E2eInfo};
@@ -533,6 +534,170 @@ pub async fn fs_lockers(paths: Vec<String>) -> Result<Vec<locks::Locker>, String
         })
     })
     .await?
+}
+
+// ---- agent cockpit (Tauri only) --------------------------------------------
+
+/// Ship's git calls: git with `args` in `top`, directly (no shell), never a
+/// force-push. Logged with the subcommand and the exit code only (never a
+/// commit message or other arguments).
+#[tauri::command]
+pub async fn git_run(
+    top: String,
+    args: Vec<String>,
+    timeout_ms: Option<u64>,
+) -> Result<git::RunResult, String> {
+    blocking(move || {
+        timed_with("ship", "git", OkLevel::Info, |kv| {
+            let sub = args
+                .iter()
+                .find(|a| !a.starts_with('-') && !a.contains('='))
+                .map_or("", String::as_str);
+            kv.str("top", &top).str("command", &format!("git {sub}"));
+            let r = git::run(&top, &args, timeout_ms.unwrap_or(120_000))?;
+            match r.code {
+                Some(c) => kv.num("code", c),
+                None => kv.str("code", "none"),
+            };
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// Where hook state files go, for the shells' `HELM_AGENT_DIR`.
+#[derive(serde::Serialize)]
+pub struct AgentsInfo {
+    pub dir: String,
+}
+
+#[tauri::command]
+pub fn agents_info() -> AgentsInfo {
+    AgentsInfo {
+        dir: agents::dir().to_string_lossy().into_owned(),
+    }
+}
+
+/// Every hook state file (kept for 2 days).
+#[tauri::command]
+pub async fn agents_states() -> Result<Vec<agents::HookState>, String> {
+    blocking(move || {
+        timed_with("agents", "states", OkLevel::Debug, |kv| {
+            let s = agents::read_states(&agents::dir());
+            kv.num("states", s.len());
+            Ok(s)
+        })
+    })
+    .await?
+}
+
+/// A window closed: its state file goes.
+#[tauri::command]
+pub fn agents_forget(id: String) {
+    agents::forget(&agents::dir(), &id);
+}
+
+/// The hook state watcher: a change in the agents folder streams to
+/// `on_change`. Separate from the project watcher, which ignores Helm's own
+/// data folder.
+pub struct AgentsWatcher(pub Watcher);
+
+#[tauri::command]
+pub async fn agents_watch(
+    state: tauri::State<'_, Arc<AgentsWatcher>>,
+    on_change: Channel<WatchEvent>,
+) -> Result<SetResult, String> {
+    let w = state.inner().clone();
+    blocking(move || {
+        timed_with("agents", "watch", OkLevel::Info, |kv| {
+            let dir = agents::dir();
+            std::fs::create_dir_all(&dir)
+                .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+            let top = dir.to_string_lossy().into_owned();
+            let r = w.0.set(&[top], move |e| on_change.send(e).is_ok())?;
+            kv.num("watching", r.watching);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+fn hook_exe() -> Result<std::path::PathBuf, String> {
+    std::env::current_exe().map_err(|e| format!("could not find Helm's own program: {e}"))
+}
+
+fn claude_settings() -> Result<std::path::PathBuf, String> {
+    agents::claude_settings().ok_or_else(|| "could not find Claude Code's folder".to_string())
+}
+
+/// What Install hooks would add, and whether they are in already.
+#[tauri::command]
+pub async fn hooks_plan() -> Result<agents::HooksPlan, String> {
+    blocking(move || {
+        timed_with("agents", "hooks plan", OkLevel::Debug, |kv| {
+            let p = agents::plan(&claude_settings()?, &hook_exe()?)?;
+            kv.num("installed", p.installed).num("partial", p.partial);
+            Ok(p)
+        })
+    })
+    .await?
+}
+
+/// Settings > Agents > Install (only from the user's click): backs up
+/// Claude Code's settings.json and merges Helm's three hooks into it.
+#[tauri::command]
+pub async fn hooks_install() -> Result<agents::HooksDone, String> {
+    blocking(move || {
+        timed_with("agents", "hooks install", OkLevel::Info, |kv| {
+            let path = claude_settings()?;
+            kv.str("path", &path.to_string_lossy());
+            let d = agents::install(&path, &hook_exe()?)?;
+            kv.num("backup", d.backup.is_some());
+            Ok(d)
+        })
+    })
+    .await?
+}
+
+/// Settings > Agents > Uninstall: removes exactly Helm's hooks (after a backup).
+#[tauri::command]
+pub async fn hooks_uninstall() -> Result<agents::HooksDone, String> {
+    blocking(move || {
+        timed_with("agents", "hooks uninstall", OkLevel::Info, |kv| {
+            let path = claude_settings()?;
+            kv.str("path", &path.to_string_lossy());
+            let d = agents::uninstall(&path)?;
+            kv.num("backup", d.backup.is_some());
+            Ok(d)
+        })
+    })
+    .await?
+}
+
+/// A desktop notification (an agent finished, failed or waits). The text is
+/// shown, never logged. Sandbox mode logs it and shows nothing.
+#[tauri::command]
+pub fn agent_notify(
+    app: tauri::AppHandle,
+    kind: String,
+    title: String,
+    body: String,
+) -> Result<bool, String> {
+    timed_with("agents", "notify", OkLevel::Info, |kv| {
+        kv.str("kind", &kind);
+        if e2e::active() {
+            kv.str("shown", "no (sandbox)");
+            return Ok(false);
+        }
+        use tauri_plugin_notification::NotificationExt;
+        app.notification()
+            .builder()
+            .title(title)
+            .body(body)
+            .show()
+            .map_err(|e| e.to_string())?;
+        Ok(true)
+    })
 }
 
 // ---- log --------------------------------------------------------------------

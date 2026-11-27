@@ -108,12 +108,40 @@ pub fn run_command(command: &str, cwd: Option<&str>, timeout_ms: u64) -> ExecRes
     run(command, cwd, timeout_ms, true)
 }
 
+/// Runs `program` with `args` directly (no cmd.exe, so nothing in an argument
+/// is ever read by a shell), with no console window and the same jobs,
+/// output cap and timeout as `run_command`. `env` adds variables for it.
+pub fn run_program(
+    program: &str,
+    args: &[String],
+    cwd: Option<&str>,
+    env: &[(&str, &str)],
+    timeout_ms: u64,
+) -> ExecResult {
+    let mut cmd = Command::new(program);
+    cmd.args(args);
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    run_with(cmd, program, cwd, timeout_ms, true)
+}
+
 /// `own_job` false skips the per-command job, so a timeout ends only cmd.exe
 /// (the fallback path when that job cannot be created; tests use it).
 fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> ExecResult {
     let mut cmd = Command::new("cmd.exe");
-    cmd.raw_arg(format!("/d /s /c \"{command}\""))
-        .stdin(Stdio::null())
+    cmd.raw_arg(format!("/d /s /c \"{command}\""));
+    run_with(cmd, "cmd.exe", cwd, timeout_ms, own_job)
+}
+
+fn run_with(
+    mut cmd: Command,
+    name: &str,
+    cwd: Option<&str>,
+    timeout_ms: u64,
+    own_job: bool,
+) -> ExecResult {
+    cmd.stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .creation_flags(CREATE_NO_WINDOW.0);
@@ -122,7 +150,7 @@ fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> Exec
     }
     let mut child = match cmd.spawn() {
         Ok(c) => c,
-        Err(e) => return ExecResult::failed(format!("could not start cmd.exe: {e}")),
+        Err(e) => return ExecResult::failed(format!("could not start {name}: {e}")),
     };
 
     // Global job first, so the per-command job nests inside it.
@@ -175,7 +203,7 @@ fn run(command: &str, cwd: Option<&str>, timeout_ms: u64, own_job: bool) -> Exec
             signal = Some("SIGTERM".to_string());
         } else {
             let why = format!(
-                "could not wait for cmd.exe: {}",
+                "could not wait for {name}: {}",
                 std::io::Error::last_os_error()
             );
             note = format!("\nhelm: {why}");
@@ -282,6 +310,23 @@ mod tests {
             took < PIPE_GRACE + Duration::from_millis(1_000),
             "took {took:?}"
         );
+    }
+
+    #[test]
+    fn run_program_passes_arguments_untouched() {
+        // No shell: & and % stay literal.
+        let r = run_program(
+            "git",
+            &["--version".to_string()],
+            None,
+            &[("HELM_X", "1")],
+            30_000,
+        );
+        assert_eq!(r.code, Some(0));
+        assert!(r.stdout.starts_with("git version"), "{}", r.stdout);
+        let r = run_program("no-such-program-helm", &[], None, &[], 5_000);
+        assert_eq!(r.code, None);
+        assert!(r.failure.is_some());
     }
 
     // A command that exits shortly before its deadline reports its exit code.
