@@ -910,17 +910,21 @@ pub async fn machine_procs(
 }
 
 /// Ends a process (and the ones it started) after the page asked the user.
+/// `started` is the start time the process list gave (optional until the page
+/// sends it; then it becomes required).
 #[tauri::command]
 pub async fn machine_kill(
     state: MachineState<'_>,
     pid: u32,
     name: String,
+    started: Option<u64>,
 ) -> Result<crate::machine::Killed, String> {
     let m = state.inner().clone();
     blocking(move || {
         timed_with("machine", "kill", OkLevel::Info, |kv| {
-            kv.str("name", &name);
-            let r = m.kill(pid, &name)?;
+            kv.str("name", &name)
+                .num("checked_start", started.is_some());
+            let r = m.kill(pid, &name, started)?;
             kv.num("ended", r.ended);
             Ok(r)
         })
@@ -941,6 +945,23 @@ pub async fn machine_power(state: MachineState<'_>, watts: u32) -> Result<f64, S
     .await?
 }
 
+/// An adb action for the page: the page gets adb's own words (they may name a
+/// device address or a path), the log only "<action> failed".
+fn adb_logged<T>(
+    action: &str,
+    ok: OkLevel,
+    f: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let mut full = None;
+    let r = timed_with("android", action, ok, |_| {
+        f().map_err(|e| {
+            full = Some(e);
+            format!("{action} failed")
+        })
+    });
+    r.map_err(|fixed| full.unwrap_or(fixed))
+}
+
 /// adb, its version and the connected devices.
 #[tauri::command]
 pub async fn adb_state(state: AdbState<'_>) -> Result<crate::android::AdbState, String> {
@@ -959,32 +980,26 @@ pub async fn adb_state(state: AdbState<'_>) -> Result<crate::android::AdbState, 
 #[tauri::command]
 pub async fn adb_battery(state: AdbState<'_>, serial: String) -> Result<Option<u32>, String> {
     let a = state.inner().clone();
-    blocking(move || timed_with("android", "battery", OkLevel::Debug, |_| a.battery(&serial)))
-        .await?
+    blocking(move || adb_logged("battery", OkLevel::Debug, || a.battery(&serial))).await?
 }
 
 /// Pairs with a phone (Wireless debugging). The code is never stored or logged.
 #[tauri::command]
 pub async fn adb_pair(state: AdbState<'_>, host: String, code: String) -> Result<(), String> {
     let a = state.inner().clone();
-    blocking(move || timed_with("android", "pair", OkLevel::Info, |_| a.pair(&host, &code))).await?
+    blocking(move || adb_logged("pair", OkLevel::Info, || a.pair(&host, &code))).await?
 }
 
 #[tauri::command]
 pub async fn adb_connect(state: AdbState<'_>, host: String) -> Result<(), String> {
     let a = state.inner().clone();
-    blocking(move || timed_with("android", "connect", OkLevel::Info, |_| a.connect(&host))).await?
+    blocking(move || adb_logged("connect", OkLevel::Info, || a.connect(&host))).await?
 }
 
 #[tauri::command]
 pub async fn adb_disconnect(state: AdbState<'_>, host: String) -> Result<(), String> {
     let a = state.inner().clone();
-    blocking(move || {
-        timed_with("android", "disconnect", OkLevel::Info, |_| {
-            a.disconnect(&host)
-        })
-    })
-    .await?
+    blocking(move || adb_logged("disconnect", OkLevel::Info, || a.disconnect(&host))).await?
 }
 
 /// Installs an APK on a device; true when the app was started after it.
@@ -997,8 +1012,7 @@ pub async fn adb_install(
 ) -> Result<bool, String> {
     let a = state.inner().clone();
     blocking(move || {
-        timed_with("android", "install", OkLevel::Info, |kv| {
-            kv.num("bytes", std::fs::metadata(&apk).map_or(0, |m| m.len()));
+        adb_logged("install", OkLevel::Info, || {
             a.install(&serial, &apk, app_id.as_deref())
         })
     })
@@ -1011,17 +1025,11 @@ pub async fn adb_files(
     serial: String,
 ) -> Result<Vec<crate::android::RemoteFile>, String> {
     let a = state.inner().clone();
-    blocking(move || {
-        timed_with("android", "files", OkLevel::Info, |kv| {
-            let f = a.files(&serial)?;
-            kv.num("files", f.len());
-            Ok(f)
-        })
-    })
-    .await?
+    blocking(move || adb_logged("files", OkLevel::Info, || a.files(&serial))).await?
 }
 
-/// Pulls a file or folder from the phone into `dest` (created when missing).
+/// Pulls a file or folder from the phone into `dest`, a project's
+/// `device-pulls` folder (created when missing).
 #[tauri::command]
 pub async fn adb_pull(
     state: AdbState<'_>,
@@ -1030,12 +1038,7 @@ pub async fn adb_pull(
     dest: String,
 ) -> Result<String, String> {
     let a = state.inner().clone();
-    blocking(move || {
-        timed_with("android", "pull", OkLevel::Info, |_| {
-            a.pull(&serial, &remote, &dest)
-        })
-    })
-    .await?
+    blocking(move || adb_logged("pull", OkLevel::Info, || a.pull(&serial, &remote, &dest))).await?
 }
 
 /// The Android projects among the sidebar's projects, with their newest APK.

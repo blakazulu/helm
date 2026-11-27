@@ -36,8 +36,10 @@ pub struct Job {
     /// Local date and time without a zone ("2026-11-27T22:30:00"), or None.
     pub next_at: Option<String>,
     pub last_at: Option<String>,
-    /// The last run's result: 0 ok, otherwise the code; None: never ran.
+    /// The last run's result: 0 ok, otherwise the code; None: never ran, or stopped.
     pub last_result: Option<i64>,
+    /// The last run was stopped (by the user or the task's time limit), not failed.
+    pub stopped: bool,
     pub running: bool,
     pub enabled: bool,
     /// The project a bot works in.
@@ -370,10 +372,19 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
 pub fn last_result(code: i32) -> (Option<i64>, bool) {
     match code as u32 {
         0x0004_1303 => (None, false),                  // has not run yet
+        STOPPED => (None, false),                      // stopped, not failed (see `stopped`)
         0x0004_1301 => (Some(0), true),                // running now
         0x0004_1300 | 0x0004_1325 => (Some(0), false), // ready / queued
         c => (Some(i64::from(c as i32)), false),
     }
+}
+
+/// SCHED_S_TASK_TERMINATED: the last run was stopped (the user or a time limit).
+const STOPPED: u32 = 0x0004_1306;
+
+/// Whether a result code says the last run was stopped rather than failed.
+pub fn stopped(code: i32) -> bool {
+    code as u32 == STOPPED
 }
 
 /// One CSV line (quoted fields with "" for a quote).
@@ -437,6 +448,7 @@ pub fn parse_schtasks_csv(out: &str, tops: &[String]) -> Vec<Job> {
             last_at: Some(f[5].clone())
                 .filter(|s| s.chars().any(|c| c.is_ascii_digit()) && !s.starts_with("11/30/1999")),
             last_result: code.map(|c| last_result(c as i32).0).unwrap_or(None),
+            stopped: code.is_some_and(|c| stopped(c as i32)),
             running: f[3].eq_ignore_ascii_case("running"),
             enabled,
             project,
@@ -491,6 +503,7 @@ pub fn parse_claude_tasks(text: &str, file: &str, project: Option<&str>) -> Vec<
                 .and_then(|x| x.as_str())
                 .map(str::to_string),
             last_result: None,
+            stopped: false,
             running: false,
             enabled: t.get("paused").and_then(|x| x.as_bool()) != Some(true),
             project: project.map(str::to_string),
@@ -600,6 +613,7 @@ fn job_of(r: &Raw, tops: &[String]) -> Option<Job> {
         } else {
             None
         },
+        stopped: ole_date(r.last).is_some() && stopped(r.result),
         running: r.running || running_code,
         enabled: r.enabled,
         project,
@@ -731,6 +745,7 @@ impl Tasks {
                         next_at: t.enabled.then(|| "2030-01-06T03:00:00".to_string()),
                         last_at: Some("2026-11-22T03:00:00".into()),
                         last_result: Some(if i == 0 && t.runs == 0 { 1 } else { 0 }),
+                        stopped: false,
                         running: false,
                         enabled: t.enabled,
                         project,
@@ -809,6 +824,14 @@ impl Tasks {
             .ok_or_else(|| "That task is gone".to_string())
     }
 
+    /// The task, only when it is one Helm lists (the user's own): Windows' and
+    /// other vendors' tasks are never run, paused or read, whatever id the page sends.
+    fn own(&self, id: &str) -> Result<Raw, String> {
+        let raw = self.find(id)?;
+        job_of(&raw, &[]).ok_or_else(|| "Helm only changes your own tasks".to_string())?;
+        Ok(raw)
+    }
+
     /// Starts a Windows task now.
     pub fn run(&self, id: &str) -> Result<(), String> {
         if e2e::active() {
@@ -824,7 +847,7 @@ impl Tasks {
         if id.starts_with("claude:") {
             return Err("Claude tasks run inside Claude Code".into());
         }
-        self.find(id)?;
+        self.own(id)?;
         com_task(id, |t| unsafe {
             t.Run(&windows::Win32::System::Variant::VARIANT::default())
                 .map(|_| ())
@@ -846,6 +869,7 @@ impl Tasks {
         if id.starts_with("claude:") {
             return Err("Pause a Claude task in Claude Code".into());
         }
+        self.own(id)?;
         com_task(id, |t| unsafe {
             t.SetEnabled(windows::Win32::Foundation::VARIANT_BOOL::from(on))
         })
@@ -863,7 +887,7 @@ impl Tasks {
             }
             return tail(&p, 40);
         }
-        let raw = self.find(id)?;
+        let raw = self.own(id)?;
         let (_, args, dir, _) = task_action(&raw.xml);
         let p = log_path(&args, &dir).ok_or_else(|| "This task names no log file".to_string())?;
         tail(&p, 40)
@@ -1056,6 +1080,9 @@ mod tests {
         assert_eq!(last_result(0x41303), (None, false));
         assert_eq!(last_result(0x41301), (Some(0), true));
         assert_eq!(last_result(1), (Some(1), false));
+        // stopped is not failed
+        assert_eq!(last_result(0x41306), (None, false));
+        assert!(stopped(0x41306) && !stopped(1) && !stopped(0));
         assert_eq!(
             last_result(0x8007_0002_u32 as i32),
             (Some(-2_147_024_894), false)
@@ -1086,6 +1113,23 @@ mod tests {
             csv_fields("\"a \"\"b\"\"\",c,,\"d,e\""),
             vec!["a \"b\"", "c", "", "d,e"]
         );
+    }
+
+    #[test]
+    fn only_the_users_own_tasks_are_changed() {
+        let raw = |path: &str, author: &str| Raw {
+            path: path.into(),
+            xml: XML.replace(r"PC\Liraz", author),
+            enabled: true,
+            running: false,
+            last: 0.0,
+            next: 0.0,
+            result: 0,
+        };
+        assert!(job_of(&raw(r"\Clean Downloads", r"PC\Liraz"), &[]).is_some());
+        assert!(job_of(&raw(r"\Microsoft\Windows\Defrag\ScheduledDefrag", ""), &[]).is_none());
+        assert!(job_of(&raw(r"\Some task", "Microsoft Corporation"), &[]).is_none());
+        assert!(job_of(&raw(r"\GoogleUpdateTaskMachineCore", ""), &[]).is_none());
     }
 
     #[test]

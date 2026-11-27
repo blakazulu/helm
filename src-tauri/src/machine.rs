@@ -25,7 +25,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
@@ -119,6 +119,9 @@ pub struct Proc {
     pub path: Option<String>,
     /// Why it cannot be ended from Helm (None: it can).
     pub sys: Option<String>,
+    /// When it started (FILETIME, 100 ns ticks): the page sends it back with End, so a
+    /// process id Windows has given to a newer process is never ended by mistake.
+    pub started: u64,
 }
 
 #[derive(Debug, Serialize)]
@@ -179,17 +182,21 @@ const CRITICAL: &[&str] = &[
     "wudfhost.exe",
     "spoolsv.exe",
     "msmpeng.exe",
+    "explorer.exe",
 ];
 
 /// Why a process may not be ended from Helm, or None when it may.
-/// `session` is its Windows session (0: a service), `helm_part` whether it
-/// belongs to Helm's own window (its WebView2 processes), `sandbox_ok` whether
-/// sandbox mode allows it (only Helm's child processes; always true outside).
+/// `session` is its Windows session (0: a service; another than Helm's: another
+/// user's), `helm_part` whether it is part of Helm (its window's WebView2
+/// processes, a terminal's shell, any process Helm started itself), `sandbox_ok`
+/// whether sandbox mode allows it (only Helm's own child processes; always true
+/// outside).
 pub fn refusal(
     name: &str,
     pid: u32,
     own: u32,
     session: Option<u32>,
+    own_session: Option<u32>,
     helm_part: bool,
     sandbox_ok: bool,
 ) -> Option<&'static str> {
@@ -198,7 +205,7 @@ pub fn refusal(
         return Some("This is Helm");
     }
     if helm_part {
-        return Some("Part of Helm's window");
+        return Some("Part of Helm");
     }
     if pid == 0 || pid == 4 || CRITICAL.contains(&n.as_str()) {
         return Some("Windows needs this process");
@@ -206,10 +213,144 @@ pub fn refusal(
     if session == Some(0) {
         return Some("A Windows service");
     }
+    if let (Some(a), Some(b)) = (session, own_session)
+        && a != b
+    {
+        return Some("Another user's process");
+    }
     if !sandbox_ok {
         return Some("Sandbox mode: only Helm's own child processes");
     }
     None
+}
+
+/// The processes `own` runs inside: its parent, the parent's parent, and so on
+/// (a parent may not be younger than its child, or its id was reused).
+pub fn ancestors(pairs: &[(u32, u32)], own: u32, started: &HashMap<u32, u64>) -> HashSet<u32> {
+    let parent: HashMap<u32, u32> = pairs.iter().map(|&(p, pp)| (p, pp)).collect();
+    let mut out = HashSet::new();
+    let mut cur = own;
+    while let Some(&pp) = parent.get(&cur) {
+        if pp == cur || pp == 0 || out.contains(&pp) || !parent.contains_key(&pp) {
+            break;
+        }
+        if let (Some(c), Some(a)) = (started.get(&cur), started.get(&pp))
+            && a > c
+        {
+            break;
+        }
+        out.insert(pp);
+        cur = pp;
+    }
+    out
+}
+
+/// What decides which processes Helm may end, read once per list or End.
+pub struct Guard {
+    pub own: u32,
+    pub own_session: Option<u32>,
+    pub sandbox: bool,
+    /// Every process Helm started, directly or not.
+    pub mine: HashSet<u32>,
+    /// Helm itself, the processes it started directly (its window's WebView2,
+    /// terminal shells, commands it runs) and everything under its window.
+    pub core: HashSet<u32>,
+    /// The processes Helm runs inside.
+    pub above: HashSet<u32>,
+}
+
+impl Guard {
+    pub fn new(
+        own: u32,
+        own_session: Option<u32>,
+        sandbox: bool,
+        pairs: &[(u32, u32)],
+        started: &HashMap<u32, u64>,
+        names: &HashMap<u32, String>,
+    ) -> Guard {
+        let mine = descendants(pairs, own, started);
+        let mut core: HashSet<u32> = HashSet::from([own]);
+        for &(pid, ppid) in pairs {
+            if ppid == own && mine.contains(&pid) {
+                core.insert(pid);
+                if names
+                    .get(&pid)
+                    .is_some_and(|n| n.eq_ignore_ascii_case("msedgewebview2.exe"))
+                {
+                    core.extend(descendants(pairs, pid, started));
+                }
+            }
+        }
+        Guard {
+            own,
+            own_session,
+            sandbox,
+            mine,
+            core,
+            above: ancestors(pairs, own, started),
+        }
+    }
+
+    pub fn why_not(&self, pid: u32, name: &str, session: Option<u32>) -> Option<&'static str> {
+        if self.above.contains(&pid) {
+            return Some("Helm runs inside it");
+        }
+        refusal(
+            name,
+            pid,
+            self.own,
+            session,
+            self.own_session,
+            self.core.contains(&pid),
+            !self.sandbox || self.mine.contains(&pid),
+        )
+    }
+
+    /// The processes to end for `target`, the ones it started first (deepest
+    /// first), `target` last; an error when it or any of them may not be ended.
+    pub fn plan(
+        &self,
+        target: u32,
+        pairs: &[(u32, u32)],
+        started: &HashMap<u32, u64>,
+        names: &HashMap<u32, String>,
+        session: impl Fn(u32) -> Option<u32>,
+    ) -> Result<Vec<u32>, String> {
+        let tname = names.get(&target).map_or("that process", |n| n.as_str());
+        let tree = descendants(pairs, target, started);
+        if tree.contains(&self.own) || self.above.contains(&target) {
+            return Err(format!("Helm does not end {tname}: Helm runs inside it"));
+        }
+        if let Some(why) = self.why_not(target, tname, session(target)) {
+            return Err(format!("Helm does not end {tname}: {}", why.to_lowercase()));
+        }
+        // depth of each member below the target
+        let parent: HashMap<u32, u32> = pairs.iter().map(|&(p, pp)| (p, pp)).collect();
+        let depth = |mut p: u32| {
+            let mut d = 0;
+            while p != target && d < 64 {
+                match parent.get(&p) {
+                    Some(&pp) => p = pp,
+                    None => break,
+                }
+                d += 1;
+            }
+            d
+        };
+        let mut order: Vec<u32> = tree.iter().copied().collect();
+        for m in &order {
+            let n = names.get(m).map_or("a process", |n| n.as_str());
+            if let Some(why) = self.why_not(*m, n, session(*m)) {
+                return Err(format!(
+                    "Helm does not end {tname}: it started {n}, which Helm does not end ({})",
+                    why.to_lowercase()
+                ));
+            }
+        }
+        order.sort_by_key(|m| std::cmp::Reverse(depth(*m)));
+        order.push(target);
+        Ok(order)
+    }
 }
 
 /// Every process started (directly or not) by `root`, from (pid, parent pid)
@@ -456,6 +597,54 @@ fn session_of(pid: u32) -> Option<u32> {
         .map(|_| s)
 }
 
+/// Why one process of an End could not be ended.
+#[derive(Debug, PartialEq)]
+enum Ended {
+    /// It has ended, or its id now belongs to another process.
+    Gone,
+    /// Windows refused (another user's, protected).
+    Denied,
+}
+
+/// Ends `pid` only if, on the very handle used to end it, its start time is
+/// `started` (0: not checked) and its image is `name`.
+fn end_verified(pid: u32, started: u64, name: &str) -> Result<(), Ended> {
+    // SAFETY: one handle, checked then used, closed before returning.
+    unsafe {
+        let h = OpenProcess(
+            PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+            false,
+            pid,
+        )
+        .map_err(|e| {
+            if e.code().0 as u32 == 0x8007_0057 {
+                Ended::Gone
+            } else {
+                Ended::Denied
+            }
+        })?;
+        let r = (|| {
+            let (mut c, mut x, mut k, mut u) = Default::default();
+            GetProcessTimes(h, &mut c, &mut x, &mut k, &mut u).map_err(|_| Ended::Denied)?;
+            if started != 0 && ticks(c) != started {
+                return Err(Ended::Gone);
+            }
+            let mut buf = [0u16; 1024];
+            let mut n = buf.len() as u32;
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n)
+                .map_err(|_| Ended::Denied)?;
+            let path = String::from_utf16_lossy(&buf[..n as usize]);
+            let base = path.rsplit(['\\', '/']).next().unwrap_or("");
+            if !name.is_empty() && !base.eq_ignore_ascii_case(name) {
+                return Err(Ended::Gone);
+            }
+            TerminateProcess(h, 1).map_err(|_| Ended::Denied)
+        })();
+        let _ = CloseHandle(h);
+        r
+    }
+}
+
 /// The `GPU Process Memory` counters (dedicated VRAM per process), kept open.
 struct Pdh {
     query: usize,
@@ -548,8 +737,9 @@ type ProcTimes = (HashMap<(u32, u64), u64>, Option<Instant>);
 
 #[derive(Default)]
 pub struct Machine {
-    gpu: OnceLock<Gpu>,
-    cpu_prev: Mutex<Option<(u64, u64)>>,
+    /// The GPU and when it was opened; a failed open is tried again after a minute.
+    gpu: Mutex<Option<(Arc<Gpu>, Instant)>>,
+    cpu_prev: Mutex<Option<((u64, u64), Instant)>>,
     /// (pid, start time) -> CPU time at the last list, and when that was.
     proc_prev: Mutex<ProcTimes>,
     pdh: Mutex<Option<Pdh>>,
@@ -640,14 +830,27 @@ fn system_times() -> Option<(u64, u64)> {
 }
 
 const MIB: f64 = 1024.0 * 1024.0;
+/// How long "no GPU" stands before Helm looks again (a driver being installed or updated).
+const GPU_RETRY: Duration = Duration::from_secs(60);
+/// A gap longer than this between two samples (Helm was in the background) starts a new baseline.
+const CPU_GAP: Duration = Duration::from_secs(3);
 
 impl Machine {
-    fn gpu(&self) -> &Gpu {
-        self.gpu.get_or_init(open_gpu)
+    fn gpu(&self) -> Arc<Gpu> {
+        let mut g = self.gpu.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((x, at)) = g.as_ref()
+            && (!matches!(**x, Gpu::None(_)) || at.elapsed() < GPU_RETRY)
+        {
+            return x.clone();
+        }
+        let x = Arc::new(open_gpu());
+        *g = Some((x.clone(), Instant::now()));
+        x
     }
 
     pub fn info(&self) -> Info {
-        let (gpu, note) = match self.gpu() {
+        let g = self.gpu();
+        let (gpu, note) = match &*g {
             Gpu::None(why) => (None, Some(why.clone())),
             Gpu::Fake(_) => (
                 Some(GpuInfo {
@@ -722,7 +925,8 @@ impl Machine {
 
     /// nvidia-smi, at most every 3 s (a process start each time).
     fn smi_row(&self) -> Option<SmiRow> {
-        let Gpu::Smi(path) = self.gpu() else {
+        let g = self.gpu();
+        let Gpu::Smi(path) = &*g else {
             return None;
         };
         let mut c = self.smi.lock().unwrap_or_else(|e| e.into_inner());
@@ -746,7 +950,8 @@ impl Machine {
     }
 
     fn gpu_sample(&self) -> Option<GpuSample> {
-        match self.gpu() {
+        let g = self.gpu();
+        match &*g {
             Gpu::None(_) => None,
             Gpu::Fake(lim) => Some(fake_sample(*lim.lock().unwrap_or_else(|e| e.into_inner()))),
             Gpu::Nvml(n) => {
@@ -780,15 +985,26 @@ impl Machine {
 
     /// One light sample: a few system calls and NVML reads.
     pub fn sample(&self) -> Sample {
-        let now = system_times();
+        let mut now = system_times();
         let cpu = {
             let mut prev = self.cpu_prev.lock().unwrap_or_else(|e| e.into_inner());
-            let v = match (*prev, now) {
+            // the first sample, or the first after a gap (Helm was in the background): a
+            // short fresh baseline, so the value is now's and not the gap's average
+            let base = match *prev {
+                Some((p, at)) if at.elapsed() <= CPU_GAP => Some(p),
+                _ => {
+                    std::thread::sleep(Duration::from_millis(200));
+                    let b = now;
+                    now = system_times();
+                    b
+                }
+            };
+            let v = match (base, now) {
                 (Some(p), Some(n)) => cpu_percent(p, n),
                 _ => 0.0,
             };
-            if now.is_some() {
-                *prev = now;
+            if let Some(n) = now {
+                *prev = Some((n, Instant::now()));
             }
             v
         };
@@ -818,11 +1034,18 @@ impl Machine {
                 details.insert(e.pid, d);
             }
         }
-        let mine = descendants(&pairs, own, &started);
+        let names: HashMap<u32, String> = all.iter().map(|e| (e.pid, e.name.clone())).collect();
+        let guard = Guard::new(own, session_of(own), sandbox, &pairs, &started, &names);
+        let mine = &guard.mine;
         let vram = self.pdh_read();
         let now = Instant::now();
         let mut prev = self.proc_prev.lock().unwrap_or_else(|e| e.into_inner());
-        let secs = prev.1.map_or(0.0, |t| now.duration_since(t).as_secs_f64());
+        // a list after a gap (the dashboard was shut) starts a new baseline
+        let secs = prev
+            .1
+            .map(|t| now.duration_since(t).as_secs_f64())
+            .filter(|s| *s <= CPU_GAP.as_secs_f64())
+            .unwrap_or(0.0);
         let cores = f64::from(threads());
         let mut next = HashMap::new();
         let mut list: Vec<Proc> = Vec::new();
@@ -840,16 +1063,7 @@ impl Machine {
                     .clamp(0.0, 100.0),
                 _ => 0.0,
             };
-            let helm_part =
-                mine.contains(&e.pid) && e.name.eq_ignore_ascii_case("msedgewebview2.exe");
-            let sys = refusal(
-                &e.name,
-                e.pid,
-                own,
-                session_of(e.pid),
-                helm_part,
-                !sandbox || mine.contains(&e.pid),
-            );
+            let sys = guard.why_not(e.pid, &e.name, session_of(e.pid));
             list.push(Proc {
                 pid: e.pid,
                 name: e.name.clone(),
@@ -862,6 +1076,7 @@ impl Machine {
                 cpu,
                 path: None,
                 sys: sys.map(str::to_string),
+                started: key.1,
             });
         }
         *prev = (next, Some(now));
@@ -896,9 +1111,13 @@ impl Machine {
         r
     }
 
-    /// Ends `pid` (and the processes it started) after checking it is still
-    /// the process the page showed (`name`) and may be ended.
-    pub fn kill(&self, pid: u32, name: &str) -> Result<Killed, String> {
+    /// Ends `pid` and the processes it started (those first), after checking
+    /// it is still the process the page showed (`name`, and `started` when the
+    /// page sends it: optional until the page sends it, then required) and that
+    /// Helm may end it and every process under it. Each one is ended through a
+    /// handle on which its start time and image name were checked, so an id
+    /// Windows has reused is never ended.
+    pub fn kill(&self, pid: u32, name: &str, started_at: Option<u64>) -> Result<Killed, String> {
         let own = std::process::id();
         let all = snapshot();
         let Some(e) = all.iter().find(|e| e.pid == pid) else {
@@ -908,59 +1127,58 @@ impl Machine {
             return Err("That process has already ended (another one has its id now)".into());
         }
         let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
+        let names: HashMap<u32, String> = all.iter().map(|e| (e.pid, e.name.clone())).collect();
         let mut started = HashMap::new();
         for e in &all {
             if let Some(d) = detail(e.pid, false) {
                 started.insert(e.pid, d.started);
             }
         }
-        let mine = descendants(&pairs, own, &started);
-        let sandbox = e2e::active();
-        let helm_part = mine.contains(&pid) && e.name.eq_ignore_ascii_case("msedgewebview2.exe");
-        if let Some(why) = refusal(
-            &e.name,
-            pid,
-            own,
-            session_of(pid),
-            helm_part,
-            !sandbox || mine.contains(&pid),
-        ) {
-            return Err(format!(
-                "Helm does not end {}: {}",
-                e.name,
-                why.to_lowercase()
-            ));
+        if let Some(s) = started_at
+            && started.get(&pid).is_some_and(|t| *t != s)
+        {
+            return Err("That process has already ended (another one has its id now)".into());
         }
-        // its children first, so none is left behind with no parent
-        let tree = descendants(&pairs, pid, &started);
+        let guard = Guard::new(
+            own,
+            session_of(own),
+            e2e::active(),
+            &pairs,
+            &started,
+            &names,
+        );
+        let order = guard.plan(pid, &pairs, &started, &names, session_of)?;
         let mut ended = 0;
-        for p in tree.iter().chain(std::iter::once(&pid)) {
-            if *p == own {
-                continue;
-            }
-            // SAFETY: a terminate-only handle, closed right after.
-            let ok = unsafe {
-                match OpenProcess(PROCESS_TERMINATE, false, *p) {
-                    Ok(h) => {
-                        let r = TerminateProcess(h, 1).is_ok();
-                        let _ = CloseHandle(h);
-                        r
-                    }
-                    Err(_) => false,
-                }
+        for p in order {
+            let want = if p == pid {
+                started_at.or(started.get(&p).copied())
+            } else {
+                started.get(&p).copied()
             };
-            if ok {
-                ended += 1;
-            } else if *p == pid {
-                return Err(format!(
-                    "Windows did not let Helm end {}{}",
-                    e.name,
-                    if admin::is_elevated() {
-                        ""
-                    } else {
-                        ". It may belong to an administrator: run Helm as administrator"
-                    }
-                ));
+            match end_verified(
+                p,
+                want.unwrap_or(0),
+                names.get(&p).map_or("", |n| n.as_str()),
+            ) {
+                Ok(()) => ended += 1,
+                Err(Ended::Gone) if p == pid => {
+                    return Err(
+                        "That process has already ended (another one has its id now)".into(),
+                    );
+                }
+                Err(Ended::Denied) if p == pid => {
+                    return Err(format!(
+                        "Windows did not let Helm end {}{}",
+                        e.name,
+                        if admin::is_elevated() {
+                            ""
+                        } else {
+                            ". It may belong to an administrator: run Helm as administrator"
+                        }
+                    ));
+                }
+                // a child that ended on its own meanwhile, or that Windows protects
+                Err(_) => {}
             }
         }
         Ok(Killed { ended })
@@ -969,7 +1187,8 @@ impl Machine {
     /// Sets the GPU power limit to `watts`. Needs administrator rights.
     pub fn set_power(&self, watts: u32) -> Result<f64, String> {
         let w = f64::from(watts);
-        match self.gpu() {
+        let g = self.gpu();
+        match &*g {
             Gpu::None(why) => Err(why.clone()),
             Gpu::Fake(lim) => {
                 if std::env::var("HELM_E2E_GPU_ADMIN").as_deref() == Ok("0") {
@@ -985,9 +1204,12 @@ impl Machine {
                 if !admin::is_elevated() {
                     return Err(NOT_ADMIN.into());
                 }
+                let mw = watts
+                    .checked_mul(1000)
+                    .ok_or_else(|| format!("{watts} W is not a power limit"))?;
                 let mut d = n.device_by_index(0).map_err(|e| e.to_string())?;
                 if let Ok(l) = d.power_management_limit_constraints()
-                    && (watts * 1000 < l.min_limit || watts * 1000 > l.max_limit)
+                    && (mw < l.min_limit || mw > l.max_limit)
                 {
                     return Err(format!(
                         "The card accepts {} to {} W, not {watts} W",
@@ -995,7 +1217,7 @@ impl Machine {
                         l.max_limit / 1000
                     ));
                 }
-                d.set_power_management_limit(watts * 1000)
+                d.set_power_management_limit(mw)
                     .map_err(|e| format!("NVIDIA driver refused: {e}"))?;
                 Ok(d.enforced_power_limit()
                     .map_or(w, |v| f64::from(v) / 1000.0))
@@ -1003,6 +1225,16 @@ impl Machine {
             Gpu::Smi(path) => {
                 if !admin::is_elevated() {
                     return Err(NOT_ADMIN.into());
+                }
+                let row = self.smi_row();
+                let lo = row.as_ref().and_then(|r| r.min_limit);
+                let hi = row.as_ref().and_then(|r| r.max_limit);
+                if lo.is_some_and(|l| w < l.floor()) || hi.is_some_and(|h| w > h.ceil()) {
+                    return Err(format!(
+                        "The card accepts {} to {} W, not {watts} W",
+                        lo.map_or(0.0, f64::round),
+                        hi.map_or(0.0, f64::round)
+                    ));
                 }
                 let r = exec::run_program(
                     &path.to_string_lossy(),
@@ -1053,44 +1285,123 @@ mod tests {
     #[test]
     fn system_processes_and_helm_are_never_ended() {
         let own = 11780;
+        let r = |name, pid, session, part, ok| refusal(name, pid, own, session, Some(1), part, ok);
         assert_eq!(
-            refusal("helm.exe", own, own, Some(1), false, true),
+            r("helm.exe", own, Some(1), false, true),
             Some("This is Helm")
         );
         assert_eq!(
-            refusal("dwm.exe", 1388, own, Some(1), false, true),
+            r("dwm.exe", 1388, Some(1), false, true),
             Some("Windows needs this process")
         );
         assert_eq!(
-            refusal("CSRSS.EXE", 700, own, Some(1), false, true),
+            r("CSRSS.EXE", 700, Some(1), false, true),
             Some("Windows needs this process")
         );
         assert_eq!(
-            refusal("System", 4, own, Some(0), false, true),
+            r("explorer.exe", 5200, Some(1), false, true),
             Some("Windows needs this process")
         );
         assert_eq!(
-            refusal("Idle", 0, own, Some(0), false, true),
+            r("System", 4, Some(0), false, true),
             Some("Windows needs this process")
         );
         assert_eq!(
-            refusal("nvcontainer.exe", 3000, own, Some(0), false, true),
+            r("Idle", 0, Some(0), false, true),
+            Some("Windows needs this process")
+        );
+        assert_eq!(
+            r("nvcontainer.exe", 3000, Some(0), false, true),
             Some("A Windows service")
         );
         assert_eq!(
-            refusal("msedgewebview2.exe", 9000, own, Some(1), true, true),
-            Some("Part of Helm's window")
+            r("notepad.exe", 3100, Some(2), false, true),
+            Some("Another user's process")
         );
         assert_eq!(
-            refusal("python.exe", 18244, own, Some(1), false, false),
+            r("msedgewebview2.exe", 9000, Some(1), true, true),
+            Some("Part of Helm")
+        );
+        assert_eq!(
+            r("python.exe", 18244, Some(1), false, false),
             Some("Sandbox mode: only Helm's own child processes")
         );
         // an ordinary program of the user's may be ended
+        assert_eq!(r("python.exe", 18244, Some(1), false, true), None);
+        assert_eq!(r("chrome.exe", 6604, None, false, true), None);
+    }
+
+    /// A made-up machine: explorer (50) > launcher (60) > helm (100) > WebView2 (101 > 102),
+    /// pwsh (103) > python (104) > its worker (105); python 106 started svchost-named 107;
+    /// chrome (200 > 201); notepad of another user (500, session 2).
+    type Machine3 = (Vec<(u32, u32)>, HashMap<u32, u64>, HashMap<u32, String>);
+
+    fn fake_machine() -> Machine3 {
+        let procs: &[(u32, u32, &str)] = &[
+            (10, 4, "winlogon.exe"),
+            (50, 10, "explorer.exe"),
+            (60, 50, "launcher.exe"),
+            (100, 60, "helm.exe"),
+            (101, 100, "msedgewebview2.exe"),
+            (102, 101, "msedgewebview2.exe"),
+            (103, 100, "pwsh.exe"),
+            (104, 103, "python.exe"),
+            (105, 104, "python.exe"),
+            (106, 103, "python.exe"),
+            (107, 106, "svchost.exe"),
+            (200, 50, "chrome.exe"),
+            (201, 200, "chrome.exe"),
+            (500, 10, "notepad.exe"),
+        ];
+        let pairs = procs.iter().map(|&(p, pp, _)| (p, pp)).collect();
+        let started = procs.iter().map(|&(p, _, _)| (p, u64::from(p))).collect();
+        let names = procs.iter().map(|&(p, _, n)| (p, n.to_string())).collect();
+        (pairs, started, names)
+    }
+
+    #[test]
+    fn end_never_reaches_helm_its_parents_or_its_parts() {
+        let (pairs, started, names) = fake_machine();
+        let session = |p: u32| Some(if p == 500 { 2 } else { 1 });
+        let g = Guard::new(100, Some(1), false, &pairs, &started, &names);
+        let plan = |t| g.plan(t, &pairs, &started, &names, session);
+        // an ancestor of Helm: Helm runs inside it (and its tree holds Helm)
+        assert!(plan(60).unwrap_err().contains("Helm runs inside it"));
+        assert!(plan(50).unwrap_err().contains("Helm runs inside it"));
+        // Helm, its window's processes, a terminal's shell
+        assert!(plan(100).unwrap_err().contains("this is helm"));
+        assert!(plan(101).unwrap_err().contains("part of helm"));
+        assert!(plan(102).unwrap_err().contains("part of helm"));
+        assert!(plan(103).unwrap_err().contains("part of helm"));
+        // a program run in a terminal: its worker first, then it
+        assert_eq!(plan(104).unwrap(), vec![105, 104]);
+        // a tree with a process Helm may not end is refused whole
+        let e = plan(106).unwrap_err();
+        assert!(e.contains("it started svchost.exe"), "{e}");
+        // the user's own programs; another user's
+        assert_eq!(plan(200).unwrap(), vec![201, 200]);
+        assert!(plan(500).unwrap_err().contains("another user's process"));
+        // the list says the same
         assert_eq!(
-            refusal("python.exe", 18244, own, Some(1), false, true),
-            None
+            g.why_not(60, "launcher.exe", Some(1)),
+            Some("Helm runs inside it")
         );
-        assert_eq!(refusal("chrome.exe", 6604, own, None, false, true), None);
+        assert_eq!(g.why_not(104, "python.exe", Some(1)), None);
+        // sandbox mode: only Helm's own children
+        let sb = Guard::new(100, Some(1), true, &pairs, &started, &names);
+        assert!(
+            sb.plan(200, &pairs, &started, &names, session)
+                .unwrap_err()
+                .contains("sandbox mode")
+        );
+        assert_eq!(
+            sb.plan(104, &pairs, &started, &names, session).unwrap(),
+            vec![105, 104]
+        );
+        // a parent younger than its child is another process with a reused id
+        let mut younger = started.clone();
+        younger.insert(60, 1000);
+        assert!(!ancestors(&pairs, 100, &younger).contains(&60));
     }
 
     #[test]
@@ -1177,26 +1488,41 @@ mod tests {
             .find(|x| x.pid == std::process::id())
             .expect("own process listed");
         assert_eq!(me.sys.as_deref(), Some("This is Helm"));
-        assert!(me.ram > 0);
-        assert!(m.kill(std::process::id(), &me.name).is_err());
+        assert!(me.ram > 0 && me.started > 0);
+        assert!(m.kill(std::process::id(), &me.name, None).is_err());
     }
 
     #[test]
-    fn kill_ends_a_child_process_and_refuses_a_stale_name() {
+    fn kill_ends_a_grandchild_and_refuses_a_child_or_a_stale_name_or_start() {
         use std::os::windows::process::CommandExt;
-        let mut child = std::process::Command::new("ping")
-            .args(["-n", "30", "127.0.0.1"])
-            .stdout(std::process::Stdio::null())
+        // cmd is this process's own child (part of "Helm" here); the ping it starts is not
+        let mut cmd = std::process::Command::new("cmd.exe")
+            .args(["/d", "/c", "ping -n 30 127.0.0.1 >NUL"])
             .creation_flags(0x0800_0000)
             .spawn()
             .unwrap();
+        let ping = (0..50)
+            .find_map(|_| {
+                std::thread::sleep(Duration::from_millis(100));
+                snapshot()
+                    .into_iter()
+                    .find(|e| e.ppid == cmd.id() && e.name.eq_ignore_ascii_case("PING.EXE"))
+            })
+            .expect("ping started");
         let m = Machine::default();
-        // a name that does not match is refused (the id may belong to another process by now)
-        assert!(m.kill(child.id(), "notping.exe").is_err());
-        let done = m.kill(child.id(), "PING.EXE").unwrap();
-        assert!(done.ended >= 1);
+        assert!(
+            m.kill(cmd.id(), "cmd.exe", None)
+                .unwrap_err()
+                .contains("part of helm")
+        );
+        // a name or a start time that does not match: the id may belong to another process by now
+        assert!(m.kill(ping.pid, "notping.exe", None).is_err());
+        assert!(m.kill(ping.pid, "PING.EXE", Some(1)).is_err());
+        let started = detail(ping.pid, false).unwrap().started;
+        let done = m.kill(ping.pid, "PING.EXE", Some(started)).unwrap();
+        assert_eq!(done.ended, 1);
         let start = Instant::now();
-        child.wait().unwrap();
+        cmd.wait().unwrap();
         assert!(start.elapsed() < Duration::from_secs(5));
     }
 

@@ -9,7 +9,14 @@
 //! terminal window the page starts (`pty_spawn` with this `adb`).
 //!
 //! Pairing codes are passed to `adb pair` and forgotten: never stored, never
-//! logged. Sandbox mode uses the program in `HELM_E2E_ADB` (a fake adb) and
+//! logged. The log gets fixed reasons ("connect failed", "pull failed"), never
+//! a device address or a path; the page gets adb's own words.
+//!
+//! adb starts its server (the daemon that keeps devices connected) from the
+//! first client call, inside Helm's kill-on-close job, so closing Helm ends it
+//! and the next adb call (Helm's, Android Studio's) starts it again; Wi-Fi
+//! devices then need Connect once more. Breaking it out of the job would need
+//! the job to allow breakaway for every child, which Helm does not do. Sandbox mode uses the program in `HELM_E2E_ADB` (a fake adb) and
 //! never the real one.
 
 use std::collections::HashMap;
@@ -221,7 +228,48 @@ pub fn valid_code(s: &str) -> bool {
 
 /// A file path on the phone: absolute, one line, no NUL.
 pub fn valid_remote(s: &str) -> bool {
-    s.starts_with('/') && s.len() < 1024 && !s.contains(['\0', '\n', '\r'])
+    s.starts_with('/')
+        && s.len() < 1024
+        && !s.contains(['\0', '\n', '\r'])
+        && s.split('/').all(|seg| seg != "." && seg != "..")
+        && remote_name(s).is_some()
+}
+
+/// The file name a pull saves under: the path's last part, never empty and
+/// never something Windows would read as a folder or a drive (`\`, `:`).
+pub fn remote_name(s: &str) -> Option<&str> {
+    let n = s.trim_end_matches('/').rsplit('/').next()?;
+    (!n.is_empty() && n != "." && n != ".." && !n.contains(['\\', ':'])).then_some(n)
+}
+
+/// A free name in `dir` for `name`: itself, else "name (2).ext", "name (3).ext"...
+fn free_path(dir: &Path, name: &str) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let (stem, ext) = match name.rsplit_once('.') {
+        Some((a, b)) if !a.is_empty() => (a, format!(".{b}")),
+        _ => (name, String::new()),
+    };
+    (2..1000)
+        .map(|i| dir.join(format!("{stem} ({i}){ext}")))
+        .find(|p| !p.exists())
+        .unwrap_or(first)
+}
+
+/// A pull's destination: an absolute `...\device-pulls` folder whose parent (the
+/// project) exists, with no `.` or `..` in the way.
+pub fn dest_ok(dest: &Path) -> bool {
+    use std::path::Component;
+    dest.is_absolute()
+        && dest
+            .file_name()
+            .is_some_and(|n| n.eq_ignore_ascii_case("device-pulls"))
+        && !dest
+            .components()
+            .any(|c| matches!(c, Component::CurDir | Component::ParentDir))
+        && dest.parent().is_some_and(Path::is_dir)
 }
 
 /// An application id (com.example.app).
@@ -529,29 +577,32 @@ impl Adb {
         Ok(list)
     }
 
-    /// `adb -s serial pull remote <dest>`; returns the local path.
+    /// `adb -s serial pull remote <dest>\<name>` into a project's `device-pulls`
+    /// folder (`dest_dir` must be one, inside a folder that exists), never over a
+    /// file already there. Returns the local path.
     pub fn pull(&self, serial: &str, remote: &str, dest_dir: &str) -> Result<String, String> {
         if !valid_serial(serial) {
             return Err("not a device serial".into());
         }
+        let bad = || "Type a path on the phone, like /sdcard/Download/report.pdf".to_string();
         if !valid_remote(remote) {
-            return Err("Type a path on the phone, like /sdcard/Download/report.pdf".into());
+            return Err(bad());
         }
+        let name = remote_name(remote).ok_or_else(bad)?;
         let dest = Path::new(dest_dir);
+        if !dest_ok(dest) {
+            return Err("Files from the phone go into a project's device-pulls folder".into());
+        }
         std::fs::create_dir_all(dest)
             .map_err(|e| format!("could not create {}: {e}", dest.display()))?;
+        let to = free_path(dest, name);
         let r = run(
             &need()?,
-            &["-s", serial, "pull", remote, &dest.to_string_lossy()],
+            &["-s", serial, "pull", remote, &to.to_string_lossy()],
             600_000,
         );
         out_or_err(r, "adb pull")?;
-        let name = remote
-            .trim_end_matches('/')
-            .rsplit('/')
-            .next()
-            .unwrap_or("pulled");
-        Ok(dest.join(name).to_string_lossy().into_owned())
+        Ok(to.to_string_lossy().into_owned())
     }
 }
 
@@ -736,6 +787,22 @@ drwxrws--- 2 u0_a312 media_rw 3452 2026-11-20 09:00 .thumbnails\n\n/sdcard/Downl
         assert!(!valid_serial("-d"));
         assert!(!valid_serial("a;b"));
         assert!(valid_remote("/sdcard/Download/report.pdf"));
+        assert!(valid_remote("/sdcard/DCIM/Camera/"));
+        assert!(!valid_remote("/sdcard/../data/x"));
+        assert!(!valid_remote("/sdcard/./x"));
+        assert!(!valid_remote("/sdcard/a\\b"));
+        assert!(!valid_remote("/sdcard/C:x"));
+        assert!(!valid_remote("/"));
+        assert_eq!(remote_name("/sdcard/DCIM/Camera/"), Some("Camera"));
+        let d = tempfile::tempdir().unwrap();
+        assert!(dest_ok(&d.path().join("device-pulls")));
+        assert!(!dest_ok(&d.path().join("elsewhere")));
+        assert!(!dest_ok(&d.path().join("missing").join("device-pulls")));
+        assert!(!dest_ok(&d.path().join("..").join("device-pulls")));
+        assert!(!dest_ok(Path::new("device-pulls")));
+        std::fs::write(d.path().join("a.txt"), "x").unwrap();
+        assert_eq!(free_path(d.path(), "a.txt"), d.path().join("a (2).txt"));
+        assert_eq!(free_path(d.path(), "b.txt"), d.path().join("b.txt"));
         assert!(!valid_remote("sdcard/x"));
         assert!(!valid_remote("/sdcard/a\nb"));
     }
