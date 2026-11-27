@@ -151,9 +151,10 @@ button,input,textarea{font:inherit;color:inherit}
 .cp-h[aria-expanded=false] svg{transform:rotate(-90deg)}
 .cp-h .cp-n{margin-left:auto;font:600 calc(10.5px*var(--k)) var(--mono);color:var(--dim);padding:0 6px;border-radius:999px;background:rgba(255,255,255,.08)}
 .cp-h .cp-n:empty{display:none}
-.cp-row.cp-in{animation:cpIn 200ms var(--out) both}
+.cp-in>.cp-row{animation:cpIn 200ms var(--out) both}
 @keyframes cpIn{from{opacity:0;translate:0 -4px}}
-@media (prefers-reduced-motion:reduce){.cp-row.cp-in{animation-name:cpFade}}
+@media (prefers-reduced-motion:reduce){.cp-in>.cp-row{animation-name:cpFade}}
+.cp-h .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @keyframes cpFade{from{opacity:0}}
 /* a project's row: a dot in its color (the rail chip's) */
 .row .pdot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--pc);box-shadow:0 0 0 2px color-mix(in srgb,var(--pc) 22%,transparent);margin:0 2px}
@@ -245,9 +246,9 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .tile.over{box-shadow:0 0 0 2px var(--c),0 18px 50px color-mix(in srgb,var(--c) 35%,transparent)}
 .tile.closing{opacity:0}
 /* a window inside a project: the project's color on its border and its scrollbar thumbs (glass and glows as before) */
-.tile.proj{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--pc) 50%,transparent),0 18px 40px rgba(0,0,0,.4)}
-.tile.proj.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px color-mix(in srgb,var(--pc) 85%,transparent),0 24px 54px rgba(0,0,0,.5)}
-.tile.proj.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px color-mix(in srgb,var(--pc) 85%,transparent),0 36px 74px rgba(0,0,0,.6)}
+.tile.proj{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--pb,var(--pc)),0 18px 40px rgba(0,0,0,.4)}
+.tile.proj.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 0 0 3px color-mix(in srgb,var(--pc) 18%,transparent),0 24px 54px rgba(0,0,0,.5)}
+.tile.proj.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 36px 74px rgba(0,0,0,.6)}
 .tile.proj.over{box-shadow:0 0 0 2px var(--c),0 18px 50px color-mix(in srgb,var(--c) 35%,transparent)}
 .tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider{background:color-mix(in srgb,var(--pc) 65%,transparent)!important}
 .tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider:hover,.tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider.active{background:color-mix(in srgb,var(--pc) 90%,transparent)!important}
@@ -1683,7 +1684,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
   </main>
   <aside class="rpeek" id="rpeek" aria-label="Files (peek)"></aside>
   <div class="gpop" id="gpop" role="tooltip"></div>
-  <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list" role="listbox"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
+  <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
   <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
    <div class="ck-seg ck-tabs" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
@@ -2721,7 +2722,10 @@ const PV_B64=48*1048576;
 const INSP_KEY='canvas-terminal-inspector',INSP={open:store.get(INSP_KEY)?.open!==false};
 const NF=new Intl.NumberFormat('en-US',{maximumFractionDigits:6}),nf=n=>NF.format(n);
 const fmtSize=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':b<1073741824?(b/1048576).toFixed(b<10485760?1:0)+' MB':(b/1073741824).toFixed(2)+' GB';
-const pvRM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+/* reduced motion and forced colors, read once and kept current (wheel and pointer handlers ask on every event) */
+const MQ=(()=>{const o={},w=(k,q)=>{const m=matchMedia(q);o[k]=m.matches;m.addEventListener?.('change',e=>{o[k]=e.matches;});};
+  w('rm','(prefers-reduced-motion: reduce)');w('fc','(forced-colors: active)');return o;})();
+const pvRM=()=>MQ.rm;
 const pvBeh=()=>pvRM()?'auto':'smooth';
 const pvDiv=(cls,html)=>{const d=document.createElement('div');if(cls)d.className=cls;if(html!=null)d.innerHTML=html;return d;};
 const pvEmitter=()=>{const fns=new Set();return{on(f){fns.add(f);return()=>fns.delete(f);},emit(...a){fns.forEach(f=>f(...a));}};};
@@ -3444,7 +3448,7 @@ const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv inp
    Windows' "Always show scrollbars" (and forced colors) turn all of this off for thin native bars (bars-always). */
 const QSB={bars:new Map(),pending:new Set(),raf:0,no:new WeakMap(),pt:null,praf:0,hover:null,lt:null,lb:null,term:null,off:false};
 const QSB_SKIP='.xterm,.rail .chips,.strip .items,.qsb,.mm,.cview,iframe';
-const qsbOff=()=>QSB.off||matchMedia('(forced-colors: active)').matches;
+const qsbOff=()=>QSB.off||MQ.fc;
 /* 1 = scrolls vertically, 2 = horizontally; areas whose style can never scroll are remembered per class name */
 function qsbAxes(el){
   if(!(el instanceof Element)||el===document.documentElement||el===document.body)return 0;
@@ -3479,7 +3483,7 @@ function qsbPlace(b){
     b.th.style.transform=`translate3d(${(sl/Math.max(1,sw-cw))*(hl-len)}px,0,0)`;}
   b.m={ch,sh,cw,sw,vl,hl,yv,xv};
 }
-function qsbDrop(b){clearTimeout(b.t);b.ac.abort();b.rub?.stop();b.el.remove();QSB.bars.delete(b.sc);if(QSB.hover===b)QSB.hover=null;if(QSB.lb===b){QSB.lt=QSB.lb=null;}}
+function qsbDrop(b){clearTimeout(b.t);b.ac.abort();b.rub?.stop();/* stop() also takes any pull off */b.el.remove();QSB.bars.delete(b.sc);if(QSB.hover===b)QSB.hover=null;if(QSB.lb===b){QSB.lt=QSB.lb=null;}}
 /* a window closed: its areas' bars go with it at once (not on the next scroll) */
 function qsbForget(root){for(const b of [...QSB.bars.values()])if(root.contains(b.sc)||root.contains(b.el))qsbDrop(b);if(QSB.term&&root.contains(QSB.term.host))QSB.term=null;}
 function qsbPoke(b){if(!b.on){b.on=true;qsbCls(b,'on',true);}clearTimeout(b.t);b.t=setTimeout(()=>{b.on=false;qsbCls(b,'on',false);},850);}
@@ -3492,11 +3496,15 @@ function qsbFrame(){QSB.raf=0;
 /* an area changed shape (a minimap came or went): its bar is measured again */
 function qsbRefresh(sc){const b=QSB.bars.get(sc);if(b){QSB.pending.add(sc);qsbKick();}}
 document.addEventListener('scroll',e=>{const t=e.target;if(!(t instanceof Element))return;QSB.pending.add(t);qsbKick();},{capture:true,passive:true});
-/* terminals: xterm's bar fades by itself; Helm shows it only while the terminal scrolls (qs-on, a frame after
-   xterm's onScroll, so never per output chunk) or with the pointer within 14 px of its right edge (qs-nv) */
+/* terminals: xterm's bar fades by itself; Helm shows it only when the user scrolls that terminal (the wheel over it,
+   or Shift+PageUp / PageDown / Home / End in it: qs-on for 850 ms, coalesced to a frame) or with the pointer within
+   14 px of its right edge (qs-nv); output scrolling by never shows it */
 const QSB_TERMS=new WeakMap();
-function qsbTermScrolled(t){if(t.qsRaf||qsbOff())return;t.qsRaf=requestAnimationFrame(()=>{t.qsRaf=0;const h=t.body.querySelector('.term');if(!h)return;
+function qsbTermScrolled(t){if(t.qsRaf||qsbOff()||!(t.term?.buffer.active.baseY>0))return;t.qsRaf=requestAnimationFrame(()=>{t.qsRaf=0;const h=t.body.querySelector('.term');if(!h)return;
   if(!h.classList.contains('qs-on'))h.classList.add('qs-on');clearTimeout(t.qsT);t.qsT=setTimeout(()=>h.classList.remove('qs-on'),850);});}
+/* Windows' Always show scrollbars: xterm's bar stays (its "visible" mode) */
+function termBarsAlways(t){try{t.term?._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}}
+const QSB_TERM_KEYS=new Set(['PageUp','PageDown','Home','End','ArrowUp','ArrowDown']);
 function qsbTermEdge(te,p){const cur=QSB.term;
   if(cur&&cur.host!==te){cur.host.classList.remove('qs-nv');QSB.term=null;}
   if(!te)return;const t=QSB_TERMS.get(te);if(!t)return;
@@ -3521,8 +3529,15 @@ function qsbHover(){QSB.praf=0;const p=QSB.pt;if(!p||qsbOff())return;
   qsbCls(b,'nv',nv&&!!b.m.yv);qsbCls(b,'nh',nh&&!!b.m.xv);}
 document.addEventListener('pointermove',e=>{if(e.buttons||e.pointerType==='touch')return;QSB.pt={x:e.clientX,y:e.clientY,target:e.target};if(!QSB.praf)QSB.praf=requestAnimationFrame(qsbHover);},{capture:true,passive:true});
 document.addEventListener('pointerleave',()=>{QSB.pt=null;const b=QSB.hover;if(b&&!b.drag){qsbCls(b,'nv',false);qsbCls(b,'nh',false);}QSB.hover=null;qsbTermEdge(null);});
-/* the inverse of rubber(): how far the wheel has pulled for a given stretch */
-const rubberInv=(d,dim,k=.55)=>d*dim/(k*Math.max(1,dim-d));
+/* the pull: approaches `cap` (PULL_MAX of the area's height) and never passes it; pullInv is how far the wheel went */
+const PULL_MAX=.09;
+const pull=(o,cap)=>cap*(1-Math.exp(-o/(cap*2.2)));
+const pullInv=(d,cap)=>-cap*2.2*Math.log(Math.max(1e-6,1-Math.min(d,cap*.999)/cap));
+/* can a scroll area around `el` still scroll in the wheel's direction? (only asked at an end) */
+function qsbCanScroll(el,wy){for(;el&&el!==document.body;el=el.parentElement){if(el===board)return false;
+    if(el.scrollHeight<=el.clientHeight+1)continue;const oy=getComputedStyle(el).overflowY;if(oy!=='auto'&&oy!=='scroll')continue;
+    if(wy<0?el.scrollTop>0:el.scrollTop<el.scrollHeight-el.clientHeight-1)return true;}
+  return false;}
 /* drag a thumb, click the track to page, the wheel on the bar scrolls its area; rubber-banding at the ends */
 function qsbWire(b){
   const sig={signal:b.ac.signal};
@@ -3537,22 +3552,29 @@ function qsbWire(b){
       const up=()=>{b.drag=false;qsbCls(b,cl,false);qsbPoke(b);track.removeEventListener('pointermove',mv);track.removeEventListener('pointerup',up);track.removeEventListener('pointercancel',up);};
       track.addEventListener('pointermove',mv);track.addEventListener('pointerup',up);track.addEventListener('pointercancel',up);});}
   b.el.addEventListener('wheel',e=>{e.preventDefault();const k=e.deltaMode===1?16:e.deltaMode===2?b.sc.clientHeight:1;b.sc.scrollBy(e.deltaX*k,e.deltaY*k);},{passive:false});
-  /* rubber-banding (vertical): only when the area is already at that end; the content (the whole editor for a
-     textarea) moves by transform, then springs back 140 ms after the last wheel event. Not on the board. */
+  /* the pull at the ends (vertical): only when the area is already at that end and no scroll area around it can
+     still go that way (nested lists hand the wheel on as before); never when the event cannot be cancelled. The
+     content (the whole editor for a textarea) moves by transform, at most PULL_MAX of the area's height however
+     long a trackpad's inertia runs, and springs back 140 ms after the last wheel event. A wheel the other way
+     while pulled unwinds it with the spring and is used up by that, so nothing moves twice. Not on the board. */
   const sc=b.sc;if(sc===board)return;
   const tgt=sc.closest('.ed')||sc;let oy=0,dy=0,rt=0;
   const apply=()=>{tgt.style.transform=Math.abs(dy)>.2?`translate3d(0,${-dy}px,0)`:'';};
-  const S=b.rub=sval(0,x=>{dy=x;apply();},{response:.42,eps:.15});
-  const release=()=>{oy=0;S.jump(dy);S.to(0);};
+  const S=sval(0,x=>{dy=x;apply();},{response:.42,eps:.15});
+  b.rub={stop(){S.stop();clearTimeout(rt);oy=dy=0;tgt.style.transform='';}};
+  const back=()=>{oy=0;S.jump(dy);S.to(0);};
   sc.addEventListener('wheel',e=>{
-    if(e.ctrlKey||e.defaultPrevented||pvRM()||qsbOff())return;
-    const k=e.deltaMode===1?16:e.deltaMode===2?sc.clientHeight:1,wy=e.deltaY*k;if(!wy||Math.abs(e.deltaX)>Math.abs(e.deltaY))return;
-    const max=sc.scrollHeight-sc.clientHeight;if(max<=1)return;
-    const st=sc.scrollTop,h=sc.clientHeight;
-    if(S.moving){S.stop();oy=Math.sign(dy)*rubberInv(Math.abs(dy),h);}
-    if(oy===0&&!((wy<0&&st<=0)||(wy>0&&st>=max-1)))return;
-    const n=oy+wy;oy=(oy!==0&&Math.sign(n)!==Math.sign(oy))?0:n;dy=Math.sign(oy)*rubber(Math.abs(oy),h);
-    e.preventDefault();apply();qsbPoke(b);clearTimeout(rt);rt=setTimeout(release,140);},{passive:false,...sig});
+    const wy=e.deltaY;if(!wy||e.ctrlKey||!e.cancelable||e.defaultPrevented||MQ.rm||QSB.off||MQ.fc)return;
+    const pulled=oy!==0||S.moving;
+    /* the common case costs two reads: not pulled and not at the end it is the browser's scroll */
+    if(!pulled){const st=sc.scrollTop;if(wy<0?st>0:st<sc.scrollHeight-sc.clientHeight-1)return;
+      if(Math.abs(e.deltaX)>Math.abs(wy)||sc.scrollHeight-sc.clientHeight<=1||qsbCanScroll(sc.parentElement,wy))return;}
+    const h=sc.clientHeight,cap=h*PULL_MAX,k=e.deltaMode===1?16:e.deltaMode===2?h:1,d=wy*k,dir=Math.sign(dy||oy);
+    e.preventDefault();clearTimeout(rt);
+    /* the other way while pulled: unwind with the spring */
+    if(pulled&&dir&&Math.sign(d)!==dir){oy=0;if(!S.moving||S.target!==0){S.jump(dy);S.to(0);}return;}
+    if(S.moving){S.stop();oy=dy?Math.sign(dy)*pullInv(Math.abs(dy),cap):0;}
+    oy+=d;dy=Math.sign(oy)*pull(Math.abs(oy),cap);apply();qsbPoke(b);rt=setTimeout(back,140);},{passive:false,...sig});
 }
 
 /* ---- the minimap: long content drawn small beside it; the outlined window is the thumb (drag it, or click to jump).
@@ -3867,6 +3889,18 @@ function wavFacts(u){if(!u||u.length<44||String.fromCharCode(u[0],u[1],u[2],u[3]
    resampled, so the waveform is skipped over WAVE_DECODED (WAV: its header, the larger of the declared data and
    the player's duration; anything else: 48 kHz stereo assumed). Never when the duration is unknown. */
 const WAVE_DECODED=256*1048576;
+/* the sample rate and channels a compressed file declares (FLAC STREAMINFO, Ogg Vorbis or Opus, an MP3 frame) */
+function audioFacts(u,ext){if(!u||u.length<64)return null;const s4=o=>String.fromCharCode(u[o],u[o+1],u[o+2],u[o+3]);
+  try{
+    if(s4(0)==='fLaC'){const o=8+10;return{sr:(u[o]<<12|u[o+1]<<4|u[o+2]>>4)>>>0,ch:((u[o+2]>>1)&7)+1};}
+    if(s4(0)==='OggS'){const n=Math.min(u.length-20,4096);for(let o=0;o<n;o++){
+        if(u[o]===1&&String.fromCharCode(...u.subarray(o+1,o+7))==='vorbis')return{ch:u[o+11],sr:(u[o+12]|u[o+13]<<8|u[o+14]<<16|u[o+15]<<24)>>>0};
+        if(u[o]===0x4F&&String.fromCharCode(...u.subarray(o,o+8))==='OpusHead')return{ch:u[o+9],sr:48000};}}
+    if(ext==='mp3'){let o=0;if(s4(0).startsWith('ID3'))o=10+((u[6]&127)<<21|(u[7]&127)<<14|(u[8]&127)<<7|(u[9]&127));
+      for(const e=Math.min(u.length-4,o+8192);o<e;o++)if(u[o]===0xFF&&(u[o+1]&0xE0)===0xE0){const ver=(u[o+1]>>3)&3,ri=(u[o+2]>>2)&3;if(ri===3||ver===1)continue;
+        const base=[44100,48000,32000][ri],sr=ver===3?base:ver===2?base/2:base/4;return{sr,ch:(u[o+3]>>6)===3?1:2};}}
+  }catch{}
+  return null;}
 function waveCost(dur,f){
   if(f&&f.sr&&f.ch){const fromData=f.data&&f.bits?f.data/(f.bits/8)/f.ch/f.sr:0,d=Math.max(isFinite(dur)?dur:0,fromData);if(!d&&!isFinite(dur))return Infinity;return d*f.sr*f.ch*4*2;}
   return isFinite(dur)&&dur>0?dur*48000*2*4*2:Infinity;}
@@ -3964,7 +3998,7 @@ async function mediaViewer(host){
   m.addEventListener('error',async()=>{if(closed)return;
     if(!src.reopen||tries>=2){toast('Playback stopped: the file could not be read.',4000);log.warn('preview','media stopped',{type:ext,code:m.error?.code||0});return;}
     tries++;const at=m.currentTime,was=!m.paused;
-    try{const u=await src.reopen();if(closed)return;m.addEventListener('loadedmetadata',()=>{m.currentTime=at;if(was)p.play();},{once:true});m.src=u;log.info('preview','media reopened',{type:ext});}
+    try{const u=await src.reopen();if(closed)return;m.addEventListener('loadedmetadata',()=>{m.currentTime=at;if(was)p.play();m.addEventListener('canplay',()=>{tries=0;},{once:true});},{once:true});m.src=u;log.info('preview','media reopened',{type:ext});}
     catch{if(!closed)toast('Playback stopped: the file could not be read.',4000);}});
   let content;
   if(isV){content=pvDiv('vidv');const g=pvDiv('glyph');content.append(m,g);content.tabIndex=0;content.setAttribute('aria-label','Video, '+m.videoWidth+' by '+m.videoHeight);
@@ -3980,8 +4014,9 @@ async function mediaViewer(host){
        timeline with a note */
     const note=pvDiv('au-note');note.hidden=true;content.append(note);
     (async()=>{try{
-        if(ext==='wav'){const r=await FS.bytes(host.path,65536,true).catch(()=>null);if(r?.kind==='bytes')facts=wavFacts(r.bytes);if(host.dead())return;v.ev.emit('wave');}
-        const cost=waveCost(m.duration,facts);
+        const r=await FS.bytes(host.path,65536,true).catch(()=>null),head=r?.kind==='bytes'?r.bytes:null;if(host.dead())return;
+        if(ext==='wav'){facts=wavFacts(head);v.ev.emit('wave');}
+        const cost=waveCost(m.duration,facts||audioFacts(head,ext));
         if(!(cost<=WAVE_DECODED)||host.size>waveCap(host.name)){note.textContent='Too long for a waveform here: the timeline moves through it.';note.hidden=false;
           log.info('preview','waveform skipped',{type:ext,bytes:host.size});return;}
         const b=await src.read?.();if(!b||host.dead())return;const t1=performance.now();
@@ -4203,8 +4238,10 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */
-  QSB_TERMS.set(host,t);term.onScroll(()=>qsbTermScrolled(t));
-  if(QSB.off)try{term._core._viewport._scrollableElement.updateOptions({vertical:3});}catch{}
+  QSB_TERMS.set(host,t);
+  host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});
+  host.addEventListener('keydown',e=>{if(e.shiftKey&&QSB_TERM_KEYS.has(e.key))qsbTermScrolled(t);},{passive:true,capture:true});
+  if(QSB.off)termBarsAlways(t);
   try{fit.fit();}catch{}
   if(agent)t.agentCmd=agentCmd||'claude';
   const sess=agent?makeAgent(cwd,term.cols,term.rows,sh,t.agentCmd,resumed,env):makeSession(cwd,term.cols,term.rows,sh,env);t.sess=sess;
@@ -5855,7 +5892,8 @@ function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPre
 const railChips=new Map();let curTop=null;
 const chipCode=n=>{const parts=n.replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s_.\-]+/).filter(Boolean);
   const c=parts.length>1?parts[0][0]+parts[1][0]:(n.replace(/[^\p{L}\p{N}]/gu,'')||n).slice(0,2);return c.toUpperCase();};
-const projChip=n=>`<span class="chip" style="--c:${hashColor(n)}" aria-hidden="true">${esc(chipCode(n))}</span>`;
+/* a project's chip: its project color when the path is inside a project (one color per project everywhere) */
+const projChip=(n,p)=>`<span class="chip" style="--c:${p?pathColor(p):hashColor(n)}" aria-hidden="true">${esc(chipCode(n))}</span>`;
 /* a project's changes as [{path, st}] (the app and Claude desktop keep them per project; the demo has CHG only) */
 function repoChanges(r){
   if(REAL)return[...r.chg.entries()].map(([k,o])=>({path:o.path||k,st:o.st}));
@@ -5867,21 +5905,42 @@ function repoChanges(r){
    --fc; no dot of their own) and the border and scrollbar thumbs of every terminal and Claude window inside it. */
 const PROJ_KEY='canvas-terminal-project-colors';
 const PROJ_C=(()=>{const v=store.get(PROJ_KEY);return v&&typeof v==='object'&&!Array.isArray(v)?v:{};})();
+/* the store stays under 300 projects; never one that is known now or has a window open */
+function projTrim(){const keys=Object.keys(PROJ_C);if(keys.length<=300)return;
+  const live=new Set([...REPOS.values()].map(r=>FS.norm(r.top))),open=k=>tiles.some(t=>t.cwd&&(FS.norm(t.cwd)===k||FS.norm(t.cwd).startsWith(k+FS.sep)));
+  for(const k of keys){if(Object.keys(PROJ_C).length<=300)break;if(!live.has(k)&&!open(k))delete PROJ_C[k];}}
 const projHash=s=>{let h=2166136261;for(const ch of s){h^=ch.charCodeAt(0);h=Math.imul(h,16777619)>>>0;}return h;};
 function projColor(top){const k=FS.norm(top);let i=PROJ_C[k];
   if(!Number.isInteger(i)||!PALETTE[i]){const used=new Set();for(const r of REPOS.values()){const o=FS.norm(r.top);if(o!==k&&Number.isInteger(PROJ_C[o]))used.add(PROJ_C[o]);}
     const N=PALETTE.length,h=projHash(k)%N;i=h;for(let d=0;d<N;d++)if(!used.has((h+d)%N)){i=(h+d)%N;break;}
-    PROJ_C[k]=i;const keys=Object.keys(PROJ_C);if(keys.length>300)delete PROJ_C[keys[0]];store.set(PROJ_KEY,PROJ_C);}
+    PROJ_C[k]=i;projTrim();store.set(PROJ_KEY,PROJ_C);}
   return PALETTE[i];}
 const projOf=p=>p?repoFor(p):null;
+/* the color for anything at a path: its project's, else the old color from the name */
+const pathColor=p=>{const r=projOf(p);return r?projColor(r.top):hashColor(baseName(p||''));};
+/* the border ring color: each palette color brought to at least 3:1 against the window glass (#1c1c24), first by
+   opacity, then (the dark indigo) by mixing in white */
+const PROJ_RING=new Map();
+function projRing(c){let v=PROJ_RING.get(c);if(v)return v;
+  const lin=x=>{x/=255;return x<=.04045?x/12.92:Math.pow((x+.055)/1.055,2.4);},rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+  const bg=rgb('#1c1c24'),L=a=>.2126*lin(a[0])+.7152*lin(a[1])+.0722*lin(a[2]),lb=L(bg),cr=a=>{const l=L(a);return(Math.max(l,lb)+.05)/(Math.min(l,lb)+.05);};
+  const col=rgb(c),mix=(a,t)=>a.map((x,i)=>x*t+bg[i]*(1-t)),white=(a,t)=>a.map(x=>x+(255-x)*t);
+  let alpha=.6;while(alpha<1&&cr(mix(col,alpha))<3)alpha+=.05;alpha=Math.min(1,alpha);
+  let w=0;while(w<.6&&cr(white(col,w))<3)w+=.05;
+  v=w>0?`color-mix(in srgb,${c} ${Math.round((1-w)*100)}%,white)`:`color-mix(in srgb,${c} ${Math.round(alpha*100)}%,transparent)`;PROJ_RING.set(c,v);return v;}
 /* a terminal or Claude window inside a project: the project's color on its border and its scrollbars */
 function tileProj(t){if(t.kind!=='term'&&t.kind!=='agent')return;const r=projOf(t.cwd),c=r?projColor(r.top):'';
-  if(t.el.classList.contains('proj')!==!!r)t.el.classList.toggle('proj',!!r);if(r&&t.el.style.getPropertyValue('--pc')!==c)t.el.style.setProperty('--pc',c);else if(!r)t.el.style.removeProperty('--pc');}
+  if(t.el.classList.contains('proj')!==!!r)t.el.classList.toggle('proj',!!r);
+  if(r){if(t.el.style.getPropertyValue('--pc')!==c){t.el.style.setProperty('--pc',c);t.el.style.setProperty('--pb',projRing(c));}}
+  else{t.el.style.removeProperty('--pc');t.el.style.removeProperty('--pb');}
+  /* a terminal's own accent (title, link line, ping, drop highlight) is its project's color too; Claude windows keep theirs */
+  if(t.kind==='term'){const a=c||t.color0||t.color;t.color0??=t.color;if(t.color!==a){t.color=a;t.el.style.setProperty('--c',a);drawLinks();}}}
 /* the project rows: a dot in the project's color, and --fc for the folders inside */
-function projPaint(){const tops=new Set();
+function projPaint(){const tops=new Set(),rows=new Map();
+  for(const row of document.querySelectorAll('#tree .row'))rows.set(FS.norm(row.dataset.path),row);
   for(const r of REPOS.values()){const k=FS.norm(r.top),c=projColor(r.top);tops.add(k);
     if(k===FS.norm(rootPath)){$('#tree').style.setProperty('--fc',c);continue;}
-    const row=rowFor(r.top);if(!row)continue;const li=row.parentElement;if(li.style.getPropertyValue('--fc')!==c)li.style.setProperty('--fc',c);
+    const row=rows.get(k);if(!row)continue;const li=row.parentElement;if(li.style.getPropertyValue('--fc')!==c)li.style.setProperty('--fc',c);
     let d=row.querySelector('.pdot');if(!d){d=document.createElement('span');d.className='pdot';d.setAttribute('aria-hidden','true');row.querySelector('.nm').after(d);}
     if(d.style.getPropertyValue('--pc')!==c)d.style.setProperty('--pc',c);}
   if(!tops.has(FS.norm(rootPath)))$('#tree').style.removeProperty('--fc');
@@ -5994,7 +6053,7 @@ function gitHTML(r){
   /* Ship, per project (the cockpit's sheet opens at it) */
   const c=convFor(r.top),br=c?.br.length?c.br:[r.branch||''];
   const ship=files.length||r.ahead?`<div class="g-ship"><span>${esc(br.filter(Boolean).join(' then '))}</span><span class="sp"></span><button class="mini pri" data-ship="${esc(r.top)}">Ship</button></div>`:'';
-  return `<div class="gin"><div class="g-head">${projChip(name)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div><div class="g-sync">${sync}</div>${body}${ship}</div>`;
+  return `<div class="gin"><div class="g-head">${projChip(name,r.top)}<b>${esc(name)}</b>${r.branch?`<span class="br">${esc(r.branch)}</span>`:''}</div><div class="g-sync">${sync}</div>${body}${ship}</div>`;
 }
 function placeGit(a,fresh){
   const host=a.closest('.rpeek')||sideEl,hr=host.getBoundingClientRect(),ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect();
@@ -6134,10 +6193,11 @@ const cpRows=()=>[...cpEl.querySelectorAll('.cp-row:not([hidden])')];
 function cpSetAct(i){const r=cpRows();cpAct=r.length?clamp(0,i,r.length-1):-1;cpEl.querySelectorAll('.cp-row.act').forEach(x=>x.classList.remove('act'));r[cpAct]?.classList.add('act');r[cpAct]?.scrollIntoView({block:'nearest'});}
 function cpRender(d){
   cpData=d;const list=cpEl.querySelector('.cp-list');
-  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;}).join('');
-  const fold=d.folders.map((f,i)=>{const n=baseName(f.path);return `<div class="cp-row" role="option" data-k="f" data-i="${i}" data-q="${esc((n+' '+f.path).toLowerCase())}" title="${esc(f.path)}"><span class="ic">${fileIcon(n,true)}</span><span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(f.modifiedMs))}</span></span><span class="cp-sub"><span class="pt"><bdi>${esc(pathTail(f.path))}</bdi></span></span></span></div>`;}).join('');
-  const head=(k,t)=>`<button type="button" class="cp-h" data-k="${k}" aria-expanded="${!CPF[k]}">${CP_CHEV}<span>${t}</span><span class="cp-n" aria-label="matches"></span></button>`;
-  list.innerHTML=`${head('s','Recent sessions')}${sess}${head('f','Recent folders')}${fold}<div class="cp-empty" hidden></div>`;
+  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n,s.cwd)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;}).join('');
+  const fold=d.folders.map((f,i)=>{const n=baseName(f.path);return `<div class="cp-row" role="option" data-k="f" data-i="${i}" data-q="${esc((n+' '+f.path).toLowerCase())}" title="${esc(f.path)}"><span class="ic"${projOf(f.path)?` style="--fc:${pathColor(f.path)}"`:''}>${fileIcon(n,true)}</span><span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(f.modifiedMs))}</span></span><span class="cp-sub"><span class="pt"><bdi>${esc(pathTail(f.path))}</bdi></span></span></span></div>`;}).join('');
+  /* each list is its own listbox, its header a button outside it that folds it */
+  const sec=(k,t,rows)=>`<div class="cp-sec" data-k="${k}"><button type="button" class="cp-h" data-k="${k}" id="cp-h-${k}" aria-expanded="${!CPF[k]}" aria-controls="cp-l-${k}">${CP_CHEV}<span>${t}</span><span class="cp-n"></span></button><div class="cp-lb" role="listbox" id="cp-l-${k}" aria-labelledby="cp-h-${k}">${rows}</div></div>`;
+  list.innerHTML=`${sec('s','Recent sessions',sess)}${sec('f','Recent folders',fold)}<div class="cp-empty" hidden></div>`;
   cpFilter();
 }
 /* the two lists fold on their headers (remembered); a search still filters inside the open ones, and a folded one
@@ -6145,14 +6205,18 @@ function cpRender(d){
 const CPF_KEY='canvas-terminal-claude-fold',CPF=Object.assign({s:false,f:false},store.get(CPF_KEY)||{});
 const CP_CHEV='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function cpFold(k){CPF[k]=!CPF[k];store.set(CPF_KEY,{s:CPF.s,f:CPF.f});const h=cpEl.querySelector(`.cp-h[data-k="${k}"]`);h?.setAttribute('aria-expanded',String(!CPF[k]));
-  cpFilter(true);if(!CPF[k])cpEl.querySelectorAll(`.cp-row[data-k="${k}"]:not([hidden])`).forEach(r=>{r.classList.remove('cp-in');void r.offsetWidth;r.classList.add('cp-in');});}
+  cpFilter(true);
+  /* the opened rows fade in: the class goes on their list, one restart for all of them */
+  const lb=cpEl.querySelector(`#cp-l-${k}`);if(lb&&!CPF[k]){lb.classList.remove('cp-in');void lb.offsetWidth;lb.classList.add('cp-in');}}
 function cpFilter(keep){
-  const q=cpInput.value.trim().toLowerCase();let any=false;
+  const q=cpInput.value.trim().toLowerCase();let any=false;const was=keep===true?cpRows()[cpAct]:null;
   for(const sec of ['s','f']){let n=0,all=0;
     cpEl.querySelectorAll(`.cp-row[data-k="${sec}"]`).forEach(r=>{all++;const ok=!q||r.dataset.q.includes(q);r.hidden=!ok||CPF[sec];if(ok)n++;});
-    const h=cpEl.querySelector(`.cp-h[data-k="${sec}"]`);if(h){h.hidden=!all||(q&&!n);h.querySelector('.cp-n').textContent=CPF[sec]&&q&&n?String(n):'';}any=any||n>0;}
+    const h=cpEl.querySelector(`.cp-h[data-k="${sec}"]`);if(h){h.hidden=!all||(q&&!n);const c=CPF[sec]&&q&&n?n:0,cn=h.querySelector('.cp-n');
+      cn.innerHTML=c?`${c}<span class="sr"> match${c>1?'es':''}</span>`:'';}any=any||n>0;}
   const em=cpEl.querySelector('.cp-empty');if(em){em.hidden=any;em.textContent=q?'No sessions or folders match':'No recent Claude sessions yet';}
-  if(keep!==true)cpSetAct(0);else cpSetAct(cpAct);
+  /* after a fold the active row stays the same row when it is still shown */
+  if(keep!==true)cpSetAct(0);else{const i=was?cpRows().indexOf(was):-1;cpSetAct(i>=0?i:0);}
 }
 function cpPlace(a){
   const ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect(),W=cpEl.offsetWidth,onRail=a.id==='rail-claude';
@@ -6204,6 +6268,8 @@ cpEl.addEventListener('keydown',e=>{
   else if(e.key==='Enter'&&!e.target.closest?.('.cp-h')){e.preventDefault();cpChoose(cpRows()[cpAct]);}
 });
 cpEl.addEventListener('pointermove',e=>{const r=e.target.closest('.cp-row');if(r&&!r.classList.contains('act'))cpSetAct(cpRows().indexOf(r));});
+/* a header click keeps the focus in the search field */
+cpEl.addEventListener('pointerdown',e=>{if(e.target.closest('.cp-h'))e.preventDefault();});
 cpEl.addEventListener('click',e=>{const h=e.target.closest('.cp-h');if(h){cpFold(h.dataset.k);return;}cpChoose(e.target.closest('.cp-row'));});
 document.addEventListener('pointerdown',e=>{if(cpAnchor&&!cpEl.contains(e.target)&&!cpAnchor.contains(e.target))closeCPop();},true);
 /* the rail's Settings button (artifact and demo) */
@@ -6650,7 +6716,7 @@ function ckAskHTML(t,where){
   else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer"${off} data-text="${x}">${x}</button>`).join('');
   /* a wait known only from the hooks (no menu or question on screen): nothing to answer from here, only Show */
   const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
-  return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
+  return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name,t.cwd)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
     `<div class="ck-q">${esc(k.q||'')}</div>${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
 }
 function ckStripHTML(t){
@@ -6738,7 +6804,7 @@ function ckRenderPanel(){
   if(!CK.panel)return;
   if(CK.tab==='need')ckSync($('#ck-needs'),ckWaiting().map(t=>({k:t.aid,t})),it=>`<div class="ck-card ck-li" data-aid="${it.t.aid}">${ckAskHTML(it.t,'panel')}</div>`,it=>JSON.stringify([it.t.ag.ask,it.t.ag.picks,it.t.ag.since]));
   else if(CK.tab==='run')ckRenderRun();
-  else ckSync($('#ck-ship'),shipList().map(top=>({k:FS.norm(top),top})),it=>`<div class="ck-card ck-sh ck-li"><div class="ck-sc" data-ck="ship" data-top="${esc(it.top)}">${projChip(baseName(it.top))}<div class="m"><b>${esc(baseName(it.top))}</b><small class="${shipStatus(it.top).c}">${esc(shipStatus(it.top).t)}</small></div><span aria-hidden="true">›</span></div></div>`,it=>JSON.stringify(shipStatus(it.top)));
+  else ckSync($('#ck-ship'),shipList().map(top=>({k:FS.norm(top),top})),it=>`<div class="ck-card ck-sh ck-li"><div class="ck-sc" data-ck="ship" data-top="${esc(it.top)}">${projChip(baseName(it.top),it.top)}<div class="m"><b>${esc(baseName(it.top))}</b><small class="${shipStatus(it.top).c}">${esc(shipStatus(it.top).t)}</small></div><span aria-hidden="true">›</span></div></div>`,it=>JSON.stringify(shipStatus(it.top)));
 }
 function ckRenderRun(){
   const box=$('#ck-run');if(!box)return;const {ag,subs,cmds}=ckRunItems();
@@ -7018,7 +7084,7 @@ function shipRender(){
   const el=SH.el;if(!el)return;
   const tops=shipList();if(SH.cur!=='all'&&!tops.some(t=>FS.norm(t)===FS.norm(SH.cur)))tops.unshift(SH.cur);
   const nav=`<button class="pf-it" data-sh="go" data-top="all" aria-current="${SH.cur==='all'}" style="--c:var(--blue)"><span class="sq">${CK_SHIP}</span><span class="lbl">Push all</span><span class="ct2">${shipList().length}</span></button><hr>`+
-    tops.map(top=>{const s=SHIPS.get(FS.norm(top)),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0;return `<button class="pf-it" data-sh="go" data-top="${esc(top)}" aria-current="${SH.cur!=='all'&&FS.norm(SH.cur)===FS.norm(top)}">${projChip(baseName(top))}<span class="lbl">${esc(baseName(top))}</span><span class="ck-sdot ${s?.st==='running'?'running':s?.done&&!repoDirty(r)?'done':s?.st==='failed'?'failed':''}"></span>${n?`<span class="ct2">${n}</span>`:''}</button>`;}).join('');
+    tops.map(top=>{const s=SHIPS.get(FS.norm(top)),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0;return `<button class="pf-it" data-sh="go" data-top="${esc(top)}" aria-current="${SH.cur!=='all'&&FS.norm(SH.cur)===FS.norm(top)}">${projChip(baseName(top),top)}<span class="lbl">${esc(baseName(top))}</span><span class="ck-sdot ${s?.st==='running'?'running':s?.done&&!repoDirty(r)?'done':s?.st==='failed'?'failed':''}"></span>${n?`<span class="ct2">${n}</span>`:''}</button>`;}).join('');
   const navEl=el.querySelector('.ck-shnav');if(navEl._h!==nav){navEl._h=nav;navEl.innerHTML=nav;}
   const mode=`<div class="ck-seg"><button data-sh="mode" data-v="direct" aria-pressed="${SHIP_MODE.v==='direct'}">Run here</button><button data-sh="mode" data-v="agent" aria-pressed="${SHIP_MODE.v==='agent'}">Hand to Claude</button></div>`;
   const head=el.querySelector('.pf-head'),body=el.querySelector('.pf-body');let h,b,key;
@@ -7027,11 +7093,11 @@ function shipRender(){
     h=`<h2>Push all</h2><span style="flex:1"></span>${mode}<button class="mini pri" data-sh="pushall"${list.length?'':' disabled'}>Push all ${list.length}</button>`;
     b=`<div class="ck-pane-top"><small>Every project with changes whose Claude windows are all idle, one after another, each by its own convention. A project with uncommitted changes needs a commit message.</small></div>`+
       (list.length?list.map(top=>{const st=shipStatus(top),r=REPOS.get(FS.norm(top)),n=r?repoChanges(r).length:0,c=convFor(top),s=shipOf(top);
-        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top))}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n||c?.before?`<input data-sh-msg="${esc(top)}" placeholder="Commit message${n?' for '+n+' change'+(n>1?'s':''):''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
+        return `<div class="ck-pa" data-top="${esc(top)}">${projChip(baseName(top),top)}<div class="m"><b>${esc(baseName(top))}</b><small class="${st.c}" data-sh-st="${esc(top)}">${esc(st.t)}</small>${n||c?.before?`<input data-sh-msg="${esc(top)}" placeholder="Commit message${n?' for '+n+' change'+(n>1?'s':''):''}" value="${esc(s.msg)}" aria-label="Commit message for ${esc(baseName(top))}" spellcheck="false">`:''}</div><span class="fl">${esc((c?.br.length?c.br:[r?.branch||'?']).join(' → '))}</span><button class="mini" data-sh="go" data-top="${esc(top)}">Open</button></div>`;}).join(''):'<div class="pf-empty">Nothing to ship. Every project is pushed.</div>');
   }else{
     const top=SH.cur,s=shipOf(top),c=convFor(top),r=REPOS.get(FS.norm(top)),br=c?.br.length?c.br:[r?.branch||'?'],n=r?repoChanges(r).length:0,busy=shipAgents(top);key=top;
     if(!s.steps.length||(s.st==='ready'&&!s.done))s.steps=shipSteps(top);
-    h=`${projChip(baseName(top))}<h2>${esc(baseName(top))}</h2><span class="br"><bdi>${esc(top)}</bdi></span>`;
+    h=`${projChip(baseName(top),top)}<h2>${esc(baseName(top))}</h2><span class="br"><bdi>${esc(top)}</bdi></span>`;
     const rule=c?(br.length>1?br[0]+', then merge into '+br[1]:br[0]+' only')+(c.before?'; before the push: '+c.before:'')+(c.twice?'; the pre-push hook stops the first push by design, so it pushes again once':''):'No convention for this project: the current branch only';
     const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry.'}:s.done&&!repoDirty(r)?{c:'ok',t:'Shipped, '+s.done.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
     b=`<div class="ck-flow"><div class="nd"><span class="bn">${esc(br[0])}</span><small>push</small></div>${br[1]?`<div class="ln"><span>merge</span></div><div class="nd"><span class="bn t2">${esc(br[1])}</span><small>push</small></div>`:''}<span class="rule">${esc(rule)}</span></div>`+
@@ -7448,7 +7514,7 @@ async function startReal(){
     async write(p,text){await desktop.fs.writeFile(p,text,'utf8');},
     parent:p=>{const i=Math.max(p.lastIndexOf('\\'),p.lastIndexOf('/'));return i>0?(win&&i===2?p.slice(0,3):p.slice(0,i)):p;}};
   if(IN_TAURI)desktop.helm.scrollbarsAlways?.().then(on=>{if(!on)return;QSB.off=true;document.documentElement.classList.add('bars-always');
-    for(const b of [...QSB.bars.values()])qsbDrop(b);log.info('scroll','always show scrollbars');}).catch(()=>{});
+    for(const b of [...QSB.bars.values()])qsbDrop(b);tiles.forEach(termBarsAlways);log.info('scroll','always show scrollbars');}).catch(()=>{});
   SHELLS=await detectShells(win);
   /* hook state files (the Helm app): the folder goes to every shell as HELM_AGENT_DIR, so start it first */
   await ckHooksStart();

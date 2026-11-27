@@ -184,14 +184,26 @@ async function checkRubber(page: Page, f: Files) {
   await page.mouse.move(r.x + 130, r.y + 130);
   await page.waitForTimeout(100);
   const shift = () => ed.evaluate((e) => { const m = /translate3d\(0px, (-?[\d.]+)px/.exec(e.style.transform); return m ? Number(m[1]) : 0; });
-  // at the top: pulled down, less than the wheel moved, then back
+  const cap = (await ta.evaluate((t) => t.clientHeight)) * 0.09;
+  // at the top: pulled down, never past 9% of the area however long the wheel (or a trackpad's inertia) goes
   await page.mouse.wheel(0, -300);
-  await expect.poll(shift).toBeGreaterThan(10);
+  await expect.poll(shift).toBeGreaterThan(5);
+  for (let k = 0; k < 12; k++) await page.mouse.wheel(0, -120);
   const top = await shift();
-  expect(top).toBeLessThan(300 * 0.6);
+  expect(top).toBeGreaterThan(cap * 0.6);
+  expect(top).toBeLessThanOrEqual(cap + 0.5);
+  expect(await ta.evaluate((t) => t.scrollTop)).toBe(0);
+  // the other way unwinds it with the spring (still part way on the next frame), and the text does not scroll too
+  await page.mouse.wheel(0, 120);
+  const mid = await shift();
+  expect(mid).toBeGreaterThan(0);
   expect(await ta.evaluate((t) => t.scrollTop)).toBe(0);
   await expect.poll(shift, { timeout: 3000 }).toBe(0);
   await expect.poll(() => ed.evaluate((e) => e.style.transform)).toBe('');
+  // pulled again, then let go: it springs back
+  await page.mouse.wheel(0, -200);
+  await expect.poll(shift).toBeGreaterThan(5);
+  await expect.poll(shift, { timeout: 3000 }).toBe(0);
   // at the bottom: pulled up
   await ta.evaluate((t) => (t.scrollTop = t.scrollHeight));
   await page.waitForTimeout(100);
@@ -214,7 +226,52 @@ async function checkRubber(page: Page, f: Files) {
   await expect(page.locator('section.tile.k-file')).toHaveCount(0);
 }
 
-/* a terminal's own bar: shown while it scrolls or with the pointer at its right edge, never just for hovering it */
+/* nested scroll areas: an inner list at its end hands the wheel on to the area around it (no pull) while that one
+   can still move; only when nothing around can go further does the inner one pull. The cockpit's file list in its
+   body, and a job log in the machine dropdown, rebuilt here with their own classes. */
+async function checkNested(page: Page) {
+  await page.evaluate(() => {
+    const lines = (n: number) => Array.from({ length: n }, (_, i) => 'line ' + i).join('\n');
+    const box = document.createElement('div');
+    box.id = 'nest-test';
+    box.style.cssText = 'position:absolute;left:300px;top:60px;width:300px;height:260px;display:flex;flex-direction:column;z-index:99999;background:#222';
+    box.innerHTML = `<div class="ck-body" style="height:260px"><div style="height:200px">top</div><div class="ck-files"><pre style="margin:0">${lines(40)}</pre></div><div style="height:600px">bottom</div></div>`;
+    document.getElementById('board')!.appendChild(box);
+    const md = document.createElement('div');
+    md.className = 'mdrop';
+    md.id = 'nest-test-2';
+    md.style.cssText = 'left:660px;top:60px;width:300px;height:260px;max-height:260px;display:block;opacity:1;visibility:visible;transform:none;pointer-events:auto';
+    md.innerHTML = `<div class="mx"><div style="height:200px">top</div><pre class="jlog">${lines(60)}</pre><div style="height:600px">bottom</div></div>`;
+    document.body.appendChild(md);
+  });
+  for (const [outerSel, innerSel] of [['#nest-test .ck-body', '#nest-test .ck-files'], ['#nest-test-2', '#nest-test-2 .jlog']]) {
+    const outer = page.locator(outerSel), inner = page.locator(innerSel);
+    await outer.evaluate((e) => (e.scrollTop = 120));
+    await inner.evaluate((e) => (e.scrollTop = 0));
+    const r = (await inner.boundingBox())!;
+    await page.mouse.move(r.x + 40, r.y + 30);
+    await page.mouse.move(r.x + 50, r.y + 35);
+    await page.waitForTimeout(100);
+    // the inner list is at its top, the area around it is not: the wheel scrolls the outer one, nothing pulls
+    await page.mouse.wheel(0, -60);
+    await expect.poll(() => outer.evaluate((e) => e.scrollTop)).toBeLessThan(120);
+    expect(await inner.evaluate((e) => (e as HTMLElement).style.transform)).toBe('');
+    // both at the top: now the inner one pulls
+    await outer.evaluate((e) => (e.scrollTop = 0));
+    // a new wheel gesture (Chromium makes the rest of a gesture whose first event scrolled natively uncancelable,
+    // and then Helm leaves it alone)
+    await page.waitForTimeout(800);
+    const r2 = (await inner.boundingBox())!;
+    await page.mouse.move(r2.x + 50, r2.y + 30);
+    await page.mouse.wheel(0, -200);
+    await expect.poll(() => inner.evaluate((e) => (e as HTMLElement).style.transform)).toMatch(/translate3d/);
+    await expect.poll(() => inner.evaluate((e) => (e as HTMLElement).style.transform), { timeout: 3000 }).toBe('');
+  }
+  await page.evaluate(() => { document.getElementById('nest-test')?.remove(); document.getElementById('nest-test-2')?.remove(); });
+}
+
+/* a terminal's own bar: shown only when the user scrolls it (wheel, keys) or with the pointer at its right edge;
+   never for output scrolling by, never just for hovering it */
 async function checkTerminalBar(page: Page) {
   if (!(await g(page, `tiles.some(t=>t.kind==='term')`))) await g(page, `createTerm({cwd:rootPath,x:40,y:40,w:520,h:320})`);
   const i = await g(page, `tiles.findIndex(t=>t.kind==='term')`);
@@ -224,10 +281,16 @@ async function checkTerminalBar(page: Page) {
   const op = () => bar.evaluate((e) => Number(getComputedStyle(e).opacity));
   await page.mouse.move(2, 2);
   await g(page, `(t=>{for(let k=0;k<80;k++)t.term.write('history '+k+'\\r\\n')})(tiles[${i}])`);
+  // output scrolling by: nothing shows
+  await page.waitForTimeout(300);
+  await expect(host).not.toHaveClass(/qs-on/);
+  expect(await op()).toBe(0);
+  // the user's wheel over it: shown
+  const r = (await host.boundingBox())!;
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+  await page.mouse.wheel(0, -120);
   await expect(host).toHaveClass(/qs-on/);
   await expect.poll(op).toBe(1);
-  // idle: gone, even with the pointer resting over the terminal's middle
-  const r = (await host.boundingBox())!;
   await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
   await expect.poll(op, { timeout: 4000 }).toBe(0);
   await page.mouse.move(r.x + r.width / 2 + 10, r.y + r.height / 2 + 5);
@@ -248,7 +311,8 @@ const CHECKS: [string, (p: Page, f: Files) => Promise<void>][] = [
   ['long content gets a slim minimap that scrolls on click and drag; wide content a horizontal bar', checkMinimap],
   ['the wheel scrolls the window under the pointer, never another window, the board or the page', checkWheelTarget],
   ['past an end the wheel pulls the content and it springs back; reduced motion: no pull', checkRubber],
-  ['the terminal bar shows while it scrolls or at its edge, not on hover anywhere', (p) => checkTerminalBar(p)],
+  ['the terminal bar shows when you scroll it or at its edge, never for output or a hover', (p) => checkTerminalBar(p)],
+  ['an inner list at its end hands the wheel to the area around it before it pulls', (p) => checkNested(p)],
 ];
 
 test.describe.configure({ mode: 'serial' });

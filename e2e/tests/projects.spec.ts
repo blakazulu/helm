@@ -50,6 +50,19 @@ async function checkColors(page: Page, w: Where, reload: () => Promise<void>) {
   }, w);
   await expect.poll(async () => (await tiles()).sub?.pc).toBe(c.a);
   const t = await tiles();
+  // the terminal's own accent (title, links, ping) is the project's color too; outside it keeps its own
+  expect(await g(page, `tiles.filter(t=>t.kind==='term'&&t.cwd===${JSON.stringify(w.sub)}).at(-1).el.style.getPropertyValue('--c')`)).toBe(c.a);
+  expect(await g(page, `(t=>t.color)(tiles.filter(t=>t.kind==='term'&&t.cwd===${JSON.stringify(w.sub)}).at(-1))`)).toBe(c.a);
+  // the border ring is a contrast-safe form of the color
+  expect(await g(page, `tiles.filter(t=>t.kind==='term'&&t.cwd===${JSON.stringify(w.sub)}).at(-1).el.style.getPropertyValue('--pb')`)).toMatch(/color-mix/);
+  // the Claude popover's chip for a session in the project wears the same color
+  await page.locator('#claude-drop').click();
+  // the popover's own list first (the app reads the Claude folder), then this one
+  await page.evaluate(() => (globalThis as any).eval('claudeRecent')());
+  await page.evaluate((cwd) => (globalThis as any).eval('cpRender')({ sessions: [{ id: '0f1e2d3c-4b5a-4968-8776-a1b2c3d4e5f6', cwd, prompt: 'p', messages: 1, more: false, modifiedMs: Date.now() }], folders: [{ path: cwd, modifiedMs: Date.now() }] }), w.sub);
+  expect(await page.locator('#cpop .cp-row[data-k=s] .chip').evaluate((e) => (e as HTMLElement).style.getPropertyValue('--c'))).toBe(c.a);
+  expect(await page.locator('#cpop .cp-row[data-k=f] .ic').evaluate((e) => (e as HTMLElement).style.getPropertyValue('--fc'))).toBe(c.a);
+  await page.keyboard.press('Escape');
   expect(t.sub!.proj).toBe(true);
   expect(t.out!.proj).toBe(false);
   // the border ring is the project's (after the window's short shadow transition)
@@ -87,6 +100,7 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
     await page.locator('#claude-drop').click();
     await expect(cp).toHaveClass(/\bon\b/);
     // the lists' contents are fixed here, the same in both worlds
+    await page.evaluate(() => (globalThis as any).eval('claudeRecent')());
     await page.evaluate((d) => { const ev = (globalThis as any).eval; ev('cpRender')(d); }, FAKE);
   };
   await open();
@@ -94,15 +108,27 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
   await expect(hs).toHaveAttribute('aria-expanded', 'true');
   await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(3);
   // a click folds the sessions; the chevron turns
+  // each list is its own listbox named by its header, which sits outside it
+  await expect(cp.locator('.cp-lb[role=listbox]')).toHaveCount(2);
+  await expect(cp.locator('[role=listbox] .cp-h')).toHaveCount(0);
+  await expect(cp.locator('#cp-l-s')).toHaveAttribute('aria-labelledby', 'cp-h-s');
+  // a folder row is active; folding the sessions keeps the focus in the search field
+  await cp.locator('input').focus();
+  for (let k = 0; k < 3; k++) await page.keyboard.press('ArrowDown');
+  await expect(cp.locator('.cp-row.act')).toHaveAttribute('data-k', 'f');
   await hs.click();
+  await expect(cp.locator('input')).toBeFocused();
   await expect(hs).toHaveAttribute('aria-expanded', 'false');
+  // the same row stays active after the fold
+  await expect(cp.locator('.cp-row.act')).toHaveAttribute('data-k', 'f');
+  await expect(cp.locator('.cp-row.act')).toHaveAttribute('data-i', '0');
   await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(0);
   await expect(cp.locator('.cp-row[data-k=f]:not([hidden])')).toHaveCount(2);
   await expect.poll(() => hs.locator('svg').evaluate((e) => getComputedStyle(e).transform)).not.toBe('none');
   // a search filters the open list and counts the matches in the folded one
   await cp.locator('input').focus();
   await typeText(page, 'alp');
-  await expect(hs.locator('.cp-n')).toHaveText('2');
+  await expect(hs.locator('.cp-n')).toHaveText('2 matches');
   await expect(cp.locator('.cp-row[data-k=s]:not([hidden])')).toHaveCount(0);
   await expect(cp.locator('.cp-row[data-k=f]:not([hidden])')).toHaveCount(1);
   await typeText(page, 'zzz');

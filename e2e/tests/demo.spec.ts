@@ -22,7 +22,7 @@ test.describe('demo page', { tag: '@demo' }, () => {
     expect(await preview.page.evaluate(() => (globalThis as any).eval('E2E_ROOT'))).toBeNull();
   });
 
-  test('the terminal scrollbar has the quiet look: shown while it scrolls, fading when idle, gone without history', async ({ preview }) => {
+  test('the terminal scrollbar has the quiet look: shown when you scroll it, fading when idle, gone without history', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     const bar = page.locator('section.tile .scrollbar.vertical').nth(2);
@@ -33,9 +33,16 @@ test.describe('demo page', { tag: '@demo' }, () => {
       const t = (window as any).eval('tiles').filter((t: any) => t.kind === 'term')[1];
       for (let i = 0; i < 60; i++) t.term.write('row ' + i + '\r\n');
     });
-    // new output scrolls it: shown at once, like every other Helm scrollbar
+    // output scrolling by does not show it
+    await page.waitForTimeout(300);
+    expect(await op()).toBe(0);
+    // scrolling it with the wheel does
+    const r = (await page.locator('section.tile .term').nth(2).boundingBox())!;
+    await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2);
+    await page.mouse.wheel(0, -100);
     await expect.poll(op).toBe(1);
     // idle, with the pointer elsewhere: it fades
+    await page.mouse.move(5, 795);
     await expect.poll(op, { timeout: 5000 }).toBe(0);
     // the thumb is the slim one, the same color as the other bars
     expect(await bar.locator('.slider').evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(4);
