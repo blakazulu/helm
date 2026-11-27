@@ -69,6 +69,15 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - **Shift twice** opens file names (two quick taps, no other key between); it stays with a terminal or the editor unless Settings > Search turns that on (off by default). **Ctrl+Shift+F** opens search in files from anywhere, terminals included; again or Esc closes it. Opened from the keyboard the bar shows at once (no motion); from a click (Search in this folder) it fades in.
 - **Speed is the main requirement:** the app keeps an in-memory index of every file under the sidebar root (built off the main thread, kept current by a watcher, fuzzy matched on all cores) and searches contents with ripgrep's own crates, streaming results and cancelling on each keystroke. Queries are never logged.
 
+## The machine, Android, jobs and watches (round 10)
+
+- **Three designs were mocked** (`mockups/round10-machine.html`: Strip, Dock windows, Control center). **Picked: all three combined.**
+- **The strip (variant 1) is machine only:** four live sparklines in the app's top bar (CPU, GPU, VRAM, GPU temperature; CPU and memory without an NVIDIA card). A click opens the Machine dropdown: six graphs, the top processes by VRAM or RAM with End (asks first), the GPU power presets (60%, 90%, the card's default; asks first; a card whose floor is above 60% shows its real percentage), and Open Control center. Outside the app (no top bar) the strip floats at the board's top right.
+- **The Control center (variant 3)** is one sheet like Settings with Machine, Android, Scheduled jobs and Watches. It opens from a top-bar button (in the artifact and the demo, next to Settings in the sidebar header and on the rail) and with **Ctrl+Shift+M** (at once, no motion; from a terminal too). A click springs it in like Settings.
+- **Dock windows (variant 2):** every section has a Window button that turns it into a small Helm window on the board, pinnable to a corner (dragging unpins it); closing the window puts the section back in the Control center, which shows where it went meanwhile. Each watch can also be a tiny tile on the board.
+- **Sampling:** nothing while Helm is in the background or minimized; one light sample a second while the strip shows; processes only while the dropdown, the Machine section or its window is open. Watches and Windows' own task timers run regardless. CPU temperature is not shown (Windows has no reliable source without a driver): Helm says "CPU temperature not available" rather than a made-up number.
+- **Safety:** End refuses Windows' own processes, services, Helm and Helm's own window processes; the power limit and pausing or resuming a Windows task always ask first. Pairing codes are passed to adb and forgotten. Tests never touch the real GPU, adb or Task Scheduler (sandbox fakes).
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.

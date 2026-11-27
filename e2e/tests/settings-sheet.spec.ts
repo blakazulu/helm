@@ -72,10 +72,12 @@ test.describe('top bar', { tag: '@app' }, () => {
   test('icon, Helm, ADMIN only when elevated, then Settings and Keyboard shortcuts; window buttons on the right', async ({ app }) => {
     const { page } = app;
     await ready(page);
+    // the machine strip comes once Rust has read the machine
+    await expect(page.locator('#topbar #ms')).toHaveCount(1, { timeout: 20_000 });
     const order = await page.evaluate(() =>
       [...document.getElementById('topbar')!.children].map((e) => e.id || e.className),
     );
-    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'ck-pills', 'tb-ctl']);
+    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'ms', 'tb-ctl']);
     await expect(page.locator('#topbar .tb-name')).toHaveText('Helm');
     await expect(page.locator('#topbar .tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-set')).toHaveAttribute('aria-label', 'Settings');
@@ -167,12 +169,12 @@ test.describe('top bar', { tag: '@app' }, () => {
 });
 
 test.describe('sidebar header in the demo', { tag: '@demo' }, () => {
-  test('keeps Settings and Keyboard shortcuts next to +; no top bar', async ({ preview }) => {
+  test('keeps Settings, Keyboard shortcuts and the Control center next to +; no top bar', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('#topbar')).toHaveCount(0);
     const ids = await page.evaluate(() => [...document.querySelectorAll('.side-head button')].map((b) => b.id));
-    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'new-btn']);
-    for (const id of ['#set-btn', '#keys-btn']) await expect(page.locator(id)).toBeVisible();
+    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'new-btn']);
+    for (const id of ['#set-btn', '#keys-btn', '#cc-btn']) await expect(page.locator(id)).toBeVisible();
     // the buttons fit the header, at the narrowest sidebar too
     const fits = () =>
       page.evaluate(() => {

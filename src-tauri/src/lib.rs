@@ -1,5 +1,6 @@
 mod admin;
 mod agents;
+mod android;
 mod claude;
 mod clip;
 mod closing;
@@ -12,8 +13,10 @@ mod fsops;
 mod git;
 mod grep;
 mod job;
+mod jobs;
 mod locks;
 mod logging;
+mod machine;
 mod media;
 mod os;
 mod perf;
@@ -151,6 +154,9 @@ pub fn run() {
         .manage(std::sync::Arc::new(media::Media::default()))
         .manage(std::sync::Arc::new(search::Names::default()))
         .manage(std::sync::Arc::new(grep::Greps::default()))
+        .manage(std::sync::Arc::new(machine::Machine::default()))
+        .manage(std::sync::Arc::new(android::Adb::default()))
+        .manage(std::sync::Arc::new(jobs::Tasks::default()))
         .manage(std::sync::Arc::new(commands::AgentsWatcher(
             watch::Watcher::new(&[]),
         )))
@@ -284,6 +290,24 @@ pub fn run() {
             commands::index_info,
             commands::grep_start,
             commands::grep_cancel,
+            commands::machine_info,
+            commands::machine_sample,
+            commands::machine_procs,
+            commands::machine_kill,
+            commands::machine_power,
+            commands::adb_state,
+            commands::adb_battery,
+            commands::adb_pair,
+            commands::adb_connect,
+            commands::adb_disconnect,
+            commands::adb_install,
+            commands::adb_files,
+            commands::adb_pull,
+            commands::android_projects,
+            commands::jobs_list,
+            commands::jobs_run,
+            commands::jobs_enable,
+            commands::jobs_log,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

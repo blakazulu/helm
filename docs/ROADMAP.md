@@ -65,18 +65,7 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 
 ## Phase 3: the machine and the long jobs
 
-### 8. Machine strip
-- CPU, RAM, GPU load, VRAM and temperatures in the bar or a small window; the top processes by VRAM and RAM with a kill button.
-- GPU power cap presets (for example 60% and 90% through `nvidia-smi -pl`) for training and generation runs that make the PC unusable.
-
-### 9. Android device panel
-- Connected devices (`adb devices`), saved wireless pairings (IP, port, code), connect in one click.
-- Build and install the latest APK for the project, logcat tail in a terminal window, pull files from the phone.
-
-### 10. Scheduled jobs and watches
-- One list of everything scheduled: Claude `/loop` and cron tasks, Windows scheduled tasks the user created, project bots (job-hunter scans).
-- Next run, last result, run now, pause, and the log of the last run.
-- Watch tiles: run a command every N minutes (a PR's state, a store review status) and ping when the output changes.
+Done: the machine strip, the Android panel, scheduled jobs and watches (round 10: the strip, the Control center and dock windows combined; see `docs/DECISIONS.md`).
 
 ## Later and smaller ideas
 
@@ -92,4 +81,4 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 
 1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
 2. Workspace basics can go in alongside any phase; hotkeys are the quickest win (search is done).
-3. Phases 2 and 3 are independent of each other and can be picked in any order.
+3. Phase 3 is built; Phase 2 is independent of it.

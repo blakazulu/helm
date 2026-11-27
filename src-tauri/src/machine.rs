@@ -1,0 +1,1246 @@
+//! The machine strip and its dashboard: CPU and memory (Win32), the NVIDIA GPU
+//! (NVML, loaded at run time), the top processes by RAM and VRAM, ending a
+//! process, and GPU power limit presets.
+//!
+//! The page drives every sample; nothing here runs on a timer of its own. It
+//! asks for a light `sample` once a second while the strip is in view and Helm
+//! has the focus, and for `procs` only while the dashboard, the Control
+//! center's Machine section or its window is open.
+//!
+//! - CPU: `GetSystemTimes` twice, the busy share between the two calls.
+//! - Memory: `GlobalMemoryStatusEx`.
+//! - GPU: NVML (`nvml.dll` from System32, by full path); without it,
+//!   `nvidia-smi` at most every 3 s; without that, no GPU.
+//! - CPU temperature: Windows has no reliable source without a driver (the
+//!   ACPI thermal zone in WMI is absent or wrong on most desktop boards), so
+//!   Helm says so instead of showing a made-up number.
+//! - Per-process VRAM: NVML cannot tell under WDDM (Windows manages the
+//!   memory), so it comes from the `GPU Process Memory` performance counters,
+//!   the same ones Task Manager reads.
+//!
+//! Sandbox mode (the end-to-end tests) never loads NVML and never changes a
+//! power limit: the GPU is a fake one (`HELM_E2E_GPU=none`: no GPU;
+//! `HELM_E2E_GPU_ADMIN=0`: power changes refused as when not elevated), and
+//! only Helm's own child processes are listed or may be ended.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::{Mutex, OnceLock};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use windows::Win32::Foundation::{CloseHandle, FILETIME};
+use windows::Win32::System::Diagnostics::ToolHelp::{
+    CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
+};
+use windows::Win32::System::ProcessStatus::{
+    K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX2,
+};
+use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+use windows::Win32::System::Threading::{
+    GetProcessTimes, GetSystemTimes, OpenProcess, PROCESS_NAME_WIN32,
+    PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, QueryFullProcessImageNameW,
+    TerminateProcess,
+};
+use windows::core::PWSTR;
+
+use crate::{admin, e2e, exec};
+
+/// What the page shows when Helm cannot change the power limit for lack of rights.
+pub const NOT_ADMIN: &str = "Helm is not running as administrator, and changing the GPU power limit needs it. Turn on Settings > Administrator > Start as administrator, then restart Helm.";
+
+// ---- what the page gets ------------------------------------------------------
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuInfo {
+    pub name: String,
+    pub vram_total: u64,
+    /// The card's stock limit, and the range NVML accepts, in watts.
+    pub power_default_w: Option<f64>,
+    pub power_min_w: Option<f64>,
+    pub power_max_w: Option<f64>,
+    /// 60%, 90% and the stock limit, whole watts (empty when the stock limit is unknown).
+    pub presets: Vec<u32>,
+    /// "nvml", "nvidia-smi" or "test"
+    pub source: &'static str,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Info {
+    pub cpu_name: String,
+    pub cores: u32,
+    pub threads: u32,
+    pub ram_total: u64,
+    pub gpu: Option<GpuInfo>,
+    /// Why there is no GPU (no NVIDIA card, no driver).
+    pub gpu_note: Option<String>,
+    /// Always false: see the module comment.
+    pub cpu_temp: bool,
+    pub elevated: bool,
+    /// Helm's own process id (its row cannot be ended).
+    pub pid: u32,
+    pub sandbox: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GpuSample {
+    pub load: f64,
+    pub vram_used: u64,
+    pub vram_total: u64,
+    pub temp: Option<f64>,
+    pub power_w: Option<f64>,
+    pub limit_w: Option<f64>,
+}
+
+#[derive(Debug, Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Sample {
+    /// Share of all logical processors busy since the previous sample, 0 to 100.
+    pub cpu: f64,
+    pub ram_used: u64,
+    pub ram_total: u64,
+    pub gpu: Option<GpuSample>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proc {
+    pub pid: u32,
+    pub name: String,
+    /// Private working set (Task Manager's Memory column), bytes.
+    pub ram: u64,
+    /// Dedicated GPU memory, bytes.
+    pub vram: u64,
+    /// Share of all logical processors since the previous list, 0 to 100.
+    pub cpu: f64,
+    pub path: Option<String>,
+    /// Why it cannot be ended from Helm (None: it can).
+    pub sys: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Procs {
+    pub list: Vec<Proc>,
+    /// Every process seen (the list holds the top ones only).
+    pub total: usize,
+    /// Whether per-process VRAM could be read.
+    pub vram: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Killed {
+    /// The process and the children it started that were ended.
+    pub ended: usize,
+}
+
+// ---- pure parts (unit-tested) -------------------------------------------------
+
+/// The busy share between two `(idle, total)` readings of `GetSystemTimes`.
+pub fn cpu_percent(prev: (u64, u64), now: (u64, u64)) -> f64 {
+    let idle = now.0.saturating_sub(prev.0) as f64;
+    let total = now.1.saturating_sub(prev.1) as f64;
+    if total <= 0.0 {
+        return 0.0;
+    }
+    ((total - idle) / total * 100.0).clamp(0.0, 100.0)
+}
+
+/// The process id in a `GPU Process Memory` instance name
+/// (`pid_1234_luid_0x00000000_0x0000D1F2_phys_0`).
+pub fn pid_of_instance(name: &str) -> Option<u32> {
+    let rest = name.strip_prefix("pid_")?;
+    rest.split('_').next()?.parse().ok()
+}
+
+/// Processes Windows needs; ending one logs you off or crashes the machine.
+const CRITICAL: &[&str] = &[
+    "system",
+    "registry",
+    "memory compression",
+    "secure system",
+    "smss.exe",
+    "csrss.exe",
+    "wininit.exe",
+    "winlogon.exe",
+    "services.exe",
+    "lsass.exe",
+    "lsaiso.exe",
+    "svchost.exe",
+    "dwm.exe",
+    "fontdrvhost.exe",
+    "sihost.exe",
+    "ctfmon.exe",
+    "audiodg.exe",
+    "wudfhost.exe",
+    "spoolsv.exe",
+    "msmpeng.exe",
+];
+
+/// Why a process may not be ended from Helm, or None when it may.
+/// `session` is its Windows session (0: a service), `helm_part` whether it
+/// belongs to Helm's own window (its WebView2 processes), `sandbox_ok` whether
+/// sandbox mode allows it (only Helm's child processes; always true outside).
+pub fn refusal(
+    name: &str,
+    pid: u32,
+    own: u32,
+    session: Option<u32>,
+    helm_part: bool,
+    sandbox_ok: bool,
+) -> Option<&'static str> {
+    let n = name.to_ascii_lowercase();
+    if pid == own {
+        return Some("This is Helm");
+    }
+    if helm_part {
+        return Some("Part of Helm's window");
+    }
+    if pid == 0 || pid == 4 || CRITICAL.contains(&n.as_str()) {
+        return Some("Windows needs this process");
+    }
+    if session == Some(0) {
+        return Some("A Windows service");
+    }
+    if !sandbox_ok {
+        return Some("Sandbox mode: only Helm's own child processes");
+    }
+    None
+}
+
+/// Every process started (directly or not) by `root`, from (pid, parent pid)
+/// pairs. A parent id can be reused by a newer process, so a child must not
+/// be older than its parent (`started` gives each process's start time when
+/// known).
+pub fn descendants(pairs: &[(u32, u32)], root: u32, started: &HashMap<u32, u64>) -> HashSet<u32> {
+    let mut out = HashSet::new();
+    let mut todo = vec![root];
+    while let Some(p) = todo.pop() {
+        let pt = started.get(&p).copied();
+        for &(pid, ppid) in pairs {
+            if ppid != p || pid == p || pid == root || out.contains(&pid) {
+                continue;
+            }
+            if let (Some(a), Some(b)) = (pt, started.get(&pid))
+                && *b < a
+            {
+                continue;
+            }
+            out.insert(pid);
+            todo.push(pid);
+        }
+    }
+    out
+}
+
+/// The 60%, 90% and stock presets for a card whose stock limit is `default`,
+/// kept inside what the card accepts (a floor above 60% lifts the lower
+/// presets; two that land on the same watts become one). Whole watts.
+pub fn presets(default: f64, min: Option<f64>, max: Option<f64>) -> Vec<u32> {
+    let lo = min.unwrap_or(0.0);
+    let hi = max.unwrap_or(f64::MAX);
+    let at = |pct: f64| (default * pct).clamp(lo, hi).round() as u32;
+    let mut v = vec![at(0.6), at(0.9), default.round() as u32];
+    v.dedup();
+    v
+}
+
+/// One row of `nvidia-smi --query-gpu=... --format=csv,noheader,nounits`
+/// in the order of `SMI_QUERY`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SmiRow {
+    pub name: String,
+    pub load: Option<f64>,
+    pub vram_used_mib: Option<f64>,
+    pub vram_total_mib: Option<f64>,
+    pub temp: Option<f64>,
+    pub power: Option<f64>,
+    pub limit: Option<f64>,
+    pub default_limit: Option<f64>,
+    pub min_limit: Option<f64>,
+    pub max_limit: Option<f64>,
+}
+
+pub const SMI_QUERY: &str = "name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit,power.default_limit,power.min_limit,power.max_limit";
+
+/// The first GPU's row; "[N/A]" and "[Not Supported]" become None.
+pub fn parse_smi(out: &str) -> Option<SmiRow> {
+    let line = out.lines().map(str::trim).find(|l| !l.is_empty())?;
+    let f: Vec<&str> = line.split(',').map(str::trim).collect();
+    if f.len() < 10 || f[0].is_empty() {
+        return None;
+    }
+    let num = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+    Some(SmiRow {
+        name: f[0].to_string(),
+        load: num(f[1]),
+        vram_used_mib: num(f[2]),
+        vram_total_mib: num(f[3]),
+        temp: num(f[4]),
+        power: num(f[5]),
+        limit: num(f[6]),
+        default_limit: num(f[7]),
+        min_limit: num(f[8]),
+        max_limit: num(f[9]),
+    })
+}
+
+// ---- the GPU ------------------------------------------------------------------
+
+enum Gpu {
+    None(String),
+    Nvml(Box<nvml_wrapper::Nvml>),
+    Smi(PathBuf),
+    Fake(Mutex<f64>),
+}
+
+const FAKE_NAME: &str = "NVIDIA GeForce RTX 5070 Ti (test)";
+const FAKE_VRAM: u64 = 16 * 1024 * 1024 * 1024;
+const FAKE_DEFAULT_W: f64 = 300.0;
+
+fn system32() -> PathBuf {
+    let root =
+        std::env::var_os("SystemRoot").map_or_else(|| PathBuf::from(r"C:\Windows"), PathBuf::from);
+    root.join("System32")
+}
+
+fn open_gpu() -> Gpu {
+    if e2e::active() {
+        return if std::env::var("HELM_E2E_GPU").as_deref() == Ok("none") {
+            Gpu::None("No NVIDIA GPU found (test)".into())
+        } else {
+            Gpu::Fake(Mutex::new(FAKE_DEFAULT_W))
+        };
+    }
+    // By full path: a nvml.dll next to Helm or in the current folder is never loaded.
+    let mut tried = Vec::new();
+    for p in [
+        system32().join("nvml.dll"),
+        PathBuf::from(r"C:\Program Files\NVIDIA Corporation\NVSMI\nvml.dll"),
+    ] {
+        if !p.exists() {
+            continue;
+        }
+        match nvml_wrapper::Nvml::builder().lib_path(p.as_os_str()).init() {
+            Ok(n) if n.device_count().unwrap_or(0) > 0 => return Gpu::Nvml(Box::new(n)),
+            Ok(_) => tried.push("no NVIDIA GPU".to_string()),
+            Err(e) => tried.push(e.to_string()),
+        }
+    }
+    let smi = system32().join("nvidia-smi.exe");
+    if smi.exists() {
+        return Gpu::Smi(smi);
+    }
+    Gpu::None(if tried.is_empty() {
+        "No NVIDIA GPU or driver found".into()
+    } else {
+        format!("NVIDIA driver could not be read: {}", tried.join("; "))
+    })
+}
+
+fn fake_sample(limit: f64) -> GpuSample {
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64());
+    let load = (55.0 + 40.0 * (t / 6.0).sin()).clamp(0.0, 100.0);
+    let power = 30.0 + load / 100.0 * (limit - 30.0);
+    GpuSample {
+        load,
+        vram_used: (9.5 * 1024.0 * 1024.0 * 1024.0 + 0.8e9 * (t / 9.0).sin()) as u64,
+        vram_total: FAKE_VRAM,
+        temp: Some(40.0 + power * 0.1),
+        power_w: Some(power),
+        limit_w: Some(limit),
+    }
+}
+
+// ---- processes ----------------------------------------------------------------
+
+struct Entry {
+    pid: u32,
+    ppid: u32,
+    name: String,
+}
+
+fn snapshot() -> Vec<Entry> {
+    let mut out = Vec::new();
+    // SAFETY: a process snapshot, read with a correctly sized entry and closed below.
+    unsafe {
+        let Ok(snap) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else {
+            return out;
+        };
+        let mut e = PROCESSENTRY32W {
+            dwSize: size_of::<PROCESSENTRY32W>() as u32,
+            ..Default::default()
+        };
+        if Process32FirstW(snap, &mut e).is_ok() {
+            loop {
+                let len = e
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(e.szExeFile.len());
+                out.push(Entry {
+                    pid: e.th32ProcessID,
+                    ppid: e.th32ParentProcessID,
+                    name: String::from_utf16_lossy(&e.szExeFile[..len]),
+                });
+                if Process32NextW(snap, &mut e).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snap);
+    }
+    out
+}
+
+fn ticks(t: FILETIME) -> u64 {
+    (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
+}
+
+/// What can be read of one process without special rights.
+struct Detail {
+    started: u64,
+    cpu: u64,
+    ram: u64,
+    path: Option<String>,
+}
+
+fn detail(pid: u32, want_path: bool) -> Option<Detail> {
+    // SAFETY: a query-only handle, closed before returning.
+    unsafe {
+        let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let (mut c, mut e, mut k, mut u) = Default::default();
+        let times = GetProcessTimes(h, &mut c, &mut e, &mut k, &mut u).is_ok();
+        let mut m = PROCESS_MEMORY_COUNTERS_EX2 {
+            cb: size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32,
+            ..Default::default()
+        };
+        let ram =
+            if K32GetProcessMemoryInfo(h, &mut m as *mut _ as *mut PROCESS_MEMORY_COUNTERS, m.cb)
+                .as_bool()
+            {
+                m.PrivateWorkingSetSize as u64
+            } else {
+                0
+            };
+        let path = if want_path {
+            let mut buf = [0u16; 1024];
+            let mut n = buf.len() as u32;
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut n)
+                .ok()
+                .map(|_| String::from_utf16_lossy(&buf[..n as usize]))
+        } else {
+            None
+        };
+        let _ = CloseHandle(h);
+        Some(Detail {
+            started: if times { ticks(c) } else { 0 },
+            cpu: if times { ticks(k) + ticks(u) } else { 0 },
+            ram,
+            path,
+        })
+    }
+}
+
+fn session_of(pid: u32) -> Option<u32> {
+    let mut s = 0u32;
+    // SAFETY: writes one u32.
+    unsafe { windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(pid, &mut s) }
+        .ok()
+        .map(|_| s)
+}
+
+/// The `GPU Process Memory` counters (dedicated VRAM per process), kept open.
+struct Pdh {
+    query: usize,
+    counter: usize,
+}
+
+// SAFETY: PDH handles may be used from any thread; Machine serializes access.
+unsafe impl Send for Pdh {}
+
+impl Pdh {
+    fn open() -> Option<Pdh> {
+        use windows::Win32::System::Performance::*;
+        // SAFETY: plain PDH calls with out-parameters; the query is closed on drop.
+        unsafe {
+            let mut q = PDH_HQUERY::default();
+            if PdhOpenQueryW(None, 0, &mut q) != 0 {
+                return None;
+            }
+            let mut c = PDH_HCOUNTER::default();
+            if PdhAddEnglishCounterW(
+                q,
+                windows::core::w!("\\GPU Process Memory(*)\\Dedicated Usage"),
+                0,
+                &mut c,
+            ) != 0
+            {
+                let _ = PdhCloseQuery(q);
+                return None;
+            }
+            Some(Pdh {
+                query: q.0 as usize,
+                counter: c.0 as usize,
+            })
+        }
+    }
+
+    /// Dedicated VRAM per process id, summed over adapters.
+    fn read(&self) -> Option<HashMap<u32, u64>> {
+        use windows::Win32::System::Performance::*;
+        // SAFETY: the buffer is sized by PDH's first call and 8-byte aligned.
+        unsafe {
+            let q = PDH_HQUERY(self.query as *mut _);
+            let c = PDH_HCOUNTER(self.counter as *mut _);
+            if PdhCollectQueryData(q) != 0 {
+                return None;
+            }
+            let (mut bytes, mut count) = (0u32, 0u32);
+            let r = PdhGetFormattedCounterArrayW(c, PDH_FMT_LARGE, &mut bytes, &mut count, None);
+            if r != PDH_MORE_DATA || bytes == 0 {
+                return if r == 0 { Some(HashMap::new()) } else { None };
+            }
+            let mut buf = vec![0u64; (bytes as usize).div_ceil(8)];
+            let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
+            if PdhGetFormattedCounterArrayW(c, PDH_FMT_LARGE, &mut bytes, &mut count, Some(items))
+                != 0
+            {
+                return None;
+            }
+            let mut out = HashMap::new();
+            for i in 0..count as usize {
+                let it = &*items.add(i);
+                if it.FmtValue.CStatus > PDH_CSTATUS_NEW_DATA {
+                    continue;
+                }
+                let name = it.szName.to_string().unwrap_or_default();
+                if let Some(pid) = pid_of_instance(&name) {
+                    let v = it.FmtValue.Anonymous.largeValue.max(0) as u64;
+                    *out.entry(pid).or_insert(0) += v;
+                }
+            }
+            Some(out)
+        }
+    }
+}
+
+impl Drop for Pdh {
+    fn drop(&mut self) {
+        // SAFETY: the query opened in `open`.
+        unsafe {
+            let _ = windows::Win32::System::Performance::PdhCloseQuery(
+                windows::Win32::System::Performance::PDH_HQUERY(self.query as *mut _),
+            );
+        }
+    }
+}
+
+// ---- the machine ----------------------------------------------------------------
+
+type ProcTimes = (HashMap<(u32, u64), u64>, Option<Instant>);
+
+#[derive(Default)]
+pub struct Machine {
+    gpu: OnceLock<Gpu>,
+    cpu_prev: Mutex<Option<(u64, u64)>>,
+    /// (pid, start time) -> CPU time at the last list, and when that was.
+    proc_prev: Mutex<ProcTimes>,
+    pdh: Mutex<Option<Pdh>>,
+    smi: Mutex<Option<(Instant, Option<SmiRow>)>>,
+}
+
+fn threads() -> u32 {
+    std::thread::available_parallelism().map_or(1, |n| n.get() as u32)
+}
+
+fn cores() -> u32 {
+    use windows::Win32::System::SystemInformation::{
+        GetLogicalProcessorInformation, RelationProcessorCore, SYSTEM_LOGICAL_PROCESSOR_INFORMATION,
+    };
+    let mut len = 0u32;
+    // SAFETY: sized by the first call, then filled.
+    unsafe {
+        let _ = GetLogicalProcessorInformation(None, &mut len);
+        let n = len as usize / size_of::<SYSTEM_LOGICAL_PROCESSOR_INFORMATION>();
+        if n == 0 {
+            return threads();
+        }
+        let mut buf = vec![SYSTEM_LOGICAL_PROCESSOR_INFORMATION::default(); n];
+        if GetLogicalProcessorInformation(Some(buf.as_mut_ptr()), &mut len).is_err() {
+            return threads();
+        }
+        buf.iter()
+            .filter(|i| i.Relationship == RelationProcessorCore)
+            .count()
+            .max(1) as u32
+    }
+}
+
+fn cpu_name() -> String {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
+    let mut buf = [0u16; 256];
+    let mut len = (buf.len() * 2) as u32;
+    // SAFETY: a string value into a buffer of the given size.
+    let ok = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            windows::core::w!("HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"),
+            windows::core::w!("ProcessorNameString"),
+            RRF_RT_REG_SZ,
+            None,
+            Some(buf.as_mut_ptr() as *mut _),
+            Some(&mut len),
+        )
+    }
+    .is_ok();
+    if !ok {
+        return "CPU".into();
+    }
+    let n = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..n]).trim().to_string()
+}
+
+fn memory() -> (u64, u64) {
+    let mut m = MEMORYSTATUSEX {
+        dwLength: size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: a correctly sized struct.
+    if unsafe { GlobalMemoryStatusEx(&mut m) }.is_ok() {
+        (m.ullTotalPhys - m.ullAvailPhys, m.ullTotalPhys)
+    } else {
+        (0, 0)
+    }
+}
+
+/// The memory installed (48 GB), where `memory` gives what Windows can use (47.1 GB).
+fn installed_memory() -> Option<u64> {
+    let mut kb = 0u64;
+    // SAFETY: writes one u64.
+    unsafe {
+        windows::Win32::System::SystemInformation::GetPhysicallyInstalledSystemMemory(&mut kb)
+    }
+    .ok()?;
+    (kb > 0).then_some(kb * 1024)
+}
+
+fn system_times() -> Option<(u64, u64)> {
+    let (mut i, mut k, mut u) = Default::default();
+    // SAFETY: three out-parameters.
+    unsafe { GetSystemTimes(Some(&mut i), Some(&mut k), Some(&mut u)) }.ok()?;
+    // kernel time includes idle time
+    Some((ticks(i), ticks(k) + ticks(u)))
+}
+
+const MIB: f64 = 1024.0 * 1024.0;
+
+impl Machine {
+    fn gpu(&self) -> &Gpu {
+        self.gpu.get_or_init(open_gpu)
+    }
+
+    pub fn info(&self) -> Info {
+        let (gpu, note) = match self.gpu() {
+            Gpu::None(why) => (None, Some(why.clone())),
+            Gpu::Fake(_) => (
+                Some(GpuInfo {
+                    name: FAKE_NAME.into(),
+                    vram_total: FAKE_VRAM,
+                    power_default_w: Some(FAKE_DEFAULT_W),
+                    power_min_w: Some(150.0),
+                    power_max_w: Some(350.0),
+                    presets: presets(FAKE_DEFAULT_W, Some(150.0), Some(350.0)),
+                    source: "test",
+                }),
+                None,
+            ),
+            Gpu::Nvml(n) => match n.device_by_index(0) {
+                Ok(d) => {
+                    let lim = d.power_management_limit_constraints().ok();
+                    let def = d
+                        .power_management_limit_default()
+                        .ok()
+                        .map(|v| f64::from(v) / 1000.0);
+                    let (lo, hi) = (
+                        lim.as_ref().map(|l| f64::from(l.min_limit) / 1000.0),
+                        lim.as_ref().map(|l| f64::from(l.max_limit) / 1000.0),
+                    );
+                    (
+                        Some(GpuInfo {
+                            name: d.name().unwrap_or_else(|_| "NVIDIA GPU".into()),
+                            vram_total: d.memory_info().map_or(0, |m| m.total),
+                            power_default_w: def,
+                            power_min_w: lo,
+                            power_max_w: hi,
+                            presets: def.map(|d| presets(d, lo, hi)).unwrap_or_default(),
+                            source: "nvml",
+                        }),
+                        None,
+                    )
+                }
+                Err(e) => (None, Some(format!("NVIDIA GPU could not be read: {e}"))),
+            },
+            Gpu::Smi(_) => match self.smi_row() {
+                Some(r) => (
+                    Some(GpuInfo {
+                        name: r.name.clone(),
+                        vram_total: (r.vram_total_mib.unwrap_or(0.0) * MIB) as u64,
+                        power_default_w: r.default_limit,
+                        power_min_w: r.min_limit,
+                        power_max_w: r.max_limit,
+                        presets: r
+                            .default_limit
+                            .map(|d| presets(d, r.min_limit, r.max_limit).to_vec())
+                            .unwrap_or_default(),
+                        source: "nvidia-smi",
+                    }),
+                    None,
+                ),
+                None => (None, Some("nvidia-smi did not answer".into())),
+            },
+        };
+        Info {
+            cpu_name: cpu_name(),
+            cores: cores(),
+            threads: threads(),
+            ram_total: installed_memory().unwrap_or_else(|| memory().1),
+            gpu,
+            gpu_note: note,
+            cpu_temp: false,
+            elevated: admin::is_elevated(),
+            pid: std::process::id(),
+            sandbox: e2e::active(),
+        }
+    }
+
+    /// nvidia-smi, at most every 3 s (a process start each time).
+    fn smi_row(&self) -> Option<SmiRow> {
+        let Gpu::Smi(path) = self.gpu() else {
+            return None;
+        };
+        let mut c = self.smi.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, row)) = c.as_ref()
+            && at.elapsed() < Duration::from_secs(3)
+        {
+            return row.clone();
+        }
+        let args = [
+            format!("--query-gpu={SMI_QUERY}"),
+            "--format=csv,noheader,nounits".into(),
+        ];
+        let r = exec::run_program(&path.to_string_lossy(), &args, None, &[], 5_000);
+        let row = if r.code == Some(0) {
+            parse_smi(&r.stdout)
+        } else {
+            None
+        };
+        *c = Some((Instant::now(), row.clone()));
+        row
+    }
+
+    fn gpu_sample(&self) -> Option<GpuSample> {
+        match self.gpu() {
+            Gpu::None(_) => None,
+            Gpu::Fake(lim) => Some(fake_sample(*lim.lock().unwrap_or_else(|e| e.into_inner()))),
+            Gpu::Nvml(n) => {
+                let d = n.device_by_index(0).ok()?;
+                let mem = d.memory_info().ok();
+                Some(GpuSample {
+                    load: d.utilization_rates().map_or(0.0, |u| f64::from(u.gpu)),
+                    vram_used: mem.as_ref().map_or(0, |m| m.used),
+                    vram_total: mem.as_ref().map_or(0, |m| m.total),
+                    temp: d
+                        .temperature(nvml_wrapper::enum_wrappers::device::TemperatureSensor::Gpu)
+                        .ok()
+                        .map(f64::from),
+                    power_w: d.power_usage().ok().map(|v| f64::from(v) / 1000.0),
+                    limit_w: d.enforced_power_limit().ok().map(|v| f64::from(v) / 1000.0),
+                })
+            }
+            Gpu::Smi(_) => {
+                let r = self.smi_row()?;
+                Some(GpuSample {
+                    load: r.load.unwrap_or(0.0),
+                    vram_used: (r.vram_used_mib.unwrap_or(0.0) * MIB) as u64,
+                    vram_total: (r.vram_total_mib.unwrap_or(0.0) * MIB) as u64,
+                    temp: r.temp,
+                    power_w: r.power,
+                    limit_w: r.limit,
+                })
+            }
+        }
+    }
+
+    /// One light sample: a few system calls and NVML reads.
+    pub fn sample(&self) -> Sample {
+        let now = system_times();
+        let cpu = {
+            let mut prev = self.cpu_prev.lock().unwrap_or_else(|e| e.into_inner());
+            let v = match (*prev, now) {
+                (Some(p), Some(n)) => cpu_percent(p, n),
+                _ => 0.0,
+            };
+            if now.is_some() {
+                *prev = now;
+            }
+            v
+        };
+        let (ram_used, ram_total) = memory();
+        Sample {
+            cpu,
+            ram_used,
+            ram_total,
+            gpu: self.gpu_sample(),
+        }
+    }
+
+    /// The top processes by RAM and by VRAM (`top` of each), with why each
+    /// one may not be ended.
+    pub fn procs(&self, top: usize) -> Procs {
+        let own = std::process::id();
+        let all = snapshot();
+        let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
+        let mut details: HashMap<u32, Detail> = HashMap::new();
+        let sandbox = e2e::active();
+        // Helm's own descendants: its window's WebView2 processes are Helm; in
+        // sandbox mode they are the only processes listed.
+        let mut started: HashMap<u32, u64> = HashMap::new();
+        for e in &all {
+            if let Some(d) = detail(e.pid, false) {
+                started.insert(e.pid, d.started);
+                details.insert(e.pid, d);
+            }
+        }
+        let mine = descendants(&pairs, own, &started);
+        let vram = self.pdh_read();
+        let now = Instant::now();
+        let mut prev = self.proc_prev.lock().unwrap_or_else(|e| e.into_inner());
+        let secs = prev.1.map_or(0.0, |t| now.duration_since(t).as_secs_f64());
+        let cores = f64::from(threads());
+        let mut next = HashMap::new();
+        let mut list: Vec<Proc> = Vec::new();
+        for e in &all {
+            if sandbox && e.pid != own && !mine.contains(&e.pid) {
+                continue;
+            }
+            let d = details.get(&e.pid);
+            let key = (e.pid, d.map_or(0, |d| d.started));
+            let cpu_t = d.map_or(0, |d| d.cpu);
+            next.insert(key, cpu_t);
+            let cpu = match prev.0.get(&key) {
+                Some(&p) if secs > 0.0 => ((cpu_t.saturating_sub(p)) as f64 / 1e7 / secs / cores
+                    * 100.0)
+                    .clamp(0.0, 100.0),
+                _ => 0.0,
+            };
+            let helm_part =
+                mine.contains(&e.pid) && e.name.eq_ignore_ascii_case("msedgewebview2.exe");
+            let sys = refusal(
+                &e.name,
+                e.pid,
+                own,
+                session_of(e.pid),
+                helm_part,
+                !sandbox || mine.contains(&e.pid),
+            );
+            list.push(Proc {
+                pid: e.pid,
+                name: e.name.clone(),
+                ram: d.map_or(0, |d| d.ram),
+                vram: vram
+                    .as_ref()
+                    .and_then(|m| m.get(&e.pid))
+                    .copied()
+                    .unwrap_or(0),
+                cpu,
+                path: None,
+                sys: sys.map(str::to_string),
+            });
+        }
+        *prev = (next, Some(now));
+        drop(prev);
+        let total = list.len();
+        let mut keep: HashSet<u32> = HashSet::new();
+        list.sort_by_key(|p| std::cmp::Reverse(p.ram));
+        keep.extend(list.iter().take(top).map(|p| p.pid));
+        list.sort_by_key(|p| std::cmp::Reverse(p.vram));
+        keep.extend(list.iter().take(top).filter(|p| p.vram > 0).map(|p| p.pid));
+        list.retain(|p| keep.contains(&p.pid));
+        for p in &mut list {
+            p.path = detail(p.pid, true).and_then(|d| d.path);
+        }
+        Procs {
+            list,
+            total,
+            vram: vram.is_some(),
+        }
+    }
+
+    fn pdh_read(&self) -> Option<HashMap<u32, u64>> {
+        let mut g = self.pdh.lock().unwrap_or_else(|e| e.into_inner());
+        if g.is_none() {
+            *g = Pdh::open();
+        }
+        let r = g.as_ref()?.read();
+        if r.is_none() {
+            // reopened next time (a driver update can invalidate the counters)
+            *g = None;
+        }
+        r
+    }
+
+    /// Ends `pid` (and the processes it started) after checking it is still
+    /// the process the page showed (`name`) and may be ended.
+    pub fn kill(&self, pid: u32, name: &str) -> Result<Killed, String> {
+        let own = std::process::id();
+        let all = snapshot();
+        let Some(e) = all.iter().find(|e| e.pid == pid) else {
+            return Err("That process has already ended".into());
+        };
+        if !e.name.eq_ignore_ascii_case(name) {
+            return Err("That process has already ended (another one has its id now)".into());
+        }
+        let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
+        let mut started = HashMap::new();
+        for e in &all {
+            if let Some(d) = detail(e.pid, false) {
+                started.insert(e.pid, d.started);
+            }
+        }
+        let mine = descendants(&pairs, own, &started);
+        let sandbox = e2e::active();
+        let helm_part = mine.contains(&pid) && e.name.eq_ignore_ascii_case("msedgewebview2.exe");
+        if let Some(why) = refusal(
+            &e.name,
+            pid,
+            own,
+            session_of(pid),
+            helm_part,
+            !sandbox || mine.contains(&pid),
+        ) {
+            return Err(format!(
+                "Helm does not end {}: {}",
+                e.name,
+                why.to_lowercase()
+            ));
+        }
+        // its children first, so none is left behind with no parent
+        let tree = descendants(&pairs, pid, &started);
+        let mut ended = 0;
+        for p in tree.iter().chain(std::iter::once(&pid)) {
+            if *p == own {
+                continue;
+            }
+            // SAFETY: a terminate-only handle, closed right after.
+            let ok = unsafe {
+                match OpenProcess(PROCESS_TERMINATE, false, *p) {
+                    Ok(h) => {
+                        let r = TerminateProcess(h, 1).is_ok();
+                        let _ = CloseHandle(h);
+                        r
+                    }
+                    Err(_) => false,
+                }
+            };
+            if ok {
+                ended += 1;
+            } else if *p == pid {
+                return Err(format!(
+                    "Windows did not let Helm end {}{}",
+                    e.name,
+                    if admin::is_elevated() {
+                        ""
+                    } else {
+                        ". It may belong to an administrator: run Helm as administrator"
+                    }
+                ));
+            }
+        }
+        Ok(Killed { ended })
+    }
+
+    /// Sets the GPU power limit to `watts`. Needs administrator rights.
+    pub fn set_power(&self, watts: u32) -> Result<f64, String> {
+        let w = f64::from(watts);
+        match self.gpu() {
+            Gpu::None(why) => Err(why.clone()),
+            Gpu::Fake(lim) => {
+                if std::env::var("HELM_E2E_GPU_ADMIN").as_deref() == Ok("0") {
+                    return Err(NOT_ADMIN.into());
+                }
+                if !(150.0..=350.0).contains(&w) {
+                    return Err(format!("The card accepts 150 to 350 W, not {watts} W"));
+                }
+                *lim.lock().unwrap_or_else(|e| e.into_inner()) = w;
+                Ok(w)
+            }
+            Gpu::Nvml(n) => {
+                if !admin::is_elevated() {
+                    return Err(NOT_ADMIN.into());
+                }
+                let mut d = n.device_by_index(0).map_err(|e| e.to_string())?;
+                if let Ok(l) = d.power_management_limit_constraints()
+                    && (watts * 1000 < l.min_limit || watts * 1000 > l.max_limit)
+                {
+                    return Err(format!(
+                        "The card accepts {} to {} W, not {watts} W",
+                        l.min_limit / 1000,
+                        l.max_limit / 1000
+                    ));
+                }
+                d.set_power_management_limit(watts * 1000)
+                    .map_err(|e| format!("NVIDIA driver refused: {e}"))?;
+                Ok(d.enforced_power_limit()
+                    .map_or(w, |v| f64::from(v) / 1000.0))
+            }
+            Gpu::Smi(path) => {
+                if !admin::is_elevated() {
+                    return Err(NOT_ADMIN.into());
+                }
+                let r = exec::run_program(
+                    &path.to_string_lossy(),
+                    &["-pl".into(), watts.to_string()],
+                    None,
+                    &[],
+                    15_000,
+                );
+                if r.code == Some(0) {
+                    *self.smi.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    Ok(w)
+                } else {
+                    Err(format!(
+                        "nvidia-smi -pl failed (exit {})",
+                        r.code.map_or("none".into(), |c| c.to_string())
+                    ))
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cpu_share_between_two_readings() {
+        assert_eq!(cpu_percent((100, 1000), (150, 1100)), 50.0);
+        assert_eq!(cpu_percent((100, 1000), (200, 1100)), 0.0);
+        assert_eq!(cpu_percent((100, 1000), (100, 1100)), 100.0);
+        // no time passed, or the counters went back: nothing to say
+        assert_eq!(cpu_percent((100, 1000), (100, 1000)), 0.0);
+        assert_eq!(cpu_percent((100, 1000), (50, 900)), 0.0);
+    }
+
+    #[test]
+    fn gpu_memory_instance_names_give_the_pid() {
+        assert_eq!(
+            pid_of_instance("pid_18244_luid_0x00000000_0x0000D1F2_phys_0"),
+            Some(18244)
+        );
+        assert_eq!(pid_of_instance("pid_4_luid_0x0_0x1_phys_0"), Some(4));
+        assert_eq!(pid_of_instance("luid_0x00000000_0x0000D1F2_phys_0"), None);
+        assert_eq!(pid_of_instance("pid_x_luid"), None);
+    }
+
+    #[test]
+    fn system_processes_and_helm_are_never_ended() {
+        let own = 11780;
+        assert_eq!(
+            refusal("helm.exe", own, own, Some(1), false, true),
+            Some("This is Helm")
+        );
+        assert_eq!(
+            refusal("dwm.exe", 1388, own, Some(1), false, true),
+            Some("Windows needs this process")
+        );
+        assert_eq!(
+            refusal("CSRSS.EXE", 700, own, Some(1), false, true),
+            Some("Windows needs this process")
+        );
+        assert_eq!(
+            refusal("System", 4, own, Some(0), false, true),
+            Some("Windows needs this process")
+        );
+        assert_eq!(
+            refusal("Idle", 0, own, Some(0), false, true),
+            Some("Windows needs this process")
+        );
+        assert_eq!(
+            refusal("nvcontainer.exe", 3000, own, Some(0), false, true),
+            Some("A Windows service")
+        );
+        assert_eq!(
+            refusal("msedgewebview2.exe", 9000, own, Some(1), true, true),
+            Some("Part of Helm's window")
+        );
+        assert_eq!(
+            refusal("python.exe", 18244, own, Some(1), false, false),
+            Some("Sandbox mode: only Helm's own child processes")
+        );
+        // an ordinary program of the user's may be ended
+        assert_eq!(
+            refusal("python.exe", 18244, own, Some(1), false, true),
+            None
+        );
+        assert_eq!(refusal("chrome.exe", 6604, own, None, false, true), None);
+    }
+
+    #[test]
+    fn descendants_follow_parents_and_skip_reused_ids() {
+        // 1 -> 2 -> 3, 1 -> 4; 5 claims parent 2 but is older than 2 (2's id was reused)
+        let pairs = [(2, 1), (3, 2), (4, 1), (5, 2), (6, 9)];
+        let started: HashMap<u32, u64> =
+            [(1, 10), (2, 20), (3, 30), (4, 40), (5, 5), (6, 1)].into();
+        let d = descendants(&pairs, 1, &started);
+        assert_eq!(d, [2, 3, 4].into());
+        assert!(descendants(&pairs, 3, &started).is_empty());
+        // unknown start times: by parent ids alone
+        let d = descendants(&pairs, 2, &HashMap::new());
+        assert_eq!(d, [3, 5].into());
+        // a process listed as its own parent (pid 0 does that) does not loop
+        assert!(descendants(&[(0, 0)], 0, &HashMap::new()).is_empty());
+    }
+
+    #[test]
+    fn presets_are_60_and_90_percent_and_the_stock_limit() {
+        assert_eq!(presets(300.0, Some(150.0), Some(350.0)), [180, 270, 300]);
+        // kept inside what the card accepts (an RTX 5070 Ti takes 250 to 300 W)
+        assert_eq!(presets(300.0, Some(250.0), Some(300.0)), [250, 270, 300]);
+        assert_eq!(presets(450.0, None, None), [270, 405, 450]);
+        // a floor above 90% leaves two presets, not two equal ones
+        assert_eq!(presets(300.0, Some(280.0), Some(300.0)), [280, 300]);
+    }
+
+    #[test]
+    fn nvidia_smi_csv() {
+        let out = "NVIDIA GeForce RTX 5070 Ti, 97, 13824, 16303, 67, 285.12, 300.00, 300.00, 250.00, 350.00\r\n";
+        let r = parse_smi(out).unwrap();
+        assert_eq!(r.name, "NVIDIA GeForce RTX 5070 Ti");
+        assert_eq!(r.load, Some(97.0));
+        assert_eq!(r.vram_used_mib, Some(13824.0));
+        assert_eq!(r.vram_total_mib, Some(16303.0));
+        assert_eq!(r.temp, Some(67.0));
+        assert_eq!(r.power, Some(285.12));
+        assert_eq!(r.limit, Some(300.0));
+        assert_eq!(r.min_limit, Some(250.0));
+        assert_eq!(r.max_limit, Some(350.0));
+        // laptops and older cards answer [N/A] for what they cannot report
+        let r = parse_smi(
+            "NVIDIA GeForce GTX 1650, 3, 512, 4096, 41, [N/A], [N/A], [N/A], [N/A], [N/A]\n",
+        )
+        .unwrap();
+        assert_eq!(r.power, None);
+        assert_eq!(r.default_limit, None);
+        assert_eq!(r.load, Some(3.0));
+        // the first GPU only; nothing for an empty or short answer
+        assert_eq!(
+            parse_smi("A, 1, 2, 3, 4, 5, 6, 7, 8, 9\nB, 1, 2, 3, 4, 5, 6, 7, 8, 9")
+                .unwrap()
+                .name,
+            "A"
+        );
+        assert!(parse_smi("").is_none());
+        assert!(
+            parse_smi(
+                "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver."
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn a_light_sample_reads_cpu_and_memory() {
+        let m = Machine::default();
+        let _ = m.sample();
+        std::thread::sleep(Duration::from_millis(50));
+        let s = m.sample();
+        assert!(s.ram_total > 0 && s.ram_used > 0 && s.ram_used <= s.ram_total);
+        assert!((0.0..=100.0).contains(&s.cpu));
+    }
+
+    #[test]
+    fn the_process_list_has_this_process_and_refuses_it() {
+        let m = Machine::default();
+        let p = m.procs(10_000);
+        assert!(p.total > 10);
+        let me = p
+            .list
+            .iter()
+            .find(|x| x.pid == std::process::id())
+            .expect("own process listed");
+        assert_eq!(me.sys.as_deref(), Some("This is Helm"));
+        assert!(me.ram > 0);
+        assert!(m.kill(std::process::id(), &me.name).is_err());
+    }
+
+    #[test]
+    fn kill_ends_a_child_process_and_refuses_a_stale_name() {
+        use std::os::windows::process::CommandExt;
+        let mut child = std::process::Command::new("ping")
+            .args(["-n", "30", "127.0.0.1"])
+            .stdout(std::process::Stdio::null())
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .unwrap();
+        let m = Machine::default();
+        // a name that does not match is refused (the id may belong to another process by now)
+        assert!(m.kill(child.id(), "notping.exe").is_err());
+        let done = m.kill(child.id(), "PING.EXE").unwrap();
+        assert!(done.ended >= 1);
+        let start = Instant::now();
+        child.wait().unwrap();
+        assert!(start.elapsed() < Duration::from_secs(5));
+    }
+
+    /// The cost of sampling on this machine (real NVML, read only): `cargo test --lib machine -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn sampling_cost() {
+        let m = Machine::default();
+        let t = Instant::now();
+        let info = m.info();
+        println!(
+            "info: {:?} in {:?}",
+            info.gpu.as_ref().map(|g| (&g.name, g.source, &g.presets)),
+            t.elapsed()
+        );
+        let _ = m.sample();
+        let t = Instant::now();
+        for _ in 0..50 {
+            let _ = m.sample();
+        }
+        println!("sample: {:?} per call; {:?}", t.elapsed() / 50, m.sample());
+        let t = Instant::now();
+        let p = m.procs(12);
+        println!(
+            "procs (first, opens the counters): {:?}, {} processes, vram={}",
+            t.elapsed(),
+            p.total,
+            p.vram
+        );
+        let t = Instant::now();
+        for _ in 0..5 {
+            let _ = m.procs(12);
+        }
+        println!("procs: {:?} per call", t.elapsed() / 5);
+        let p = m.procs(12);
+        for x in p.list.iter().take(6) {
+            println!(
+                "  {} ram={} vram={} cpu={:.1} sys={:?}",
+                x.name,
+                x.ram / 1048576,
+                x.vram / 1048576,
+                x.cpu,
+                x.sys
+            );
+        }
+    }
+}

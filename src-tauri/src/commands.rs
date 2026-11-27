@@ -854,3 +854,257 @@ pub fn grep_start(
 pub fn grep_cancel(state: tauri::State<'_, Arc<crate::grep::Greps>>, id: u64) {
     state.cancel(id);
 }
+
+// ---- the machine, Android and jobs (round 10) -----------------------------------
+//
+// Logged: actions, counts, watts, process names and times. Never pairing codes,
+// device addresses, process command lines, task commands or log lines.
+
+type MachineState<'a> = tauri::State<'a, Arc<crate::machine::Machine>>;
+type AdbState<'a> = tauri::State<'a, Arc<crate::android::Adb>>;
+type TasksState<'a> = tauri::State<'a, Arc<crate::jobs::Tasks>>;
+
+/// The CPU, memory and GPU names and sizes, power limits, and why there is no GPU.
+#[tauri::command]
+pub async fn machine_info(state: MachineState<'_>) -> Result<crate::machine::Info, String> {
+    let m = state.inner().clone();
+    blocking(move || {
+        timed_with("machine", "info", OkLevel::Info, |kv| {
+            let i = m.info();
+            kv.str("gpu", i.gpu.as_ref().map_or("none", |g| g.source));
+            Ok(i)
+        })
+    })
+    .await?
+}
+
+/// One light sample (CPU, memory, GPU): once a second while the strip shows.
+#[tauri::command]
+pub async fn machine_sample(state: MachineState<'_>) -> Result<crate::machine::Sample, String> {
+    let m = state.inner().clone();
+    blocking(move || timed_with("machine", "sample", OkLevel::Silent, |_| Ok(m.sample()))).await?
+}
+
+/// The top processes by RAM and by VRAM: only while the dashboard is open.
+#[tauri::command]
+pub async fn machine_procs(
+    state: MachineState<'_>,
+    top: Option<usize>,
+) -> Result<crate::machine::Procs, String> {
+    let m = state.inner().clone();
+    blocking(move || {
+        timed_with("machine", "procs", OkLevel::Debug, |kv| {
+            let p = m.procs(top.unwrap_or(12).clamp(1, 50));
+            kv.num("total", p.total).num("listed", p.list.len());
+            Ok(p)
+        })
+    })
+    .await?
+}
+
+/// Ends a process (and the ones it started) after the page asked the user.
+#[tauri::command]
+pub async fn machine_kill(
+    state: MachineState<'_>,
+    pid: u32,
+    name: String,
+) -> Result<crate::machine::Killed, String> {
+    let m = state.inner().clone();
+    blocking(move || {
+        timed_with("machine", "kill", OkLevel::Info, |kv| {
+            kv.str("name", &name);
+            let r = m.kill(pid, &name)?;
+            kv.num("ended", r.ended);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// Sets the GPU power limit (watts) after the page asked the user.
+#[tauri::command]
+pub async fn machine_power(state: MachineState<'_>, watts: u32) -> Result<f64, String> {
+    let m = state.inner().clone();
+    blocking(move || {
+        timed_with("machine", "power limit", OkLevel::Info, |kv| {
+            kv.num("watts", watts);
+            m.set_power(watts)
+        })
+    })
+    .await?
+}
+
+/// adb, its version and the connected devices.
+#[tauri::command]
+pub async fn adb_state(state: AdbState<'_>) -> Result<crate::android::AdbState, String> {
+    let a = state.inner().clone();
+    blocking(move || {
+        timed_with("android", "devices", OkLevel::Debug, |kv| {
+            let s = a.state();
+            kv.num("adb", s.path.is_some())
+                .num("devices", s.devices.len());
+            Ok(s)
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn adb_battery(state: AdbState<'_>, serial: String) -> Result<Option<u32>, String> {
+    let a = state.inner().clone();
+    blocking(move || timed_with("android", "battery", OkLevel::Debug, |_| a.battery(&serial)))
+        .await?
+}
+
+/// Pairs with a phone (Wireless debugging). The code is never stored or logged.
+#[tauri::command]
+pub async fn adb_pair(state: AdbState<'_>, host: String, code: String) -> Result<(), String> {
+    let a = state.inner().clone();
+    blocking(move || timed_with("android", "pair", OkLevel::Info, |_| a.pair(&host, &code))).await?
+}
+
+#[tauri::command]
+pub async fn adb_connect(state: AdbState<'_>, host: String) -> Result<(), String> {
+    let a = state.inner().clone();
+    blocking(move || timed_with("android", "connect", OkLevel::Info, |_| a.connect(&host))).await?
+}
+
+#[tauri::command]
+pub async fn adb_disconnect(state: AdbState<'_>, host: String) -> Result<(), String> {
+    let a = state.inner().clone();
+    blocking(move || {
+        timed_with("android", "disconnect", OkLevel::Info, |_| {
+            a.disconnect(&host)
+        })
+    })
+    .await?
+}
+
+/// Installs an APK on a device; true when the app was started after it.
+#[tauri::command]
+pub async fn adb_install(
+    state: AdbState<'_>,
+    serial: String,
+    apk: String,
+    app_id: Option<String>,
+) -> Result<bool, String> {
+    let a = state.inner().clone();
+    blocking(move || {
+        timed_with("android", "install", OkLevel::Info, |kv| {
+            kv.num("bytes", std::fs::metadata(&apk).map_or(0, |m| m.len()));
+            a.install(&serial, &apk, app_id.as_deref())
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn adb_files(
+    state: AdbState<'_>,
+    serial: String,
+) -> Result<Vec<crate::android::RemoteFile>, String> {
+    let a = state.inner().clone();
+    blocking(move || {
+        timed_with("android", "files", OkLevel::Info, |kv| {
+            let f = a.files(&serial)?;
+            kv.num("files", f.len());
+            Ok(f)
+        })
+    })
+    .await?
+}
+
+/// Pulls a file or folder from the phone into `dest` (created when missing).
+#[tauri::command]
+pub async fn adb_pull(
+    state: AdbState<'_>,
+    serial: String,
+    remote: String,
+    dest: String,
+) -> Result<String, String> {
+    let a = state.inner().clone();
+    blocking(move || {
+        timed_with("android", "pull", OkLevel::Info, |_| {
+            a.pull(&serial, &remote, &dest)
+        })
+    })
+    .await?
+}
+
+/// The Android projects among the sidebar's projects, with their newest APK.
+#[tauri::command]
+pub async fn android_projects(tops: Vec<String>) -> Result<Vec<crate::android::Project>, String> {
+    blocking(move || {
+        timed_with("android", "projects", OkLevel::Debug, |kv| {
+            let p = crate::android::projects(&tops);
+            kv.num("tops", tops.len()).num("android", p.len());
+            Ok(p)
+        })
+    })
+    .await?
+}
+
+/// Everything scheduled: Windows tasks the user made, bots, Claude cron tasks.
+#[tauri::command]
+pub async fn jobs_list(
+    state: TasksState<'_>,
+    tops: Vec<String>,
+) -> Result<crate::jobs::Jobs, String> {
+    let t = state.inner().clone();
+    blocking(move || {
+        timed_with("jobs", "list", OkLevel::Debug, |kv| {
+            let home = match e2e::sandbox() {
+                Some(s) => s.root().to_path_buf(),
+                None => std::env::home_dir().unwrap_or_default(),
+            };
+            let j = t.list(&tops, &home);
+            kv.num("jobs", j.list.len());
+            Ok(j)
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+pub async fn jobs_run(state: TasksState<'_>, id: String) -> Result<(), String> {
+    let t = state.inner().clone();
+    blocking(move || {
+        timed_with("jobs", "run now", OkLevel::Info, |kv| {
+            kv.str("task", id.rsplit('\\').next().unwrap_or(""));
+            t.run(&id)
+        })
+    })
+    .await?
+}
+
+/// Pauses (false) or resumes (true) a Windows task, after the page asked.
+#[tauri::command]
+pub async fn jobs_enable(state: TasksState<'_>, id: String, on: bool) -> Result<(), String> {
+    let t = state.inner().clone();
+    blocking(move || {
+        timed_with(
+            "jobs",
+            if on { "resume" } else { "pause" },
+            OkLevel::Info,
+            |kv| {
+                kv.str("task", id.rsplit('\\').next().unwrap_or(""));
+                t.set_enabled(&id, on)
+            },
+        )
+    })
+    .await?
+}
+
+/// The end of the log of a task's last run (its lines are shown, never logged).
+#[tauri::command]
+pub async fn jobs_log(state: TasksState<'_>, id: String) -> Result<Vec<String>, String> {
+    let t = state.inner().clone();
+    blocking(move || {
+        timed_with("jobs", "log", OkLevel::Debug, |kv| {
+            let l = t.log(&id)?;
+            kv.num("lines", l.len());
+            Ok(l)
+        })
+    })
+    .await?
+}
