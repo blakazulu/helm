@@ -14,6 +14,7 @@ mod locks;
 mod logging;
 mod os;
 mod perf;
+mod preview;
 mod pty;
 mod settings;
 mod transfer;
@@ -86,6 +87,18 @@ pub fn run() {
     tauri::Builder::default()
         .manage(pty::Ptys::default())
         .manage(closing::CloseGuard::default())
+        .manage(preview::Previews::default())
+        // The HTML preview's own origin (a sandboxed frame with its own CSP), and
+        // no Tauri global API in frames.
+        .register_uri_scheme_protocol(preview::SCHEME, |ctx, req| {
+            use tauri::Manager;
+            ctx.app_handle().state::<preview::Previews>().respond(&req)
+        })
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("helm-frames")
+                .js_init_script_on_all_frames(preview::FRAME_GUARD)
+                .build(),
+        )
         // A close request the page does not answer in time closes Helm anyway.
         .on_window_event(closing::on_window_event)
         .setup(move |app| {
@@ -139,6 +152,9 @@ pub fn run() {
             commands::helm_exists,
             commands::helm_read_file,
             commands::helm_read_text,
+            commands::helm_read_bytes,
+            commands::preview_put,
+            commands::preview_drop,
             commands::helm_write_file,
             commands::helm_exec,
             commands::helm_open_path,

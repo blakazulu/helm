@@ -87,6 +87,42 @@ pub async fn helm_read_file(path: String, encoding: String) -> Result<String, St
     .await?
 }
 
+/// The first `max` bytes of a file as raw bytes (an `ArrayBuffer` on the page,
+/// no base64), for the PDF, Word, Excel and large CSV previews. The log gets
+/// the sizes and the time only, never the path or the contents.
+#[tauri::command]
+pub async fn helm_read_bytes(path: String, max: u64) -> Result<tauri::ipc::Response, String> {
+    blocking(move || {
+        timed_with("fs", "read_bytes", OkLevel::Info, |kv| {
+            kv.num("max", max);
+            let data = fsops::read_bytes(&path, max)?;
+            kv.num("bytes", data.len());
+            Ok(tauri::ipc::Response::new(data))
+        })
+    })
+    .await?
+}
+
+/// Keeps an HTML page for the preview frame and returns its id (the frame loads
+/// `helmpreview://<id>`). Logged with the size only.
+#[tauri::command]
+pub fn preview_put(
+    state: tauri::State<'_, crate::preview::Previews>,
+    html: String,
+    scripts: bool,
+) -> Result<String, String> {
+    timed_with("preview", "put", OkLevel::Debug, |kv| {
+        kv.num("bytes", html.len()).num("scripts", scripts);
+        state.put(html, scripts)
+    })
+}
+
+/// Forgets a preview page (its view closed or changed).
+#[tauri::command]
+pub fn preview_drop(state: tauri::State<'_, crate::preview::Previews>, id: String) {
+    state.drop_page(&id);
+}
+
 /// A text file for the file view, with `lossy` set when it is not valid UTF-8
 /// (the page then shows it read-only, so a save cannot destroy its bytes).
 #[tauri::command]

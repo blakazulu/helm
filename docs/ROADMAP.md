@@ -50,14 +50,9 @@ The user runs many Claude sessions in parallel and spends most of their typing o
 Visual items here need mockups and a pick before building.
 
 ### File previews for more types
-Today Preview covers Markdown and images only (`fileView`). Add, in peek and pinned windows:
+Done for PDF, Word, HTML, CSV, TSV and Excel (the Inspector design, `mockups/round5-previews.html` variant 2; see ARCHITECTURE, Files). Still open:
 - **Images:** zoom and pan, fit / actual size, checkerboard behind transparency, size and dimensions; SVG, WebP, GIF, ICO too.
-- **Video and audio:** a player (mp4, webm, mov, mp3, wav), with scrubbing and frame size; covers the Voice Studio and render outputs.
-- **PDF:** page view with page thumbnails, zoom and search (pdf.js from a CDN the CSP allows).
-- **Documents:** Word (`.docx`) rendered read-only (for example mammoth.js), HTML files rendered in a sandboxed frame (mockups), Markdown as today.
-- **Sheets:** CSV, TSV and Excel (`.xlsx`, through SheetJS) as a scrollable table with sticky headers, sheet tabs, column widths and sort; large files load the first rows first.
-- Binary files over the size limit keep "Open in its app".
-- Real mode reads binary files through `FS.load` as data URLs or blob URLs; the Tauri backend may need a streaming read for large videos.
+- **Video and audio:** a player (mp4, webm, mov, mp3, wav), with scrubbing and frame size; covers the Voice Studio and render outputs. Large videos need a streaming read in the Tauri backend (`helm_read_bytes` reads whole files up to its cap).
 
 ### Sidebar: resizable and collapsible
 - Drag the sidebar's edge to change its width (with a minimum and maximum), double-click the edge to reset; the width is remembered (`store`, keeping the `canvas-terminal-*` key prefix).

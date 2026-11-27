@@ -156,6 +156,35 @@ pub fn read_text(path: &str) -> Result<TextFile, String> {
     })
 }
 
+/// The most `read_bytes` ever returns, whatever the page asks for (256 MiB).
+pub const BYTES_HARD_CAP: u64 = 256 * 1024 * 1024;
+
+/// The first `max` bytes of a file (all of it when it is shorter), for the
+/// file previews (PDF, Word, Excel, and the head of a large CSV). `max` is
+/// clamped to `BYTES_HARD_CAP`. Errors carry the Node style code but not the
+/// path, since they are logged and the preview log keeps sizes only.
+pub fn read_bytes(path: &str, max: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let code = |e: io::Error| {
+        let c = match e.kind() {
+            io::ErrorKind::NotFound => "ENOENT",
+            io::ErrorKind::PermissionDenied => "EACCES",
+            io::ErrorKind::IsADirectory => "EISDIR",
+            _ => "EIO",
+        };
+        format!("{c}: {e}")
+    };
+    let f = fs::File::open(long_path(path)).map_err(code)?;
+    if f.metadata().map_err(code)?.is_dir() {
+        return Err("EISDIR: is a folder".into());
+    }
+    let cap = max.min(BYTES_HARD_CAP);
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0).min(cap);
+    let mut out = Vec::with_capacity(len as usize);
+    f.take(cap).read_to_end(&mut out).map_err(code)?;
+    Ok(out)
+}
+
 static TMP: AtomicU64 = AtomicU64::new(0);
 
 /// Writes UTF-8 text, replacing the file. The folder must exist.
@@ -309,6 +338,31 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(exists(&p(dir.path())));
         assert!(!exists(&p(&dir.path().join("nope"))));
+    }
+
+    #[test]
+    fn read_bytes_stops_at_the_cap() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("data.bin");
+        let data: Vec<u8> = (0..=255u8).cycle().take(5000).collect();
+        fs::write(&f, &data).unwrap();
+        assert_eq!(read_bytes(&p(&f), 10_000).unwrap(), data);
+        assert_eq!(read_bytes(&p(&f), 5000).unwrap(), data);
+        assert_eq!(read_bytes(&p(&f), 1000).unwrap(), &data[..1000]);
+        assert!(read_bytes(&p(&f), 0).unwrap().is_empty());
+        // more than the hard cap is asked for: the file is still read whole (it is small)
+        assert_eq!(read_bytes(&p(&f), u64::MAX).unwrap(), data);
+    }
+
+    #[test]
+    fn read_bytes_reports_missing_files_and_folders() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("gone.pdf");
+        let e = read_bytes(&p(&missing), 100).unwrap_err();
+        assert!(e.starts_with("ENOENT: "), "{e}");
+        // the error never names the path (it is logged)
+        assert!(!e.contains("gone.pdf"), "{e}");
+        assert!(read_bytes(&p(dir.path()), 100).is_err());
     }
 
     #[test]

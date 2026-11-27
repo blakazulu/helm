@@ -1,0 +1,185 @@
+//! The HTML file preview's own origin.
+//!
+//! An HTML file shows in a sandboxed iframe. A `srcdoc` frame would inherit
+//! Helm's page CSP, whose script hashes block every inline script, so "Run
+//! scripts" could not work; and loosening that CSP would weaken Helm itself.
+//! Instead the page hands the HTML to `preview_put` and the frame loads it from
+//! the `helmpreview` scheme (`http://helmpreview.localhost/<id>` on Windows),
+//! served with a CSP of its own: no network at all, scripts only when asked
+//! for, and the CSP `sandbox` directive on top of the iframe's `sandbox`
+//! attribute (never `allow-same-origin`, so the frame has an opaque origin).
+//!
+//! WebView2 runs Tauri's start-up scripts in every frame, so `FRAME_GUARD`
+//! (a plugin script that runs after them, in subframes only) removes the
+//! Tauri API objects that can be removed; the rest are inert there because
+//! the frame's CSP blocks the IPC transport.
+//!
+//! Only the latest few pages are kept (`KEEP`), and only in memory.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use tauri::http::{Request, Response, StatusCode, header};
+
+/// The URI scheme the preview frame loads from.
+pub const SCHEME: &str = "helmpreview";
+/// Pages kept for reloads of the frame (a device switch does not reload it,
+/// Run scripts does and puts the page again).
+const KEEP: usize = 8;
+/// The largest page kept (the page sends text files up to 2 MB).
+pub const MAX_BYTES: usize = 8 * 1024 * 1024;
+
+/// Runs in subframes only (the HTML preview is Helm's only frame): no Tauri
+/// global API there.
+pub const FRAME_GUARD: &str = r#"(function(){try{if(window.top===window)return;}catch(e){}
+try{delete window.__TAURI__;}catch(e){}
+try{delete window.__TAURI_POST_MESSAGE__;}catch(e){}})();"#;
+
+struct Page {
+    id: String,
+    html: Vec<u8>,
+    scripts: bool,
+}
+
+#[derive(Default)]
+pub struct Previews {
+    pages: Mutex<VecDeque<Page>>,
+}
+
+static NEXT: AtomicU64 = AtomicU64::new(1);
+
+/// An id nobody can guess from the outside: a counter and the time.
+fn new_id() -> String {
+    let n = NEXT.fetch_add(1, Ordering::Relaxed);
+    let t = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    format!("{n:x}{:x}", t ^ ((n as u128) << 64))
+}
+
+/// The CSP the preview is served with.
+pub fn csp(scripts: bool) -> String {
+    let script = if scripts { "'unsafe-inline'" } else { "'none'" };
+    let sandbox = if scripts {
+        "sandbox allow-scripts"
+    } else {
+        "sandbox"
+    };
+    format!(
+        "default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; \
+         style-src 'unsafe-inline'; script-src {script}; form-action 'none'; base-uri 'none'; \
+         frame-ancestors http://tauri.localhost https://tauri.localhost tauri://localhost; {sandbox}"
+    )
+}
+
+impl Previews {
+    /// Keeps a page and returns its id; the oldest go once there are `KEEP`.
+    pub fn put(&self, html: String, scripts: bool) -> Result<String, String> {
+        if html.len() > MAX_BYTES {
+            return Err("E2BIG: the page is too large to preview".into());
+        }
+        let id = new_id();
+        let mut pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
+        pages.push_back(Page {
+            id: id.clone(),
+            html: html.into_bytes(),
+            scripts,
+        });
+        while pages.len() > KEEP {
+            pages.pop_front();
+        }
+        Ok(id)
+    }
+
+    /// Forgets a page (its preview closed).
+    pub fn drop_page(&self, id: &str) {
+        self.pages
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .retain(|p| p.id != id);
+    }
+
+    /// The response for `helmpreview://<id>`: the page with its CSP, or 404.
+    pub fn respond(&self, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
+        let id = req.uri().path().trim_start_matches('/');
+        let pages = self.pages.lock().unwrap_or_else(|e| e.into_inner());
+        let found = (req.method() == tauri::http::Method::GET)
+            .then(|| pages.iter().find(|p| p.id == id))
+            .flatten();
+        let b = Response::builder()
+            .header(header::CACHE_CONTROL, "no-store")
+            .header(header::X_CONTENT_TYPE_OPTIONS, "nosniff")
+            .header("Referrer-Policy", "no-referrer");
+        match found {
+            Some(p) => b
+                .status(StatusCode::OK)
+                .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
+                .header(header::CONTENT_SECURITY_POLICY, csp(p.scripts))
+                .body(p.html.clone()),
+            None => b
+                .status(StatusCode::NOT_FOUND)
+                .header(header::CONTENT_TYPE, "text/plain")
+                .body(b"not found".to_vec()),
+        }
+        .unwrap_or_else(|_| Response::new(Vec::new()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn get(p: &Previews, id: &str) -> Response<Vec<u8>> {
+        let req = Request::builder()
+            .uri(format!("http://helmpreview.localhost/{id}"))
+            .body(Vec::new())
+            .unwrap();
+        p.respond(&req)
+    }
+
+    #[test]
+    fn serves_a_page_with_its_csp() {
+        let p = Previews::default();
+        let off = p.put("<p>hi</p>".into(), false).unwrap();
+        let on = p.put("<p>on</p>".into(), true).unwrap();
+        assert_ne!(off, on);
+        let r = get(&p, &off);
+        assert_eq!(r.status(), StatusCode::OK);
+        assert_eq!(r.body(), b"<p>hi</p>");
+        let c = r.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        assert!(
+            c.contains("default-src 'none'")
+                && c.contains("script-src 'none'")
+                && c.ends_with("sandbox"),
+            "{c}"
+        );
+        let c = get(&p, &on).headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap()
+            .to_owned();
+        assert!(
+            c.contains("script-src 'unsafe-inline'") && c.ends_with("sandbox allow-scripts"),
+            "{c}"
+        );
+        assert!(!c.contains("allow-same-origin"));
+    }
+
+    #[test]
+    fn unknown_dropped_and_old_pages_are_gone() {
+        let p = Previews::default();
+        assert_eq!(get(&p, "nope").status(), StatusCode::NOT_FOUND);
+        let first = p.put("a".into(), false).unwrap();
+        let second = p.put("b".into(), false).unwrap();
+        p.drop_page(&second);
+        assert_eq!(get(&p, &second).status(), StatusCode::NOT_FOUND);
+        for _ in 0..KEEP {
+            p.put("x".into(), false).unwrap();
+        }
+        assert_eq!(get(&p, &first).status(), StatusCode::NOT_FOUND);
+        assert!(p.put("y".repeat(MAX_BYTES + 1), false).is_err());
+    }
+}
