@@ -121,7 +121,9 @@ pub struct Proc {
     pub sys: Option<String>,
     /// When it started (FILETIME, 100 ns ticks): the page sends it back with End, so a
     /// process id Windows has given to a newer process is never ended by mistake.
-    pub started: u64,
+    /// As decimal text: the ticks are past 2^53, which a JavaScript number
+    /// cannot hold exactly.
+    pub started: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -1076,7 +1078,7 @@ impl Machine {
                 cpu,
                 path: None,
                 sys: sys.map(str::to_string),
-                started: key.1,
+                started: key.1.to_string(),
             });
         }
         *prev = (next, Some(now));
@@ -1112,8 +1114,8 @@ impl Machine {
     }
 
     /// Ends `pid` and the processes it started (those first), after checking
-    /// it is still the process the page showed (`name`, and `started` when the
-    /// page sends it: optional until the page sends it, then required) and that
+    /// it is still the process the page showed (`name`, and `started`, which the
+    /// command always passes; tests may leave it out) and that
     /// Helm may end it and every process under it. Each one is ended through a
     /// handle on which its start time and image name were checked, so an id
     /// Windows has reused is never ended.
@@ -1488,7 +1490,7 @@ mod tests {
             .find(|x| x.pid == std::process::id())
             .expect("own process listed");
         assert_eq!(me.sys.as_deref(), Some("This is Helm"));
-        assert!(me.ram > 0 && me.started > 0);
+        assert!(me.ram > 0 && me.started.parse::<u64>().unwrap() > 1 << 53);
         assert!(m.kill(std::process::id(), &me.name, None).is_err());
     }
 

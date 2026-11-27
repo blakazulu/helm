@@ -910,21 +910,24 @@ pub async fn machine_procs(
 }
 
 /// Ends a process (and the ones it started) after the page asked the user.
-/// `started` is the start time the process list gave (optional until the page
-/// sends it; then it becomes required).
+/// `started` is the start time the process list gave: a process id Windows has
+/// handed to a newer process is never ended.
 #[tauri::command]
 pub async fn machine_kill(
     state: MachineState<'_>,
     pid: u32,
     name: String,
-    started: Option<u64>,
+    started: String,
 ) -> Result<crate::machine::Killed, String> {
     let m = state.inner().clone();
     blocking(move || {
         timed_with("machine", "kill", OkLevel::Info, |kv| {
-            kv.str("name", &name)
-                .num("checked_start", started.is_some());
-            let r = m.kill(pid, &name, started)?;
+            kv.str("name", &name);
+            // decimal text: FILETIME ticks do not fit a JavaScript number
+            let started: u64 = started
+                .parse()
+                .map_err(|_| "That process list is out of date: open it again".to_string())?;
+            let r = m.kill(pid, &name, Some(started))?;
             kv.num("ended", r.ended);
             Ok(r)
         })

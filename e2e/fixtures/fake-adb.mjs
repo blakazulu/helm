@@ -53,9 +53,10 @@ switch (args[0]) {
     out('Performing Streamed Install\nSuccess\n');
     break;
   case 'pull': {
+    // Helm names the file it pulls into (never a folder)
     const dest = args[2];
-    fs.mkdirSync(dest, { recursive: true });
-    fs.writeFileSync(path.join(dest, args[1].split('/').pop()), 'pulled from the fake phone\n');
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, 'pulled from the fake phone\n');
     out(`${args[1]}: 1 file pulled, 0 skipped. 0.1 MB/s (26 bytes in 0.001s)\n`);
     break;
   }
