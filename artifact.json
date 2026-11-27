@@ -5,6 +5,6 @@
   "capabilities": { "desktop": {} },
   "manifestPermissions": ["full-access"],
   "contract": "0.2.99",
-  "latestPublishedVersion": 21,
+  "latestPublishedVersion": 22,
   "note": "One artifact only. Republish helm.html to this URL; never create a new artifact."
 }
