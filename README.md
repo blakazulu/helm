@@ -26,7 +26,7 @@ This makes `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe`, 
 
 **Closing:** the close button, `Alt+F4` and the taskbar all ask about unsaved files first (Save, Don't save, Cancel). When Helm closes, every shell and program it started closes with it. If Helm ever stops answering, press close again after a few seconds and it closes anyway.
 
-**Logs:** `%LOCALAPPDATA%\Helm\logs`, one file per day (Settings > Open logs folder). They hold failures and timings, never terminal output, file contents, clipboard contents or anything you type.
+**Logs:** `%LOCALAPPDATA%\Helm\logs`, one file per day (Settings > Logs > Open logs folder). They hold failures and timings, never terminal output, file contents, clipboard contents or anything you type.
 
 **Tests:** `npm run e2e` in `e2e/` tests the app and the demo, see [End-to-end tests](#end-to-end-tests).
 
@@ -60,18 +60,21 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 - Drag selected text onto another file or a terminal: a popup inside that window asks Cancel or Paste.
 
 **Shells**
-- `+` (or right-click) picks PowerShell 7, Windows PowerShell, Command Prompt, Git Bash or WSL. PowerShell 7 is the default; **Set default** changes it.
-- **Run as administrator** (artifact app; the Windows app has Start as administrator instead) is on by default. It needs Sudo for Windows in **Inline** mode (Settings > System > Advanced) or the Claude app running as administrator. Each admin window shows a Windows approval prompt.
+- `+` (or right-click) picks PowerShell 7, Windows PowerShell, Command Prompt, Git Bash or WSL. PowerShell 7 is the default; Settings > Shells changes it.
+- **Run as administrator** (artifact app, in Settings > Shells; the Windows app has Start as administrator in Settings > Administrator instead) is on by default. It needs Sudo for Windows in **Inline** mode (Settings > System > Advanced) or the Claude app running as administrator. Each admin window shows a Windows approval prompt.
 
 **Bar (mission control)**
 - Lists every terminal and agent with a live working/idle dot, plus a **Files** dropdown of pinned files.
 - Drag its dotted handle to move it, its right edge or top-right corner to resize; it remembers both.
 - Right-click it to Show, Fold or Close a window, or to arrange all windows: Grid, Side by side, Stacked, Cascade, Focus front window.
 
-**Settings** (gear next to `+`)
+**Settings** (the gear in the Windows app's top bar, or next to `+` in the artifact; `Ctrl+,`)
+- A sheet over the board with Appearance, Terminal, Shells, Administrator (Windows app), Logs, About and Keyboard shortcuts.
 - Interface font, code font and text size (16px default, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
 - Terminal history: how many lines each terminal keeps (2,000 by default).
 - Reduce effects: turns off the glass blur, the heaviest thing to draw. Animations stay the same.
+- Default shell, the administrator switch, Detailed logs, the logs folder (or Copy log), the version and the link to Helm on claude.ai.
+- **Keyboard shortcuts** (`Ctrl+/`): every shortcut, grouped and searchable.
 
 **Performance notes**
 - Terminals draw on the GPU, so heavy output (installs, builds) stays smooth.
@@ -80,13 +83,18 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 
 ## Keyboard
 
+The full list is in Helm: Settings > Keyboard shortcuts (`Ctrl+/`). The main ones:
+
 | Keys | Action |
 | --- | --- |
+| `Ctrl+,` | Open Settings |
+| `Ctrl+/` | Show every keyboard shortcut |
+| `Ctrl+B` | Fold the sidebar to the rail and back |
 | `Ctrl+Shift+T` | New terminal (default shell) |
 | `Ctrl+Shift+C` | Copy terminal selection |
 | `Ctrl+S` | Save the file you are editing |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Text size up / down / reset |
-| `Esc` | Close a peek, menu or dialog |
+| `Esc` | Close a peek, menu, dialog or Settings |
 
 ## Develop
 

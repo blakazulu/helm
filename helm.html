@@ -12,6 +12,7 @@
   --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;
   --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
   --spring:cubic-bezier(.32,.72,0,1);
+  --out:cubic-bezier(.23,1,.32,1); /* strong ease-out: the Settings sheet's panes, the top bar's tooltips */
   --k:1.2308; /* text scale: the chosen size / 13px. 16px by default; set from Settings */
   --s:calc(var(--k) / 1.2308); /* the same scale, 1 at the 16px default (rail, popovers) */
 }
@@ -493,13 +494,8 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .menu .mi:disabled{opacity:.45;cursor:default;background:none}
 .menu .mi .g{font:700 calc(10.5px*var(--k)) var(--mono);width:24px;color:var(--c);flex:none}
 .menu .mi .def{margin-left:auto;font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);padding:3px 8px;border-radius:999px;opacity:0;transition:opacity 100ms ease-out,background 100ms ease-out}
-.menu .mi:hover .def,.menu .mi:focus-visible .def{opacity:1}
-.menu .mi .def:hover{color:var(--text);background:rgba(255,255,255,.12)}
 .menu .mi .def.on{opacity:1;color:var(--blue);background:rgba(10,132,255,.16)}
 .menu hr{border:0;height:.5px;background:var(--hair);margin:6px 4px}
-.menu .tg{display:flex;align-items:flex-start;gap:10px;padding:6px 8px 6px 10px;font-size:calc(12px*var(--k))}
-.menu .tg small{display:block;color:var(--faint);font-size:calc(11px*var(--k));line-height:1.4;margin-top:2px}
-.menu .tg .restart{margin-top:6px}
 .switch{margin-left:auto;flex:none;width:34px;height:20px;border-radius:999px;background:rgba(255,255,255,.18);border:0;padding:0;position:relative;cursor:pointer;transition:background 160ms ease-out}
 .switch::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:translate 240ms var(--spring)}
 .switch[aria-checked=true]{background:var(--green)}
@@ -531,21 +527,104 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .sr .nil{background:repeating-linear-gradient(135deg,rgba(255,255,255,.035) 0 5px,transparent 5px 10px)}
 .sr.gap{display:block;color:var(--faint);text-align:center;padding:3px 0;background:rgba(255,255,255,.03);font-family:var(--ui);font-size:calc(11px*var(--k))}
 
-/* ---- settings ---- */
+/* ---- Settings sheet: System Settings style, centered over a dimmed board (round 6, picked: the sheet) ---- */
 .side-head .plus{margin-left:0}
-.settings{width:320px}
-.settings .row2{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px;padding:7px 10px;font-size:calc(12.5px*var(--k))}
-.settings select{appearance:none;-webkit-appearance:none;min-width:150px;height:calc(28px*var(--k));padding:0 28px 0 10px;border-radius:8px;border:0;background:rgba(255,255,255,.09) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23aaa' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 10px center;color:var(--text);font-size:calc(12px*var(--k));cursor:pointer}
-.settings select:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
-.settings option{background:#2a2a32;color:#fff}
-.stepper{display:flex;align-items:center;gap:2px;padding:2px;border-radius:8px;background:rgba(255,255,255,.07)}
-.stepper button{width:calc(26px*var(--k));height:calc(24px*var(--k));border:0;border-radius:6px;background:none;cursor:pointer;font-size:calc(15px*var(--k));line-height:1;color:var(--text);transition:background 100ms ease-out,transform 100ms ease-out}
-.stepper button:hover{background:rgba(255,255,255,.1)}
-.stepper button:active{transform:scale(.92)}
-.stepper output{min-width:calc(44px*var(--k));text-align:center;font:600 calc(12px*var(--k)) var(--mono)}
-.settings .sample{margin:4px 10px 8px;padding:10px 12px;border-radius:10px;background:rgba(0,0,0,.25);display:grid;gap:4px}
-.settings .sample .code{font-family:var(--mono);color:#30D158}
-.settings .reset{margin:2px 6px 4px auto;display:block}
+.side-head b{min-width:0;overflow:hidden}
+/* the artifact and the demo add Settings and Keyboard shortcuts here: slightly smaller buttons, a little closer, so "Helm" fits at the narrowest sidebar */
+html:not(.tauri) .side-head{gap:5px;padding-left:14px}
+html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px*var(--k))}
+.tauri .side-head .pf-open,.tauri #rail-set{display:none}
+.pf-scrim{position:fixed;inset:0;z-index:120;background:rgba(5,5,10,.45);opacity:0;transition:opacity 220ms ease-out}
+.tauri .pf-scrim{top:calc(34px*var(--k))}
+.pf-scrim.on{opacity:1}
+.pf-scrim:not(.on),.prefs.out{pointer-events:none}
+.prefs{position:fixed;z-index:121;left:50%;top:50%;width:min(860px,calc(100% - 80px));height:min(600px,calc(100% - 120px));translate:-50% -50%;
+  display:flex;border-radius:16px;overflow:hidden;background:rgba(32,32,40,.82);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 40px 100px rgba(0,0,0,.6);
+  opacity:0;scale:.96;transition:opacity 200ms ease-out,scale 420ms var(--spring)}
+.tauri .prefs{top:calc(50% + 17px*var(--k));height:min(600px,calc(100% - 120px - 34px*var(--k)))}
+.prefs.on{opacity:1;scale:1}
+.prefs.out{transition:opacity 160ms ease-out,scale 200ms ease-out;scale:.98}
+/* opened or closed from the keyboard: no motion */
+.prefs.now,.pf-scrim.now{transition:none}
+.prefs button,.prefs input,.prefs select{font:inherit;color:inherit}
+.pf-nav{width:calc(210px*var(--s) + 20px);flex:none;padding:12px 10px;background:rgba(0,0,0,.18);box-shadow:inset -.5px 0 0 var(--hair);display:flex;flex-direction:column;gap:2px;overflow:auto}
+.pf-lights{display:flex;gap:7px;padding:4px 6px 14px;flex:none}
+.pf-lights span,.pf-lights button{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.16)}
+.pf-lights .x{background:#FF5F57;border:0;padding:0;cursor:pointer}
+.pf-nav .pf-search{margin:0 0 10px}
+.pf-it{display:flex;align-items:center;gap:9px;flex:none;height:calc(30px*var(--k));padding:0 8px;border:0;border-radius:7px;background:none;text-align:left;font-size:calc(12.5px*var(--k));cursor:pointer;transition:background 100ms ease-out,opacity 120ms ease-out}
+.pf-it:hover{background:rgba(255,255,255,.06)}
+.pf-it[aria-current=true]{background:rgba(10,132,255,.85);color:#fff}
+.pf-it.dim{opacity:.35}
+.pf-it:focus-visible,.pf-lights .x:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+.pf-it .sq{width:calc(20px*var(--k));height:calc(20px*var(--k));border-radius:6px;background:var(--c);display:grid;place-items:center;color:#fff;flex:none}
+.pf-it .sq svg{width:calc(12px*var(--k));height:calc(12px*var(--k))}
+.pf-nav hr{border:0;height:.5px;background:var(--hair);margin:8px 4px;flex:none}
+.pf-main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.pf-head{display:flex;align-items:center;gap:12px;padding:16px 24px 10px;min-height:calc(56px*var(--s))}
+.pf-head h2{margin:0;font-size:calc(17px*var(--k));font-weight:700;letter-spacing:-.01em}
+.pf-head .pf-search{margin-left:auto;width:calc(220px*var(--k))}
+.pf-body{flex:1;min-height:0;overflow:auto;padding:0 24px 20px}
+.pf-body::-webkit-scrollbar,.pf-nav::-webkit-scrollbar{width:8px}.pf-body::-webkit-scrollbar-thumb,.pf-nav::-webkit-scrollbar-thumb{background:rgba(255,255,255,.16);border-radius:8px}
+.pf-card{border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);padding:2px 14px;margin-top:12px}
+.pf-card-t{font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);margin:16px 2px 0}
+.pf-pane.in{animation:pfPane 220ms var(--out) both}
+@keyframes pfPane{from{opacity:0;translate:0 4px}to{opacity:1;translate:0 0}}
+.pf-row{display:flex;align-items:center;gap:12px;padding:calc(9px*var(--k)) 0}
+.pf-row+.pf-row{box-shadow:inset 0 .5px 0 var(--hair)}
+.pf-row.top{align-items:flex-start}
+.pf-row .lb{flex:1;min-width:0;font-size:calc(12.5px*var(--k))}
+.pf-row .lb small{display:block;color:var(--faint);font-size:calc(11px*var(--k));line-height:1.4;margin-top:2px}
+.pf-row .lb .restart{margin-top:7px}
+.pf-row .url{font-family:var(--mono);user-select:text;overflow-wrap:anywhere}
+.pf-row a.mini{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
+.prefs select{appearance:none;-webkit-appearance:none;min-width:calc(150px*var(--k));height:calc(26px*var(--k));padding:0 26px 0 9px;border-radius:7px;border:0;cursor:pointer;font-size:calc(12px*var(--k));
+  background:rgba(255,255,255,.09) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffffaa' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center}
+.prefs select:focus-visible,.prefs .mini:focus-visible,.prefs .switch:focus-visible,.pf-shell .def:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.prefs option{background:#2a2a32;color:#fff}
+.pf-range{display:flex;align-items:center;gap:10px;min-width:calc(200px*var(--k))}
+.pf-range input{flex:1;accent-color:var(--blue);margin:0}
+.pf-range output{font:600 calc(11.5px*var(--k)) var(--mono);color:var(--dim);min-width:4ch;text-align:right}
+.pf-sample{display:flex;flex-direction:column;gap:3px;padding:calc(10px*var(--k)) 12px;border-radius:10px;background:rgba(0,0,0,.22);margin:calc(4px*var(--k)) 0 calc(8px*var(--k))}
+.pf-sample .code{font:calc(12px*var(--k)) var(--mono);color:var(--teal)}
+.pf-shells{display:flex;flex-direction:column;gap:2px;width:100%;padding:4px 0}
+.pf-shell{display:flex;align-items:center;gap:10px;height:calc(32px*var(--k));padding:0 6px 0 10px;margin:0 -8px;border-radius:8px;transition:background 100ms ease-out}
+.pf-shell:hover{background:rgba(255,255,255,.06)}
+.pf-shell .g{font:700 calc(10.5px*var(--k)) var(--mono);width:24px;color:var(--c);flex:none}
+.pf-shell .nm{font-size:calc(12.5px*var(--k));white-space:nowrap}
+.pf-shell .pt{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pf-shell .def{margin-left:auto;flex:none;font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);padding:3px 8px;border-radius:999px;border:0;background:none;cursor:pointer;opacity:0;transition:opacity 100ms ease-out,background 100ms ease-out}
+.pf-shell:hover .def,.pf-shell .def:focus-visible{opacity:1}
+.pf-shell .def:hover{color:var(--text);background:rgba(255,255,255,.12)}
+.pf-shell .def.on{opacity:1;color:var(--blue);background:rgba(10,132,255,.16);cursor:default}
+.pf-about{display:flex;align-items:center;gap:14px;padding:calc(10px*var(--k)) 0}
+.pf-about img{width:calc(56px*var(--k));height:calc(56px*var(--k))}
+.pf-about b{font-size:calc(15px*var(--k))}
+.pf-about small{display:block;color:var(--faint);font-size:calc(11.5px*var(--k))}
+.pf-search{display:flex;align-items:center;gap:8px;height:calc(30px*var(--k));padding:0 10px;border-radius:9px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);transition:box-shadow 160ms ease-out;flex:none}
+.pf-search:focus-within{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.pf-search svg{width:14px;height:14px;flex:none;color:var(--faint)}
+.pf-search input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:calc(12.5px*var(--k))}
+.pf-search input::placeholder{color:var(--faint)}
+.pf-search[hidden]{display:none}
+.pf-empty{padding:28px 0;text-align:center;color:var(--faint);font-size:calc(12px*var(--k))}
+.prefs .toast{bottom:14px}
+/* key caps: the Shortcuts list and the top bar's tooltips */
+.keys{display:inline-flex;align-items:center;gap:3px;flex:none}
+.keys kbd,.tip kbd{display:inline-grid;place-items:center;min-width:calc(21px*var(--k));height:calc(21px*var(--k));padding:0 calc(6px*var(--k));border-radius:6px;
+  font:600 calc(10.5px*var(--k))/1 var(--ui);color:rgba(255,255,255,.88);background:linear-gradient(rgba(255,255,255,.13),rgba(255,255,255,.07));
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.22),0 1px 0 rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.35)}
+.keys kbd.mouse{background:rgba(100,210,255,.12);color:var(--teal);box-shadow:inset 0 0 0 .5px rgba(100,210,255,.3);font-weight:500}
+.keys .plus{color:var(--faint);font-size:calc(10px*var(--k))}
+.keys .or{color:var(--faint);font-size:calc(10.5px*var(--k));padding:0 2px}
+.hk{display:flex;align-items:center;gap:12px;padding:calc(6px*var(--k)) 0}
+.hk .d{flex:1;min-width:0;font-size:calc(12.5px*var(--k));color:var(--text)}
+.hk .d small{display:block;color:var(--faint);font-size:calc(11px*var(--k))}
+.hk+.hk{box-shadow:inset 0 .5px 0 var(--hair)}
+.hk mark{background:rgba(255,214,10,.28);color:inherit;border-radius:3px}
+.hk-area{font-size:calc(11px*var(--k));font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;padding:calc(12px*var(--k)) 0 calc(2px*var(--k));display:flex;align-items:center;gap:8px}
+.hk-area i{width:7px;height:7px;border-radius:50%;background:var(--c)}
 
 /* ---- mission control strip ---- */
 .strip{position:absolute;bottom:12px;left:50%;translate:-50% 0;z-index:25;display:flex;align-items:center;gap:2px;padding:4px;border-radius:14px;
@@ -680,7 +759,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .lite .side{background:rgba(26,26,33,.92)}
 .lite .tile{background:rgba(34,34,42,.95)}
 .lite .tile.k-agent{background:color-mix(in srgb,rgba(34,34,42,.95) 88%,var(--claude))}
-.lite .peek,.lite .menu,.lite .dlg,.lite .gate .card,.lite .rpeek,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
+.lite .peek,.lite .menu,.lite .dlg,.lite .prefs,.lite .tip,.lite .gate .card,.lite .rpeek,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
 .lite .strip,.lite .banner,.lite .toast{background:rgba(32,32,40,.95)}
 
 /* ---- Helm app (Tauri) window: no Windows title bar; a slim glass strip on top drags the window
@@ -690,7 +769,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .tauri body{padding-top:calc(34px*var(--k))}
 .tauri:not(.lite),.tauri:not(.lite) body{background:transparent}
 .tauri:not(.lite) .app{--app-ground:rgba(11,11,20,.6)}
-.tauri .topbar{position:fixed;left:0;right:0;top:0;z-index:90;height:calc(34px*var(--k));display:flex;align-items:center;gap:calc(10px*var(--k));padding-left:calc(14px*var(--k));
+.tauri .topbar{position:fixed;left:0;right:0;top:0;z-index:90;height:calc(34px*var(--k));display:flex;align-items:center;gap:calc(8px*var(--k));padding-left:calc(12px*var(--k));
   background:rgba(22,22,32,.5);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 -.5px 0 rgba(255,255,255,.08);user-select:none;cursor:default}
 .tauri .topbar .tb-name{font-weight:600;font-size:calc(12px*var(--k));color:rgba(255,255,255,.9)}
 .tauri .topbar .tb-adm{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.05em;color:#FFD60A;background:rgba(255,214,10,.15);padding:calc(2px*var(--k)) calc(7px*var(--k));border-radius:999px}
@@ -699,7 +778,23 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .tauri .topbar .tb-ctl button{width:calc(46px*var(--k));height:100%;padding:0;border:0;background:none;color:rgba(255,255,255,.82);display:grid;place-items:center;cursor:default}
 .tauri .topbar .tb-ctl button:hover{background:rgba(255,255,255,.08)}
 .tauri .topbar .tb-ctl button.x:hover{background:#c42b1c;color:#fff}
-.tauri .topbar svg{width:calc(11px*var(--k));height:calc(11px*var(--k));stroke:currentColor;fill:none;stroke-width:1.2}
+.tauri .topbar .tb-ctl svg{width:calc(11px*var(--k));height:calc(11px*var(--k));stroke:currentColor;fill:none;stroke-width:1.2}
+/* the Fleet icon, drawn for the screen's pixel density (tbIcon) */
+.tauri .topbar .tb-icon{width:calc(16px*var(--k));height:calc(16px*var(--k));display:block;flex:none}
+.tauri .topbar .tb-sep{width:1px;height:calc(14px*var(--k));background:rgba(255,255,255,.12);margin:0 calc(2px*var(--k))}
+/* Settings and Keyboard shortcuts: buttons, so never part of the drag region (double-click does not maximize) */
+.tauri .topbar .tb-btn{position:relative;width:calc(28px*var(--k));height:calc(24px*var(--k));padding:0;border:0;border-radius:7px;background:none;color:rgba(255,255,255,.7);display:grid;place-items:center;cursor:default;
+  transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
+.tauri .topbar .tb-btn svg{width:calc(15px*var(--k));height:calc(15px*var(--k))}
+.tauri .topbar .tb-btn:hover{background:rgba(255,255,255,.09);color:#fff}
+.tauri .topbar .tb-btn:active{transform:scale(.94)}
+.tauri .topbar .tb-btn[aria-expanded=true]{background:rgba(255,255,255,.15);color:#fff}
+.tauri .topbar .tb-btn:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+/* their tooltip: waits on the first hover, then shows at once while the pointer moves between the two */
+.tip{position:fixed;z-index:130;pointer-events:none;padding:calc(4px*var(--k)) calc(8px*var(--k));border-radius:7px;background:rgba(44,44,54,.94);box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.4);
+  font-size:calc(11.5px*var(--k));white-space:nowrap;display:flex;align-items:center;gap:3px;opacity:0;translate:0 -3px;transition:opacity 120ms ease-out,translate 160ms var(--out)}
+.tip.on{opacity:1;translate:0 0}
+.tip kbd:first-of-type{margin-left:6px}
 </style>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
@@ -710,7 +805,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
    <div class="full" id="side-full">
-    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn" id="set-btn" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
+    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn pf-open" id="set-btn" title="Settings (Ctrl+,)" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn pf-open" id="keys-btn" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
     <div class="root" title="Folder shown in the sidebar"><input id="root-in" aria-label="Folder shown in the sidebar" spellcheck="false" autocomplete="off"></div>
     <div class="section">Files<span class="count" id="chg-count"></span><label><input type="checkbox" id="hidden-in"> hidden</label></div>
     <ul class="tree" id="tree"></ul>
@@ -722,7 +817,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
     <div class="chips" id="rail-chips"></div>
     <div class="grow"></div>
     <button class="rbtn cl" id="rail-claude" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there" aria-label="Claude" aria-haspopup="dialog"><span class="spark">✻</span></button>
-    <button class="rbtn" id="rail-set" title="Settings" aria-label="Settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="rbtn" id="rail-set" title="Settings (Ctrl+,)" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
    </div>
   </aside>
   <div class="side-edge" id="side-edge" title="Drag to resize, double-click to reset" aria-hidden="true"></div>
@@ -808,7 +903,7 @@ const IMG_MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gi
 const CLAUDE='#D97757';
 const clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-let toastTimer;function toast(msg,ms=2600){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
+let toastTimer;function toast(msg,ms=2600){const t=$('.prefs.on .toast')||$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
 /* a toast that stays until the next toast (progress of a long paste) */
 function toastHold(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);}
 function spring(from,to,v0,{response=.45,damping=1}={},onUpdate){
@@ -1038,7 +1133,7 @@ function loadFont(f){
 let applyId=0;
 async function applySettings(save){
   const id=++applyId,ui=uiFont(),code=codeFont(),root=document.documentElement.style;
-  root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);sideSized();
+  root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);sideSized();pfSync();tbIcon();
   views.forEach(v=>v.inspSync?.(false));
   document.documentElement.classList.toggle('lite',!!SET.lite);
   if(IN_TAURI)frameEffects();
@@ -1050,32 +1145,279 @@ async function applySettings(save){
   for(const t of tiles)if(t.term){t.term.options.fontFamily=code.css;t.term.options.fontSize=SET.size;t.onFit();}
   requestAnimationFrame(clampAll);
 }
-function setSize(n){SET.size=clamp(11,Math.round(n),24);applySettings(true);if(menu?.dataset.from==='set')menu.querySelector('output').textContent=SET.size+'px';}
-function buildSettings(m){
-  m.classList.add('settings');
-  const opts=(list,cur)=>list.map(f=>`<option value="${f.id}"${f.id===cur?' selected':''}>${esc(f.name)}</option>`).join('');
-  m.innerHTML=`<div class="hd">Settings</div>
-    <div class="row2"><label for="s-ui">Interface font</label><select id="s-ui">${opts(UI_FONTS,SET.ui)}</select></div>
-    <div class="row2"><label for="s-code">Code font</label><select id="s-code">${opts(CODE_FONTS,SET.code)}</select></div>
-    <div class="row2"><span>Font size</span><div class="stepper"><button class="dn" aria-label="Smaller text" title="Smaller (Ctrl+-)">−</button><output aria-live="polite">${SET.size}px</output><button class="up" aria-label="Larger text" title="Larger (Ctrl+=)">+</button></div></div>
-    <div class="sample"><span>Helm keeps your terminals in view.</span><span class="code">PS ~/nebula-app> git status</span></div>
-    <hr>
-    <div class="row2"><label for="s-hist">Terminal history</label><select id="s-hist">${HISTORY_OPTS.map(n=>`<option value="${n}"${n===SET.history?' selected':''}>${n.toLocaleString('en-US')} lines</option>`).join('')}</select></div>
-    <div class="tg"><div>Reduce effects<small>Turns off the glass blur, the heaviest thing to draw. Animations stay the same.</small></div><button class="switch" id="s-lite" role="switch" aria-label="Reduce effects" aria-checked="${!!SET.lite}"></button></div>
-    <div class="tg"><div>Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div><button class="switch" id="s-dlog" role="switch" aria-label="Detailed logs" aria-checked="${!!SET.detailedLogs}"></button></div>
-    <div class="row2"><span>${log.tauri?'Log files':'Log'}</span><button class="mini" id="s-log">${log.tauri?'Open logs folder':'Copy log'}</button></div>
-    <hr><button class="mini reset">Reset to defaults</button>`;
-  m.querySelector('#s-hist').onchange=e=>{SET.history=+e.target.value;applySettings(true);};
-  m.querySelector('#s-lite').onclick=e=>{SET.lite=!SET.lite;e.currentTarget.setAttribute('aria-checked',String(SET.lite));applySettings(true);};
-  m.querySelector('#s-dlog').onclick=e=>{SET.detailedLogs=!SET.detailedLogs;e.currentTarget.setAttribute('aria-checked',String(SET.detailedLogs));applySettings(true);};
-  m.querySelector('#s-log').onclick=()=>{
-    if(log.tauri)window.__TAURI__.core.invoke('log_open_folder').catch(()=>toast('Could not open the logs folder'));
-    else navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));};
-  m.querySelector('#s-ui').onchange=e=>{SET.ui=e.target.value;applySettings(true);};
-  m.querySelector('#s-code').onchange=e=>{SET.code=e.target.value;applySettings(true);};
-  m.querySelector('.dn').onclick=()=>setSize(SET.size-1);
-  m.querySelector('.up').onclick=()=>setSize(SET.size+1);
-  m.querySelector('.reset').onclick=()=>{Object.assign(SET,SET_DEFAULT);applySettings(true);buildSettings(m);m.querySelector('select').focus();};
+function setSize(n){SET.size=clamp(11,Math.round(n),24);applySettings(true);}
+
+/* ==================== keyboard shortcuts: one table ====================
+   Every shortcut Helm has. Settings > Keyboard shortcuts is drawn from this table, and each handler names
+   the ids it serves in a "keys:" comment, so the list stays true: e2e/tests/settings-sheet.spec.ts checks
+   that every id here has a handler comment and every comment names an id here.
+   k: the keys ('|' between two ways reads "or", {m:...} is a mouse action). app: only in the Helm desktop app. */
+const KM=m=>({m});
+const KEYS=[
+ {area:'App',c:'#0A84FF',items:[
+  {id:'app.settings',k:['Ctrl',','],d:'Open Settings',s:'Anywhere, terminals included'},
+  {id:'app.shortcuts',k:['Ctrl','/'],d:'Show keyboard shortcuts',s:'Anywhere, terminals included'},
+  {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
+  {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
+  {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
+  {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
+  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek or Settings'},
+  {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
+  {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
+  {id:'app.reload',k:['F5','|','Ctrl','R'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
+ {area:'Windows',c:'#BF5AF2',items:[
+  {id:'win.new',k:['Ctrl','Shift','T'],d:'New terminal in the sidebar folder',s:'With the default shell. Works from inside a terminal too'},
+  {id:'win.board-dbl',k:[KM('Double-click')],d:'On the board: a new terminal right there'},
+  {id:'win.board-menu',k:[KM('Right-click')],d:'On the board: pick a shell, or Claude, right there'},
+  {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
+  {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
+ {area:'Terminal',c:'#30D158',items:[
+  {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text'},
+  {id:'term.paste',k:['Ctrl','V'],d:'Paste',s:'In the Helm app, files on the clipboard paste as their quoted paths'},
+  {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'}]},
+ {area:'Files',c:'#FF9F0A',items:[
+  {id:'file.save',k:['Ctrl','S'],d:'Save the file',s:'In the editor, in a peek or a file window'},
+  {id:'file.tab',k:['Tab'],d:'Indent by two spaces in the editor'},
+  {id:'file.inspector',k:['Ctrl','I'],d:'Show or hide the Inspector',s:'PDF, Word, HTML, CSV and Excel previews'},
+  {id:'file.find',k:['Ctrl','F'],d:'Search a PDF'},
+  {id:'file.next',k:['Enter','|','Shift','Enter'],d:'In a PDF search: next or previous match'},
+  {id:'file.clear',k:['Esc'],d:'In a preview\'s search or filter field: clear it'},
+  {id:'file.peek',k:[KM('Click')],d:'On a file: peek it'},
+  {id:'file.pin',k:[KM('Double-click')],d:'On a file: open it as a window'},
+  {id:'file.fit',k:[KM('Double-click')],d:'On a table\'s column edge: fit the column'}]},
+ {area:'Sidebar',c:'#64D2FF',items:[
+  {id:'side.move',k:['↑','|','↓'],d:'Move and select',s:'Home and End jump to the ends'},
+  {id:'side.extend',k:['Shift','↑'],d:'Extend the selection',s:'Shift+↓ too'},
+  {id:'side.focus',k:['Ctrl','↑'],d:'Move the focus only',s:'Ctrl+↓ too'},
+  {id:'side.all',k:['Ctrl','A'],d:'Select everything in the folder'},
+  {id:'side.toggle',k:['Ctrl',KM('Click')],d:'Add or remove one item'},
+  {id:'side.range',k:['Shift',KM('Click')],d:'Select a range'},
+  {id:'side.open',k:['Enter','|','Space'],d:'Open or close a folder, peek a file'},
+  {id:'side.rename',k:['F2'],d:'Rename',s:'Enter keeps the new name, Esc the old one',app:true},
+  {id:'side.copy',k:['Ctrl','C'],d:'Copy the selection',s:'Paste it in Explorer too',app:true},
+  {id:'side.cut',k:['Ctrl','X'],d:'Cut the selection',app:true},
+  {id:'side.paste',k:['Ctrl','V'],d:'Paste into the highlighted folder',app:true},
+  {id:'side.newdir',k:['Ctrl','Shift','N'],d:'New folder in the highlighted folder',app:true},
+  {id:'side.delete',k:['Delete'],d:'Move to the Recycle Bin',s:'Asks first',app:true},
+  {id:'side.purge',k:['Shift','Delete'],d:'Delete permanently',s:'Asks first',app:true},
+  {id:'side.drag',k:[KM('Drag')],d:'Onto a folder: move it there',s:'Onto a terminal: type the path. Onto the board: open it'},
+  {id:'side.dragcopy',k:['Ctrl',KM('Drag')],d:'Onto a folder: copy instead of move'},
+  {id:'side.term',k:[KM('Double-click')],d:'On a folder: a terminal in that folder'},
+  {id:'side.edge',k:[KM('Double-click')],d:'On the sidebar edge: reset its width'}]},
+ {area:'Claude list',c:'#D97757',items:[
+  {id:'claude.move',k:['↑','|','↓'],d:'Move through sessions and folders'},
+  {id:'claude.open',k:['Enter'],d:'Open the highlighted one',s:'A session resumes in a new Claude window'},
+  {id:'claude.close',k:['Esc'],d:'Close the list'},
+  {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'}]}];
+/* the shortcuts that work here (the app-only ones need the Helm desktop app) */
+const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
+const keyText=k=>k.filter(x=>x!=='|').map(x=>typeof x==='object'?x.m:x).join('+');
+function capsHTML(k){return '<span class="keys">'+k.map((x,i)=>x==='|'?'<span class="or">or</span>':
+  (i&&k[i-1]!=='|'?'<span class="plus">+</span>':'')+(typeof x==='object'?`<kbd class="mouse">${esc(x.m)}</kbd>`:`<kbd>${esc(x)}</kbd>`)).join('')+'</span>';}
+function hlText(text,q){const t=esc(text);if(!q)return t;const i=text.toLowerCase().indexOf(q);if(i<0)return t;
+  return esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+q.length))+'</mark>'+esc(text.slice(i+q.length));}
+/* the rows grouped by area; the search matches words, keys ("ctrl+s") and the area */
+function keysHTML(q){
+  q=(q||'').trim().toLowerCase();let out='',n=0;
+  for(const g of KEYS){
+    const rows=keysHere(g).filter(it=>!q||(it.d+' '+(it.s||'')+' '+keyText(it.k)+' '+g.area).toLowerCase().includes(q));
+    if(!rows.length)continue;n+=rows.length;
+    out+=`<div class="hk-area" style="--c:${g.c}"><i></i>${esc(g.area)}</div>`+rows.map(it=>
+      `<div class="hk" data-key="${it.id}"><div class="d">${hlText(it.d,q)}${it.s?`<small>${hlText(it.s,q)}</small>`:''}</div>${capsHTML(it.k)}</div>`).join('');
+  }
+  return n?out:`<div class="pf-empty">No shortcut matches "${esc(q)}"</div>`;
+}
+
+/* ==================== Settings sheet ====================
+   One glass sheet centered over a dimmed board, like System Settings: sections on the left, the chosen
+   one on the right, Keyboard shortcuts last. Built when it opens and removed when it closes, so nothing of
+   it runs while it is shut. Opened from the top bar (the app) or the sidebar header and the rail (artifact
+   and demo), and with Ctrl+, (Settings) or Ctrl+/ (Keyboard shortcuts). Escape or a click on the dimmed
+   board closes it. A click opens it with a spring; a key opens and closes it at once (no motion from the
+   keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
+   canvas-terminal-shell, canvas-terminal-admin; Start as administrator in the app's settings file). */
+const ARTIFACT_URL='https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK';
+const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null};
+const PF_IC={
+ gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
+ keys:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg>',
+ search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>',
+ type:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7V5h14v2M12 5v14M9 19h6"/></svg>',
+ term:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 8l4 4-4 4M12 17h7"/></svg>',
+ stack:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>',
+ shield:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.2-8 9-4.6-.8-8-4.5-8-9V6l8-3z"/></svg>',
+ doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M9 13h6M9 17h6"/></svg>',
+ info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7.5v.01"/></svg>'};
+/* k: words the left search finds a section by. app: only in the Helm desktop app */
+const PF_SECTIONS=[
+ {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance'},
+ {id:'terminal',name:'Terminal',c:'#30D158',ic:'term',k:'code font monospace terminal history scrollback lines'},
+ {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl run as administrator admin sudo'},
+ {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
+ {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
+ {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm artifact link logs folder reset defaults'},
+ {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
+const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
+const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
+const pfSwitch=(k,label,on,dis)=>`<button class="switch" role="switch" data-sw="${k}" aria-label="${esc(label)}" aria-checked="${!!on}"${dis?' disabled':''}></button>`;
+function pfVersion(){
+  if(!IN_TAURI)return REAL?'Running in the Claude app':'Demo with sample files';
+  if(PF.version)return 'Version '+PF.version;
+  window.__TAURI__.app.getVersion().then(v=>{PF.version=v;const o=PF.el?.querySelector('[data-out=version]');if(o)o.textContent='Version '+v;}).catch(()=>{});
+  return 'Version';
+}
+const PF_ROW={
+ ui:()=>`<div class="pf-row"><div class="lb">Interface font</div><select data-set="ui" aria-label="Interface font">${pfOpts(UI_FONTS,SET.ui)}</select></div>`,
+ size:()=>`<div class="pf-row"><div class="lb">Text size<small>Ctrl+= and Ctrl+- work anywhere</small></div><div class="pf-range"><input type="range" min="11" max="24" step="1" value="${SET.size}" data-set="size" aria-label="Text size"><output data-out="size">${SET.size}px</output></div></div>`,
+ sample:()=>`<div class="pf-sample"><span>Helm keeps your terminals in view.</span><span class="code">PS ~/nebula-app&gt; git status</span></div>`,
+ lite:()=>`<div class="pf-row top"><div class="lb">Reduce effects<small>${IN_TAURI?'Turns off the glass blur and Mica, the heaviest things to draw.':'Turns off the glass blur, the heaviest thing to draw.'} Animations stay the same.</small></div>${pfSwitch('lite','Reduce effects',SET.lite)}</div>`,
+ code:()=>`<div class="pf-row"><div class="lb">Code font<small>Terminals, the editor and diffs</small></div><select data-set="code" aria-label="Code font">${pfOpts(CODE_FONTS,SET.code)}</select></div>`,
+ history:()=>`<div class="pf-row"><div class="lb">Terminal history<small>Lines each terminal keeps to scroll back</small></div><select data-set="history" aria-label="Terminal history">${pfOpts(HISTORY_OPTS.map(n=>({id:n,name:n.toLocaleString('en-US')+' lines'})),SET.history)}</select></div>`,
+ shells:()=>{const def=defaultShell().id;
+  return `<div class="pf-shells">${SHELLS.map(sh=>`<div class="pf-shell" style="--c:${SHELL_C[sh.id]||'#98989D'}"><span class="g">${esc(sh.g)}</span><span class="nm">${esc(sh.name)}</span>${sh.file?`<span class="pt" title="${esc(sh.file)}">${esc(sh.file)}</span>`:''}<button class="def${sh.id===def?' on':''}" data-shell="${esc(sh.id)}" aria-pressed="${sh.id===def}" aria-label="Make ${esc(sh.name)} the default shell">${sh.id===def?'Default':'Set default'}</button></div>`).join('')}</div>`;},
+ /* the artifact: Sudo for Windows per window (the app's switch is Start as administrator) */
+ runAdmin:()=>`<div class="pf-row top"><div class="lb">Run as administrator<small data-out="adminNote">${esc(adminNote())}</small></div>${pfSwitch('runAdmin','Run new windows as administrator',ADMIN.mode==='elevated'||ADMIN.want,ADMIN.mode==='elevated')}</div>`,
+ startAdmin:()=>`<div class="pf-row top"><div class="lb">Start as administrator<small data-out="adminNote">${esc(adminNote())}</small><button class="mini pri restart" data-act="restart"${adminMismatch()?'':' hidden'}>Restart now</button></div>${pfSwitch('startAdmin','Start Helm as administrator',ADMIN.start)}</div>`,
+ dlog:()=>`<div class="pf-row top"><div class="lb">Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div>${pfSwitch('detailedLogs','Detailed logs',SET.detailedLogs)}</div>`,
+ logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
+  :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
+ about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small></div></div>`,
+ aboutLogs:()=>log.tauri?`<div class="pf-row"><div class="lb">Logs folder<small>Readable logs to hand to Claude when something goes wrong</small></div><button class="mini" data-act="logs">Open</button></div>`
+  :`<div class="pf-row"><div class="lb">Log<small>Readable lines to hand to Claude when something goes wrong</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
+ aboutUrl:()=>`<div class="pf-row"><div class="lb">Helm on claude.ai<small class="url">${ARTIFACT_URL}</small></div>${IN_TAURI?'<button class="mini" data-act="copyurl">Copy link</button>':`<a class="mini" href="${ARTIFACT_URL}" target="_blank" rel="noopener">Open</a>`}</div>`,
+ reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`};
+function pfGroups(id){
+  return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],
+    shells:[[REAL?'Shells found on this computer':'Shells',['shells']],...(!IN_TAURI&&ADMIN.mode!=='na'?[['Administrator',['runAdmin']]]:[])],
+    admin:[['Elevation',['startAdmin']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutLogs','aboutUrl']],['',['reset']]]}[id];
+}
+/* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
+function pfSync(){
+  const el=PF.el;if(!el)return;
+  for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
+  for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
+  for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
+  for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
+  for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
+  const def=defaultShell().id;
+  for(const b of el.querySelectorAll('[data-shell]')){const d=b.dataset.shell===def;b.classList.toggle('on',d);b.textContent=d?'Default':'Set default';b.setAttribute('aria-pressed',String(d));}
+}
+/* the buttons that open the sheet show which part is open */
+function pfButtons(){
+  const s=!!PF.el&&PF.cur!=='keys',k=!!PF.el&&PF.cur==='keys';
+  for(const id of ['tb-set','set-btn','rail-set'])document.getElementById(id)?.setAttribute('aria-expanded',String(s));
+  for(const id of ['tb-keys','keys-btn'])document.getElementById(id)?.setAttribute('aria-expanded',String(k));
+}
+function pfShow(id,anim){
+  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id);PF.cur=id;if(id!=='keys')PF.last=id;
+  for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===id));
+  el.querySelector('.pf-head h2').textContent=sec.name;
+  el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
+  const ks=el.querySelector('.pf-head .pf-search'),body=el.querySelector('.pf-body');ks.hidden=id!=='keys';
+  body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys">${keysHTML('')}</div>`:
+    pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
+  body.scrollTop=0;
+  if(id==='keys'){const i=ks.querySelector('input');i.value='';}
+  pfButtons();
+}
+/* which: 'keys' opens Keyboard shortcuts, anything else Settings at the last section shown;
+   now: opened from the keyboard, so it shows at once */
+function openPrefs(which,now){
+  if(dialogOpen)return;
+  const id=which==='keys'?'keys':PF.last;
+  if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus();return;}
+  closeMenu(true);closeCPop();hideGit();
+  PF.back=document.activeElement;
+  const scrim=document.createElement('div');scrim.className='pf-scrim';
+  const el=document.createElement('div');el.className='prefs';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');
+  el.innerHTML=`<nav class="pf-nav" aria-label="Settings sections"><div class="pf-lights"><button class="x" data-close title="Close (Esc)" aria-label="Close Settings"></button><span></span><span></span></div>`+
+    `<label class="pf-search">${PF_IC.search}<input data-navq placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label>`+
+    pfSections().map(s=>(s.id==='keys'?'<hr>':'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false" style="--c:${s.c}"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}</button>`).join('')+
+    `</nav><div class="pf-main"><div class="pf-head"><h2></h2><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label></div>`+
+    `<div class="pf-body"></div><div class="toast" role="status"></div></div>`;
+  PF.el=el;PF.scrim=scrim;
+  scrim.addEventListener('click',()=>closePrefs());
+  el.addEventListener('click',pfClick);
+  el.addEventListener('input',pfInput);
+  document.body.append(scrim,el);
+  pfShow(id,false);
+  const focus=()=>(id==='keys'?el.querySelector('[data-keyq]'):el.querySelector('.pf-it[aria-current=true]')).focus({preventScroll:true});
+  if(now){scrim.classList.add('now','on');el.classList.add('now','on');focus();requestAnimationFrame(()=>{scrim.classList.remove('now');el.classList.remove('now');});}
+  else requestAnimationFrame(()=>{scrim.classList.add('on');el.classList.add('on');focus();});
+  log.debug('settings','opened',{section:id,from:now?'key':'click'});
+}
+/* now: closed from the keyboard (or for a dialog), at once; the focus goes back where it was */
+function closePrefs(now){
+  if(!PF.el)return false;
+  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;cancelAnimationFrame(PF.raf);
+  if(now){el.remove();sc.remove();}
+  else{el.classList.add('out');el.classList.remove('on');sc.classList.remove('on');setTimeout(()=>{el.remove();sc.remove();},220);}
+  pfButtons();
+  if(back?.isConnected&&back!==document.body)back.focus({preventScroll:true});
+  return true;
+}
+/* the buttons toggle: a second click on the one that opened the sheet closes it */
+function togglePrefs(which){if(PF.el&&(PF.cur==='keys')===(which==='keys')){closePrefs();return;}openPrefs(which);}
+function pfInput(e){
+  const t=e.target;
+  if(t.matches('[data-keyq]')){PF.el.querySelector('.pf-keys').innerHTML=keysHTML(t.value);return;}
+  if(t.matches('[data-navq]')){
+    /* the left search finds a section by its words (and Keyboard shortcuts by any shortcut) and shows the first one found */
+    const q=t.value.trim().toLowerCase();let first=null;
+    for(const b of PF.el.querySelectorAll('.pf-it')){const s=PF_SECTIONS.find(x=>x.id===b.dataset.sec);
+      const hit=!q||s.name.toLowerCase().includes(q)||s.k.includes(q)||(s.id==='keys'&&KEYS.some(g=>keysHere(g).some(it=>it.d.toLowerCase().includes(q))));
+      b.classList.toggle('dim',!hit);if(hit&&!first)first=s.id;}
+    if(q&&first&&first!==PF.cur)pfShow(first,false);
+    return;}
+  const k=t.dataset.set;if(!k)return;
+  if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
+  SET[k]=k==='history'?+t.value:t.value;applySettings(true);
+}
+function pfClick(e){
+  const t=e.target;
+  if(t.closest('[data-close]')){closePrefs();return;}
+  const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus();return;}
+  const sw=t.closest('[data-sw]');
+  if(sw){const k=sw.dataset.sw;
+    if(k==='lite'||k==='detailedLogs'){SET[k]=!SET[k];applySettings(true);}
+    else if(k==='runAdmin'){if(ADMIN.mode==='elevated')return;ADMIN.want=!ADMIN.want;store.set('canvas-terminal-admin',ADMIN.want);pfSync();}
+    else if(k==='startAdmin'){
+      /* the Helm app: one switch for the whole app, kept in its settings file and applied on the next launch */
+      const on=!ADMIN.start;ADMIN.start=on;pfSync();
+      ADMIN.saving=ADMIN.saving.then(()=>desktop.helm.setStartAdmin(on)).catch(err=>{ADMIN.start=!on;pfSync();toast('Could not save the setting: '+(err.message||err));});}
+    return;}
+  const sh=t.closest('[data-shell]');
+  if(sh){const s=SHELLS.find(x=>x.id===sh.dataset.shell);if(s&&s.id!==defaultShell().id){store.set('canvas-terminal-shell',s.id);pfSync();toast(s.name+' is now the default');}return;}
+  const a=t.closest('[data-act]')?.dataset.act;
+  if(a==='logs')window.__TAURI__.core.invoke('log_open_folder').catch(()=>toast('Could not open the logs folder'));
+  else if(a==='copylog')navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));
+  else if(a==='copyurl')navigator.clipboard?.writeText(ARTIFACT_URL).then(()=>toast('Link copied')).catch(()=>toast('Copy was blocked'));
+  else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
+  else if(a==='restart'){closePrefs(true);restartApp();}
+}
+/* keys: app.settings app.shortcuts app.escape
+   Ctrl+, and Ctrl+/ work everywhere (shells do not use them; a terminal would get Ctrl+/ as Ctrl+_), except
+   while a dialog asks something. The key's position counts, so they also work on the Hebrew layout. While
+   the sheet is open it holds the keyboard. Escape clears its search or closes it, Tab stays inside, and only
+   the text size keys still reach Helm (the sheet follows them). True when the key was the sheet's. */
+function prefsKey(e){
+  if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){
+    const c=e.code==='Comma'?',':e.code==='Slash'?'/':(!e.code||e.code==='Unidentified')?e.key:'';
+    if(c===','||c==='/'){e.preventDefault();e.stopPropagation();if(!e.repeat)openPrefs(c==='/'?'keys':'settings',true);return true;}
+  }
+  if(!PF.el)return false;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();
+    const a=document.activeElement;
+    if(a?.matches?.('.prefs [data-navq],.prefs [data-keyq]')&&a.value){a.value='';a.dispatchEvent(new Event('input',{bubbles:true}));}
+    else closePrefs(true);
+    return true;}
+  if(e.key==='Tab'){
+    const f=[...PF.el.querySelectorAll('button:not(:disabled),input,select,a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(document.activeElement);
+    if(i<0||(!e.shiftKey&&i===f.length-1)||(e.shiftKey&&i===0)){e.preventDefault();(e.shiftKey?f[f.length-1]:f[0])?.focus();}
+    return true;}
+  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0'))return false;
+  return true;
 }
 
 /* ==================== shells ==================== */
@@ -1367,6 +1709,7 @@ function fileView(path,opts={}){
     ta.addEventListener('scroll',()=>{pre.scrollTop=ta.scrollTop;pre.scrollLeft=ta.scrollLeft;gut.scrollTop=ta.scrollTop;});
     const keep=()=>{v.caret=ta.selectionEnd;};['keyup','mouseup','select','blur'].forEach(ev=>ta.addEventListener(ev,keep));
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
+    /* keys: file.tab */
     ta.addEventListener('keydown',e=>{if(e.key==='Tab'&&!e.ctrlKey){e.preventDefault();if(ta.readOnly)return;ta.setRangeText('  ',ta.selectionStart,ta.selectionEnd,'end');ta.dispatchEvent(new Event('input'));}});
     return w;}
   v.save=async()=>{if(v.lossy)return false;if(!v.dirty)return;const text=v.draft;
@@ -1386,7 +1729,8 @@ function fileView(path,opts={}){
   v.refresh=async()=>{if(v.dirty||v.selfSave)return;await load();v.draft=null;show(v.tab);};
   v.destroy=()=>{views.delete(v);pvClose();IW.stop();};
   saveBtn.addEventListener('click',v.save);
-  el.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();e.stopPropagation();v.save();}});
+  /* keys: file.save */
+  el.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&(e.code==='KeyS'||e.key.toLowerCase()==='s')){e.preventDefault();e.stopPropagation();v.save();}});
   if(opts.pin)el.querySelector('.fv-pin').onclick=()=>opts.pin(v);
   load().then(()=>{if(v.draft!=null&&v.draft!==v.text)setDirty(true);show(opts.tab||(v.kind==='image'||v.kind==='doc'||(pk&&v.kind==='text')?'Preview':'Edit'));});
   views.add(v);return v;
@@ -1901,6 +2245,7 @@ function sheetViewer(host,book){
     const mv=e2=>{s.widths[c]=Math.round(clamp(48,w0+e2.clientX-x0,640));col.style.width=s.widths[c]+'px';tbl.style.width=tw()+'px';};
     const up=()=>{rz.removeEventListener('pointermove',mv);rz.removeEventListener('pointerup',up);rz.removeEventListener('pointercancel',up);rz.classList.remove('on');grid.classList.remove('resizing');};
     rz.addEventListener('pointermove',mv);rz.addEventListener('pointerup',up);rz.addEventListener('pointercancel',up);});
+  /* keys: file.fit */
   grid.addEventListener('dblclick',e=>{const rz=e.target.closest('.rz');if(!rz)return;const c=+rz.dataset.rz,s=S(),t=sh().cols[c].t,rows=view();
     let m=sh().cols[c].n.length+2;for(let i=0;i<Math.min(s.shown,rows.length);i++)m=Math.max(m,sheetFmt(rows[i][c],t).length);
     s.widths[c]=Math.round(clamp(56,m*7.6+28,520));grid.querySelectorAll('col')[c+1].style.width=s.widths[c]+'px';grid.querySelector('table').style.width=tw()+'px';});
@@ -1957,6 +2302,7 @@ function inspPanel(host,v){
     const sw=pvDiv();sw.innerHTML=`<input class="is-in" placeholder="Find in document" aria-label="Find in document" spellcheck="false"><div class="is-sum" aria-live="polite"></div><div class="rl"></div>`;
     const inp=sw.querySelector('input'),sum=sw.querySelector('.is-sum'),rl=sw.querySelector('.rl');let t=0;
     inp.addEventListener('input',()=>{clearTimeout(t);t=setTimeout(()=>v.search(inp.value),110);});
+    /* keys: file.next */
     inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();clearTimeout(t);if(v.query!==inp.value.trim())v.search(inp.value);else e.shiftKey?v.prev():v.next();}
       else if(e.key==='Escape'&&inp.value){e.stopPropagation();e.preventDefault();inp.value='';v.search('');}});
     const results=()=>{const h=v.hits,pp=v.perPage().filter(Boolean).length;sum.classList.toggle('none',!!v.query&&!v.searching&&!h.length);
@@ -2033,6 +2379,7 @@ function pvFocused(){
   if(peek?.v.pv&&(!a||a===document.body||a.closest?.('#tree,.peek')))return peek.v;
   return null;
 }
+/* keys: file.inspector file.find */
 function pvKey(e){
   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return false;
   const k=e.code==='KeyI'?'i':e.code==='KeyF'?'f':e.key.toLowerCase();if(k!=='i'&&k!=='f')return false;
@@ -2042,6 +2389,7 @@ function pvKey(e){
   e.preventDefault();e.stopPropagation();if(!INSP.open)setInsp(true,null);x.pv.panel?.openSearch?.();return true;
 }
 /* Escape in a preview's field with text clears the field (its own handler) instead of closing the peek */
+/* keys: file.clear */
 const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv input')&&!!document.activeElement.value;
 
 /* ==================== the board ==================== */
@@ -2163,6 +2511,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
       t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));
       t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));};
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
+  /* keys: win.fill */
   bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights'))el.querySelector('.l-max').click();});
   const grip=el.querySelector('.grip');
   grip.addEventListener('pointerdown',e=>{e.stopPropagation();try{grip.setPointerCapture(e.pointerId);}catch{}const sx=e.clientX,sy=e.clientY,sw=el.offsetWidth,sh=el.offsetHeight;let raf=0;
@@ -2227,9 +2576,10 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
+  /* keys: term.copy term.paste term.ctrlc win.new (Ctrl+C itself is left to the shell) */
   term.attachCustomKeyEventHandler(e=>{
-    if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&(e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
-    if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&(e.key==='T'||e.key==='t'))return false;
+    if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
+    if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&(e.code==='KeyT'||e.key==='T'||e.key==='t'))return false;
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
     return true;});
   t.onFit=()=>{try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
@@ -2384,6 +2734,7 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
     const up=()=>{rc.removeEventListener('pointermove',mv);rc.removeEventListener('pointerup',up);rc.removeEventListener('pointercancel',up);fitStrip();saveStrip();};
     rc.addEventListener('pointermove',mv);rc.addEventListener('pointerup',up);rc.addEventListener('pointercancel',up);});
   /* right-click the bar: this window's actions, then layouts for every window */
+  /* keys: win.layouts */
   strip.addEventListener('contextmenu',e=>{e.preventDefault();
     const t=e.target.closest('.items button')?._tile,groups=[];
     if(t)groups.push({title:t.label,items:winItems(t)});
@@ -2424,7 +2775,7 @@ let dialogOpen=false;
 /* a small glass dialog; buttons are [id,label,primary?]; Esc or the backdrop answers 'cancel'.
    check ({label}) adds a checkbox above the buttons; its state is left in check.on. */
 function askChoice(title,body,buttons,host=surface,check=null){return new Promise(res=>{
-  dialogOpen=true;
+  closePrefs(true);dialogOpen=true;
   const scrim=document.createElement('div');scrim.className='peek-scrim dlg-scrim';
   const d=document.createElement('div');d.className='dlg';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',title);
   d.innerHTML='<h3></h3><p></p><div class="acts"></div>';d.querySelector('h3').textContent=title;d.querySelector('p').textContent=body;
@@ -2432,6 +2783,7 @@ function askChoice(title,body,buttons,host=surface,check=null){return new Promis
   /* a key held down (auto-repeat) or pressed in the first 150 ms never answers: a held Enter that confirmed the
      dialog before must not confirm the next one unread */
   const t0=performance.now();
+  /* keys: app.dialog */
   const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done('cancel');return;}
     if((e.key==='Enter'||e.key===' ')&&(e.repeat||performance.now()-t0<150)){e.preventDefault();e.stopPropagation();}};
   const done=r=>{if(check)check.on=!!d.querySelector('.chk input')?.checked;dialogOpen=false;document.removeEventListener('keydown',key,true);scrim.classList.remove('on');d.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);res(r);peekRelease();};
@@ -2467,6 +2819,7 @@ async function requestClose(t){
   cd.addEventListener('dragenter',e=>{e.preventDefault();e.stopPropagation();depth++;cd.classList.add('hot');});
   cd.addEventListener('dragleave',()=>{if(--depth<=0){depth=0;cd.classList.remove('hot');}});
   cd.addEventListener('dragover',e=>{e.preventDefault();e.stopPropagation();e.dataTransfer.dropEffect='copy';});
+  /* keys: claude.drop */
   cd.addEventListener('drop',e=>{e.preventDefault();e.stopPropagation();depth=0;cd.classList.remove('hot');app.classList.remove('armed');closeCPop();
     const p=e.dataTransfer.getData('application/x-canvas-path'),dir=e.dataTransfer.getData('application/x-canvas-dir')==='1';
     if(!p){toast('Drag a folder from the sidebar');return;}openAgent(dir?p:FS.parent(p));});}
@@ -2483,6 +2836,7 @@ async function requestClose(t){
     its.slice(0,MAX).forEach((it,i)=>{const ox=x+i*28,oy=y+i*28;
       if(it.dir)createTerm({cwd:it.path,x:ox,y:oy,link:i?null:link,type:REAL?null:'ls'});else openFileTile(it.path,{x:ox,y:oy});});
     if(its.length>MAX)toast('Opened '+MAX+' of '+itemsText(its.length));});
+  /* keys: win.board-dbl */
   board.addEventListener('dblclick',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;
     createTerm({cwd:rootPath,x:pt.x-250,y:pt.y-17,link:nearestTile(pt.x,pt.y)});});
   document.addEventListener('dragend',()=>{app.classList.remove('armed');ghost.classList.remove('on');dragFrom=null;});
@@ -2543,9 +2897,11 @@ function selItems(row){
   const keep=new Set(topOnly(its.map(x=>x.path)));return its.filter(x=>keep.has(x.path));
 }
 /* a click with Ctrl or Shift only changes the selection (no peek, no folder opening); true when it did */
+/* keys: side.toggle side.range */
 function selClick(e,p){if(!e.ctrlKey&&!e.shiftKey)return false;if(e.shiftKey)selRange(p,e.ctrlKey);else selToggle(p);return true;}
 /* Arrow keys, Home and End move through the visible rows and select the one reached (with Shift: the range from
    the anchor, with Ctrl: the focus only, the lead stays a selected row); Ctrl+A selects the focused row's folder. Everywhere, demo included. */
+/* keys: side.move side.extend side.focus side.all */
 $('#tree').addEventListener('keydown',e=>{
   if(dialogOpen||menu||renaming||e.altKey||e.metaKey||e.target.matches('input,textarea,select'))return;
   const k=e.key,row=e.target.closest('.row');
@@ -2604,12 +2960,15 @@ function entryLi(en){
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(!open)selDrop(en.path,true);
         if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
         else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
+      /* keys: side.open */
       row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
       row._open=()=>sub.hidden?toggle():null;
+      /* keys: side.term */
       row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
+      /* keys: file.peek file.pin side.open */
       let clickT=0;
       row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
       row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey)return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
@@ -2623,7 +2982,7 @@ $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
 $('#hidden-in').addEventListener('change',e=>{showHidden=e.target.checked;renderDir(rootPath,$('#tree'));});
 const newTerm=sh=>createTerm({cwd:rootPath,x:40+tiles.length*28,y:56+tiles.length*28,link:front,shell:sh});
-/* + opens the shell picker: click a shell to open it, "Set default" changes what new windows use */
+/* + opens the shell picker: click a shell to open it (the default one is marked; Settings > Shells changes it) */
 let menu=null;
 /* a sub-menu opens on top of the menu that opened it; closing the parent closes both */
 let subMenu=null;
@@ -2639,48 +2998,31 @@ function renderMenu(m,ctx){
   if(ctx.before){ctx.before.forEach(x=>item(...x));if(!ctx.noShells||ctx.groups?.length)m.insertAdjacentHTML('beforeend','<hr>');}
   if(ctx.groups)ctx.groups.forEach((gr,i)=>{if(i)m.insertAdjacentHTML('beforeend','<hr>');hd(gr.title);gr.items.forEach(x=>item(...x));});
   if(ctx.noShells)return;
+  /* the default shell is marked; Settings > Shells changes it (and holds the administrator switch) */
   for(const sh of SHELLS){const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',SHELL_C[sh.id]||'#98989D');
-    b.innerHTML='<span class="g"></span><span class="nm"></span><span class="def"></span>';b.querySelector('.g').textContent=sh.g;b.querySelector('.nm').textContent=sh.name;
-    const d=b.querySelector('.def');d.textContent=sh.id===def.id?'Default':'Set default';d.classList.toggle('on',sh.id===def.id);d.title=sh.id===def.id?'New windows use this shell':'Use this shell for new windows';
-    b.onclick=e=>{if(e.target.closest('.def')){if(sh.id!==def.id){store.set('canvas-terminal-shell',sh.id);toast(sh.name+' is now the default');renderMenu(m,ctx);m.querySelectorAll('.mi')[SHELLS.indexOf(sh)+(ctx.before?ctx.before.length:0)]?.focus();}return;}closeMenu();ctx.open(sh);};
+    b.innerHTML='<span class="g"></span><span class="nm"></span>';b.querySelector('.g').textContent=sh.g;b.querySelector('.nm').textContent=sh.name;
+    if(sh.id===def.id)b.insertAdjacentHTML('beforeend','<span class="def on" title="New terminals use this shell. Change it in Settings, under Shells">Default</span>');
+    b.onclick=()=>{closeMenu();ctx.open(sh);};
     m.appendChild(b);}
   if(ctx.after){m.insertAdjacentHTML('beforeend','<hr>');ctx.after.forEach(x=>x==='-'?m.insertAdjacentHTML('beforeend','<hr>'):item(...x));}
-  if(ADMIN.mode!=='na'&&IN_TAURI){
-    /* the Helm app: one switch for the whole app, applied on the next launch */
-    m.insertAdjacentHTML('beforeend','<hr><div class="tg"><div>Start as administrator<small></small><button class="mini pri restart" hidden>Restart now</button></div><button class="switch" role="switch" aria-label="Start Helm as administrator"></button></div>');
-    const sw=m.querySelector('.switch'),rs=m.querySelector('.tg .restart'),note=m.querySelector('.tg small');
-    /* Restart now whenever the running Helm does not match the setting: after a change, and after a declined admin prompt */
-    const show=()=>{sw.setAttribute('aria-checked',String(ADMIN.start));rs.hidden=!adminMismatch();note.textContent=adminNote();};show();
-    sw.onclick=()=>{const on=!ADMIN.start;ADMIN.start=on;show();
-      ADMIN.saving=ADMIN.saving.then(()=>desktop.helm.setStartAdmin(on)).catch(e=>{ADMIN.start=!on;if(sw.isConnected)show();toast('Could not save the setting: '+(e.message||e));});};
-    rs.onclick=()=>{closeMenu();restartApp();};
-  } else if(ADMIN.mode!=='na'){
-    m.insertAdjacentHTML('beforeend','<hr><div class="tg"><div>Run as administrator<small></small></div><button class="switch" role="switch" aria-label="Run new windows as administrator"></button></div>');
-    const sw=m.querySelector('.switch');const forced=ADMIN.mode==='elevated';
-    sw.setAttribute('aria-checked',String(forced||ADMIN.want));sw.disabled=forced;m.querySelector('.tg small').textContent=adminNote();
-    sw.onclick=()=>{ADMIN.want=!ADMIN.want;store.set('canvas-terminal-admin',ADMIN.want);sw.setAttribute('aria-checked',String(ADMIN.want));};
-  }
 }
 /* one menu, opened from + or by right-click; grows out of the point that opened it */
 function openMenu(x,y,ctx){
   if(ctx.sub)closeSub(true);else closeMenu(true);
   const app=$('#app'),ar=app.getBoundingClientRect();
-  const m=document.createElement('div');m.className='menu';m.setAttribute('role',ctx.build?'dialog':'menu');
-  if(ctx.build){m.setAttribute('aria-label',ctx.title);ctx.build(m);}else renderMenu(m,ctx);
+  const m=document.createElement('div');m.className='menu';m.setAttribute('role','menu');renderMenu(m,ctx);
   m.style.visibility='hidden';app.appendChild(m);
   const w=m.offsetWidth,h=m.offsetHeight;let left=x-ar.left,top=y-ar.top,ox='left',oy='top';
   if(left+w>ar.width-8){left=Math.max(8,left-w);ox='right';}
   if(top+h>ar.height-8){top=Math.max(8,top-h);oy='bottom';}
   m.style.left=left+'px';m.style.top=top+'px';m.style.transformOrigin=oy+' '+ox;m.style.visibility='';
   if(ctx.sub){m.style.zIndex=81;subMenu=m;}else menu=m;
-  requestAnimationFrame(()=>{m.classList.add('on');m.querySelector('.mi, select')?.focus();});
+  requestAnimationFrame(()=>{m.classList.add('on');m.querySelector('.mi')?.focus();});
   return m;
 }
-$('#set-btn').addEventListener('click',e=>{
-  e.stopPropagation();if(menu&&menu.dataset.from==='set'){closeMenu();return;}
-  const r=$('#set-btn').getBoundingClientRect();
-  openMenu(r.left,r.bottom+6,{title:'Settings',build:buildSettings}).dataset.from='set';
-});
+/* the sidebar header's Settings and Keyboard shortcuts buttons (artifact and demo; the app has them in its top bar) */
+$('#set-btn').addEventListener('click',()=>togglePrefs('settings'));
+$('#keys-btn').addEventListener('click',()=>togglePrefs('keys'));
 $('#new-btn').addEventListener('click',e=>{
   e.stopPropagation();if(menu&&menu.dataset.from==='plus'){closeMenu();return;}
   const r=$('#new-btn').getBoundingClientRect();
@@ -2689,8 +3031,9 @@ $('#new-btn').addEventListener('click',e=>{
 });
 document.addEventListener('pointerdown',e=>{
   if(subMenu&&!subMenu.contains(e.target)){if(menu&&menu.contains(e.target)){closeSub();return;}}
-  if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#set-btn,#rail-set,#files-btn')))closeMenu();},true);
+  if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#files-btn')))closeMenu();},true);
 /* right-click on the empty board: a terminal right where you clicked */
+/* keys: win.board-menu */
 board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
   const bx=pt.x,by=pt.y;
   openMenu(e.clientX,e.clientY,{title:'New terminal here, in '+baseName(rootPath),
@@ -3095,6 +3438,7 @@ let sideDrag=null,sideDropEffect='none';
     if(!allowed(sideDrag.items,d,copy)){e.dataTransfer.dropEffect=sideDropEffect='none';light(null);return;}
     e.dataTransfer.dropEffect=sideDropEffect=copy?'copy':'move';tree.style.setProperty('--c',hashColor(baseName(rootPath)));light(litFor(d));});
   tree.addEventListener('dragleave',e=>{if(!tree.contains(e.relatedTarget))light(null);});
+  /* keys: side.drag side.dragcopy */
   tree.addEventListener('drop',e=>{if(!ours(e)||!can())return;const d=destOf(e);if(!d)return;
     /* what is dropped is what the drag carries, never a remembered drag that ended elsewhere */
     const sp=e.dataTransfer.getData('application/x-canvas-path');sideDrag=null;if(!sp)return;
@@ -3129,7 +3473,8 @@ let sideDrag=null,sideDropEffect='none';
    Ctrl+C, Ctrl+X, Delete (Recycle Bin, after asking), Shift+Delete (permanently, after asking) on the selection
    (nothing when nothing is selected, whatever row has the focus). Ctrl+V pastes into one folder and Ctrl+Shift+N
    makes one there: a highlighted row's (the focused row when it is selected, else the lead row when it is
-   selected: that folder, or a file's folder), else the sidebar's own folder. F2 renames the focused row. The key's position counts, so it also works on the Hebrew layout. */
+   selected: that folder, or a file's folder), else the sidebar's own folder. F2 renames the focused row. The key's position counts, so it also works on the Hebrew layout.
+   keys: side.rename side.copy side.cut side.paste side.newdir side.delete side.purge */
 document.addEventListener('keydown',e=>{
   if(!SIDE_FILES()||dialogOpen||menu||renaming||e.altKey||e.metaKey)return;
   const a=document.activeElement;if(!a?.closest?.('#tree')||a.matches('input,textarea,select,[contenteditable]'))return;
@@ -3152,12 +3497,14 @@ document.addEventListener('keydown',e=>{
   if(e.key==='F2'&&!e.shiftKey){e.preventDefault();if(!isSel(p)||SEL.size>1)selectRow(p);startRename(row);}
 });
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
+/* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys win.new */
 document.addEventListener('keydown',e=>{
   if(dialogOpen)return;
+  if(prefsKey(e))return;
   if(sideKey(e))return;
   if(pvKey(e))return;
   if(pvEscape(e))return;
-  if(e.ctrlKey&&e.shiftKey&&(e.key==='T'||e.key==='t')){e.preventDefault();closeMenu();newTerm();}
+  if(e.ctrlKey&&e.shiftKey&&(e.code==='KeyT'||e.key==='T'||e.key==='t')){e.preventDefault();closeMenu();newTerm();}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();setSize(e.key==='0'?SET_DEFAULT.size:SET.size+(e.key==='-'?-1:1));toast('Text size '+SET.size+'px');}
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus();return;}
   if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus();return;}
@@ -3265,6 +3612,7 @@ function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPre
     sideAim(sideW(),v);
   };
   edgeEl.addEventListener('pointerup',end);edgeEl.addEventListener('pointercancel',end);
+  /* keys: side.edge */
   edgeEl.addEventListener('dblclick',()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed;SIDE.collapsed=false;app.classList.remove('collapsed');sideSave();if(was)onCollapse();sideAim(sideW());});
   window.addEventListener('resize',()=>{side.pad=parseFloat(getComputedStyle(app).paddingLeft)||12;sideRender();});
 }
@@ -3576,6 +3924,7 @@ app.addEventListener('click',e=>{
 });
 $('#claude-drop').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();const a=e.currentTarget;if(cpAnchor===a)closeCPop();else openCPop(a);}});
 cpInput.addEventListener('input',cpFilter);
+/* keys: claude.move claude.open */
 cpEl.addEventListener('keydown',e=>{
   if(e.key==='ArrowDown'){e.preventDefault();cpSetAct(cpAct+1);}
   else if(e.key==='ArrowUp'){e.preventDefault();cpSetAct(cpAct-1);}
@@ -3584,12 +3933,10 @@ cpEl.addEventListener('keydown',e=>{
 cpEl.addEventListener('pointermove',e=>{const r=e.target.closest('.cp-row');if(r&&!r.classList.contains('act'))cpSetAct(cpRows().indexOf(r));});
 cpEl.addEventListener('click',e=>cpChoose(e.target.closest('.cp-row')));
 document.addEventListener('pointerdown',e=>{if(cpAnchor&&!cpEl.contains(e.target)&&!cpAnchor.contains(e.target))closeCPop();},true);
-/* the rail's settings button opens Settings beside it */
-$('#rail-set').addEventListener('click',e=>{
-  e.stopPropagation();if(menu&&menu.dataset.from==='set'){closeMenu();return;}
-  const r=e.currentTarget.getBoundingClientRect();openMenu(r.right+8,r.bottom,{title:'Settings',build:buildSettings}).dataset.from='set';
-});
+/* the rail's Settings button (artifact and demo) */
+$('#rail-set').addEventListener('click',()=>togglePrefs('settings'));
 /* Ctrl+B folds the sidebar to the rail and back; never from a terminal, an editor or a text field (shells use it) */
+/* keys: app.sidebar */
 function sideKey(e){
   if(!(e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyB'||e.key==='b'||e.key==='B')))return false;
   if(dialogOpen||renaming)return false;
@@ -3599,14 +3946,15 @@ function sideKey(e){
   return true;
 }
 /* Escape: the Claude popover, then the git popover (the peek after any file peek) */
+/* keys: claude.close */
 function sideEscape(){if(cpAnchor){closeCPop();return true;}if(gA){hideGit();return true;}return false;}
 app.classList.toggle('collapsed',SIDE.collapsed);
 sideRender();
 
 /* ==================== app icon ==================== */
 /* Helm's icon, "Fleet": six terminal windows circling one hub you steer from */
-function drawIcon(){
-  const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+function paintIcon(c){
+  const g=c.getContext('2d');g.setTransform(c.width/256,0,0,c.height/256,0,0);
   g.beginPath();g.roundRect(8,8,240,240,56);g.save();g.clip();
   const bg=g.createLinearGradient(0,8,0,248);bg.addColorStop(0,'#2a2a36');bg.addColorStop(1,'#14141c');g.fillStyle=bg;g.fillRect(0,0,256,256);
   g.restore();g.strokeStyle='rgba(255,255,255,.12)';g.lineWidth=1;g.beginPath();g.roundRect(8.5,8.5,239,239,55.5);g.stroke();
@@ -3618,8 +3966,12 @@ function drawIcon(){
     g.fillStyle='rgba(255,255,255,.9)';g.beginPath();g.arc(-16,-13.5,2.4,0,7);g.fill();g.restore();}
   g.fillStyle='#fff';g.beginPath();g.arc(128,128,26,0,7);g.fill();
   g.strokeStyle='#14141c';g.lineWidth=5.5;g.lineCap='round';g.lineJoin='round';g.beginPath();g.moveTo(119,120);g.lineTo(128,128);g.lineTo(119,136);g.stroke();
-  return c.toDataURL('image/png');
 }
+function drawIcon(){const c=document.createElement('canvas');c.width=c.height=256;paintIcon(c);return c.toDataURL('image/png');}
+/* the top bar's icon: 16px at the text size, painted for the screen's pixel density (again when either changes) */
+function tbIcon(){const c=document.getElementById('tb-icon');if(!c)return;const px=Math.max(1,Math.round(16*SET.size/13*devicePixelRatio));
+  if(c.width!==px){c.width=c.height=px;paintIcon(c);}}
+function watchDpr(){matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener('change',()=>{tbIcon();watchDpr();},{once:true});}
 
 /* ==================== start ==================== */
 function startDemo(){
@@ -3642,8 +3994,9 @@ function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){
    session objects runs unchanged. */
 const IN_TAURI=!!window.__TAURI__;
 if(IN_TAURI)document.documentElement.classList.add('tauri');
-/* ---- Helm app window frame: the glass strip on top (drag region, double-click maximizes), its
-   minimize / maximize / close buttons, the ADMIN badge, and Mica (off with Reduce effects) ---- */
+/* ---- Helm app window frame: the glass strip on top (drag region, double-click maximizes) with the Fleet
+   icon, "Helm", the ADMIN badge, Settings and Keyboard shortcuts, its minimize / maximize / close buttons,
+   and Mica (off with Reduce effects). Buttons are never part of the drag region. ---- */
 const FRAME={fx:'mica',chain:Promise.resolve()}; /* the window opens with Mica (tauri.conf.json) */
 const FRAME_ICONS={min:'<svg viewBox="0 0 11 11" aria-hidden="true"><path d="M1 5.5h9"/></svg>',
   max:'<svg viewBox="0 0 11 11" aria-hidden="true"><rect x="1.5" y="1.5" width="8" height="8" rx="1.5"/></svg>',
@@ -3653,7 +4006,9 @@ function buildTopbar(){
   const bar=document.createElement('div');bar.className='topbar';bar.id='topbar';
   /* "deep": the whole strip drags the window except the buttons (Tauri skips clickable elements) */
   bar.setAttribute('data-tauri-drag-region','deep');
-  bar.innerHTML=`<span class="tb-name">Helm</span><span class="tb-adm" id="tb-admin" hidden>ADMIN</span><div class="tb-ctl">`+
+  bar.innerHTML=`<canvas class="tb-icon" id="tb-icon" aria-hidden="true"></canvas><span class="tb-name">Helm</span><span class="tb-adm" id="tb-admin" hidden>ADMIN</span><span class="tb-sep" aria-hidden="true"></span>`+
+    `<button class="tb-btn" id="tb-set" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false" data-tip="Settings" data-kbd="Ctrl+,">${PF_IC.gear}</button>`+
+    `<button class="tb-btn" id="tb-keys" aria-label="Keyboard shortcuts" aria-haspopup="dialog" aria-expanded="false" data-tip="Keyboard shortcuts" data-kbd="Ctrl+/">${PF_IC.keys}</button><div class="tb-ctl">`+
     `<button id="tb-min" tabindex="-1" title="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
     `<button id="tb-max" tabindex="-1" title="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
     `<button id="tb-close" class="x" tabindex="-1" title="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
@@ -3665,6 +4020,19 @@ function buildTopbar(){
   bar.querySelector('#tb-min').onclick=act('minimize',()=>win.minimize());
   bar.querySelector('#tb-max').onclick=act('maximize',()=>win.toggleMaximize());
   bar.querySelector('#tb-close').onclick=act('close',()=>win.close());
+  bar.querySelector('#tb-set').onclick=()=>togglePrefs('settings');
+  bar.querySelector('#tb-keys').onclick=()=>togglePrefs('keys');
+  tbIcon();watchDpr();
+  /* their tooltip with the key: after 500 ms the first time, at once while moving from one to the other */
+  const tip=document.createElement('div');tip.className='tip';tip.setAttribute('aria-hidden','true');document.body.appendChild(tip);
+  let tt=0,warm=-1e9;
+  for(const b of bar.querySelectorAll('.tb-btn')){
+    const show=()=>{const r=b.getBoundingClientRect();tip.innerHTML=esc(b.dataset.tip)+b.dataset.kbd.split('+').map(k=>'<kbd>'+esc(k)+'</kbd>').join('');
+      tip.style.left=r.left+'px';tip.style.top=(r.bottom+6)+'px';tip.classList.add('on');};
+    b.addEventListener('pointerenter',()=>{clearTimeout(tt);if(performance.now()-warm<400)show();else tt=setTimeout(show,500);});
+    b.addEventListener('pointerleave',()=>{clearTimeout(tt);warm=performance.now();tip.classList.remove('on');});
+    b.addEventListener('pointerdown',()=>{clearTimeout(tt);tip.classList.remove('on');});
+  }
   /* maximize or restore icon, kept in step with the window (button, double-click, Win+Up, snapping) */
   const mx=bar.querySelector('#tb-max');
   const sync=()=>win.isMaximized().then(m=>{if(mx.dataset.max===String(m))return;mx.dataset.max=String(m);
@@ -3725,6 +4093,7 @@ function guardClose(){
    - The browser's own right-click menu (Back, Reload, Print...) does not show; text fields keep theirs.
    - Files dragged in from Explorer onto a spot that does not take them do nothing (a webview would open
      the file in place of Helm). Helm's own drop spots handle their drops before this. */
+/* keys: app.reload */
 function guardPage(){
   addEventListener('keydown',e=>{const k=e.key;
     if(k==='F5'||k==='BrowserRefresh'||((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyR'||k==='r'||k==='R')))e.preventDefault();},true);

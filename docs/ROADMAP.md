@@ -77,13 +77,12 @@ Today only some parts have a styled scrollbar (the editor, Markdown preview, dif
   - Claude desktop mode (no Rust): fall back to `rg` through `childProcess.exec` when it is installed, otherwise a slower JS walk. Demo mode searches the in-memory `FILES`.
 
 ### Hotkeys
-Today: `Ctrl+S` save, `Ctrl+Shift+C` copy in terminals, `Ctrl+Shift+T` new terminal, `Ctrl` `+` / `-` / `0` text size. Add:
+Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), drawn from the `KEYS` table in helm.html; `Ctrl+,` opens Settings. Add:
 - Toggle sidebar, new Claude window, close window, fold / fill window.
 - Next and previous window, jump to window 1 to 9 (matching bar order), focus the "needs you" inbox.
 - Arrange layouts (grid, side by side, stacked, cascade, focus).
 - `Shift` twice: file name search; `Ctrl+Shift+F`: search in files (see Search below).
-- Settings, and a hotkey cheat sheet (`Ctrl+/`).
-- A Hotkeys page in Settings to see and change them; hotkeys must not steal keys a terminal needs (`Ctrl+C`, `Ctrl+D`, `Ctrl+R` and the like stay with the shell while a terminal has focus).
+- Changing them in Settings > Keyboard shortcuts; hotkeys must not steal keys a terminal needs (`Ctrl+C`, `Ctrl+D`, `Ctrl+R` and the like stay with the shell while a terminal has focus).
 
 ## Phase 2: the dev loop around the agents
 

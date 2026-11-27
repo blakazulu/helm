@@ -44,11 +44,11 @@ function alive(pid: number): boolean {
 test.describe.configure({ mode: 'serial' });
 
 test.describe('window frame', { tag: '@app' }, () => {
-  test('a glass strip on top with three buttons; the app starts below it', async ({ app }) => {
+  test('a glass strip on top with three window buttons; the app starts below it', async ({ app }) => {
     const { page } = app;
     const bar = page.locator('#topbar');
     await expect(bar).toBeVisible();
-    await expect(bar.locator('button')).toHaveCount(3);
+    await expect(bar.locator('.tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-min')).toHaveAttribute('title', 'Minimize');
     await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Maximize');
     await expect(page.locator('#tb-close')).toHaveAttribute('title', 'Close');
@@ -93,7 +93,7 @@ test.describe('window frame', { tag: '@app' }, () => {
     expect(
       await page.evaluate(() => [...document.querySelectorAll('[data-tauri-drag-region]')].map((e) => e.id + '=' + e.getAttribute('data-tauri-drag-region'))),
     ).toEqual(['topbar=deep']);
-    for (const id of ['#tb-min', '#tb-max', '#tb-close']) await expect(page.locator(id)).not.toHaveAttribute('data-tauri-drag-region');
+    for (const id of ['#tb-min', '#tb-max', '#tb-close', '#tb-set', '#tb-keys']) await expect(page.locator(id)).not.toHaveAttribute('data-tauri-drag-region');
     // Nothing interactive inside the app is a drag region
     expect(await page.locator('#app [data-tauri-drag-region], .menu [data-tauri-drag-region]').count()).toBe(0);
 
@@ -131,8 +131,9 @@ test.describe('window frame', { tag: '@app' }, () => {
     const bodyBg = () => page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     expect(await bodyBg()).toBe('rgba(0, 0, 0, 0)');
 
-    await page.locator('#set-btn').click();
-    const lite = page.locator('#s-lite');
+    await page.locator('#tb-set').click();
+    await page.locator('.prefs .pf-it[data-sec="appearance"]').click();
+    const lite = page.locator('.prefs [data-sw="lite"]');
     await expect(lite).toHaveAttribute('aria-checked', 'false');
     await lite.click();
     await expect.poll(async () => (await invoke(page, 'window_frame')).backdrop).toBe('none');

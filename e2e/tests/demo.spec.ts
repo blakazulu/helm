@@ -13,7 +13,7 @@ test.describe('demo page', { tag: '@demo' }, () => {
   test('opens Settings', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await page.locator('#set-btn').click();
-    await expect(page.locator('.menu.settings')).toBeVisible();
+    await expect(page.locator('.prefs.on')).toBeVisible();
     expect(consoleErrors).toEqual([]);
   });
 

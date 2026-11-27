@@ -15,11 +15,11 @@ Everything else is covered by `npm run e2e` (sandbox mode). These need your real
 
 Start Helm from the Start menu, from a normal (not elevated) session. Logs: `%LOCALAPPDATA%\Helm\logs`. Setting: `%LOCALAPPDATA%\Helm\settings.json` (absent = on).
 
-1. **Accept.** With no settings file, start Helm. Expect exactly one UAC prompt; click Yes. Helm opens; the taskbar and window title read "Helm (admin)" and the strip shows ADMIN. New terminals show the ADMIN tag; `net session` in one succeeds; no per-window prompts. In the + menu the switch reads Start as administrator and is on. Log: `admin state elevated=true ... relaunched=true`.
+1. **Accept.** With no settings file, start Helm. Expect exactly one UAC prompt; click Yes. Helm opens; the taskbar and window title read "Helm (admin)" and the strip shows ADMIN. New terminals show the ADMIN tag; `net session` in one succeeds; no per-window prompts. In Settings > Administrator the switch reads Start as administrator and is on. Log: `admin state elevated=true ... relaunched=true`.
 2. **Decline.** Close Helm, start it again, click No at UAC. Helm opens once (no second prompt), toast "Running without admin", title "Helm", terminals have no ADMIN tag. Log: `admin approval declined; running without admin` and `admin state elevated=false ... declined=true`.
-3. **Turn off from an elevated Helm.** Start Helm and accept UAC. Open a file, edit it without saving. + menu: turn the switch off; Restart now appears. Click it: the save prompt appears; Cancel keeps Helm open. Click Restart now again, choose Don't save: Helm closes and reopens with no UAC prompt, title "Helm", no ADMIN tags, `settings.json` has `"start_admin": false`, layout and settings intact. Log of the old Helm: `restart done as="desktop user"`; the new one: `admin state elevated=false start_admin=false`. If the new window does not open, or opens as admin, report it with the log.
+3. **Turn off from an elevated Helm.** Start Helm and accept UAC. Open a file, edit it without saving. Settings > Administrator: turn the switch off; Restart now appears. Click it: the save prompt appears; Cancel keeps Helm open. Click Restart now again, choose Don't save: Helm closes and reopens with no UAC prompt, title "Helm", no ADMIN tags, `settings.json` has `"start_admin": false`, layout and settings intact. Log of the old Helm: `restart done as="desktop user"`; the new one: `admin state elevated=false start_admin=false`. If the new window does not open, or opens as admin, report it with the log.
 4. **Off stays off.** Close Helm and start it again: no prompt, normal Helm.
-5. **Turn on from a normal Helm.** + menu: switch on, Restart now: Helm closes, one UAC prompt, Yes: "Helm (admin)".
+5. **Turn on from a normal Helm.** Settings > Administrator: switch on, Restart now: Helm closes, one UAC prompt, Yes: "Helm (admin)".
 
 ### Explorer clipboard (Explorer's own window)
 
