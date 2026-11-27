@@ -75,7 +75,7 @@ test.describe('top bar', { tag: '@app' }, () => {
     const order = await page.evaluate(() =>
       [...document.getElementById('topbar')!.children].map((e) => e.id || e.className),
     );
-    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-ctl']);
+    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'ck-pills', 'tb-ctl']);
     await expect(page.locator('#topbar .tb-name')).toHaveText('Helm');
     await expect(page.locator('#topbar .tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-set')).toHaveAttribute('aria-label', 'Settings');
@@ -207,8 +207,8 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       const names = await page.locator('.prefs .pf-it').allTextContents();
       expect(names).toEqual(
         w === 'app'
-          ? ['Appearance', 'Terminal', 'Shells', 'Administrator', 'Logs', 'About', 'Keyboard shortcuts']
-          : ['Appearance', 'Terminal', 'Shells', 'Logs', 'About', 'Keyboard shortcuts'],
+          ? ['Appearance', 'Terminal', 'Shells', 'Administrator', 'Agents', 'Ship', 'Logs', 'About', 'Keyboard shortcuts']
+          : ['Appearance', 'Terminal', 'Shells', 'Agents', 'Ship', 'Logs', 'About', 'Keyboard shortcuts'],
       );
       for (const n of names) {
         await page.locator('.prefs .pf-it', { hasText: n }).click();
@@ -428,7 +428,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       expect(await rows.evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(here.map((r) => r.id));
       const caps = await rows.evaluateAll((els) => els.map((e) => [...e.querySelectorAll('.keys kbd')].map((k) => k.textContent).join('+')));
       expect(caps).toEqual(here.map((r) => r.keys));
-      expect(await page.locator('.prefs .hk-area').allTextContents()).toEqual(['App', 'Windows', 'Terminal', 'Files', 'Sidebar', 'Claude list']);
+      expect(await page.locator('.prefs .hk-area').allTextContents()).toEqual(['App', 'Windows', 'Terminal', 'Files', 'Sidebar', 'Claude list', 'Agents']);
       // The app-only keys show only in the app
       await expect(page.locator('.prefs .hk[data-key="side.delete"]')).toHaveCount(w === 'app' ? 1 : 0);
       await expect(page.locator('.prefs .hk[data-key="app.reload"]')).toHaveCount(w === 'app' ? 1 : 0);
@@ -465,7 +465,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       await openSettings(page, w);
       await page.locator('.prefs [data-navq]').fill('scrollback');
       await expect(heading(page)).toHaveText('Terminal');
-      await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(w === 'app' ? 6 : 5);
+      await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(w === 'app' ? 8 : 7);
       await page.locator('.prefs [data-navq]').fill('');
       await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(0);
       await page.keyboard.press('Escape');

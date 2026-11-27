@@ -1,0 +1,128 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { expect, test } from '@playwright/test';
+import { REPO } from '../fixtures/paths';
+import * as S from '../fixtures/tui-samples';
+
+/**
+ * Unit tests for the cockpit's screen reader (AGP in helm.html), on captured
+ * Claude Code screens (e2e/fixtures/tui-samples.ts). AGP is pure (no DOM, no
+ * globals), so it runs here in Node, cut from helm.html between its markers.
+ * Tagged @demo so it runs with the demo project (no app or page needed).
+ */
+type Parsed = {
+  st: string;
+  box: boolean;
+  ask: null | { kind: string; q: string; menu?: boolean; cmd?: string; head?: string; sel?: number | null; opts: { k: string; label: string }[]; items?: string[]; yesno?: boolean };
+  task: string;
+  todo: null | { done: number; total: number; cur: string };
+  last: string;
+  ctx: number | null;
+  error: string;
+  interrupted: boolean;
+  subs: { name: string; desc: string }[];
+  gone: boolean;
+};
+const AGP = (() => {
+  const src = fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8');
+  const a = src.indexOf('/* @agp-start');
+  const b = src.indexOf('/* @agp-end */');
+  if (a < 0 || b < a) throw new Error('AGP markers not found in helm.html');
+  return new Function(src.slice(a, b) + ';return AGP;')() as {
+    screen: (lines: string[]) => Parsed;
+    term: (lines: string[]) => { url: string; prompt: boolean };
+  };
+})();
+const read = (s: string) => AGP.screen(S.lines(s));
+
+test.describe('the screen reader', { tag: '@demo' }, () => {
+  test('real Claude Code: the idle input box and the status line context', () => {
+    const p = read(S.realIdle);
+    expect(p.st).toBe('idle');
+    expect(p.box).toBe(true);
+    expect(p.ask).toBeNull();
+    expect(p.ctx).toBe(0);
+    expect(read(S.realAfterEsc).st).toBe('idle');
+  });
+
+  test('real Claude Code: a select menu, its options and the highlighted one, also scrolled', () => {
+    const p = read(S.realModelMenu);
+    expect(p.st).toBe('waiting');
+    expect(p.ask?.menu).toBe(true);
+    expect(p.ask?.kind).toBe('choice');
+    expect(p.ask?.opts).toEqual([
+      { k: '2', label: 'Opus 5.5' },
+      { k: '3', label: 'Fable 5.2' },
+    ]);
+    expect(p.ask?.sel).toBe(3);
+    expect(p.ask?.q).toContain('Select model');
+    const m = read(S.realModelMenuMoved);
+    expect(m.ask?.sel).toBe(4);
+    expect(m.ask?.opts.map((o) => o.k)).toEqual(['3', '4']);
+  });
+
+  test('a permission dialog: command, question and options', () => {
+    const p = read(S.permission);
+    expect(p.st).toBe('waiting');
+    expect(p.ask).toMatchObject({ kind: 'permission', menu: true, q: 'Do you want to proceed?', cmd: 'git push origin main', sel: 1 });
+    expect(p.ask?.opts.map((o) => o.label)).toEqual([
+      'Yes',
+      "Yes, and don't ask again for git push commands in C:\\Code\\Work\\poc",
+      'No, and tell Claude what to do differently (esc)',
+    ]);
+    const e = read(S.editPermission);
+    expect(e.ask).toMatchObject({ kind: 'permission', q: 'Do you want to make this edit to auth.ts?', sel: 2, head: 'Edit file' });
+    expect(e.ask?.opts).toHaveLength(3);
+  });
+
+  test('working: the spinner task, the todo list, the last tool line, context and a subagent', () => {
+    const p = read(S.working);
+    expect(p.st).toBe('working');
+    expect(p.task).toBe('Adding the waiting state to the bar');
+    expect(p.todo).toEqual({ done: 2, total: 4, cur: 'Add the waiting state to the bar' });
+    expect(p.last).toBe('Bash(npx playwright test e2e/tests/inbox.spec.ts)');
+    expect(p.ctx).toBe(41);
+    expect(p.subs).toEqual([{ name: 'Explore', desc: 'Find every caller of createCoupon' }]);
+    // the older boxed input
+    const o = read(S.oldBox);
+    expect(o.st).toBe('working');
+    expect(o.task).toBe('Pondering');
+  });
+
+  test('a question at the end of a reply: yes or no, numbered options, several questions', () => {
+    const q = read(S.question);
+    expect(q.st).toBe('waiting');
+    expect(q.ask).toMatchObject({ kind: 'ask', yesno: true, opts: [] });
+    expect(q.ask?.q).toContain('poster images');
+    const c = read(S.choices);
+    expect(c.st).toBe('waiting');
+    expect(c.ask?.opts).toEqual([
+      { k: '1', label: 'Recreate both on the new prices' },
+      { k: '2', label: 'Archive them and show a migration notice' },
+      { k: '3', label: 'Leave them on the legacy price for now' },
+    ]);
+    expect(c.ask?.q).toContain('How should I');
+    const m = read(S.multi);
+    expect(m.ask).toMatchObject({ kind: 'multi', q: 'Two things before I wire it in:' });
+    expect(m.ask?.items).toEqual(['Keep the old OCR path behind a LEGACY_OCR flag?', 'Bump the version to 2.4.0 in this change?']);
+  });
+
+  test('finished, failed, a numbered summary is no question, and a shell after Claude exits', () => {
+    const f = read(S.finished);
+    expect(f.st).toBe('idle');
+    expect(f.last).toBe('Both coupons now use the new prices; old links keep working.');
+    const e = read(S.apiError);
+    expect(e.st).toBe('idle');
+    expect(e.error).toContain('API Error: 529');
+    expect(read(S.summaryNoQuestion).st).toBe('idle');
+    const g = read(S.shellAfterExit);
+    expect(g.st).toBe('unknown');
+    expect(g.gone).toBe(true);
+  });
+
+  test('a terminal: a dev server while it runs, gone once the prompt is back', () => {
+    expect(AGP.term(S.lines(S.devServer))).toEqual({ url: 'http://localhost:5173/', prompt: false });
+    expect(AGP.term(S.lines(S.devServerStopped)).url).toBe('');
+    expect(AGP.term(['PS C:\\x> ']).url).toBe('');
+  });
+});
