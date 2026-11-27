@@ -96,12 +96,15 @@ pub enum GrepEvent {
         ms: u64,
         capped: bool,
         cancelled: bool,
+        /// It ran out of time (`Pace::deadline`); what it found so far was sent.
+        #[serde(rename = "timedOut")]
+        timed_out: bool,
     },
     Error {
         id: u64,
         message: String,
     },
-    /// Sent while nothing else is (every `ALIVE_EVERY`): a page that is gone
+    /// Sent while nothing else is (every `Pace::alive`): a webview that is gone
     /// stops a search that finds nothing.
     Progress {
         id: u64,
@@ -109,8 +112,25 @@ pub enum GrepEvent {
     },
 }
 
-/// How often a search with nothing to report checks that the page still listens.
-const ALIVE_EVERY: Duration = Duration::from_millis(500);
+/// How a search checks on itself: how often one with nothing to report asks
+/// whether the page still listens, and the most time it may take. A Tauri
+/// Channel's send only fails once the webview is gone, not after a page reload
+/// (it evaluates a callback the new page no longer has), so the deadline is
+/// what ends a search a reloaded page left behind; a new search ends it sooner.
+#[derive(Clone, Copy, Debug)]
+pub struct Pace {
+    pub alive: Duration,
+    pub deadline: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Pace {
+        Pace {
+            alive: Duration::from_millis(500),
+            deadline: Duration::from_secs(120),
+        }
+    }
+}
 
 /// The running search (Tauri state): its id and its stop flag.
 #[derive(Default)]
@@ -211,7 +231,19 @@ fn anywhere(g: String) -> String {
 
 /// One search, start to end, on the calling thread.
 pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -> bool + Sync)) {
+    run_paced(id, o, stop, sink, Pace::default());
+}
+
+/// `run` with its own `Pace` (tests use short ones).
+pub fn run_paced(
+    id: u64,
+    o: &GrepOpts,
+    stop: &AtomicBool,
+    sink: &(dyn Fn(GrepEvent) -> bool + Sync),
+    pace: Pace,
+) {
     let t = Instant::now();
+    let mut timed_out = false;
     let m = match matcher(o) {
         Ok(m) => m,
         Err(message) => {
@@ -340,8 +372,13 @@ pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -
         // the batches: whatever came in, at least every BATCH_EVERY
         let mut batch: Vec<FileHits> = Vec::new();
         let mut last = Instant::now();
+        // wake often enough for the batches, the sign-of-life check and the deadline
+        let wake = BATCH_EVERY
+            .min(pace.alive)
+            .min(pace.deadline)
+            .max(Duration::from_millis(1));
         loop {
-            match rx.recv_timeout(BATCH_EVERY) {
+            match rx.recv_timeout(wake) {
                 Ok(f) => {
                     files += 1;
                     batch.push(f);
@@ -352,6 +389,11 @@ pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -
             if stop.load(Ordering::Relaxed) {
                 continue;
             }
+            if t.elapsed() >= pace.deadline {
+                timed_out = true;
+                stop.store(true, Ordering::SeqCst);
+                continue;
+            }
             if !batch.is_empty() && (last.elapsed() >= BATCH_EVERY || batch.len() >= 200) {
                 if !sink(GrepEvent::Batch {
                     id,
@@ -360,7 +402,7 @@ pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -
                     stop.store(true, Ordering::SeqCst);
                 }
                 last = Instant::now();
-            } else if batch.is_empty() && last.elapsed() >= ALIVE_EVERY {
+            } else if batch.is_empty() && last.elapsed() >= pace.alive {
                 if !sink(GrepEvent::Progress {
                     id,
                     searched: searched_r.load(Ordering::Relaxed),
@@ -371,11 +413,11 @@ pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -
             }
         }
         let _ = walk.join();
-        if !batch.is_empty() && !stop.load(Ordering::Relaxed) {
+        if !batch.is_empty() && (timed_out || !stop.load(Ordering::Relaxed)) {
             sink(GrepEvent::Batch { id, files: batch });
         }
     });
-    let cancelled = stop.load(Ordering::SeqCst);
+    let cancelled = stop.load(Ordering::SeqCst) && !timed_out;
     let ms = t.elapsed().as_millis() as u64;
     let (matches, searched, capped) = (
         matches.into_inner(),
@@ -408,8 +450,9 @@ pub fn run(id: u64, o: &GrepOpts, stop: &AtomicBool, sink: &(dyn Fn(GrepEvent) -
         matches: matches.min(MAX_MATCHES),
         searched,
         ms,
-        capped,
+        capped: capped || timed_out,
         cancelled,
+        timed_out,
     });
 }
 
@@ -693,11 +736,54 @@ mod tests {
                 "nothing here\n".repeat(200).as_bytes(),
             );
         }
-        let stop = AtomicBool::new(false);
-        let t = Instant::now();
-        // the page is gone from the start: every send fails
-        run(1, &opts(d.path(), "zzz-never"), &stop, &|_| false);
-        assert!(stop.load(Ordering::SeqCst) || t.elapsed() < ALIVE_EVERY * 2);
+        // the webview is gone from the start: every send fails; the first sign-of-life
+        // check (every millisecond here) stops the search long before all 3,000 files
+        let ended = |pace: Pace, alive: bool| {
+            let stop = AtomicBool::new(false);
+            let done = Mutex::new(None);
+            run_paced(
+                1,
+                &opts(d.path(), "zzz-never"),
+                &stop,
+                &|e| {
+                    if let GrepEvent::Done {
+                        searched,
+                        cancelled,
+                        timed_out,
+                        ..
+                    } = e
+                    {
+                        *done.lock().unwrap() = Some((searched, cancelled, timed_out));
+                    }
+                    alive
+                },
+                pace,
+            );
+            done.into_inner().unwrap().unwrap()
+        };
+        let quick = Pace {
+            alive: Duration::from_millis(1),
+            deadline: Duration::from_secs(600),
+        };
+        let (searched, cancelled, timed_out) = ended(quick, false);
+        assert!(
+            cancelled && !timed_out,
+            "the search did not notice the page was gone"
+        );
+        assert!(searched < 3000, "it searched every file ({searched})");
+        // a page that listens but left (a reload): the deadline ends it
+        let short = Pace {
+            alive: Duration::from_secs(600),
+            deadline: Duration::from_millis(1),
+        };
+        let (searched, cancelled, timed_out) = ended(short, true);
+        assert!(
+            timed_out && !cancelled && searched < 3000,
+            "{searched} {cancelled} {timed_out}"
+        );
+        // the full search, for comparison, does reach every file
+        let (searched, cancelled, _) = ended(Pace::default(), true);
+        assert!(!cancelled && searched == 3000);
         let greps = Greps::default();
         let id = greps.start(opts(d.path(), "zzz"), |_| true);
         greps.cancel(id + 1); // not the running one: nothing happens
