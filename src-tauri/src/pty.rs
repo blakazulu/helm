@@ -3,7 +3,7 @@
 //! Each terminal has threads of its own:
 //! - the reader, which reads the console output and hands it to the pump;
 //! - the pump, which batches that output into `Data` events (at most one per
-//!   8 ms, or one per 64 KiB, whichever comes first), keeps UTF-8 characters
+//!   8 ms, or one per 256 KiB, whichever comes first), keeps UTF-8 characters
 //!   split across reads whole, and sends `Exit` after the last `Data`;
 //! - the waiter, which waits for the shell to end and then closes the console,
 //!   so the reader reaches the end of the output;
@@ -38,8 +38,12 @@ use crate::logging::{OkLevel, timed_with};
 
 /// Longest a `Data` event waits to collect more output.
 const BATCH_INTERVAL: Duration = Duration::from_millis(8);
-/// Most bytes in one `Data` event.
-const BATCH_BYTES: usize = 64 * 1024;
+/// Most bytes in one `Data` event. Large on purpose: each event costs the
+/// page an IPC round trip whose garbage (Blink and V8) grows with the number
+/// of events, not their size. In a 4-terminal flood, 256 KiB against 64 KiB
+/// cut the renderer's peak from 930 to 730 MB and its CPU by half; 16 KiB
+/// took 1.8 GB (e2e/stress, docs/STRESS.md).
+const BATCH_BYTES: usize = 256 * 1024;
 /// Read size for the console output pipe.
 const READ_BYTES: usize = 64 * 1024;
 /// Reads queued between the reader and the pump. When it is full the reader
@@ -1472,7 +1476,7 @@ mod tests {
     // ConPTY tends to hand over whole frames, so the test above may never see
     // a read end inside a character. Here the pump gets the same kind of text
     // in 7-byte reads (splitting most characters), fast enough to fill whole
-    // 64 KiB batches, which split characters too.
+    // batches, which split characters too.
     #[test]
     fn pump_keeps_characters_split_across_reads_and_batches() {
         let original: String = (0..40_000).map(|i| format!("שלום{i} ")).collect();
