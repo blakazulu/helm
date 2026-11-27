@@ -1580,7 +1580,11 @@ function askChoice(title,body,buttons,host=surface,check=null){return new Promis
   const d=document.createElement('div');d.className='dlg';d.setAttribute('role','alertdialog');d.setAttribute('aria-modal','true');d.setAttribute('aria-label',title);
   d.innerHTML='<h3></h3><p></p><div class="acts"></div>';d.querySelector('h3').textContent=title;d.querySelector('p').textContent=body;
   if(check){const l=document.createElement('label');l.className='chk';l.innerHTML='<input type="checkbox"> <span></span>';l.querySelector('span').textContent=check.label;d.querySelector('.acts').before(l);}
-  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done('cancel');}};
+  /* a key held down (auto-repeat) or pressed in the first 150 ms never answers: a held Enter that confirmed the
+     dialog before must not confirm the next one unread */
+  const t0=performance.now();
+  const key=e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();done('cancel');return;}
+    if((e.key==='Enter'||e.key===' ')&&(e.repeat||performance.now()-t0<150)){e.preventDefault();e.stopPropagation();}};
   const done=r=>{if(check)check.on=!!d.querySelector('.chk input')?.checked;dialogOpen=false;document.removeEventListener('keydown',key,true);scrim.classList.remove('on');d.classList.remove('on');setTimeout(()=>{scrim.remove();d.remove();},220);res(r);peekRelease();};
   let primary=null;if(buttons.length>3)d.classList.add('wide');
   for(const [id,label,pri] of buttons){const b=document.createElement('button');b.className='btn'+(pri?'':' ghosty');b.textContent=label;b.onclick=()=>done(id);d.querySelector('.acts').appendChild(b);if(pri)primary=b;}
@@ -1625,7 +1629,11 @@ async function requestClose(t){
   board.addEventListener('drop',e=>{e.preventDefault();bd=0;ghost.classList.remove('on');app.classList.remove('armed');
     const p=e.dataTransfer.getData('application/x-canvas-path'),dir=e.dataTransfer.getData('application/x-canvas-dir')==='1';if(!p)return;
     const pt=boardPoint(e),x=pt.x-250,y=pt.y-17,link=nearestTile(x+250,y+150);
-    if(dir)createTerm({cwd:p,x,y,link,type:REAL?null:'ls'});else openFileTile(p,{x,y});});
+    /* a sidebar drag of many opens each (folders as terminals, files as windows), cascaded, at most 8 */
+    const its=dragItems(e.dataTransfer)||[{path:p,dir}],MAX=8;
+    its.slice(0,MAX).forEach((it,i)=>{const ox=x+i*28,oy=y+i*28;
+      if(it.dir)createTerm({cwd:it.path,x:ox,y:oy,link:i?null:link,type:REAL?null:'ls'});else openFileTile(it.path,{x:ox,y:oy});});
+    if(its.length>MAX)toast('Opened '+MAX+' of '+itemsText(its.length));});
   board.addEventListener('dblclick',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;
     createTerm({cwd:rootPath,x:pt.x-250,y:pt.y-17,link:nearestTile(pt.x,pt.y)});});
   document.addEventListener('dragend',()=>{app.classList.remove('armed');ghost.classList.remove('on');dragFrom=null;});
@@ -1644,7 +1652,10 @@ const SEL=new Map();let selPath=null,selAnchor=null;
 const isSel=p=>SEL.has(FS.norm(p));
 function paintSel(){for(const r of document.querySelectorAll('#tree .row'))r.classList.toggle('sel',SEL.has(FS.norm(r.dataset.path)));}
 function selectRow(p){SEL.clear();if(p)SEL.set(FS.norm(p),p);selPath=selAnchor=p;paintSel();}
-function selToggle(p){const k=FS.norm(p);if(SEL.has(k))SEL.delete(k);else SEL.set(k,p);selPath=selAnchor=p;paintSel();}
+/* the anchor moves to the Ctrl+clicked row (as in Explorer); the lead only when it is now selected, so a row just
+   taken out of the selection is never what an action uses */
+function selToggle(p){const k=FS.norm(p);selAnchor=p;
+  if(SEL.has(k)){SEL.delete(k);if(selPath&&FS.norm(selPath)===k)selPath=[...SEL.values()].pop()??null;}else{SEL.set(k,p);selPath=p;}paintSel();}
 /* the rows you can see, top to bottom (rows of a folded folder do not count) */
 const visRows=()=>[...document.querySelectorAll('#tree .row')].filter(r=>!r.closest('ul[hidden]'));
 function selRange(p,add){
@@ -1670,8 +1681,13 @@ function selDrop(p,inner){
 /* after a folder is listed from scratch: paths inside it with no row any more leave the selection */
 function selPrune(dir){let hit=false;for(const [k,q] of [...SEL])if(within(q,dir)&&FS.norm(q)!==FS.norm(dir)&&!rowFor(q)){SEL.delete(k);hit=true;}if(hit)paintSel();}
 /* a folder and something inside it: only the folder (its contents go with it), as in Explorer */
-const topOnly=ps=>{const seen=new Set();return ps.filter(p=>{const k=FS.norm(p);if(seen.has(k))return false;seen.add(k);return !ps.some(q=>FS.norm(q)!==k&&within(p,q));});};
-/* what an operation acts on, in the sidebar's order: the selection, or row alone when it is not in it */
+const topOnly=ps=>{const keys=new Set(ps.map(p=>FS.norm(p))),seen=new Set();
+  return ps.filter(p=>{const k=FS.norm(p);if(seen.has(k))return false;seen.add(k);
+    /* walk up the parents; stop when a parent no longer gets shorter (the top) */
+    for(let q=FS.parent(p),last=k;q;q=FS.parent(q)){const kq=FS.norm(q);if(kq.length>=last.length)break;if(keys.has(kq))return false;last=kq;}
+    return true;});};
+/* what an operation acts on, in the sidebar's order: the selection, or row alone when it is not in it (only a
+   right-click or a drag passes a row, after selecting it; the keys always act on the selection) */
 function selItems(row){
   if(row&&!isSel(row.dataset.path))return [{path:row.dataset.path,dir:row.classList.contains('dir')}];
   const its=visRows().filter(r=>isSel(r.dataset.path)).map(r=>({path:r.dataset.path,dir:r.classList.contains('dir')}));
@@ -1730,14 +1746,16 @@ function entryLi(en){
       const its=selItems(row),dt=e.dataTransfer;
       dt.setData('application/x-canvas-path',en.path);dt.setData('application/x-canvas-dir',en.dir?'1':'0');
       dt.setData('application/x-canvas-paths',JSON.stringify(its));
-      dt.setData('text/plain',its.map(x=>x.path).join('\n'));dt.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir,items:its};if(en.dir)app.classList.add('armed');});
+      /* text for other programs: the row's path, or quoted paths on one line for many (never one per line, which
+         a terminal elsewhere would run as commands) */
+      dt.setData('text/plain',its.length>1?its.map(x=>'"'+x.path+'"').join(' '):en.path);dt.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir,items:its};if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
     if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
       /* a folder listed before and opened again is brought up to date (patched, not listed from scratch) */
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(!open)selDrop(en.path,true);
         if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
         else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
-      row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
+      row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();toggle();}});
       row._open=()=>sub.hidden?toggle():null;
       row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
@@ -1746,7 +1764,7 @@ function entryLi(en){
       let clickT=0;
       row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
       row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey)return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
-      row.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openPeek(en.path);}});
+      row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();openPeek(en.path);}});
     }
     return li;
 }
@@ -2260,7 +2278,7 @@ let sideDrag=null,sideDropEffect='none';
 }
 /* Keys on the sidebar, while it has the focus (never in an editor, a terminal, an input, a menu or a dialog):
    Ctrl+C, Ctrl+X, Delete (Recycle Bin, after asking), Shift+Delete (permanently, after asking) on the selection
-   (or on the focused row alone when it is not selected); Ctrl+V pastes into one folder: the focused folder, a
+   (nothing when nothing is selected, whatever row has the focus); Ctrl+V pastes into one folder: the focused folder, a
    focused file's folder, or the sidebar's own folder when nothing is selected; F2 (rename the focused row),
    Ctrl+Shift+N (new folder). The key's position counts, so it also works on the Hebrew layout. */
 document.addEventListener('keydown',e=>{
@@ -2273,9 +2291,12 @@ document.addEventListener('keydown',e=>{
   if(e.ctrlKey&&!e.shiftKey){
     const k={KeyC:'c',KeyX:'x',KeyV:'v'}[e.code]||e.key.toLowerCase();if(k!=='c'&&k!=='x'&&k!=='v')return;
     if(k==='v'){e.preventDefault();pasteInto(!row?rootPath:dir?p:FS.parent(p));return;}
-    if(!row)return;e.preventDefault();clipPut(selItems(row).map(x=>x.path),k==='x');return;}
-  if(!row||e.ctrlKey)return;
-  if(e.key==='Delete'){e.preventDefault();deleteItems(selItems(row).map(x=>x.path),e.shiftKey);return;}
+    e.preventDefault();const ps=selItems().map(x=>x.path);if(ps.length)clipPut(ps,k==='x');return;}
+  if(e.ctrlKey)return;
+  /* the selection only, never a focused row that is not in it (nothing selected: nothing happens); after
+     Ctrl+A the focus may be on the tree itself */
+  if(e.key==='Delete'){e.preventDefault();const ps=selItems().map(x=>x.path);if(ps.length)deleteItems(ps,e.shiftKey);return;}
+  if(!row)return;
   /* F2 renames the focused row, which becomes the selection */
   if(e.key==='F2'&&!e.shiftKey){e.preventDefault();if(!isSel(p)||SEL.size>1)selectRow(p);startRename(row);}
 });

@@ -217,6 +217,7 @@ test.describe('selecting many sidebar rows in the app', { tag: '@app' }, () => {
     await row(page, bin[2]).focus();
     await page.keyboard.press('Delete');
     await expect(dlg.locator('h3')).toHaveText('Move 3 items to the Recycle Bin?');
+    await page.waitForTimeout(200); // a dialog ignores keys in its first 150 ms
     await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toHaveText('Moved 3 items to the Recycle Bin');
     for (const p of bin) expect(fs.existsSync(p)).toBe(false);
@@ -258,6 +259,114 @@ test.describe('selecting many sidebar rows in the app', { tag: '@app' }, () => {
     await expect(page.locator('#toast')).toHaveText('Deleted 2 items');
     for (const p of gone) expect(fs.existsSync(p)).toBe(false);
     expect(takeFromRecycleBin(notes, goneStem)).toBe(0);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the keys act on the selection only, never on a focused row that is not selected', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const [k1, k2, k3] = ['keys-1.txt', 'keys-2.txt', 'keys-3.txt'].map((n) => path.join(notes, n));
+    for (const p of [k1, k2, k3]) write(p, 'k\n');
+    await expect(row(page, notes)).toBeVisible({ timeout: 20_000 });
+    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open?.(), notes);
+    await reload(page, notes);
+    await expect(row(page, k3)).toBeVisible();
+    const dlg = page.locator('.dlg.on');
+    const noDialog = async () => {
+      await page.waitForTimeout(400);
+      await expect(page.locator('.dlg')).toHaveCount(0);
+    };
+    await clearSel(page);
+
+    // Ctrl+click k1 and k2, then Ctrl+click k2 out again: k2 keeps the focus, Delete asks about k1 only
+    await row(page, k1).click({ modifiers: ['Control'] });
+    await row(page, k2).click({ modifiers: ['Control'] });
+    await row(page, k2).click({ modifiers: ['Control'] });
+    await expect(row(page, k2)).toBeFocused();
+    expect(await selected(page)).toEqual([k1]);
+    await page.keyboard.press('Delete');
+    await expect(dlg.locator('h3')).toHaveText('Move keys-1.txt to the Recycle Bin?');
+    await page.keyboard.press('Escape');
+    // the last selected row taken out: nothing selected, Delete does nothing
+    await row(page, k1).click({ modifiers: ['Control'] });
+    expect(await selected(page)).toEqual([]);
+    await page.keyboard.press('Delete');
+    await page.keyboard.press('Shift+Delete');
+    await noDialog();
+    // Ctrl+Down moves the focus only: Delete still asks about the selected row, not the focused one
+    await read(page, `selectRow(${JSON.stringify(k1)})`);
+    await row(page, k1).focus();
+    await page.keyboard.press('Control+ArrowDown');
+    await expect(row(page, k2)).toBeFocused();
+    expect(await selected(page)).toEqual([k1]);
+    await page.keyboard.press('Delete');
+    await expect(dlg.locator('h3')).toHaveText('Move keys-1.txt to the Recycle Bin?');
+    await page.keyboard.press('Escape');
+    // Ctrl+A, then the focus on the tree itself (empty space): Delete asks about the whole selection
+    await row(page, k2).focus();
+    await page.keyboard.press('Control+a');
+    const n = (await selected(page)).length;
+    expect(n).toBeGreaterThan(3);
+    await page.locator('#tree').focus();
+    await page.keyboard.press('Delete');
+    await expect(dlg.locator('h3')).toHaveText(`Move ${n} items to the Recycle Bin?`);
+    await page.keyboard.press('Escape');
+    for (const p of [k1, k2, k3]) expect(fs.existsSync(p)).toBe(true);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a held Enter confirms one dialog only: the unsaved-changes question after it waits for a fresh key', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    const p = path.join(notes, 'held-enter.txt');
+    write(p, 'old\n');
+    await reload(page, notes);
+    await row(page, p).dblclick();
+    const tile = page.locator('section.tile.k-file', { hasText: 'held-enter.txt' });
+    await tile.locator('textarea').click();
+    await page.keyboard.type('more ');
+    await read(page, `selectRow(${JSON.stringify(p)})`);
+    await row(page, p).focus();
+    await page.keyboard.press('Delete');
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg.locator('h3')).toHaveText('Move held-enter.txt to the Recycle Bin?');
+    await page.waitForTimeout(250);
+    // Enter goes down and stays down: it confirms the first question...
+    await page.keyboard.down('Enter');
+    await expect(dlg.locator('h3')).toHaveText('held-enter.txt has unsaved changes');
+    // ...and its auto-repeat never answers the second
+    for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    await page.waitForTimeout(300);
+    await expect(dlg.locator('h3')).toHaveText('held-enter.txt has unsaved changes');
+    expect(fs.existsSync(p)).toBe(true);
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    expect(fs.existsSync(p)).toBe(true);
+    await tile.locator('.l-close').click();
+    await page.locator('.dlg.on').getByRole('button', { name: /Don.t save/ }).click();
+    await expect(tile).toHaveCount(0);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a big selection is narrowed to its top items fast', async ({ app, sandbox }) => {
+    const { page } = app;
+    const r = await page.evaluate((root) => {
+      const g = globalThis as any;
+      const sep = g.eval('FS.sep');
+      const ps: string[] = [];
+      for (let i = 0; i < 300; i++) {
+        const d = root + sep + 'big' + sep + 'd' + i;
+        ps.push(d);
+        for (let j = 0; j < 20; j++) ps.push(d + sep + 'f' + j + '.txt');
+      }
+      for (let j = 0; j < 1000; j++) ps.push(root + sep + 'loose' + j + '.txt');
+      const t0 = performance.now();
+      const top = g.eval('topOnly')(ps);
+      return { n: ps.length, top: top.length, ms: performance.now() - t0 };
+    }, sandbox);
+    expect(r.n).toBe(7300);
+    expect(r.top).toBe(1300);
+    expect(r.ms).toBeLessThan(250);
     expect(app.consoleErrors).toEqual([]);
   });
 });
@@ -317,6 +426,33 @@ test.describe('selecting many sidebar rows in the demo', { tag: '@demo' }, () =>
     await expect(row(page, dest + '/index.ts')).toBeVisible();
     await expect(row(page, dest + '/server.ts')).toBeVisible();
     await expect(row(page, dest + '/index.ts')).toHaveClass(/\bsel\b/);
+    expect(consoleErrors).toEqual([]);
+  });
+
+  test('a drag of several onto the board opens each, and its text is quoted paths on one line', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    const root: string = await read(page, 'DEMO_ROOT');
+    const [main, theme] = [root + '/styles/main.css', root + '/styles/theme.css'];
+    await expect(row(page, theme)).toBeVisible();
+    await clearSel(page);
+    await row(page, main).click({ modifiers: ['Control'] });
+    await row(page, theme).click({ modifiers: ['Control'] });
+    const text = await page.evaluate(([from]) => {
+      const a = document.querySelector(from)!;
+      const b = document.getElementById('board')!;
+      const dt = new DataTransfer();
+      a.dispatchEvent(new DragEvent('dragstart', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const r = b.getBoundingClientRect();
+      const at = { clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+      b.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true, ...at }));
+      b.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, ...at }));
+      a.dispatchEvent(new DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
+      return dt.getData('text/plain');
+    }, [rowSel(theme)] as const);
+    expect(text).toBe(`"${main}" "${theme}"`);
+    await expect(page.locator('section.tile.k-file')).toHaveCount(2);
+    expect((await page.locator('section.tile.k-file .bar b').allTextContents()).map((t) => t.trim()).sort()).toEqual(['main.css', 'theme.css']);
     expect(consoleErrors).toEqual([]);
   });
 });

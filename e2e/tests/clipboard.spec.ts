@@ -26,6 +26,11 @@ import { ExplorerVerb } from '../fixtures/explorer';
  */
 
 const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+/** Selects a row alone and gives it the focus (the sidebar keys act on the selection, never on focus alone). */
+const pick = async (page: Page, p: string) => {
+  await page.evaluate((x) => (globalThis as any).eval('selectRow')(x), p);
+  await row(page, p).focus();
+};
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
 const clipRead = (page: Page) => read<{ paths: string[]; cut: boolean }>(page, 'desktop.helm.clipRead()');
 const menuItem = (page: Page, label: string) => page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) });
@@ -138,8 +143,8 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     expect(await clipRead(page)).toEqual({ paths: [readme], cut: false });
     expect(getClipFiles()).toEqual({ paths: [readme], cut: false });
 
-    // Ctrl+X on a sidebar row that has the focus.
-    await row(page, todo).focus();
+    // Ctrl+X on the selected sidebar row (it has the focus).
+    await pick(page, todo);
     await page.keyboard.press('Control+x');
     await expect(page.locator('#toast')).toHaveText('Cut todo.md');
     expect(await clipRead(page)).toEqual({ paths: [todo], cut: true });
@@ -492,7 +497,7 @@ test.describe('Explorer clipboard', { tag: '@app' }, () => {
     expect(fs.readFileSync(path.join(dest, 'to-explorer.txt'), 'utf8')).toBe('copy me\n');
     expect(fs.existsSync(a)).toBe(true);
 
-    await row(page, b).focus();
+    await pick(page, b);
     await page.keyboard.press('Control+x');
     await expect(page.locator('#toast')).toHaveText('Cut cut-to-explorer.txt');
     ex = await ExplorerVerb.run('paste', [dest]);

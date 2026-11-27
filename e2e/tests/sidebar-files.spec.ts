@@ -16,6 +16,11 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
 
 const rowSel = (p: string) => `#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`;
 const row = (page: Page, p: string) => page.locator(rowSel(p));
+/** Selects a row alone and gives it the focus (the sidebar keys act on the selection, never on focus alone). */
+const pick = async (page: Page, p: string) => {
+  await page.evaluate((x) => (globalThis as any).eval('selectRow')(x), p);
+  await row(page, p).focus();
+};
 const menuItem = (page: Page, label: string) => page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) });
 const write = (p: string, text: string) => {
   fs.mkdirSync(path.dirname(p), { recursive: true });
@@ -131,7 +136,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const name = 'helm-e2e-bin-' + Date.now() + '.txt';
     write(path.join(notes, name), 'bin\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
-    await row(page, path.join(notes, name)).focus();
+    await pick(page, path.join(notes, name));
     // Escape (Cancel) keeps it
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
@@ -141,9 +146,10 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await expect(page.locator('.dlg')).toHaveCount(0);
     expect(fs.existsSync(path.join(notes, name))).toBe(true);
     // Enter (Delete) recycles it
-    await row(page, path.join(notes, name)).focus();
+    await pick(page, path.join(notes, name));
     await page.keyboard.press('Delete');
     await expect(dlg.getByRole('button', { name: 'Delete', exact: true })).toBeFocused();
+    await page.waitForTimeout(200); // a dialog ignores keys in its first 150 ms
     await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toHaveText(`Moved ${name} to the Recycle Bin`);
     await expect(page.locator('.dlg')).toHaveCount(0);
@@ -172,14 +178,14 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const name = 'helm-e2e-gone-' + Date.now() + '.txt';
     write(path.join(notes, name), 'gone\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
-    await row(page, path.join(notes, name)).focus();
+    await pick(page, path.join(notes, name));
     await page.keyboard.press('Shift+Delete');
     const dlg = page.locator('.dlg.on');
     await expect(dlg).toContainText(`Delete ${name} permanently?`);
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     expect(fs.existsSync(path.join(notes, name))).toBe(true);
 
-    await row(page, path.join(notes, name)).focus();
+    await pick(page, path.join(notes, name));
     await page.keyboard.press('Shift+Delete');
     await page.locator('.dlg.on').getByRole('button', { name: 'Delete permanently' }).click();
     await expect(page.locator('#toast')).toHaveText(`Deleted ${name}`);
@@ -198,7 +204,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const tile = page.locator('section.tile.k-file', { hasText: 'edited.txt' });
     await tile.locator('textarea').click();
     await page.keyboard.type('more ');
-    await row(page, p).focus();
+    await pick(page, p);
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
     // first the confirm, then the unsaved changes
@@ -207,7 +213,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await expect(dlg).toContainText('edited.txt has unsaved changes');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     expect(fs.existsSync(p)).toBe(true);
-    await row(page, p).focus();
+    await pick(page, p);
     await page.keyboard.press('Shift+Delete');
     await expect(page.locator('.dlg.on')).toContainText('Unsaved changes in it are lost too');
     await page.locator('.dlg.on').getByRole('button', { name: 'Delete permanently' }).click();
@@ -228,7 +234,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const tile = page.locator('section.tile.k-file', { hasText: 'name-me.md' });
     await expect(tile).toBeVisible();
 
-    await row(page, p).focus();
+    await pick(page, p);
     await page.keyboard.press('F2');
     const input = row(page, p).locator('input.ren');
     await expect(input).toBeFocused();
@@ -239,7 +245,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await expect(input).toHaveCount(0);
     expect(fs.existsSync(p)).toBe(true);
 
-    await row(page, p).focus();
+    await pick(page, p);
     await page.keyboard.press('F2');
     await page.keyboard.type('taken');
     await page.keyboard.press('Enter');
@@ -296,7 +302,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.keyboard.press('Escape');
     expect(fs.statSync(path.join(sandbox, 'New folder')).isDirectory()).toBe(true);
     // Ctrl+Shift+N on a selected folder: the next free name.
-    await row(page, notes).focus();
+    await pick(page, notes);
     await page.keyboard.press('Control+Shift+N');
     await expect(row(page, path.join(notes, 'New folder')).locator('input.ren')).toBeFocused();
     await page.keyboard.press('Enter');
@@ -312,12 +318,12 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     const holder = await holdOpen(p);
     try {
-      await row(page, p).focus();
+      await pick(page, p);
       await page.keyboard.press('Delete');
       await page.locator('.dlg.on').getByRole('button', { name: 'Delete', exact: true }).click();
       await expect(page.locator('#toast')).toHaveText(new RegExp(`^held\\.txt is in use by: .*powershell\\.exe \\(${holder.pid}\\)`), { timeout: 20_000 });
       expect(fs.existsSync(p)).toBe(true);
-      await row(page, p).focus();
+      await pick(page, p);
       await page.keyboard.press('F2');
       await page.keyboard.type('held2');
       await page.keyboard.press('Enter');
@@ -339,7 +345,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
     // Mark the rows, select one and give it the focus, then sync with nothing changed: the very same rows stay.
     await row(page, path.join(notes, 'todo.md')).click();
-    await row(page, path.join(notes, 'todo.md')).focus();
+    await pick(page, path.join(notes, 'todo.md'));
     const n = await page.evaluate(() => {
       document.querySelectorAll('#tree .row').forEach((r: any) => (r.__mark = 1));
       return document.querySelectorAll('#tree .row').length;
@@ -459,16 +465,17 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     write(b, 'b\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await row(page, a).click();
-    await row(page, a).focus();
+    await pick(page, a);
     // The click's peek opens a moment later; it closes with the delete too.
     await expect(page.locator('.peek.on[aria-label="Preview of hold-a.txt"]')).toHaveCount(1);
-    await row(page, a).focus();
+    await pick(page, a);
     await page.keyboard.down('Delete');
     await page.keyboard.down('Delete'); // repeats while held
     await page.keyboard.down('Delete');
     await page.keyboard.up('Delete');
     await expect(page.locator('.dlg.on')).toHaveCount(1);
     await expect(page.locator('.dlg.on')).toContainText('Move hold-a.txt to the Recycle Bin?');
+    await page.waitForTimeout(200); // a dialog ignores keys in its first 150 ms
     await page.keyboard.press('Enter');
     await expect(page.locator('#toast')).toHaveText('Moved hold-a.txt to the Recycle Bin');
     await expect(page.locator('.peek.on')).toHaveCount(0);
@@ -515,7 +522,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await expect(page.locator('.dlg.on')).toHaveCount(0);
     await expect(page.locator('#tree input.ren')).toHaveCount(0);
     // In the rename field, Delete deletes a character of the name, not the file.
-    await row(page, p).focus();
+    await pick(page, p);
     await page.keyboard.press('F2');
     await page.keyboard.press('Home');
     await page.keyboard.press('Delete');
@@ -539,15 +546,16 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const tile = page.locator('section.tile.k-file', { hasText: 'draft.txt' });
     await tile.locator('textarea').click();
     await page.keyboard.type('more ');
-    await row(page, dir).focus();
+    await pick(page, dir);
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
     await expect(dlg).toContainText('Move with-unsaved to the Recycle Bin?');
+    await page.waitForTimeout(200); // a dialog ignores keys in its first 150 ms
     await page.keyboard.press('Enter');
     await expect(dlg).toContainText('Unsaved changes in with-unsaved');
     await dlg.getByRole('button', { name: 'Cancel' }).click();
     expect(fs.existsSync(f)).toBe(true);
-    await row(page, dir).focus();
+    await pick(page, dir);
     await page.keyboard.press('Delete');
     await expect(dlg).toContainText('Move with-unsaved to the Recycle Bin?');
     await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -573,7 +581,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     await page.keyboard.press('End');
     await page.keyboard.type('// typed');
     await ta.evaluate((t: any) => (t.__mark = 1));
-    await row(page, alpha).focus();
+    await pick(page, alpha);
     await page.keyboard.press('F2');
     await page.keyboard.type('alpha-renamed');
     await page.keyboard.press('Enter');
@@ -601,7 +609,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
     const p = path.join(notes, 'Ä.txt');
     write(p, 'umlaut\n');
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
-    await row(page, p).focus();
+    await pick(page, p);
     await page.keyboard.press('F2');
     await page.keyboard.press('Control+a');
     await page.keyboard.type('ä.txt');
@@ -664,7 +672,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
       .poll(() => page.evaluate(() => ((globalThis as any).eval('tiles').filter((t: any) => t.term).at(-1)?.term.buffer.active.getLine(0)?.translateToString(true) ?? '').length), { timeout: 20_000 })
       .toBeGreaterThan(0);
     await page.waitForTimeout(1500);
-    await row(page, dir).focus();
+    await pick(page, dir);
     await page.keyboard.press('F2');
     await page.keyboard.type('busy-dir2');
     await page.keyboard.press('Enter');
