@@ -154,6 +154,14 @@ test.describe('top bar', { tag: '@app' }, () => {
     await expect(tip).toHaveText('Keyboard shortcutsCtrl/', { timeout: 300 });
     await page.mouse.move(600, 400);
     await expect(page.locator('.tip.on')).toHaveCount(0);
+    // keyboard focus shows it too, and the buttons name their keys
+    await expect(page.locator('#tb-set')).toHaveAttribute('aria-keyshortcuts', 'Control+Comma');
+    await expect(page.locator('#tb-keys')).toHaveAttribute('aria-keyshortcuts', 'Control+Slash');
+    await page.keyboard.press('Shift');
+    await page.locator('#tb-keys').focus();
+    await expect(page.locator('.tip.on')).toHaveText('Keyboard shortcutsCtrl/');
+    await page.locator('#tb-keys').blur();
+    await expect(page.locator('.tip.on')).toHaveCount(0);
     expect(app.consoleErrors).toEqual([]);
   });
 });
@@ -468,13 +476,137 @@ bodies.push(['Logs and About', async (page, errors, w) => {
         await expect(page.locator('.prefs a.mini')).toHaveAttribute('target', '_blank');
       }
       await expect(page.locator('.prefs .url')).toHaveText('https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK');
-      // Tab stays inside the sheet
+      // The logs button is in Logs only, not again in About
+      await expect(page.locator('.prefs [data-act="logs"], .prefs [data-act="copylog"]')).toHaveCount(0);
+      // Tab stays inside the sheet, and Shift+Tab wraps from the first control to the last
       for (let i = 0; i < 25; i++) {
         await page.keyboard.press('Tab');
         expect(await page.evaluate(() => !!document.activeElement?.closest('.prefs'))).toBe(true);
       }
+      const ends = () =>
+        page.evaluate(() => {
+          const f = [...document.querySelectorAll('.prefs button:not(:disabled),.prefs input,.prefs select,.prefs a[href]')].filter(
+            (x) => x.getClientRects().length,
+          );
+          const a = document.activeElement;
+          return { first: a === f[0], last: a === f[f.length - 1] };
+        });
+      await page.locator('.prefs .pf-lights .x').focus();
+      expect(await ends()).toEqual({ first: true, last: false });
+      await page.keyboard.press('Shift+Tab');
+      expect(await ends()).toEqual({ first: false, last: true });
+      await page.keyboard.press('Tab');
+      expect(await ends()).toEqual({ first: true, last: false });
       await page.keyboard.press('Escape');
       await closed(page);
+      expect(errors).toEqual([]);
+}]);
+
+/** A keydown fired at an element, as another keyboard layout would send it. */
+const fire = (page: Page, selector: string, init: KeyboardEventInit) =>
+  page.evaluate(
+    ([selector, init]) => {
+      const el = selector === ':focus' ? document.activeElement! : document.querySelector(selector)!;
+      el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
+    },
+    [selector, init] as const,
+  );
+
+bodies.push(['keys by position on other layouts, never with AltGr; Ctrl+- on the German layout', async (page, errors, w) => {
+      await ready(page);
+      // Ctrl+Shift+T on the Hebrew layout (key "א") opens a terminal; with AltGr (Ctrl+Alt) it does not
+      await page.locator('#tree').focus();
+      const n = await read<number>(page, 'tiles.length');
+      await fire(page, 'body', { key: 'א', code: 'KeyT', ctrlKey: true, shiftKey: true, altKey: true });
+      await page.waitForTimeout(300);
+      expect(await read<number>(page, 'tiles.length')).toBe(n);
+      await fire(page, 'body', { key: 'א', code: 'KeyT', ctrlKey: true, shiftKey: true });
+      await expect.poll(() => read<number>(page, 'tiles.length')).toBe(n + 1);
+      await read(page, 'closeTile(tiles[tiles.length-1])');
+
+      // Ctrl+Shift+C in a terminal on the Hebrew layout (key "ב") copies; AltGr+Shift+C (Polish Ć) does not
+      await read(page, "tiles.find(t=>t.term).term.selectAll()");
+      const ta = 'section.tile .xterm textarea';
+      await read(page, "document.getElementById('toast').classList.remove('on')");
+      await fire(page, ta, { key: 'Ć', code: 'KeyC', ctrlKey: true, shiftKey: true, altKey: true });
+      await page.waitForTimeout(300);
+      await expect(page.locator('#toast.on')).toHaveCount(0);
+      await fire(page, ta, { key: 'ב', code: 'KeyC', ctrlKey: true, shiftKey: true });
+      await expect(page.locator('#toast.on')).toHaveText(/^(Copied|Copy was blocked)$/);
+
+      // Ctrl+S in the editor on the Hebrew layout (key "ד") saves; AltGr+S (Polish ś) does not
+      const file = await read<string>(page, w === 'app' ? "E2E_ROOT+'\\\\alpha\\\\src\\\\app.js'" : "DEMO_ROOT+'/README.md'");
+      await read(page, `openFileTile(${JSON.stringify(file)})`);
+      const edit = page.locator('section.tile textarea[aria-label^="Edit "]').first();
+      await expect(edit).toBeVisible();
+      const before = await edit.inputValue();
+      await edit.fill(before + '\n');
+      const dirty = () => read<boolean>(page, "tiles.find(t=>t.kind==='file').view.dirty");
+      await expect.poll(dirty).toBe(true);
+      await fire(page, ':focus', { key: 'ś', code: 'KeyS', ctrlKey: true, altKey: true });
+      await page.waitForTimeout(300);
+      expect(await dirty()).toBe(true);
+      await fire(page, ':focus', { key: 'ד', code: 'KeyS', ctrlKey: true });
+      await expect.poll(dirty).toBe(false);
+      // put the file back
+      await edit.fill(before);
+      await fire(page, ':focus', { key: 's', code: 'KeyS', ctrlKey: true });
+      await expect.poll(dirty).toBe(false);
+      await read(page, "closeTile(tiles.find(t=>t.kind==='file'))");
+
+      // Ctrl+- on the German layout comes from the Slash key: it makes the text smaller, it opens nothing
+      await read(page, 'setSize(16)');
+      await page.locator('#tree').focus();
+      await fire(page, 'body', { key: '-', code: 'Slash', ctrlKey: true });
+      await expect.poll(() => read<number>(page, 'SET.size')).toBe(15);
+      await expect(sheet(page)).toHaveCount(0);
+      // ...and Ctrl+0 on a layout that puts 0 elsewhere still resets it
+      await fire(page, 'body', { key: '0', code: 'Comma', ctrlKey: true });
+      await expect.poll(() => read<number>(page, 'SET.size')).toBe(16);
+      await expect(sheet(page)).toHaveCount(0);
+      expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the board behind is inert, a closing sheet reopens in place, and the left search keeps the admin words where they belong', async (page, errors, w) => {
+      await ready(page);
+      await expect(page.locator(settingsBtn(w))).toHaveAttribute('aria-keyshortcuts', 'Control+Comma');
+      await expect(page.locator(keysBtn(w))).toHaveAttribute('aria-keyshortcuts', 'Control+Slash');
+      const inert = () => read<boolean>(page, "document.getElementById('app').inert");
+      expect(await inert()).toBe(false);
+      await openSettings(page, w);
+      expect(await inert()).toBe(true);
+      // Closed with a click on the dimmed board, then opened again while it fades: one sheet, turned back
+      const vp = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
+      await page.mouse.click(8, vp.height - 8);
+      await expect(sheet(page)).toHaveClass(/\bout\b/);
+      expect(await inert()).toBe(false);
+      await page.keyboard.press('Control+Comma');
+      await page.waitForTimeout(500);
+      await expect(sheet(page)).toHaveCount(1);
+      await expect(page.locator('.pf-scrim')).toHaveCount(1);
+      await expect(sheet(page)).toHaveClass(/\bon\b/);
+      await expect(sheet(page)).not.toHaveClass(/\bout\b/);
+      await expect(page.locator('.pf-scrim')).toHaveClass(/\bon\b/);
+      expect(await inert()).toBe(true);
+      if (w === 'app') {
+        // the top bar stays usable: its buttons close and switch the sheet
+        await page.locator('#tb-keys').click();
+        await expect(heading(page)).toHaveText('Keyboard shortcuts');
+        await page.locator('#tb-keys').click();
+        await page.locator('#tb-set').click();
+        await page.waitForTimeout(500);
+        await expect(sheet(page)).toHaveCount(1);
+        await expect(sheet(page)).toHaveClass(/\bon\b/);
+      }
+      // The left search: "sudo" finds Shells only in the artifact (its Run as administrator); in the app it is Administrator's word
+      const q = page.locator('.prefs [data-navq]');
+      await q.fill('sudo');
+      if (w === 'app') await expect(page.locator('.prefs .pf-it[data-sec="shells"]')).toHaveClass(/\bdim\b/);
+      else await expect(heading(page)).toHaveText('Shells');
+      await q.fill('');
+      await page.keyboard.press('Escape');
+      await closed(page);
+      expect(await inert()).toBe(false);
       expect(errors).toEqual([]);
 }]);
 
