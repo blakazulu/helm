@@ -1,5 +1,14 @@
 ; Helm's additions to Tauri's NSIS installer (bundle.windows.nsis.installerHooks).
 ;
+; Desktop shortcut: Tauri's finish page already has a "Create desktop shortcut"
+; checkbox (the MUI "show readme" box, wired to CreateOrUpdateDesktopShortcut,
+; which makes $DESKTOP\Helm.lnk for the current user; the uninstaller deletes
+; it). It is ticked by default; Helm leaves it unticked so a desktop shortcut is
+; only made when the user asks for one. This file is included before the pages
+; are defined, so the define reaches MUI_PAGE_FINISH. (Silent and passive
+; installs skip the finish page; Tauri still makes the shortcut there unless /NS.)
+!define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
+;
 ; Tauri's "Delete the application data" checkbox on uninstall removes the
 ; WebView2 profile (%LOCALAPPDATA%\com.helm.app: layout, fonts, settings kept
 ; by the page). Helm keeps its log and its own settings file in
