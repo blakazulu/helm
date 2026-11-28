@@ -190,6 +190,14 @@ async function checkHtml(w: World) {
   await expect(peek.locator('.insp-in [data-sw]')).toHaveAttribute('aria-checked', 'true');
   await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
   await expect(out).toHaveText(/"ran":true/);
+  // a git status change for the file (its text the same) leaves the preview as it is: Run scripts stays on
+  await w.page.evaluate(
+    (p) => (globalThis as any).eval(`(async p=>{const k=FS.norm(p);await Promise.all([...views].filter(v=>FS.norm(v.path)===k).map(v=>v.refresh()));})`)(p),
+    w.files.html,
+  );
+  await expect(peek.locator('.insp-in [data-sw]')).toHaveAttribute('aria-checked', 'true');
+  await expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
+  await expect(out).toHaveText(/"ran":true/);
   // in the app Tauri's internals are in every frame (WebView2), but inert: the frame's CSP blocks the IPC
   await expect(out).not.toHaveText(/pending/, { timeout: 5000 });
   const r = JSON.parse((await out.textContent()) ?? '{}');

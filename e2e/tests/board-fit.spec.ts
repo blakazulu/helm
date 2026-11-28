@@ -251,6 +251,25 @@ test.describe('board fit in the demo', { tag: '@demo' }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('the resize corner stays on top of a terminal scrollbar that shows', async ({ preview }) => {
+    const { page } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    // a pointer at a terminal's right edge (or its output scrolling) shows xterm's scrollbar, which reaches the
+    // window's bottom corner; the grip must still be what a press there hits
+    const hit = await page.evaluate(() => {
+      const t = (globalThis as any).eval('tiles').find((x: any) => x.kind === 'agent');
+      (globalThis as any).eval('bringToFront')(t);
+      t.el.querySelector('.term').classList.add('qs-on');
+      const sb = t.el.querySelector('.xterm-scrollable-element>.scrollbar.vertical');
+      sb.classList.remove('invisible');
+      sb.classList.add('visible');
+      const g = t.el.querySelector('.grip').getBoundingClientRect();
+      const el = document.elementFromPoint(g.x + g.width / 2, g.y + g.height / 2) as HTMLElement;
+      return el.className;
+    });
+    expect(hit).toBe('grip');
+  });
+
   test('a window bigger than the board makes it scroll, and only then', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);

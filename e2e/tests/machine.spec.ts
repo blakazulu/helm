@@ -386,6 +386,22 @@ test.describe('machine strip, Control center and dock windows (demo)', { tag: '@
     await expect(page.locator('#cc-btn .cc-badge')).toHaveText('1');
   });
 
+  test('closing the dropdown while a sample is on its way lists no processes after it', async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    await page.locator('#ms').click();
+    await expect(page.locator('.mdrop')).toHaveClass(/\bon\b/);
+    await expect.poll(() => js<number>(page, 'MC.procCalls')).toBeGreaterThan(0);
+    // a slow sample (a busy machine), and the dropdown closes while it is on its way
+    await js(page, `(()=>{const b=MC.b,s=b.sample;b.sample=(...a)=>new Promise(r=>setTimeout(()=>r(s.apply(b,a)),700));})()`);
+    await expect.poll(() => js<boolean>(page, 'MC.inFlight'), { timeout: 5000 }).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.mdrop')).toHaveCount(0);
+    const p = await js<number>(page, 'MC.procCalls');
+    await page.waitForTimeout(2000);
+    expect(await js<number>(page, 'MC.procCalls')).toBe(p);
+  });
+
   test('sampling stops while Helm does not have the focus', async ({ preview }) => {
     const { page } = preview;
     await ready(page);

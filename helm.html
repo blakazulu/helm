@@ -18,7 +18,9 @@
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{background:var(--ground);color:var(--text);font:calc(13px*var(--k))/1.45 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+/* contain:paint: nothing (a hidden card or tooltip parked past the bottom) may make the page itself scrollable;
+   a focus could otherwise scroll the whole app up under the top bar. Only the board and panels scroll. */
+body{background:var(--ground);color:var(--text);font:calc(13px*var(--k))/1.45 var(--ui);overflow:hidden;contain:paint;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}
 .app{display:flex;height:100%;padding:12px;gap:12px;background:
   radial-gradient(60% 70% at 12% 8%,rgba(94,92,230,.55),transparent 60%),
@@ -274,7 +276,7 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .term{flex:1;min-height:0;padding:2px 4px 8px 12px;position:relative}
 .tile.min .body,.tile.min .grip{display:none}
 .tile.min{min-height:0;height:auto!important}
-.grip{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:3;background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.25) 55% 62%,transparent 62% 72%,rgba(255,255,255,.25) 72% 79%,transparent 79%)}
+.grip{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:12;background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.25) 55% 62%,transparent 62% 72%,rgba(255,255,255,.25) 72% 79%,transparent 79%)}
 
 /* ---- file view: preview, editor, diff ---- */
 .fv{display:flex;flex-direction:column;flex:1;min-height:0}
@@ -1665,13 +1667,11 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 @media (prefers-reduced-motion:reduce){.mdrop,.mdrop.on,.mdrop.out,.pinpop,.pinpop.on{scale:1}.mx .wout.roll>span{animation:none}}
 /* ---- dev servers and the preview window (round 11, mockups/round11-devservers.html) ---- */
 /* the live dot: green breathing while it serves, orange pulse while it starts (state, not decoration) */
-.sv-dot{position:relative;display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--green)}
-.sv-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;opacity:0;animation:sv-ld 2.2s ease-out infinite}
+.sv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--green);animation:sv-ld 2.2s ease-out infinite}
 .sv-dot.starting{background:var(--orange);animation:pulse 1s ease-in-out infinite}
-.sv-dot.starting::after,.sv-dot.stopped::after,.sv-dot.mock::after{display:none}
-.sv-dot.stopped{background:rgba(255,255,255,.28)}
-.sv-dot.mock{background:var(--claude)}
-@keyframes sv-ld{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(2.6);opacity:0}}
+.sv-dot.stopped{background:rgba(255,255,255,.28);animation:none}
+.sv-dot.mock{background:var(--claude);animation:none}
+@keyframes sv-ld{0%{box-shadow:0 0 0 0 rgba(48,209,88,.55)}70%,100%{box-shadow:0 0 0 6px rgba(48,209,88,0)}}
 /* on a rail chip: the dot at its foot, the port under it */
 .chip.srv{margin-bottom:calc(11px*var(--s))}
 .chip>.sv-dot{position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;box-shadow:0 0 0 2px #26262e;cursor:pointer}
@@ -1839,7 +1839,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .wv-send .mini{width:100%;justify-content:center;display:inline-flex;align-items:center;gap:6px;height:calc(28px*var(--k))}
 .mini.cl{background:var(--claude);color:#fff}
 @media (hover:hover) and (pointer:fine){.sv-mk:hover{background:rgba(255,255,255,.08)}}
-@media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.sv-dot::after{display:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
+@media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
 </style>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
@@ -3049,7 +3049,15 @@ function fileView(path,opts={}){
   v.insertText=txt=>{if(v.kind!=='text'||v.lossy)return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
     const pre=at&&c[at-1]!=='\n'&&v.caret==null?'\n':'';v.draft=c.slice(0,at)+pre+txt+c.slice(at);v.caret=at+pre.length+txt.length;
     setDirty(v.draft!==v.text);show('Edit');return true;};
-  v.refresh=async()=>{if(v.dirty||v.selfSave)return;await load();v.draft=null;show(v.tab);};
+  v.refresh=async()=>{if(v.dirty||v.selfSave)return;const was=v.kind==='text'?{text:v.text,orig:v.orig,tabs:tabs().join()}:null;
+    await load();v.draft=null;
+    /* only the git status changed (a new file, a commit), not the text: the view stays as it is (a preview keeps
+       Run scripts and its device width); the tabs and the diff follow */
+    if(was&&v.kind==='text'&&v.text===was.text&&tabs().includes(v.tab)){
+      if(tabs().join()!==was.tabs)renderSeg();
+      if(v.orig!==was.orig&&v.tab==='Diff')show('Diff');
+      updStat();return;}
+    show(v.tab);};
   v.destroy=()=>{views.delete(v);pvClose();IW.stop();v.media?.close();v.media=null;};
   saveBtn.addEventListener('click',v.save);
   /* keys: file.save */
@@ -5716,7 +5724,11 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
     after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
-    svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;ctx.after.splice(1,0,'-',...dev);renderMenu(m,ctx);if(SIDE_FILES())armPaste(m);}).catch(()=>{});
+    svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;
+      /* the new items join the open menu after "Claude in"; the rest stays as it is (Paste keeps its state) */
+      const tmp=document.createElement('div');renderMenu(tmp,{title:'',noShells:true,groups:[{items:dev}]});
+      const at=[...m.querySelectorAll('.mi')].find(b=>b.querySelector('.nm')?.textContent.startsWith('Claude in'));if(!at)return;
+      const hr=document.createElement('hr');at.after(hr,...tmp.querySelectorAll('.mi'));}).catch(()=>{});
     return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
@@ -7859,7 +7871,7 @@ function svPvFrame(t){
      (preview::DEV_FRAME); HTML previews and thumbnails stay on the preview origin */
   fr.name='helm-dev-preview';
   fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.title='Preview';
-  fr.addEventListener('load',()=>{if(fr.getAttribute('src')==='about:blank')return;pv.loads++;svPvBusy(t,false);});
+  fr.addEventListener('load',()=>{if(fr.getAttribute('src')==='about:blank')return;pv.loads++;pv.loadedAt=Date.now();svPvBusy(t,false);});
   t.body.querySelector('.wv-frame').appendChild(fr);pv.fr=fr;svPvLayout(t);return fr;
 }
 function svPvBusy(t,on){const l=t.body.querySelector('.wv-load');clearTimeout(t.pv.busyT);
@@ -7973,7 +7985,8 @@ function svPvPick(t,b){
 function svChanged(p){
   if(!p||SV_SKIP.test(p))return;
   for(const t of svPreviews()){const pv=t.pv,root=pv.mock?FS.parent(pv.mock):pv.top;if(!pv.live||!root||!within(p,root))continue;
-    if(Date.now()-(pv.at||0)<SV_QUIET){pv.quietSkips=(pv.quietSkips||0)+1;continue;}
+    /* still loading, or loaded less than SV_QUIET ago: what changed is the page's own doing */
+    if(((pv.at||0)>(pv.loadedAt||0)&&Date.now()-pv.at<10000)||Date.now()-(pv.loadedAt||0)<SV_QUIET){pv.quietSkips=(pv.quietSkips||0)+1;continue;}
     clearTimeout(pv.saveT);pv.saveT=setTimeout(()=>{if(!tiles.includes(t))return;pv.saveReloads++;log.debug('servers','reload on save',{n:pv.saveReloads});
       svPvLoad(t);if(pv.mock&&within(p,pv.mockDir||''))svPvMocks(t,pv.mockDir,false,true);},350);}
 }
@@ -8122,7 +8135,10 @@ function shipSync(){
   shipMemo=null;
   /* only a status asked for after Ship finished counts: one that was already running (from before the commit) and
      lands after it would show the files just committed and wipe the result */
-  for(const s of SHIPS.values()){if(!s.done)continue;const r=REPOS.get(FS.norm(s.top));if(repoDirty(r)&&(!r||(r.statusAt||0)>=s.done.at)){s.done=null;if(s.st!=='running')s.steps=[];}}
+  for(const s of SHIPS.values()){if(!s.done)continue;const r=REPOS.get(FS.norm(s.top));
+    /* what is ahead of the remote right after Ship: from the first status asked for once it had finished */
+    if(r&&!s.done.fresh&&(r.statusAt||0)>=s.done.at){s.done.ahead=r.ahead||0;s.done.fresh=true;}
+    if(repoDirty(r)&&(!r||(r.statusAt||0)>=s.done.at)){s.done=null;if(s.st!=='running')s.steps=[];}}
   ckPaint();
 }
 /* Claude windows that hold a project back: working, waiting, or starting (for at most a minute) */
@@ -8246,7 +8262,7 @@ async function shipRun(top,from=0){
     if(r.st==='fail'){s.st='failed';shipMemo=null;ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
   }
   /* back to ready: the checklist stays on show as "Shipped" until the project has something new to ship */
-  s.st='ready';s.done={at:Date.now(),br:s.br,ahead:Infinity};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);s.done.ahead=REPOS.get(FS.norm(top))?.ahead||0;shipMemo=null;ckPaint();toast(baseName(top)+' shipped');return true;
+  s.st='ready';s.done={at:Date.now(),br:s.br,ahead:Infinity};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);{const r=REPOS.get(FS.norm(top));if(r&&s.done&&(r.statusAt||0)>=s.done.at){s.done.ahead=r.ahead||0;s.done.fresh=true;}}shipMemo=null;ckPaint();toast(baseName(top)+' shipped');return true;
 }
 /* Hand to Claude: an agent window in the project gets the user's own word for it */
 function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' push'});log.info('ship','handed to Claude');toast('Claude got "push" in '+baseName(top));return t;}
@@ -8948,7 +8964,8 @@ async function mcTick(){
   MC.timer=0;const lv=mcLevel();if(!lv)return;
   MC.inFlight=true;MC.calls++;
   try{mcPush(await MC.b.sample(lv));MC.err=null;}catch(e){if(!MC.err)log.warn('machine','sample failed',{reason:mxErr(e)});MC.err=mxErr(e);}
-  if(lv===2&&Date.now()-MC.procAt>=MC.b.procMs){MC.procAt=Date.now();MC.procCalls++;
+  /* the level again: the view that wanted processes may have closed while the sample was on its way */
+  if(lv===2&&mcLevel()===2&&Date.now()-MC.procAt>=MC.b.procMs){MC.procAt=Date.now();MC.procCalls++;
     try{MC.procs=await MC.b.procs();}catch(e){log.warn('machine','process list failed',{reason:mxErr(e)});}
     mcProcsPaint();}
   MC.inFlight=false;

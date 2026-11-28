@@ -115,7 +115,14 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - A page in a preview frame could have taken a terminal's output: Tauri hands every frame its IPC, and its channel data command skipped the permission check for every origin. Helm now ships Tauri with that command limited to Helm's own page, and the dev preview sits in a wrapper so Helm's own content policy never allows localhost.
 
 ### Fixed
-- Ship could wipe its finished result (the "main 0 0" check) when a git status asked for before the commit came back after it: only a status asked for after Ship finished counts now.
+- A window's resize corner could not be grabbed while its terminal's scrollbar showed (the pointer at the right edge, or output scrolling): the scrollbar covered it. The corner now stays on top.
+- The whole app could shift up by a few pixels when focus moved: hidden hover cards parked below the window made the page scrollable. The page never scrolls now.
+- An HTML preview lost Run scripts and its device width when the file's git status changed (a new file, a commit) without its text changing. The preview now stays as it is; only the tabs and the diff follow.
+- A folder's right-click menu could flip Paste back to off when the dev server items joined it; they are added without redrawing the menu.
+- Closing the Machine dropdown while a sample was on its way still listed the processes once more.
+- Ship could fail with an error when its result was cleared while it read the status after finishing.
+- Dev servers: reload on save waits 1.5 s after a page finished loading (not after it started), and the live dot keeps its pulse but holds still under reduced motion.
+- Ship could wipe its finished result (the "main 0 0" check) when a git status asked for before the commit came back after it: only a status asked for after Ship finished counts now, and what is ahead of the remote is read from that status too.
 - Dev servers: Stop no longer ends a process that only shares the port without asking; reload on save no longer loops on a server's own log and starts off for servers with hot reload; Python's http.server starts on this PC only and the phone action restarts it with --bind 0.0.0.0 (never --host); Send to Claude drops control and bidi characters from file names; Restart reruns the command Helm started and says so; a server Claude started in its window no longer shows as an Other port; a server that stopped listening shows as stopped; the phone QR prefers this PC's network address; port scans read a process's folder only for dev runtimes and terminal children; the folder menu opens at once; Kill port is left out of the Claude app, where Helm cannot check what it ends.
 
 ### Changed

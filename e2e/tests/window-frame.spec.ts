@@ -66,6 +66,16 @@ test.describe('window frame', { tag: '@app' }, () => {
     expect(geo.height).toBeCloseTo(34 * geo.k, 0);
     expect(geo.appTop).toBeCloseTo(geo.height, 0);
     expect(geo.appBottom).toBeCloseTo(geo.vh, 0);
+    // the page itself never scrolls (a hidden card or tooltip parked past the bottom made it 6 px scrollable, and a
+    // focus then moved the whole app up under the top bar)
+    const pageScroll = await page.evaluate(() => {
+      const se = document.scrollingElement!;
+      se.scrollTop = 40;
+      const r = { sh: se.scrollHeight, ch: se.clientHeight, top: se.scrollTop };
+      se.scrollTop = 0;
+      return r;
+    });
+    expect(pageScroll).toEqual({ sh: pageScroll.ch, ch: pageScroll.ch, top: 0 });
 
     // Not elevated in the sandbox (unless the test run itself is): no badge, title "Helm"
     const elevated = runnerElevated();
