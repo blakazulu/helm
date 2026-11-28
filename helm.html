@@ -765,6 +765,20 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .hk mark{background:rgba(255,214,10,.28);color:inherit;border-radius:3px}
 .hk-area{font-size:calc(11px*var(--k));font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;padding:calc(12px*var(--k)) 0 calc(2px*var(--k));display:flex;align-items:center;gap:8px}
 .hk-area i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+/* a shortcut that can be changed: its keys are a button; recording shows "Press keys" in a blue ring */
+.hk-k{flex:none;border:0;background:none;color:inherit;font:inherit;padding:3px 5px;margin:-3px -5px;border-radius:8px;cursor:pointer;transition:background-color 120ms ease-out,box-shadow 120ms ease-out}
+.hk-k:hover{background:rgba(255,255,255,.07)}
+.hk-k:focus-visible{outline:0;box-shadow:0 0 0 1.5px rgba(10,132,255,.75)}
+.hk-k.rec{background:rgba(10,132,255,.14);box-shadow:0 0 0 1.5px rgba(10,132,255,.75)}
+.hk-k.mod kbd{color:#9fd0ff}
+.keys kbd.rec{color:var(--blue);font-weight:600;padding:0 calc(8px*var(--k))}
+.hk .d small.hk-msg{color:var(--faint)}
+.hk .d small.hk-msg.err{color:var(--red)}
+.hk .d small.hk-msg.warn{color:var(--amber)}
+.hk .d small.hk-msg.ok{color:var(--green)}
+.pf-keys-top{display:flex;align-items:center;gap:12px;padding:calc(10px*var(--k)) 0 calc(2px*var(--k))}
+.pf-keys-top small{flex:1;min-width:0;color:var(--faint);font-size:calc(11.5px*var(--k))}
+.tile:focus{outline:0}
 
 /* ---- mission control strip ---- */
 .strip{position:absolute;bottom:12px;left:50%;translate:-50% 0;z-index:25;display:flex;align-items:center;gap:2px;padding:4px;border-radius:14px;
@@ -1995,7 +2009,9 @@ function setSize(n){SET.size=clamp(11,Math.round(n),24);applySettings(true);}
    Every shortcut Helm has. Settings > Keyboard shortcuts is drawn from this table, and each handler names
    the ids it serves in a "keys:" comment, so the list stays true: e2e/tests/settings-sheet.spec.ts checks
    that every id here has a handler comment and every comment names an id here.
-   k: the keys ('|' between two ways reads "or", {m:...} is a mouse action). app: only in the Helm desktop app. */
+   k: the keys ('|' between two ways reads "or", {m:...} is a mouse action). app: only in the Helm desktop app.
+   def: the default combo of a shortcut that can be changed (see "changing shortcuts" below; its k follows the
+   bound combo). x: more combos the handler takes, so no changed shortcut can take them either. */
 const KM=m=>({m});
 const KEYS=[
  {area:'App',c:'#0A84FF',items:[
@@ -2009,16 +2025,28 @@ const KEYS=[
   {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center or the Machine dropdown'},
   {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
-  {id:'app.reload',k:['F5','|','Ctrl','R'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
+  {id:'app.reload',k:['F5','|','Ctrl','R'],x:['Ctrl+Shift+KeyR','Ctrl+F5','Shift+F5'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
  {area:'Windows',c:'#BF5AF2',items:[
-  {id:'win.new',k:['Ctrl','Shift','T'],d:'New terminal in the sidebar folder',s:'With the default shell. Works from inside a terminal too'},
+  {id:'win.new',def:'Ctrl+Shift+KeyT',d:'New terminal in the sidebar folder',s:'With the default shell. Works from inside a terminal too'},
+  {id:'win.claude',def:'Ctrl+Shift+KeyA',d:'New Claude window in the sidebar folder',s:'Works from inside a terminal too'},
+  {id:'win.close',def:'Ctrl+Shift+KeyX',d:'Close the front window',s:'A file with unsaved changes asks first'},
+  {id:'win.fold',def:'Ctrl+Shift+KeyH',d:'Fold the front window, again to unfold it'},
+  {id:'win.max',def:'Ctrl+Shift+Enter',d:'Fill the board with the front window, again to restore it'},
+  {id:'win.next',def:'Ctrl+Shift+BracketRight',d:'Next window',s:'In the bar\'s order, open files last'},
+  {id:'win.prev',def:'Ctrl+Shift+BracketLeft',d:'Previous window'},
+  {id:'win.jump',def:'Ctrl+Shift+Digit',d:'Window 1 to 9',s:'In the bar\'s order, open files last'},
+  {id:'win.grid',def:'Ctrl+Shift+F1',d:'Arrange: grid'},
+  {id:'win.cols',def:'Ctrl+Shift+F2',d:'Arrange: side by side'},
+  {id:'win.rows',def:'Ctrl+Shift+F3',d:'Arrange: stacked'},
+  {id:'win.cascade',def:'Ctrl+Shift+F4',d:'Arrange: cascade'},
+  {id:'win.focus',def:'Ctrl+Shift+F5',d:'Arrange: focus the front window',s:'Big on the left, the others in a column beside it'},
   {id:'win.board-dbl',k:[KM('Double-click')],d:'On the board: a new terminal right there'},
   {id:'win.board-menu',k:[KM('Right-click')],d:'On the board: pick a shell, or Claude, right there'},
   {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
   {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
  {area:'Terminal',c:'#30D158',items:[
   {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text'},
-  {id:'term.paste',k:['Ctrl','V'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
+  {id:'term.paste',k:['Ctrl','V'],x:['Ctrl+Shift+KeyV'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
   {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'},
   {id:'term.undo',k:['Ctrl','/'],d:'Goes to the shell as Ctrl+_',s:'Undo in bash'}]},
  {area:'Files',c:'#FF9F0A',items:[
@@ -2038,14 +2066,14 @@ const KEYS=[
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
   {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file'},
   {id:'search.pin',k:['Ctrl','Enter'],d:'Pin it as a window',s:'In the results, or in a peek opened from them'},
-  {id:'search.toggles',k:['Alt','C'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
+  {id:'search.toggles',k:['Alt','C'],x:['Alt+KeyW','Alt+KeyR'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
   {id:'search.next',k:['Enter','|','Shift','Enter'],d:'In a peek opened from a match: next or previous matching line'},
   {id:'search.folder',k:[KM('Right-click')],d:'On a folder: Search in this folder'},
   {id:'search.close',k:['Esc'],d:'Close the search'}]},
  {area:'Sidebar',c:'#64D2FF',items:[
   {id:'side.move',k:['↑','|','↓'],d:'Move and select',s:'Home and End jump to the ends'},
-  {id:'side.extend',k:['Shift','↑'],d:'Extend the selection',s:'Shift+↓ too'},
-  {id:'side.focus',k:['Ctrl','↑'],d:'Move the focus only',s:'Ctrl+↓ too'},
+  {id:'side.extend',k:['Shift','↑'],x:['Shift+ArrowDown'],d:'Extend the selection',s:'Shift+↓ too'},
+  {id:'side.focus',k:['Ctrl','↑'],x:['Ctrl+ArrowDown'],d:'Move the focus only',s:'Ctrl+↓ too'},
   {id:'side.all',k:['Ctrl','A'],d:'Select everything in the folder'},
   {id:'side.toggle',k:['Ctrl',KM('Click')],d:'Add or remove one item'},
   {id:'side.range',k:['Shift',KM('Click')],d:'Select a range'},
@@ -2070,6 +2098,7 @@ const KEYS=[
   {id:'agent.panel',k:['Ctrl','.'],d:'Show or hide the cockpit',s:'Needs you, Running and Ship. Works inside terminals too'},
   {id:'agent.next',k:['Ctrl','J'],d:'Next window that needs you',s:'Not inside a terminal, where Ctrl+J is a new line. The Needs you pill does the same'},
   {id:'agent.next-term',k:['Ctrl','Shift','J'],d:'Next window that needs you, from inside a terminal too',app:true},
+  {id:'agent.inbox',def:'Ctrl+Shift+Period',d:'Go to the Needs you list',s:'Shows the cockpit at its Needs you tab. Works from inside a terminal too'},
   {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
@@ -2078,16 +2107,120 @@ function capsHTML(k){return '<span class="keys">'+k.map((x,i)=>x==='|'?'<span cl
   (i&&k[i-1]!=='|'?'<span class="plus">+</span>':'')+(typeof x==='object'?`<kbd class="mouse">${esc(x.m)}</kbd>`:`<kbd>${esc(x)}</kbd>`)).join('')+'</span>';}
 function hlText(text,q){const t=esc(text);if(!q)return t;const i=text.toLowerCase().indexOf(q);if(i<0)return t;
   return esc(text.slice(0,i))+'<mark>'+esc(text.slice(i,i+q.length))+'</mark>'+esc(text.slice(i+q.length));}
-/* the rows grouped by area; the search matches words, keys ("ctrl+s") and the area */
+/* ---- changing shortcuts ----
+   A shortcut with a def can be changed in Settings > Keyboard shortcuts: a click on its keys records a new
+   combo (Escape cancels, Backspace goes back to the default). A combo is text, the modifiers then the key's
+   position (e.code), so it holds on every layout (the Hebrew one too): "Ctrl+Shift+KeyA"; "Ctrl+Shift+Digit"
+   stands for the digits 1 to 9. Only changed ones are kept (canvas-terminal-keys), and every handler reads its
+   combo from here (hkGet), so the table stays the one source. A combo another shortcut uses is refused; one a
+   terminal needs (shells read Ctrl+letters, Alt+letters and more) is kept with a warning, and while a terminal
+   has the focus that key stays the shell's. Never Ctrl+Alt (AltGr types letters) or the Windows key. */
+const HK_KEY='canvas-terminal-keys';
+const HK_SYM={Period:'.',Comma:',',Slash:'/',BracketLeft:'[',BracketRight:']',Minus:'-',Equal:'=',Semicolon:';',Quote:"'",Backslash:'\\',Backquote:'`',
+  Escape:'Esc',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→',Digit:'1-9'};
+const HK_SYM_R=Object.fromEntries(Object.entries(HK_SYM).map(([c,l])=>[l,c]));
+const HK_FROMKEY={'.':'Period',',':'Comma','/':'Slash','[':'BracketLeft',']':'BracketRight','-':'Minus','=':'Equal',';':'Semicolon',"'":'Quote','\\':'Backslash','`':'Backquote',' ':'Space'};
+const hkLabel=c=>/^Key[A-Z]$/.test(c)?c.slice(3):/^Digit\d$/.test(c)?c.slice(5):HK_SYM[c]||c;
+const hkCodeOf=l=>/^[A-Z]$/.test(l)?'Key'+l:/^\d$/.test(l)?'Digit'+l:HK_SYM_R[l]||l;
+const hkParse=c=>{const p=c.split('+');return{ctrl:p.includes('Ctrl'),alt:p.includes('Alt'),shift:p.includes('Shift'),meta:p.includes('Meta'),code:p[p.length-1]};};
+const hkCombo=(m,code)=>[m.ctrl&&'Ctrl',m.alt&&'Alt',m.shift&&'Shift',m.meta&&'Meta',code].filter(Boolean).join('+');
+const hkCaps=c=>{const m=hkParse(c);return [m.ctrl&&'Ctrl',m.alt&&'Alt',m.shift&&'Shift',m.meta&&'Win',hkLabel(m.code)].filter(Boolean);};
+const hkName=c=>keyText(hkCaps(c));
+/* the key's position; events without one (some synthetic ones) fall back to the character */
+function hkCode(e){let c=e.code;
+  if(!c||c==='Unidentified'){const k=e.key||'';c=/^[a-z]$/i.test(k)?'Key'+k.toUpperCase():/^\d$/.test(k)?'Digit'+k:HK_FROMKEY[k]||k;}
+  return c==='NumpadEnter'?'Enter':c;}
+const hkOfEvent=e=>hkCombo({ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey,meta:e.metaKey},hkCode(e));
+const hkDigits=c=>c.endsWith('Digit')?[1,2,3,4,5,6,7,8,9].map(n=>c+n):[c];
+const hkItem=id=>{for(const g of KEYS)for(const it of g.items)if(it.id===id)return it;return null;};
+/* the changed ones as kept, without anything that is no longer a changeable shortcut */
+let HKB={};{const v=store.get(HK_KEY);if(v&&typeof v==='object')for(const [id,c] of Object.entries(v))if(hkItem(id)?.def&&typeof c==='string'&&c)HKB[id]=c;}
+const hkGet=id=>HKB[id]||hkItem(id).def;
+/* the combos of a shortcut that cannot be changed, read from its keys */
+function hkFixed(it){
+  const out=[...(it.x||[])];let cur=[];
+  for(const x of [...it.k,'|']){
+    if(x!=='|'){cur.push(x);continue;}
+    const key=cur[cur.length-1];
+    if(cur.length&&!cur.some(y=>typeof y==='object')&&!['Ctrl','Shift','Alt'].includes(key))
+      out.push(hkCombo({ctrl:cur.includes('Ctrl'),alt:cur.includes('Alt'),shift:cur.slice(0,-1).includes('Shift')},hkCodeOf(key)));
+    cur=[];}
+  return out;}
+/* why a terminal needs this combo ('' when it does not). Ctrl+Shift+letters and digits send nothing in xterm
+   (Ctrl+Shift+2 sends Ctrl+@, which Ctrl+Space sends too), and Ctrl+Shift+Enter sends a plain Enter */
+function hkTermNeeds(c){
+  const m=hkParse(c),k=m.code,fk=/^F\d+$/.test(k);
+  if(m.alt&&!m.ctrl)return 'readline and PowerShell use Alt keys (Alt+B, Alt+F, Alt+1 and more)';
+  if(m.ctrl&&!m.shift&&!fk)return 'shells read Ctrl keys (Ctrl+A to Ctrl+Z, Ctrl+arrows and more)';
+  if(fk&&!m.ctrl)return 'full-screen programs such as mc and htop use F keys';
+  if(m.ctrl&&m.shift){
+    if(k==='Minus')return 'it is Ctrl+_, undo in bash';
+    if(k==='Tab')return 'Shift+Tab switches modes in Claude Code';
+    if(/^Arrow|^(Home|End|PageUp|PageDown)$/.test(k))return 'PowerShell selects text with it';}
+  return '';
+}
+/* can shortcut id take combo c? {err} refuses it, {warn} keeps it with a note */
+function hkCheck(id,c){
+  const m=hkParse(c),fk=/^F([1-9]|1[0-2])$/.test(m.code);
+  if(m.meta)return{err:'The Windows key belongs to Windows. Pick keys without it'};
+  if(m.ctrl&&m.alt)return{err:'Ctrl+Alt is AltGr on many layouts, where it types letters, so Helm never uses it'};
+  if(!m.ctrl&&!m.alt&&!fk)return{err:'Add Ctrl or Alt: without them '+hkName(c)+' types'};
+  if(['Alt+F4','Alt+Space','Alt+Tab','Alt+Escape'].includes(c))return{err:hkName(c)+' belongs to Windows'};
+  const mine=hkDigits(c);
+  for(const g of KEYS)for(const it of g.items){if(it.id===id)continue;
+    for(const o of it.def?[hkGet(it.id)]:hkFixed(it))for(const x of hkDigits(o))
+      if(mine.includes(x))return{err:hkName(x)+' is taken: '+it.d+'. Pick other keys'};}
+  for(const x of mine){const w=hkTermNeeds(x);if(w)return{warn:hkName(x)+': '+w+', so inside a terminal it stays the shell\'s'};}
+  return{};
+}
+/* the caps shown for every changeable shortcut follow its combo; so does the + button's tip. HK_BOUND: [id, combo]
+   for every one, so a key press only looks at these */
+let HK_BOUND=[];
+function hkApply(){
+  HK_BOUND=[];
+  for(const g of KEYS)for(const it of g.items)if(it.def){const c=hkGet(it.id);it.k=hkCaps(c);HK_BOUND.push([it.id,c]);}
+  const nb=document.getElementById('new-btn');if(nb)nb.title='New terminal: pick a shell ('+hkName(hkGet('win.new'))+' opens the default)';
+}
+function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;store.set(HK_KEY,HKB);hkApply();}
+hkApply();
+/* the rows grouped by area; the search matches words, keys ("ctrl+s") and the area. A changeable shortcut's
+   keys are a button: a click records new ones (PF.rec), and PF.msg says what became of them */
 function keysHTML(q){
   q=(q||'').trim().toLowerCase();let out='',n=0;
+  const caps=it=>{if(!it.def)return capsHTML(it.k);const rec=PF.rec===it.id;
+    return `<button class="hk-k${rec?' rec':''}${HKB[it.id]?' mod':''}" data-rb="${it.id}" aria-pressed="${rec}" aria-label="${esc((rec?'Recording keys for ':'Change the keys for ')+it.d+', now '+keyText(it.k))}">`+
+      (rec?'<span class="keys"><kbd class="rec">Press keys</kbd></span>':capsHTML(it.k))+'</button>';};
+  const note=it=>{const m=PF.msg?.id===it.id?PF.msg:null;
+    return m?`<small class="hk-msg ${m.c}" role="status">${esc(m.t)}</small>`:PF.rec===it.id?'<small class="hk-msg">Press the new keys. Esc cancels, Backspace goes back to the default</small>':'';};
   for(const g of KEYS){
     const rows=keysHere(g).filter(it=>!q||(it.d+' '+(it.s||'')+' '+keyText(it.k)+' '+g.area).toLowerCase().includes(q));
     if(!rows.length)continue;n+=rows.length;
     out+=`<div class="hk-area" style="--c:${g.c}"><i></i>${esc(g.area)}</div>`+rows.map(it=>
-      `<div class="hk" data-key="${it.id}"><div class="d">${hlText(it.d,q)}${it.s?`<small>${hlText(it.s,q)}</small>`:''}</div>${capsHTML(it.k)}</div>`).join('');
+      `<div class="hk" data-key="${it.id}"><div class="d">${hlText(it.d,q)}${it.s?`<small>${hlText(it.s,q)}</small>`:''}${note(it)}</div>${caps(it)}</div>`).join('');
   }
   return n?out:`<div class="pf-empty">No shortcut matches "${esc(q)}"</div>`;
+}
+/* the list again after a change, keeping the search; the button being changed keeps the focus */
+function hkPaint(){
+  if(!PF.el||PF.cur!=='keys')return;
+  PF.el.querySelector('.pf-keys').innerHTML=keysHTML(PF.el.querySelector('[data-keyq]').value);
+  const r=PF.el.querySelector('[data-act=keys-reset]');if(r)r.disabled=!Object.keys(HKB).length;
+  const id=PF.rec||PF.msg?.id;if(id)PF.el.querySelector(`[data-rb="${id}"]`)?.focus({preventScroll:true});
+}
+/* a key while recording: modifiers alone wait, Escape cancels, Backspace resets, anything else is checked */
+function hkRecKey(e){
+  e.preventDefault();e.stopPropagation();
+  if(e.repeat||['Control','Shift','Alt','Meta','AltGraph','OS','CapsLock','NumLock'].includes(e.key))return true;
+  const id=PF.rec,plain=!e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey;
+  if(plain&&e.key==='Escape'){PF.rec=null;PF.msg=null;hkPaint();return true;}
+  if(plain&&e.key==='Backspace'){hkSet(id,null);PF.rec=null;PF.msg={id,c:'ok',t:'Back to the default, '+hkName(hkGet(id))};hkPaint();return true;}
+  let c=hkOfEvent(e);
+  if(id==='win.jump'){const d=/^(.*)Digit[1-9]$/.exec(c);if(!d){PF.msg={id,c:'err',t:'Hold the keys with a digit from 1 to 9'};hkPaint();return true;}c=d[1]+'Digit';}
+  const r=hkCheck(id,c);
+  if(r.err){PF.msg={id,c:'err',t:r.err};hkPaint();return true;}
+  hkSet(id,c);PF.rec=null;PF.msg=r.warn?{id,c:'warn',t:'Saved. '+r.warn}:null;hkPaint();
+  log.info('keys','shortcut changed',{id,keys:hkName(c)});
+  return true;
 }
 
 /* ==================== Settings sheet ====================
@@ -2099,7 +2232,7 @@ function keysHTML(q){
    keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
    canvas-terminal-shell, canvas-terminal-admin; Start as administrator in the app's settings file). */
 const ARTIFACT_URL='https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK';
-const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null};
+const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null};
 const PF_IC={
  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
  keys:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg>',
@@ -2206,12 +2339,12 @@ function pfButtons(){
   for(const id of ['tb-keys','keys-btn'])document.getElementById(id)?.setAttribute('aria-expanded',String(k));
 }
 function pfShow(id,anim){
-  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id);PF.cur=id;if(id!=='keys')PF.last=id;
+  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id);PF.cur=id;if(id!=='keys')PF.last=id;PF.rec=PF.msg=null;
   for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===id));
   el.querySelector('.pf-head h2').textContent=sec.name;
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
   const ks=el.querySelector('.pf-head .pf-search'),body=el.querySelector('.pf-body');ks.hidden=id!=='keys';
-  body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys">${keysHTML('')}</div>`:
+  body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
     pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
@@ -2257,7 +2390,7 @@ function openPrefs(which,now){
    out is kept in PF.closing for its 220 ms, so opening again in that time turns it back (see openPrefs) */
 function closePrefs(now){
   if(!PF.el)return false;
-  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;cancelAnimationFrame(PF.raf);
+  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);
   $('#app').inert=false;
   if(now){el.remove();sc.remove();}
   else{el.classList.add('out');el.classList.remove('on');sc.classList.remove('on');
@@ -2287,6 +2420,10 @@ function pfInput(e){
 function pfClick(e){
   const t=e.target;
   if(t.closest('[data-close]')){closePrefs();return;}
+  /* a changeable shortcut's keys: record new ones (a second click stops) */
+  const rb=t.closest('[data-rb]');
+  if(rb){const id=rb.dataset.rb;PF.rec=PF.rec===id?null:id;PF.msg=null;hkPaint();return;}
+  if(PF.rec){PF.rec=null;hkPaint();}
   const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus();return;}
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
@@ -2306,6 +2443,7 @@ function pfClick(e){
   else if(a==='copylog')navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));
   else if(a==='copyurl')navigator.clipboard?.writeText(ARTIFACT_URL).then(()=>toast('Link copied')).catch(()=>toast('Copy was blocked'));
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
+  else if(a==='keys-reset'){HKB={};store.set(HK_KEY,HKB);hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
   else if(a==='restart'){closePrefs(true);restartApp();}
   else if(a==='hooks-install')hooksInstall();
   else if(a==='hooks-uninstall')hooksUninstall();
@@ -2325,6 +2463,7 @@ function pfClick(e){
    the sheet is open it holds the keyboard. Escape clears its search or closes it, Tab stays inside, and only
    the text size keys still reach Helm (the sheet follows them). True when the key was the sheet's. */
 function prefsKey(e){
+  if(PF.el&&PF.rec)return hkRecKey(e);
   if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){
     const own='-=+0'.includes(e.key)&&e.key.length===1;
     const c=own?'':e.code==='Comma'?',':e.code==='Slash'?'/':(!e.code||e.code==='Unidentified')?e.key:'';
@@ -4271,14 +4410,13 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
-  /* keys: term.copy term.paste term.ctrlc term.undo win.new (Ctrl+C itself is left to the shell). By the key's position
+  /* keys: term.copy term.paste term.ctrlc term.undo (Ctrl+C itself is left to the shell). By the key's position
      too (other layouts), but never with Alt: Ctrl+Alt is AltGr on Windows, which types letters such as Polish Ć.
      Ctrl+/ stays the shell's (the user's decision): xterm 6 sends nothing for it, so it goes out as Ctrl+_ (0x1f),
      as other terminals send it (undo in bash); a key that types - = + or 0 there is Helm's text size instead. */
   term.attachCustomKeyEventHandler(e=>{
     if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='Slash'&&!'-=+0'.includes(e.key)){e.preventDefault();term.input('');return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
-    if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyT'||e.key==='T'||e.key==='t'))return false;
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
     return true;});
   t.onFit=()=>{try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
@@ -5749,7 +5887,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='F2'&&!e.shiftKey){e.preventDefault();if(!isSel(p)||SEL.size>1)selectRow(p);startRename(row);}
 });
 $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-side'));
-/* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys win.new */
+/* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys */
 /* keys: agent.panel agent.next agent.next-term
    The cockpit's keys. Ctrl+. (by the key's position) works everywhere, terminals included: shells and Claude Code
    have no use for it, and xterm sends nothing for it. Ctrl+J stays the terminal's while a terminal has the focus
@@ -5761,6 +5899,61 @@ function ckKey(e){
   if(e.code==='KeyJ'||((!e.code||e.code==='Unidentified')&&(e.key==='j'||e.key==='J'))){
     if(!e.shiftKey&&e.target?.closest?.('.xterm'))return false;
     e.preventDefault();e.stopPropagation();if(!e.repeat)ckCycle();return true;}
+  return false;
+}
+/* keys: win.new win.claude win.close win.fold win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus agent.inbox
+   The window, layout and Needs you keys, each read from its bound combo (hkGet), by the key's position (the
+   Hebrew layout too) and never with AltGr (no combo has Ctrl+Alt). Taken everywhere, terminals included (the
+   defaults are Ctrl+Shift keys, which xterm sends nothing for), except a combo a terminal needs: inside a
+   terminal that one stays the shell's. Not while Settings, the Control center, the Ship sheet or a question is
+   up. Layouts glide on arrange's springs, as from the bar's menu; nothing else moves. */
+const HK_RUN={
+  'win.new':()=>newTerm(),
+  'win.claude':()=>{const t=openAgent(rootPath);bringToFront(t);t.term?.focus();},
+  'win.close':()=>hkClose(),
+  'win.fold':()=>hkOn(t=>{const was=t.el.classList.contains('min');t.el.querySelector('.l-min').click();
+    if(was)hkFocus(t);else if(t.el.contains(document.activeElement))document.activeElement.blur();}),
+  'win.max':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
+  'win.next':()=>hkStep(1),
+  'win.prev':()=>hkStep(-1),
+  'win.jump':n=>{const t=hkOrder()[n-1];if(t)hkShow(t);else toast('No window '+n);},
+  'win.grid':()=>arrange('grid'),'win.cols':()=>arrange('cols'),'win.rows':()=>arrange('rows'),'win.cascade':()=>arrange('cascade'),'win.focus':()=>arrange('focus'),
+  'agent.inbox':()=>{ckPanel(true,true);ckTab('need');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
+    document.querySelector('.ck-tabs [data-v=need]')?.focus({preventScroll:true});}};
+/* held down, only next and previous repeat */
+const HK_REPEAT=new Set(['win.next','win.prev']);
+const hkLive=t=>t&&tiles.includes(t)&&!t.el.classList.contains('closing');
+/* the windows in the bar's order, then the open files (the Files list) */
+const hkOrder=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return [...ts.filter(t=>t.kind!=='file'),...ts.filter(t=>t.kind==='file')];};
+function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
+/* the keys go to the window: its terminal, or the window itself (a file) */
+function hkFocus(t){if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
+function hkShow(t){jump(t);hkFocus(t);}
+function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
+/* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys */
+async function hkClose(){
+  const t=front;if(!hkLive(t)){toast('No window in front');return;}
+  await requestClose(t);if(!t.el.classList.contains('closing'))return;
+  const top=tiles.filter(x=>x!==t&&hkLive(x)&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+  if(top){bringToFront(top);hkFocus(top);}
+}
+function hkKey(e){
+  /* every combo has Ctrl or Alt, or is an F key: plain typing leaves at once */
+  if(!e.ctrlKey&&!e.altKey&&!/^F([1-9]|1[0-2])$/.test(e.code||e.key))return false;
+  if(e.metaKey||PF.el||SH.el||CC.el||['Control','Shift','Alt','Meta','AltGraph'].includes(e.key))return false;
+  /* a key that types one of Helm's text size signs (- = + 0) with Ctrl is that key (see prefsKey) */
+  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key?.length===1&&'-=+0'.includes(e.key))return false;
+  const c=hkOfEvent(e),inTerm=!!e.target?.closest?.('.xterm');
+  for(const [id,b] of HK_BOUND){
+    let n=0;
+    if(b.endsWith('Digit')){const m=/^(.*)Digit([1-9])$/.exec(c);if(m&&m[1]===b.slice(0,-5))n=+m[2];}
+    else if(c===b)n=1;
+    if(!n)continue;
+    if(inTerm&&hkTermNeeds(c))return false;
+    e.preventDefault();e.stopPropagation();
+    if(e.repeat&&!HK_REPEAT.has(id))return true;
+    closeMenu(true);HK_RUN[id](n);return true;
+  }
   return false;
 }
 /* the Ship sheet holds Escape (it closes at once from the keyboard) */
@@ -5776,11 +5969,11 @@ document.addEventListener('keydown',e=>{
   if(spKey(e))return;
   if(shipKey(e))return;
   if(ckKey(e))return;
+  if(hkKey(e))return;
   if(e.key==='Escape'&&CK.panel&&$('#ck-panel').contains(document.activeElement)){e.preventDefault();ckPanel(false,true);return;}
   if(sideKey(e))return;
   if(pvKey(e))return;
   if(pvEscape(e))return;
-  if(e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyT'||e.key==='T'||e.key==='t')){e.preventDefault();closeMenu();newTerm();}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();setSize(e.key==='0'?SET_DEFAULT.size:SET.size+(e.key==='-'?-1:1));toast('Text size '+SET.size+'px');}
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus();return;}
   if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus();return;}

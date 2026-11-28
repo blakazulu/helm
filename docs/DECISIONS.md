@@ -78,6 +78,19 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - **Sampling:** nothing while Helm is in the background or minimized; one light sample a second while the strip shows; processes only while the dropdown, the Machine section or its window is open. Watches and Windows' own task timers run regardless. CPU temperature is not shown (Windows has no reliable source without a driver): Helm says "CPU temperature not available" rather than a made-up number.
 - **Safety:** End refuses Windows' own processes, services, Helm and Helm's own window processes; the power limit and pausing or resuming a Windows task always ask first. Pairing codes are passed to adb and forgotten. Tests never touch the real GPU, adb or Task Scheduler (sandbox fakes).
 
+## Window and layout shortcuts
+
+- **Defaults are Ctrl+Shift keys**, taken everywhere, terminals included, because xterm sends nothing for Ctrl+Shift+letters, digits, brackets, period or F keys (the shell never sees them), and Windows Terminal uses the same family. Ctrl+letters, Alt+letters and Alt+digits (readline, PSReadLine's digit argument, Claude Code) and Ctrl+arrows stay the shell's.
+  - **Ctrl+Shift+A** new Claude window (A for agent, next to Ctrl+Shift+T for a terminal).
+  - **Ctrl+Shift+X** close the front window. Not Ctrl+Shift+W: outside the Helm app it closes the browser window.
+  - **Ctrl+Shift+H** fold (hide) the front window, again to unfold. **Ctrl+Shift+Enter** fill the board, again to restore (in a terminal it would only send a plain Enter).
+  - **Ctrl+Shift+]** and **Ctrl+Shift+[** next and previous window, **Ctrl+Shift+1 to 9** a window by number, in the bar's order with open files last. Ctrl+Shift+2 is Ctrl+@ in xterm, which Ctrl+Space also sends, so it is not a key a terminal needs.
+  - **Ctrl+Shift+F1 to F5** arrange: grid, side by side, stacked, cascade, focus (the bar menu's order). Letters would have used up five more; Ctrl+Shift+arrows are PowerShell's selection keys.
+  - **Ctrl+Shift+.** goes to the cockpit's Needs you tab (Ctrl+. shows the cockpit).
+  - Not Ctrl+Shift+Z (redo in the editor), Ctrl+Shift+- (Ctrl+_, undo in bash), Ctrl+Shift+V (paste) or Ctrl+Shift+Tab (Shift+Tab, Claude Code's mode switch).
+- **Changing them:** Settings > Keyboard shortcuts, in the approved sheet's look: the keys of a window, layout or Needs you shortcut are a button; a click records (Escape cancels, Backspace goes back to the default), Reset all restores every default. A combo any other Helm shortcut uses is refused with the name of that shortcut; so are Ctrl+Alt (AltGr), the Windows key and keys without Ctrl or Alt. A combo a terminal needs is kept with a warning, and inside a terminal that key stays the shell's. The other shortcuts (Settings, Control center, search, the cockpit, the sidebar, editor and terminal keys) keep their keys.
+- Keys go by position (`e.code`), so they work on the Hebrew layout. From the keyboard nothing moves beyond what the mouse does: layouts glide on arrange's springs, and the cockpit shows at once.
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.

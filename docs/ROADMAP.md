@@ -22,17 +22,6 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 | Manages sessions across windows | ~40 | "/compact", "i accidentally closed the session - continue", "continue automatically at 14:01", "move all claude sessions to the new repo" |
 | Runs scheduled or repeating jobs | ~30 | "create a /loop that checks every 30 minutes", "when is the next scan?", "backup twice a day" |
 
-## Workspace basics (requested by the user)
-
-Visual items here need mockups and a pick before building.
-
-### Hotkeys
-Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), drawn from the `KEYS` table in helm.html; `Ctrl+,` opens Settings. Add:
-- New Claude window, close window, fold / fill window.
-- Next and previous window, jump to window 1 to 9 (matching bar order), focus the "needs you" inbox.
-- Arrange layouts (grid, side by side, stacked, cascade, focus).
-- Changing them in Settings > Keyboard shortcuts; hotkeys must not steal keys a terminal needs (`Ctrl+C`, `Ctrl+D`, `Ctrl+R` and the like stay with the shell while a terminal has focus).
-
 ## Phase 2: the dev loop around the agents
 
 ### 4. Sessions: history, resume, move, continue later
@@ -72,4 +61,3 @@ Today: every shortcut is listed in Settings > Keyboard shortcuts (`Ctrl+/`), dra
 ## Order and dependencies
 
 1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
-2. Workspace basics (hotkeys) can go in alongside Phase 2 and are the quickest win.
