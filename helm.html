@@ -1663,6 +1663,181 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .ccbtn .cc-badge:empty{display:none}
 .ccbtn.ping::after{content:"";position:absolute;inset:-2px;border-radius:9px;box-shadow:0 0 0 2px var(--purple);pointer-events:none;animation:ping 700ms ease-out forwards}
 @media (prefers-reduced-motion:reduce){.mdrop,.mdrop.on,.mdrop.out,.pinpop,.pinpop.on{scale:1}.mx .wout.roll>span{animation:none}}
+/* ---- dev servers and the preview window (round 11, mockups/round11-devservers.html) ---- */
+/* the live dot: green breathing while it serves, orange pulse while it starts (state, not decoration) */
+.sv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--green);animation:sv-ld 2.2s ease-out infinite}
+.sv-dot.starting{background:var(--orange);animation:pulse 1s ease-in-out infinite}
+.sv-dot.stopped{background:rgba(255,255,255,.28);animation:none}
+.sv-dot.mock{background:var(--claude);animation:none}
+@keyframes sv-ld{0%{box-shadow:0 0 0 0 rgba(48,209,88,.55)}70%,100%{box-shadow:0 0 0 6px rgba(48,209,88,0)}}
+/* on a rail chip: the dot at its foot, the port under it */
+.chip.srv{margin-bottom:calc(11px*var(--s))}
+.chip>.sv-dot{position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;box-shadow:0 0 0 2px #26262e;cursor:pointer}
+.chip>.sv-port{position:absolute;left:50%;top:calc(100% + 2px);translate:-50% 0;font:600 calc(9px*var(--s)) var(--mono);line-height:1;color:var(--green);font-variant-numeric:tabular-nums;cursor:pointer;padding:1px 2px;border-radius:4px;white-space:nowrap}
+.chip>.sv-port.starting{color:var(--orange)}
+.chip>.sv-port:hover{background:rgba(255,255,255,.1)}
+/* on a project row: a small pill with the port */
+.row>.sv-pill{margin-left:6px;display:inline-flex;align-items:center;gap:5px;flex:none;font:600 calc(10.5px*var(--k)) var(--mono);color:var(--green);padding:1px 7px 1px 6px;border-radius:999px;background:rgba(48,209,88,.12);cursor:pointer;transition:background 120ms ease-out}
+.row>.sv-pill:hover{background:rgba(48,209,88,.22)}
+.row>.sv-pill.starting{color:var(--orange);background:rgba(255,159,10,.14)}
+.row>.sv-pill .sv-dot{width:6px;height:6px}
+.row:has(>.sv-pill) .br{display:none!important}
+/* the server card: the git popover's glass and nub, a little wider */
+.gpop.svc{width:calc(330px*var(--k))}
+.sv-in{position:relative;padding:12px;display:grid;gap:9px}
+.sv-h{display:flex;align-items:center;gap:8px;min-width:0}
+.sv-h .chip{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;font-size:calc(8.5px*var(--s));cursor:default}
+.sv-h b{font-size:calc(13.5px*var(--k));font-weight:700;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sv-h .sp,.sv-acts .sp,.sv-foot .sp,.sv-url .sp{flex:1}
+.sv-warn{display:grid;place-items:center;color:var(--amber);flex:none}
+.sv-warn svg{width:calc(18px*var(--k));height:calc(18px*var(--k))}
+.sv-fw{flex:none;font:600 calc(10px*var(--k)) var(--mono);padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--dim);white-space:nowrap}
+.sv-lbl{flex:none;font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.03em;padding:1px 7px;border-radius:999px;background:rgba(48,209,88,.18);color:var(--green);white-space:nowrap}
+.sv-lbl.starting{background:rgba(255,159,10,.18);color:var(--orange)}
+.sv-lbl.stopped{background:rgba(255,255,255,.08);color:var(--dim)}
+.sv-lbl.warn{background:rgba(255,197,61,.16);color:var(--amber)}
+.sv-url{display:flex;align-items:center;gap:8px;font-size:calc(11px*var(--k));color:var(--faint)}
+.sv-up{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.sv-link{border:0;background:none;padding:0;cursor:pointer;font:600 calc(12px*var(--k)) var(--mono);color:var(--teal);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;text-align:left}
+.sv-link:hover{text-decoration:underline}
+.sv-tail{font:calc(10.5px*var(--k))/1.55 var(--mono);color:rgba(255,255,255,.72);background:rgba(0,0,0,.3);border-radius:8px;padding:6px 9px;white-space:pre;overflow:hidden;min-height:calc(18px*var(--k))}
+.sv-tail>span{display:block;overflow:hidden;text-overflow:ellipsis;min-height:1.55em}
+.sv-tail .g{color:var(--green)}.sv-tail .f{color:var(--faint)}.sv-tail .o{color:var(--orange)}.sv-tail .r{color:#ff7a70}.sv-tail .b{color:var(--teal)}
+.sv-acts{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.sv-acts .mini{display:inline-flex;align-items:center;gap:6px}
+.sv-acts .mini svg,.sv-qroff .mini svg,.wv-send .mini svg{width:calc(12px*var(--k));height:calc(12px*var(--k))}
+.ib.sv-ib{width:calc(26px*var(--k));height:calc(24px*var(--k));background:rgba(255,255,255,.06)}
+.ib.sv-ib:hover{background:rgba(255,255,255,.13)}
+.ib.sv-ib.wl{width:auto;padding:0 9px;display:inline-flex;align-items:center;gap:5px;font-size:calc(11.5px*var(--k));font-weight:600}
+.ib.sv-ib[aria-expanded=true]{background:rgba(10,132,255,.24);color:#fff}
+.mini.sv-danger{background:var(--red);color:#fff;display:inline-flex;align-items:center;gap:6px}
+.sv-foot{display:flex;align-items:center;gap:6px;font-size:calc(10.5px*var(--k));color:var(--faint);padding-top:8px;box-shadow:inset 0 .5px 0 var(--hair);min-width:0}
+.sv-foot>span:first-child{white-space:nowrap}
+.sv-foot code{font:calc(10.5px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sv-kill{border:0;background:none;padding:2px 6px;border-radius:6px;cursor:pointer;font-size:calc(11px*var(--k));font-weight:600;color:#ff8a80;white-space:nowrap;flex:none;transition:background 120ms ease-out}
+.sv-kill:hover{background:rgba(255,69,58,.16)}
+.sv-p{margin:0;font-size:calc(12px*var(--k));color:var(--dim);line-height:1.45;overflow-wrap:anywhere}
+.sv-p code{font:calc(11px*var(--k)) var(--mono);color:var(--text)}
+/* an accordion: measured rows, the one documented exception to transform-only motion */
+.sv-fold{display:grid;grid-template-rows:0fr;transition:grid-template-rows 280ms var(--out)}
+.sv-fold.open{grid-template-rows:1fr}
+.sv-fold>div{overflow:hidden;min-height:0;display:grid;gap:8px}
+/* the phone: a QR of the LAN address, or why there is none */
+.sv-qrw{display:flex;gap:12px;align-items:center}
+.sv-qr{width:calc(112px*var(--k));flex:none;border-radius:10px;overflow:hidden;background:#fff;box-shadow:0 0 0 .5px rgba(255,255,255,.2)}
+.sv-qr svg{display:block;width:100%;height:auto}
+.sv-qrt{display:grid;gap:5px;min-width:0;font-size:calc(11px*var(--k));color:var(--faint);justify-items:start}
+.sv-qrt code{font:calc(11.5px*var(--k)) var(--mono);color:var(--text);overflow-wrap:anywhere}
+.sv-qrt .mini svg{width:calc(12px*var(--k));height:calc(12px*var(--k))}
+.sv-qrt .mini{display:inline-flex;align-items:center;gap:6px}
+.sv-qrw.big{flex-direction:column;align-items:stretch;text-align:center}
+.sv-qrw.big .sv-qr{width:100%;max-width:calc(200px*var(--k));margin:0 auto}
+.sv-qrw.big .sv-qrt{justify-items:center}
+.sv-qroff{display:grid;gap:6px;justify-items:start;padding:10px 12px;border-radius:10px;background:rgba(255,197,61,.08);box-shadow:inset 0 0 0 .5px rgba(255,197,61,.25);font-size:calc(11.5px*var(--k));color:var(--dim)}
+.sv-qroff b{color:#FFE3A3;font-weight:600}
+.sv-qroff code{font:calc(11px*var(--k)) var(--mono);color:var(--text)}
+.sv-qroff .mini{display:inline-flex;align-items:center;gap:6px}
+/* the Servers tab */
+.ck-tabs.four{grid-template-columns:repeat(4,auto);justify-content:stretch}
+.ck-tabs.four button{padding:0 6px;gap:5px}
+.ck-tabs .n.grn:not([data-n="0"]){background:rgba(48,209,88,.22);color:var(--green)}
+.sv-card{padding:0;overflow:hidden}
+.sv-card .sv-row{display:flex;align-items:center;gap:9px;padding:9px 10px 9px 12px;cursor:pointer}
+.sv-card .sv-row .chip{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;font-size:calc(8.5px*var(--s));cursor:inherit}
+.sv-card .sv-row .m{flex:1;min-width:0;display:grid;gap:1px}
+.sv-card .sv-row .m b{font-size:calc(12.5px*var(--k));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sv-card .sv-row .m b small{font:500 calc(10.5px*var(--k)) var(--mono);color:var(--faint)}
+.sv-card .sv-row .m small{font-size:calc(11px*var(--k));color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sv-card .el{font:calc(11px*var(--k)) var(--mono);color:var(--dim);flex:none;font-variant-numeric:tabular-nums}
+.sv-pt{flex:none;font:600 calc(10.5px*var(--k)) var(--mono);color:var(--green);padding:1px 7px;border-radius:999px;background:rgba(48,209,88,.12)}
+.sv-pt.starting{color:var(--orange);background:rgba(255,159,10,.14)}.sv-pt.stopped{color:var(--faint);background:rgba(255,255,255,.06)}.sv-pt.warn{color:var(--amber);background:rgba(255,197,61,.14)}
+.sv-card>.sv-fold>div{padding:0 12px}
+.sv-card.open>.sv-fold>div{padding-bottom:12px}
+.sv-card.other{padding:10px 12px 12px;display:grid;gap:8px}
+.sv-card.other .sv-row{padding:0;cursor:default}
+.sv-urls{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;font-size:calc(11px*var(--k));color:var(--faint)}
+.sv-urls code,.sv-urls .sv-link{font:600 calc(11.5px*var(--k)) var(--mono);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sv-urls .sv-link{color:var(--teal)}
+.sv-urls .sv-off{color:var(--faint)}
+.sv-note{padding:10px 6px 0;font-size:calc(10.5px*var(--k));color:var(--faint)}
+#sv-oh[hidden]{display:none}
+/* the preview window */
+.tile .body.wv{display:flex;flex-direction:column;min-height:0}
+.wv-nav{display:flex;align-items:center;gap:4px;padding:0 8px 6px;flex:none;min-width:0}
+.wv-nav .ib{width:calc(26px*var(--k));height:calc(24px*var(--k))}
+.wv-pick{display:flex;align-items:center;gap:6px;height:calc(24px*var(--k));padding:0 8px;border:0;border-radius:8px;background:rgba(255,255,255,.07);color:var(--text);cursor:pointer;flex:none;max-width:40%;min-width:0;font-size:calc(11.5px*var(--k));transition:background 120ms ease-out}
+.wv-pick:hover{background:rgba(255,255,255,.12)}
+.wv-pick b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wv-pick .pt{font:600 calc(10.5px*var(--k)) var(--mono);color:var(--faint)}
+.wv-pick .chev{color:var(--faint);font-size:calc(9px*var(--k))}
+.wv-url{flex:1;min-width:80px;display:flex;align-items:center;gap:7px;height:calc(26px*var(--k));padding:0 4px 0 10px;border-radius:8px;background:rgba(0,0,0,.28);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);transition:box-shadow 160ms ease-out}
+.wv-url:focus-within{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.wv-url.bad{box-shadow:inset 0 0 0 1.5px var(--red);animation:wv-shake 300ms var(--out)}
+@keyframes wv-shake{25%{translate:-3px 0}75%{translate:3px 0}}
+.wv-url input{flex:1;min-width:0;background:none;border:0;outline:0;font:calc(11.5px*var(--k)) var(--mono);color:var(--text);padding:0}
+.wv-devs button{padding:0 7px}
+.wv-devs svg{width:calc(13px*var(--k));height:calc(13px*var(--k));display:block}
+.wv-devs button:disabled,.wv-nav .ib:disabled{opacity:.35;pointer-events:none}
+.wv-main{flex:1;min-height:0;display:flex;gap:6px;padding:0 6px 6px}
+.wv-stage{position:relative;flex:1;min-width:0;min-height:0;border-radius:10px;overflow:hidden;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.07) 1px,transparent 0) 0 0/16px 16px,rgba(0,0,0,.32)}
+.wv-frame{position:absolute;left:0;top:0;overflow:hidden;background:#fff}
+.wv-frame.phone{border-radius:26px;box-shadow:0 0 0 6px #09090d,0 0 0 7px rgba(255,255,255,.2),0 24px 60px rgba(0,0,0,.6)}
+.wv-frame.tablet{border-radius:18px;box-shadow:0 0 0 8px #09090d,0 0 0 9px rgba(255,255,255,.18),0 24px 60px rgba(0,0,0,.6)}
+.wv-frame iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff;display:block}
+.wv.down .wv-frame{visibility:hidden}
+.wv-over{position:absolute;inset:0;display:none;place-items:center;padding:20px;text-align:center}
+.wv.down .wv-over{display:grid}
+.wv-over .box{display:grid;gap:8px;justify-items:center;max-width:360px;animation:pfPane 220ms var(--out) both}
+.wv-over h4{margin:0;font-size:calc(15px*var(--k));letter-spacing:-.01em}
+.wv-over p{margin:0;font-size:calc(12px*var(--k));color:var(--dim)}
+.wv-over p code{color:var(--text);font:calc(11.5px*var(--k)) var(--mono)}
+.wv-over .em{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--dim)}
+.wv-over .em svg{width:22px;height:22px}
+.wv-over .sv-tail{width:100%;text-align:left}
+.wv-over .sv-tail[hidden]{display:none}
+.wv-over .acts .mini{display:inline-flex;align-items:center;gap:6px}
+.wv-over .acts svg{width:calc(12px*var(--k));height:calc(12px*var(--k))}
+/* loading: a thin bar that runs once along the top (feedback for a reload) */
+.wv-load{position:absolute;left:0;right:0;top:0;height:2px;z-index:3;pointer-events:none;opacity:0;transition:opacity 200ms ease-out 120ms}
+.wv-load i{display:block;height:100%;width:100%;background:var(--blue);transform-origin:0 50%;transform:scaleX(0)}
+.wv-load.on{opacity:1;transition:none}
+.wv-load.on i{animation:wv-bar 560ms var(--out) forwards}
+@keyframes wv-bar{from{transform:scaleX(.08)}to{transform:scaleX(.92)}}
+.wv-size{position:absolute;left:50%;bottom:8px;translate:-50% 0;z-index:2;font:calc(10px*var(--k)) var(--mono);color:var(--dim);background:rgba(0,0,0,.5);padding:2px 8px;border-radius:999px;pointer-events:none;opacity:0;transition:opacity 200ms ease-out;white-space:nowrap}
+.wv-size.on{opacity:1}
+/* the strip: Mockups, Phone, Server */
+.wv-strip{width:calc(250px*var(--k));flex:none;min-height:0;display:flex;flex-direction:column;gap:8px;padding:6px;border-radius:10px;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.wv.nostrip .wv-strip{display:none}
+.wv-strip.in{animation:wv-in 200ms var(--out) both}
+@keyframes wv-in{from{opacity:0;translate:8px 0}}
+.wv-tabs{display:grid;grid-template-columns:repeat(3,1fr)}
+.wv-tabs button{justify-content:center;padding:0 4px}
+.wv-sb{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
+.wv-sb>.sv-in{padding:2px}
+.wv-mh{display:flex;align-items:center;gap:6px;font-size:calc(11px*var(--k));color:var(--faint);padding:0 2px}
+.wv-mh>svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none}
+.wv-mh code{font:calc(11px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wv-mh .sp{flex:1}
+.wv-mk{display:grid;gap:8px}
+.sv-mk{position:relative;border:0;text-align:left;padding:6px;border-radius:10px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08);cursor:pointer;display:grid;gap:6px;color:inherit;transition:box-shadow 200ms ease-out,background 140ms ease-out,transform 100ms ease-out}
+.sv-mk:active{transform:scale(.99)}
+.sv-mk.cur{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.7)}
+.sv-mk[aria-pressed=true]{background:rgba(217,119,87,.14);box-shadow:inset 0 0 0 2px var(--claude)}
+.sv-mk .lab{display:flex;align-items:center;gap:7px;font-size:calc(11.5px*var(--k));min-width:0}
+.sv-mk .lab b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sv-mk .ok{margin-left:auto;width:16px;height:16px;border-radius:50%;background:var(--claude);color:#fff;display:grid;place-items:center;scale:.6;opacity:0;transition:scale 200ms var(--out),opacity 150ms ease-out}
+.sv-mk .ok svg{width:10px;height:10px}
+.sv-mk[aria-pressed=true] .ok{scale:1;opacity:1}
+.sv-thumb{position:relative;display:block;aspect-ratio:1000/640;border-radius:7px;overflow:hidden;background:#0c0e16}
+.sv-thumb iframe{position:absolute;left:0;top:0;width:1000px;height:640px;border:0;transform-origin:0 0;pointer-events:none;background:#fff}
+.wv-hint{margin:0;font-size:calc(10.5px*var(--k));color:var(--faint);padding:0 2px}
+.wv-send{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:calc(11px*var(--k));color:var(--faint);padding-top:6px;box-shadow:inset 0 .5px 0 var(--hair)}
+.wv-send:empty{display:none}
+.wv-send .who{display:flex;align-items:center;gap:6px;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wv-send .mini{width:100%;justify-content:center;display:inline-flex;align-items:center;gap:6px;height:calc(28px*var(--k))}
+.mini.cl{background:var(--claude);color:#fff}
+@media (hover:hover) and (pointer:fine){.sv-mk:hover{background:rgba(255,255,255,.08)}}
+@media (prefers-reduced-motion:reduce){.sv-dot{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
 </style>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
@@ -1700,10 +1875,11 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
   <div class="gpop" id="gpop" role="tooltip"></div>
   <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
   <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
-   <div class="ck-seg ck-tabs" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button></div>
+   <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
     <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
-    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div></div></aside>
+    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
+    <div class="ck-pane" data-pane="servers" hidden><div class="ck-pane-top"><small>Dev servers <b id="sv-run">0 running</b></small><span class="sp"></span><button class="mini" data-sv="scan" title="Look for listening ports now">Scan</button></div><div class="ck-list" id="sv-list"></div><div class="ck-empty"><b>No dev servers</b>Right-click a project to start one, or run one in a terminal.</div><div class="ck-rh" id="sv-oh" hidden>Other ports <span class="n" id="sv-on">0</span><small>not in a Helm window</small></div><div class="ck-list" id="sv-other"></div><div class="sv-note" id="sv-src"></div></div></div></aside>
   <div class="ck-hcard" id="ck-hcard" aria-hidden="true"></div>
   <div class="ck-notes" id="ck-notes" aria-live="polite"></div>
 </div>
@@ -1885,6 +2061,10 @@ const OTHER={
  'pixel-notes/package.json':L(['{','  "name": "pixel-notes",','  "private": true,','  "scripts": { "dev": "vite" }','}']),
  'pixel-notes/src/App.tsx':L(['export default function App() {','  return <main className="notes">Pixel Notes</main>;','}']),
  'pixel-notes/README.md':L(['# pixel-notes','','A note-taking app built with Vite and React.']),
+ /* three player bar mockups an agent made (the preview window's Mockups strip) */
+ 'pixel-notes/mockups/v1-classic.html':L(['<!doctype html>','<html><head><title>v1 classic</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:18px;padding:14px;background:#1c1c2a;border-top:1px solid #333}.bar i{width:34px;height:34px;border-radius:50%;background:#BF5AF2}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="bar"><span>Prev</span><i></i><span>Next</span></div></body></html>']),
+ 'pixel-notes/mockups/v2-compact.html':L(['<!doctype html>','<html><head><title>v2 compact</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.bar{position:fixed;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#141420}.bar:before{content:"";position:absolute;left:0;top:0;height:3px;width:42%;background:#0A84FF}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="bar">Now playing: Neon Rain</div></body></html>']),
+ 'pixel-notes/mockups/v3-floating.html':L(['<!doctype html>','<html><head><title>v3 floating</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.pill{position:fixed;left:50%;bottom:22px;translate:-50% 0;display:flex;gap:14px;align-items:center;padding:10px 18px;border-radius:999px;background:#26263a;box-shadow:0 10px 30px #000a}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="pill">Neon Rain <b>Play</b></div></body></html>']),
  'scripts/backup.ps1':L(['# Copy the Code folder to the backup drive','robocopy "$HOME\\Code" "D:\\Backup\\Code" /MIR /XD node_modules']),
  'scripts/notes.md':L(['# Notes','','- Rotate API keys on the 1st'])};
 const DEMO_REPOS={'nebula-app':'main','orbit-api':'dev','pixel-notes':'main'};
@@ -1938,23 +2118,45 @@ function demoSession(cwd,cols,rows,sh){
         const ch=[...demoChanges()].map(([p,o])=>[drel(p),o.st]).filter(x=>x[0].startsWith(proj+'/')).map(x=>[x[0].slice(proj.length+1),x[1]]),mod=ch.filter(x=>x[1]==='M'),nw=ch.filter(x=>x[1]==='U');
         return ['On branch '+C('#BF5AF2',DEMO_REPOS[proj]),...(mod.length?['Changes not staged:',...mod.map(x=>'  '+C('#FFD60A','modified:')+' '+x[0])]:[]),...(nw.length?['Untracked:',...nw.map(x=>'  '+C('#30D158','new:')+'      '+x[0])]:[])].join('\r\n');}
       case 'npm':case 'pnpm':case 'yarn':case 'node':case 'python':
+        if(cmd==='python'&&rest[0]==='-m'&&rest[1]==='http.server')return demoServe(baseName(cwd),'',/^\d+$/.test(rest[2]||'')?+rest[2]:8000,'http.server',false);
         if(rest[0]==='run'&&rest[1]){let sc='';try{sc=(JSON.parse(FILES[resolve('package.json')]||'{}').scripts||{})[rest[1]]||'';}catch{}
+          const fw=/\bvite\b/.test(sc)?'vite':/\bnext\b/.test(sc)?'next':/\bastro\b/.test(sc)?'astro':/tsx watch|nodemon|\bnode\b/.test(sc)?'node':'';
+          if(fw)return demoServe(baseName(cwd),rest[1]+' '+sc,{vite:5173,next:3000,astro:4321,node:3000}[fw],fw,/--host\b/.test(a));
           return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the installed app.');}
         return C('#FFD60A','Demo: '+cmd+' runs for real in the installed app.');
       default:return C('#98989D',cmd+': not in the demo. Install as app to run real commands.');
     }
   }
+  let serving=0;
   const s={
     onData(cb){dataCb=cb;setTimeout(()=>dataCb(C('#98989D',intro)+'\r\n'+prompt()),0);},
     onState(cb){stateCb=cb;},onExit(){},onError(){},resize(){},kill(){},
     write(d){if(d.startsWith('\x1b'))return;
       for(const ch of d){
-        if(ch==='\r'){stateCb('busy');const out=run(buf);buf='';setTimeout(()=>{dataCb('\r\n'+(out?out+(out.startsWith('\x1b[2J')?'':'\r\n'):'')+prompt());stateCb('idle');},380);}
+        if(serving&&ch!=='\x03')continue;
+        if(ch==='\r'){stateCb('busy');const out=run(buf);buf='';
+          /* a dev server: its banner, then it keeps running (no prompt) until Ctrl+C */
+          if(out&&out.serve){serving=out.serve;setTimeout(()=>{dataCb('\r\n'+out.text+'\r\n');stateCb('idle');},380);continue;}
+          setTimeout(()=>{dataCb('\r\n'+(out?out+(out.startsWith('\x1b[2J')?'':'\r\n'):'')+prompt());stateCb('idle');},380);}
         else if(ch==='\x7f'||ch==='\b'){if(buf){buf=buf.slice(0,-1);dataCb('\b \b');}}
-        else if(ch==='\x03'){buf='';dataCb('^C\r\n'+prompt());}
+        else if(ch==='\x03'){buf='';if(serving){DEMO_PORTS.delete(serving);serving=0;}dataCb('^C\r\n'+prompt());}
         else if(ch>=' '){buf+=ch;dataCb(ch);}
       }}};
   s.type=typer(s);return s;
+}
+/* the demo's dev servers: the banner each prints (Vite, Next.js, Astro, a Node server, Python's http.server), on the
+   next free port as the real ones do */
+const DEMO_PORTS=new Set();
+function demoServe(name,script,port,fw,host){
+  while(DEMO_PORTS.has(port))port++;DEMO_PORTS.add(port);
+  const loc='http://localhost:'+port+'/',lan='http://192.168.1.24:'+port+'/',g=s=>C('#98989D',s),u=s=>C('#64D2FF',s);
+  const head=script?g('> '+name+'@0.1.0 '+script.split(' ')[0])+'\r\n'+g('> '+script.split(' ').slice(1).join(' '))+'\r\n\r\n':'';
+  const text={vite:head+'  '+C('#30D158','VITE v6.0.3')+'  ready in 312 ms\r\n\r\n  ➜  Local:   '+u(loc)+'\r\n  ➜  Network: '+(host?u(lan):g('use --host to expose'))+'\r\n  '+g('➜  press h + enter to show help'),
+    next:head+'   ▲ Next.js 15.1.0\r\n   - Local:        '+u(loc.slice(0,-1))+'\r\n   - Network:      '+u(lan.slice(0,-1))+'\r\n\r\n '+C('#30D158','✓')+' Starting...\r\n '+C('#30D158','✓')+' Ready in 1.4s',
+    astro:head+' '+C('#30D158','astro')+'  v5.1.1 ready in 412 ms\r\n\r\n┃ Local    '+u(loc)+'\r\n┃ Network  '+(host?u(lan):g('use --host to expose')),
+    node:head+'Server ready at '+u(loc),
+    'http.server':'Serving HTTP on :: port '+port+' (http://[::]:'+port+'/) ...'}[fw];
+  return{serve:port,text};
 }
 function typer(s){return cmd=>{let i=0;const step=()=>{if(i<cmd.length){s.write(cmd[i++]);setTimeout(step,26);}else s.write('\r');};setTimeout(step,500);};}
 const APPLIED=new Set();
@@ -2620,7 +2822,7 @@ async function refreshRepo(r){
 const inRepo=(r,p)=>{if(!p)return false;const k=FS.norm(r.top),q=FS.norm(p);return q===k||q.startsWith(k+FS.sep);};
 function activeRepos(){
   const shown=new Set();document.querySelectorAll('#tree .row.repo').forEach(row=>{if(row.offsetParent)shown.add(FS.norm(row.dataset.path));});
-  return [...REPOS.values()].filter(r=>inRepo(r,rootPath)||shown.has(FS.norm(r.top))||tiles.some(t=>inRepo(r,t.cwd||t.path))||(peek&&inRepo(r,peek.path)));
+  return [...REPOS.values()].filter(r=>inRepo(r,rootPath)||shown.has(FS.norm(r.top))||tiles.some(t=>inRepo(r,t.cwd||t.path||t.pvTop))||(peek&&inRepo(r,peek.path)));
 }
 async function refreshChanges(force){
   if(!REAL){const next=demoChanges(),first=!demoPolled;demoPolled=true;const glow=diffChg(CHG,next);CHG=next;updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);return;}
@@ -2647,7 +2849,10 @@ const pollMs=()=>IN_TAURI&&watchOk&&!watchFailed.size?60000:4000;
 function startPoll(){clearInterval(pollTimer);pollTimer=setInterval(()=>refreshChanges(),pollMs());}
 function watchSoon(){if(!REAL||!IN_TAURI)return;/* REAL first: it is only true once the whole script has run */clearTimeout(watchSyncT);watchSyncT=setTimeout(syncWatch,400);}
 function syncWatch(){
-  const tops=activeRepos().map(r=>r.top),key=tops.map(t=>FS.norm(t)).sort().join('|');
+  const tops=activeRepos().map(r=>r.top);
+  /* a preview window's folder outside any git project (a static site) is watched too, for reload on save */
+  for(const t of tiles){const d=t.kind==='preview'&&(t.pv.mock?FS.parent(t.pv.mock):t.pvTop);if(d&&!tops.some(x=>within(d,x)))tops.push(d);}
+  const key=tops.map(t=>FS.norm(t)).sort().join('|');
   if(key===watchKey)return;watchKey=key;const seq=++watchSeq;
   const settle=f=>{if(seq!==watchSeq)return;const before=pollMs();f();if(pollMs()!==before)startPoll();};
   desktop.helm.watchSet(tops,m=>{watchHits++;watchHit(m.paths[0]||m.top);}).then(
@@ -2657,7 +2862,7 @@ function syncWatch(){
     e=>settle(()=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});
       watchOk=false;watchKey=null;watched=new Set();watchFailed=new Set();}));
 }
-function watchHit(p){syncSoon();const r=repoFor(p);if(!r||watchWait.has(r))return;
+function watchHit(p){syncSoon();svChanged(p);const r=repoFor(p);if(!r||watchWait.has(r))return;
   watchWait.set(r,setTimeout(()=>{watchWait.delete(r);refreshFor(p);},Math.max(0,(r.at||0)+1000-Date.now())));}
 function diffChg(prev,next){const g=new Set();
   for(const [k,o] of next){const p=prev.get(k);if(!p||p.st!==o.st||(o.mtime&&p.mtime!==o.mtime))g.add(o.path||k);}
@@ -2826,7 +3031,7 @@ function fileView(path,opts={}){
     return w;}
   v.save=async()=>{if(v.lossy)return false;if(!v.dirty)return;const text=v.draft;
     try{await FS.write(path,v.eol==='\n'?text:text.replace(/\n/g,v.eol));}catch(e){toast('Could not save: '+(e.message||e));return false;}
-    v.text=text;v.draft=null;setDirty(false);v.selfSave=true;await refreshFor(path);v.selfSave=false;
+    v.text=text;v.draft=null;setDirty(false);svChanged(path);v.selfSave=true;await refreshFor(path);v.selfSave=false;
     if(chgOf(path)&&v.orig==null){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
     renderSeg();updStat();toast('Saved '+baseName(path));return true;};
   v.show=show;
@@ -4315,7 +4520,7 @@ function fitBoardSoon(){if(!fitRaf)fitRaf=requestAnimationFrame(()=>{fitRaf=0;if
 /* a board point under the mouse, in board coordinates (scrolled in); onBar when it is on the board's scrollbars */
 function boardPoint(e){const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
   return{x:x+board.scrollLeft,y:y+board.scrollTop,onBar:board.classList.contains('scroll')&&(x>=board.clientWidth||y>=board.clientHeight)};}
-function nearestTile(x,y){let best=null,d=1e9;for(const t of tiles){if(t.kind==='file'||t.kind==='dock'||t.kind==='watch')continue;const c=center(t),dd=Math.hypot(c.x-x,c.y-y);if(dd<d){d=dd;best=t;}}return best;}
+function nearestTile(x,y){let best=null,d=1e9;for(const t of tiles){if(t.kind==='file'||t.kind==='dock'||t.kind==='watch'||t.kind==='preview')continue;const c=center(t),dd=Math.hypot(c.x-x,c.y-y);if(dd<d){d=dd;best=t;}}return best;}
 
 function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   const t={kind,x,y,w,h,link,color,stop:[],state:'idle',onFit:()=>{},onClose:()=>{}};
@@ -4386,7 +4591,7 @@ function stripState(t){
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return renderStrip();
   b.title=stripTitle(t);ckDot(t);ckSum();
 }
-const stripTitle=t=>t.kind==='agent'?'':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
+const stripTitle=t=>t.kind==='agent'?'':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 function closeTile(t){
   t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
   if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
@@ -5069,7 +5274,7 @@ function renderStrip(){
   box.innerHTML=items.length?`<span class="sum">${busy?busy+' working':'All idle'}</span>`:'';
   for(const t of items){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
     b.title=stripTitle(t);
-    b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.kind==='dock'?'◈':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
+    b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.kind==='dock'?'◈':t.kind==='preview'?'◐':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
     b.onclick=()=>jump(t);box.appendChild(b);if(t.ag)ckDot(t);}
   ckSum();
   if(wasHidden)placeStrip();else fitStrip();
@@ -5502,9 +5707,10 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   /* keys: search.folder */
   const proj=repoFor(p),search=[[PF_IC.search,proj&&FS.norm(proj.top)===FS.norm(p)?'Search in '+baseName(p):'Search in this folder','#66D4CF',()=>spOpen('content',{scope:proj&&FS.norm(proj.top)===FS.norm(p)?{type:'project',path:p}:{type:'folder',path:p}}),'Ctrl+Shift+F'],
     ...(proj&&FS.norm(proj.top)!==FS.norm(p)&&within(p,proj.top)?[[chipCode(baseName(proj.top)),'Search in '+baseName(proj.top),hashColor(baseName(proj.top)),()=>spOpen('content',{scope:{type:'project',path:proj.top}})]]:[])];
-  if(dir){const m=openMenu(x,y,{title:'Open in '+baseName(p),
+  if(dir){const dev=await svMenuItems(p);
+    const m=openMenu(x,y,{title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]});
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(dev.length?['-',...dev]:[]),'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]});
     if(SIDE_FILES())armPaste(m);return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
@@ -6189,6 +6395,7 @@ function renderRail(){
   projPaint();
   railCur(true);
   if(gA&&gA.isConnected&&gpEl.classList.contains('on'))showGit(gA,true);else if(gA&&!gA.isConnected)hideGit();
+  svPaintRail(svState());
 }
 /* the current project (the front window's, else the sidebar root's) gets the bar on its chip */
 function railCur(force){
@@ -6306,6 +6513,8 @@ function hideGit(){
   if(inPeek)rp.release();
 }
 app.addEventListener('pointerover',e=>{
+  /* a dev server's dot or port on the chip or row has its own card (round 11) */
+  if(e.target.closest?.('[data-svk]'))return;
   const a=gitTarget(e.target);if(!a||cpAnchor||side.dragging||menu||dialogOpen)return;
   if(a.closest('#rail')&&!SIDE.collapsed)return;
   clearTimeout(gH);if(gA===a||gPending===a)return;
@@ -6662,12 +6871,28 @@ const AGP=(()=>{
     if(out.st==='unknown'){const lastL=L[n-1]||'';out.gone=SHELLP.some(r=>r.test(lastL));}
     return out;
   }
-  /* a plain terminal: a dev server's localhost address with no shell prompt after it */
+  /* a plain terminal: a dev server's localhost address with no shell prompt after it, and what the lines around it
+     say (round 11): what it is (Vite 6.0.3, Next.js 15.1.0, Astro 5.1.1, http.server), whether it listens on this PC
+     only ("use --host to expose", "Serving HTTP on 127.0.0.1"), the LAN address it prints, and the command typed at
+     the prompt before it (Restart runs it again) */
+  const FW=[[/\bVITE\s+v(\d[\w.-]*)/,'Vite'],[/\bNext\.js\s+(\d[\w.-]*)/,'Next.js'],[/\bastro\s+v(\d[\w.-]*)/i,'Astro'],[/Serving HTTP on\b/,'http.server'],
+    [/Angular Live Development Server/,'Angular'],[/\bwebpack\b.*compiled/i,'webpack'],[/\bSvelteKit\b/,'SvelteKit']];
+  const NET=/\bNetwork:?\s+(https?:\/\/\d{1,3}(?:\.\d{1,3}){3}:\d{2,5}\S*)/;
+  const CMDP=[/^PS [^>\n]*>\s+(\S.*)$/,/^[A-Za-z]:\\[^>\n]*>(\S.*)$/,/^\S+ ❯\s+(\S.*)$/,/^[^\s]*[@:~\/][^\s]*\s?[$#%]\s+(\S.*)$/,/^[$#]\s+(\S.*)$/];
   function term(lines){
     const L=lines.map(s=>String(s).replace(/\s+$/,'')).filter(s=>s.trim());let url='',ui=-1;
     for(let i=L.length-1;i>=Math.max(0,L.length-40);i--){const x=L[i].match(URL);if(x){url=x[0].replace(/[),.;:]+$/,'');ui=i;break;}}
     const prompt=SHELLP.some(r=>r.test(L[L.length-1]||''));
-    return{url:url&&!(prompt&&ui<L.length-1)?url:'',prompt};
+    if(!url||(prompt&&ui<L.length-1))return{url:'',prompt};
+    let fw='',local=null,net='',cmd='';
+    for(let i=ui;i>=Math.max(0,ui-30);i--){const s=L[i];
+      if(!fw)for(const [re,n] of FW){const m=s.match(re);if(m){fw=n+(m[1]?' '+m[1]:'');break;}}
+      if(!cmd&&i<ui)for(const re of CMDP){const m=s.match(re);if(m){cmd=m[1].trim().slice(0,200);break;}}}
+    for(let i=Math.max(0,ui-30);i<Math.min(L.length,ui+8);i++){const s=L[i];
+      if(/use --host to expose/i.test(s))local=true;
+      const n=s.match(NET);if(n&&!net){net=n[1].replace(/[),.;:]+$/,'');local=false;}
+      const h=s.match(/Serving HTTP on (\S+) port/);if(h)local=/^(127\.|localhost$|::1$)/.test(h[1]);}
+    return{url,prompt,fw,local,net,cmd};
   }
   return{screen,term};
 })();
@@ -6717,7 +6942,10 @@ function ckLines(t,max=90){
 /* ---- reading ---- */
 function ckScan(t){
   if(!t.term||t.state==='dead'&&t.kind!=='agent')return;
-  if(t.kind!=='agent'){const p=AGP.term(ckLines(t,60)),was=t.dev||'';t.dev=p.url;if(was!==t.dev)ckPaint();return;}
+  if(t.kind!=='agent'){const p=AGP.term(ckLines(t,60)),was=t.dev||'';t.dev=p.url;
+    /* a dev server: what it is, whether it listens on this PC only, its LAN address, the command that started it */
+    if(p.url){t.svWant=null;if(p.fw)t.svFw=p.fw;if(p.local!=null)t.svLocal=p.local;t.svNet=p.net||'';if(p.cmd)t.svCmd=p.cmd;}
+    if(was!==t.dev){ckPaint();svDetected(t,was);}return;}
   const p=AGP.screen(ckLines(t));ckApply(t,p);
 }
 const ckDue=new Map();
@@ -6971,6 +7199,7 @@ function ckRender(){
   if(CK.panel)ckRenderPanel();
   if(CK.hc)ckCardPaint();
   if(SH.el)shipRender();
+  svPaint();
 }
 /* the bar's summary: working and waiting */
 function ckSum(){
@@ -6990,7 +7219,7 @@ function ckRunItems(){
 function ckCounts(){
   const n=ckWaiting().length,run=ckRunItems(),nr=run.ag.filter(x=>!ckKeeper(x.t)&&(x.t.ag.st==='working'||x.t.ag.st==='waiting')).length+run.subs.length+run.cmds.length,ns=shipList().length;
   if(CK.cyc>=n)CK.cyc=n-1;
-  for(const el of document.querySelectorAll('[data-ckn]')){const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;}
+  for(const el of document.querySelectorAll('[data-ckn]')){if(el.dataset.ckn==='servers')continue;const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;}
   const pill=$('#ck-need');if(pill){pill.classList.toggle('zero',!n);const of=pill.querySelector('.of'),t=n&&CK.cyc>=0?(CK.cyc+1)+' of '+n:'';if(of.textContent!==t)of.textContent=t;
     pill.title=n?n+' waiting on you. Click or press Ctrl+J for the next one':'Nothing is waiting on you';}
 }
@@ -7013,11 +7242,12 @@ function ckPanel(on,now){
   for(const b of document.querySelectorAll('[data-ck=panel][aria-expanded]'))b.setAttribute('aria-expanded',String(on));
   if(on)ckRenderPanel();
   else if(el.contains(document.activeElement))front?.term?.focus();
+  svSync();
 }
 function ckTab(v){
   CK.tab=v;for(const b of document.querySelectorAll('.ck-tabs button'))b.setAttribute('aria-pressed',String(b.dataset.v===v));
   for(const p of document.querySelectorAll('.ck-pane')){const on=p.dataset.pane===v;if(on&&p.hidden){p.hidden=false;p.classList.remove('in');void p.offsetWidth;p.classList.add('in');}else if(!on)p.hidden=true;}
-  ckRenderPanel();
+  ckRenderPanel();svSync();
 }
 /* a keyed list: rows come and go with a short animation, unchanged rows stay as they are */
 function ckSync(box,items,render,sigf){
@@ -7034,6 +7264,7 @@ function ckRenderPanel(){
   if(!CK.panel)return;
   if(CK.tab==='need')ckSync($('#ck-needs'),ckWaiting().map(t=>({k:t.aid,t})),it=>`<div class="ck-card ck-li" data-aid="${it.t.aid}">${ckAskHTML(it.t,'panel')}</div>`,it=>JSON.stringify([it.t.ag.ask,it.t.ag.picks,it.t.ag.since]));
   else if(CK.tab==='run')ckRenderRun();
+  else if(CK.tab==='servers')svRenderTab();
   else ckSync($('#ck-ship'),shipList().map(top=>({k:FS.norm(top),top})),it=>`<div class="ck-card ck-sh ck-li"><div class="ck-sc" data-ck="ship" data-top="${esc(it.top)}">${projChip(baseName(it.top),it.top)}<div class="m"><b>${esc(baseName(it.top))}</b><small class="${shipStatus(it.top).c}">${esc(shipStatus(it.top).t)}</small></div><span aria-hidden="true">›</span></div></div>`,it=>JSON.stringify(shipStatus(it.top)));
 }
 function ckRenderRun(){
@@ -7094,6 +7325,717 @@ function ckClick(e){
   }
 }
 $('#ck-panel').addEventListener('click',ckClick);
+
+/* ==================== dev servers and the preview window (round 11) ====================
+   mockups/round11-devservers.html, the user's pick: variant 1's rail (each project's chip and row get a live dot with
+   the port; resting on the dot shows the server card), variant 2's Servers tab in the cockpit (every server across
+   projects with its log, local and LAN addresses, QR, actions, plus Other ports) and variant 3's preview window with
+   its side strip (Mockups, Phone, Server), which a button on the window shows or hides (remembered).
+   Servers come from two places:
+   - Helm terminals: the screen is read on the terminal's busy and idle edges (ckScan, AGP.term), never per output
+     chunk: a local address ("Local: http://localhost:5173/", "Serving HTTP on ...") with no shell prompt after it is a
+     running server of that terminal and its project; a prompt after it, a stopped one (Start runs it again).
+   - Listening ports on the PC (SV.ports), asked only while the Servers tab, a server card or a preview window is open,
+     every 3 s while Helm has the focus (the Claude app: every 10 s), and once when Helm gets the focus back. The Helm
+     app's Rust (servers.rs) gives each port's process, its command line and folder, the Helm terminal it runs under
+     and its project; the Claude app parses netstat; the demo has fake ones. A port under no Helm terminal is an Other
+     port, with Kill (asks first, naming the process).
+   The preview frame shows a real page from localhost; in the Helm app the frame's origin is never Helm's own, Tauri
+   gives that origin no command, and frames may only go to localhost and 127.0.0.1 (preview.rs). The log gets ports,
+   counts and times, an address as host and port only: never page contents, command lines or full addresses. */
+const SV={b:null,ports:[],portsAt:0,polls:0,timer:0,busy:false,lan:null,lanAt:0,lanP:null,card:null,cardA:null,cardEl:null,showT:0,hideT:0,
+  tail:0,qr:new Set(),qrCard:new Set(),open:new Set(),raf:0};
+const SV_KEY='canvas-terminal-preview';
+/* the preview window's remembered choices: the strip shown, its tab, the device, rotated, reload on save */
+const SVP=(()=>{const d={strip:true,tab:'mockups',dev:'desktop',rot:false,live:true},v=store.get(SV_KEY);
+  return v&&typeof v==='object'&&!Array.isArray(v)?{...d,...v}:d;})();
+const svSave=()=>store.set(SV_KEY,SVP);
+const SV_IC={globe:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.6 3.6 5.4 3.6 8.5s-1.2 5.9-3.6 8.5c-2.4-2.6-3.6-5.4-3.6-8.5S9.6 6.1 12 3.5z"/>',
+  ext:'<path d="M14 4h6v6M20 4l-8.5 8.5"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>',
+  reload:'<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4.5H15"/>',stop:'<rect x="6.5" y="6.5" width="11" height="11" rx="2"/>',play:'<path d="M8 5.5v13l10-6.5z"/>',
+  qr:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 19h1M19 14h1"/>',
+  kill:'<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',back:'<path d="M15 5l-7 7 7 7"/>',fwd:'<path d="M9 5l7 7-7 7"/>',
+  bolt:'<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',phone:'<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
+  tablet:'<rect x="4.5" y="3" width="15" height="18" rx="2.5"/><path d="M11 18h2"/>',desktop:'<rect x="3" y="4.5" width="18" height="12" rx="2"/><path d="M9 20h6M12 16.5V20"/>',
+  rotate:'<rect x="4" y="9" width="11" height="11" rx="2"/><path d="M12 3.5h2.5a5 5 0 0 1 5 5V11"/><path d="M17.5 9l2 2 2-2"/>',
+  strip:'<rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/>',warn:'<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17h.01"/>',
+  folder:'<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',send:'<path d="M4 12l16-8-6 16-2.5-6.5z"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7.5"/>',grid:'<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>'};
+const svIc=k=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${SV_IC[k]}</svg>`;
+
+/* ---- QR codes: byte mode, error correction M, versions 1 to 10 (up to 213 bytes, plenty for a LAN address), drawn
+   as SVG. After Project Nayuki's reference encoder, cut down to what Helm needs. ---- */
+const QR=(()=>{
+  const ECC=[0,10,16,26,18,24,16,18,22,22,26],NB=[0,1,1,1,2,2,4,4,4,5,5];
+  const raw=v=>{let r=(16*v+128)*v+64;if(v>=2){const n=Math.floor(v/7)+2;r-=(25*n-10)*n-55;if(v>=7)r-=36;}return r;};
+  const dataCw=v=>Math.floor(raw(v)/8)-ECC[v]*NB[v];
+  const mul=(x,y)=>{let z=0;for(let i=7;i>=0;i--){z=(z<<1)^((z>>>7)*0x11D);z^=((y>>>i)&1)*x;}return z;};
+  function divisor(d){const r=new Array(d).fill(0);r[d-1]=1;let root=1;
+    for(let i=0;i<d;i++){for(let j=0;j<d;j++){r[j]=mul(r[j],root);if(j+1<d)r[j]^=r[j+1];}root=mul(root,2);}return r;}
+  function rem(data,div){const r=div.map(()=>0);for(const b of data){const f=b^r.shift();r.push(0);div.forEach((c,i)=>{r[i]^=mul(c,f);});}return r;}
+  function align(v){if(v===1)return[];const n=Math.floor(v/7)+2,step=Math.ceil((v*4+4)/(n*2-2))*2,out=[6];
+    for(let i=0,p=v*4+10;i<n-1;i++,p-=step)out.splice(1,0,p);return out;}
+  const MASK=[(x,y)=>(x+y)%2===0,(x,y)=>y%2===0,x=>x%3===0,(x,y)=>(x+y)%3===0,(x,y)=>(Math.floor(x/3)+Math.floor(y/2))%2===0,
+    (x,y)=>x*y%2+x*y%3===0,(x,y)=>(x*y%2+x*y%3)%2===0,(x,y)=>((x+y)%2+x*y%3)%2===0];
+  function matrix(text){
+    const bytes=[...new TextEncoder().encode(text)];let v=1;
+    for(;v<=10;v++)if(4+(v<10?8:16)+bytes.length*8<=dataCw(v)*8)break;
+    if(v>10)return null;
+    const bits=[],put=(val,n)=>{for(let i=n-1;i>=0;i--)bits.push((val>>>i)&1);},cap=dataCw(v)*8;
+    put(4,4);put(bytes.length,v<10?8:16);for(const b of bytes)put(b,8);
+    put(0,Math.min(4,cap-bits.length));put(0,(8-bits.length%8)%8);for(let p=0xEC;bits.length<cap;p^=0xEC^0x11)put(p,8);
+    const data=[];for(let i=0;i<bits.length;i+=8){let b=0;for(let j=0;j<8;j++)b=b<<1|bits[i+j];data.push(b);}
+    const nb=NB[v],ec=ECC[v],rc=Math.floor(raw(v)/8),nShort=nb-rc%nb,shortLen=Math.floor(rc/nb),div=divisor(ec),blocks=[];
+    for(let i=0,k=0;i<nb;i++){const d=data.slice(k,k+shortLen-ec+(i<nShort?0:1));k+=d.length;const e=rem(d,div);if(i<nShort)d.push(0);blocks.push(d.concat(e));}
+    const cw=[];for(let i=0;i<blocks[0].length;i++)blocks.forEach((b,j)=>{if(i!==shortLen-ec||j>=nShort)cw.push(b[i]);});
+    const n=v*4+17,M=[...Array(n)].map(()=>new Array(n).fill(false)),F=[...Array(n)].map(()=>new Array(n).fill(false));
+    const set=(x,y,d)=>{M[y][x]=d;F[y][x]=true;};
+    for(let i=0;i<n;i++){set(6,i,i%2===0);set(i,6,i%2===0);}
+    for(const [cx,cy] of [[3,3],[n-4,3],[3,n-4]])for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=n||y>=n)continue;const d=Math.max(Math.abs(dx),Math.abs(dy));set(x,y,d!==2&&d!==4);}
+    const al=align(v);al.forEach((a,i)=>al.forEach((b,j)=>{if((i===0&&j===0)||(i===0&&j===al.length-1)||(i===al.length-1&&j===0))return;
+      for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++)set(a+dx,b+dy,Math.max(Math.abs(dx),Math.abs(dy))!==1);}));
+    const format=mask=>{const d=(0<<3)|mask;let r=d;for(let i=0;i<10;i++)r=(r<<1)^((r>>>9)*0x537);const b=((d<<10)|r)^0x5412,bit=i=>((b>>>i)&1)===1;
+      for(let i=0;i<=5;i++)set(8,i,bit(i));set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));for(let i=9;i<15;i++)set(14-i,8,bit(i));
+      for(let i=0;i<8;i++)set(n-1-i,8,bit(i));for(let i=8;i<15;i++)set(8,n-15+i,bit(i));set(8,n-8,true);};
+    format(0);
+    if(v>=7){let r=v;for(let i=0;i<12;i++)r=(r<<1)^((r>>>11)*0x1F25);const b=v<<12|r;
+      for(let i=0;i<18;i++){const d=((b>>>i)&1)===1,a=n-11+i%3,c=Math.floor(i/3);set(a,c,d);set(c,a,d);}}
+    let i=0;
+    for(let right=n-1;right>=1;right-=2){if(right===6)right=5;
+      for(let vert=0;vert<n;vert++)for(let j=0;j<2;j++){const x=right-j,up=((right+1)&2)===0,y=up?n-1-vert:vert;
+        if(!F[y][x]&&i<cw.length*8){M[y][x]=((cw[i>>>3]>>>(7-(i&7)))&1)===1;i++;}}}
+    /* the mask with the lowest penalty (runs, 2x2 blocks, balance) */
+    const apply=m=>{for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(!F[y][x]&&MASK[m](x,y))M[y][x]=!M[y][x];};
+    const penalty=()=>{let p=0,dark=0;
+      for(let a=0;a<2;a++)for(let y=0;y<n;y++){let run=1;for(let x=1;x<=n;x++){const c=x<n&&(a?M[x][y]:M[y][x])===(a?M[x-1][y]:M[y][x-1]);if(c)run++;else{if(run>=5)p+=run-2;run=1;}}}
+      for(let y=0;y<n-1;y++)for(let x=0;x<n-1;x++){const c=M[y][x];if(c===M[y][x+1]&&c===M[y+1][x]&&c===M[y+1][x+1])p+=3;}
+      for(const row of M)for(const c of row)if(c)dark++;
+      return p+Math.floor(Math.abs(dark*20-n*n*10)/(n*n))*10;};
+    let best=0,bp=Infinity;for(let m=0;m<8;m++){apply(m);format(m);const p=penalty();if(p<bp){bp=p;best=m;}apply(m);}
+    apply(best);format(best);return M;}
+  /* an SVG with a quiet zone of 4 modules, dark modules on white */
+  function svg(text){const M=matrix(text);if(!M)return '';const n=M.length,s=n+8;let d='';
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(M[y][x])d+=`M${x+4} ${y+4}h1v1h-1z`;
+    return `<svg viewBox="0 0 ${s} ${s}" shape-rendering="crispEdges" role="img" aria-label="QR code"><rect width="${s}" height="${s}" fill="#fff"/><path d="${d}" fill="#000"/></svg>`;}
+  return{matrix,svg};
+})();
+
+/* ---- the backends: the Helm app (Rust), the Claude app (exec: netstat, tasklist, ipconfig), the demo ---- */
+const SV_DEV=['node.exe','bun.exe','deno.exe','python.exe','python3.exe','pythonw.exe','py.exe','ruby.exe','php.exe','java.exe','javaw.exe','dotnet.exe','hugo.exe','caddy.exe','nginx.exe','httpd.exe','uvicorn.exe','esbuild.exe','wrangler.exe'];
+/* only addresses on this PC or its network open in a browser (and nothing a command line could misread) */
+const svUrlOk=u=>/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d{1,5})?(\/[\w\-.~\/?=&#+:@!$,;]*)?$/i.test(u||'');
+/* @svp-start: pure readers (no DOM), checked by e2e/tests/devservers.spec.ts */
+/* netstat -ano: [{port,pid,localOnly}] for listening TCP sockets, one per port and process */
+function svNetstat(text){const m=new Map();
+  for(const line of String(text).split(/\r?\n/)){const x=/^\s*TCP\s+(\S+):(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$/i.exec(line);if(!x)continue;
+    const port=+x[2],pid=+x[3],k=port+':'+pid,lo=/^(127\.|\[::1\])/.test(x[1]);if(!port||!pid)continue;
+    const e=m.get(k);if(e)e.localOnly=e.localOnly&&lo;else m.set(k,{port,pid,localOnly:lo});}
+  return [...m.values()].sort((a,b)=>a.port-b.port);}
+/* ipconfig: the IPv4 address of the adapter that has a default gateway (the network a phone shares) */
+function svIpconfig(text){let ip='',gw=false,best='';
+  const done=()=>{if(ip&&gw&&!best&&!/^169\.254\./.test(ip))best=ip;ip='';gw=false;};
+  const lines=String(text).split(/\r?\n/);
+  for(let i=0;i<lines.length;i++){const l=lines[i];
+    if(/^\S/.test(l)){done();continue;}
+    const a=/IPv4[^:]*:\s*([\d.]+)/i.exec(l);if(a)ip=a[1];
+    if(/Default Gateway[^:]*:/i.test(l)){const g=/:\s*([\d.]+)\s*$/.exec(l)||/^\s+([\d.]+)\s*$/.exec(lines[i+1]||'');if(g&&g[1]!=='0.0.0.0')gw=true;}}
+  done();return best||null;}
+/* "npm run dev" with --host for the dev server (npm and pnpm pass it after --) */
+function svWithHost(cmd){cmd=String(cmd).trim();if(/(^|\s)--host(\s|=|$)/.test(cmd))return cmd;
+  if(/^(npm|pnpm)\s+(run\s+)?\S+/.test(cmd))return cmd+(/\s--(\s|$)/.test(cmd)?' --host':' -- --host');
+  return cmd+' --host';}
+/* @svp-end */
+function svBackend(){
+  if(IN_TAURI)return{kind:'tauri',every:3000,ports:()=>desktop.helm.portsList(rootPath,[...REPOS.values()].map(r=>r.top)),
+    kill:p=>desktop.helm.portKill(p.pid,p.name,String(p.started||'0')),lan:()=>desktop.helm.lanIp(),open:u=>desktop.helm.openUrl(u)};
+  if(REAL&&FS.sep==='\\')return svClaudeBackend();
+  if(REAL)return{kind:'none',every:0,ports:async()=>[],kill:async()=>{throw new Error('Not available here');},lan:async()=>null,open:async()=>{throw new Error('Not available here');}};
+  return svDemoBackend();
+}
+function svClaudeBackend(){
+  const ex=(c,t=10000)=>desktop.childProcess.exec(c,{timeout:t});
+  return{kind:'claude',every:10000,
+    async ports(){const r=await ex('netstat -ano -p TCP & netstat -ano -p TCPv6');const rows=svNetstat(r.stdout||'');if(!rows.length)return[];
+      const t=await ex('tasklist /fo csv /nh'),names=new Map();
+      for(const line of (t.stdout||'').split(/\r?\n/)){const f=[...line.matchAll(/"([^"]*)"/g)].map(m=>m[1]);if(f.length>=4)names.set(+f[1],{name:f[0],sess:+f[3]});}
+      return rows.map(x=>{const n=names.get(x.pid);return n&&n.sess!==0&&SV_DEV.includes(n.name.toLowerCase())?{port:x.port,pid:x.pid,name:n.name,cmd:'',cwd:'',started:'0',localOnly:x.localOnly,term:null,top:null}:null;}).filter(Boolean);},
+    /* only that process, and only if the id still names it (as End in the Machine dropdown) */
+    async kill(p){const pid=p.pid|0;if(pid<=4||MX_CRITICAL.includes(String(p.name).toLowerCase()))throw new Error('Helm does not end '+p.name);
+      const q=await ex(`tasklist /FI "PID eq ${pid}" /FO CSV /NH`);const name=((q.stdout||'').match(/^"([^"]*)"/m)||[])[1];
+      if(!name||name.toLowerCase()!==String(p.name).toLowerCase())throw new Error('That process has already ended');
+      const r=await ex(`taskkill /PID ${pid} /F`,15000);if(r.code!==0)throw new Error((r.stderr||r.stdout||'taskkill failed').trim());return{ended:1};},
+    async lan(){const r=await ex('ipconfig');return svIpconfig(r.stdout||'');},
+    async open(u){if(!svUrlOk(u))throw new Error('Helm only opens addresses on this PC or its network');await ex('explorer "'+u+'"');}};
+}
+/* the demo: what the mockup shows, an Other port (orbit-api, started outside Helm) and servers its terminals start */
+function svDemoBackend(){
+  const S={ports:[{port:8080,pid:30412,name:'orbit-api.exe',cmd:'go run .',cwd:dfull('orbit-api'),started:String((Date.now()-26*3600000+11644473600000)*1e4),localOnly:false,term:null,top:dfull('orbit-api')}]};
+  return{kind:'demo',every:3000,ports:async()=>S.ports.slice(),
+    kill:async p=>{await new Promise(r=>setTimeout(r,240));S.ports=S.ports.filter(x=>x.pid!==p.pid);return{ended:1};},
+    lan:async()=>'192.168.1.24',open:async u=>{toast('Demo: the app opens '+svHostPort(u)+' in your browser');}};
+}
+
+/* ---- the model: every server, from terminals and ports ---- */
+const svPortOf=u=>{const m=/^https?:\/\/[^/?#]*:(\d{2,5})(?:[/?#]|$)/i.exec(u||'');return m?+m[1]:0;};
+const svHostPort=u=>{const m=/^https?:\/\/([^/?#]+)/i.exec(u||'');return m?m[1]:'';};
+const svNormUrl=u=>String(u||'').replace(/^(https?:\/\/)(?:0\.0\.0\.0|\[::1?\])(?=[:/]|$)/i,'$1localhost');
+const svLocalUrl=u=>/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?([/?#]|$)/i.test(u||'');
+const svTicksMs=s=>{const n=Number(s||0);return n>0?Math.round(n/1e4-11644473600000):0;};
+const svTopOf=p=>{if(!p)return null;const r=repoFor(p);return r?r.top:p;};
+const svName=s=>s.name||'server';
+function svState(){
+  const now=Date.now(),servers=[],used=new Set(),byTerm=new Map();
+  for(const p of SV.ports)if(p.term!=null){const a=byTerm.get(p.term)||[];a.push(p);byTerm.set(p.term,a);}
+  for(const t of tiles){if(t.kind!=='term')continue;
+    const tid=t.sess?.pid,mine=tid!=null?byTerm.get(tid)||[]:[];
+    let url=t.dev?svNormUrl(t.dev):'';const p0=svPortOf(url);
+    let p=p0?SV.ports.find(x=>x.port===p0&&(x.term==null||x.term===tid)):null;
+    if(!p&&mine.length)p=mine[0];
+    if(!url&&p&&t.state!=='dead')url='http://localhost:'+p.port+'/';
+    mine.forEach(x=>used.add(x));if(p)used.add(p);
+    const running=!!url&&t.state!=='dead';
+    let st;
+    if(running){st='running';if(!t.svSince)t.svSince=now;t.svLast={url};}
+    else{t.svSince=0;if(t.svWant&&t.state!=='dead'&&(t.state==='busy'||now-t.svWant.at<15000))st='starting';else if(t.svLast)st='stopped';else continue;}
+    const u=url||t.svLast?.url||'',top=svTopOf(t.cwd);
+    servers.push({k:'t'+t.aid,t,p,url:u,port:svPortOf(u),st,top,name:baseName(top||t.cwd),fw:t.svFw||'',cmd:t.svCmd||t.svWant?.cmd||'',
+      local:p?p.localOnly:t.svLocal??null,since:t.svSince||0,net:t.svNet||''});
+  }
+  const live=new Set(tiles.filter(t=>t.kind==='term'&&t.state!=='dead').map(t=>t.sess?.pid).filter(x=>x!=null));
+  const other=SV.ports.filter(p=>!used.has(p)&&!(p.term!=null&&live.has(p.term))).map(p=>({k:'p'+p.pid+':'+p.port,t:null,p,url:'http://localhost:'+p.port+'/',port:p.port,st:'running',
+    top:p.top||null,name:p.top?baseName(p.top):p.name,fw:'',cmd:p.cmd||'',local:p.localOnly,since:svTicksMs(p.started),net:'',other:true}));
+  const rank=s=>s.st==='running'?0:s.st==='starting'?1:2;
+  servers.sort((a,b)=>rank(a)-rank(b)||NAME_CMP.compare(a.name,b.name)||a.port-b.port);
+  return{servers,other};
+}
+const svFind=k=>{if(!k)return null;const {servers,other}=svState();return servers.find(s=>s.k===k)||other.find(s=>s.k===k)||null;};
+/* a terminal's screen just said something new about its server (ckScan) */
+function svDetected(t,was){
+  if(t.dev&&!was)log.info('servers','detected',{at:svHostPort(svNormUrl(t.dev)),fw:t.svFw||'unknown'});
+  svPaint();
+}
+
+/* ---- polling: only while something shows ports, and only while Helm has the focus ---- */
+const svPreviews=()=>tiles.filter(t=>t.kind==='preview'&&!t.el.classList.contains('closing'));
+function svNeed(){return !document.hidden&&document.hasFocus()&&((CK.panel&&CK.tab==='servers')||!!SV.card||svPreviews().length>0);}
+function svSync(){
+  const on=!!SV.b&&SV.b.every>0&&svNeed();
+  if(on&&!SV.timer){SV.timer=setInterval(svPoll,SV.b.every);svPoll();}
+  else if(!on&&SV.timer){clearInterval(SV.timer);SV.timer=0;}
+  svTailSync();
+}
+async function svPoll(){
+  if(!SV.b||SV.busy)return;SV.busy=true;SV.polls++;const t0=performance.now();
+  try{SV.ports=await SV.b.ports();SV.portsAt=Date.now();log.debug('servers','ports',{n:SV.ports.length,ms:Math.round(performance.now()-t0)});}
+  catch(e){log.warn('servers','ports could not be listed',{reason:String(e?.message||e).slice(0,200)});}
+  finally{SV.busy=false;}
+  svPaint();
+}
+function svLanSoon(){
+  if(!SV.b||SV.lanP||(SV.lanAt&&Date.now()-SV.lanAt<60000))return;
+  SV.lanP=SV.b.lan().then(ip=>{SV.lan=ip||null;},()=>{SV.lan=null;}).then(()=>{SV.lanAt=Date.now();SV.lanP=null;svPaint();});
+}
+/* the logs in a card, the Servers tab and a preview's Server pane follow the terminal once a second while one shows */
+function svTailSync(){
+  const need=!document.hidden&&document.hasFocus()&&(!!SV.card||(CK.panel&&CK.tab==='servers')||svPreviews().some(t=>SVP.strip&&t.pv.tab==='server'&&!t.el.classList.contains('min')));
+  if(need&&!SV.tail)SV.tail=setInterval(svTails,1000);else if(!need&&SV.tail){clearInterval(SV.tail);SV.tail=0;}
+}
+addEventListener('focus',svSync);addEventListener('blur',svSync);document.addEventListener('visibilitychange',svSync);
+/* the last lines of a server's terminal (bounded: 4 lines of at most 160 characters) */
+function svTailLines(s,n=4){if(!s?.t?.term)return[];return ckLines(s.t,40).filter(l=>l.trim()).slice(-n).map(l=>l.replace(/\s+$/,'').slice(0,160));}
+const svTailClass=l=>/error|failed|EADDRINUSE|ERR!/i.test(l)?'r':/warn/i.test(l)?'o':/https?:\/\//.test(l)?'b':/ready|compiled|✓|listening/i.test(l)?'g':'';
+function svFillTail(el,s){if(!el)return;const L=svTailLines(s),h=L.length?L.map(l=>`<span class="${svTailClass(l)}">${esc(l)}</span>`).join(''):'<span class="f">No output yet</span>';if(el._h!==h){el._h=h;el.innerHTML=h;}}
+function svTails(){for(const el of document.querySelectorAll('[data-svtail]'))svFillTail(el,svFind(el.dataset.svtail));}
+
+/* ---- painting: the rail, the project rows, the card, the Servers tab, preview windows ---- */
+function svPaint(){if(!SV.raf)SV.raf=requestAnimationFrame(()=>{SV.raf=0;svPaintNow();});}
+function svPaintNow(){
+  const st=svState();
+  svPaintRail(st);
+  if(SV.card)svCardPaint();
+  if(CK.panel&&CK.tab==='servers')svRenderTab(st);
+  for(const t of svPreviews())svPvChrome(t);
+  const n=st.servers.filter(s=>s.st==='running').length+st.other.length;
+  for(const el of document.querySelectorAll('[data-ckn=servers]'))if(el.textContent!==String(n)){el.textContent=n;el.dataset.n=n;}
+}
+function svBest(st){const best=new Map();
+  for(const s of st.servers.concat(st.other)){if(s.st==='stopped'||!s.top)continue;const k=FS.norm(s.top),b=best.get(k);if(!b||(b.st!=='running'&&s.st==='running'))best.set(k,s);}
+  return best;}
+function svMark(el,s){
+  let d=el.querySelector(':scope>.sv-dot'),n=el.querySelector(':scope>.sv-port');
+  if(!s){d?.remove();n?.remove();el.classList.remove('srv');return;}
+  if(!d){d=document.createElement('span');d.setAttribute('aria-hidden','true');el.appendChild(d);}
+  if(!n){n=document.createElement('span');el.appendChild(n);}
+  d.className='sv-dot '+s.st;n.className='sv-port '+s.st;d.dataset.svk=n.dataset.svk=s.k;
+  const txt=s.port?String(s.port):'…';if(n.textContent!==txt)n.textContent=txt;
+  n.title=(s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting')+'. Rest here for its card, click to preview';
+  el.classList.add('srv');
+}
+function svPaintRail(st){
+  const best=svBest(st);
+  for(const [k,b] of railChips)svMark(b,best.get(k));
+  /* the project rows (any folder row a server's project is) */
+  const want=new Map();for(const s of best.values()){const row=rowFor(s.top);if(row)want.set(row,s);}
+  for(const p of document.querySelectorAll('#tree .row>.sv-pill'))if(!want.has(p.parentElement))p.remove();
+  for(const [row,s] of want){let p=row.querySelector(':scope>.sv-pill');if(!p){p=document.createElement('span');row.appendChild(p);}
+    p.className='sv-pill '+s.st;p.dataset.svk=s.k;const h=`<span class="sv-dot ${s.st}" aria-hidden="true"></span>${s.port||'…'}`;if(p._h!==h){p._h=h;p.innerHTML=h;}
+    p.title=s.st==='running'?'Dev server on '+svHostPort(s.url):'Dev server starting';}
+}
+
+/* ---- the server card (variant 1): rest on a dot or a port for it, like the git popover beside it ---- */
+function svCardEl(){
+  if(SV.cardEl)return SV.cardEl;const c=document.createElement('div');c.className='gpop svc';c.id='svcard';c.setAttribute('role','dialog');c.setAttribute('aria-label','Dev server');
+  app.appendChild(c);c.addEventListener('pointerenter',()=>clearTimeout(SV.hideT));
+  c.addEventListener('pointerleave',e=>{if(e.relatedTarget?.closest?.('[data-svk]'))return;svCardHideSoon();});
+  c.addEventListener('click',svClick);return SV.cardEl=c;
+}
+function svCardPlace(a,fresh){
+  const c=SV.cardEl,host=a.closest('.rpeek')||sideEl,hr=host.getBoundingClientRect(),ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect();
+  const left=hr.right-rr.left+10,cy=ar.top+ar.height/2-rr.top,H=c.offsetHeight,top=clamp(12,cy-30,Math.max(12,rr.height-12-H)),ny=clamp(14,cy-top,H-14);
+  if(fresh)c.style.transition='none';c.style.translate=`${left}px ${top}px`;c.style.setProperty('--ny',ny+'px');if(fresh){void c.offsetWidth;c.style.transition='';}
+}
+function svCardShow(a){
+  const fresh=!SV.card;SV.card=a.dataset.svk;SV.cardA=a;hideGit();svCardEl();svCardPaint();svCardPlace(a,fresh);SV.cardEl.classList.add('on');
+  svLanSoon();svSync();
+}
+function svCardHide(){clearTimeout(SV.showT);clearTimeout(SV.hideT);if(!SV.card)return;SV.card=null;SV.cardA=null;SV.cardEl?.classList.remove('on');svSync();}
+function svCardHideSoon(){clearTimeout(SV.hideT);SV.hideT=setTimeout(svCardHide,200);}
+function svCardPaint(){
+  const s=svFind(SV.card),c=SV.cardEl;if(!c)return;
+  if(!s){svCardHide();return;}
+  const h=svCardHTML(s);if(c._h!==h){c._h=h;c.innerHTML=h;svFillTail(c.querySelector('[data-svtail]'),s);if(SV.cardA?.isConnected)svCardPlace(SV.cardA,false);}
+}
+function svHead(s){
+  const label=s.other?(s.top?'Not in Helm':'No project'):s.st==='running'?'Running':s.st==='starting'?'Starting':'Stopped';
+  const chip=s.top?projChip(baseName(s.top),s.top):`<span class="sv-warn">${svIc('warn')}</span>`;
+  return `<div class="sv-h">${chip}<b>${esc(s.other&&!s.top?'Port '+s.port:svName(s))}</b>${s.fw?`<span class="sv-fw">${esc(s.fw)}</span>`:s.other?`<span class="sv-fw">${esc(s.p.name)}</span>`:''}<span class="sp"></span><span class="sv-lbl ${s.other?'warn':s.st}">${label}</span></div>`;
+}
+function svActs(s,where){
+  const ib=(a,ic,title,dis)=>`<button class="ib sv-ib" data-sv="${a}" title="${title}" aria-label="${title}"${dis?' disabled':''}>${svIc(ic)}</button>`;
+  const run=s.st==='running',term=!!s.t&&s.t.state!=='dead';
+  let h=s.st==='stopped'?`<button class="mini pri" data-sv="start">${svIc('play')}Start</button>`:`<button class="mini pri" data-sv="preview"${run?'':' disabled'}>${svIc('globe')}${where==='pv'?'Show here':'Open preview'}</button>`;
+  h+=ib('browser','ext','Open in your browser',!run);
+  if(s.t){h+=ib('restart','reload','Restart (Ctrl+C, then run it again)',!term||!s.cmd);h+=ib('stop','stop','Stop (Ctrl+C, then end it after a few seconds)',s.st==='stopped'||!term);}
+  h+='<span class="sp"></span>';
+  if(where!=='pv'&&run)h+=`<button class="ib sv-ib wl" data-sv="qr" aria-expanded="${(where==='card'?SV.qrCard:SV.qr).has(s.k)}" title="Open it on your phone">${svIc('qr')}Phone</button>`;
+  return `<div class="sv-acts">${h}</div>`;
+}
+function svFoot(s){
+  const p=s.p,cmd=s.cmd||p?.cmd||'';
+  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code title="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'?`<button class="sv-kill" data-sv="kill">Kill port ${s.port}</button>`:''}</div>`;
+}
+function svOtherNote(s,short){const p=s.p,started=svTicksMs(p.started),when=started?'Started '+esc(ago(started))+'. ':'';
+  if(short)return `<p class="sv-p">${when}It runs outside Helm: no Helm window owns it.</p>`;
+  return `<p class="sv-p">${p.cmd?`<code>${esc(p.cmd.length>90?p.cmd.slice(0,90)+'…':p.cmd)}</code>`:esc(p.name)}${p.cwd?' in <code>'+esc(p.cwd)+'</code>':''}${started?', started '+esc(ago(started)):''}. No Helm window owns it.</p>`;}
+function svCardHTML(s){
+  const url=s.url?`<div class="sv-url"><span class="sv-dot ${s.st}" aria-hidden="true"></span><button class="sv-link" data-sv="preview" title="Open the preview">${esc(svHostPort(s.url))}</button><span class="sp"></span>${s.since&&s.st==='running'&&!s.other?`<span class="sv-up" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span>`:''}</div>`:'';
+  return `<div class="gin sv-in" data-svk="${esc(s.k)}">${svHead(s)}${url}${s.other?svOtherNote(s):`<div class="sv-tail" data-svtail="${esc(s.k)}"></div>`}${svActs(s,'card')}<div class="sv-fold${SV.qrCard.has(s.k)?' open':''}"><div>${SV.qrCard.has(s.k)?svQrHTML(s):''}</div></div>${svFoot(s)}</div>`;
+}
+/* the phone: a QR of the LAN address, or why there is none (a Vite or Astro server listening on this PC only gets
+   Restart with --host) */
+function svLanUrl(s,lan){if(s.net&&/^https?:\/\/\d/.test(s.net))return s.net;return s.url.replace(/^(https?:\/\/)[^/:?#]+/,'$1'+lan);}
+function svQrHTML(s,big){
+  if(!s||s.st!=='running')return `<div class="sv-qroff"><b>Nothing to open yet</b><span>Start the server first.</span></div>`;
+  if(s.local&&s.t&&/^(Vite|Astro)\b/.test(s.fw))return `<div class="sv-qroff"><b>${esc(s.fw)} only listens on this PC.</b><span>Restart it with <code>--host</code> so a phone on the same Wi-Fi can reach it.</span><button class="mini pri" data-sv="host">${svIc('reload')}Restart with --host</button></div>`;
+  if(s.local)return `<div class="sv-qroff"><b>It only listens on this PC.</b><span>Start it on all network addresses (0.0.0.0) to reach it from a phone.</span></div>`;
+  if(!SV.lan)return `<div class="sv-qroff"><b>${SV.lanAt?'No network address':'Finding this PC on the network'}</b>${SV.lanAt?'<span>Connect to Wi-Fi or Ethernet to test on a phone.</span>':''}</div>`;
+  const u=svLanUrl(s,SV.lan);
+  return `<div class="sv-qrw${big?' big':''}"><div class="sv-qr" data-qr="${esc(u)}">${QR.svg(u)}</div><div class="sv-qrt"><span>On a phone on the same Wi-Fi</span><code>${esc(u)}</code><button class="mini" data-sv="copy" data-text="${esc(u)}">${CLIP_ICONS.copy}Copy</button></div></div>`;
+}
+app.addEventListener('pointerover',e=>{
+  const a=e.target.closest?.('[data-svk]');if(!a||!a.closest('#rail,#tree,#rpeek')||menu||dialogOpen)return;
+  clearTimeout(SV.hideT);if(SV.card===a.dataset.svk&&SV.cardA===a)return;clearTimeout(SV.showT);
+  if(SV.card)svCardShow(a);else SV.showT=setTimeout(()=>{if(a.isConnected)svCardShow(a);},120);
+});
+app.addEventListener('pointerout',e=>{
+  const a=e.target.closest?.('[data-svk]');if(!a||!a.closest('#rail,#tree,#rpeek')||a.contains(e.relatedTarget))return;
+  const to=e.relatedTarget;if(to&&(SV.cardEl?.contains(to)||to.closest?.('#rail [data-svk],#tree [data-svk],#rpeek [data-svk]')))return;
+  clearTimeout(SV.showT);svCardHideSoon();
+});
+/* a click on a dot or a port opens the preview (the chip's own click still opens the rail peek) */
+app.addEventListener('click',e=>{const a=e.target.closest?.('#rail [data-svk],#tree [data-svk],#rpeek [data-svk]');if(!a)return;e.stopPropagation();e.preventDefault();
+  const s=svFind(a.dataset.svk);svCardHide();if(s)svPreview(s);},true);
+document.addEventListener('pointerdown',e=>{if(SV.card&&!SV.cardEl?.contains(e.target)&&!e.target.closest?.('[data-svk]'))svCardHide();},true);
+
+/* ---- the Servers tab (variant 2) ---- */
+function svTabCard(s,i){
+  const open=SV.open.has(s.k)||(!SV.open.size&&i===0&&!s.other);
+  if(s.other)return `<div class="ck-card sv-card other ck-li" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle"><span class="sv-warn">${svIc('warn')}</span><div class="m"><b>${esc(s.p.name)} <small>PID ${s.p.pid}</small></b><small>${esc(s.p.cmd||'')}${s.p.cwd?' in '+esc(s.p.cwd):''}</small></div><span class="sv-pt warn">:${s.port}</span></div>
+    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview">${svIc('globe')}Preview</button><span class="sp"></span><button class="mini sv-danger" data-sv="kill">${svIc('kill')}Kill port ${s.port}</button></div></div>`;
+  const sub=[s.fw,s.cmd].filter(Boolean).join(', ')||'dev server';
+  const lan=SV.lan&&s.st==='running'&&!s.local?svLanUrl(s,SV.lan):'';
+  return `<div class="ck-card sv-card ck-li${open?' open':''}" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle">${s.top?projChip(baseName(s.top),s.top):''}<div class="m"><b>${esc(svName(s))}</b><small>${esc(sub)}</small></div>${s.since&&s.st==='running'?`<span class="el"><span class="ck-tm" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span></span>`:''}<span class="sv-pt ${s.st}">${s.port?':'+s.port:s.st}</span></div>
+    <div class="sv-fold${open?' open':''}"><div><div class="sv-tail" data-svtail="${esc(s.k)}"></div>
+    <div class="sv-urls"><span>Local</span><button class="sv-link" data-sv="preview">${esc(s.url||'')}</button><button class="ib sv-ib" data-sv="copy" data-text="${esc(s.url||'')}" title="Copy" aria-label="Copy the local address">${CLIP_ICONS.copy}</button>
+    <span>Network</span>${lan?`<code class="sv-lan">${esc(lan)}</code><button class="ib sv-ib" data-sv="qr" aria-expanded="${SV.qr.has(s.k)}" title="QR code for a phone" aria-label="QR code for a phone">${svIc('qr')}</button>`:`<span class="sv-off">${s.local?'off, this PC only':s.st!=='running'?'-':SV.lanAt?'no network address':'finding...'}</span>${s.local&&s.t&&/^(Vite|Astro)\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--host</button>':'<span></span>'}`}</div>
+    <div class="sv-fold${SV.qr.has(s.k)?' open':''}"><div>${SV.qr.has(s.k)?svQrHTML(s):''}</div></div>
+    ${svActs(s,'tab')}${svFoot(s)}</div></div></div>`;
+}
+function svRenderTab(st){
+  const box=$('#sv-list');if(!box)return;st=st||svState();svLanSoon();
+  const sig=s=>JSON.stringify([s.st,s.port,s.fw,s.cmd,s.local,s.top,s.since>0,SV.qr.has(s.k),SV.open.has(s.k),SV.lan,SV.lanAt>0,s.p?.pid,s.t?.state==='dead']);
+  const first=st.servers[0]?.k;
+  ckSync(box,st.servers.map((s,i)=>({k:s.k,s,i})),it=>svTabCard(it.s,it.i),it=>sig(it.s)+(it.s.k===first?'1':''));
+  ckSync($('#sv-other'),st.other.map(s=>({k:s.k,s})),it=>svTabCard(it.s),it=>sig(it.s));
+  $('#sv-on').textContent=st.other.length;$('#sv-oh').hidden=!st.other.length;
+  const run=st.servers.filter(s=>s.st==='running').length;$('#sv-run').textContent=run+' running';
+  $('#sv-src').textContent=SV.b?.kind==='tauri'?'Ports from Windows, matched to projects by the folder each process runs in.':SV.b?.kind==='claude'?'Ports from netstat every 10 s; the Helm app also shows each process\'s project.':SV.b?.kind==='demo'?'Demo: a sample of what the app finds.':'';
+  svTails();
+}
+
+/* ---- actions ---- */
+async function svClick(e){
+  const el=e.target.closest('[data-sv]');if(!el||el.disabled)return;
+  const host=el.closest('[data-svk]'),k=host?.dataset.svk||'',s=svFind(k),a=el.dataset.sv;
+  if(a==='copy'){navigator.clipboard?.writeText(el.dataset.text||'').then(()=>toast('Copied'),()=>toast('Copy was blocked'));return;}
+  if(a==='scan'){svPoll();return;}
+  if(a==='toggle'){if(!k)return;const card=el.closest('.sv-card');if(card?.classList.contains('other'))return;
+    const open=!card.classList.contains('open');if(open)SV.open.add(k);else SV.open.delete(k);
+    if(!SV.open.size&&!open)SV.open.add('-');card.classList.toggle('open',open);card.querySelector(':scope>.sv-fold')?.classList.toggle('open',open);return;}
+  if(!s){toast('That server is gone');svPaint();return;}
+  switch(a){
+    case 'preview':svCardHide();svPreview(s);break;
+    case 'browser':svBrowser(s.url);break;
+    case 'restart':svRestart(s);break;
+    case 'host':svRestart(s,{host:true});break;
+    case 'stop':svStop(s);break;
+    case 'start':svStartAgain(s);break;
+    case 'kill':svCardHide();svKill(s);break;
+    case 'qr':{const q=el.closest('#svcard')?SV.qrCard:SV.qr;if(q.has(s.k))q.delete(s.k);else q.add(s.k);svLanSoon();if(SV.cardEl)SV.cardEl._h='';svPaintNow();break;}
+  }
+}
+$('#ck-panel').addEventListener('click',e=>{if(e.target.closest('[data-sv]'))svClick(e);});
+function svBrowser(u){
+  if(!u)return;if(!svUrlOk(u)){toast('Helm only opens addresses on this PC or its network');return;}
+  SV.b.open(u).then(()=>{if(SV.b.kind!=='demo')toast('Opened '+svHostPort(u)+' in your browser');},e=>toast('Could not open: '+String(e?.message||e),5000));
+}
+/* the commands that start a project's dev server: package.json's dev, start, preview and serve scripts (with the
+   folder's package manager), else Python's http.server for a folder with an index.html */
+async function svCommands(dir){
+  const out=[],k=shellKind(defaultShell().id);let pkg=null;
+  try{const r=await FS.load(dir+FS.sep+'package.json');if(r.kind==='text')pkg=JSON.parse(r.text||'{}');}catch{}
+  if(pkg&&pkg.scripts&&typeof pkg.scripts==='object'){
+    let pm='npm';if(REAL)for(const [f,m] of [['pnpm-lock.yaml','pnpm'],['yarn.lock','yarn'],['bun.lockb','bun'],['bun.lock','bun']])if(await desktop.fs.exists(dir+FS.sep+f).catch(()=>false)){pm=m;break;}
+    for(const s of ['dev','start','preview','serve'])if(typeof pkg.scripts[s]==='string'&&quoteFor(k,s)===s)out.push({label:pm+' run '+s,cmd:pm+' run '+s,sub:pkg.scripts[s]});}
+  if(!out.length){let html=false;try{html=(await FS.list(dir)).some(e=>!e.dir&&/^index\.html?$/i.test(e.name));}catch{}
+    if(html)out.push({label:'python -m http.server',cmd:'python -m http.server',sub:'serves this folder on port 8000'});}
+  return out;
+}
+function svRun(dir,cmd){
+  const t=runIn(dir,cmd,cmd);t.svCmd=cmd;t.svWant={at:Date.now(),cmd};
+  log.info('servers','start',{how:cmd.split(' ')[0]});svPaint();return t;
+}
+/* the right-click items for a folder: start its dev server, or show and stop the one that runs */
+async function svMenuItems(dir){
+  const top=svTopOf(dir),{servers,other}=svState(),run=servers.concat(other).filter(s=>s.st!=='stopped'&&s.top&&FS.norm(s.top)===FS.norm(top));
+  const its=run.map(s=>[svIc('globe'),'Preview '+svHostPort(s.url),'#30D158',()=>svPreview(s),s.fw||s.cmd||'']);
+  if(run.some(s=>s.t))its.push([svIc('stop'),'Stop the dev server','#FF453A',()=>svStop(run.find(s=>s.t))]);
+  if(!run.length)for(const c of (await svCommands(dir)).slice(0,4))its.push([svIc('play'),'Start '+c.label,'#30D158',()=>svRun(dir,c.cmd),c.sub]);
+  return its;
+}
+/* Ctrl+C, a "Terminate batch job (Y/N)?" answered with Y, then wait for the shell's prompt (true once it is back) */
+async function svCtrlC(t,ms=5000){
+  t.sess.write('\x03');const end=Date.now()+ms;let yes=false;
+  while(Date.now()<end){await ckSleep(250);if(!tiles.includes(t)||t.state==='dead')return false;
+    const L=ckLines(t,60),last=(L.filter(l=>l.trim()).pop()||'').trim();
+    if(!yes&&/Terminate batch job \(Y\/N\)\?$/i.test(last)){yes=true;t.sess.write('Y\r');continue;}
+    if(AGP.term(L).prompt){t.dev='';return true;}}
+  return false;
+}
+async function svRestart(s,{host}={}){
+  const t=s.t;if(!t||t.state==='dead'){toast('Its terminal is closed. Start it from the project');return;}
+  let cmd=s.cmd||t.svCmd;if(!cmd){toast('Helm did not see the command that started it. Run it again in its terminal');return;}
+  if(host)cmd=svWithHost(cmd);
+  log.info('servers','restart',{port:s.port,host:!!host});toast((host?'Restarting with --host: ':'Restarting ')+svName(s));
+  if(s.st!=='stopped'&&!(await svCtrlC(t))){toast(svName(s)+' is still running after Ctrl+C');return;}
+  t.svCmd=cmd;t.svWant={at:Date.now(),cmd};t.dev='';t.sess.write(cmd+'\r');svPaint();
+}
+async function svStartAgain(s){
+  const t=s.t;
+  if(t&&t.state!=='dead'&&AGP.term(ckLines(t,60)).prompt&&(s.cmd||t.svCmd)){const cmd=s.cmd||t.svCmd;t.svWant={at:Date.now(),cmd};t.sess.write(cmd+'\r');jump(t);svPaint();return;}
+  const dir=t?.cwd||s.top;if(!dir)return;const c=s.cmd||(await svCommands(dir))[0]?.cmd;if(!c){toast('Nothing to start in '+baseName(dir));return;}svRun(dir,c);
+}
+/* Stop: Ctrl+C; still running a few seconds later, end what holds its port (Helm's own terminal's child: no question) */
+async function svStop(s){
+  const t=s.t;if(!t||t.state==='dead')return svKill(s);
+  log.info('servers','stop',{port:s.port});
+  if(await svCtrlC(t,4000)){toast('Stopped '+svName(s)+(s.port?' :'+s.port:''));svPaint();return;}
+  let p=s.p;if(!p&&SV.b.every){await svPoll();p=svFind(s.k)?.p;}
+  if(p){try{await SV.b.kill(p);log.info('servers','ended after stop',{port:p.port});toast('Stopped '+svName(s)+' :'+p.port);}catch(e){toast(String(e?.message||e),6000);}svPoll();return;}
+  ckStop(t);
+}
+/* Kill port: asks first, naming the process, then ends it (and what it started) with the Machine dropdown's checks */
+async function svKill(s){
+  let p=s.p;if(!p&&s.port){await svPoll();p=SV.ports.find(x=>x.port===s.port)||null;}
+  if(!p){toast('Nothing listens on port '+s.port+' now');return;}
+  const started=svTicksMs(p.started);
+  const info=['Process  '+p.name+', PID '+p.pid,p.cmd?'Command  '+(p.cmd.length>300?p.cmd.slice(0,300)+'…':p.cmd):'',p.cwd?'Folder   '+p.cwd:'',started?'Started  '+ago(started):''].filter(Boolean).join('\n');
+  const r=await askChoice('End '+p.name+' on port '+p.port+'?','This is what holds the port. Ending it stops anything it serves, and work it has not saved is lost.',[['cancel','Cancel',false,true],['end','End '+p.name,true]],document.body,null,info);
+  if(r!=='end')return;
+  try{const d=await SV.b.kill(p);log.info('servers','port freed',{port:p.port,name:p.name,ended:d?.ended??1});toast('Ended '+p.name+' :'+p.port);
+    SV.ports=SV.ports.filter(x=>x!==p);}
+  catch(e){log.warn('servers','kill port failed',{port:p.port,reason:String(e?.message||e).slice(0,200)});toast(String(e?.message||e),6000);}
+  svPaint();setTimeout(()=>{if(svNeed())svPoll();},500);
+}
+function svPreview(s){
+  const ex=svPreviews().find(t=>t.pv.k===s.k&&!t.pv.mock);if(ex){jump(ex);return ex;}
+  return openPreview({k:s.k,url:s.url,top:s.top});
+}
+
+/* ---- the preview window (variant 3): a localhost page at phone, tablet or desktop size, reload on save, and its strip
+   (Mockups, Phone, Server). ---- */
+const SV_SIZES={phone:[375,812],tablet:[768,1024]};
+const SV_SKIP=/[\\/](node_modules|\.git|\.next|\.nuxt|\.turbo|\.cache|\.vite|\.svelte-kit|\.astro|\.angular|__pycache__)([\\/]|$)/i;
+function openPreview(o={}){
+  const W=board.clientWidth,H=board.clientHeight,n=svPreviews().length,top=o.top||null;
+  const w=Math.max(360,Math.min(1040,W-40)),h=Math.max(260,Math.min(660,H-70));
+  const t=makeWindow({kind:'preview',title:top?baseName(top):'Preview',sub:o.url||'',color:top?pathColor(top):'#0A84FF',x:Math.max(0,(W-w)/2+n*26),y:Math.max(0,(H-h)/2-24+n*26),w,h});
+  t.label='Preview'+(top?' · '+baseName(top):'');t.pvTop=top;
+  t.pv={k:o.k||'',url:'',top,hist:[],hi:-1,loads:0,saveReloads:0,mock:null,mockDir:null,mockFiles:[],pick:null,target:null,gen:0,pid:null,down:false,
+    tab:SVP.tab,strip:SVP.strip,busyT:0,saveT:0,io:null,thumbs:new Map()};
+  t.body.classList.add('wv');if(!t.pv.strip)t.body.classList.add('nostrip');
+  t.body.innerHTML=`<div class="wv-nav"><button class="wv-pick" data-wv="pick" aria-haspopup="menu" title="Pick a dev server"><span class="sv-dot"></span><b></b><span class="pt"></span><span class="chev">▾</span></button>
+    <button class="ib" data-wv="back" title="Back" aria-label="Back">${svIc('back')}</button><button class="ib" data-wv="fwd" title="Forward" aria-label="Forward">${svIc('fwd')}</button><button class="ib" data-wv="reload" title="Reload" aria-label="Reload">${svIc('reload')}</button>
+    <label class="wv-url"><span class="sv-dot"></span><input spellcheck="false" autocomplete="off" aria-label="Address (this PC only)"></label>
+    <button class="ib" data-wv="live" aria-pressed="${SVP.live}" title="Reload on save: the page reloads when a file in the project changes" aria-label="Reload on save">${svIc('bolt')}</button>
+    <div class="seg wv-devs" role="group" aria-label="Size">${['phone','tablet','desktop'].map(d=>`<button data-wvd="${d}" aria-pressed="${SVP.dev===d}" title="${d==='phone'?'Phone, 375 px':d==='tablet'?'Tablet, 768 px':'Desktop: the whole window'}" aria-label="${d}">${svIc(d)}</button>`).join('')}</div>
+    <button class="ib" data-wv="rot" aria-pressed="${SVP.rot}" title="Rotate" aria-label="Rotate">${svIc('rotate')}</button>
+    <button class="ib" data-wv="browser" title="Open in your browser" aria-label="Open in your browser">${svIc('ext')}</button>
+    <button class="ib" data-wv="strip" aria-pressed="${t.pv.strip}" title="Show or hide the side strip (Mockups, Phone, Server)" aria-label="Side strip">${svIc('strip')}</button></div>
+    <div class="wv-main"><div class="wv-stage"><div class="wv-load"><i></i></div><div class="wv-frame"></div><div class="wv-size"></div>
+      <div class="wv-over"><div class="box"><span class="em">${svIc('globe')}</span><h4></h4><p></p><div class="sv-tail"></div><div class="acts"></div></div></div></div>
+    <aside class="wv-strip" aria-label="Preview strip"><div class="seg wv-tabs" role="tablist">${['mockups','phone','server'].map(v=>`<button role="tab" data-wvt="${v}" aria-pressed="${t.pv.tab===v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div><div class="wv-sb"></div></aside></div>`;
+  const pv=t.pv,input=t.body.querySelector('.wv-url input');
+  t.body.addEventListener('click',e=>svPvClick(t,e));
+  input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(svPvGo(t,input.value,true))input.blur();}else if(e.key==='Escape'){input.value=svPvShown(t);input.blur();}});
+  const ro=new ResizeObserver(()=>svPvLayout(t));ro.observe(t.body.querySelector('.wv-stage'));
+  t.onFit=()=>svPvLayout(t);
+  t.onClose=()=>{ro.disconnect();pv.io?.disconnect();clearTimeout(pv.saveT);clearTimeout(pv.busyT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.helm.previewDrop(pv.pid).catch(()=>{});
+    for(const id of pv.thumbs.values())if(id&&IN_TAURI)desktop.helm.previewDrop(id).catch(()=>{});requestAnimationFrame(()=>{svSync();watchSoon();});};
+  if(o.mock)svPvMocks(t,o.mock,true);else if(o.url)svPvGo(t,o.url,true);else svPvChrome(t);
+  svPvStrip(t);renderStrip();svSync();watchSoon();svLanSoon();ping(t);
+  log.info('servers','preview opened',{at:o.url?svHostPort(o.url):'mockups'});
+  return t;
+}
+const svPvServer=t=>svFind(t.pv.k)||(t.pv.url?(()=>{const p=svPortOf(t.pv.url),{servers,other}=svState();return servers.find(s=>s.port===p&&s.st==='running')||other.find(s=>s.port===p)||null;})():null);
+const svPvShown=t=>t.pv.mock?(t.pv.top&&within(t.pv.mock,t.pv.top)?t.pv.mock.slice(t.pv.top.length+1):t.pv.mock).replace(/\\/g,'/'):t.pv.url;
+function svPvFrame(t){
+  const pv=t.pv;if(pv.fr)return pv.fr;const fr=document.createElement('iframe');
+  fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.title='Preview';
+  fr.addEventListener('load',()=>{if(fr.getAttribute('src')==='about:blank')return;pv.loads++;svPvBusy(t,false);});
+  t.body.querySelector('.wv-frame').appendChild(fr);pv.fr=fr;svPvLayout(t);return fr;
+}
+function svPvBusy(t,on){const l=t.body.querySelector('.wv-load');clearTimeout(t.pv.busyT);
+  if(on){l.classList.remove('on');void l.offsetWidth;l.classList.add('on');t.pv.busyT=setTimeout(()=>l.classList.remove('on'),8000);}else l.classList.remove('on');}
+function svPvBad(t,msg){const u=t.body.querySelector('.wv-url');u.classList.remove('bad');void u.offsetWidth;u.classList.add('bad');toast(msg,3200);}
+/* go to an address on this PC (http://localhost or 127.0.0.1 only) */
+function svPvGo(t,url,push){
+  const pv=t.pv;url=svNormUrl(String(url||'').trim());if(!url)return false;
+  if(!/^[a-z][\w+.-]*:\/\//i.test(url))url='http://'+url;
+  if(!svLocalUrl(url)){svPvBad(t,'The preview shows pages on this PC only (http://localhost or 127.0.0.1)');return false;}
+  pv.mock=null;pv.url=url;if(push){pv.hist=pv.hist.slice(0,pv.hi+1);pv.hist.push(url);pv.hi=pv.hist.length-1;}
+  if(!pv.k||svFind(pv.k)?.port!==svPortOf(url)){const s=svState(),p=svPortOf(url),m=s.servers.find(x=>x.port===p&&x.st!=='stopped')||s.other.find(x=>x.port===p);if(m){pv.k=m.k;svPvTop(t,m.top);}}
+  svPvLoad(t);return true;
+}
+function svPvTop(t,top){if(!top||t.pv.top===top)return;t.pv.top=t.pvTop=top;t.label='Preview · '+baseName(top);t.el.querySelector('.bar b').textContent=baseName(top);
+  t.color=pathColor(top);t.el.style.setProperty('--c',t.color);renderStrip();watchSoon();}
+async function svPvLoad(t){
+  const pv=t.pv,fr=svPvFrame(t),g=++pv.gen;svPvBusy(t,true);pv.at=Date.now();
+  if(pv.mock){
+    let text='';try{const r=await FS.load(pv.mock);text=r.kind==='text'?r.text:'';}catch{}
+    if(g!==pv.gen)return;
+    const scripts=pvScriptsOk()&&REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts);
+    fr.setAttribute('sandbox',scripts?'allow-scripts':'');
+    if(IN_TAURI&&desktop?.helm?.previewPut){try{const id=await desktop.helm.previewPut(doc,scripts);if(g!==pv.gen){desktop.helm.previewDrop(id).catch(()=>{});return;}
+        if(pv.pid)desktop.helm.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');}
+      catch(e){log.warn('servers','mockup not kept',{reason:e?.name||'Error'});}}
+    else{fr.removeAttribute('src');fr.srcdoc=doc;}
+  }else if(!REAL){fr.setAttribute('sandbox','');fr.removeAttribute('src');fr.srcdoc=svDemoPage(t);}
+  else{fr.removeAttribute('srcdoc');
+    /* a dev app needs scripts and its own origin (localhost, never Helm's); it never gets the top window */
+    fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals');fr.src=pv.url;}
+  svPvChrome(t);
+}
+/* the page a demo preview shows: a sample app for the project, at the address */
+function svDemoPage(t){
+  const pv=t.pv,name=pv.top?baseName(pv.top):'app',path=(/^https?:\/\/[^/]+(\/[^?#]*)/.exec(pv.url)||[])[1]||'/',saves=pv.saveReloads;
+  const cards=['Neon Rain','Paper Planes','Static Hearts','Glasshouse','Night Market','Slow Orbit'].map((c,i)=>`<div class="c"><i style="background:linear-gradient(135deg,${PALETTE[i%9]},${PALETTE[(i+3)%9]})"></i><b>${c}</b><span>${80+i*9} BPM</span></div>`).join('');
+  return pvSrcdoc(`<!doctype html><html><head><title>${esc(name)}</title><style>body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#0d0d16;color:#eee}header{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid #222}header b{font-size:17px}header i{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,#BF5AF2,#FF375F)}main{padding:24px 20px}h1{font-size:30px;line-height:1.1;margin:8px 0 10px}.tag{display:inline-block;font:700 11px system-ui;letter-spacing:.06em;color:#c9b8ff;background:#2a2248;padding:3px 8px;border-radius:6px}p{color:#aab}.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:14px;margin-top:18px}.c i{display:block;aspect-ratio:1;border-radius:12px}.c b{display:block;margin-top:6px}.c span{font-size:12px;color:#889}small{color:#667}</style></head><body><header><i></i><b>${esc(name)}</b></header><main><span class="tag">LIVE ON ${esc(svHostPort(pv.url))}</span><h1>Find the song from that stream.</h1><p>The ${esc(name)} dev server, page <code>${esc(path)}</code>.</p><div class="g">${cards}</div><p><small>${saves?'Reloaded on save '+saves+(saves>1?' times':' time'):'Demo page: the app shows your real dev server here'}</small></p></main></body></html>`,false);
+}
+function svPvLayout(t){
+  const pv=t.pv,st=t.body.querySelector('.wv-stage'),box=t.body.querySelector('.wv-frame');if(!st||!st.clientWidth)return;
+  const W=st.clientWidth,H=st.clientHeight,d=pv.mock?null:SV_SIZES[SVP.dev];let w,h,s=1;
+  if(!d){w=W;h=H;}else{[w,h]=SVP.rot?[d[1],d[0]]:d;s=Math.min(1,(W-28)/w,(H-28)/h);}
+  const cls='wv-frame '+(d?SVP.dev:'full');if(box.className!==cls)box.className=cls;
+  box.style.width=Math.round(w*s)+'px';box.style.height=Math.round(h*s)+'px';box.style.left=Math.round((W-w*s)/2)+'px';box.style.top=(d?Math.round((H-h*s)/2):0)+'px';
+  if(pv.fr){pv.fr.style.width=w+'px';pv.fr.style.height=h+'px';pv.fr.style.transform=s<1?`scale(${s})`:'';}
+  pv.scale=s;pv.size=[w,h];const lab=t.body.querySelector('.wv-size'),txt=d?`${w} x ${h}, ${Math.round(s*100)}%`:'';if(lab.textContent!==txt)lab.textContent=txt;lab.classList.toggle('on',!!d);
+}
+/* the nav row, the title bar, the overlay for a server that is not running, and the strip's server panes */
+function svPvChrome(t){
+  const pv=t.pv,s=svPvServer(t),b=t.body,pick=b.querySelector('.wv-pick');
+  const name=pv.mock?'Mockups':s?svName(s):pv.url?svHostPort(pv.url):'Pick a server';
+  pick.querySelector('b').textContent=name;pick.querySelector('.pt').textContent=!pv.mock&&s?.port?':'+s.port:'';
+  pick.querySelector('.sv-dot').className='sv-dot '+(pv.mock?'mock':s?.st||'stopped');
+  const shown=svPvShown(t),inp=b.querySelector('.wv-url input');if(document.activeElement!==inp&&inp.value!==shown)inp.value=shown;
+  b.querySelector('.wv-url .sv-dot').className='sv-dot '+(pv.mock?'mock':s?.st||'stopped');
+  const sub=t.el.querySelector('.bar .path bdi'),subT=pv.mock?shown:s?.fw?s.fw+', '+svHostPort(pv.url):svHostPort(pv.url);if(sub.textContent!==subT){sub.textContent=subT;sub.parentElement.title=subT;}
+  b.querySelector('[data-wv=back]').disabled=pv.hi<=0;b.querySelector('[data-wv=fwd]').disabled=pv.hi>=pv.hist.length-1;
+  b.querySelector('[data-wv=browser]').disabled=!!pv.mock||!pv.url;
+  for(const x of b.querySelectorAll('.wv-devs button,[data-wv=rot]'))x.disabled=!!pv.mock;
+  /* down: its server stopped or is starting, or (the app) nothing listens on its port any more */
+  const port=svPortOf(pv.url),gone=!s&&REAL&&SV.b?.kind==='tauri'&&SV.portsAt>(pv.at||0)&&!SV.ports.some(p=>p.port===port);
+  const down=!pv.mock&&!!pv.url&&((s&&s.st!=='running')||gone);
+  if(down!==pv.down){pv.down=down;b.classList.toggle('down',down);if(!down&&pv.url)svPvLoad(t);}
+  if(down){const box=b.querySelector('.wv-over .box');box.querySelector('h4').textContent=(s?svName(s):svHostPort(pv.url))+(s?.st==='starting'?' is starting':' is not running');
+    box.querySelector('p').innerHTML=s?.st==='starting'?'The page loads once it is ready.':`Nothing answers on <code>${esc(svHostPort(pv.url))}</code>.`;
+    const tl=box.querySelector('.sv-tail');tl.dataset.svtail=s?.k||'';svFillTail(tl,s);tl.hidden=!s?.t;
+    const acts=s?.st==='stopped'?`<button class="mini pri" data-wvs="start">${svIc('play')}Start ${esc(svName(s))}</button>`:'';
+    const a=box.querySelector('.acts');if(a._h!==acts){a._h=acts;a.innerHTML=acts;}}
+  if(pv.strip&&pv.tab!=='mockups')svPvStripPaint(t);
+}
+async function svPvClick(t,e){
+  const pv=t.pv,b=e.target.closest('button');if(!b||b.disabled)return;
+  if(b.dataset.wvd){SVP.dev=b.dataset.wvd;svSave();for(const x of t.body.querySelectorAll('.wv-devs button'))x.setAttribute('aria-pressed',String(x.dataset.wvd===SVP.dev));svPvLayout(t);return;}
+  if(b.dataset.wvt){pv.tab=SVP.tab=b.dataset.wvt;svSave();for(const x of t.body.querySelectorAll('.wv-tabs button'))x.setAttribute('aria-pressed',String(x.dataset.wvt===pv.tab));svPvStrip(t);svTailSync();return;}
+  if(b.dataset.wvs==='start'){const s=svPvServer(t);if(s)svStartAgain(s);return;}
+  if(b.dataset.mk){svPvMockClick(t,b.dataset.mk);return;}
+  if(b.dataset.sv){svClick(e);return;}
+  switch(b.dataset.wv){
+    case 'pick':svPvPick(t,b);break;
+    case 'back':if(pv.hi>0){pv.hi--;pv.mock=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
+    case 'fwd':if(pv.hi<pv.hist.length-1){pv.hi++;pv.mock=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
+    case 'reload':svPvLoad(t);break;
+    case 'live':SVP.live=!SVP.live;svSave();b.setAttribute('aria-pressed',String(SVP.live));toast(SVP.live?'Reload on save is on':'Reload on save is off');break;
+    case 'rot':SVP.rot=!SVP.rot;svSave();b.setAttribute('aria-pressed',String(SVP.rot));svPvLayout(t);break;
+    case 'browser':svBrowser(pv.url);break;
+    case 'strip':pv.strip=SVP.strip=!pv.strip;svSave();b.setAttribute('aria-pressed',String(pv.strip));t.body.classList.toggle('nostrip',!pv.strip);
+      if(pv.strip){const a=t.body.querySelector('.wv-strip');a.classList.remove('in');void a.offsetWidth;a.classList.add('in');svPvStrip(t);}svTailSync();break;
+    case 'folder':svPvFolderMenu(t,b);break;
+    case 'send':svPvSend(t);break;
+    case 'target':svPvTargetMenu(t,b);break;
+  }
+}
+/* the server picker: every server on this PC, the Other ports, and Mockups */
+function svPvPick(t,b){
+  if(SV.b?.every)svPoll();
+  const {servers,other}=svState(),r=b.getBoundingClientRect();
+  const it=s=>[s.top?chipCode(baseName(s.top)):'●',s.other&&!s.top?s.p.name:svName(s),s.top?pathColor(s.top):'#FFC53D',()=>{if(s.st==='stopped'){svStartAgain(s);t.pv.k=s.k;svPvTop(t,s.top);t.pv.url=s.url;svPvChrome(t);return;}t.pv.k=s.k;svPvTop(t,s.top);svPvGo(t,s.url,true);},
+    (s.port?':'+s.port:'')+(s.fw?' '+s.fw:s.other&&s.top?' '+s.p.name:'')+(s.st==='stopped'?', stopped':'')];
+  const groups=[{title:'',items:servers.map(it)}];
+  if(other.length)groups.push({title:'Other ports',items:other.map(it)});
+  const top=t.pv.top||svTopOf(rootPath);
+  groups.push({title:'',items:[[svIc('grid'),'Mockups','#D97757',()=>{t.pv.mock=null;svPvMocks(t,null,true);},top?baseName(top):'']]});
+  if(!servers.length&&!other.length)groups[0]={title:'',items:[['·','No dev servers found','#98989D',()=>{},'start one from a project']]};
+  openMenu(r.left,r.bottom+6,{title:'Dev servers on this PC',noShells:true,groups});
+}
+/* reload on save: a file in the project changed (the app's watcher, or a save in Helm) */
+function svChanged(p){
+  if(!p||SV_SKIP.test(p))return;
+  for(const t of svPreviews()){const pv=t.pv,root=pv.mock?FS.parent(pv.mock):pv.top;if(!SVP.live||!root||!within(p,root))continue;
+    clearTimeout(pv.saveT);pv.saveT=setTimeout(()=>{if(!tiles.includes(t))return;pv.saveReloads++;log.debug('servers','reload on save',{n:pv.saveReloads});
+      svPvLoad(t);if(pv.mock&&within(p,pv.mockDir||''))svPvMocks(t,pv.mockDir,false,true);},350);}
+}
+
+/* ---- the strip: Mockups, Phone, Server ---- */
+function svPvStrip(t){
+  const pv=t.pv,sb=t.body.querySelector('.wv-sb');if(!pv.strip||!sb)return;
+  if(pv.tab==='mockups'){if(sb.dataset.tab!=='mockups'){sb.dataset.tab='mockups';sb.innerHTML='';}svPvMocks(t,pv.mockDir,false,true);}
+  else{sb.dataset.tab=pv.tab;sb._h='';svPvStripPaint(t);}
+}
+function svPvStripPaint(t){
+  const pv=t.pv,sb=t.body.querySelector('.wv-sb');if(!pv.strip||!sb||sb.dataset.tab==='mockups')return;const s=pv.mock?null:svPvServer(t);let h;
+  if(pv.tab==='phone')h=s?`<div data-svk="${esc(s.k)}">${svQrHTML(s,true)}</div>`:`<div class="sv-qroff"><b>${pv.mock?'A mockup is showing':'No server'}</b><span>Pick a dev server to open it on a phone.</span></div>`;
+  else h=s?`<div class="sv-in" data-svk="${esc(s.k)}">${svHead(s)}${s.other?svOtherNote(s):`<div class="sv-tail" data-svtail="${esc(s.k)}"></div>`}${svActs(s,'pv')}${svFoot(s)}</div>`:`<div class="sv-qroff"><b>No server</b><span>Pick one above, or start one from a project's right-click menu.</span></div>`;
+  if(sb._h!==h){sb._h=h;sb.innerHTML=h;svFillTail(sb.querySelector('[data-svtail]'),s);}
+  if(pv.tab==='phone')svLanSoon();
+}
+/* the default folder of mockups: <project>\mockups (or its first subfolder with HTML files), else the project */
+async function svMockDefault(top){
+  if(!top)return null;const html=async d=>{try{return (await FS.list(d)).filter(e=>!e.dir&&/\.html?$/i.test(e.name)).length;}catch{return 0;}};
+  const m=top+FS.sep+'mockups';let subs=[];try{subs=(await FS.list(m)).filter(e=>e.dir);}catch{return (await html(top))?top:null;}
+  if(await html(m))return m;for(const s of subs.slice(0,12))if(await html(s.path))return s.path;return (await html(top))?top:m;
+}
+async function svPvMocks(t,dir,show,keep){
+  const pv=t.pv;
+  if(!dir)dir=pv.mockDir||await svMockDefault(pv.top||svTopOf(rootPath));
+  if(!tiles.includes(t))return;
+  if(!pv.strip&&show){pv.strip=SVP.strip=true;svSave();t.body.classList.remove('nostrip');t.body.querySelector('[data-wv=strip]').setAttribute('aria-pressed','true');}
+  if(pv.tab!=='mockups'&&(show||!keep)){pv.tab=SVP.tab='mockups';svSave();for(const x of t.body.querySelectorAll('.wv-tabs button'))x.setAttribute('aria-pressed',String(x.dataset.wvt==='mockups'));}
+  const changed=dir!==pv.mockDir;pv.mockDir=dir;
+  let files=[];if(dir)try{files=(await FS.list(dir)).filter(e=>!e.dir&&/\.html?$/i.test(e.name)).sort((a,b)=>NAME_CMP.compare(a.name,b.name)).slice(0,12);}catch{}
+  pv.mockFiles=files.map(f=>f.path);
+  if(changed){pv.pick=null;}
+  if(!pv.top&&dir)svPvTop(t,svTopOf(dir));
+  const sb=t.body.querySelector('.wv-sb');
+  if(pv.strip&&pv.tab==='mockups'&&sb){sb.dataset.tab='mockups';svPvMocksPaint(t,files);}
+  if(show&&files.length&&!pv.mock)svPvMockClick(t,files[0].path,true);
+  else if(show&&!files.length)toast('No HTML files in '+(dir?baseName(dir):'this project'));
+}
+function svPvMocksPaint(t,files){
+  const pv=t.pv,sb=t.body.querySelector('.wv-sb'),rel=pv.mockDir?(pv.top&&within(pv.mockDir,pv.top)&&FS.norm(pv.mockDir)!==FS.norm(pv.top)?pv.mockDir.slice(pv.top.length+1):baseName(pv.mockDir)).replace(/\\/g,'/'):'';
+  const key=JSON.stringify([pv.mockDir,pv.mockFiles]);
+  if(sb._key!==key){sb._key=key;pv.io?.disconnect();
+    sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code title="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" title="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button></div>
+      <div class="wv-mk">${files.length?files.map(f=>`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(f.name)}"><span class="lab"><b>${esc(f.name.replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`).join(''):`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
+      ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}<div class="wv-send"></div>`;
+    pv.io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){pv.io.unobserve(en.target);svPvThumb(t,en.target);}},{root:sb});
+    for(const m of sb.querySelectorAll('.sv-mk'))pv.io.observe(m);}
+  for(const m of sb.querySelectorAll('.sv-mk')){m.setAttribute('aria-pressed',String(m.dataset.mk===pv.pick));m.classList.toggle('cur',m.dataset.mk===pv.mock);}
+  const who=svSendTarget(t),send=sb.querySelector('.wv-send'),name=pv.pick?baseName(pv.pick):'';
+  const h=`<span class="who"><span class="state ${who?who.ag?.st==='working'?'busy':who.state:'dead'}"></span>${who?'To Claude in '+esc(ckName(who))+(pv.target?'':', who made them'):'No Claude window'}</span><button class="ib" data-wv="target" title="Send to another Claude window" aria-label="Send to another Claude window">▾</button>
+    <button class="mini cl" data-wv="send"${pv.pick&&who?'':' disabled'}>${svIc('send')}${pv.pick?'Send '+esc(name):'Pick one to send'}</button>`;
+  if(files.length&&send._h!==h){send._h=h;send.innerHTML=h;}
+}
+/* a thumbnail: the mockup in a frame with no scripts and no network, scaled down */
+async function svPvThumb(t,btn){
+  const pv=t.pv,p=btn.dataset.mk,box=btn.querySelector('.sv-thumb');let text='';
+  try{const r=await FS.load(p);text=r.kind==='text'?r.text:'';}catch{}
+  if(!tiles.includes(t)||!btn.isConnected)return;
+  const fr=document.createElement('iframe');fr.setAttribute('sandbox','');fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.tabIndex=-1;fr.title='';
+  const doc=pvSrcdoc(text,false);
+  if(IN_TAURI&&desktop?.helm?.previewPut){try{const id=await desktop.helm.previewPut(doc,false);pv.thumbs.set(p,id);fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');}catch{return;}}
+  else fr.srcdoc=doc;
+  const fit=()=>{const w=box.clientWidth;if(w)fr.style.transform=`scale(${w/1000})`;};box.appendChild(fr);fit();requestAnimationFrame(fit);
+}
+function svPvMockClick(t,p,quiet){
+  const pv=t.pv;
+  if(pv.mock===p&&!quiet){pv.pick=pv.pick===p?null:p;}
+  else{pv.mock=p;svPvLoad(t);}
+  svPvMocksPaint(t,pv.mockFiles.map(x=>({path:x,name:baseName(x)})));svPvLayout(t);
+}
+async function svPvFolderMenu(t,b){
+  const top=t.pv.top||svTopOf(rootPath),cands=[];
+  const scan=async(d,depth)=>{let es=[];try{es=await FS.list(d);}catch{return;}
+    if(es.some(e=>!e.dir&&/\.html?$/i.test(e.name)))cands.push(d);
+    if(depth<2)for(const e of es.filter(e=>e.dir&&!/^(node_modules|\.git|dist|build|target|\.next)$/i.test(e.name)).slice(0,30)){if(cands.length>=14)break;await scan(e.path,depth+1);}};
+  if(top)await scan(top,0);
+  const r=b.getBoundingClientRect(),rel=d=>top&&within(d,top)&&FS.norm(d)!==FS.norm(top)?d.slice(top.length+1).replace(/\\/g,'/'):baseName(d);
+  openMenu(r.left,r.bottom+6,{title:'Folders with HTML files',noShells:true,groups:[{title:'',items:cands.length?cands.map(d=>[svIc('folder'),rel(d),'#D97757',()=>{t.pv.mock=null;svPvMocks(t,d,true);}]):[['·','None found in '+(top?baseName(top):'this project'),'#98989D',()=>{}]]}]});
+}
+/* who gets the pick: a Claude window picked here, else the one in the project whose screen names the folder (it made
+   them), else the project's front-most one */
+function svSendTarget(t){
+  const pv=t.pv;if(pv.target&&tiles.includes(pv.target)&&pv.target.state!=='dead')return pv.target;
+  const top=pv.top||svTopOf(pv.mockDir),dn=pv.mockDir?baseName(pv.mockDir):'';
+  const ags=ckAgents().filter(a=>a.state!=='dead'&&(!top||within(a.cwd,top)||within(top,a.cwd)));
+  const made=dn?ags.find(a=>ckLines(a,200).some(l=>l.includes(dn))):null;
+  return made||ags.sort((x,y)=>(+y.el.style.zIndex||0)-(+x.el.style.zIndex||0))[0]||null;
+}
+function svPvTargetMenu(t,b){
+  const r=b.getBoundingClientRect(),ags=ckAgents().filter(a=>a.state!=='dead');
+  openMenu(r.left,r.top-6,{title:'Send the pick to',noShells:true,groups:[{title:'',items:ags.length?ags.map(a=>['✻','Claude · '+ckName(a),CLAUDE,()=>{t.pv.target=a;svPvMocksPaint(t,t.pv.mockFiles.map(x=>({path:x,name:baseName(x)})));},baseName(a.cwd)]):[['·','No Claude window is open','#98989D',()=>{}]]}]});
+}
+async function svPvSend(t){
+  const pv=t.pv,a=svSendTarget(t);if(!pv.pick||!a)return;
+  const rel=(pv.top&&within(pv.pick,pv.top)?pv.pick.slice(pv.top.length+1):pv.pick).replace(/\\/g,'/');
+  const text=`Go with ${baseName(pv.pick)} (${rel}).`;
+  log.info('servers','mockup sent to Claude',{files:pv.mockFiles.length});
+  a.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(80);a.sess.write('\r');
+  toast('Sent '+baseName(pv.pick)+' to Claude in '+ckName(a));jump(a);ckSoon(a,500);
+}
+/* starts once the world is known (mxStart): the backend; nothing polls until something shows ports */
+function svInit(){SV.b=svBackend();log.info('servers','ready',{kind:SV.b.kind});svPaint();}
 
 /* ==================== Ship ====================
    One Ship action per project that follows its push convention (Settings > Ship, prefilled from the user's rules):
@@ -7475,7 +8417,8 @@ function startDemo(){
 }
 /* activity-based state for real processes: busy while output flows, idle after a quiet moment */
 function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){busy=true;cb('busy');}clearTimeout(t);t=setTimeout(()=>{busy=false;cb('idle');},1200);};
-  return{onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
+  /* pid: the terminal's id in the Helm app (dev servers tie a listening port to its window by it) */
+  return{get pid(){return p.pid;},onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
     write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{}),ack:n=>p.ack?.(n)};}
 /* ==================== Tauri host ====================
    In the Helm desktop app (Tauri), tauriDesktop() stands in for the Claude desktop API: the same
@@ -7708,7 +8651,11 @@ function tauriDesktop(){
       adbConnect:host=>call('adb_connect',{host}),adbDisconnect:host=>call('adb_disconnect',{host}),
       adbInstall:(serial,apk,appId)=>call('adb_install',{serial,apk,appId}),adbFiles:serial=>call('adb_files',{serial}),
       adbPull:(serial,remote,dest)=>call('adb_pull',{serial,remote,dest}),androidProjects:tops=>call('android_projects',{tops}),
-      jobsList:tops=>call('jobs_list',{tops}),jobsRun:id=>call('jobs_run',{id}),jobsEnable:(id,on)=>call('jobs_enable',{id,on}),jobsLog:id=>call('jobs_log',{id})},
+      jobsList:tops=>call('jobs_list',{tops}),jobsRun:id=>call('jobs_run',{id}),jobsEnable:(id,on)=>call('jobs_enable',{id,on}),jobsLog:id=>call('jobs_log',{id}),
+      /* dev servers (round 11): the listening ports worth showing (with process, command line, folder, Helm terminal and
+         project), ending what holds one (after asking), the LAN address, opening an address in the browser */
+      portsList:(root,tops)=>call('ports_list',{root,tops}),portKill:(pid,name,started)=>call('port_kill',{pid,name,started}),
+      lanIp:()=>call('lan_ip'),openUrl:url=>call('open_url',{url})},
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
     app:{dock:{setIcon:ok}},
@@ -8859,7 +9806,7 @@ function mxTickSync(){
 function mxSync(){mcSync();adSync();jbSync();mxTickSync();}
 /* starts once the world is known (startDemo / startReal): the backends, the strip, saved watches and dock windows */
 async function mxStart(){
-  MC.b=mcBackend();AD.b=adBackend();JB.b=jbBackend();
+  MC.b=mcBackend();AD.b=adBackend();JB.b=jbBackend();svInit();
   /* the demo's saved pairings, as in the mockup (never a pairing code) */
   if(!AD.pairs)AD.pairs=REAL?[]:[{id:'p1',name:'Galaxy S23',ip:'192.168.1.57',port:40211},{id:'p2',name:'Lenovo Tab P12',ip:'192.168.1.63',port:35567},{id:'p3',name:'Pixel 8 Pro (Wi-Fi)',ip:'192.168.1.42',port:41239}];
   wtStart();

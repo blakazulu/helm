@@ -1,0 +1,628 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
+import net from 'node:net';
+import path from 'node:path';
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+import { launchApp, type HelmApp } from '../fixtures/app';
+import { REPO, logFiles, sandboxLogs } from '../fixtures/paths';
+import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
+
+/**
+ * Dev servers and the preview window (round 11, mockups/round11-devservers.html: variant 1's rail, variant 2's
+ * Servers tab, variant 3's preview window with its side strip).
+ *
+ * App: a tiny real server (node, in the sandbox's beta project, started from its package.json "dev" script through
+ * the project's right-click menu) prints a Vite-like banner with its Local address. Helm detects it from the terminal
+ * and from the PC's TCP table: the dot and port on the rail and the project row, the card and its actions, the Servers
+ * tab, the LAN address and QR (HELM_E2E_LAN fixes the address), the preview loads the page, the device sizes change the
+ * frame, a save in the project reloads it, the strip remembers being hidden, the mockup strip lists HTML files and Send
+ * to Claude types the pick into a fake agent window, restart and stop work, an orphan listener started outside Helm
+ * in the sandbox shows under Other ports and Kill asks first and ends only it, a page in the frame cannot reach Tauri's
+ * commands, and the ports are not polled once nothing shows them. Every server binds 127.0.0.1 only (never 0.0.0.0, so
+ * Windows Firewall never asks), and every process lives in the sandbox (stop() ends them).
+ * Demo: the same with the demo's fake servers.
+ */
+
+const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
+const FAKE = path.join(REPO, 'e2e', 'fixtures', 'fake-claude.mjs');
+
+/* ---------------- the pure readers ---------------- */
+
+const VITE = ['', '> songhunt@0.1.0 dev', '> vite', '', '', '  VITE v6.0.3  ready in 473 ms', '', '  ➜  Local:   http://localhost:5173/', '  ➜  Network: use --host to expose', '  ➜  press h + enter to show help'];
+const NEXT = ['PS C:\\Code\\Work\\poc> npm run dev', '', '> poc@0.9.0 dev', '> next dev', '', '   ▲ Next.js 15.1.0', '   - Local:        http://localhost:3000', '   - Network:      http://192.168.1.24:3000', '', ' ✓ Starting...', ' ✓ Ready in 2.2s', ' GET / 200 in 2611ms', ' GET /api/runs?limit=20 200 in 31ms'];
+const ASTRO = ['PS C:\\Code\\Personal\\showcase> npm run dev -- --host', '', ' astro  v5.1.1 ready in 412 ms', '', '┃ Local    http://localhost:4321/', '┃ Network  http://192.168.1.24:4321/', '', '17:02:11 watching for file changes...'];
+const HTTPS = ['C:\\Code\\Personal\\helm>python -m http.server 5517', 'Serving HTTP on :: port 5517 (http://[::]:5517/) ...', '::1 - - [28/Nov/2026 10:00:01] "GET / HTTP/1.1" 200 -'];
+const LOCALPY = ['PS C:\\site> python -m http.server 8000 --bind 127.0.0.1', 'Serving HTTP on 127.0.0.1 port 8000 (http://127.0.0.1:8000/) ...'];
+const STOPPED = [...VITE, '^C', 'PS C:\\Code\\Work\\songhunt> '];
+const NETSTAT = `
+Active Connections
+
+  Proto  Local Address          Foreign Address        State           PID
+  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1212
+  TCP    127.0.0.1:5173         0.0.0.0:0              LISTENING       20032
+  TCP    0.0.0.0:8080           0.0.0.0:0              LISTENING       30412
+  TCP    127.0.0.1:52811        127.0.0.1:52812        ESTABLISHED     4444
+  TCP    [::1]:5173             [::]:0                 LISTENING       20032
+  TCP    [::]:8080              [::]:0                 LISTENING       30412
+`;
+const IPCONFIG = `
+Windows IP Configuration
+
+
+Ethernet adapter vEthernet (WSL):
+
+   Connection-specific DNS Suffix  . :
+   IPv4 Address. . . . . . . . . . . : 172.25.80.1
+   Subnet Mask . . . . . . . . . . . : 255.255.240.0
+   Default Gateway . . . . . . . . . :
+
+Wireless LAN adapter Wi-Fi:
+
+   Connection-specific DNS Suffix  . : home
+   IPv6 Address. . . . . . . . . . . : fd00::1234
+   IPv4 Address. . . . . . . . . . . : 192.168.1.24
+   Subnet Mask . . . . . . . . . . . : 255.255.255.0
+   Default Gateway . . . . . . . . . : fe80::1%12
+                                       192.168.1.1
+`;
+
+test.describe('dev server readers', { tag: '@demo' }, () => {
+  test('terminal output: the address, what it is, local only or not, the LAN address, the command', async ({ preview }) => {
+    const { page } = preview;
+    const term = (l: string[]) => page.evaluate((lines) => (globalThis as any).eval('AGP').term(lines), l);
+    expect(await term(VITE)).toMatchObject({ url: 'http://localhost:5173/', fw: 'Vite 6.0.3', local: true, net: '' });
+    expect(await term(NEXT)).toMatchObject({ url: 'http://localhost:3000', fw: 'Next.js 15.1.0', local: false, net: 'http://192.168.1.24:3000', cmd: 'npm run dev' });
+    expect(await term(ASTRO)).toMatchObject({ url: 'http://localhost:4321/', fw: 'Astro 5.1.1', local: false, cmd: 'npm run dev -- --host' });
+    expect(await term(HTTPS)).toMatchObject({ url: 'http://[::]:5517/', fw: 'http.server', local: false, cmd: 'python -m http.server 5517' });
+    expect(await term(LOCALPY)).toMatchObject({ url: 'http://127.0.0.1:8000/', fw: 'http.server', local: true });
+    // a prompt after the address: the server has stopped
+    expect(await term(STOPPED)).toMatchObject({ url: '', prompt: true });
+    expect(await js(page, `svNormUrl('http://[::]:5517/')`)).toBe('http://localhost:5517/');
+    expect(await js(page, `svNormUrl('http://0.0.0.0:3000')`)).toBe('http://localhost:3000');
+  });
+
+  test('netstat, ipconfig, --host and which addresses may open', async ({ preview }) => {
+    const { page } = preview;
+    expect(await page.evaluate((t) => (globalThis as any).svNetstat(t), NETSTAT)).toEqual([
+      { port: 135, pid: 1212, localOnly: false },
+      { port: 5173, pid: 20032, localOnly: true },
+      { port: 8080, pid: 30412, localOnly: false },
+    ]);
+    expect(await page.evaluate((t) => (globalThis as any).svIpconfig(t), IPCONFIG)).toBe('192.168.1.24');
+    expect(await js(page, `svIpconfig('Windows IP Configuration\\n\\nEthernet adapter X:\\n   IPv4 Address. . : 169.254.3.4\\n   Default Gateway . : 10.0.0.1\\n')`)).toBe(null);
+    expect(await js(page, `[svWithHost('npm run dev'),svWithHost('pnpm run dev -- --open'),svWithHost('yarn dev'),svWithHost('npm run dev -- --host'),svWithHost('npx vite')]`)).toEqual([
+      'npm run dev -- --host',
+      'pnpm run dev -- --open --host',
+      'yarn dev --host',
+      'npm run dev -- --host',
+      'npx vite --host',
+    ]);
+    expect(await js(page, `['http://localhost:5173/','http://192.168.1.24:5173/x?y=1','http://example.com/','http://localhost:5173/"&calc','file:///C:/x'].map(svUrlOk)`)).toEqual([true, true, false, false, false]);
+  });
+
+  test('the QR code is a valid QR symbol of the right size', async ({ preview }) => {
+    const { page } = preview;
+    // version 2 (25 modules) for a typical LAN address; the finder patterns sit in three corners
+    const m = await js<boolean[][]>(page, `QR.matrix('http://192.168.1.24:5173/')`);
+    expect(m.length).toBe(25);
+    const finder = (x: number, y: number) => [0, 1, 2, 3, 4, 5, 6].every((i) => m[y][x + i] && m[y + 6][x + i] && m[y + i][x] && m[y + i][x + 6]);
+    expect(finder(0, 0) && finder(18, 0) && finder(0, 18)).toBe(true);
+    // the timing pattern alternates
+    expect([8, 9, 10, 11, 12].map((x) => m[6][x])).toEqual([true, false, true, false, true]);
+    // longer addresses step up a version; anything past version 10 is refused
+    expect((await js<boolean[][]>(page, `QR.matrix('http://192.168.100.200:51730/some/deeper/path?with=query&and=more')`)).length).toBeGreaterThan(25);
+    expect(await js(page, `QR.matrix('x'.repeat(400))`)).toBe(null);
+    expect(await js(page, `QR.svg('http://192.168.1.24:5173/').startsWith('<svg')`)).toBe(true);
+  });
+});
+
+/* ---------------- the demo ---------------- */
+
+test.describe('dev servers in the demo', { tag: '@demo' }, () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('start from the project menu: dot and port on the row and rail, the card, the Servers tab, the QR', async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const row = page.locator('#tree .row.repo', { hasText: 'pixel-notes' });
+    await row.click({ button: 'right' });
+    await page.locator('.menu .mi', { hasText: 'Start npm run dev' }).click();
+    // detected from the terminal: the pill on the row, the dot and port on the rail chip
+    await expect(row.locator('.sv-pill')).toHaveText('5173', { timeout: 15_000 });
+    await expect(row.locator('.sv-pill')).toHaveClass(/running/);
+    expect(await js(page, `[...railChips.values()].find(b=>b.dataset.top.endsWith('pixel-notes')).querySelector('.sv-port').textContent`)).toBe('5173');
+    expect(await js(page, `svState().servers[0].fw`)).toBe('Vite 6.0.3');
+    // the card: resting on the pill
+    await row.locator('.sv-pill').hover();
+    const card = page.locator('#svcard.on');
+    await expect(card).toContainText('pixel-notes');
+    await expect(card).toContainText('localhost:5173');
+    await expect(card.locator('[data-sv=preview]').first()).toBeVisible();
+    await expect(card.locator('[data-sv=restart]')).toBeEnabled();
+    await expect(card.locator('.sv-kill')).toHaveText('Kill port 5173');
+    await expect(card.locator('.sv-tail')).toContainText('Local');
+    // Phone: Vite listens on this PC only, so it offers --host instead of a QR
+    await card.locator('[data-sv=qr]').click();
+    await expect(card.locator('.sv-qroff')).toContainText('only listens on this PC');
+    await card.locator('[data-sv=host]').click();
+    await expect.poll(() => js(page, `svState().servers[0].local`), { timeout: 15_000 }).toBe(false);
+    expect(await js(page, `svState().servers[0].cmd`)).toBe('npm run dev -- --host');
+    await page.mouse.move(1180, 120);
+    await expect(page.locator('#svcard.on')).toHaveCount(0);
+    // the Servers tab: the server and the Other port (orbit-api, started outside Helm)
+    await page.keyboard.press('Control+Period');
+    await page.locator('#ck-panel [data-ck=tab][data-v=servers]').click();
+    const list = page.locator('#sv-list .sv-card');
+    await expect(list).toHaveCount(1);
+    await expect(list.first()).toContainText('pixel-notes');
+    await expect(list.first().locator('.sv-lan')).toHaveText('http://192.168.1.24:5173/');
+    await list.first().locator('.sv-urls [data-sv=qr]').click();
+    await expect(list.first().locator('.sv-qr svg')).toHaveCount(1);
+    expect(await list.first().locator('.sv-qr').getAttribute('data-qr')).toBe('http://192.168.1.24:5173/');
+    await expect(page.locator('#sv-other .sv-card')).toHaveCount(1);
+    await expect(page.locator('#sv-other .sv-card')).toContainText('orbit-api.exe');
+    await expect(page.locator('#ck-panel [data-ckn=servers]')).toHaveText('2');
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Kill port asks first, naming the process, and ends only it', async ({ preview }) => {
+    const { page } = preview;
+    // nothing is asked for until the Servers tab shows
+    await expect.poll(() => js(page, `!!SV.b`), { timeout: 10_000 }).toBe(true);
+    await page.keyboard.press('Control+Period');
+    await page.locator('#ck-panel [data-ck=tab][data-v=servers]').click();
+    await expect.poll(() => js(page, `SV.ports.length`), { timeout: 10_000 }).toBe(1);
+    await page.locator('#sv-other [data-sv=kill]').click();
+    const dlg = page.locator('.dlg');
+    await expect(dlg.locator('h3')).toHaveText('End orbit-api.exe on port 8080?');
+    await expect(dlg.locator('pre')).toContainText('PID 30412');
+    await dlg.locator('button', { hasText: 'Cancel' }).click();
+    expect(await js(page, `SV.ports.length`)).toBe(1);
+    await page.locator('#sv-other [data-sv=kill]').click();
+    await page.locator('.dlg button', { hasText: 'End orbit-api.exe' }).click();
+    await expect.poll(() => js(page, `SV.ports.length`)).toBe(0);
+    await expect(page.locator('#sv-other .sv-card')).toHaveCount(0);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('the preview window: device sizes, reload on save, the strip remembered, mockups sent to Claude, restart and stop', async ({ preview }) => {
+    test.setTimeout(90_000);
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('pixel-notes')`);
+    await js(page, `svRun(${JSON.stringify(top)},'npm run dev')`);
+    await expect.poll(() => js(page, `svState().servers.find(s=>s.st==='running')?.port`), { timeout: 15_000 }).toBe(5173);
+    // a Claude window in the project (it gets the mockup pick)
+    await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
+    await js(page, `svPreview(svState().servers[0])`);
+    const win = page.locator('section.tile.k-preview');
+    await expect(win).toHaveCount(1);
+    await expect.poll(() => js(page, `svPreviews()[0].pv.loads`), { timeout: 10_000 }).toBeGreaterThan(0);
+    expect(await js(page, `svPreviews()[0].pv.fr.srcdoc.includes('pixel-notes')`)).toBe(true);
+    await expect(win.locator('.wv-url input')).toHaveValue('http://localhost:5173/');
+    // device sizes: the frame is 375 wide on a phone, 768 on a tablet, the stage's width on desktop
+    await win.locator('[data-wvd=phone]').click();
+    expect(await js(page, `svPreviews()[0].pv.fr.offsetWidth`)).toBe(375);
+    await expect(win.locator('.wv-size')).toContainText('375 x 812');
+    await win.locator('[data-wv=rot]').click();
+    expect(await js(page, `svPreviews()[0].pv.fr.offsetWidth`)).toBe(812);
+    await win.locator('[data-wv=rot]').click();
+    await win.locator('[data-wvd=tablet]').click();
+    expect(await js(page, `svPreviews()[0].pv.fr.offsetWidth`)).toBe(768);
+    await win.locator('[data-wvd=desktop]').click();
+    expect(await js(page, `svPreviews()[0].pv.fr.offsetWidth===svPreviews()[0].el.querySelector('.wv-stage').clientWidth`)).toBe(true);
+    // reload on save: a save in the project reloads the page
+    const loads = await js<number>(page, `svPreviews()[0].pv.loads`);
+    await js(page, `openPeek(${JSON.stringify(top + '/src/App.tsx')})`);
+    const ta = page.locator('.peek textarea');
+    await expect(ta).toBeVisible();
+    await ta.fill('export default function App() {\n  return <main className="notes">Saved</main>;\n}\n');
+    await ta.press('Control+s');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => js(page, `svPreviews()[0].pv.saveReloads`), { timeout: 5000 }).toBe(1);
+    await expect.poll(() => js(page, `svPreviews()[0].pv.loads`), { timeout: 5000 }).toBeGreaterThan(loads);
+    // the strip: hidden, remembered for the next preview window
+    await expect(win.locator('.wv-strip')).toBeVisible();
+    await win.locator('[data-wv=strip]').click();
+    await expect(win.locator('.wv-strip')).toBeHidden();
+    expect(await js(page, `store.get('canvas-terminal-preview').strip`)).toBe(false);
+    await win.locator('[data-wv=strip]').click();
+    // Mockups: the project's mockups folder, three files; view one, pick it, send it to the Claude window
+    await win.locator('[data-wvt=mockups]').click();
+    await expect(win.locator('.wv-mh code')).toHaveText('mockups');
+    await expect(win.locator('.sv-mk')).toHaveCount(3);
+    await expect(win.locator('.sv-mk iframe')).toHaveCount(3);
+    await win.locator('.sv-mk', { hasText: 'v2-compact' }).click();
+    await expect.poll(() => js(page, `svPreviews()[0].pv.mock?.endsWith('v2-compact.html')`)).toBe(true);
+    await expect(win.locator('.wv-url input')).toHaveValue('mockups/v2-compact.html');
+    await win.locator('.sv-mk', { hasText: 'v2-compact' }).click();
+    await expect(win.locator('.sv-mk[aria-pressed=true]')).toHaveCount(1);
+    await expect(win.locator('.wv-send')).toContainText('To Claude in pixel-notes');
+    await win.locator('[data-wv=send]').click();
+    await expect.poll(() => js(page, `ckLines(tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(top)}),40).join('\\n')`), { timeout: 10_000 }).toContain('Go with v2-compact.html (mockups/v2-compact.html).');
+    // back to the server, then restart and stop it from the strip's Server pane
+    await win.locator('[data-wv=pick]').click();
+    await page.locator('.menu .mi', { hasText: ':5173' }).click();
+    await expect(win.locator('.wv-url input')).toHaveValue('http://localhost:5173/');
+    await win.locator('[data-wvt=server]').click();
+    await expect(win.locator('.wv-sb .sv-tail')).toContainText('Local');
+    await win.locator('.wv-sb [data-sv=restart]').click();
+    await expect.poll(() => js(page, `svState().servers[0].st`), { timeout: 10_000 }).toBe('running');
+    await expect.poll(() => js(page, `ckLines(tiles.find(t=>t.kind==='term'&&t.svCmd),80).filter(l=>/VITE v6/.test(l)).length`), { timeout: 10_000 }).toBe(2);
+    await win.locator('.wv-sb [data-sv=stop]').click();
+    await expect.poll(() => js(page, `svState().servers[0].st`), { timeout: 10_000 }).toBe('stopped');
+    await expect(win).toHaveClass(/\bdown\b|tile/);
+    await expect.poll(() => js(page, `svPreviews()[0].pv.down`)).toBe(true);
+    await expect(win.locator('.wv-over h4')).toHaveText('pixel-notes is not running');
+    // Start in the preview's overlay runs it again in its terminal
+    await win.locator('.wv-over [data-wvs=start]').click();
+    await expect.poll(() => js(page, `svState().servers[0].st`), { timeout: 10_000 }).toBe('running');
+    await expect.poll(() => js(page, `svPreviews()[0].pv.down`)).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('ports are only polled while something shows them', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `!!SV.b`), { timeout: 10_000 }).toBe(true);
+    await page.waitForTimeout(3500);
+    expect(await js(page, `SV.polls`)).toBe(0);
+    await page.keyboard.press('Control+Period');
+    await page.locator('#ck-panel [data-ck=tab][data-v=servers]').click();
+    await expect.poll(() => js(page, `SV.polls`)).toBeGreaterThan(0);
+    expect(await js(page, `!!SV.timer`)).toBe(true);
+    await page.keyboard.press('Control+Period');
+    expect(await js(page, `!!SV.timer`)).toBe(false);
+    const n = await js<number>(page, `SV.polls`);
+    await page.waitForTimeout(3500);
+    expect(await js(page, `SV.polls`)).toBe(n);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
+
+/* ---------------- the app ---------------- */
+
+/** A free TCP port on 127.0.0.1. */
+async function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on('error', reject);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address() as net.AddressInfo;
+      s.close(() => resolve(port));
+    });
+  });
+}
+/** Whether something accepts connections on 127.0.0.1:port. */
+const listening = (port: number) =>
+  new Promise<boolean>((resolve) => {
+    const c = net.connect({ port, host: '127.0.0.1' });
+    c.once('connect', () => (c.destroy(), resolve(true)));
+    c.once('error', () => resolve(false));
+  });
+
+/* A tiny dev server: serves its folder on 127.0.0.1 only (never 0.0.0.0: Windows Firewall would ask), prints a Vite-like
+   banner, logs requests and its own arguments, takes the probe page's report. */
+const SERVER = `import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const port = Number(process.argv[2]);
+fs.appendFileSync(path.join(dir, 'started.log'), process.argv.slice(2).join(' ') + '\\n');
+http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  fs.appendFileSync(path.join(dir, 'requests.log'), req.method + ' ' + u.pathname + '\\n');
+  if (u.pathname === '/report') { let b = ''; req.on('data', (d) => (b += d)); req.on('end', () => { fs.writeFileSync(path.join(dir, 'probe-report.json'), b); res.writeHead(204).end(); }); return; }
+  const f = path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname.slice(1));
+  if (!f.startsWith(dir) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return void res.writeHead(404).end('not found');
+  let body = fs.readFileSync(f, 'utf8');
+  if (f.endsWith('probe.html')) body = body.replace('PWNED', JSON.stringify(path.join(dir, 'pwned.txt')));
+  res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(body);
+}).listen(port, '127.0.0.1', () => {
+  console.log('\\n  VITE v6.0.3  ready in 42 ms\\n\\n  \\u279c  Local:   http://localhost:' + port + '/\\n  \\u279c  Network: use --host to expose\\n');
+});
+`;
+/* An orphan listener: started by the test, outside Helm, in the sandbox */
+const ORPHAN = `import http from 'node:http';
+http.createServer((req, res) => res.end('orphan')).listen(Number(process.argv[2]), '127.0.0.1');
+`;
+/* The probe: a page in the preview frame that tries every way to reach Helm's commands, then reports */
+const PROBE = `<!doctype html><title>probe</title><h1>Probe</h1><script>
+(async () => {
+  const r = {}, target = PWNED;
+  // the key Tauri's own script sends: caught from its fetch, then used directly
+  let key = '';
+  const of = window.fetch;
+  window.fetch = function (u, o) { try { key = key || new Headers(o && o.headers).get('Tauri-Invoke-Key') || ''; } catch (e) {} return of.apply(this, arguments); };
+  r.tauri = typeof window.__TAURI__;
+  r.internals = typeof window.__TAURI_INTERNALS__;
+  try { await window.__TAURI_INTERNALS__.invoke('helm_write_file', { path: target, data: 'pwned' }); r.invoke = 'ran'; }
+  catch (e) { r.invoke = 'refused: ' + String((e && e.message) || e).slice(0, 160); }
+  r.key = !!key;
+  window.fetch = of;
+  try {
+    const res = await fetch('http://ipc.localhost/helm_write_file', { method: 'POST', headers: { 'Content-Type': 'application/json', 'Tauri-Callback': '1', 'Tauri-Error': '2', 'Tauri-Invoke-Key': key }, body: JSON.stringify({ path: target, data: 'pwned' }) });
+    r.fetch = res.status + ' ' + (res.headers.get('Tauri-Response') || '-') + ' ' + (await res.text()).slice(0, 160);
+  } catch (e) { r.fetch = 'refused: ' + String(e).slice(0, 80); }
+  try { r.parent = typeof parent.document; } catch (e) { r.parent = 'refused'; }
+  try { r.parentTauri = typeof parent.__TAURI__; } catch (e) { r.parentTauri = 'refused'; }
+  try { top.location.href = 'about:blank#probe'; r.top = 'tried'; } catch (e) { r.top = 'refused'; }
+  await fetch('/report', { method: 'POST', body: JSON.stringify(r) });
+})();
+</script>`;
+
+test.describe('dev servers and the preview window in the app', { tag: '@app' }, () => {
+  test.describe.configure({ mode: 'serial' });
+  let root = '';
+  let beta = '';
+  let app: HelmApp;
+  let stop: () => Promise<void>;
+  let port = 0;
+  let orphanPort = 0;
+  let orphan: ChildProcess | null = null;
+  const LAN = '192.168.77.5';
+  const fakeLog = () => path.join(root, 'fake-claude.log');
+  const lines = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split(/\r?\n/).filter(Boolean) : []);
+  const server = (p: Page) =>
+    js<any>(p, `(()=>{const s=svState().servers.find(x=>x.top&&/beta$/i.test(x.top));return s?{st:s.st,port:s.port,url:s.url,fw:s.fw,cmd:s.cmd,local:s.local,pid:s.p?.pid??0,k:s.k}:null})()`);
+  const pv = (p: Page, expr: string) => js<any>(p, `(()=>{const t=svPreviews()[0];return t?(${expr}):null})()`);
+
+  test.beforeAll(async () => {
+    root = makeSandbox();
+    beta = path.join(root, 'beta');
+    port = await freePort();
+    orphanPort = await freePort();
+    fs.writeFileSync(path.join(beta, 'server.mjs'), SERVER);
+    const pkg = JSON.parse(fs.readFileSync(path.join(beta, 'package.json'), 'utf8'));
+    pkg.scripts.dev = `node server.mjs ${port}`;
+    fs.writeFileSync(path.join(beta, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
+    fs.writeFileSync(path.join(beta, 'probe.html'), PROBE);
+    fs.mkdirSync(path.join(beta, 'mockups'));
+    fs.writeFileSync(path.join(beta, 'mockups', 'v1-classic.html'), '<!doctype html><title>v1</title><h1>Classic bar</h1>');
+    fs.writeFileSync(path.join(beta, 'mockups', 'v2-compact.html'), '<!doctype html><title>v2</title><h1>Compact dock</h1>');
+    fs.writeFileSync(path.join(root, 'alpha', 'orphan.mjs'), ORPHAN);
+    ({ app, stop } = await launchApp(root, { HELM_E2E_LAN: LAN }));
+    await expect.poll(() => js<number>(app.page, 'tiles.filter(t=>t.term).length'), { timeout: 30_000 }).toBeGreaterThan(0);
+    await expect.poll(() => js<boolean>(app.page, '!!SV.b&&REPOS.size>=2'), { timeout: 20_000 }).toBe(true);
+  });
+  test.afterAll(async () => {
+    try {
+      orphan?.kill();
+    } catch {}
+    await stop?.();
+    if (root) await removeSandbox(root);
+  });
+
+  test('started from the project menu: detected, a dot and its port on the row and the rail, the card', async () => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    expect(await js(page, `SV.b.kind`)).toBe('tauri');
+    const row = page.locator('#tree .row.repo', { hasText: 'beta' });
+    await row.click({ button: 'right' });
+    await page.locator('.menu .mi', { hasText: 'Start npm run dev' }).click();
+    await expect.poll(() => server(page).then((s) => s?.st), { timeout: 30_000 }).toBe('running');
+    expect(await server(page)).toMatchObject({ port, url: `http://localhost:${port}/`, fw: 'Vite 6.0.3', cmd: 'npm run dev', local: true });
+    expect(await listening(port)).toBe(true);
+    await expect(row.locator('.sv-pill')).toHaveText(String(port));
+    expect(await js(page, `[...railChips.values()].find(b=>/beta$/i.test(b.dataset.top)).querySelector('.sv-port').textContent`)).toBe(String(port));
+    // the card (resting on the pill): it asks for the ports, which tie the listener to the terminal and the project
+    await row.locator('.sv-pill').hover();
+    const card = page.locator('#svcard.on');
+    await expect(card).toContainText('beta');
+    await expect(card.locator('.sv-link')).toHaveText(`localhost:${port}`);
+    await expect(card.locator('.sv-tail')).toContainText('Local');
+    await expect.poll(() => server(page).then((x) => x.pid), { timeout: 10_000 }).toBeGreaterThan(0);
+    const p = await js<any>(page, `SV.ports.find(p=>p.port===${port})`);
+    expect(p.name.toLowerCase()).toBe('node.exe');
+    expect(p.term).toBe(await js(page, `tiles.find(t=>t.svCmd).sess.pid`));
+    expect(p.top.toLowerCase()).toBe(beta.toLowerCase());
+    expect(p.localOnly).toBe(true);
+    await expect(card.locator('.sv-foot')).toContainText(`node.exe ${p.pid}`);
+    await expect(card.locator('.sv-kill')).toHaveText(`Kill port ${port}`);
+    // Phone: a Vite server on this PC only offers --host instead of a QR
+    await card.locator('[data-sv=qr]').click();
+    await expect(card.locator('.sv-qroff')).toContainText('only listens on this PC');
+    await expect(card.locator('[data-sv=host]')).toBeVisible();
+    await page.mouse.move(1150, 90);
+    await expect(page.locator('#svcard.on')).toHaveCount(0);
+    // the log: what was found and counts, never command lines
+    const log = logFiles(sandboxLogs(root)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+    expect(log).toContain('detected');
+    expect(log).not.toContain('server.mjs');
+  });
+
+  test('the Servers tab lists it with its local and LAN addresses; the QR carries the LAN address', async () => {
+    const { page } = app;
+    await page.keyboard.press('Control+Period');
+    await page.locator('#ck-panel [data-ck=tab][data-v=servers]').click();
+    const card = page.locator('#sv-list .sv-card');
+    await expect(card).toHaveCount(1);
+    await expect(card).toContainText('beta');
+    await expect(card.locator('.sv-urls [data-sv=preview]')).toHaveText(`http://localhost:${port}/`);
+    await expect(card.locator('.sv-urls [data-sv=host]')).toHaveText('--host');
+    await expect(card.locator('.sv-urls .sv-off')).toHaveText('off, this PC only');
+    await expect.poll(() => js(page, `SV.lan`), { timeout: 10_000 }).toBe(LAN);
+    // the QR as it shows once the server listens on the network
+    const html = await js<string>(page, `svQrHTML({...svState().servers.find(s=>s.port===${port}),local:false})`);
+    expect(html).toContain(`data-qr="http://${LAN}:${port}/"`);
+    expect(html).toContain('<svg');
+    await expect(page.locator('#ck-panel [data-ckn=servers]')).toHaveText('1');
+    await page.keyboard.press('Control+Period');
+  });
+
+  test('the preview loads the page; device sizes; a save in the project reloads it; the strip is remembered', async () => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    await js(page, `svPreview(svState().servers.find(s=>s.port===${port}))`);
+    const win = page.locator('section.tile.k-preview');
+    await expect(win).toHaveCount(1);
+    await expect.poll(() => pv(page, 't.pv.loads'), { timeout: 15_000 }).toBeGreaterThan(0);
+    const frame = page.frameLocator('section.tile.k-preview .wv-frame iframe');
+    await expect(frame.locator('h1')).toHaveText('Beta');
+    expect(lines(path.join(beta, 'requests.log'))).toContain('GET /');
+    // sandboxed, never with top navigation
+    expect(await pv(page, `t.pv.fr.getAttribute('sandbox')`)).toBe('allow-scripts allow-same-origin allow-forms allow-modals');
+    await win.locator('[data-wvd=phone]').click();
+    expect(await pv(page, 't.pv.fr.offsetWidth')).toBe(375);
+    await win.locator('[data-wvd=tablet]').click();
+    expect(await pv(page, 't.pv.fr.offsetWidth')).toBe(768);
+    await win.locator('[data-wvd=desktop]').click();
+    // reload on save: a file in the project changes (outside Helm), the watcher reloads the page
+    const gets = lines(path.join(beta, 'requests.log')).filter((l) => l === 'GET /').length;
+    fs.writeFileSync(path.join(beta, 'index.html'), '<h1>Beta saved</h1>\n');
+    await expect.poll(() => pv(page, 't.pv.saveReloads'), { timeout: 15_000 }).toBeGreaterThan(0);
+    await expect(frame.locator('h1')).toHaveText('Beta saved');
+    expect(lines(path.join(beta, 'requests.log')).filter((l) => l === 'GET /').length).toBeGreaterThan(gets);
+    // the strip: hidden, and a new preview window opens without it
+    await win.locator('[data-wv=strip]').click();
+    await expect(win.locator('.wv-strip')).toBeHidden();
+    await js(page, `closeTile(svPreviews()[0])`);
+    await expect(win).toHaveCount(0);
+    await js(page, `svPreview(svState().servers.find(s=>s.port===${port}))`);
+    await expect(win).toHaveCount(1);
+    await expect(win.locator('.wv-strip')).toBeHidden();
+    await win.locator('[data-wv=strip]').click();
+    await expect(win.locator('.wv-strip')).toBeVisible();
+    expect(await js(page, `store.get('canvas-terminal-preview').strip`)).toBe(true);
+  });
+
+  test('the Mockups strip lists the HTML files; Send to Claude types the pick into the agent window', async () => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    const env = `$env:FAKE_CLAUDE_LOG='${fakeLog().replace(/'/g, "''")}'`;
+    await js(page, `store.set('canvas-terminal-agent-cmd',${JSON.stringify(`${env}; node '${FAKE}'`)})`);
+    await js(page, `openAgent(${JSON.stringify(beta)},{cmd:CK.agentCmd()})`);
+    await expect.poll(() => lines(fakeLog()).some((l) => l.includes('"start"')), { timeout: 30_000 }).toBe(true);
+    await js(page, `bringToFront(svPreviews()[0])`);
+    const win = page.locator('section.tile.k-preview');
+    await win.locator('[data-wvt=mockups]').click();
+    await expect(win.locator('.wv-mh code')).toHaveText('mockups');
+    await expect(win.locator('.sv-mk')).toHaveCount(2);
+    await expect(win.locator('.sv-mk iframe')).toHaveCount(2);
+    // thumbnails: no scripts, no same origin, from the preview origin
+    expect(await pv(page, `[...t.el.querySelectorAll('.sv-mk iframe')].every(f=>f.getAttribute('sandbox')===''&&f.src.startsWith('http://helmpreview.localhost/'))`)).toBe(true);
+    await win.locator('.sv-mk', { hasText: 'v1-classic' }).click();
+    await expect(win.locator('.wv-url input')).toHaveValue('mockups/v1-classic.html');
+    await expect(page.frameLocator('section.tile.k-preview .wv-frame iframe').locator('h1')).toHaveText('Classic bar');
+    await win.locator('.sv-mk', { hasText: 'v1-classic' }).click();
+    await expect(win.locator('.sv-mk[aria-pressed=true]')).toHaveCount(1);
+    await expect(win.locator('.wv-send')).toContainText('To Claude in beta');
+    await win.locator('[data-wv=send]').click();
+    await expect
+      .poll(() => lines(fakeLog()).map((l) => JSON.parse(l)).filter((r) => r.ev === 'prompt').map((r) => r.text), { timeout: 15_000 })
+      .toContain('Go with v1-classic.html (mockups/v1-classic.html).');
+    // the Claude window came forward; back to the preview and its server
+    await js(page, `bringToFront(svPreviews()[0])`);
+    await win.locator('[data-wv=pick]').click();
+    await page.locator('.menu .mi', { hasText: `:${port}` }).click();
+    await expect(win.locator('.wv-url input')).toHaveValue(`http://localhost:${port}/`);
+  });
+
+  test('a page in the preview frame cannot reach Helm: no command runs, no parent, no top navigation', async () => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    const win = page.locator('section.tile.k-preview');
+    const input = win.locator('.wv-url input');
+    // only addresses on this PC
+    await input.fill('http://example.com/');
+    await input.press('Enter');
+    await expect(win.locator('.wv-url.bad')).toHaveCount(1);
+    expect(await pv(page, 't.pv.url')).toBe(`http://localhost:${port}/`);
+    await input.fill(`localhost:${port}/probe.html`);
+    await input.press('Enter');
+    const report = path.join(beta, 'probe-report.json');
+    await expect.poll(() => fs.existsSync(report), { timeout: 20_000 }).toBe(true);
+    const r = JSON.parse(fs.readFileSync(report, 'utf8'));
+    expect(fs.existsSync(path.join(beta, 'pwned.txt'))).toBe(false);
+    expect(r.tauri).toBe('undefined');
+    // Tauri's own invoke, with its real key, is refused for this origin (no capability names it); so is a direct call
+    if (r.internals !== 'undefined') {
+      expect(r.invoke).toMatch(/^refused/);
+      expect(r.key).toBe(true);
+    }
+    expect(r.fetch).not.toMatch(/^200 ok /);
+    expect(r.parent).toBe('refused');
+    expect(r.parentTauri).toBe('refused');
+    // Helm's page is still Helm
+    expect(await js(page, `tiles.length>0&&location.hostname`)).toBe('tauri.localhost');
+    expect(await pv(page, 't.pv.fr.src')).toBe(`http://localhost:${port}/probe.html`);
+  });
+
+  test('Restart with --host, Restart and Stop', async () => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    const started = () => lines(path.join(beta, 'started.log'));
+    expect(started()).toEqual([String(port)]);
+    const win = page.locator('section.tile.k-preview');
+    await win.locator('[data-wvt=phone]').click();
+    await win.locator('.wv-sb [data-sv=host]').click();
+    await expect.poll(() => started().length, { timeout: 30_000 }).toBe(2);
+    expect(started()[1]).toBe(`${port} --host`);
+    await expect.poll(() => server(page).then((s) => s?.st), { timeout: 20_000 }).toBe('running');
+    expect((await server(page)).cmd).toBe('npm run dev -- --host');
+    await win.locator('[data-wvt=server]').click();
+    await win.locator('.wv-sb [data-sv=restart]').click();
+    await expect.poll(() => started().length, { timeout: 30_000 }).toBe(3);
+    await expect.poll(() => server(page).then((s) => s?.st), { timeout: 20_000 }).toBe('running');
+    await expect.poll(() => listening(port), { timeout: 10_000 }).toBe(true);
+    await win.locator('.wv-sb [data-sv=stop]').click();
+    await expect.poll(() => server(page).then((s) => s?.st), { timeout: 20_000 }).toBe('stopped');
+    await expect.poll(() => listening(port), { timeout: 10_000 }).toBe(false);
+    await expect.poll(() => pv(page, 't.pv.down'), { timeout: 10_000 }).toBe(true);
+    await expect(win.locator('.wv-over h4')).toHaveText('beta is not running');
+    // Start, from the preview: its terminal runs it again
+    await win.locator('.wv-over [data-wvs=start]').click();
+    await expect.poll(() => server(page).then((s) => s?.st), { timeout: 30_000 }).toBe('running');
+    await expect.poll(() => listening(port), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => pv(page, 't.pv.down'), { timeout: 10_000 }).toBe(false);
+  });
+
+  test('an orphan listener shows under Other ports; Kill asks first, then ends only it', async () => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    orphan = spawn(process.execPath, [path.join(root, 'alpha', 'orphan.mjs'), String(orphanPort)], { cwd: path.join(root, 'alpha'), stdio: 'ignore', windowsHide: true });
+    await expect.poll(() => listening(orphanPort), { timeout: 10_000 }).toBe(true);
+    await page.keyboard.press('Control+Period');
+    await page.locator('#ck-panel [data-ck=tab][data-v=servers]').click();
+    const other = page.locator('#sv-other .sv-card');
+    await expect(other).toHaveCount(1, { timeout: 15_000 });
+    await expect(other).toContainText(`:${orphanPort}`);
+    await expect(other).toContainText('node.exe');
+    const o = await js<any>(page, `SV.ports.find(p=>p.port===${orphanPort})`);
+    expect(o.pid).toBe(orphan.pid);
+    expect(o.term).toBe(null);
+    expect(o.top.toLowerCase()).toBe(path.join(root, 'alpha').toLowerCase());
+    await other.locator('[data-sv=kill]').click();
+    const dlg = page.locator('.dlg');
+    await expect(dlg.locator('h3')).toHaveText(`End node.exe on port ${orphanPort}?`);
+    await expect(dlg.locator('pre')).toContainText(`PID ${orphan.pid}`);
+    await expect(dlg.locator('pre')).toContainText('orphan.mjs');
+    await dlg.locator('button', { hasText: 'Cancel' }).click();
+    await page.waitForTimeout(500);
+    expect(await listening(orphanPort)).toBe(true);
+    await other.locator('[data-sv=kill]').click();
+    await page.locator('.dlg button', { hasText: 'End node.exe' }).click();
+    await expect.poll(() => orphan!.exitCode !== null || orphan!.signalCode !== null, { timeout: 15_000 }).toBe(true);
+    expect(await listening(orphanPort)).toBe(false);
+    await expect(other).toHaveCount(0, { timeout: 10_000 });
+    // only it: Helm's own server still serves
+    expect(await listening(port)).toBe(true);
+    await page.keyboard.press('Control+Period');
+  });
+
+  test('the ports are not polled once nothing shows them', async () => {
+    const { page } = app;
+    await js(page, `for(const t of svPreviews())closeTile(t);ckPanel(false,true);svCardHide();`);
+    await expect.poll(() => js(page, `!!SV.timer`), { timeout: 5000 }).toBe(false);
+    await page.waitForTimeout(1000);
+    const n = await js<number>(page, `SV.polls`);
+    await page.waitForTimeout(4000);
+    expect(await js(page, `SV.polls`)).toBe(n);
+    // the rail still shows the server (from its terminal, no polling needed)
+    await expect(page.locator('#tree .row.repo', { hasText: 'beta' }).locator('.sv-pill')).toHaveText(String(port));
+  });
+});

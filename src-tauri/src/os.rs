@@ -85,6 +85,25 @@ pub fn open_path(path: &str) -> Result<(), String> {
     }
 }
 
+/// Opens an http address in the default browser (the caller has checked it is
+/// one): ShellExecute, or Explorer started as the desktop user when Helm runs
+/// elevated, so the browser never runs as administrator.
+pub fn open_url(url: &str, elevated: bool) -> Result<(), String> {
+    match open_via(elevated) {
+        OpenVia::Shell => shell_open(url),
+        OpenVia::DesktopUser => {
+            let exe = explorer_exe();
+            let line = format!(
+                "{} {}",
+                admin::quote_arg(exe.as_os_str()),
+                admin::quote_arg(OsStr::new(url))
+            );
+            admin::spawn_as_desktop_user(exe.as_os_str(), &line, None)
+                .map_err(|e| format!("EIO: could not open the address without admin rights ({e})"))
+        }
+    }
+}
+
 /// ShellExecute "open".
 fn shell_open(path: &str) -> Result<(), String> {
     let file = HSTRING::from(path);

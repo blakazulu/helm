@@ -1121,3 +1121,76 @@ pub async fn jobs_log(state: TasksState<'_>, id: String) -> Result<Vec<String>, 
     })
     .await?
 }
+
+// ---- dev servers (round 11) ------------------------------------------------
+
+/// The listening ports worth showing (dev servers, ports under a Helm terminal,
+/// processes in a project), asked only while the Servers tab, a server card or a
+/// preview window is open. Logs counts only: never command lines or folders.
+#[tauri::command]
+pub async fn ports_list(
+    ptys: tauri::State<'_, crate::pty::Ptys>,
+    root: Option<String>,
+    tops: Vec<String>,
+) -> Result<Vec<crate::servers::Listener>, String> {
+    let shells = ptys.shells();
+    blocking(move || {
+        timed_with("servers", "ports", OkLevel::Debug, |kv| {
+            let list = crate::servers::list(root.as_deref(), &tops, &shells);
+            kv.num("ports", list.len()).num(
+                "in_terminals",
+                list.iter().filter(|l| l.term.is_some()).count(),
+            );
+            Ok(list)
+        })
+    })
+    .await?
+}
+
+/// Ends what holds a port, after the page asked the user (or a stopped server's
+/// grace period ran out). `started` is the start time the port list gave.
+#[tauri::command]
+pub async fn port_kill(
+    pid: u32,
+    name: String,
+    started: String,
+) -> Result<crate::machine::Killed, String> {
+    blocking(move || {
+        timed_with("servers", "kill port", OkLevel::Info, |kv| {
+            kv.str("name", &name);
+            let started: u64 = started
+                .parse()
+                .map_err(|_| "That port list is out of date: open it again".to_string())?;
+            let r = crate::servers::kill(pid, &name, (started != 0).then_some(started))?;
+            kv.num("ended", r.ended);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
+/// The PC's IPv4 address on its network (for the phone's QR code), or none.
+#[tauri::command]
+pub async fn lan_ip() -> Result<Option<String>, String> {
+    blocking(move || {
+        timed_with("servers", "lan address", OkLevel::Debug, |kv| {
+            let ip = crate::servers::lan_ip();
+            kv.num("found", ip.is_some());
+            Ok(ip)
+        })
+    })
+    .await?
+}
+
+/// Opens a dev server's address in the system browser (local and LAN addresses
+/// only). The log gets the host and port, never the path or query.
+#[tauri::command]
+pub async fn open_url(url: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("servers", "open in browser", OkLevel::Info, |kv| {
+            kv.str("at", &crate::servers::host_port(&url));
+            crate::servers::open_url(&url)
+        })
+    })
+    .await?
+}

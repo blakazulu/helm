@@ -1,4 +1,4 @@
-//! The HTML file preview's own origin.
+//! The HTML file preview's own origin, and where frames may go.
 //!
 //! An HTML file shows in a sandboxed iframe. A `srcdoc` frame would inherit
 //! Helm's page CSP, whose script hashes block every inline script, so "Run
@@ -27,8 +27,9 @@ use tauri::http::{Request, Response, StatusCode, header};
 /// The URI scheme the preview frame loads from.
 pub const SCHEME: &str = "helmpreview";
 /// Pages kept for reloads of the frame (a device switch does not reload it,
-/// Run scripts does and puts the page again).
-const KEEP: usize = 8;
+/// Run scripts does and puts the page again). The preview window's Mockups
+/// strip keeps up to 12 thumbnails and the mockup it shows.
+const KEEP: usize = 24;
 /// The largest page kept (the page sends text files up to 2 MB).
 pub const MAX_BYTES: usize = 8 * 1024 * 1024;
 
@@ -129,12 +130,28 @@ impl Previews {
     }
 }
 
-/// Where a frame may go: only a page of the preview origin (and the empty
-/// first document of a new frame).
+/// Where a frame may go: a page of the preview origin, the empty first
+/// document of a new frame, or a dev server on this PC (`dev_server`).
 pub fn frame_may_load(uri: &str) -> bool {
     uri.starts_with("http://helmpreview.localhost/")
         || uri.starts_with("https://helmpreview.localhost/")
         || uri == "about:blank"
+        || dev_server(uri)
+}
+
+/// A dev server on this PC, for the preview window: plain http on
+/// `localhost` or `127.0.0.1`, any port, no user name or password. Its origin
+/// is never Helm's own (`http://tauri.localhost`), and Tauri treats it as a
+/// remote origin: no capability names it (`capabilities/default.json` has no
+/// `remote`), so it reaches none of Helm's commands.
+pub fn dev_server(uri: &str) -> bool {
+    let Ok(u) = tauri::Url::parse(uri) else {
+        return false;
+    };
+    u.scheme() == "http"
+        && matches!(u.host_str(), Some("localhost" | "127.0.0.1"))
+        && u.username().is_empty()
+        && u.password().is_none()
 }
 
 #[cfg(test)]
@@ -190,6 +207,23 @@ mod tests {
         assert!(!frame_may_load("http://tauri.localhost/"));
         assert!(!frame_may_load("http://helmpreview.localhost.evil.test/"));
         assert!(!frame_may_load("http://ipc.localhost/helm_exec"));
+    }
+
+    #[test]
+    fn frames_may_show_dev_servers_on_this_pc_only() {
+        assert!(frame_may_load("http://localhost:5173/"));
+        assert!(frame_may_load("http://localhost:3000/charts?x=1#top"));
+        assert!(frame_may_load("http://127.0.0.1:8000/"));
+        assert!(frame_may_load("http://localhost/"));
+        assert!(!frame_may_load("https://localhost:5173/"));
+        assert!(!frame_may_load("http://localhost.evil.test:5173/"));
+        assert!(!frame_may_load("http://ipc.localhost/helm_exec"));
+        assert!(!frame_may_load("http://tauri.localhost/"));
+        assert!(!frame_may_load("http://helmmedia.localhost/x"));
+        assert!(!frame_may_load("http://192.168.1.24:5173/"));
+        assert!(!frame_may_load("http://user:pw@localhost:5173/"));
+        assert!(!frame_may_load("file:///C:/Windows/win.ini"));
+        assert!(!frame_may_load("javascript:alert(1)"));
     }
 
     #[test]

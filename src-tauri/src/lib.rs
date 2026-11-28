@@ -23,6 +23,7 @@ mod perf;
 mod preview;
 mod pty;
 mod search;
+mod servers;
 mod settings;
 mod transfer;
 mod watch;
@@ -63,9 +64,10 @@ fn browser_keys_off(main: &tauri::WebviewWindow) -> Result<(), String> {
     .map_err(|e| e.to_string())
 }
 
-/// Frames never leave the HTML preview's origin: a frame navigation anywhere
-/// else (a preview page setting `location`, a meta refresh, a link) is cancelled
-/// before it starts, so the frame keeps its page. Helm has no other frames.
+/// Frames never leave the HTML preview's origin or a dev server on this PC (the
+/// preview window): a frame navigation anywhere else (a page setting
+/// `location`, a meta refresh, a link) is cancelled before it starts, so the
+/// frame keeps its page. Helm has no other frames.
 fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
     use webview2_com::NavigationStartingEventHandler;
     use windows::core::PWSTR;
@@ -434,6 +436,10 @@ pub fn run() {
             commands::jobs_run,
             commands::jobs_enable,
             commands::jobs_log,
+            commands::ports_list,
+            commands::port_kill,
+            commands::lan_ip,
+            commands::open_url,
             pty::pty_spawn,
             pty::pty_write,
             pty::pty_resize,

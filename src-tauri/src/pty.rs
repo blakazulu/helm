@@ -671,6 +671,18 @@ pub struct Ptys {
 }
 
 impl Ptys {
+    /// Every live terminal's shell, as process id to terminal id (dev servers:
+    /// a listening process under one of them belongs to that window).
+    pub fn shells(&self) -> HashMap<u32, u32> {
+        self.live
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter()
+            .filter(|(_, p)| p.pid != 0)
+            .map(|(id, p)| (p.pid, *id))
+            .collect()
+    }
+
     fn get(&self, id: u32) -> Result<Arc<Pty>, String> {
         self.live
             .lock()

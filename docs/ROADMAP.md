@@ -31,12 +31,6 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 - Move a session to another folder when a repo is renamed or moved.
 - Agent launch flags as a setting (for example the permission mode), so every agent window starts the same way.
 
-### 5. Dev servers and preview window
-- Detect running dev servers (vite, `http.server`, `npm run dev`) per project with their ports; one-click open, restart, and "kill whatever holds this port".
-- A preview window on the board: a live web view of a localhost URL with phone, tablet and desktop widths, reload on save.
-- Mockup viewer: open an HTML mockup file (or a folder of them) side by side, and send the chosen option back to the agent that made them.
-- QR code of the LAN URL for testing on the phone.
-
 ### 6. CI and deploy status
 - Per project: last GitHub Actions run (`gh run list`), state and duration, live while running; rerun and cancel.
 - Netlify: last deploy state and time, link to the live site; a Deploy action for sites with auto builds off.

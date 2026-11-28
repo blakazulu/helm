@@ -503,13 +503,13 @@ fn fake_sample(limit: f64) -> GpuSample {
 
 // ---- processes ----------------------------------------------------------------
 
-struct Entry {
-    pid: u32,
-    ppid: u32,
-    name: String,
+pub(crate) struct Entry {
+    pub pid: u32,
+    pub ppid: u32,
+    pub name: String,
 }
 
-fn snapshot() -> Vec<Entry> {
+pub(crate) fn snapshot() -> Vec<Entry> {
     let mut out = Vec::new();
     // SAFETY: a process snapshot, read with a correctly sized entry and closed below.
     unsafe {
@@ -542,19 +542,19 @@ fn snapshot() -> Vec<Entry> {
     out
 }
 
-fn ticks(t: FILETIME) -> u64 {
+pub(crate) fn ticks(t: FILETIME) -> u64 {
     (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
 }
 
 /// What can be read of one process without special rights.
-struct Detail {
-    started: u64,
-    cpu: u64,
-    ram: u64,
-    path: Option<String>,
+pub(crate) struct Detail {
+    pub started: u64,
+    pub cpu: u64,
+    pub ram: u64,
+    pub path: Option<String>,
 }
 
-fn detail(pid: u32, want_path: bool) -> Option<Detail> {
+pub(crate) fn detail(pid: u32, want_path: bool) -> Option<Detail> {
     // SAFETY: a query-only handle, closed before returning.
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
@@ -591,7 +591,7 @@ fn detail(pid: u32, want_path: bool) -> Option<Detail> {
     }
 }
 
-fn session_of(pid: u32) -> Option<u32> {
+pub(crate) fn session_of(pid: u32) -> Option<u32> {
     let mut s = 0u32;
     // SAFETY: writes one u32.
     unsafe { windows::Win32::System::RemoteDesktop::ProcessIdToSessionId(pid, &mut s) }
@@ -645,6 +645,82 @@ fn end_verified(pid: u32, started: u64, name: &str) -> Result<(), Ended> {
         let _ = CloseHandle(h);
         r
     }
+}
+
+/// Ends `pid` (named `name`, started at `started_at` when given) and every process
+/// under it, through the same checks as End in the Machine dropdown. `sandbox_free`
+/// lifts sandbox mode's "only Helm's own child processes" rule for a process the
+/// caller has verified belongs to the sandbox (dev servers: a listener whose command
+/// line or folder is in the sandbox); Windows' own processes, services, other
+/// users' processes, Helm and Helm's parts stay refused.
+pub(crate) fn end_tree(
+    pid: u32,
+    name: &str,
+    started_at: Option<u64>,
+    sandbox_free: bool,
+) -> Result<Killed, String> {
+    let own = std::process::id();
+    let all = snapshot();
+    let Some(e) = all.iter().find(|e| e.pid == pid) else {
+        return Err("That process has already ended".into());
+    };
+    if !e.name.eq_ignore_ascii_case(name) {
+        return Err("That process has already ended (another one has its id now)".into());
+    }
+    let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
+    let names: HashMap<u32, String> = all.iter().map(|e| (e.pid, e.name.clone())).collect();
+    let mut started = HashMap::new();
+    for e in &all {
+        if let Some(d) = detail(e.pid, false) {
+            started.insert(e.pid, d.started);
+        }
+    }
+    if let Some(s) = started_at
+        && started.get(&pid).is_some_and(|t| *t != s)
+    {
+        return Err("That process has already ended (another one has its id now)".into());
+    }
+    let guard = Guard::new(
+        own,
+        session_of(own),
+        e2e::active() && !sandbox_free,
+        &pairs,
+        &started,
+        &names,
+    );
+    let order = guard.plan(pid, &pairs, &started, &names, session_of)?;
+    let mut ended = 0;
+    for p in order {
+        let want = if p == pid {
+            started_at.or(started.get(&p).copied())
+        } else {
+            started.get(&p).copied()
+        };
+        match end_verified(
+            p,
+            want.unwrap_or(0),
+            names.get(&p).map_or("", |n| n.as_str()),
+        ) {
+            Ok(()) => ended += 1,
+            Err(Ended::Gone) if p == pid => {
+                return Err("That process has already ended (another one has its id now)".into());
+            }
+            Err(Ended::Denied) if p == pid => {
+                return Err(format!(
+                    "Windows did not let Helm end {}{}",
+                    e.name,
+                    if admin::is_elevated() {
+                        ""
+                    } else {
+                        ". It may belong to an administrator: run Helm as administrator"
+                    }
+                ));
+            }
+            // a child that ended on its own meanwhile, or that Windows protects
+            Err(_) => {}
+        }
+    }
+    Ok(Killed { ended })
 }
 
 /// The `GPU Process Memory` counters (dedicated VRAM per process), kept open.
@@ -1120,70 +1196,7 @@ impl Machine {
     /// handle on which its start time and image name were checked, so an id
     /// Windows has reused is never ended.
     pub fn kill(&self, pid: u32, name: &str, started_at: Option<u64>) -> Result<Killed, String> {
-        let own = std::process::id();
-        let all = snapshot();
-        let Some(e) = all.iter().find(|e| e.pid == pid) else {
-            return Err("That process has already ended".into());
-        };
-        if !e.name.eq_ignore_ascii_case(name) {
-            return Err("That process has already ended (another one has its id now)".into());
-        }
-        let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
-        let names: HashMap<u32, String> = all.iter().map(|e| (e.pid, e.name.clone())).collect();
-        let mut started = HashMap::new();
-        for e in &all {
-            if let Some(d) = detail(e.pid, false) {
-                started.insert(e.pid, d.started);
-            }
-        }
-        if let Some(s) = started_at
-            && started.get(&pid).is_some_and(|t| *t != s)
-        {
-            return Err("That process has already ended (another one has its id now)".into());
-        }
-        let guard = Guard::new(
-            own,
-            session_of(own),
-            e2e::active(),
-            &pairs,
-            &started,
-            &names,
-        );
-        let order = guard.plan(pid, &pairs, &started, &names, session_of)?;
-        let mut ended = 0;
-        for p in order {
-            let want = if p == pid {
-                started_at.or(started.get(&p).copied())
-            } else {
-                started.get(&p).copied()
-            };
-            match end_verified(
-                p,
-                want.unwrap_or(0),
-                names.get(&p).map_or("", |n| n.as_str()),
-            ) {
-                Ok(()) => ended += 1,
-                Err(Ended::Gone) if p == pid => {
-                    return Err(
-                        "That process has already ended (another one has its id now)".into(),
-                    );
-                }
-                Err(Ended::Denied) if p == pid => {
-                    return Err(format!(
-                        "Windows did not let Helm end {}{}",
-                        e.name,
-                        if admin::is_elevated() {
-                            ""
-                        } else {
-                            ". It may belong to an administrator: run Helm as administrator"
-                        }
-                    ));
-                }
-                // a child that ended on its own meanwhile, or that Windows protects
-                Err(_) => {}
-            }
-        }
-        Ok(Killed { ended })
+        end_tree(pid, name, started_at, false)
     }
 
     /// Sets the GPU power limit to `watts`. Needs administrator rights.
