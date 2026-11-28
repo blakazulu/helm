@@ -9,6 +9,29 @@ Drop the vendored copy (and the `[patch.crates-io]` entry) once a Tauri release 
 equivalent fix; then re-run `e2e/tests/devservers.spec.ts` (the channel thief) and
 `e2e/tests/previews.spec.ts`.
 
+The change, in `src/webview/mod.rs` (`on_message`) and `src/lib.rs`:
+
+- `on_message` builds `app_origins` (the `tauri` protocol URL and the app URL) and the ACL
+  exemption reads `!helm_channel_fetch_allowed(&request.cmd, &request.url, &app_origins)` instead of
+  `request.cmd != crate::ipc::channel::FETCH_CHANNEL_DATA_COMMAND`.
+- `pub fn helm_channel_fetch_allowed(cmd, origin, app_origins)` (end of `src/webview/mod.rs`): the
+  command is the channel fetch and the origin (scheme, host, port) is one of the app's.
+- `pub const HELM_PATCHED: bool = true;` in `src/lib.rs`. Helm's `src/patch_check.rs` asserts it at
+  compile time and unit-tests `helm_channel_fetch_allowed`, so the build or `cargo test` fails if
+  the patched crate is not the one in use.
+
+## Moving to a newer Tauri before upstream fixes it
+
+1. Check the new release first: if `on_message` no longer exempts the channel fetch for every
+   origin (or limits it to the app's own origin), drop the vendored copy instead.
+2. Copy the new crate from the registry (`~/.cargo/registry/src/*/tauri-<version>`) over
+   `src-tauri/vendor/tauri`, keeping this file.
+3. Re-apply the three changes above (search for `HELM PATCH` in the old copy, or `git diff` the
+   previous vendor commit against the registry copy it came from).
+4. Bump `tauri` in `src-tauri/Cargo.toml` to the same version (the `[patch.crates-io]` entry only
+   applies when the versions match; `cargo tree -i tauri` must show `vendor/tauri`).
+5. `cargo test` (patch_check), `cargo clippy`, and `npm run e2e` in `e2e/`.
+
 ## Report for upstream (tauri-apps/tauri, security advisory)
 
 Title: Channel data can be taken by any frame or remote origin (`plugin:__TAURI_CHANNEL__|fetch` skips the ACL)

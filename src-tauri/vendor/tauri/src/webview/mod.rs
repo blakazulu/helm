@@ -2005,16 +2005,14 @@ tauri::Builder::default()
   pub fn on_message(self, request: InvokeRequest, responder: Box<OwnedInvokeResponder<R>>) {
     let manager = self.manager_owned();
     let is_local = self.is_local_url(&request.url);
-    // HELM PATCH (channel data from the app's own pages only): the app's own origin, not a custom protocol
-    // origin and not a remote one. See `channel_fetch_allowed`.
-    let is_app_origin = {
+    // HELM PATCH (channel data from the app's own pages only): the app's own origin (scheme, host and
+    // port), never a custom protocol's or a remote one. See `helm_channel_fetch_allowed`.
+    let app_origins = {
       let uses_https = request.url.scheme() == "https";
-      let p = manager.tauri_protocol_url(uses_https);
-      (request.url.scheme() == p.scheme() && request.url.domain() == p.domain())
-        || manager
-          .get_app_url(uses_https)
-          .make_relative(&request.url)
-          .is_some()
+      [
+        manager.tauri_protocol_url(uses_https).into_owned(),
+        manager.get_app_url(uses_https).into_owned(),
+      ]
     };
 
     // ensure the passed key matches what our manager should have injected
@@ -2090,7 +2088,7 @@ tauri::Builder::default()
     // explicit `remote` capability has been configured for them.
     if (plugin_command.is_some() || has_app_acl_manifest || !is_local)
       // TODO: Remove this special check in v3
-      && !channel_fetch_allowed(&request.cmd, is_app_origin)
+      && !helm_channel_fetch_allowed(&request.cmd, &request.url, &app_origins)
       && invoke.acl.is_none()
     {
       #[cfg(debug_assertions)]
@@ -2637,12 +2635,14 @@ impl<T: ScopeObject> ResolvedScope<T> {
   }
 }
 
-/// HELM PATCH: channel data (`plugin:__TAURI_CHANNEL__|fetch`) skips the ACL only for the app's own
-/// origin. Upstream skips it for every origin, so a page in a subframe (WebView2 injects
-/// `__TAURI_INTERNALS__`, the invoke key included, into every frame) or any remote page could take
-/// queued channel messages of 8 KB and more from the app by their sequential ids.
-fn channel_fetch_allowed(cmd: &str, is_app_origin: bool) -> bool {
-  cmd == crate::ipc::channel::FETCH_CHANNEL_DATA_COMMAND && is_app_origin
+/// HELM PATCH: channel data (`plugin:__TAURI_CHANNEL__|fetch`) skips the ACL only when the request's
+/// origin (scheme, host and port) is one of the app's own (`app_origins`). Upstream skips it for every
+/// origin, so a page in a subframe (WebView2 injects `__TAURI_INTERNALS__`, the invoke key included,
+/// into every frame) or any remote page could take queued channel messages of 8 KB and more from the
+/// app by their sequential ids. Public so the app can test it and know the patch is in.
+pub fn helm_channel_fetch_allowed(cmd: &str, origin: &Url, app_origins: &[Url]) -> bool {
+  cmd == crate::ipc::channel::FETCH_CHANNEL_DATA_COMMAND
+    && app_origins.iter().any(|a| a.origin() == origin.origin())
 }
 
 #[cfg(test)]

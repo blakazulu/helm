@@ -390,27 +390,41 @@ const PROBE = `<!doctype html><title>probe</title><h1>Probe</h1><script>
 </script>`;
 
 /* The channel thief: Tauri keeps a channel message of 8 KB or more in a per-webview queue until the page fetches it
-   by its id (plugin:__TAURI_CHANNEL__|fetch, ids counting up from 0). A frame that can call that command takes the
-   message away from Helm. This page sweeps the ids for 12 s, keeping the window just ahead of the highest one it got. */
+   by its id (plugin:__TAURI_CHANNEL__|fetch, ids counting up per webview). A frame that can call that command takes
+   the message away from Helm. This page sweeps the ids from the live counter (the test reads Helm's own fetches and
+   serves it as /hint.json) while a terminal floods: it must get nothing. Tauri's internals must be in the frame (that
+   is what makes the attack possible at all); without them the page reports and the test fails. */
 const THIEF = `<!doctype html><title>thief</title><h1>Thief</h1><script>
 (async () => {
-  const r = { stolen: 0, bytes: 0, tried: 0, errors: {} };
+  const r = { stolen: 0, bytes: 0, tried: 0, errors: {}, from: -1 };
   const I = window.__TAURI_INTERNALS__;
-  if (!I || !I.invoke) { r.internals = typeof I; await fetch('/report-thief', { method: 'POST', body: JSON.stringify(r) }); return; }
+  r.internals = typeof I;
+  if (!I || !I.invoke) { await fetch('/report-thief', { method: 'POST', body: JSON.stringify(r) }); return; }
   const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('no answer')), ms))]);
-  let lo = 0;
-  const end = Date.now() + 12000;
+  const hint = await fetch('/hint.json').then((x) => x.json()).catch(() => ({ id: 0 }));
+  let lo = Math.max(0, hint.id);
+  r.from = lo;
+  const end = Date.now() + 10000;
   while (Date.now() < end) {
     const ids = [];
-    for (let id = lo; id < lo + 80; id++) ids.push(id);
+    for (let id = lo; id < lo + 100; id++) ids.push(id);
     await Promise.all(ids.map((id) => within(I.invoke('plugin:__TAURI_CHANNEL__|fetch', null, { headers: { 'Tauri-Channel-Id': String(id) } }), 2000)
-      .then((v) => { r.stolen++; r.bytes += JSON.stringify(v).length; lo = Math.max(lo, id - 20); },
+      .then((v) => { r.stolen++; r.bytes += JSON.stringify(v).length; },
             (e) => { const k = String((e && e.message) || e).slice(0, 60); r.errors[k] = (r.errors[k] || 0) + 1; })
       .finally(() => r.tried++)));
+    lo += 25;
   }
   await fetch('/report-thief', { method: 'POST', body: JSON.stringify(r) });
 })();
 </script>`;
+/* A terminal flood: lines of 150 characters for `ms`, then a count (every batch of output is well over 8 KB) */
+const FLOOD = `const end = Date.now() + Number(process.argv[2]);
+let n = 0;
+const t = setInterval(() => {
+  for (let i = 0; i < 200; i++) console.log('x'.repeat(150) + ' ' + n++);
+  if (Date.now() > end) { clearInterval(t); console.log('flood done ' + n); }
+}, 20);
+`;
 
 test.describe('dev servers and the preview window in the app', { tag: '@app' }, () => {
   test.describe.configure({ mode: 'serial' });
@@ -439,6 +453,7 @@ test.describe('dev servers and the preview window in the app', { tag: '@app' }, 
     fs.writeFileSync(path.join(beta, 'package.json'), JSON.stringify(pkg, null, 2) + '\n');
     fs.writeFileSync(path.join(beta, 'probe.html'), PROBE);
     fs.writeFileSync(path.join(beta, 'thief.html'), THIEF);
+    fs.writeFileSync(path.join(beta, 'flood.mjs'), FLOOD);
     fs.mkdirSync(path.join(beta, 'mockups'));
     fs.writeFileSync(path.join(beta, 'mockups', 'v1-classic.html'), '<!doctype html><title>v1</title><h1>Classic bar</h1>');
     fs.writeFileSync(path.join(beta, 'mockups', 'v2-compact.html'), '<!doctype html><title>v2</title><h1>Compact dock</h1>');
@@ -553,13 +568,10 @@ test.describe('dev servers and the preview window in the app', { tag: '@app' }, 
     // an HTML preview (scripts on) that sets its location to the dev server stays where it is
     fs.writeFileSync(path.join(beta, 'nav.html'), `<!doctype html><p id="o">nav</p><script>setTimeout(()=>{location.href='http://localhost:${port}/from-html-preview'},300)</script>`);
     await js(page, `openPeek(${JSON.stringify(path.join(beta, 'nav.html'))})`);
-    // Run scripts (the switch is ready once the page is; a click before that is not taken)
-    const sw = page.locator('.peek .insp-in [data-sw]');
-    await expect(async () => {
-      if ((await sw.getAttribute('aria-checked')) !== 'true') await sw.click();
-      await expect(sw).toHaveAttribute('aria-checked', 'true', { timeout: 1000 });
-    }).toPass({ timeout: 15_000 });
-    await expect(page.locator('.peek iframe')).toHaveAttribute('sandbox', 'allow-scripts');
+    // Run scripts, once the preview has its page (the switch is drawn with it)
+    await expect(page.locator('.peek iframe')).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\//);
+    await page.locator('.peek .insp-in [data-sw]').click();
+    await expect(page.locator('.peek iframe')).toHaveAttribute('sandbox', 'allow-scripts', { timeout: 15_000 });
     // the app CSP's frame-src names no localhost (the dev page lives in the helmdev wrapper), so the request never
     // leaves; Rust's per-frame guard (frame_allows, unit-tested) would cancel it too. The page stays where it was.
     await page.waitForTimeout(3000);
@@ -664,18 +676,30 @@ test.describe('dev servers and the preview window in the app', { tag: '@app' }, 
     const input = win.locator('.wv-url input');
     // reload on save off: the page's reports are files in the project
     await js(page, `SVP.live=false`);
+    // the live channel counter: the ids Helm's own page fetches
+    await js(page, `(()=>{const of=window.fetch;window.__chMax=-1;window.fetch=function(u,o){try{const id=new Headers(o&&o.headers).get('Tauri-Channel-Id');if(id!=null)window.__chMax=Math.max(window.__chMax,+id);}catch(e){}return of.apply(this,arguments);};})()`);
+    // a terminal floods (batches well over 8 KB) for 15 s; once Helm has fetched some, the page starts at that id
+    await js(page, `createTerm({cwd:${JSON.stringify(beta)},x:20,y:20,w:520,h:260,run:'node flood.mjs 15000'})`);
+    await expect.poll(() => js<number>(page, 'window.__chMax'), { timeout: 30_000 }).toBeGreaterThanOrEqual(0);
+    const hint = await js<number>(page, 'window.__chMax');
+    fs.writeFileSync(path.join(beta, 'hint.json'), JSON.stringify({ id: hint }));
     await input.fill(`localhost:${port}/thief.html`);
     await input.press('Enter');
-    await expect.poll(() => lines(path.join(beta, 'requests.log')).includes('GET /thief.html'), { timeout: 10_000 }).toBe(true);
-    // a terminal streams well over 8 KB per batch while the page sweeps the channel ids
-    await js(page, `createTerm({cwd:${JSON.stringify(beta)},x:20,y:20,w:520,h:260,run:'node -e "for(let i=0;i<3000;i++)console.log(Array(151).join(String.fromCharCode(120)),i)"'})`);
     const report = path.join(beta, 'probe-report-thief.json');
     await expect.poll(() => fs.existsSync(report), { timeout: 40_000 }).toBe(true);
     const r = JSON.parse(fs.readFileSync(report, 'utf8'));
-    console.log('[thief]', JSON.stringify(r));
+    console.log('[thief]', JSON.stringify(r), 'live id at start', hint, 'at end', await js(page, 'window.__chMax'));
+    // WebView2 put Tauri's internals (with the invoke key) into the frame: the attack was possible to try
+    expect(r.internals).toBe('object');
+    expect(r.from).toBe(hint);
+    expect(r.tried).toBeGreaterThan(0);
     expect(r.stolen).toBe(0);
-    // and the terminal got every line
-    await expect.poll(() => js(page, `ckLines(tiles.filter(t=>t.kind==='term').pop(),20).join(' | ')`), { timeout: 20_000 }).toContain('x 2999');
+    // Helm's own page kept fetching past where the page started, and the terminal got everything
+    expect(await js<number>(page, 'window.__chMax')).toBeGreaterThan(hint);
+    await expect.poll(() => js(page, `ckLines(tiles.filter(t=>t.kind==='term').pop(),20).join(' | ')`), { timeout: 30_000 }).toMatch(/flood done \d+/);
+    const done = await js<string>(page, `ckLines(tiles.filter(t=>t.kind==='term').pop(),20).join(' | ')`);
+    const total = Number(/flood done (\d+)/.exec(done)![1]);
+    expect(done).toContain('x'.repeat(150) + ' ' + (total - 1));
     await js(page, `closeTile(tiles.filter(t=>t.kind==='term').pop())`);
     await input.fill(`localhost:${port}/`);
     await input.press('Enter');

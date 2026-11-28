@@ -19,6 +19,7 @@ mod logging;
 mod machine;
 mod media;
 mod os;
+mod patch_check;
 mod perf;
 mod preview;
 mod pty;
