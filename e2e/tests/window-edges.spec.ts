@@ -257,7 +257,9 @@ bodies.push(['minimize from the key is instant and rebindable; fold stays on Ctr
 bodies.push(['a waiting agent minimized still counts in Needs you, shows on its button, and Ctrl+Shift+J brings it back', async (page, errors, w) => {
   await ready(page, w);
   const a = await js<number>(page, 'tiles.indexOf(openAgent(rootPath))');
-  await page.waitForTimeout(300);
+  // its shell settled first, so no screen read of a fresh prompt replaces the state set below
+  await expect.poll(() => js(page, `tiles[${a}].state`), { timeout: 20_000 }).toBe('idle');
+  await page.waitForTimeout(1500);
   await page.locator('section.tile').nth(a).locator('.l-min').click();
   await expect.poll(() => js(page, `getComputedStyle(tiles[${a}].el).display`)).toBe('none');
   await js(page, `(t=>{ckOf(t).st='waiting';ckDot(t);ckPaint();})(tiles[${a}])`);
