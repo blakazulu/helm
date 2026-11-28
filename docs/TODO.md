@@ -62,6 +62,64 @@ Use a scratch folder open in the sidebar. Once with Helm as admin, once without.
 
 With Start as administrator on (Helm shows ADMIN), right-click a sidebar `.txt` file > Open in its app. Notepad (or your default editor) opens it; in Task Manager > Details, add the Elevated column: the editor shows No. Do the same with a folder: Explorer opens it.
 
+### Agent cockpit with real Claude Code
+
+Tests use a fake Claude Code; this is the real one. Use a scratch project.
+
+1. Start a Claude window. Its strip shows Working while it thinks, Needs you when a permission prompt appears. Answer from the Needs you tray (Allow, Deny, a numbered option): the same key presses Claude Code expects arrive, and the window carries on. Answer once from the tray and once in the window itself.
+2. Two prompts in a row for different commands: the first tray answer never approves the second.
+3. Settings > Agents > Claude Code hooks > Install: it shows what it adds, `~/.claude/settings.json` gets three Helm entries, nothing of yours is removed, and a backup appears in `%LOCALAPPDATA%\Helmackups`. Uninstall: only Helm's entries go. Check your own hooks survived both ways.
+
+### Ship with a real remote
+
+Make a throwaway repo with a remote first (for example an empty private GitHub repo), with a `CHANGELOG.md` that has an `[Unreleased]` entry.
+
+1. Change a file, open Ship: the changed files, the checklist and the branches look right; with no commit message nothing commits.
+2. Ship with a message: commit, fetch, push; the remote shows the commit. Then a two-branch convention (main, then staging): merge and both pushes happen.
+3. A project with a version bump command: the changelog section is moved into a dated version in the same commit.
+4. Only then try it on a real project, and check `git rev-list --left-right --count origin/<branch>...<branch>` is `0 0`.
+
+### Notifications in Windows
+
+With Helm minimized or behind another window, let a Claude finish, fail and ask a question. A Windows notification appears each time, naming only the project and what happened (unless Show the message is on). Clicking it brings Helm and the window forward. The bell on a window mutes it; Windows Focus assist does not break Helm.
+
+### GPU power presets (as admin)
+
+Helm as admin, on the real RTX card: Machine > a power preset asks first (Cancel is selected). Apply one and check `nvidia-smi -q -d POWER` shows the new limit; set the original back. Without admin the presets say why they cannot apply.
+
+### Android with a real phone
+
+1. USB: the phone appears with its battery. Wireless: pair (Helm keeps name, address and port, not the code), then Connect.
+2. Build and install on an Android project runs in a terminal window; Install latest installs the newest APK and starts the app.
+3. Logcat streams and filters; the phone unplugged shows as gone.
+
+### Windows scheduled tasks
+
+In the Control center > Scheduled jobs, pick a harmless task of your own (one that only writes a file). Run now (asks first) runs it and the last result updates; Pause then Resume (asks first) changes its state in Task Scheduler. Windows' and other vendors' tasks are not listed.
+
+### Dev servers on a real project
+
+1. Start a real Vite or Next project from the project's right-click menu: the rail dot goes orange then green with the port; its card shows the name and version, uptime and log.
+2. Open preview at phone, tablet and desktop size; save a file and the page reloads. Open in browser works.
+3. The QR code opens the page on your phone on the same Wi-Fi (Windows may show a firewall prompt the first time; allow private networks).
+4. Leave a server running outside Helm: it shows under Other ports. Kill port asks first and names the process; the port frees.
+
+### Large video streaming
+
+Open a real video of several GB (pinned and peeked): it opens at once, seeks anywhere without a long wait, and Helm's memory in Task Manager stays flat.
+
+### Spotlight on the real `C:\Code`
+
+Start Helm with `C:\Code` as the sidebar folder. Shift twice: names are found within a minute of starting (the index builds in the background), `node_modules` and ignored files are skipped, and Helm's memory (WebView2 plus helm.exe) stays reasonable after a few searches (the index itself is about 23 MB per 300,000 files). Make, rename and delete a file in Explorer: the results follow.
+
+### Desktop shortcut option in the installer
+
+Run the installer: the last page offers "Create desktop shortcut", unticked by default. Install once without it (no shortcut on the desktop) and once with it (shortcut appears); uninstalling removes it.
+
+### Minimize and restore
+
+Minimize a terminal (orange button and `Ctrl+Shift+D`): it shrinks into its bar button, the button is dimmed, the shell keeps running (a build keeps printing). Click the button: it returns to the same place and size with its output. A minimized Claude that needs you still shows amber and `Ctrl+Shift+J` restores it. Quit and start Helm again: layout is as expected.
+
 ### Your real folders
 
 - An `npm install` (or a build) in a terminal on a real project: the board stays smooth, and git badges catch up within a few seconds after it ends.
@@ -69,15 +127,9 @@ With Start as administrator on (Helm shows ADMIN), right-click a sidebar `.txt` 
 
 ## Performance
 
-Measured 2026-11-26 with `npm run e2e:perf` (`e2e/perf/perf.spec.ts`) on a release build with the test config (`cargo tauri build --no-bundle --config e2e/tauri.e2e.json`, `HELM_E2E_EXE` pointing at it), in sandbox mode, on the user's PC (Ryzen 9 9900X3D, 24 threads). Window visible on the test screen, default settings (glass blur on, Mica on). CPU is the CPU time of Helm's whole process tree (helm.exe, its WebView2 processes, the shells), from `Win32_Process` kernel + user time, before and after; memory is private bytes.
+The latest numbers (a 60-minute soak with 12 terminals and 6 Claude windows, output floods, window churn, a disk storm, search under load, failure cases) are in [STRESS.md](STRESS.md); rerun them with `npm run stress` from `e2e/` before a release or after terminal, pty, watcher or search changes.
 
-| What | Result |
-| --- | --- |
-| Idle, 3 PowerShell terminals, 5 git projects in the sidebar, 2 minutes after 30 s to settle | 1.1% of one core in all (0.05% of the whole CPU): WebView2 1.0%, shells 0.1%, helm.exe 0.03% |
-| Memory (private) | helm.exe 12 MB; WebView2 (6 processes) 299 MB; shells (3 pwsh + 3 conhost) 97 MB |
-| Burst: 50,000 lines printed in one terminal | done in 3.5 s; no page long tasks (none over 50 ms); longest gap between frames 7 ms; CPU during it about 2 cores (the shell 1.06, WebView2 0.79, helm.exe 0.18) |
-
-Reading: idle cost is the page's looping animations (flowing lines, pulsing dots) in WebView2; Rust and the watcher are near zero. The burst never blocks the page. Not measured automatically: a real `npm install` (needs the network; the burst stands in for it) and a 5-minute idle run (the 2-minute run is steady; set `HELM_PERF_IDLE_S=300` to repeat it longer).
+Kept as history (the first baseline, 2026-11-26, `npm run e2e:perf` on a release build in sandbox mode, Ryzen 9 9900X3D): idle with 3 terminals and 5 git projects used 1.1% of one core in all and 408 MB private memory (helm.exe 12 MB, WebView2 299 MB, shells 97 MB); a 50,000-line burst took 3.5 s with no page long task and a longest frame gap of 7 ms. Idle cost is mostly the page's looping animations in WebView2. `npm run e2e:perf` still measures this; the table that was here is replaced by STRESS.md, which has the same kind of numbers over far longer runs.
 
 ## Artifact app (Claude desktop "Install as app")
 

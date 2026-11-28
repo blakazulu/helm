@@ -18,7 +18,7 @@ cargo tauri build
 
 This makes `src-tauri\target\release\bundle\nsis\Helm_<version>_x64-setup.exe`, a per-user installer (no admin rights needed to install).
 
-**Install:** run that setup file and follow it. Helm installs to `%LOCALAPPDATA%\Helm`, adds Helm to the Start menu with the Fleet icon, and can be removed from Settings > Apps like any app. Open it from the Start menu. When you uninstall, ticking **Delete the application data** also removes Helm's saved layout, settings and logs; left unticked, they all stay for the next install.
+**Install:** run that setup file and follow it. Helm installs to `%LOCALAPPDATA%\Helm`, adds Helm to the Start menu with the Fleet icon (a desktop shortcut is an option on the last page, unticked by default), and can be removed from Settings > Apps like any app. Open it from the Start menu. When you uninstall, ticking **Delete the application data** also removes Helm's saved layout, settings and logs; left unticked, they all stay for the next install.
 
 **Start as administrator** is on by default: Helm asks Windows for approval once when it opens, then Helm and everything it starts (shells, Claude windows, scripts) runs as administrator, and the taskbar reads "Helm (admin)". The switch sits at the bottom of the `+` and right-click shell menus; a change applies the next time Helm starts, and **Restart now** applies it at once. Decline the prompt and Helm opens without admin ("Running without admin"). The setting lives in `%LOCALAPPDATA%\Helm\settings.json`.
 
@@ -40,59 +40,98 @@ Until it is installed, Helm runs a demo with a sample `~/Code` folder and fake s
 
 ## What it does
 
-**Board**
-- Terminals, Claude agents and files are glass windows you can fling, resize, fold and fill. Lines flow between related windows.
-- Double-click the empty board for a terminal. Drag a folder onto the board for a terminal there.
-- Right-click the board for a shell picker that opens a terminal where you clicked.
+**Top bar** (desktop app)
+- The Fleet icon, "Helm" and an ADMIN badge when it runs as administrator, then buttons for Settings, Keyboard shortcuts and the Control center, each with a tooltip naming its key.
+- The machine strip at the top right: four live sparklines (CPU, GPU load, VRAM, GPU temperature; CPU and memory on a PC without an NVIDIA card). Click it for the Machine dashboard.
+- A "Needs you" pill with a count, Running, Ship and the cockpit panel button.
+
+**Board and windows**
+- Terminals, Claude agents and files are glass windows you can fling, fold and fill. Lines flow between related windows.
+- New windows open at 800 x 600. Resize from any edge or corner; a small label shows the size while you drag.
+- The orange button minimizes a window into its button in the bar (a file goes into Files). Its shell keeps running; click the button to bring it back where it was.
+- Double-click the empty board for a terminal. Drag a folder onto the board for a terminal there. Right-click the board for a shell picker.
+- Terminals draw on the GPU, so heavy output stays smooth.
 
 **Sidebar**
-- Starts on `C:\Code` (falls back to your home folder) and remembers the folder you pick.
-- Every git project is marked with its branch and how many files changed. Changed files turn yellow (`M`), new files green (`U`), and glow when they change.
-- File icons are "chips": tinted tiles with a short type code (TS, PY, MD, `{}` and more).
-- Click a file to peek at it, double-click to pin it to the board.
-- Right-click a folder: open a terminal (any shell) or Claude there. Right-click a file: Peek, Pin, Open in its app, and run it. For `package.json` the menu lists its scripts and runs them with npm, pnpm, yarn or bun.
-- **Drop a folder for Claude** at the bottom starts Claude Code in that folder.
+- A rail: drag its edge to resize (double-click resets), `Ctrl+B` folds it to one chip per project, and a click on a chip peeks the full sidebar.
+- Starts on `C:\Code` (falls back to your home folder). Every project gets its own color, shown on its chip, its row, and the borders of terminals and Claude windows working in it.
+- Rest the pointer on a project chip or row for the git changes popover: branch, ahead and behind, and the changed files (click one for its diff).
+- The Claude popover lists recent sessions and recent folders (both fold and unfold, and Helm remembers) and starts Claude Code in a folder. **Drop a folder for Claude** does the same.
+- Works like Explorer (desktop app): multi-select with Ctrl and Shift click, Ctrl+A and Shift+arrows; copy, cut and paste with Explorer's own clipboard; drag to move, Ctrl+drag to copy; Delete to the Recycle Bin (with a confirm) or Shift+Delete for good; F2 rename; New folder. When a program holds a file, the message names it.
+- Right-click a folder to open a terminal (any shell) or Claude there, start a dev server or search in it. Right-click a file for Peek, Pin, Open in its app and run. For `package.json` it lists its scripts and runs them with npm, pnpm, yarn or bun.
+- File icons are tinted chips with a short type code. Changed files turn yellow (`M`), new files green (`U`).
 
 **Files**
-- Opens on Edit with syntax colors; `Ctrl+S` saves. Markdown and images have Preview.
-- Changed files have a side-by-side Diff against the last commit.
-- Closing a file with unsaved changes asks Save, Don't save or Cancel.
+- Opens on Edit with syntax colors; `Ctrl+S` saves. Changed files have a side-by-side Diff against the last commit. Closing with unsaved changes asks Save, Don't save or Cancel.
+- Previews: Markdown, PDF (pages, thumbnails, search), Word, HTML, CSV and Excel sheets, and images (zoom, pan, Fit and Actual size). Most open with an Inspector panel (`Ctrl+I`).
+- Video and audio play in place with a floating control capsule; large videos stream straight from disk.
+- A slim minimap beside long files, and quiet scrollbars that appear when you scroll or move to the edge.
 - Drag selected text onto another file or a terminal: a popup inside that window asks Cancel or Paste.
+
+**Claude agents (the cockpit)**
+- Each Claude window shows a status strip: Working, Needs you, Finished or Failed, with the current task, todo progress and context use.
+- `Ctrl+.` opens the cockpit panel. **Needs you** lists waiting windows with an answer tray (answers are checked against the question before they are typed), **Running** lists Claude windows, busy terminals and dev servers, and **Ship** and **Servers** are the other tabs.
+- **Ship** follows each project's push convention (branches, merge, changelog check, version bump) with a checklist and a commit message you type. Edit the conventions in Settings > Ship.
+- Windows notifications when a Claude finishes, fails or waits while Helm is in the background; the bell on a window mutes it.
+- Settings > Agents can install optional Claude Code hooks for more reliable states. It shows what it adds, backs up `settings.json`, and Uninstall removes only those entries.
+
+**Search**
+- Press Shift twice to find a file by name under the sidebar folder (loose matching, recent files first). `Ctrl+Shift+F` or `Tab` searches inside files. Results peek at the matching line; `Ctrl+Enter` pins.
+
+**Machine and Control center** (`Ctrl+Shift+M`)
+- One sheet with Machine (graphs, top processes with a guarded End, GPU power presets), Android (devices, wireless pairing, build and install, logcat), Scheduled jobs (your Windows tasks: run now, pause, resume) and Watches (a command run every few minutes, with a ping when its output changes).
+- Each section has a Window button that docks it on the board as a small window.
+
+**Dev servers**
+- A green dot with the port on a project's chip and row while its dev server runs. Rest on it for the server's card: address, uptime, log, Open preview, Restart, Stop, a QR code for your phone, and Kill port.
+- The Servers tab lists every server, plus programs holding other ports.
+- The preview window shows a localhost page at phone, tablet or desktop size, with reload on save, and a side strip with the server's controls.
 
 **Shells**
 - `+` (or right-click) picks PowerShell 7, Windows PowerShell, Command Prompt, Git Bash or WSL. PowerShell 7 is the default; Settings > Shells changes it.
 - **Run as administrator** (artifact app, in Settings > Shells; the Windows app has Start as administrator in Settings > Administrator instead) is on by default. It needs Sudo for Windows in **Inline** mode (Settings > System > Advanced) or the Claude app running as administrator. Each admin window shows a Windows approval prompt.
 
 **Bar (mission control)**
-- Lists every terminal and agent with a live working/idle dot, plus a **Files** dropdown of pinned files.
-- Drag its dotted handle to move it, its right edge or top-right corner to resize; it remembers both.
-- Right-click it to Show, Fold or Close a window, or to arrange all windows: Grid, Side by side, Stacked, Cascade, Focus front window.
+- Lists every terminal and agent with a live working/idle dot (amber when a Claude needs you), plus a **Files** dropdown. Hover a Claude button for its status card.
+- Drag its handle to move it, its edge or corner to resize; it remembers both.
+- Right-click it to Show, Minimize, Fold or Close a window, or to arrange all windows: Grid, Side by side, Stacked, Cascade, Focus front window.
 
-**Settings** (the gear in the Windows app's top bar, or next to `+` in the artifact; `Ctrl+,`)
-- A sheet over the board with Appearance, Terminal, Shells, Administrator (Windows app), Logs, About and Keyboard shortcuts.
-- Interface font, code font and text size (16px default, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
-- Terminal history: how many lines each terminal keeps (2,000 by default).
-- Reduce effects: turns off the glass blur, the heaviest thing to draw. Animations stay the same.
-- Default shell, the administrator switch, Detailed logs, the logs folder (or Copy log), the version and the link to Helm on claude.ai.
-- **Keyboard shortcuts** (`Ctrl+/`): every shortcut, grouped and searchable.
+**Settings** (`Ctrl+,`)
+- A sheet over the board: Appearance, Terminal, Shells, Administrator, Agents, Ship, Logs, About and Keyboard shortcuts, with a search.
+- Fonts and text size (16px default, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`), terminal history (2,000 lines by default), Reduce effects (no glass blur), default shell, Detailed logs, the logs folder.
+- **Keyboard shortcuts** (`Ctrl+/`): every shortcut, grouped and searchable. Window, layout and Needs you shortcuts can be rebound by clicking their keys.
 
 **Performance notes**
-- Terminals draw on the GPU, so heavy output (installs, builds) stays smooth.
-- Git is checked only for projects you are using, and right after a terminal finishes, not on a constant timer.
+- Git is checked only for projects you are using; in the app a file watcher triggers it, with a 60 s timer as a safety net.
 - Each window is a real shell process. PowerShell 7 uses noticeably more memory than Command Prompt or Git Bash, so pick a lighter default shell if you keep many windows open.
+- Measured numbers are in [docs/STRESS.md](docs/STRESS.md).
 
 ## Keyboard
 
-The full list is in Helm: Settings > Keyboard shortcuts (`Ctrl+/`). The main ones:
+The full list is in Helm: Settings > Keyboard shortcuts (`Ctrl+/`), and the window, layout and Needs you shortcuts can be rebound there. The main ones:
 
 | Keys | Action |
 | --- | --- |
 | `Ctrl+,` | Open Settings |
 | `Ctrl+/` | Show every keyboard shortcut |
+| `Ctrl+Shift+M` | Open or close the Control center |
 | `Ctrl+B` | Fold the sidebar to the rail and back |
 | `Ctrl+Shift+T` | New terminal (default shell) |
+| `Ctrl+Shift+A` | New Claude window |
+| `Ctrl+Shift+X` | Close the front window |
+| `Ctrl+Shift+D` | Minimize the front window to the bar |
+| `Ctrl+Shift+H` | Fold the front window |
+| `Ctrl+Shift+Enter` | Fill the board with the front window |
+| `Ctrl+Shift+F1` to `F5` | Arrange: grid, side by side, stacked, cascade, focus |
+| `Ctrl+Shift+1` to `9` | Jump to a window |
+| `Shift` `Shift` | Search file names |
+| `Ctrl+Shift+F` | Search in files |
+| `Ctrl+.` | Show or hide the cockpit |
+| `Ctrl+J` | Next Claude window that needs you (`Ctrl+Shift+J` inside a terminal) |
 | `Ctrl+Shift+C` | Copy terminal selection |
 | `Ctrl+S` | Save the file you are editing |
+| `Ctrl+I` | Show or hide the Inspector |
+| `F2`, `Delete` | Rename, delete in the sidebar |
 | `Ctrl+=` / `Ctrl+-` / `Ctrl+0` | Text size up / down / reset |
 | `Esc` | Close a peek, menu, dialog or Settings |
 
