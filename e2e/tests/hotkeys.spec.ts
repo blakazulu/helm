@@ -169,13 +169,65 @@ bodies.push(['window keys from the board: new Claude, fold, fill, next, previous
     })
     .toBe(true);
 
-  // Ctrl+Shift+X closes the front window; the next one up takes the front
+  // Ctrl+Shift+X closes an idle terminal at once; the next one up takes the front
+  await js(page, `(t=>{hkShow(t);setState(t,'idle');})(${TERM})`);
   await board(page);
   const before = await live(page);
-  const gone = await js<string>(page, "front.aid||front.label");
+  const gone = await js<string>(page, 'front.aid');
   await page.keyboard.press('Control+Shift+KeyX');
   await expect.poll(() => live(page)).toBe(before - 1);
-  expect(await js(page, `hkLive(front)&&(front.aid||front.label)!==${JSON.stringify(gone)}`)).toBe(true);
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  expect(await js(page, `hkLive(front)&&front.aid!==${JSON.stringify(gone)}`)).toBe(true);
+  // a terminal running a command asks first: Esc and Cancel keep it, Close closes it
+  await js(page, `(t=>{hkShow(t);setState(t,'busy');})(${TERM})`);
+  await board(page);
+  const busy = await live(page);
+  await page.keyboard.press('Control+Shift+KeyX');
+  await expect(page.locator('.dlg h3')).toHaveText(/^Close .+\?$/);
+  await expect(page.locator('.dlg p')).toHaveText('It is still running.');
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  expect(await live(page)).toBe(busy);
+  await page.keyboard.press('Control+Shift+KeyX');
+  await page.locator('.dlg button', { hasText: 'Cancel' }).click();
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  expect(await live(page)).toBe(busy);
+  await page.keyboard.press('Control+Shift+KeyX');
+  await expect(page.locator('.dlg button', { hasText: 'Close' })).toBeFocused();
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => live(page)).toBe(busy - 1);
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  // any Claude window asks from the keyboard, even an idle one
+  await js(page, "hkShow(tiles.find(t=>t.kind==='agent'&&hkLive(t)))");
+  await board(page);
+  const ag = await agents(page);
+  await page.keyboard.press('Control+Shift+KeyX');
+  await expect(page.locator('.dlg p')).toHaveText('It is still running.');
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Enter');
+  await expect.poll(() => agents(page)).toBe(ag - 1);
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  // the close light: an idle terminal or Claude window closes at once, a working Claude window asks
+  const light = async (expr: string, asks: boolean) => {
+    const n = await live(page);
+    await js(page, `(t=>{hkShow(t);t.el.querySelector('.l-close').click();})(${expr})`);
+    if (asks) {
+      await expect(page.locator('.dlg p')).toHaveText('It is still running.');
+      await page.locator('.dlg button', { hasText: 'Cancel' }).click();
+      await expect(page.locator('.dlg')).toHaveCount(0);
+      expect(await live(page)).toBe(n);
+    } else {
+      await expect.poll(() => live(page)).toBe(n - 1);
+      await expect(page.locator('.dlg')).toHaveCount(0);
+    }
+  };
+  await js(page, 'openAgent(rootPath)');
+  await light("(t=>{t.ag.st='working';return t})(tiles.filter(t=>t.kind==='agent'&&hkLive(t)).at(-1))", true);
+  await light("(t=>{t.ag.st='idle';return t})(tiles.filter(t=>t.kind==='agent'&&hkLive(t)).at(-1))", false);
+  await js(page, `void ${TERM}`);
+  await light(`(t=>{setState(t,'busy');return t})(${TERM})`, false);
 
   // Ctrl+Shift+. shows the cockpit at its Needs you tab, which takes the keys; Ctrl+. hides it
   await board(page);
@@ -194,7 +246,8 @@ bodies.push(['inside a terminal: the window keys work, and the keys a terminal n
   await atLeast(page, 3);
   await spyTerm(page);
   const state = () =>
-    js<string>(page, "JSON.stringify({n:tiles.length,f:tiles.indexOf(front),min:tiles.map(t=>t.el.classList.contains('min')),fill:tiles.map(t=>!!t.saved),xy:tiles.map(t=>[Math.round(t.x),Math.round(t.y)]),ck:CK.panel,pf:!!PF.el,side:SIDE.collapsed})");
+    // (live windows only: one closed just before may still be fading out)
+    js<string>(page, "(ts=>JSON.stringify({n:ts.length,f:ts.indexOf(front),min:ts.map(t=>t.el.classList.contains('min')),fill:ts.map(t=>!!t.saved),xy:ts.map(t=>[Math.round(t.x),Math.round(t.y)]),ck:CK.panel,pf:!!PF.el,side:SIDE.collapsed}))(tiles.filter(hkLive))");
   const s0 = await state();
   // readline, PowerShell and Claude Code keys: each goes to the shell as its bytes, and nothing on the board changes
   const keys: [string, string][] = [
@@ -246,6 +299,9 @@ bodies.push(['inside a terminal: the window keys work, and the keys a terminal n
   await expect.poll(() => agents(page)).toBe(a0 + 1);
   expect(await js(page, "front.kind==='agent'&&!!document.activeElement?.closest('.xterm')&&front.el.contains(document.activeElement)")).toBe(true);
   await page.keyboard.press('Control+Shift+KeyX');
+  await expect(page.locator('.dlg button', { hasText: 'Close' })).toBeFocused();
+  await page.waitForTimeout(250);
+  await page.keyboard.press('Enter');
   await expect.poll(() => agents(page)).toBe(a0);
   // on the Hebrew layout (key "ש") from inside the terminal too, never with AltGr
   await spyTerm(page);
@@ -295,6 +351,22 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect(err).toHaveText('Add Ctrl or Alt: without them Q types');
   await page.keyboard.press('Shift+KeyQ');
   await expect(err).toHaveText('Add Ctrl or Alt: without them Shift+Q types');
+  // the editor's and text fields' own keys, and Windows' Ctrl+Esc and Ctrl+Shift+Esc
+  for (const [key, text] of [
+    ['Control+KeyZ', 'Ctrl+Z is undo in the editor and text fields. Pick other keys'],
+    ['Control+KeyY', 'Ctrl+Y is redo in the editor and text fields. Pick other keys'],
+    ['Control+Shift+KeyZ', 'Ctrl+Shift+Z is redo in the editor and text fields. Pick other keys'],
+    ['Control+KeyX', 'Ctrl+X is cut in the editor and text fields. Pick other keys'],
+    ['Control+KeyC', 'Ctrl+C is copy in the editor and text fields. Pick other keys'],
+    ['Control+KeyV', 'Ctrl+V is paste in the editor and text fields. Pick other keys'],
+    ['Control+KeyA', 'Ctrl+A is select all in the editor and text fields. Pick other keys'],
+    ['Control+Escape', 'Ctrl+Esc belongs to Windows'],
+    ['Control+Shift+Escape', 'Ctrl+Shift+Esc belongs to Windows'],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(err, key).toHaveText(text);
+  }
+  await expect(page.locator('.prefs .pf-keys-top small')).toContainText('Keys go by their position on the keyboard');
   await recording(page, 'win.claude');
   // a free combo is kept: the table, the list, the store
   await page.keyboard.press('Control+Shift+KeyY');
@@ -351,6 +423,16 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect.poll(() => folded(page)).toBe(true);
   await page.keyboard.press('Control+KeyK');
   await expect.poll(() => folded(page)).toBe(false);
+  // a text field keeps a combo without Shift (Ctrl+K), while Ctrl+Shift ones still work there
+  await page.locator('#root-in').focus();
+  await page.keyboard.press('Control+KeyK');
+  await page.waitForTimeout(300);
+  expect(await folded(page)).toBe(false);
+  await page.keyboard.press('Control+Shift+Enter');
+  await expect.poll(() => filled(page)).toBe(true);
+  await page.keyboard.press('Control+Shift+Enter');
+  await expect.poll(() => filled(page)).toBe(false);
+  await js(page, 'hkFocus(front)');
   // (unfolding gave the window's terminal the keys again)
   expect(await js(page, "!!document.activeElement?.closest('.xterm')")).toBe(true);
   await board(page);
@@ -405,6 +487,89 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   const a1 = await agents(page);
   await page.keyboard.press('Control+Shift+KeyA');
   await expect.poll(() => agents(page)).toBe(a1 + 1);
+  expect(errors).toEqual([]);
+}]);
+
+/** Every default, as Playwright names the key, with the action it runs (win.jump: each digit). */
+const DEFAULTS: [string, string][] = [
+  ['Control+Shift+KeyT', 'win.new'], ['Control+Shift+KeyA', 'win.claude'], ['Control+Shift+KeyX', 'win.close'], ['Control+Shift+KeyH', 'win.fold'],
+  ['Control+Shift+Enter', 'win.max'], ['Control+Shift+BracketRight', 'win.next'], ['Control+Shift+BracketLeft', 'win.prev'],
+  ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Control+Shift+Digit${n}`, 'win.jump']),
+  ['Control+Shift+F1', 'win.grid'], ['Control+Shift+F2', 'win.cols'], ['Control+Shift+F3', 'win.rows'], ['Control+Shift+F4', 'win.cascade'],
+  ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'],
+];
+
+bodies.push(['every default reaches Helm and never the shell; what xterm 6 itself sends for them', async (page, errors, w) => {
+  await ready(page, w);
+  await spyTerm(page);
+  // Helm's actions stand still, so only the routing is measured
+  await js(page, 'window.__run={...HK_RUN};window.__hits=[];for(const k in HK_RUN)HK_RUN[k]=n=>window.__hits.push(k)');
+  for (const [key, id] of DEFAULTS) {
+    await js(page, `window.__w=[];window.__hits=[];${TERM}.term.focus()`);
+    await page.keyboard.press(key);
+    await expect.poll(() => js<string[]>(page, 'window.__hits'), { message: key }).toEqual([id]);
+    await page.waitForTimeout(50);
+    expect(await sent(page), key).toBe('');
+  }
+  // With Helm's keys off, xterm sends nothing for the letters, digits (but 2), brackets and period; Ctrl+Shift+Enter
+  // is a plain Enter, Ctrl+Shift+2 is Ctrl+@ (as Ctrl+Space), and the F keys are their modifier sequences
+  const own: Record<string, string> = {
+    'Control+Shift+Enter': '\r', 'Control+Shift+Digit2': '\x00',
+    'Control+Shift+F1': '\x1b[1;6P', 'Control+Shift+F2': '\x1b[1;6Q', 'Control+Shift+F3': '\x1b[1;6R', 'Control+Shift+F4': '\x1b[1;6S', 'Control+Shift+F5': '\x1b[15;6~',
+  };
+  await js(page, 'HK_BOUND=[]');
+  try {
+    for (const [key] of DEFAULTS) {
+      if (key === 'Control+Shift+KeyT' || key === 'Control+Shift+Period') continue;
+      await js(page, `window.__w=[];${TERM}.term.focus()`);
+      await page.keyboard.press(key);
+      await page.waitForTimeout(50);
+      const raw = await js<string>(page, "window.__w.join('')");
+      expect(raw, key).toBe(own[key] ?? '');
+    }
+  } finally {
+    await js(page, 'hkApply();Object.assign(HK_RUN,window.__run)');
+    await unspy(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, reserved and duplicate ones are dropped', async (page, errors, w) => {
+  await ready(page, w);
+  await js(
+    page,
+    `localStorage.setItem('canvas-terminal-keys',JSON.stringify({
+      'win.fold':'Ctrl+Shift+KeyQ', 'win.max':'Ctrl+Shift+KeyQ',
+      'win.claude':'Ctrl+Shift+KeyM', 'win.next':'Shift+KeyQ', 'win.prev':'Ctrl+Bogus', 'win.jump':'Ctrl+Shift+KeyJ',
+      'win.grid':42, 'win.cols':'Ctrl+Alt+KeyQ', 'win.rows':'Ctrl+KeyZ', 'nope.id':'Ctrl+Shift+KeyU',
+      'win.cascade':'Shift+Ctrl+KeyU', 'win.close':'Ctrl+Shift+Shift+KeyU', 'agent.inbox':'Ctrl+Escape', 'win.new':'Meta+Ctrl+KeyU',
+      'win.focus':'Ctrl+Shift+F12'
+    }))`,
+  );
+  await page.reload({ waitUntil: 'load' });
+  await ready(page, w);
+  // the first of two with the same keys goes; everything else broken goes; the store is cleaned up
+  const kept = { 'win.max': 'Ctrl+Shift+KeyQ', 'win.focus': 'Ctrl+Shift+F12' };
+  expect(await js(page, 'HKB')).toEqual(kept);
+  expect(await js(page, "JSON.parse(localStorage.getItem('canvas-terminal-keys'))")).toEqual(kept);
+  expect(await js(page, "keyText(hkItem('win.fold').k)")).toBe('Ctrl+Shift+H');
+  expect(await js(page, "keyText(hkItem('win.jump').k)")).toBe('Ctrl+Shift+1-9');
+  // garbage that is not even an object is ignored too
+  await js(page, "localStorage.setItem('canvas-terminal-keys','[1,2]')");
+  await page.reload({ waitUntil: 'load' });
+  await ready(page, w);
+  expect(await js(page, 'HKB')).toEqual({});
+  expect(await js(page, "keyText(hkItem('win.max').k)")).toBe('Ctrl+Shift+Enter');
+  // a shortcut that cannot be kept (storage blocked) says so
+  await js(page, "window.__set=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new Error('full')}");
+  await openKeys(page);
+  await row(page, 'win.fold').locator('.hk-k').click();
+  await page.keyboard.press('Control+Shift+KeyU');
+  await expect(page.locator('.prefs .toast')).toHaveText('Could not keep the shortcuts: they last until Helm restarts');
+  await js(page, 'Storage.prototype.setItem=window.__set');
+  await page.locator('.prefs [data-act="keys-reset"]').click();
+  await page.keyboard.press('Escape');
+  expect(await js(page, "JSON.parse(localStorage.getItem('canvas-terminal-keys'))")).toEqual({});
   expect(errors).toEqual([]);
 }]);
 

@@ -2029,7 +2029,7 @@ const KEYS=[
  {area:'Windows',c:'#BF5AF2',items:[
   {id:'win.new',def:'Ctrl+Shift+KeyT',d:'New terminal in the sidebar folder',s:'With the default shell. Works from inside a terminal too'},
   {id:'win.claude',def:'Ctrl+Shift+KeyA',d:'New Claude window in the sidebar folder',s:'Works from inside a terminal too'},
-  {id:'win.close',def:'Ctrl+Shift+KeyX',d:'Close the front window',s:'A file with unsaved changes asks first'},
+  {id:'win.close',def:'Ctrl+Shift+KeyX',d:'Close the front window',s:'Asks first for a Claude window, a running command or unsaved changes'},
   {id:'win.fold',def:'Ctrl+Shift+KeyH',d:'Fold the front window, again to unfold it'},
   {id:'win.max',def:'Ctrl+Shift+Enter',d:'Fill the board with the front window, again to restore it'},
   {id:'win.next',def:'Ctrl+Shift+BracketRight',d:'Next window',s:'In the bar\'s order, open files last'},
@@ -2134,8 +2134,27 @@ const hkOfEvent=e=>hkCombo({ctrl:e.ctrlKey,alt:e.altKey,shift:e.shiftKey,meta:e.
 const hkDigits=c=>c.endsWith('Digit')?[1,2,3,4,5,6,7,8,9].map(n=>c+n):[c];
 const hkItem=id=>{for(const g of KEYS)for(const it of g.items)if(it.id===id)return it;return null;};
 /* the changed ones as kept, without anything that is no longer a changeable shortcut */
-let HKB={};{const v=store.get(HK_KEY);if(v&&typeof v==='object')for(const [id,c] of Object.entries(v))if(hkItem(id)?.def&&typeof c==='string'&&c)HKB[id]=c;}
+let HKB={};
 const hkGet=id=>HKB[id]||hkItem(id).def;
+/* a stored combo must read back exactly: known modifiers once each, in order, then a known key (Window 1 to 9: "Digit") */
+const HK_CODE=/^(Key[A-Z]|Digit[0-9]|F([1-9]|1[0-2])|Period|Comma|Slash|BracketLeft|BracketRight|Minus|Equal|Semicolon|Quote|Backslash|Backquote|Space|Enter|Tab|Backspace|Delete|Insert|Home|End|PageUp|PageDown|Arrow(Up|Down|Left|Right))$/;
+function hkWellFormed(id,c){
+  if(typeof c!=='string'||c.length>40)return false;
+  const p=c.split('+'),code=p.pop();
+  if(p.some(x=>!['Ctrl','Alt','Shift','Meta'].includes(x))||new Set(p).size!==p.length)return false;
+  if(hkCombo({ctrl:p.includes('Ctrl'),alt:p.includes('Alt'),shift:p.includes('Shift'),meta:p.includes('Meta')},code)!==c)return false;
+  return id==='win.jump'?code==='Digit':HK_CODE.test(code);
+}
+/* the kept combos, each well formed and then checked as if it were recorded now (hkCheck): one another shortcut
+   takes, a duplicate (the first one goes), a reserved or a Ctrl+Alt one is dropped, and the store is cleaned up */
+function hkLoad(){
+  const v=store.get(HK_KEY);HKB={};
+  if(v&&typeof v==='object'&&!Array.isArray(v))for(const [id,c] of Object.entries(v))if(hkItem(id)?.def&&c!==hkItem(id).def&&hkWellFormed(id,c))HKB[id]=c;
+  for(let again=true,i=0;again&&i<20;i++){again=false;for(const id of Object.keys(HKB))if(hkCheck(id,HKB[id]).err){delete HKB[id];again=true;}}
+  if(JSON.stringify(v??{})!==JSON.stringify(HKB)){if(v!=null)log.warn('keys','dropped stored shortcuts that cannot be used',{kept:Object.keys(HKB).length});hkStore();}
+}
+/* false when the browser would not keep it (storage blocked or full) */
+function hkStore(){try{localStorage.setItem(HK_KEY,JSON.stringify(HKB));return true;}catch{return false;}}
 /* the combos of a shortcut that cannot be changed, read from its keys */
 function hkFixed(it){
   const out=[...(it.x||[])];let cur=[];
@@ -2146,8 +2165,9 @@ function hkFixed(it){
       out.push(hkCombo({ctrl:cur.includes('Ctrl'),alt:cur.includes('Alt'),shift:cur.slice(0,-1).includes('Shift')},hkCodeOf(key)));
     cur=[];}
   return out;}
-/* why a terminal needs this combo ('' when it does not). Ctrl+Shift+letters and digits send nothing in xterm
-   (Ctrl+Shift+2 sends Ctrl+@, which Ctrl+Space sends too), and Ctrl+Shift+Enter sends a plain Enter */
+/* why a terminal needs this combo ('' when it does not). In xterm 6, Ctrl+Shift+letters, digits, brackets and
+   period send nothing; Ctrl+Shift+2 sends Ctrl+@ (Ctrl+Space sends it too), Ctrl+Shift+Enter a plain Enter, and
+   Ctrl+Shift+F keys their modifier sequences (ESC [1;6P and the like), which shells and Claude Code ignore */
 function hkTermNeeds(c){
   const m=hkParse(c),k=m.code,fk=/^F\d+$/.test(k);
   if(m.alt&&!m.ctrl)return 'readline and PowerShell use Alt keys (Alt+B, Alt+F, Alt+1 and more)';
@@ -2159,14 +2179,18 @@ function hkTermNeeds(c){
     if(/^Arrow|^(Home|End|PageUp|PageDown)$/.test(k))return 'PowerShell selects text with it';}
   return '';
 }
+/* the editor's and text fields' own keys: never a Helm shortcut */
+const HK_EDIT={'Ctrl+KeyZ':'undo','Ctrl+KeyY':'redo','Ctrl+Shift+KeyZ':'redo','Ctrl+KeyX':'cut','Ctrl+KeyC':'copy','Ctrl+KeyV':'paste','Ctrl+KeyA':'select all'};
 /* can shortcut id take combo c? {err} refuses it, {warn} keeps it with a note */
 function hkCheck(id,c){
   const m=hkParse(c),fk=/^F([1-9]|1[0-2])$/.test(m.code);
   if(m.meta)return{err:'The Windows key belongs to Windows. Pick keys without it'};
   if(m.ctrl&&m.alt)return{err:'Ctrl+Alt is AltGr on many layouts, where it types letters, so Helm never uses it'};
   if(!m.ctrl&&!m.alt&&!fk)return{err:'Add Ctrl or Alt: without them '+hkName(c)+' types'};
-  if(['Alt+F4','Alt+Space','Alt+Tab','Alt+Escape'].includes(c))return{err:hkName(c)+' belongs to Windows'};
+  if(['Alt+F4','Alt+Space','Alt+Tab','Alt+Escape','Ctrl+Escape','Ctrl+Shift+Escape'].includes(c))return{err:hkName(c)+' belongs to Windows'};
+  if(m.code==='Escape')return{err:'Esc closes things in Helm. Pick other keys'};
   const mine=hkDigits(c);
+  for(const x of mine)if(HK_EDIT[x])return{err:hkName(x)+' is '+HK_EDIT[x]+' in the editor and text fields. Pick other keys'};
   for(const g of KEYS)for(const it of g.items){if(it.id===id)continue;
     for(const o of it.def?[hkGet(it.id)]:hkFixed(it))for(const x of hkDigits(o))
       if(mine.includes(x))return{err:hkName(x)+' is taken: '+it.d+'. Pick other keys'};}
@@ -2181,8 +2205,9 @@ function hkApply(){
   for(const g of KEYS)for(const it of g.items)if(it.def){const c=hkGet(it.id);it.k=hkCaps(c);HK_BOUND.push([it.id,c]);}
   const nb=document.getElementById('new-btn');if(nb)nb.title='New terminal: pick a shell ('+hkName(hkGet('win.new'))+' opens the default)';
 }
-function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;store.set(HK_KEY,HKB);hkApply();}
-hkApply();
+function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;hkSaved();hkApply();}
+const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last until Helm restarts');};
+hkLoad();hkApply();
 /* the rows grouped by area; the search matches words, keys ("ctrl+s") and the area. A changeable shortcut's
    keys are a button: a click records new ones (PF.rec), and PF.msg says what became of them */
 function keysHTML(q){
@@ -2344,7 +2369,7 @@ function pfShow(id,anim){
   el.querySelector('.pf-head h2').textContent=sec.name;
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
   const ks=el.querySelector('.pf-head .pf-search'),body=el.querySelector('.pf-body');ks.hidden=id!=='keys';
-  body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
+  body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones. Keys go by their position on the keyboard.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
     pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
@@ -2443,7 +2468,7 @@ function pfClick(e){
   else if(a==='copylog')navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));
   else if(a==='copyurl')navigator.clipboard?.writeText(ARTIFACT_URL).then(()=>toast('Link copied')).catch(()=>toast('Copy was blocked'));
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
-  else if(a==='keys-reset'){HKB={};store.set(HK_KEY,HKB);hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
+  else if(a==='keys-reset'){HKB={};hkSaved();hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
   else if(a==='restart'){closePrefs(true);restartApp();}
   else if(a==='hooks-install')hooksInstall();
   else if(a==='hooks-uninstall')hooksUninstall();
@@ -5194,8 +5219,13 @@ async function restartApp(){
   log.info('admin','restart',{start_admin:ADMIN.start});
   try{await desktop.helm.restartApp();}catch(e){log.error('admin','restart failed',{reason:e.message||String(e)});toast('Could not restart: '+(e.message||e));}
 }
-async function requestClose(t){
+/* closing a working Claude window always asks (the close light, the menus, Ctrl+Shift+X). From the keyboard
+   (key) any Claude window that has not ended asks, and so does a terminal running a command; a click on a
+   terminal's close light closes it as before. Enter answers Close only after the dialog's guard, Esc cancels. */
+const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':key&&t.kind==='term'&&t.state==='busy');
+async function requestClose(t,key){
   if(t.kind==='file'&&t.view?.dirty){const r=await askSave(baseName(t.path));if(r==='cancel')return;if(r==='save'&&!(await t.view.save()))return;}
+  else if(stillRunning(t,key)){const r=await askChoice('Close '+t.label+'?','It is still running.',[['cancel','Cancel'],['close','Close',true]]);if(r!=='close'||!tiles.includes(t))return;}
   closeTile(t);
 }
 
@@ -5933,7 +5963,7 @@ function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}c
 /* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys */
 async function hkClose(){
   const t=front;if(!hkLive(t)){toast('No window in front');return;}
-  await requestClose(t);if(!t.el.classList.contains('closing'))return;
+  await requestClose(t,true);if(!t.el.classList.contains('closing'))return;
   const top=tiles.filter(x=>x!==t&&hkLive(x)&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
   if(top){bringToFront(top);hkFocus(top);}
 }
@@ -5943,6 +5973,8 @@ function hkKey(e){
   if(e.metaKey||PF.el||SH.el||CC.el||['Control','Shift','Alt','Meta','AltGraph'].includes(e.key))return false;
   /* a key that types one of Helm's text size signs (- = + 0) with Ctrl is that key (see prefsKey) */
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key?.length===1&&'-=+0'.includes(e.key))return false;
+  /* a text field or the editor keeps every combo without Shift (Ctrl+K, Alt+1 ...): they edit text there */
+  if(!e.shiftKey&&e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return false;
   const c=hkOfEvent(e),inTerm=!!e.target?.closest?.('.xterm');
   for(const [id,b] of HK_BOUND){
     let n=0;

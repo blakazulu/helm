@@ -80,16 +80,19 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 
 ## Window and layout shortcuts
 
-- **Defaults are Ctrl+Shift keys**, taken everywhere, terminals included, because xterm sends nothing for Ctrl+Shift+letters, digits, brackets, period or F keys (the shell never sees them), and Windows Terminal uses the same family. Ctrl+letters, Alt+letters and Alt+digits (readline, PSReadLine's digit argument, Claude Code) and Ctrl+arrows stay the shell's.
+- **Defaults are Ctrl+Shift keys**, taken everywhere, terminals included, and Windows Terminal uses the same family. Checked against xterm 6 (a test records it): Ctrl+Shift+letters, digits, brackets and period send nothing to the shell; Ctrl+Shift+2 sends Ctrl+@ (as Ctrl+Space does), Ctrl+Shift+Enter a plain Enter, and Ctrl+Shift+F1 to F5 their modifier sequences (ESC [1;6P and the like), which shells and Claude Code ignore. Ctrl+letters, Alt+letters and Alt+digits (readline, PSReadLine's digit argument, Claude Code) and Ctrl+arrows stay the shell's.
   - **Ctrl+Shift+A** new Claude window (A for agent, next to Ctrl+Shift+T for a terminal).
-  - **Ctrl+Shift+X** close the front window. Not Ctrl+Shift+W: outside the Helm app it closes the browser window.
+  - **Ctrl+Shift+X** close the front window. Not Ctrl+Shift+W: outside the Helm app it closes the browser window. From the keyboard it asks first ("Close <name>? It is still running.", Close / Cancel, Enter is Close only after the dialog's guard, Esc cancels) for any Claude window that has not ended and for a terminal running a command; a file asks about unsaved changes as before.
+- **Closing a working Claude window always asks**, from the close light and the menus too (one rule for both). Otherwise the close light closes at once, as before.
   - **Ctrl+Shift+H** fold (hide) the front window, again to unfold. **Ctrl+Shift+Enter** fill the board, again to restore (in a terminal it would only send a plain Enter).
   - **Ctrl+Shift+]** and **Ctrl+Shift+[** next and previous window, **Ctrl+Shift+1 to 9** a window by number, in the bar's order with open files last. Ctrl+Shift+2 is Ctrl+@ in xterm, which Ctrl+Space also sends, so it is not a key a terminal needs.
   - **Ctrl+Shift+F1 to F5** arrange: grid, side by side, stacked, cascade, focus (the bar menu's order). Letters would have used up five more; Ctrl+Shift+arrows are PowerShell's selection keys.
   - **Ctrl+Shift+.** goes to the cockpit's Needs you tab (Ctrl+. shows the cockpit).
   - Not Ctrl+Shift+Z (redo in the editor), Ctrl+Shift+- (Ctrl+_, undo in bash), Ctrl+Shift+V (paste) or Ctrl+Shift+Tab (Shift+Tab, Claude Code's mode switch).
 - **Changing them:** Settings > Keyboard shortcuts, in the approved sheet's look: the keys of a window, layout or Needs you shortcut are a button; a click records (Escape cancels, Backspace goes back to the default), Reset all restores every default. A combo any other Helm shortcut uses is refused with the name of that shortcut; so are Ctrl+Alt (AltGr), the Windows key and keys without Ctrl or Alt. A combo a terminal needs is kept with a warning, and inside a terminal that key stays the shell's. The other shortcuts (Settings, Control center, search, the cockpit, the sidebar, editor and terminal keys) keep their keys.
+- The editor's and text fields' own keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A), Esc in any combo and Windows' Ctrl+Esc and Ctrl+Shift+Esc can never be bound, and a text field or the editor keeps every combo without Shift. Stored keys are checked again each time Helm starts; any that would be refused now are dropped.
 - Keys go by position (`e.code`), so they work on the Hebrew layout. From the keyboard nothing moves beyond what the mouse does: layouts glide on arrange's springs, and the cockpit shows at once.
+- In a browser (the artifact outside the Claude app, or the demo) the browser may keep some Ctrl+Shift keys for itself; the Helm app gets them all.
 
 ## Name and icon
 
