@@ -17,10 +17,12 @@
   --s:calc(var(--k) / 1.2308); /* the same scale, 1 at the 16px default (rail, popovers) */
 }
 *{box-sizing:border-box}
-html,body{height:100%;margin:0}
-/* contain:paint: nothing (a hidden card or tooltip parked past the bottom) may make the page itself scrollable;
-   a focus could otherwise scroll the whole app up under the top bar. Only the board and panels scroll. */
-body{background:var(--ground);color:var(--text);font:calc(13px*var(--k))/1.45 var(--ui);overflow:hidden;contain:paint;-webkit-font-smoothing:antialiased}
+html,body{height:100%;margin:0;overflow:clip}
+/* The page never scrolls. overflow:clip (not hidden): html, body, the sidebar and the surface are not scroll containers,
+   so no focus, scrollIntoView or Tab can move them (with hidden, body was one: contain:paint keeps its overflow
+   from the viewport, and a hidden card parked past the bottom gave it 7 px to scroll, shifting the app and the top
+   bar up). contain:paint keeps such cards from widening anything. Only the board and panels scroll. */
+body{background:var(--ground);color:var(--text);font:calc(13px*var(--k))/1.45 var(--ui);overflow:clip;contain:paint;-webkit-font-smoothing:antialiased}
 button,input,textarea{font:inherit;color:inherit}
 .app{display:flex;height:100%;padding:12px;gap:12px;background:
   radial-gradient(60% 70% at 12% 8%,rgba(94,92,230,.55),transparent 60%),
@@ -30,7 +32,7 @@ button,input,textarea{font:inherit;color:inherit}
 
 /* ---- sidebar (heavy material) ---- */
 .side{width:250px;flex:none;position:relative;border-radius:16px;background:var(--glass-heavy);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
-  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:hidden;animation:materialize 420ms var(--spring) both}
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:clip;animation:materialize 420ms var(--spring) both}
 .mac .side{padding-top:26px;app-region:drag}
 .mac .side>*{app-region:no-drag}
 .mac .side>.full,.mac .side>.rail{top:26px}
@@ -224,7 +226,7 @@ button,input,textarea{font:inherit;color:inherit}
 kbd{font:calc(10.5px*var(--k)) var(--mono);background:rgba(255,255,255,.08);padding:1px 6px;border-radius:5px}
 
 /* ---- board ---- */
-.surface{flex:1;min-width:0;border-radius:16px;position:relative;overflow:hidden;background:var(--glass);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
+.surface{flex:1;min-width:0;border-radius:16px;position:relative;overflow:clip;background:var(--glass);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 24px 60px rgba(0,0,0,.4);animation:materialize 460ms 40ms var(--spring) both}
 .board{position:absolute;inset:0;background:radial-gradient(circle at 1px 1px,rgba(255,255,255,.09) 1px,transparent 0) 0 0/24px 24px}
 /* only while a window reaches past the board's right or bottom edge (boardScroll): thin scrollbars, the dots scroll with the windows */
@@ -2627,7 +2629,7 @@ function pfShow(id,anim){
 function openPrefs(which,now){
   if(dialogOpen)return;
   const id=which==='keys'?'keys':PF.last;
-  if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus();return;}
+  if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
   closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);
   const focus=()=>PF.el&&(PF.cur==='keys'?PF.el.querySelector('[data-keyq]'):PF.el.querySelector('.pf-it[aria-current=true]')).focus({preventScroll:true});
   /* opened again while it fades out: the same sheet turns back from where it is (no second sheet or scrim) */
@@ -2695,7 +2697,7 @@ function pfClick(e){
   const rb=t.closest('[data-rb]');
   if(rb){const id=rb.dataset.rb;PF.rec=PF.rec===id?null:id;PF.msg=null;hkPaint();return;}
   if(PF.rec){PF.rec=null;hkPaint();}
-  const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus();return;}
+  const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
@@ -3777,7 +3779,7 @@ function inspPanel(host,v){
       if(v.hits.length)sum.textContent=`${nf(v.cur+1)} of ${nf(v.hits.length)} matches`;};
     rl.addEventListener('click',e=>{const b=e.target.closest('.res');if(b)v.focusHit(+b.dataset.i);});
     v.ev.on(k=>{if(k==='search')results();if(k==='cur')curOnly();});results();
-    function draw(){box.replaceChildren(mode==='pages'?th:sw);if(mode==='search')requestAnimationFrame(()=>inp.focus());else v.onInsp?.();}
+    function draw(){box.replaceChildren(mode==='pages'?th:sw);if(mode==='search')requestAnimationFrame(()=>inp.focus({preventScroll:true}));else v.onInsp?.();}
     draw();P.openSearch=()=>{tabs.set('search');mode='search';draw();};
   }
   else if(v.type==='sheet'){
@@ -3797,7 +3799,7 @@ function inspPanel(host,v){
         h+=`<div class="is-row"><input class="is-in" data-filter placeholder="${esc(col.n)} contains..." aria-label="Filter ${esc(col.n)}" spellcheck="false" value="${i.filter&&i.filter.c===sel?esc(i.filter.q):''}"></div><div class="is-sum">${i.filter?`${nf(i.total)} of ${nf(i.all)} rows match`:`${nf(i.all)} rows`}</div>`;}
       const sy=P.scrollTop,a=document.activeElement,foc=a&&P.contains(a)&&a.matches('[data-filter]'),cpos=foc?a.selectionStart:0;
       P.innerHTML=h;P.scrollTop=sy;P.dataset.sel=sel;
-      if(foc){const fi=P.querySelector('[data-filter]');fi.focus();fi.setSelectionRange(cpos,cpos);}};
+      if(foc){const fi=P.querySelector('[data-filter]');fi.focus({preventScroll:true});fi.setSelectionRange(cpos,cpos);}};
     let ft=0;
     P.addEventListener('click',e=>{const s=e.target.closest('[data-s]'),cl=e.target.closest('[data-c]'),so=e.target.closest('[data-sort]');
       if(s)v.setSheet(+s.dataset.s);else if(cl)v.select(+cl.dataset.c);else if(so)v.sort(+P.dataset.sel,+so.dataset.sort);});
@@ -4500,6 +4502,16 @@ function mediaInspector(v,host,isV,m,src){
 
 /* ==================== the board ==================== */
 const app=$('#app'),surface=$('#surface'),board=$('#board'),svg=$('#links'),ghost=$('#ghost'),strip=$('#strip');
+/* The page itself never scrolls (overflow:clip on html, body, the sidebar and the surface; .app is overflow visible,
+   so it cannot scroll either). Should one of them still move (a browser quirk, an engine change), it goes straight
+   back, and the log names it and what had the focus, at most once every 10 s. */
+const ROOT_SCROLLERS=new Set([document.documentElement,document.body,app,surface,$('#side')]);
+let rootScrollWarn=0;
+const elName=e=>!e||e.nodeType!==1?String(e?.nodeName||e):e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+(typeof e.className==='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).slice(0,3).join('.'):'');
+document.addEventListener('scroll',e=>{const t=e.target===document?document.scrollingElement:e.target;
+  if(!ROOT_SCROLLERS.has(t)||!(t.scrollTop||t.scrollLeft))return;
+  const at={el:elName(t),top:t.scrollTop,left:t.scrollLeft,focus:elName(document.activeElement)};t.scrollTop=0;t.scrollLeft=0;
+  if(Date.now()-rootScrollWarn>10000){rootScrollWarn=Date.now();log.warn('page','the page scrolled itself; put back',at);}},{capture:true,passive:true});
 const tiles=[];let z=1,front=null,dragFrom=null;
 const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84FF',cursorAccent:'#0b0b14',selectionBackground:'rgba(10,132,255,.35)',
   scrollbarSliderBackground:'rgba(255,255,255,.34)',scrollbarSliderHoverBackground:'rgba(255,255,255,.55)',scrollbarSliderActiveBackground:'rgba(255,255,255,.7)',overviewRulerBorder:'rgba(0,0,0,0)',
@@ -5143,9 +5155,9 @@ function spBuild(){
   /* a search still running when the page goes (reload, close) is cancelled in Rust too */
   if(!SP.pagehide){SP.pagehide=true;addEventListener('pagehide',()=>{try{SP.c?.cancel();}catch{}});}
   scrim.addEventListener('click',()=>spClose(false));
-  el.querySelector('.sp-tok').onclick=()=>{spMode('names');SP.inp.focus();};
+  el.querySelector('.sp-tok').onclick=()=>{spMode('names');SP.inp.focus({preventScroll:true});};
   for(const b of el.querySelectorAll('.sp-seg button,.sp-tg,.sp-tok'))b.addEventListener('mousedown',e=>e.preventDefault());
-  el.querySelectorAll('.sp-seg button').forEach(b=>b.onclick=()=>{spMode(b.dataset.m);SP.inp.focus();});
+  el.querySelectorAll('.sp-seg button').forEach(b=>b.onclick=()=>{spMode(b.dataset.m);SP.inp.focus({preventScroll:true});});
   el.querySelectorAll('.sp-tg').forEach(b=>b.onclick=()=>{SP.st[b.dataset.t]=!SP.st[b.dataset.t];spSyncFilters();SP.c.run(true);});
   el.querySelectorAll('[data-g]').forEach(i=>i.oninput=()=>{SP.st[i.dataset.g]=i.value;SP.c.run(false);});
   el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
@@ -5198,7 +5210,7 @@ function spOpen(m,o={}){
     log.debug('search','opened',{mode:m,from:o.now?'key':'click'});}
   else if(m!==SP.mode)spMode(m);
   else if(o.scope&&m==='content')SP.c.run(true);
-  SP.inp.focus();SP.inp.select();
+  SP.inp.focus({preventScroll:true});SP.inp.select();
 }
 /* toPeek: a result is opening, so the focus goes there rather than back */
 function spClose(now,toPeek){
@@ -5262,8 +5274,8 @@ function spSyncFilters(){
 function spProjects(){const tops=new Map();for(const r of REPOS.values())if(within(r.top,spRoot()))tops.set(FS.norm(r.top),r.top);for(const r of IDX.repos)if(within(r,spRoot()))tops.set(FS.norm(r),r);
   return [...tops.values()].sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b))).slice(0,40);}
 function spScopeMenu(btn){
-  if(menu?.dataset.from==='sp-scope'){closeMenu();SP.inp.focus();return;}
-  const st=SP.st,set=sc=>{st.scope=sc;spSyncFilters();SP.c.run(true);SP.inp.focus();},r=btn.getBoundingClientRect();
+  if(menu?.dataset.from==='sp-scope'){closeMenu();SP.inp.focus({preventScroll:true});return;}
+  const st=SP.st,set=sc=>{st.scope=sc;spSyncFilters();SP.c.run(true);SP.inp.focus({preventScroll:true});},r=btn.getBoundingClientRect();
   const projs=spProjects();
   const groups=[{title:'Search in',items:[[fileIcon('Code',true),spRoot()+', everything','#98989D',()=>set({type:'root'}),st.scope.type==='root'?'✓':'']]}];
   if(projs.length)groups.push({title:'One project',items:projs.map(p=>[chipCode(baseName(p)),baseName(p),hashColor(baseName(p)),()=>set({type:'project',path:p}),st.scope.type==='project'&&FS.norm(st.scope.path)===FS.norm(p)?'✓':''])});
@@ -5388,7 +5400,7 @@ function spKey(e){
     if(dialogOpen||PF.el||SH.el||CC.el)return false;e.preventDefault();e.stopPropagation();if(e.repeat)return true;
     if(SP.open&&SP.mode==='content')spClose(true);else spOpen('content',{now:true});return true;}
   if(!SP.open||e.key!=='Escape')return false;
-  if(menu){if(menu.dataset.from!=='sp-scope')return false;e.preventDefault();e.stopPropagation();closeMenu(true);SP.inp.focus();return true;}
+  if(menu){if(menu.dataset.from!=='sp-scope')return false;e.preventDefault();e.stopPropagation();closeMenu(true);SP.inp.focus({preventScroll:true});return true;}
   e.preventDefault();e.stopPropagation();spClose(true);return true;
 }
 /* keys: search.names
@@ -5571,7 +5583,7 @@ function askChoice(title,body,buttons,host=surface,check=null,code=null){return 
   for(const [id,label,pri,foc] of buttons){const b=document.createElement('button');b.className='btn'+(pri?'':' ghosty');b.textContent=label;if(label.length>28)b.title=label;b.onclick=()=>done(id);d.querySelector('.acts').appendChild(b);if(pri)primary=b;if(foc)first=b;}
   if(host===document.body){scrim.classList.add('top');d.classList.add('top');}
   else if(host!==surface){scrim.classList.add('in-win');d.classList.add('in-win');}
-  host.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(first||primary)?.focus();});
+  host.append(scrim,d);requestAnimationFrame(()=>{scrim.classList.add('on');d.classList.add('on');(first||primary)?.focus({preventScroll:true});});
   document.addEventListener('keydown',key,true);scrim.onclick=()=>done('cancel');
 });}
 const askSave=name=>askChoice('Save changes to '+name+'?',"Your changes will be lost if you don't save them.",[['cancel','Cancel'],['discard',"Don't save"],['save','Save',true]]);
@@ -5804,7 +5816,7 @@ function openMenu(x,y,ctx){
   if(top+h>ar.height-8){top=Math.max(8,top-h);oy='bottom';}
   m.style.left=left+'px';m.style.top=top+'px';m.style.transformOrigin=oy+' '+ox;m.style.visibility='';
   if(ctx.sub){m.style.zIndex=81;subMenu=m;}else menu=m;
-  requestAnimationFrame(()=>{m.classList.add('on');m.querySelector('.mi')?.focus();});
+  requestAnimationFrame(()=>{m.classList.add('on');m.querySelector('.mi')?.focus({preventScroll:true});});
   return m;
 }
 /* the sidebar header's Settings and Keyboard shortcuts buttons (artifact and demo; the app has them in its top bar) */
@@ -6386,8 +6398,8 @@ document.addEventListener('keydown',e=>{
   if(pvKey(e))return;
   if(pvEscape(e))return;
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();setSize(e.key==='0'?SET_DEFAULT.size:SET.size+(e.key==='-'?-1:1));toast('Text size '+SET.size+'px');}
-  if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus();return;}
-  if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus();return;}
+  if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus({preventScroll:true});return;}
+  if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus({preventScroll:true});return;}
   if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
   else if(e.key==='Escape'&&rp.on&&!renaming){e.preventDefault();rp.hide();}
@@ -9854,7 +9866,7 @@ function ccKey(e){
     e.preventDefault();e.stopPropagation();if(e.repeat)return true;
     if(CC.el)ccClose(true);else ccOpen(null,true);return true;}
   if(e.key==='Escape'&&$('.pinpop')){e.preventDefault();e.stopPropagation();pinClose();return true;}
-  if(e.key==='Escape'&&MC.drop&&!CC.el){e.preventDefault();e.stopPropagation();mdClose(true);MC.ms?.focus();return true;}
+  if(e.key==='Escape'&&MC.drop&&!CC.el){e.preventDefault();e.stopPropagation();mdClose(true);MC.ms?.focus({preventScroll:true});return true;}
   if(!CC.el)return false;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ccClose(true);return true;}
   if(e.key==='Tab'){
@@ -9928,7 +9940,7 @@ function pinMenu(t,btn){
   pop.innerHTML=`<div class="pp-t">Pin to a corner</div><div class="pp-g">${Object.keys(DK_CORNERS).map(c=>`<button data-mx="pin-to" data-corner="${c}" role="menuitemradio" aria-checked="${t.corner===c}" aria-pressed="${t.corner===c}" aria-label="${DK_CORNERS[c]}" title="${DK_CORNERS[c][0].toUpperCase()+DK_CORNERS[c].slice(1)}"></button>`).join('')}</div><button class="mini" data-mx="pin-to" data-corner="" ${t.corner?'':'disabled'}>Unpin</button>`;
   document.body.appendChild(pop);const r=btn.getBoundingClientRect();
   pop.style.left=clamp(8,r.right-pop.offsetWidth,innerWidth-pop.offsetWidth-8)+'px';pop.style.top=Math.min(r.bottom+6,innerHeight-pop.offsetHeight-8)+'px';
-  btn.setAttribute('aria-expanded','true');requestAnimationFrame(()=>pop.classList.add('on'));pop.querySelector('.pp-g button')?.focus();
+  btn.setAttribute('aria-expanded','true');requestAnimationFrame(()=>pop.classList.add('on'));pop.querySelector('.pp-g button')?.focus({preventScroll:true});
 }
 function pinClose(){const p=$('.pinpop');if(!p)return;p._t?.pinBtn?.setAttribute('aria-expanded','false');p.remove();}
 addEventListener('pointerdown',e=>{const p=$('.pinpop');if(p&&!p.contains(e.target)&&!e.target.closest?.('.dk-pin'))pinClose();},true);

@@ -168,7 +168,7 @@ async function checkWheelTarget(page: Page, f: Files) {
   await page.waitForTimeout(300);
   const [a2, , board, doc] = await top();
   expect([a2, board, doc]).toEqual([a1, 0, 0]);
-  expect(await g(page, 'getComputedStyle(document.body).overflow')).toBe('hidden');
+  expect(await g(page, 'getComputedStyle(document.body).overflow')).toBe('clip');
   await g(page, `tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t))`);
   await expect(page.locator('section.tile.k-file')).toHaveCount(0);
 }
