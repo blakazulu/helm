@@ -277,6 +277,31 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .tile.min .body,.tile.min .grip{display:none}
 .tile.min{min-height:0;height:auto!important}
 .grip{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:12;background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.25) 55% 62%,transparent 62% 72%,rgba(255,255,255,.25) 72% 79%,transparent 79%)}
+/* resize from every edge and corner: thin zones on the frame, mostly outside it. Inside they reach at most 3 px
+   (1 px at the top, which is the title bar's drag region; 8 px in the corners), so the lights, the scrollbars, the
+   minimap and a terminal's text never lose a click to them. The corner grip above keeps its look. */
+.wrz{position:absolute;z-index:13;touch-action:none}
+.wrz[data-d=n]{top:-6px;left:8px;right:8px;height:7px;cursor:ns-resize}
+.wrz[data-d=s]{bottom:-6px;left:8px;right:8px;height:9px;cursor:ns-resize}
+.wrz[data-d=w]{left:-6px;top:8px;bottom:8px;width:9px;cursor:ew-resize}
+.wrz[data-d=e]{right:-6px;top:8px;bottom:8px;width:9px;cursor:ew-resize}
+.wrz[data-d=nw],.wrz[data-d=ne],.wrz[data-d=sw],.wrz[data-d=se]{width:14px;height:14px}
+.wrz[data-d=nw]{left:-6px;top:-6px;cursor:nwse-resize}.wrz[data-d=se]{right:-6px;bottom:-6px;cursor:nwse-resize}
+.wrz[data-d=ne]{right:-6px;top:-6px;cursor:nesw-resize}.wrz[data-d=sw]{left:-6px;bottom:-6px;cursor:nesw-resize}
+.tile.min .wrz,.tile.k-watch .wrz{display:none}
+/* at the board's right or bottom edge (er, eb: place) they stay inside, so they never make the board scrollable */
+.tile.er .wrz[data-d=e]{right:0;width:4px}
+.tile.er .wrz[data-d=ne],.tile.er .wrz[data-d=se]{right:0;width:8px}
+.tile.eb .wrz[data-d=s]{bottom:0;height:5px}
+.tile.eb .wrz[data-d=sw],.tile.eb .wrz[data-d=se]{bottom:0;height:8px}
+/* while resizing: the window's size next to the pointer (rzLabel), in board pixels */
+.rzl{position:fixed;left:0;top:0;z-index:140;pointer-events:none;padding:calc(4px*var(--k)) calc(9px*var(--k));border-radius:8px;background:rgba(44,44,54,.82);
+  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.4);
+  font:600 calc(11.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap;opacity:0;transition:opacity 120ms ease-out}
+.rzl.on{opacity:1;transition-duration:90ms}
+/* minimized to the bar (minimize): not drawn at all; once minimized, showing it again never replays tileIn */
+.tile.mz{display:none}
+.tile.mzd{animation:none}
 
 /* ---- file view: preview, editor, diff ---- */
 .fv{display:flex;flex-direction:column;flex:1;min-height:0}
@@ -833,6 +858,10 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .strip button:hover{background:rgba(255,255,255,.07);color:var(--text)}
 .strip button:active{transform:scale(.97)}
 .strip button.cur{background:rgba(255,255,255,.11);color:var(--text)}
+/* a minimized window's button: dimmed, with a small mark under it (a waiting agent keeps its amber) */
+.strip .items button.mz:not(.waiting){color:var(--faint)}
+.strip .items button.mz .g{opacity:.55}
+.strip .items button.mz::before{content:"";position:absolute;left:50%;bottom:calc(3px*var(--ss));width:calc(12px*var(--ss));height:2px;margin-left:calc(-6px*var(--ss));border-radius:1px;background:currentColor;opacity:.75;pointer-events:none}
 .strip .g{font:700 calc(10.5px*var(--k)) var(--mono);color:var(--c)}
 
 /* ---- agent cockpit (round 7, mockups/round7-cockpit.html: the bar, the panel and the windows, combined) ---- */
@@ -1336,6 +1365,7 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 .lite .tile.k-agent{background:color-mix(in srgb,rgba(34,34,42,.95) 88%,var(--claude))}
 .lite .peek,.lite .menu,.lite .dlg,.lite .prefs,.lite .tip,.lite .gate .card,.lite .rpeek,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
 .lite .strip,.lite .banner,.lite .toast{background:rgba(32,32,40,.95)}
+.lite .rzl{background:rgba(40,40,48,.97)}
 
 /* ---- Helm app (Tauri) window: no Windows title bar; a slim glass strip on top drags the window
    (double-click maximizes) and holds the ADMIN badge and Helm's own minimize, maximize and close.
@@ -1465,7 +1495,9 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 /* the strip in the top bar (and in the sidebar's foot outside the app) */
 .ms{display:flex;align-items:center;height:calc(26px*var(--k));padding:0 2px;border:0;border-radius:8px;background:rgba(255,255,255,.05);color:var(--text);cursor:default;flex:none;font:inherit;
   box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);transition:background 120ms ease-out,transform 100ms ease-out}
-.tauri .topbar .ms{margin-left:auto;margin-right:calc(4px*var(--k))}
+.tauri .topbar .ms{margin-left:auto}
+/* the strip sits right next to the window buttons (two auto margins split the free space and left it in the middle) */
+.tauri .topbar .ms:not([hidden])+.tb-ctl{margin-left:0}
 .ms:hover{background:rgba(255,255,255,.1)}
 .ms:active{transform:scale(.98)}
 .ms[aria-expanded=true]{background:rgba(255,255,255,.15)}
@@ -2235,6 +2267,7 @@ const KEYS=[
   {id:'win.claude',def:'Ctrl+Shift+KeyA',d:'New Claude window in the sidebar folder',s:'Works from inside a terminal too'},
   {id:'win.close',def:'Ctrl+Shift+KeyX',d:'Close the front window',s:'Asks first for a Claude window, a running command or unsaved changes'},
   {id:'win.fold',def:'Ctrl+Shift+KeyH',d:'Fold the front window, again to unfold it'},
+  {id:'win.minimize',def:'Ctrl+Shift+KeyD',d:'Minimize the front window to the bar',s:'Like its orange light. Its button in the bar brings it back, and so do the window keys'},
   {id:'win.max',def:'Ctrl+Shift+Enter',d:'Fill the board with the front window, again to restore it'},
   {id:'win.next',def:'Ctrl+Shift+BracketRight',d:'Next window',s:'In the bar\'s order, open files last'},
   {id:'win.prev',def:'Ctrl+Shift+BracketLeft',d:'Previous window'},
@@ -2247,7 +2280,7 @@ const KEYS=[
   {id:'win.board-dbl',k:[KM('Double-click')],d:'On the board: a new terminal right there'},
   {id:'win.board-menu',k:[KM('Right-click')],d:'On the board: pick a shell, or Claude, right there'},
   {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
-  {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
+  {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, minimize, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
  {area:'Terminal',c:'#30D158',items:[
   {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text'},
   {id:'term.paste',k:['Ctrl','V'],x:['Ctrl+Shift+KeyV'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
@@ -4488,7 +4521,7 @@ const linkPaths=new Map();let linkRaf=0;
 function drawLinks(){if(!linkRaf)linkRaf=requestAnimationFrame(()=>{linkRaf=0;drawLinksNow();});}
 function drawLinksNow(){
   const seen=new Set();
-  for(const t of tiles){if(!t.link||!tiles.includes(t.link))continue;seen.add(t);
+  for(const t of tiles){if(!t.link||!tiles.includes(t.link)||t.mz||t.link.mz)continue;seen.add(t);
     const a=center(t.link),b=center(t),mx=(a.x+b.x)/2;
     let p=linkPaths.get(t);
     if(!p){p=document.createElementNS('http://www.w3.org/2000/svg','path');svg.appendChild(p);linkPaths.set(t,p);}
@@ -4499,7 +4532,10 @@ function drawLinksNow(){
 let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.w).length)dockSave();if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>t.kind==='term');
   store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link)})));},300);}
 /* t.off: the sidebar's spring offset while the board's edge moves (0 at rest) */
-const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;};
+const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
+  /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
+  if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
+    if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
@@ -4512,32 +4548,106 @@ function pullIn(t){t.x=clamp(0,t.x,Math.max(0,board.clientWidth-t.el.offsetWidth
    Measured against the board's full size, so its own scrollbars never decide. True when they came or went. */
 function boardScroll(){
   const W=board.offsetWidth,H=board.offsetHeight;
-  const need=tiles.some(t=>!t.el.classList.contains('closing')&&!t.el.classList.contains('lift')&&(t.x+t.el.offsetWidth>W+1||t.y+t.el.offsetHeight>H+1));
+  const need=tiles.some(t=>!t.mz&&!t.el.classList.contains('closing')&&!t.el.classList.contains('lift')&&(t.x+t.el.offsetWidth>W+1||t.y+t.el.offsetHeight>H+1));
   if(need===board.classList.contains('scroll'))return false;
   if(!need)board.scrollLeft=board.scrollTop=0;
   board.classList.toggle('scroll',need);return true;
 }
 let boardSize='';
 function clampAll(){
-  const pull=()=>{for(const t of tiles){if(t.saved)fillBoard(t);else pullIn(t);}};
+  const pull=()=>{for(const t of tiles){if(t.mz)continue;if(t.saved)fillBoard(t);else pullIn(t);}};
   pull();if(boardScroll())pull();boardSize=board.offsetWidth+'x'+board.offsetHeight;
-  for(const t of tiles)t.onFit();drawLinks();
+  for(const t of tiles)if(!t.mz)t.onFit();drawLinks();
   dockPins(true);
 }
 /* after a window changed size or place: scrollbars on or off, and filled windows follow the new board size */
 let fitRaf=0;
 function fitBoardSoon(){if(!fitRaf)fitRaf=requestAnimationFrame(()=>{fitRaf=0;if(!boardScroll())return;
-  for(const t of tiles)if(t.saved){fillBoard(t);t.onFit();}drawLinks();});}
+  for(const t of tiles)if(t.saved&&!t.mz){fillBoard(t);t.onFit();}drawLinks();});}
 /* a board point under the mouse, in board coordinates (scrolled in); onBar when it is on the board's scrollbars */
 function boardPoint(e){const r=board.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
   return{x:x+board.scrollLeft,y:y+board.scrollTop,onBar:board.classList.contains('scroll')&&(x>=board.clientWidth||y>=board.clientHeight)};}
-function nearestTile(x,y){let best=null,d=1e9;for(const t of tiles){if(t.kind==='file'||t.kind==='dock'||t.kind==='watch'||t.kind==='preview')continue;const c=center(t),dd=Math.hypot(c.x-x,c.y-y);if(dd<d){d=dd;best=t;}}return best;}
+function nearestTile(x,y){let best=null,d=1e9;for(const t of tiles){if(t.mz||t.kind==='file'||t.kind==='dock'||t.kind==='watch'||t.kind==='preview')continue;const c=center(t),dd=Math.hypot(c.x-x,c.y-y);if(dd<d){d=dd;best=t;}}return best;}
 
+/* ---- resize label, fold, minimize ---- */
+const RZ_DIRS=['n','s','w','e','nw','ne','sw','se'];
+/* the size label next to the pointer while a window is resized (rzLabel(null) fades it out). Measured only when the
+   number of characters changes; placed below right of the pointer, or above / left of it near the screen's edges */
+let RZL=null;
+function rzLabel(t,e){
+  if(!t){RZL?.el.classList.remove('on');return;}
+  if(!RZL){const el=document.createElement('div');el.className='rzl';el.setAttribute('aria-hidden','true');document.body.appendChild(el);RZL={el,txt:'',n:0,w:0,h:0};}
+  const txt=Math.round(t.w)+' \u00d7 '+Math.round(t.h);
+  if(txt!==RZL.txt){RZL.txt=txt;RZL.el.textContent=txt;if(txt.length!==RZL.n){RZL.n=txt.length;RZL.w=RZL.el.offsetWidth;RZL.h=RZL.el.offsetHeight;}}
+  let x=e.clientX+16,y=e.clientY+18;
+  if(x+RZL.w>innerWidth-6)x=e.clientX-RZL.w-12;if(y+RZL.h>innerHeight-6)y=e.clientY-RZL.h-12;
+  RZL.el.style.transform=`translate(${Math.round(x)}px,${Math.round(y)}px)`;RZL.el.classList.add('on');
+}
+/* fold: the window down to its title bar and back (Ctrl+Shift+H, the bar's menu; the orange light minimizes now) */
+function fold(t){const el=t.el;el.classList.toggle('min');requestAnimationFrame(()=>{drawLinks();if(!el.classList.contains('min'))t.onFit();});fitBoardSoon();if(t.kind==='dock')requestAnimationFrame(mxSync);}
+/* out of sight: folded or minimized */
+const away=t=>!!t.mz||t.el.classList.contains('min');
+/* Minimize to the bar: the window shrinks into its button (a file window into Files) and is then not drawn at all
+   (display none; a terminal gives its WebGL renderer back, its shell, buffer and output go on). Its button shows it
+   is down there; a click on it (or anything that shows the window: Needs you, the window keys) brings it back to
+   the same place and size. Links to it hide, arrange leaves it where it is. A click animates: 280 ms on the strong
+   ease-in-out, scaled about the one point that maps the window onto the button's box, so it lands exactly on the
+   button (and comes back out of it); one turned around half way reverses from where it is. Keys are instant;
+   reduced motion only fades. Watch windows have no button in the bar, so their orange light still folds. */
+const MZ_MS=280,MZ_EASE='cubic-bezier(.77,0,.175,1)';
+const canMin=t=>t.kind!=='watch';
+function mzButton(t){
+  if(strip.hidden)return null;
+  const b=t.kind==='file'?$('#files-btn'):[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);
+  return b&&b.offsetParent?b:null;
+}
+function mzMark(t){const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);b?.classList.toggle('mz',!!t.mz);}
+/* the way down (or, reversed, back up): from the window as it is to its button's box */
+function mzAnim(t,up){
+  const el=t.el,b=mzButton(t),cur=`translate(${t.x+(t.off||0)}px,${t.y}px)`,o={fill:'forwards',direction:up?'reverse':'normal'};let a;
+  if(!b||RM.matches){el.style.transformOrigin='';a=el.animate([{opacity:1},{opacity:0}],{...o,duration:160,easing:'ease-out'});}
+  else{const r=b.getBoundingClientRect(),tr=el.getBoundingClientRect(),sx=Math.min(.9,r.width/Math.max(1,tr.width)),sy=Math.min(.9,r.height/Math.max(1,tr.height));
+    el.style.transformOrigin=`${(r.left-tr.left)/(1-sx)}px ${(r.top-tr.top)/(1-sy)}px`;
+    a=el.animate([{transform:cur+' scale(1)',opacity:1},{transform:cur+` scale(${sx},${sy})`,opacity:0}],{...o,duration:MZ_MS,easing:MZ_EASE});}
+  el.style.pointerEvents='none';t.mzA=a;return a;
+}
+function mzClean(t){const el=t.el;if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}el.style.transformOrigin='';el.style.pointerEvents='';}
+function minimize(t,instant){
+  if(t.mz||!canMin(t)||!tiles.includes(t)||t.el.classList.contains('closing'))return;
+  const el=t.el;t.stop.forEach(s=>s());t.stop=[];t.mz=true;el.classList.add('mzd');mzMark(t);
+  if(el.contains(document.activeElement))document.activeElement.blur();
+  if(front===t){el.classList.remove('front');front=null;
+    const nx=tiles.filter(x=>!x.mz&&x.kind!=='watch'&&!x.el.classList.contains('closing')).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+    if(nx)bringToFront(nx);else{strip.querySelectorAll('.items button').forEach(b=>b.classList.remove('cur'));railCur();}}
+  drawLinks();
+  const done=()=>{if(!t.mz)return;mzClean(t);
+    /* the WebGL renderer goes (a context and its memory back); the DOM renderer that takes over draws nothing while hidden */
+    if(t.gpu){try{t.gpu.dispose();}catch{}t.gpu=null;t.gpuMz=true;}
+    el.classList.add('mz');fitBoardSoon();if(t.kind==='dock')mxSync();ckTimerSync();};
+  const run=t.mzA;
+  /* on its way back up: turn around from where it is */
+  if(run&&!instant){run.reverse();run.onfinish=done;return;}
+  mzClean(t);
+  if(instant){done();return;}
+  mzAnim(t,false).onfinish=done;
+}
+function restore(t,instant){
+  if(!t.mz)return;const el=t.el;t.mz=false;mzMark(t);
+  const run=t.mzA;
+  /* still on its way down: turn around from where it is */
+  if(run&&!instant){run.reverse();run.onfinish=()=>mzClean(t);drawLinks();return;}
+  mzClean(t);el.classList.remove('mz');
+  if(t.saved)fillBoard(t);else pullIn(t);
+  if(t.gpuMz){t.gpuMz=false;useGpu(t);}
+  t.onFit();
+  if(!instant)mzAnim(t,true).onfinish=()=>mzClean(t);
+  drawLinks();fitBoardSoon();if(t.kind==='dock')mxSync();
+}
 function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   const t={kind,x,y,w,h,link,color,stop:[],state:'idle',onFit:()=>{},onClose:()=>{}};
   const el=document.createElement('section');t.el=el;el.className='tile k-'+kind;el.style.setProperty('--c',color);
   el.style.width=w+'px';el.style.height=h+'px';el.setAttribute('aria-label',title);
-  el.innerHTML=`<div class="bar"><div class="lights"><button class="l-close" aria-label="Close">×</button><button class="l-min" aria-label="Fold">−</button><button class="l-max" aria-label="Fill board">+</button></div><b></b><span class="path"><bdi></bdi></span><span class="state"></span></div><div class="body"></div><div class="grip" aria-hidden="true"></div>`;
+  el.innerHTML=`<div class="bar"><div class="lights"><button class="l-close" aria-label="Close">×</button><button class="l-min" aria-label="Fold">−</button><button class="l-max" aria-label="Fill board">+</button></div><b></b><span class="path"><bdi></bdi></span><span class="state"></span></div><div class="body"></div><div class="grip" aria-hidden="true"></div>${RZ_DIRS.map(d=>`<span class="wrz" data-d="${d}" aria-hidden="true"></span>`).join('')}`;
   el.querySelector('.bar b').textContent=title;el.querySelector('.path bdi').textContent=sub;el.querySelector('.path').title=sub;
   t.body=el.querySelector('.body');
   board.appendChild(el);tiles.push(t);
@@ -4546,7 +4656,9 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   const sx=board.scrollLeft,sy=board.scrollTop;t.x=clamp(sx,t.x,sx+maxX());t.y=clamp(sy,t.y,sy+maxY());place(t);bringToFront(t);
   el.addEventListener('pointerdown',()=>bringToFront(t),true);
   el.querySelector('.l-close').addEventListener('click',e=>{e.stopPropagation();requestClose(t);});
-  el.querySelector('.l-min').addEventListener('click',e=>{e.stopPropagation();el.classList.toggle('min');requestAnimationFrame(()=>{drawLinks();if(!el.classList.contains('min'))t.onFit();});fitBoardSoon();});
+  /* the orange light minimizes to the bar; a watch window has no button there, so it still folds */
+  const lm=el.querySelector('.l-min');if(canMin(t)){lm.setAttribute('aria-label','Minimize');}
+  lm.addEventListener('click',e=>{e.stopPropagation();if(canMin(t))minimize(t);else fold(t);});
   el.querySelector('.l-max').addEventListener('click',e=>{e.stopPropagation();
     /* a double-click on the bar also ends a tiny move whose settle spring would put the window back */
     t.stop.forEach(s=>s());t.stop=[];el.classList.remove('min');
@@ -4578,12 +4690,23 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
   /* keys: win.fill */
   bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights'))el.querySelector('.l-max').click();});
-  const grip=el.querySelector('.grip');
-  grip.addEventListener('pointerdown',e=>{e.stopPropagation();try{grip.setPointerCapture(e.pointerId);}catch{}const sx=e.clientX,sy=e.clientY,sw=el.offsetWidth,sh=el.offsetHeight;let raf=0;
-    const mv=ev=>{t.saved=null;t.w=clamp(300,sw+ev.clientX-sx,Math.max(board.clientWidth-t.x,sw));t.h=clamp(170,sh+ev.clientY-sy,Math.max(board.clientHeight-t.y,sh));
-      el.style.width=t.w+'px';el.style.height=t.h+'px';drawLinks();cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>t.onFit());};
-    const up=()=>{grip.removeEventListener('pointermove',mv);grip.removeEventListener('pointerup',up);t.onFit();fitBoardSoon();saveLayout();};
-    grip.addEventListener('pointermove',mv);grip.addEventListener('pointerup',up);});
+  /* resize from any edge or corner (the grip is the bottom-right one): 1:1 with the pointer, clamped as the grip
+     always was (300 x 170 at least, the right and bottom edges no further than the board unless already past it);
+     the left and top edges move the window, so the opposite edges stay put. The terminal refits once per frame. */
+  const resize=(h,d)=>h.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();try{h.setPointerCapture(e.pointerId);}catch{}
+    t.stop.forEach(s=>s());t.stop=[];
+    const sx=e.clientX,sy=e.clientY,x0=t.x,y0=t.y,sw=el.offsetWidth,sh=el.offsetHeight,R=x0+sw,B=y0+sh,W=d.includes('w'),E=d.includes('e'),N=d[0]==='n',S=d[0]==='s';let raf=0;
+    t.w=sw;t.h=sh;rzLabel(t,e);
+    const mv=ev=>{t.saved=null;const dx=ev.clientX-sx,dy=ev.clientY-sy;
+      if(E)t.w=clamp(300,sw+dx,Math.max(board.clientWidth-t.x,sw));
+      if(W){t.x=clamp(Math.min(0,x0),x0+dx,R-300);t.w=R-t.x;}
+      if(S)t.h=clamp(170,sh+dy,Math.max(board.clientHeight-t.y,sh));
+      if(N){t.y=clamp(Math.min(0,y0),y0+dy,B-170);t.h=B-t.y;}
+      el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>t.onFit());};
+    const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);cancelAnimationFrame(raf);rzLabel(null);
+      t.onFit();fitBoardSoon();saveLayout();if(t.corner)dockPins();};
+    h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
+  resize(el.querySelector('.grip'),'se');for(const z of el.querySelectorAll('.wrz'))resize(z,z.dataset.d);
   requestAnimationFrame(drawLinks);fitBoardSoon();
   return t;
 }
@@ -4604,7 +4727,7 @@ function stripState(t){
 }
 const stripTitle=t=>t.kind==='agent'?'':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 function closeTile(t){
-  t.stop.forEach(s=>s());t.onClose();t.el.classList.add('closing');
+  t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');
   if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
   setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();},190);
 }
@@ -4660,7 +4783,7 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
     return true;});
-  t.onFit=()=>{try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
+  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
   if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */
@@ -5286,6 +5409,7 @@ function renderStrip(){
   for(const t of items){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
     b.title=stripTitle(t);
     b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.kind==='dock'?'◈':t.kind==='preview'?'◐':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
+    if(t.mz)b.classList.add('mz');
     b.onclick=()=>jump(t);box.appendChild(b);if(t.ag)ckDot(t);}
   ckSum();
   if(wasHidden)placeStrip();else fitStrip();
@@ -5304,8 +5428,8 @@ $('#files-btn').addEventListener('click',e=>{
   const files=tiles.filter(t=>t.kind==='file');if(!files.length)return;
   const r=fb.getBoundingClientRect();
   const m=openMenu(r.left,r.top-6,{title:'Open files',noShells:true,groups:[
-    {title:'',items:files.map(t=>[fileIcon(baseName(t.path),false),baseName(t.path)+(t.view?.dirty?'  ●':''),fileColor(t.path),()=>jump(t),baseName(FS.parent(t.path))])},
-    {title:'',items:[['−','Fold all files','#98989D',()=>files.forEach(x=>{if(!x.el.classList.contains('min'))x.el.querySelector('.l-min').click();})],
+    {title:'',items:files.map(t=>[fileIcon(baseName(t.path),false),baseName(t.path)+(t.view?.dirty?'  ●':'')+(t.mz?'  (minimized)':''),fileColor(t.path),()=>jump(t),baseName(FS.parent(t.path))])},
+    {title:'',items:[['−','Fold all files','#98989D',()=>files.forEach(x=>{if(!x.el.classList.contains('min'))fold(x);})],
       ['×','Close all files','#FF5F57',async()=>{for(const x of files.slice()){await requestClose(x);}}]]}]});
   m.dataset.from='files';fb.setAttribute('aria-expanded','true');
   /* right-click a file in the list: Show, Fold, Close for that window */
@@ -5316,9 +5440,10 @@ $('#files-btn').addEventListener('click',e=>{
 });
 /* right-clicking the Files button opens the same list */
 $('#files-btn').addEventListener('contextmenu',e=>{e.preventDefault();if(!(menu&&menu.dataset.from==='files'))e.currentTarget.click();});
-const winItems=t=>[['◎','Show',t.color,()=>jump(t)],['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>t.el.querySelector('.l-min').click()],['×','Close','#FF5F57',()=>requestClose(t)]];
-/* show a window: unfolded, in front, a ping around it (amber while its agent waits on you) */
-function jump(t){if(t.el.classList.contains('min'))t.el.querySelector('.l-min').click();t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);ping(t);t.term?.focus();}
+const winItems=t=>[['◎','Show',t.color,()=>jump(t)],...(canMin(t)&&!t.mz?[['↓','Minimize',t.color,()=>minimize(t)]]:[]),['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>fold(t)],['×','Close','#FF5F57',()=>requestClose(t)]];
+/* show a window: back from the bar, unfolded, in front, a ping around it (amber while its agent waits on you; not
+   after a restore, which already shows where it went). instant: from a key, no restore animation */
+function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.contains('min'))fold(t);t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);if(!back)ping(t);t.term?.focus();}
 
 /* the bar: drag the dotted handle to move it, the right edge to resize it; it stays where you put it */
 const STRIP_KEY='canvas-terminal-strip';
@@ -5361,8 +5486,8 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
     if(t)groups.push({title:t.label,items:winItems(t)});
     const L='#64D2FF';
     groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid')],['▥','Side by side',L,()=>arrange('cols')],['▤','Stacked',L,()=>arrange('rows')],['❐','Cascade',L,()=>arrange('cascade')],['◧','Focus front window',L,()=>arrange('focus')]]});
-    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.el.classList.contains('min'))x.el.querySelector('.l-min').click();})],
-      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(x.el.classList.contains('min'))x.el.querySelector('.l-min').click();})]];
+    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.el.classList.contains('min'))fold(x);})],
+      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(x.el.classList.contains('min'))fold(x);})]];
     const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
     all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
     groups.push({title:'All windows',items:all});
@@ -5370,7 +5495,7 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
 }
 /* lay every window out again; sizes jump, positions glide on a critically damped spring */
 function arrange(mode){
-  const ts=tiles.filter(t=>!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner);if(!ts.length)return;
+  const ts=tiles.filter(t=>!t.mz&&!t.el.classList.contains('closing')&&t.kind!=='watch'&&!t.corner);if(!ts.length)return;
   /* laid out for the board without scrollbars: they go away once the windows settle */
   board.scrollLeft=board.scrollTop=0;board.classList.remove('scroll');
   if(mode==='focus'&&front)ts.sort((a,b)=>(a===front?-1:b===front?1:0));
@@ -6152,10 +6277,10 @@ function ckKey(e){
   if(!e.shiftKey&&(e.code==='Period'||((!e.code||e.code==='Unidentified')&&e.key==='.'))){e.preventDefault();e.stopPropagation();if(!e.repeat)ckPanel(undefined,true);return true;}
   if(e.code==='KeyJ'||((!e.code||e.code==='Unidentified')&&(e.key==='j'||e.key==='J'))){
     if(!e.shiftKey&&e.target?.closest?.('.xterm'))return false;
-    e.preventDefault();e.stopPropagation();if(!e.repeat)ckCycle();return true;}
+    e.preventDefault();e.stopPropagation();if(!e.repeat)ckCycle(true);return true;}
   return false;
 }
-/* keys: win.new win.claude win.close win.fold win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus agent.inbox
+/* keys: win.new win.claude win.close win.fold win.minimize win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus agent.inbox
    The window, layout and Needs you keys, each read from its bound combo (hkGet), by the key's position (the
    Hebrew layout too) and never with AltGr (no combo has Ctrl+Alt). Taken everywhere, terminals included (the
    defaults are Ctrl+Shift keys, which xterm sends nothing for), except a combo a terminal needs: inside a
@@ -6165,8 +6290,9 @@ const HK_RUN={
   'win.new':()=>newTerm(),
   'win.claude':()=>{const t=openAgent(rootPath);bringToFront(t);t.term?.focus();},
   'win.close':()=>hkClose(),
-  'win.fold':()=>hkOn(t=>{const was=t.el.classList.contains('min');t.el.querySelector('.l-min').click();
+  'win.fold':()=>hkOn(t=>{const was=t.el.classList.contains('min');fold(t);
     if(was)hkFocus(t);else if(t.el.contains(document.activeElement))document.activeElement.blur();}),
+  'win.minimize':()=>hkOn(t=>{if(canMin(t))minimize(t,true);else{fold(t);if(t.el.contains(document.activeElement))document.activeElement.blur();}}),
   'win.max':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
   'win.next':()=>hkStep(1),
   'win.prev':()=>hkStep(-1),
@@ -6182,13 +6308,13 @@ const hkOrder=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return 
 function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
 /* the keys go to the window: its terminal, or the window itself (a file) */
 function hkFocus(t){if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
-function hkShow(t){jump(t);hkFocus(t);}
+function hkShow(t){jump(t,true);hkFocus(t);}
 function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
 /* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys */
 async function hkClose(){
   const t=front;if(!hkLive(t)){toast('No window in front');return;}
   await requestClose(t,true);if(!t.el.classList.contains('closing'))return;
-  const top=tiles.filter(x=>x!==t&&hkLive(x)&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+  const top=tiles.filter(x=>x!==t&&hkLive(x)&&!x.mz&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
   if(top){bringToFront(top);hkFocus(top);}
 }
 function hkKey(e){
@@ -7052,7 +7178,7 @@ async function ckHooksStart(){
 /* ---- the timer: only while Helm has the focus, and only working agents you can see ---- */
 function ckTimerSync(){
   const on=!document.hidden&&document.hasFocus();
-  if(on&&!CK.timer)CK.timer=setInterval(()=>{for(const t of ckAgents())if(t.state==='busy'&&!t.el.classList.contains('min'))ckScan(t);},1500);
+  if(on&&!CK.timer)CK.timer=setInterval(()=>{for(const t of ckAgents())if(t.state==='busy'&&!away(t))ckScan(t);},1500);
   else if(!on&&CK.timer){clearInterval(CK.timer);CK.timer=0;}
   ckTickSync();
 }
@@ -7074,7 +7200,7 @@ function ckTick(){
 }
 /* ---- notifications: when an agent finishes, fails or starts waiting ---- */
 function ckSeen(t){
-  if(t.el.classList.contains('min')||!t.el.isConnected)return false;
+  if(away(t)||!t.el.isConnected)return false;
   const r=t.el.getBoundingClientRect(),br=board.getBoundingClientRect();
   const x=clamp(br.left+4,r.left+r.width/2,br.right-4),y=clamp(br.top+4,r.top+Math.min(r.height/2,60),br.bottom-4);
   if(r.right<br.left||r.left>br.right||r.bottom<br.top||r.top>br.bottom)return false;
@@ -7131,15 +7257,15 @@ async function ckAnswer(t,ans){
   for(const k of keys){t.sess.write(k);await ckSleep(80);}
   ckSoon(t,500);
 }
-function ckFocus(t){
+function ckFocus(t,instant){
   if(!tiles.includes(t))return;
-  t.el.classList.toggle('pa',t.ag?.st==='waiting');jump(t);
+  t.el.classList.toggle('pa',t.ag?.st==='waiting');jump(t,instant);
   /* a waiting window: its tray takes the focus (not an answer button, so Ctrl+J then Enter never answers) */
   if(t.ag?.st==='waiting')requestAnimationFrame(()=>{const tr=t.el.querySelector('.ck-tray.on');if(tr)tr.focus({preventScroll:true});});
 }
-function ckCycle(){
+function ckCycle(instant){
   const w=ckWaiting();if(!w.length){CK.cyc=-1;toast('Nothing is waiting on you');ckCounts();return;}
-  CK.cyc=(CK.cyc+1)%w.length;ckFocus(w[CK.cyc]);ckCounts();
+  CK.cyc=(CK.cyc+1)%w.length;ckFocus(w[CK.cyc],instant);ckCounts();
 }
 function ckMute(t){const a=ckOf(t);a.muted=!a.muted;const b=t.el.querySelector('.ck-bell');b?.setAttribute('aria-pressed',String(a.muted));if(b)b.title=a.muted?'Notifications are off for this window (click to turn on)':'Mute notifications for this window';
   toast((a.muted?'Muted ':'Unmuted ')+t.label);ckPaint();}
@@ -7573,7 +7699,7 @@ function svLanSoon(){
 }
 /* the logs in a card, the Servers tab and a preview's Server pane follow the terminal once a second while one shows */
 function svTailSync(){
-  const need=!document.hidden&&document.hasFocus()&&(!!SV.card||(CK.panel&&CK.tab==='servers')||svPreviews().some(t=>SVP.strip&&t.pv.tab==='server'&&!t.el.classList.contains('min')));
+  const need=!document.hidden&&document.hasFocus()&&(!!SV.card||(CK.panel&&CK.tab==='servers')||svPreviews().some(t=>SVP.strip&&t.pv.tab==='server'&&!away(t)));
   if(need&&!SV.tail)SV.tail=setInterval(svTails,1000);else if(!need&&SV.tail){clearInterval(SV.tail);SV.tail=0;}
 }
 addEventListener('focus',svSync);addEventListener('blur',svSync);document.addEventListener('visibilitychange',svSync);
@@ -8951,7 +9077,7 @@ function mcPush(s){
 /* 0: nothing, 1: the strip (one light sample a second), 2: processes too (the dropdown, the Machine section or window) */
 function mcLevel(){
   if(!MC.b||!MC.info||mxAway())return 0;
-  if(MC.drop||(CC.el&&CC.cur==='machine'&&!DK.t.machine)||(DK.t.machine&&!DK.t.machine.el.classList.contains('min')))return 2;
+  if(MC.drop||(CC.el&&CC.cur==='machine'&&!DK.t.machine)||(DK.t.machine&&!away(DK.t.machine)))return 2;
   return MC.ms&&MC.ms.isConnected&&MC.ms.offsetParent?1:0;
 }
 function mcSync(){
@@ -9253,7 +9379,7 @@ function adBackend(){
     pull:async(s,r,d)=>{await wait(700);return d+'\\'+r.split('/').pop();},
     projects:async()=>[{top:DEMO_ROOT,dir:DEMO_ROOT+'/android',name:'nebula-app',appId:'com.nebula.app',apk:{path:DEMO_ROOT+'/android/app/build/outputs/apk/debug/app-debug.apk',size:24.5e6,mtime:Date.now()-2*36e5-14*6e4}}]};
 }
-const adVisible=()=>!mxAway()&&((CC.el&&CC.cur==='android'&&!DK.t.android)||(DK.t.android&&!DK.t.android.el.classList.contains('min')));
+const adVisible=()=>!mxAway()&&((CC.el&&CC.cur==='android'&&!DK.t.android)||(DK.t.android&&!away(DK.t.android)));
 function adSync(){
   const on=!!AD.b&&adVisible();
   if(on&&!AD.timer){adRefresh();AD.timer=setInterval(adRefresh,4000);}
@@ -9428,7 +9554,7 @@ function jbBackend(){
     enable:async(id,on)=>{const j=J.find(x=>x.id===id);j.enabled=on;j.nextAt=on?iso(new Date(Date.now()+2*36e5)):null;},
     log:async id=>L[id]||['No log']};
 }
-const jbVisible=()=>!mxAway()&&((CC.el&&CC.cur==='jobs'&&!DK.t.jobs)||(DK.t.jobs&&!DK.t.jobs.el.classList.contains('min')));
+const jbVisible=()=>!mxAway()&&((CC.el&&CC.cur==='jobs'&&!DK.t.jobs)||(DK.t.jobs&&!away(DK.t.jobs)));
 function jbSync(){
   const on=!!JB.b&&jbVisible();
   if(on&&!JB.timer){jbRefresh();JB.timer=setInterval(jbRefresh,30000);}
@@ -9735,7 +9861,6 @@ function dockOut(sec,restore){
   const pb=document.createElement('button');pb.className='dk-pin';pb.type='button';pb.title='Pin to a corner';pb.setAttribute('aria-label','Pin '+d.title+' to a corner');pb.setAttribute('aria-haspopup','menu');pb.innerHTML=mxIc('pin');
   pb.addEventListener('pointerdown',e=>e.stopPropagation());pb.addEventListener('click',e=>{e.stopPropagation();pinMenu(t,pb);});
   t.el.querySelector('.bar').appendChild(pb);t.pinBtn=pb;
-  t.el.querySelector('.l-min').addEventListener('click',()=>requestAnimationFrame(mxSync));
   /* dragging a pinned window unpins it */
   t.el.querySelector('.bar').addEventListener('pointerdown',e=>{if(e.button||!t.corner||e.target.closest('.lights,button'))return;t.corner=null;t.pinBtn.setAttribute('aria-pressed','false');dockPins();dockSave();toast('Unpinned: drag it anywhere');},true);
   t.onClose=()=>{delete DK.t[sec];dockSave();mxSync();renderStrip();if(CC.el&&CC.cur===sec)ccShow(sec,false);toast(d.title+' is back in the Control center');};
@@ -9757,7 +9882,7 @@ function dockPaint(sec){
 }
 /* pinned windows sit in their corner, stacked in the order they were pinned; the bottom corners stay clear of the bar */
 function dockPins(instant){
-  const pinned=Object.values(DK.t).filter(t=>t.corner&&!t.el.classList.contains('closing')).sort((a,b)=>(a.cornerOrder||0)-(b.cornerOrder||0));if(!pinned.length)return;
+  const pinned=Object.values(DK.t).filter(t=>t.corner&&!t.mz&&!t.el.classList.contains('closing')).sort((a,b)=>(a.cornerOrder||0)-(b.cornerOrder||0));if(!pinned.length)return;
   const m=12,g=10,BW=board.clientWidth,BH=board.clientHeight;
   let sb=m;if(!strip.hidden){const r=stripRect();if(r.y>BH*.6)sb=Math.max(m,BH-r.y+8);}
   const acc={tl:m,tr:m,bl:sb,br:sb};

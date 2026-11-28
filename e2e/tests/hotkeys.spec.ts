@@ -336,7 +336,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect(reset).toBeDisabled();
   // only the window, layout and Needs you shortcuts can be changed
   const changeable = await page.locator('.prefs .hk-k').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rb));
-  expect(changeable).toEqual(['win.new', 'win.claude', 'win.close', 'win.fold', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox']);
+  expect(changeable).toEqual(['win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox']);
 
   // record: a combo another shortcut uses is refused, and so are AltGr and a key on its own; recording goes on
   await row(page, 'win.claude').locator('.hk-k').click();
@@ -494,7 +494,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
 
 /** Every default, as Playwright names the key, with the action it runs (win.jump: each digit). */
 const DEFAULTS: [string, string][] = [
-  ['Control+Shift+KeyT', 'win.new'], ['Control+Shift+KeyA', 'win.claude'], ['Control+Shift+KeyX', 'win.close'], ['Control+Shift+KeyH', 'win.fold'],
+  ['Control+Shift+KeyT', 'win.new'], ['Control+Shift+KeyA', 'win.claude'], ['Control+Shift+KeyX', 'win.close'], ['Control+Shift+KeyH', 'win.fold'], ['Control+Shift+KeyD', 'win.minimize'],
   ['Control+Shift+Enter', 'win.max'], ['Control+Shift+BracketRight', 'win.next'], ['Control+Shift+BracketLeft', 'win.prev'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Control+Shift+Digit${n}`, 'win.jump']),
   ['Control+Shift+F1', 'win.grid'], ['Control+Shift+F2', 'win.cols'], ['Control+Shift+F3', 'win.rows'], ['Control+Shift+F4', 'win.cascade'],

@@ -106,6 +106,15 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - Keys go by position (`e.code`), so they work on the Hebrew layout. From the keyboard nothing moves beyond what the mouse does: layouts glide on arrange's springs, and the cockpit shows at once.
 - In a browser (the artifact outside the Claude app, or the demo) the browser may keep some Ctrl+Shift keys for itself; the Helm app gets them all.
 
+## Window edges and minimize
+
+- Every window resizes from all four edges and all four corners, with a "W × H" label (board pixels) next to the pointer while it does. The zones sit mostly outside the frame so the lights, the drag region, scrollbars, the minimap and terminal selection keep their clicks. Same limits as the old corner grip, which keeps its look.
+- **The orange light now minimizes** the window into its button in the bar (the user's request); it no longer folds. Its button is dimmed with a small mark under it; a click brings the window back to the same place and size. Clicks animate (a genie-like scale and fade into the button); keys are instant, as every other window key.
+- **Fold stays** on Ctrl+Shift+H and in the bar's right-click menu (Fold, Fold all, Unfold all). Double-click on a title bar keeps filling the board.
+- **Minimize key: Ctrl+Shift+D** (D for down to the bar), rebindable like the other window keys. Ctrl+Shift+M is the Control center; Ctrl+Shift+W closes the browser window in a browser and cannot be taken there; Ctrl+Shift+B sits next to Ctrl+B (sidebar) and would be easy to mix up; Ctrl+Shift+arrows are PowerShell's selection keys. xterm 6 sends nothing for Ctrl+Shift+D, so no terminal loses it.
+- Watch windows have no bar button, so their orange light still folds them.
+- The machine strip in the app's top bar sits at the top right, right next to the window buttons (two auto margins had left it floating in the middle of the free space).
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.
