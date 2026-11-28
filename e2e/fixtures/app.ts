@@ -172,6 +172,15 @@ export async function launchApp(
     await page.reload({ waitUntil: 'load' });
     return { app: { page, browser: b, pid: child.pid!, sandbox, consoleErrors, cdpPort: port }, stop };
   } catch (e) {
+    // what the app had come to: the pages DevTools saw and the end of its log (no page contents)
+    const pages = browser ? browser.contexts().flatMap((c) => c.pages().map((p) => p.url())) : [];
+    const tail = logFiles(sandboxLogs(sandbox))
+      .map((f) => fs.readFileSync(f, 'utf8'))
+      .join('')
+      .split(/\r?\n/)
+      .slice(-25)
+      .join('\n');
+    console.warn(`[app] did not start (DevTools port ${port}): pages ${JSON.stringify(pages)}\n${tail}`);
     await stop();
     throw e;
   }
@@ -212,6 +221,12 @@ class Host {
 async function keepEvidence(app: HelmApp, info: TestInfo) {
   // Bounded: a WebView2 that cannot paint (window hidden, app hung) would otherwise hold the teardown.
   await app.page.screenshot({ path: info.outputPath('app.png'), timeout: 10_000 }).catch(() => {});
+  // the page's own log (its last lines, also the ones not yet written to the file)
+  const ring = await Promise.race([
+    app.page.evaluate(() => (globalThis as any).eval('log').text() as string),
+    sleep(5000).then(() => 'the page did not answer'),
+  ]).catch((e) => String(e));
+  fs.writeFileSync(info.outputPath('page-log.txt'), ring);
   for (const f of logFiles(sandboxLogs(app.sandbox))) fs.copyFileSync(f, info.outputPath(path.basename(f)));
 }
 

@@ -170,7 +170,9 @@ bodies.push(['window keys from the board: new Claude, fold, fill, next, previous
     .toBe(true);
 
   // Ctrl+Shift+X closes an idle terminal at once; the next one up takes the front
-  await js(page, `(t=>{hkShow(t);setState(t,'idle');})(${TERM})`);
+  // the state is set by hand, so the shell's own output (a new shell prints its prompt late under load) must not
+  // change it between here and the key: the window stops listening to the shell's activity first
+  await js(page, `(t=>{hkShow(t);t.sess.onState(()=>{});setState(t,'idle');})(${TERM})`);
   await board(page);
   const before = await live(page);
   const gone = await js<string>(page, 'front.aid');
@@ -179,7 +181,7 @@ bodies.push(['window keys from the board: new Claude, fold, fill, next, previous
   await expect(page.locator('.dlg')).toHaveCount(0);
   expect(await js(page, `hkLive(front)&&front.aid!==${JSON.stringify(gone)}`)).toBe(true);
   // a terminal running a command asks first: Esc and Cancel keep it, Close closes it
-  await js(page, `(t=>{hkShow(t);setState(t,'busy');})(${TERM})`);
+  await js(page, `(t=>{hkShow(t);t.sess.onState(()=>{});setState(t,'busy');})(${TERM})`);
   await board(page);
   const busy = await live(page);
   await page.keyboard.press('Control+Shift+KeyX');

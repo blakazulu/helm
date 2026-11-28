@@ -115,7 +115,8 @@ test.describe('git watcher', { tag: '@app' }, () => {
     const alpha = path.join(sandbox, 'alpha');
     await page.reload({ waitUntil: 'load' });
     await expect(row(page, alpha).locator('.badge')).toHaveText('1', { timeout: 20_000 });
-    await expect.poll(() => read<string | null>(page, 'watchKey')).toContain(alpha.toLowerCase());
+    // the watcher runs once watch_set has answered (`watched`); watchKey is set when it is asked
+    await expect.poll(() => read<string>(page, `[...watched].join('|')`)).toContain(alpha.toLowerCase());
     fs.writeFileSync(path.join(alpha, 'after-reload.txt'), 'x\n');
     await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 2_000 });
     expect(app.consoleErrors).toEqual([]);

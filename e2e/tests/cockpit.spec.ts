@@ -144,6 +144,8 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     const stale = await page.locator('section.tile.k-agent .ck-tray.on .ck-opt', { hasText: 'Yes' }).last().elementHandle();
     fs.writeFileSync(ctrlB, 'swapcmd');
     await expect.poll(() => records(logB).some((r) => r.ev === 'swapped-cmd'), { timeout: 10_000 }).toBe(true);
+    // the fake has written it; wait until Helm's terminal shows it too (under load the output arrives later)
+    await expect.poll(() => js(page, `ckLines(${agent(b)},40).join(' ')`), { timeout: 10_000 }).toContain('rm -rf node_modules');
     expect(await stale!.evaluate((el: HTMLElement) => (el.isConnected ? (el.click(), 'clicked') : 'gone'))).toBe('clicked');
     await expect(page.locator('#toast')).toContainText('The question changed');
     await page.waitForTimeout(600);
@@ -155,6 +157,7 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
     const k0 = keysB();
     fs.writeFileSync(ctrlB, 'swap');
     await expect.poll(() => records(logB).some((r) => r.ev === 'swapped'), { timeout: 10_000 }).toBe(true);
+    await expect.poll(() => js(page, `ckLines(${agent(b)},40).join(' ')`), { timeout: 10_000 }).toContain('deploy script');
     expect(await js(page, `ckTryAnswer(${agent(b)},${JSON.stringify(key)},{opt:'1'})`)).toBe(false);
     await expect(page.locator('#toast')).toContainText('The question changed');
     await page.waitForTimeout(600);
