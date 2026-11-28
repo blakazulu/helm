@@ -4723,7 +4723,21 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
    so at most 12 terminals use it; a lost context or any failure falls back to the normal renderer. */
 function useGpu(t){
   if(!window.WebglAddon||tiles.filter(x=>x.gpu).length>=12)return;
-  try{const gl=new WebglAddon.WebglAddon();gl.onContextLoss(()=>{try{gl.dispose();}catch{}t.gpu=null;});t.term.loadAddon(gl);t.gpu=gl;}catch{t.gpu=null;}
+  try{const gl=new WebglAddon.WebglAddon();gl.onContextLoss(()=>{try{gl.dispose();}catch{}t.gpu=null;});t.term.loadAddon(gl);t.gpu=gl;gpuNoDefaultBoxes(gl);}catch{t.gpu=null;}
+}
+/* xterm's WebGL renderer (addon-webgl 0.19) draws a box for every run of cells whose background word is not zero,
+   and that word also holds flags: dim, italic, a link, a curly underline. A run with the default background is then
+   painted in the theme background at full opacity, and Helm's is transparent, so it came out as a black box (Claude
+   Code's dim prompt placeholder and status rows, its /rc link). The canvas is already cleared to the theme
+   background, so such a run needs no box at all: it gets an empty one. Explicit backgrounds, inverse video and the
+   selection keep their boxes. Patched once on the renderer's prototype; a missing hook leaves xterm as it is. */
+function gpuNoDefaultBoxes(gl){
+  if(gpuNoDefaultBoxes.on)return;
+  const r=gl._renderer?._rectangleRenderer?.value,p=r&&Object.getPrototypeOf(r),up=p?._updateRectangle;
+  if(typeof up!=='function'){gpuNoDefaultBoxes.on=true;log.warn('term','WebGL default-background fix not applied: renderer shape changed');return;}
+  gpuNoDefaultBoxes.on=true;
+  /* fg bit 0x4000000 = inverse; bg & 0x3000000 = color mode (0 = default) */
+  p._updateRectangle=function(v,o,fg,bg,x0,x1,y){return up.call(this,v,o,fg,bg,x0,(fg&0x4000000)||(bg&0x3000000)?x1:x0,y);};
 }
 /* state changes touch only the window's dot and its button in the bar; going quiet refreshes git for its project */
 function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.state;t.state=s;t.el.querySelector('.bar .state').className='state '+s;stripState(t);
