@@ -117,6 +117,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - A page in a preview frame could have taken a terminal's output: Tauri hands every frame its IPC, and its channel data command skipped the permission check for every origin. Helm now ships Tauri with that command limited to Helm's own page, and the dev preview sits in a wrapper so Helm's own content policy never allows localhost.
 
 ### Fixed
+- Questions with a very long name, path or command (Run now for a scheduled job, End process, ending what holds a port, Delete and the rest) no longer break: the text wraps or scrolls inside the dialog and its buttons always stay inside it. Long text in toasts, notes and Settings rows wraps too.
 - A window's resize corner could not be grabbed while its terminal's scrollbar showed (the pointer at the right edge, or output scrolling): the scrollbar covered it. The corner now stays on top.
 - The whole app could shift up by a few pixels when focus moved: hidden hover cards parked below the window made the page scrollable. The page never scrolls now.
 - An HTML preview lost Run scripts and its device width when the file's git status changed (a new file, a commit) without its text changing. The preview now stays as it is; only the tabs and the diff follow.
