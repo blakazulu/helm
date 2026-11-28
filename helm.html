@@ -1665,11 +1665,13 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 @media (prefers-reduced-motion:reduce){.mdrop,.mdrop.on,.mdrop.out,.pinpop,.pinpop.on{scale:1}.mx .wout.roll>span{animation:none}}
 /* ---- dev servers and the preview window (round 11, mockups/round11-devservers.html) ---- */
 /* the live dot: green breathing while it serves, orange pulse while it starts (state, not decoration) */
-.sv-dot{display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--green);animation:sv-ld 2.2s ease-out infinite}
+.sv-dot{position:relative;display:inline-block;width:7px;height:7px;border-radius:50%;flex:none;background:var(--green)}
+.sv-dot::after{content:"";position:absolute;inset:0;border-radius:50%;background:inherit;opacity:0;animation:sv-ld 2.2s ease-out infinite}
 .sv-dot.starting{background:var(--orange);animation:pulse 1s ease-in-out infinite}
-.sv-dot.stopped{background:rgba(255,255,255,.28);animation:none}
-.sv-dot.mock{background:var(--claude);animation:none}
-@keyframes sv-ld{0%{box-shadow:0 0 0 0 rgba(48,209,88,.55)}70%,100%{box-shadow:0 0 0 6px rgba(48,209,88,0)}}
+.sv-dot.starting::after,.sv-dot.stopped::after,.sv-dot.mock::after{display:none}
+.sv-dot.stopped{background:rgba(255,255,255,.28)}
+.sv-dot.mock{background:var(--claude)}
+@keyframes sv-ld{0%{transform:scale(1);opacity:.55}70%,100%{transform:scale(2.6);opacity:0}}
 /* on a rail chip: the dot at its foot, the port under it */
 .chip.srv{margin-bottom:calc(11px*var(--s))}
 .chip>.sv-dot{position:absolute;right:-3px;bottom:-3px;width:10px;height:10px;box-shadow:0 0 0 2px #26262e;cursor:pointer}
@@ -1837,7 +1839,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .wv-send .mini{width:100%;justify-content:center;display:inline-flex;align-items:center;gap:6px;height:calc(28px*var(--k))}
 .mini.cl{background:var(--claude);color:#fff}
 @media (hover:hover) and (pointer:fine){.sv-mk:hover{background:rgba(255,255,255,.08)}}
-@media (prefers-reduced-motion:reduce){.sv-dot{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
+@media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.sv-dot::after{display:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
 </style>
 
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
@@ -2118,7 +2120,7 @@ function demoSession(cwd,cols,rows,sh){
         const ch=[...demoChanges()].map(([p,o])=>[drel(p),o.st]).filter(x=>x[0].startsWith(proj+'/')).map(x=>[x[0].slice(proj.length+1),x[1]]),mod=ch.filter(x=>x[1]==='M'),nw=ch.filter(x=>x[1]==='U');
         return ['On branch '+C('#BF5AF2',DEMO_REPOS[proj]),...(mod.length?['Changes not staged:',...mod.map(x=>'  '+C('#FFD60A','modified:')+' '+x[0])]:[]),...(nw.length?['Untracked:',...nw.map(x=>'  '+C('#30D158','new:')+'      '+x[0])]:[])].join('\r\n');}
       case 'npm':case 'pnpm':case 'yarn':case 'node':case 'python':
-        if(cmd==='python'&&rest[0]==='-m'&&rest[1]==='http.server')return demoServe(baseName(cwd),'',/^\d+$/.test(rest[2]||'')?+rest[2]:8000,'http.server',false);
+        if(cmd==='python'&&rest[0]==='-m'&&rest[1]==='http.server')return demoServe(baseName(cwd),'',/^\d+$/.test(rest[2]||'')?+rest[2]:8000,'http.server',!/--bind\s+127\./.test(a));
         if(rest[0]==='run'&&rest[1]){let sc='';try{sc=(JSON.parse(FILES[resolve('package.json')]||'{}').scripts||{})[rest[1]]||'';}catch{}
           const fw=/\bvite\b/.test(sc)?'vite':/\bnext\b/.test(sc)?'next':/\bastro\b/.test(sc)?'astro':/tsx watch|nodemon|\bnode\b/.test(sc)?'node':'';
           if(fw)return demoServe(baseName(cwd),rest[1]+' '+sc,{vite:5173,next:3000,astro:4321,node:3000}[fw],fw,/--host\b/.test(a));
@@ -2155,7 +2157,7 @@ function demoServe(name,script,port,fw,host){
     next:head+'   ▲ Next.js 15.1.0\r\n   - Local:        '+u(loc.slice(0,-1))+'\r\n   - Network:      '+u(lan.slice(0,-1))+'\r\n\r\n '+C('#30D158','✓')+' Starting...\r\n '+C('#30D158','✓')+' Ready in 1.4s',
     astro:head+' '+C('#30D158','astro')+'  v5.1.1 ready in 412 ms\r\n\r\n┃ Local    '+u(loc)+'\r\n┃ Network  '+(host?u(lan):g('use --host to expose')),
     node:head+'Server ready at '+u(loc),
-    'http.server':'Serving HTTP on :: port '+port+' (http://[::]:'+port+'/) ...'}[fw];
+    'http.server':host?'Serving HTTP on :: port '+port+' (http://[::]:'+port+'/) ...':'Serving HTTP on 127.0.0.1 port '+port+' (http://127.0.0.1:'+port+'/) ...'}[fw];
   return{serve:port,text};
 }
 function typer(s){return cmd=>{let i=0;const step=()=>{if(i<cmd.length){s.write(cmd[i++]);setTimeout(step,26);}else s.write('\r');};setTimeout(step,500);};}
@@ -2802,10 +2804,11 @@ async function statusOf(r){
 }
 async function refreshRepo(r){
   /* in the app, a change the watcher reports while a check runs gets a check of its own right after */
-  if(r.busy){if(IN_TAURI)r.again=true;return;}r.busy=true;r.at=Date.now();
+  if(r.busy){if(IN_TAURI)r.again=true;return;}r.busy=true;r.at=Date.now();const t0=r.at;
   try{
     const next=await statusOf(r);if(!next)return;
-    const glow=diffChg(r.chg,next),first=!r.polled;r.polled=true;r.chg=next;rebuildChg();
+    /* statusAt: when the status now shown was asked for (Ship ignores one asked before it finished) */
+    const glow=diffChg(r.chg,next),first=!r.polled;r.polled=true;r.chg=next;r.statusAt=t0;rebuildChg();
     updateBadges(first?null:glow);if(!first)glow.forEach(fileChanged);
   }catch{
     /* the project's folder is gone (deleted or moved outside Helm): stop checking it, or every check would fail and log
@@ -5707,11 +5710,14 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   /* keys: search.folder */
   const proj=repoFor(p),search=[[PF_IC.search,proj&&FS.norm(proj.top)===FS.norm(p)?'Search in '+baseName(p):'Search in this folder','#66D4CF',()=>spOpen('content',{scope:proj&&FS.norm(proj.top)===FS.norm(p)?{type:'project',path:p}:{type:'folder',path:p}}),'Ctrl+Shift+F'],
     ...(proj&&FS.norm(proj.top)!==FS.norm(p)&&within(p,proj.top)?[[chipCode(baseName(proj.top)),'Search in '+baseName(proj.top),hashColor(baseName(proj.top)),()=>spOpen('content',{scope:{type:'project',path:proj.top}})]]:[])];
-  if(dir){const dev=await svMenuItems(p);
-    const m=openMenu(x,y,{title:'Open in '+baseName(p),
+  if(dir){
+    /* opens at once; the dev server items (they read package.json) join it when they are ready */
+    const ctx={title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],...(dev.length?['-',...dev]:[]),'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]});
-    if(SIDE_FILES())armPaste(m);return;}
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
+    const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
+    svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;ctx.after.splice(1,0,'-',...dev);renderMenu(m,ctx);if(SIDE_FILES())armPaste(m);}).catch(()=>{});
+    return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
   if(REAL)before.push(['↗','Open in its app',fileColor(p),()=>desktop.shell.openPath(p).catch(err=>toast('Could not open: '+err.message))]);
@@ -6884,15 +6890,15 @@ const AGP=(()=>{
     for(let i=L.length-1;i>=Math.max(0,L.length-40);i--){const x=L[i].match(URL);if(x){url=x[0].replace(/[),.;:]+$/,'');ui=i;break;}}
     const prompt=SHELLP.some(r=>r.test(L[L.length-1]||''));
     if(!url||(prompt&&ui<L.length-1))return{url:'',prompt};
-    let fw='',local=null,net='',cmd='';
+    let fw='',local=null,net='',cmd='';const nets=[];
     for(let i=ui;i>=Math.max(0,ui-30);i--){const s=L[i];
       if(!fw)for(const [re,n] of FW){const m=s.match(re);if(m){fw=n+(m[1]?' '+m[1]:'');break;}}
       if(!cmd&&i<ui)for(const re of CMDP){const m=s.match(re);if(m){cmd=m[1].trim().slice(0,200);break;}}}
     for(let i=Math.max(0,ui-30);i<Math.min(L.length,ui+8);i++){const s=L[i];
       if(/use --host to expose/i.test(s))local=true;
-      const n=s.match(NET);if(n&&!net){net=n[1].replace(/[),.;:]+$/,'');local=false;}
+      const n=s.match(NET);if(n){const u=n[1].replace(/[),.;:]+$/,'');if(!net)net=u;if(!nets.includes(u))nets.push(u);local=false;}
       const h=s.match(/Serving HTTP on (\S+) port/);if(h)local=/^(127\.|localhost$|::1$)/.test(h[1]);}
-    return{url,prompt,fw,local,net,cmd};
+    return{url,prompt,fw,local,net,nets,cmd};
   }
   return{screen,term};
 })();
@@ -6944,7 +6950,7 @@ function ckScan(t){
   if(!t.term||t.state==='dead'&&t.kind!=='agent')return;
   if(t.kind!=='agent'){const p=AGP.term(ckLines(t,60)),was=t.dev||'';t.dev=p.url;
     /* a dev server: what it is, whether it listens on this PC only, its LAN address, the command that started it */
-    if(p.url){t.svWant=null;if(p.fw)t.svFw=p.fw;if(p.local!=null)t.svLocal=p.local;t.svNet=p.net||'';if(p.cmd)t.svCmd=p.cmd;}
+    if(p.url){t.svWant=null;if(p.fw)t.svFw=p.fw;if(p.local!=null)t.svLocal=p.local;t.svNets=p.nets||[];if(p.cmd&&!t.svOwn)t.svCmd=p.cmd;}
     if(was!==t.dev){ckPaint();svDetected(t,was);}return;}
   const p=AGP.screen(ckLines(t));ckApply(t,p);
 }
@@ -7441,9 +7447,17 @@ function svIpconfig(text){let ip='',gw=false,best='';
     if(/Default Gateway[^:]*:/i.test(l)){const g=/:\s*([\d.]+)\s*$/.exec(l)||/^\s+([\d.]+)\s*$/.exec(lines[i+1]||'');if(g&&g[1]!=='0.0.0.0')gw=true;}}
   done();return best||null;}
 /* "npm run dev" with --host for the dev server (npm and pnpm pass it after --) */
-function svWithHost(cmd){cmd=String(cmd).trim();if(/(^|\s)--host(\s|=|$)/.test(cmd))return cmd;
+function svWithHost(cmd){cmd=String(cmd).trim();
+  /* Python's http.server takes --bind (never --host) */
+  if(/\bhttp\.server\b/.test(cmd))return /(^|\s)--bind(\s+|=)\S+/.test(cmd)?cmd.replace(/(^|\s)--bind(\s+|=)\S+/,'$1--bind 0.0.0.0'):cmd+' --bind 0.0.0.0';
+  if(/(^|\s)--host(\s|=|$)/.test(cmd))return cmd;
   if(/^(npm|pnpm)\s+(run\s+)?\S+/.test(cmd))return cmd+(/\s--(\s|$)/.test(cmd)?' --host':' -- --host');
   return cmd+' --host';}
+/* the line Send to Claude types for a picked mockup: a file name can hold anything, so control characters (an Enter,
+   an escape sequence) and bidi or zero-width marks never reach the agent */
+const svClean=x=>String(x).replace(/[\x00-\x1f\x7f-\x9f\u061c\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u206f\ufeff]/g,'');
+function svSendText(pick,top){const rel=(top&&pick.toLowerCase().startsWith(top.toLowerCase()+pick.charAt(top.length))&&pick.length>top.length?pick.slice(top.length+1):pick).replace(/\\/g,'/');
+  return `Go with ${svClean(rel.split('/').pop())} (${svClean(rel)}).`;}
 /* @svp-end */
 function svBackend(){
   if(IN_TAURI)return{kind:'tauri',every:3000,ports:()=>desktop.helm.portsList(rootPath,[...REPOS.values()].map(r=>r.top)),
@@ -7459,11 +7473,9 @@ function svClaudeBackend(){
       const t=await ex('tasklist /fo csv /nh'),names=new Map();
       for(const line of (t.stdout||'').split(/\r?\n/)){const f=[...line.matchAll(/"([^"]*)"/g)].map(m=>m[1]);if(f.length>=4)names.set(+f[1],{name:f[0],sess:+f[3]});}
       return rows.map(x=>{const n=names.get(x.pid);return n&&n.sess!==0&&SV_DEV.includes(n.name.toLowerCase())?{port:x.port,pid:x.pid,name:n.name,cmd:'',cwd:'',started:'0',localOnly:x.localOnly,term:null,top:null}:null;}).filter(Boolean);},
-    /* only that process, and only if the id still names it (as End in the Machine dropdown) */
-    async kill(p){const pid=p.pid|0;if(pid<=4||MX_CRITICAL.includes(String(p.name).toLowerCase()))throw new Error('Helm does not end '+p.name);
-      const q=await ex(`tasklist /FI "PID eq ${pid}" /FO CSV /NH`);const name=((q.stdout||'').match(/^"([^"]*)"/m)||[])[1];
-      if(!name||name.toLowerCase()!==String(p.name).toLowerCase())throw new Error('That process has already ended');
-      const r=await ex(`taskkill /PID ${pid} /F`,15000);if(r.code!==0)throw new Error((r.stderr||r.stdout||'taskkill failed').trim());return{ended:1};},
+    /* no Kill here: exec cannot check a process's start time or owner on the handle that ends it, so a reused id
+       could hit another program; the Helm app has Kill port */
+    kill:null,
     async lan(){const r=await ex('ipconfig');return svIpconfig(r.stdout||'');},
     async open(u){if(!svUrlOk(u))throw new Error('Helm only opens addresses on this PC or its network');await ex('explorer "'+u+'"');}};
 }
@@ -7486,24 +7498,36 @@ const svName=s=>s.name||'server';
 function svState(){
   const now=Date.now(),servers=[],used=new Set(),byTerm=new Map();
   for(const p of SV.ports)if(p.term!=null){const a=byTerm.get(p.term)||[];a.push(p);byTerm.set(p.term,a);}
-  for(const t of tiles){if(t.kind!=='term')continue;
+  /* a fresh port list (the app's, which has every port under a Helm terminal) tells a server that stopped listening */
+  const fresh=SV.b?.kind==='tauri'&&SV.portsAt&&now-SV.portsAt<10000;
+  for(const t of tiles){
+    /* a Claude window's own servers (started by Claude in its shell): listed from the ports, never stopped with Ctrl+C */
+    if(t.kind==='agent'){const tid=t.sess?.pid,mine=tid!=null?byTerm.get(tid)||[]:[];if(t.state==='dead')continue;
+      for(const p of mine){used.add(p);const top=svTopOf(t.cwd);
+        servers.push({k:'a'+t.aid+':'+p.port,t,p,url:'http://localhost:'+p.port+'/',port:p.port,st:'running',top,name:baseName(top||t.cwd),fw:'',cmd:p.cmd||'',
+          local:p.localOnly,since:svTicksMs(p.started),nets:[],agent:true});}
+      continue;}
+    if(t.kind!=='term')continue;
     const tid=t.sess?.pid,mine=tid!=null?byTerm.get(tid)||[]:[];
     let url=t.dev?svNormUrl(t.dev):'';const p0=svPortOf(url);
     let p=p0?SV.ports.find(x=>x.port===p0&&(x.term==null||x.term===tid)):null;
     if(!p&&mine.length)p=mine[0];
     if(!url&&p&&t.state!=='dead')url='http://localhost:'+p.port+'/';
     mine.forEach(x=>used.add(x));if(p)used.add(p);
-    const running=!!url&&t.state!=='dead';
+    let running=!!url&&t.state!=='dead',gone=false;
+    /* its terminal still shows the address, but nothing listens there any more (it crashed or hangs) */
+    if(running&&fresh&&!p&&SV.portsAt-(t.svSince||now)>2000&&!SV.ports.some(x=>x.port===p0)){running=false;gone=true;}
     let st;
     if(running){st='running';if(!t.svSince)t.svSince=now;t.svLast={url};}
+    else if(gone){st='stopped';t.svLast={url};}
     else{t.svSince=0;if(t.svWant&&t.state!=='dead'&&(t.state==='busy'||now-t.svWant.at<15000))st='starting';else if(t.svLast)st='stopped';else continue;}
     const u=url||t.svLast?.url||'',top=svTopOf(t.cwd);
     servers.push({k:'t'+t.aid,t,p,url:u,port:svPortOf(u),st,top,name:baseName(top||t.cwd),fw:t.svFw||'',cmd:t.svCmd||t.svWant?.cmd||'',
-      local:p?p.localOnly:t.svLocal??null,since:t.svSince||0,net:t.svNet||''});
+      local:p?p.localOnly:t.svLocal??null,since:t.svSince||0,nets:t.svNets||[],gone});
   }
-  const live=new Set(tiles.filter(t=>t.kind==='term'&&t.state!=='dead').map(t=>t.sess?.pid).filter(x=>x!=null));
+  const live=new Set(tiles.filter(t=>(t.kind==='term'||t.kind==='agent')&&t.state!=='dead').map(t=>t.sess?.pid).filter(x=>x!=null));
   const other=SV.ports.filter(p=>!used.has(p)&&!(p.term!=null&&live.has(p.term))).map(p=>({k:'p'+p.pid+':'+p.port,t:null,p,url:'http://localhost:'+p.port+'/',port:p.port,st:'running',
-    top:p.top||null,name:p.top?baseName(p.top):p.name,fw:'',cmd:p.cmd||'',local:p.localOnly,since:svTicksMs(p.started),net:'',other:true}));
+    top:p.top||null,name:p.top?baseName(p.top):p.name,fw:'',cmd:p.cmd||'',local:p.localOnly,since:svTicksMs(p.started),nets:[],other:true}));
   const rank=s=>s.st==='running'?0:s.st==='starting'?1:2;
   servers.sort((a,b)=>rank(a)-rank(b)||NAME_CMP.compare(a.name,b.name)||a.port-b.port);
   return{servers,other};
@@ -7615,14 +7639,14 @@ function svActs(s,where){
   const run=s.st==='running',term=!!s.t&&s.t.state!=='dead';
   let h=s.st==='stopped'?`<button class="mini pri" data-sv="start">${svIc('play')}Start</button>`:`<button class="mini pri" data-sv="preview"${run?'':' disabled'}>${svIc('globe')}${where==='pv'?'Show here':'Open preview'}</button>`;
   h+=ib('browser','ext','Open in your browser',!run);
-  if(s.t){h+=ib('restart','reload','Restart (Ctrl+C, then run it again)',!term||!s.cmd);h+=ib('stop','stop','Stop (Ctrl+C, then end it after a few seconds)',s.st==='stopped'||!term);}
+  if(s.t&&!s.agent){h+=ib('restart','reload',s.cmd?'Restart: Ctrl+C, then '+esc(s.cmd):'Restart (Helm did not see the command that started it)',!term||!s.cmd);h+=ib('stop','stop','Stop (Ctrl+C, then end what holds the port after a few seconds)',s.st==='stopped'||!term);}
   h+='<span class="sp"></span>';
   if(where!=='pv'&&run)h+=`<button class="ib sv-ib wl" data-sv="qr" aria-expanded="${(where==='card'?SV.qrCard:SV.qr).has(s.k)}" title="Open it on your phone">${svIc('qr')}Phone</button>`;
   return `<div class="sv-acts">${h}</div>`;
 }
 function svFoot(s){
   const p=s.p,cmd=s.cmd||p?.cmd||'';
-  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code title="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'?`<button class="sv-kill" data-sv="kill">Kill port ${s.port}</button>`:''}</div>`;
+  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code title="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'&&SV.b?.kill?`<button class="sv-kill" data-sv="kill">Kill port ${s.port}</button>`:''}</div>`;
 }
 function svOtherNote(s,short){const p=s.p,started=svTicksMs(p.started),when=started?'Started '+esc(ago(started))+'. ':'';
   if(short)return `<p class="sv-p">${when}It runs outside Helm: no Helm window owns it.</p>`;
@@ -7633,10 +7657,11 @@ function svCardHTML(s){
 }
 /* the phone: a QR of the LAN address, or why there is none (a Vite or Astro server listening on this PC only gets
    Restart with --host) */
-function svLanUrl(s,lan){if(s.net&&/^https?:\/\/\d/.test(s.net))return s.net;return s.url.replace(/^(https?:\/\/)[^/:?#]+/,'$1'+lan);}
+function svLanUrl(s,lan){const hit=(s.nets||[]).find(n=>svHostPort(n).split(':')[0]===lan);return hit||s.url.replace(/^(https?:\/\/)[^/:?#]+/,'$1'+lan);}
 function svQrHTML(s,big){
   if(!s||s.st!=='running')return `<div class="sv-qroff"><b>Nothing to open yet</b><span>Start the server first.</span></div>`;
-  if(s.local&&s.t&&/^(Vite|Astro)\b/.test(s.fw))return `<div class="sv-qroff"><b>${esc(s.fw)} only listens on this PC.</b><span>Restart it with <code>--host</code> so a phone on the same Wi-Fi can reach it.</span><button class="mini pri" data-sv="host">${svIc('reload')}Restart with --host</button></div>`;
+  if(s.local&&s.t&&!s.agent&&/^(Vite|Astro)\b/.test(s.fw))return `<div class="sv-qroff"><b>${esc(s.fw)} only listens on this PC.</b><span>Restart it with <code>--host</code> so a phone on the same Wi-Fi can reach it.</span><button class="mini pri" data-sv="host">${svIc('reload')}Restart with --host</button></div>`;
+  if(s.local&&s.t&&!s.agent&&/^http\.server\b/.test(s.fw)&&s.cmd)return `<div class="sv-qroff"><b>http.server only listens on this PC.</b><span>Restart it with <code>--bind 0.0.0.0</code> so a phone on the same Wi-Fi can reach it (Windows may ask to let Python through the firewall).</span><button class="mini pri" data-sv="host">${svIc('reload')}Restart with --bind 0.0.0.0</button></div>`;
   if(s.local)return `<div class="sv-qroff"><b>It only listens on this PC.</b><span>Start it on all network addresses (0.0.0.0) to reach it from a phone.</span></div>`;
   if(!SV.lan)return `<div class="sv-qroff"><b>${SV.lanAt?'No network address':'Finding this PC on the network'}</b>${SV.lanAt?'<span>Connect to Wi-Fi or Ethernet to test on a phone.</span>':''}</div>`;
   const u=svLanUrl(s,SV.lan);
@@ -7661,13 +7686,13 @@ document.addEventListener('pointerdown',e=>{if(SV.card&&!SV.cardEl?.contains(e.t
 function svTabCard(s,i){
   const open=SV.open.has(s.k)||(!SV.open.size&&i===0&&!s.other);
   if(s.other)return `<div class="ck-card sv-card other ck-li" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle"><span class="sv-warn">${svIc('warn')}</span><div class="m"><b>${esc(s.p.name)} <small>PID ${s.p.pid}</small></b><small>${esc(s.p.cmd||'')}${s.p.cwd?' in '+esc(s.p.cwd):''}</small></div><span class="sv-pt warn">:${s.port}</span></div>
-    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview">${svIc('globe')}Preview</button><span class="sp"></span><button class="mini sv-danger" data-sv="kill">${svIc('kill')}Kill port ${s.port}</button></div></div>`;
+    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview">${svIc('globe')}Preview</button><span class="sp"></span>${SV.b?.kill?`<button class="mini sv-danger" data-sv="kill">${svIc('kill')}Kill port ${s.port}</button>`:'<small class="sv-off">Kill port is in the Helm app</small>'}</div></div>`;
   const sub=[s.fw,s.cmd].filter(Boolean).join(', ')||'dev server';
   const lan=SV.lan&&s.st==='running'&&!s.local?svLanUrl(s,SV.lan):'';
   return `<div class="ck-card sv-card ck-li${open?' open':''}" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle">${s.top?projChip(baseName(s.top),s.top):''}<div class="m"><b>${esc(svName(s))}</b><small>${esc(sub)}</small></div>${s.since&&s.st==='running'?`<span class="el"><span class="ck-tm" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span></span>`:''}<span class="sv-pt ${s.st}">${s.port?':'+s.port:s.st}</span></div>
     <div class="sv-fold${open?' open':''}"><div><div class="sv-tail" data-svtail="${esc(s.k)}"></div>
     <div class="sv-urls"><span>Local</span><button class="sv-link" data-sv="preview">${esc(s.url||'')}</button><button class="ib sv-ib" data-sv="copy" data-text="${esc(s.url||'')}" title="Copy" aria-label="Copy the local address">${CLIP_ICONS.copy}</button>
-    <span>Network</span>${lan?`<code class="sv-lan">${esc(lan)}</code><button class="ib sv-ib" data-sv="qr" aria-expanded="${SV.qr.has(s.k)}" title="QR code for a phone" aria-label="QR code for a phone">${svIc('qr')}</button>`:`<span class="sv-off">${s.local?'off, this PC only':s.st!=='running'?'-':SV.lanAt?'no network address':'finding...'}</span>${s.local&&s.t&&/^(Vite|Astro)\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--host</button>':'<span></span>'}`}</div>
+    <span>Network</span>${lan?`<code class="sv-lan">${esc(lan)}</code><button class="ib sv-ib" data-sv="qr" aria-expanded="${SV.qr.has(s.k)}" title="QR code for a phone" aria-label="QR code for a phone">${svIc('qr')}</button>`:`<span class="sv-off">${s.local?'off, this PC only':s.st!=='running'?'-':SV.lanAt?'no network address':'finding...'}</span>${s.local&&s.t&&!s.agent&&/^(Vite|Astro)\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--host</button>':s.local&&s.t&&!s.agent&&/^http\.server\b/.test(s.fw)?'<button class="sv-link" data-sv="host">--bind 0.0.0.0</button>':'<span></span>'}`}</div>
     <div class="sv-fold${SV.qr.has(s.k)?' open':''}"><div>${SV.qr.has(s.k)?svQrHTML(s):''}</div></div>
     ${svActs(s,'tab')}${svFoot(s)}</div></div></div>`;
 }
@@ -7718,11 +7743,11 @@ async function svCommands(dir){
     let pm='npm';if(REAL)for(const [f,m] of [['pnpm-lock.yaml','pnpm'],['yarn.lock','yarn'],['bun.lockb','bun'],['bun.lock','bun']])if(await desktop.fs.exists(dir+FS.sep+f).catch(()=>false)){pm=m;break;}
     for(const s of ['dev','start','preview','serve'])if(typeof pkg.scripts[s]==='string'&&quoteFor(k,s)===s)out.push({label:pm+' run '+s,cmd:pm+' run '+s,sub:pkg.scripts[s]});}
   if(!out.length){let html=false;try{html=(await FS.list(dir)).some(e=>!e.dir&&/^index\.html?$/i.test(e.name));}catch{}
-    if(html)out.push({label:'python -m http.server',cmd:'python -m http.server',sub:'serves this folder on port 8000'});}
+    if(html)out.push({label:'python -m http.server',cmd:'python -m http.server --bind 127.0.0.1',sub:'serves this folder on port 8000, this PC only'});}
   return out;
 }
 function svRun(dir,cmd){
-  const t=runIn(dir,cmd,cmd);t.svCmd=cmd;t.svWant={at:Date.now(),cmd};
+  const t=runIn(dir,cmd,cmd);t.svCmd=cmd;t.svOwn=true;t.svWant={at:Date.now(),cmd};
   log.info('servers','start',{how:cmd.split(' ')[0]});svPaint();return t;
 }
 /* the right-click items for a folder: start its dev server, or show and stop the one that runs */
@@ -7746,9 +7771,9 @@ async function svRestart(s,{host}={}){
   const t=s.t;if(!t||t.state==='dead'){toast('Its terminal is closed. Start it from the project');return;}
   let cmd=s.cmd||t.svCmd;if(!cmd){toast('Helm did not see the command that started it. Run it again in its terminal');return;}
   if(host)cmd=svWithHost(cmd);
-  log.info('servers','restart',{port:s.port,host:!!host});toast((host?'Restarting with --host: ':'Restarting ')+svName(s));
+  log.info('servers','restart',{port:s.port,host:!!host});toast((host?'Restarting on the network: ':'Restarting ')+svName(s));
   if(s.st!=='stopped'&&!(await svCtrlC(t))){toast(svName(s)+' is still running after Ctrl+C');return;}
-  t.svCmd=cmd;t.svWant={at:Date.now(),cmd};t.dev='';t.sess.write(cmd+'\r');svPaint();
+  t.svCmd=cmd;t.svOwn=true;t.svWant={at:Date.now(),cmd};t.dev='';t.sess.write(cmd+'\r');svPaint();
 }
 async function svStartAgain(s){
   const t=s.t;
@@ -7757,15 +7782,19 @@ async function svStartAgain(s){
 }
 /* Stop: Ctrl+C; still running a few seconds later, end what holds its port (Helm's own terminal's child: no question) */
 async function svStop(s){
-  const t=s.t;if(!t||t.state==='dead')return svKill(s);
+  const t=s.t;if(!t||t.state==='dead'||s.agent)return svKill(s);
   log.info('servers','stop',{port:s.port});
   if(await svCtrlC(t,4000)){toast('Stopped '+svName(s)+(s.port?' :'+s.port:''));svPaint();return;}
   let p=s.p;if(!p&&SV.b.every){await svPoll();p=svFind(s.k)?.p;}
-  if(p){try{await SV.b.kill(p);log.info('servers','ended after stop',{port:p.port});toast('Stopped '+svName(s)+' :'+p.port);}catch(e){toast(String(e?.message||e),6000);}svPoll();return;}
+  const mine=p&&SV.b.kill&&p.term!=null&&p.term===t.sess?.pid;
+  if(mine){try{await SV.b.kill(p);log.info('servers','ended after stop',{port:p.port});toast('Stopped '+svName(s)+' :'+p.port);}catch(e){toast(String(e?.message||e),6000);}svPoll();return;}
+  /* anything else holding the port is not provably this terminal's: Kill asks first */
+  if(p&&SV.b.kill)return svKill({...s,p});
   ckStop(t);
 }
 /* Kill port: asks first, naming the process, then ends it (and what it started) with the Machine dropdown's checks */
 async function svKill(s){
+  if(!SV.b?.kill){toast('Kill port is in the Helm app');return;}
   let p=s.p;if(!p&&s.port){await svPoll();p=SV.ports.find(x=>x.port===s.port)||null;}
   if(!p){toast('Nothing listens on port '+s.port+' now');return;}
   const started=svTicksMs(p.started);
@@ -7785,19 +7814,24 @@ function svPreview(s){
 /* ---- the preview window (variant 3): a localhost page at phone, tablet or desktop size, reload on save, and its strip
    (Mockups, Phone, Server). ---- */
 const SV_SIZES={phone:[375,812],tablet:[768,1024]};
-const SV_SKIP=/[\\/](node_modules|\.git|\.next|\.nuxt|\.turbo|\.cache|\.vite|\.svelte-kit|\.astro|\.angular|__pycache__)([\\/]|$)/i;
+const SV_SKIP=/[\\/](node_modules|\.git|\.next|\.nuxt|\.turbo|\.cache|\.vite|\.svelte-kit|\.astro|\.angular|__pycache__)([\\/]|$)|\.(log|sqlite\d?|sqlite\d?-\w+|db|db-\w+|tmp|lock|pid)$|-journal$|~$/i;
+/* servers that reload the page themselves (hot module replacement): reload on save starts off for them */
+const SV_HMR=/^(Vite|Next\.js|Astro|SvelteKit|Angular|webpack)\b/;
+/* what a page's own load writes (logs, a database) lands within this long of the load and is never a save */
+const SV_QUIET=1500;
 function openPreview(o={}){
   const W=board.clientWidth,H=board.clientHeight,n=svPreviews().length,top=o.top||null;
   const w=Math.max(360,Math.min(1040,W-40)),h=Math.max(260,Math.min(660,H-70));
   const t=makeWindow({kind:'preview',title:top?baseName(top):'Preview',sub:o.url||'',color:top?pathColor(top):'#0A84FF',x:Math.max(0,(W-w)/2+n*26),y:Math.max(0,(H-h)/2-24+n*26),w,h});
   t.label='Preview'+(top?' · '+baseName(top):'');t.pvTop=top;
-  t.pv={k:o.k||'',url:'',top,hist:[],hi:-1,loads:0,saveReloads:0,mock:null,mockDir:null,mockFiles:[],pick:null,target:null,gen:0,pid:null,down:false,
+  const s0=o.k?svFind(o.k):null,hmr=!!s0&&SV_HMR.test(s0.fw||'');
+  t.pv={k:o.k||'',url:'',top,hist:[],hi:-1,loads:0,saveReloads:0,hmr,live:hmr?false:SVP.live,mock:null,mockDir:null,mockFiles:[],pick:null,target:null,gen:0,pid:null,down:false,
     tab:SVP.tab,strip:SVP.strip,busyT:0,saveT:0,io:null,thumbs:new Map()};
   t.body.classList.add('wv');if(!t.pv.strip)t.body.classList.add('nostrip');
   t.body.innerHTML=`<div class="wv-nav"><button class="wv-pick" data-wv="pick" aria-haspopup="menu" title="Pick a dev server"><span class="sv-dot"></span><b></b><span class="pt"></span><span class="chev">▾</span></button>
     <button class="ib" data-wv="back" title="Back" aria-label="Back">${svIc('back')}</button><button class="ib" data-wv="fwd" title="Forward" aria-label="Forward">${svIc('fwd')}</button><button class="ib" data-wv="reload" title="Reload" aria-label="Reload">${svIc('reload')}</button>
     <label class="wv-url"><span class="sv-dot"></span><input spellcheck="false" autocomplete="off" aria-label="Address (this PC only)"></label>
-    <button class="ib" data-wv="live" aria-pressed="${SVP.live}" title="Reload on save: the page reloads when a file in the project changes" aria-label="Reload on save">${svIc('bolt')}</button>
+    <button class="ib" data-wv="live" aria-pressed="${t.pv.live}" title="Reload on save: the page reloads when a file in the project changes${t.pv.hmr?' (off: this server reloads the page itself)':''}" aria-label="Reload on save">${svIc('bolt')}</button>
     <div class="seg wv-devs" role="group" aria-label="Size">${['phone','tablet','desktop'].map(d=>`<button data-wvd="${d}" aria-pressed="${SVP.dev===d}" title="${d==='phone'?'Phone, 375 px':d==='tablet'?'Tablet, 768 px':'Desktop: the whole window'}" aria-label="${d}">${svIc(d)}</button>`).join('')}</div>
     <button class="ib" data-wv="rot" aria-pressed="${SVP.rot}" title="Rotate" aria-label="Rotate">${svIc('rotate')}</button>
     <button class="ib" data-wv="browser" title="Open in your browser" aria-label="Open in your browser">${svIc('ext')}</button>
@@ -7821,6 +7855,9 @@ const svPvServer=t=>svFind(t.pv.k)||(t.pv.url?(()=>{const p=svPortOf(t.pv.url),{
 const svPvShown=t=>t.pv.mock?(t.pv.top&&within(t.pv.mock,t.pv.top)?t.pv.mock.slice(t.pv.top.length+1):t.pv.mock).replace(/\\/g,'/'):t.pv.url;
 function svPvFrame(t){
   const pv=t.pv;if(pv.fr)return pv.fr;const fr=document.createElement('iframe');
+  /* the name tags it before it joins the page: in the Helm app only a frame created with it may go to a dev server
+     (preview::DEV_FRAME); HTML previews and thumbnails stay on the preview origin */
+  fr.name='helm-dev-preview';
   fr.setAttribute('referrerpolicy','no-referrer');fr.setAttribute('allow','');fr.title='Preview';
   fr.addEventListener('load',()=>{if(fr.getAttribute('src')==='about:blank')return;pv.loads++;svPvBusy(t,false);});
   t.body.querySelector('.wv-frame').appendChild(fr);pv.fr=fr;svPvLayout(t);return fr;
@@ -7852,8 +7889,11 @@ async function svPvLoad(t){
     else{fr.removeAttribute('src');fr.srcdoc=doc;}
   }else if(!REAL){fr.setAttribute('sandbox','');fr.removeAttribute('src');fr.srcdoc=svDemoPage(t);}
   else{fr.removeAttribute('srcdoc');
-    /* a dev app needs scripts and its own origin (localhost, never Helm's); it never gets the top window */
-    fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-modals');fr.src=pv.url;}
+    /* a dev app needs scripts and its own origin (localhost, never Helm's); it never gets the top window or modal
+       dialogs. In the Helm app the page sits inside the dev wrapper (http://helmdev.localhost, no script, Rust
+       preview::dev_respond), so Helm's own CSP never names localhost and no other Helm frame can reach a dev server */
+    fr.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms');
+    fr.src=IN_TAURI?'http://helmdev.localhost/?u='+encodeURIComponent(pv.url):pv.url;}
   svPvChrome(t);
 }
 /* the page a demo preview shows: a sample app for the project, at the address */
@@ -7906,7 +7946,7 @@ async function svPvClick(t,e){
     case 'back':if(pv.hi>0){pv.hi--;pv.mock=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
     case 'fwd':if(pv.hi<pv.hist.length-1){pv.hi++;pv.mock=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
     case 'reload':svPvLoad(t);break;
-    case 'live':SVP.live=!SVP.live;svSave();b.setAttribute('aria-pressed',String(SVP.live));toast(SVP.live?'Reload on save is on':'Reload on save is off');break;
+    case 'live':pv.live=!pv.live;if(!pv.hmr){SVP.live=pv.live;svSave();}b.setAttribute('aria-pressed',String(pv.live));toast(pv.live?'Reload on save is on':'Reload on save is off');break;
     case 'rot':SVP.rot=!SVP.rot;svSave();b.setAttribute('aria-pressed',String(SVP.rot));svPvLayout(t);break;
     case 'browser':svBrowser(pv.url);break;
     case 'strip':pv.strip=SVP.strip=!pv.strip;svSave();b.setAttribute('aria-pressed',String(pv.strip));t.body.classList.toggle('nostrip',!pv.strip);
@@ -7932,7 +7972,8 @@ function svPvPick(t,b){
 /* reload on save: a file in the project changed (the app's watcher, or a save in Helm) */
 function svChanged(p){
   if(!p||SV_SKIP.test(p))return;
-  for(const t of svPreviews()){const pv=t.pv,root=pv.mock?FS.parent(pv.mock):pv.top;if(!SVP.live||!root||!within(p,root))continue;
+  for(const t of svPreviews()){const pv=t.pv,root=pv.mock?FS.parent(pv.mock):pv.top;if(!pv.live||!root||!within(p,root))continue;
+    if(Date.now()-(pv.at||0)<SV_QUIET){pv.quietSkips=(pv.quietSkips||0)+1;continue;}
     clearTimeout(pv.saveT);pv.saveT=setTimeout(()=>{if(!tiles.includes(t))return;pv.saveReloads++;log.debug('servers','reload on save',{n:pv.saveReloads});
       svPvLoad(t);if(pv.mock&&within(p,pv.mockDir||''))svPvMocks(t,pv.mockDir,false,true);},350);}
 }
@@ -7976,6 +8017,7 @@ function svPvMocksPaint(t,files){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb'),rel=pv.mockDir?(pv.top&&within(pv.mockDir,pv.top)&&FS.norm(pv.mockDir)!==FS.norm(pv.top)?pv.mockDir.slice(pv.top.length+1):baseName(pv.mockDir)).replace(/\\/g,'/'):'';
   const key=JSON.stringify([pv.mockDir,pv.mockFiles]);
   if(sb._key!==key){sb._key=key;pv.io?.disconnect();
+    if(IN_TAURI)for(const id of pv.thumbs.values())if(id)desktop.helm.previewDrop(id).catch(()=>{});pv.thumbs.clear();
     sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code title="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" title="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button></div>
       <div class="wv-mk">${files.length?files.map(f=>`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(f.name)}"><span class="lab"><b>${esc(f.name.replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`).join(''):`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
       ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}<div class="wv-send"></div>`;
@@ -8028,8 +8070,7 @@ function svPvTargetMenu(t,b){
 }
 async function svPvSend(t){
   const pv=t.pv,a=svSendTarget(t);if(!pv.pick||!a)return;
-  const rel=(pv.top&&within(pv.pick,pv.top)?pv.pick.slice(pv.top.length+1):pv.pick).replace(/\\/g,'/');
-  const text=`Go with ${baseName(pv.pick)} (${rel}).`;
+  const text=svSendText(pv.pick,pv.top);
   log.info('servers','mockup sent to Claude',{files:pv.mockFiles.length});
   a.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(80);a.sess.write('\r');
   toast('Sent '+baseName(pv.pick)+' to Claude in '+ckName(a));jump(a);ckSoon(a,500);
@@ -8079,7 +8120,9 @@ function shipList(){
 /* after every git check: a shipped project with new changes or commits starts over (ready, a fresh checklist) */
 function shipSync(){
   shipMemo=null;
-  for(const s of SHIPS.values()){if(!s.done)continue;const r=REPOS.get(FS.norm(s.top));if(repoDirty(r)){s.done=null;if(s.st!=='running')s.steps=[];}}
+  /* only a status asked for after Ship finished counts: one that was already running (from before the commit) and
+     lands after it would show the files just committed and wipe the result */
+  for(const s of SHIPS.values()){if(!s.done)continue;const r=REPOS.get(FS.norm(s.top));if(repoDirty(r)&&(!r||(r.statusAt||0)>=s.done.at)){s.done=null;if(s.st!=='running')s.steps=[];}}
   ckPaint();
 }
 /* Claude windows that hold a project back: working, waiting, or starting (for at most a minute) */

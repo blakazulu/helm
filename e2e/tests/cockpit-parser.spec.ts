@@ -121,7 +121,7 @@ test.describe('the screen reader', { tag: '@demo' }, () => {
   });
 
   test('a terminal: a dev server while it runs, gone once the prompt is back', () => {
-    expect(AGP.term(S.lines(S.devServer))).toEqual({ url: 'http://localhost:5173/', prompt: false, fw: 'Vite 7.2.0', local: true, net: '', cmd: 'npm run dev' });
+    expect(AGP.term(S.lines(S.devServer))).toEqual({ url: 'http://localhost:5173/', prompt: false, fw: 'Vite 7.2.0', local: true, net: '', nets: [], cmd: 'npm run dev' });
     expect(AGP.term(S.lines(S.devServerStopped)).url).toBe('');
     expect(AGP.term(['PS C:\\x> ']).url).toBe('');
   });

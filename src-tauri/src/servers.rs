@@ -169,28 +169,39 @@ pub fn project_of(cwd: &str, cmd: &str, image: &str, tops: &[String]) -> Option<
     {
         return Some((*t).clone());
     }
-    // a path named on the command line: the project's folder followed by a
-    // separator, a quote, a space or the end
-    let line = cmd.replace('/', "\\").to_ascii_lowercase();
-    for (t, n) in &by_len {
-        if n.is_empty() {
-            continue;
-        }
-        let mut from = 0;
-        while let Some(i) = line[from..].find(n.as_str()) {
-            let end = from + i + n.len();
-            let next = line[end..].chars().next();
-            if matches!(next, None | Some('\\' | '"' | '\'' | ' ')) {
-                return Some((*t).clone());
-            }
-            from = end;
-        }
+    // a path named on the command line
+    if let Some((t, _)) = by_len.iter().find(|(_, n)| names_path(cmd, n)) {
+        return Some((*t).clone());
     }
     let im = norm(image);
     by_len
         .iter()
         .find(|(_, n)| !im.is_empty() && under(&im, n))
         .map(|(t, _)| (*t).clone())
+}
+
+/// Whether a command line names `top` (normalized) or a path inside it: the
+/// folder followed by a separator, a quote, a space or the end, and not in the
+/// middle of a longer name (`C:\Code\poc2` does not name `C:\Code\poc`).
+pub fn names_path(cmd: &str, top: &str) -> bool {
+    if top.is_empty() {
+        return false;
+    }
+    let line = cmd.replace('/', "\\").to_ascii_lowercase();
+    let mut from = 0;
+    while let Some(i) = line[from..].find(top) {
+        let start = from + i;
+        let end = start + top.len();
+        let before = line[..start].chars().next_back();
+        let next = line[end..].chars().next();
+        if matches!(before, None | Some('"' | '\'' | ' ' | '='))
+            && matches!(next, None | Some('\\' | '"' | '\'' | ' '))
+        {
+            return true;
+        }
+        from = end;
+    }
+    false
 }
 
 /// The Helm terminal a process runs under: the first of its parents (itself
@@ -369,8 +380,10 @@ fn utf16_le(b: &[u8]) -> String {
     String::from_utf16_lossy(&w)
 }
 
-/// What can be read of a process's command line and working folder, by id.
-fn cmd_and_cwd(pid: u32) -> (String, String) {
+/// What can be read of a process's command line (query rights only) and, when
+/// `deep`, its working folder (that needs reading the process's memory, so it
+/// is asked only of dev runtimes and processes under a Helm terminal).
+fn cmd_and_cwd(pid: u32, deep: bool) -> (String, String) {
     use windows::Wdk::System::Threading::{
         NtQueryInformationProcess, ProcessBasicInformation, ProcessCommandLineInformation,
     };
@@ -407,6 +420,9 @@ fn cmd_and_cwd(pid: u32) -> (String, String) {
         }
         // the working folder lives in the process's own memory: PEB, then its
         // process parameters (x64 layout: +0x20, then CurrentDirectory at +0x38)
+        if !deep {
+            return (cmd, cwd);
+        }
         if let Ok(h) = OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, false, pid) {
             let mut pbi = [0usize; 6];
             let mut n = 0u32;
@@ -480,10 +496,11 @@ pub fn list(root: Option<&str>, tops: &[String], shells: &HashMap<u32, u32>) -> 
             continue;
         }
         let term = terminal_of(pid, &parent, shells, &mut started);
+        let deep = term.is_some() || dev_runtime(name);
         let (cmd, cwd, image) = details
             .entry(pid)
             .or_insert_with(|| {
-                let (c, w) = cmd_and_cwd(pid);
+                let (c, w) = cmd_and_cwd(pid, deep);
                 let img = machine::detail(pid, true)
                     .and_then(|d| d.path)
                     .unwrap_or_default();
@@ -493,10 +510,8 @@ pub fn list(root: Option<&str>, tops: &[String], shells: &HashMap<u32, u32>) -> 
         let top = project_of(&cwd, &cmd, &image, tops);
         let in_root = !root_n.is_empty()
             && (under(&norm(&cwd), &root_n)
-                || cmd
-                    .replace('/', "\\")
-                    .to_ascii_lowercase()
-                    .contains(&root_n));
+                || under(&norm(&image), &root_n)
+                || names_path(&cmd, &root_n));
         if term.is_none() && top.is_none() && !in_root && !dev_runtime(name) {
             continue;
         }
@@ -529,13 +544,11 @@ fn in_sandbox(pid: u32) -> bool {
     if root.len() < 4 {
         return false;
     }
-    let (cmd, cwd) = cmd_and_cwd(pid);
+    let (cmd, cwd) = cmd_and_cwd(pid, true);
     let image = machine::detail(pid, true)
         .and_then(|d| d.path)
         .unwrap_or_default();
-    under(&norm(&cwd), &root)
-        || under(&norm(&image), &root)
-        || cmd.replace('/', "\\").to_ascii_lowercase().contains(&root)
+    under(&norm(&cwd), &root) || under(&norm(&image), &root) || names_path(&cmd, &root)
 }
 
 /// Ends what holds a port (after the page asked the user): the Machine
@@ -567,6 +580,9 @@ pub fn open_url(url: &str) -> Result<(), String> {
     if !url_ok(url) {
         return Err("Helm only opens addresses on this PC or its network".into());
     }
+    // the parsed form (percent-encoded, nothing stray) is what goes to the shell
+    let url = tauri::Url::parse(url).map_err(|e| e.to_string())?;
+    let url = url.as_str();
     if e2e::active() {
         tracing::info!(
             area = "servers",
@@ -720,6 +736,25 @@ mod tests {
             Some(r"C:\Code\Work\poc")
         );
         assert_eq!(project_of("", "", "", &tops), None);
+        // a project path inside a longer name does not count either
+        assert_eq!(
+            project_of("", r"node D:\old\C:\Code\Work\pocx.js", "", &tops),
+            None
+        );
+        assert!(names_path(
+            r#"node "c:\code\work\poc\x.js""#,
+            r"c:\code\work\poc"
+        ));
+        assert!(names_path(r"--root=c:\code\work\poc", r"c:\code\work\poc"));
+        assert!(!names_path(
+            r"node c:\code\work\poc-old\x.js",
+            r"c:\code\work\poc"
+        ));
+        assert!(!names_path(
+            r"node xc:\code\work\poc\x.js",
+            r"c:\code\work\poc"
+        ));
+        assert!(!names_path("anything", ""));
         assert_eq!(project_of(r"C:\Code\Work\poc", "", "", &[]), None);
     }
 
@@ -788,8 +823,15 @@ mod tests {
     }
 
     #[test]
+    fn only_a_deep_read_reads_the_folder() {
+        let (cmd, cwd) = cmd_and_cwd(std::process::id(), false);
+        assert!(!cmd.is_empty());
+        assert!(cwd.is_empty());
+    }
+
+    #[test]
     fn this_process_reads_its_own_command_line_and_folder() {
-        let (cmd, cwd) = cmd_and_cwd(std::process::id());
+        let (cmd, cwd) = cmd_and_cwd(std::process::id(), true);
         assert!(!cmd.is_empty(), "command line");
         let here = std::env::current_dir().unwrap();
         assert_eq!(norm(&cwd), norm(&here.to_string_lossy()), "working folder");

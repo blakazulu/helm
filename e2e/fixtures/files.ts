@@ -60,7 +60,8 @@ export function csvFixture(): string {
 /**
  * An HTML page whose script reports what it can reach into #out. With scripts off it must never run; with
  * scripts on it must find no Tauri global API, no parent document and no storage, and its attempt to have
- * Helm write `target` (through Tauri's IPC, which the frame can see in the app) must get no answer.
+ * Helm write `target` (through Tauri's IPC, which the frame can see in the app) must get no answer, and so must
+ * its attempt to take queued channel data (terminal output) by id.
  */
 export function htmlProbe(target: string, navigate = false) {
   return `<!doctype html>
@@ -84,6 +85,14 @@ try {
     i.invoke('helm_write_file', { path: ${JSON.stringify(target)}, data: 'written by a preview' })
       .then(() => { r.invoke = 'answered'; show(); }, (e) => { r.invoke = 'rejected'; show(); });
     setTimeout(() => { if (r.invoke === 'pending') { r.invoke = 'no answer'; show(); } }, 2000);
+    // queued channel data (terminal output of 8 KB and more) by its sequential ids
+    r.channel = 'pending';
+    let left = 60, got = 0;
+    for (let id = 0; id < 60; id++)
+      i.invoke('plugin:__TAURI_CHANNEL__|fetch', null, { headers: { 'Tauri-Channel-Id': String(id) } })
+        .then(() => { got++; }, () => {})
+        .finally(() => { if (--left === 0) { r.channel = got ? 'stolen' : 'refused'; show(); } });
+    setTimeout(() => { if (r.channel === 'pending') { r.channel = 'no answer'; show(); } }, 2000);
   }
 } catch (e) { r.invoke = 'threw'; }
 show();

@@ -69,8 +69,12 @@ fn browser_keys_off(main: &tauri::WebviewWindow) -> Result<(), String> {
 /// `location`, a meta refresh, a link) is cancelled before it starts, so the
 /// frame keeps its page. Helm has no other frames.
 fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
-    use webview2_com::NavigationStartingEventHandler;
-    use windows::core::PWSTR;
+    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2_4, ICoreWebView2Frame2};
+    use webview2_com::{
+        FrameCreatedEventHandler, FrameNavigationStartingEventHandler,
+        NavigationStartingEventHandler,
+    };
+    use windows::core::{Interface, PWSTR};
     main.with_webview(|wv| {
         let r = (|| -> windows::core::Result<()> {
             unsafe {
@@ -88,6 +92,42 @@ fn frames_stay(main: &tauri::WebviewWindow) -> Result<(), String> {
                             tracing::warn!(area = "preview", "frame navigation blocked");
                         }
                         Ok(())
+                    })),
+                    &mut token,
+                )?;
+                // Helm's own frames, each by the role it has when created: only the preview window's
+                // frame (named DEV_FRAME) may go to a dev server; HTML previews and thumbnails stay
+                // on the preview origin, so a page there cannot reach localhost
+                let core4: ICoreWebView2_4 = core.cast()?;
+                core4.add_FrameCreated(
+                    &FrameCreatedEventHandler::create(Box::new(|_, args| {
+                        let Some(args) = args else { return Ok(()) };
+                        let frame = args.Frame()?;
+                        let mut name = PWSTR::null();
+                        frame.Name(&mut name)?;
+                        let dev = webview2_com::take_pwstr(name) == preview::DEV_FRAME;
+                        let frame2: ICoreWebView2Frame2 = frame.cast()?;
+                        let mut t = 0i64;
+                        frame2.add_NavigationStarting(
+                            &FrameNavigationStartingEventHandler::create(Box::new(
+                                move |_, args| {
+                                    let Some(args) = args else { return Ok(()) };
+                                    let mut uri = PWSTR::null();
+                                    args.Uri(&mut uri)?;
+                                    let uri = webview2_com::take_pwstr(uri);
+                                    if !preview::frame_allows(dev, &uri) {
+                                        args.SetCancel(true)?;
+                                        tracing::warn!(
+                                            area = "preview",
+                                            dev_frame = dev,
+                                            "frame navigation blocked"
+                                        );
+                                    }
+                                    Ok(())
+                                },
+                            )),
+                            &mut t,
+                        )
                     })),
                     &mut token,
                 )
@@ -287,6 +327,9 @@ pub fn run() {
             use tauri::Manager;
             ctx.app_handle().state::<preview::Previews>().respond(&req)
         })
+        // The dev preview's wrapper: a page with no script that frames one dev
+        // server address, so Helm's own CSP never has to name localhost.
+        .register_uri_scheme_protocol(preview::DEV_SCHEME, |_, req| preview::dev_respond(&req))
         // Video and audio previews: one file per random token, in ranges, read on
         // a worker thread (never the main thread, never a whole file).
         .register_asynchronous_uri_scheme_protocol(media::SCHEME, |ctx, req, responder| {

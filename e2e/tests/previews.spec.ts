@@ -193,7 +193,7 @@ async function checkHtml(w: World) {
   // in the app Tauri's internals are in every frame (WebView2), but inert: the frame's CSP blocks the IPC
   await expect(out).not.toHaveText(/pending/, { timeout: 5000 });
   const r = JSON.parse((await out.textContent()) ?? '{}');
-  expect(r).toEqual({ ran: true, tauri: 'undefined', parent: 'blocked', storage: 'blocked', invoke: w.app ? 'no answer' : 'none' });
+  expect(r).toEqual({ ran: true, tauri: 'undefined', parent: 'blocked', storage: 'blocked', invoke: w.app ? 'no answer' : 'none', ...(w.app ? { channel: 'no answer' } : {}) });
   if (w.pwned) expect(fs.existsSync(w.pwned)).toBe(false);
   // Ctrl+I from inside the page (scripts on): the frame's one fixed message toggles the Inspector
   await inner.locator('h1').click();

@@ -91,3 +91,9 @@ opt-level = 3
 [profile.dev.package.bstr]
 opt-level = 3
 
+
+# Tauri 2.12.7 with one security fix (vendor/tauri, see vendor/HELM-PATCH.md): the channel data command
+# (plugin:__TAURI_CHANNEL__|fetch) skips the ACL only for the app's own origin, so a page in a frame (the dev
+# server preview) cannot take queued terminal output. Drop this once upstream ships the fix.
+[patch.crates-io]
+tauri = { path = "vendor/tauri" }
