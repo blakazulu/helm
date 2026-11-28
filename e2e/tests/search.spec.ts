@@ -417,7 +417,7 @@ bodies.push(['thousands of hits keep the DOM rows bounded (virtualized list)', a
 
 /* ---------------- both worlds ---------------- */
 
-test.describe('search (app)', { tag: '@app' }, () => {
+test.describe('search (app)', { tag: ['@app', '@search'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies)
     test(name, async ({ app, sandbox }) => {
@@ -459,7 +459,7 @@ test.describe('search (app)', { tag: '@app' }, () => {
   });
 });
 
-test.describe('search safety (app)', { tag: '@app' }, () => {
+test.describe('search safety (app)', { tag: ['@app', '@search'] }, () => {
   /** Answers from the page within `ms`, or "stuck" when its main thread is busy. */
   const responsive = (page: Page, ms = 3000) =>
     Promise.race([page.evaluate(() => 'ok'), new Promise<string>((r) => setTimeout(() => r('stuck'), ms))]);
@@ -506,7 +506,7 @@ test.describe('search safety (app)', { tag: '@app' }, () => {
   });
 });
 
-test.describe('search (demo)', { tag: '@demo' }, () => {
+test.describe('search (demo)', { tag: ['@demo', '@search'] }, () => {
   for (const [name, body] of bodies)
     test(name, async ({ preview }) => {
       const d = await setup(preview.page, 'demo');

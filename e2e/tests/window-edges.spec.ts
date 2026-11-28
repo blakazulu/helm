@@ -294,7 +294,7 @@ bodies.push(['reduced motion: minimize and restore only fade', async (page, erro
   expect(errors).toEqual([]);
 }]);
 
-test.describe('window edges and minimize (app)', { tag: '@app' }, () => {
+test.describe('window edges and minimize (app)', { tag: ['@app', '@windows'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
 
@@ -318,7 +318,7 @@ test.describe('window edges and minimize (app)', { tag: '@app' }, () => {
     expect(g.hitBtn).toBe(false);
   });
 });
-test.describe('window edges and minimize (demo)', { tag: '@demo' }, () => {
+test.describe('window edges and minimize (demo)', { tag: ['@demo', '@windows'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
   test('the machine strip stays in the sidebar foot outside the app', async ({ preview }) => {

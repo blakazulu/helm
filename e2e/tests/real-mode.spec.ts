@@ -34,7 +34,7 @@ const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.r
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('real mode', { tag: '@app' }, () => {
+test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git'] }, () => {
   test('the sidebar shows the sandbox folder and its projects', async ({ app, sandbox }) => {
     const { page } = app;
     await expect(page.locator('html')).toHaveClass(/\btauri\b/);

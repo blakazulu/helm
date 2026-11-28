@@ -6,8 +6,8 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 const invoke = (cmd: string, args?: Record<string, unknown>) =>
   (window as any).__TAURI__.core.invoke(cmd, args) as Promise<any>;
 
-test.describe('app smoke', { tag: '@app' }, () => {
-  test('opens in sandbox mode on the sandbox folder', async ({ app, sandbox }) => {
+test.describe('app smoke', { tag: ['@app', '@boot'] }, () => {
+  test('opens in sandbox mode on the sandbox folder', { tag: '@smoke' }, async ({ app, sandbox }) => {
     const { page } = app;
     await expect(page).toHaveTitle('Helm');
     expect(await page.evaluate(() => typeof (window as any).__TAURI__?.core?.invoke)).toBe('function');

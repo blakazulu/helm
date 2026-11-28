@@ -43,7 +43,7 @@ function alive(pid: number): boolean {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('window frame', { tag: '@app' }, () => {
+test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
   test('a glass strip on top with three window buttons; the app starts below it', async ({ app }) => {
     const { page } = app;
     const bar = page.locator('#topbar');
@@ -173,7 +173,7 @@ test.describe('window frame', { tag: '@app' }, () => {
   });
 });
 
-test.describe('window frame in the demo', { tag: '@demo' }, () => {
+test.describe('window frame in the demo', { tag: ['@demo', '@frame'] }, () => {
   test('the artifact and demo have no strip, no drag region and keep their solid backdrop', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);

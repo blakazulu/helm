@@ -31,7 +31,7 @@ const pings = (page: Page) => js<number>(page, 'window.__pings.length');
 
 /* ---------------- the app ---------------- */
 
-test.describe('machine strip, Control center and dock windows (app)', { tag: '@app' }, () => {
+test.describe('machine strip, Control center and dock windows (app)', { tag: ['@app', '@machine'] }, () => {
   test.describe.configure({ mode: 'serial' });
   let root = '';
   let app: HelmApp;
@@ -312,7 +312,7 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: '@a
 
 /* ---------------- the demo ---------------- */
 
-test.describe('machine strip, Control center and dock windows (demo)', { tag: '@demo' }, () => {
+test.describe('machine strip, Control center and dock windows (demo)', { tag: ['@demo', '@machine'] }, () => {
   const ready = (page: Page) => expect.poll(() => js<boolean>(page, '!!MC.info&&!!document.getElementById("ms")'), { timeout: 15_000 }).toBe(true);
 
   test('the strip sits in the sidebar foot and updates; the dropdown ends a process and sets a preset after asking', async ({ preview }) => {

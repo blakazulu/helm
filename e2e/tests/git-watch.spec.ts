@@ -28,7 +28,7 @@ const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis a
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('git watcher', { tag: '@app' }, () => {
+test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
   test('the watcher covers the visible projects and the timer is the slow safety net', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');

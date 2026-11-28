@@ -317,7 +317,7 @@ const CHECKS: [string, (p: Page, f: Files) => Promise<void>][] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('scrollbars', { tag: '@app' }, () => {
+test.describe('scrollbars', { tag: ['@app', '@scrollbars'] }, () => {
   let files: Files | undefined;
   for (const [name, check] of CHECKS)
     test(name, async ({ app, sandbox }) => {
@@ -327,7 +327,7 @@ test.describe('scrollbars', { tag: '@app' }, () => {
     });
 });
 
-test.describe('Always show scrollbars', { tag: '@app' }, () => {
+test.describe('Always show scrollbars', { tag: ['@app', '@scrollbars', '@settings'] }, () => {
   test('the Windows setting is read, and with it the bars are thin native ones that never hide', async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => g(page, 'REAL'), { timeout: 30_000 }).toBe(true);
@@ -350,7 +350,7 @@ test.describe('Always show scrollbars', { tag: '@app' }, () => {
   });
 });
 
-test.describe('scrollbars (demo)', { tag: '@demo' }, () => {
+test.describe('scrollbars (demo)', { tag: ['@demo', '@scrollbars'] }, () => {
   for (const [name, check] of CHECKS)
     test(name, async ({ preview }) => {
       const files = await setup(preview.page);

@@ -77,9 +77,9 @@ bodies.push(['a job, a process and a port holder with a 400-character path or a 
   expect(errors).toEqual([]);
 }]);
 
-test.describe('long text (app)', { tag: '@app' }, () => {
+test.describe('long text (app)', { tag: ['@app', '@dialogs'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('long text (demo)', { tag: '@demo' }, () => {
+test.describe('long text (demo)', { tag: ['@demo', '@dialogs'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

@@ -54,7 +54,7 @@ async function adminSection(page: Page) {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('start as administrator', { tag: '@app' }, () => {
+test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
   test('Rust reports the admin state, with the setting on by default', async ({ app, sandbox }) => {
     const { page } = app;
     // No settings file yet in the sandbox: the default is on.
@@ -250,7 +250,7 @@ test.describe('start as administrator', { tag: '@app' }, () => {
   });
 });
 
-test.describe('demo admin switch', { tag: '@demo' }, () => {
+test.describe('demo admin switch', { tag: ['@demo', '@admin', '@settings'] }, () => {
   test('the artifact keeps its per-window Run as administrator switch, in Settings > Shells', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await page.locator('#new-btn').click();

@@ -399,7 +399,7 @@ const CHECKS: [string, (w: World) => Promise<void>][] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('file previews', { tag: '@app' }, () => {
+test.describe('file previews', { tag: ['@app', '@previews'] }, () => {
   let files: Record<Kind, string> | undefined;
   let big = '';
   for (const [name, check] of CHECKS)
@@ -438,7 +438,7 @@ test.describe('file previews', { tag: '@app' }, () => {
   });
 });
 
-test.describe('file previews (demo)', { tag: '@demo' }, () => {
+test.describe('file previews (demo)', { tag: ['@demo', '@previews'] }, () => {
   for (const [name, check] of CHECKS)
     test(name, async ({ preview }) => {
       test.setTimeout(120_000);

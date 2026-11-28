@@ -23,7 +23,7 @@ const statusErrors = (sandbox: string, top: string) =>
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('recovery', { tag: '@app' }, () => {
+test.describe('recovery', { tag: ['@app', '@boot', '@git'] }, () => {
   test('a project folder deleted while a window is open in it is no longer checked', async ({ app, sandbox }) => {
     test.setTimeout(120_000);
     const { page } = app;

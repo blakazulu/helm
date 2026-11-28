@@ -1,7 +1,7 @@
 import { expect, test } from '../fixtures';
 
-test.describe('demo page', { tag: '@demo' }, () => {
-  test('loads with the three demo windows and the sample folder', async ({ preview }) => {
+test.describe('demo page', { tag: ['@demo', '@boot'] }, () => {
+  test('loads with the three demo windows and the sample folder', { tag: '@smoke' }, async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('.banner')).toContainText('Demo with sample files');
     await expect(page.locator('section.tile')).toHaveCount(3);

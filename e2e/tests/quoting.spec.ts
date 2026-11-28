@@ -23,7 +23,7 @@ const NAMES = [
 const quoteFor = (page: Page, kind: string, p: string) =>
   page.evaluate(([kind, p]) => (globalThis as any).eval('quoteFor')(kind, p) as string | null, [kind, p] as const);
 
-test.describe('quoting paths for a shell (demo)', { tag: '@demo' }, () => {
+test.describe('quoting paths for a shell (demo)', { tag: ['@demo', '@terminal'] }, () => {
   test('each shell kind gets its own quoting', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     const cases: [string, string, string | null][] = [
@@ -107,7 +107,7 @@ const SHELLS: { id: string; before: string; after: string }[] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('quoting paths for a real shell', { tag: '@app' }, () => {
+test.describe('quoting paths for a real shell', { tag: ['@app', '@terminal'] }, () => {
   for (const sh of SHELLS) {
     test(`${sh.id}: dropped paths with spaces, ; $ \` ' % & arrive whole and run nothing`, async ({ app, sandbox }) => {
       test.setTimeout(120_000);

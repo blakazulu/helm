@@ -92,7 +92,7 @@ async function hoverAway(page: Page) {
 
 // ---------------------------------------------------------------- demo
 
-test.describe('rail of projects (demo)', { tag: '@demo' }, () => {
+test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
   test('the edge resizes between 220 and 420, double-click resets, the width is remembered', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
@@ -464,7 +464,7 @@ function writeClaudeFixture(sandbox: string) {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('rail of projects (app)', { tag: '@app' }, () => {
+test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
   test('resize, reset and the remembered width', async ({ app }) => {
     const { page } = app;
     await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
@@ -604,7 +604,7 @@ test.describe('rail of projects (app)', { tag: '@app' }, () => {
   });
 });
 
-test.describe('the Claude folder in sandbox mode', { tag: '@app' }, () => {
+test.describe('the Claude folder in sandbox mode', { tag: ['@app', '@rail'] }, () => {
   test('HELM_E2E_CLAUDE_HOME points the Claude popover at another folder', async () => {
     const root = makeSandbox();
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-claude-home-'));

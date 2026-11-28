@@ -66,7 +66,7 @@ async function holdOpen(p: string): Promise<ChildProcess> {
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
+test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, () => {
   test('dragging a file onto a folder moves it; Ctrl copies; a folder never goes into itself', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
@@ -689,7 +689,7 @@ test.describe('sidebar file actions in the app', { tag: '@app' }, () => {
   });
 });
 
-test.describe('sidebar drag in the demo', { tag: '@demo' }, () => {
+test.describe('sidebar drag in the demo', { tag: ['@demo', '@sidebar'] }, () => {
   test('a folder-in-use note names every window working there, as the bar does', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);

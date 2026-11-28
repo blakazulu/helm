@@ -35,7 +35,7 @@ const AGP = (() => {
 })();
 const read = (s: string) => AGP.screen(S.lines(s));
 
-test.describe('the screen reader', { tag: '@demo' }, () => {
+test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
   test('real Claude Code: the idle input box and the status line context', () => {
     const p = read(S.realIdle);
     expect(p.st).toBe('idle');

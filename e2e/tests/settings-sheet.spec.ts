@@ -66,7 +66,7 @@ async function ready(page: Page) {
 
 /* ---------------- the app's top bar ---------------- */
 
-test.describe('top bar', { tag: '@app' }, () => {
+test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
   test('icon, Helm, ADMIN only when elevated, then Settings and Keyboard shortcuts; window buttons on the right', async ({ app }) => {
@@ -168,7 +168,7 @@ test.describe('top bar', { tag: '@app' }, () => {
   });
 });
 
-test.describe('sidebar header in the demo', { tag: '@demo' }, () => {
+test.describe('sidebar header in the demo', { tag: ['@demo', '@settings'] }, () => {
   test('keeps Settings, Keyboard shortcuts and the Control center next to +; no top bar', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('#topbar')).toHaveCount(0);
@@ -641,10 +641,10 @@ bodies.push(['the board behind is inert, a closing sheet reopens in place, and t
       expect(errors).toEqual([]);
 }]);
 
-test.describe('settings sheet (app)', { tag: '@app' }, () => {
+test.describe('settings sheet (app)', { tag: ['@app', '@settings'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('settings sheet (demo)', { tag: '@demo' }, () => {
+test.describe('settings sheet (demo)', { tag: ['@demo', '@settings'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

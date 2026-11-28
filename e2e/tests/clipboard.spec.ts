@@ -67,7 +67,7 @@ const denied: string[] = [];
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('Explorer clipboard', { tag: '@app' }, () => {
+test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] }, () => {
   test.beforeAll(async () => {
     keeper = await ClipKeeper.start();
     outside = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-e2e-clip-'));

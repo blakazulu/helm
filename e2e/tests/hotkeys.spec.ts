@@ -575,10 +575,10 @@ bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, rese
   expect(errors).toEqual([]);
 }]);
 
-test.describe('hotkeys (app)', { tag: '@app' }, () => {
+test.describe('hotkeys (app)', { tag: ['@app', '@hotkeys'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('hotkeys (demo)', { tag: '@demo' }, () => {
+test.describe('hotkeys (demo)', { tag: ['@demo', '@hotkeys'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });

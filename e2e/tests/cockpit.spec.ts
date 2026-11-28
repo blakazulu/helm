@@ -49,7 +49,7 @@ const st = (page: Page, i: number) => js<string>(page, `${agent(i)}.ag?.st`);
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('agent cockpit in the app', { tag: '@app' }, () => {
+test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
   test('states, the amber bar button, hover card, focus, the tray types the right keys, notifications and mute', async ({ app, sandbox }) => {
     test.setTimeout(150_000);
     const { page } = app;
@@ -388,7 +388,7 @@ test.describe('agent cockpit in the app', { tag: '@app' }, () => {
   });
 });
 
-test.describe('Ship conventions in the app', { tag: '@app' }, () => {
+test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
   test.describe.configure({ mode: 'serial' });
   /** A sandbox repo with a bare remote, `files` committed on main and pushed. */
   function repoWithRemote(sandbox: string, name: string, files: Record<string, string>) {
@@ -547,7 +547,7 @@ test.describe('Ship conventions in the app', { tag: '@app' }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 });
-test.describe('agent cockpit in the demo', { tag: '@demo' }, () => {
+test.describe('agent cockpit in the demo', { tag: ['@demo', '@cockpit', '@ship'] }, () => {
   test('the demo agent: working, a permission menu, answered from the tray, a question, finished', async ({ preview }) => {
     test.setTimeout(90_000);
     const { page } = preview;

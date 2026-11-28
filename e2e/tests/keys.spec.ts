@@ -33,7 +33,7 @@ const keyBlocked = (page: Page, selector: string, init: KeyboardEventInit) =>
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('browser keys in the app', { tag: '@app' }, () => {
+test.describe('browser keys in the app', { tag: ['@app', '@hotkeys', '@terminal'] }, () => {
   test('F5 and Ctrl+R on the board do not reload Helm', async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);

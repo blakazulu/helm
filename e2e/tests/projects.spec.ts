@@ -156,7 +156,7 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
   await page.keyboard.press('Escape');
 }
 
-test.describe('project colors and the Claude lists', { tag: '@app' }, () => {
+test.describe('project colors and the Claude lists', { tag: ['@app', '@rail'] }, () => {
   test('each project has its own color on its row, chip and the windows inside it, kept after a reload', async ({ app, sandbox }) => {
     const { page } = app;
     await expect.poll(() => g(page, 'REAL'), { timeout: 30_000 }).toBe(true);
@@ -182,7 +182,7 @@ test.describe('project colors and the Claude lists', { tag: '@app' }, () => {
   });
 });
 
-test.describe('project colors and the Claude lists (demo)', { tag: '@demo' }, () => {
+test.describe('project colors and the Claude lists (demo)', { tag: ['@demo', '@rail'] }, () => {
   test('each project has its own color on its row, chip and the windows inside it, kept after a reload', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     const root = await g(page, 'DEMO_TOP');

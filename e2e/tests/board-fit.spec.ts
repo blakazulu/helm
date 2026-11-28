@@ -239,7 +239,7 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
   expect(await tileOf(page, i)).toMatchObject({ w: grown.w, h: grown.h });
 }
 
-test.describe('board fit in the demo', { tag: '@demo' }, () => {
+test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
   const resizer = (page: Page): Resize => (w, h) => page.setViewportSize({ width: w, height: h });
 
   test('a filled terminal follows the board and comes back to its size', async ({ preview }) => {
@@ -287,7 +287,7 @@ test.describe('board fit in the demo', { tag: '@demo' }, () => {
   });
 });
 
-test.describe('board fit in the app', { tag: '@app' }, () => {
+test.describe('board fit in the app', { tag: ['@app', '@board'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
   /** Resizes Helm's own window (logical pixels) and waits for the page to see it. */

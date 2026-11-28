@@ -67,7 +67,7 @@ Wireless LAN adapter Wi-Fi:
                                        192.168.1.1
 `;
 
-test.describe('dev server readers', { tag: '@demo' }, () => {
+test.describe('dev server readers', { tag: ['@demo', '@devservers'] }, () => {
   test('terminal output: the address, what it is, local only or not, the LAN address, the command', async ({ preview }) => {
     const { page } = preview;
     const term = (l: string[]) => page.evaluate((lines) => (globalThis as any).eval('AGP').term(lines), l);
@@ -135,7 +135,7 @@ test.describe('dev server readers', { tag: '@demo' }, () => {
 
 /* ---------------- the demo ---------------- */
 
-test.describe('dev servers in the demo', { tag: '@demo' }, () => {
+test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
   test('start from the project menu: dot and port on the row and rail, the card, the Servers tab, the QR', async ({ preview }) => {
@@ -426,7 +426,7 @@ const t = setInterval(() => {
 }, 20);
 `;
 
-test.describe('dev servers and the preview window in the app', { tag: '@app' }, () => {
+test.describe('dev servers and the preview window in the app', { tag: ['@app', '@devservers'] }, () => {
   test.describe.configure({ mode: 'serial' });
   let root = '';
   let beta = '';

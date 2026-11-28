@@ -38,7 +38,7 @@ async function realDrag(page: Page, pid: number, from: { x: number; y: number },
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('drag and drop in the app', { tag: '@app' }, () => {
+test.describe('drag and drop in the app', { tag: ['@app', '@sidebar', '@board'] }, () => {
   test('the window keeps the page as its drop target (dragDropEnabled is off)', async () => {
     const read = (f: string) => JSON.parse(fs.readFileSync(path.join(REPO, f), 'utf8')).app.windows;
     for (const f of [path.join('src-tauri', 'tauri.conf.json'), path.join('e2e', 'tauri.e2e.json')])

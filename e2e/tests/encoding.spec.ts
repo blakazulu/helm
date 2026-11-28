@@ -17,7 +17,7 @@ const CP1252 = Buffer.from([...Buffer.from('caf'), 0xe9, ...Buffer.from(' na'), 
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('files that are not UTF-8', { tag: '@app' }, () => {
+test.describe('files that are not UTF-8', { tag: ['@app', '@files'] }, () => {
   test('the app says whether a file is UTF-8', async ({ app, sandbox }) => {
     const { page } = app;
     const legacy = path.join(sandbox, 'notes', 'legacy.txt');
@@ -85,7 +85,7 @@ test.describe('files that are not UTF-8', { tag: '@app' }, () => {
   });
 });
 
-test.describe('files that are not UTF-8 (demo)', { tag: '@demo' }, () => {
+test.describe('files that are not UTF-8 (demo)', { tag: ['@demo', '@files'] }, () => {
   test('a file the file system reports as not UTF-8 shows read-only', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     // The demo has no such file: make its file system report one, then open it.

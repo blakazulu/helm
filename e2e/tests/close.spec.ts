@@ -168,7 +168,7 @@ const termText = (page: Page, i: number) =>
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('closing Helm', { tag: '@app' }, () => {
+test.describe('closing Helm', { tag: ['@app', '@close'] }, () => {
   test('a file with unsaved changes to close with', async ({ app, sandbox }) => {
     const { page } = app;
     // startReal has run once its PowerShell terminal is on the board.
@@ -337,7 +337,7 @@ async function lastingChildren(app: HelmApp): Promise<Proc[]> {
   return stillRunning(kids);
 }
 
-test.describe('closing Helm when the page cannot answer', { tag: '@app' }, () => {
+test.describe('closing Helm when the page cannot answer', { tag: ['@app', '@close'] }, () => {
   test('a stuck page: the next close request after 3 s closes Helm, and its children go too', async () => {
     test.setTimeout(150_000);
     const { app, root, file, stop } = await appWithUnsavedFile();

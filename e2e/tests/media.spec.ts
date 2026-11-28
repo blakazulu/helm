@@ -325,7 +325,7 @@ const CHECKS: [string, (w: World) => Promise<void>][] = [
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('media previews', { tag: '@app' }, () => {
+test.describe('media previews', { tag: ['@app', '@media'] }, () => {
   let files: Record<MediaName, string> | undefined;
   const ready = async (page: Page) => expect.poll(() => page.evaluate(() => !!(globalThis as any).eval('REAL')), { timeout: 30_000 }).toBe(true);
   for (const [name, check] of CHECKS)
@@ -464,7 +464,7 @@ test.describe('media previews', { tag: '@app' }, () => {
   });
 });
 
-test.describe('media previews (demo)', { tag: '@demo' }, () => {
+test.describe('media previews (demo)', { tag: ['@demo', '@media'] }, () => {
   for (const [name, check] of CHECKS)
     test(name, async ({ preview }) => {
       test.setTimeout(120_000);

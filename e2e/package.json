@@ -5,10 +5,15 @@
   "description": "End-to-end tests for Helm: the Tauri app (over the DevTools protocol) and the demo page",
   "scripts": {
     "e2e": "playwright test --project=app --project=demo",
+    "e2e:full": "playwright test --project=app --project=demo",
+    "e2e:affected": "node affected.mjs",
+    "e2e:area": "node affected.mjs --area",
+    "check:tags": "node affected.mjs --check",
     "e2e:app": "playwright test --project=app",
     "e2e:demo": "playwright test --project=demo",
     "e2e:perf": "playwright test --project=perf",
-    "stress": "node stress/run.mjs"
+    "stress": "node stress/run.mjs",
+    "hooks:install": "node hooks/install.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

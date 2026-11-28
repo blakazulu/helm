@@ -13,7 +13,7 @@ import { bigEnough, pickScreen, windowsScreens, type Rect, type Screen } from '.
 
 type Seen = { screens: Screen[]; current: string | null; visible: boolean; window: Rect };
 
-test.describe('test screen', { tag: '@app' }, () => {
+test.describe('test screen', { tag: ['@app', '@frame'] }, () => {
   test('the app window opens centered on the test screen', async ({ app, sandbox }) => {
     const seen: Seen = await app.page.evaluate(async () => {
       const W = (window as any).__TAURI__.window;

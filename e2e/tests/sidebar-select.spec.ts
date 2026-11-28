@@ -47,7 +47,7 @@ const drag = (page: Page, from: string, to: string, ctrl = false) =>
 
 test.describe.configure({ mode: 'serial' });
 
-test.describe('selecting many sidebar rows in the app', { tag: '@app' }, () => {
+test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sidebar'] }, () => {
   test('Ctrl+click, Shift+click, Shift+arrows and Ctrl+A select like Explorer; a plain click selects one', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
@@ -371,7 +371,7 @@ test.describe('selecting many sidebar rows in the app', { tag: '@app' }, () => {
   });
 });
 
-test.describe('selecting many sidebar rows in the demo', { tag: '@demo' }, () => {
+test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@sidebar'] }, () => {
   test('Ctrl and Shift select, Shift+arrows extend, Ctrl+A takes the folder, and a drag of several moves them all', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
