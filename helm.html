@@ -4741,8 +4741,13 @@ function closeTile(t){
   setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();},190);
 }
 let ckIds=0;
-function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
+/* a new window (terminal, Claude, text file) opens at 800 x 600 board px; on a smaller board it takes the board's
+   size (never under the 300 x 170 minimum). makeWindow then keeps it inside the board as before. */
+const NEW_W=800,NEW_H=600;
+function newSize(){return{w:Math.round(clamp(300,NEW_W,board.clientWidth)),h:Math.round(clamp(170,NEW_H,board.clientHeight))};}
+function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
   const sh=shell||defaultShell();
+  if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);
   /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
@@ -4815,9 +4820,9 @@ function createTerm({cwd,x,y,w=500,h=300,link=null,type=null,pre=null,agent=fals
   requestAnimationFrame(()=>{t.onFit();drawLinks();});
   renderStrip();saveLayout();return t;
 }
-function openAgent(cwd,{x,y,cmd,resumed}={}){
-  const W=board.clientWidth,w=Math.min(560,W-40);
-  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h:340,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
+function openAgent(cwd,{x,y,w,h,cmd,resumed}={}){
+  const W=board.clientWidth,s=newSize();w??=s.w;h??=s.h;
+  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
 }
 
 /* ==================== peek, then pin ==================== */
@@ -4871,7 +4876,8 @@ function openFileTile(path,{tab,x,y,draft,line,find}={}){
   recentAdd(path);
   const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
   if(ex){bringToFront(ex);ping(ex);if(line)ex.view.ready.then(()=>ex.view.goto(line,find));else if(tab)ex.view.show(tab);return ex;}
-  const pv=!!pvKind(path),W=board.clientWidth,H=board.clientHeight,w=Math.min(pv?860:520,W-40),h=Math.min(pv?540:380,H-110),n=tiles.filter(t=>t.kind==='file').length;
+  /* a text file opens at the new-window size; a preview (image, Markdown, PDF, media...) keeps its wider 860 x 540 */
+  const pv=!!pvKind(path),W=board.clientWidth,H=board.clientHeight,s=newSize(),w=pv?Math.min(860,W-40):s.w,h=pv?Math.min(540,H-110):s.h,n=tiles.filter(t=>t.kind==='file').length;
   const link=tiles.find(t=>t.kind!=='file'&&t.cwd&&FS.norm(t.cwd)===FS.norm(FS.parent(path)))||null;
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
   t.path=path;const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);
@@ -5596,7 +5602,7 @@ async function requestClose(t,key){
     e.dataTransfer.dropEffect='copy';const pt=boardPoint(e);ghost.classList.add('on');ghost.style.transform=`translate(${pt.x-250}px,${pt.y-17}px)`;});
   board.addEventListener('drop',e=>{e.preventDefault();bd=0;ghost.classList.remove('on');app.classList.remove('armed');
     const p=e.dataTransfer.getData('application/x-canvas-path'),dir=e.dataTransfer.getData('application/x-canvas-dir')==='1';if(!p)return;
-    const pt=boardPoint(e),x=pt.x-250,y=pt.y-17,link=nearestTile(x+250,y+150);
+    const pt=boardPoint(e),hw=newSize().w/2,x=pt.x-hw,y=pt.y-17,link=nearestTile(pt.x,y+150);
     /* a sidebar drag of many opens each (folders as terminals, files as windows), cascaded, at most 8 */
     const its=dragItems(e.dataTransfer)||[{path:p,dir}],MAX=8;
     its.slice(0,MAX).forEach((it,i)=>{const ox=x+i*28,oy=y+i*28;
@@ -5604,7 +5610,7 @@ async function requestClose(t,key){
     if(its.length>MAX)toast('Opened '+MAX+' of '+itemsText(its.length));});
   /* keys: win.board-dbl */
   board.addEventListener('dblclick',e=>{if(e.target!==board&&e.target!==svg)return;const pt=boardPoint(e);if(pt.onBar)return;
-    createTerm({cwd:rootPath,x:pt.x-250,y:pt.y-17,link:nearestTile(pt.x,pt.y)});});
+    createTerm({cwd:rootPath,x:pt.x-newSize().w/2,y:pt.y-17,link:nearestTile(pt.x,pt.y)});});
   document.addEventListener('dragend',()=>{app.classList.remove('armed');ghost.classList.remove('on');dragFrom=null;});
   /* remember which window a drag started in, so dropping text back into the same file stays a normal move */
   document.addEventListener('dragstart',e=>{const el=e.target.closest?.('.tile')||e.target.parentElement?.closest?.('.tile');dragFrom=el?tiles.find(t=>t.el===el)||null:null;},true);
@@ -8604,7 +8610,7 @@ function startDemo(){
     const W=board.clientWidth||900,H=board.clientHeight||700;
     const w=Math.round(clamp(300,W*.46,480)),h=Math.round(clamp(170,(H-150)*.42,270));
     const a=createTerm({cwd:DEMO_ROOT,x:Math.round(W*.03),y:58,w,h,type:'git status'});
-    if(W>=640)openAgent(DEMO_ROOT+'/src',{x:W-w-Math.round(W*.03),y:58+Math.round(H*.05)});
+    if(W>=640)openAgent(DEMO_ROOT+'/src',{x:W-w-Math.round(W*.03),y:58+Math.round(H*.05),w:Math.min(560,W-40),h:340});
     if(W>=640&&H>=560)createTerm({cwd:DEMO_ROOT+'/styles',x:Math.round(W*.05),y:H-h-70,w,h,link:a,type:'cat theme.css'});
   }));
   mxStart();
@@ -8914,7 +8920,7 @@ async function startReal(){
   if(Array.isArray(saved)&&saved.length){
     const made=[];for(const s of saved.slice(0,12)){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
     saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();
-  } else createTerm({cwd:root,x:28,y:56,w:Math.min(620,board.clientWidth-56),h:360});
+  } else createTerm({cwd:root,x:28,y:56});
   front?.term?.focus();
   mxStart();
   phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});
@@ -9506,9 +9512,9 @@ async function adPairSubmit(form){
 function adTerm(cwd,ps,cmdline,sh){
   const k=shellKind(defaultShell().id),q=s=>quoteFor(k,s);
   const run=k==='ps'?ps:k==='cmd'?cmdline:sh;if(run==null)return toast('That path cannot be typed into the shell safely',4000);
-  const W=board.clientWidth,H=board.clientHeight,w=Math.min(640,W-40),h=Math.min(300,H-80);
+  const W=board.clientWidth,H=board.clientHeight,{w,h}=newSize();
   ccClose(true);mdClose(true);
-  const t=createTerm({cwd,x:Math.round((W-w)/2),y:Math.round(H*.3),w,h,run});ping(t);return t;
+  const t=createTerm({cwd,x:Math.round((W-w)/2),y:Math.round((H-h)/2),w,h,run});ping(t);return t;
 }
 /* a device serial as Rust's valid_serial accepts it: letters, digits and . _ : - , not starting with - */
 const adSerialOk=s=>typeof s==='string'&&/^[A-Za-z0-9._:-]{1,200}$/.test(s)&&!s.startsWith('-');

@@ -80,10 +80,12 @@ test.describe('drag and drop in the app', { tag: ['@app', '@sidebar', '@board'] 
     const notes = path.join(sandbox, 'notes');
     await expect(row(page, notes)).toBeVisible();
     await expect.poll(async () => (await terms(page)).length, { timeout: 20_000 }).toBe(1);
-    // An empty spot on the board, away from the first terminal (top left) and the bar.
+    // An empty spot on the board, away from the first terminal (top left, 800 x 600) and the bar: right of it.
     const board = (await page.locator('#board').boundingBox())!;
+    const first = (await page.locator('section.tile').first().boundingBox())!;
+    expect(board.x + board.width - (first.x + first.width), 'room right of the first terminal').toBeGreaterThan(80);
     const from = await screenPointOf(page, rowSel(notes));
-    const to = await screenPoint(page, board.x + board.width * 0.72, board.y + board.height * 0.62);
+    const to = await screenPoint(page, (first.x + first.width + board.x + board.width) / 2, board.y + board.height * 0.62);
     await realDrag(page, app.pid, from, to);
     await expect.poll(async () => (await terms(page)).map((t) => t.cwd)).toContain(notes);
     // The drag ended cleanly: no ghost or armed state left behind.

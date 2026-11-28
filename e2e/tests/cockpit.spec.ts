@@ -177,7 +177,9 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await page.keyboard.press('Enter');
     await page.waitForTimeout(700);
     expect([records(logA).length, records(logB).length]).toEqual([ka, kb]);
-    // inside a terminal Ctrl+J stays the terminal's; Ctrl+Shift+J still cycles
+    // inside a terminal Ctrl+J stays the terminal's; Ctrl+Shift+J still cycles (the terminal brought up first:
+    // the 800 x 600 Claude windows cover it)
+    await js(page, "bringToFront(tiles.find(t=>t.kind==='term'))");
     await page.locator('section.tile.k-term .term').first().click();
     await page.keyboard.press('Control+j');
     expect(await js<string>(page, 'front.kind')).toBe('term');

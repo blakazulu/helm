@@ -313,7 +313,7 @@ test.describe('board fit in the app', { tag: ['@app', '@board'] }, () => {
     original = (await page.evaluate(() => [innerWidth, innerHeight])) as [number, number];
     expect(await page.evaluate(() => (window as any).__TAURI__.window.getCurrentWindow().isMaximized())).toBe(false);
     await expectNoScroll(page);
-    // the start terminal (620 px wide) would not fit the small board: make it small first
+    // the start terminal (800 x 600) would not fit the small board: make it small first
     const [k] = await tilesOf(page, 'term');
     await front(page, k);
     await gripBy(page, k, -2000, -2000);
@@ -322,7 +322,10 @@ test.describe('board fit in the app', { tag: ['@app', '@board'] }, () => {
     await expect.poll(async () => (await tilesOf(page, 'file')).length).toBe(1);
     const [i] = await tilesOf(page, 'file');
     await filledFollowsBoard(page, i, resizer(page), [820, 560], original);
-    // and the terminal too: its columns follow the board
+    // and the terminal too: its columns follow the board (the file window, 800 x 600 again, made small first)
+    await front(page, i);
+    await gripBy(page, i, -2000, -2000);
+    await expect.poll(() => tileOf(page, i)).toMatchObject({ w: 300, h: 170 });
     await filledFollowsBoard(page, k, resizer(page), [820, 560], original);
     // dragged, the file window is no longer filled
     await dragUnfills(page, i, resizer(page), [1000, 680], original);

@@ -55,9 +55,9 @@ async function body(page: Page, errors: string[], w: 'app' | 'demo') {
   expect(errors).toEqual([]);
 }
 
-test.describe('Ctrl keys on the Hebrew layout (app)', { tag: '@app' }, () => {
+test.describe('Ctrl keys on the Hebrew layout (app)', { tag: ['@app', '@hotkeys', '@terminal'] }, () => {
   test('Ctrl+C, D, R, V, L, Z send their control characters with Hebrew letters on the keys', async ({ app }) => body(app.page, app.consoleErrors, 'app'));
 });
-test.describe('Ctrl keys on the Hebrew layout (demo)', { tag: '@demo' }, () => {
+test.describe('Ctrl keys on the Hebrew layout (demo)', { tag: ['@demo', '@hotkeys', '@terminal'] }, () => {
   test('Ctrl+C, D, R, V, L, Z send their control characters with Hebrew letters on the keys', async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });
