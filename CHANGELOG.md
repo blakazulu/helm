@@ -9,6 +9,10 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+### Added
+
+- Helm is open source under the MIT License: free to use, change and share, with credit. New README for first-time visitors, plus an architecture overview (ARCHITECTURE.md), an interactive architecture map (docs/architecture.html), a contributing guide and a security policy.
+
 ## [0.8.0] - 2026-11-29
 
 Artifact version 26 (the artifact is not republished with this release).

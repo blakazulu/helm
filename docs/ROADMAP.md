@@ -16,9 +16,9 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 | Asks for mockups and picks one | ~100 | "show me 3 mocks", "I like option 1 but needs better animation" |
 | Runs and previews local sites | 5,000+ vite and 2,000+ localhost references in commands | "i want to see the onboarding on localhost" |
 | Deploys and checks CI | ~70 prompts, 500+ `gh run`, 159 `netlify deploy` | "the builds are running on github?", "Netlify deploy failed" |
-| Hands logs to Claude | ~50 | "c:\Code\Work\sh-overwolf\logs\2026-11-04_14-55-53", "check the new logs" |
+| Hands logs to Claude | ~50 | a pasted log folder path, "check the new logs" |
 | Watches GPU, RAM, heat; kills processes | ~60 prompts, 500 `Stop-Process`, 250 `nvidia-smi` | "why is my vram so loaded when nothing is happening?", "limit the gpu to 60%" |
-| Builds and installs on the phone | ~60 | "build and install on my phone", "192.168.7.5:43121 712030" (wireless adb pairing) |
+| Builds and installs on the phone | ~60 | "build and install on my phone", a pasted address and pairing code (wireless adb pairing) |
 | Manages sessions across windows | ~40 | "/compact", "i accidentally closed the session - continue", "continue automatically at 14:01", "move all claude sessions to the new repo" |
 | Runs scheduled or repeating jobs | ~30 | "create a /loop that checks every 30 minutes", "when is the next scan?", "backup twice a day" |
 
@@ -37,7 +37,7 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 - On failure: "Ask Claude why" sends the failed log to an agent window in that project.
 
 ### 7. Logs into agents
-- Per project, a list of the newest log files or folders (sh-overwolf and songhunt log folders, diagnostics files), newest first.
+- Per project, a list of the newest log files or folders (app log folders, diagnostics files), newest first.
 - Drag a log onto an agent window, or "Analyze with Claude", to start the `analyze-user-logs` flow with the path filled in.
 - From any terminal: "Send selection to Claude" and "Send last error to Claude", with errors highlighted in the output.
 - Drop or paste an image into an agent window to pass its path (screenshots and phone photos come up often).

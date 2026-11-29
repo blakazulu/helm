@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helm architecture map</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0b0b14;--fg:#f2f2f7;--dim:#98989d;--faint:#5b5b66;
+  --glass:rgba(255,255,255,.055);--glass2:rgba(255,255,255,.09);--line:rgba(255,255,255,.10);
+  --page:#BF5AF2;--iface:#64D2FF;--bridge:#FFD60A;--back:#FF9F0A;--os:#30D158;
+  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  --mono:"Cascadia Code","Cascadia Mono",Consolas,ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 var(--ui)}
+body{min-height:100vh;background:
+  radial-gradient(900px 600px at 8% -10%,rgba(191,90,242,.20),transparent 60%),
+  radial-gradient(800px 600px at 100% 10%,rgba(255,55,95,.13),transparent 60%),
+  radial-gradient(900px 700px at 70% 110%,rgba(255,159,10,.12),transparent 60%),var(--bg);
+  background-attachment:fixed}
+a{color:var(--iface);text-decoration:none}a:hover{text-decoration:underline}
+header{max-width:1440px;margin:0 auto;padding:28px 28px 8px;display:flex;flex-wrap:wrap;gap:16px 28px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:26px;letter-spacing:-.02em}
+h1 small{display:block;font-size:14px;font-weight:400;color:var(--dim);letter-spacing:0;margin-top:4px}
+.seg{display:inline-flex;background:var(--glass);border:1px solid var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{all:unset;cursor:pointer;padding:7px 14px;border-radius:9px;color:var(--dim);font-weight:600;font-size:13px;transition:background .2s,color .2s}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.14);color:var(--fg);box-shadow:0 1px 0 rgba(255,255,255,.08) inset}
+.seg button:focus-visible,.node:focus-visible,.chip:focus-visible,.step:focus-visible{outline:2px solid var(--iface);outline-offset:2px}
+.controls{display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.label{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);font-weight:700}
+.flows{max-width:1440px;margin:0 auto;padding:10px 28px 4px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.chip{all:unset;cursor:pointer;padding:6px 12px;border-radius:999px;background:var(--glass);border:1px solid var(--line);font-size:13px;font-weight:600;color:#d1d1d6;transition:background .2s,border-color .2s,color .2s}
+.chip:hover{background:var(--glass2);color:var(--fg)}
+.chip[aria-pressed=true]{background:rgba(100,210,255,.16);border-color:rgba(100,210,255,.55);color:var(--fg)}
+.chip.clear{color:var(--dim);font-weight:500}
+main{max-width:1440px;margin:0 auto;padding:12px 28px 40px;display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:22px;align-items:start}
+@media (max-width:1100px){main{grid-template-columns:1fr}}
+.diagram{position:relative;padding:6px 0}
+svg.wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.wires path{fill:none;stroke-width:1.4;opacity:.22;transition:opacity .25s,stroke-width .25s}
+.wires path.hot{opacity:.85;stroke-width:2}
+.wires path.flow{opacity:1;stroke-width:2.4;stroke-dasharray:5 7;animation:flow .9s linear infinite}
+.wires path.flowdim{opacity:.05}
+@keyframes flow{to{stroke-dashoffset:-24}}
+@media (prefers-reduced-motion:reduce){.wires path.flow{animation:none;stroke-dasharray:none}}
+.layer{position:relative;display:grid;grid-template-columns:118px minmax(0,1fr);gap:14px;align-items:center;margin-bottom:34px}
+.layer:last-child{margin-bottom:0}
+.lname{font-weight:700;font-size:13px}
+.lname span{display:block;color:var(--dim);font-weight:400;font-size:12px}
+.lname::before{content:"";display:block;width:22px;height:3px;border-radius:2px;background:var(--c);margin-bottom:7px}
+.nodes{display:flex;flex-wrap:wrap;gap:10px}
+.node{position:relative;cursor:pointer;min-width:118px;flex:1 1 118px;padding:10px 12px 10px 14px;border-radius:13px;
+  background:var(--glass);border:1px solid var(--line);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transition:transform .25s cubic-bezier(.2,.8,.2,1),background .2s,border-color .2s,opacity .25s,box-shadow .25s}
+.node::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:0 3px 3px 0;background:var(--c)}
+.node b{display:block;font-size:13.5px;font-weight:650;letter-spacing:-.005em}
+.node small{display:block;color:var(--dim);font-size:11.5px;font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node:hover{background:var(--glass2);transform:translateY(-1px)}
+.node.sel{border-color:var(--c);box-shadow:0 0 0 1px var(--c),0 8px 30px -10px var(--c)}
+.node.off{opacity:.32}
+.node.off small::after{content:" (not here)"}
+.diagram.flowing .node:not(.inflow){opacity:.22}
+.node.inflow{border-color:color-mix(in srgb,var(--c) 70%,transparent)}
+.node.focus{box-shadow:0 0 0 2px var(--c),0 0 28px -4px var(--c);transform:translateY(-2px)}
+.node .n{position:absolute;top:-8px;right:-6px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--c);color:#111;font-size:11px;font-weight:800;display:none;align-items:center;justify-content:center}
+.node.inflow .n:not(:empty){display:flex}
+aside{position:sticky;top:16px;background:rgba(22,22,32,.72);border:1px solid var(--line);border-radius:18px;padding:20px 20px 18px;backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);box-shadow:0 20px 60px -30px rgba(0,0,0,.8)}
+aside h2{margin:2px 0 4px;font-size:19px;letter-spacing:-.01em}
+aside .kind{font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700;color:var(--c,var(--dim))}
+aside p{margin:10px 0;color:#d1d1d6}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.tags code{font:12px var(--mono);padding:3px 7px;border-radius:7px;background:rgba(255,255,255,.07);color:#e5e5ea}
+.files{margin-top:12px;font-size:12.5px}
+.files a{display:inline-block;margin:2px 10px 2px 0;font-family:var(--mono)}
+.worlds{display:flex;gap:6px;margin-top:8px}
+.worlds span{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--faint)}
+.worlds span.on{color:var(--fg);border-color:rgba(255,255,255,.3);background:rgba(255,255,255,.07)}
+.steps{list-style:none;margin:12px 0 0;padding:0;display:flex;flex-direction:column;gap:6px}
+.step{cursor:pointer;display:grid;grid-template-columns:24px 1fr;gap:10px;padding:9px 10px;border-radius:11px;border:1px solid transparent;color:#c7c7cc;transition:background .2s,border-color .2s,color .2s}
+.step i{font-style:normal;width:22px;height:22px;border-radius:11px;background:rgba(255,255,255,.08);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;color:var(--dim)}
+.step b{color:var(--fg);font-weight:650}
+.step code{font:12px var(--mono);white-space:nowrap;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.08)}
+.step:hover{background:rgba(255,255,255,.05)}
+.step.cur{background:rgba(255,255,255,.08);border-color:var(--line);color:var(--fg)}
+.step.cur i{background:var(--c);color:#111}
+.nav{display:flex;gap:8px;margin-top:14px}
+.nav button{all:unset;cursor:pointer;padding:7px 14px;border-radius:10px;background:var(--glass2);border:1px solid var(--line);font-weight:600;font-size:13px}
+.nav button:hover{background:rgba(255,255,255,.14)}
+.nav button:disabled{opacity:.35;cursor:default}
+.hint{color:var(--dim);font-size:12.5px;margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+kbd{font:11.5px var(--mono);padding:1px 6px;border-radius:5px;border:1px solid var(--line);background:rgba(255,255,255,.06)}
+footer{max-width:1440px;margin:0 auto;padding:0 28px 34px;color:var(--faint);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Helm architecture map<small>One page, three worlds. Click any box, or pick a flow and step through it.</small></h1>
+  <div class="controls">
+    <span class="label">World</span>
+    <div class="seg" id="worlds" role="group" aria-label="World"></div>
+  </div>
+</header>
+<div class="flows" id="flows" role="group" aria-label="Data flows"><span class="label" style="margin-right:4px">Follow a flow</span></div>
+<main>
+  <div class="diagram" id="diagram"><svg class="wires" id="wires" aria-hidden="true"></svg></div>
+  <aside id="panel" aria-live="polite"></aside>
+</main>
+<footer>Helm is MIT licensed. Source: <a href="https://github.com/blakazulu/helm">github.com/blakazulu/helm</a>. Plain-words overview: <a href="https://github.com/blakazulu/helm/blob/master/ARCHITECTURE.md">ARCHITECTURE.md</a>. Every detail: <a href="https://github.com/blakazulu/helm/blob/master/docs/ARCHITECTURE.md">docs/ARCHITECTURE.md</a>.</footer>
+<script>
+const GH='https://github.com/blakazulu/helm/blob/master/';
+const ALL=['app','artifact','demo'];
+const WORLDS={
+  app:{name:'Helm app',intro:'The main way to run Helm: a Windows app built with Tauri 2. The page runs in WebView2 and every real action is a call to a Rust command. This world has everything, including the extras under desktop.helm.'},
+  artifact:{name:'Claude artifact',intro:'The same page published as a Claude artifact and installed with Install as app in the Claude desktop app. Claude\'s desktop capability gives it real files, shells and commands. App-only extras fall back to slower ways or are left out.'},
+  demo:{name:'Demo',intro:'Anywhere else (a browser, a preview) the page keeps its demo implementations: a sample ~/Code, pretend shells and a scripted Claude. Nothing on the PC is touched, so it is safe to click around.'}
+};
+const LAYERS=[
+  {id:'page',name:'The page',sub:'helm.html',c:'var(--page)'},
+  {id:'iface',name:'Interfaces',sub:'what the page calls',c:'var(--iface)'},
+  {id:'bridge',name:'Bridge',sub:'swapped in at boot',c:'var(--bridge)'},
+  {id:'back',name:'Backend',sub:'does the real work',c:'var(--back)'},
+  {id:'os',name:'Your PC',sub:'Windows and tools',c:'var(--os)'}
+];
+const N={
+  /* the page */
+  board:{l:'page',t:'Board and windows',s:'makeWindow',d:'Every terminal, Claude window, file and preview is a glass window on one board. Drag with momentum, resize from any edge, fold, fill, or minimize into the bar. Lines flow between related windows, and arrange() lays them out as a grid, side by side, stacked, cascade or focus.',k:['makeWindow','createTerm','openFileTile','arrange','drawLinks','tiles[]'],f:['helm.html']},
+  bar:{l:'page',t:'Bar',s:'renderStrip',d:'Mission control: every terminal and agent with a live state dot, plus the Files dropdown. A state change repaints one button, never the whole bar.',k:['renderStrip','stripState','fitStrip'],f:['helm.html']},
+  sidebar:{l:'page',t:'Sidebar',s:'REPOS, CHG',d:'The file tree of your code folder with git badges, one color per project and a folded rail with one chip per project. In the app it is a real file manager: Explorer clipboard, drag to move, Recycle Bin, rename.',k:['REPOS','CHG','updateBadges','renderRail','SEL','transferInto'],f:['helm.html']},
+  fileview:{l:'page',t:'File view',s:'fileView',d:'One view behind the quick peek and pinned file windows: an editor with syntax colors, a side-by-side diff against the last commit, and previews for Markdown, PDF, Word, Excel, CSV, HTML, images, video and audio. Preview libraries load on first use only, pinned with integrity hashes.',k:['fileView','openPeek','makePreview','pvLib','diffLines'],f:['helm.html']},
+  cockpit:{l:'page',t:'Agent cockpit',s:'t.ag, AGP',d:'One state model per Claude window (t.ag), read from the screen by a pure parser and from optional hooks. Status strips, Needs you, the answer tray, notifications and Ship all read that one model. An answer is typed only after the screen is read again and the question still matches.',k:['t.ag','AGP','ckPaint','ckTryAnswer','shipRun'],f:['helm.html','e2e/tests/cockpit-parser.spec.ts']},
+  search:{l:'page',t:'Search',s:'SP, spBackend',d:'A Spotlight-style bar for file names (Shift twice) and search in files (Ctrl+Shift+F). Three backends with one shape: the app\'s Rust index, rg through the Claude app, or the demo\'s files. Queries are never logged.',k:['SP','spBackend','spVList','openPeek'],f:['helm.html']},
+  control:{l:'page',t:'Control center',s:'MC, AD, JB, WT',d:'Live CPU and GPU graphs, top processes with a guarded End, GPU power presets, Android devices, scheduled tasks and watches. Nothing is sampled while Helm is in the background; heavier data only while a view is open.',k:['MC','AD','JB','WT','mcLevel','dockOut'],f:['helm.html']},
+  devservers:{l:'page',t:'Dev servers',s:'svState',d:'Finds running servers from what Helm terminals print and from the PC\'s listening ports. The preview window shows a page at phone, tablet or desktop size inside a sealed wrapper, with reload on save and a QR code for your phone.',k:['svState','openPreview','svPoll','QR'],f:['helm.html']},
+  remote:{l:'page',t:'Remote status',s:'REM, rmPoll',d:'GitHub CI, the live Netlify site, pull requests and changelog state as small marks on project rows. Polled every 3 minutes for active projects, only while Helm has the focus.',k:['REM','rmPoll','rmMarks','rmHTML'],f:['helm.html']},
+  settings:{l:'page',t:'Settings and keys',s:'openPrefs, KEYS',d:'One sheet, built when it opens. One shortcut table (KEYS) drives the list in Settings and the handlers, and a test checks the two match. Text size scales the whole interface through one CSS variable.',k:['openPrefs','KEYS','applySettings','--k'],f:['helm.html','e2e/tests/settings-sheet.spec.ts']},
+  /* interfaces */
+  fs:{l:'iface',t:'FS',s:'files',d:'List a folder, load a file, load its last committed version, write, read bytes, stream media. It starts as the demo\'s in-memory version and startReal() swaps in the real one. UI code never reaches past it for files.',k:['FS.list','FS.load','FS.orig','FS.write','FS.bytes','FS.media'],f:['helm.html']},
+  sessions:{l:'iface',t:'Sessions',s:'shells and agents',d:'makeSession and makeAgent return objects with onData, onState, onExit, write, resize and kill. Their busy and idle edges drive the dots, the cockpit\'s screen reads and git refreshes.',k:['makeSession','makeAgent','onData','onState','write'],f:['helm.html']},
+  helmapi:{l:'iface',t:'desktop.helm',s:'app-only extras',off:['artifact','demo'],d:'Rust-only actions: git status in one call, the file watcher, the search index, machine data, adb, scheduled tasks, ports, the Explorer clipboard and file transfers. In the other worlds these features use slower fallbacks or simulated data.',k:['git_status','watch_set','index_query','grep_start','ports_list','transfer_run'],f:['src-tauri/src/commands.rs']},
+  /* bridge, one per world */
+  bridge:{l:'bridge',v:{
+    app:{t:'tauriDesktop()',s:'the shim',d:'Copies the names and result shapes of Claude\'s desktop API, so the same page code runs unchanged. Each call is a Tauri invoke of a Rust command. Streams (terminal output, watcher events, search results) arrive over Channels.',k:['tauriDesktop','invoke','Channel','IN_TAURI'],f:['helm.html','src-tauri/src/commands.rs','src-tauri/src/lib.rs']},
+    artifact:{t:'claude.use(\'desktop\')',s:'Claude\'s capability',d:'In the Claude desktop app, after Install as app and Allow access, the page gets real files, shells and commands. Permission prompts only ever come from a click, never on load.',k:['claude.use','desktop.fs','desktop.pty','full-access'],f:['helm.html']},
+    demo:{t:'Demo implementations',s:'demoFS, demoSession',d:'The demo versions stay in place: a sample ~/Code, a pretend shell that knows ls, cd, cat, git status and npm run, and a scripted Claude that edits a file and asks for permission.',k:['demoFS','demoSession','demoAgent','FILES','ORIG'],f:['helm.html']}}},
+  /* backend: the app */
+  r_core:{l:'back',w:['app'],t:'Core',s:'lib, job, closing',d:'Startup order; one Windows job with kill-on-close, so every child process ends with Helm; a close guard that asks about unsaved files but always lets Helm close; daily logs with failures and timings only; Start as administrator.',k:['job','closing','logging','admin','settings'],f:['src-tauri/src/lib.rs','src-tauri/src/job.rs','src-tauri/src/closing.rs','src-tauri/src/logging.rs','src-tauri/src/admin.rs']},
+  r_pty:{l:'back',w:['app'],t:'Terminals',s:'pty, exec',d:'ConPTY shells. Each terminal has a reader, a pump that batches output (one message per 8 ms or 256 KiB), a waiter and an input thread. Flow control: with over 512K characters unacknowledged the pump waits, so the shell blocks instead of flooding the page.',k:['pty_spawn','pty_write','pty_ack','run_program'],f:['src-tauri/src/pty.rs','src-tauri/src/exec.rs']},
+  r_files:{l:'back',w:['app'],t:'Files',s:'fsops, fileops, transfer',d:'Reading and writing (saves are swapped in atomically), the Recycle Bin and permanent delete, rename, copy and move with progress, the Windows file clipboard, and the Restart Manager to name the program holding a file.',k:['helm_read_file','fs_recycle','transfer_run','clip_read','fs_lockers'],f:['src-tauri/src/fsops.rs','src-tauri/src/fileops.rs','src-tauri/src/transfer.rs','src-tauri/src/clip.rs','src-tauri/src/locks.rs']},
+  r_git:{l:'back',w:['app'],t:'Git and watcher',s:'git, watch',d:'Git status with branch, ahead and behind in one call that never rewrites .git/index. A notify watcher with a 300 ms debounce that skips build folders. Ship\'s git runs with no shell and never force-pushes.',k:['git_status','find_repos','watch_set','git_run','ship_refusal'],f:['src-tauri/src/git.rs','src-tauri/src/watch.rs']},
+  r_search:{l:'back',w:['app'],t:'Search',s:'search, grep',d:'An index of every file name in one string arena, built off the main thread, kept current by its own watcher and fuzzy-matched with nucleo on all cores. Search in files uses ripgrep\'s crates, streams results in batches and runs one search at a time.',k:['index_start','index_query','grep_start','grep_cancel'],f:['src-tauri/src/search.rs','src-tauri/src/grep.rs']},
+  r_agents:{l:'back',w:['app'],t:'Agents',s:'agents, claude',d:'Optional Claude Code hooks (installed only from Settings, with a backup) write small state files that Helm watches. Also Windows notifications, and recent Claude sessions for one-click resume.',k:['--agent-hook','hooks_install','agent_notify','claude_recent'],f:['src-tauri/src/agents.rs','src-tauri/src/claude.rs']},
+  r_preview:{l:'back',w:['app'],t:'Sealed previews',s:'preview, media',d:'Private origins for HTML previews (helmpreview), the dev-server wrapper (helmdev) and streamed video (helmmedia, random one-file tokens, 4 MB ranges). No network and no way into Helm\'s backend. Tauri is vendored with one patch so framed pages cannot read channel data.',k:['preview_put','dev_respond','media_open','HELM_PATCHED'],f:['src-tauri/src/preview.rs','src-tauri/src/media.rs','src-tauri/vendor/HELM-PATCH.md']},
+  r_machine:{l:'back',w:['app'],t:'Machine',s:'machine, android, jobs, servers',d:'CPU and memory from Win32, GPU from NVML, processes with a guarded End. adb without a shell. Scheduled tasks through the Task Scheduler COM API. Listening ports with their process, folder and the Helm terminal they run under.',k:['machine_sample','adb_devices','jobs_list','ports_list','port_kill'],f:['src-tauri/src/machine.rs','src-tauri/src/android.rs','src-tauri/src/jobs.rs','src-tauri/src/servers.rs']},
+  r_remote:{l:'back',w:['app'],t:'Remote',s:'remote',d:'Runs gh and netlify-cli directly (no shell) for CI runs, the live site, pull requests and changelog state. URLs, titles and CI text are never logged.',k:['remote_status','open_web'],f:['src-tauri/src/remote.rs']},
+  /* backend: the Claude app */
+  c_fs:{l:'back',w:['artifact'],t:'desktop.fs',s:'readdir, readFile',d:'Folders and files: list, stat, read (text or base64) and write.',k:['readdir','stat','readFile','writeFile'],f:['helm.html']},
+  c_pty:{l:'back',w:['artifact'],t:'desktop.pty',s:'spawn',d:'Real shells. Run as administrator goes through Windows sudo in Inline mode, so each admin window shows one approval prompt.',k:['pty.spawn','sudo'],f:['helm.html']},
+  c_exec:{l:'back',w:['artifact'],t:'childProcess.exec',s:'git, rg, nvidia-smi',d:'One-off commands: git status for the badges, rg for search, nvidia-smi and PowerShell for the machine strip, netstat and tasklist for dev servers.',k:['exec','git status','rg','netstat'],f:['helm.html']},
+  c_shell:{l:'back',w:['artifact'],t:'shell and os',s:'openPath',d:'Open a file in its own app; the home folder and platform.',k:['shell.openPath','os.homedir'],f:['helm.html']},
+  /* backend: the demo */
+  d_fs:{l:'back',w:['demo'],t:'Sample ~/Code',s:'FILES, ORIG',d:'Four sample projects in memory (nebula-app, orbit-api, pixel-notes, scripts). Git changes come from comparing FILES with ORIG.',k:['FILES','ORIG','demoChanges'],f:['helm.html']},
+  d_sess:{l:'back',w:['demo'],t:'Pretend shells',s:'demoSession',d:'A fake shell that answers ls, cd, cat, git status and npm run, so terminals feel real.',k:['demoSession'],f:['helm.html']},
+  d_agent:{l:'back',w:['demo'],t:'Scripted Claude',s:'demoAgent',d:'Edits a sample file and stops to ask for permission, so the cockpit, Needs you and the answer tray have something to show.',k:['demoAgent'],f:['helm.html']},
+  d_machine:{l:'back',w:['demo'],t:'Simulated machine',s:'graphs, servers',d:'Made-up CPU and GPU graphs, processes and a sample dev server, so the Control center and Servers tab can be explored.',k:['MC','SV'],f:['helm.html']},
+  /* your PC */
+  shells:{l:'os',t:'Shells',s:'pwsh, cmd, bash, WSL',off:['demo'],d:'PowerShell 7, Windows PowerShell, Command Prompt, Git Bash and WSL, found at startup. The app runs them in Windows pseudo consoles (ConPTY).',k:['detectShells','ConPTY']},
+  disk:{l:'os',t:'Files and folders',s:'your code folder',off:['demo'],d:'Your projects on disk. The sidebar starts on C:\\Code, or your home folder.',k:['C:\\Code']},
+  gitcli:{l:'os',t:'git',s:'your git, your credentials',off:['demo'],d:'Helm uses the git you already have, with your own credentials, exactly as on the command line.',k:['git']},
+  claudecli:{l:'os',t:'Claude Code CLI',s:'claude',off:['demo'],d:'Helm runs the claude command you already use, unchanged, in an ordinary terminal. As many as you like, in any project.',k:['claude','claude --resume']},
+  winapi:{l:'os',t:'Windows',s:'clipboard, Recycle Bin, tasks',off:['demo'],d:'Windows services Helm talks to: the file clipboard, the Recycle Bin, the Restart Manager, Task Scheduler, notifications, the TCP table and UAC.',k:['IFileOperation','Restart Manager','Task Scheduler']},
+  gpu:{l:'os',t:'GPU',s:'NVML, nvidia-smi',off:['demo'],d:'NVIDIA GPUs report load, VRAM, temperature and power through NVML (or nvidia-smi). On other PCs the strip shows CPU and memory.',k:['NVML','nvidia-smi']},
+  adb:{l:'os',t:'Android phone',s:'adb',off:['artifact','demo'],d:'Devices over USB or Wi-Fi: pair, connect, build and install, logcat. Pairing codes are never kept or logged.',k:['adb pair','adb install']},
+  ghcli:{l:'os',t:'gh and netlify',s:'CI and deploys',off:['artifact','demo'],d:'GitHub\'s and Netlify\'s own command-line tools, signed in as you, feed the remote status marks.',k:['gh','netlify']}
+};
+const E=[
+  ['board','sessions'],['bar','sessions'],['sidebar','fs'],['sidebar','helmapi','app'],['fileview','fs'],['cockpit','sessions'],['cockpit','helmapi','app'],
+  ['search','fs'],['search','helmapi','app'],['control','helmapi','app'],['devservers','sessions'],['devservers','helmapi','app'],['remote','helmapi','app'],['settings','helmapi','app'],
+  ['fs','bridge'],['sessions','bridge'],['helmapi','bridge','app'],
+  ['r_pty','shells'],['r_pty','claudecli'],['r_files','disk'],['r_files','winapi'],['r_git','disk'],['r_git','gitcli'],['r_search','disk'],['r_agents','claudecli'],['r_agents','winapi'],
+  ['r_preview','disk'],['r_machine','gpu'],['r_machine','winapi'],['r_machine','adb'],['r_remote','ghcli'],['r_core','winapi'],
+  ['c_fs','disk'],['c_pty','shells'],['c_pty','claudecli'],['c_exec','gitcli'],['c_exec','gpu'],['c_exec','winapi'],['c_shell','winapi']
+];
+const FLOWS=[
+  {id:'term',t:'Terminal output',d:'How a shell\'s output reaches the screen without ever drowning the page.',path:['shells','r_pty','bridge','sessions','board'],steps:[
+    ['shells','A shell runs in a Windows pseudo console (ConPTY) and prints.'],
+    ['r_pty','pty.rs reads it on its own thread and batches it: at most one message per 8 ms or 256 KiB, never splitting a character.'],
+    ['bridge','Each batch crosses to the page over a Tauri Channel. The patched Tauri lets only Helm\'s own origin fetch channel data.'],
+    ['sessions','The session hands it to onData. Its busy and idle edges feed the dots, the cockpit and git refreshes.'],
+    ['board','xterm.js draws it on the GPU and acknowledges what it parsed. Over 512K unacknowledged, Rust stops reading, so the shell waits instead of the page.']]},
+  {id:'git',t:'Git changes',d:'How a saved file lights up in the sidebar within a second, without polling.',path:['disk','r_git','bridge','helmapi','sidebar'],steps:[
+    ['disk','You, or an agent, save a file in a project.'],
+    ['r_git','The watcher (300 ms debounce, build folders ignored) reports the project. git status runs once, with --no-optional-locks, so it never rewrites .git/index.'],
+    ['bridge','The event arrives over a Channel; the status comes back from an invoke.'],
+    ['helmapi','refreshFor() checks that project at most once a second. Only active projects are watched; a 60 s timer is only a safety net.'],
+    ['sidebar','CHG holds every change in every project, and updateBadges() paints the rows, rail chips, glows and the diff list.']]},
+  {id:'agent',t:'Agent state',d:'How Helm knows a Claude is working, waiting or done, without asking a model.',path:['claudecli','r_pty','bridge','sessions','cockpit'],extra:[['claudecli','r_agents'],['r_agents','bridge']],steps:[
+    ['claudecli','Claude Code runs in an ordinary terminal window, exactly as you would run it yourself.'],
+    ['r_pty','Its screen arrives like any other terminal output.'],
+    ['sessions','On the busy and idle edges (never per chunk), the cockpit is asked to read the screen.'],
+    ['r_agents','Optional hooks: Claude Code runs `helm.exe --agent-hook` on Notification, Stop and prompt submit, writing a small state file that Helm watches.'],
+    ['cockpit','AGP, a pure parser, reads the bottom of the screen: spinner, todo list, menus, questions. The newer of screen and hook wins, and every view reads one model, t.ag.']]},
+  {id:'search',t:'Search',d:'How Shift Shift finds a file among hundreds of thousands in milliseconds.',path:['search','helmapi','bridge','r_search','disk'],steps:[
+    ['search','Shift twice opens the bar. Typing asks for names; Tab switches to search in files.'],
+    ['helmapi','index_query for names, grep_start for contents.'],
+    ['bridge','Name results come back from an invoke; content results stream over a Channel in batches.'],
+    ['r_search','Names are fuzzy-matched on all cores against the in-memory index. Contents use ripgrep\'s crates on all cores; a new search cancels the old one.'],
+    ['disk','The index was built off the main thread when the sidebar folder was set, and its own watcher keeps it current.']]},
+  {id:'preview',t:'Dev preview',d:'How a localhost page is shown inside Helm without ever weakening Helm\'s own security.',path:['devservers','helmapi','bridge','r_machine','winapi'],extra:[['bridge','r_preview']],steps:[
+    ['devservers','The page spots a server in a terminal\'s output (a localhost address with no prompt after it) and asks for the PC\'s listening ports.'],
+    ['helmapi','ports_list, only while the Servers tab, a server card or a preview window is open and Helm has the focus.'],
+    ['r_machine','servers.rs reads the TCP table and, for each listener, its process, command line, folder and the Helm terminal it runs under.'],
+    ['winapi','Only dev runtimes, Helm terminals and your projects are shown, never system services.'],
+    ['r_preview','The preview frame loads a wrapper on helmdev with no script, whose own policy frames only localhost. Helm\'s page never frames localhost directly.']]},
+  {id:'ship',t:'Ship',d:'How a push follows your project\'s routine, step by step, safely.',path:['cockpit','helmapi','bridge','r_git','gitcli'],steps:[
+    ['cockpit','Ship builds a checklist from the project\'s push convention: branches, merge, changelog check, version bump.'],
+    ['helmapi','Each step calls git_run.'],
+    ['bridge','One invoke per step; the checklist shows each result.'],
+    ['r_git','git runs directly with an argument list: no shell, no console window, no password prompt. ship_refusal() allows only Ship\'s own subcommands and never a force-push.'],
+    ['gitcli','Your git and your credentials, as on the command line.']]}
+];
+
+const $=s=>document.querySelector(s);
+const diagram=$('#diagram'),wires=$('#wires'),panel=$('#panel');
+const RM=matchMedia('(prefers-reduced-motion: reduce)');
+let world='app',sel=null,flow=null,stepI=0;
+const els={};
+
+function info(id){const n=N[id];return n.v?{...n,...n.v[world]}:n}
+function present(id){const n=N[id];return !n.w||n.w.includes(world)}
+function isOff(id){const n=N[id];return !!(n.off&&n.off.includes(world))}
+function layerOf(id){return LAYERS.find(l=>l.id===N[id].l)}
+const fmt=s=>esc(s).replace(/`([^`]+)`/g,'<code>$1</code>');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function build(){
+  [...diagram.querySelectorAll('.layer')].forEach(e=>e.remove());
+  for(const k in els)delete els[k];
+  for(const L of LAYERS){
+    const row=document.createElement('div');row.className='layer';row.style.setProperty('--c',L.c);
+    row.innerHTML=`<div class="lname">${L.name}<span>${L.sub}</span></div><div class="nodes"></div>`;
+    const box=row.querySelector('.nodes');
+    for(const id in N){
+      if(N[id].l!==L.id||!present(id))continue;
+      const n=info(id),b=document.createElement('div');
+      b.className='node'+(isOff(id)?' off':'');b.tabIndex=0;b.setAttribute('role','button');b.dataset.id=id;b.style.setProperty('--c',L.c);
+      b.innerHTML=`<span class="n"></span><b>${esc(n.t)}</b><small>${esc(n.s||'')}</small>`;
+      b.setAttribute('aria-label',n.t);
+      b.addEventListener('click',()=>pick(id));
+      b.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(id)}});
+      b.addEventListener('pointerenter',()=>hot(id,true));
+      b.addEventListener('pointerleave',()=>hot(id,false));
+      box.appendChild(b);els[id]=b;
+    }
+    diagram.appendChild(row);
+  }
+}
+function edges(){
+  const out=[];
+  for(const [a,b,w] of E){if(w&&w!==world)continue;if(els[a]&&els[b])out.push([a,b])}
+  for(const id in els)if(N[id].l==='back')out.push(['bridge',id]);
+  return out;
+}
+let raf=0;function wireSoon(){cancelAnimationFrame(raf);raf=requestAnimationFrame(wire)}
+function pt(id,side){
+  const r=els[id].getBoundingClientRect(),d=diagram.getBoundingClientRect();
+  return{x:r.left-d.left+r.width/2,y:side==='top'?r.top-d.top:r.bottom-d.top};
+}
+function curve(a,b){
+  const up=LAYERS.indexOf(layerOf(a))<=LAYERS.indexOf(layerOf(b));
+  const p=pt(a,up?'bottom':'top'),q=pt(b,up?'top':'bottom'),m=(q.y-p.y)/2;
+  return `M${p.x},${p.y} C${p.x},${p.y+m} ${q.x},${q.y-m} ${q.x},${q.y}`;
+}
+function wire(){
+  const d=diagram.getBoundingClientRect();
+  wires.setAttribute('viewBox',`0 0 ${d.width} ${d.height}`);
+  let h='';
+  const fl=flow?FLOWS.find(f=>f.id===flow):null;
+  const fpairs=fl?[...fl.path.slice(1).map((b,i)=>[fl.path[i],b]),...(fl.extra||[])]:[];
+  const inFlow=(a,b)=>fpairs.some(([x,y])=>(x===a&&y===b)||(x===b&&y===a));
+  for(const [a,b] of edges()){
+    if(fl&&inFlow(a,b))continue;
+    const c=getComputedStyle(els[a]).getPropertyValue('--c');
+    h+=`<path data-a="${a}" data-b="${b}" class="${fl?'flowdim':''}" stroke="${c}" d="${curve(a,b)}"/>`;
+  }
+  for(const [a,b] of fpairs){
+    if(!els[a]||!els[b])continue;
+    const c=getComputedStyle(els[b]).getPropertyValue('--c');
+    h+=`<path class="flow" stroke="${c}" d="${curve(a,b)}"/>`;
+  }
+  wires.innerHTML=h;
+  if(sel&&!flow)hot(sel,true);
+}
+function hot(id,on){
+  if(flow)return;
+  wires.querySelectorAll('path').forEach(p=>{
+    const touch=p.dataset.a===id||p.dataset.b===id;
+    p.classList.toggle('hot',(on&&touch)||(!!sel&&(p.dataset.a===sel||p.dataset.b===sel)));
+  });
+}
+function worldTags(id){
+  return ALL.map(w=>{const n=N[id];const ok=(!n.w||n.w.includes(w))&&!(n.off&&n.off.includes(w));return `<span class="${ok?'on':''}">${WORLDS[w].name}</span>`}).join('');
+}
+function showNode(id){
+  const n=info(id),L=layerOf(id);
+  panel.style.setProperty('--c',L.c);
+  panel.innerHTML=`<div class="kind">${L.name}</div><h2>${esc(n.t)}</h2>
+    <div class="worlds">${worldTags(id)}</div>
+    <p>${esc(n.d)}</p>
+    ${isOff(id)?`<p style="color:var(--dim)">Not available in the ${WORLDS[world].name.toLowerCase()} world.</p>`:''}
+    ${n.k?`<div class="tags">${n.k.map(k=>`<code>${esc(k)}</code>`).join('')}</div>`:''}
+    ${n.f?`<div class="files"><span class="label">Source</span><br>${n.f.map(f=>`<a href="${GH+f}" target="_blank" rel="noopener">${esc(f)}</a>`).join('')}</div>`:''}
+    <div class="hint">Pick a flow above to see how this part works with the others.</div>`;
+}
+function showIntro(){
+  panel.style.removeProperty('--c');
+  panel.innerHTML=`<div class="kind">${WORLDS[world].name}</div><h2>How Helm fits together</h2>
+    <p>${esc(WORLDS[world].intro)}</p>
+    <p>The page only talks to two interfaces, <b>FS</b> and <b>Sessions</b> (plus the app-only <b>desktop.helm</b>). The bridge under them is the only thing that changes between worlds.</p>
+    <div class="hint">Click a box for details. Pick a flow and use <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to step through it, <kbd>Esc</kbd> to clear.</div>`;
+}
+function showFlow(){
+  const f=FLOWS.find(x=>x.id===flow);
+  panel.style.setProperty('--c','var(--iface)');
+  panel.innerHTML=`<div class="kind">Flow</div><h2>${esc(f.t)}</h2><p>${esc(f.d)}</p>
+    <ol class="steps">${f.steps.map(([id,t],i)=>`<li class="step${i===stepI?' cur':''}" tabindex="0" data-i="${i}" style="--c:${layerOf(id).c}"><i>${i+1}</i><span><b>${esc(info(id).t)}</b><br>${fmt(t)}</span></li>`).join('')}</ol>
+    <div class="nav"><button id="prev" ${stepI===0?'disabled':''}>Back</button><button id="next" ${stepI===f.steps.length-1?'disabled':''}>Next</button></div>`;
+  panel.querySelectorAll('.step').forEach(s=>{
+    const go=()=>{stepI=+s.dataset.i;renderFlow()};
+    s.addEventListener('click',go);s.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}});
+  });
+  $('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);
+}
+function renderFlow(){
+  const f=FLOWS.find(x=>x.id===flow);
+  diagram.classList.add('flowing');
+  for(const id in els){
+    const k=f.steps.findIndex(s=>s[0]===id);
+    const inF=k>=0||f.path.includes(id)||(f.extra||[]).some(p=>p.includes(id));
+    els[id].classList.toggle('inflow',inF);
+    els[id].classList.toggle('focus',f.steps[stepI][0]===id);
+    els[id].classList.remove('sel');
+    els[id].querySelector('.n').textContent=k>=0?k+1:'';
+  }
+  showFlow();
+}
+function step(d){const f=FLOWS.find(x=>x.id===flow);stepI=Math.max(0,Math.min(f.steps.length-1,stepI+d));renderFlow()}
+function pick(id){
+  if(flow){const f=FLOWS.find(x=>x.id===flow);const k=f.steps.findIndex(s=>s[0]===id);if(k>=0){stepI=k;renderFlow();return}setFlow(null)}
+  sel=id;for(const k in els)els[k].classList.toggle('sel',k===id);
+  hot(id,true);showNode(id);
+}
+function setFlow(id){
+  flow=id;stepI=0;sel=null;
+  document.querySelectorAll('.chip[data-f]').forEach(c=>c.setAttribute('aria-pressed',String(c.dataset.f===id)));
+  if(id&&world!=='app'){setWorld('app',true)}
+  if(!id){diagram.classList.remove('flowing');for(const k in els){els[k].classList.remove('inflow','focus','sel');els[k].querySelector('.n').textContent=''}showIntro()}
+  else renderFlow();
+  wireSoon();
+}
+function setWorld(w,keepFlow){
+  world=w;
+  document.querySelectorAll('#worlds button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.w===w)));
+  build();
+  if(!keepFlow&&flow)setFlow(null);
+  else if(flow)renderFlow();
+  else if(sel&&els[sel])pick(sel);
+  else{sel=null;showIntro()}
+  wireSoon();
+}
+for(const w of ALL){
+  const b=document.createElement('button');b.textContent=WORLDS[w].name;b.dataset.w=w;b.onclick=()=>setWorld(w);$('#worlds').appendChild(b);
+}
+for(const f of FLOWS){
+  const c=document.createElement('button');c.className='chip';c.textContent=f.t;c.dataset.f=f.id;c.setAttribute('aria-pressed','false');
+  c.onclick=()=>setFlow(flow===f.id?null:f.id);$('#flows').appendChild(c);
+}
+{const c=document.createElement('button');c.className='chip clear';c.textContent='Clear';c.onclick=()=>setFlow(null);$('#flows').appendChild(c)}
+addEventListener('keydown',e=>{
+  if(e.key==='Escape'){if(flow)setFlow(null);else if(sel){sel=null;for(const k in els)els[k].classList.remove('sel');hot('',false);showIntro()}}
+  if(flow&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();step(e.key==='ArrowRight'?1:-1)}
+});
+new ResizeObserver(wireSoon).observe(diagram);
+setWorld('app');
+</script>
+</body>
+</html>
