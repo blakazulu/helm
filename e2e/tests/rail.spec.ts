@@ -295,34 +295,6 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('the head-read command keeps any path out of every shell and string', async ({ preview }) => {
-    const { page } = preview;
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'helm-head-'));
-    try {
-      for (const name of ["it's", 'O\u2019Neil', 'a\u201bb', 'x$(calc)y', '50%off%', 'a&b', 'a;b', "q'$(calc)'q"]) {
-        const folder = path.join(dir, name);
-        fs.mkdirSync(folder);
-        const file = path.join(folder, `s ${name}.jsonl`);
-        const head = `HEAD-OK ${name}`;
-        fs.writeFileSync(file, head + '\n' + 'x'.repeat(200));
-        const bytes = Buffer.byteLength(head);
-        const cmd = await page.evaluate(([f, n]) => (globalThis as any).eval('headCommand')(f, n, true), [file, bytes] as const);
-        // only base64 after the fixed part: nothing in the path reaches a shell
-        expect(cmd).toMatch(/^powershell -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/]+=*$/);
-        // run it the way a cmd.exe and a PowerShell outer shell would
-        expect(execSync(cmd, { encoding: 'utf8', windowsHide: true })).toBe(head);
-        expect(execSync(cmd, { encoding: 'utf8', windowsHide: true, shell: 'powershell.exe' })).toBe(head);
-        // sh: single-quoted, so $(...) stays text
-        const sh = await page.evaluate(([f]) => (globalThis as any).eval('headCommand')(f, 10, false), [file] as const);
-        expect(sh!.startsWith("head -c 10 -- '")).toBe(true);
-      }
-      // a name with a control character cannot be quoted for sh: no command at all
-      expect(await page.evaluate(() => (globalThis as any).eval('headCommand')('/tmp/a\nb', 10, false))).toBeNull();
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
   test('windows follow the moving edge on their own springs and settle where they were on the board', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);

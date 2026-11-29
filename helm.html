@@ -2881,34 +2881,18 @@ let pollTimer=0,demoPolled=false;
 const repoFor=p=>{const k=FS.norm(p);let best=null;for(const [rk,r] of REPOS)if((k===rk||k.startsWith(rk+FS.sep))&&(!best||rk.length>FS.norm(best.top).length))best=r;return best;};
 function rebuildChg(){CHG=new Map();for(const r of REPOS.values())for(const [k,o] of r.chg)CHG.set(k,o);}
 /* one project's changes: normalized path -> {st, path, mtime}, or null when git cannot answer.
-   The Helm app (Tauri) gets them in one Rust call (git status plus the file times); elsewhere it is
-   one exec plus up to 60 stats. */
+   One Rust call (git status plus the file times). */
 async function statusOf(r){
-  if(IN_TAURI){const s=await desktop.helm.gitStatus(r.top),next=new Map();
-    /* the branch comes with every status, so a checkout outside Helm updates the pill */
-    if(s.branch)r.branch=s.branch;
-    r.upstream=s.upstream||'';r.ahead=s.ahead||0;r.behind=s.behind||0;
-    for(const e of s.entries){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
-    return next;}
-  const res=await desktop.childProcess.exec('git status --porcelain=v1 -b -uall',{cwd:r.top,timeout:8000});
-  if(res.code!==0)return null;
-  const next=new Map();
-  /* the "## branch...origin/branch [ahead 1, behind 2]" header */
-  const hd=res.stdout.match(/^## ([^\r\n]*)/);
-  if(hd){const [head,info='']=hd[1].replace(/^(No commits yet on |Initial commit on )/,'').split(' [');const [b,up='']=head.split('...');
-    if(b&&!b.startsWith('HEAD'))r.branch=b;r.upstream=up;r.ahead=+(info.match(/ahead (\d+)/)?.[1]||0);r.behind=+(info.match(/behind (\d+)/)?.[1]||0);}
-  for(const line of res.stdout.split('\n').slice(0,3000)){
-    if(line.length<4||line.startsWith('## '))continue;const xy=line.slice(0,2);let p=line.slice(3).replace(/\r$/,'');
-    if(p.includes(' -> '))p=p.split(' -> ')[1];if(p.startsWith('"'))continue;
-    const abs=r.top+FS.sep+p.replace(/\//g,FS.sep).replace(/[\\/]$/,'');
-    next.set(FS.norm(abs),{st:xy==='??'?'U':xy.includes('D')?'D':xy.includes('A')?'A':'M',path:abs});
-  }
-  let n=0;for(const o of next.values()){if(++n>60)break;if(o.st==='D')continue;try{o.mtime=(await desktop.fs.stat(o.path)).mtimeMs;}catch{}}
+  const s=await desktop.helm.gitStatus(r.top),next=new Map();
+  /* the branch comes with every status, so a checkout outside Helm updates the pill */
+  if(s.branch)r.branch=s.branch;
+  r.upstream=s.upstream||'';r.ahead=s.ahead||0;r.behind=s.behind||0;
+  for(const e of s.entries){const o={st:e.st,path:e.path};if(e.mtimeMs!=null)o.mtime=e.mtimeMs;next.set(FS.norm(e.path),o);}
   return next;
 }
 async function refreshRepo(r){
   /* in the app, a change the watcher reports while a check runs gets a check of its own right after */
-  if(r.busy){if(IN_TAURI)r.again=true;return;}r.busy=true;r.at=Date.now();const t0=r.at;
+  if(r.busy){r.again=true;return;}r.busy=true;r.at=Date.now();const t0=r.at;
   try{
     const was=r.ahead||0,wasBr=r.branch;const next=await statusOf(r);if(!next)return;
     /* statusAt: when the status now shown was asked for (Ship ignores one asked before it finished) */
@@ -2954,7 +2938,7 @@ const refreshFor=async p=>{if(!REAL)return refreshChanges();const r=repoFor(p);i
 let watchKey=null,watchSyncT=0,watchHits=0,watchOk=true,watchSeq=0,watched=new Set(),watchFailed=new Set();const watchWait=new Map();
 const pollMs=()=>IN_TAURI&&watchOk&&!watchFailed.size?60000:4000;
 function startPoll(){clearInterval(pollTimer);pollTimer=setInterval(()=>refreshChanges(),pollMs());}
-function watchSoon(){if(!REAL||!IN_TAURI)return;/* REAL first: it is only true once the whole script has run */clearTimeout(watchSyncT);watchSyncT=setTimeout(syncWatch,400);}
+function watchSoon(){if(!REAL)return;/* REAL first: it is only true once the whole script has run */clearTimeout(watchSyncT);watchSyncT=setTimeout(syncWatch,400);}
 function syncWatch(){
   const tops=activeRepos().map(r=>r.top);
   /* a preview window's folder outside any git project (a static site) is watched too, for reload on save */
@@ -2978,7 +2962,7 @@ function addRepo(top,branch){
   const k=FS.norm(top);if(REPOS.has(k))return REPOS.get(k);
   const r={top,branch:branch||'',chg:new Map(),polled:false,busy:false};REPOS.set(k,r);
   /* in the app the branch comes with each status (refreshRepo) */
-  if(REAL){if(!IN_TAURI)desktop.childProcess.exec('git rev-parse --abbrev-ref HEAD',{cwd:top,timeout:5000}).then(x=>{if(x.code===0){r.branch=x.stdout.trim();updateBadges();}}).catch(()=>{});refreshRepo(r);}
+  if(REAL)refreshRepo(r);
   else updateBadges();
   return r;
 }
@@ -2989,14 +2973,12 @@ async function gitInit(root){
     if(r.code===0&&r.stdout.trim())addRepo(r.stdout.trim().replace(/\//g,FS.sep));}catch{}
   startPoll();watchSoon();
 }
-/* while listing a folder, spot the projects in it (one Rust call in the Helm app, one exists per folder elsewhere) */
+/* while listing a folder, spot the projects in it (one Rust call) */
 async function findRepos(entries){
   if(!REAL)return;
   const dirs=entries.filter(e=>e.dir&&!e.name.startsWith('.')&&e.name!=='node_modules').slice(0,80);
-  let hits;
-  if(IN_TAURI){const found=new Set(dirs.length?(await desktop.helm.findRepos(dirs.map(e=>e.path)).catch(()=>[])).map(p=>FS.norm(p)):[]);
-    hits=dirs.map(e=>found.has(FS.norm(e.path)));}
-  else hits=await Promise.all(dirs.map(e=>desktop.fs.exists(e.path+FS.sep+'.git').catch(()=>false)));
+  const found=new Set(dirs.length?(await desktop.helm.findRepos(dirs.map(e=>e.path)).catch(()=>[])).map(p=>FS.norm(p)):[]);
+  const hits=dirs.map(e=>found.has(FS.norm(e.path)));
   /* projects that come back into view get a fresh check if their last one is old */
   dirs.forEach((e,i)=>{if(!hits[i])return;const known=REPOS.get(FS.norm(e.path));if(!known)addRepo(e.path);else if(Date.now()-(known.at||0)>15000)refreshRepo(known);});
 }
@@ -6872,9 +6854,7 @@ async function lastCommit(r){
   if(r.last&&Date.now()-r.last.at<30000)return r.last.v;
   let v=null;
   try{if(!REAL)v=DEMO_LAST[baseName(r.top)]||null;
-    else if(IN_TAURI)v=await desktop.helm.lastCommit(r.top);
-    else{const x=await desktop.childProcess.exec('git log -1 --format=%h%x1f%s%x1f%cr',{cwd:r.top,timeout:5000});
-      if(x.code===0){const [hash,subject,when]=x.stdout.replace(/\r?\n$/,'').split('\x1f');if(hash&&when)v={hash,subject:subject||'',when};}}
+    else v=await desktop.helm.lastCommit(r.top);
   }catch(e){log.warn('git','last commit failed',{reason:e?.message??String(e)});}
   r.last={at:Date.now(),v};return v;
 }
@@ -7058,78 +7038,11 @@ function demoClaude(){
   folders.push({path:P('scripts'),modifiedMs:now-4*86400000});
   return{sessions,folders};
 }
-/* Claude Code's session files, read the way the app's claude_recent does (Claude desktop app: through its fs API).
-   A session's messages are the prompts someone typed plus the assistant turns answering them. */
-const CL_WRAP=['<command-name>','<command-message>','<command-args>','<local-command-stdout>','<local-command-stderr>','<local-command-caveat>','<system-reminder>','<user-prompt-submit-hook>','<bash-input>','<bash-stdout>','<bash-stderr>','Caveat: The messages below were generated','[Request interrupted'];
-const clReal=t=>{t=(t||'').trim();return !t||CL_WRAP.some(w=>t.startsWith(w))?null:t.split(/\s+/).join(' ').slice(0,300);};
-function clPrompt(v){
-  if(v.type!=='user'||v.isMeta||v.isSidechain)return null;const c=v.message?.content;
-  if(typeof c==='string')return clReal(c);
-  if(!Array.isArray(c)||c.some(i=>i?.type==='tool_result'))return null;
-  for(const i of c)if(i?.type==='text'){const p=clReal(i.text);if(p)return p;}return null;
-}
-/* text: a session file, or its first bytes (cut: the file goes on). One line at a time (indexOf, no split);
-   only lines under 1 MB are parsed, and only for the folder (first 200 lines) or a possible typed prompt. */
-function parseSession(text,cut){
-  const out={cwd:null,prompt:null,count:0,more:!!cut};let pending=false,n=0,i=0;
-  while(i<text.length){
-    let j=text.indexOf('\n',i);if(j<0){if(cut)break;j=text.length;}
-    const line=text.slice(i,j),big=line.length>1048576,head=++n<=200;i=j+1;
-    const user=line.includes('"type":"user"'),asst=line.includes('"type":"assistant"');
-    const needCwd=head&&!out.cwd&&!big&&line.includes('"cwd"'),cand=user&&!line.includes('"tool_result"');
-    let v=null;if(!big&&(needCwd||cand)){try{v=JSON.parse(line);}catch{}}
-    if(needCwd&&typeof v?.cwd==='string'&&v.cwd)out.cwd=v.cwd;
-    if(cand){const pr=v?clPrompt(v):null;if(pr||big){out.count++;pending=true;if(head&&!out.prompt)out.prompt=pr;}}
-    if(asst&&pending){out.count++;pending=false;}
-  }
-  return out;
-}
-/* the first bytes of a big file, without reading all of it (the Claude desktop fs API reads whole files only) */
-/* The command that prints a file's first bytes. Windows: PowerShell with -EncodedCommand (UTF-16LE base64), the
-   path inside it base64 too, so no quote of any kind (', the curly ones, "), $(...), %, & or ; in a path reaches any shell or
-   string. Elsewhere: head with the path single-quoted for sh; null when it cannot be quoted safely. */
-const b64=str=>{let bin='';for(const c of new TextEncoder().encode(str))bin+=String.fromCharCode(c);return btoa(bin);};
-const b64utf16=str=>{let bin='';for(let i=0;i<str.length;i++){const c=str.charCodeAt(i);bin+=String.fromCharCode(c&255,c>>8);}return btoa(bin);};
-function headCommand(path,bytes,win){
-  bytes=Math.max(1,Math.floor(bytes));
-  if(win){
-    const ps=`[Console]::OutputEncoding=[Text.Encoding]::UTF8;$p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64(path)}'));`+
-      `$f=[IO.File]::OpenRead($p);try{$b=New-Object byte[] ${bytes};$n=$f.Read($b,0,$b.Length)}finally{$f.Close()};[Console]::Out.Write([Text.Encoding]::UTF8.GetString($b,0,$n))`;
-    return 'powershell -NoProfile -NonInteractive -EncodedCommand '+b64utf16(ps);}
-  const q=quoteFor('sh',path);return q==null?null:`head -c ${bytes} -- ${q}`;
-}
-/* the first bytes of a big file, without reading all of it (the Claude desktop fs API reads whole files only);
-   ms: what is left of the time box */
-async function headOf(path,bytes,ms){
-  const cmd=headCommand(path,bytes,FS.sep==='\\');if(cmd==null||ms<200)return null;
-  const r=await desktop.childProcess.exec(cmd,{timeout:Math.min(4000,Math.floor(ms))});return r.code===0?r.stdout:null;
-}
-async function claudeRecentFs(){
-  const until=performance.now()+3000,home=FS.home.replace(/[\\/]+$/,'')+FS.sep+'.claude'+FS.sep+'projects',files=[];
-  const dirs=(await desktop.fs.readdir(home)).filter(e=>e.isDirectory);
-  await Promise.all(dirs.map(async d=>{const p=home+FS.sep+d.name;let es=[];try{es=await desktop.fs.readdir(p);}catch{}
-    for(const e of es)if(!e.isDirectory&&e.name.endsWith('.jsonl')&&SESSION_ID.test(e.name.slice(0,-6)))files.push(p+FS.sep+e.name);}));
-  /* every session file's time first, then the newest 25 */
-  const st=[];for(let k=0;k<files.length&&performance.now()<until;k+=200)
-    st.push(...(await Promise.all(files.slice(k,k+200).map(f=>desktop.fs.stat(f).then(s=>({f,m:s.mtimeMs,size:s.size}),()=>null)))).filter(Boolean));
-  st.sort((a,b)=>b.m-a.m);
-  const out={sessions:[],folders:[]},CAP=4*1048576;
-  for(const x of st.slice(0,25)){
-    if(performance.now()>until)break;
-    const id=baseName(x.f).slice(0,-6);let s;
-    try{const big=x.size>CAP,text=big?await headOf(x.f,1048576,until-performance.now()):await desktop.fs.readFile(x.f,'utf8');if(text==null)continue;s=parseSession(text,big);}catch{continue;}
-    /* one file at a time, with a breath between them, so the page never stalls */
-    await new Promise(r=>setTimeout(r,0));
-    if(!s.cwd)continue;
-    if(!out.folders.some(f=>f.path.toLowerCase()===s.cwd.toLowerCase())&&out.folders.length<12)out.folders.push({path:s.cwd,modifiedMs:x.m});
-    if(s.prompt)out.sessions.push({id,cwd:s.cwd,prompt:s.prompt,messages:s.count,more:s.more,modifiedMs:x.m});}
-  return out;
-}
 /* kept 30 s (the app's command keeps its own answer 30 s too); a failure shows an empty list */
 function claudeRecent(){
   if(cRecent&&Date.now()-cRecent.at<30000)return cRecent.p;
   const t0=performance.now();
-  const p=(!REAL?Promise.resolve(demoClaude()):IN_TAURI?desktop.helm.claudeRecent(30):claudeRecentFs())
+  const p=(!REAL?Promise.resolve(demoClaude()):desktop.helm.claudeRecent(30))
     .then(d=>{log.debug('claude','recent sessions',{sessions:d.sessions.length,folders:d.folders.length,ms:Math.round(performance.now()-t0)});return d;},
       e=>{log.warn('claude','recent sessions failed',{reason:e?.message??String(e)});cRecent=null;return{sessions:[],folders:[]};});
   cRecent={at:Date.now(),p};return p;
@@ -8640,18 +8553,13 @@ function shipStatus(top){
   const busy=shipAgents(top);if(busy.length)return{c:'w',t:'Waits for its Claude window'+(busy.length>1?'s':'')};
   return{c:'',t:n?n+' change'+(n>1?'s':'')+(r?.ahead?', '+r.ahead+' to push':''):r?.ahead?r.ahead+' to push':'clean'};
 }
-/* git through the world's own path: the Helm app's git_run (no shell), Claude desktop's exec, the demo's fake */
+/* Ship's git: the Helm app's git_run (no shell), or the demo's fake */
 const shipGit={
   async run(top,args,timeout=120000){
     if(!REAL)return demoGit(top,args);
-    if(IN_TAURI){const r=await desktop.helm.gitRun(top,args,timeout);return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};}
-    if(args.some(a=>/["%\r\n^&|<>]/.test(a)))throw new Error('this argument cannot be passed safely to the shell');
-    const r=await desktop.childProcess.exec('git '+args.map(a=>/^[\w.:\/@=+-]+$/.test(a)?a:'"'+a+'"').join(' '),{cwd:top,timeout});return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
+    const r=await desktop.helm.gitRun(top,args,timeout);return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
   },
-  async commit(top,msg){
-    if(!REAL||IN_TAURI)return this.run(top,['commit','-m',msg]);
-    const f=top+FS.sep+'.git'+FS.sep+'HELM_SHIP_MSG';await desktop.fs.writeFile(f,msg,'utf8');return this.run(top,['commit','-F','.git/HELM_SHIP_MSG']);
-  },
+  async commit(top,msg){return this.run(top,['commit','-m',msg]);},
   async exec(top,cmd,timeout=300000){
     if(!REAL){await ckSleep(500);return{code:0,out:'demo: '+cmd+' ran'};}
     const r=await desktop.childProcess.exec(cmd,{cwd:top,timeout});return{code:r.code,out:(r.stdout||'')+(r.stderr||'')};
