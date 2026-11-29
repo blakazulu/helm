@@ -315,6 +315,22 @@ test.describe('window edges and minimize (app)', { tag: ['@app', '@windows'] }, 
 test.describe('window edges and minimize (demo)', { tag: ['@demo', '@windows'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
+  test('the peek and the bar stay above windows however often windows came to the front', async ({ preview }) => {
+    const { page, consoleErrors } = preview;
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    // every bringToFront raises a window's z-index; 60 switches take it past every fixed layer of the surface
+    await js(page, 'for(let i=0;i<60;i++)bringToFront(tiles[i%tiles.length])');
+    await js(page, "openPeek(Object.keys(FILES).map(dfull).find(p=>p.endsWith('README.md')))");
+    await expect(page.locator('.peek')).toBeVisible();
+    const top = (sel: string) =>
+      js<boolean>(page, `(e=>{const r=e.getBoundingClientRect();const h=document.elementFromPoint(r.left+r.width/2,r.top+Math.min(r.height/2,20));return e.contains(h);})(document.querySelector(${JSON.stringify(sel)}))`);
+    expect(await top('.peek')).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.peek')).toHaveCount(0);
+    expect(await top('#strip')).toBe(true);
+    expect(consoleErrors).toEqual([]);
+  });
+
   test('the machine strip stays in the sidebar foot outside the app', async ({ preview }) => {
     const { page } = preview;
     await expect.poll(() => page.evaluate(() => !!document.querySelector('#side-full .side-foot #ms')), { timeout: 20_000 }).toBe(true);

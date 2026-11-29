@@ -9,6 +9,10 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+### Fixed
+
+- A peek opened behind windows once you had switched between windows a few dozen times. Windows now always stay under the peek, Spotlight, the bar and notices.
+
 ## [0.10.0] - 2026-11-29
 
 ### Added
