@@ -9,6 +9,13 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-11-30
+
+### Fixed
+
+- The sidebar's folder search (the icon next to Files) only looked at folders directly in the sidebar's folder, so it found nothing when your projects sit inside group folders, such as `C:\Code\Work`. It now finds them there too, opens the groups that hold a match, folds them again when you close the search (unless you picked something inside), and says when nothing matches.
+- While the folder search is on, the arrow keys, Select all and Shift selection skip the rows it hides, so Delete, Copy and Cut never act on something you cannot see.
+
 ## [0.10.1] - 2026-11-30
 
 ### Changed

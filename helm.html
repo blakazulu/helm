@@ -56,7 +56,7 @@ html:not(.tauri) #follow-btn{display:none}
 .tsearch[hidden]{display:none}
 .tsearch{margin-top:2px}
 .tsearch input{font-family:var(--ui)}
-.tree>li.tf-off{display:none}
+.tree li.tf-off{display:none}
 .section label{margin-left:auto;font-weight:500;display:flex;gap:5px;align-items:center;cursor:pointer}
 .tree,.tree ul{list-style:none;padding:0;margin:0}
 .tree{padding:0 8px 16px;overflow:auto;flex:1}
@@ -5684,7 +5684,7 @@ function selectRow(p){SEL.clear();if(p)SEL.set(FS.norm(p),p);selPath=selAnchor=p
 function selToggle(p){const k=FS.norm(p);selAnchor=p;
   if(SEL.has(k)){SEL.delete(k);if(selPath&&FS.norm(selPath)===k)selPath=[...SEL.values()].pop()??null;}else{SEL.set(k,p);selPath=p;}paintSel();}
 /* the rows you can see, top to bottom (rows of a folded folder do not count) */
-const visRows=()=>[...document.querySelectorAll('#tree .row')].filter(r=>!r.closest('ul[hidden]'));
+const visRows=()=>[...document.querySelectorAll('#tree .row')].filter(r=>!r.closest('ul[hidden],.tf-off'));
 function selRange(p,add){
   const rs=visRows(),key=r=>FS.norm(r.dataset.path),kp=FS.norm(p),b=rs.findIndex(r=>key(r)===kp);if(b<0)return;
   let a=selAnchor?rs.findIndex(r=>key(r)===FS.norm(selAnchor)):-1;if(a<0){a=b;selAnchor=p;}
@@ -5762,7 +5762,7 @@ function patchDir(ul,entries){
   if(!want.length)ul.insertAdjacentHTML('beforeend','<li class="note">Empty folder</li>');
   if(entries.length>400)ul.insertAdjacentHTML('beforeend',`<li class="note">${entries.length-400} more not shown</li>`);
   if(added.length){findRepos(added);if(SEL.size)paintSel();if(REPOS.size)projPaint();}
-  updateBadges();if(ul.id==='tree')treeFilter();
+  updateBadges();tfPaint();
 }
 function entryLi(en){
     const li=document.createElement('li'),row=document.createElement('div');
@@ -5786,7 +5786,7 @@ function entryLi(en){
         else if(open&&SIDE_FILES()&&!renaming&&!sideDrag)FS.list(en.path).then(es=>{if(sub.isConnected&&!sub.hidden&&!renaming&&!sideDrag)patchDir(sub,sortEntries(es));},()=>{});};
       /* keys: side.open */
       row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
-      row._open=()=>sub.hidden?toggle():null;
+      row._open=()=>sub.hidden?toggle():null;row._close=()=>sub.hidden?null:toggle();
       /* keys: side.term */
       row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
       if(!REAL&&EXPAND.has(en.path))toggle();
@@ -5942,16 +5942,58 @@ function linkMenu(x,y,t,p,kind){
   items.push(['>_',dir?'Open in a new terminal':'Open its folder in a new terminal',c,()=>createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:t,type:REAL?null:'ls'})]);
   openMenu(x,y,{title:baseName(p)||p,noShells:true,groups:[{items}]});
 }
-function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
+function setRoot(p){selectRow(null);rootPath=p;if(!$('#tsearch').hidden)treeSearch(false);$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
   SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
   if(REAL&&v.startsWith('~'))v=FS.home+v.slice(1);
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
-/* Find a project folder: filters the root's top-level folders by name (files stay hidden while a filter is on) */
-function treeFilter(){const q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&q;
-  for(const li of $('#tree').children){const r=li.querySelector(':scope>.row');li.classList.toggle('tf-off',!!on&&(!r||!r.classList.contains('dir')||!baseName(r.dataset.path).toLowerCase().includes(q)));}}
+/* Find a project folder: shows the folders whose name contains the text, at the top level and inside folders that only
+   group projects (C:\Code\Work\project; never inside a project), with the folders above them. The folders to look
+   through are listed once when the box opens (TF.dirs). A match's parents are opened, and folded again when the match
+   goes or the box closes, unless the selected row is in them. Files stay hidden while a filter is on, except inside a
+   match. tfPaint only sets classes (patchDir calls it for every listing); treeFilter does the listing and opening. */
+const TF={dirs:null,root:'',seq:0,hits:null,opened:new Map()},TF_DEPTH=3,TF_MAX=3000,TF_SHOW=200;
+async function tfList(root){
+  const out=[];let level=[root];
+  for(let d=0;d<TF_DEPTH&&level.length&&out.length<TF_MAX;d++){
+    const lists=await Promise.all(level.map(p=>FS.list(p).catch(()=>[])));
+    const kids=lists.flat().filter(e=>e.dir).slice(0,TF_MAX-out.length).map(e=>({path:e.path,name:e.name.toLowerCase()}));out.push(...kids);
+    /* only folders that group others are looked into: no projects, build folders or dot folders */
+    const next=kids.filter(k=>!k.name.startsWith('.')&&!SP_SKIP.has(k.name)&&!REPOS.has(FS.norm(k.path))).map(k=>k.path);
+    const tops=new Set(REAL&&next.length?(await desktop.helm.findRepos(next).catch(()=>[])).map(p=>FS.norm(p)):[]);
+    level=next.filter(p=>!tops.has(FS.norm(p)));}
+  return out;
+}
+function tfPaint(){
+  const tree=$('#tree'),hits=TF.hits;tree.querySelector(':scope>.tf-none')?.remove();
+  if(!hits){tree.querySelectorAll('.tf-off').forEach(li=>li.classList.remove('tf-off'));return;}
+  const ups=new Set();for(const h of hits.keys())for(let q=h,i=0;i<=TF_DEPTH;i++){ups.add(q);const u=FS.norm(FS.parent(q));if(!u||u.length>=q.length)break;q=u;}
+  const walk=ul=>{for(const li of ul.children){const r=li.querySelector(':scope>.row'),k=r&&FS.norm(r.dataset.path),hit=hits.has(k);
+    li.classList.toggle('tf-off',!r||!r.classList.contains('dir')||!(hit||ups.has(k)));
+    const sub=li.querySelector(':scope>ul');
+    /* everything inside a match shows as usual, unless a match is in there too */
+    if(sub&&hit)sub.querySelectorAll('.tf-off').forEach(x=>x.classList.remove('tf-off'));else if(sub&&ups.has(k))walk(sub);}};
+  walk(tree);
+  if(!hits.size&&TF.dirs)tree.insertAdjacentHTML('beforeend','<li class="note tf-none">No folder with that name</li>');
+}
+async function treeFilter(){
+  const my=++TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&!!q,root=rootPath;
+  if(TF.root!==root){TF.dirs=null;TF.opened.clear();}
+  if(on&&!TF.dirs){const dirs=await tfList(root);if(my!==TF.seq)return;TF.dirs=dirs;TF.root=root;}
+  const found=on?TF.dirs.filter(d=>d.name.includes(q)).slice(0,TF_SHOW):[];
+  TF.hits=on?new Map(found.map(d=>[FS.norm(d.path),d.path])):null;
+  /* the folders above the matches, nearest the root first */
+  const need=new Map(),rk=FS.norm(root);
+  for(const d of found){const up=[];for(let p=FS.parent(d.path),i=0;i<TF_DEPTH&&FS.norm(p)!==rk;i++,p=FS.parent(p))up.unshift(p);for(const p of up)need.set(FS.norm(p),p);}
+  /* fold what an earlier search opened and this one does not need, the deepest first */
+  for(const [k,p] of [...TF.opened].reverse())if(!need.has(k)){TF.opened.delete(k);if(!(selPath&&k!==FS.norm(selPath)&&within(selPath,p)))rowFor(p)?._close?.();}
+  tfPaint();
+  for(const [k,p] of need){const r=rowFor(p);if(!r||r.classList.contains('open'))continue;TF.opened.set(k,p);await r._open?.();if(my!==TF.seq)return;}
+  tfPaint();
+}
 function treeSearch(open){const box=$('#tsearch'),b=$('#tsearch-btn');box.hidden=!open;b.setAttribute('aria-expanded',open);
-  if(open)$('#tsearch-in').focus();else $('#tsearch-in').value='';treeFilter();}
+  /* each opening looks at the disk again, so new projects are found */
+  if(open){TF.dirs=null;$('#tsearch-in').focus();}else $('#tsearch-in').value='';treeFilter();}
 $('#tsearch-btn').addEventListener('click',()=>treeSearch($('#tsearch').hidden));
 $('#tsearch-in').addEventListener('input',treeFilter);
 $('#tsearch-in').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();treeSearch(false);}});

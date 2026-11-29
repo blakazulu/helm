@@ -147,8 +147,17 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     fs.writeFileSync(ctrlB, 'swapcmd');
     await expect.poll(() => records(logB).some((r) => r.ev === 'swapped-cmd'), { timeout: 10_000 }).toBe(true);
     // the fake has written it; wait until Helm's terminal shows it too (under load the output arrives later)
-    await expect.poll(() => js(page, `ckLines(${agent(b)},40).join(' ')`), { timeout: 10_000 }).toContain('rm -rf node_modules');
-    expect(await stale!.evaluate((el: HTMLElement) => (el.isConnected ? (el.click(), 'clicked') : 'gone'))).toBe('clicked');
+    // and click in that same moment, inside the page: Helm's own next read of the screen replaces the old tray
+    expect(
+      await stale!.evaluate(async (el: HTMLElement, lines: string) => {
+        const end = Date.now() + 10_000;
+        while (el.isConnected && Date.now() < end) {
+          if ((globalThis as any).eval(lines).includes('rm -rf node_modules')) return el.click(), 'clicked';
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        return el.isConnected ? 'never shown' : 'gone';
+      }, `ckLines(${agent(b)},40).join(' ')`),
+    ).toBe('clicked');
     await expect(page.locator('#toast')).toContainText('The question changed');
     await page.waitForTimeout(600);
     expect(records(logB).filter((r) => r.ev === 'key').length).toBe(keysB0);
@@ -404,6 +413,8 @@ test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] 
       return ['Notification', 'Stop', 'UserPromptSubmit'].every((ev) => JSON.stringify(v.hooks?.[ev] ?? []).includes('--agent-hook'));
     };
     const env = { HELM_E2E_HOOKS_AUTO: '1' };
+    // a key pressed in the first moments after the page loads never reaches it: wait for the first terminal
+    const started = (page: Page) => expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
     try {
       let run = await launchApp(root, env);
       try {
@@ -411,6 +422,7 @@ test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] 
         expect(fs.readFileSync(settings, 'utf8')).toContain('echo mine');
         expect(JSON.parse(fs.readFileSync(path.join(sandboxData(root), 'settings.json'), 'utf8')).hooks_auto).toBe(true);
         const { page } = run.app;
+        await started(page);
         await page.keyboard.press('Control+Comma');
         await page.locator('.prefs .pf-it[data-sec=agents]').click();
         await expect(page.locator('.prefs [data-out=hooks]')).toContainText('Installed');
@@ -424,7 +436,7 @@ test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] 
       run = await launchApp(root, env);
       try {
         // the startup check runs before the window opens, so by now it has decided
-        await expect.poll(() => js(run.app.page, '!!REAL'), { timeout: 20_000 }).toBe(true);
+        await started(run.app.page);
         await run.app.page.keyboard.press('Control+Comma');
         await run.app.page.locator('.prefs .pf-it[data-sec=agents]').click();
         await expect(run.app.page.locator('.prefs [data-out=hooks]')).toContainText('Not installed');
