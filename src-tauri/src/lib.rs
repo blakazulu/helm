@@ -23,6 +23,7 @@ mod patch_check;
 mod perf;
 mod preview;
 mod pty;
+mod remote;
 mod search;
 mod servers;
 mod settings;
