@@ -165,7 +165,6 @@
     { "glob": "mockups/**", "tags": "none" },
     { "glob": ".claude/**", "tags": "none" },
     { "glob": ".gitignore", "tags": "none" },
-    { "glob": "artifact.json", "tags": "none" },
     { "glob": "src-tauri/src/*.rs", "tags": "rust" },
     { "glob": "helm.html", "tags": "html" }
   ]

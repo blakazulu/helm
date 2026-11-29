@@ -13,7 +13,7 @@ All of Helm's interface is one self-contained web page, [`helm.html`](helm.html)
 
 The page never asks which mode it is in when it does ordinary work. It talks to two small interfaces, and each mode plugs its own implementation in at startup.
 
-Helm started as a Claude artifact, so `helm.html` still holds that older path (`claude.use('desktop')`). It is no longer maintained or offered; the app is the way to run Helm.
+Helm started as a Claude artifact; that path was removed on 2026-11-29, and the app is the way to run Helm.
 
 ```mermaid
 flowchart TB

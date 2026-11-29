@@ -1,4 +1,4 @@
-# Wraps helm.html the way the artifact host serves it (doctype + utf-8 + viewport)
+# Wraps helm.html in a full document (doctype + utf-8 + viewport)
 # and writes the result to -Out. Default: dist/index.html (the Tauri frontendDist).
 # A relative -Out is resolved against the repo root, not the current folder.
 param([string]$Out = 'dist/index.html')

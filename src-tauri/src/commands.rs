@@ -233,7 +233,7 @@ pub async fn helm_exec(
     .await
 }
 
-// ---- git and the file watcher (Tauri only; the artifact uses exec and stat) --
+// ---- git and the file watcher -----------------------------------------------
 
 /// One project's branch and changed files with their modification times, in one call.
 /// Frequent, so a quick success is logged at debug, with counts only.
@@ -357,7 +357,7 @@ pub fn helm_e2e() -> Option<E2eInfo> {
     .unwrap_or(None)
 }
 
-// ---- Start as administrator (Tauri only; the artifact keeps its Sudo switch) --
+// ---- Start as administrator ------------------------------------------------
 
 /// Whether Helm runs elevated, the Start as administrator setting (read from
 /// the settings file), and whether a wanted elevation was declined at launch.

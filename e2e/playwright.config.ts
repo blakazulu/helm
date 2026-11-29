@@ -4,7 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * Two worlds, picked by tag:
  * - `app`  (`@app`):  the real Tauri app in sandbox mode, driven over the DevTools protocol.
- * - `demo` (`@demo`): the artifact/demo page (`_preview.html`) in Playwright's Chromium.
+ * - `demo` (`@demo`): the demo page (`_preview.html`) in Playwright's Chromium.
  * Each depends on a setup project that builds what it needs, so `npm run e2e:demo`
  * does not build the app and `npm run e2e:app` does not need the demo page.
  *

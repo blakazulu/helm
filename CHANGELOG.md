@@ -9,6 +9,14 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+### Removed
+
+- Helm no longer runs as a Claude artifact in the Claude desktop app: the install banner, the Allow access screen, Run as administrator through Sudo for Windows and the artifact link in Settings > About are gone. Use the Helm app; the browser demo stays, and its banner now points to the Helm app.
+
+### Changed
+
+- Settings > About links to Helm's source code on GitHub.
+
 ## [0.9.0] - 2026-11-29
 
 Artifact version 26 (the artifact is not republished with this release).

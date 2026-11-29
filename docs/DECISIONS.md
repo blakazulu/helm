@@ -75,7 +75,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 - **Three designs were mocked** (`mockups/round10-machine.html`: Strip, Dock windows, Control center). **Picked: all three combined.**
 - **The strip (variant 1) is machine only:** four live sparklines in the app's top bar (CPU, GPU, VRAM, GPU temperature; CPU and memory without an NVIDIA card). A click opens the Machine dropdown: six graphs, the top processes by VRAM or RAM with End (asks first), the GPU power presets (60%, 90%, the card's default; asks first; a card whose floor is above 60% shows its real percentage), and Open Control center. Outside the app (no top bar) the strip sits in the sidebar's foot, two by two, so it never covers a window.
-- **The Control center (variant 3)** is one sheet like Settings with Machine, Android, Scheduled jobs and Watches. It opens from a top-bar button (in the artifact and the demo, next to Settings in the sidebar header and on the rail) and with **Ctrl+Shift+M** (at once, no motion; from a terminal too). A click springs it in like Settings.
+- **The Control center (variant 3)** is one sheet like Settings with Machine, Android, Scheduled jobs and Watches. It opens from a top-bar button (in the demo, next to Settings in the sidebar header and on the rail) and with **Ctrl+Shift+M** (at once, no motion; from a terminal too). A click springs it in like Settings.
 - **Dock windows (variant 2):** every section has a Window button that turns it into a small Helm window on the board, pinnable to a corner (dragging unpins it); closing the window puts the section back in the Control center, which shows where it went meanwhile. Each watch can also be a tiny tile on the board.
 - **Sampling:** nothing while Helm is in the background or minimized; one light sample a second while the strip shows; processes only while the dropdown, the Machine section or its window is open. Watches and Windows' own task timers run regardless. CPU temperature is not shown (Windows has no reliable source without a driver): Helm says "CPU temperature not available" rather than a made-up number.
 - **Safety:** End refuses Windows' own processes, services, Helm and Helm's own window processes; the power limit and pausing or resuming a Windows task always ask first. Pairing codes are passed to adb and forgotten. Tests never touch the real GPU, adb or Task Scheduler (sandbox fakes).
@@ -106,7 +106,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **Changing them:** Settings > Keyboard shortcuts, in the approved sheet's look: the keys of a window, layout or Needs you shortcut are a button; a click records (Escape cancels, Backspace goes back to the default), Reset all restores every default. A combo any other Helm shortcut uses is refused with the name of that shortcut; so are Ctrl+Alt (AltGr), the Windows key and keys without Ctrl or Alt. A combo a terminal needs is kept with a warning, and inside a terminal that key stays the shell's. The other shortcuts (Settings, Control center, search, the cockpit, the sidebar, editor and terminal keys) keep their keys.
 - The editor's and text fields' own keys (Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z, Ctrl+X, Ctrl+C, Ctrl+V, Ctrl+A), Esc in any combo and Windows' Ctrl+Esc and Ctrl+Shift+Esc can never be bound, and a text field or the editor keeps every combo without Shift. Stored keys are checked again each time Helm starts; any that would be refused now are dropped.
 - Keys go by position (`e.code`), so they work on the Hebrew layout. From the keyboard nothing moves beyond what the mouse does: layouts glide on arrange's springs, and the cockpit shows at once.
-- In a browser (the artifact outside the Claude app, or the demo) the browser may keep some Ctrl+Shift keys for itself; the Helm app gets them all.
+- In a browser (the demo) the browser may keep some Ctrl+Shift keys for itself; the Helm app gets them all.
 
 ## Window edges and minimize
 
@@ -127,8 +127,12 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Name options were offered; **picked: Helm**.
 - Icon options: Wheel, Heading, Fleet, Monogram. **Picked: Fleet** (six terminal windows circling a hub with a `>` prompt, on a dark tile).
 
+## The Claude artifact is gone (2026-11-29)
+
+- **Helm is the installable app only**, plus the browser demo. The user: "i dont think the artifact anymore - only the installable app". The artifact world (`claude.use('desktop')`: install banner, Allow access, Run as administrator through Sudo for Windows, the Claude-app backends for search, machine, dev servers, git and recent sessions) was removed from the code, and the published artifact on claude.ai was deleted at the user's request. Earlier entries that mention the artifact are history.
+- The repo went public the same day under the MIT License; forks keep the notice and credit Helm by blakazulu.
+
 ## Process rules from the user
 
-- One artifact only for this app; republish, never create new ones.
 - Show mockups or options before visual changes; small tweaks to a chosen direction can go straight in.
 - No em or en dashes and no emojis in user-facing text.

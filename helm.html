@@ -37,7 +37,7 @@ button,input,textarea{font:inherit;color:inherit}
 .side-head b{font-weight:700;font-size:calc(15px*var(--k));letter-spacing:-.01em;white-space:nowrap}
 .side-head .icon-btn+.icon-btn{margin-left:0}
 #follow-btn{color:var(--faint)}
-/* the header of the artifact and the demo is already full (Settings, shortcuts and Control center sit in it): the switch is in the app only */
+/* the demo's header is already full (Settings, shortcuts and Control center sit in it): the switch is in the app only */
 html:not(.tauri) #follow-btn{display:none}
 #follow-btn[aria-pressed=true]{color:var(--blue);background:color-mix(in srgb,var(--blue) 20%,transparent)}
 .icon-btn svg.ico{width:16px;height:16px}
@@ -762,7 +762,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 /* ---- Settings sheet: System Settings style, centered over a dimmed board (round 6, picked: the sheet) ---- */
 .side-head .plus{margin-left:0}
 .side-head b{min-width:0;overflow:hidden}
-/* the artifact and the demo add Settings and Keyboard shortcuts here: slightly smaller buttons, a little closer, so "Helm" fits at the narrowest sidebar */
+/* the demo adds Settings and Keyboard shortcuts here: slightly smaller buttons, a little closer, so "Helm" fits at the narrowest sidebar */
 html:not(.tauri) .side-head{gap:5px;padding-left:14px}
 html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px*var(--k))}
 .tauri .side-head .pf-open,.tauri #rail-set,.tauri #rail-cc{display:none}
@@ -1157,7 +1157,7 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .ck-sc .m small.bad,.ck-pa .m small.bad{color:#FFB3AE}
 .ck-sc .m small.run,.ck-pa .m small.run{color:var(--teal)}
 .ck-card.ck-sh{padding:0}
-/* the in-app notes (demo and artifact; the Helm app uses Windows notifications) */
+/* the in-app notes (the demo; the Helm app uses Windows notifications) */
 .ck-notes{position:absolute;right:14px;bottom:calc(62px*var(--k));z-index:60;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
 .ck-note{pointer-events:auto;width:calc(300px*var(--k));display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:14px;cursor:pointer;border:0;text-align:left;color:inherit;
   background:rgba(40,40,48,.92);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);box-shadow:inset 0 .5px 0 var(--edge),0 16px 40px rgba(0,0,0,.45);
@@ -1375,7 +1375,7 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 @media (prefers-reduced-motion:reduce){.cap,.cap.idle{translate:-50% 0}.glyph.go{animation:none}.imgc{animation:none}}
 @media (prefers-reduced-transparency:reduce){.cap,.hud{background:#1c1c22;backdrop-filter:none;-webkit-backdrop-filter:none}}
 
-/* xterm.js 6.0 base styles (inlined: the artifact CSP blocks external stylesheets), with Helm's overrides:
+/* xterm.js 6.0 base styles (inlined: the app's CSP allows stylesheets from Google Fonts only), with Helm's overrides:
    full height, a see-through viewport, and a thin rounded scrollbar. xterm 6 draws its own scrollbar
    (VS Code's); its width comes from overviewRuler.width (8, set in createTerm) and its colors from the
    theme. The overview ruler canvas that width turns on is not used, so it is hidden. */
@@ -1458,8 +1458,8 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 
 /* ---- Helm app (Tauri) window: no Windows title bar; a slim glass strip on top drags the window
    (double-click maximizes) and holds the ADMIN badge and Helm's own minimize, maximize and close.
-   Windows' Mica shows through the partly see-through background. Only under .tauri: the artifact
-   and the demo keep their opaque look. Reduce effects turns Mica off, so the backdrop is solid again. */
+   Windows' Mica shows through the partly see-through background. Only under .tauri: the demo
+   keeps its opaque look. Reduce effects turns Mica off, so the backdrop is solid again. */
 .tauri body{padding-top:calc(34px*var(--k))}
 .tauri:not(.lite),.tauri:not(.lite) body{background:transparent}
 .tauri:not(.lite) .app{--app-ground:rgba(11,11,20,.6)}
@@ -2008,7 +2008,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 /* ==================== log ====================
    Errors, slow moments and startup timings, so a log can be handed to Claude to find a problem.
    In the Tauri app entries go to the day's log file (batched every second, errors at once);
-   in the artifact and the demo they stay in memory (the last 500), for Settings > Copy log.
+   in the demo they stay in memory (the last 500), for Settings > Copy log.
    Metadata only: never terminal text, file contents, clipboard contents or anything typed. */
 const log=(()=>{
   const RING=[],MAX=500;let q=[],timer=0,detailed=null;
@@ -3186,7 +3186,7 @@ const pvKind=p=>PV_KIND[extOf(p)]||null;
 const PV_MAX={pdf:64*1048576,docx:32*1048576,xlsx:24*1048576};
 /* a CSV or TSV over the text limit (2 MB) shows its first 16 MB */
 const PV_HEAD=16*1048576;
-/* the Claude desktop app reads files whole (base64), so it stops here */
+/* the demo's media are data URLs, at most this big */
 const PV_B64=48*1048576;
 const INSP_KEY='canvas-terminal-inspector',INSP={open:store.get(INSP_KEY)?.open!==false};
 const NF=new Intl.NumberFormat('en-US',{maximumFractionDigits:6}),nf=n=>NF.format(n);
@@ -3631,7 +3631,6 @@ function pvSrcdoc(text,scripts,files){
   return m?text.slice(0,m[0].length)+meta+text.slice(m[0].length):meta+text;
 }
 const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='helm-preview:ctrl-i';
-/* the Claude desktop app has no separate origin for the page, so Run scripts stays off there */
 function htmlViewer(host){
   const ev=pvEmitter(),el=pvDiv('htv'),text=host.text;
   el.innerHTML=`<div class="hstage"><div class="hdev"></div></div>`;
@@ -4144,7 +4143,7 @@ const MM_SHEET=(x,{W,sy,sc})=>{const t=sc.querySelector('table.sheet');if(!t)ret
    for images, the navigator. Images show from a data URL in an <img>: an SVG too, so it never runs its scripts
    or loads anything. ICO files show their largest size; the Inspector lists the others. Video and audio stream:
    in the Helm app from http://helmmedia.localhost/<token> (media.rs: ranges of the one file the token was made
-   for, read from disk as the player asks), in the Claude app and the demo from a data URL up to PV_B64. Audio gets
+   for, read from disk as the player asks), in the demo from a data URL up to PV_B64. Audio gets
    a waveform from WebAudio (decoded off the main thread, peaks gathered in slices). The log gets types, sizes
    and times only. */
 Object.assign(PIC,{
@@ -4158,7 +4157,7 @@ Object.assign(PIC,{
   checker:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4.6 4.6h7.4v7.4H4.6zM12 12h7.4v7.4H12z" fill="currentColor" stroke="none"/>',
   dark:'<circle cx="12" cy="12" r="7.5" fill="currentColor"/>',light:'<circle cx="12" cy="12" r="7.5"/>',wave:'<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 10.5v3"/>'});
 const MEDIA_MIME={mp4:'video/mp4',m4v:'video/mp4',mov:'video/mp4',webm:'video/webm',mp3:'audio/mpeg',wav:'audio/wav',ogg:'audio/ogg',oga:'audio/ogg',opus:'audio/ogg',m4a:'audio/mp4',aac:'audio/aac',flac:'audio/flac',weba:'audio/webm'};
-/* the largest image read (raw in the Helm app; the Claude app stops at PV_B64) */
+/* the largest image read */
 const IMG_MAX=48*1048576;
 /* the largest audio file read again for its waveform: a WAV decodes cheaply, compressed audio grows ~10x at 8 kHz */
 const waveCap=p=>extOf(p)==='wav'?96*1048576:16*1048576;
@@ -5993,7 +5992,7 @@ function openMenu(x,y,ctx){
   requestAnimationFrame(()=>{m.classList.add('on');m.querySelector('.mi')?.focus({preventScroll:true});});
   return m;
 }
-/* the sidebar header's Settings and Keyboard shortcuts buttons (artifact and demo; the app has them in its top bar) */
+/* the sidebar header's Settings and Keyboard shortcuts buttons (the demo; the app has them in its top bar) */
 $('#set-btn').addEventListener('click',()=>togglePrefs('settings'));
 $('#keys-btn').addEventListener('click',()=>togglePrefs('keys'));
 $('#new-btn').addEventListener('click',e=>{
@@ -6702,7 +6701,7 @@ const chipCode=n=>{const parts=n.replace(/([a-z])([A-Z])/g,'$1 $2').split(/[\s_.
   const c=parts.length>1?parts[0][0]+parts[1][0]:(n.replace(/[^\p{L}\p{N}]/gu,'')||n).slice(0,2);return c.toUpperCase();};
 /* a project's chip: its project color when the path is inside a project (one color per project everywhere) */
 const projChip=(n,p)=>`<span class="chip" style="--c:${p?pathColor(p):hashColor(n)}" aria-hidden="true">${esc(chipCode(n))}</span>`;
-/* a project's changes as [{path, st}] (the app and Claude desktop keep them per project; the demo has CHG only) */
+/* a project's changes as [{path, st}] (the app keeps them per project; the demo has CHG only) */
 function repoChanges(r){
   if(REAL)return[...r.chg.entries()].map(([k,o])=>({path:o.path||k,st:o.st}));
   return[...CHG.entries()].filter(([k,o])=>inRepo(r,o.path||k)).map(([k,o])=>({path:o.path||k,st:o.st}));
@@ -7127,7 +7126,7 @@ cpEl.addEventListener('pointermove',e=>{const r=e.target.closest('.cp-row');if(r
 cpEl.addEventListener('pointerdown',e=>{if(e.target.closest('.cp-h'))e.preventDefault();});
 cpEl.addEventListener('click',e=>{const h=e.target.closest('.cp-h');if(h){cpFold(h.dataset.k);return;}cpChoose(e.target.closest('.cp-row'));});
 document.addEventListener('pointerdown',e=>{if(cpAnchor&&!cpEl.contains(e.target)&&!cpAnchor.contains(e.target))closeCPop();},true);
-/* the rail's Settings button (artifact and demo) */
+/* the rail's Settings button (the demo) */
 $('#rail-set').addEventListener('click',()=>togglePrefs('settings'));
 /* Ctrl+B folds the sidebar to the rail and back; never from a terminal, an editor or a text field (shells use it) */
 /* keys: app.sidebar */
@@ -7765,9 +7764,9 @@ $('#ck-panel').addEventListener('click',ckClick);
      chunk: a local address ("Local: http://localhost:5173/", "Serving HTTP on ...") with no shell prompt after it is a
      running server of that terminal and its project; a prompt after it, a stopped one (Start runs it again).
    - Listening ports on the PC (SV.ports), asked only while the Servers tab, a server card or a preview window is open,
-     every 3 s while Helm has the focus (the Claude app: every 10 s), and once when Helm gets the focus back. The Helm
+     every 3 s while Helm has the focus, and once when Helm gets the focus back. The Helm
      app's Rust (servers.rs) gives each port's process, its command line and folder, the Helm terminal it runs under
-     and its project; the Claude app parses netstat; the demo has fake ones. A port under no Helm terminal is an Other
+     and its project; the demo has fake ones. A port under no Helm terminal is an Other
      port, with Kill (asks first, naming the process).
    The preview frame shows a real page from localhost; in the Helm app the frame's origin is never Helm's own, Tauri
    gives that origin no command, and frames may only go to localhost and 127.0.0.1 (preview.rs). The log gets ports,
@@ -8874,8 +8873,8 @@ function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){
   return{get pid(){return p.pid;},onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),onProblem:f=>p.onProblem?.(f),
     write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{}),ack:n=>p.ack?.(n)};}
 /* ==================== Tauri host ====================
-   In the Helm desktop app (Tauri), tauriDesktop() stands in for the Claude desktop API: the same
-   names and result shapes, each call going to a Rust command. Everything above FS and the
+   In the Helm desktop app (Tauri), tauriDesktop() is the page's `desktop` object (fs, pty, childProcess,
+   shell, os, helm), each call going to a Rust command. Everything above FS and the
    session objects runs unchanged. */
 const IN_TAURI=!!window.__TAURI__;
 if(IN_TAURI)document.documentElement.classList.add('tauri');
@@ -9208,14 +9207,14 @@ async function boot(){
 /* ==================== the machine, Android, jobs and watches (round 10) ====================
    The user's pick combines all three mockup variants (mockups/round10-machine.html):
    - the strip (variant 1): four live sparklines (CPU, GPU, VRAM, GPU temperature) in the app's top bar, or in
-     the sidebar's foot in the artifact and the demo (two by two, never over a window); a click opens the Machine dropdown (graphs, top processes by VRAM
+     the sidebar's foot in the demo (two by two, never over a window); a click opens the Machine dropdown (graphs, top processes by VRAM
      or RAM with End, GPU power presets, "Open Control center");
    - the Control center (variant 3): one sheet like Settings with Machine, Android, Scheduled jobs and Watches,
      from the top bar's button (the sidebar header and the rail outside the app) or Ctrl+Shift+M;
    - dock windows (variant 2): each section pops out into a small window on the board, pinnable to a corner;
      closing it puts it back in the Control center. Each watch can also be a tiny tile on the board.
    Data: MC (machine), AD (Android), JB (jobs), WT (watches), each with one backend per world (the app's Rust,
-   the Claude app's exec, the demo). Sampling follows mcLevel(): nothing while Helm is in the background or
+   the demo). Sampling follows mcLevel(): nothing while Helm is in the background or
    minimized; one light sample a second while the strip shows; processes too while the dropdown, the Machine
    section or its window is open. Watches and the Windows tasks' own timers run regardless. Logs carry actions,
    counts, watts and times only: never watch output, task commands, pairing codes or device addresses. */

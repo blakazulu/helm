@@ -1,5 +1,4 @@
-//! Project status and project discovery, one call each (Tauri only; the
-//! artifact keeps its JavaScript paths).
+//! Project status and project discovery, one call each.
 //!
 //! - `status` runs `git status` for one project and returns its changed files
 //!   with their modification times, in place of one exec plus up to 60 stats.

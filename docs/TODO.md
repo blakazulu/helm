@@ -131,10 +131,6 @@ The latest numbers (a 60-minute soak with 12 terminals and 6 Claude windows, out
 
 Kept as history (the first baseline, 2026-11-26, `npm run e2e:perf` on a release build in sandbox mode, Ryzen 9 9900X3D): idle with 3 terminals and 5 git projects used 1.1% of one core in all and 408 MB private memory (helm.exe 12 MB, WebView2 299 MB, shells 97 MB); a 50,000-line burst took 3.5 s with no page long task and a longest frame gap of 7 ms. Idle cost is mostly the page's looping animations in WebView2. `npm run e2e:perf` still measures this; the table that was here is replaced by STRESS.md, which has the same kind of numbers over far longer runs.
 
-## Artifact app (Claude desktop "Install as app")
-
-"Install as app" has not reached the user's account, so the artifact's real mode (the `desktop` capability) has never run. The Tauri app now covers the same features for real; the artifact path is still only tested in demo mode: shells through `desktop.pty.spawn` and Sudo for Windows, `git status` polling through `childProcess.exec`, `window.setOptions` and the drawn dock icon.
-
 ## Ideas
 
 - Profile the looping animations (flowing lines, pulsing dots) on the real app before changing anything; while visible, lines that pass under glass windows make the blur recompute each frame, and Reduce effects removes that cost. Every animation must keep its exact look.

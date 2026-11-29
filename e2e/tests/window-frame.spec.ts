@@ -7,8 +7,7 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
  * Helm's own window frame in the app: no Windows title bar, a glass strip on
  * top that drags the window (double-click maximizes) with Helm's minimize,
  * maximize and close, the ADMIN badge when Helm runs elevated, and the Mica
- * backdrop, which Reduce effects turns off. The demo page (the artifact) has
- * none of it.
+ * backdrop, which Reduce effects turns off. The demo page has none of it.
  *
  * The tests run in order and end by minimizing and closing the window.
  */
@@ -174,7 +173,7 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
 });
 
 test.describe('window frame in the demo', { tag: ['@demo', '@frame'] }, () => {
-  test('the artifact and demo have no strip, no drag region and keep their solid backdrop', async ({ preview }) => {
+  test('the demo has no strip, no drag region and keeps its solid backdrop', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     await expect(page.locator('#topbar')).toHaveCount(0);
