@@ -10,7 +10,7 @@ import { expect, test } from '../fixtures';
  * App: the top bar reads Fleet icon, "Helm", ADMIN (only when elevated), then
  * Settings and Keyboard shortcuts, with the window buttons on the right; the two
  * new buttons are never a drag region. The sidebar has no gear in the app; the
- * artifact and the demo keep Settings and Keyboard shortcuts in the sidebar header.
+ * demo keeps Settings and Keyboard shortcuts in the sidebar header.
  * Both worlds: the sheet opens from its buttons, Ctrl+, and Ctrl+/, switches
  * sections, closes with Escape and the dimmed board, every setting applies at once
  * and survives a reload, and the shortcuts list is searchable and drawn from the
@@ -500,13 +500,13 @@ bodies.push(['Logs and About', async (page, errors, w) => {
       if (w === 'app') {
         const version = JSON.parse(fs.readFileSync(path.join(REPO, 'src-tauri', 'tauri.conf.json'), 'utf8')).version;
         await expect(about.locator('[data-out="version"]')).toHaveText('Version ' + version);
-        await expect(page.locator('.prefs [data-act="copyurl"]')).toHaveText('Copy link');
+        await expect(page.locator('.prefs [data-act="openrepo"]')).toHaveText('Open');
       } else {
         await expect(about.locator('[data-out="version"]')).toHaveText('Demo with sample files');
-        await expect(page.locator('.prefs a.mini')).toHaveAttribute('href', 'https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK');
+        await expect(page.locator('.prefs a.mini')).toHaveAttribute('href', 'https://github.com/blakazulu/helm');
         await expect(page.locator('.prefs a.mini')).toHaveAttribute('target', '_blank');
       }
-      await expect(page.locator('.prefs .url')).toHaveText('https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK');
+      await expect(page.locator('.prefs .pf-row', { hasText: 'Source code' }).locator('.url')).toHaveText('github.com/blakazulu/helm');
       // The logs button is in Logs only, not again in About
       await expect(page.locator('.prefs [data-act="logs"], .prefs [data-act="copylog"]')).toHaveCount(0);
       // Tab stays inside the sheet, and Shift+Tab wraps from the first control to the last
@@ -629,11 +629,12 @@ bodies.push(['the board behind is inert, a closing sheet reopens in place, and t
         await expect(sheet(page)).toHaveCount(1);
         await expect(sheet(page)).toHaveClass(/\bon\b/);
       }
-      // The left search: "sudo" finds Shells only in the artifact (its Run as administrator); in the app it is Administrator's word
+      // The left search: "sudo" no longer finds Shells, and "artifact" finds nothing (the Claude artifact is gone)
       const q = page.locator('.prefs [data-navq]');
       await q.fill('sudo');
-      if (w === 'app') await expect(page.locator('.prefs .pf-it[data-sec="shells"]')).toHaveClass(/\bdim\b/);
-      else await expect(heading(page)).toHaveText('Shells');
+      await expect(page.locator('.prefs .pf-it[data-sec="shells"]')).toHaveClass(/\bdim\b/);
+      await q.fill('artifact');
+      await expect(page.locator('.prefs .pf-it[data-sec="about"]')).toHaveClass(/\bdim\b/);
       await q.fill('');
       await page.keyboard.press('Escape');
       await closed(page);

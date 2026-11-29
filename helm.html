@@ -2580,7 +2580,6 @@ function hkRecKey(e){
    board closes it. A click opens it with a spring; a key opens and closes it at once (no motion from the
    keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
    canvas-terminal-shell; Start as administrator in the app's settings file). */
-const ARTIFACT_URL='https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK';
 const HELM_REPO='https://github.com/blakazulu/helm';
 const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null};
 const PF_IC={
@@ -2605,13 +2604,13 @@ const PF_SECTIONS=[
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
- {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm artifact link claude.ai reset defaults'},
+ {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults'},
  {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
 const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
 const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
 const pfSwitch=(k,label,on,dis)=>`<button class="switch" role="switch" data-sw="${k}" aria-label="${esc(label)}" aria-checked="${!!on}"${dis?' disabled':''}></button>`;
 function pfVersion(){
-  if(!IN_TAURI)return REAL?'Running in the Claude app':'Demo with sample files';
+  if(!IN_TAURI)return 'Demo with sample files';
   if(PF.version)return 'Version '+PF.version;
   window.__TAURI__.app.getVersion().then(v=>{PF.version=v;const o=PF.el?.querySelector('[data-out=version]');if(o)o.textContent='Version '+v;}).catch(()=>{});
   return 'Version';
@@ -2632,7 +2631,7 @@ const PF_ROW={
  logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
  about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small></div></div>`,
- aboutUrl:()=>`<div class="pf-row"><div class="lb">Helm on claude.ai<small class="url">${ARTIFACT_URL}</small></div>${IN_TAURI?'<button class="mini" data-act="copyurl">Copy link</button>':`<a class="mini" href="${ARTIFACT_URL}" target="_blank" rel="noopener">Open</a>`}</div>`,
+ aboutUrl:()=>`<div class="pf-row"><div class="lb">Source code<small class="url">${HELM_REPO.replace(/^https:\/\//,'')}</small></div>${IN_TAURI?'<button class="mini" data-act="openrepo">Open</button>':`<a class="mini" href="${HELM_REPO}" target="_blank" rel="noopener">Open</a>`}</div>`,
  reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`,
  /* Agents: notifications, and Claude Code hooks (the Helm app; only on a click, after showing what changes) */
  notify:()=>`<div class="pf-row top"><div class="lb">Notifications<small>When an agent finishes, fails or starts waiting, or a watch's output changes, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.</small></div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
@@ -2788,7 +2787,7 @@ function pfClick(e){
   const a=t.closest('[data-act]')?.dataset.act;
   if(a==='logs')window.__TAURI__.core.invoke('log_open_folder').catch(()=>toast('Could not open the logs folder'));
   else if(a==='copylog')navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));
-  else if(a==='copyurl')navigator.clipboard?.writeText(ARTIFACT_URL).then(()=>toast('Link copied')).catch(()=>toast('Copy was blocked'));
+  else if(a==='openrepo')desktop.helm.openWeb(HELM_REPO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
   else if(a==='keys-reset'){HKB={};hkSaved();hkApply();PF.rec=PF.msg=null;hkPaint();toast('Shortcuts reset to defaults');}
   else if(a==='restart'){closePrefs(true);restartApp();}
@@ -3633,7 +3632,6 @@ function pvSrcdoc(text,scripts,files){
 }
 const DEVICES=[[375,'Phone'],[768,'Tablet'],[1280,'Laptop'],[0,'Fill']],PV_CTRL_I='helm-preview:ctrl-i';
 /* the Claude desktop app has no separate origin for the page, so Run scripts stays off there */
-const pvScriptsOk=()=>!(REAL&&!IN_TAURI);
 function htmlViewer(host){
   const ev=pvEmitter(),el=pvDiv('htv'),text=host.text;
   el.innerHTML=`<div class="hstage"><div class="hdev"></div></div>`;
@@ -3661,7 +3659,7 @@ function htmlViewer(host){
   const v={type:'html',el,ev,lines,title,files:viaApp&&!!host.path,
     get device(){return device;},get scale(){return scale;},get scripts(){return scripts;},get frameWin(){return fr.contentWindow;},
     setDevice(d){device=d;W.to(d||avail().w);ev.emit('device');},
-    setScripts(on){if(on&&!pvScriptsOk())return;scripts=on;load(on);log.info('preview','html scripts',{on});ev.emit('scripts');},
+    setScripts(on){scripts=on;load(on);log.info('preview','html scripts',{on});ev.emit('scripts');},
     stat(){return (scripts?'Sandboxed: scripts on, network off':'Sandboxed: scripts and network off')+(device?`  ·  ${device} px${scale<1?' at '+Math.round(scale*100)+'%':''}`:'');},
     destroy(){dead=true;gen++;ro.disconnect();W.stop();if(pid)desktop.helm.previewDrop(pid).catch(()=>{});pid=null;fr.remove();}};
   log.info('preview','opened',{type:'html',bytes:host.size});
@@ -3867,7 +3865,7 @@ function inspPanel(host,v){
     const draw=()=>{const a=document.activeElement,had=a&&P.contains(a)?(a.dataset.w??(a.matches('[data-sw]')?'sw':null)):null;
       P.innerHTML=`<div class="is-h">Device width</div><div class="devs">${DEVICES.map(([w,n])=>`<button class="dev" data-w="${w}" aria-pressed="${v.device===w}"><b>${n}</b><span>${w?w+' px':'window'}</span></button>`).join('')}</div>
       <div class="is-sum">${v.device?`${v.device} px wide${v.scale<1?`, scaled to ${Math.round(v.scale*100)}% to fit`:''}`:'The page fills the window.'}</div>
-      <div class="is-h">Sandbox</div><button class="sw" role="switch" aria-checked="${v.scripts}" data-sw${pvScriptsOk()?'':' disabled'}>Run scripts<span class="switch" aria-hidden="true"></span></button>${pvScriptsOk()?'':'<div class="is-sum">Run scripts is available in the Helm app.</div>'}
+      <div class="is-h">Sandbox</div><button class="sw" role="switch" aria-checked="${v.scripts}" data-sw>Run scripts<span class="switch" aria-hidden="true"></span></button>
       <div class="is-fixed">Network<span>blocked</span></div><div class="is-fixed">Cookies and storage<span>blocked</span></div><div class="is-fixed">Forms and pop-ups<span>blocked</span></div>
       <div class="is-sum">${v.files?`Files in its folder (CSS, images, fonts, media${v.scripts?', scripts':''}) load. Nothing loads from the internet, so web fonts and CDN styles do not.`:'Files next to it (CSS, images, scripts) do not load here, so the page may look unstyled.'}</div>
       <div class="is-h">Page</div><dl class="kv">${v.title?`<dt>Title</dt><dd title="${esc(v.title)}">${esc(v.title)}</dd>`:''}<dt>Lines</dt><dd>${nf(v.lines)}</dd><dt>Size</dt><dd>${fmtSize(host.size)}</dd></dl>`;
@@ -6923,15 +6921,14 @@ gpEl.addEventListener('click',e=>{
 
 /* ---- remote status (round 13, mockups/round13-remote.html variant 1 "Row marks"): CI, the live Netlify site, PRs and
    the changelog of each active project. The Helm app asks Rust (remote.rs: gh and netlify-cli, no shell), the demo has
-   fixed samples, the Claude artifact shows nothing. Polled only while Helm has the focus: every 180 s, every 45 s for
+   fixed samples. Polled only while Helm has the focus: every 180 s, every 45 s for
    20 minutes after a push seen in that project, and from the popover's refresh. Marks and the popover only read REM.
    Logged: counts only (Rust), never URLs, titles or CI text. ---- */
 const REM={by:new Map(),hot:new Map(),busy:false,timer:0,polls:0};
 const RM_EVERY=180000,RM_HOT=45000,RM_HOT_FOR=20*60000,RM_STALE=15*60000;
-const rmOn=()=>IN_TAURI||!REAL;
 function rmOf(r){return r?REM.by.get(FS.norm(r.top))||null:null;}
 /* a push seen in a project (its unpushed commits went to 0): CI and Netlify start now, so look more often for a while */
-function rmPushed(r,was,wasBr){if(!rmOn()||!(was>0)||(r.ahead||0)>0||(wasBr!=null&&r.branch!==wasBr))return;REM.hot.set(FS.norm(r.top),Date.now()+RM_HOT_FOR);if(!document.hidden&&document.hasFocus())rmPoll(false,r.top);}
+function rmPushed(r,was,wasBr){if(!(was>0)||(r.ahead||0)>0||(wasBr!=null&&r.branch!==wasBr))return;REM.hot.set(FS.norm(r.top),Date.now()+RM_HOT_FOR);if(!document.hidden&&document.hasFocus())rmPoll(false,r.top);}
 const DEMO_REMOTE=(()=>{const m=60000,now=Date.now(),gh='https://github.com/demo/',nf='https://app.netlify.com/sites/';return {
   'pixel-notes':{ci:{state:'fail',summary:'e2e (webkit) failed',detail:'build › Run e2e',note:"Locator not found: getByRole('button', { name: 'Save' })",url:gh+'pixel-notes/actions/runs/1',at:now-6*m},
     deploy:{state:'ok',summary:'Live on Netlify (build skipped)',url:nf+'pixel-notes/deploys',at:now-4*m},
@@ -6945,7 +6942,7 @@ const DEMO_REMOTE=(()=>{const m=60000,now=Date.now(),gh='https://github.com/demo
 /* only=a project's top: that one now (the popover's refresh, a push); force also skips Rust's site and PR caches */
 function rmAgain(){const a=REM.again;REM.again=null;if(a)rmPoll(a.force,a.only);}
 async function rmPoll(force,only){
-  if(!rmOn())return;if(REM.busy){if(force||only)REM.again={force,only};return;}if(!force&&!only&&(document.hidden||!document.hasFocus()))return;
+  if(REM.busy){if(force||only)REM.again={force,only};return;}if(!force&&!only&&(document.hidden||!document.hasFocus()))return;
   const now=Date.now();
   const due=(only?[REPOS.get(FS.norm(only))].filter(Boolean):activeRepos()).filter(r=>{if(force||only)return true;
     const k=FS.norm(r.top),got=REM.by.get(k),hot=(REM.hot.get(k)||0)>now;return !got||now-(got.at||0)>=(hot?RM_HOT:RM_EVERY);});
@@ -6995,9 +6992,9 @@ function rmHTML(r){
   if(!rows.length)return '';
   const t=new Date(x.at),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
   const acts=x.ci?.state==='fail'?`<div class="rm-acts">${x.ci.url?'<button class="mini" data-rm="logs">Open logs</button>':''}<button class="mini pri" data-rm="why">Ask Claude why</button></div>`:'';
-  return `<div class="rm-h">Remote<span class="sp"></span>${rmOn()?`<button class="rm-rf" data-rm="refresh" title="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button>`:''}</div><div class="rm-list">${rows.join('')}</div>${acts}`;
+  return `<div class="rm-h">Remote<span class="sp"></span><button class="rm-rf" data-rm="refresh" title="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button></div><div class="rm-list">${rows.join('')}</div>${acts}`;
 }
-function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openWeb(url).catch(e=>toast('Could not open: '+e.message));else if(REAL)window.open(url,'_blank','noopener');else toast('Opens in your browser in the Helm app');}
+function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openWeb(url).catch(e=>toast('Could not open: '+e.message));else toast('Opens in your browser in the Helm app');}
 /* the person's own ask, typed into the project's Claude window: only one ready for a prompt (idle, done or failed), the
    front-most first. A window that is working or waiting on a question is never typed into (a digit would pick a menu
    option); a new window gets it only once it is idle, never after a timeout. One ask per project at a time; control
@@ -7020,7 +7017,7 @@ async function rmAskWhy(r){
     toast('Asked Claude in '+ckName(t));jump(t);ckSoon(t,500);
   }finally{RM_ASKING.delete(k);}
 }
-function rmStart(){if(!rmOn()||REM.timer)return;REM.timer=setInterval(()=>rmPoll(false),15000);setTimeout(()=>rmPoll(false),REAL?3000:200);
+function rmStart(){if(REM.timer)return;REM.timer=setInterval(()=>rmPoll(false),15000);setTimeout(()=>rmPoll(false),REAL?3000:200);
   window.addEventListener('focus',()=>setTimeout(()=>rmPoll(false),500));}
 /* ---- Claude popover: recent sessions (resume one) and folders (start Claude there), anchored to the Claude zone
    or the rail's Claude button. Built when it opens; the list comes from Claude Code's own session files. ---- */
@@ -8277,7 +8274,7 @@ async function svPvLoad(t){
     let text='';try{const r=await FS.load(pv.mock);text=r.kind==='text'?r.text:'';}catch{}
     if(g!==pv.gen)return;
     const viaApp=IN_TAURI&&!!desktop?.helm?.previewPut;
-    const scripts=pvScriptsOk()&&REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
+    const scripts=REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
     fr.setAttribute('sandbox',scripts?'allow-scripts':'');
     if(viaApp){try{const id=await desktop.helm.previewPut(doc,scripts,FS.parent(pv.mock),baseName(pv.mock));if(g!==pv.gen){desktop.helm.previewDrop(id).catch(()=>{});return;}
         if(pv.pid)desktop.helm.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=pvPageUrl(id,baseName(pv.mock));}
