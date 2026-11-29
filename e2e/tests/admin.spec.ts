@@ -12,8 +12,8 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
  * only; sandbox mode never relaunches, so these tests check everything around
  * it: the state Rust reports, the settings file, the switch and Restart now in
  * Settings > Administrator (with its unsaved-file prompt), and the "Running
- * without admin" note, played with HELM_E2E_ADMIN_DECLINED=1. The demo page (the
- * artifact) keeps its per-window Run as administrator switch, in Settings > Shells.
+ * without admin" note, played with HELM_E2E_ADMIN_DECLINED=1. The demo page has
+ * no administrator switch.
  */
 
 const invoke = (page: Page, cmd: string, args?: Record<string, unknown>) =>
@@ -214,10 +214,9 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
       const { page } = app;
       await expect(page.locator('#toast')).toHaveText('Running without admin');
       expect(await invoke(page, 'admin_state')).toMatchObject({ start_admin: true, declined: true });
-      // Normal shells: no ADMIN tag (unless the test run itself is elevated), no Sudo.
+      // Normal shells: no ADMIN tag (unless the test run itself is elevated).
       await expect.poll(() => page.evaluate(() => (globalThis as any).eval('tiles').filter((t: any) => t.term).length)).toBe(1);
       if (!runnerElevated()) await expect(page.locator('section.tile .adm')).toHaveCount(0);
-      expect(await page.evaluate(() => (globalThis as any).eval('ADMIN.mode'))).not.toBe('sudo');
       await expect.poll(() => logText(root)).toMatch(/admin state .*declined=true/);
       // The switch is still on but Helm runs without admin: Restart now offers another try.
       if (!runnerElevated()) {
@@ -250,24 +249,19 @@ test.describe('start as administrator', { tag: ['@app', '@admin'] }, () => {
   });
 });
 
-test.describe('demo admin switch', { tag: ['@demo', '@admin', '@settings'] }, () => {
-  test('the artifact keeps its per-window Run as administrator switch, in Settings > Shells', async ({ preview }) => {
-    const { page, consoleErrors } = preview;
-    await page.locator('#new-btn').click();
-    await expect(page.locator('.menu.on')).not.toContainText('administrator');
-    await page.keyboard.press('Escape');
+test.describe('demo admin', { tag: ['@demo', '@admin', '@settings'] }, () => {
+  test('the demo has no administrator switch, and an old saved switch is ignored', async ({ page, previewServer }) => {
+    // An old demo session saved the artifact's Sudo switch as on.
+    await page.addInitScript(() => localStorage.setItem('canvas-terminal-admin', 'true'));
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await page.goto(previewServer + '/_preview.html');
+    await expect(page.locator('section.tile')).toHaveCount(3);
+    await expect(page.locator('section.tile .adm')).toHaveCount(0);
     await page.locator('#set-btn').click();
     await page.locator('.prefs .pf-it[data-sec="shells"]').click();
-    await expect(page.locator('.prefs .pf-it[data-sec="admin"]')).toHaveCount(0);
-    const tg = page.locator('.prefs.on .pf-row', { hasText: 'Run as administrator' });
-    await expect(tg).toContainText('Run as administrator');
-    await expect(tg).toContainText('Applies once installed: each new window asks Windows for admin approval.');
-    await expect(tg).not.toContainText('Start as administrator');
-    await expect(tg.locator('.restart')).toHaveCount(0);
-    const sw = tg.locator('.switch');
-    const before = await sw.getAttribute('aria-checked');
-    await sw.click();
-    await expect(sw).toHaveAttribute('aria-checked', before === 'true' ? 'false' : 'true');
-    expect(consoleErrors).toEqual([]);
+    await expect(page.locator('.prefs.on')).toContainText('Shells');
+    await expect(page.locator('.prefs.on .pf-row', { hasText: 'Run as administrator' })).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 });

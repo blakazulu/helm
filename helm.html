@@ -2575,11 +2575,11 @@ function hkRecKey(e){
 /* ==================== Settings sheet ====================
    One glass sheet centered over a dimmed board, like System Settings: sections on the left, the chosen
    one on the right, Keyboard shortcuts last. Built when it opens and removed when it closes, so nothing of
-   it runs while it is shut. Opened from the top bar (the app) or the sidebar header and the rail (artifact
-   and demo), and with Ctrl+, (Settings) or Ctrl+/ (Keyboard shortcuts). Escape or a click on the dimmed
+   it runs while it is shut. Opened from the top bar (the app) or the sidebar header and the rail (the
+   demo), and with Ctrl+, (Settings) or Ctrl+/ (Keyboard shortcuts). Escape or a click on the dimmed
    board closes it. A click opens it with a spring; a key opens and closes it at once (no motion from the
    keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
-   canvas-terminal-shell, canvas-terminal-admin; Start as administrator in the app's settings file). */
+   canvas-terminal-shell; Start as administrator in the app's settings file). */
 const ARTIFACT_URL='https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK';
 const HELM_REPO='https://github.com/blakazulu/helm';
 const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null};
@@ -2595,12 +2595,12 @@ const PF_IC={
  info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7.5v.01"/></svg>',
  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/></svg>',
  ship:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'};
-/* k: words the left search finds a section by (kWeb: only outside the app). app: only in the Helm desktop app */
+/* k: words the left search finds a section by. app: only in the Helm desktop app */
 const PF_SECTIONS=[
  {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance'},
  {id:'terminal',name:'Terminal',c:'#30D158',ic:'term',k:'code font monospace terminal history scrollback lines'},
  {id:'search',name:'Search',c:'#66D4CF',ic:'search',k:'search find file names contents shift twice terminal index ripgrep'},
- {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl',kWeb:'run as administrator admin sudo'},
+ {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl'},
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
@@ -2625,8 +2625,6 @@ const PF_ROW={
  history:()=>`<div class="pf-row"><div class="lb">Terminal history<small>Lines each terminal keeps to scroll back</small></div><select data-set="history" aria-label="Terminal history">${pfOpts(HISTORY_OPTS.map(n=>({id:n,name:n.toLocaleString('en-US')+' lines'})),SET.history)}</select></div>`,
  shells:()=>{const def=defaultShell().id;
   return `<div class="pf-shells">${SHELLS.map(sh=>`<div class="pf-shell" style="--c:${SHELL_C[sh.id]||'#98989D'}"><span class="g">${esc(sh.g)}</span><span class="nm">${esc(sh.name)}</span>${sh.file?`<span class="pt" title="${esc(sh.file)}">${esc(sh.file)}</span>`:''}<button class="def${sh.id===def?' on':''}" data-shell="${esc(sh.id)}" aria-pressed="${sh.id===def}" aria-label="Make ${esc(sh.name)} the default shell">${sh.id===def?'Default':'Set default'}</button></div>`).join('')}</div>`;},
- /* the artifact: Sudo for Windows per window (the app's switch is Start as administrator) */
- runAdmin:()=>`<div class="pf-row top"><div class="lb">Run as administrator<small data-out="adminNote">${esc(adminNote())}</small></div>${pfSwitch('runAdmin','Run new windows as administrator',ADMIN.mode==='elevated'||ADMIN.want,ADMIN.mode==='elevated')}</div>`,
  startAdmin:()=>`<div class="pf-row top"><div class="lb">Start as administrator<small data-out="adminNote">${esc(adminNote())}</small><button class="mini pri restart" data-act="restart"${adminMismatch()?'':' hidden'}>Restart now</button></div>${pfSwitch('startAdmin','Start Helm as administrator',ADMIN.start)}</div>`,
  shiftSearch:()=>`<div class="pf-row top"><div class="lb">Shift twice works inside a terminal or editor<small>Off: in a terminal, the editor or a text field, Shift goes to them and the file search stays closed</small></div>${pfSwitch('shiftSearch','Shift twice works inside a terminal or editor',SET.shiftSearch)}</div>`,
  index:()=>`<div class="pf-row top"><div class="lb">Index<small data-out="index">${esc(spIndexText())}</small></div></div>`,
@@ -2667,7 +2665,7 @@ async function hooksUninstall(){
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
-    shells:[[REAL?'Shells found on this computer':'Shells',['shells']],...(!IN_TAURI&&ADMIN.mode!=='na'?[['Administrator',['runAdmin']]]:[])],
+    shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
     admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','hooks']]],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
 }
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
@@ -2675,7 +2673,7 @@ function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,startAdmin:ADMIN.start,runAdmin:ADMIN.mode==='elevated'||ADMIN.want};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,startAdmin:ADMIN.start};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -2758,7 +2756,7 @@ function pfInput(e){
     /* the left search finds a section by its words (and Keyboard shortcuts by any shortcut) and shows the first one found */
     const q=t.value.trim().toLowerCase();let first=null;
     for(const b of PF.el.querySelectorAll('.pf-it')){const s=PF_SECTIONS.find(x=>x.id===b.dataset.sec);
-      const hit=!q||s.name.toLowerCase().includes(q)||s.k.includes(q)||(!IN_TAURI&&!!s.kWeb?.includes(q))||(s.id==='keys'&&KEYS.some(g=>keysHere(g).some(it=>it.d.toLowerCase().includes(q))));
+      const hit=!q||s.name.toLowerCase().includes(q)||s.k.includes(q)||(s.id==='keys'&&KEYS.some(g=>keysHere(g).some(it=>it.d.toLowerCase().includes(q))));
       b.classList.toggle('dim',!hit);if(hit&&!first)first=s.id;}
     if(q&&first&&first!==PF.cur)pfShow(first,false);
     return;}
@@ -2780,7 +2778,6 @@ function pfClick(e){
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
-    else if(k==='runAdmin'){if(ADMIN.mode==='elevated')return;ADMIN.want=!ADMIN.want;store.set('canvas-terminal-admin',ADMIN.want);pfSync();}
     else if(k==='startAdmin'){
       /* the Helm app: one switch for the whole app, kept in its settings file and applied on the next launch */
       const on=!ADMIN.start;ADMIN.start=on;pfSync();
@@ -2837,36 +2834,25 @@ function prefsKey(e){
 /* ==================== shells ==================== */
 const SHELL_C={pwsh:'#0A84FF',powershell:'#5E5CE6',cmd:'#98989D',gitbash:'#FF9F0A',wsl:'#30D158',login:'#64D2FF',zsh:'#64D2FF',bash:'#FF9F0A',fish:'#30D158'};
 let SHELLS=[{id:'pwsh',name:'PowerShell 7',g:'PS'},{id:'powershell',name:'Windows PowerShell',g:'PS'},{id:'cmd',name:'Command Prompt',g:'C:'},{id:'gitbash',name:'Git Bash',g:'$'}];
-/* want: the artifact's per-window Sudo switch. In the Helm app (Tauri) the switch is Start as administrator instead:
-   app is what Rust reported (elevated, start_admin, launched_admin, declined, deelevate_failed), start the setting now,
-   launched its value when this Helm started. Restart now shows while the setting and the running Helm differ. */
-const ADMIN={want:store.get('canvas-terminal-admin')??true,mode:'demo',sudoPath:'sudo.exe',warned:false,app:null,start:true,launched:true,saving:Promise.resolve()};
+/* Start as administrator (the Helm app): app is what Rust reported (elevated, start_admin, launched_admin, declined,
+   deelevate_failed), start the setting now, launched its value when this Helm started. Restart now shows while the
+   setting and the running Helm differ. mode: 'elevated' or 'none' in the app, 'demo' in the demo. */
+const ADMIN={mode:'demo',app:null,start:true,launched:true,saving:Promise.resolve()};
 const defaultShell=()=>{const id=store.get('canvas-terminal-shell')||'pwsh';return SHELLS.find(s=>s.id===id)||SHELLS[0];};
 const shellById=id=>SHELLS.find(s=>s.id===id)||defaultShell();
-const isElevated=()=>ADMIN.mode==='elevated'||(ADMIN.want&&(ADMIN.mode==='sudo'||ADMIN.mode==='demo'));
+const isElevated=()=>ADMIN.mode==='elevated';
 const adminMismatch=()=>ADMIN.start!==(ADMIN.mode==='elevated');
-function adminNote(){if(IN_TAURI){const el=ADMIN.mode==='elevated';
-    if(!adminMismatch())return el?'Helm is running as administrator, so every shell is admin. A change applies when Helm restarts.'
-      :'When on, Windows asks once for admin approval as Helm opens. A change applies when Helm restarts.';
-    return el?'Helm is still running as administrator. Restart Helm to run without admin.'
-      :'Helm is running without admin. Restart Helm to ask Windows for admin approval.';}
-  return{demo:'Applies once installed: each new window asks Windows for admin approval.',elevated:'The Claude app runs as administrator, so every shell is admin.',
-  sudo:'Each new window asks Windows for admin approval (UAC).',none:'Not available yet: turn on Sudo for Windows in Settings > System > Advanced and set it to Inline, or run the Claude app as administrator.',
-  na:'Not available on this system.'}[ADMIN.mode];}
+function adminNote(){const el=ADMIN.mode==='elevated';
+  if(!adminMismatch())return el?'Helm is running as administrator, so every shell is admin. A change applies when Helm restarts.'
+    :'When on, Windows asks once for admin approval as Helm opens. A change applies when Helm restarts.';
+  return el?'Helm is still running as administrator. Restart Helm to run without admin.'
+    :'Helm is running without admin. Restart Helm to ask Windows for admin approval.';}
 const toPosix=p=>p.replace(/^([A-Za-z]):/,(m,d)=>'/'+d.toLowerCase()).replace(/\\/g,'/');
-async function detectShells(win){
+/* the Helm app (Windows) decided admin at launch (Start as administrator), so this only finds the shells */
+async function detectShells(){
   const ex=c=>desktop.childProcess.exec(c,{timeout:6000}).then(r=>r.code===0?r.stdout:'').catch(()=>'');
   const first=s=>(s||'').split(/\r?\n/).map(x=>x.trim()).find(Boolean);
-  if(!win){
-    const list=[{id:'login',name:'Login shell',g:'$',args:()=>[]}];
-    for(const [id,ps] of [['zsh',['/bin/zsh','/opt/homebrew/bin/zsh']],['bash',['/bin/bash','/opt/homebrew/bin/bash']],['fish',['/opt/homebrew/bin/fish','/usr/local/bin/fish','/usr/bin/fish']]])
-      for(const p of ps)if(await desktop.fs.exists(p).catch(()=>false)){list.push({id,name:id,g:'$',file:p,args:()=>['-l']});break;}
-    ADMIN.mode='na';return list;
-  }
-  /* the Helm app decided admin at launch (Start as administrator): no Sudo or elevation checks there */
-  const T=IN_TAURI;
-  const [pw,ps,cs,wl,su,net,reg]=await Promise.all([ex('where pwsh'),ex('where powershell'),ex('echo %ComSpec%'),ex('wsl.exe --list --quiet'),T?'':ex('where sudo'),
-    T?false:desktop.childProcess.exec('net session',{timeout:6000}).then(r=>r.code===0).catch(()=>false),T?'':ex('reg query HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Sudo /v Enabled')]);
+  const [pw,ps,cs,wl]=await Promise.all([ex('where pwsh'),ex('where powershell'),ex('echo %ComSpec%'),ex('wsl.exe --list --quiet')]);
   const list=[];
   if(first(pw))list.push({id:'pwsh',name:'PowerShell 7',g:'PS',file:first(pw),args:cwd=>['-NoLogo','-WorkingDirectory',cwd]});
   list.push({id:'powershell',name:'Windows PowerShell',g:'PS',file:first(ps)||'powershell.exe',args:cwd=>['-NoLogo','-NoExit','-Command',`Set-Location -LiteralPath '${cwd.replace(/'/g,"''")}'`]});
@@ -2875,10 +2861,7 @@ async function detectShells(win){
     if(await desktop.fs.exists(p).catch(()=>false)){list.push({id:'gitbash',name:'Git Bash',g:'$',file:p,args:cwd=>['-c',`export CHERE_INVOKING=1; cd '${toPosix(cwd).replace(/'/g,"'\\''")}' && exec bash -l -i`]});break;}
   const distro=first((wl||'').replace(/\u0000/g,''));
   if(distro)list.push({id:'wsl',name:'WSL ('+distro+')',g:'~$',file:'wsl.exe',args:cwd=>['--cd',cwd]});
-  const m=(reg||'').match(/Enabled\s+REG_DWORD\s+0x([0-9a-f]+)/i),sv=m?parseInt(m[1],16):0;
-  if(T){ADMIN.mode=ADMIN.app?.elevated?'elevated':'none';return list;}
-  ADMIN.sudoPath=first(su)||'sudo.exe';
-  ADMIN.mode=net?'elevated':(first(su)&&sv===3)?'sudo':'none';
+  ADMIN.mode=ADMIN.app?.elevated?'elevated':'none';
   return list;
 }
 
@@ -4926,8 +4909,6 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[sh.id]||'';
   t.el.querySelector('.bar b').after(tag);
   if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.title='Running as administrator';tag.after(a);}
-  if(REAL&&!IN_TAURI&&ADMIN.want&&!t.elevated&&ADMIN.mode==='none'&&!ADMIN.warned){ADMIN.warned=true;
-    term.write('\x1b[38;2;255;214;10mNot running as admin. Turn on Sudo for Windows (Settings > System > Advanced, mode: Inline), or run the Claude app as administrator.\x1b[0m\r\n');}
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
@@ -9331,28 +9312,23 @@ async function startReal(){
     async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
     async load(p){const st=await desktop.fs.stat(p);
       if(st.size>2*1048576)return{kind:'large',size:st.size};
-      /* lossy: not valid UTF-8, so its bad bytes became U+FFFD and a save would destroy them (shown read-only).
-         The Helm app knows for sure; the Claude API only gives the text, where U+FFFD is the sign. */
-      let text,lossy;if(IN_TAURI)({text,lossy}=await desktop.helm.readText(p));else{text=await desktop.fs.readFile(p,'utf8');lossy=text.includes('\uFFFD');}
+      /* lossy: not valid UTF-8, so its bad bytes would become U+FFFD and a save would destroy them (shown read-only) */
+      const {text,lossy}=await desktop.helm.readText(p);
       if(text.includes('\u0000'))return{kind:'binary'};return{kind:'text',text,lossy};},
-    /* a file's bytes for the previews: the Helm app reads them raw (at most `cap`); the Claude app reads base64,
-       whole, up to PV_B64. Over `cap` it is "large" unless `head` asks for the first part (a big CSV). */
+    /* a file's bytes for the previews, raw (at most `cap`). Over `cap` it is "large" unless `head` asks for the
+       first part (a big CSV). */
     async bytes(p,cap,head){const st=await desktop.fs.stat(p);if(st.size>cap&&!head)return{kind:'large',size:st.size};
-      let bytes;if(IN_TAURI)bytes=new Uint8Array(await desktop.helm.readBytes(p,cap));
-      else{if(st.size>PV_B64)return{kind:'large',size:st.size};bytes=b64bytes(await desktop.fs.readFile(p,'base64'));if(bytes.length>cap)bytes=bytes.subarray(0,cap);}
+      const bytes=new Uint8Array(await desktop.helm.readBytes(p,cap));
       return{kind:'bytes',bytes,size:Math.max(st.size,bytes.length),partial:st.size>bytes.length};},
-    /* video and audio: the Helm app streams them (a token for this one file, media.rs); the Claude app reads
-       them whole as base64, up to PV_B64, into a data URL */
+    /* video and audio stream from disk (a token for this one file, media.rs) */
     async media(p){const mime=MEDIA_MIME[extOf(p)]||'application/octet-stream',cap=waveCap(p);
-      if(IN_TAURI){const o=await desktop.helm.mediaOpen(p);let open=true,id=o.id;
+      const o=await desktop.helm.mediaOpen(p);let open=true,id=o.id;
         const m={kind:'url',url:'http://helmmedia.localhost/'+id,size:o.size,mime,stream:true,
           read:async()=>o.size<=cap?new Uint8Array(await desktop.helm.readBytes(p,cap)):null,
           /* a new token for the same file (the player lost its stream), the old one dropped */
           async reopen(){const n=await desktop.helm.mediaOpen(p);if(!open){desktop.helm.mediaClose(n.id).catch(()=>{});throw new Error('closed');}
             desktop.helm.mediaClose(id).catch(()=>{});id=n.id;return m.url='http://helmmedia.localhost/'+id;},
-          close(){if(open){open=false;desktop.helm.mediaClose(id).catch(()=>{});}}};return m;}
-      const st=await desktop.fs.stat(p);if(st.size>PV_B64)return{kind:'large',size:st.size};const b64=await desktop.fs.readFile(p,'base64');
-      return{kind:'url',url:'data:'+mime+';base64,'+b64,size:st.size,mime,stream:false,read:async()=>st.size<=cap?b64bytes(b64):null,close(){}};},
+          close(){if(open){open=false;desktop.helm.mediaClose(id).catch(()=>{});}}};return m;},
     async orig(p){const o=chgOf(p),repo=repoFor(p);if(!o||!repo)return null;if(o.st==='U'||o.st==='A')return '';
       const rel=p.slice(repo.top.length+1).replace(/\\/g,'/');
       const r=await desktop.childProcess.exec(`git show "HEAD:${rel}"`,{cwd:repo.top,timeout:8000});return r.code===0&&!r.truncated?r.stdout:null;},
@@ -9360,15 +9336,13 @@ async function startReal(){
     parent:p=>{const i=Math.max(p.lastIndexOf('\\'),p.lastIndexOf('/'));return i>0?(win&&i===2?p.slice(0,3):p.slice(0,i)):p;}};
   if(IN_TAURI)desktop.helm.scrollbarsAlways?.().then(on=>{if(!on)return;QSB.off=true;document.documentElement.classList.add('bars-always');
     for(const b of [...QSB.bars.values()])qsbDrop(b);tiles.forEach(termBarsAlways);log.info('scroll','always show scrollbars');}).catch(()=>{});
-  SHELLS=await detectShells(win);
+  SHELLS=await detectShells();
   /* hook state files (the Helm app): the folder goes to every shell as HELM_AGENT_DIR, so start it first */
   await ckHooksStart();
   makeSession=(cwd,cols,rows,sh,env)=>{
-    sh=sh||defaultShell();let file=sh.file,args=sh.args?sh.args(cwd):[];
-    const viaSudo=ADMIN.want&&ADMIN.mode==='sudo';
-    if(viaSudo){args=[file||'powershell.exe',...args];file=ADMIN.sudoPath;}
+    sh=sh||defaultShell();const file=sh.file,args=sh.args?sh.args(cwd):[];
     const s=withActivity(desktop.pty.spawn(file,args,{cwd,cols:clamp(2,cols||80,500),rows:clamp(1,rows||24,300),...(env?{env}:{})}));
-    s.elevated=ADMIN.mode==='elevated'||viaSudo;return s;};
+    s.elevated=ADMIN.mode==='elevated';return s;};
   /* start claude once the shell has printed something (after any admin approval) */
   makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
     s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write((cmd||'claude')+'\r'),600);}f(d);});return s;};
@@ -9403,8 +9377,6 @@ async function boot(){
   /* the Helm desktop app: no install banner, access gate or window options, straight to real mode */
   if(IN_TAURI){
     E2E_ROOT=(await window.__TAURI__.core.invoke('helm_e2e').catch(()=>null))?.root??null;
-    /* the sandbox never asks Windows for admin approval: a UAC prompt would stall the tests */
-    if(E2E_ROOT)ADMIN.want=false;
     desktop=tauriDesktop();
     /* Start as administrator was settled before the window opened; the page only reports it */
     ADMIN.app=await desktop.helm.adminState().catch(e=>{log.error('admin','admin state failed',{reason:e.message});return null;});
