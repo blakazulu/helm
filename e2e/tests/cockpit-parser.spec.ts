@@ -83,6 +83,10 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     expect(p.last).toBe('Bash(npx playwright test e2e/tests/inbox.spec.ts)');
     expect(p.ctx).toBe(41);
     expect(p.subs).toEqual([{ name: 'Explore', desc: 'Find every caller of createCoupon' }]);
+    // for the log when a window turns to waiting: how many lines sit under the input box, and how many were read
+    expect(p.box).toBe(true);
+    expect(p.below).toBeGreaterThanOrEqual(0);
+    expect(p.n).toBe(S.lines(S.working).length);
     // the older boxed input
     const o = read(S.oldBox);
     expect(o.st).toBe('working');

@@ -9,6 +9,10 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+### Changed
+
+- When a Claude window is marked Needs you, Helm's log notes why (what it read on the screen and from the hooks, never the screen's text), to track down a window flagged while it was working.
+
 ### Fixed
 
 - A peek opened behind windows once you had switched between windows a few dozen times. Windows now always stay under the peek, Spotlight, the bar and notices.

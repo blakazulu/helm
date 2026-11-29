@@ -7260,6 +7260,8 @@ const AGP=(()=>{
     const out={st:'unknown',box:false,ask:null,task:'',todo:null,last:'',ctx:null,error:'',interrupted:false,subs:[],gone:false};
     const n=L.length;if(!n)return out;
     const b=box(L);let end=n;
+    /* for the log: lines read, and the non-blank lines under the input box (-1: no box) */
+    out.n=n;out.below=b?L.slice(b.end+1).filter(s=>s.trim()).length:-1;
     if(b&&L.slice(b.end+1).filter(s=>s.trim()).length<=10&&!SHELLP.some(r=>r.test(L[n-1]))){out.box=true;end=b.top;}
     /* no menu under a shell prompt: Claude Code has ended there, and a digit must never go to the shell */
     const m=out.box||SHELLP.some(r=>r.test(L[n-1]))?null:menu(L,Math.max(0,n-45));
@@ -7406,7 +7408,10 @@ function ckApply(t,p){
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
     if(st==='working')a.worked=true;
     if(prev==='working'&&st!=='working'&&st!=='waiting')a.endAt=now;
-    log.debug('agents','state',{from:prev,to:st,src:a.src});
+    /* turning to waiting is rare and the one state a wrong reading costs the user: always logged, with why (no screen text) */
+    if(st==='waiting')log.info('agents','state',{from:prev,to:st,src:a.src,scr:p.st,box:!!p.box,lines:p.n,below:p.below,ask:p.ask?.kind||'',menu:!!p.ask?.menu,
+      hook:h?.event||'',hookKind:h?.kind||'',hookAge:h?Math.round((now-h.ts)/1000):null,scrAge:Math.round((now-a.scrAt)/1000),busy:t.state==='busy'});
+    else log.debug('agents','state',{from:prev,to:st,src:a.src});
     /* just answered: the screen may still show the question for a moment, so no second ping for it */
     if(st==='waiting'&&!(now<(a.quietUntil||0)&&a.askKey===a.answeredKey))ckNotify(t,'waiting',a.ask?.q||'');
     else if(st==='done'&&prev==='working')ckNotify(t,'done',a.last||'');
