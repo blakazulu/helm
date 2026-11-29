@@ -437,6 +437,25 @@ pub async fn clip_read() -> Result<ClipFiles, String> {
     .await?
 }
 
+/// Saves the picture on the Windows clipboard (a screenshot) as a PNG in Helm's temp folder and returns its path, or
+/// None when there is no picture (or the clipboard also holds text). Only whether there was one is logged.
+#[tauri::command]
+pub async fn clip_image_save() -> Result<Option<String>, String> {
+    blocking(move || {
+        timed_with("clip", "image", OkLevel::Info, |kv| {
+            let dir = if e2e::active() {
+                e2e::app_data_dir().join("paste")
+            } else {
+                std::env::temp_dir().join("helm-paste")
+            };
+            let file = clip::save_image(&dir)?;
+            kv.num("image", usize::from(file.is_some()));
+            Ok(file.map(|f| f.to_string_lossy().into_owned()))
+        })
+    })
+    .await?
+}
+
 /// Puts sidebar files on the Windows clipboard for Explorer (copy or cut).
 #[tauri::command]
 pub async fn clip_write(paths: Vec<String>, cut: bool) -> Result<(), String> {

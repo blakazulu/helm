@@ -99,6 +99,11 @@ export function setClipImageAndHtml(marker: string) {
   );
 }
 
+/** Only a picture on the clipboard (a screenshot): 3 x 2, pixel (1,1) red, no text. */
+export function setClipImage() {
+  ps(PRE + `$b=New-Object System.Drawing.Bitmap 3,2;$b.SetPixel(1,1,[System.Drawing.Color]::Red);$d.SetImage($b);Put`, {});
+}
+
 /** Image size and the color of pixel (1,1), whether the HTML holds `marker`, and the text. */
 export function getClipImageAndHtml(marker: string): { image: string; html: boolean; text: string } {
   return JSON.parse(

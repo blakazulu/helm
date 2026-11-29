@@ -10,6 +10,7 @@ import {
   getClipFiles,
   getClipImageAndHtml,
   setClipFiles,
+  setClipImage,
   setClipImageAndHtml,
   setClipText,
 } from '../fixtures/clipboard';
@@ -352,6 +353,46 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     await page.keyboard.press('Control+v');
     await expect.poll(() => termText(page, 0), { timeout: 10_000 }).toContain('plain-text-e2e');
     await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Ctrl+V of a picture types its saved PNG path in a Claude window only; text wins over a picture', async ({ app, sandbox }) => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    const dir = path.join(sandbox, '.helm-e2e', 'paste');
+    const pasted = () => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^paste-\d+\.png$/.test(f)) : []);
+    await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);
+    // a Claude window (here a plain shell as its command: what is typed shows on its screen)
+    await read(page, `openAgent(${JSON.stringify(sandbox)},{cmd:'pwsh -NoLogo -NoProfile'})`);
+    await expect.poll(() => read<number>(page, `tiles.filter(t=>t.kind==='agent'&&t.term).length`)).toBe(1);
+    const agentIdx = await read<number>(page, `tiles.filter(t=>t.term).findIndex(t=>t.kind==='agent')`);
+    const agent = page.locator('section.tile.k-agent, section.tile', { has: page.locator('.ck-bell') }).first();
+    await expect.poll(() => termText(page, agentIdx), { timeout: 20_000 }).toContain('PS ');
+
+    // a picture alone: the agent window gets the quoted path of a PNG Helm saved
+    setClipImage();
+    await agent.locator('.term').click();
+    await page.keyboard.press('Control+v');
+    await expect.poll(pasted, { timeout: 10_000 }).toHaveLength(1);
+    const file = path.join(dir, pasted()[0]);
+    await expect.poll(() => termText(page, agentIdx), { timeout: 10_000 }).toContain(file);
+    expect(fs.readFileSync(file).subarray(0, 4).toString('hex')).toBe('89504e47');
+    await page.keyboard.press('Escape');
+
+    // a plain terminal gets nothing of it
+    await read(page, `(()=>{const t=tiles.find(x=>x.kind==='term');bringToFront(t);t.term.focus();})()`);
+    await page.keyboard.press('Control+v');
+    await page.waitForTimeout(1500);
+    expect(await termText(page, 0)).not.toContain('paste-');
+    expect(pasted()).toHaveLength(1);
+
+    // a picture with text (a spreadsheet, a web page): the text is what pastes
+    setClipImageAndHtml('text-wins-e2e');
+    await read(page, `(()=>{const t=tiles.find(x=>x.kind==='agent');bringToFront(t);t.term.focus();})()`);
+    await page.keyboard.press('Control+v');
+    await page.waitForTimeout(2000);
+    expect(pasted()).toHaveLength(1); // no second picture was saved
+    expect((await termText(page, agentIdx)).split(file).length - 1).toBeLessThanOrEqual(1); // and no second path was typed (Escape cleared the first)
     expect(app.consoleErrors).toEqual([]);
   });
 

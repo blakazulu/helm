@@ -449,6 +449,7 @@ pub fn run() {
             commands::window_frame,
             commands::clip_read,
             commands::clip_write,
+            commands::clip_image_save,
             commands::transfer_plan,
             commands::transfer_run,
             commands::fs_recycle,

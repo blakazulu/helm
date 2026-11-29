@@ -25,6 +25,97 @@ pub fn write(paths: &[String], cut: bool) -> Result<(), String> {
     win::write_files(paths, cut)
 }
 
+/// The picture on the clipboard (a screenshot, a copied image) as PNG bytes, or None when there is no picture or the
+/// clipboard also holds text (text wins: a spreadsheet copies both, and the text is what is meant).
+pub fn read_image() -> Result<Option<Vec<u8>>, String> {
+    win::read_image()
+}
+
+/// Saves the clipboard's picture as `paste-<ms>.png` in `dir` (made when missing) and returns the file; pictures in
+/// `dir` older than a day are deleted first. None when the clipboard holds no picture. Nothing is logged here.
+pub fn save_image(dir: &std::path::Path) -> Result<Option<std::path::PathBuf>, String> {
+    let Some(png) = read_image()? else {
+        return Ok(None);
+    };
+    std::fs::create_dir_all(dir).map_err(|e| format!("EIO: {e}"))?;
+    sweep(dir, std::time::Duration::from_secs(24 * 3600));
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let file = dir.join(format!("paste-{ms}.png"));
+    std::fs::write(&file, png).map_err(|e| format!("EIO: {e}"))?;
+    Ok(Some(file))
+}
+
+/// Deletes the pasted pictures in `dir` that are older than `age`.
+fn sweep(dir: &std::path::Path, age: std::time::Duration) {
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for e in rd.flatten() {
+        let old = e
+            .metadata()
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|d| d > age);
+        if old && e.file_name().to_string_lossy().starts_with("paste-") {
+            let _ = std::fs::remove_file(e.path());
+        }
+    }
+}
+
+/// PNG bytes from a clipboard DIB (the format a screenshot is put there in): 24 or 32 bits, bottom-up or top-down.
+/// 32-bit pictures without any alpha are opaque. None for anything else (palettes, 16 bits, compressed).
+pub fn dib_to_png(dib: &[u8]) -> Option<Vec<u8>> {
+    let u32_at = |o: usize| dib.get(o..o + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let hdr = u32_at(0)? as usize;
+    if hdr < 40 || dib.len() < hdr {
+        return None;
+    }
+    let width = u32_at(4)? as i32;
+    let height = u32_at(8)? as i32;
+    let bits = u16::from_le_bytes([*dib.get(14)?, *dib.get(15)?]) as usize;
+    let compression = u32_at(16)?;
+    let clr_used = u32_at(32)? as usize;
+    if width <= 0 || height == 0 || !(bits == 24 || bits == 32) || !(compression == 0 || compression == 3) {
+        return None;
+    }
+    let (w, h, top_down) = (width as usize, height.unsigned_abs() as usize, height < 0);
+    if w > 16384 || h > 16384 || w * h * 4 > 200 << 20 {
+        return None;
+    }
+    let masks = if compression == 3 && hdr == 40 { 12 } else { 0 };
+    let start = hdr + masks + clr_used * 4;
+    let stride = (w * bits).div_ceil(32) * 4;
+    let px = dib.get(start..start + stride * h)?;
+    let step = bits / 8;
+    let any_alpha = bits == 32
+        && (0..w * h).any(|i| {
+            let (r, c) = (i / w, i % w);
+            px[r * stride + c * 4 + 3] != 0
+        });
+    let mut rgba = Vec::with_capacity(w * h * 4);
+    for y in 0..h {
+        let row = if top_down { y } else { h - 1 - y };
+        let line = &px[row * stride..row * stride + w * step];
+        for c in 0..w {
+            let (b, g, r) = (line[c * step], line[c * step + 1], line[c * step + 2]);
+            let a = if bits == 32 && any_alpha { line[c * step + 3] } else { 255 };
+            rgba.extend_from_slice(&[r, g, b, a]);
+        }
+    }
+    let mut out = Vec::new();
+    let mut enc = png::Encoder::new(&mut out, w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut writer = enc.write_header().ok()?;
+    writer.write_image_data(&rgba).ok()?;
+    writer.finish().ok()?;
+    Some(out)
+}
+
 mod win {
     use std::sync::{Mutex, MutexGuard};
     use std::time::Duration;
@@ -125,6 +216,30 @@ mod win {
             }
             Ok(())
         }
+    }
+
+    /// A picture as PNG bytes: the registered "PNG" format when a program put one there, else the DIB Windows keeps for
+    /// every picture (screenshots). None when the clipboard also has text.
+    pub fn read_image() -> Result<Option<Vec<u8>>, String> {
+        const CF_TEXT: u32 = 1;
+        const CF_DIB: u32 = 8;
+        const CF_UNICODETEXT: u32 = 13;
+        let _open = Open::new()?;
+        // SAFETY: the clipboard is open; only availability is asked.
+        let text = unsafe {
+            IsClipboardFormatAvailable(CF_UNICODETEXT).is_ok() || IsClipboardFormatAvailable(CF_TEXT).is_ok()
+        };
+        if text {
+            return Ok(None);
+        }
+        // SAFETY: registering a named format is idempotent.
+        let png_format = unsafe { RegisterClipboardFormatW(w!("PNG")) };
+        if let Some(b) = bytes_of(png_format) {
+            if b.starts_with(&[0x89, b'P', b'N', b'G']) {
+                return Ok(Some(b));
+            }
+        }
+        Ok(bytes_of(CF_DIB).and_then(|d| super::dib_to_png(&d)))
     }
 
     pub fn read_files() -> Result<ClipFiles, String> {
@@ -402,6 +517,56 @@ pub mod test_support {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn dib_becomes_a_png_bottom_up_with_colors_in_place() {
+        // 2 x 2, 24 bits, bottom-up: rows are padded to 8 bytes. The DIB's first row is the picture's bottom row.
+        let mut d = vec![0u8; 40];
+        d[0..4].copy_from_slice(&40u32.to_le_bytes());
+        d[4..8].copy_from_slice(&2i32.to_le_bytes());
+        d[8..12].copy_from_slice(&2i32.to_le_bytes());
+        d[12..14].copy_from_slice(&1u16.to_le_bytes());
+        d[14..16].copy_from_slice(&24u16.to_le_bytes());
+        d.extend_from_slice(&[255, 0, 0, 0, 255, 0, 0, 0]); // BGR: blue, green (bottom row)
+        d.extend_from_slice(&[0, 0, 255, 255, 255, 255, 0, 0]); // BGR: red, white (top row)
+        let png = super::dib_to_png(&d).expect("a png");
+        let mut r = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+        let mut buf = vec![0u8; r.output_buffer_size().unwrap()];
+        r.next_frame(&mut buf).unwrap();
+        assert_eq!(&buf[0..8], &[255, 0, 0, 255, 255, 255, 255, 255]); // top row: red, white
+        assert_eq!(&buf[8..16], &[0, 0, 255, 255, 0, 255, 0, 255]); // bottom row: blue, green
+    }
+
+    #[test]
+    fn dib_32_bits_without_alpha_is_opaque_and_odd_formats_are_refused() {
+        let mut d = vec![0u8; 40];
+        d[0..4].copy_from_slice(&40u32.to_le_bytes());
+        d[4..8].copy_from_slice(&1i32.to_le_bytes());
+        d[8..12].copy_from_slice(&(-1i32).to_le_bytes()); // top-down
+        d[14..16].copy_from_slice(&32u16.to_le_bytes());
+        d.extend_from_slice(&[10, 20, 30, 0]);
+        let png = super::dib_to_png(&d).expect("a png");
+        let mut r = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+        let mut buf = vec![0u8; r.output_buffer_size().unwrap()];
+        r.next_frame(&mut buf).unwrap();
+        assert_eq!(&buf[..4], &[30, 20, 10, 255]);
+        d[14..16].copy_from_slice(&8u16.to_le_bytes());
+        assert!(super::dib_to_png(&d).is_none());
+        assert!(super::dib_to_png(&[1, 2, 3]).is_none());
+    }
+
+    #[test]
+    fn old_pasted_pictures_are_swept_and_other_files_stay() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("paste-1.png"), b"x").unwrap();
+        std::fs::write(dir.path().join("keep.txt"), b"x").unwrap();
+        super::sweep(dir.path(), std::time::Duration::from_secs(3600));
+        assert!(dir.path().join("paste-1.png").exists(), "new files stay");
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        super::sweep(dir.path(), std::time::Duration::from_millis(1));
+        assert!(!dir.path().join("paste-1.png").exists());
+        assert!(dir.path().join("keep.txt").exists());
+    }
+
     use super::*;
 
     #[test]

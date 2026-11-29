@@ -4899,7 +4899,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
   term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);}});
   const pasteKey=()=>{if(held)return;held=[];
-    desktop.helm.clipRead().then(c=>{if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
+    desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   /* keys: term.copy term.paste term.ctrlc term.undo (Ctrl+C itself is left to the shell). By the key's position
@@ -5892,6 +5892,15 @@ function followPaint(){const b=$('#follow-btn');if(!b)return;const on=followOn()
   b.title=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
 $('#follow-btn').addEventListener('click',()=>{SET.follow=!followOn();store.set('canvas-terminal-settings',SET);followPaint();if(followOn())sideFollow(front);});
 followPaint();
+/* A picture on the clipboard (a screenshot) pasted into a Claude window: Rust saves it as a PNG in Helm's temp folder
+   (pictures older than a day are swept) and the file's path is typed, which is how Claude Code takes an image. Text on the
+   clipboard always wins (Rust returns nothing then), and other terminals never get it. Only success or failure is logged. */
+async function pasteImage(t,agent){
+  if(!agent||!IN_TAURI)return null;
+  try{const p=await desktop.helm.clipImage();if(!p)return null;const q=quotePaths(t,[p]);if(q==null)return null;
+    toast('Picture saved and pasted as a file');return q+' ';}
+  catch(e){log.warn('clip','picture paste failed',{reason:String(e&&e.message||e).slice(0,120)});return null;}
+}
 /* ---- paths in terminal output: underlined on hover when they exist, Ctrl+click opens, right-click gives a menu.
    Only the line under the pointer is read (xterm asks per hovered line), never output as it arrives; results are cached for a
    few seconds. Paths are never logged. Executables ask before they run. ---- */
@@ -9091,7 +9100,7 @@ function tauriDesktop(){
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
-      clipRead:()=>call('clip_read'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
       /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
          its path), and the programs holding files open ([{name,pid}]) */
       recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),
