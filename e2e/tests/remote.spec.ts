@@ -17,4 +17,25 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     expect(await rm(page, 'nebula-app', '.deploy?.state')).toBe('running');
     expect(await rm(page, 'orbit-api', '.release?.problem')).toBe('stale');
   });
+  test('marks on project rows and rail chips: failed CI, a building site, a changelog behind', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const row = (name: string) => page.locator(`#tree .row[data-path="${name}"]`);
+    const pixel = await js<string>(page, `dfull('pixel-notes')`);
+    const nebula = await js<string>(page, `dfull('nebula-app')`);
+    const orbit = await js<string>(page, `dfull('orbit-api')`);
+    await expect(row(pixel).locator('.rmk i.fail')).toHaveCount(1, { timeout: 10_000 });
+    await expect(row(pixel).locator('.rmk i.fail')).toHaveAttribute('title', 'CI failed: e2e (webkit) failed');
+    await expect(row(pixel).locator('.rmk i')).toHaveCount(3); // CI, live, the winget PR
+    await expect(row(nebula).locator('.rmk i.run')).toHaveCount(1);
+    await expect(row(orbit).locator('.rmk i.warn')).toHaveAttribute('title', 'Changelog not updated');
+    // a folder that is not a project has none
+    expect(await page.locator(`#tree .row[data-path="${await js<string>(page, `dfull('scripts')`)}"] .rmk`).count()).toBe(0);
+    // the rail chip of a project in use carries the same marks
+    await js(page, `createTerm({cwd:${JSON.stringify(pixel)},x:60,y:70,link:front,type:'ls'})`);
+    await expect(page.locator(`#rail-chips .chip[data-top="${pixel}"] .rmk i.fail`)).toHaveCount(1, { timeout: 10_000 });
+    // painting again changes nothing when the data did not change (no row rebuilds)
+    const before = await js<number>(page, `(()=>{const m=document.querySelector('#tree .row .rmk');m.dataset.keep='1';rmPaint();return document.querySelectorAll('#tree .rmk[data-keep]').length})()`);
+    expect(before).toBe(1);
+  });
 });

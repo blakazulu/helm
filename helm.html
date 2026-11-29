@@ -171,6 +171,19 @@ html:not(.tauri) #follow-btn{display:none}
 .cp-h .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @keyframes cpFade{from{opacity:0}}
 /* a project's row: a dot in its color (the rail chip's) */
+/* remote marks (round 13 variant 1): CI, live site, each PR, the changelog; a spinner while something runs */
+.rmk{display:flex;gap:4px;align-items:center;flex:none;margin-left:6px}
+.rmk i{width:7px;height:7px;border-radius:50%;flex:none}
+.rmk i.ok{background:var(--green)}
+.rmk i.fail{background:var(--red)}
+.rmk i.warn{background:var(--amber,#FFC53D)}
+.rmk i.run{background:conic-gradient(var(--amber,#FFC53D) 0 70%,transparent 70%);-webkit-mask:radial-gradient(circle,transparent 1.6px,#000 2px);mask:radial-gradient(circle,transparent 1.6px,#000 2px);animation:rmSpin 1.1s linear infinite}
+@keyframes rmSpin{to{transform:rotate(1turn)}}
+.rmk.stale{opacity:.45}
+.chip .rmk{position:absolute;left:50%;bottom:-4px;translate:-50% 0;margin:0;gap:2px;padding:1px 2px;border-radius:4px;background:#26262e}
+.chip .rmk i{width:4px;height:4px}
+.chip .rmk i.run{-webkit-mask:none;mask:none;background:var(--amber,#FFC53D);animation:none}
+@media (prefers-reduced-motion:reduce){.rmk i.run{animation:none}}
 .row .pdot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--pc);box-shadow:0 0 0 2px color-mix(in srgb,var(--pc) 22%,transparent);margin:0 2px}
 .cp-row{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:9px;cursor:pointer;transition:background 100ms ease-out,transform 100ms ease-out}
 .cp-row.act{background:rgba(255,255,255,.09)}
@@ -6776,9 +6789,10 @@ function projPaint(){const tops=new Set(),rows=new Map();
     if(k===FS.norm(rootPath)){$('#tree').style.setProperty('--fc',c);continue;}
     const row=rows.get(k);if(!row)continue;const li=row.parentElement;if(li.style.getPropertyValue('--fc')!==c)li.style.setProperty('--fc',c);
     let d=row.querySelector('.pdot');if(!d){d=document.createElement('span');d.className='pdot';d.setAttribute('aria-hidden','true');row.querySelector('.nm').after(d);}
-    if(d.style.getPropertyValue('--pc')!==c)d.style.setProperty('--pc',c);}
+    if(d.style.getPropertyValue('--pc')!==c)d.style.setProperty('--pc',c);rmMarks(row,r);}
   if(!tops.has(FS.norm(rootPath)))$('#tree').style.removeProperty('--fc');
   for(const d of document.querySelectorAll('#tree .pdot')){const row=d.closest('.row');if(!tops.has(FS.norm(row.dataset.path))){d.remove();row.parentElement.style.removeProperty('--fc');}}
+  for(const m of document.querySelectorAll('#tree .row>.rmk')){const row=m.parentElement;if(!tops.has(FS.norm(row.dataset.path))){m.remove();row._rmk='';}}
   tiles.forEach(tileProj);}
 /* the rail lists only projects in use: one with a window (terminal, Claude or file), an unsaved edit, changes not
    committed or commits not pushed */
@@ -6796,7 +6810,8 @@ function renderRail(){
     const next=prev?prev.nextSibling:box.firstChild;if(b!==next)box.insertBefore(b,next);prev=b;
     const c=REAL?r.chg.size:repoChanges(r).length,title=n+(r.branch?' ('+r.branch+')':'')+(c?', '+c+' changed':'');
     if(b.title!==title)b.title=title;
-    const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();}
+    const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();
+    rmMarks(b,r);}
   for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}
   projPaint();
   railCur(true);
@@ -6978,7 +6993,26 @@ async function rmPoll(force,only){
   finally{REM.busy=false;}
   rmPaint();
 }
-function rmPaint(){}
+function rmPaint(){projPaint();railSoon();}
+/* the marks of one project, as [class, title]: CI, the live site, each PR, then the changelog */
+function rmMarkList(x){
+  if(!x)return[];const out=[],cls=st=>st==='ok'?'ok':st==='fail'?'fail':'run';
+  if(x.ci)out.push([cls(x.ci.state),x.ci.state==='fail'?'CI failed: '+x.ci.summary:x.ci.state==='ok'?'CI passed':'CI running: '+x.ci.summary]);
+  if(x.deploy)out.push([cls(x.deploy.state),x.deploy.state==='ok'?'Live on Netlify':x.deploy.summary]);
+  for(const p of x.prs||[]){const st=p.state==='merged'?'ok':p.state==='closed'||p.checks==='fail'?'fail':p.checks==='ok'?'ok':'run';
+    out.push([st,`${p.label} PR #${p.number}: ${p.state==='merged'?'merged':p.state==='closed'?'closed':p.checks==='fail'?'checks failing':p.checks==='ok'?'checks passed':'checks running'}`]);}
+  if(x.release?.problem)out.push(['warn',x.release.problem==='missing'?'No CHANGELOG.md':'Changelog not updated']);
+  return out;
+}
+/* puts a project's marks on a row or a rail chip; touches the DOM only when they changed */
+function rmMarks(el,r){
+  const x=rmOf(r),list=rmMarkList(x),h=list.map(([c,t])=>`<i class="${c}" title="${esc(t)}"></i>`).join('');
+  let m=el.querySelector(':scope>.rmk');
+  if(!h){if(m)m.remove();el._rmk='';return;}
+  if(!m){m=document.createElement('span');m.className='rmk';el.appendChild(m);}
+  if(el._rmk!==h||!m.innerHTML){el._rmk=h;m.innerHTML=h;}
+  m.classList.toggle('stale',Date.now()-(x.at||0)>RM_STALE);
+}
 function rmStart(){if(!rmOn()||REM.timer)return;REM.timer=setInterval(()=>rmPoll(false),15000);setTimeout(()=>rmPoll(false),REAL?3000:200);
   window.addEventListener('focus',()=>setTimeout(()=>rmPoll(false),500));}
 /* ---- Claude popover: recent sessions (resume one) and folders (start Claude there), anchored to the Claude zone
