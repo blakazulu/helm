@@ -4,6 +4,8 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { REPO, sandboxData } from '../fixtures/paths';
+import { launchApp } from '../fixtures/app';
+import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
  * The agent cockpit (round 7: the bar, the panel and the windows combined).
@@ -387,6 +389,52 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(logs).toContain('command="git push"');
     expect(logs).not.toContain('shipped from Helm');
     expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] }, () => {
+  test('a first start puts the hooks in, once; an uninstall stays uninstalled', async () => {
+    test.setTimeout(150_000);
+    const root = makeSandbox();
+    const settings = path.join(root, '.claude', 'settings.json');
+    fs.mkdirSync(path.dirname(settings), { recursive: true });
+    fs.writeFileSync(settings, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
+    const hooked = () => {
+      const v = JSON.parse(fs.readFileSync(settings, 'utf8'));
+      return ['Notification', 'Stop', 'UserPromptSubmit'].every((ev) => JSON.stringify(v.hooks?.[ev] ?? []).includes('--agent-hook'));
+    };
+    const env = { HELM_E2E_HOOKS_AUTO: '1' };
+    try {
+      let run = await launchApp(root, env);
+      try {
+        await expect.poll(hooked, { timeout: 10_000 }).toBe(true);
+        expect(fs.readFileSync(settings, 'utf8')).toContain('echo mine');
+        expect(JSON.parse(fs.readFileSync(path.join(sandboxData(root), 'settings.json'), 'utf8')).hooks_auto).toBe(true);
+        const { page } = run.app;
+        await page.keyboard.press('Control+Comma');
+        await page.locator('.prefs .pf-it[data-sec=agents]').click();
+        await expect(page.locator('.prefs [data-out=hooks]')).toContainText('Installed');
+        await page.locator('.prefs [data-act=hooks-uninstall]').click();
+        await page.locator('.dlg').getByRole('button', { name: 'Remove' }).click();
+        await expect.poll(hooked).toBe(false);
+      } finally {
+        await run.stop();
+      }
+      // the next start leaves the user's choice alone
+      run = await launchApp(root, env);
+      try {
+        // the startup check runs before the window opens, so by now it has decided
+        await expect.poll(() => js(run.app.page, '!!REAL'), { timeout: 20_000 }).toBe(true);
+        await run.app.page.keyboard.press('Control+Comma');
+        await run.app.page.locator('.prefs .pf-it[data-sec=agents]').click();
+        await expect(run.app.page.locator('.prefs [data-out=hooks]')).toContainText('Not installed');
+        expect(hooked()).toBe(false);
+      } finally {
+        await run.stop();
+      }
+    } finally {
+      await removeSandbox(root);
+    }
   });
 });
 

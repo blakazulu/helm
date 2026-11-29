@@ -1,7 +1,8 @@
 //! Helm's own settings file, `<app data dir>\settings.json`.
 //!
 //! It holds what must be known before the window opens (the page's own
-//! settings stay in its localStorage): today only **Start as administrator**.
+//! settings stay in its localStorage): **Start as administrator**, and whether
+//! Helm has already put its Claude Code hooks in once.
 //! The folder comes from `e2e::app_data_dir()`, so the end-to-end tests use a
 //! file inside their sandbox and never the user's.
 
@@ -17,11 +18,17 @@ use crate::e2e;
 pub struct AppSettings {
     /// Start Helm elevated (one UAC prompt at launch). On by default.
     pub start_admin: bool,
+    /// Helm put its Claude Code hooks in once (or found them there), on its
+    /// first start; it never does again, so an Uninstall stays uninstalled.
+    pub hooks_auto: bool,
 }
 
 impl Default for AppSettings {
     fn default() -> Self {
-        AppSettings { start_admin: true }
+        AppSettings {
+            start_admin: true,
+            hooks_auto: false,
+        }
     }
 }
 
@@ -87,6 +94,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn hooks_auto_defaults_to_false_and_round_trips() {
+        assert!(!AppSettings::default().hooks_auto);
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        assert!(!load_from(&f).hooks_auto);
+        let s = AppSettings {
+            hooks_auto: true,
+            ..load_from(&f)
+        };
+        save_to(&f, &s).unwrap();
+        let back = load_from(&f);
+        assert!(back.hooks_auto && !back.start_admin);
+    }
+
+    #[test]
     fn settings_default_is_start_admin_true() {
         assert!(AppSettings::default().start_admin);
         let dir = tempfile::tempdir().unwrap();
@@ -107,10 +130,16 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         // The folder does not exist yet: save creates it.
         let f = dir.path().join("Helm").join("settings.json");
-        let off = AppSettings { start_admin: false };
+        let off = AppSettings {
+            start_admin: false,
+            ..Default::default()
+        };
         save_to(&f, &off).unwrap();
         assert_eq!(load_from(&f), off);
-        let on = AppSettings { start_admin: true };
+        let on = AppSettings {
+            start_admin: true,
+            ..Default::default()
+        };
         save_to(&f, &on).unwrap();
         assert_eq!(load_from(&f), on);
         // Plain JSON the user could read.

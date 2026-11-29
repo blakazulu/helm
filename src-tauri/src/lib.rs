@@ -309,6 +309,8 @@ pub fn run() {
     perf::start_sampler();
     // Create the kill-on-close job before any child process starts.
     job::global();
+    // Claude Code hooks: Helm puts them in once, on its first start.
+    std::thread::spawn(agents::auto_install_at_start);
     tauri::Builder::default()
         .manage(pty::Ptys::default())
         .manage(closing::CloseGuard::default())

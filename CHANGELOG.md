@@ -9,6 +9,10 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+### Added
+
+- Helm sets up its Claude Code hooks by itself on its first start, so agent states are reliable from the start. If you uninstall them in Settings > Agents, they stay uninstalled.
+
 ### Removed
 
 - Helm no longer runs as a Claude artifact in the Claude desktop app: the install banner, the Allow access screen, Run as administrator through Sudo for Windows and the artifact link in Settings > About are gone. Use the Helm app; the browser demo stays, and its banner now points to the Helm app.

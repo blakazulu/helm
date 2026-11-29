@@ -14,8 +14,9 @@
 //!   reading the screen.
 //! - **Installing the hooks** merges three entries into Claude Code's
 //!   `settings.json` (never removing anything), after a backup; uninstalling
-//!   removes exactly those entries, again after a backup. Nothing is changed
-//!   unless the user clicks Install or Uninstall.
+//!   removes exactly those entries, again after a backup. Helm installs them
+//!   by itself once, on its first start (`auto_install`); after that only
+//!   Install and Uninstall in Settings > Agents change anything.
 //! - **Notifications** go out through the Tauri notification plugin; in
 //!   sandbox mode they are logged and not shown.
 
@@ -26,7 +27,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{claude, e2e};
+use crate::{claude, e2e, settings};
 
 /// The argument that starts hook mode.
 pub const HOOK_ARG: &str = "--agent-hook";
@@ -510,6 +511,71 @@ pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<HooksDone, Str
     Ok(HooksDone { backup })
 }
 
+/// Helm puts its hooks in by itself once (the user's choice, 2026-11-29).
+/// `app.hooks_auto` remembers that it did, or found them there, so an
+/// Uninstall in Settings > Agents stays uninstalled. A settings file Helm
+/// cannot read is left alone, and the next start tries again.
+pub fn auto_install(
+    path: &Path,
+    exe: &Path,
+    backups: &Path,
+    app: &mut settings::AppSettings,
+) -> Result<Option<HooksDone>, String> {
+    if app.hooks_auto {
+        return Ok(None);
+    }
+    if plan(path, exe)?.installed {
+        app.hooks_auto = true;
+        return Ok(None);
+    }
+    let done = install(path, exe, backups)?;
+    app.hooks_auto = true;
+    Ok(Some(done))
+}
+
+/// At startup, on its own thread: `auto_install` for this Helm, then Helm's
+/// settings file notes it. Skipped while Claude Code's folder does not exist
+/// (it runs again on a later start), and in sandbox mode unless
+/// `HELM_E2E_HOOKS_AUTO` is set (the other tests start with no hooks).
+pub fn auto_install_at_start() {
+    if e2e::active() && std::env::var_os("HELM_E2E_HOOKS_AUTO").is_none() {
+        return;
+    }
+    let (Some(path), Ok(exe)) = (claude_settings(), std::env::current_exe()) else {
+        return;
+    };
+    if !path.parent().is_some_and(Path::is_dir) {
+        return;
+    }
+    let mut app = settings::load();
+    let was = app.hooks_auto;
+    match auto_install(&path, &exe, &backups_dir(), &mut app) {
+        Ok(done) => {
+            if app.hooks_auto != was
+                && let Err(e) = settings::save(&app)
+            {
+                tracing::warn!(
+                    area = "agents",
+                    reason = e.as_str(),
+                    "could not note the hooks in Helm's settings"
+                );
+            }
+            if let Some(d) = done {
+                tracing::info!(
+                    area = "agents",
+                    backup = d.backup.is_some(),
+                    "hooks auto-installed"
+                );
+            }
+        }
+        Err(e) => tracing::warn!(
+            area = "agents",
+            reason = e.as_str(),
+            "hooks auto-install failed"
+        ),
+    }
+}
+
 pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
     let (v, exists) = read_settings(path)?;
     if !exists {
@@ -579,6 +645,68 @@ mod tests {
         forget(dir.path(), "abc");
         assert!(read_states(dir.path()).is_empty());
         assert!(!valid_id("../x") && !valid_id("") && valid_id("w-17_a"));
+    }
+
+    fn auto_setup(dir: &Path) -> (PathBuf, PathBuf, &'static Path) {
+        let path = dir.join("settings.json");
+        std::fs::write(
+            &path,
+            r#"{ "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo mine" } ] } ] } }"#,
+        )
+        .unwrap();
+        (path, dir.join("backups"), Path::new(r"C:\Helm\helm.exe"))
+    }
+
+    #[test]
+    fn auto_install_puts_the_hooks_in_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        let mut app = crate::settings::AppSettings::default();
+        let done = auto_install(&path, exe, &bk, &mut app).unwrap();
+        assert!(done.unwrap().backup.is_some());
+        assert!(app.hooks_auto);
+        assert!(plan(&path, exe).unwrap().installed);
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("echo mine")
+        );
+        // already done: nothing more
+        assert!(auto_install(&path, exe, &bk, &mut app).unwrap().is_none());
+    }
+
+    #[test]
+    fn auto_install_respects_an_uninstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        let mut app = crate::settings::AppSettings::default();
+        auto_install(&path, exe, &bk, &mut app).unwrap();
+        uninstall(&path, &bk).unwrap();
+        assert!(auto_install(&path, exe, &bk, &mut app).unwrap().is_none());
+        assert!(!plan(&path, exe).unwrap().installed);
+    }
+
+    #[test]
+    fn auto_install_marks_hooks_already_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        install(&path, exe, &bk).unwrap();
+        let before = std::fs::read_to_string(&path).unwrap();
+        let mut app = crate::settings::AppSettings::default();
+        assert!(auto_install(&path, exe, &bk, &mut app).unwrap().is_none());
+        assert!(app.hooks_auto);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+    }
+
+    #[test]
+    fn auto_install_leaves_a_broken_file_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        std::fs::write(&path, "{not json").unwrap();
+        let mut app = crate::settings::AppSettings::default();
+        assert!(auto_install(&path, exe, &bk, &mut app).is_err());
+        assert!(!app.hooks_auto);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
     }
 
     #[test]
