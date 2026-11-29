@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.3] - 2026-11-30
+
+### Changed
+
+- A click on a path in a terminal now opens its menu (Open, Pin to board, Show in sidebar, Show in Explorer, Copy path, Open its folder in a new terminal), and the pointer turns into a hand over it. Right-click no longer opens that menu. Dragging and double-clicking still select text, and Ctrl+click still opens the path directly.
+
 ## [0.10.2] - 2026-11-30
 
 ### Fixed

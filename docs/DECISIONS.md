@@ -127,6 +127,10 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Name options were offered; **picked: Helm**.
 - Icon options: Wheel, Heading, Fleet, Monogram. **Picked: Fleet** (six terminal windows circling a hub with a `>` prompt, on a dark tile).
 
+## Paths in terminal output
+
+- **A left click on a path opens its full menu; right-click does not** (2026-11-30, the user; it was right-click before). Only a plain click: a drag, a double-click and Shift+click stay the terminal's own text selection, so the menu waits 220 ms for a second click. **Ctrl+click** opens directly. Programs and scripts still ask before they run.
+
 ## The Claude artifact is gone (2026-11-29)
 
 - **Helm is the installable app only**, plus the browser demo. The user: "i dont think the artifact anymore - only the installable app". The artifact world (`claude.use('desktop')`: install banner, Allow access, Run as administrator through Sudo for Windows, the Claude-app backends for search, machine, dev servers, git and recent sessions) was removed from the code, and the published artifact on claude.ai was deleted at the user's request. Earlier entries that mention the artifact are history.

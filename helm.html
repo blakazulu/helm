@@ -5876,7 +5876,7 @@ function picClick(t,e){
   if(a==='clear'){t.pics=[];picPaint(t);log.info('clip','picture strip cleared',{});t.term?.focus();}
   else if(a==='again'){const x=t.pics?.at(-1);if(!x)return;const q=quotePaths(t,[x.path]);if(q!=null){t.sess.write(q+' ');x.sent=false;picPaint(t);}t.term?.focus();}
 }
-/* ---- paths in terminal output: underlined on hover when they exist, Ctrl+click opens, right-click gives a menu.
+/* ---- paths in terminal output: underlined on hover when they exist, a click gives a menu, Ctrl+click opens.
    Only the line under the pointer is read (xterm asks per hovered line), never output as it arrives; results are cached for a
    few seconds. Paths are never logged. Executables ask before they run. ---- */
 const TL_EXEC=/\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|wsf|lnk|reg|jar)$/i,TL_SEEN=new Map();
@@ -5911,11 +5911,19 @@ function termLinks(t,term,host){
     Promise.all(cand.map(async([at,len,path])=>{
       const e=at+len-1,sy=s0+Math.floor(at/cols)+1,ey=s0+Math.floor(e/cols)+1;if(y<sy||y>ey)return null;
       const kind=await pathKind(path);if(!kind)return null;
-      return {range:{start:{x:at%cols+1,y:sy},end:{x:e%cols+1,y:ey}},text:text.substr(at,len),decorations:{underline:true,pointerCursor:false},
+      return {range:{start:{x:at%cols+1,y:sy},end:{x:e%cols+1,y:ey}},text:text.substr(at,len),decorations:{underline:true,pointerCursor:true},
         hover:()=>{t.hoverLink={path,kind};},leave:()=>{if(t.hoverLink?.path===path)t.hoverLink=null;},
-        activate:(ev)=>{if(!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}};
+        activate:(ev)=>{if(ev.button!==0||!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}};
     })).then(ls=>cb(ls.filter(Boolean)),()=>cb(undefined));}});
-  host.addEventListener('contextmenu',ev=>{const h=t.hoverLink;if(!h||!tiles.includes(t))return;ev.preventDefault();ev.stopPropagation();linkMenu(ev.clientX,ev.clientY,t,h.path,h.kind);},true);
+  /* The menu comes from a plain click only: a drag selects text, Shift+click extends a selection and a double-click selects
+     the word (so the click waits a beat for a second one, as the sidebar's file rows do). Listened for on the way down, since
+     a program that takes the mouse has xterm stop the event. */
+  let down=null,wait=0;
+  host.addEventListener('mousedown',ev=>{clearTimeout(wait);const h=t.hoverLink;
+    down=h&&ev.button===0&&ev.detail<2&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey?{x:ev.clientX,y:ev.clientY,h}:null;},true);
+  host.addEventListener('click',ev=>{const d=down;down=null;
+    if(!d||ev.button!==0||Math.hypot(ev.clientX-d.x,ev.clientY-d.y)>4||term.hasSelection())return;
+    wait=setTimeout(()=>{if(tiles.includes(t)&&!dialogOpen&&!term.hasSelection())linkMenu(d.x,d.y,t,d.h.path,d.h.kind);},220);},true);
 }
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}

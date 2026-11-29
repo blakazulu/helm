@@ -66,6 +66,8 @@ test.describe('browser keys in the app', { tag: ['@app', '@hotkeys', '@terminal'
     const { page } = app;
     const tile = page.locator('section.tile').first();
     await tile.locator('.term').click();
+    // the test before this one pressed Ctrl+R: with a Hebrew layout it left a letter at the prompt, so clear the line
+    await page.keyboard.press('Escape');
     await typeText(page, 'echo keys-e2e');
     await page.keyboard.press('Enter');
     await expect.poll(() => termText(page, 0), { timeout: 15_000 }).toMatch(/^keys-e2e\s*$/m);
