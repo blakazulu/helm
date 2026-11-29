@@ -324,9 +324,17 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         // The HTML preview's own origin (a sandboxed frame with its own CSP), and
         // no Tauri global API in frames.
-        .register_uri_scheme_protocol(preview::SCHEME, |ctx, req| {
+        // A page answers at once; a file of its folder is read on a worker thread.
+        .register_asynchronous_uri_scheme_protocol(preview::SCHEME, |ctx, req, responder| {
             use tauri::Manager;
-            ctx.app_handle().state::<preview::Previews>().respond(&req)
+            match ctx.app_handle().state::<preview::Previews>().route(&req) {
+                preview::Route::Done(r) => responder.respond(r),
+                preview::Route::File { path, mime } => {
+                    tauri::async_runtime::spawn_blocking(move || {
+                        responder.respond(preview::file_response(&path, mime))
+                    });
+                }
+            }
         })
         // The dev preview's wrapper: a page with no script that frames one dev
         // server address, so Helm's own CSP never has to name localhost.

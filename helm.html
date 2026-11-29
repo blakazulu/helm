@@ -3601,14 +3601,19 @@ async function docViewer(host){
    the page that blocks every network load; scripts only after "Run scripts" (allow-scripts). In the Helm app the
    frame loads the page from its own origin (helmpreview, served by Rust with the same CSP as a header), since a
    srcdoc frame would inherit the app's script hashes and could never run a script; elsewhere it is a srcdoc. */
-function pvSrcdoc(text,scripts){
+/* files: the page is served by the Helm app with its folder (preview.rs), so its CSS, images, fonts and media (and
+   scripts, while on) may load from the preview origin, which serves only files of that folder; never the network */
+const PV_ORIGINS='http://helmpreview.localhost helmpreview:';
+const pvPageUrl=(id,name)=>window.__TAURI__.core.convertFileSrc(id,'helmpreview')+'/'+encodeURIComponent(name||'index.html');
+function pvSrcdoc(text,scripts,files){
   /* scripts off: they are taken out too (the sandbox would block them anyway, but noisily). Handler attributes
      go before the page is parsed, since a parsed one counts as a blocked inline handler under Helm's own CSP. */
   if(!scripts){try{for(let was='';was!==text;){was=text;text=text.replace(/(<[a-z][^>]*?)\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi,'$1');}
     const d=new DOMParser().parseFromString(text,'text/html');d.querySelectorAll('script,meta[http-equiv="refresh" i]').forEach(x=>x.remove());
     for(const e of d.querySelectorAll('*'))for(const a of [...e.attributes])if(/^on/i.test(a.name)||/^\s*javascript:/i.test(a.value))e.removeAttribute(a.name);
     text=(d.doctype?'<!doctype html>':'')+d.documentElement.outerHTML;}catch{text='';}}
-  const csp=`default-src 'none'; img-src data: blob:; media-src data: blob:; font-src data:; style-src 'unsafe-inline'; script-src ${scripts?"'unsafe-inline'":"'none'"}; form-action 'none'; base-uri 'none'`;
+  const o=files?' '+PV_ORIGINS:'';
+  const csp=`default-src 'none'; img-src data: blob:${o}; media-src data: blob:${o}; font-src data:${o}; style-src 'unsafe-inline'${o}; script-src ${scripts?"'unsafe-inline'"+o:"'none'"}; form-action 'none'; base-uri 'none'`;
   /* with scripts on, Ctrl+I inside the page still toggles the Inspector: one fixed message to the parent, which
      takes it only from this frame and only toggles the panel (PV_CTRL_I) */
   const relay=scripts?`<script>addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyI'||e.key==='i'||e.key==='I')){e.preventDefault();parent.postMessage('${PV_CTRL_I}','*');}},true);<\/script>`:'';
@@ -3629,11 +3634,12 @@ function htmlViewer(host){
   const title=(()=>{const m=/<title[^>]*>([\s\S]*?)<\/title>/i.exec(text);if(!m)return '';const t=document.createElement('textarea');t.innerHTML=m[1].slice(0,500);return t.value.trim();})();
   const lines=text.split('\n').length;
   let pid=null,gen=0;const viaApp=IN_TAURI&&!!desktop?.helm?.previewPut;
-  async function load(on){const doc=pvSrcdoc(text,on),g=++gen;fr.setAttribute('sandbox',on?'allow-scripts':'');
+  async function load(on){const doc=pvSrcdoc(text,on,viaApp&&!!host.path),g=++gen;fr.setAttribute('sandbox',on?'allow-scripts':'');
     if(!viaApp){fr.srcdoc=doc;if(!fr.isConnected)dev.append(fr);return;}
     const drop=id=>{desktop.helm.previewDrop(id).catch(()=>{});};
-    try{const id=await desktop.helm.previewPut(doc,on);if(g!==gen||dead){drop(id);return;}
-      if(pid)drop(pid);pid=id;fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');if(!fr.isConnected)dev.append(fr);}
+    try{const id=await desktop.helm.previewPut(doc,on,host.path?FS.parent(host.path):null,host.name);if(g!==gen||dead){drop(id);return;}
+      /* at /<id>/<name>, so the page's relative links resolve to /<id>/<path>: files of its folder */
+      if(pid)drop(pid);pid=id;fr.src=pvPageUrl(id,host.name);if(!fr.isConnected)dev.append(fr);}
     catch(e){if(g!==gen||dead)return;log.warn('preview','html page not kept',{reason:e?.name||'Error'});fr.remove();
       const m=pvDiv('msg');m.textContent='Cannot show this page. '+String(e?.message||e).slice(0,200);dev.replaceChildren(m);}}
   let dead=false;load(false);
@@ -3641,7 +3647,7 @@ function htmlViewer(host){
   function layout(w){const a=avail();if(!w)w=a.w;scale=Math.min(1,a.w/w);dev.style.width=w+'px';dev.style.height=(a.h/scale)+'px';dev.style.transform=`scale(${scale})`;}
   const W=sval(0,(w,done)=>{layout(w);if(done)ev.emit('device');},{response:.44,eps:.3});
   const ro=new ResizeObserver(()=>{if(!stage.clientWidth)return;if(!W.moving)W.jump(device||avail().w);});ro.observe(stage);
-  const v={type:'html',el,ev,lines,title,
+  const v={type:'html',el,ev,lines,title,files:viaApp&&!!host.path,
     get device(){return device;},get scale(){return scale;},get scripts(){return scripts;},get frameWin(){return fr.contentWindow;},
     setDevice(d){device=d;W.to(d||avail().w);ev.emit('device');},
     setScripts(on){if(on&&!pvScriptsOk())return;scripts=on;load(on);log.info('preview','html scripts',{on});ev.emit('scripts');},
@@ -3852,7 +3858,7 @@ function inspPanel(host,v){
       <div class="is-sum">${v.device?`${v.device} px wide${v.scale<1?`, scaled to ${Math.round(v.scale*100)}% to fit`:''}`:'The page fills the window.'}</div>
       <div class="is-h">Sandbox</div><button class="sw" role="switch" aria-checked="${v.scripts}" data-sw${pvScriptsOk()?'':' disabled'}>Run scripts<span class="switch" aria-hidden="true"></span></button>${pvScriptsOk()?'':'<div class="is-sum">Run scripts is available in the Helm app.</div>'}
       <div class="is-fixed">Network<span>blocked</span></div><div class="is-fixed">Cookies and storage<span>blocked</span></div><div class="is-fixed">Forms and pop-ups<span>blocked</span></div>
-      <div class="is-sum">Files next to it (CSS, images, scripts) do not load here, so the page may look unstyled.</div>
+      <div class="is-sum">${v.files?`Files in its folder (CSS, images, fonts, media${v.scripts?', scripts':''}) load. Nothing loads from the internet, so web fonts and CDN styles do not.`:'Files next to it (CSS, images, scripts) do not load here, so the page may look unstyled.'}</div>
       <div class="is-h">Page</div><dl class="kv">${v.title?`<dt>Title</dt><dd title="${esc(v.title)}">${esc(v.title)}</dd>`:''}<dt>Lines</dt><dd>${nf(v.lines)}</dd><dt>Size</dt><dd>${fmtSize(host.size)}</dd></dl>`;
       if(had!=null)P.querySelector(had==='sw'?'[data-sw]':`[data-w="${had}"]`)?.focus();};
     P.addEventListener('click',e=>{const d=e.target.closest('[data-w]');if(d)v.setDevice(+d.dataset.w);if(e.target.closest('[data-sw]'))v.setScripts(!v.scripts);});
@@ -8168,10 +8174,11 @@ async function svPvLoad(t){
   if(pv.mock){
     let text='';try{const r=await FS.load(pv.mock);text=r.kind==='text'?r.text:'';}catch{}
     if(g!==pv.gen)return;
-    const scripts=pvScriptsOk()&&REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts);
+    const viaApp=IN_TAURI&&!!desktop?.helm?.previewPut;
+    const scripts=pvScriptsOk()&&REAL,doc=pvSrcdoc(text||'<p>Cannot read this file.</p>',scripts,viaApp);
     fr.setAttribute('sandbox',scripts?'allow-scripts':'');
-    if(IN_TAURI&&desktop?.helm?.previewPut){try{const id=await desktop.helm.previewPut(doc,scripts);if(g!==pv.gen){desktop.helm.previewDrop(id).catch(()=>{});return;}
-        if(pv.pid)desktop.helm.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=window.__TAURI__.core.convertFileSrc(id,'helmpreview');}
+    if(viaApp){try{const id=await desktop.helm.previewPut(doc,scripts,FS.parent(pv.mock),baseName(pv.mock));if(g!==pv.gen){desktop.helm.previewDrop(id).catch(()=>{});return;}
+        if(pv.pid)desktop.helm.previewDrop(pv.pid).catch(()=>{});pv.pid=id;fr.removeAttribute('srcdoc');fr.src=pvPageUrl(id,baseName(pv.mock));}
       catch(e){log.warn('servers','mockup not kept',{reason:e?.name||'Error'});}}
     else{fr.removeAttribute('src');fr.srcdoc=doc;}
   }else if(!REAL){fr.setAttribute('sandbox','');fr.removeAttribute('src');fr.srcdoc=svDemoPage(t);}
@@ -8946,7 +8953,7 @@ function tauriDesktop(){
       /* the first `max` bytes of a file as an ArrayBuffer (raw, no base64), for the previews */
       readBytes:(path,max)=>call('helm_read_bytes',{path,max}),
       /* an HTML preview page kept for the frame (helmpreview://<id>, served with its own CSP), and forgetting it */
-      previewPut:(html,scripts)=>call('preview_put',{html,scripts}),previewDrop:id=>call('preview_drop',{id}),
+      previewPut:(html,scripts,dir,name)=>call('preview_put',{html,scripts,dir:dir??null,name:name??null}),previewDrop:id=>call('preview_drop',{id}),
       /* a token for streaming one video or audio file (http://helmmedia.localhost/<id>, ranges), and dropping it */
       mediaOpen:path=>call('media_open',{path}),mediaClose:id=>call('media_close',{id}),
       /* Windows' "Always show scrollbars" accessibility setting (true when it is on) */

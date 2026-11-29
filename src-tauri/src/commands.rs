@@ -105,16 +105,21 @@ pub async fn helm_read_bytes(path: String, max: u64) -> Result<tauri::ipc::Respo
 }
 
 /// Keeps an HTML page for the preview frame and returns its id (the frame loads
-/// `helmpreview://<id>`). Logged with the size only.
+/// `helmpreview://<id>/<name>`). `dir`: the file's folder, whose CSS, images,
+/// fonts and media the page may load. Logged with the size only (never a path).
 #[tauri::command]
 pub fn preview_put(
     state: tauri::State<'_, crate::preview::Previews>,
     html: String,
     scripts: bool,
+    dir: Option<String>,
+    name: Option<String>,
 ) -> Result<String, String> {
     timed_with("preview", "put", OkLevel::Debug, |kv| {
-        kv.num("bytes", html.len()).num("scripts", scripts);
-        state.put(html, scripts)
+        kv.num("bytes", html.len())
+            .num("scripts", scripts)
+            .num("files", dir.is_some());
+        state.put_in(html, scripts, dir.as_deref(), name.as_deref())
     })
 }
 

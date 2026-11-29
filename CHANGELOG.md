@@ -9,7 +9,12 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-11-29
+
+Artifact versions 15 to 26 (the artifact is not republished with this release).
+
 ### Changed
+- Helm desktop app: an HTML file's preview now loads the files in its own folder and below: its CSS files, images, fonts, audio and video, and its script files while Run scripts is on. So a page with a separate `style.css` or an `img` folder shows as designed. Nothing loads from the internet (web fonts and CDN styles still do not), nothing outside the page's folder, and no other kind of file.
 - Window links follow folders: a file or terminal is linked to the terminal whose folder holds it (the deepest one), and opening a terminal in a folder links the files and terminals already inside it. A window whose folder has no terminal is not linked, instead of linking to whichever window was in front.
 
 ### Added

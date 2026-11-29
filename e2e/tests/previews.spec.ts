@@ -28,7 +28,7 @@ async function watchCsp(page: Page) {
 }
 /* WebView2 runs Tauri's start-up scripts in every frame; in the HTML preview without allow-scripts it refuses
    them and says so in the console: the sandbox at work, not an error of Helm's (app only) */
-const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
 async function clean(w: World) {
   expect(w.errors.filter((e) => !(w.app && SANDBOX_NOTE.test(e)))).toEqual([]);
   expect(await w.page.evaluate(() => (globalThis as any).__csp)).toEqual([]);
@@ -175,7 +175,8 @@ async function checkHtml(w: World) {
   const frame = peek.locator('iframe');
   await expect(frame).toHaveAttribute('sandbox', '');
   // the app loads the page from its own origin (a srcdoc frame would inherit the app's script hashes)
-  if (w.app) await expect(frame).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}$/);
+  // at /<id>/<file name>, so its relative links resolve to files of its own folder
+  if (w.app) await expect(frame).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/probe\.html$/);
   const inner = peek.frameLocator('iframe');
   const out = inner.locator('#out');
   await expect(out).toHaveText('scripts did not run');
@@ -215,9 +216,9 @@ async function checkHtml(w: World) {
     // remote one (the Rust frame guard would cancel it too)
     const fh = await frame.elementHandle();
     const url = async () => (await fh!.contentFrame())!.url();
-    expect(await url()).toMatch(/^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}$/);
+    expect(await url()).toMatch(/^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/probe\.html$/);
     await w.page.waitForTimeout(7000);
-    expect(await url()).toMatch(/^(http:\/\/helmpreview\.localhost\/[0-9a-f]{32}|chrome-error:\/\/chromewebdata\/)$/);
+    expect(await url()).toMatch(/^(http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/probe\.html|chrome-error:\/\/chromewebdata\/)$/);
     w.errors.splice(0, w.errors.length, ...w.errors.filter((e) => !/example\.invalid/.test(e)));
     const csp: string[] = await w.page.evaluate(() => (globalThis as any).__csp.splice(0));
     expect(csp.length > 0 && csp.every((c) => c === 'frame-src https://example.invalid')).toBe(true);
@@ -415,6 +416,43 @@ test.describe('file previews', { tag: ['@app', '@previews'] }, () => {
       await watchCsp(app.page);
       await check({ page: app.page, errors: app.consoleErrors, files, big, bigText: /^This file is too large to preview \(65 MB\)\.$/, pwned: path.join(sandbox, 'notes', 'docs', 'pwned.txt'), app: true });
     });
+
+  test("an HTML page loads its own folder's CSS and images, and nothing outside it", async ({ app, sandbox }) => {
+    const { page } = app;
+    // notes/site/page.html with css/site.css and img/dot.png; notes/outside.css and notes/dot.png sit next to the folder
+    const site = path.join(sandbox, 'notes', 'site');
+    fs.mkdirSync(path.join(site, 'css'), { recursive: true });
+    fs.mkdirSync(path.join(site, 'img'), { recursive: true });
+    const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==', 'base64');
+    fs.writeFileSync(path.join(site, 'img', 'dot.png'), dot);
+    fs.writeFileSync(path.join(sandbox, 'notes', 'dot.png'), dot);
+    fs.writeFileSync(path.join(site, 'css', 'site.css'), '#t{color:rgb(255, 0, 0)}');
+    fs.writeFileSync(path.join(sandbox, 'notes', 'outside.css'), '#o{color:rgb(0, 128, 0)}');
+    fs.writeFileSync(
+      path.join(site, 'page.html'),
+      '<!doctype html><html><head><link rel="stylesheet" href="css/site.css"><link rel="stylesheet" href="../outside.css"></head>' +
+        '<body><h1 id="t">Styled</h1><p id="o">Outside</p><img id="i" src="img/dot.png"><img id="x" src="../dot.png"></body></html>',
+    );
+    await expect.poll(() => page.evaluate(() => !!(globalThis as any).eval('REAL')), { timeout: 30_000 }).toBe(true);
+    await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+    await page.evaluate((p) => (globalThis as any).eval('openPeek')(p), path.join(site, 'page.html'));
+    const peek = page.locator('.peek');
+    await expect(peek.locator('iframe')).toHaveAttribute('src', /^http:\/\/helmpreview\.localhost\/[0-9a-f]{32}\/page\.html$/);
+    const inner = peek.frameLocator('iframe');
+    await expect(inner.locator('#t')).toHaveCSS('color', 'rgb(255, 0, 0)');
+    await expect.poll(() => inner.locator('#i').evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(1);
+    // outside its folder: not served
+    await expect(inner.locator('#o')).not.toHaveCSS('color', 'rgb(0, 128, 0)');
+    expect(await inner.locator('#x').evaluate((e) => (e as HTMLImageElement).naturalWidth)).toBe(0);
+    await expect(peek.locator('.insp-in')).toContainText('Files in its folder (CSS, images, fonts, media) load.');
+    // the two refused files are the only errors (404s; the stylesheet's reads as a MIME refusal), besides the
+    // sandbox's note about Tauri's scripts
+    const refused = (e: string) => /404|Not Found/i.test(e) || /^Refused to apply style from 'http:\/\/helmpreview\.localhost\/outside\.css'/.test(e);
+    const left = app.consoleErrors.filter((e) => !SANDBOX_NOTE.test(e) && !refused(e));
+    expect(left).toEqual([]);
+    app.consoleErrors.length = 0;
+    await page.evaluate(() => (globalThis as any).eval('closePeek')(true));
+  });
 
   test('the bytes command reads at most what is asked, and says when a file is missing', async ({ app, sandbox }) => {
     const { page } = app;
