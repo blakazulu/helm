@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test, typeText } from '../fixtures';
+import { expect, smallWindows, test, typeText } from '../fixtures';
 
 /**
  * Project colors: every git project in the sidebar gets its own color, kept across reloads: its rail chip, a dot on
@@ -159,6 +159,7 @@ async function checkFold(page: Page, reload: () => Promise<void>) {
 test.describe('project colors and the Claude lists', { tag: ['@app', '@rail'] }, () => {
   test('each project has its own color on its row, chip and the windows inside it, kept after a reload', async ({ app, sandbox }) => {
     const { page } = app;
+    await smallWindows(page);
     await expect.poll(() => g(page, 'REAL'), { timeout: 30_000 }).toBe(true);
     const sub = path.join(sandbox, 'alpha', 'sub');
     fs.mkdirSync(sub, { recursive: true });

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
+import { expect, logFiles, sandboxLogs, smallWindows, test, typeText } from '../fixtures';
 import { launchApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -384,6 +384,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
   test('the Claude zone lists recent sessions and folders; search, Escape, resume', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
+    await smallWindows(page);
     const cp = page.locator('#cpop');
     await page.locator('#claude-drop').click();
     await expect(cp).toHaveClass(/\bon\b/);

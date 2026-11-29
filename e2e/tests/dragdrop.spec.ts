@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { REPO } from '../fixtures/paths';
-import { expect, test } from '../fixtures';
+import { expect, smallWindows, test } from '../fixtures';
 import { onTop, osDrag, screenPoint, screenPointOf } from '../fixtures/mouse';
 
 /**
@@ -77,6 +77,7 @@ test.describe('drag and drop in the app', { tag: ['@app', '@sidebar', '@board'] 
 
   test('real mouse: a sidebar folder dragged onto the board opens a terminal there', async ({ app, sandbox }) => {
     const { page } = app;
+    await smallWindows(page);
     const notes = path.join(sandbox, 'notes');
     await expect(row(page, notes)).toBeVisible();
     await expect.poll(async () => (await terms(page)).length, { timeout: 20_000 }).toBe(1);

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test, typeText } from '../fixtures';
+import { expect, smallWindows, test, typeText } from '../fixtures';
 import { REPO } from '../fixtures/paths';
 
 /**
@@ -110,6 +110,7 @@ bodies.push(['the page never scrolls: direct scrolls, a card parked below, toast
 bodies.push(['the page never scrolls while the answer tray is used by keyboard and by click', async (page, errors, w) => {
   test.setTimeout(120_000);
   await ready(page, w);
+  await smallWindows(page);
   let a: string;
   if (w === 'app') {
     // a fake Claude Code that asks for permission after a prompt (the test types it)

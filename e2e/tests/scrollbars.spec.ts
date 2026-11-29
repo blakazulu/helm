@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, smallWindows, test } from '../fixtures';
 
 /**
  * One quiet scrollbar look everywhere (mockups/round8-media-scroll.html, variant 1 "Quiet", with variant 3's
@@ -19,6 +19,7 @@ type Files = { long: string; long2: string; short: string; many: string };
 
 /** the files: in the app's sandbox, or in the demo's sample file system */
 async function setup(page: Page, sandbox?: string): Promise<Files> {
+  await smallWindows(page);
   if (sandbox) {
     const dir = path.join(sandbox, 'notes', 'scroll');
     const many = path.join(sandbox, 'many');

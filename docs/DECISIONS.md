@@ -2,6 +2,8 @@
 
 What the user chose while building Helm, in order, and why. Keep to these unless the user changes them.
 
+The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-29; `git show f668771:mockups/<name>` brings one back.
+
 ## Concept and style
 
 - **Goal:** "a new terminal, colorful, drag and drop, shows my files in the sidebar, something unusual and advanced", installable as a Claude artifact app.
@@ -97,7 +99,7 @@ What the user chose while building Helm, in order, and why. Keep to these unless
   - **Ctrl+Shift+X** close the front window. Not Ctrl+Shift+W: outside the Helm app it closes the browser window. From the keyboard it asks first ("Close <name>? It is still running.", Close / Cancel, Enter is Close only after the dialog's guard, Esc cancels) for any Claude window that has not ended and for a terminal running a command; a file asks about unsaved changes as before.
 - **Closing a working Claude window always asks**, from the close light and the menus too (one rule for both). Otherwise the close light closes at once, as before.
   - **Ctrl+Shift+H** fold (hide) the front window, again to unfold. **Ctrl+Shift+Enter** fill the board, again to restore (in a terminal it would only send a plain Enter).
-  - **Ctrl+Shift+]** and **Ctrl+Shift+[** next and previous window, **Ctrl+Shift+1 to 9** a window by number, in the bar's order with open files last. Ctrl+Shift+2 is Ctrl+@ in xterm, which Ctrl+Space also sends, so it is not a key a terminal needs.
+  - **Ctrl+Tab** and **Ctrl+Shift+Tab** next and previous window (the user's pick, 2026-11-29; they work from a terminal and the editor too, since xterm only sends a plain Tab or Shift+Tab for them), **Ctrl+Shift+1 to 9** a window by number, in the bar's order with open files last. Ctrl+Shift+2 is Ctrl+@ in xterm, which Ctrl+Space also sends, so it is not a key a terminal needs.
   - **Ctrl+Shift+F1 to F5** arrange: grid, side by side, stacked, cascade, focus (the bar menu's order). Letters would have used up five more; Ctrl+Shift+arrows are PowerShell's selection keys.
   - **Ctrl+Shift+.** goes to the cockpit's Needs you tab (Ctrl+. shows the cockpit).
   - Not Ctrl+Shift+Z (redo in the editor), Ctrl+Shift+- (Ctrl+_, undo in bash), Ctrl+Shift+V (paste) or Ctrl+Shift+Tab (Shift+Tab, Claude Code's mode switch).

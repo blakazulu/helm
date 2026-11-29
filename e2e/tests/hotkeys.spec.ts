@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures';
  *
  * Both worlds: from the board and from inside a terminal, Ctrl+Shift+A opens a Claude
  * window, Ctrl+Shift+X closes the front window, Ctrl+Shift+H folds it, Ctrl+Shift+Enter
- * fills the board with it, Ctrl+Shift+] and [ step through the windows in the bar's
+ * fills the board with it, Ctrl+Tab and Ctrl+Shift+Tab step through the windows in the bar's
  * order, Ctrl+Shift+1 to 9 jump, Ctrl+Shift+F1 to F5 arrange them and Ctrl+Shift+.
  * goes to the cockpit's Needs you tab. The keys a terminal needs (Ctrl+C, Ctrl+R,
  * Alt+B and the like) still reach its shell: a spy on the session's write sees them.
@@ -14,7 +14,7 @@ import { expect, test } from '../fixtures';
  * then stays the shell's inside a terminal), Escape, Backspace, Reset all, and it
  * survives a reload.
  *
- * Keys go by their code (Control+Shift+KeyA, Control+Shift+BracketRight), so nothing
+ * Keys go by their code (Control+Shift+KeyA, Control+Tab), so nothing
  * depends on the keyboard layout; Hebrew-layout events are fired with their Hebrew key.
  */
 
@@ -107,17 +107,17 @@ bodies.push(['window keys from the board: new Claude, fold, fill, next, previous
   await page.keyboard.press('Control+Shift+Enter');
   await expect.poll(() => filled(page)).toBe(false);
 
-  // Ctrl+Shift+] and [ step through the windows in the bar's order, round the end
+  // Ctrl+Tab and Ctrl+Shift+Tab step through the windows in the bar's order, round the end
   const n = await live(page);
   await board(page);
   const i0 = await frontAt(page);
-  await page.keyboard.press('Control+Shift+BracketRight');
+  await page.keyboard.press('Control+Tab');
   await expect.poll(() => frontAt(page)).toBe((i0 + 1) % n);
-  await page.keyboard.press('Control+Shift+BracketLeft');
+  await page.keyboard.press('Control+Shift+Tab');
   await expect.poll(() => frontAt(page)).toBe(i0);
   await page.keyboard.press('Control+Shift+Digit1');
   await expect.poll(() => frontAt(page)).toBe(0);
-  await page.keyboard.press('Control+Shift+BracketLeft');
+  await page.keyboard.press('Control+Shift+Tab');
   await expect.poll(() => frontAt(page)).toBe(n - 1);
   // the bar's buttons are that order, and the front one is marked
   expect(await js(page, "[...strip.querySelectorAll('.items button')].map(b=>hkOrder().indexOf(b._tile))")).toEqual([...Array(n).keys()]);
@@ -132,8 +132,8 @@ bodies.push(['window keys from the board: new Claude, fold, fill, next, previous
   await page.keyboard.press('Control+Shift+Digit9');
   await expect.poll(() => toastText(page)).toBe('No window 9');
   expect(await frontAt(page)).toBe(0);
-  // by position on the Hebrew layout too (its ] key types "[")
-  await fire(page, 'body', { key: '[', code: 'BracketRight', ctrlKey: true, shiftKey: true });
+  // by the key's code, whatever the layout
+  await fire(page, 'body', { key: 'Tab', code: 'Tab', ctrlKey: true });
   await expect.poll(() => frontAt(page)).toBe(1);
 
   // Ctrl+Shift+F1 to F5: grid, side by side, stacked, cascade, focus
@@ -279,7 +279,7 @@ bodies.push(['inside a terminal: the window keys work, and the keys a terminal n
   expect(await js(page, `${TERM}.el.contains(document.activeElement)`)).toBe(true);
   const i0 = await frontAt(page);
   const n = await live(page);
-  await page.keyboard.press('Control+Shift+BracketRight');
+  await page.keyboard.press('Control+Tab');
   await expect.poll(() => frontAt(page)).toBe((i0 + 1) % n);
   expect(await sent(page)).toBe('');
 
@@ -495,7 +495,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
 /** Every default, as Playwright names the key, with the action it runs (win.jump: each digit). */
 const DEFAULTS: [string, string][] = [
   ['Control+Shift+KeyT', 'win.new'], ['Control+Shift+KeyA', 'win.claude'], ['Control+Shift+KeyX', 'win.close'], ['Control+Shift+KeyH', 'win.fold'], ['Control+Shift+KeyD', 'win.minimize'],
-  ['Control+Shift+Enter', 'win.max'], ['Control+Shift+BracketRight', 'win.next'], ['Control+Shift+BracketLeft', 'win.prev'],
+  ['Control+Shift+Enter', 'win.max'], ['Control+Tab', 'win.next'], ['Control+Shift+Tab', 'win.prev'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Control+Shift+Digit${n}`, 'win.jump']),
   ['Control+Shift+F1', 'win.grid'], ['Control+Shift+F2', 'win.cols'], ['Control+Shift+F3', 'win.rows'], ['Control+Shift+F4', 'win.cascade'],
   ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'],
@@ -514,9 +514,9 @@ bodies.push(['every default reaches Helm and never the shell; what xterm 6 itsel
     expect(await sent(page), key).toBe('');
   }
   // With Helm's keys off, xterm sends nothing for the letters, digits (but 2), brackets and period; Ctrl+Shift+Enter
-  // is a plain Enter, Ctrl+Shift+2 is Ctrl+@ (as Ctrl+Space), and the F keys are their modifier sequences
+  // is a plain Enter, Ctrl+Tab a Tab, Ctrl+Shift+Tab a Shift+Tab, Ctrl+Shift+2 is Ctrl+@ (as Ctrl+Space), and the F keys are their modifier sequences
   const own: Record<string, string> = {
-    'Control+Shift+Enter': '\r', 'Control+Shift+Digit2': '\x00',
+    'Control+Shift+Enter': '\r', 'Control+Shift+Digit2': '\x00', 'Control+Tab': '\t', 'Control+Shift+Tab': '\x1b[Z',
     'Control+Shift+F1': '\x1b[1;6P', 'Control+Shift+F2': '\x1b[1;6Q', 'Control+Shift+F3': '\x1b[1;6R', 'Control+Shift+F4': '\x1b[1;6S', 'Control+Shift+F5': '\x1b[15;6~',
   };
   await js(page, 'HK_BOUND=[]');

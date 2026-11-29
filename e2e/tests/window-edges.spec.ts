@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, smallWindows, test } from '../fixtures';
 
 /**
  * Every board window resizes from all four edges and all four corners (thin zones on the frame, mostly
@@ -219,6 +219,7 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
 
 bodies.push(['minimize from the key is instant and rebindable; fold stays on Ctrl+Shift+H; a file window goes into Files', async (page, errors, w, sandbox) => {
   await ready(page, w);
+  await smallWindows(page);
   const i = await placed(page);
   await js(page, 'document.activeElement?.blur()');
   expect(await js(page, "hkGet('win.minimize')")).toBe('Ctrl+Shift+KeyD');
@@ -256,6 +257,7 @@ bodies.push(['minimize from the key is instant and rebindable; fold stays on Ctr
 
 bodies.push(['a waiting agent minimized still counts in Needs you, shows on its button, and Ctrl+Shift+J brings it back', async (page, errors, w) => {
   await ready(page, w);
+  await smallWindows(page);
   const a = await js<number>(page, 'tiles.indexOf(openAgent(rootPath))');
   // its shell settled first, so no screen read of a fresh prompt replaces the state set below
   await expect.poll(() => js(page, `tiles[${a}].state`), { timeout: 20_000 }).toBe('idle');

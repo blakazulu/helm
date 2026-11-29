@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, smallWindows, test } from '../fixtures';
 import { launchApp, type HelmApp } from '../fixtures/app';
 import { REPO, logFiles, sandboxLogs } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
@@ -206,6 +206,7 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
   test('the preview window: device sizes, reload on save, the strip remembered, mockups sent to Claude, restart and stop', async ({ preview }) => {
     test.setTimeout(90_000);
     const { page } = preview;
+    await smallWindows(page);
     await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `svRun(${JSON.stringify(top)},'npm run dev')`);

@@ -42,6 +42,32 @@ test.describe('mockups open themselves', { tag: ['@demo', '@devservers'] }, () =
     await expect.poll(() => js(page, `svPreviews()[0].pv.mock`), { timeout: 5000 }).toBe(next);
     expect(await js(page, `svPreviews().length`)).toBe(1);
   });
+
+  test('mockups in a subfolder stay in one window on that folder (the default folder does not replace it)', async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('pixel-notes')`);
+    const sep = await js<string>(page, 'FS.sep');
+    await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
+    await expect.poll(() => js(page, `tiles.some(t=>t.kind==='agent')`)).toBe(true);
+    await js(page, `tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(top)}).state='busy'`);
+    // the root mockups folder has files too, so it is what a new window picks by default
+    await js(page, `FS.write(${JSON.stringify(`${top}${sep}mockups${sep}v1-root.html`)},'<!doctype html><h1>root</h1>')`);
+    const dir = `${top}${sep}mockups${sep}round14`;
+    for (const name of ['1-chip', '2-strip', '3-card']) {
+      const p = `${dir}${sep}${name}.html`;
+      await js(page, `FS.write(${JSON.stringify(p)},'<!doctype html><h1>${name}</h1>')`);
+      await js(page, `mockWritten(${JSON.stringify(p)})`);
+      await expect.poll(() => js(page, `svPreviews()[0]?.pv.mock`), { timeout: 5000 }).toBe(p);
+      await page.waitForTimeout(400);
+    }
+    expect(await js(page, `svPreviews().length`)).toBe(1);
+    expect(await js(page, `svPreviews()[0].pv.mockDir`)).toBe(dir);
+    const win = page.locator('section.tile.k-preview');
+    await expect(win.locator('.wv-mh code')).toHaveText('mockups/round14');
+    await expect(win.locator('.sv-mk')).toHaveCount(3);
+  });
 });
 
 test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit', '@devservers'] }, () => {

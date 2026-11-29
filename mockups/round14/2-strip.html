@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Round 14 - 2. Strip of pictures</title>
+<style>
+:root{color-scheme:dark;--blue:#0A84FF;--green:#30D158;--claude:#D97757;
+  --text:rgba(255,255,255,.92);--dim:rgba(235,235,245,.6);--faint:rgba(235,235,245,.32);--edge:rgba(255,255,255,.14);--hair:rgba(255,255,255,.08);
+  --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --spring:cubic-bezier(.32,.72,0,1);--out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px var(--ui);color:var(--text);overflow:hidden;background-color:#0b0b14;
+  background-image:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px),radial-gradient(900px 600px at 15% 10%,#2b2a6b 0,transparent 60%),radial-gradient(800px 600px at 90% 20%,#5a1030 0,transparent 55%);background-size:22px 22px,auto,auto}
+input{position:absolute;opacity:0;pointer-events:none}
+.cap{position:absolute;left:32px;top:24px;max-width:640px;color:var(--dim);font-size:13px;line-height:1.55}.cap b{color:var(--text)}
+.tile{position:absolute;left:50%;top:54%;translate:-50% -50%;width:min(780px,calc(100vw - 48px));height:460px;border-radius:14px;display:flex;flex-direction:column;background:rgba(36,36,44,.74);backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--claude),0 24px 54px rgba(0,0,0,.5)}
+.bar{flex:none;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;font-size:13px}
+.lights{display:flex;gap:7px}.lights i{width:12px;height:12px;border-radius:50%}.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.chipn{padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--claude) 26%,transparent);color:#ffd2c2;font-weight:600}
+.path{margin-left:auto;font-family:var(--mono);color:var(--faint);font-size:12px}
+
+/* the strip under the title bar: it appears with Helm's status-strip entrance */
+.ps{flex:none;margin:0 10px 6px;padding:6px 8px;border-radius:10px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 .5px var(--hair);
+  transition:opacity 320ms var(--spring),transform 320ms var(--spring)}
+@starting-style{.ps{opacity:0;transform:translateY(-4px)}}
+body:has(#clr:checked) .ps{display:none}
+.ps .lb{font-size:11px;color:var(--faint);margin-right:2px}
+.th{position:relative;width:54px;height:34px;border-radius:6px;flex:none;cursor:zoom-in;overflow:hidden;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px rgba(255,255,255,.12);
+  transition:opacity 200ms var(--out),transform 200ms var(--out),box-shadow 120ms ease}
+.th::after{content:"";position:absolute;inset:7px 6px 5px 7px;border-radius:2px;background:var(--g)}
+.th.sent::before{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--green);z-index:1;box-shadow:0 0 0 1.5px #1d2438}
+.th.new{display:none}
+body:has(#add:checked) .th.new{display:block}
+@starting-style{body:has(#add:checked) .th.new{opacity:0;transform:scale(.92)}}
+@media (hover:hover) and (pointer:fine){.th:hover{transform:scale(1.04);box-shadow:0 0 0 1.5px var(--blue)}.mini:hover{background:rgba(255,255,255,.14);color:var(--text)}}
+.ps .sp{flex:1}
+.mini{height:24px;padding:0 9px;border-radius:7px;background:rgba(255,255,255,.08);color:var(--dim);font:500 11.5px/24px var(--ui);cursor:pointer;user-select:none;transition:background 120ms ease,transform 160ms var(--out)}
+.mini:active{transform:scale(.97)}
+
+.term{flex:1;min-height:0;position:relative;padding:8px 18px 16px;font:13.5px/1.5 var(--mono);color:#e9e9ef;white-space:pre-wrap}
+.term .dim{color:var(--faint)}.term .c{color:var(--claude)}
+.box{position:absolute;left:16px;right:16px;bottom:16px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);padding:10px 12px;white-space:normal}
+.box .p{color:var(--faint)}.box .f{color:#8fb8ff}
+.again{display:none}body:has(#ag:checked) .again{display:inline}
+.cur{display:inline-block;width:.6em;height:1.1em;background:#e9e9ef;vertical-align:-.2em;animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+
+/* full size: a modal over a dim layer, centered (exempt from trigger origin); a click anywhere closes it */
+.scrim{position:fixed;inset:0;z-index:5;display:none;place-items:center;background:rgba(0,0,0,.45);cursor:zoom-out;transition:opacity 220ms var(--out)}
+@starting-style{.scrim{opacity:0}}
+.peek{width:min(560px,80vw);aspect-ratio:16/10;border-radius:14px;position:relative;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px var(--edge),0 30px 70px rgba(0,0,0,.6);transition:transform 220ms var(--out)}
+@starting-style{.peek{transform:scale(.96)}}
+.peek::after{content:"";position:absolute;inset:30px 26px 34px 30px;border-radius:8px;background:var(--g)}
+.peek span{position:absolute;left:12px;bottom:9px;font:11px var(--mono);color:var(--dim)}
+body:has(#pk1:checked) .s1,body:has(#pk2:checked) .s2,body:has(#pk3:checked) .s3,body:has(#pk4:checked) .s4{display:grid}
+
+.ctl{position:absolute;right:28px;bottom:24px;display:flex;gap:8px}
+.btn{height:30px;padding:0 12px;border-radius:8px;background:rgba(255,255,255,.1);color:var(--text);font:500 12px/30px var(--ui);cursor:pointer;user-select:none;transition:transform 160ms var(--out)}
+.btn:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){.ps,.th,.scrim,.peek{transition:opacity 150ms ease}@starting-style{.ps,body:has(#add:checked) .th.new,.peek{transform:none}}.th:hover{transform:none}}
+</style>
+</head>
+<body style="--g1:linear-gradient(#5aa0ff 0 30%,#e9e9ef 30% 45%,#2d3754 45%);--g2:linear-gradient(90deg,#30D158 0 20%,#2d3754 20%);--g3:linear-gradient(#FF453A 0 18%,#e9e9ef 18% 30%,#2d3754 30%);--g4:linear-gradient(90deg,#2d3754 0 60%,#FEBC2E 60%)">
+<input type="radio" name="pk" id="pk0" checked><input type="radio" name="pk" id="pk1"><input type="radio" name="pk" id="pk2"><input type="radio" name="pk" id="pk3"><input type="radio" name="pk" id="pk4">
+<input type="checkbox" id="add"><input type="checkbox" id="ag"><input type="checkbox" id="clr">
+<div class="cap"><b>2. Strip.</b> A Claude window that got pictures keeps them in a thin strip under its title bar, newest last; a green dot marks the ones already sent. Click one to see it full size. Paste again types the newest one's path once more; Clear hides the strip. The prompt shows the short file name.</div>
+<section class="tile">
+  <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="chipn">Claude · helm</span><span class="path">~/Code/Personal/helm</span></div>
+  <div class="ps"><span class="lb">Pictures</span>
+    <label class="th sent" for="pk1" style="--g:var(--g1)" title="paste-0401.png"></label>
+    <label class="th sent" for="pk2" style="--g:var(--g2)" title="paste-0405.png"></label>
+    <label class="th" for="pk3" style="--g:var(--g3)" title="paste-0412.png"></label>
+    <label class="th new" for="pk4" style="--g:var(--g4)" title="paste-0413.png"></label>
+    <span class="sp"></span><label class="mini" for="ag">Paste again</label><label class="mini" for="clr">Clear</label></div>
+  <div class="term"><span class="c">●</span> The marks fit on a 220 px sidebar now.
+
+<span class="dim">  ⎿  helm.html: .rmk gap 4px → 3px under 240 px</span>
+    <div class="box"><span class="p">&gt; </span>still clipped here <span class="f">paste-0412.png</span> <span class="again">and here <span class="f">paste-0412.png</span> </span><span class="cur"></span></div>
+  </div>
+</section>
+<label class="scrim s1" for="pk0"><span class="peek" style="--g:var(--g1)"><span>paste-0401.png · 1280×720</span></span></label>
+<label class="scrim s2" for="pk0"><span class="peek" style="--g:var(--g2)"><span>paste-0405.png · 1920×1080</span></span></label>
+<label class="scrim s3" for="pk0"><span class="peek" style="--g:var(--g3)"><span>paste-0412.png · 1280×720</span></span></label>
+<label class="scrim s4" for="pk0"><span class="peek" style="--g:var(--g4)"><span>paste-0413.png · 800×600</span></span></label>
+<div class="ctl"><label class="btn" for="add">Paste a picture (Ctrl+V)</label></div>
+</body>
+</html>

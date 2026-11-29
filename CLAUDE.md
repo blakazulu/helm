@@ -12,7 +12,7 @@ Helm is a desktop terminal built from one self-contained page, `helm.html`, that
 
 - Live artifact: https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK (also in `artifact.json`). There is only one artifact; never publish a new one, always republish to this URL.
 - The page has no build step: everything is in `helm.html` (CSS, markup, one inline script). The app is `src-tauri/` (Rust) plus `tools/build-web.ps1`, which wraps `helm.html` into `dist/index.html`. Tests live in `e2e/` (Playwright).
-- `mockups/` holds the design rounds that led here; they are reference only, not shipped.
+- `mockups/` holds only the design round in progress (reference only, not shipped). Past rounds (round 1 to 13, and their screenshots) were deleted on 2026-11-29; code, tests and docs still name them, and `git show f668771:mockups/<name>` brings one back.
 - `docs/` explains architecture, the decisions the user made, open work, and the feature roadmap (`docs/ROADMAP.md`). Read `docs/DECISIONS.md` before changing behavior or look.
 
 ## Commands

@@ -4,9 +4,9 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * New windows open at 800 x 600 board px: a terminal, a Claude window and a text file window (code, Markdown).
- * A preview (CSV, PDF, images, HTML...) keeps its wider 860 x 540. On a board smaller than that a new window takes the
- * board's size and stays inside it.
+ * New windows open at the user's sizes in board px: a terminal and a Claude window 1024 x 768, every file window (code,
+ * Markdown, a preview such as CSV) 1280 x 1024. On a board smaller than that a window takes the board's size there and
+ * stays inside it. The peek overlay is 1280 x 1024 too, inside its margins.
  */
 
 type World = 'app' | 'demo';
@@ -29,16 +29,16 @@ const box = (page: Page, expr: string) =>
     `(t=>({w:t.w,h:t.h,ow:t.el.offsetWidth,oh:t.el.offsetHeight,x:Math.round(t.x),y:Math.round(t.y),bw:board.clientWidth,bh:board.clientHeight}))(${expr})`,
   );
 
-bodies.push(['a new terminal, Claude window and text file window open at 800 x 600; a preview keeps 860 x 540', async (page, errors, w, sandbox) => {
+bodies.push(['a new terminal and Claude window open at 1024 x 768, file windows and the peek at 1280 x 1024 (board-capped)', async (page, errors, w, sandbox) => {
   await ready(page, w);
   const size = await js<{ w: number; h: number }>(page, '({w:board.clientWidth,h:board.clientHeight})');
-  expect(size.w, 'the board must fit 800 x 600 for this test').toBeGreaterThanOrEqual(860);
-  expect(size.h, 'the board must fit 800 x 600 for this test').toBeGreaterThanOrEqual(650);
+  const cap = (a: number, b: number) => ({ w: Math.min(a, size.w), h: Math.min(b, size.h) });
+  const tw = cap(1024, 768), fw = cap(1280, 1024);
 
   const term = await box(page, 'newTerm()');
-  expect(term).toMatchObject({ w: 800, h: 600, ow: 800, oh: 600 });
+  expect(term).toMatchObject({ w: tw.w, h: tw.h, ow: tw.w, oh: tw.h });
   const agent = await box(page, 'openAgent(rootPath)');
-  expect(agent).toMatchObject({ w: 800, h: 600, ow: 800, oh: 600 });
+  expect(agent).toMatchObject({ w: tw.w, h: tw.h, ow: tw.w, oh: tw.h });
   expect(await js<string>(page, 'front.kind')).toBe('agent');
   for (const b of [term, agent]) {
     expect(b.x).toBeGreaterThanOrEqual(0);
@@ -50,15 +50,21 @@ bodies.push(['a new terminal, Claude window and text file window open at 800 x 6
   const text = w === 'app' ? path.join(sandbox!, 'alpha', 'src', 'app.js') : await js<string>(page, "dfull(Object.keys(FILES).find(k=>/\\.(js|ts|css)$/.test(k)))");
   const md = w === 'app' ? path.join(sandbox!, 'alpha', 'README.md') : await js<string>(page, "dfull(Object.keys(FILES).find(k=>k.endsWith('.md')))");
   expect(await js<boolean>(page, `!pvKind(${JSON.stringify(text)})`)).toBe(true);
-  expect(await box(page, `openFileTile(${JSON.stringify(text)})`)).toMatchObject({ w: 800, h: 600, ow: 800, oh: 600 });
-  expect(await box(page, `openFileTile(${JSON.stringify(md)})`)).toMatchObject({ w: 800, h: 600, ow: 800, oh: 600 });
+  expect(await box(page, `openFileTile(${JSON.stringify(text)})`)).toMatchObject({ w: fw.w, h: fw.h, ow: fw.w, oh: fw.h });
+  expect(await box(page, `openFileTile(${JSON.stringify(md)})`)).toMatchObject({ w: fw.w, h: fw.h, ow: fw.w, oh: fw.h });
   let csv: string;
   if (w === 'app') {
     csv = path.join(sandbox!, 'notes', 'people.csv');
     fs.writeFileSync(csv, 'name,age\nAda,36\n');
   } else csv = await js<string>(page, "(r=>{FILES[r]='name,age\\nAda,36\\n';ORIG[r]=FILES[r];return dfull(r);})(NP+'people.csv')");
   expect(await js<string>(page, `pvKind(${JSON.stringify(csv)})`)).toBe('csv');
-  expect(await box(page, `openFileTile(${JSON.stringify(csv)})`)).toMatchObject({ w: 860, h: 540, ow: 860, oh: 540 });
+  expect(await box(page, `openFileTile(${JSON.stringify(csv)})`)).toMatchObject({ w: fw.w, h: fw.h, ow: fw.w, oh: fw.h });
+
+  // the peek: 1280 x 1024, inside a 24 px side margin and 120 px of height kept for the bar
+  await js(page, `openPeek(${JSON.stringify(text)})`);
+  const pk = await js<{ w: number; h: number; pw: number; ph: number }>(page, "(e=>({w:e.offsetWidth,h:e.offsetHeight,pw:e.offsetParent.clientWidth,ph:e.offsetParent.clientHeight}))(document.querySelector('.peek'))");
+  expect(pk.w).toBe(Math.min(1280, pk.pw - 48));
+  expect(pk.h).toBe(Math.min(1024, pk.ph - 120));
   expect(errors).toEqual([]);
 }]);
 

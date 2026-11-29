@@ -240,6 +240,10 @@ One block of the script (`SV`, `SVP`, `sv*`, `QR`; design: `mockups/round11-devs
 
 The page keeps the results in `REM` (`rmOf(r)`), polls with `rmPoll` (only active projects, only while Helm has the focus; 180 s, 45 s for 20 minutes after `rmPushed` sees a push), paints marks with `rmMarks` (rows from `projPaint`, chips from `renderRail`; DOM touched only when the marks change) and the popover section with `rmHTML`. `rmAskWhy` types the question into the project's Claude window. The demo has `DEMO_REMOTE`; the Claude artifact shows nothing. Logged: counts only.
 
+## Pasted pictures (round 14 variant 2, strip)
+
+Ctrl+V of a picture in a Claude window (Helm app): `pasteImage` asks Rust's `clip_image_save` (`clip.rs`: text on the clipboard wins; PNG or CF_DIB saved as a PNG in `%TEMP%\helm-paste`, swept after a day) and types the quoted path. `picAdd` puts it in the window's `t.pics` (at most 12, a repeat moves to the end) and `picPaint` draws `.pic-ps` right after the status strip (`t.ckSt`): thumbnails from `FS.bytes` as data URLs, newest last; `picSent` dots them when Enter is typed after the paste; a click is `openPeek`, Paste again types the newest path, Clear empties it. A file that cannot be read drops out. The terminal is refit whenever the strip appears or goes. Logged: only that a strip was cleared.
+
 ## Menus, bar, settings
 
 - `openMenu(x, y, ctx)` + `renderMenu(m, ctx)`: header, `before` items, `groups`, the shell list with the default one marked (unless `noShells`), and `after` items. `ctx.sub` opens a stacked sub-menu that leaves the parent open. Default shell and the administrator switches moved to Settings.

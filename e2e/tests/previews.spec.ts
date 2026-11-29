@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, smallWindows, test } from '../fixtures';
 import { csvFixture, FIXTURE_FILES, htmlProbe, minimalPdf, PDF_PAGES, wideCsv, writePreviewFiles, zipBomb } from '../fixtures/files';
 
 /**
@@ -313,6 +313,7 @@ async function checkXlsx(w: World) {
 
 async function checkToggle(w: World) {
   const { page } = w;
+  await smallWindows(page);
   const stored = () => page.evaluate(() => localStorage.getItem('canvas-terminal-inspector'));
   let peek = await open(w, w.files.csv);
   const btn = peek.locator('.insp-tog');

@@ -21,3 +21,16 @@ export { logFiles, sandboxLogs } from './paths';
  * (Enter, Escape, F2, Ctrl+V: Helm reads shortcuts by the key's position).
  */
 export const typeText = (page: Page, text: string) => page.keyboard.insertText(text);
+
+/**
+ * Board room for tests about something else: new windows open at the sizes these tests were written for (terminals
+ * and files 800 x 600, instead of the user's 1024 x 768 and 1280 x 1024, which fill a test board), and windows
+ * already open shrink to that size where they stand. `new-window-size.spec.ts` checks the real sizes.
+ */
+export const smallWindows = (page: Page) =>
+  page.evaluate(() =>
+    (globalThis as any).eval(`Object.assign(WSIZE,{w:800,h:600,fw:800,fh:600});
+      for(const t of tiles){const s=newSize(t.kind==='file');if(t.w<=s.w&&t.h<=s.h)continue;
+        t.w=Math.min(t.w,s.w);t.h=Math.min(t.h,s.h);t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';t.onFit();}
+      clampAll();drawLinks();`),
+  );

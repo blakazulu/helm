@@ -9,9 +9,27 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-29
+
+Artifact version 26 (the artifact is not republished with this release).
+
 ### Added
 
 - Helm is open source under the MIT License: free to use, change and share, with credit. New README for first-time visitors, plus an architecture overview (ARCHITECTURE.md), an interactive architecture map (docs/architecture.html), a contributing guide and a security policy.
+- Pictures pasted into a Claude window show in a strip under its status strip, newest last, with a green dot once sent (Enter pressed after the paste). Click one to see it full size; Paste again types the newest one's path once more; Clear takes the strip away. Replaces the "Picture saved" notice.
+
+### Changed
+
+- New terminal and Claude windows open at 1024 x 768, and file windows (text or preview) at 1280 x 1024, smaller only when the board is. The peek opens at 1280 x 1024 too.
+- Next and previous window are now Ctrl+Tab and Ctrl+Shift+Tab (were Ctrl+Shift+] and Ctrl+Shift+[). They work from inside a terminal and the editor too. A shortcut you changed yourself in Settings stays as you set it.
+
+### Removed
+
+- The old design mockups (rounds 1 to 13 and their screenshots) are gone from `mockups/`, so the preview window's Mockups strip shows only the current round. They stay in git history.
+
+### Fixed
+
+- Mockups an agent writes into a subfolder of `mockups` (say `mockups/round14`) now open in one preview window showing that folder. Before, the window switched to the main `mockups` folder a moment later, and each further file opened another window.
 
 ## [0.8.0] - 2026-11-29
 

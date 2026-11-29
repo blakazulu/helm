@@ -550,7 +550,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 /* ---- peek ---- */
 .peek-scrim{position:absolute;inset:0;z-index:35;background:rgba(0,0,0,.3);opacity:0;transition:opacity 220ms ease-out}
 .peek-scrim.on{opacity:1}
-.peek{position:absolute;z-index:36;left:50%;top:50%;width:min(1040px,calc(100% - 48px));height:min(580px,calc(100% - 120px));translate:-50% -50%;border-radius:18px;display:flex;flex-direction:column;
+.peek{position:absolute;z-index:36;left:50%;top:50%;width:min(1280px,calc(100% - 48px));height:min(1024px,calc(100% - 120px));translate:-50% -50%;border-radius:18px;display:flex;flex-direction:column;
   background:rgba(38,38,46,.84);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 40px 90px rgba(0,0,0,.55);
   transform-origin:0% 50%;opacity:0;scale:.94;filter:blur(6px);transition:opacity 200ms ease-out,scale 380ms var(--spring),filter 240ms ease-out}
@@ -976,6 +976,21 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .ck-st.waiting .tk{color:#FFE3A3}
 .ck-st.failed .tk{color:#FFB3AE}
 .ck-st.done .pb i{background:var(--green)}
+/* pasted pictures (round 14 variant 2, "Strip"): under the status strip, with its entrance; thumbnails join with a transition */
+.pic-ps{flex:none;margin:0 8px 4px;padding:5px 8px;border-radius:9px;display:flex;align-items:center;gap:7px;min-width:0;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08);
+  transition:opacity 320ms var(--spring),transform 320ms var(--spring)}
+@starting-style{.pic-ps{opacity:0;transform:translateY(-4px)}}
+.pic-ps .lb{flex:none;font-size:calc(11px*var(--k));color:var(--faint)}
+.pic-ths{display:flex;gap:6px;min-width:0;overflow:hidden;padding:2px}
+.pic-th{position:relative;flex:none;width:calc(48px*var(--k));height:calc(30px*var(--k));padding:0;border:0;border-radius:6px;overflow:hidden;cursor:zoom-in;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px rgba(255,255,255,.12);
+  transition:opacity 200ms var(--out),transform 200ms var(--out),box-shadow 120ms ease}
+@starting-style{.pic-th{opacity:0;transform:scale(.92)}}
+.pic-th img{display:block;width:100%;height:100%;object-fit:cover}
+.pic-th.sent::after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px rgba(0,0,0,.6)}
+.pic-th:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media (hover:hover) and (pointer:fine){.pic-th:hover{transform:scale(1.04);box-shadow:0 0 0 1.5px var(--blue)}}
+.pic-ps .sp{flex:1}.pic-ps .mini{flex:none;color:var(--dim)}
+@media (prefers-reduced-motion:reduce){.pic-ps,.pic-th{transition:opacity 150ms ease}@starting-style{.pic-ps,.pic-th{transform:none}}.pic-th:hover{transform:none}}
 .ck-st.failed .pb i{background:var(--red)}
 .ck-ring{width:14px;height:14px;rotate:-90deg;flex:none}
 .ck-ring circle{fill:none;stroke-width:3}
@@ -2343,8 +2358,8 @@ const KEYS=[
   {id:'win.fold',def:'Ctrl+Shift+KeyH',d:'Fold the front window, again to unfold it'},
   {id:'win.minimize',def:'Ctrl+Shift+KeyD',d:'Minimize the front window to the bar',s:'Like its orange light. Its button in the bar brings it back, and so do the window keys'},
   {id:'win.max',def:'Ctrl+Shift+Enter',d:'Fill the board with the front window, again to restore it'},
-  {id:'win.next',def:'Ctrl+Shift+BracketRight',d:'Next window',s:'In the bar\'s order, open files last'},
-  {id:'win.prev',def:'Ctrl+Shift+BracketLeft',d:'Previous window'},
+  {id:'win.next',def:'Ctrl+Tab',d:'Next window',s:'In the bar\'s order, open files last. Works from inside a terminal and the editor too'},
+  {id:'win.prev',def:'Ctrl+Shift+Tab',d:'Previous window'},
   {id:'win.jump',def:'Ctrl+Shift+Digit',d:'Window 1 to 9',s:'In the bar\'s order, open files last'},
   {id:'win.grid',def:'Ctrl+Shift+F1',d:'Arrange: grid'},
   {id:'win.cols',def:'Ctrl+Shift+F2',d:'Arrange: side by side'},
@@ -2481,12 +2496,13 @@ function hkFixed(it){
    Ctrl+Shift+F keys their modifier sequences (ESC [1;6P and the like), which shells and Claude Code ignore */
 function hkTermNeeds(c){
   const m=hkParse(c),k=m.code,fk=/^F\d+$/.test(k);
+  /* Ctrl+Tab and Ctrl+Shift+Tab: xterm sends a plain Tab or Shift+Tab for them, which those keys still send */
+  if(k==='Tab'&&m.ctrl&&!m.alt)return '';
   if(m.alt&&!m.ctrl)return 'readline and PowerShell use Alt keys (Alt+B, Alt+F, Alt+1 and more)';
   if(m.ctrl&&!m.shift&&!fk)return 'shells read Ctrl keys (Ctrl+A to Ctrl+Z, Ctrl+arrows and more)';
   if(fk&&!m.ctrl)return 'full-screen programs such as mc and htop use F keys';
   if(m.ctrl&&m.shift){
     if(k==='Minus')return 'it is Ctrl+_, undo in bash';
-    if(k==='Tab')return 'Shift+Tab switches modes in Claude Code';
     if(/^Arrow|^(Home|End|PageUp|PageDown)$/.test(k))return 'PowerShell selects text with it';}
   return '';
 }
@@ -4839,8 +4855,9 @@ function closeTile(t){
 let ckIds=0;
 /* a new window (terminal, Claude, text file) opens at 800 x 600 board px; on a smaller board it takes the board's
    size (never under the 300 x 170 minimum). makeWindow then keeps it inside the board as before. */
-const NEW_W=800,NEW_H=600;
-function newSize(){return{w:Math.round(clamp(300,NEW_W,board.clientWidth)),h:Math.round(clamp(170,NEW_H,board.clientHeight))};}
+/* new windows (board px, never bigger than the board): terminals and Claude windows 1024 x 768, files 1280 x 1024 (the user's sizes) */
+const WSIZE={w:1024,h:768,fw:1280,fh:1024};
+function newSize(file){return{w:Math.round(clamp(300,file?WSIZE.fw:WSIZE.w,board.clientWidth)),h:Math.round(clamp(170,file?WSIZE.fh:WSIZE.h,board.clientHeight))};}
 /* A problem while a terminal runs (Rust could not read, write or resize it): an amber Problem badge in the window's
    title bar (round 12, mockups/round12-terminal-notice.html, variant 2 "Badge"). A click opens what happened, the raw
    error, Copy and Dismiss; it stays until dismissed. Never written into the terminal: ConPTY owns that screen and its
@@ -4925,7 +4942,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
      while the clipboard is read wait their turn. */
   let held=null;
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
-  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);}});
+  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);}});
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
@@ -5018,8 +5035,8 @@ function openFileTile(path,{tab,x,y,draft,line,find}={}){
   recentAdd(path);
   const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
   if(ex){bringToFront(ex);ping(ex);if(line)ex.view.ready.then(()=>ex.view.goto(line,find));else if(tab)ex.view.show(tab);return ex;}
-  /* a text file opens at the new-window size; a preview (image, Markdown, PDF, media...) keeps its wider 860 x 540 */
-  const pv=!!pvKind(path),W=board.clientWidth,H=board.clientHeight,s=newSize(),w=pv?Math.min(860,W-40):s.w,h=pv?Math.min(540,H-110):s.h,n=tiles.filter(t=>t.kind==='file').length;
+  /* every file window (text or preview) opens at 1280 x 1024, or the board's size when that is smaller */
+  const W=board.clientWidth,H=board.clientHeight,{w,h}=newSize(true),n=tiles.filter(t=>t.kind==='file').length;
   const link=homeTerm(path);
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
   t.path=path;sideFollow(t);const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);
@@ -5926,8 +5943,45 @@ followPaint();
 async function pasteImage(t,agent){
   if(!agent||!IN_TAURI)return null;
   try{const p=await desktop.helm.clipImage();if(!p)return null;const q=quotePaths(t,[p]);if(q==null)return null;
-    toast('Picture saved and pasted as a file');return q+' ';}
+    picAdd(t,p);return q+' ';}
   catch(e){log.warn('clip','picture paste failed',{reason:String(e&&e.message||e).slice(0,120)});return null;}
+}
+/* The pictures a Claude window got, in a strip under its status strip (round 14 variant 2, "Strip"): newest last, a green
+   dot on the ones already sent (Enter pressed after the paste). A click peeks at one full size; Paste again types the
+   newest one's path once more; Clear empties the strip (the files stay until the sweep). A picture whose file is gone
+   drops out. Nothing is logged but that the strip was cleared. */
+const PIC_MAX=12;
+function picAdd(t,p){
+  if(!t||!p)return;t.pics=(t.pics||[]).filter(x=>FS.norm(x.path)!==FS.norm(p));t.pics.push({path:p,sent:false});
+  if(t.pics.length>PIC_MAX)t.pics.splice(0,t.pics.length-PIC_MAX);picPaint(t);
+}
+function picSent(t){if(!t.pics?.some(x=>!x.sent))return;for(const x of t.pics)x.sent=true;picPaint(t);}
+function picPaint(t){
+  let ps=t.picEl;
+  if(!t.pics?.length){if(ps){ps.remove();t.picEl=null;t.onFit();}return;}
+  if(!ps){ps=document.createElement('div');ps.className='pic-ps';
+    ps.innerHTML=`<span class="lb">Pictures</span><span class="pic-ths"></span><span class="sp"></span><button class="mini" data-pic="again" title="Type the newest picture's path again">Paste again</button><button class="mini" data-pic="clear" title="Take the pictures off this strip">Clear</button>`;
+    ps.addEventListener('click',e=>picClick(t,e));
+    if(t.ckSt)t.ckSt.after(ps);else t.body.prepend(ps);t.picEl=ps;t.onFit();}
+  const box=ps.querySelector('.pic-ths'),have=new Map([...box.children].map(b=>[b.dataset.p,b]));
+  for(const x of t.pics){let b=have.get(x.path);have.delete(x.path);
+    if(!b){b=document.createElement('button');b.className='pic-th';b.dataset.p=x.path;b.title=baseName(x.path);b.setAttribute('aria-label','See '+baseName(x.path));box.appendChild(b);picThumb(t,b,x.path);}
+    b.classList.toggle('sent',x.sent);}
+  for(const b of have.values())b.remove();
+  /* in order, moving only what is out of place (a moved node would play its entrance again) */
+  t.pics.forEach((x,i)=>{const b=[...box.children].find(c=>c.dataset.p===x.path);if(b&&box.children[i]!==b)box.insertBefore(b,box.children[i]||null);});
+}
+async function picThumb(t,b,p){
+  try{const r=await FS.bytes(p,IMG_MAX);if(r.kind==='large'||!r.bytes)return;
+    const img=new Image();img.alt='';img.draggable=false;img.decoding='async';img.src=await dataUrl(r.bytes,IMG_MIME[extOf(p)]||'image/png');b.appendChild(img);}
+  catch{if(!tiles.includes(t))return;t.pics=(t.pics||[]).filter(x=>x.path!==p);picPaint(t);}
+}
+function picClick(t,e){
+  const th=e.target.closest('.pic-th'),a=e.target.closest('[data-pic]')?.dataset.pic;
+  /* the click goes no further: the page's click-outside would close the peek it just opened */
+  if(th){e.stopPropagation();openPeek(th.dataset.p);return;}
+  if(a==='clear'){t.pics=[];picPaint(t);log.info('clip','picture strip cleared',{});t.term?.focus();}
+  else if(a==='again'){const x=t.pics?.at(-1);if(!x)return;const q=quotePaths(t,[x.path]);if(q!=null){t.sess.write(q+' ');x.sent=false;picPaint(t);}t.term?.focus();}
 }
 /* ---- paths in terminal output: underlined on hover when they exist, Ctrl+click opens, right-click gives a menu.
    Only the line under the pointer is read (xterm asks per hovered line), never output as it arrives; results are cached for a
@@ -6606,7 +6660,7 @@ function hkKey(e){
   /* a key that types one of Helm's text size signs (- = + 0) with Ctrl is that key (see prefsKey) */
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key?.length===1&&'-=+0'.includes(e.key))return false;
   /* a text field or the editor keeps every combo without Shift (Ctrl+K, Alt+1 ...): they edit text there */
-  if(!e.shiftKey&&e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return false;
+  if(!e.shiftKey&&e.code!=='Tab'&&e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return false;
   const c=hkOfEvent(e),inTerm=!!e.target?.closest?.('.xterm');
   for(const [id,b] of HK_BOUND){
     let n=0;
@@ -8565,7 +8619,8 @@ async function svMockDefault(top){
 }
 async function svPvMocks(t,dir,show,keep){
   const pv=t.pv;
-  if(!dir)dir=pv.mockDir||await svMockDefault(pv.top||svTopOf(rootPath));
+  /* the default folder is looked up in the background: a folder set meanwhile (a mockup an agent wrote) wins */
+  if(!dir){dir=pv.mockDir||await svMockDefault(pv.top||svTopOf(rootPath));if(pv.mockDir)dir=pv.mockDir;}
   if(!tiles.includes(t))return;
   if(!pv.strip&&show){pv.strip=SVP.strip=true;svSave();t.body.classList.remove('nostrip');t.body.querySelector('[data-wv=strip]').setAttribute('aria-pressed','true');}
   if(pv.tab!=='mockups'&&(show||!keep)){pv.tab=SVP.tab='mockups';svSave();for(const x of t.body.querySelectorAll('.wv-tabs button'))x.setAttribute('aria-pressed',String(x.dataset.wvt==='mockups'));}
