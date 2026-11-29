@@ -122,7 +122,27 @@
 - [ ] **Step 3: Run** `npm run check:tags` and `cargo test --manifest-path src-tauri/Cargo.toml --lib` (comments changed). Expected: PASS.
 - [ ] **Step 4: Commit** as "docs: Helm is the app and the demo; remove the artifact from docs and comments".
 
-### Task 8: Full verification
+### Task 8: Claude Code hooks install themselves
+
+Added 2026-11-29 at the user's request: "for future installations hooks must be installed automatically".
+
+**Files:**
+- Modify: `src-tauri/src/settings.rs` (new field), `src-tauri/src/agents.rs` (new fn, header text "Nothing is changed unless the user clicks Install or Uninstall"), `src-tauri/src/lib.rs` (call it once at startup), `CLAUDE.md` and `docs/DECISIONS.md` ("installed only from Settings > Agents on a click" becomes "installed by Helm on its first start; Uninstall in Settings > Agents is respected"), `CHANGELOG.md` (`### Added`).
+- Test: Rust unit tests in `agents.rs` and `settings.rs`; `e2e/tests/cockpit.spec.ts` (app).
+
+**Interfaces:**
+- Produces: `AppSettings.hooks_auto: bool` (serde default `false`: Helm has already put its hooks in once, so it never does again). `pub fn auto_install(claude: &Path, exe: &Path, backups: &Path, app: &mut AppSettings) -> Result<Option<HooksDone>, String>`: `app.hooks_auto` set returns `Ok(None)`; `plan(...).installed` true sets the flag and returns `Ok(None)`; otherwise `install(...)`, set the flag, `Ok(Some(done))`. A settings file Helm cannot parse (`read_settings` error) returns the error and leaves the flag unset (tried again next start).
+- Startup (`lib.rs`, after `admin::startup` so a UAC relaunch never runs it twice): on a worker thread, `claude_settings()` (`None`: skip), call `auto_install`, save settings when the flag changed, log `hooks auto-installed backup=<bool>` or the failure reason (no file contents).
+
+- [ ] **Step 1: Write the failing Rust tests** in `agents.rs`: `auto_install_puts_the_hooks_in_once` (temp claude settings with an unrelated hook: after the call `plan().installed` is true, the unrelated hook is still there, `hooks_auto` is true and a backup exists); `auto_install_respects_an_uninstall` (install, `uninstall`, call again: `plan().installed` false, returns `Ok(None)`); `auto_install_leaves_a_broken_file_alone` (`{not json`: `Err`, file unchanged, flag false). In `settings.rs`: `hooks_auto_defaults_to_false_and_round_trips`.
+- [ ] **Step 2: Run** `cargo test --manifest-path src-tauri/Cargo.toml --lib -- agents:: settings::`. Expected: FAIL (no `auto_install`, no field).
+- [ ] **Step 3: Implement** as in Interfaces; update the module header texts.
+- [ ] **Step 4: Run** the same cargo test. Expected: PASS.
+- [ ] **Step 5: Write the e2e test** in `cockpit.spec.ts` (app): `test('a first start puts the Claude Code hooks in, once')`: after launch, poll `<sandbox>\.claude\settings.json` until it contains `--agent-hook` for `Notification`, `Stop` and `UserPromptSubmit` (10 s); Settings > Agents shows Installed. Run it: PASS.
+- [ ] **Step 6: Docs and changelog**: CHANGELOG `### Added`: "Helm sets up its Claude Code hooks on its first start, so agent states are reliable from the start. Uninstall in Settings > Agents stays uninstalled."
+- [ ] **Step 7: Commit** as "feat: install the Claude Code hooks on Helm's first start".
+
+### Task 9: Full verification
 
 - [ ] **Step 1: Run** `cd e2e; npm run e2e:full`. Expected: every test passes in both projects.
 - [ ] **Step 2: Report** the counts; do not push unless the user asks.
