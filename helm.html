@@ -241,7 +241,8 @@ html:not(.tauri) #follow-btn{display:none}
 .g-more{padding:2px 12px 10px;font-size:calc(11.5px*var(--k));color:var(--faint);cursor:pointer;transition:color 100ms ease-out}
 .g-more:hover{color:var(--text)}
 /* the Remote section of the changes popover (round 13 variant 1) */
-.rm-h{display:flex;align-items:center}
+.rm-h{display:flex;align-items:center;padding:8px 12px 2px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint);box-shadow:inset 0 .5px 0 var(--hair)}
+.rm-list{padding:2px 6px 6px}
 .rm-h .sp{flex:1}
 .rm-rf{border:0;background:none;color:var(--faint);font:inherit;font-weight:400;cursor:pointer;padding:0 2px;border-radius:5px}
 .rm-rf:hover{color:var(--text);background:rgba(255,255,255,.08)}
@@ -7045,7 +7046,7 @@ function rmHTML(r){
   if(!rows.length)return '';
   const t=new Date(x.at),hm=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
   const acts=x.ci?.state==='fail'?`<div class="rm-acts">${x.ci.url?'<button class="mini" data-rm="logs">Open logs</button>':''}<button class="mini pri" data-rm="why">Ask Claude why</button></div>`:'';
-  return `<div class="g-sec rm-h">Remote<span class="sp"></span>${rmOn()?`<button class="rm-rf" data-rm="refresh" title="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button>`:''}</div><div class="g-list rm-list">${rows.join('')}</div>${acts}`;
+  return `<div class="rm-h">Remote<span class="sp"></span>${rmOn()?`<button class="rm-rf" data-rm="refresh" title="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button>`:''}</div><div class="rm-list">${rows.join('')}</div>${acts}`;
 }
 function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openUrl(url).catch(e=>toast('Could not open: '+e.message));else if(REAL)window.open(url,'_blank','noopener');else toast('Opens in your browser in the Helm app');}
 /* the person's own ask, typed into the project's Claude window (a new one when there is none, once it is ready) */
