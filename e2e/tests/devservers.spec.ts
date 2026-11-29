@@ -35,38 +35,6 @@ const ASTRO = ['PS C:\\Code\\Personal\\showcase> npm run dev -- --host', '', ' a
 const HTTPS = ['C:\\Code\\Personal\\helm>python -m http.server 5517', 'Serving HTTP on :: port 5517 (http://[::]:5517/) ...', '::1 - - [28/Nov/2026 10:00:01] "GET / HTTP/1.1" 200 -'];
 const LOCALPY = ['PS C:\\site> python -m http.server 8000 --bind 127.0.0.1', 'Serving HTTP on 127.0.0.1 port 8000 (http://127.0.0.1:8000/) ...'];
 const STOPPED = [...VITE, '^C', 'PS C:\\Code\\Work\\songhunt> '];
-const NETSTAT = `
-Active Connections
-
-  Proto  Local Address          Foreign Address        State           PID
-  TCP    0.0.0.0:135            0.0.0.0:0              LISTENING       1212
-  TCP    127.0.0.1:5173         0.0.0.0:0              LISTENING       20032
-  TCP    0.0.0.0:8080           0.0.0.0:0              LISTENING       30412
-  TCP    127.0.0.1:52811        127.0.0.1:52812        ESTABLISHED     4444
-  TCP    [::1]:5173             [::]:0                 LISTENING       20032
-  TCP    [::]:8080              [::]:0                 LISTENING       30412
-`;
-const IPCONFIG = `
-Windows IP Configuration
-
-
-Ethernet adapter vEthernet (WSL):
-
-   Connection-specific DNS Suffix  . :
-   IPv4 Address. . . . . . . . . . . : 172.25.80.1
-   Subnet Mask . . . . . . . . . . . : 255.255.240.0
-   Default Gateway . . . . . . . . . :
-
-Wireless LAN adapter Wi-Fi:
-
-   Connection-specific DNS Suffix  . : home
-   IPv6 Address. . . . . . . . . . . : fd00::1234
-   IPv4 Address. . . . . . . . . . . : 192.168.1.24
-   Subnet Mask . . . . . . . . . . . : 255.255.255.0
-   Default Gateway . . . . . . . . . : fe80::1%12
-                                       192.168.1.1
-`;
-
 test.describe('dev server readers', { tag: ['@demo', '@devservers'] }, () => {
   test('terminal output: the address, what it is, local only or not, the LAN address, the command', async ({ preview }) => {
     const { page } = preview;
@@ -87,15 +55,8 @@ test.describe('dev server readers', { tag: ['@demo', '@devservers'] }, () => {
     expect(await js(page, `svNormUrl('http://0.0.0.0:3000')`)).toBe('http://localhost:3000');
   });
 
-  test('netstat, ipconfig, --host and which addresses may open', async ({ preview }) => {
+  test('--host and which addresses may open', async ({ preview }) => {
     const { page } = preview;
-    expect(await page.evaluate((t) => (globalThis as any).svNetstat(t), NETSTAT)).toEqual([
-      { port: 135, pid: 1212, localOnly: false },
-      { port: 5173, pid: 20032, localOnly: true },
-      { port: 8080, pid: 30412, localOnly: false },
-    ]);
-    expect(await page.evaluate((t) => (globalThis as any).svIpconfig(t), IPCONFIG)).toBe('192.168.1.24');
-    expect(await js(page, `svIpconfig('Windows IP Configuration\\n\\nEthernet adapter X:\\n   IPv4 Address. . : 169.254.3.4\\n   Default Gateway . : 10.0.0.1\\n')`)).toBe(null);
     expect(await js(page, `[svWithHost('npm run dev'),svWithHost('pnpm run dev -- --open'),svWithHost('yarn dev'),svWithHost('npm run dev -- --host'),svWithHost('npx vite')]`)).toEqual([
       'npm run dev -- --host',
       'pnpm run dev -- --open --host',

@@ -7939,26 +7939,10 @@ const QR=(()=>{
   return{matrix,svg};
 })();
 
-/* ---- the backends: the Helm app (Rust), the Claude app (exec: netstat, tasklist, ipconfig), the demo ---- */
-const SV_DEV=['node.exe','bun.exe','deno.exe','python.exe','python3.exe','pythonw.exe','py.exe','ruby.exe','php.exe','java.exe','javaw.exe','dotnet.exe','hugo.exe','caddy.exe','nginx.exe','httpd.exe','uvicorn.exe','esbuild.exe','wrangler.exe'];
+/* ---- the backends: the Helm app (Rust), the demo ---- */
 /* only addresses on this PC or its network open in a browser (and nothing a command line could misread) */
 const svUrlOk=u=>/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d{1,5})?(\/[\w\-.~\/?=&#+:@!$,;]*)?$/i.test(u||'');
 /* @svp-start: pure readers (no DOM), checked by e2e/tests/devservers.spec.ts */
-/* netstat -ano: [{port,pid,localOnly}] for listening TCP sockets, one per port and process */
-function svNetstat(text){const m=new Map();
-  for(const line of String(text).split(/\r?\n/)){const x=/^\s*TCP\s+(\S+):(\d+)\s+\S+\s+LISTENING\s+(\d+)\s*$/i.exec(line);if(!x)continue;
-    const port=+x[2],pid=+x[3],k=port+':'+pid,lo=/^(127\.|\[::1\])/.test(x[1]);if(!port||!pid)continue;
-    const e=m.get(k);if(e)e.localOnly=e.localOnly&&lo;else m.set(k,{port,pid,localOnly:lo});}
-  return [...m.values()].sort((a,b)=>a.port-b.port);}
-/* ipconfig: the IPv4 address of the adapter that has a default gateway (the network a phone shares) */
-function svIpconfig(text){let ip='',gw=false,best='';
-  const done=()=>{if(ip&&gw&&!best&&!/^169\.254\./.test(ip))best=ip;ip='';gw=false;};
-  const lines=String(text).split(/\r?\n/);
-  for(let i=0;i<lines.length;i++){const l=lines[i];
-    if(/^\S/.test(l)){done();continue;}
-    const a=/IPv4[^:]*:\s*([\d.]+)/i.exec(l);if(a)ip=a[1];
-    if(/Default Gateway[^:]*:/i.test(l)){const g=/:\s*([\d.]+)\s*$/.exec(l)||/^\s+([\d.]+)\s*$/.exec(lines[i+1]||'');if(g&&g[1]!=='0.0.0.0')gw=true;}}
-  done();return best||null;}
 /* "npm run dev" with --host for the dev server (npm and pnpm pass it after --) */
 function svWithHost(cmd){cmd=String(cmd).trim();
   /* Python's http.server takes --bind (never --host) */
@@ -7975,22 +7959,7 @@ function svSendText(pick,top){const rel=(top&&pick.toLowerCase().startsWith(top.
 function svBackend(){
   if(IN_TAURI)return{kind:'tauri',every:3000,ports:()=>desktop.helm.portsList(rootPath,[...REPOS.values()].map(r=>r.top)),
     kill:p=>desktop.helm.portKill(p.pid,p.name,String(p.started||'0')),lan:()=>desktop.helm.lanIp(),open:u=>desktop.helm.openUrl(u)};
-  if(REAL&&FS.sep==='\\')return svClaudeBackend();
-  if(REAL)return{kind:'none',every:0,ports:async()=>[],kill:async()=>{throw new Error('Not available here');},lan:async()=>null,open:async()=>{throw new Error('Not available here');}};
   return svDemoBackend();
-}
-function svClaudeBackend(){
-  const ex=(c,t=10000)=>desktop.childProcess.exec(c,{timeout:t});
-  return{kind:'claude',every:10000,
-    async ports(){const r=await ex('netstat -ano -p TCP & netstat -ano -p TCPv6');const rows=svNetstat(r.stdout||'');if(!rows.length)return[];
-      const t=await ex('tasklist /fo csv /nh'),names=new Map();
-      for(const line of (t.stdout||'').split(/\r?\n/)){const f=[...line.matchAll(/"([^"]*)"/g)].map(m=>m[1]);if(f.length>=4)names.set(+f[1],{name:f[0],sess:+f[3]});}
-      return rows.map(x=>{const n=names.get(x.pid);return n&&n.sess!==0&&SV_DEV.includes(n.name.toLowerCase())?{port:x.port,pid:x.pid,name:n.name,cmd:'',cwd:'',started:'0',localOnly:x.localOnly,term:null,top:null}:null;}).filter(Boolean);},
-    /* no Kill here: exec cannot check a process's start time or owner on the handle that ends it, so a reused id
-       could hit another program; the Helm app has Kill port */
-    kill:null,
-    async lan(){const r=await ex('ipconfig');return svIpconfig(r.stdout||'');},
-    async open(u){if(!svUrlOk(u))throw new Error('Helm only opens addresses on this PC or its network');await ex('explorer "'+u+'"');}};
 }
 /* the demo: what the mockup shows, an Other port (orbit-api, started outside Helm) and servers its terminals start */
 function svDemoBackend(){
@@ -8217,7 +8186,7 @@ function svRenderTab(st){
   ckSync($('#sv-other'),st.other.map(s=>({k:s.k,s})),it=>svTabCard(it.s),it=>sig(it.s));
   $('#sv-on').textContent=st.other.length;$('#sv-oh').hidden=!st.other.length;
   const run=st.servers.filter(s=>s.st==='running').length;$('#sv-run').textContent=run+' running';
-  $('#sv-src').textContent=SV.b?.kind==='tauri'?'Ports from Windows, matched to projects by the folder each process runs in.':SV.b?.kind==='claude'?'Ports from netstat every 10 s; the Helm app also shows each process\'s project.':SV.b?.kind==='demo'?'Demo: a sample of what the app finds.':'';
+  $('#sv-src').textContent=SV.b?.kind==='tauri'?'Ports from Windows, matched to projects by the folder each process runs in.':SV.b?.kind==='demo'?'Demo: a sample of what the app finds.':'';
   svTails();
 }
 
@@ -9453,54 +9422,16 @@ async function mcTick(){
     mcProcsPaint();}
   MC.inFlight=false;
   mcPaint();
-  const nl=mcLevel();if(nl)MC.timer=setTimeout(mcTick,MC.b.rateFor?MC.b.rateFor(nl):MC.b.rate);
+  const nl=mcLevel();if(nl)MC.timer=setTimeout(mcTick,MC.b.rate);
   mcAnim();
 }
 addEventListener('focus',()=>mxSync());addEventListener('blur',()=>mxSync());document.addEventListener('visibilitychange',()=>mxSync());
 
-/* ---- backends: the app's Rust, the Claude app's exec (Windows), the demo ---- */
+/* ---- backends: the app's Rust, the demo ---- */
 function mcBackend(){
   if(IN_TAURI)return{kind:'tauri',rate:1000,procMs:1500,info:()=>desktop.helm.machineInfo(),sample:()=>desktop.helm.machineSample(),
     procs:()=>desktop.helm.machineProcs(12),kill:p=>desktop.helm.machineKill(p.pid,p.name,p.started),power:w=>desktop.helm.machinePower(w)};
-  if(REAL)return FS.sep==='\\'?mcClaudeBackend():null;
   return mcDemoBackend();
-}
-/* the Claude app: what exec allows, at a low rate (a process start each time) */
-const MX_CRITICAL=['system','registry','smss.exe','csrss.exe','wininit.exe','winlogon.exe','services.exe','lsass.exe','svchost.exe','dwm.exe','fontdrvhost.exe','sihost.exe','ctfmon.exe','audiodg.exe','claude.exe','explorer.exe'];
-function mcClaudeBackend(){
-  const ex=(c,t=8000)=>desktop.childProcess.exec(c,{timeout:t});
-  const smiQ='name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,power.limit,power.default_limit,power.min_limit,power.max_limit';
-  const smi=async()=>{const r=await ex(`nvidia-smi --query-gpu=${smiQ} --format=csv,noheader,nounits`).catch(()=>null);
-    if(!r||r.code!==0)return null;const f=(r.stdout||'').split(/\r?\n/).find(Boolean)?.split(',').map(s=>s.trim());if(!f||f.length<10)return null;
-    const n=s=>{const v=parseFloat(s);return Number.isFinite(v)?v:null;};
-    return{name:f[0],load:n(f[1]),used:n(f[2]),total:n(f[3]),temp:n(f[4]),power:n(f[5]),limit:n(f[6]),def:n(f[7]),min:n(f[8]),max:n(f[9])};};
-  const ps=c=>ex(`powershell -NoProfile -NonInteractive -Command "${c}"`,15000).then(r=>r.code===0?r.stdout.trim():'').catch(()=>'');
-  /* a process start costs: PowerShell for CPU and memory at most every 10 s, nvidia-smi every 5 s and only while
-     the dropdown or the Machine section is open (the strip keeps the last GPU values meanwhile) */
-  const C={cim:null,cimAt:0};
-  const cim=async()=>{if(C.cim&&Date.now()-C.cimAt<9500)return C.cim;C.cimAt=Date.now();
-    C.cim=await ps("$p=(Get-CimInstance Win32_PerfFormattedData_PerfOS_Processor -Filter \\\"Name='_Total'\\\").PercentProcessorTime;$o=Get-CimInstance Win32_OperatingSystem;'{0}|{1}|{2}' -f $p,$o.FreePhysicalMemory,$o.TotalVisibleMemorySize");return C.cim;};
-  return{kind:'claude',rate:10000,procMs:5000,rateFor:lv=>lv===2?5000:10000,
-    async info(){const [c,g]=await Promise.all([ps("$c=Get-CimInstance Win32_Processor|Select-Object -First 1;$o=Get-CimInstance Win32_OperatingSystem;'{0}|{1}|{2}|{3}' -f $c.Name,$c.NumberOfCores,$c.NumberOfLogicalProcessors,$o.TotalVisibleMemorySize"),smi()]);
-      const p=c.split('|');const pr=g?.def?[...new Set([0.6,0.9,1].map((x,i)=>i===2?Math.round(g.def):Math.round(Math.min(g.max??1e9,Math.max(g.min??0,g.def*x)))))]:[];
-      return{cpuName:p[0]?.trim()||'CPU',cores:+p[1]||0,threads:+p[2]||0,ramTotal:(+p[3]||0)*1024,cpuTemp:false,elevated:false,pid:0,sandbox:false,
-        gpu:g?{name:g.name,vramTotal:(g.total||0)*1048576,powerDefaultW:g.def,powerMinW:g.min,powerMaxW:g.max,presets:pr,source:'nvidia-smi'}:null,
-        gpuNote:g?null:'No NVIDIA GPU or driver found (nvidia-smi did not answer)'};},
-    async sample(lv){const [c,g]=await Promise.all([cim(),lv===2&&MC.info?.gpu?smi():null]);
-      const p=c.split('|').map(Number),tot=(p[2]||0)*1024;
-      return{cpu:p[0]||0,ramUsed:Math.max(0,tot-(p[1]||0)*1024),ramTotal:tot,gpu:g?{load:g.load||0,vramUsed:(g.used||0)*1048576,vramTotal:(g.total||0)*1048576,temp:g.temp,powerW:g.power,limitW:g.limit}:null};},
-    async procs(){const r=await ex('tasklist /fo csv /nh',10000);const list=[];
-      for(const line of (r.stdout||'').split(/\r?\n/)){const f=[...line.matchAll(/"([^"]*)"/g)].map(m=>m[1]);if(f.length<5)continue;
-        const name=f[0],pid=+f[1],sess=+f[3],ram=(+f[4].replace(/\D/g,'')||0)*1024;
-        const sys=pid===0||pid===4||MX_CRITICAL.includes(name.toLowerCase())?'Windows needs this process':sess===0?'A Windows service':null;
-        list.push({pid,name,ram,vram:0,cpu:0,path:null,sys,started:0});}
-      list.sort((a,b)=>b.ram-a.ram);return{list:list.slice(0,12),total:list.length,vram:false};},
-    /* only that process (no /T: its children may be anything), and only if the id still names it */
-    async kill(p){const pid=p.pid|0;const q=await ex(`tasklist /FI "PID eq ${pid}" /FO CSV /NH`,10000);
-      const name=((q.stdout||'').match(/^"([^"]*)"/m)||[])[1];
-      if(!name||name.toLowerCase()!==String(p.name).toLowerCase())throw new Error('That process has already ended');
-      const r=await ex(`taskkill /PID ${pid} /F`,15000);if(r.code!==0)throw new Error((r.stderr||r.stdout||'taskkill failed').trim());return{ended:1};},
-    async power(w){const r=await ex(`nvidia-smi -pl ${w|0}`,15000);if(r.code!==0)throw new Error('nvidia-smi -pl needs the Claude app to run as administrator. '+((r.stdout||r.stderr||'').trim().split(/\r?\n/).pop()||''));return w;}};
 }
 /* the demo: the machine the mockups show (Ryzen 9 9900X3D, 48 GB, RTX 5070 Ti 16 GB, 300 W), simulated */
 function mcDemoBackend(){
@@ -9636,7 +9567,7 @@ function mcProcsPaint(){
       if(ul.children[i]!==r)ul.insertBefore(r,ul.children[i]||null);});}
   for(const s of document.querySelectorAll('.mx [data-prochead]')){const h=mcProcsHead();if(s.innerHTML!==h)s.innerHTML=h;}
 }
-const mcCanSet=()=>!!MC.info&&(MC.info.sandbox||MC.info.elevated||MC.b?.kind==='demo'||MC.b?.kind==='claude');
+const mcCanSet=()=>!!MC.info&&(MC.info.sandbox||MC.info.elevated||MC.b?.kind==='demo');
 function mcPowerHTML(style){
   const g=MC.info?.gpu;if(!g)return `<div class="note">${mxIc('warn')}<span>No NVIDIA GPU, so there is no power limit to set.</span></div>`;
   const ps=g.presets||[];if(!ps.length)return `<div class="note">${mxIc('warn')}<span>This card does not report its power limits.</span></div>`;
@@ -9651,7 +9582,7 @@ function mcPowerHTML(style){
 }
 function mcPowerPaint(){for(const box of document.querySelectorAll('.mx [data-power]')){const h=mcPowerHTML(box.dataset.power);if(box.innerHTML!==h)box.innerHTML=h;}}
 function mcMachineHTML(where){
-  if(!MC.b)return `<div class="cc-card pad"><div class="note">${mxIc('warn')}<span>The machine view needs Windows: the Helm app, or the Claude app on Windows.</span></div></div>`;
+  if(!MC.b)return `<div class="cc-card pad"><div class="note">${mxIc('warn')}<span>The machine view needs the Helm app.</span></div></div>`;
   if(!MC.info)return `<div class="empty">Reading the machine…</div>`;
   if(where==='dock')return `<div class="mgrid g2">${mcCards('dock')}</div>
     <div class="row-t">GPU power limit<span class="sp"></span><span class="sub" data-mv="cap"></span></div><div data-power="seg"></div>
@@ -9722,7 +9653,6 @@ function adBackend(){
   if(IN_TAURI)return{kind:'tauri',state:()=>desktop.helm.adbState(),battery:s=>desktop.helm.adbBattery(s),pair:(h,c)=>desktop.helm.adbPair(h,c),connect:h=>desktop.helm.adbConnect(h),
     disconnect:h=>desktop.helm.adbDisconnect(h),install:(s,a,id)=>desktop.helm.adbInstall(s,a,id),files:s=>desktop.helm.adbFiles(s),pull:(s,r,d)=>desktop.helm.adbPull(s,r,d),
     projects:t=>desktop.helm.androidProjects(t)};
-  if(REAL)return null;
   /* the demo: a Pixel on USB, three saved pairings (one fails once), a React Native project */
   const D={devices:[{serial:'3A281FDJH00B3K',state:'device',model:'Pixel 8 Pro',product:'husky',via:'usb'}],failOnce:true,
     files:[{path:'/sdcard/DCIM/Camera/PXL_20261127_101532.jpg',size:3.4e6,date:'2026-11-27 10:15'},{path:'/sdcard/Movies/Screen recordings/Screen_Recording_20261127_134410.mp4',size:41.2e6,date:'2026-11-27 13:44'},
@@ -9895,7 +9825,6 @@ const JB={b:null,data:null,loading:false,f:'all',open:new Set(),logs:{},timer:0,
 const JB_SRC={cron:{n:'Claude cron',c:'#D97757'},loop:{n:'Claude /loop',c:'#D97757'},win:{n:'Windows task',c:'#0A84FF'},bot:{n:'Project bot',c:'#30D158'}};
 function jbBackend(){
   if(IN_TAURI)return{kind:'tauri',list:t=>desktop.helm.jobsList(t),run:id=>desktop.helm.jobsRun(id),enable:(id,on)=>desktop.helm.jobsEnable(id,on),log:id=>desktop.helm.jobsLog(id)};
-  if(REAL)return null;
   const now=Date.now(),at=(h,m,d=0)=>{const x=new Date();x.setHours(h,m,0,0);if(x.getTime()<=Date.now()+(d?0:0))x.setDate(x.getDate()+1);x.setDate(x.getDate()+d);return x;},iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,19);
   const L={'\\claude-config capture':['capture.ps1: copying settings, hooks, mods, skills','robocopy: 3 files changed','git push origin main: a1b9e04','Done in 4 s, exit 0.'],
     '\\Clean Downloads':['clean-downloads.ps1 -OlderThan 30','Scanning %USERPROFILE%\\Downloads','43 files older than 30 days (2.4 GB)','Remove-Item: setup.tmp is in use by another process','Exit 1 after 6 s.'],
