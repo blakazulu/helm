@@ -52,48 +52,27 @@ As a senior developer today, I hardly write code. I write prompts, review result
 - Native Rust/Tauri app, next to nothing while idle, polls only while it has focus. Also runs as a Claude artifact.
 - Coming next (not in the video as a live feature): GitHub Actions and Netlify deploy status per project.
 
-## Script (about 3:00)
+## Script (about 2:55)
 
-| # | Time | On screen | Narration |
-| --- | --- | --- | --- |
-| 1 | 0:00-0:15 | Title card: "I barely write code anymore", then chips (5 agents, 3 projects, GitHub, Netlify, localhost, my phone, GPU, terminals, tabs) | "I'm a senior developer, and I barely write code anymore. I write prompts, review results and make decisions. I juggle agents across projects, and my IDE was built for a job I don't really do now." |
-| 2 | 0:15-0:25 | The Helm logo, then the board fills: three Claude windows, a terminal in orbit-api, the pixel-notes dev server | "So I built Helm. A home for my agents, not for my files." |
-| 3 | 0:25-0:49 | Status strips; Needs you 3; Ctrl+J "1 of 3" and a one-click answer, twice; the amber bar button's hover card; the cockpit panel (Ctrl+.) with Needs you and Running | "Every agent, on every project, on one board. I see what each one is doing and how far along it is. When one needs me, Helm tells me, even when I'm in another app. Control J takes me to the next one, and I answer with one click." |
-| 4 | 0:49-1:09 | Claude in pixel-notes makes 3 mockups; thumbnails appear in the preview's Mockups strip; click one for full size, click again to pick; Send to Claude; the pick is typed into the agent | "Design works the same way. Claude makes three mockups, I see them side by side, pick one, and send my choice straight back to the agent that made them." |
-| 5 | 1:09-1:31 | The git popover on nebula-app; the side-by-side diff of auth.ts; Push all with the checklist running and ending at "0 0" | "When they're done, I review the diff and ship. Every project follows its own rules: branches, version bump, changelog. All in one go." |
-| 6 | 1:31-1:53 | The server card from the port pill; Restart with --host; the preview at phone size, rotated; a save reloads it; the Phone tab's QR code | "Helm finds the dev servers my agents start. I see the site at phone size, right on the board. It reloads when files change, and one scan puts it on my real phone." |
-| 7 | 1:53-2:23 | The machine strip's dashboard: graphs, top processes, End python.exe (asks first). The Control center: Android, Scheduled jobs, Watches; Watches pops out to the board; a Netlify watch tile goes from building to ready and pings | "And then there's everything around the code. The machine: CPU, GPU, memory, and what's eating them. My phone: pair, build, install. My scheduled jobs. And watches that keep an eye on pull requests and deploys, and ping me when something changes. Anything I want to keep in view, I pin to the board." |
-| 8 | 2:23-2:49 | Shift twice, "hdr" finds Header.tsx; resume a Claude session from the popover; then the previews one after another: a CSV sheet, a PDF with the Inspector, an image, a video playing, audio with its waveform, a web page | "Find any file, instantly. Resume any session, right where I left it. And open anything. Spreadsheets. PDFs. Images. Video. Audio. Even web pages." |
-| 9 | 2:49-3:00 | Every window back on the board in a grid; the Helm logo, "Mission control for your agents." | "VS Code is where you write code. Helm is where you run the people who write it for you. Helm." |
+The scenes, captions and narration live in `video/script.json` (the recorder and the narration read it). Short and fast: each scene is a single moment.
 
-## Shots to prepare
+| # | Slot | On screen | On-screen text | Narration |
+| --- | --- | --- | --- | --- |
+| 1 | 5 s | Title card | IDEs are dead. Now it's time for something new. | IDEs are dead. Now it's time for something new. |
+| 2 | 10 s | Logo, then the board fills; each window links to its project's home terminal, so the lines draw in | One board. Every agent. Every project. | This is Helm. Every agent, every project, one board. Watch the lines: each window links to the one it came from. |
+| 3 | 14 s | Right-click the board, pick PowerShell 7; the window opens where you clicked | Right-click the board. Pick the shell. | Right-click the board and pick the shell you want. PowerShell, cmd, Git Bash. It opens right where you clicked. |
+| 4 | 12 s | Drag a folder from the sidebar onto "Drop a folder for Claude"; Claude opens in it | Drag a folder onto Claude. It starts there. | Got a folder? Drag it onto Claude. Claude starts right there. |
+| 5 | 20 s | Needs you: Ctrl+J, one-click answers, the amber bar button, the cockpit panel | Needs you? One click, or Ctrl+J. | When an agent needs you, Helm tells you. Ctrl J takes you there, and one click answers it. |
+| 6 | 18 s | Claude makes three mockups; the preview's Mockups strip; pick one; Send to Claude | Claude makes mockups. You pick one. | Ask Claude for mockups. See them side by side, pick one, and send your choice straight back. |
+| 7 | 16 s | Git popover, side-by-side diff, Ship with the checklist | Review the diff. Ship it. Your rules. | Review the diff. Ship it. Every project follows its own rules. |
+| 8 | 20 s | Server card, the preview at phone size, reload on save, the QR code | Dev servers. Phone size. Scan to open on your phone. | Helm finds your dev servers. See the site at phone size, reload on save, and scan one code to open it on your phone. |
+| 9 | 20 s | Machine dropdown, Control center (Android, jobs, watches), a watch tile | Machine. Android. Jobs. Watches. | The machine. Your Android phone. Scheduled jobs. And watches that ping you when a deploy is ready. |
+| 10 | 24 s | Shift twice, "hdr" finds Header.tsx; resume a session; the previews | Find anything. Open anything. | Find any file, instantly. Resume any session. And open anything: spreadsheets, PDFs, images, video, audio, even web pages. |
+| 11 | 9 s | Two lines on a card, then the logo | VS Code is where you write code. Helm is where you run the people who write it for you. Mission control for your agents. | VS Code is where you write code. Helm is where you run the people who write it for you. Helm. |
 
-The recorded video covers every scene with demo data. Only these are worth filming for real, to cut in:
+## Recording and narration
 
-- A real phone filmed beside the screen (chapters 6 and 7).
-- A project with a mockups folder and a Claude window that made them (chapter 4).
-- One watch set up on a real PR (chapter 7).
-- Three agents running at once on different projects, one of them waiting with a question (chapter 3).
-
-## Recording the footage
-
-`video/record.mjs` records every scene from the demo page (`_preview.html`), so it only ever shows demo data: the fake `~/Code` folder (nebula-app, orbit-api, pixel-notes), fake shells, the demo Claude, the demo's sample files in `nebula-app/docs`, its fake dev servers, machine, phone, jobs and watches. Nothing on this PC is read or shown.
-
-```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1   # builds _preview.html
-node video/record.mjs --shots                                        # about 4 minutes, video 3:00
-```
-
-- It drives the page with Playwright (from `e2e/node_modules`) in a headless 1536 x 864 window drawn at 1.25x, so the frames are 1920 x 1080. A drawn pointer, click rings and key captions are added for the video only.
-- Each scene runs in its slot (`SLOTS`); one that runs long pushes the rest, and the narration is placed at each scene's real start.
-- The pixel-notes Claude window is scripted for the video (it "makes" the three mockups the demo already has, then builds the one sent to it), because the demo's own Claude only works on nebula-app's files.
-- Output in `video/out/` (git-ignored): `helm-video.mp4` (1920 x 1080, 30 fps, with narration), `helm-video-silent.mp4`, `helm-narration.wav` (the narration as placed in the video), `chapters.json` (scene start times), `shots/` (a still per scene).
-- Scenes 1 and 9 are title cards. Replace scene 1 with real footage (VS Code, many tabs) if you like; the phone in scenes 6 and 7 is still worth filming for real.
-
-## Narration audio
-
-Generated with VoiceStudio in the Ironwood voice (profile `65dea12a`, its saved recipe: speed 0.9, 64 steps, seed 2908, raw take plus the ffmpeg finish). Files are in `C:\Code\Tools\Voice Studio\output\helm-video\`:
-
-- One WAV per chapter (`01-problem.wav` ... `09-close.wav`), to place under each scene and retime while editing. About 107 s of speech in total, so every scene has room to breathe. `video/record.mjs` places them at each scene's start (plus 0.4 s).
-
-The narration text differs from the script table only in pacing: short sentences and `[pause ...]` markers. Pronunciation hint: `[[VS Code|vee ess code]]`.
+- `node video/narrate.mjs <voice profile id> "<output folder>" <seed>` renders one WAV per scene with VoiceStudio (speed 1.08). Then `node video/record.mjs --shots` records the screen (demo data only, 1920 x 1080, about 3 minutes) and mixes the narration at each scene's start. Output: `video/out/helm-video.mp4`.
+- Demo data only: the fake ~/Code folder (nebula-app, orbit-api, pixel-notes, docs), fake shells, the demo Claude and its fake dev servers. Nothing on this PC is read or shown.
+- The pixel-notes Claude window is scripted for the video (it makes the three mockups the demo folder already has), because the demo's own Claude works on nebula-app's files.
+- Real footage still worth filming: a real phone beside the screen (scene 8), and optionally a real project with its own mockups (scene 6).

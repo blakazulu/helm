@@ -9,6 +9,10 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+### Changed
+
+- The promo video is re-cut: 11 short scenes (about 2:55) with on-screen text, shown in a maximized 1920 x 1080 Helm. It now shows the shell menu (right-click the board), dragging a folder onto Claude, and the connecting lines when windows open. The script is in `video/script.json`; the recorder and the narration (`video/narrate.mjs`) read it.
+
 ## [0.7.0] - 2026-11-29
 
 Artifact versions 15 to 26 (the artifact is not republished with this release).

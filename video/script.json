@@ -1,0 +1,71 @@
+{
+  "_about": "The Helm video, scene by scene. slot = seconds on screen. caption = on-screen text (a lower third). narration = what the voice says (VoiceStudio; [pause] markers and [[respellings]] are read by VoiceStudio). Edit here, then re-run video/record.mjs and video/narrate.mjs.",
+  "scenes": [
+    {
+      "id": "intro",
+      "slot": 5,
+      "card": ["IDEs are dead.", "Now it's time for something new."],
+      "narration": "IDEs are dead. [pause 300ms] Now it's time for something new."
+    },
+    {
+      "id": "meet-helm",
+      "slot": 10,
+      "caption": "One board. Every agent. Every project.",
+      "narration": "This is Helm. Every agent, every project, one board. Watch the lines: each window links to the one it came from."
+    },
+    {
+      "id": "right-click",
+      "slot": 14,
+      "caption": "Right-click the board. Pick the shell.",
+      "narration": "Right-click the board and pick the shell you want. PowerShell, cmd, Git Bash. It opens right where you clicked."
+    },
+    {
+      "id": "drag-to-claude",
+      "slot": 12,
+      "caption": "Drag a folder onto Claude. It starts there.",
+      "narration": "Got a folder? Drag it onto Claude. Claude starts right there."
+    },
+    {
+      "id": "cockpit",
+      "slot": 20,
+      "caption": "Needs you? One click, or Ctrl+J.",
+      "narration": "When an agent needs you, Helm tells you. Ctrl J takes you there, and one click answers it."
+    },
+    {
+      "id": "mockups",
+      "slot": 18,
+      "caption": "Claude makes mockups. You pick one.",
+      "narration": "Ask Claude for mockups. See them side by side, pick one, and send your choice straight back."
+    },
+    {
+      "id": "ship",
+      "slot": 16,
+      "caption": "Review the diff. Ship it. Your rules.",
+      "narration": "Review the diff. Ship it. Every project follows its own rules."
+    },
+    {
+      "id": "dev-servers",
+      "slot": 20,
+      "caption": "Dev servers. Phone size. Scan to open on your phone.",
+      "narration": "Helm finds your dev servers. See the site at phone size, reload on save, and scan one code to open it on your phone."
+    },
+    {
+      "id": "control-center",
+      "slot": 20,
+      "caption": "Machine. Android. Jobs. Watches.",
+      "narration": "The machine. Your Android phone. Scheduled jobs. And watches that ping you when a deploy is ready."
+    },
+    {
+      "id": "find-and-open",
+      "slot": 24,
+      "caption": "Find anything. Open anything.",
+      "narration": "Find any file, instantly. Resume any session. And open anything: spreadsheets, PDFs, images, video, audio, even web pages."
+    },
+    {
+      "id": "close",
+      "slot": 9,
+      "card": ["[[VS Code|vee ess code]] is where you write code.", "Helm is where you run the people who write it for you.", "Mission control for your agents."],
+      "narration": "[[VS Code|vee ess code]] is where you write code. Helm is where you run the people who write it for you. Helm."
+    }
+  ]
+}

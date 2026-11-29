@@ -1,10 +1,11 @@
 /* Records the Helm video's screen footage from the demo page (demo data only) and puts it together with the narration.
 
-   node video/record.mjs            record all chapters, then build video/out/helm-video.mp4
-   node video/record.mjs --shots    also save a still at the end of each chapter (video/out/shots)
+   node video/record.mjs            record all scenes, then build video/out/helm-video.mp4
+   node video/record.mjs --shots    also save a still at the end of each scene (video/out/shots)
 
+   The scenes, their on-screen captions and timings are in video/script.json (slot = seconds).
    Needs _preview.html (tools/preview.ps1), e2e's node_modules (Playwright) and ffmpeg on PATH.
-   Narration clips are read from NARRATION (one WAV per chapter, 01-*.wav ... 09-*.wav). */
+   Narration: video/narrate.mjs writes one WAV per scene (01-*.wav ... 11-*.wav) into HELM_NARRATION. */
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -15,8 +16,8 @@ const NARRATION = process.env.HELM_NARRATION ?? 'C:/Code/Tools/Voice Studio/outp
 const SHOTS = process.argv.includes('--shots');
 fs.mkdirSync(OUT, { recursive: true });
 
-/* each chapter's slot in seconds (the script in docs/VIDEO.md) */
-const SLOTS = [15, 10, 24, 20, 22, 22, 30, 26, 11];
+const SCENES = JSON.parse(fs.readFileSync(path.join(HERE, 'script.json'), 'utf8')).scenes;
+const SLOTS = SCENES.map((s) => s.slot);
 
 const s = await serve();
 const { browser, page, errors } = await open(s.url);
@@ -24,6 +25,9 @@ const P = pointer(page);
 const kc = (k, ms) => keycap(page, k, ms);
 const at = (sel) => page.locator(sel);
 const row = (name) => page.locator('#tree .row', { hasText: name }).first();
+/* on-screen text (captions); --no-captions records the picture without it */
+const CAPTIONS = !process.argv.includes('--no-captions');
+const cap = (text) => (CAPTIONS ? page.evaluate((t) => window.__cap?.(t), text ?? '') : Promise.resolve());
 const poll = async (expr, ok = (v) => !!v, ms = 15000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -68,215 +72,252 @@ await js(page, `(()=>{const orig=makeAgent;
           else if(ch==='\\x7f'){input=input.slice(0,-1);draw();}else if(ch>=' '){input+=ch;draw();}}}};
     s.type=typer(s);return s;};return true;})()`);
 
-/* ---------- ready: the demo's projects are found; the first card covers the page before any frame ---------- */
-await poll(`REPOS.size===3&&tiles.length===3`);
-await card(`<div class="vl" data-a>I barely write code anymore.</div><div class="vs" data-b>I write prompts. I review. I decide.</div>
-<div class="vrow">${['5 agents', '3 projects', 'GitHub', 'Netlify', 'localhost:5173', 'my phone', 'GPU 96%', '12 terminals', 'a dozen tabs']
-  .map((c, i) => `<span class="vchip" data-c="${i}">${c}</span>`).join('')}</div><div class="vs" data-d>My IDE was built for a job I don't really do now.</div>`);
+/* ---------- ready: the demo's projects are found; the intro card covers the page before the first frame ---------- */
+await poll(`REPOS.size===3&&tiles.length>=2`);
+await card(`<div class="vl vbig" data-a>IDEs are dead.</div><div class="vs" data-b>Now it's time for something new.</div>`);
 await js(page, `window.__hideCur(true)`);
 await sleep(600);
 
-const cap = await startCapture(page, path.join(OUT, 'frames'));
+const cap0 = await startCapture(page, path.join(OUT, 'frames'));
 const marks = [];
 const T0 = Date.now();
 let next = T0;
-const shot = async (i) => { if (SHOTS) await page.screenshot({ path: path.join(OUT, 'shots', `ch${i + 1}.png`) }); };
+const shot = async (i) => { if (SHOTS) await page.screenshot({ path: path.join(OUT, 'shots', `s${i + 1}.png`) }); };
 if (SHOTS) fs.mkdirSync(path.join(OUT, 'shots'), { recursive: true });
 
 const chapters = [
-  /* 1. the problem (title card) */
+  /* 1. intro: two lines on the card */
   async () => {
-    await sleep(700); await reveal('[data-a]');
-    await sleep(3300); await reveal('[data-b]');
-    for (let i = 0; i < 9; i++) { await sleep(620); await reveal(`[data-c="${i}"]`); }
-    await sleep(900); await reveal('[data-d]');
+    await sleep(250); await reveal('[data-a]');
+    await sleep(1500); await reveal('[data-b]');
+    await sleep(2600);
   },
-  /* 2. meet Helm: the logo, then the board fills */
+  /* 2. meet Helm: the logo, then the board fills; each window opens linked to the one before it, so the lines draw in */
   async () => {
     const icon = await js(page, 'drawIcon()');
-    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div><div class="vs" data-b>A home for my agents.</div>`);
-    await sleep(150); await reveal('.vlogo'); await sleep(350); await reveal('[data-a]'); await sleep(900); await reveal('[data-b]');
-    await sleep(1800); await cardOff();
-    await js(page, `openAgent(DEMO_ROOT+'/styles')`); await sleep(700);
-    await js(page, `openAgent(DEMO_ROOT+'/scripts')`); await sleep(700);
-    await js(page, `createTerm({cwd:dfull('orbit-api'),x:40+tiles.length*28,y:56+tiles.length*28,type:'git status'})`); await sleep(500);
-    await js(page, `svRun(dfull('pixel-notes'),'npm run dev')`); await sleep(900);
-    await cardGone();
+    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div>`);
+    await sleep(120); await reveal('.vlogo'); await sleep(300); await reveal('[data-a]');
+    await js(page, `tiles.slice().forEach(t=>closeTile(t))`);
+    await sleep(900);
+    await cardOff(); await sleep(900); await cardGone();
     await js(page, `window.__hideCur(false)`);
-    /* the demo's two starting terminals go to the bar, so the Claude windows stay tall enough to show their questions */
-    await js(page, `tiles.filter(t=>t.kind==='term'&&/nebula-app(\\/styles)?$/.test(t.cwd)).forEach(t=>minimize(t,true))`);
-    await sleep(350);
-    await js(page, `arrange('grid')`);
+    await cap(SCENES[1].caption);
+    /* placed with gaps between them, so each link line shows while it draws in from the window it came from */
+    /* a window links to its project's home terminal (the first terminal opened in that project), so each project's home opens first */
+    await js(page, `createTerm({cwd:dfull('nebula-app'),x:830,y:90,w:560,h:300,type:'git status'})`); await sleep(1300);
+    await js(page, `openAgent(DEMO_ROOT+'/styles',{x:90,y:90,w:600,h:400})`); await sleep(1300);
+    await js(page, `createTerm({cwd:dfull('orbit-api'),x:830,y:470,w:560,h:300,type:'git status'})`); await sleep(1300);
+    await js(page, `openAgent(DEMO_ROOT+'/scripts',{x:90,y:540,w:600,h:400})`); await sleep(1300);
+    await js(page, `svRun(dfull('pixel-notes'),'npm run dev')`); await sleep(1300);
   },
-  /* 3. the cockpit: Needs you, Ctrl+J, one-click answers, the hover card, the panel */
+  /* 3. right-click the board, pick the shell: the window opens where the click was, linked to the board's front window */
   async () => {
+    await cap(SCENES[2].caption);
+    await P.move(1380, 780, 800); await sleep(250);
+    await js(page, `board.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:1380,clientY:780}))`);
+    await sleep(900);
+    const pick = at('.menu .mi', { hasText: 'PowerShell 7' }).first();
+    if (await pick.count()) {
+      await P.hover(pick, { ms: 700 }); await sleep(700);
+      await P.click(pick, { ms: 400 });
+    }
+    await sleep(2600);
+  },
+  /* 4. drag a folder from the sidebar onto Claude: Claude starts in that folder */
+  async () => {
+    await cap(SCENES[3].caption);
+    const r = row('orbit-api');
+    await r.scrollIntoViewIfNeeded();
+    await P.to(r, { ms: 800 }); await sleep(250);
+    await P.to(at('#claude-drop'), { ms: 1100 }); await sleep(200);
+    await js(page, `(()=>{window.__vdt=new DataTransfer();__vdt.setData('application/x-canvas-path',dfull('orbit-api'));__vdt.setData('application/x-canvas-dir','1');
+      const el=document.getElementById('claude-drop');for(const t of ['dragenter','dragover'])el.dispatchEvent(new DragEvent(t,{dataTransfer:__vdt,bubbles:true,cancelable:true}));return true;})()`);
+    await sleep(700);
+    await js(page, `document.getElementById('claude-drop').dispatchEvent(new DragEvent('drop',{dataTransfer:__vdt,bubbles:true,cancelable:true}))`);
+    await sleep(2600);
+  },
+  /* 5. the cockpit: Needs you, Ctrl+J, one-click answers, the hover card, the panel */
+  async () => {
+    await cap(SCENES[4].caption);
     await poll(`tiles.filter(t=>t.kind==='agent'&&t.ag?.st==='waiting').length>=3`, (v) => v, 20000).catch(() => {});
-    await P.hover(at('#ck-need'), { ms: 900 });
-    await sleep(1000);
+    await P.hover(at('#ck-need'), { ms: 800 });
+    await sleep(800);
     for (let i = 0; i < 2; i++) {
-      await kc('Ctrl + J'); await page.keyboard.press('Control+KeyJ'); await sleep(900);
+      await kc('Ctrl + J'); await page.keyboard.press('Control+KeyJ'); await sleep(700);
       await markFront();
-      await P.click(at('[data-vfront] .ck-tray.on .ck-opt').first(), { ms: 800 });
-      await sleep(1300);
+      await P.click(at('[data-vfront] .ck-tray.on .ck-opt').first(), { ms: 700 });
+      await sleep(900);
     }
     const amber = at('#strip .items button.waiting').first();
-    if (await amber.count()) { await P.hover(amber, { ms: 800 }); await sleep(2000); }
-    await kc('Ctrl + .'); await page.keyboard.press('Control+Period'); await sleep(2000);
-    await P.click(at('#ck-panel [data-ck=tab][data-v=run]'), { ms: 700 }); await sleep(1800);
+    if (await amber.count()) { await P.hover(amber, { ms: 700 }); await sleep(1500); }
+    await kc('Ctrl + .'); await page.keyboard.press('Control+Period'); await sleep(1600);
+    await P.click(at('#ck-panel [data-ck=tab][data-v=run]'), { ms: 600 }); await sleep(1200);
     await kc('Ctrl + .'); await page.keyboard.press('Control+Period');
-    /* answer whatever still waits */
     await js(page, `tiles.filter(t=>t.kind==='agent'&&t.ag?.st==='waiting').forEach(t=>t.el.querySelector('.ck-tray.on .ck-opt')?.click())`);
   },
-  /* 4. the mockup chooser */
+  /* 6. the mockup chooser: three mockups, pick one, send it back to the agent */
   async () => {
+    await cap(SCENES[5].caption);
     await answerAll();
     await js(page, `tiles.filter(t=>!t.mz).forEach((t,i)=>setTimeout(()=>minimize(t),i*90))`);
-    await sleep(900);
+    await sleep(700);
     await poll(`svState().servers.find(s=>s.st==='running')?.port`);
     await js(page, `openAgent(dfull('pixel-notes'),{cmd:'claude'})`); await sleep(400);
     await js(page, `window.__vidMock()`);
-    await js(page, `svPreview(svState().servers.find(s=>s.st==='running'))`); await sleep(500);
+    await js(page, `svPreview(svState().servers.find(s=>s.st==='running'))`); await sleep(400);
     await js(page, `arrange('cols')`);
-    await sleep(1400);
+    await sleep(1100);
     const win = page.locator('section.tile.k-preview');
-    await P.click(win.locator('[data-wvt=mockups]'), { ms: 800 }); await sleep(1300);
-    for (const v of ['v1-classic', 'v3-floating', 'v2-compact']) { await P.click(win.locator('.sv-mk', { hasText: v }), { ms: 600 }); await sleep(1200); }
-    await P.click(win.locator('.sv-mk', { hasText: 'v2-compact' }), { ms: 300 }); await sleep(800);
-    await P.click(win.locator('[data-wv=send]'), { ms: 700 });
-    await sleep(1200);
+    await P.click(win.locator('[data-wvt=mockups]'), { ms: 700 }); await sleep(1000);
+    for (const v of ['v1-classic', 'v3-floating', 'v2-compact']) { await P.click(win.locator('.sv-mk', { hasText: v }), { ms: 550 }); await sleep(900); }
+    await P.click(win.locator('.sv-mk', { hasText: 'v2-compact' }), { ms: 300 }); await sleep(600);
+    await P.click(win.locator('[data-wv=send]'), { ms: 600 });
+    await sleep(900);
     await js(page, `tiles.find(t=>t.kind==='agent'&&/pixel-notes$/.test(t.cwd))?.sess.write('\\r')`);
-    await sleep(2000);
+    await sleep(1600);
   },
-  /* 5. review and ship */
+  /* 7. review and ship */
   async () => {
-    await P.hover(row('nebula-app'), { ms: 800 }); await sleep(1900);
-    await P.to(at('#gpop .g-row').first(), { ms: 600 }).catch(() => {});
+    await cap(SCENES[6].caption);
+    await P.hover(row('nebula-app'), { ms: 700 }); await sleep(1500);
+    await P.to(at('#gpop .g-row').first(), { ms: 500 }).catch(() => {});
     await js(page, `hideGit?.();openPeek(dfull(NP+'src/routes/auth.ts'),{tab:'Diff'})`);
-    await sleep(3200);
-    await page.keyboard.press('Escape'); await sleep(500);
-    await P.click(at('[data-ck=open-ship]'), { ms: 800 }); await sleep(900);
+    await sleep(2600);
+    await page.keyboard.press('Escape'); await sleep(400);
+    await P.click(at('[data-ck=open-ship]'), { ms: 700 }); await sleep(800);
     const sheet = at('.prefs.ck-ship');
-    await P.click(sheet.locator('.pf-it', { hasText: 'nebula-app' }), { ms: 600 }); await sleep(600);
-    await P.click(sheet.locator('[data-sh-msg]'), { ms: 500 });
-    await sheet.locator('[data-sh-msg]').pressSequentially('feat: rate limit the login route', { delay: 22 });
-    await sleep(200);
-    await P.click(sheet.locator('[data-sh=ship]'), { ms: 600 });
+    await P.click(sheet.locator('.pf-it', { hasText: 'nebula-app' }), { ms: 500 }); await sleep(500);
+    await P.click(sheet.locator('[data-sh-msg]'), { ms: 400 });
+    await sheet.locator('[data-sh-msg]').pressSequentially('feat: rate limit the login route', { delay: 18 });
+    await sleep(150);
+    await P.click(sheet.locator('[data-sh=ship]'), { ms: 500 });
     await poll(`document.querySelectorAll('.prefs.ck-ship .ck-zz').length>=2`, (v) => v, 20000).catch(() => {});
-    await sleep(1500);
+    await sleep(1200);
     await page.keyboard.press('Escape');
   },
-  /* 6. dev servers, the phone frame, reload on save, the QR */
+  /* 8. dev servers, the phone frame, reload on save, the QR */
   async () => {
+    await cap(SCENES[7].caption);
     const r = row('pixel-notes');
     await r.scrollIntoViewIfNeeded();
-    await P.hover(r.locator('.sv-pill'), { ms: 900 }); await sleep(1500);
+    await P.hover(r.locator('.sv-pill'), { ms: 800 }); await sleep(1300);
     const c = at('#svcard.on');
-    await P.click(c.locator('[data-sv=qr]'), { ms: 600 }); await sleep(1100);
+    await P.click(c.locator('[data-sv=qr]'), { ms: 600 }); await sleep(1300);
+    /* the dev server only listens on this PC until it is restarted with --host: the QR needs that */
     const host = c.locator('[data-sv=host]');
-    if (await host.count()) { await P.click(host, { ms: 500 }).catch(() => host.evaluate((b) => b.click()).catch(() => {})); await poll(`svState().servers[0]?.local===false`).catch(() => {}); }
-    await sleep(600);
+    if (await host.count()) {
+      await P.click(host, { ms: 500 }).catch(() => host.evaluate((b) => b.click()).catch(() => {}));
+      await poll(`svState().servers[0]?.local===false`).catch(() => {});
+      await sleep(900);
+    }
     await P.move(1300, 160, 500); await sleep(300);
     await js(page, `(()=>{const t=svPreviews()[0];if(t){if(t.pv.mock)t.el.querySelector('[data-wv=pick]')?.click();jump(t);}return !!t;})()`);
     const sv = page.locator('.menu .mi', { hasText: ':5173' });
     await sleep(300);
     if (await sv.count()) await sv.click();
     const win = page.locator('section.tile.k-preview');
-    await sleep(500);
-    await P.click(win.locator('[data-wvd=phone]'), { ms: 700 }); await sleep(1300);
-    await P.click(win.locator('[data-wv=rot]'), { ms: 500 }); await sleep(1300);
-    await P.click(win.locator('[data-wv=rot]'), { ms: 300 }); await sleep(500);
-    if ((await win.locator('[data-wv=live]').getAttribute('aria-pressed')) !== 'true') await P.click(win.locator('[data-wv=live]'), { ms: 500 });
-    await sleep(1600);
+    await sleep(400);
+    await P.click(win.locator('[data-wvd=phone]'), { ms: 600 }); await sleep(1100);
+    await P.click(win.locator('[data-wv=rot]'), { ms: 450 }); await sleep(1100);
+    await P.click(win.locator('[data-wv=rot]'), { ms: 300 }); await sleep(400);
+    if ((await win.locator('[data-wv=live]').getAttribute('aria-pressed')) !== 'true') await P.click(win.locator('[data-wv=live]'), { ms: 450 });
+    await sleep(1300);
     await js(page, `openPeek(dfull('pixel-notes/src/App.tsx'),{tab:'Edit'})`);
     const ta = at('.peek textarea');
     await ta.waitFor();
-    await sleep(500);
+    await sleep(400);
     await js(page, `(()=>{const t=document.querySelector('.peek textarea');t.focus();const i=t.value.indexOf('Pixel Notes');if(i>=0)t.setSelectionRange(i,i+11);return true;})()`);
     await page.keyboard.insertText('Pixel Notes 2.0');
-    await sleep(500);
-    await kc('Ctrl + S'); await ta.press('Control+s'); await sleep(400);
-    await page.keyboard.press('Escape'); await sleep(1800);
-    await P.click(win.locator('[data-wvt=phone]'), { ms: 700 }); await sleep(2500);
+    await sleep(400);
+    await ta.press('Control+s'); await sleep(300);
+    await page.keyboard.press('Escape'); await sleep(1500);
+    await P.click(win.locator('[data-wvt=phone]'), { ms: 600 }); await sleep(2200);
   },
-  /* 7. the Control center */
+  /* 9. the Control center */
   async () => {
+    await cap(SCENES[8].caption);
     await answerAll();
     await js(page, `tiles.filter(t=>!t.mz).forEach((t,i)=>setTimeout(()=>minimize(t),i*90))`);
-    await P.click(at('#ms'), { ms: 900 }); await sleep(2400);
+    await P.click(at('#ms'), { ms: 800 }); await sleep(2000);
     const drop = at('.mdrop');
     const py = drop.locator('.pr', { hasText: 'python.exe' }).locator('.kill');
     if (await py.count()) {
-      await P.click(py, { ms: 700 }); await sleep(1200);
-      await P.click(at('.dlg.top').getByRole('button', { name: 'End process' }), { ms: 600 }); await sleep(1200);
+      await P.click(py, { ms: 600 }); await sleep(1000);
+      await P.click(at('.dlg.top').getByRole('button', { name: 'End process' }), { ms: 500 }); await sleep(1000);
     }
-    await P.click(drop.getByRole('button', { name: 'Open Control center' }), { ms: 700 }); await sleep(1000);
+    await P.click(drop.getByRole('button', { name: 'Open Control center' }), { ms: 600 }); await sleep(900);
     const cc = at('.ccs');
-    await P.click(cc.locator('.pf-it[data-sec=android]'), { ms: 700 }); await sleep(3600);
-    await P.click(cc.locator('.pf-it[data-sec=jobs]'), { ms: 700 }); await sleep(2400);
-    await P.click(cc.locator('.pf-it[data-sec=watches]'), { ms: 700 }); await sleep(2600);
-    await P.click(cc.locator('.pf-head [data-mx=dock]'), { ms: 700 }); await sleep(1200);
+    await P.click(cc.locator('.pf-it[data-sec=android]'), { ms: 600 }); await sleep(2800);
+    await P.click(cc.locator('.pf-it[data-sec=jobs]'), { ms: 600 }); await sleep(1800);
+    await P.click(cc.locator('.pf-it[data-sec=watches]'), { ms: 600 }); await sleep(1800);
+    await P.click(cc.locator('.pf-head [data-mx=dock]'), { ms: 600 }); await sleep(900);
     await ccClosed();
-    await js(page, `wtTile(WT.list.find(w=>w.name==='Netlify deploy'),{x:Math.round(board.clientWidth*.62),y:Math.round(board.clientHeight*.16)})`); await sleep(900);
+    await js(page, `wtTile(WT.list.find(w=>w.name==='Netlify deploy'),{x:Math.round(board.clientWidth*.62),y:Math.round(board.clientHeight*.16)})`); await sleep(800);
     const tile = at('.tile.k-watch', { hasText: 'Netlify deploy' });
-    await P.click(tile.locator('[data-mx=wt-check]'), { ms: 700 }); await sleep(1500);
-    await P.click(tile.locator('[data-mx=wt-check]'), { ms: 300 }); await sleep(2200);
+    await P.click(tile.locator('[data-mx=wt-check]'), { ms: 600 }); await sleep(1300);
+    await P.click(tile.locator('[data-mx=wt-check]'), { ms: 300 }); await sleep(1600);
   },
-  /* 8. find, resume, open anything */
+  /* 10. find, resume, open anything */
   async () => {
+    await cap(SCENES[9].caption);
     await ccClosed();
     await P.move(760, 420, 500);
     await js(page, `document.activeElement?.blur?.();true`);
-    await kc('Shift  Shift'); await page.keyboard.press('Shift'); await sleep(90); await page.keyboard.press('Shift'); await sleep(500);
+    await kc('Shift  Shift'); await page.keyboard.press('Shift'); await sleep(90); await page.keyboard.press('Shift'); await sleep(450);
     if (!(await at('.spot.on').count())) await js(page, `spOpen('names')`);
-    await at('.spot .sp-in').pressSequentially('hdr', { delay: 110 }); await sleep(900);
-    await page.keyboard.press('Enter'); await sleep(1200);
-    await page.keyboard.press('Escape'); await sleep(250);
-    await P.click(at('#claude-drop'), { ms: 700 }); await sleep(1000);
+    await at('.spot .sp-in').pressSequentially('hdr', { delay: 90 }); await sleep(800);
+    await page.keyboard.press('Enter'); await sleep(1000);
+    await page.keyboard.press('Escape'); await sleep(200);
+    await P.click(at('#claude-drop'), { ms: 600 }); await sleep(800);
     const sess = at('.cp-row[data-k=s]').first();
-    if (await sess.count()) await P.click(sess, { ms: 500 });
-    await sleep(1100);
+    if (await sess.count()) await P.click(sess, { ms: 450 });
+    await sleep(900);
     const docs = row('docs');
     await docs.scrollIntoViewIfNeeded();
-    await P.click(docs, { ms: 800 }); await sleep(400);
+    await P.click(docs, { ms: 700 }); await sleep(300);
     for (const f of ['customers.csv', 'Q3-report.pdf', 'hero-dusk.webp', 'title-card.webm', 'narration.wav', 'landing.html']) {
       const r = row(f);
       await r.scrollIntoViewIfNeeded();
-      await P.click(r, { ms: 400 });
-      await sleep(350);
+      await P.click(r, { ms: 350 });
+      await sleep(300);
       if (/\.(webm|wav)$/.test(f)) await js(page, `document.querySelector('.peek video,.peek audio')?.play?.()`).catch(() => {});
-      await sleep(f === 'title-card.webm' ? 1700 : 1350);
+      await sleep(f === 'title-card.webm' ? 1500 : 1100);
     }
-    await sleep(400);
+    await sleep(300);
     await page.keyboard.press('Escape');
   },
-  /* 9. everything at once, then the logo */
+  /* 11. close: the line, the logo */
   async () => {
     await answerAll();
     await js(page, `closePeek(true)`).catch(() => {});
     await js(page, `tiles.filter(t=>t.mz).forEach((t,i)=>setTimeout(()=>jump(t,true),i*60))`);
-    await sleep(900);
+    await sleep(700);
     await js(page, `arrange('grid')`);
-    await P.move(1500, 830, 1200);
-    await sleep(3000);
+    await P.move(1500, 830, 900);
+    await sleep(500);
     const icon = await js(page, 'drawIcon()');
-    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div><div class="vs" data-b>Mission control for your agents.</div>`, 'off');
-    await sleep(50); await js(page, `window.__hideCur(true);document.getElementById('vid-card').classList.remove('off')`);
-    await sleep(500); await reveal('.vlogo'); await sleep(400); await reveal('[data-a]'); await sleep(900); await reveal('[data-b]');
+    await js(page, `window.__hideCur(true)`);
+    await card(`<div class="vl" data-a>VS Code is where you write code.</div><div class="vl" data-b>Helm is where you run the people who write it for you.</div>`);
+    await sleep(150); await reveal('[data-a]'); await sleep(1700); await reveal('[data-b]'); await sleep(2000);
+    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div><div class="vs" data-b>Mission control for your agents.</div>`);
+    await sleep(120); await reveal('.vlogo'); await sleep(300); await reveal('[data-a]'); await sleep(700); await reveal('[data-b]'); await sleep(1600);
   },
 ];
 
+if (chapters.length !== SCENES.length) throw new Error(`script.json has ${SCENES.length} scenes, the recorder ${chapters.length}`);
 for (let i = 0; i < chapters.length; i++) {
   marks.push((Date.now() - T0) / 1000);
   next += SLOTS[i] * 1000;
-  try { await chapters[i](); } catch (e) { console.log(`chapter ${i + 1} failed: ${e.message.split('\n')[0]}`); }
+  try { await chapters[i](); } catch (e) { console.log(`scene ${i + 1} failed: ${e.message.split('\n')[0]}`); }
+  await cap('');
   await shot(i);
   const over = Date.now() - next;
-  if (over > 0) { console.log(`chapter ${i + 1} ran ${(over / 1000).toFixed(1)} s over its slot`); next = Date.now(); }
+  if (over > 0) { console.log(`scene ${i + 1} ran ${(over / 1000).toFixed(1)} s over its slot`); next = Date.now(); }
   else await sleep(-over);
 }
 const end = (Date.now() - T0) / 1000;
-const frames = await cap.stop();
-console.log(`recorded ${frames.length} frames, ${end.toFixed(1)} s; chapters at ${marks.map((m) => m.toFixed(1)).join(', ')}`);
+const frames = await cap0.stop();
+console.log(`recorded ${frames.length} frames, ${end.toFixed(1)} s; scenes start at ${marks.map((m) => m.toFixed(1)).join(', ')}`);
 if (errors.length) console.log('page errors:', [...new Set(errors)].slice(0, 5));
 await browser.close();
 await s.close();
@@ -294,10 +335,11 @@ list += `file '${frames[frames.length - 1].name}'\n`;
 fs.writeFileSync(path.join(fdir, 'list.txt'), list);
 const silent = path.join(OUT, 'helm-video-silent.mp4');
 execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(fdir, 'list.txt'),
-  '-vf', 'fps=30,scale=1920:1080:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-movflags', '+faststart', silent], { stdio: 'inherit' });
+  '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-movflags', '+faststart', silent], { stdio: 'inherit' });
 
-/* ---------- narration at each chapter's real start ---------- */
-const clips = fs.readdirSync(NARRATION).filter((f) => /^0\d-.*\.wav$/.test(f)).sort();
+/* ---------- narration at each scene's real start ---------- */
+const clips = fs.readdirSync(NARRATION).filter((f) => /^\d\d-.*\.wav$/.test(f)).sort();
+if (clips.length !== SCENES.length) throw new Error(`${clips.length} narration clips in ${NARRATION}, ${SCENES.length} scenes`);
 const args = ['-loglevel', 'error', '-y', '-i', silent];
 clips.forEach((c) => args.push('-i', path.join(NARRATION, c)));
 const lead = 0.4;

@@ -11,8 +11,8 @@ export const REPO = path.resolve(HERE, '..');
 const require = createRequire(path.join(REPO, 'e2e', 'package.json'));
 export const { chromium } = require('@playwright/test');
 
-/* The page is laid out at 1536 x 864 and drawn at 1.25x, so the frames are 1920 x 1080. */
-export const VIEW = { width: 1536, height: 864 }, DSF = 1.25;
+/* The page is laid out at 1920 x 1080 (a maximized Helm on a 1080p screen), so the frames are 1920 x 1080. */
+export const VIEW = { width: 1920, height: 1080 }, DSF = 1;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 /** Serves the repo folder (for _preview.html) on a free loopback port. */
@@ -56,6 +56,11 @@ const OVERLAY = `
   #vid-card .vlogo{width:132px;height:132px;opacity:0;transform:scale(.8);transition:opacity .8s ease,transform 1s cubic-bezier(.2,1.2,.3,1)}
   #vid-card .vlogo.von{opacity:1;transform:none}
   #vid-card .vbig{font-size:84px;font-weight:700;letter-spacing:-2px}
+  #vid-cap{position:fixed;left:50%;bottom:46px;z-index:2147483646;pointer-events:none;opacity:0;white-space:nowrap;
+    transform:translate(-50%,14px);font:600 34px/1.2 "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;color:#fff;
+    padding:14px 28px;border-radius:16px;background:rgba(14,14,22,.86);border:1px solid rgba(255,255,255,.14);box-shadow:0 14px 44px rgba(0,0,0,.5);
+    transition:opacity .35s ease,transform .45s cubic-bezier(.2,.8,.2,1)}
+  #vid-cap.on{opacity:1;transform:translate(-50%,0)}
   \`;
   const add = () => {
     if (document.getElementById('vid-cur')) return;
@@ -64,7 +69,11 @@ const OVERLAY = `
     c.innerHTML = '<svg width="22" height="22" viewBox="0 0 22 22"><path d="M3 2l15 9-6.5 1.6L8.5 19z" fill="#fff" stroke="#111" stroke-width="1.3" stroke-linejoin="round"/></svg>';
     document.body.appendChild(c);
     const k = document.createElement('div'); k.id = 'vid-key'; document.body.appendChild(k);
+    const cp = document.createElement('div'); cp.id = 'vid-cap'; document.body.appendChild(cp);
   };
+  /* on-screen text: a lower third that explains the moment ('' hides it) */
+  window.__cap = (text) => { const c = document.getElementById('vid-cap'); if (!c) return; c.textContent = text || '';
+    c.classList.toggle('on', !!text); };
   if (document.body) add(); else document.addEventListener('DOMContentLoaded', add);
   window.__cur = (x, y) => { const c = document.getElementById('vid-cur'); if (c) c.style.transform = 'translate(' + (x - 3) + 'px,' + (y - 2) + 'px)'; };
   window.__hideCur = (h) => { const c = document.getElementById('vid-cur'); if (c) c.style.opacity = h ? 0 : 1; };
