@@ -452,6 +452,7 @@ pub fn run() {
             commands::clip_write,
             commands::clip_image_save,
             commands::remote_status,
+            commands::open_web,
             commands::transfer_plan,
             commands::transfer_run,
             commands::fs_recycle,

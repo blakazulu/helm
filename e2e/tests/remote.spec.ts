@@ -52,10 +52,20 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     await expect(pop.locator('.rm-why')).toContainText('Locator not found');
     await expect(pop.locator('.rm-row', { hasText: 'winget PR #2841' })).toBeVisible();
     await expect(pop.getByRole('button', { name: 'Open logs' })).toBeVisible();
+    const agentOf = `tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(pixel)})`;
+    const screen = () => js<string>(page, `ckLines(${agentOf},60).join(' ')`);
+    // a Claude window waiting on a question is never typed into (digits would pick a menu option)
+    await js(page, `ckOf(${agentOf}).st='waiting'`);
     await pop.getByRole('button', { name: 'Ask Claude why' }).click();
-    await expect
-      .poll(() => js(page, `ckLines(tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(pixel)}),60).join(' ')`), { timeout: 10_000 })
-      .toContain('CI failed on pixel-notes');
+    await expect(page.locator('#toast')).toContainText('busy');
+    await page.waitForTimeout(800);
+    expect(await screen()).not.toContain('CI failed on pixel-notes');
+    // a ready one gets the question once
+    await js(page, `ckOf(${agentOf}).st='idle'`);
+    await js(page, `showGit(document.querySelector('#tree .row[data-path="${pixel}"]'))`);
+    await pop.getByRole('button', { name: 'Ask Claude why' }).click();
+    await expect.poll(screen, { timeout: 10_000 }).toContain('CI failed on pixel-notes');
+    expect((await screen()).split('CI failed on pixel-notes').length - 1).toBe(1);
     // a project whose changelog is behind
     await js(page, `showGit(document.querySelector('#tree .row[data-path="${orbit}"]'))`);
     await expect(pop.locator('.rm-row', { hasText: 'Changelog not updated' })).toBeVisible();

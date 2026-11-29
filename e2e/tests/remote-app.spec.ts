@@ -31,6 +31,11 @@ test.describe('remote status in the app', { tag: ['@app', '@remote', '@sidebar']
     await expect(row(beta).locator('.rmk i.ok')).toHaveCount(1);
     await js(page, `showGit(document.querySelector('#tree .row[data-path="'+${JSON.stringify(alpha)}.replace(/\\\\/g,'\\\\\\\\')+'"]'))`);
     await expect(page.locator('#gpop .rm-why')).toContainText('expected 200, got 401');
+    // Open logs goes through open_web (GitHub and Netlify only; sandbox mode logs and does not open a browser)
+    await page.locator('#gpop').getByRole('button', { name: 'Open logs' }).click();
+    const allLogs = () => logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join(String.fromCharCode(10));
+    await expect.poll(allLogs, { timeout: 10_000 }).toMatch(/remote\s+open in browser done.*host="?github\.com/);
+    await expect(page.locator('#toast')).not.toContainText('Could not open');
     await expect.poll(() => logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), { timeout: 10_000 }).toMatch(/remote\s+status done.*projects=\d/);
     const log = logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
     expect(log).not.toContain('github.com/demo');

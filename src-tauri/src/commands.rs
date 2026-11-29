@@ -468,6 +468,26 @@ pub async fn remote_status(tops: Vec<String>, force: bool) -> Result<Vec<crate::
     .await?
 }
 
+/// Opens a GitHub or Netlify page (the Remote section's Open logs and its rows) in the browser: https on github.com or
+/// app.netlify.com only (`remote::web_url_ok`); dev servers keep `open_url`. Logged: the host only.
+#[tauri::command]
+pub async fn open_web(url: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("remote", "open in browser", OkLevel::Info, |kv| {
+            if !crate::remote::web_url_ok(&url) {
+                return Err("Helm only opens GitHub and Netlify pages from here".into());
+            }
+            let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+            kv.str("host", u.host_str().unwrap_or(""));
+            if e2e::active() {
+                return Ok(());
+            }
+            crate::os::open_url(u.as_str(), crate::admin::is_elevated())
+        })
+    })
+    .await?
+}
+
 /// Saves the picture on the Windows clipboard (a screenshot) as a PNG in Helm's temp folder and returns its path, or
 /// None when there is no picture (or the clipboard also holds text). Only whether there was one is logged.
 #[tauri::command]

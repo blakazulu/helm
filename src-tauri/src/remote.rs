@@ -20,6 +20,9 @@ pub struct Ci {
     pub note: String,
     pub url: String,
     pub at: i64,
+    /// The commit the result is for.
+    #[serde(default)]
+    pub sha: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -29,6 +32,8 @@ pub struct Deploy {
     pub summary: String,
     pub url: String,
     pub at: i64,
+    #[serde(default)]
+    pub sha: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -63,7 +68,11 @@ pub struct Remote {
     pub deploy: Option<Deploy>,
     pub prs: Vec<Pr>,
     pub release: Option<Release>,
+    /// When this answer was made (the page's cadence).
     pub at: i64,
+    /// When GitHub and Netlify last answered for it: older than `at` when a call failed and the last results were kept.
+    #[serde(default)]
+    pub ok_at: i64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -152,6 +161,7 @@ pub fn summarize_ci(runs_json: &str, now: i64) -> Option<Ci> {
         note: String::new(),
         url: url.into(),
         at,
+        sha: String::new(),
     };
     if let Some(f) = failed.first() {
         let more = if failed.len() > 1 {
@@ -294,6 +304,7 @@ pub fn deploy_from(
         summary,
         url: url.clone(),
         at,
+        sha: origin_sha.to_string(),
     };
     let list = json(json_text)
         .and_then(|v| v.as_array().cloned())
@@ -590,6 +601,19 @@ pub fn parse_time(s: &str) -> i64 {
     ((days * 86_400 + h * 3600 + mi * 60 + se - off * 60) * 1000) + ms
 }
 
+
+/// The page may open these in the browser: https on github.com or app.netlify.com, no user name or password.
+pub fn web_url_ok(url: &str) -> bool {
+    let Ok(u) = tauri::Url::parse(url) else {
+        return false;
+    };
+    u.scheme() == "https"
+        && u.username().is_empty()
+        && u.password().is_none()
+        && u.port().is_none()
+        && matches!(u.host_str(), Some("github.com" | "app.netlify.com"))
+}
+
 // ---------------- the runner: what gh, netlify-cli and git say about each project ----------------
 
 /// One program's result, as the runner gives it back (`code` None: it could not run, or timed out).
@@ -612,6 +636,11 @@ pub struct Poller {
     pub prs: std::sync::Mutex<Option<(i64, Vec<RawPr>)>>,
     pub gh_off: std::sync::atomic::AtomicBool,
     pub netlify_off: std::sync::atomic::AtomicBool,
+    /// The last answer per project (lower-case path): finished results for the same commit are not asked again, and a
+    /// failed call keeps the last result with its time instead of clearing the mark.
+    pub last: std::sync::Mutex<std::collections::HashMap<String, Remote>>,
+    /// Whether the last Netlify site list came back (false: offline or failing, and no list yet).
+    pub sites_ok: std::sync::atomic::AtomicBool,
 }
 
 impl Poller {
@@ -739,6 +768,8 @@ impl Poller {
         let list = self
             .tool(run, false, args, None)
             .and_then(|o| sites_from(&o));
+        self.sites_ok
+            .store(list.is_some() || c.is_some(), std::sync::atomic::Ordering::Relaxed);
         match list {
             Some(l) => {
                 *c = Some((now, l.clone()));
@@ -831,15 +862,35 @@ impl Poller {
         let mut lines = status.lines();
         let header = lines.next().unwrap_or("");
         let files: Vec<&str> = lines.collect();
-        let pending = !files.is_empty() || header.contains("[ahead");
-        let touched = files.iter().any(|l| {
-            l.get(3..)
-                .is_some_and(|f| f.trim_matches('"').to_lowercase().ends_with("changelog.md"))
-        });
+        let ahead = header.contains("[ahead");
+        let pending = !files.is_empty() || ahead;
+        let root_log = |f: &str| f.trim().trim_matches('"').eq_ignore_ascii_case("CHANGELOG.md");
+        let mut touched = files.iter().any(|l| l.get(3..).is_some_and(root_log));
+        if !touched && ahead {
+            touched = git(&["diff", "--name-only", "@{u}..HEAD"])
+                .is_some_and(|d| d.lines().any(root_log));
+        }
+        let key = top.replace('\\', "/").to_lowercase();
+        let prev = self
+            .last
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&key)
+            .cloned()
+            .unwrap_or_default();
+        // a call that was needed and did not answer: the last result stays, and so does its time
+        let mut failed = false;
 
         let mut ci = None;
         let slug = slug_of(&url);
-        if let (false, Some(sha)) = (slug.is_empty(), origin.as_deref()) {
+        if let (false, Some(sha)) = (slug.is_empty(), origin.as_deref())
+            && let Some(done) = prev
+                .ci
+                .as_ref()
+                .filter(|c| c.sha == sha && c.state != "running")
+        {
+            ci = Some(done.clone());
+        } else if let (false, Some(sha)) = (slug.is_empty(), origin.as_deref()) {
             let runs = self.tool(
                 run,
                 true,
@@ -850,7 +901,7 @@ impl Poller {
                 Some(top),
             );
             if let Some(runs) = runs {
-                ci = summarize_ci(&runs, now);
+                ci = summarize_ci(&runs, now).map(|c| Ci { sha: sha.to_string(), ..c });
                 if let Some(c) = ci.as_mut().filter(|c| c.state == "fail")
                     && let Some(id) = first_failed_id(&runs)
                 {
@@ -877,6 +928,9 @@ impl Poller {
                     c.detail = detail;
                     c.note = note;
                 }
+            } else {
+                failed = true;
+                ci = prev.ci.clone();
             }
         }
 
@@ -885,7 +939,23 @@ impl Poller {
             .into_iter()
             .filter(|x| !x.is_empty())
             .collect();
-        if let (Some(site), Some(js)) = (site_for(&remote_of(&url), &branch, &shas, sites), js) {
+        let origin_sha = origin.as_deref().unwrap_or("");
+        let site = site_for(&remote_of(&url), &branch, &shas, sites);
+        if let Some(site) = site.filter(|s| !origin_sha.is_empty() && s.live_sha == origin_sha) {
+            deploy = Some(Deploy {
+                state: "ok".into(),
+                summary: "Live on Netlify".into(),
+                url: format!("https://app.netlify.com/sites/{}/deploys", site.name),
+                at: site.live_at,
+                sha: origin_sha.into(),
+            });
+        } else if let Some(done) = prev
+            .deploy
+            .as_ref()
+            .filter(|d| site.is_some() && !origin_sha.is_empty() && d.sha == origin_sha && d.state != "running")
+        {
+            deploy = Some(done.clone());
+        } else if let (Some(site), Some(js)) = (site, js) {
             let data = serde_json::json!({ "site_id": site.id, "per_page": 8 }).to_string();
             let args = vec![
                 js.to_string_lossy().into_owned(),
@@ -895,14 +965,18 @@ impl Poller {
                 data,
             ];
             if let Some(o) = self.tool(run, false, args, None) {
-                deploy = Some(deploy_from(
-                    &o,
-                    origin.as_deref().unwrap_or(""),
-                    origin_at,
-                    site,
-                    now,
-                ));
+                deploy = Some(deploy_from(&o, origin_sha, origin_at, site, now));
+            } else {
+                failed = true;
+                deploy = prev.deploy.clone();
             }
+        } else if site.is_none()
+            && prev.deploy.is_some()
+            && !self.sites_ok.load(std::sync::atomic::Ordering::Relaxed)
+        {
+            // the site list did not come back: the last deploy stays
+            failed = true;
+            deploy = prev.deploy.clone();
         }
 
         let dir = std::path::Path::new(top);
@@ -917,14 +991,20 @@ impl Poller {
         }
         let release = release_for(&name, &version, changelog.as_deref(), touched, pending);
 
-        Remote {
+        let got = Remote {
             top: top.to_string(),
             ci,
             deploy,
             prs: match_prs(&name, prs, now),
             release,
             at: now,
-        }
+            ok_at: if failed { prev.ok_at } else { now },
+        };
+        self.last
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(key, got.clone());
+        got
     }
 }
 
@@ -1049,6 +1129,123 @@ mod tests {
                 },
             }
         }
+    }
+
+    #[test]
+    fn only_github_and_netlify_pages_open_in_the_browser() {
+        assert!(web_url_ok("https://github.com/o/r/actions/runs/1"));
+        assert!(web_url_ok("https://app.netlify.com/sites/x/deploys"));
+        assert!(!web_url_ok("http://github.com/o/r"));
+        assert!(!web_url_ok("https://user@github.com/o/r"));
+        assert!(!web_url_ok("https://github.com.evil.com/x"));
+        assert!(!web_url_ok("https://evil.com/github.com"));
+        assert!(!web_url_ok("javascript:alert(1)"));
+        assert!(!web_url_ok(""));
+    }
+
+    /// A GitHub project with a Netlify site: what git, gh and netlify-cli answer, switchable to failing.
+    struct Net {
+        status: String,
+        diff: String,
+        runs: String,
+        live: String,
+        fail: std::sync::atomic::AtomicBool,
+        gh_runs: AtomicUsize,
+        deploys: AtomicUsize,
+    }
+    impl Net {
+        fn new(status: &str, diff: &str, runs: &str, live: &str) -> Net {
+            Net { status: status.into(), diff: diff.into(), runs: runs.into(), live: live.into(), fail: false.into(), gh_runs: AtomicUsize::new(0), deploys: AtomicUsize::new(0) }
+        }
+    }
+    impl Runner for Net {
+        fn run(&self, program: &str, args: &[String], _cwd: Option<&str>, _t: u64) -> Out {
+            let ok = |s: &str| Out { code: Some(0), stdout: s.into(), stderr: String::new() };
+            let has = |x: &str| args.iter().any(|a| a.contains(x));
+            if program != "git" && self.fail.load(Ordering::SeqCst) {
+                return Out { code: Some(1), stdout: String::new(), stderr: "HTTP 502: Bad Gateway".into() };
+            }
+            match program {
+                "gh" if has("check-runs?") => {
+                    self.gh_runs.fetch_add(1, Ordering::SeqCst);
+                    ok(&self.runs)
+                }
+                "gh" => ok("{}"),
+                "node" if has("listSites") => ok(&format!(r#"[{{"id":"s1","name":"proj","build_settings":{{"repo_url":"https://github.com/o/proj","repo_branch":"main"}},"published_deploy":{{"commit_ref":"{}","published_at":"2026-10-08T21:16:36Z"}}}}]"#, self.live)),
+                "node" if has("listSiteDeploys") => {
+                    self.deploys.fetch_add(1, Ordering::SeqCst);
+                    ok(r#"[{"state":"building","commit_ref":"abc123","error_message":null,"created_at":"2026-10-08T21:00:00Z","published_at":null}]"#)
+                }
+                "git" if has("get-url") => ok("https://github.com/o/proj.git\n"),
+                "git" if has("--abbrev-ref") => ok("main\n"),
+                "git" if has("--format=%ct") => ok("1791494724\n"),
+                "git" if has("@{u}..HEAD") => ok(&self.diff),
+                "git" if has("rev-parse") => ok("abc123\n"),
+                "git" if has("status") => ok(&self.status),
+                _ => Out { code: Some(1), ..Default::default() },
+            }
+        }
+    }
+    const FAILED_RUN: &str = r#"{"check_runs":[{"id":7,"name":"e2e","status":"completed","conclusion":"failure","html_url":"u","completed_at":"2026-10-08T21:25:24Z","started_at":null}]}"#;
+    const PASSED_RUN: &str = r#"{"check_runs":[{"id":7,"name":"e2e","status":"completed","conclusion":"success","html_url":"u","completed_at":"2026-10-08T21:25:24Z","started_at":null}]}"#;
+
+    fn project_dir() -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("CHANGELOG.md"), "# Changelog\n\n## [Unreleased]\n- a\n").unwrap();
+        dir
+    }
+
+    #[test]
+    fn a_failed_call_keeps_the_last_result_and_its_time() {
+        let dir = project_dir();
+        let top = dir.path().to_string_lossy().to_string();
+        let js = dir.path().join("run.js");
+        let net = Net::new("## main...origin/main\n", "", FAILED_RUN, "old");
+        let p = Poller::default();
+        let first = p.status(&net, std::slice::from_ref(&top), false, 1000, None, Some(&js), &[]);
+        assert_eq!(first[0].ci.as_ref().unwrap().state, "fail");
+        assert_eq!(first[0].deploy.as_ref().unwrap().state, "running");
+        assert_eq!(first[0].ok_at, 1000);
+        net.fail.store(true, Ordering::SeqCst);
+        let second = p.status(&net, &[top], true, 2000 + 10 * MIN, None, Some(&js), &[]);
+        assert_eq!(second[0].ci.as_ref().unwrap().state, "fail", "offline keeps the last CI result");
+        assert_eq!(second[0].deploy.as_ref().unwrap().state, "running", "and the last deploy");
+        assert_eq!(second[0].ok_at, 1000, "the time the results are from stays");
+        assert_eq!(second[0].at, 2000 + 10 * MIN);
+    }
+
+    #[test]
+    fn a_finished_result_for_the_same_commit_is_not_asked_again() {
+        let dir = project_dir();
+        let top = dir.path().to_string_lossy().to_string();
+        let net = Net::new("## main...origin/main\n", "", PASSED_RUN, "old");
+        let p = Poller::default();
+        p.status(&net, std::slice::from_ref(&top), false, 1000, None, None, &[]);
+        p.status(&net, &[top], false, 1000 + 4 * MIN, None, None, &[]);
+        assert_eq!(net.gh_runs.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_live_commit_being_the_pushed_one_skips_the_deploy_list() {
+        let dir = project_dir();
+        let top = dir.path().to_string_lossy().to_string();
+        let js = dir.path().join("run.js");
+        let net = Net::new("## main...origin/main\n", "", PASSED_RUN, "abc123");
+        let got = Poller::default().status(&net, &[top], false, 1000, None, Some(&js), &[]);
+        assert_eq!(got[0].deploy.as_ref().unwrap().state, "ok");
+        assert_eq!(net.deploys.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn the_changelog_counts_when_it_is_in_an_unpushed_commit_and_only_at_the_root() {
+        let dir = project_dir();
+        let top = dir.path().to_string_lossy().to_string();
+        let pushed_with_it = Net::new("## main...origin/main [ahead 1]\n", "CHANGELOG.md\nsrc/a.ts\n", PASSED_RUN, "x");
+        let got = Poller::default().status(&pushed_with_it, std::slice::from_ref(&top), false, 1000, None, None, &[]);
+        assert_eq!(got[0].release.as_ref().unwrap().problem, "", "the unpushed commit carries the changelog");
+        let elsewhere = Net::new("## main...origin/main\n M docs/old-changelog.md\n", "", PASSED_RUN, "x");
+        let got = Poller::default().status(&elsewhere, &[top], false, 1000, None, None, &[]);
+        assert_eq!(got[0].release.as_ref().unwrap().problem, "stale", "another file named like it is not the changelog");
     }
 
     #[test]

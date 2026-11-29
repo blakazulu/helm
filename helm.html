@@ -7005,7 +7005,7 @@ async function rmPoll(force,only){
   try{
     const list=REAL?await desktop.helm.remoteStatus(due.map(r=>r.top),!!force)
       :due.map(r=>({top:r.top,ci:null,deploy:null,prs:[],release:null,...(DEMO_REMOTE[baseName(r.top)]||{})}));
-    for(const x of list)REM.by.set(FS.norm(x.top),{...x,at:now});
+    for(const x of list)REM.by.set(FS.norm(x.top),{at:now,okAt:now,...x});
   }catch(e){log.warn('remote','status failed',{reason:String(e?.message||e).slice(0,120)});}
   finally{REM.busy=false;}
   rmPaint();
@@ -7028,7 +7028,7 @@ function rmMarks(el,r){
   if(!h){if(m)m.remove();el._rmk='';return;}
   if(!m){m=document.createElement('span');m.className='rmk';el.appendChild(m);}
   if(el._rmk!==h||!m.innerHTML){el._rmk=h;m.innerHTML=h;}
-  m.classList.toggle('stale',Date.now()-(x.at||0)>RM_STALE);
+  m.classList.toggle('stale',Date.now()-(x.okAt||x.at||0)>RM_STALE);
 }
 /* the Remote section: one row per item (a click opens its page), the failing check's step and first error, Open logs and
    Ask Claude why for a failed CI run, and a refresh */
@@ -7048,18 +7048,28 @@ function rmHTML(r){
   const acts=x.ci?.state==='fail'?`<div class="rm-acts">${x.ci.url?'<button class="mini" data-rm="logs">Open logs</button>':''}<button class="mini pri" data-rm="why">Ask Claude why</button></div>`:'';
   return `<div class="rm-h">Remote<span class="sp"></span>${rmOn()?`<button class="rm-rf" data-rm="refresh" title="Check now" aria-label="Check the remote status now">checked ${hm} ↻</button>`:''}</div><div class="rm-list">${rows.join('')}</div>${acts}`;
 }
-function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openUrl(url).catch(e=>toast('Could not open: '+e.message));else if(REAL)window.open(url,'_blank','noopener');else toast('Opens in your browser in the Helm app');}
-/* the person's own ask, typed into the project's Claude window (a new one when there is none, once it is ready) */
+function rmOpen(url){if(!url)return;if(IN_TAURI)desktop.helm.openWeb(url).catch(e=>toast('Could not open: '+e.message));else if(REAL)window.open(url,'_blank','noopener');else toast('Opens in your browser in the Helm app');}
+/* the person's own ask, typed into the project's Claude window: only one ready for a prompt (idle, done or failed), the
+   front-most first. A window that is working or waiting on a question is never typed into (a digit would pick a menu
+   option); a new window gets it only once it is idle, never after a timeout. One ask per project at a time; control
+   characters from CI text never reach the terminal. */
+const RM_ASKING=new Set(),RM_READY=new Set(['idle','done','failed']);
 async function rmAskWhy(r){
   const x=rmOf(r);if(!x?.ci||x.ci.state!=='fail')return;
-  const what=[x.ci.summary,x.ci.detail,x.ci.note].filter(Boolean).join('; ');
-  const text=`CI failed on ${baseName(r.top)} (${what}). Find out why from the logs${x.ci.url?' ('+x.ci.url+')':''} and tell me the cause and the fix.`;
-  let t=tiles.find(a=>a.kind==='agent'&&a.state!=='dead'&&inRepo(r,a.cwd));
-  if(!t){t=openAgent(r.top);for(let i=0;i<60&&tiles.includes(t)&&!(t.ag&&(t.ag.st==='idle'||t.ag.st==='waiting'));i++)await ckSleep(500);}
-  if(!t||!tiles.includes(t)||t.state==='dead')return;
-  log.info('remote','asked claude why',{});
-  t.sess.write(text.replace(/[\r\n]+/g,' '));await ckSleep(80);t.sess.write(String.fromCharCode(13));
-  toast('Asked Claude in '+ckName(t));jump(t);ckSoon(t,500);
+  const k=FS.norm(r.top);if(RM_ASKING.has(k))return;RM_ASKING.add(k);
+  try{
+    const clean=v=>String(v||'').replace(/[\x00-\x1f\x7f]+/g,' ').trim();
+    const what=[x.ci.summary,x.ci.detail,x.ci.note].map(clean).filter(Boolean).join('; ');
+    const text=clean(`CI failed on ${baseName(r.top)}${x.ci.sha?' for commit '+x.ci.sha.slice(0,7):''} (${what}). Find out why from the logs${x.ci.url?' ('+x.ci.url+')':''} and tell me the cause and the fix.`);
+    const mine=tiles.filter(a=>a.kind==='agent'&&a.state!=='dead'&&ckAlive(a)&&inRepo(r,a.cwd));
+    let t=mine.filter(a=>RM_READY.has(a.ag.st)).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+    if(!t&&mine.length){toast('Claude in '+ckName(mine[0])+' is busy. Ask again when it is free.');return;}
+    if(!t){t=openAgent(r.top);for(let i=0;i<60&&tiles.includes(t)&&t.ag?.st!=='idle';i++)await ckSleep(500);
+      if(!tiles.includes(t)||t.ag?.st!=='idle'){toast('That Claude window is not ready, so nothing was typed');return;}}
+    log.info('remote','asked claude why',{});
+    t.sess.write(text);await ckSleep(80);t.sess.write(String.fromCharCode(13));
+    toast('Asked Claude in '+ckName(t));jump(t);ckSoon(t,500);
+  }finally{RM_ASKING.delete(k);}
 }
 function rmStart(){if(!rmOn()||REM.timer)return;REM.timer=setInterval(()=>rmPoll(false),15000);setTimeout(()=>rmPoll(false),REAL?3000:200);
   window.addEventListener('focus',()=>setTimeout(()=>rmPoll(false),500));}
@@ -9221,7 +9231,7 @@ function tauriDesktop(){
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
-      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
       /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
          its path), and the programs holding files open ([{name,pid}]) */
       recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),
