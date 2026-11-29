@@ -173,7 +173,7 @@ test.describe('sidebar header in the demo', { tag: ['@demo', '@settings'] }, () 
     const { page, consoleErrors } = preview;
     await expect(page.locator('#topbar')).toHaveCount(0);
     const ids = await page.evaluate(() => [...document.querySelectorAll('.side-head button')].map((b) => b.id));
-    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'new-btn']);
+    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'follow-btn', 'new-btn']);
     for (const id of ['#set-btn', '#keys-btn', '#cc-btn']) await expect(page.locator(id)).toBeVisible();
     // the buttons fit the header, at the narrowest sidebar too
     const fits = () =>

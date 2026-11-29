@@ -14,7 +14,8 @@
         "theme": "Dark",
         "windowEffects": { "effects": ["mica"] },
         "dragDropEnabled": false,
-        "visible": false
+        "visible": false,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --remote-debugging-port=0 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
       }
     ],
     "security": {

@@ -9,6 +9,17 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+### Added
+
+- Mockups open themselves: when Claude (or any working terminal) writes an HTML file into a project's `mockups` folder, Helm opens the preview window on it and lists it in the Mockups strip. A window already showing that folder is reused and switches to the new file. Files that change while nothing in the project is working (a git pull, an editor) are left alone.
+- A mockup button (four squares) on each Claude window's title bar, next to the bell. One click types a request into that Claude: three different HTML mockups of what you are working on, saved as new `roundN-<topic>.html` files in the project's `mockups` folder, with no app code changed. Helm then opens them by itself.
+- The sidebar follows the window you focus: a terminal or Claude window selects its folder in the tree (opening the folders above it), and a file window selects its file. Only inside the sidebar's folder, and it never clicks, focuses or peeks anything. A target button next to + in the sidebar header switches it off and on; the choice is remembered (on by default).
+
+### Fixed
+
+- The Mockups strip listed only the first 12 files of a folder, so the newest mockups of a long-running project (round 13 and later) were missing. It now lists up to 80.
+- The end-to-end tests launch the app again: the installed WebView2 (158) ignores the `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` variable they relied on, so the test window now carries its DevTools port and keep-drawing switches in its own config (`e2e/tauri.e2e.json`, test builds only; the shipped app is unchanged).
+
 ### Changed
 
 - The promo video is re-cut: 11 short scenes (about 2:55) with on-screen text, shown in a maximized 1920 x 1080 Helm. It now shows the shell menu (right-click the board), dragging a folder onto Claude, and the connecting lines when windows open. The script is in `video/script.json`; the recorder and the narration (`video/narrate.mjs`) read it.

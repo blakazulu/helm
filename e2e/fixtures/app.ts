@@ -1,7 +1,6 @@
 import { test as base, chromium, type Browser, type Page, type TestInfo } from '@playwright/test';
 import { execFileSync, spawn } from 'node:child_process';
 import fs from 'node:fs';
-import net from 'node:net';
 import path from 'node:path';
 import { APP_EXE, logFiles, sandboxLogs } from './paths';
 import { makeSandbox, removeSandbox } from './sandbox';
@@ -19,19 +18,6 @@ export type HelmApp = {
   /** The WebView2 DevTools port (a test that loses its page can connect again). */
   cdpPort: number;
 };
-
-/** A free TCP port on 127.0.0.1. */
-async function freePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.unref();
-    s.on('error', reject);
-    s.listen(0, '127.0.0.1', () => {
-      const { port } = s.address() as net.AddressInfo;
-      s.close(() => resolve(port));
-    });
-  });
-}
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -115,21 +101,13 @@ export async function launchApp(
   exe: string = APP_EXE,
 ): Promise<{ app: HelmApp; stop: () => Promise<void> }> {
   if (!fs.existsSync(exe)) throw new Error(`No app build at ${exe}. The build-app setup project makes it.`);
-  const port = await freePort();
+  fs.rmSync(path.join(sandbox, '.helm-e2e', 'webview', 'EBWebView', 'DevToolsActivePort'), { force: true });
   const child = spawn(exe, args, {
     env: {
       ...process.env,
       HELM_E2E: '1',
       HELM_E2E_ROOT: sandbox,
       ...extraEnv,
-      // Keep drawing while other windows cover the app: an occluded WebView2 stops
-      // requestAnimationFrame, and Helm opens menus and windows on the next frame.
-      WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: [
-        `--remote-debugging-port=${port}`,
-        '--disable-features=CalculateNativeWinOcclusion',
-        '--disable-backgrounding-occluded-windows',
-        '--disable-renderer-backgrounding',
-      ].join(' '),
     },
     stdio: 'ignore',
   });
@@ -137,6 +115,11 @@ export async function launchApp(
   child.on('exit', () => (exited = true));
   const gone = () => (exited || child.exitCode !== null ? `the app exited during startup (code ${child.exitCode})` : undefined);
 
+  // The DevTools port and the keep-drawing-while-covered switches come from the e2e window's
+  // `additionalBrowserArgs` (e2e/tauri.e2e.json): WebView2 158 ignores WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
+  // Port 0 means "any free port"; Chromium writes the one it got to DevToolsActivePort in the profile folder.
+  const portFile = path.join(sandbox, '.helm-e2e', 'webview', 'EBWebView', 'DevToolsActivePort');
+  let port = 0;
   let browser: Browser | undefined;
   /** Ends the app and everything that used the sandbox, and waits until they are gone. */
   const stop = async () => {
@@ -147,9 +130,12 @@ export async function launchApp(
 
   try {
     await until(
-      `DevTools on port ${port}`,
+      'DevTools (DevToolsActivePort)',
       30_000,
-      async () => (await fetch(`http://127.0.0.1:${port}/json/version`)).ok,
+      async () => {
+        port = Number(fs.readFileSync(portFile, 'utf8').split(/\r?\n/)[0]);
+        return (await fetch(`http://127.0.0.1:${port}/json/version`)).ok;
+      },
       gone,
     );
     browser = await chromium.connectOverCDP(`http://127.0.0.1:${port}`);

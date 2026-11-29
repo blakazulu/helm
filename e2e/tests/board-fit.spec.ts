@@ -149,7 +149,7 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
   // move it to the board's top-left corner by its title bar (slowly, so it does not glide on), then grow it
   const start = await tileOf(page, i);
   const bar = (await tile.locator('.bar').boundingBox())!;
-  const gx = bar.x + bar.width - 60,
+  const gx = bar.x + bar.width - 120, // left of the bell and the mockup button
     gy = bar.y + bar.height / 2;
   await page.mouse.move(gx, gy);
   await page.mouse.down();

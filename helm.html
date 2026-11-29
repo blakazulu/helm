@@ -39,6 +39,10 @@ button,input,textarea{font:inherit;color:inherit}
 .side-head{padding:14px 12px 6px 16px;display:flex;align-items:center;gap:8px}
 .side-head b{font-weight:700;font-size:calc(15px*var(--k));letter-spacing:-.01em;white-space:nowrap}
 .side-head .icon-btn+.icon-btn{margin-left:0}
+#follow-btn{color:var(--faint)}
+/* the header of the artifact and the demo is already full (Settings, shortcuts and Control center sit in it): the switch is in the app only */
+html:not(.tauri) #follow-btn{display:none}
+#follow-btn[aria-pressed=true]{color:var(--blue);background:color-mix(in srgb,var(--blue) 20%,transparent)}
 .icon-btn svg.ico{width:16px;height:16px}
 .icon-btn{margin-left:auto;width:calc(28px*var(--k));height:calc(28px*var(--k));border-radius:8px;border:0;background:rgba(255,255,255,.08);display:grid;place-items:center;cursor:pointer;font-size:calc(17px*var(--k));line-height:1;transition:background 120ms ease-out,transform 100ms ease-out}
 .icon-btn:hover{background:rgba(255,255,255,.14)}
@@ -919,10 +923,10 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .bar .ck-tag{flex:none;font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.03em;padding:2px 8px;border-radius:999px;color:#1a1405;background:var(--amber);opacity:0;scale:.6;transition:opacity 160ms ease-out,scale 360ms var(--spring);pointer-events:none}
 .tile.need .bar .ck-tag{opacity:1;scale:1}
 .tile:not(.need) .bar .ck-tag{width:0;padding:0;margin-left:-8px;overflow:hidden}
-.bar .ck-bell{flex:none;width:calc(22px*var(--k));height:calc(20px*var(--k));border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
-.bar .ck-bell:hover{background:rgba(255,255,255,.09);color:var(--text)}
-.bar .ck-bell:active{transform:scale(.9)}
-.bar .ck-bell svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+.bar .ck-bell,.bar .ck-mock{flex:none;width:calc(22px*var(--k));height:calc(20px*var(--k));border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
+.bar .ck-bell:hover,.bar .ck-mock:hover{background:rgba(255,255,255,.09);color:var(--text)}
+.bar .ck-bell:active,.bar .ck-mock:active{transform:scale(.9)}
+.bar .ck-bell svg,.bar .ck-mock svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
 .bar .ck-bell .off,.bar .ck-bell[aria-pressed=true] .on{display:none}
 .bar .ck-bell[aria-pressed=true]{color:var(--red)}
 .bar .ck-bell[aria-pressed=true] .off{display:block}
@@ -1923,7 +1927,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
    <div class="full" id="side-full">
-    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn pf-open" id="set-btn" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn pf-open" id="keys-btn" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg></button><button class="icon-btn pf-open ccbtn" id="cc-btn" title="Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
+    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn pf-open" id="set-btn" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn pf-open" id="keys-btn" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg></button><button class="icon-btn pf-open ccbtn" id="cc-btn" title="Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><button class="icon-btn" id="follow-btn" aria-pressed="true" title="Sidebar follows the focused window" aria-label="Sidebar follows the focused window"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
     <div class="root" title="Folder shown in the sidebar"><input id="root-in" aria-label="Folder shown in the sidebar" spellcheck="false" autocomplete="off"></div>
     <div class="section">Files<span class="count" id="chg-count"></span><button class="tsearch-btn" id="tsearch-btn" title="Find a project folder by name" aria-label="Find a project folder" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div>
     <div class="root tsearch" id="tsearch" hidden><input id="tsearch-in" aria-label="Find a project folder" placeholder="Find a folder" spellcheck="false" autocomplete="off"></div>
@@ -2255,7 +2259,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,follow:true};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -2940,7 +2944,7 @@ function syncWatch(){
     e=>settle(()=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});
       watchOk=false;watchKey=null;watched=new Set();watchFailed=new Set();}));
 }
-function watchHit(p){syncSoon();svChanged(p);const r=repoFor(p);if(!r||watchWait.has(r))return;
+function watchHit(p){syncSoon();svChanged(p);mockWritten(p);const r=repoFor(p);if(!r||watchWait.has(r))return;
   watchWait.set(r,setTimeout(()=>{watchWait.delete(r);refreshFor(p);},Math.max(0,(r.at||0)+1000-Date.now())));}
 function diffChg(prev,next){const g=new Set();
   for(const [k,o] of next){const p=prev.get(k);if(!p||p.st!==o.st||(o.mtime&&p.mtime!==o.mtime))g.add(o.path||k);}
@@ -4595,7 +4599,7 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   if(t.w!=null){const r=t.x+t.w>board.clientWidth-7,b=t.y+t.h>board.clientHeight-7;
     if(r!==t.er){t.er=r;t.el.classList.toggle('er',r);}if(b!==t.eb){t.eb=b;t.el.classList.toggle('eb',b);}}};
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
-  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();}
+  strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();sideFollow(t);}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
 /* a filled window (green light) covers the board with an 8 px inset and follows its size */
 function fillBoard(t){t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=board.clientHeight-16;t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';place(t);}
@@ -4858,7 +4862,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
   /* the link comes from the folder, not from the window that happened to be in front (the passed link is ignored) */
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd)});
-  t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);relinkUnder(t);
+  t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);relinkUnder(t);sideFollow(t);
   /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
   t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
   const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir}:null;
@@ -4990,7 +4994,7 @@ function openFileTile(path,{tab,x,y,draft,line,find}={}){
   const pv=!!pvKind(path),W=board.clientWidth,H=board.clientHeight,s=newSize(),w=pv?Math.min(860,W-40):s.w,h=pv?Math.min(540,H-110):s.h,n=tiles.filter(t=>t.kind==='file').length;
   const link=homeTerm(path);
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
-  t.path=path;const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);
+  t.path=path;sideFollow(t);const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);
   v.onDirty=d=>{t.el.querySelector('.bar b').textContent=baseName(t.path)+(d?'  ●':'');renderStrip();};
   t.onClose=()=>v.destroy();
   /* text dragged here from another window: ask inside this window, then paste at its cursor */
@@ -5858,6 +5862,36 @@ function entryLi(en){
     }
     return li;
 }
+/* The sidebar follows the front window: a terminal's or Claude window's folder, or a file window's file, is opened and
+   selected in the tree (only inside the sidebar's folder; nothing is clicked, focused or peeked). On/off: #follow-btn, SET.follow. */
+/* Only after the person has used the app (the windows made at startup never move the tree), and not for 4 s after they
+   touched the tree themselves (their own selection is never replaced under their hands). */
+let followT=0,followArmed=false,treeTouch=0;
+for(const ev of ['pointerdown','keydown'])document.addEventListener(ev,e=>{followArmed=true;if(e.target?.closest?.('#tree'))treeTouch=Date.now();},true);
+const followOn=()=>SET.follow!==false;
+async function sideReveal(p){
+  const target=FS.norm(p);let ul=$('#tree'),row=null;
+  if(!rootPath||!within(p,rootPath))return false;
+  for(let i=0;i<40;i++){
+    let next=null;for(const li of ul.children){const r=li.querySelector(':scope>.row');if(r&&within(target,r.dataset.path)){next=r;break;}}
+    if(!next)return false;row=next;
+    if(FS.norm(next.dataset.path)===target)break;
+    if(!next.classList.contains('dir'))return false;
+    await next._open?.();ul=next.parentElement.querySelector(':scope>ul');if(!ul)return false;}
+  if(!row||FS.norm(row.dataset.path)!==target||row.closest('.tf-off'))return false;
+  selectRow(row.dataset.path);row.scrollIntoView({block:'nearest'});return true;
+}
+function sideFollow(t){
+  if(!followOn()||!t)return;
+  const p=t.kind==='term'||t.kind==='agent'?t.cwd:t.kind==='file'?t.path:'';if(!p)return;
+  clearTimeout(followT);followT=setTimeout(()=>{
+    if(!followArmed||Date.now()-treeTouch<4000||front!==t||!tiles.includes(t)||renaming||sideDrag||SEL.size>1||document.activeElement?.closest?.('#tree'))return;
+    sideReveal(p).catch(()=>{});},150);
+}
+function followPaint(){const b=$('#follow-btn');if(!b)return;const on=followOn();b.setAttribute('aria-pressed',String(on));
+  b.title=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
+$('#follow-btn').addEventListener('click',()=>{SET.follow=!followOn();store.set('canvas-terminal-settings',SET);followPaint();if(followOn())sideFollow(front);});
+followPaint();
 function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
   SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
@@ -7443,6 +7477,15 @@ async function ckStop(t){
 }
 /* ---- views ---- */
 const CK_BELL='<svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8"/><path d="M10 21h4M4 4l16 16"/></svg>';
+const CK_MOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>';
+/* what the title bar's mockup button tells Claude (one line: typed, then Enter). Helm opens the files it writes (mockWritten). */
+const CK_MOCK_ASK='Make 3 genuinely different HTML mockups of what we are working on. Save each as its own file in mockups/ in this project, named roundN-<topic>.html with N one higher than the highest round already there, and do not change any app code. Helm opens them in its preview window.';
+async function ckAskMockups(t){
+  if(!tiles.includes(t)||t.state==='dead'||!t.sess)return;
+  log.info('agents','mockups asked',{busy:t.state==='busy'});
+  t.sess.write(CK_MOCK_ASK);await ckSleep(80);t.sess.write('\r');
+  toast('Asked Claude in '+ckName(t)+' for mockups');ckSoon(t,500);
+}
 const CK_SHIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
 const CK_PANEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 9h1.5M17 12h1.5"/></svg>';
 /* an agent window's extras: the NEEDS YOU tag, the bell (mute), the status strip and the answer tray */
@@ -7450,7 +7493,9 @@ function ckWindow(t){
   const a=ckOf(t),bar=t.el.querySelector('.bar');
   const tag=document.createElement('span');tag.className='ck-tag';tag.textContent='NEEDS YOU';bar.querySelector('.path').before(tag);
   const bell=document.createElement('button');bell.className='ck-bell';bell.type='button';bell.innerHTML=CK_BELL;bell.setAttribute('aria-pressed','false');bell.title='Mute notifications for this window';bell.setAttribute('aria-label','Mute notifications for this window');
-  bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});bar.appendChild(bell);
+  bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});
+  const mk=document.createElement('button');mk.className='ck-mock';mk.type='button';mk.innerHTML=CK_MOCK;mk.title='Ask Claude for mockups (sends a request to this window)';mk.setAttribute('aria-label','Ask Claude for mockups');
+  mk.addEventListener('pointerdown',e=>e.stopPropagation());mk.addEventListener('click',e=>{e.stopPropagation();ckAskMockups(t);});bar.appendChild(mk);bar.appendChild(bell);
   /* filled now, at its final height, so the terminal fits under it from the start */
   const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
   const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');tray.tabIndex=-1;t.body.appendChild(tray);t.ckTray=tray;
@@ -8273,6 +8318,23 @@ function svChanged(p){
       svPvLoad(t);if(pv.mock&&within(p,pv.mockDir||''))svPvMocks(t,pv.mockDir,false,true);},350);}
 }
 
+/* mockups made by an agent open themselves: an HTML file written in a "mockups" folder while a terminal or Claude window
+   in that project is working shows in the preview window's Mockups strip (a window for that folder is reused). Files that
+   change while nothing in the project works (git pull, an editor) are left alone. Only the path is read, never logged. */
+const MOCK_RE=/[\\/]mockups?[\\/](?:[^\\/]+[\\/])*[^\\/]+\.html?$/i,mockT=new Map();
+function mockWritten(p){
+  if(!p||!MOCK_RE.test(p)||SV_SKIP.test(p))return;const k=FS.norm(p);clearTimeout(mockT.get(k));
+  mockT.set(k,setTimeout(async()=>{mockT.delete(k);
+    const top=svTopOf(p);if(!top||!tiles.some(x=>(x.kind==='term'||x.kind==='agent')&&x.cwd&&within(x.cwd,top)&&(x.state==='busy'||x.ag?.st==='working')))return;
+    const dir=FS.parent(p);let there=false;try{there=(await FS.list(dir)).some(e=>!e.dir&&FS.norm(e.path)===k);}catch{}
+    if(!there)return;
+    let t=svPreviews().find(x=>x.pv.mockDir&&FS.norm(x.pv.mockDir)===FS.norm(dir));
+    if(t){if(t.pv.mock===p||t.pv.mockFiles.some(f=>FS.norm(f)===k))return;}
+    else t=openPreview({top});
+    t.pv.mock=p;await svPvMocks(t,dir,true);if(!tiles.includes(t))return;
+    svPvMockClick(t,p,true);jump(t);log.info('servers','mockup preview opened',{});},600));
+}
+
 /* ---- the strip: Mockups, Phone, Server ---- */
 function svPvStrip(t){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb');if(!pv.strip||!sb)return;
@@ -8299,7 +8361,7 @@ async function svPvMocks(t,dir,show,keep){
   if(!pv.strip&&show){pv.strip=SVP.strip=true;svSave();t.body.classList.remove('nostrip');t.body.querySelector('[data-wv=strip]').setAttribute('aria-pressed','true');}
   if(pv.tab!=='mockups'&&(show||!keep)){pv.tab=SVP.tab='mockups';svSave();for(const x of t.body.querySelectorAll('.wv-tabs button'))x.setAttribute('aria-pressed',String(x.dataset.wvt==='mockups'));}
   const changed=dir!==pv.mockDir;pv.mockDir=dir;
-  let files=[];if(dir)try{files=(await FS.list(dir)).filter(e=>!e.dir&&/\.html?$/i.test(e.name)).sort((a,b)=>NAME_CMP.compare(a.name,b.name)).slice(0,12);}catch{}
+  let files=[];if(dir)try{files=(await FS.list(dir)).filter(e=>!e.dir&&/\.html?$/i.test(e.name)).sort((a,b)=>NAME_CMP.compare(a.name,b.name)).slice(0,80);}catch{}
   pv.mockFiles=files.map(f=>f.path);
   if(changed){pv.pick=null;}
   if(!pv.top&&dir)svPvTop(t,svTopOf(dir));
