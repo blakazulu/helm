@@ -52,7 +52,7 @@ Most editors are built around the file you are editing, with an AI chat added on
 
 Helm runs on Windows 10 and 11.
 
-### Option 1: the Helm app (recommended)
+### Install
 
 Ready-made installers will appear on the [Releases](https://github.com/blakazulu/helm/releases) page. Until then, building one takes a few minutes:
 
@@ -69,17 +69,9 @@ Ready-made installers will appear on the [Releases](https://github.com/blakazulu
 
 Helm starts as administrator by default, so your shells can do admin work without a prompt per window. Windows asks once when Helm opens. Prefer not to? Turn it off in Settings > Administrator.
 
-### Option 2: inside the Claude desktop app
-
-Helm also runs as a Claude artifact you can install as an app:
-
-1. Open [the Helm artifact](https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK) in the Claude desktop app.
-2. Choose **Install as app**.
-3. Open Helm from your apps and click **Allow access**.
-
 ### Just looking?
 
-Open the page anywhere else and it runs a demo with sample projects and pretend shells, so you can click around safely. See [CONTRIBUTING.md](CONTRIBUTING.md#try-the-demo) for the two commands that start it.
+Helm's interface also runs in a browser as a demo with sample projects and pretend shells, so you can click around safely. See [CONTRIBUTING.md](CONTRIBUTING.md#try-the-demo) for the two commands that start it.
 
 ## Your first five minutes
 

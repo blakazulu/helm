@@ -97,10 +97,10 @@ footer{max-width:1440px;margin:0 auto;padding:0 28px 34px;color:var(--faint);fon
 </head>
 <body>
 <header>
-  <h1>Helm architecture map<small>One page, three worlds. Click any box, or pick a flow and step through it.</small></h1>
+  <h1>Helm architecture map<small>The installable app, and the same page as a browser demo. Click any box, or pick a flow and step through it.</small></h1>
   <div class="controls">
-    <span class="label">World</span>
-    <div class="seg" id="worlds" role="group" aria-label="World"></div>
+    <span class="label">Mode</span>
+    <div class="seg" id="worlds" role="group" aria-label="Mode"></div>
   </div>
 </header>
 <div class="flows" id="flows" role="group" aria-label="Data flows"><span class="label" style="margin-right:4px">Follow a flow</span></div>
@@ -111,10 +111,9 @@ footer{max-width:1440px;margin:0 auto;padding:0 28px 34px;color:var(--faint);fon
 <footer>Helm is MIT licensed. Source: <a href="https://github.com/blakazulu/helm">github.com/blakazulu/helm</a>. Plain-words overview: <a href="https://github.com/blakazulu/helm/blob/master/ARCHITECTURE.md">ARCHITECTURE.md</a>. Every detail: <a href="https://github.com/blakazulu/helm/blob/master/docs/ARCHITECTURE.md">docs/ARCHITECTURE.md</a>.</footer>
 <script>
 const GH='https://github.com/blakazulu/helm/blob/master/';
-const ALL=['app','artifact','demo'];
+const ALL=['app','demo'];
 const WORLDS={
   app:{name:'Helm app',intro:'The main way to run Helm: a Windows app built with Tauri 2. The page runs in WebView2 and every real action is a call to a Rust command. This world has everything, including the extras under desktop.helm.'},
-  artifact:{name:'Claude artifact',intro:'The same page published as a Claude artifact and installed with Install as app in the Claude desktop app. Claude\'s desktop capability gives it real files, shells and commands. App-only extras fall back to slower ways or are left out.'},
   demo:{name:'Demo',intro:'Anywhere else (a browser, a preview) the page keeps its demo implementations: a sample ~/Code, pretend shells and a scripted Claude. Nothing on the PC is touched, so it is safe to click around.'}
 };
 const LAYERS=[
@@ -131,7 +130,7 @@ const N={
   sidebar:{l:'page',t:'Sidebar',s:'REPOS, CHG',d:'The file tree of your code folder with git badges, one color per project and a folded rail with one chip per project. In the app it is a real file manager: Explorer clipboard, drag to move, Recycle Bin, rename.',k:['REPOS','CHG','updateBadges','renderRail','SEL','transferInto'],f:['helm.html']},
   fileview:{l:'page',t:'File view',s:'fileView',d:'One view behind the quick peek and pinned file windows: an editor with syntax colors, a side-by-side diff against the last commit, and previews for Markdown, PDF, Word, Excel, CSV, HTML, images, video and audio. Preview libraries load on first use only, pinned with integrity hashes.',k:['fileView','openPeek','makePreview','pvLib','diffLines'],f:['helm.html']},
   cockpit:{l:'page',t:'Agent cockpit',s:'t.ag, AGP',d:'One state model per Claude window (t.ag), read from the screen by a pure parser and from optional hooks. Status strips, Needs you, the answer tray, notifications and Ship all read that one model. An answer is typed only after the screen is read again and the question still matches.',k:['t.ag','AGP','ckPaint','ckTryAnswer','shipRun'],f:['helm.html','e2e/tests/cockpit-parser.spec.ts']},
-  search:{l:'page',t:'Search',s:'SP, spBackend',d:'A Spotlight-style bar for file names (Shift twice) and search in files (Ctrl+Shift+F). Three backends with one shape: the app\'s Rust index, rg through the Claude app, or the demo\'s files. Queries are never logged.',k:['SP','spBackend','spVList','openPeek'],f:['helm.html']},
+  search:{l:'page',t:'Search',s:'SP, spBackend',d:'A Spotlight-style bar for file names (Shift twice) and search in files (Ctrl+Shift+F). Two backends with one shape: the app\'s Rust index, or the demo\'s files. Queries are never logged.',k:['SP','spBackend','spVList','openPeek'],f:['helm.html']},
   control:{l:'page',t:'Control center',s:'MC, AD, JB, WT',d:'Live CPU and GPU graphs, top processes with a guarded End, GPU power presets, Android devices, scheduled tasks and watches. Nothing is sampled while Helm is in the background; heavier data only while a view is open.',k:['MC','AD','JB','WT','mcLevel','dockOut'],f:['helm.html']},
   devservers:{l:'page',t:'Dev servers',s:'svState',d:'Finds running servers from what Helm terminals print and from the PC\'s listening ports. The preview window shows a page at phone, tablet or desktop size inside a sealed wrapper, with reload on save and a QR code for your phone.',k:['svState','openPreview','svPoll','QR'],f:['helm.html']},
   remote:{l:'page',t:'Remote status',s:'REM, rmPoll',d:'GitHub CI, the live Netlify site, pull requests and changelog state as small marks on project rows. Polled every 3 minutes for active projects, only while Helm has the focus.',k:['REM','rmPoll','rmMarks','rmHTML'],f:['helm.html']},
@@ -139,11 +138,10 @@ const N={
   /* interfaces */
   fs:{l:'iface',t:'FS',s:'files',d:'List a folder, load a file, load its last committed version, write, read bytes, stream media. It starts as the demo\'s in-memory version and startReal() swaps in the real one. UI code never reaches past it for files.',k:['FS.list','FS.load','FS.orig','FS.write','FS.bytes','FS.media'],f:['helm.html']},
   sessions:{l:'iface',t:'Sessions',s:'shells and agents',d:'makeSession and makeAgent return objects with onData, onState, onExit, write, resize and kill. Their busy and idle edges drive the dots, the cockpit\'s screen reads and git refreshes.',k:['makeSession','makeAgent','onData','onState','write'],f:['helm.html']},
-  helmapi:{l:'iface',t:'desktop.helm',s:'app-only extras',off:['artifact','demo'],d:'Rust-only actions: git status in one call, the file watcher, the search index, machine data, adb, scheduled tasks, ports, the Explorer clipboard and file transfers. In the other worlds these features use slower fallbacks or simulated data.',k:['git_status','watch_set','index_query','grep_start','ports_list','transfer_run'],f:['src-tauri/src/commands.rs']},
+  helmapi:{l:'iface',t:'desktop.helm',s:'app-only extras',off:['demo'],d:'Rust-only actions: git status in one call, the file watcher, the search index, machine data, adb, scheduled tasks, ports, the Explorer clipboard and file transfers. In the demo these features are simulated.',k:['git_status','watch_set','index_query','grep_start','ports_list','transfer_run'],f:['src-tauri/src/commands.rs']},
   /* bridge, one per world */
   bridge:{l:'bridge',v:{
-    app:{t:'tauriDesktop()',s:'the shim',d:'Copies the names and result shapes of Claude\'s desktop API, so the same page code runs unchanged. Each call is a Tauri invoke of a Rust command. Streams (terminal output, watcher events, search results) arrive over Channels.',k:['tauriDesktop','invoke','Channel','IN_TAURI'],f:['helm.html','src-tauri/src/commands.rs','src-tauri/src/lib.rs']},
-    artifact:{t:'claude.use(\'desktop\')',s:'Claude\'s capability',d:'In the Claude desktop app, after Install as app and Allow access, the page gets real files, shells and commands. Permission prompts only ever come from a click, never on load.',k:['claude.use','desktop.fs','desktop.pty','full-access'],f:['helm.html']},
+    app:{t:'tauriDesktop()',s:'the shim',d:'Gives the page a desktop object (files, shells, commands), so UI code never talks to Rust directly. Each call is a Tauri invoke of a Rust command. Streams (terminal output, watcher events, search results) arrive over Channels.',k:['tauriDesktop','invoke','Channel','IN_TAURI'],f:['helm.html','src-tauri/src/commands.rs','src-tauri/src/lib.rs']},
     demo:{t:'Demo implementations',s:'demoFS, demoSession',d:'The demo versions stay in place: a sample ~/Code, a pretend shell that knows ls, cd, cat, git status and npm run, and a scripted Claude that edits a file and asks for permission.',k:['demoFS','demoSession','demoAgent','FILES','ORIG'],f:['helm.html']}}},
   /* backend: the app */
   r_core:{l:'back',w:['app'],t:'Core',s:'lib, job, closing',d:'Startup order; one Windows job with kill-on-close, so every child process ends with Helm; a close guard that asks about unsaved files but always lets Helm close; daily logs with failures and timings only; Start as administrator.',k:['job','closing','logging','admin','settings'],f:['src-tauri/src/lib.rs','src-tauri/src/job.rs','src-tauri/src/closing.rs','src-tauri/src/logging.rs','src-tauri/src/admin.rs']},
@@ -155,11 +153,6 @@ const N={
   r_preview:{l:'back',w:['app'],t:'Sealed previews',s:'preview, media',d:'Private origins for HTML previews (helmpreview), the dev-server wrapper (helmdev) and streamed video (helmmedia, random one-file tokens, 4 MB ranges). No network and no way into Helm\'s backend. Tauri is vendored with one patch so framed pages cannot read channel data.',k:['preview_put','dev_respond','media_open','HELM_PATCHED'],f:['src-tauri/src/preview.rs','src-tauri/src/media.rs','src-tauri/vendor/HELM-PATCH.md']},
   r_machine:{l:'back',w:['app'],t:'Machine',s:'machine, android, jobs, servers',d:'CPU and memory from Win32, GPU from NVML, processes with a guarded End. adb without a shell. Scheduled tasks through the Task Scheduler COM API. Listening ports with their process, folder and the Helm terminal they run under.',k:['machine_sample','adb_devices','jobs_list','ports_list','port_kill'],f:['src-tauri/src/machine.rs','src-tauri/src/android.rs','src-tauri/src/jobs.rs','src-tauri/src/servers.rs']},
   r_remote:{l:'back',w:['app'],t:'Remote',s:'remote',d:'Runs gh and netlify-cli directly (no shell) for CI runs, the live site, pull requests and changelog state. URLs, titles and CI text are never logged.',k:['remote_status','open_web'],f:['src-tauri/src/remote.rs']},
-  /* backend: the Claude app */
-  c_fs:{l:'back',w:['artifact'],t:'desktop.fs',s:'readdir, readFile',d:'Folders and files: list, stat, read (text or base64) and write.',k:['readdir','stat','readFile','writeFile'],f:['helm.html']},
-  c_pty:{l:'back',w:['artifact'],t:'desktop.pty',s:'spawn',d:'Real shells. Run as administrator goes through Windows sudo in Inline mode, so each admin window shows one approval prompt.',k:['pty.spawn','sudo'],f:['helm.html']},
-  c_exec:{l:'back',w:['artifact'],t:'childProcess.exec',s:'git, rg, nvidia-smi',d:'One-off commands: git status for the badges, rg for search, nvidia-smi and PowerShell for the machine strip, netstat and tasklist for dev servers.',k:['exec','git status','rg','netstat'],f:['helm.html']},
-  c_shell:{l:'back',w:['artifact'],t:'shell and os',s:'openPath',d:'Open a file in its own app; the home folder and platform.',k:['shell.openPath','os.homedir'],f:['helm.html']},
   /* backend: the demo */
   d_fs:{l:'back',w:['demo'],t:'Sample ~/Code',s:'FILES, ORIG',d:'Four sample projects in memory (nebula-app, orbit-api, pixel-notes, scripts). Git changes come from comparing FILES with ORIG.',k:['FILES','ORIG','demoChanges'],f:['helm.html']},
   d_sess:{l:'back',w:['demo'],t:'Pretend shells',s:'demoSession',d:'A fake shell that answers ls, cd, cat, git status and npm run, so terminals feel real.',k:['demoSession'],f:['helm.html']},
@@ -172,16 +165,15 @@ const N={
   claudecli:{l:'os',t:'Claude Code CLI',s:'claude',off:['demo'],d:'Helm runs the claude command you already use, unchanged, in an ordinary terminal. As many as you like, in any project.',k:['claude','claude --resume']},
   winapi:{l:'os',t:'Windows',s:'clipboard, Recycle Bin, tasks',off:['demo'],d:'Windows services Helm talks to: the file clipboard, the Recycle Bin, the Restart Manager, Task Scheduler, notifications, the TCP table and UAC.',k:['IFileOperation','Restart Manager','Task Scheduler']},
   gpu:{l:'os',t:'GPU',s:'NVML, nvidia-smi',off:['demo'],d:'NVIDIA GPUs report load, VRAM, temperature and power through NVML (or nvidia-smi). On other PCs the strip shows CPU and memory.',k:['NVML','nvidia-smi']},
-  adb:{l:'os',t:'Android phone',s:'adb',off:['artifact','demo'],d:'Devices over USB or Wi-Fi: pair, connect, build and install, logcat. Pairing codes are never kept or logged.',k:['adb pair','adb install']},
-  ghcli:{l:'os',t:'gh and netlify',s:'CI and deploys',off:['artifact','demo'],d:'GitHub\'s and Netlify\'s own command-line tools, signed in as you, feed the remote status marks.',k:['gh','netlify']}
+  adb:{l:'os',t:'Android phone',s:'adb',off:['demo'],d:'Devices over USB or Wi-Fi: pair, connect, build and install, logcat. Pairing codes are never kept or logged.',k:['adb pair','adb install']},
+  ghcli:{l:'os',t:'gh and netlify',s:'CI and deploys',off:['demo'],d:'GitHub\'s and Netlify\'s own command-line tools, signed in as you, feed the remote status marks.',k:['gh','netlify']}
 };
 const E=[
   ['board','sessions'],['bar','sessions'],['sidebar','fs'],['sidebar','helmapi','app'],['fileview','fs'],['cockpit','sessions'],['cockpit','helmapi','app'],
   ['search','fs'],['search','helmapi','app'],['control','helmapi','app'],['devservers','sessions'],['devservers','helmapi','app'],['remote','helmapi','app'],['settings','helmapi','app'],
   ['fs','bridge'],['sessions','bridge'],['helmapi','bridge','app'],
   ['r_pty','shells'],['r_pty','claudecli'],['r_files','disk'],['r_files','winapi'],['r_git','disk'],['r_git','gitcli'],['r_search','disk'],['r_agents','claudecli'],['r_agents','winapi'],
-  ['r_preview','disk'],['r_machine','gpu'],['r_machine','winapi'],['r_machine','adb'],['r_remote','ghcli'],['r_core','winapi'],
-  ['c_fs','disk'],['c_pty','shells'],['c_pty','claudecli'],['c_exec','gitcli'],['c_exec','gpu'],['c_exec','winapi'],['c_shell','winapi']
+  ['r_preview','disk'],['r_machine','gpu'],['r_machine','winapi'],['r_machine','adb'],['r_remote','ghcli'],['r_core','winapi']
 ];
 const FLOWS=[
   {id:'term',t:'Terminal output',d:'How a shell\'s output reaches the screen without ever drowning the page.',path:['shells','r_pty','bridge','sessions','board'],steps:[
@@ -309,7 +301,7 @@ function showNode(id){
   panel.innerHTML=`<div class="kind">${L.name}</div><h2>${esc(n.t)}</h2>
     <div class="worlds">${worldTags(id)}</div>
     <p>${esc(n.d)}</p>
-    ${isOff(id)?`<p style="color:var(--dim)">Not available in the ${WORLDS[world].name.toLowerCase()} world.</p>`:''}
+    ${isOff(id)?`<p style="color:var(--dim)">Not available in the ${WORLDS[world].name.toLowerCase()}.</p>`:''}
     ${n.k?`<div class="tags">${n.k.map(k=>`<code>${esc(k)}</code>`).join('')}</div>`:''}
     ${n.f?`<div class="files"><span class="label">Source</span><br>${n.f.map(f=>`<a href="${GH+f}" target="_blank" rel="noopener">${esc(f)}</a>`).join('')}</div>`:''}
     <div class="hint">Pick a flow above to see how this part works with the others.</div>`;
@@ -318,7 +310,7 @@ function showIntro(){
   panel.style.removeProperty('--c');
   panel.innerHTML=`<div class="kind">${WORLDS[world].name}</div><h2>How Helm fits together</h2>
     <p>${esc(WORLDS[world].intro)}</p>
-    <p>The page only talks to two interfaces, <b>FS</b> and <b>Sessions</b> (plus the app-only <b>desktop.helm</b>). The bridge under them is the only thing that changes between worlds.</p>
+    <p>The page only talks to two interfaces, <b>FS</b> and <b>Sessions</b> (plus the app-only <b>desktop.helm</b>). The bridge under them is the only thing that changes between the app and the demo.</p>
     <div class="hint">Click a box for details. Pick a flow and use <kbd>&larr;</kbd> <kbd>&rarr;</kbd> to step through it, <kbd>Esc</kbd> to clear.</div>`;
 }
 function showFlow(){

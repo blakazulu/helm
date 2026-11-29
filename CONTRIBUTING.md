@@ -21,7 +21,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 python -m http.server 5517
 ```
 
-Then open http://localhost:5517/_preview.html. The first command wraps `helm.html` in a doctype and charset (as the artifact host does) into `_preview.html`, which git ignores.
+Then open http://localhost:5517/_preview.html. The first command wraps `helm.html` in a doctype and charset into `_preview.html`, which git ignores.
 
 ## Run the app
 
@@ -79,7 +79,7 @@ Test conventions:
 
 ## Rules that keep Helm Helm
 
-1. **Three worlds, one page.** Every feature works in the Helm app, in the Claude desktop app and in the demo, through the shared `FS` and session interfaces. App-only behavior sits behind `IN_TAURI`.
+1. **One page, app and demo.** Every feature works in the Helm app and, where it makes sense, in the browser demo, through the shared `FS` and session interfaces. App-only behavior sits behind `IN_TAURI`.
 2. **Privacy in logs.** Log failures, counts and timings. Never terminal output, file contents, clipboard contents, typed text, prompts, search queries or URLs.
 3. **Performance.** No DOM work per output chunk or per scroll event; schedule one frame instead. Libraries for previews load on first use, never at startup.
 4. **Motion stays as it is.** Performance work may make an animation cheaper, never different.

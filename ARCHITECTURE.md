@@ -2,17 +2,18 @@
 
 A map of how Helm fits together, for anyone who wants to read, change or fork it. For every function name and edge case, see the deep dive in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md). For a clickable version of this page, open the [interactive architecture map](https://raw.githack.com/blakazulu/helm/master/docs/architecture.html) ([source](docs/architecture.html)).
 
-## The big idea: one page, three worlds
+## The big idea: one page, a Rust backend under it
 
-All of Helm's interface is one self-contained web page, [`helm.html`](helm.html): styles, markup and a single script, with no build step. The same page runs in three places, and only the layer under it changes:
+All of Helm's interface is one self-contained web page, [`helm.html`](helm.html): styles, markup and a single script, with no build step. Helm is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
 
-| World | Where it runs | What gives it real powers |
+| Mode | Where it runs | What gives it real powers |
 | --- | --- | --- |
-| **Helm app** (main) | A Windows app built with Tauri 2 and WebView2 | A Rust backend in `src-tauri/` |
-| **Claude artifact** | The Claude desktop app, installed with "Install as app" | Claude's `desktop` capability |
+| **Helm app** | A Windows app built with Tauri 2 and WebView2 | A Rust backend in `src-tauri/` |
 | **Demo** | Any browser | Nothing: sample files and pretend shells in memory |
 
-The page never asks which world it is in when it does ordinary work. It talks to two small interfaces, and each world plugs its own implementation in at startup.
+The page never asks which mode it is in when it does ordinary work. It talks to two small interfaces, and each mode plugs its own implementation in at startup.
+
+Helm started as a Claude artifact, so `helm.html` still holds that older path (`claude.use('desktop')`). It is no longer maintained or offered; the app is the way to run Helm.
 
 ```mermaid
 flowchart TB
@@ -22,7 +23,6 @@ flowchart TB
     UI --> IF
   end
   IF -->|demo| Demo["Demo: in-memory files,<br/>scripted shells and agent"]
-  IF -->|artifact| Claude["Claude desktop capability:<br/>fs, pty, exec"]
   IF -->|app| Shim["tauriDesktop() shim:<br/>same names, same results"]
   Shim -->|invoke and channels| Rust["Rust backend (src-tauri/src)"]
   Rust --> OS["Windows: ConPTY shells, files, git,<br/>clipboard, Task Scheduler, NVML, adb"]
@@ -35,7 +35,7 @@ flowchart TB
 
 ### The shim
 
-In the app, `tauriDesktop()` copies the shape of the Claude `desktop` API, so code written for the artifact works unchanged. Each call becomes a Tauri `invoke` of a Rust command. Rust-only extras (git status in one call, the file watcher, search, machine data and more) sit under `desktop.helm`.
+In the app, `tauriDesktop()` gives the page a `desktop` object (files, shells, commands) whose names and result shapes the page was written against. Each call becomes a Tauri `invoke` of a Rust command. Rust-only extras (git status in one call, the file watcher, search, machine data and more) sit under `desktop.helm`.
 
 ## Inside the page
 
