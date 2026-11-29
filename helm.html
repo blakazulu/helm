@@ -33,9 +33,6 @@ button,input,textarea{font:inherit;color:inherit}
 /* ---- sidebar (heavy material) ---- */
 .side{width:250px;flex:none;position:relative;border-radius:16px;background:var(--glass-heavy);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.35);display:flex;flex-direction:column;overflow:clip;animation:materialize 420ms var(--spring) both}
-.mac .side{padding-top:26px;app-region:drag}
-.mac .side>*{app-region:no-drag}
-.mac .side>.full,.mac .side>.rail{top:26px}
 .side-head{padding:14px 12px 6px 16px;display:flex;align-items:center;gap:8px}
 .side-head b{font-weight:700;font-size:calc(15px*var(--k));letter-spacing:-.01em;white-space:nowrap}
 .side-head .icon-btn+.icon-btn{margin-left:0}
@@ -1265,6 +1262,7 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .banner{position:absolute;top:12px;left:12px;z-index:40;display:flex;align-items:center;gap:12px;padding:6px 6px 6px 14px;border-radius:999px;background:rgba(36,36,44,.78);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:inset 0 .5px 0 var(--edge),0 10px 30px rgba(0,0,0,.4);font-size:calc(12px*var(--k));color:var(--dim);max-width:calc(100% - 24px);min-height:calc(34px*var(--k))}
 .banner .btn{height:calc(26px*var(--k));border-radius:999px;padding:0 14px;font-size:calc(12px*var(--k));flex:none}
 .banner span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.banner a{color:inherit;text-decoration:underline;text-underline-offset:2px}
 .toast{position:absolute;right:14px;bottom:62px;z-index:60;overflow-wrap:anywhere;padding:9px 14px;border-radius:12px;background:rgba(36,36,44,.9);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:inset 0 .5px 0 var(--edge),0 12px 30px rgba(0,0,0,.4);font-size:calc(12px*var(--k));opacity:0;translate:0 8px;transition:opacity 200ms ease-out,translate 300ms var(--spring);pointer-events:none;max-width:60%}
 .toast.on{opacity:1;translate:0 0}
 
@@ -1962,7 +1960,6 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 @media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
 </style>
 
-<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js" integrity="sha384-f/1U6Z9wM4D71a5eRXEZnyOTMOvjqxr2XLwh+Go1OvIl3L3tOcvUrzudnhbECwl4" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.js" integrity="sha384-txoiwu4RR2GD3qySbaj+BbzibkLbSJRcfqGYMu6z1EqHil4A2dyBiBW5dlacG6OR" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.19.0/lib/addon-webgl.js" integrity="sha384-8/2DNT7OeuMQVc7wBPoMHAQ+NmEoYSx27k7IdbsItiomGC5D9+LTrbo8jtY6YZv8" crossorigin="anonymous"></script>
@@ -2228,7 +2225,7 @@ function demoSession(cwd,cols,rows,sh){
     const [cmd,...rest]=line.trim().split(/\s+/);const a=rest.join(' ');
     switch(cmd){
       case undefined:case '':return '';
-      case 'help':return 'Demo commands: ls, cd, cat, pwd, git status, clear.\r\nInstall as app to get your real shell.';
+      case 'help':return 'Demo commands: ls, cd, cat, pwd, git status, clear.\r\nGet the Helm app for your real shell.';
       case 'pwd':return cwd;
       case 'clear':case 'cls':return '\x1b[2J\x1b[H';
       case 'ls':case 'dir':{const r=a?resolve(a):drel(cwd);if(!demoIsDir(r))return C('#FF453A','No such folder: '+a);
@@ -2245,9 +2242,9 @@ function demoSession(cwd,cols,rows,sh){
         if(rest[0]==='run'&&rest[1]){let sc='';try{sc=(JSON.parse(FILES[resolve('package.json')]||'{}').scripts||{})[rest[1]]||'';}catch{}
           const fw=/\bvite\b/.test(sc)?'vite':/\bnext\b/.test(sc)?'next':/\bastro\b/.test(sc)?'astro':/tsx watch|nodemon|\bnode\b/.test(sc)?'node':'';
           if(fw)return demoServe(baseName(cwd),rest[1]+' '+sc,{vite:5173,next:3000,astro:4321,node:3000}[fw],fw,/--host\b/.test(a));
-          return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the installed app.');}
-        return C('#FFD60A','Demo: '+cmd+' runs for real in the installed app.');
-      default:return C('#98989D',cmd+': not in the demo. Install as app to run real commands.');
+          return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the Helm app.');}
+        return C('#FFD60A','Demo: '+cmd+' runs for real in the Helm app.');
+      default:return C('#98989D',cmd+': not in the demo. Get the Helm app to run real commands.');
     }
   }
   let serving=0;
@@ -2584,6 +2581,7 @@ function hkRecKey(e){
    keyboard). Every change applies at once (applySettings) and is kept as before (canvas-terminal-settings,
    canvas-terminal-shell, canvas-terminal-admin; Start as administrator in the app's settings file). */
 const ARTIFACT_URL='https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK';
+const HELM_REPO='https://github.com/blakazulu/helm';
 const PF={el:null,scrim:null,cur:'appearance',last:'appearance',back:null,raf:0,version:null,closing:null,rec:null,msg:null};
 const PF_IC={
  gear:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -2885,7 +2883,7 @@ async function detectShells(win){
 }
 
 /* ==================== shared state ==================== */
-let FS=demoFS,REAL=false,desktop=null,isMac=false,rootPath=DEMO_TOP;
+let FS=demoFS,REAL=false,desktop=null,rootPath=DEMO_TOP;
 /* end-to-end tests: in the Tauri app with HELM_E2E=1 this is the sandbox folder to use as the sidebar root (null otherwise) */
 let E2E_ROOT=null;
 let makeSession=demoSession,makeAgent=demoAgent;
@@ -9324,10 +9322,7 @@ function tauriDesktop(){
       portsList:(root,tops)=>call('ports_list',{root,tops}),portKill:(pid,name,started)=>call('port_kill',{pid,name,started}),
       lanIp:()=>call('lan_ip'),openUrl:url=>call('open_url',{url})},
     shell:{openPath:path=>call('helm_open_path',{path})},
-    os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)},
-    app:{dock:{setIcon:ok}},
-    window:{setOptions:()=>Promise.resolve({reloading:false})},
-    permissions:{state:()=>Promise.resolve('granted'),request:names=>Promise.resolve(Object.fromEntries((names||[]).map(n=>[n,'granted']))),manage:ok}};
+    os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)}};
 }
 async function startReal(){
   REAL=true;const t0=performance.now();
@@ -9425,36 +9420,11 @@ async function boot(){
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
     return startReal().catch(realFailed);
   }
-  desktop=window.claude?await window.claude.use('desktop').catch(()=>null):null;
-  if(!desktop?.fs){
-    startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});
-    const st=await desktop?.install?.state().catch(()=>'unavailable');
-    const bn=document.createElement('div');bn.className='banner';
-    if(st==='available'){bn.innerHTML='<span>Demo with sample files. Install it for your real shell and files.</span><button class="btn">Install as app</button>';
-      bn.querySelector('button').onclick=()=>desktop.install.request().then(r=>{if(r==='installed')toast('Installing. Open Helm from your apps.');}).catch(e=>toast('Install failed: '+e.message));}
-    else if(st==='installed')bn.innerHTML='<span>Demo with sample files. Open the installed Helm for your real shell.</span>';
-    else bn.innerHTML='<span>Demo with sample files. Install it from the Claude desktop app for your real shell.</span>';
-    surface.appendChild(bn);return;
-  }
-  desktop.app.dock.setIcon(drawIcon()).catch(()=>{});
-  try{const plat=await desktop.os.platform();isMac=plat==='darwin';if(isMac)$('#app').classList.add('mac');
-    const opts=isMac?{titleBarStyle:'hiddenInset',dragHeight:28,width:1280,height:820,minWidth:720,minHeight:480,backgroundColor:'#0b0b14'}:{width:1280,height:820,minWidth:720,minHeight:480,backgroundColor:'#0b0b14'};
-    const r=await desktop.window.setOptions(opts);if(r.reloading)return;
-  }catch{}
-  const state=await desktop.permissions.state('full-access').catch(()=>'unavailable');
-  phase('boot',{script:Math.round(performance.now()-T0),mode:'real',access:state});
-  if(state==='granted')return startReal();
-  $('#root-in').value='';$('#tree').innerHTML='<li class="note">Your files show here once access is allowed.</li>';
-  if(state==='prompt'){
-    showGate('<h2>Let Helm run your shell</h2><p>To open real terminals, start Claude Code and show and edit your files, Helm needs full access to this computer. It runs PowerShell or your login shell, reads folders you open, and saves files only when you press Save.</p>',
-      [['Allow access',async g=>{const m=await desktop.permissions.request(['full-access']).catch(()=>null);if(m&&m['full-access']==='granted'){g.remove();startReal();}else toast('Access was not allowed');}]]);
-  } else if(state==='denied'){
-    showGate('<h2>Access is turned off</h2><p>Helm cannot run a shell without full access. Turn it on in the app permissions.</p>',
-      [['Open permissions',async g=>{await desktop.permissions.manage().catch(()=>{});const s=await desktop.permissions.state('full-access');if(s==='granted'){g.remove();startReal();}}]]);
-  } else {
-    showGate('<h2>Full access is not available</h2><p>This computer or your organization does not allow full access for this app, so it cannot run a shell. Try again after signing in to the Claude desktop app.</p>',
-      [['Try again',async g=>{const s=await desktop.permissions.state('full-access').catch(()=>'unavailable');if(s==='granted'){g.remove();startReal();}else if(s==='prompt'){g.remove();boot();}}]]);
-  }
+  /* anywhere else (a browser, a preview): the demo, with a pointer to the Helm app */
+  startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});
+  const bn=document.createElement('div');bn.className='banner';
+  bn.innerHTML=`<span>Demo with sample files. <a href="${HELM_REPO}" target="_blank" rel="noopener">Get the Helm app</a> for your real shells.</span>`;
+  surface.appendChild(bn);
 }
 /* ==================== the machine, Android, jobs and watches (round 10) ====================
    The user's pick combines all three mockup variants (mockups/round10-machine.html):

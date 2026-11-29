@@ -95,7 +95,7 @@
       { "anchor": "/* ---- Helm app (Tauri) window:", "tags": ["@frame"] },
       { "anchor": "/* ---- the machine, Android, jobs and watches (round 10", "tags": ["@machine"] },
       { "anchor": "/* ---- dev servers and the preview window (round 11", "tags": ["@devservers"] },
-      { "anchor": "<script type=\"application/json\" id=\"claude-artifacts-manifest\"", "tags": ["@boot"] },
+      { "anchor": "<script src=\"https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js\"", "tags": ["@boot"] },
       { "anchor": "<div class=\"app\" id=\"app\">", "tags": ["@boot", "@sidebar", "@rail", "@cockpit"] },
       { "anchor": "/* ==================== log ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== helpers ====================", "tags": ["@boot", "@dialogs"] },
