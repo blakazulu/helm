@@ -4872,7 +4872,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */
-  QSB_TERMS.set(host,t);
+  QSB_TERMS.set(host,t);termLinks(t,term,host);
   host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});
   host.addEventListener('keydown',e=>{if(e.shiftKey&&QSB_TERM_KEYS.has(e.key))qsbTermScrolled(t);},{passive:true,capture:true});
   if(QSB.off)termBarsAlways(t);
@@ -5892,6 +5892,72 @@ function followPaint(){const b=$('#follow-btn');if(!b)return;const on=followOn()
   b.title=on?'Sidebar follows the focused window (click to turn off)':'Sidebar does not follow the focused window (click to turn on)';}
 $('#follow-btn').addEventListener('click',()=>{SET.follow=!followOn();store.set('canvas-terminal-settings',SET);followPaint();if(followOn())sideFollow(front);});
 followPaint();
+/* ---- paths in terminal output: underlined on hover when they exist, Ctrl+click opens, right-click gives a menu.
+   Only the line under the pointer is read (xterm asks per hovered line), never output as it arrives; results are cached for a
+   few seconds. Paths are never logged. Executables ask before they run. ---- */
+const TL_EXEC=/\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|wsf|lnk|reg|jar)$/i,TL_SEEN=new Map();
+const TL_START=/^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\w.@+\-]+[\\/])/;
+async function pathKind(p){
+  const k=FS.norm(p),hit=TL_SEEN.get(k);if(hit&&Date.now()-hit.at<4000)return hit.kind;
+  let kind=null;
+  try{if(REAL){const st=await desktop.fs.stat(p);kind=st.isDirectory?'dir':'file';}
+    else{const name=baseName(p),es=await FS.list(FS.parent(p));const e=es.find(x=>x.name===name);kind=e?(e.dir?'dir':'file'):null;}}catch{kind=null;}
+  if(TL_SEEN.size>400)TL_SEEN.clear();TL_SEEN.set(k,{kind,at:Date.now()});return kind;
+}
+/* candidates in one logical line: [start index, length, path] */
+function pathsIn(text,cwd){
+  const out=[],re=/"[^"\n]+"|'[^'\n]+'|[^\s"'`<>|*?]+/g;let m;
+  while((m=re.exec(text))){let tok=m[0],at=m.index;
+    if(/^["']/.test(tok)){tok=tok.slice(1,-1);at+=1;}
+    if(tok.length<3||tok.length>400||/^-|:\/\//.test(tok))continue;
+    tok=tok.replace(/[.,;:)\]]+$/,'').replace(/\(\d+(?:,\d+)?\)$/,'').replace(/:\d+(?::\d+)?$/,'');
+    if(!TL_START.test(tok))continue;
+    let abs=tok;
+    if(tok[0]==='~')abs=(REAL&&FS.home?FS.home:'~')+tok.slice(1);
+    else if(!/^[A-Za-z]:/.test(tok)&&!tok.startsWith('/')){if(!cwd)continue;abs=cwd+FS.sep+tok.replace(/^[.][\\/]/,'');}
+    out.push([at,tok.length,abs.replace(/[\\/]+/g,FS.sep)]);}
+  return out;
+}
+function termLinks(t,term,host){
+  term.registerLinkProvider({provideLinks(y,cb){
+    const buf=term.buffer.active;let s0=y-1;while(s0>0&&buf.getLine(s0)?.isWrapped)s0--;
+    let text='',n=s0;for(;;n++){const ln=buf.getLine(n);if(!ln)break;const more=buf.getLine(n+1)?.isWrapped;text+=ln.translateToString(!more);if(!more)break;}
+    if(text.length>800||!/[\\/]/.test(text))return cb(undefined);
+    const cols=term.cols,cand=pathsIn(text,t.cwd);if(!cand.length)return cb(undefined);
+    Promise.all(cand.map(async([at,len,path])=>{
+      const e=at+len-1,sy=s0+Math.floor(at/cols)+1,ey=s0+Math.floor(e/cols)+1;if(y<sy||y>ey)return null;
+      const kind=await pathKind(path);if(!kind)return null;
+      return {range:{start:{x:at%cols+1,y:sy},end:{x:e%cols+1,y:ey}},text:text.substr(at,len),decorations:{underline:true,pointerCursor:false},
+        hover:()=>{t.hoverLink={path,kind};},leave:()=>{if(t.hoverLink?.path===path)t.hoverLink=null;},
+        activate:(ev)=>{if(!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}};
+    })).then(ls=>cb(ls.filter(Boolean)),()=>cb(undefined));}});
+  host.addEventListener('contextmenu',ev=>{const h=t.hoverLink;if(!h||!tiles.includes(t))return;ev.preventDefault();ev.stopPropagation();linkMenu(ev.clientX,ev.clientY,t,h.path,h.kind);},true);
+}
+/* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
+function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
+async function linkOpen(p){
+  if(TL_EXEC.test(p)){
+    const r=await askChoice('Open '+baseName(p)+'?','This is a program or script. Opening it runs it with Windows, as double-clicking it in Explorer would.',[['cancel','Cancel'],['run','Open it',true]]);
+    if(r!=='run')return;
+    if(REAL)desktop.shell.openPath(p).catch(e=>toast('Could not open: '+e.message));else toast('Files open in their own apps in the installed Helm.');return;}
+  openPeek(p);
+}
+function sideShow(p){if(!rootPath||!within(p,rootPath))return false;
+  sideReveal(p).then(ok=>{if(!ok)toast('Not found in the sidebar (a filter may hide it)');},()=>{});return true;}
+function explorerShow(p,dir){
+  if(!REAL){toast('Explorer opens in the installed Helm.');return;}
+  if(dir)desktop.shell.openPath(p).catch(e=>toast('Could not open: '+e.message));
+  else desktop.childProcess.exec('explorer.exe /select,"'+p+'"',{timeout:8000}).catch(()=>{});
+}
+function linkMenu(x,y,t,p,kind){
+  const dir=kind==='dir',c=dir?hashColor(baseName(p)):fileColor(p),cwd=dir?p:FS.parent(p),items=[];
+  if(!dir){items.push(['◉',TL_EXEC.test(p)?'Open (runs it)':'Open',c,()=>linkOpen(p)]);items.push(['⊞','Pin to board',c,()=>openFileTile(p)]);}
+  if(rootPath&&within(p,rootPath))items.push(['⌖','Show in sidebar',c,()=>sideShow(p)]);
+  items.push(['↗','Show in Explorer',c,()=>explorerShow(p,dir)]);
+  items.push(['⧉','Copy path',c,()=>{navigator.clipboard?.writeText(p).then(()=>toast('Path copied'),()=>toast('Could not copy'));}]);
+  items.push(['>_',dir?'Open in a new terminal':'Open its folder in a new terminal',c,()=>createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:t,type:REAL?null:'ls'})]);
+  openMenu(x,y,{title:baseName(p)||p,noShells:true,groups:[{items}]});
+}
 function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
   SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
