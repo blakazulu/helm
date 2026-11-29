@@ -105,8 +105,14 @@ const FAILED: [&str; 5] = [
 ];
 
 fn json(text: &str) -> Option<Value> {
-    let i = text.find(['[', '{'])?;
-    serde_json::from_str(&text[i..]).ok()
+    // a CLI may print a notice first (which can hold brackets) or something after: the first value that parses wins
+    for (i, _) in text.match_indices(['[', '{']) {
+        let mut it = serde_json::Deserializer::from_str(&text[i..]).into_iter::<Value>();
+        if let Some(Ok(v)) = it.next() {
+            return Some(v);
+        }
+    }
+    None
 }
 
 fn str_of<'a>(v: &'a Value, k: &str) -> &'a str {
@@ -414,20 +420,18 @@ pub fn prs_from(json_text: &str, repo: &str) -> Vec<RawPr> {
 /// PRs whose title names the project as a word (winget's "blakazulu.Findra version 0.9.0"): open ones and ones
 /// closed or merged in the last 3 days, newest 2.
 pub fn match_prs(name: &str, prs: &[RawPr], now: i64) -> Vec<Pr> {
-    let want: String = name
-        .to_lowercase()
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect();
+    let words = |t: &str| -> Vec<String> {
+        t.to_lowercase()
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_string)
+            .collect()
+    };
+    let want = words(name);
     if want.is_empty() {
         return Vec::new();
     }
-    let names = |title: &str| {
-        title
-            .to_lowercase()
-            .split(|c: char| !c.is_ascii_alphanumeric())
-            .any(|w| w == want)
-    };
+    let names = |title: &str| words(title).windows(want.len()).any(|w| w == want.as_slice());
     let mut got: Vec<&RawPr> = prs
         .iter()
         .filter(|p| names(&p.title) && (p.state == "open" || now - p.at < 3 * 24 * 60 * MIN))
@@ -540,12 +544,20 @@ pub fn remote_of(url: &str) -> String {
 /// "owner/name" of a GitHub remote, as written; "" for any other host.
 pub fn slug_of(url: &str) -> String {
     let u = url.trim();
-    let Some(i) = u.to_lowercase().find("github.com") else {
+    // ASCII lower case keeps every byte where it was, so the offset found there is valid in `u`
+    let Some(i) = u.to_ascii_lowercase().find("github.com") else {
         return String::new();
     };
-    let rest = u[i + "github.com".len()..].trim_start_matches([':', '/']);
-    let rest = rest.trim_end_matches('/').trim_end_matches(".git");
-    if rest.split('/').count() == 2 && !rest.contains(' ') {
+    let mut rest = &u[i + "github.com".len()..];
+    // an ssh host alias ("github.com-work:owner/repo") is github.com too
+    if let Some(a) = rest.strip_prefix('-') {
+        rest = a.find([':', '/']).map(|k| &a[k..]).unwrap_or("");
+    }
+    let rest = rest
+        .trim_start_matches([':', '/'])
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
+    if rest.split('/').count() == 2 && !rest.contains(' ') && !rest.starts_with('/') && !rest.ends_with('/') {
         rest.to_string()
     } else {
         String::new()
@@ -666,13 +678,16 @@ impl Poller {
                 .unwrap_or_default();
             return tops
                 .iter()
-                .filter_map(|t| {
-                    list.iter().find(|r| same_path(&r.top, t)).map(|r| Remote {
-                        top: t.clone(),
-                        ..r.clone()
-                    })
+                .map(|t| match list.iter().find(|r| same_path(&r.top, t)) {
+                    Some(r) => Remote { top: t.clone(), ..r.clone() },
+                    None => Remote { top: t.clone(), at: now, ok_at: now, ..Default::default() },
                 })
                 .collect();
+        }
+        if force {
+            // the person asked: a tool that was missing or signed out gets another try (they may have signed in)
+            self.gh_off.store(false, std::sync::atomic::Ordering::Relaxed);
+            self.netlify_off.store(false, std::sync::atomic::Ordering::Relaxed);
         }
         let sites = self.sites(run, force, now, netlify_js);
         let prs = self.prs(run, force, now, pr_repos);
@@ -705,13 +720,7 @@ impl Poller {
     }
 
     /// Runs gh (or netlify-cli through node); a tool that is missing or signed out is not run again.
-    fn tool(
-        &self,
-        run: &dyn Runner,
-        gh: bool,
-        args: Vec<String>,
-        cwd: Option<&str>,
-    ) -> Option<String> {
+    fn tool(&self, run: &dyn Runner, gh: bool, args: Vec<String>, cwd: Option<&str>) -> Option<String> {
         use std::sync::atomic::Ordering;
         if self.off(gh).load(Ordering::Relaxed) {
             return None;
@@ -721,23 +730,25 @@ impl Poller {
         } else {
             run.run("node", &args, cwd, 60_000)
         };
-        let err = r.stderr.to_lowercase();
+        let err = format!("{} {}", r.stderr, if r.code == Some(0) { "" } else { r.stdout.as_str() }).to_lowercase();
         let missing = r.code.is_none()
-            && (err.contains("not found")
-                || err.contains("cannot find")
-                || err.contains("could not run"));
-        let signed_out = err.contains("gh auth login")
-            || err.contains("not logged in")
-            || err.contains("netlify login")
-            || err.contains("authentication required");
+            && (err.contains("not found") || err.contains("cannot find") || err.contains("could not start"));
+        let signed_out = r.code != Some(0)
+            && (err.contains("gh auth login")
+                || err.contains("not logged in")
+                || err.contains("netlify login")
+                || err.contains("authentication required")
+                || (!gh && (err.contains("unauthorized") || err.contains(" 401"))));
         if missing || signed_out {
-            self.off(gh).store(true, Ordering::Relaxed);
-            tracing::warn!(
-                area = "remote",
-                tool = if gh { "gh" } else { "netlify" },
-                why = if missing { "missing" } else { "signed out" },
-                "tool skipped for this session"
-            );
+            // several projects run at once: only the first to notice says so
+            if !self.off(gh).swap(true, Ordering::Relaxed) {
+                tracing::warn!(
+                    area = "remote",
+                    tool = if gh { "gh" } else { "netlify" },
+                    why = if missing { "missing" } else { "signed out" },
+                    "tool skipped until the next refresh"
+                );
+            }
             return None;
         }
         (r.code == Some(0)).then_some(r.stdout)
@@ -1066,7 +1077,14 @@ pub fn netlify_js() -> Option<std::path::PathBuf> {
         .join("netlify-cli")
         .join("bin")
         .join("run.js");
-    p.exists().then_some(p)
+    if p.exists() {
+        return Some(p);
+    }
+    static SAID: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !SAID.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        tracing::warn!(area = "remote", tool = "netlify", why = "missing", "tool skipped until the next refresh");
+    }
+    None
 }
 
 /// The repos whose PRs are matched to projects, from `~/.claude/watch/repos.json` (`{"prRepos":[...]}`).
@@ -1249,6 +1267,69 @@ mod tests {
     }
 
     #[test]
+    fn names_with_dashes_match_their_prs() {
+        let now = parse_time("2026-10-09T08:00:00Z");
+        let json = r#"[{"number":5,"title":"blakazulu.SH-Overwolf version 1.2.0","state":"OPEN","updatedAt":"2026-10-09T07:00:00Z","url":"u","statusCheckRollup":[]},
+            {"number":6,"title":"Other.Overwolf version 1.0","state":"OPEN","updatedAt":"2026-10-09T07:00:00Z","url":"u","statusCheckRollup":[]}]"#;
+        let prs = prs_from(json, "microsoft/winget-pkgs");
+        let got = match_prs("sh-overwolf", &prs, now);
+        assert_eq!(got.iter().map(|p| p.number).collect::<Vec<_>>(), vec![5]);
+    }
+
+    #[test]
+    fn json_after_a_notice_with_brackets_still_reads() {
+        let out = "Warning: update available [1.2 -> 1.3] {run npm i}\n[{\"id\":\"a\",\"name\":\"s\"}]\n(done)";
+        assert_eq!(sites_from(out).map(|s| s.len()), Some(1));
+    }
+
+    #[test]
+    fn ssh_host_aliases_give_the_real_slug() {
+        assert_eq!(slug_of("git@github.com-work:blakazulu/helm.git"), "blakazulu/helm");
+        assert_eq!(slug_of("git@GitHub.com:Owner/Repo.git"), "Owner/Repo");
+        assert_eq!(slug_of("https://github.com/o"), "");
+    }
+
+    #[test]
+    fn a_refresh_tries_a_tool_again_after_signing_in() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().to_string_lossy().to_string();
+        let run = NoGh { gh_calls: AtomicUsize::new(0) };
+        let p = Poller::default();
+        p.status(&run, std::slice::from_ref(&top), false, 0, None, None, &["microsoft/winget-pkgs".into()]);
+        let after_first = run.gh_calls.load(Ordering::SeqCst);
+        p.status(&run, &[top], true, 1000, None, None, &["microsoft/winget-pkgs".into()]);
+        assert!(run.gh_calls.load(Ordering::SeqCst) > after_first, "a forced refresh asks gh again");
+    }
+
+    #[test]
+    fn netlify_signed_out_is_noticed() {
+        struct Unauth;
+        impl Runner for Unauth {
+            fn run(&self, program: &str, _a: &[String], _c: Option<&str>, _t: u64) -> Out {
+                if program == "node" {
+                    return Out { code: Some(1), stdout: String::new(), stderr: "JSONHTTPError: Unauthorized 401".into() };
+                }
+                Out { code: Some(1), ..Default::default() }
+            }
+        }
+        let p = Poller::default();
+        let js = std::path::Path::new("run.js");
+        p.status(&Unauth, &[], false, 0, None, Some(js), &[]);
+        assert!(p.netlify_off.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn the_sandbox_answers_unlisted_projects_with_an_empty_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixture = dir.path().join("remote.json");
+        std::fs::write(&fixture, "[]").unwrap();
+        let run = NoGh { gh_calls: AtomicUsize::new(0) };
+        let got = Poller::default().status(&run, &["C:/x/notes".into()], false, 7, Some(&fixture), None, &[]);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].top.as_str(), got[0].at, got[0].ci.is_none()), ("C:/x/notes", 7, true));
+    }
+
+    #[test]
     fn a_missing_tool_is_remembered_and_not_run_again() {
         let dir = tempfile::tempdir().unwrap();
         let top = dir.path().to_string_lossy().to_string();
@@ -1272,7 +1353,7 @@ mod tests {
         p.status(
             &run,
             &[top],
-            true,
+            false,
             1000,
             None,
             None,

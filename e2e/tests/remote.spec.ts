@@ -71,4 +71,26 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     await expect(pop.locator('.rm-row', { hasText: 'Changelog not updated' })).toBeVisible();
     await expect(pop.getByRole('button', { name: 'Ask Claude why' })).toHaveCount(0);
   });
+  test('a push is noticed only on the same branch; the Netlify row says what is live; Refresh during a check runs after it', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const pixel = await js<string>(page, `dfull('pixel-notes')`);
+    const r = `REPOS.get(FS.norm(${JSON.stringify(pixel)}))`;
+    // a branch switch that leaves nothing unpushed is not a push
+    await js(page, `(()=>{const r=${r};REM.hot.clear();r.ahead=0;r.branch='other';rmPushed(r,2,'main');})()`);
+    expect(await js(page, `REM.hot.size`)).toBe(0);
+    await js(page, `(()=>{const r=${r};r.branch='main';rmPushed(r,2,'main');})()`);
+    expect(await js(page, `REM.hot.size`)).toBe(1);
+    // the deploy's own words, not a fixed "Live on Netlify"
+    await expect.poll(() => rm(page, 'pixel-notes', '.deploy?.summary'), { timeout: 10_000 }).toBe('Live on Netlify (build skipped)');
+    await js(page, `showGit(document.querySelector('#tree .row[data-path="${pixel}"]'))`);
+    await expect(page.locator('#gpop .rm-row', { hasText: 'Live on Netlify (build skipped)' })).toBeVisible();
+    // Refresh while a check runs: it says so, and runs once that check ends
+    const polls = await js<number>(page, `REM.polls`);
+    await js(page, `REM.busy=true`);
+    await page.locator('#gpop [data-rm=refresh]').click();
+    await expect(page.locator('#gpop [data-rm=refresh]')).toContainText('checking');
+    await js(page, `(REM.busy=false,rmAgain())`);
+    await expect.poll(() => js<number>(page, `REM.polls`)).toBeGreaterThan(polls);
+  });
 });

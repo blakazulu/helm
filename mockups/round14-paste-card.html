@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Round 14 - pasted picture: a card that confirms it</title>
+<style>
+:root{color-scheme:dark;--blue:#0A84FF;--claude:#D97757;
+  --text:rgba(255,255,255,.92);--dim:rgba(235,235,245,.6);--faint:rgba(235,235,245,.32);--edge:rgba(255,255,255,.14);
+  --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px var(--ui);color:var(--text);overflow:hidden;background:radial-gradient(900px 600px at 15% 10%,#2b2a6b 0,transparent 60%),radial-gradient(800px 600px at 90% 20%,#5a1030 0,transparent 55%),#0b0b14}
+.board{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);background-size:22px 22px}
+.cap{position:absolute;left:32px;top:24px;max-width:600px;color:var(--dim);font-size:13px;line-height:1.5}.cap b{color:var(--text)}
+.tile{position:absolute;left:50%;top:54%;translate:-50% -50%;width:780px;height:470px;border-radius:14px;display:flex;flex-direction:column;background:rgba(36,36,44,.74);backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--claude),0 24px 54px rgba(0,0,0,.5)}
+.bar{flex:none;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;font-size:13px}
+.lights{display:flex;gap:7px}.lights i{width:12px;height:12px;border-radius:50%}.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.chipn{padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--claude) 26%,transparent);color:#ffd2c2;font-weight:600}
+.path{margin-left:auto;font-family:var(--mono);color:var(--faint);font-size:12px}
+.term{flex:1;min-height:0;position:relative;padding:10px 18px 16px;font:13.5px/1.5 var(--mono);color:#e9e9ef;white-space:pre-wrap}
+.term .dim{color:var(--faint)}.term .c{color:var(--claude)}
+.box{position:absolute;left:16px;right:16px;bottom:16px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);padding:10px 12px;word-break:break-all}
+.box .p{color:var(--faint)}.box .f{color:#8fb8ff}
+.cur{display:inline-block;width:.6em;height:1.1em;background:#e9e9ef;vertical-align:-.2em;animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+/* the card: anchored to the window's prompt corner and grows from it; a transition (it can fire twice in a row) */
+.pcard{position:absolute;right:14px;bottom:70px;width:300px;display:flex;gap:11px;padding:10px;border-radius:12px;background:rgba(36,36,44,.95);backdrop-filter:blur(20px);overflow:hidden;
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5);transform-origin:right bottom;
+  transition:opacity 240ms var(--out),transform 240ms var(--out)}
+@starting-style{.pcard{opacity:0;transform:translateY(8px) scale(.97)}}
+.pcard.out{opacity:0;transform:translateY(8px) scale(.97)}
+.pcard .th{width:72px;height:48px;border-radius:7px;flex:none;position:relative;overflow:hidden;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px rgba(255,255,255,.12)}
+.pcard .th::after{content:"";position:absolute;inset:8px 7px 6px 8px;border-radius:3px;background:linear-gradient(#5aa0ff 0 30%,#e9e9ef 30% 45%,#2d3754 45%)}
+.pcard .tx{min-width:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.pcard b{font-size:12.5px;font-weight:600}
+.pcard .m{font:11px var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .acts{display:flex;gap:6px;margin-top:4px}
+.mini{height:22px;padding:0 9px;border:0;border-radius:6px;background:rgba(255,255,255,.08);color:var(--text);font:500 11px var(--ui);cursor:pointer;transition:background 120ms ease,transform 160ms var(--out)}
+.mini:active{transform:scale(.97)}
+@media (hover:hover) and (pointer:fine){.mini:hover{background:rgba(255,255,255,.14)}}
+/* time left: a constant-speed bar, paused while the pointer is on the card */
+.ring{position:absolute;left:0;bottom:0;height:2px;width:100%;background:var(--blue);transform-origin:left;animation:ring 5s linear both}
+@keyframes ring{to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:reduce){.pcard{transition:opacity 150ms ease}@starting-style{.pcard{transform:none}}.pcard.out{transform:none}.ring{display:none}}
+.btn{position:absolute;right:28px;bottom:24px;height:30px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:var(--text);font:500 12px var(--ui);cursor:pointer;transition:transform 160ms var(--out)}
+.btn:active{transform:scale(.97)}
+</style>
+</head>
+<body>
+<div class="board"></div>
+<div class="cap"><b>Card.</b> The prompt gets the path exactly as today; a small card by the window's prompt confirms it with the picture, its size and name, for 5 seconds (it waits while you point at it). Undo takes the path back out of the prompt; Open shows the picture in Helm's peek. Nothing stays on screen afterwards.</div>
+<section class="tile" id="tile">
+  <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="chipn">Claude · helm</span><span class="path">~/Code/Personal/helm</span></div>
+  <div class="term"><span class="c">●</span> Pushed. origin/master is in sync.
+
+<span class="dim">  ⎿  0 0</span>
+    <div class="box"><span class="p">&gt; </span>this is what the popover shows <span class="f" id="pth">'C:/Users/Liraz/AppData/Local/Temp/helm-paste/paste-1795955178.png'</span> <span class="cur"></span></div>
+  </div>
+</section>
+<button class="btn" onclick="show()">Paste a picture (Ctrl+V)</button>
+<script>
+let T=0;
+function hide(c){c.classList.add('out');setTimeout(()=>c.remove(),260);}
+function show(){const old=document.querySelector('.pcard');if(old)old.remove();clearTimeout(T);
+  document.getElementById('pth').style.display='';
+  const c=document.createElement('div');c.className='pcard';c.setAttribute('role','status');
+  c.innerHTML='<span class="th"></span><div class="tx"><b>Picture pasted</b><span class="m">1280 × 720 · 214 KB · paste-1795955178.png</span><div class="acts"><button class="mini" data-a="open">Open</button><button class="mini" data-a="undo">Undo</button></div></div><span class="ring"></span>';
+  c.addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;if(a==='undo'){document.getElementById('pth').style.display='none';hide(c);}else if(a==='open')hide(c);});
+  c.addEventListener('pointerenter',()=>{clearTimeout(T);c.querySelector('.ring').style.animationPlayState='paused';});
+  c.addEventListener('pointerleave',()=>{c.querySelector('.ring').style.animationPlayState='running';T=setTimeout(()=>hide(c),2000);});
+  document.getElementById('tile').appendChild(c);T=setTimeout(()=>hide(c),5000);}
+show();
+</script>
+</body>
+</html>

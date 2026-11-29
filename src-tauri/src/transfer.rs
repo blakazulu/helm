@@ -652,6 +652,14 @@ mod tests {
         write(&src.join("f").join("b.txt"), "B");
         let sum = {
             let _deny = Denied::new(&dest);
+            // An elevated administrator is not stopped by the deny rule on every machine (Helm itself may run
+            // elevated): then there is no failing copy to test, and saying so beats a false failure.
+            write(&d.path().join("probe.txt"), "x");
+            if fs::rename(d.path().join("probe.txt"), dest.join("probe.txt")).is_ok() {
+                let _ = fs::remove_file(dest.join("probe.txt"));
+                eprintln!("skipped: this process is not stopped by a deny rule (elevated)");
+                return;
+            }
             run_all(
                 &dest,
                 &[

@@ -9,6 +9,10 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-11-29
+
+Artifact version 26 (the artifact is not republished with this release).
+
 ### Added
 
 - Project rows and rail chips show the remote side of each project: small dots for CI (GitHub checks), the live Netlify site, your PRs (from the repos in `~/.claude/watch/repos.json`, such as winget) and an amber one when the changelog has not kept up. A dot spins while something runs. The changes popover gets a Remote section with the details: the failing job, step and first error, Open logs, Ask Claude why (types the question into the project's Claude window, opening one if needed) and a refresh. It uses `gh` and netlify-cli as you are already signed in, checks only active projects and only while Helm has the focus (every 3 minutes, every 45 seconds for 20 minutes after a push), and logs counts only.
@@ -22,6 +26,8 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 - The Mockups strip listed only the first 12 files of a folder, so the newest mockups of a long-running project (round 13 and later) were missing. It now lists up to 80.
 - The end-to-end tests launch the app again: the installed WebView2 (158) ignores the `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` variable they relied on, so the test window now carries its DevTools port and keep-drawing switches in its own config (`e2e/tauri.e2e.json`, test builds only; the shipped app is unchanged).
+- Remote marks: PRs are found for project names with dashes (sh-overwolf), a CLI notice before its JSON no longer hides the answer, a GitHub remote through an ssh host alias (`github.com-work:owner/repo`) is read right, a signed-out netlify-cli is noticed once instead of being asked every poll, and the popover's refresh tries a tool again after you sign in. A refresh while a check runs says "checking" and runs once that check ends. A push is only counted on the same branch, and only polls while Helm has the focus. The Netlify row and mark say what is live ("build skipped", an older commit), and rows without a page to open are no longer links.
+- Two end-to-end tests no longer fail when the machine's keyboard layout is Hebrew during the run (injected Ctrl+R and Ctrl+V reach the console as the letter on that key; real key presses work, checked by hand): they say so and skip. A Rust test that needs a deny rule to hold skips when Helm's tests run elevated.
 
 ### Changed
 

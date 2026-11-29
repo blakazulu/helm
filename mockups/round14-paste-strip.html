@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Round 14 - pasted pictures: a strip on the Claude window</title>
+<style>
+:root{color-scheme:dark;--blue:#0A84FF;--green:#30D158;--claude:#D97757;
+  --text:rgba(255,255,255,.92);--dim:rgba(235,235,245,.6);--faint:rgba(235,235,245,.32);--edge:rgba(255,255,255,.14);--hair:rgba(255,255,255,.08);
+  --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;--ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --spring:cubic-bezier(.32,.72,0,1);--out:cubic-bezier(.23,1,.32,1)}
+*{box-sizing:border-box}html,body{margin:0;height:100%}
+body{font:14px var(--ui);color:var(--text);overflow:hidden;background:radial-gradient(900px 600px at 15% 10%,#2b2a6b 0,transparent 60%),radial-gradient(800px 600px at 90% 20%,#5a1030 0,transparent 55%),#0b0b14}
+.board{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);background-size:22px 22px}
+.cap{position:absolute;left:32px;top:24px;max-width:600px;color:var(--dim);font-size:13px;line-height:1.5}.cap b{color:var(--text)}
+.tile{position:absolute;left:50%;top:54%;translate:-50% -50%;width:780px;height:480px;border-radius:14px;display:flex;flex-direction:column;background:rgba(36,36,44,.74);backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--claude),0 24px 54px rgba(0,0,0,.5)}
+.bar{flex:none;display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;font-size:13px}
+.lights{display:flex;gap:7px}.lights i{width:12px;height:12px;border-radius:50%}.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.chipn{padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--claude) 26%,transparent);color:#ffd2c2;font-weight:600}
+.path{margin-left:auto;font-family:var(--mono);color:var(--faint);font-size:12px}
+/* the strip of pictures this window got: it appears once (Helm's status-strip entrance), thumbnails join it with a transition */
+.ps{flex:none;margin:0 10px 6px;padding:6px 8px;border-radius:10px;display:flex;align-items:center;gap:8px;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 .5px var(--hair);
+  transition:opacity 320ms var(--spring),transform 320ms var(--spring)}
+@starting-style{.ps{opacity:0;transform:translateY(-4px)}}
+.ps .lb{font-size:11px;color:var(--faint);margin-right:2px}
+.th{position:relative;width:54px;height:34px;border:0;padding:0;border-radius:6px;flex:none;cursor:pointer;overflow:hidden;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px rgba(255,255,255,.12);
+  transition:opacity 200ms var(--out),transform 200ms var(--out),box-shadow 120ms ease}
+@starting-style{.th{opacity:0;transform:scale(.92)}}
+.th::after{content:"";position:absolute;inset:7px 6px 5px 7px;border-radius:2px;background:var(--g)}
+.th.sent::before{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--green);z-index:1;box-shadow:0 0 0 1.5px #1d2438}
+@media (hover:hover) and (pointer:fine){.th:hover{transform:scale(1.04);box-shadow:0 0 0 1.5px var(--blue)}.ps .mini:hover{background:rgba(255,255,255,.14);color:var(--text)}}
+.th:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.ps .sp{flex:1}
+.ps .mini{height:24px;padding:0 9px;border:0;border-radius:7px;background:rgba(255,255,255,.08);color:var(--dim);font:500 11.5px var(--ui);cursor:pointer;transition:background 120ms ease,transform 160ms var(--out)}
+.ps .mini:active{transform:scale(.97)}
+.term{flex:1;min-height:0;position:relative;padding:8px 18px 16px;font:13.5px/1.5 var(--mono);color:#e9e9ef;white-space:pre-wrap}
+.term .dim{color:var(--faint)}.term .c{color:var(--claude)}
+.box{position:absolute;left:16px;right:16px;bottom:16px;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);padding:10px 12px}
+.box .p{color:var(--faint)}.box .f{color:#8fb8ff}
+.cur{display:inline-block;width:.6em;height:1.1em;background:#e9e9ef;vertical-align:-.2em;animation:blink 1.1s steps(1) infinite}@keyframes blink{50%{opacity:0}}
+/* full size: a modal, centered, so it is exempt from trigger origin */
+.peek{position:fixed;left:50%;top:50%;translate:-50% -50%;width:520px;height:320px;border-radius:14px;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px var(--edge),0 30px 70px rgba(0,0,0,.6);z-index:5;cursor:zoom-out;
+  transition:opacity 220ms var(--out),transform 220ms var(--out)}
+@starting-style{.peek{opacity:0;transform:scale(.96)}}
+.peek::after{content:"";position:absolute;inset:30px 26px 26px 30px;border-radius:8px;background:var(--g)}
+.peek span{position:absolute;left:12px;bottom:8px;font:11px var(--mono);color:var(--dim);z-index:1}
+@media (prefers-reduced-motion:reduce){.ps,.th,.peek{transition:opacity 150ms ease}@starting-style{.ps,.th,.peek{transform:none}}.th:hover{transform:none}}
+.btn{position:absolute;right:28px;bottom:24px;height:30px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:var(--text);font:500 12px var(--ui);cursor:pointer;transition:transform 160ms var(--out)}
+.btn:active{transform:scale(.97)}
+</style>
+</head>
+<body>
+<div class="board"></div>
+<div class="cap"><b>Strip.</b> A Claude window that got pictures keeps them in a thin strip under its title bar, newest last, with a green dot on the ones already sent. Click one to see it full size; Paste again types its path once more. The prompt shows the short file name.</div>
+<section class="tile">
+  <div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="chipn">Claude · helm</span><span class="path">~/Code/Personal/helm</span></div>
+  <div class="ps" id="ps"><span class="lb">Pictures</span><span class="sp"></span><button class="mini">Paste again</button><button class="mini">Clear</button></div>
+  <div class="term"><span class="c">●</span> The marks fit on a 220 px sidebar now.
+
+<span class="dim">  ⎿  helm.html: .rmk gap 4px → 3px under 240 px</span>
+    <div class="box"><span class="p">&gt; </span>still clipped here <span class="f">paste-1795955178.png</span> <span class="cur"></span></div>
+  </div>
+</section>
+<button class="btn" onclick="add()">Paste a picture (Ctrl+V)</button>
+<script>
+const G=['linear-gradient(#5aa0ff 0 30%,#e9e9ef 30% 45%,#2d3754 45%)','linear-gradient(90deg,#30D158 0 20%,#2d3754 20%)','linear-gradient(#FF453A 0 18%,#e9e9ef 18% 30%,#2d3754 30%)'];
+let n=0;const ps=document.getElementById('ps'),sp=ps.querySelector('.sp');
+function add(sent){const t=document.createElement('button');t.className='th'+(sent?' sent':'');t.style.setProperty('--g',G[n++%G.length]);t.title='paste-'+(1795955100+n)+'.png';t.setAttribute('aria-label','See '+t.title);
+  t.onclick=()=>{const p=document.createElement('div');p.className='peek';p.style.setProperty('--g',t.style.getPropertyValue('--g'));p.innerHTML='<span>'+t.title+'</span>';p.onclick=()=>p.remove();document.body.appendChild(p);};
+  ps.insertBefore(t,sp);}
+add(true);add(true);add(false);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')document.querySelector('.peek')?.remove();});
+</script>
+</body>
+</html>
