@@ -79,6 +79,22 @@ pub fn save_to(file: &Path, s: &AppSettings) -> Result<(), String> {
     })
 }
 
+/// Settings > Agents Install or Uninstall: the user chose, so Helm never puts
+/// the hooks in by itself again (`hooks_auto`). The other settings stay.
+pub fn mark_hooks_chosen_at(file: &Path) -> Result<(), String> {
+    let mut s = load_from(file);
+    if s.hooks_auto {
+        return Ok(());
+    }
+    s.hooks_auto = true;
+    save_to(file, &s)
+}
+
+/// `mark_hooks_chosen_at` on Helm's settings file.
+pub fn mark_hooks_chosen() -> Result<(), String> {
+    mark_hooks_chosen_at(&path())
+}
+
 /// The settings from Helm's settings file.
 pub fn load() -> AppSettings {
     load_from(&path())
@@ -92,6 +108,20 @@ pub fn save(s: &AppSettings) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_hooks_choice_is_remembered_and_keeps_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        mark_hooks_chosen_at(&f).unwrap();
+        let s = load_from(&f);
+        assert!(s.hooks_auto && !s.start_admin);
+        // a missing file gets the defaults plus the choice
+        let g = dir.path().join("new").join("settings.json");
+        mark_hooks_chosen_at(&g).unwrap();
+        assert!(load_from(&g).hooks_auto && load_from(&g).start_admin);
+    }
 
     #[test]
     fn hooks_auto_defaults_to_false_and_round_trips() {

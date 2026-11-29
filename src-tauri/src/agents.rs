@@ -31,6 +31,9 @@ use crate::{claude, e2e, settings};
 
 /// The argument that starts hook mode.
 pub const HOOK_ARG: &str = "--agent-hook";
+/// The argument the uninstaller runs Helm with: take Helm's hooks out of
+/// Claude Code's settings, then exit.
+pub const REMOVE_ARG: &str = "--remove-hooks";
 /// The window this shell belongs to (set by Helm on every terminal it starts).
 pub const ENV_ID: &str = "HELM_AGENT_ID";
 /// The folder the state files go to.
@@ -533,12 +536,21 @@ pub fn auto_install(
     Ok(Some(done))
 }
 
+/// Auto-install runs in a release build (an installed Helm), or when an
+/// end-to-end test asks for it. Never in a debug build otherwise: `cargo tauri
+/// dev` shares Helm's settings and Claude Code's with the installed app and
+/// would point every hook at the debug exe.
+fn auto_allowed(sandbox: bool, debug: bool, asked: bool) -> bool {
+    asked || (!sandbox && !debug)
+}
+
 /// At startup, on its own thread: `auto_install` for this Helm, then Helm's
 /// settings file notes it. Skipped while Claude Code's folder does not exist
-/// (it runs again on a later start), and in sandbox mode unless
-/// `HELM_E2E_HOOKS_AUTO` is set (the other tests start with no hooks).
+/// (it runs again on a later start), in debug builds, and in sandbox mode,
+/// unless `HELM_E2E_HOOKS_AUTO` is set (the other tests start with no hooks).
 pub fn auto_install_at_start() {
-    if e2e::active() && std::env::var_os("HELM_E2E_HOOKS_AUTO").is_none() {
+    let asked = std::env::var_os("HELM_E2E_HOOKS_AUTO").is_some();
+    if !auto_allowed(e2e::active(), cfg!(debug_assertions), asked) {
         return;
     }
     let (Some(path), Ok(exe)) = (claude_settings(), std::env::current_exe()) else {
@@ -574,6 +586,24 @@ pub fn auto_install_at_start() {
             "hooks auto-install failed"
         ),
     }
+}
+
+/// True for `helm.exe --remove-hooks`.
+pub fn wants_remove_hooks(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().nth(1).as_deref() == Some(REMOVE_ARG)
+}
+
+/// `helm.exe --remove-hooks`, run by the uninstaller before Helm's files go:
+/// removes exactly Helm's hooks (after a backup), so Claude Code never runs a
+/// program that is gone. Always exits 0, so it never stops an uninstall.
+pub fn remove_hooks_main() -> Option<i32> {
+    if !wants_remove_hooks(std::env::args()) {
+        return None;
+    }
+    if let Some(path) = claude_settings() {
+        let _ = uninstall(&path, &backups_dir());
+    }
+    Some(0)
 }
 
 pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
@@ -655,6 +685,30 @@ mod tests {
         )
         .unwrap();
         (path, dir.join("backups"), Path::new(r"C:\Helm\helm.exe"))
+    }
+
+    #[test]
+    fn auto_install_runs_only_in_release_builds_or_when_a_test_asks() {
+        // a normal installed Helm
+        assert!(auto_allowed(false, false, false));
+        // cargo tauri dev, or a test build started by hand: never the real Claude settings
+        assert!(!auto_allowed(false, true, false));
+        // sandbox mode without the test's flag
+        assert!(!auto_allowed(true, true, false));
+        assert!(!auto_allowed(true, false, false));
+        // the e2e test that asks for it
+        assert!(auto_allowed(true, true, true));
+    }
+
+    #[test]
+    fn remove_hooks_is_its_own_argument() {
+        assert!(wants_remove_hooks(
+            ["helm.exe", "--remove-hooks"].map(String::from)
+        ));
+        assert!(!wants_remove_hooks(["helm.exe"].map(String::from)));
+        assert!(!wants_remove_hooks(
+            ["helm.exe", "--agent-hook"].map(String::from)
+        ));
     }
 
     #[test]

@@ -738,6 +738,17 @@ fn claude_settings() -> Result<std::path::PathBuf, String> {
     agents::claude_settings().ok_or_else(|| "could not find Claude Code's folder".to_string())
 }
 
+/// The user installed or uninstalled the hooks: Helm never does it by itself again.
+fn note_hooks_choice() {
+    if let Err(e) = settings::mark_hooks_chosen() {
+        tracing::warn!(
+            area = "agents",
+            reason = e.as_str(),
+            "could not note the hooks choice"
+        );
+    }
+}
+
 /// What Install hooks would add, and whether they are in already.
 #[tauri::command]
 pub async fn hooks_plan() -> Result<agents::HooksPlan, String> {
@@ -761,6 +772,7 @@ pub async fn hooks_install() -> Result<agents::HooksDone, String> {
             kv.str("path", &path.to_string_lossy());
             let d = agents::install(&path, &hook_exe()?, &agents::backups_dir())?;
             kv.num("backup", d.backup.is_some());
+            note_hooks_choice();
             Ok(d)
         })
     })
@@ -776,6 +788,7 @@ pub async fn hooks_uninstall() -> Result<agents::HooksDone, String> {
             kv.str("path", &path.to_string_lossy());
             let d = agents::uninstall(&path, &agents::backups_dir())?;
             kv.num("backup", d.backup.is_some());
+            note_hooks_choice();
             Ok(d)
         })
     })

@@ -282,6 +282,10 @@ pub fn run() {
     if let Some(code) = agents::hook_main() {
         std::process::exit(code);
     }
+    // The uninstaller (helm.exe --remove-hooks): take Helm's hooks out, exit.
+    if let Some(code) = agents::remove_hooks_main() {
+        std::process::exit(code);
+    }
     ctrl_c_reaches_children();
     // End-to-end tests only (HELM_E2E=1 and its own flag): the clipboard
     // keeper runs instead of the app, and nothing else starts.

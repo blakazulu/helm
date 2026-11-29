@@ -11,7 +11,7 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ### Added
 
-- Helm sets up its Claude Code hooks by itself on its first start, so agent states are reliable from the start. If you uninstall them in Settings > Agents, they stay uninstalled.
+- Helm sets up its Claude Code hooks by itself on its first start, so agent states are reliable from the start. If you uninstall them in Settings > Agents, they stay uninstalled, and uninstalling Helm takes them out of Claude Code's settings so nothing points at a program that is gone.
 
 ### Removed
 
