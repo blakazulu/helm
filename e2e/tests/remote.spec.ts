@@ -38,4 +38,27 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     const before = await js<number>(page, `(()=>{const m=document.querySelector('#tree .row .rmk');m.dataset.keep='1';rmPaint();return document.querySelectorAll('#tree .rmk[data-keep]').length})()`);
     expect(before).toBe(1);
   });
+  test('the changes popover has a Remote section; Ask Claude why types into the Claude window of the project', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const pixel = await js<string>(page, `dfull('pixel-notes')`);
+    const orbit = await js<string>(page, `dfull('orbit-api')`);
+    await expect.poll(() => rm(page, 'pixel-notes', '.ci?.state'), { timeout: 10_000 }).toBe('fail');
+    await js(page, `openAgent(${JSON.stringify(pixel)},{cmd:'claude'})`);
+    await js(page, `showGit(document.querySelector('#tree .row[data-path="${pixel}"]'))`);
+    const pop = page.locator('#gpop');
+    await expect(pop.locator('.rm-h')).toContainText('Remote');
+    await expect(pop.locator('.rm-row', { hasText: 'CI failed' })).toBeVisible();
+    await expect(pop.locator('.rm-why')).toContainText('Locator not found');
+    await expect(pop.locator('.rm-row', { hasText: 'winget PR #2841' })).toBeVisible();
+    await expect(pop.getByRole('button', { name: 'Open logs' })).toBeVisible();
+    await pop.getByRole('button', { name: 'Ask Claude why' }).click();
+    await expect
+      .poll(() => js(page, `ckLines(tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(pixel)}),60).join(' ')`), { timeout: 10_000 })
+      .toContain('CI failed on pixel-notes');
+    // a project whose changelog is behind
+    await js(page, `showGit(document.querySelector('#tree .row[data-path="${orbit}"]'))`);
+    await expect(pop.locator('.rm-row', { hasText: 'Changelog not updated' })).toBeVisible();
+    await expect(pop.getByRole('button', { name: 'Ask Claude why' })).toHaveCount(0);
+  });
 });
