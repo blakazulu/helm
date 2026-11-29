@@ -298,24 +298,16 @@ test.describe('window edges and minimize (app)', { tag: ['@app', '@windows'] }, 
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
 
-  test('the machine strip sits at the top right, next to the window buttons; the rest of the bar still drags', async ({ app }) => {
+  test('the machine strip sits in the sidebar foot (bottom left), above the Claude drop, not in the top bar', async ({ app }) => {
     const { page } = app;
-    await expect(page.locator('#ms')).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator('#side-full .side-foot #ms')).toBeVisible({ timeout: 30_000 });
     const g = await page.evaluate(() => {
-      const r = (id: string) => document.getElementById(id)!.getBoundingClientRect();
-      const ms = r('ms'), ctl = document.querySelector('#topbar .tb-ctl')!.getBoundingClientRect(), cc = r('tb-cc'), set = r('tb-set');
-      const k = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k'));
-      // a point in the free space between the left buttons and the strip
-      const pills = document.querySelector('#topbar .ck-pills')?.getBoundingClientRect(), fx = (Math.max(cc.right, pills ? pills.right : 0) + ms.left) / 2, hit = document.elementFromPoint(fx, ms.top + ms.height / 2);
-      return { gap: ctl.left - ms.right, k, msLeft: ms.left, ccRight: cc.right, setLeft: set.left, free: ms.left - cc.right, hitBar: hit?.id === 'topbar' || hit?.closest?.('[data-tauri-drag-region]')?.id === 'topbar', hitBtn: !!hit?.closest?.('button') };
+      const ms = document.getElementById('ms')!.getBoundingClientRect(), drop = document.getElementById('claude-drop')!.getBoundingClientRect(), side = document.getElementById('side')!.getBoundingClientRect();
+      return { above: ms.bottom <= drop.top, inSide: ms.left >= side.left && ms.right <= side.right, inBar: !!document.querySelector('#topbar #ms') };
     });
-    expect(g.gap).toBeGreaterThanOrEqual(0);
-    expect(g.gap).toBeLessThanOrEqual(9 * g.k);
-    // Settings, Shortcuts and Control center stay on the left, after Helm
-    expect(g.setLeft).toBeLessThan(200 * g.k);
-    expect(g.free).toBeGreaterThan(40);
-    expect(g.hitBar).toBe(true);
-    expect(g.hitBtn).toBe(false);
+    expect(g.above).toBe(true);
+    expect(g.inSide).toBe(true);
+    expect(g.inBar).toBe(false);
   });
 });
 test.describe('window edges and minimize (demo)', { tag: ['@demo', '@windows'] }, () => {

@@ -73,11 +73,11 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
     const { page } = app;
     await ready(page);
     // the machine strip comes once Rust has read the machine
-    await expect(page.locator('#topbar #ms')).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator('#side-full .side-foot #ms')).toHaveCount(1, { timeout: 20_000 });
     const order = await page.evaluate(() =>
       [...document.getElementById('topbar')!.children].map((e) => e.id || e.className),
     );
-    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'ms', 'tb-ctl']);
+    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'tb-ctl']);
     await expect(page.locator('#topbar .tb-name')).toHaveText('Helm');
     await expect(page.locator('#topbar .tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-set')).toHaveAttribute('aria-label', 'Settings');

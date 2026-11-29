@@ -35,6 +35,14 @@ const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.r
 test.describe.configure({ mode: 'serial' });
 
 test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git'] }, () => {
+  // Any test may run alone (-g) on a freshly started app. Wait until real mode has started and its first terminal
+  // shows its prompt, so no test races the switch from the demo (its windows, layout and terminal resizes).
+  test.beforeEach(async ({ app, sandbox }) => {
+    const { page } = app;
+    await expect(page.locator('#root-in')).toHaveValue(sandbox, { timeout: 30_000 });
+    await expect.poll(() => termText(page, 0), { timeout: 30_000 }).toContain(sandbox);
+  });
+
   test('the sidebar shows the sandbox folder and its projects', async ({ app, sandbox }) => {
     const { page } = app;
     await expect(page.locator('html')).toHaveClass(/\btauri\b/);
@@ -201,13 +209,28 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     await expect.poll(() => termCount(page)).toBe(before + 1);
     await expect.poll(() => termText(page, before), { timeout: 20_000 }).toMatch(/PS .+>/);
     await page.evaluate(() => (window as any).__handlers[0]({ event: 'error', data: { message: 'e2e resize problem' } }));
-    await expect.poll(() => termText(page, before)).toContain('Helm: e2e resize problem');
+    // Shown as the window's Problem badge, never written into the terminal (ConPTY's next repaint would erase it).
     const tile = page.locator('section.tile').nth(before);
+    const badge = tile.locator('.bar .tp-badge');
+    await expect(badge).toHaveText('Problem');
+    await badge.click();
+    const pop = tile.locator('.tp-pop');
+    await expect(pop.locator('h4')).toHaveText('A problem in this terminal');
+    await expect(pop.locator('code')).toHaveText('e2e resize problem');
+    // a second problem counts up and shows the latest; a real resize failure reads as one
+    await page.evaluate(() => (window as any).__handlers[0]({ event: 'error', data: { message: 'could not resize the terminal: e2e handle' } }));
+    await expect(badge).toHaveText('2 problems');
+    await expect(pop.locator('h4')).toHaveText('Helm could not resize this terminal');
+    await expect(pop.locator('.tp-more')).toHaveText('1 earlier in this window.');
+    await pop.getByRole('button', { name: 'Dismiss' }).click();
+    await expect(tile.locator('.tprob')).toHaveCount(0);
+    expect(await termText(page, before)).not.toContain('e2e resize problem');
     await expect(tile.locator('.state')).not.toHaveClass(/\bdead\b/);
     expect(await termText(page, before)).not.toContain('Could not start a shell here');
     const logged = await page.evaluate(() =>
       (window as any).eval('log').entries().filter((e: any) => e.area === 'pty' && e.msg === 'terminal error').length,
     );
+    // two problems, one line: the log's flood guard counts a repeat within 2 s instead of writing it again
     expect(logged).toBe(1);
     // still a working shell
     await tile.locator('.term').click();

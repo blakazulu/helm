@@ -148,7 +148,8 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await page.locator('#side-btn').click();
     await settledWidth(page);
     const chips = page.locator('#rail-chips .chip');
-    await expect(chips).toHaveText(['NA', 'OA', 'PN']);
+    // only projects in use: orbit-api only trails its remote and has no window, so it gets no chip
+    await expect(chips).toHaveText(['NA', 'PN']);
     const names = await read<string[]>(page, '[...REPOS.values()].map(r=>baseName(r.top)).sort()');
     expect(names).toEqual(['nebula-app', 'orbit-api', 'pixel-notes']);
     // a dot exactly on the projects with changes
@@ -165,14 +166,14 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     // a chip still shows its git changes on hover, without the peek
     await chips.nth(1).hover();
     await expect(page.locator('#gpop')).toHaveClass(/\bon\b/);
-    await expect(page.locator('#gpop .g-head b')).toHaveText('orbit-api');
+    await expect(page.locator('#gpop .g-head b')).toHaveText('pixel-notes');
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     // a chip click opens the peek on that project, over the board, without changing the layout
     await chips.nth(1).click();
     await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
     await expect(page.locator('#rpeek #side-full')).toBeVisible();
     expect(await sideWidth(page)).toBe(44);
-    await expect(page.locator('#rpeek #tree .row.repo.glow', { hasText: 'orbit-api' })).toHaveCount(1);
+    await expect(page.locator('#rpeek #tree .row.repo.glow', { hasText: 'pixel-notes' })).toHaveCount(1);
     await hoverAway(page);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
@@ -357,6 +358,8 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await hoverAway(page);
     await expect(gp).not.toHaveClass(/\bon\b/);
     // folded: a chip, then slide to the next one
+    // orbit-api only trails its remote: it gets a chip once a window is open in it
+    await read(page, "createTerm({cwd:rootPath+FS.sep+'orbit-api',x:80,y:80})");
     await page.locator('#side-btn').click();
     await settledWidth(page);
     await page.locator('#rail-chips .chip', { hasText: 'OA' }).hover();
@@ -524,7 +527,9 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await expect(gp.locator('.g-head b')).toHaveText('alpha');
     await hoverAway(page);
     await expect(gp).not.toHaveClass(/\bon\b/);
-    // folded: one chip per project, a dot on alpha only
+    // folded: one chip per project in use (beta is clean, so it needs a window), a dot on alpha only
+    await expect(page.locator('#rail-chips .chip')).toHaveCount(1);
+    await read(page, `createTerm({cwd:${JSON.stringify(path.join(sandbox, 'beta'))},x:60,y:60})`);
     await page.locator('#side-btn').click();
     await settledWidth(page);
     const chips = page.locator('#rail-chips .chip');

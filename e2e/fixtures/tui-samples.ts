@@ -137,6 +137,28 @@ export const question = String.raw`● Update(src/components/Hero.astro)
 ────────────────────────────────────────────────────────────────────
   ? for shortcuts`;
 
+/* a short window: Claude Code redrew a frame taller than the window, so the old frame (with its spinner) stays in
+   the scrollback above the finished one */
+export const staleSpinner = String.raw`● Update(src/routes/auth.ts)
+  ⎿  +2 -0
+
+✶ Running the tests… (1s · esc to interrupt)
+  ⎿  ☒ Read src/routes/auth.ts
+     ☒ Update src/routes/auth.ts
+     ☐ Run the tests
+
+────────────────────────────────────────────
+● Bash(npm test)
+  ⎿  12 passed
+
+● Done. src/routes/auth.ts changed. Should I also add the same limit to the
+  signup route?
+
+────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────
+  ? for shortcuts`;
+
 export const choices = String.raw`● FREEMONTH and HUNTER20 still point at the legacy price. How should I
   handle them?
 

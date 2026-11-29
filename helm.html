@@ -50,6 +50,12 @@ button,input,textarea{font:inherit;color:inherit}
 .section{padding:12px 18px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint);letter-spacing:.02em;display:flex;align-items:center;gap:8px}
 .section .count{font-weight:600;color:var(--orange);background:rgba(255,159,10,.14);padding:1px 7px;border-radius:999px}
 .section .count:empty{display:none}
+.tsearch-btn{margin-left:auto;width:calc(20px*var(--k));height:calc(20px*var(--k));border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;transition:background 120ms ease-out,color 120ms ease-out}
+.tsearch-btn:hover,.tsearch-btn[aria-expanded=true]{background:rgba(255,255,255,.1);color:var(--text)}
+.tsearch[hidden]{display:none}
+.tsearch{margin-top:2px}
+.tsearch input{font-family:var(--ui)}
+.tree>li.tf-off{display:none}
 .section label{margin-left:auto;font-weight:500;display:flex;gap:5px;align-items:center;cursor:pointer}
 .tree,.tree ul{list-style:none;padding:0;margin:0}
 .tree{padding:0 8px 16px;overflow:auto;flex:1}
@@ -675,6 +681,33 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .bar b{flex-shrink:0}
 .bar .sh{overflow:hidden;text-overflow:ellipsis;min-width:0;font:600 calc(10px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap}
 .bar .adm{font:700 calc(9.5px*var(--k)) var(--ui);letter-spacing:.04em;color:#FFD60A;background:rgba(255,214,10,.14);padding:1px 6px;border-radius:999px;white-space:nowrap}
+/* a problem while a terminal runs: the Problem badge and its popover (round 12, variant 2) */
+.tprob{position:relative;flex:none;display:flex}
+.tp-badge{display:flex;align-items:center;gap:5px;height:calc(20px*var(--k));padding:0 8px 0 6px;border:0;border-radius:999px;cursor:pointer;
+  background:color-mix(in srgb,var(--amber,#FFC53D) 16%,transparent);color:var(--amber,#FFC53D);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;
+  animation:tpIn 260ms cubic-bezier(.23,1,.32,1) both;transition:background 120ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.tp-badge:hover{background:color-mix(in srgb,var(--amber,#FFC53D) 26%,transparent)}}
+.tp-badge[aria-expanded=true]{background:color-mix(in srgb,var(--amber,#FFC53D) 26%,transparent)}
+.tp-badge:active{transform:scale(.97)}
+.tp-badge svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+@keyframes tpIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+.tp-pop{position:absolute;top:calc(100% + 8px);left:0;z-index:30;width:calc(340px*var(--k));max-width:70vw;padding:12px 12px 10px;border-radius:12px;cursor:default;text-align:left;
+  background:rgba(36,36,44,.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5);
+  color:var(--dim);font:calc(11.5px*var(--k))/1.45 var(--ui);white-space:normal;transform-origin:20px 0;animation:tpPop 180ms cubic-bezier(.23,1,.32,1) both}
+@keyframes tpPop{from{opacity:0;transform:scale(.96) translateY(-2px)}to{opacity:1;transform:none}}
+.lite .tp-pop{background:rgba(40,40,48,.98);backdrop-filter:none;-webkit-backdrop-filter:none}
+.tp-pop h4{margin:0 0 4px;color:var(--text);font-size:calc(12px*var(--k));font-weight:600}
+.tp-pop p{margin:0}
+.tp-pop code{display:block;margin:8px 0 10px;padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.28);font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow-wrap:anywhere}
+.tp-pop .tp-more{margin:-4px 0 10px;font-size:calc(10.5px*var(--k));color:var(--faint)}
+.tp-row{display:flex;gap:6px;justify-content:flex-end}
+.tp-btn{height:calc(26px*var(--k));padding:0 11px;border:0;border-radius:7px;background:rgba(255,255,255,.08);color:var(--text);font:500 calc(11px*var(--k)) var(--ui);cursor:pointer;transition:background 120ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.tp-btn:hover{background:rgba(255,255,255,.14)}.tp-btn.pri:hover{background:#2a94ff}}
+.tp-btn:active{transform:scale(.97)}
+.tp-btn.pri{background:var(--blue)}
+@media (prefers-reduced-motion:reduce){.tp-badge,.tp-pop{animation:tpFade 180ms ease-out both}}
+@keyframes tpFade{from{opacity:0}}
 
 /* ---- Claude drop target ---- */
 .claude-drop{display:flex;align-items:center;gap:10px;min-height:calc(48px*var(--k));padding:8px 12px 8px 10px;border-radius:12px;cursor:default;
@@ -1503,12 +1536,9 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 .mx .pw-note{margin-top:8px}
 .mx .pw-note code{color:var(--dim)}
 
-/* the strip in the top bar (and in the sidebar's foot outside the app) */
+/* the strip in the sidebar's foot */
 .ms{display:flex;align-items:center;height:calc(26px*var(--k));padding:0 2px;border:0;border-radius:8px;background:rgba(255,255,255,.05);color:var(--text);cursor:default;flex:none;font:inherit;
   box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);transition:background 120ms ease-out,transform 100ms ease-out}
-.tauri .topbar .ms{margin-left:auto}
-/* the strip sits right next to the window buttons (two auto margins split the free space and left it in the middle) */
-.tauri .topbar .ms:not([hidden])+.tb-ctl{margin-left:0}
 .ms:hover{background:rgba(255,255,255,.1)}
 .ms:active{transform:scale(.98)}
 .ms[aria-expanded=true]{background:rgba(255,255,255,.15)}
@@ -1520,13 +1550,13 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 .ms-l b{font:600 calc(10.5px*var(--k)) var(--mono);color:var(--text);font-variant-numeric:tabular-nums;min-width:4.4ch;white-space:nowrap}
 .ms canvas{width:calc(38px*var(--k));height:calc(16px*var(--k));display:block}
 .ms-c.hot .ms-l b{color:var(--orange)}
-/* outside the app (no top bar) the strip sits in the sidebar's foot, two by two, so it never covers a window */
-html:not(.tauri) .ms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;height:auto;padding:3px;margin:0 0 8px;border-radius:12px}
-html:not(.tauri) .ms-c{height:calc(30px*var(--k));justify-content:space-between;min-width:0}
-html:not(.tauri) .ms-c+.ms-c{box-shadow:none}
-html:not(.tauri) .ms-c:nth-child(2n){box-shadow:inset .5px 0 0 var(--hair)}
-html:not(.tauri) .ms-c:nth-child(n+3){border-top:.5px solid var(--hair)}
-html:not(.tauri) .ms canvas{width:calc(34px*var(--k));flex:none}
+/* the strip sits in the sidebar's foot, two by two, so it never covers a window */
+.ms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;height:auto;padding:3px;margin:0 0 8px;border-radius:12px}
+.ms-c{height:calc(30px*var(--k));justify-content:space-between;min-width:0}
+.ms-c+.ms-c{box-shadow:none}
+.ms-c:nth-child(2n){box-shadow:inset .5px 0 0 var(--hair)}
+.ms-c:nth-child(n+3){border-top:.5px solid var(--hair)}
+.ms canvas{width:calc(34px*var(--k));flex:none}
 /* five buttons in the sidebar header outside the app (Control center joined Settings): a little narrower, so "Helm" still fits at 220 px */
 html:not(.tauri) .side-head{gap:2px}
 html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
@@ -1895,7 +1925,8 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
    <div class="full" id="side-full">
     <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn pf-open" id="set-btn" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn pf-open" id="keys-btn" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg></button><button class="icon-btn pf-open ccbtn" id="cc-btn" title="Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
     <div class="root" title="Folder shown in the sidebar"><input id="root-in" aria-label="Folder shown in the sidebar" spellcheck="false" autocomplete="off"></div>
-    <div class="section">Files<span class="count" id="chg-count"></span><label><input type="checkbox" id="hidden-in"> hidden</label></div>
+    <div class="section">Files<span class="count" id="chg-count"></span><button class="tsearch-btn" id="tsearch-btn" title="Find a project folder by name" aria-label="Find a project folder" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div>
+    <div class="root tsearch" id="tsearch" hidden><input id="tsearch-in" aria-label="Find a project folder" placeholder="Find a folder" spellcheck="false" autocomplete="off"></div>
     <ul class="tree" id="tree"></ul>
     <div class="side-foot"><div class="claude-drop" id="claude-drop" role="button" tabindex="0" aria-haspopup="dialog" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there"><span class="spark">✻</span><span>Drop a folder for Claude</span></div></div>
    </div>
@@ -2806,7 +2837,7 @@ async function detectShells(win){
 }
 
 /* ==================== shared state ==================== */
-let FS=demoFS,REAL=false,desktop=null,isMac=false,rootPath=DEMO_TOP,showHidden=false;
+let FS=demoFS,REAL=false,desktop=null,isMac=false,rootPath=DEMO_TOP;
 /* end-to-end tests: in the Tauri app with HELM_E2E=1 this is the sandbox folder to use as the sidebar root (null otherwise) */
 let E2E_ROOT=null;
 let makeSession=demoSession,makeAgent=demoAgent;
@@ -4688,7 +4719,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     requestAnimationFrame(()=>{t.onFit();drawLinks();});fitBoardSoon();saveLayout();});
   /* move: 1:1 with the grab offset, rubber-banded edges, then momentum + spring on release */
   const bar=el.querySelector('.bar');
-  bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights'))return;
+  bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights,.tprob'))return;
     t.stop.forEach(s=>s());t.stop=[];try{bar.setPointerCapture(e.pointerId);}catch{}el.classList.add('lift');
     const ox=e.clientX-t.x,oy=e.clientY-t.y,hist=[];
     /* on a scrolling board a window may go anywhere in what can be scrolled to */
@@ -4710,10 +4741,11 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
       t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));};
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
   /* keys: win.fill */
-  bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights'))el.querySelector('.l-max').click();});
+  bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights,.tprob'))el.querySelector('.l-max').click();});
   /* resize from any edge or corner (the grip is the bottom-right one): 1:1 with the pointer, clamped as the grip
      always was (300 x 170 at least, the right and bottom edges no further than the board unless already past it);
-     the left and top edges move the window, so the opposite edges stay put. The terminal refits once per frame. */
+     the left and top edges move the window, so the opposite edges stay put. The terminal refits in the pointer event itself (one per frame), not in a later frame: xterm repaints in the
+     next animation frame after a refit, so a refit made inside a frame showed a cleared canvas for one frame. */
   const resize=(h,d)=>h.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();try{h.setPointerCapture(e.pointerId);}catch{}
     t.stop.forEach(s=>s());t.stop=[];
     const sx=e.clientX,sy=e.clientY,x0=t.x,y0=t.y,sw=el.offsetWidth,sh=el.offsetHeight,R=x0+sw,B=y0+sh,W=d.includes('w'),E=d.includes('e'),N=d[0]==='n',S=d[0]==='s';let raf=0;
@@ -4723,8 +4755,8 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
       if(W){t.x=clamp(Math.min(0,x0),x0+dx,R-300);t.w=R-t.x;}
       if(S)t.h=clamp(170,sh+dy,Math.max(board.clientHeight-t.y,sh));
       if(N){t.y=clamp(Math.min(0,y0),y0+dy,B-170);t.h=B-t.y;}
-      el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>t.onFit());};
-    const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);cancelAnimationFrame(raf);rzLabel(null);
+      el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);t.onFit();};
+    const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);rzLabel(null);
       t.onFit();fitBoardSoon();saveLayout();if(t.corner)dockPins();};
     h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
   resize(el.querySelector('.grip'),'se');for(const z of el.querySelectorAll('.wrz'))resize(z,z.dataset.d);
@@ -4771,11 +4803,56 @@ let ckIds=0;
    size (never under the 300 x 170 minimum). makeWindow then keeps it inside the board as before. */
 const NEW_W=800,NEW_H=600;
 function newSize(){return{w:Math.round(clamp(300,NEW_W,board.clientWidth)),h:Math.round(clamp(170,NEW_H,board.clientHeight))};}
+/* A problem while a terminal runs (Rust could not read, write or resize it): an amber Problem badge in the window's
+   title bar (round 12, mockups/round12-terminal-notice.html, variant 2 "Badge"). A click opens what happened, the raw
+   error, Copy and Dismiss; it stays until dismissed. Never written into the terminal: ConPTY owns that screen and its
+   next repaint would erase or garble a line Helm put there. The message itself is logged where it arrives. */
+const TP_IC='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.2 14.3 13.2H1.7z"/><path d="M8 6.4v3.1"/><circle cx="8" cy="11.5" r=".4" fill="currentColor"/></svg>';
+function tpText(msg){
+  const m=String(msg).match(/^could not (read|write to|resize) the terminal:\s*(.*)$/i),v=m?m[1].toLowerCase():'';
+  const head=v==='resize'?'Helm could not resize this terminal':v==='write to'?'Helm could not send keys to this terminal':v==='read'?'Helm could not read this terminal':'A problem in this terminal';
+  const body=v==='resize'?'The shell is still running, and what you type still reaches it. The window may show the wrong number of columns until the next resize.'
+    :v==='write to'?'The shell is still running, but what you typed just now may not have reached it.'
+    :v==='read'?'Helm could not read what the shell printed, so some output may be missing from this window.'
+    :'The shell is still running.';
+  return{head,body};}
+function termProblem(t,msg){
+  if(!t.el.isConnected)return;
+  (t.probs??=[]).push(String(msg));
+  let w=t.el.querySelector('.tprob');
+  if(!w){w=document.createElement('span');w.className='tprob';
+    w.innerHTML=`<button class="tp-badge" aria-haspopup="dialog" aria-expanded="false">${TP_IC}<span></span></button>`;
+    const anchor=t.el.querySelector('.bar .adm')||t.el.querySelector('.bar .sh')||t.el.querySelector('.bar b');anchor.after(w);
+    w.querySelector('.tp-badge').addEventListener('click',e=>{e.stopPropagation();tpToggle(t);});}
+  const n=t.probs.length;w.querySelector('.tp-badge span').textContent=n>1?n+' problems':'Problem';
+  w.querySelector('.tp-badge').title=tpText(t.probs[n-1]).head;
+  if(w.querySelector('.tp-pop'))tpToggle(t,true);
+}
+function tpToggle(t,reopen){
+  const w=t.el.querySelector('.tprob');if(!w)return;
+  const b=w.querySelector('.tp-badge'),old=w.querySelector('.tp-pop');
+  if(old){old.remove();b.setAttribute('aria-expanded','false');document.removeEventListener('pointerdown',t.tpOut,true);document.removeEventListener('keydown',t.tpKey,true);if(!reopen)return;}
+  const last=t.probs[t.probs.length-1],{head,body}=tpText(last),more=t.probs.length>1?`<p class="tp-more">${t.probs.length-1} earlier in this window.</p>`:'';
+  const pop=document.createElement('div');pop.className='tp-pop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label',head);
+  pop.innerHTML=`<h4>${esc(head)}</h4><p>${esc(body)}</p><code>${esc(last)}</code>${more}<div class="tp-row"><button class="tp-btn" data-tp="copy">Copy</button><button class="tp-btn pri" data-tp="dismiss">Dismiss</button></div>`;
+  pop.addEventListener('click',e=>{const a=e.target.closest('[data-tp]')?.dataset.tp;if(!a)return;e.stopPropagation();
+    if(a==='copy')navigator.clipboard?.writeText(t.probs.join('\n')).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));
+    else tpDismiss(t);});
+  w.appendChild(pop);b.setAttribute('aria-expanded','true');
+  t.tpOut=e=>{if(!w.contains(e.target))tpToggle(t);};
+  t.tpKey=e=>{if(e.key==='Escape'){e.stopPropagation();tpToggle(t);b.focus();}};
+  document.addEventListener('pointerdown',t.tpOut,true);document.addEventListener('keydown',t.tpKey,true);
+  if(!reopen)pop.querySelector('[data-tp=dismiss]').focus({preventScroll:true});
+}
+function tpDismiss(t){const w=t.el.querySelector('.tprob');if(!w)return;
+  document.removeEventListener('pointerdown',t.tpOut,true);document.removeEventListener('keydown',t.tpKey,true);
+  w.remove();t.probs=[];t.term?.focus();}
 function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
   const sh=shell||defaultShell();
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
-  const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link});
-  t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);
+  /* the link comes from the folder, not from the window that happened to be in front (the passed link is ignored) */
+  const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd)});
+  t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);relinkUnder(t);
   /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
   t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
   const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir}:null;
@@ -4803,6 +4880,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
   let ran=!run;sess.onData(d=>{if(sess.ack)term.write(d,()=>sess.ack(d.length));else term.write(d);if(!firstTermLogged){firstTermLogged=true;phase('first terminal ready',{shell:sh.id});}if(!ran){ran=true;setTimeout(()=>sess.write(run+'\r'),REAL?500:300);}});
   sess.onExit(()=>{setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';t.dev='';if(t.ag){t.ag.st='ended';t.ag.ask=null;CK.sess.delete(t.aid);ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;152;152;157mShell ended. Close this window or open a new one.\x1b[0m\r\n');});
+  sess.onProblem?.(m=>termProblem(t,m));
   sess.onError(e=>{log.error('term','shell could not start',{shell:sh.id,cwd,reason:String(e&&e.message||e)});setState(t,'idle');t.state='dead';t.el.querySelector('.bar .state').className='state dead';if(t.ag){t.ag.st='ended';ckDot(t);ckPaint();}renderStrip();term.write('\r\n\x1b[38;2;255;69;58mCould not start a shell here: '+(e&&e.message||e)+'\x1b[0m\r\n');});
   /* Ctrl+V in the Helm app: files on the clipboard (copied or cut in Explorer) paste as quoted paths;
      anything else goes to the shell as before (Ctrl+V, which PowerShell reads as paste). Keys typed
@@ -4904,7 +4982,7 @@ function openFileTile(path,{tab,x,y,draft,line,find}={}){
   if(ex){bringToFront(ex);ping(ex);if(line)ex.view.ready.then(()=>ex.view.goto(line,find));else if(tab)ex.view.show(tab);return ex;}
   /* a text file opens at the new-window size; a preview (image, Markdown, PDF, media...) keeps its wider 860 x 540 */
   const pv=!!pvKind(path),W=board.clientWidth,H=board.clientHeight,s=newSize(),w=pv?Math.min(860,W-40):s.w,h=pv?Math.min(540,H-110):s.h,n=tiles.filter(t=>t.kind==='file').length;
-  const link=tiles.find(t=>t.kind!=='file'&&t.cwd&&FS.norm(t.cwd)===FS.norm(FS.parent(path)))||null;
+  const link=homeTerm(path);
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
   t.path=path;const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);
   v.onDirty=d=>{t.el.querySelector('.bar b').textContent=baseName(t.path)+(d?'  ●':'');renderStrip();};
@@ -5437,7 +5515,7 @@ addEventListener('wheel',shiftReset,{capture:true,passive:true});
 
 /* ==================== mission control strip ==================== */
 function renderStrip(){
-  watchSoon();
+  watchSoon();railSoon();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'),files=tiles.filter(t=>t.kind==='file'),wasHidden=strip.hidden;
   strip.hidden=!items.length&&!files.length;if(strip.hidden){box.innerHTML='';return;}
   /* open files: a dropdown at the end of the bar */
@@ -5714,7 +5792,7 @@ $('#tree').addEventListener('keydown',e=>{
 });
 /* one name order for every listing: folders first, then numbers in names as numbers, case and accents ignored */
 const NAME_CMP=new Intl.Collator(undefined,{numeric:true,sensitivity:'base'});
-const sortEntries=es=>es.filter(x=>showHidden||!x.name.startsWith('.')).sort((a,b)=>(b.dir-a.dir)||NAME_CMP.compare(a.name,b.name));
+const sortEntries=es=>es.slice().sort((a,b)=>(b.dir-a.dir)||NAME_CMP.compare(a.name,b.name));
 const entryKey=(name,dir)=>(dir?'d:':'f:')+name;
 async function renderDir(dir,ul){
   ul.innerHTML='<li class="note">Loading…</li>';
@@ -5736,7 +5814,7 @@ function patchDir(ul,entries){
   if(!want.length)ul.insertAdjacentHTML('beforeend','<li class="note">Empty folder</li>');
   if(entries.length>400)ul.insertAdjacentHTML('beforeend',`<li class="note">${entries.length-400} more not shown</li>`);
   if(added.length){findRepos(added);if(SEL.size)paintSel();if(REPOS.size)projPaint();}
-  updateBadges();
+  updateBadges();if(ul.id==='tree')treeFilter();
 }
 function entryLi(en){
     const li=document.createElement('li'),row=document.createElement('div');
@@ -5779,7 +5857,14 @@ function setRoot(p){selectRow(null);rootPath=p;$('#root-in').value=p;if(REAL)sto
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
   if(REAL&&v.startsWith('~'))v=FS.home+v.slice(1);
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
-$('#hidden-in').addEventListener('change',e=>{showHidden=e.target.checked;renderDir(rootPath,$('#tree'));});
+/* Find a project folder: filters the root's top-level folders by name (files stay hidden while a filter is on) */
+function treeFilter(){const q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&q;
+  for(const li of $('#tree').children){const r=li.querySelector(':scope>.row');li.classList.toggle('tf-off',!!on&&(!r||!r.classList.contains('dir')||!baseName(r.dataset.path).toLowerCase().includes(q)));}}
+function treeSearch(open){const box=$('#tsearch'),b=$('#tsearch-btn');box.hidden=!open;b.setAttribute('aria-expanded',open);
+  if(open)$('#tsearch-in').focus();else $('#tsearch-in').value='';treeFilter();}
+$('#tsearch-btn').addEventListener('click',()=>treeSearch($('#tsearch').hidden));
+$('#tsearch-in').addEventListener('input',treeFilter);
+$('#tsearch-in').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();treeSearch(false);}});
 const newTerm=sh=>createTerm({cwd:rootPath,x:40+tiles.length*28,y:56+tiles.length*28,link:front,shell:sh});
 /* + opens the shell picker: click a shell to open it (the default one is marked; Settings > Shells changes it) */
 let menu=null;
@@ -5922,6 +6007,19 @@ const itemsText=n=>n+(n===1?' item':' items');
 const isRoot=p=>FS.norm(p)===FS.norm(rootPath);
 /* p is q or inside it */
 const within=(p,q)=>{const a=FS.norm(p),b=FS.norm(q);return a===b||a.startsWith(b+FS.sep);};
+/* a window's link is the terminal whose folder holds it: the deepest terminal/agent window whose folder contains
+   the path (self excluded; an equal folder only counts when it is earlier on the board, so links never loop) */
+function homeTerm(p,self=null){const si=self?tiles.indexOf(self):-1;let best=null,bl=-1;
+  tiles.forEach((o,i)=>{if(o===self||(o.kind!=='term'&&o.kind!=='agent')||!o.cwd||o.el.classList.contains('closing'))return;
+    if(!within(p,o.cwd))return;
+    if(self?.cwd&&si>=0&&i>si&&FS.norm(o.cwd)===FS.norm(self.cwd))return;
+    const l=FS.norm(o.cwd).length;if(l>bl){bl=l;best=o;}});
+  return best;}
+/* a new folder window adopts the files and terminals inside its folder (and any deeper links are kept as they are) */
+function relinkUnder(t){let moved=false;
+  for(const u of tiles){if(u===t)continue;const p=u.kind==='file'?u.path:(u.kind==='term'||u.kind==='agent')?u.cwd:null;
+    if(!p||!within(p,t.cwd))continue;const h=homeTerm(p,u);if(u.link!==h){u.link=h;moved=true;}}
+  if(moved)drawLinks();}
 /* the right-click items for a sidebar row; folders also get Paste, which armPaste turns on when the clipboard has files */
 function clipMenuItems(p,dir,paths=[p]){
   const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(paths,false),'Ctrl+C'],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(paths,true),'Ctrl+X']];
@@ -6567,8 +6665,16 @@ function projPaint(){const tops=new Set(),rows=new Map();
   if(!tops.has(FS.norm(rootPath)))$('#tree').style.removeProperty('--fc');
   for(const d of document.querySelectorAll('#tree .pdot')){const row=d.closest('.row');if(!tops.has(FS.norm(row.dataset.path))){d.remove();row.parentElement.style.removeProperty('--fc');}}
   tiles.forEach(tileProj);}
+/* the rail lists only projects in use: one with a window (terminal, Claude or file), an unsaved edit, changes not
+   committed or commits not pushed */
+function railLive(){const live=new Set();
+  for(const t of tiles){const r=projOf(t.cwd||t.path);if(r)live.add(FS.norm(r.top));}
+  if(peek?.v?.dirty){const r=projOf(peek.path);if(r)live.add(FS.norm(r.top));}
+  for(const r of REPOS.values())if((REAL?r.chg.size:repoChanges(r).length)>0||(r.ahead||0)>0)live.add(FS.norm(r.top));
+  return live;}
+let railQ=0;const railSoon=()=>{if(!railQ)railQ=requestAnimationFrame(()=>{railQ=0;renderRail();});};
 function renderRail(){
-  const box=$('#rail-chips'),repos=[...REPOS.values()].sort((a,b)=>NAME_CMP.compare(baseName(a.top),baseName(b.top))),want=new Set();let prev=null;
+  const live=railLive(),box=$('#rail-chips'),repos=[...REPOS.values()].filter(r=>live.has(FS.norm(r.top))).sort((a,b)=>NAME_CMP.compare(baseName(a.top),baseName(b.top))),want=new Set();let prev=null;
   for(const r of repos){const k=FS.norm(r.top),n=baseName(r.top);want.add(k);let b=railChips.get(k);
     if(!b||b.dataset.top!==r.top){b?.remove();b=document.createElement('button');b.className='chip';b.dataset.top=r.top;b.setAttribute('aria-label',n);b.textContent=chipCode(n);railChips.set(k,b);}
     const pc=projColor(r.top);if(b.style.getPropertyValue('--c')!==pc)b.style.setProperty('--c',pc);
@@ -7033,9 +7139,11 @@ const AGP=(()=>{
     const m=out.box||SHELLP.some(r=>r.test(L[n-1]))?null:menu(L,Math.max(0,n-45));
     if(m){out.ask=m;end=m.top;}
     out.ctx=ctxOf(L);
-    /* working: Claude's spinner line ("✻ Pondering… (12s · esc to interrupt)") near the bottom */
+    /* working: Claude's spinner line ("✻ Pondering… (12s · esc to interrupt)") near the bottom. Only its todos, tips and
+       blank lines sit between it and the box: above one of Claude's messages (●) it is an older frame left in the
+       scrollback (a window too short for the frame), not work going on */
     let spin=-1;
-    if(!m)for(let i=end-1;i>=Math.max(0,end-16);i--){const s=L[i];if((SPIN.test(s)&&BUSY.test(s))||/esc to interrupt/i.test(s)){spin=i;break;}}
+    if(!m)for(let i=end-1;i>=Math.max(0,end-16);i--){const s=L[i];if(BULLET.test(s))break;if((SPIN.test(s)&&BUSY.test(s))||/esc to interrupt/i.test(s)){spin=i;break;}}
     if(spin>=0){
       const sm=L[spin].match(SPIN);
       out.task=cl(sm?sm[2]:L[spin].replace(/\(.*$/,'').replace(/^\s*\S\s+/,'').replace(/…\s*$/,''));
@@ -8644,7 +8752,7 @@ function startDemo(){
 /* activity-based state for real processes: busy while output flows, idle after a quiet moment */
 function withActivity(p){let cb=()=>{},t=0,busy=false;const kick=()=>{if(!busy){busy=true;cb('busy');}clearTimeout(t);t=setTimeout(()=>{busy=false;cb('idle');},1200);};
   /* pid: the terminal's id in the Helm app (dev servers tie a listening port to its window by it) */
-  return{get pid(){return p.pid;},onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),
+  return{get pid(){return p.pid;},onState:f=>{cb=f;},onData:f=>p.onData(d=>{kick();f(d);}),onExit:f=>p.onExit(x=>{clearTimeout(t);f(x);}),onError:f=>p.onError(f),onProblem:f=>p.onProblem?.(f),
     write:d=>p.write(d).catch(()=>{}),resize:(c,r)=>p.resize(clamp(2,c,500),clamp(1,r,300)).catch(()=>{}),kill:()=>p.kill().catch(()=>{}),ack:n=>p.ack?.(n)};}
 /* ==================== Tauri host ====================
    In the Helm desktop app (Tauri), tauriDesktop() stands in for the Claude desktop API: the same
@@ -8792,10 +8900,10 @@ function tauriDesktop(){
     ch.onmessage=m=>{
       if(m.event==='data')emit('data',m.data.text);
       else if(m.event==='exit'){dead=true;live.delete(p);emit('exit',{exitCode:m.data.exitCode});}
-      /* a problem while the shell runs (Rust could not read, write or resize): logged and shown as a dim
-         line; it does not end the window. Only a shell that could not start reaches onError. */
-      else if(m.event==='error'){log.error('pty','terminal error',{id,reason:m.data.message});
-        emit('data','\r\n\x1b[38;2;152;152;157mHelm: '+m.data.message+'\x1b[0m\r\n');}};
+      /* a problem while the shell runs (Rust could not read, write or resize): logged and shown as the window's
+         Problem badge (termProblem); it does not end the window. Only a shell that could not start reaches onError.
+         Never written into the terminal: ConPTY owns that screen and its next repaint would erase or garble it. */
+      else if(m.event==='error'){log.error('pty','terminal error',{id,reason:m.data.message});emit('problem',m.data.message);}};
     const t0=performance.now();
     call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,env,onEvent:ch}).then(n=>{
       id=n;log.debug('pty','spawned',{id,ms:Math.round(performance.now()-t0)});
@@ -8812,7 +8920,7 @@ function tauriDesktop(){
       else log.error('pty',what+' failed',{id,reason});};
     const p={
       get pid(){return id;},
-      onData:attach('data'),onExit:attach('exit'),onError:attach('error'),
+      onData:attach('data'),onExit:attach('exit'),onError:attach('error'),onProblem:attach('problem'),
       write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(failed('write'));},
       resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(failed('resize'));},
       kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});},
@@ -9267,9 +9375,8 @@ function msBuild(){
   el.innerHTML=keys.map(k=>`<span class="ms-c" data-k="${k}" style="--c:${MX_MET[k==='gpuT'?'gpuT':k].c}"><span class="ms-l"><small>${MS_LBL[k]}</small><b data-msv="${k}">--</b></span><canvas data-chart="${k}" data-spark aria-hidden="true"></canvas></span>`).join('');
   /* with the Control center open (the top bar stays usable), the sheet closes at once and the dropdown opens */
   el.addEventListener('click',()=>{if(CC.el){ccClose(true);mdOpen();return;}MC.drop?mdClose():mdOpen();});
-  if(IN_TAURI){el.addEventListener('mousedown',e=>e.preventDefault());$('#topbar .tb-ctl').before(el);}
-  /* outside the app (no top bar): in the sidebar's foot, above Drop a folder for Claude, never over a window */
-  else $('#side-full .side-foot').prepend(el);
+  /* in the sidebar's foot (bottom left), above Drop a folder for Claude, never over a window */
+  $('#side-full .side-foot').prepend(el);
   MC.ms=el;el.title=mcStripTitle();
 }
 
@@ -9383,8 +9490,8 @@ function mdOpen(){
     <div class="md-f"><button class="mini" data-mx="cc-open" data-sec="machine">Open Control center</button></div>`;
   document.body.appendChild(el);MC.drop=el;mcFill(el);
   const r=MC.ms.getBoundingClientRect(),up=r.top>innerHeight/2;
-  /* from the top bar it hangs from the strip's right end; from the sidebar foot it grows from its left end */
-  if(IN_TAURI)el.style.right=Math.max(12,innerWidth-r.right)+'px';else{el.classList.add('left');el.style.left=Math.max(12,r.left)+'px';}
+  /* from the sidebar foot it grows from the strip's left end */
+  el.classList.add('left');el.style.left=Math.max(12,r.left)+'px';
   if(up){el.classList.add('up');el.style.bottom=(innerHeight-r.top+6)+'px';el.style.maxHeight=Math.max(200,r.top-18)+'px';}
   else{el.style.top=(r.bottom+6)+'px';el.style.maxHeight=Math.max(200,innerHeight-r.bottom-18)+'px';}
   MC.ms.setAttribute('aria-expanded','true');

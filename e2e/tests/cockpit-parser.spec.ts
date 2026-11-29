@@ -120,6 +120,17 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     expect(g.gone).toBe(true);
   });
 
+  test('a spinner from an older frame above a newer message is history, not work', () => {
+    const p = read(S.staleSpinner);
+    expect(p.st).toBe('waiting');
+    expect(p.task).toBe('');
+    expect(p.todo).toBeNull();
+    expect(p.ask).toMatchObject({ kind: 'ask', yesno: true });
+    expect(p.ask?.q).toContain('Should I also add the same limit');
+    // the spinner right above the box (with its todos) still counts
+    expect(read(S.working).st).toBe('working');
+  });
+
   test('a terminal: a dev server while it runs, gone once the prompt is back', () => {
     expect(AGP.term(S.lines(S.devServer))).toEqual({ url: 'http://localhost:5173/', prompt: false, fw: 'Vite 7.2.0', local: true, net: '', nets: [], cmd: 'npm run dev' });
     expect(AGP.term(S.lines(S.devServerStopped)).url).toBe('');

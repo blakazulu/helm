@@ -9,7 +9,16 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 
 ## [Unreleased]
 
+### Changed
+- Window links follow folders: a file or terminal is linked to the terminal whose folder holds it (the deepest one), and opening a terminal in a folder links the files and terminals already inside it. A window whose folder has no terminal is not linked, instead of linking to whichever window was in front.
+
 ### Added
+- A search icon next to "Files" in the sidebar: click it to find a project folder by name. The list narrows to matching top-level folders as you type; Escape closes it and shows everything again.
+- Hidden files and folders (names starting with a dot) always show in the sidebar; the "hidden" checkbox is gone.
+- The machine strip (CPU, GPU, VRAM, GPU temperature) moved from the top bar to the bottom left of the sidebar, above the Claude section, in the app as before outside it.
+- The collapsed sidebar (the rail) now shows only projects in use: one with a window open, an unsaved edit, uncommitted changes or commits not pushed. Other folders no longer get a chip.
+- Resizing a terminal window no longer flashes: the terminal refits in the same frame as the drag, so its text is repainted before the frame is shown.
+- Video plan (`docs/VIDEO.md`): why Helm exists, how it differs from VS Code, WebStorm and Antigravity, the features to show, and a 3-minute script with narration and shots. `video/record.mjs` records the whole video from the demo page (demo data only) and adds the narration.
 - An end-to-end test that Ctrl+C, D, R, V, L and Z in a terminal send their control characters when the keyboard is on the Hebrew layout (in the app and the demo). Checked by hand too with real key presses on the Hebrew layout: reverse search (Ctrl+R) and paste (Ctrl+V) work in PowerShell.
 - Resize a window from any of its four edges or four corners, not only the bottom-right one, with the matching cursor. The left and top edges move the window so the opposite side stays where it was. While you resize, a small label next to the pointer shows the size, for example "840 × 520".
 - The orange button now minimizes a window all the way into its button in the bottom bar (a file window goes into Files), with a quick shrink into the button. The window is not drawn at all while it is down there, but its shell keeps running and keeps its output. Its button looks dimmed with a small mark under it; click it to bring the window back to the same place and size. Ctrl+Shift+D does the same from the keyboard (change it in Settings > Keyboard shortcuts), and the bar's right-click menu has Minimize. A Claude window that needs you while minimized still shows on its button and in Needs you, and Ctrl+Shift+J brings it back. Arrange leaves minimized windows alone and their links hide.
@@ -119,6 +128,8 @@ Each release notes the artifact versions it covers (the version numbers claude.a
 - A page in a preview frame could have taken a terminal's output: Tauri hands every frame its IPC, and its channel data command skipped the permission check for every origin. Helm now ships Tauri with that command limited to Helm's own page, and the dev preview sits in a wrapper so Helm's own content policy never allows localhost.
 
 ### Fixed
+- A problem while a terminal runs (Helm could not read, write or resize it) now shows as an amber Problem badge in the window's title bar, in the design you picked. Click it for what happened, the raw error, Copy and Dismiss; it stays until you dismiss it. Before, Helm wrote a dim line into the terminal, and the shell's next redraw (any resize of the window) wiped it out or wrote over half of it.
+- A Claude window too short for Claude Code's screen could show "Working" for good after Claude had finished or asked something: an older frame left in the window's history still had the spinner line. The cockpit now only counts a spinner with nothing but its todo list between it and the input box.
 - The whole app, top bar included, no longer jumps up by a few pixels when a button near the bottom gets the focus (an answer in a Claude window's tray, a dialog, Spotlight). The page and its sidebar and board frame can no longer scroll at all, menus, dialogs and Spotlight focus without scrolling, and if anything ever moves the page anyway it snaps back and the log says what had the focus.
 - No more black boxes behind Claude Code's prompt placeholder ("Try ..."), its status rows and its /rc link. The terminal's GPU drawing painted any dim, italic, linked or curly-underlined text on the default background as a solid black box; that text now sits on the window's see-through background like the rest. Colors a program sets itself (black included), inverse text and the selection look as before.
 - The installer no longer makes a desktop shortcut unless you ask: "Create desktop shortcut" on its last page now starts unticked. Tick it for a Helm shortcut on your desktop; uninstalling removes it.

@@ -115,6 +115,11 @@ What the user chose while building Helm, in order, and why. Keep to these unless
 - Watch windows have no bar button, so their orange light still folds them.
 - The machine strip in the app's top bar sits at the top right, right next to the window buttons (two auto margins had left it floating in the middle of the free space).
 
+## A problem while a terminal runs (round 12)
+
+- Options in `mockups/round12-terminal-notice.html`: Strip (a row under the title bar), Badge (an amber mark in the title bar with a popover), Pill (floating over the terminal's foot). **Picked: Badge.**
+- It replaced the dim "Helm: ..." line written into the terminal: ConPTY owns that screen, and its next repaint (any resize) erased or garbled the line. The badge stays until dismissed; a second problem counts up ("2 problems") and the popover shows the latest.
+
 ## Name and icon
 
 - Name options were offered; **picked: Helm**.

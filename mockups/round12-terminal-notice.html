@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Round 12: a problem while a terminal runs</title>
+<style>
+:root{
+  color-scheme:dark;
+  --blue:#0A84FF;--purple:#BF5AF2;--green:#30D158;--orange:#FF9F0A;--yellow:#FFD60A;--red:#FF453A;--amber:#FFC53D;
+  --text:rgba(255,255,255,.92);--dim:rgba(235,235,245,.6);--faint:rgba(235,235,245,.32);
+  --hair:rgba(255,255,255,.08);--edge:rgba(255,255,255,.14);
+  --glass-tile:rgba(36,36,44,.72);
+  --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --ui:-apple-system,BlinkMacSystemFont,"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --spring:cubic-bezier(.32,.72,0,1);--k:1.23;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:calc(13px*var(--k)) var(--ui);color:var(--text);overflow:hidden;
+  background:radial-gradient(900px 600px at 15% 10%,#2b2a6b 0,transparent 60%),radial-gradient(800px 600px at 90% 20%,#5a1030 0,transparent 55%),radial-gradient(900px 700px at 70% 95%,#3a2a08 0,transparent 60%),#0b0b14}
+.board{position:absolute;inset:0;background-image:radial-gradient(rgba(255,255,255,.06) 1px,transparent 1px);background-size:22px 22px}
+.cap{position:absolute;left:32px;top:24px;max-width:560px;color:var(--dim);font-size:13px;line-height:1.5}
+.cap b{color:var(--text)}
+
+/* a Helm terminal window */
+.tile{--pc:#5E5CE6;position:absolute;left:50%;top:52%;translate:-50% -50%;width:760px;height:430px;border-radius:14px;display:flex;flex-direction:column;
+  background:var(--glass-tile);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pc),0 0 0 3px color-mix(in srgb,var(--pc) 18%,transparent),0 24px 54px rgba(0,0,0,.5)}
+.bar{flex:none;display:flex;align-items:center;gap:10px;height:calc(34px*var(--k));padding:0 12px;font-size:calc(11px*var(--k))}
+.lights{display:flex;gap:7px}
+.lights i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25)}
+.lights i:nth-child(1){background:#FF5F57}.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+.chip{padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--pc) 28%,transparent);color:#c9c8ff;font-weight:600}
+.sh{font-family:var(--mono);color:#4aa3ff}
+.adm{font:700 calc(10px*var(--k)) var(--ui);padding:1px 6px;border-radius:5px;background:rgba(255,214,10,.16);color:var(--yellow)}
+.path{margin-left:auto;font-family:var(--mono);color:var(--faint);white-space:nowrap}
+.live{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.term{flex:1;min-height:0;padding:8px 16px 14px;font:calc(13px*var(--k))/1.45 var(--mono);color:#e9e9ef;white-space:pre;overflow:hidden;position:relative}
+.term .p{color:var(--green)}.term .g{color:#7ee787}.term .cur{display:inline-block;width:.6em;height:1.1em;background:#0A84FF;vertical-align:-.2em}
+
+/* ---------- 1. Strip: a notice row under the title bar ---------- */
+.nt-strip{flex:none;margin:0 8px 4px;padding:7px 8px 7px 10px;border-radius:9px;display:flex;align-items:center;gap:9px;
+  background:color-mix(in srgb,var(--amber) 9%,rgba(0,0,0,.22));box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--amber) 28%,transparent);
+  font-size:calc(11px*var(--k));color:var(--dim);animation:stripIn 320ms var(--spring) both}
+@keyframes stripIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.nt-strip .ic{flex:none;width:16px;height:16px;color:var(--amber)}
+.nt-strip .msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nt-strip .msg b{color:var(--text);font-weight:600}
+.nt-strip .det{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint)}
+.nt-strip .tm{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);flex:none}
+.xbtn{flex:none;width:22px;height:22px;border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.xbtn:hover{background:rgba(255,255,255,.1);color:var(--text)}}
+.xbtn:active{transform:scale(.94)}
+
+/* ---------- 2. Badge: a mark in the title bar, details on click ---------- */
+.nt-wrap{position:relative;flex:none;display:flex}
+.nt-badge{flex:none;display:flex;align-items:center;gap:5px;height:20px;padding:0 8px 0 6px;border:0;border-radius:999px;cursor:pointer;
+  background:color-mix(in srgb,var(--amber) 16%,transparent);color:var(--amber);font:600 calc(10.5px*var(--k)) var(--ui);
+  animation:badgeIn 260ms cubic-bezier(.23,1,.32,1) both;transition:background 120ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.nt-badge:hover{background:color-mix(in srgb,var(--amber) 26%,transparent)}}
+.nt-badge[aria-expanded=true]{background:color-mix(in srgb,var(--amber) 26%,transparent)}
+.nt-badge:active{transform:scale(.97)}
+.nt-badge svg{width:13px;height:13px}
+@keyframes badgeIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+.nt-pop{position:absolute;top:calc(100% + 8px);left:0;z-index:5;width:340px;padding:12px 12px 10px;border-radius:12px;cursor:default;text-align:left;
+  background:rgba(36,36,44,.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 16px 36px rgba(0,0,0,.5);
+  color:var(--dim);font:calc(11.5px*var(--k))/1.45 var(--ui);transform-origin:20px 0;animation:popIn 180ms cubic-bezier(.23,1,.32,1) both}
+@keyframes popIn{from{opacity:0;transform:scale(.96) translateY(-2px)}to{opacity:1;transform:none}}
+.nt-pop h4{margin:0 0 4px;color:var(--text);font-size:calc(12px*var(--k));font-weight:600}
+.nt-pop code{display:block;margin:8px 0 10px;padding:7px 9px;border-radius:8px;background:rgba(0,0,0,.28);font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);white-space:normal}
+.nt-pop .row{display:flex;gap:6px;justify-content:flex-end}
+.btn{height:26px;padding:0 11px;border:0;border-radius:7px;background:rgba(255,255,255,.08);color:var(--text);font:500 calc(11px*var(--k)) var(--ui);cursor:pointer;transition:background 120ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.btn:hover{background:rgba(255,255,255,.14)}.btn.pri:hover{background:#2a94ff}}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--blue)}
+
+/* ---------- 3. Pill: a glass pill floating over the terminal's foot ---------- */
+.nt-pill{position:absolute;left:50%;bottom:12px;translate:-50% 0;display:flex;align-items:center;gap:8px;max-width:calc(100% - 32px);padding:6px 6px 6px 11px;border-radius:999px;
+  background:rgba(44,40,34,.9);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px color-mix(in srgb,var(--amber) 35%,transparent),0 10px 26px rgba(0,0,0,.45);
+  font:calc(11px*var(--k)) var(--ui);color:var(--dim);white-space:nowrap;animation:pillIn 360ms var(--spring) both;transition:opacity 300ms ease-out}
+@keyframes pillIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.nt-pill .ic{flex:none;width:15px;height:15px;color:var(--amber)}
+.nt-pill b{color:var(--text);font-weight:600}
+.nt-pill .msg{overflow:hidden;text-overflow:ellipsis}
+.nt-pill.quiet{opacity:.55}
+.nt-pill.quiet:hover{opacity:1}
+
+@media (prefers-reduced-motion:reduce){.nt-strip,.nt-badge,.nt-pop,.nt-pill{animation:fadeOnly 180ms ease-out both}}
+@keyframes fadeOnly{from{opacity:0}}
+
+/* ---------- the picker (prototype harness chrome, verbatim) ---------- */
+.proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,0.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,0.08) inset,0 8px 24px rgba(0,0,0,0.24),0 2px 6px rgba(0,0,0,0.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+.proto-picker-highlight{position:absolute;top:4px;left:0;height:28px;border-radius:999px;background:rgba(255,255,255,0.12)}
+.proto-picker[data-ready] .proto-picker-highlight{transition:transform 250ms cubic-bezier(0.23,1,0.32,1),width 250ms cubic-bezier(0.23,1,0.32,1)}
+@media (prefers-reduced-motion:reduce){.proto-picker[data-ready] .proto-picker-highlight{transition:none}}
+.proto-picker-item{position:relative;display:flex;align-items:center;height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,0.55);font:inherit;cursor:pointer;transition:color 150ms ease-out,transform 160ms cubic-bezier(0.23,1,0.32,1)}
+@media (hover:hover) and (pointer:fine){.proto-picker-item:hover{color:rgba(255,255,255,0.85)}}
+.proto-picker-item:active{transform:scale(0.97)}
+.proto-picker-item:focus-visible{outline:2px solid rgba(255,255,255,0.4);outline-offset:2px}
+.proto-picker-item[data-active]{color:#fff}
+.proto-picker-divider{width:1px;height:16px;margin:0 4px;background:rgba(255,255,255,0.12)}
+.proto-picker-replay{padding:0 10px;font-size:14px}
+</style>
+</head>
+<body>
+<div class="board"></div>
+<div class="cap" id="cap"></div>
+<div id="stage"></div>
+
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Strip</button>
+  <button class="proto-picker-item">Badge</button>
+  <button class="proto-picker-item">Pill</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">↻</button>
+</nav>
+
+<script>
+const WARN='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.2 14.3 13.2H1.7z"/><path d="M8 6.4v3.1"/><circle cx="8" cy="11.5" r=".4" fill="currentColor"/></svg>';
+const X='<svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M1.5 1.5l7 7M8.5 1.5l-7 7"/></svg>';
+const RAW='resize failed: The handle is invalid. (os error 6)';
+const bar=(extra='')=>`<div class="bar"><div class="lights"><i></i><i></i><i></i></div><span class="chip">nebula-app</span><span class="sh">PowerShell 7</span><span class="adm">ADMIN</span>${extra}<span class="path">~/Code/nebula-app</span><span class="live"></span></div>`;
+const TERM=`<div class="term"><span class="p">nebula-app ❯</span> npm run build
+
+<span class="g">vite v6.0.3</span> building for production...
+✓ 214 modules transformed.
+dist/index.html                  0.46 kB
+dist/assets/index-4f1c2a.css    18.92 kB
+dist/assets/index-9b7e0d.js    142.37 kB
+<span class="g">✓ built in 2.84s</span>
+
+<span class="p">nebula-app ❯</span> <span class="cur"></span></div>`;
+const caps=[
+  '<b>Strip.</b> A row under the title bar, like a Claude window\'s status strip. Always in view until you close it; the terminal gets a little shorter while it shows.',
+  '<b>Badge.</b> A small amber mark in the title bar. Click it for what happened, the raw error, Copy and Dismiss. Takes almost no room.',
+  '<b>Pill.</b> A glass pill floating over the terminal\'s foot. The terminal keeps its size; after a few seconds the pill fades to half strength and comes back when you point at it.',
+];
+const variants=[
+  ()=>`<section class="tile">${bar()}<div class="nt-strip" role="status"><span class="ic">${WARN}</span><span class="msg"><b>Helm could not resize this terminal.</b> The shell is still running. <span class="det">${RAW}</span></span><span class="tm">14:32</span><button class="xbtn" aria-label="Dismiss" onclick="this.parentElement.remove()">${X}</button></div>${TERM}</section>`,
+  ()=>`<section class="tile">${bar(`<span class="nt-wrap"><button class="nt-badge" aria-expanded="false" onclick="togglePop(this)">${WARN}Problem</button></span>`)}${TERM}</section>`,
+  ()=>`<section class="tile">${bar()}${TERM.replace(/<\/div>$/,'')}<div class="nt-pill" role="status" onmouseenter="clearTimeout(this._q);this.classList.remove('quiet')" onmouseleave="this._q=setTimeout(()=>this.classList.add('quiet'),2500)"><span class="ic">${WARN}</span><span class="msg"><b>Could not resize this terminal.</b> The shell is still running.</span><button class="xbtn" aria-label="Dismiss" onclick="this.parentElement.remove()">${X}</button></div></div></section>`,
+];
+function togglePop(b){
+  const open=b.parentElement.querySelector('.nt-pop');
+  if(open){open.remove();b.setAttribute('aria-expanded','false');return;}
+  b.setAttribute('aria-expanded','true');
+  b.insertAdjacentHTML('afterend',`<div class="nt-pop" role="dialog"><h4>Helm could not resize this terminal</h4>The shell is still running, and what you type still reaches it. The window may show the wrong number of columns until the next resize.<code>${RAW}</code><div class="row"><button class="btn" onclick="navigator.clipboard?.writeText('${RAW}')">Copy</button><button class="btn pri" onclick="this.closest('.nt-wrap').remove()">Dismiss</button></div></div>`);
+}
+const stage=document.getElementById('stage'),cap=document.getElementById('cap');
+const picker=document.querySelector('.proto-picker');
+const highlight=picker.querySelector('.proto-picker-highlight');
+const items=[...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay=picker.querySelector('.proto-picker-replay');
+let current=0,quietT=0;
+function moveHighlight(){const el=items[current];highlight.style.width=el.offsetWidth+'px';highlight.style.transform=`translateX(${el.offsetLeft}px)`;}
+function mount(i){stage.innerHTML='';cap.innerHTML=caps[i];clearTimeout(quietT);
+  requestAnimationFrame(()=>{stage.innerHTML=variants[i]();if(i===2)quietT=setTimeout(()=>stage.querySelector('.nt-pill')?.classList.add('quiet'),4000);});}
+function setActive(i){if(i<0||i>=variants.length)return;current=i;
+  items.forEach((el,j)=>{el.toggleAttribute('data-active',j===i);if(j===i)el.setAttribute('aria-current','true');else el.removeAttribute('aria-current');});
+  moveHighlight();const url=new URL(location);url.searchParams.set('v',i+1);history.replaceState(null,'',url);mount(i);}
+items.forEach((el,i)=>el.addEventListener('click',()=>setActive(i)));
+replay?.addEventListener('click',()=>mount(current));
+window.addEventListener('resize',moveHighlight);
+document.addEventListener('keydown',e=>{
+  if(/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||e.target.isContentEditable)return;
+  if(e.metaKey||e.ctrlKey||e.altKey)return;
+  const num=parseInt(e.key,10);
+  if(num>=1&&num<=variants.length)setActive(num-1);
+  else if(e.key==='ArrowRight')setActive((current+1)%variants.length);
+  else if(e.key==='ArrowLeft')setActive((current-1+variants.length)%variants.length);
+  else if(e.key==='r'||e.key==='R')mount(current);
+});
+const requested=parseInt(new URLSearchParams(location.search).get('v'),10);
+setActive(requested>=1&&requested<=variants.length?requested-1:0);
+requestAnimationFrame(()=>requestAnimationFrame(()=>picker.setAttribute('data-ready','')));
+</script>
+</body>
+</html>
