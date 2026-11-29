@@ -9,6 +9,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-11-30
+
 ### Changed
 
 - When a Claude window is marked Needs you, Helm's log notes why (what it read on the screen and from the hooks, never the screen's text), to track down a window flagged while it was working.
