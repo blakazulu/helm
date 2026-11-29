@@ -5,9 +5,11 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Each release notes the artifact versions it covers (the version numbers claude.ai shows for https://claude.ai/artifact/DLfcCBCoSNzAxmDz84cafK).
+Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped running as a Claude artifact in 0.10.0, and the artifact was taken down.
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-11-29
 
 ### Added
 
