@@ -128,6 +128,7 @@
       { "anchor": "/* ==================== the sidebar as a file manager", "tags": ["@sidebar", "@clipboard"] },
       { "anchor": "/* ==================== sidebar: resize, rail of projects", "tags": ["@rail"] },
       { "anchor": "/* ---- git changes popover:", "tags": ["@rail", "@git"] },
+      { "anchor": "/* ---- remote status (round 13", "tags": ["@remote", "@sidebar"] },
       { "anchor": "/* ---- Claude popover:", "tags": ["@rail"] },
       { "anchor": "/* ==================== agent cockpit ====================", "tags": ["@cockpit"] },
       { "anchor": "/* ==================== dev servers and the preview window", "tags": ["@devservers"] },
