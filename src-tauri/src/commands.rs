@@ -437,6 +437,37 @@ pub async fn clip_read() -> Result<ClipFiles, String> {
     .await?
 }
 
+/// CI, the live Netlify site, PRs and the changelog for each of `tops` (active projects), for the row marks and the
+/// changes popover. `force` skips the site and PR caches. Logged: counts only (never URLs, titles or CI text).
+#[tauri::command]
+pub async fn remote_status(tops: Vec<String>, force: bool) -> Result<Vec<crate::remote::Remote>, String> {
+    blocking(move || {
+        timed_with("remote", "status", OkLevel::Info, |kv| {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_millis() as i64)
+                .unwrap_or(0);
+            let fixture = e2e::sandbox().map(|s| s.root().join("remote.json"));
+            let js = crate::remote::netlify_js();
+            let got = crate::remote::poller().status(
+                &crate::remote::Real,
+                &tops,
+                force,
+                now,
+                fixture.as_deref(),
+                js.as_deref(),
+                &crate::remote::pr_repos(),
+            );
+            kv.num("projects", got.len())
+                .num("ci", got.iter().filter(|r| r.ci.is_some()).count())
+                .num("deploys", got.iter().filter(|r| r.deploy.is_some()).count())
+                .num("prs", got.iter().map(|r| r.prs.len()).sum::<usize>());
+            Ok(got)
+        })
+    })
+    .await?
+}
+
 /// Saves the picture on the Windows clipboard (a screenshot) as a PNG in Helm's temp folder and returns its path, or
 /// None when there is no picture (or the clipboard also holds text). Only whether there was one is logged.
 #[tauri::command]

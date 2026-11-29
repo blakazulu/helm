@@ -234,10 +234,10 @@ mod win {
         }
         // SAFETY: registering a named format is idempotent.
         let png_format = unsafe { RegisterClipboardFormatW(w!("PNG")) };
-        if let Some(b) = bytes_of(png_format) {
-            if b.starts_with(&[0x89, b'P', b'N', b'G']) {
-                return Ok(Some(b));
-            }
+        if let Some(b) = bytes_of(png_format)
+            && b.starts_with(&[0x89, b'P', b'N', b'G'])
+        {
+            return Ok(Some(b));
         }
         Ok(bytes_of(CF_DIB).and_then(|d| super::dib_to_png(&d)))
     }

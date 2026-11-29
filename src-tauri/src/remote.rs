@@ -3,12 +3,12 @@
 //! `~/.claude/watch/repos.json`) and whether the changelog keeps up. The parsing here is pure; the rules are the
 //! watch mod's (`~/.claude/mods/watch/hooks/poll.ts`), ported. Nothing here logs URLs, titles or CI error text.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 const MIN: i64 = 60_000;
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Ci {
     /// ok, fail or running
@@ -22,7 +22,7 @@ pub struct Ci {
     pub at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Deploy {
     pub state: String,
@@ -31,7 +31,7 @@ pub struct Deploy {
     pub at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Pr {
     pub label: String,
@@ -44,7 +44,7 @@ pub struct Pr {
     pub at: i64,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
     pub version: String,
@@ -55,7 +55,7 @@ pub struct Release {
     pub problem: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Remote {
     pub top: String,
@@ -590,9 +590,548 @@ pub fn parse_time(s: &str) -> i64 {
     ((days * 86_400 + h * 3600 + mi * 60 + se - off * 60) * 1000) + ms
 }
 
+// ---------------- the runner: what gh, netlify-cli and git say about each project ----------------
+
+/// One program's result, as the runner gives it back (`code` None: it could not run, or timed out).
+#[derive(Debug, Clone, Default)]
+pub struct Out {
+    pub code: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+/// Runs a program directly (no shell). The app uses `exec::run_program`; tests use a stub.
+pub trait Runner: Sync {
+    fn run(&self, program: &str, args: &[String], cwd: Option<&str>, timeout_ms: u64) -> Out;
+}
+
+/// The caches and the tools found missing, kept for the process (one per app; tests make their own).
+#[derive(Default)]
+pub struct Poller {
+    pub sites: std::sync::Mutex<Option<(i64, Vec<Site>)>>,
+    pub prs: std::sync::Mutex<Option<(i64, Vec<RawPr>)>>,
+    pub gh_off: std::sync::atomic::AtomicBool,
+    pub netlify_off: std::sync::atomic::AtomicBool,
+}
+
+impl Poller {
+    /// The remote status of each of `tops`. `fixture`: in sandbox mode, `<sandbox>/remote.json` is read instead
+    /// (a list of `Remote`; only the asked tops are returned). `netlify_js`: netlify-cli's `bin/run.js`;
+    /// `pr_repos`: the repos whose PRs are matched to projects by name.
+    // the inputs are what the command gathers once (fixture, netlify-cli, PR repos); a struct for them would only be passed through
+    #[allow(clippy::too_many_arguments)]
+    pub fn status(
+        &self,
+        run: &dyn Runner,
+        tops: &[String],
+        force: bool,
+        now: i64,
+        fixture: Option<&std::path::Path>,
+        netlify_js: Option<&std::path::Path>,
+        pr_repos: &[String],
+    ) -> Vec<Remote> {
+        if let Some(f) = fixture {
+            let list: Vec<Remote> = std::fs::read_to_string(f)
+                .ok()
+                .and_then(|t| serde_json::from_str(&t).ok())
+                .unwrap_or_default();
+            return tops
+                .iter()
+                .filter_map(|t| {
+                    list.iter().find(|r| same_path(&r.top, t)).map(|r| Remote {
+                        top: t.clone(),
+                        ..r.clone()
+                    })
+                })
+                .collect();
+        }
+        let sites = self.sites(run, force, now, netlify_js);
+        let prs = self.prs(run, force, now, pr_repos);
+        let mut out: Vec<Remote> = Vec::with_capacity(tops.len());
+        // at most 4 projects at once: each runs a few git commands and up to 4 gh or netlify calls
+        for chunk in tops.chunks(4) {
+            let got: Vec<Remote> = std::thread::scope(|sc| {
+                let hs: Vec<_> = chunk
+                    .iter()
+                    .map(|t| sc.spawn(|| self.project(run, t, now, &sites, &prs, netlify_js)))
+                    .collect();
+                hs.into_iter()
+                    .zip(chunk)
+                    .map(|(h, t)| {
+                        h.join().unwrap_or_else(|_| Remote {
+                            top: t.clone(),
+                            at: now,
+                            ..Default::default()
+                        })
+                    })
+                    .collect()
+            });
+            out.extend(got);
+        }
+        out
+    }
+
+    fn off(&self, gh: bool) -> &std::sync::atomic::AtomicBool {
+        if gh { &self.gh_off } else { &self.netlify_off }
+    }
+
+    /// Runs gh (or netlify-cli through node); a tool that is missing or signed out is not run again.
+    fn tool(
+        &self,
+        run: &dyn Runner,
+        gh: bool,
+        args: Vec<String>,
+        cwd: Option<&str>,
+    ) -> Option<String> {
+        use std::sync::atomic::Ordering;
+        if self.off(gh).load(Ordering::Relaxed) {
+            return None;
+        }
+        let r = if gh {
+            run.run("gh", &args, cwd, 30_000)
+        } else {
+            run.run("node", &args, cwd, 60_000)
+        };
+        let err = r.stderr.to_lowercase();
+        let missing = r.code.is_none()
+            && (err.contains("not found")
+                || err.contains("cannot find")
+                || err.contains("could not run"));
+        let signed_out = err.contains("gh auth login")
+            || err.contains("not logged in")
+            || err.contains("netlify login")
+            || err.contains("authentication required");
+        if missing || signed_out {
+            self.off(gh).store(true, Ordering::Relaxed);
+            tracing::warn!(
+                area = "remote",
+                tool = if gh { "gh" } else { "netlify" },
+                why = if missing { "missing" } else { "signed out" },
+                "tool skipped for this session"
+            );
+            return None;
+        }
+        (r.code == Some(0)).then_some(r.stdout)
+    }
+
+    fn sites(
+        &self,
+        run: &dyn Runner,
+        force: bool,
+        now: i64,
+        js: Option<&std::path::Path>,
+    ) -> Vec<Site> {
+        let mut c = self.sites.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, list)) = c.as_ref()
+            && !force
+            && now - at < 3 * MIN
+        {
+            return list.clone();
+        }
+        let Some(js) = js else { return Vec::new() };
+        let args = vec![
+            js.to_string_lossy().into_owned(),
+            "api".into(),
+            "listSites".into(),
+            "--data".into(),
+            r#"{"filter":"all","per_page":100}"#.into(),
+        ];
+        let list = self
+            .tool(run, false, args, None)
+            .and_then(|o| sites_from(&o));
+        match list {
+            Some(l) => {
+                *c = Some((now, l.clone()));
+                l
+            }
+            None => c.as_ref().map(|(_, l)| l.clone()).unwrap_or_default(),
+        }
+    }
+
+    fn prs(&self, run: &dyn Runner, force: bool, now: i64, repos: &[String]) -> Vec<RawPr> {
+        let mut c = self.prs.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, list)) = c.as_ref()
+            && !force
+            && now - at < 10 * MIN
+        {
+            return list.clone();
+        }
+        let mut all = Vec::new();
+        let mut any = false;
+        for repo in repos {
+            let args = [
+                "pr",
+                "list",
+                "--repo",
+                repo,
+                "--author",
+                "@me",
+                "--state",
+                "all",
+                "--limit",
+                "10",
+                "--json",
+                "number,title,state,updatedAt,url,statusCheckRollup",
+            ]
+            .iter()
+            .map(|x| x.to_string())
+            .collect();
+            if let Some(o) = self.tool(run, true, args, None) {
+                any = true;
+                all.extend(prs_from(&o, repo));
+            }
+        }
+        if any || repos.is_empty() {
+            *c = Some((now, all.clone()));
+            all
+        } else {
+            c.as_ref().map(|(_, l)| l.clone()).unwrap_or_default()
+        }
+    }
+
+    fn project(
+        &self,
+        run: &dyn Runner,
+        top: &str,
+        now: i64,
+        sites: &[Site],
+        prs: &[RawPr],
+        js: Option<&std::path::Path>,
+    ) -> Remote {
+        let git = |args: &[&str]| {
+            let mut a = vec!["--no-optional-locks".to_string()];
+            a.extend(args.iter().map(|x| x.to_string()));
+            let r = run.run("git", &a, Some(top), 10_000);
+            (r.code == Some(0))
+                .then(|| r.stdout.trim().to_string())
+                .filter(|x| !x.is_empty())
+        };
+        let name = std::path::Path::new(top)
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let url = git(&["remote", "get-url", "origin"]).unwrap_or_default();
+        let branch = git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap_or_default();
+        let origin_ref = format!("origin/{branch}");
+        let origin = if branch.is_empty() {
+            None
+        } else {
+            git(&["rev-parse", &origin_ref])
+        };
+        let origin_at = if origin.is_some() {
+            git(&["log", "-1", "--format=%ct", &origin_ref])
+                .and_then(|x| x.parse::<i64>().ok())
+                .map(|x| x * 1000)
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let head = git(&["rev-parse", "HEAD"]).unwrap_or_default();
+        let status = git(&["status", "--porcelain", "-b"]).unwrap_or_default();
+        let mut lines = status.lines();
+        let header = lines.next().unwrap_or("");
+        let files: Vec<&str> = lines.collect();
+        let pending = !files.is_empty() || header.contains("[ahead");
+        let touched = files.iter().any(|l| {
+            l.get(3..)
+                .is_some_and(|f| f.trim_matches('"').to_lowercase().ends_with("changelog.md"))
+        });
+
+        let mut ci = None;
+        let slug = slug_of(&url);
+        if let (false, Some(sha)) = (slug.is_empty(), origin.as_deref()) {
+            let runs = self.tool(
+                run,
+                true,
+                vec![
+                    "api".into(),
+                    format!("repos/{slug}/commits/{sha}/check-runs?per_page=100"),
+                ],
+                Some(top),
+            );
+            if let Some(runs) = runs {
+                ci = summarize_ci(&runs, now);
+                if let Some(c) = ci.as_mut().filter(|c| c.state == "fail")
+                    && let Some(id) = first_failed_id(&runs)
+                {
+                    let job = self
+                        .tool(
+                            run,
+                            true,
+                            vec!["api".into(), format!("repos/{slug}/actions/jobs/{id}")],
+                            Some(top),
+                        )
+                        .unwrap_or_default();
+                    let notes = self
+                        .tool(
+                            run,
+                            true,
+                            vec![
+                                "api".into(),
+                                format!("repos/{slug}/check-runs/{id}/annotations"),
+                            ],
+                            Some(top),
+                        )
+                        .unwrap_or_default();
+                    let (detail, note) = ci_detail(&job, &notes);
+                    c.detail = detail;
+                    c.note = note;
+                }
+            }
+        }
+
+        let mut deploy = None;
+        let shas: Vec<&str> = [origin.as_deref().unwrap_or(""), head.as_str()]
+            .into_iter()
+            .filter(|x| !x.is_empty())
+            .collect();
+        if let (Some(site), Some(js)) = (site_for(&remote_of(&url), &branch, &shas, sites), js) {
+            let data = serde_json::json!({ "site_id": site.id, "per_page": 8 }).to_string();
+            let args = vec![
+                js.to_string_lossy().into_owned(),
+                "api".into(),
+                "listSiteDeploys".into(),
+                "--data".into(),
+                data,
+            ];
+            if let Some(o) = self.tool(run, false, args, None) {
+                deploy = Some(deploy_from(
+                    &o,
+                    origin.as_deref().unwrap_or(""),
+                    origin_at,
+                    site,
+                    now,
+                ));
+            }
+        }
+
+        let dir = std::path::Path::new(top);
+        let pkg = std::fs::read_to_string(dir.join("package.json")).unwrap_or_default();
+        let changelog = std::fs::read_to_string(dir.join("CHANGELOG.md")).ok();
+        let mut version = version_of(&pkg, "");
+        if version.is_empty() {
+            version = version_of(
+                "",
+                &git(&["describe", "--tags", "--abbrev=0"]).unwrap_or_default(),
+            );
+        }
+        let release = release_for(&name, &version, changelog.as_deref(), touched, pending);
+
+        Remote {
+            top: top.to_string(),
+            ci,
+            deploy,
+            prs: match_prs(&name, prs, now),
+            release,
+            at: now,
+        }
+    }
+}
+
+/// The id of the first failed check run in GitHub's list.
+fn first_failed_id(runs_json: &str) -> Option<u64> {
+    let v = json(runs_json)?;
+    v.get("check_runs")?
+        .as_array()?
+        .iter()
+        .find(|r| str_of(r, "status") == "completed" && FAILED.contains(&str_of(r, "conclusion")))?
+        .get("id")?
+        .as_u64()
+}
+
+/// Two paths are the same project: case and separators do not count (Windows).
+fn same_path(a: &str, b: &str) -> bool {
+    let n = |x: &str| x.replace('\\', "/").trim_end_matches('/').to_lowercase();
+    n(a) == n(b)
+}
+
+/// The app's runner: `exec::run_program`, no shell, no prompts.
+pub struct Real;
+impl Runner for Real {
+    fn run(&self, program: &str, args: &[String], cwd: Option<&str>, timeout_ms: u64) -> Out {
+        let r = crate::exec::run_program(
+            program,
+            args,
+            cwd,
+            &[
+                ("GIT_TERMINAL_PROMPT", "0"),
+                ("GH_PROMPT_DISABLED", "1"),
+                ("NO_COLOR", "1"),
+            ],
+            timeout_ms,
+        );
+        let stderr = match r.failure {
+            Some(f) => format!("{f} {}", r.stderr),
+            None => r.stderr,
+        };
+        Out {
+            code: r.code,
+            stdout: r.stdout,
+            stderr,
+        }
+    }
+}
+
+/// The app's poller (caches and missing tools for the process).
+pub fn poller() -> &'static Poller {
+    static P: std::sync::OnceLock<Poller> = std::sync::OnceLock::new();
+    P.get_or_init(Poller::default)
+}
+
+/// netlify-cli's entry point when it is installed globally with npm.
+pub fn netlify_js() -> Option<std::path::PathBuf> {
+    let p = std::path::PathBuf::from(std::env::var_os("APPDATA")?)
+        .join("npm")
+        .join("node_modules")
+        .join("netlify-cli")
+        .join("bin")
+        .join("run.js");
+    p.exists().then_some(p)
+}
+
+/// The repos whose PRs are matched to projects, from `~/.claude/watch/repos.json` (`{"prRepos":[...]}`).
+pub fn pr_repos() -> Vec<String> {
+    let Some(home) = std::env::var_os("USERPROFILE") else {
+        return Vec::new();
+    };
+    let p = std::path::PathBuf::from(home)
+        .join(".claude")
+        .join("watch")
+        .join("repos.json");
+    std::fs::read_to_string(p)
+        .ok()
+        .and_then(|t| json(&t))
+        .and_then(|v| v.get("prRepos").and_then(Value::as_array).cloned())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    /// git answers as a GitHub project on main with one pushed commit; gh is missing.
+    struct NoGh {
+        gh_calls: AtomicUsize,
+    }
+    impl Runner for NoGh {
+        fn run(&self, program: &str, args: &[String], _cwd: Option<&str>, _t: u64) -> Out {
+            let ok = |s: &str| Out {
+                code: Some(0),
+                stdout: s.into(),
+                stderr: String::new(),
+            };
+            match program {
+                "gh" => {
+                    self.gh_calls.fetch_add(1, Ordering::SeqCst);
+                    Out {
+                        code: None,
+                        stdout: String::new(),
+                        stderr: "program not found".into(),
+                    }
+                }
+                "git" if args.iter().any(|a| a == "get-url") => {
+                    ok("https://github.com/o/proj.git\n")
+                }
+                "git" if args.iter().any(|a| a == "--abbrev-ref") => ok("main\n"),
+                "git" if args.iter().any(|a| a == "--format=%ct") => ok("1791494724\n"),
+                "git" if args.iter().any(|a| a == "rev-parse") => ok("abc123\n"),
+                "git" if args.iter().any(|a| a == "status") => ok("## main...origin/main\n"),
+                _ => Out {
+                    code: Some(1),
+                    ..Default::default()
+                },
+            }
+        }
+    }
+
+    #[test]
+    fn a_missing_tool_is_remembered_and_not_run_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().to_string_lossy().to_string();
+        let run = NoGh {
+            gh_calls: AtomicUsize::new(0),
+        };
+        let p = Poller::default();
+        let first = p.status(
+            &run,
+            &[top.clone()],
+            false,
+            0,
+            None,
+            None,
+            &["microsoft/winget-pkgs".into()],
+        );
+        assert_eq!(first.len(), 1);
+        assert!(first[0].ci.is_none());
+        let calls = run.gh_calls.load(Ordering::SeqCst);
+        assert!(calls >= 1);
+        p.status(
+            &run,
+            &[top],
+            true,
+            1000,
+            None,
+            None,
+            &["microsoft/winget-pkgs".into()],
+        );
+        assert_eq!(
+            run.gh_calls.load(Ordering::SeqCst),
+            calls,
+            "gh is not run again once it was missing"
+        );
+    }
+
+    #[test]
+    fn the_sandbox_fixture_answers_for_the_asked_projects_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let fixture = dir.path().join("remote.json");
+        std::fs::write(&fixture, r#"[{"top":"C:/x/alpha","ci":{"state":"fail","summary":"e2e failed","detail":"","note":"","url":"u","at":1},"deploy":null,"prs":[],"release":null,"at":5},
+            {"top":"C:/x/beta","ci":null,"deploy":null,"prs":[],"release":null,"at":5}]"#).unwrap();
+        let run = NoGh {
+            gh_calls: AtomicUsize::new(0),
+        };
+        let got = Poller::default().status(
+            &run,
+            &["c:\\x\\Alpha".into()],
+            false,
+            0,
+            Some(&fixture),
+            None,
+            &[],
+        );
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].top, "c:\\x\\Alpha", "answers under the asked name");
+        assert_eq!(got[0].ci.as_ref().unwrap().state, "fail");
+        assert_eq!(run.gh_calls.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn a_project_gets_its_changelog_state_without_any_remote_tool() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("package.json"), r#"{"version":"1.4.0"}"#).unwrap();
+        std::fs::write(
+            dir.path().join("CHANGELOG.md"),
+            "# Changelog\n\n## [Unreleased]\n- a\n",
+        )
+        .unwrap();
+        let top = dir.path().to_string_lossy().to_string();
+        let run = NoGh {
+            gh_calls: AtomicUsize::new(0),
+        };
+        let got = Poller::default().status(&run, &[top], false, 0, None, None, &[]);
+        let rel = got[0].release.as_ref().unwrap();
+        assert_eq!(
+            (rel.version.as_str(), rel.unreleased, rel.problem.as_str()),
+            ("1.4.0", 1, "")
+        );
+    }
 
     fn run(name: &str, status: &str, conclusion: Option<&str>) -> Value {
         serde_json::json!({"name": name, "status": status, "conclusion": conclusion, "html_url": format!("u/{name}"),
