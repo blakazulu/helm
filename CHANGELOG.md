@@ -9,6 +9,10 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+### Added
+
+- A "Waiting on you" question with options now has a text box: add a note to your pick (sent as "A Glass card - make it smaller"), or answer in your own words without picking. Enter sends.
+
 ## [0.10.6] - 2026-11-30
 
 ### Fixed

@@ -121,6 +121,41 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
     expect(await js(page, `${A}.ag.ask`)).toBeNull();
     expect(preview.consoleErrors).toEqual([]);
   });
+
+  test('the note box: a note goes with the pick, alone it is the answer, Enter sends, and it keeps its text over a redraw', async ({ preview }) => {
+    const { page } = preview;
+    const ask = (items: string) =>
+      js(page, `(t=>{window.__sent=[];t.sess.write=d=>{window.__sent.push(d)};t.state='idle';t.ag.seen=true;t.wk.ts=Date.now();t.wkDone='';t.ag.quietUntil=0;
+        AGP.screen=()=>({st:'idle',box:true,ask:null,task:'',todo:null,last:'',ctx:null,error:'',subs:[],gone:false,n:1,below:1});
+        wkSet(t,{...t.wk,waiting:${items}});})(${A})`);
+    const tray = page.locator('.e2e-wk .ck-tray.on');
+    const note = tray.locator('[data-ck-note]');
+    const send = tray.locator('[data-ck=wk-send]');
+    // options: nothing to send until a pick or a note; the note is kept when a pick redraws the tray
+    await ask(`[{t:'Which style?',step:false,opts:[{k:'A',label:'Glass card'},{k:'B',label:'Welcome sheet'}]}]`);
+    await expect(note).toHaveAttribute('placeholder', 'Add a note (optional)');
+    await expect(send).toBeDisabled();
+    await note.fill('make it smaller');
+    await expect(send).toBeEnabled();
+    await tray.getByRole('button', { name: 'A Glass card' }).click();
+    await expect(note).toHaveValue('make it smaller');
+    expect(await js(page, `window.__sent`)).toEqual([]);
+    await note.press('Enter');
+    await expect.poll(() => js(page, `window.__sent`)).toEqual(['A (Glass card) - make it smaller', '\r']);
+
+    // a question without options: the note is the answer, and an empty box sends nothing
+    await js(page, `(${A}.ag.quietUntil=0,${A}.wkDone='',${A}.ag.askKey='',wkSet(${A},{...${A}.wk,waiting:[]}))`);
+    await ask(`[{t:'What should it be called?',step:false,opts:[]}]`);
+    await expect(note).toHaveAttribute('placeholder', 'Type your answer');
+    await expect(note).toHaveValue('');
+    await expect(send).toBeDisabled();
+    await note.press('Enter');
+    expect(await js(page, `window.__sent`)).toEqual([]);
+    await note.fill('  Helm   Pro ');
+    await send.click();
+    await expect.poll(() => js(page, `window.__sent`)).toEqual(['Helm Pro', '\r']);
+    expect(preview.consoleErrors).toEqual([]);
+  });
 });
 
 test.describe('what runs under a Claude window (app)', { tag: ['@app', '@cockpit'] }, () => {

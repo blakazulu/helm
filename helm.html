@@ -1061,6 +1061,8 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 /* what waits on you, from the mod: each question with its answers, each step with Done, one Send */
 .ck-wq .ck-mq-row{flex-wrap:wrap}.ck-wq .t{flex:1 1 calc(150px*var(--k))}.ck-wq .os{display:flex;flex-wrap:wrap;gap:4px}
 .ck-wq .ck-opt{min-height:calc(23px*var(--k));padding:2px 10px}.ck-wq .ck-opt[aria-pressed=true]{background:var(--amber);color:#1a1405;font-weight:600}
+.ck-note-in{width:100%;box-sizing:border-box;min-height:calc(26px*var(--k));padding:3px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:rgba(0,0,0,.28);color:inherit;font:inherit;font-size:calc(12px*var(--k))}
+.ck-note-in::placeholder{color:var(--faint)}.ck-note-in:focus{outline:none;border-color:var(--amber)}
 .ck-wq small{color:var(--faint);font-size:calc(10px*var(--k))}.ck-qn{color:var(--dim);font-size:calc(10.5px*var(--k))}
 .ck-tray.fresh .ck-wq .ck-mq-row{animation:wk-q 280ms var(--out) both;animation-delay:calc(90ms + var(--i)*60ms)}
 @keyframes wk-q{from{opacity:0;transform:translateY(12px)}}
@@ -7756,7 +7758,7 @@ function ckApply(t,p){
   /* a new question shows the tray again and clears the picks */
   /* the key names the exact question: its kind, the tool and its command (two permission dialogs with the same
      question and options are still different answers), the question, the options */
-  const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];}
+  const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];a.note='';}
   if(st!==prev){
     a.st=st;a.since=now;clearTimeout(a.doneT);
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
@@ -8338,8 +8340,9 @@ function wkAskHTML(k,picks,off){
 /* one message with everything picked: "1: yes, 3: done"; a single one is just its answer */
 function wkSend(t,el){
   const a=t.ag,k=a?.ask,p=a?.picks||[];if(k?.kind!=='work')return;
-  const got=k.items.map((it,i)=>p[i]?[i+1,wkAnswer(it,p[i])]:null).filter(Boolean);if(!got.length)return;
-  const text=k.items.length===1?got[0][1]:got.map(([n,v])=>n+': '+v).join(', ');
+  const got=k.items.map((it,i)=>p[i]?[i+1,wkAnswer(it,p[i])]:null).filter(Boolean),note=(a.note||'').replace(/\s+/g,' ').trim();if(!got.length&&!note)return;
+  const picked=!got.length?'':k.items.length===1?got[0][1]:got.map(([n,v])=>n+': '+v).join(', ');
+  const text=picked&&note?picked+' - '+note:picked||note;
   const from=t.ckTray?.contains(el)&&!wkStill(t)?wkAt(t,el):null,done=JSON.stringify(k.items);ckLock(el);
   if(!ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text}))return;
   t.wkDone=done;if(!from)return;
@@ -8517,6 +8520,9 @@ function ckWindow(t){
   const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
   const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');tray.tabIndex=-1;t.body.appendChild(tray);t.ckTray=tray;
   tray.addEventListener('click',ckClick);
+  /* the note box: kept in a.note without a redraw (a pick redraws the tray and puts it back); Enter is Send */
+  tray.addEventListener('input',e=>{if(!e.target.matches('[data-ck-note]'))return;a.note=e.target.value;const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.dataset.lock)b.disabled=!(a.picks?.some(Boolean)||a.note.trim());});
+  tray.addEventListener('keydown',e=>{if(!e.target.matches?.('[data-ck-note]'))return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.disabled)b.click();}});
   a.sig='';ckTickSync();
 }
 /* one click per question: its answer buttons turn off at once (a double-click sends one answer) */
@@ -8529,9 +8535,9 @@ function ckAskHTML(t,where){
   /* keys: agent.answer */
   if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer"${off} data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
   if(k.kind==='multi')body+=`<div class="ck-mq">${k.items.map((q,i)=>`<div class="ck-mq-row"><span class="n">${i+1}</span><span class="t">${esc(q)}</span><span class="ck-seg"><button data-ck="pick" data-i="${i}" data-v="yes" aria-pressed="${picks[i]==='yes'}">yes</button><button data-ck="pick" data-i="${i}" data-v="no" aria-pressed="${picks[i]==='no'}">no</button></span></div>`).join('')}</div>`;
-  if(k.kind==='work')body+=wkAskHTML(k,picks,off);
+  if(k.kind==='work')body+=wkAskHTML(k,picks,off)+`<input class="ck-note-in" data-ck-note type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="${k.items.some(it=>it.step||it.opts.length)?'Add a note (optional)':'Type your answer'}" value="${esc(a.note||'')}"${off}>`;
   let quick='';
-  if(k.kind==='work')quick=k.items.some(it=>it.step||it.opts.length)?`<button class="ck-qk pri" data-ck="wk-send"${off||(picks.some(Boolean)?'':' disabled')}>Send</button><span class="ck-qn">Nothing is sent until you press Send</span>`:'';
+  if(k.kind==='work')quick=`<button class="ck-qk pri" data-ck="wk-send"${off||(picks.some(Boolean)||(a.note||'').trim()?'':' disabled')}>Send</button><span class="ck-qn">Nothing is sent until you press Send</span>`;
   else if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer"${off} data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks"${off}>Send picks</button>`;
   else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer"${off} data-opt="${esc(y.k)}">yes</button>`;}
   else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer"${off} data-text="${x}">${x}</button>`).join('');
@@ -8562,7 +8568,8 @@ function ckRender(){
         const f=t.ckTray.contains(document.activeElement)?document.activeElement.dataset:null;
         t.ckTray.classList.toggle('fresh',t.ckFresh!==a.askKey);if(t.ckFresh!==a.askKey&&t.wkOpen)wkToggle(t,false);t.ckFresh=a.askKey;
         t.ckTray.innerHTML=ckAskHTML(t,'tray');
-        if(f?.ck==='wk-pick')[...t.ckTray.querySelectorAll('[data-ck="wk-pick"]')].find(b=>b.dataset.i===f.i&&b.dataset.v===f.v)?.focus({preventScroll:true});}
+        if(f?.ck==='wk-pick')[...t.ckTray.querySelectorAll('[data-ck="wk-pick"]')].find(b=>b.dataset.i===f.i&&b.dataset.v===f.v)?.focus({preventScroll:true});
+        else if(f&&'ckNote' in f){const n=t.ckTray.querySelector('[data-ck-note]');if(n){n.focus({preventScroll:true});n.setSelectionRange(n.value.length,n.value.length);}}}
       else t.ckFresh='';}
     t.ckTray.classList.toggle('on',on);
   }
