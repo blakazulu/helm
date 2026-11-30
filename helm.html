@@ -1068,7 +1068,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .ck-wq .ck-opt{min-height:calc(23px*var(--k));padding:2px 10px}.ck-wq .ck-opt[aria-pressed=true]{background:var(--amber);color:#1a1405;font-weight:600}
 .ck-note-in{width:100%;box-sizing:border-box;min-height:calc(26px*var(--k));padding:3px 10px;border:1px solid rgba(255,255,255,.12);border-radius:8px;background:rgba(0,0,0,.28);color:inherit;font:inherit;font-size:calc(12px*var(--k))}
 .ck-note-in::placeholder{color:var(--faint)}.ck-note-in:focus{outline:none;border-color:var(--amber)}
-.ck-wq small{color:var(--faint);font-size:calc(10px*var(--k))}.ck-qn{color:var(--dim);font-size:calc(10.5px*var(--k))}
+.ck-wq small{color:var(--faint);font-size:calc(10px*var(--k))}.ck-wq .ck-ans{flex:1 1 calc(220px*var(--k));width:auto}.ck-qn{color:var(--dim);font-size:calc(10.5px*var(--k))}
 .ck-tray.fresh .ck-wq .ck-mq-row{animation:wk-q 280ms var(--out) both;animation-delay:calc(90ms + var(--i)*60ms)}
 @keyframes wk-q{from{opacity:0;transform:translateY(12px)}}
 @media (hover:hover) and (pointer:fine){.wk-gear:hover{background:rgba(255,255,255,.15);color:var(--text)}.am-n button:hover{text-decoration:underline}.wk-c:not(:disabled):hover{background:rgba(255,255,255,.15)}.wk-c.on:not(:disabled):hover{background:rgba(48,209,88,.24)}.wk-s:not(:disabled):hover{background:rgba(255,69,58,.26)}.wk-hd:hover{color:var(--text)}}
@@ -8392,15 +8392,15 @@ function wkAsk(t){
   const q=w.filter(x=>!x.step).length,s=w.length-q;
   return {kind:'work',q:w.length===1?w[0].t:[q?q+(q===1?' question':' questions'):'',s?s+(s===1?' step':' steps')+' for you':''].filter(Boolean).join(', '),opts:[],items:w};
 }
-const wkAnswer=(it,k)=>{if(it.step)return 'done';const o=it.opts.find(x=>x.k===k);return o?.label?`${k} (${o.label})`:k;};
+const wkAnswer=(it,k)=>{if(it.step)return 'done';if(!it.opts.length)return k.replace(/\s+/g,' ').trim();const o=it.opts.find(x=>x.k===k);return o?.label?`${k} (${o.label})`:k;};
 function wkAskHTML(k,picks,off){
   return `<div class="ck-mq ck-wq">${k.items.map((it,i)=>`<div class="ck-mq-row" style="--i:${i}"><span class="n">${i+1}</span><span class="t">${esc(it.t)}</span>`+
-    (it.step||it.opts.length?`<span class="os">${(it.step?[{k:'done',label:'Done'}]:it.opts).map(o=>`<button class="ck-opt" data-ck="wk-pick"${off} data-i="${i}" data-v="${esc(o.k)}" aria-pressed="${picks[i]===o.k}">${esc(it.step?'Done':o.label?o.k+'  '+o.label:o.k)}</button>`).join('')}</span>`:'<small>type your answer</small>')+'</div>').join('')}</div>`;
+    (it.step||it.opts.length?`<span class="os">${(it.step?[{k:'done',label:'Done'}]:it.opts).map(o=>`<button class="ck-opt" data-ck="wk-pick"${off} data-i="${i}" data-v="${esc(o.k)}" aria-pressed="${picks[i]===o.k}">${esc(it.step?'Done':o.label?o.k+'  '+o.label:o.k)}</button>`).join('')}</span>`:k.items.length===1?'<small>type your answer below</small>':`<input class="ck-note-in ck-ans" data-ck-ans data-i="${i}" type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="Type your answer" value="${esc(picks[i]||'')}"${off}>`)+'</div>').join('')}</div>`;
 }
 /* one message with everything picked: "1: yes, 3: done"; a single one is just its answer */
 function wkSend(t,el){
   const a=t.ag,k=a?.ask,p=a?.picks||[];if(k?.kind!=='work')return;
-  const got=k.items.map((it,i)=>p[i]?[i+1,wkAnswer(it,p[i])]:null).filter(Boolean),note=(a.note||'').replace(/\s+/g,' ').trim();if(!got.length&&!note)return;
+  const got=k.items.map((it,i)=>p[i]&&wkAnswer(it,p[i])?[i+1,wkAnswer(it,p[i])]:null).filter(Boolean),note=(a.note||'').replace(/\s+/g,' ').trim();if(!got.length&&!note)return;
   const picked=!got.length?'':k.items.length===1?got[0][1]:got.map(([n,v])=>n+': '+v).join(', ');
   const text=picked&&note?picked+' - '+note:picked||note;
   const from=t.ckTray?.contains(el)&&!wkStill(t)?wkAt(t,el):null,done=JSON.stringify(k.items);ckLock(el);
@@ -8587,8 +8587,12 @@ function ckWindow(t){
   tag.addEventListener('click',e=>{if(!t.el.classList.contains('tray-off'))return;e.stopPropagation();ckFocus(t);});
   st.addEventListener('click',e=>{if(e.target.closest('[data-ck=show-tray]'))ckFocus(t);});
   /* the note box: kept in a.note without a redraw (a pick redraws the tray and puts it back); Enter is Send */
-  tray.addEventListener('input',e=>{if(!e.target.matches('[data-ck-note]'))return;a.note=e.target.value;const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.dataset.lock)b.disabled=!(a.picks?.some(Boolean)||a.note.trim());});
-  tray.addEventListener('keydown',e=>{if(!e.target.matches?.('[data-ck-note]'))return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.disabled)b.click();}});
+  /* the note, and a typed answer to a row with no options (kept in picks, as a pick is; no redraw while typing) */
+  tray.addEventListener('input',e=>{const el=e.target;
+    if(el.matches('[data-ck-ans]')){(a.picks||(a.picks=[]))[+el.dataset.i]=el.value.trim()?el.value:'';}
+    else if(el.matches('[data-ck-note]'))a.note=el.value;else return;
+    const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.dataset.lock)b.disabled=!(a.picks?.some(Boolean)||(a.note||'').trim());});
+  tray.addEventListener('keydown',e=>{if(!e.target.matches?.('[data-ck-note],[data-ck-ans]'))return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.disabled)b.click();}});
   a.sig='';ckTickSync();
 }
 /* one click per question: its answer buttons turn off at once (a double-click sends one answer) */
@@ -8601,7 +8605,7 @@ function ckAskHTML(t,where){
   /* keys: agent.answer */
   if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer"${off} data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
   if(k.kind==='multi')body+=`<div class="ck-mq">${k.items.map((q,i)=>`<div class="ck-mq-row"><span class="n">${i+1}</span><span class="t">${esc(q)}</span><span class="ck-seg"><button data-ck="pick" data-i="${i}" data-v="yes" aria-pressed="${picks[i]==='yes'}">yes</button><button data-ck="pick" data-i="${i}" data-v="no" aria-pressed="${picks[i]==='no'}">no</button></span></div>`).join('')}</div>`;
-  if(k.kind==='work')body+=wkAskHTML(k,picks,off)+`<input class="ck-note-in" data-ck-note type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="${k.items.some(it=>it.step||it.opts.length)?'Add a note (optional)':'Type your answer'}" value="${esc(a.note||'')}"${off}>`;
+  if(k.kind==='work')body+=wkAskHTML(k,picks,off)+`<input class="ck-note-in" data-ck-note type="text" maxlength="2000" autocomplete="off" spellcheck="false" placeholder="${k.items.length>1||k.items.some(it=>it.step||it.opts.length)?'Add a note (optional)':'Type your answer'}" value="${esc(a.note||'')}"${off}>`;
   let quick='';
   if(k.kind==='work')quick=`<button class="ck-qk pri" data-ck="wk-send"${off||(picks.some(Boolean)||(a.note||'').trim()?'':' disabled')}>Send</button><span class="ck-qn">Nothing is sent until you press Send</span>`;
   else if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer"${off} data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks"${off}>Send picks</button>`;
@@ -8637,6 +8641,7 @@ function ckRender(){
         t.ckTray.classList.toggle('fresh',t.ckFresh!==a.askKey);if(t.ckFresh!==a.askKey&&t.wkOpen)wkToggle(t,false);t.ckFresh=a.askKey;
         t.ckTray.innerHTML=ckAskHTML(t,'tray');
         if(f?.ck==='wk-pick')[...t.ckTray.querySelectorAll('[data-ck="wk-pick"]')].find(b=>b.dataset.i===f.i&&b.dataset.v===f.v)?.focus({preventScroll:true});
+        else if(f&&'ckAns' in f){const n=t.ckTray.querySelector(`[data-ck-ans][data-i="${f.i}"]`);if(n){n.focus({preventScroll:true});n.setSelectionRange(n.value.length,n.value.length);}}
         else if(f&&'ckNote' in f){const n=t.ckTray.querySelector('[data-ck-note]');if(n){n.focus({preventScroll:true});n.setSelectionRange(n.value.length,n.value.length);}}}
       else t.ckFresh='';}
     t.ckTray.classList.toggle('on',on);

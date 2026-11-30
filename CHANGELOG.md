@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.10] - 2026-11-30
+
+### Fixed
+
+- "Waiting on you": a question with no options now has its own answer box in its row (it said "type your answer" but there was nowhere to type). The typed answer goes out with the other picks when you press Send.
+
 ## [0.10.9] - 2026-11-30
 
 ### Fixed

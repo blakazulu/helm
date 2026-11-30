@@ -157,6 +157,27 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
     expect(preview.consoleErrors).toEqual([]);
   });
 
+  test('a row with no options has its own answer box; it goes out with the picks and survives a redraw', async ({ preview }) => {
+    const { page } = preview;
+    await js(page, `(t=>{window.__sent=[];t.sess.write=d=>{window.__sent.push(d)};t.state='idle';t.ag.seen=true;t.wk.ts=Date.now();t.wkDone='';t.ag.quietUntil=0;t.ag.askKey='';t.ag.picks=[];t.ag.note='';
+      AGP.screen=()=>({st:'idle',box:true,ask:null,task:'',todo:null,last:'',ctx:null,error:'',subs:[],gone:false,n:1,below:1});
+      wkSet(t,{...t.wk,waiting:[{t:'Does the plan cover it?',step:false,opts:[{k:'yes',label:''},{k:'no',label:''}]},{t:'Native or subagent-driven?',step:false,opts:[]},{t:'Pick the moments',step:true,opts:[]}]});})(${A})`);
+    const tray = page.locator('.e2e-wk .ck-tray.on');
+    const ans = tray.locator('[data-ck-ans]');
+    await expect(ans).toHaveCount(1);
+    await expect(tray.locator('[data-ck-note]')).toHaveAttribute('placeholder', 'Add a note (optional)');
+    await expect(tray.locator('[data-ck=wk-send]')).toBeDisabled();
+    await ans.fill('subagent-driven');
+    await expect(tray.locator('[data-ck=wk-send]')).toBeEnabled();
+    // a pick redraws the tray; the typed answer stays
+    await tray.getByRole('button', { name: 'yes' }).click();
+    await expect(ans).toHaveValue('subagent-driven');
+    expect(await js(page, `window.__sent`)).toEqual([]);
+    await ans.press('Enter');
+    await expect.poll(() => js(page, `window.__sent`)).toEqual(['1: yes, 2: subagent-driven', '\r']);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
   test('a hidden question comes back from the title bar tag, the status label and the Needs you pill', async ({ preview }) => {
     const { page } = preview;
     await js(page, `(t=>{t.state='idle';t.ag.seen=true;t.wk.ts=Date.now();
