@@ -1,6 +1,6 @@
 [package]
 name = "helm"
-version = "0.10.10"
+version = "0.10.11"
 description = "Helm, a desktop terminal board"
 edition = "2024"
 
@@ -38,6 +38,8 @@ nvml-wrapper = "0.13.0"
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).
 webview2-com = "0.39.1"
+# Notifications that react to a click (the notification plugin shows them, but does not tell a Windows app of a click).
+tauri-winrt-notification = "0.8.1"
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Globalization",

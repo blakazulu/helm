@@ -913,13 +913,16 @@ pub async fn hooks_uninstall() -> Result<agents::HooksDone, String> {
 }
 
 /// A desktop notification (an agent finished, failed or waits). The text is
-/// shown, never logged. Sandbox mode logs it and shows nothing.
+/// shown, never logged. Sandbox mode logs it and shows nothing. A click on it
+/// brings Helm to the front and tells the page (`on_click`), which shows the
+/// window it was about.
 #[tauri::command]
 pub fn agent_notify(
     app: tauri::AppHandle,
     kind: String,
     title: String,
     body: String,
+    on_click: Channel<bool>,
 ) -> Result<bool, String> {
     timed_with("agents", "notify", OkLevel::Info, |kv| {
         kv.str("kind", &kind);
@@ -927,12 +930,45 @@ pub fn agent_notify(
             kv.str("shown", "no (sandbox)");
             return Ok(false);
         }
-        use tauri_plugin_notification::NotificationExt;
-        let mut n = app.notification().builder().title(title);
-        if !body.is_empty() {
-            n = n.body(body);
+        #[cfg(windows)]
+        {
+            use tauri::Manager;
+            use tauri_winrt_notification::Toast;
+            // the installed app's AppUserModelID (its Start menu shortcut); a build run from target has none
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let dir = exe.parent();
+            let named = |p: Option<&std::path::Path>, n: &[&str]| {
+                p.and_then(|p| p.file_name()).is_some_and(|f| n.iter().any(|n| f.eq_ignore_ascii_case(n)))
+            };
+            let dev = named(dir, &["debug", "release"]) && named(dir.and_then(|d| d.parent()), &["target"]);
+            let id = if dev { Toast::POWERSHELL_APP_ID.to_string() } else { app.config().identifier.clone() };
+            let mut toast = Toast::new(&id).title(&title);
+            if !body.is_empty() {
+                toast = toast.text1(&body);
+            }
+            let app2 = app.clone();
+            toast = toast.on_activated(move |_| {
+                if let Some(w) = app2.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+                let _ = on_click.send(true);
+                tracing::info!(area = "agents", "notification clicked");
+                Ok(())
+            });
+            toast.show().map_err(|e| e.to_string())?;
         }
-        n.show().map_err(|e| e.to_string())?;
+        #[cfg(not(windows))]
+        {
+            let _ = on_click;
+            use tauri_plugin_notification::NotificationExt;
+            let mut n = app.notification().builder().title(title);
+            if !body.is_empty() {
+                n = n.body(body);
+            }
+            n.show().map_err(|e| e.to_string())?;
+        }
         Ok(true)
     })
 }

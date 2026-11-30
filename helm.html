@@ -8485,7 +8485,8 @@ function ckNotify(t,kind,text){
   /* by default only the project and its state: the screen's text goes out only with Settings > Agents > Show the message */
   const name=ckName(t),title={waiting:name+' needs you',done:name+' finished',failed:name+' failed'}[kind],body=SET.notifyText?String(text||'').slice(0,180):'';
   const rec={kind,title,body,id:t.aid,at:Date.now(),os:IN_TAURI};CK.sent.push(rec);if(CK.sent.length>50)CK.sent.shift();
-  if(IN_TAURI)desktop.helm.notify(kind,title,body).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));
+  /* a click on it brings Helm forward (Rust) and shows this window */
+  if(IN_TAURI)desktop.helm.notify(kind,title,body,()=>{log.info('agents','notification clicked',{kind});if(tiles.includes(t))ckFocus(t);}).then(shown=>{rec.shown=shown;}).catch(e=>log.warn('agents','notification failed',{reason:e?.message??String(e)}));
   else ckNoteCard(kind,title,body,t);
 }
 function ckNoteCard(kind,title,body,t){
@@ -10212,7 +10213,7 @@ function tauriDesktop(){
       agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
-      notify:(kind,title,body)=>call('agent_notify',{kind,title,body}),
+      notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
       indexStart:(root,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('index_start',{root,onEvent:ch});},

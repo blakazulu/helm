@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.11] - 2026-11-30
+
+### Fixed
+
+- Clicking a Windows notification from Helm ("alpha finished", "alpha needs you") now brings Helm to the front and shows that window. Before, the click did nothing.
+
 ## [0.10.10] - 2026-11-30
 
 ### Fixed
