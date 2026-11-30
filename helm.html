@@ -5112,10 +5112,13 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */
   QSB_TERMS.set(host,t);termLinks(t,term,host);if(agent)term.onRender(()=>picLook(t));
-  /* right-click: copies the selected text, else pastes the clipboard (as Windows Terminal does) */
+  /* right-click: copies the selected text, else pastes the clipboard (as Windows Terminal does), unless the program reads the mouse */
   host.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();
     if(term.hasSelection()){navigator.clipboard?.writeText(term.getSelection()).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));term.clearSelection();term.focus();return;}
     term.focus();
+    /* a program that reads the mouse (Claude Code's fullscreen view) gets the right-click itself and pastes on its own:
+       a paste here as well would put the text in twice */
+    if(term.modes.mouseTrackingMode!=='none')return;
     if(IN_TAURI)desktop.helm.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey());
     else navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));});
   host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});

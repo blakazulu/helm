@@ -42,6 +42,18 @@ test.describe('terminal extras (demo)', { tag: ['@demo', '@terminal', '@sidebar'
     expect(await js<string>(page, 'window.__w.join("")')).not.toContain('pasted-e2e');
   });
 
+  test('a program that reads the mouse gets the right-click; Helm does not paste as well', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.term)"), { timeout: 20_000 }).toBe(true);
+    const i = await termIdx(page);
+    await js(page, `(()=>{window.__w=[];Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.resolve(),readText:()=>Promise.resolve('pasted-e2e')}});
+      const t=tiles[${i}];t.sess.write=d=>window.__w.push(d);t.term.write('\x1b[?1000h');})()`);
+    await expect.poll(() => js<string>(page, `tiles[${i}].term.modes.mouseTrackingMode`)).not.toBe('none');
+    await rightClick(page, i);
+    await page.waitForTimeout(300);
+    expect(await js<string>(page, 'window.__w.join("")')).not.toContain('pasted-e2e');
+  });
+
   test('the sidebar menu has Show in File Explorer for a folder and a file', async ({ preview }) => {
     const { page } = preview;
     const label = page.locator('.menu.on .mi .nm', { hasText: /^Show in File Explorer$/ });

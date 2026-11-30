@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.9] - 2026-11-30
+
+### Fixed
+
+- Right-click in a Claude window in fullscreen mode (or any program that uses the mouse) pasted the clipboard twice; Helm now leaves the right-click to that program.
+
 ## [0.10.8] - 2026-11-30
 
 ### Added
