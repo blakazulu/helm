@@ -156,6 +156,31 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
     await expect.poll(() => js(page, `window.__sent`)).toEqual(['Helm Pro', '\r']);
     expect(preview.consoleErrors).toEqual([]);
   });
+
+  test('a hidden question comes back from the title bar tag, the status label and the Needs you pill', async ({ preview }) => {
+    const { page } = preview;
+    await js(page, `(t=>{t.state='idle';t.ag.seen=true;t.wk.ts=Date.now();
+      AGP.screen=()=>({st:'idle',box:true,ask:null,task:'',todo:null,last:'',ctx:null,error:'',subs:[],gone:false,n:1,below:1});
+      wkSet(t,{...t.wk,waiting:[{t:'Which style?',step:false,opts:[{k:'A',label:'Glass card'},{k:'B',label:'Welcome sheet'}]}]});})(${A})`);
+    const win = page.locator('.e2e-wk');
+    const tray = win.locator('.ck-tray');
+    const hide = async () => {
+      await tray.locator('[data-ck=tray-off]').click();
+      await expect(tray).not.toHaveClass(/\bon\b/);
+      await expect(win).toHaveClass(/tray-off/);
+    };
+    await expect(tray).toHaveClass(/\bon\b/);
+    await hide();
+    await win.locator('.bar .ck-tag').click();
+    await expect(tray).toHaveClass(/\bon\b/);
+    await hide();
+    await win.locator('.ck-st .ck-lb.btn').click();
+    await expect(tray).toHaveClass(/\bon\b/);
+    await hide();
+    await page.locator('#ck-need').click();
+    await expect(tray).toHaveClass(/\bon\b/);
+    expect(preview.consoleErrors).toEqual([]);
+  });
 });
 
 test.describe('what runs under a Claude window (app)', { tag: ['@app', '@cockpit'] }, () => {

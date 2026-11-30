@@ -14,6 +14,10 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - A short welcome tour for new users: five steps over the real screen (the board, Claude windows, the Control center, mockup and phone previews, and a start), with a cutout round the part being shown. Skip it at any step with Skip tour or Esc. It shows once, only on a first start, and Settings > About > Welcome tour plays it again.
 - A "Waiting on you" question with options now has a text box: add a note to your pick (sent as "A Glass card - make it smaller"), or answer in your own words without picking. Enter sends.
 
+### Fixed
+
+- A question hidden with Hide can be brought back: click the "NEEDS YOU" tag in the window's title bar or the label in its status row, or use the Needs you pill or Ctrl+J, which now also bring the question back instead of only showing the terminal.
+
 ## [0.10.6] - 2026-11-30
 
 ### Fixed
