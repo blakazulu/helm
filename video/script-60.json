@@ -1,0 +1,47 @@
+{
+  "_about": "The 1-minute Helm explainer (node video/record.mjs --short, node video/narrate.mjs <profile> <folder> [seed] --short). Same format as script.json; slots add up to 60 s.",
+  "scenes": [
+    {
+      "id": "hook",
+      "slot": 5,
+      "card": ["You still open an IDE every morning.", "To write code you barely write anymore."],
+      "narration": "You still open an IDE every morning. [pause 200ms] To write code you barely write anymore."
+    },
+    {
+      "id": "what",
+      "slot": 8,
+      "caption": "One board. Every agent. Every project.",
+      "narration": "Helm is a desktop terminal. Every project, every Claude session, a window on one board. Linked, so you see who started what."
+    },
+    {
+      "id": "cockpit",
+      "slot": 9,
+      "caption": "Stuck? It tells you. One click answers.",
+      "narration": "Your agents do the work. Helm watches them. When one gets stuck, it tells you, and one click answers it."
+    },
+    {
+      "id": "review",
+      "slot": 12,
+      "caption": "Review the diff. Pick the mockup.",
+      "narration": "You don't edit files. You review them. Diffs open beside the agent, and when it makes mockups, you pick one and send it straight back."
+    },
+    {
+      "id": "ship",
+      "slot": 12,
+      "caption": "Phone preview. Ship it.",
+      "narration": "See the site at phone size. Happy? Ship it, right from here."
+    },
+    {
+      "id": "everything",
+      "slot": 6,
+      "caption": "Find anything. Open anything.",
+      "narration": "Search every file instantly. Open anything, from spreadsheets to images."
+    },
+    {
+      "id": "close",
+      "slot": 8,
+      "card": ["[[VS Code|vee ess code]] is where you write code.", "Helm is where you run the people who write it for you.", "Mission control for your agents."],
+      "narration": "[[VS Code|vee ess code]] is where you write code. Helm is where you run the people who write it for you."
+    }
+  ]
+}

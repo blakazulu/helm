@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- A short welcome tour for new users: five steps over the real screen (the board, Claude windows, the Control center, mockup and phone previews, and a start), with a cutout round the part being shown. Skip it at any step with Skip tour or Esc. It shows once, only on a first start, and Settings > About > Welcome tour plays it again.
 - A "Waiting on you" question with options now has a text box: add a note to your pick (sent as "A Glass card - make it smaller"), or answer in your own words without picking. Enter sends.
 
 ## [0.10.6] - 2026-11-30

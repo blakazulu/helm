@@ -12,11 +12,13 @@ import { execFileSync } from 'node:child_process';
 import { HERE, serve, open, startCapture, js, sleep, pointer, keycap } from './lib.mjs';
 
 const OUT = path.join(HERE, 'out');
-const NARRATION = process.env.HELM_NARRATION ?? 'C:/Code/Tools/Voice Studio/output/helm-video';
+const SHORT = process.argv.includes('--short');   /* the 1-minute explainer: video/script-60.json, helm-video-60.mp4 */
+const TAG = SHORT ? 'helm-video-60' : 'helm-video';
+const NARRATION = process.env.HELM_NARRATION ?? `C:/Code/Tools/Voice Studio/output/${TAG}`;
 const SHOTS = process.argv.includes('--shots');
 fs.mkdirSync(OUT, { recursive: true });
 
-const SCENES = JSON.parse(fs.readFileSync(path.join(HERE, 'script.json'), 'utf8')).scenes;
+const SCENES = JSON.parse(fs.readFileSync(path.join(HERE, SHORT ? 'script-60.json' : 'script.json'), 'utf8')).scenes;
 const SLOTS = SCENES.map((s) => s.slot);
 
 const s = await serve();
@@ -74,7 +76,8 @@ await js(page, `(()=>{const orig=makeAgent;
 
 /* ---------- ready: the demo's projects are found; the intro card covers the page before the first frame ---------- */
 await poll(`REPOS.size===3&&tiles.length>=2`);
-await card(`<div class="vl vbig" data-a>IDEs are dead.</div><div class="vs" data-b>Now it's time for something new.</div>`);
+await card(SHORT ? `<div class="vl" data-a>${SCENES[0].card[0]}</div><div class="vs" data-b>${SCENES[0].card[1]}</div>`
+  : `<div class="vl vbig" data-a>IDEs are dead.</div><div class="vs" data-b>Now it's time for something new.</div>`);
 await js(page, `window.__hideCur(true)`);
 await sleep(600);
 
@@ -304,14 +307,135 @@ const chapters = [
   },
 ];
 
-if (chapters.length !== SCENES.length) throw new Error(`script.json has ${SCENES.length} scenes, the recorder ${chapters.length}`);
-for (let i = 0; i < chapters.length; i++) {
+/* The 1-minute cut: the same demo with shorter beats (slots in script-60.json). */
+const shortChapters = [
+  /* 1. hook */
+  async () => {
+    await sleep(250); await reveal('[data-a]');
+    await sleep(1500); await reveal('[data-b]');
+    await sleep(2000);
+  },
+  /* 2. what it is: the board fills, each window linked to the one it came from */
+  async () => {
+    await js(page, `tiles.slice().forEach(t=>closeTile(t))`);
+    await sleep(300);
+    await cardOff(); await sleep(700); await cardGone();
+    await js(page, `window.__hideCur(false)`);
+    await cap(SCENES[1].caption);
+    await js(page, `createTerm({cwd:dfull('nebula-app'),x:830,y:90,w:560,h:300,type:'git status'})`); await sleep(1000);
+    await js(page, `openAgent(DEMO_ROOT+'/styles',{x:90,y:90,w:600,h:400})`); await sleep(1000);
+    await js(page, `createTerm({cwd:dfull('orbit-api'),x:830,y:470,w:560,h:300,type:'git status'})`); await sleep(1000);
+    await js(page, `openAgent(DEMO_ROOT+'/scripts',{x:90,y:540,w:600,h:400})`); await sleep(1000);
+    await js(page, `svRun(dfull('pixel-notes'),'npm run dev')`); await sleep(500);
+    await js(page, `tiles.filter(t=>t.kind==='term'&&/pixel-notes$/.test(t.cwd||'')).forEach(t=>minimize(t))`); await sleep(400);
+  },
+  /* 3. the cockpit: Needs you, Ctrl+J, one click */
+  async () => {
+    await cap(SCENES[2].caption);
+    await poll(`tiles.filter(t=>t.kind==='agent'&&t.ag?.st==='waiting').length>=2`, (v) => v, 8000).catch(() => {});
+    await P.hover(at('#ck-need'), { ms: 700 });
+    await sleep(400);
+    for (let i = 0; i < 2; i++) {
+      await kc('Ctrl + J', 900); await page.keyboard.press('Control+KeyJ'); await sleep(600);
+      await markFront();
+      await P.click(at('[data-vfront] .ck-tray.on .ck-opt').first(), { ms: 600 });
+      await sleep(600);
+    }
+  },
+  /* 4. review: the diff, then the mockup chooser */
+  async () => {
+    await cap(SCENES[3].caption);
+    await answerAll();
+    await js(page, `openPeek(dfull(NP+'styles/theme.css'),{tab:'Diff'})`);
+    await sleep(1800);
+    await page.keyboard.press('Escape'); await sleep(200);
+    await js(page, `tiles.filter(t=>!t.mz).forEach((t,i)=>setTimeout(()=>minimize(t),i*60))`);
+    await sleep(400);
+    await poll(`svState().servers.find(s=>s.st==='running')?.port`);
+    await js(page, `openAgent(dfull('pixel-notes'),{cmd:'claude'})`); await sleep(300);
+    await js(page, `window.__vidMock()`);
+    await js(page, `svPreview(svState().servers.find(s=>s.st==='running'))`); await sleep(300);
+    await js(page, `arrange('cols')`);
+    await sleep(900);
+    const win = page.locator('section.tile.k-preview');
+    await P.click(win.locator('[data-wvt=mockups]'), { ms: 600 }); await sleep(800);
+    for (const v of ['v3-floating', 'v2-compact']) { await P.click(win.locator('.sv-mk', { hasText: v }), { ms: 450 }); await sleep(650); }
+    await P.click(win.locator('[data-wv=send]'), { ms: 500 });
+    await sleep(600);
+    await js(page, `tiles.find(t=>t.kind==='agent'&&/pixel-notes$/.test(t.cwd))?.sess.write('\\r')`);
+    await sleep(900);
+  },
+  /* 5. phone preview, then ship */
+  async () => {
+    await cap(SCENES[4].caption);
+    const win = page.locator('section.tile.k-preview');
+    /* the size buttons work on the running site, not on a mockup: switch the window to the dev server first */
+    await js(page, `(()=>{const t=svPreviews()[0];if(t&&t.pv.mock)t.el.querySelector('[data-wv=pick]')?.click();return true;})()`);
+    const sv = page.locator('.menu .mi', { hasText: ':5173' });
+    await sleep(300);
+    if (await sv.count()) await sv.click();
+    await sleep(400);
+    await P.click(win.locator('[data-wvd=phone]'), { ms: 500 }); await sleep(900);
+    await P.click(win.locator('[data-wv=rot]'), { ms: 400 }); await sleep(800);
+    await P.click(at('[data-ck=open-ship]'), { ms: 500 }); await sleep(500);
+    const sheet = at('.prefs.ck-ship');
+    await P.click(sheet.locator('.pf-it', { hasText: 'nebula-app' }), { ms: 450 }); await sleep(400);
+    await P.click(sheet.locator('[data-sh-msg]'), { ms: 350 });
+    await sheet.locator('[data-sh-msg]').pressSequentially('feat: rate limit the login route', { delay: 10 });
+    await sleep(100);
+    await P.click(sheet.locator('[data-sh=ship]'), { ms: 450 });
+    await poll(`document.querySelectorAll('.prefs.ck-ship .ck-zz').length>=2`, (v) => v, 2500).catch(() => {});
+    await sleep(300);
+    await page.keyboard.press('Escape');
+  },
+  /* 6. find anything, open anything */
+  async () => {
+    await cap(SCENES[5].caption);
+    await P.move(760, 420, 400);
+    await js(page, `document.activeElement?.blur?.();true`);
+    await page.keyboard.press('Shift'); await sleep(90); await page.keyboard.press('Shift'); await sleep(400);
+    if (!(await at('.spot.on').count())) await js(page, `spOpen('names')`);
+    await at('.spot .sp-in').pressSequentially('hdr', { delay: 60 }); await sleep(450);
+    await page.keyboard.press('Enter'); await sleep(700);
+    await page.keyboard.press('Escape'); await sleep(150);
+    const docs = row('docs');
+    await docs.scrollIntoViewIfNeeded();
+    await P.click(docs, { ms: 400 }); await sleep(150);
+    for (const f of ['hero-dusk.webp', 'customers.csv']) {
+      const r = row(f);
+      await r.scrollIntoViewIfNeeded();
+      await P.click(r, { ms: 300 });
+      await sleep(800);
+    }
+    await page.keyboard.press('Escape');
+  },
+  /* 7. close */
+  async () => {
+    await answerAll();
+    await js(page, `closePeek(true)`).catch(() => {});
+    await js(page, `tiles.filter(t=>t.mz).forEach((t,i)=>setTimeout(()=>jump(t,true),i*50))`);
+    await sleep(500);
+    await js(page, `arrange('grid')`);
+    await P.move(1500, 830, 600);
+    await sleep(300);
+    const icon = await js(page, 'drawIcon()');
+    await js(page, `window.__hideCur(true)`);
+    await card(`<div class="vl" data-a>VS Code is where you write code.</div><div class="vl" data-b>Helm is where you run the people who write it for you.</div>`);
+    await sleep(100); await reveal('[data-a]'); await sleep(1300); await reveal('[data-b]'); await sleep(1500);
+    await card(`<img class="vlogo" src="${icon}"><div class="vl vbig" data-a>Helm</div><div class="vs" data-b>Mission control for your agents.</div>`);
+    await sleep(100); await reveal('.vlogo'); await sleep(250); await reveal('[data-a]'); await sleep(500); await reveal('[data-b]'); await sleep(900);
+  },
+];
+
+const RUN = SHORT ? shortChapters : chapters;
+if (RUN.length !== SCENES.length) throw new Error(`the script has ${SCENES.length} scenes, the recorder ${RUN.length}`);
+for (let i = 0; i < RUN.length; i++) {
   marks.push((Date.now() - T0) / 1000);
   next += SLOTS[i] * 1000;
-  try { await chapters[i](); } catch (e) { console.log(`scene ${i + 1} failed: ${e.message.split('\n')[0]}`); }
+  try { await RUN[i](); } catch (e) { console.log(`scene ${i + 1} failed: ${e.message.split('\n')[0]}`); }
   await cap('');
   await shot(i);
-  const over = Date.now() - next;
+  const over = Date.now() - next; if (SHORT) console.log(`scene ${i + 1}: took ${((Date.now() - (T0 + marks[i] * 1000)) / 1000).toFixed(1)} s of ${SLOTS[i]}`);
   if (over > 0) { console.log(`scene ${i + 1} ran ${(over / 1000).toFixed(1)} s over its slot`); next = Date.now(); }
   else await sleep(-over);
 }
@@ -333,7 +457,7 @@ for (let i = 0; i < frames.length; i++) {
 }
 list += `file '${frames[frames.length - 1].name}'\n`;
 fs.writeFileSync(path.join(fdir, 'list.txt'), list);
-const silent = path.join(OUT, 'helm-video-silent.mp4');
+const silent = path.join(OUT, `${TAG}-silent.mp4`);
 execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(fdir, 'list.txt'),
   '-vf', 'fps=30,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-movflags', '+faststart', silent], { stdio: 'inherit' });
 
@@ -345,8 +469,8 @@ clips.forEach((c) => args.push('-i', path.join(NARRATION, c)));
 const lead = 0.4;
 const f = clips.map((_, i) => { const ms = Math.round((marks[i] + lead) * 1000); return `[${i + 1}]adelay=${ms}|${ms}[a${i}]`; }).join(';');
 const mix = clips.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${clips.length}:normalize=0,apad[a]`;
-args.push('-filter_complex', `${f};${mix}`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', path.join(OUT, 'helm-video.mp4'));
+args.push('-filter_complex', `${f};${mix}`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', path.join(OUT, `${TAG}.mp4`));
 execFileSync('ffmpeg', args, { stdio: 'inherit' });
-execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', path.join(OUT, 'helm-video.mp4'), '-vn', '-c:a', 'pcm_s24le', path.join(OUT, 'helm-narration.wav')], { stdio: 'inherit' });
-fs.writeFileSync(path.join(OUT, 'chapters.json'), JSON.stringify({ marks, end }, null, 1));
-console.log('wrote', path.join(OUT, 'helm-video.mp4'));
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', path.join(OUT, `${TAG}.mp4`), '-vn', '-c:a', 'pcm_s24le', path.join(OUT, `${TAG}-narration.wav`)], { stdio: 'inherit' });
+fs.writeFileSync(path.join(OUT, `${TAG}-chapters.json`), JSON.stringify({ marks, end }, null, 1));
+console.log('wrote', path.join(OUT, `${TAG}.mp4`));

@@ -28,6 +28,7 @@
     "@devservers": "dev servers and the preview window",
     "@remote": "CI, live site, PRs and release marks on project rows, rail chips and the changes popover",
     "@settings": "the Settings sheet and settings that are read at start",
+    "@onboarding": "the first-run tour and its replay from Settings > About",
     "@hotkeys": "keyboard shortcuts and browser keys",
     "@terminal": "shells, pty, quoting paths for a shell",
     "@git": "changes, git status, the file watcher",
@@ -99,6 +100,7 @@
       { "anchor": "/* ---- Helm app (Tauri) window:", "tags": ["@frame"] },
       { "anchor": "/* ---- the machine, Android, jobs and watches (round 10", "tags": ["@machine"] },
       { "anchor": "/* ---- dev servers and the preview window (round 11", "tags": ["@devservers"] },
+      { "anchor": "/* ---- first-run tour (mockups/onboarding", "tags": ["@onboarding"] },
       { "anchor": "<script src=\"lib/xterm/xterm.js\"", "tags": ["@boot"] },
       { "anchor": "<div class=\"app\" id=\"app\">", "tags": ["@boot", "@sidebar", "@rail", "@cockpit"] },
       { "anchor": "/* ==================== log ====================", "tags": ["@boot"] },
@@ -146,6 +148,7 @@
       { "anchor": "function guardClose(", "tags": ["@close"] },
       { "anchor": "function tauriDesktop(", "tags": ["@boot", "@terminal"], "stress": true },
       { "anchor": "async function startReal(", "tags": ["@boot"] },
+      { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }
     ]
   },
