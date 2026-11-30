@@ -1,0 +1,2 @@
+# Published library files: keep every byte (e2e/tests/offline.spec.ts checks their hashes)
+lib/xterm/** -text

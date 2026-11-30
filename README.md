@@ -69,7 +69,7 @@ Ready-made installers will appear on the [Releases](https://github.com/blakazulu
 
 Helm starts as administrator by default, so your shells can do admin work without a prompt per window. Windows asks once when Helm opens. Prefer not to? Turn it off in Settings > Administrator.
 
-On its first start, Helm also adds three small hooks to Claude Code's `settings.json` (after a backup), so it always knows when an agent is working, waiting or done. They never record your prompts. Remove them any time in Settings > Agents; uninstalling Helm removes them too.
+The installer also adds six small hooks to Claude Code's `settings.json` (after a backup). They tell Helm when an agent is working, waiting or done and what runs in its background, and tell each Claude in a Helm window to save HTML mockups in the project's `mockups` folder, where Helm shows them. They never record your prompts. Remove them any time in Settings > Agents; uninstalling Helm removes them too.
 
 ### Just looking?
 

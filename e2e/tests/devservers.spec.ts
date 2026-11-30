@@ -247,6 +247,80 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     expect(preview.consoleErrors).toEqual([]);
   });
 
+  test('a mockup window: the list survives the other tabs, and Phone and Server can start what they need', async ({ preview }) => {
+    test.setTimeout(90_000);
+    const { page } = preview;
+    await smallWindows(page);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('pixel-notes')`);
+    await js(page, `(()=>{const t=openPreview({top:${JSON.stringify(top)}});svPvMocks(t,null,true);})()`);
+    const win = page.locator('section.tile.k-preview');
+    const pane = win.locator('.wv-sb');
+    await expect(win.locator('.sv-mk')).toHaveCount(3);
+    await win.locator('.sv-mk', { hasText: 'v2-compact' }).click();
+    // there and back: the list, its thumbnails and the one shown are all there again
+    for (const tab of ['phone', 'server']) {
+      await win.locator(`[data-wvt=${tab}]`).click();
+      await expect(win.locator('.sv-mk')).toHaveCount(0);
+      await win.locator('[data-wvt=mockups]').click();
+      await expect(win.locator('.sv-mk')).toHaveCount(3);
+      await expect(win.locator('.sv-mk.cur')).toContainText('v2-compact');
+    }
+    await win.locator('[data-wvt=phone]').click();
+    await win.locator('[data-wvt=server]').click();
+    await win.locator('[data-wvt=mockups]').click();
+    await expect(win.locator('.sv-mk')).toHaveCount(3);
+
+    // Server: the mockup's folder, the project's own commands, and another project
+    await win.locator('[data-wvt=server]').click();
+    await expect(pane.locator('[data-wvs=serve]')).toHaveText('Serve this mockup');
+    await expect(pane.locator('[data-wvs=run]').first()).toContainText('npm run dev');
+    await expect(pane.locator('[data-wvs=project]')).toBeVisible();
+
+    // Phone: says what it opens up, then one click serves the folder on the network and shows this mockup's address
+    await win.locator('[data-wvt=phone]').click();
+    await expect(pane).toContainText('anyone on your network');
+    await pane.locator('[data-wvs=serve]').click();
+    await expect(win.locator('.wv-url input')).toHaveValue(/^http:\/\/localhost:\d+\/v2-compact\.html$/, { timeout: 20_000 });
+    const s = await js<{ cwd: string; cmd: string; local: boolean }>(page, `(s=>({cwd:s.t.cwd,cmd:s.cmd,local:!!s.local}))(svFind(svPreviews()[0].pv.k))`);
+    expect(s.cwd).toBe(await js(page, `dfull('pixel-notes/mockups')`));
+    expect(s.cmd).toMatch(/^python -m http\.server \d+ --bind 0\.0\.0\.0$/);
+    expect(s.local).toBe(false);
+    await expect(pane.locator('.sv-qr')).toHaveAttribute('data-qr', /^http:\/\/192\.168\.1\.24:\d+\/v2-compact\.html$/);
+    // the preview stays in front of the terminal it started
+    expect(await js(page, `front===svPreviews()[0]`)).toBe(true);
+
+    // another mockup from the same folder uses the server that runs
+    await win.locator('[data-wvt=mockups]').click();
+    await win.locator('.sv-mk', { hasText: 'v1-classic' }).click();
+    await win.locator('[data-wvt=phone]').click();
+    const terms = await js<number>(page, `tiles.filter(t=>t.kind==='term').length`);
+    await pane.locator('[data-wvs=serve]').click();
+    await expect(pane.locator('.sv-qr')).toHaveAttribute('data-qr', /\/v1-classic\.html$/);
+    expect(await js(page, `tiles.filter(t=>t.kind==='term').length`)).toBe(terms);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('a preview with no server starts a project from its Server tab', async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    await smallWindows(page);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await js(page, `SVP.tab='server';openPreview({top:dfull('scripts')});1`);
+    const win = page.locator('section.tile.k-preview');
+    const pane = win.locator('.wv-sb');
+    // a folder with nothing to start says so, and another project can be chosen
+    await expect(pane).toContainText('Nothing to start in scripts');
+    await expect(pane.locator('[data-wvs=run]')).toHaveCount(0);
+    await pane.locator('[data-wvs=project]').click();
+    await page.locator('.menu .mi', { hasText: 'pixel-notes' }).click();
+    await pane.locator('[data-wvs=run]', { hasText: 'npm run dev' }).click();
+    await expect(pane).toContainText(/Starting|Local/);
+    await expect(win.locator('.wv-url input')).toHaveValue('http://localhost:5173/', { timeout: 20_000 });
+    await expect(pane.locator('.sv-tail')).toContainText('Local');
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
   test('ports are only polled while something shows them', async ({ preview }) => {
     const { page } = preview;
     await expect.poll(() => js(page, `!!SV.b`), { timeout: 10_000 }).toBe(true);

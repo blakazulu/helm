@@ -75,6 +75,19 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     expect(e.ask?.opts).toHaveLength(3);
   });
 
+  test('the hint Claude Code shows at the right edge (● high · /effort) is no message', () => {
+    const rule = '─'.repeat(109);
+    const hint = ' '.repeat(92) + '● high · /effort';
+    const foot = [hint, rule, '❯ ', rule, '  auto mode on (shift+tab to cycle)'];
+    // it sits between the spinner and the input box: Claude is still working
+    const busy = AGP.screen(['● I will run the tests.', '', '✻ Running the tests… (12s · esc to interrupt)', '', ...foot]);
+    expect(busy).toMatchObject({ st: 'working', box: true, task: 'Running the tests', last: 'I will run the tests.' });
+    // idle: Claude's last message is the real one, so its question counts
+    const idle = AGP.screen(['● Done.', '', '● Should I push it?', '', ...foot]);
+    expect(idle).toMatchObject({ st: 'waiting', box: true, last: 'Should I push it?' });
+    expect(AGP.screen(['Claude Code v2.1.332', '', ...foot])).toMatchObject({ st: 'idle', last: '' });
+  });
+
   test('working: the spinner task, the todo list, the last tool line, context and a subagent', () => {
     const p = read(S.working);
     expect(p.st).toBe('working');

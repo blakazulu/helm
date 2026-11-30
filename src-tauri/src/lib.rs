@@ -1,6 +1,7 @@
 mod admin;
 mod agents;
 mod android;
+mod automodel;
 mod claude;
 mod clip;
 mod closing;
@@ -27,13 +28,16 @@ mod remote;
 mod search;
 mod servers;
 mod settings;
+mod statusline;
 mod transfer;
 mod watch;
+mod winstate;
+mod work;
 
 use std::time::Instant;
 
-/// Whether the main window must be shown at startup: a window created hidden
-/// (the test build) that sandbox mode will not place and show.
+/// Whether the main window must be shown at startup: it is created hidden, and
+/// only sandbox mode shows its own.
 fn must_show(sandbox: bool, visible: bool) -> bool {
     !sandbox && !visible
 }
@@ -282,6 +286,14 @@ pub fn run() {
     if let Some(code) = agents::hook_main() {
         std::process::exit(code);
     }
+    // Claude Code's status line in a Helm window (helm.exe --status-line): keep the row's numbers, exit.
+    if let Some(code) = statusline::main() {
+        std::process::exit(code);
+    }
+    // The installer (helm.exe --install-hooks): put Helm's hooks in, exit.
+    if let Some(code) = agents::install_hooks_main() {
+        std::process::exit(code);
+    }
     // The uninstaller (helm.exe --remove-hooks): take Helm's hooks out, exit.
     if let Some(code) = agents::remove_hooks_main() {
         std::process::exit(code);
@@ -313,7 +325,7 @@ pub fn run() {
     perf::start_sampler();
     // Create the kill-on-close job before any child process starts.
     job::global();
-    // Claude Code hooks: Helm puts them in once, on its first start.
+    // Claude Code hooks: Helm puts them in once (normally the installer already did).
     std::thread::spawn(agents::auto_install_at_start);
     tauri::Builder::default()
         .manage(pty::Ptys::default())
@@ -363,7 +375,10 @@ pub fn run() {
                 .build(),
         )
         // A close request the page does not answer in time closes Helm anyway.
-        .on_window_event(closing::on_window_event)
+        .on_window_event(|window, event| {
+            winstate::on_window_event(window, event);
+            closing::on_window_event(window, event);
+        })
         .setup(move |app| {
             use tauri::Manager;
             // The watcher never reports Helm's own writes (log, settings,
@@ -379,19 +394,26 @@ pub fn run() {
                 // (e2e/tauri.e2e.json); it opens on the test screen, never the
                 // primary one first. Normal launches skip this.
                 let sandbox = e2e::active();
+                // Where it was last time (maximized the first time), while it
+                // is still hidden. Sandbox mode places its window first.
+                if !sandbox {
+                    winstate::restore(&main);
+                }
                 if sandbox {
                     let conf = app.config().app.windows.iter().find(|w| w.label == "main");
                     let size = conf.map_or((1280.0, 820.0), |w| (w.width, w.height));
-                    e2e::place_window(&main, size, conf.is_none_or(|w| w.focus));
+                    e2e::place_window(&main, size);
+                    winstate::restore(&main);
                 } else if must_show(sandbox, main.is_visible().unwrap_or(true)) {
-                    // A test build started by hand (no HELM_E2E): its window was
-                    // created hidden, and nothing else would ever show it.
-                    let _ = main.show();
+                    // The window is created hidden, and shown once in place.
+                    if let Err(e) = main.show() {
+                        tracing::error!(
+                            area = "window",
+                            reason = e.to_string().as_str(),
+                            "show failed"
+                        );
+                    }
                     let _ = main.set_focus();
-                    tracing::info!(
-                        area = "window",
-                        "hidden window shown (test build without sandbox mode)"
-                    );
                 }
                 // No browser keys in an app: F5 or Ctrl+R would reload the page and
                 // end every shell. The page blocks them too (helm.html).
@@ -469,6 +491,11 @@ pub fn run() {
             commands::git_run,
             commands::agents_info,
             commands::agents_states,
+            commands::agents_status,
+            commands::agents_work,
+            commands::agents_click,
+            commands::auto_models,
+            commands::set_auto_models,
             commands::agents_forget,
             commands::agents_watch,
             commands::hooks_plan,

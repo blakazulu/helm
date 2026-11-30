@@ -15,6 +15,7 @@
         "windowEffects": { "effects": ["mica"] },
         "dragDropEnabled": false,
         "visible": false,
+        "focus": false,
         "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion --remote-debugging-port=0 --disable-backgrounding-occluded-windows --disable-renderer-backgrounding"
       }
     ],
@@ -23,9 +24,9 @@
         "default",
         {
           "identifier": "e2e",
-          "description": "Test builds only (npm run e2e): lets the tests resize the Helm window from the page, and keep it on top during a real mouse drag",
+          "description": "Test builds only (npm run e2e): lets the tests resize and move the Helm window from the page, and keep it on top during a real mouse drag",
           "windows": ["main"],
-          "permissions": ["core:window:allow-set-size", "core:window:allow-set-always-on-top"]
+          "permissions": ["core:window:allow-set-size", "core:window:allow-set-position", "core:window:allow-set-always-on-top"]
         }
       ]
     }

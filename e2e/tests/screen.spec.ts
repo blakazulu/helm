@@ -61,4 +61,18 @@ test.describe('test screen', { tag: ['@app', '@frame'] }, () => {
     expect(log()).toContain(`screen="${expected.name}"`);
     expect(app.consoleErrors).toEqual([]);
   });
+
+  test('the app window never takes the keyboard focus, not even when it is restored', async ({ app, sandbox }) => {
+    const log = () => logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('');
+    await expect.poll(log).toContain('test window takes no focus');
+    const win = (call: string) => app.page.evaluate((c) => (window as any).__TAURI__.window.getCurrentWindow()[c](), call);
+    expect(await win('isVisible')).toBe(true);
+    expect(await win('isFocused')).toBe(false);
+    await win('minimize');
+    await expect.poll(() => win('isMinimized')).toBe(true);
+    await win('unminimize');
+    await expect.poll(() => win('isMinimized')).toBe(false);
+    expect(await win('isFocused')).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
 });

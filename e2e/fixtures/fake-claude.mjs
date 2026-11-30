@@ -224,6 +224,8 @@ if (CTRL)
     } catch {
       return;
     }
+    // created, but the test has not filled it yet: deleting it now would lose the command
+    if (!c) return;
     fs.rmSync(CTRL, { force: true });
     if (c === 'swapcmd' && mode === 'menu') {
       // the same question and options, another command (a second permission dialog in a row)

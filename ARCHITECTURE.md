@@ -4,7 +4,7 @@ A map of how Helm fits together, for anyone who wants to read, change or fork it
 
 ## The big idea: one page, a Rust backend under it
 
-All of Helm's interface is one self-contained web page, [`helm.html`](helm.html): styles, markup and a single script, with no build step. Helm is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
+All of Helm's interface is one self-contained web page, [`helm.html`](helm.html): styles, markup and a single script, with no build step. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Helm starts without the internet. Helm is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
 
 | Mode | Where it runs | What gives it real powers |
 | --- | --- | --- |
@@ -104,7 +104,7 @@ Only active projects are watched (the root's project, visible rows, projects wit
 
 ### Agent state
 
-Helm never asks a model what Claude is doing. It reads the bottom of the terminal's screen with a pure parser (`AGP`) on the busy and idle edges, after you type, and every 1.5 seconds for agents in view while Helm has the focus. Optional Claude Code hooks write small state files that a watcher picks up, and the newer reading wins. Every view (status strip, bar button, hover card, cockpit) reads the same model, `t.ag`, and repaints once per frame.
+Helm never asks a model what Claude is doing. It reads the bottom of the terminal's screen with a pure parser (`AGP`) on the busy and idle edges, after you type, and every 1.5 seconds for agents in view while Helm has the focus. Optional Claude Code hooks write small state files that a watcher picks up, and the newer reading wins. Two more hooks only tell Claude to save HTML mockups in the project's `mockups` folder, which Helm watches. Every view (status strip, bar button, hover card, cockpit) reads the same model, `t.ag`, and repaints once per frame.
 
 ### Search
 
@@ -112,7 +112,7 @@ The file name index is built off the main thread when the sidebar folder is set,
 
 ## Security model
 
-- **The page is locked down.** A strict Content Security Policy: scripts only from the page itself (Tauri adds hashes for its inline script) and from jsdelivr, where preview libraries are pinned to exact versions with integrity hashes. Frames may only load Helm's own preview origins.
+- **The page is locked down.** A strict Content Security Policy: scripts only from Helm itself (Tauri adds hashes for its inline script) and from jsdelivr, where the PDF, Word and Excel preview libraries are pinned to exact versions with integrity hashes. Frames may only load Helm's own preview origins.
 - **Previews get their own origins.** HTML previews load from `helmpreview://`, video from `helmmedia://` (random one-file tokens), dev servers inside a wrapper on `helmdev://`. None can reach the network or Helm's backend.
 - **Patched Tauri.** WebView2 gives every frame Tauri's internals, so the vendored Tauri only serves channel data to Helm's own origin. A test tries to steal terminal output from a frame and must fail.
 - **Everything ends with Helm.** All child processes join a Windows job with kill-on-close.

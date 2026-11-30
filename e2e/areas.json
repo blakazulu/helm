@@ -39,6 +39,7 @@
   "rust": {
     "admin.rs": { "tags": ["@admin"] },
     "agents.rs": { "tags": ["@cockpit"] },
+    "automodel.rs": { "tags": ["@cockpit", "@settings"] },
     "android.rs": { "tags": ["@machine"] },
     "claude.rs": { "tags": ["@rail"] },
     "clip.rs": { "tags": ["@clipboard"] },
@@ -68,8 +69,11 @@
     "search.rs": { "tags": ["@search"], "stress": true },
     "servers.rs": { "tags": ["@devservers"] },
     "settings.rs": { "tags": ["@settings", "@admin"] },
+    "statusline.rs": { "tags": ["@cockpit"] },
+    "work.rs": { "tags": ["@cockpit"] },
     "transfer.rs": { "tags": ["@clipboard", "@sidebar"] },
-    "watch.rs": { "tags": ["@git"], "stress": true }
+    "watch.rs": { "tags": ["@git"], "stress": true },
+    "winstate.rs": { "tags": ["@frame"] }
   },
   "html": {
     "file": "helm.html",
@@ -95,7 +99,7 @@
       { "anchor": "/* ---- Helm app (Tauri) window:", "tags": ["@frame"] },
       { "anchor": "/* ---- the machine, Android, jobs and watches (round 10", "tags": ["@machine"] },
       { "anchor": "/* ---- dev servers and the preview window (round 11", "tags": ["@devservers"] },
-      { "anchor": "<script src=\"https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js\"", "tags": ["@boot"] },
+      { "anchor": "<script src=\"lib/xterm/xterm.js\"", "tags": ["@boot"] },
       { "anchor": "<div class=\"app\" id=\"app\">", "tags": ["@boot", "@sidebar", "@rail", "@cockpit"] },
       { "anchor": "/* ==================== log ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== helpers ====================", "tags": ["@boot", "@dialogs"] },
@@ -115,6 +119,7 @@
       { "anchor": "/* ==================== scrollbars: one quiet overlay", "tags": ["@scrollbars"] },
       { "anchor": "/* ==================== media previews: images, video and audio", "tags": ["@media"] },
       { "anchor": "/* ==================== the board ====================", "tags": ["@board", "@windows"] },
+      { "anchor": "/* ---- a Claude session's place ----", "tags": ["@windows", "@rail", "@cockpit"] },
       { "anchor": "function makeWindow(", "tags": ["@windows"] },
       { "anchor": "function createTerm(", "tags": ["@terminal", "@windows"], "stress": true },
       { "anchor": "/* ==================== peek, then pin", "tags": ["@files"] },
@@ -161,10 +166,12 @@
     { "glob": "e2e/fixtures/recycle.ts", "tags": ["@sidebar"] },
     { "glob": "e2e/fixtures/mouse.ts", "tags": ["@windows", "@sidebar", "@board"] },
     { "glob": "**/*.md", "tags": "none" },
+    { "glob": "lib/**", "tags": "full", "stress": true },
     { "glob": "docs/**", "tags": "none" },
     { "glob": "mockups/**", "tags": "none" },
     { "glob": ".claude/**", "tags": "none" },
     { "glob": ".gitignore", "tags": "none" },
+    { "glob": ".gitattributes", "tags": ["@boot"] },
     { "glob": "src-tauri/src/*.rs", "tags": "rust" },
     { "glob": "helm.html", "tags": "html" }
   ]

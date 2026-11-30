@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::e2e;
+use crate::{agents, e2e};
 
 /// The settings. A missing file, or a missing field, means the default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -21,6 +21,10 @@ pub struct AppSettings {
     /// Helm put its Claude Code hooks in once (or found them there), on its
     /// first start; it never does again, so an Uninstall stays uninstalled.
     pub hooks_auto: bool,
+    /// The set of hooks (`agents::HOOKS_SET`) Helm last put in or left out on
+    /// purpose; 0 before sets were counted. A newer Helm with more hooks adds
+    /// them once, unless the user took Helm's hooks out.
+    pub hooks_set: u32,
 }
 
 impl Default for AppSettings {
@@ -28,6 +32,7 @@ impl Default for AppSettings {
         AppSettings {
             start_admin: true,
             hooks_auto: false,
+            hooks_set: 0,
         }
     }
 }
@@ -80,13 +85,15 @@ pub fn save_to(file: &Path, s: &AppSettings) -> Result<(), String> {
 }
 
 /// Settings > Agents Install or Uninstall: the user chose, so Helm never puts
-/// the hooks in by itself again (`hooks_auto`). The other settings stay.
+/// this set of hooks in by itself again (`hooks_auto`, `hooks_set`). The other
+/// settings stay.
 pub fn mark_hooks_chosen_at(file: &Path) -> Result<(), String> {
     let mut s = load_from(file);
-    if s.hooks_auto {
+    if s.hooks_auto && s.hooks_set >= agents::HOOKS_SET {
         return Ok(());
     }
     s.hooks_auto = true;
+    s.hooks_set = agents::HOOKS_SET;
     save_to(file, &s)
 }
 
@@ -117,6 +124,7 @@ mod tests {
         mark_hooks_chosen_at(&f).unwrap();
         let s = load_from(&f);
         assert!(s.hooks_auto && !s.start_admin);
+        assert_eq!(s.hooks_set, agents::HOOKS_SET);
         // a missing file gets the defaults plus the choice
         let g = dir.path().join("new").join("settings.json");
         mark_hooks_chosen_at(&g).unwrap();

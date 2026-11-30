@@ -38,9 +38,10 @@ cargo clippy
 | Path | What it is |
 | --- | --- |
 | `helm.html` | The whole front end: styles, markup and one script. No build step. |
+| `lib/` | xterm.js, built into Helm: the published files, unchanged, with their MIT licenses (see `lib/README.md`). |
 | `src-tauri/` | The Windows app: Rust backend, Tauri config, icons, installer hooks. |
 | `src-tauri/vendor/tauri/` | Tauri 2.12.7 with one security patch (see `vendor/HELM-PATCH.md`). It keeps its own license (MIT or Apache-2.0, files in that folder). |
-| `tools/` | `preview.ps1` (demo page) and `build-web.ps1` (wraps the page for the app). |
+| `tools/` | `preview.ps1` (demo page) and `build-web.ps1` (wraps the page for the app and adds `lib/`). |
 | `e2e/` | Playwright tests for the app and the demo, plus stress and performance runs. |
 | `docs/` | Architecture deep dive, design decisions, roadmap, stress results. |
 | `mockups/` | The design round in progress (reference only, not shipped). |

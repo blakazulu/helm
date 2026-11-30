@@ -158,6 +158,7 @@ function select({ files }) {
     if (!rule) { full.push(`${file}: not in e2e/areas.json`); continue; }
     if (rule.stress) stress.add(file);
     if (rule.tags === 'none') { none.push(file); continue; }
+    if (rule.tags === 'full') { full.push(`${file}: used by everything`); continue; }
     if (rule.tags === 'spec') { const t = specTags(file); if (!t.length) full.push(`${file}: no area tags found`); t.forEach((x) => add(x, file)); continue; }
     if (rule.tags === 'rust') {
       const name = file.split('/').pop();
@@ -237,6 +238,6 @@ if (sel.full.length) {
   console.log(`  ${MAP.smoke.padEnd(13)} always`);
 }
 if (sel.rust.size || sel.rustAll) status = runRust(sel.rust, sel.rustAll) || status;
-if (sel.stress.size) console.log(`\nStress reminder: terminal, pty, watcher or search code changed (${[...sel.stress].join(', ')}).\n  Run \`npm run stress\` before the next release.`);
+if (sel.stress.size) console.log(`\nStress reminder: terminal, pty, watcher or search code changed (${[...sel.stress].join(', ')}).\n  Run \`npm run stress\` only when asked to.`);
 if (opt.e2e) status = runE2E(sel.full.length ? null : [...sel.tags.keys(), MAP.smoke]) || status;
 process.exit(status);

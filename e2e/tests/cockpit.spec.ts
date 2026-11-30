@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
-import { REPO, sandboxData } from '../fixtures/paths';
+import { APP_EXE, REPO, sandboxData } from '../fixtures/paths';
 import { launchApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -257,6 +257,8 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     fs.mkdirSync(path.dirname(settings), { recursive: true });
     const original = JSON.stringify({ model: 'opus', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }, null, 2);
     fs.writeFileSync(settings, original);
+    // a key pressed in the first moments after the page loads never reaches it: wait for the first terminal
+    await expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
     // Settings > Agents > Install: shows what it adds first
     await page.keyboard.press('Control+Comma');
     await page.locator('.prefs .pf-it[data-sec=agents]').click();
@@ -278,7 +280,20 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(merged.model).toBe('opus');
     expect(merged.hooks.Stop).toHaveLength(2);
     expect(merged.hooks.Stop[0].hooks[0].command).toBe('echo mine');
-    for (const ev of ['Notification', 'Stop', 'UserPromptSubmit']) expect(JSON.stringify(merged.hooks[ev])).toContain('--agent-hook');
+    for (const ev of ['Notification', 'Stop', 'UserPromptSubmit', 'SessionStart', 'SubagentStart', 'SubagentStop']) expect(JSON.stringify(merged.hooks[ev])).toContain('--agent-hook');
+    // the hook's own program: a Claude that starts in a Helm window is told where mockups go, one elsewhere is not
+    const run = (event: string, env: Record<string, string>) =>
+      execFileSync(APP_EXE, ['--agent-hook'], { input: JSON.stringify({ hook_event_name: event, session_id: 's' }), env: { ...process.env, HELM_AGENT_ID: '', HELM_AGENT_DIR: '', ...env }, encoding: 'utf8' });
+    const inHelm = { HELM_AGENT_ID: 'e2e-note', HELM_AGENT_DIR: path.join(sandboxData(sandbox), 'note') };
+    for (const ev of ['SessionStart', 'SubagentStart']) {
+      const out = JSON.parse(run(ev, inHelm)).hookSpecificOutput;
+      expect(out.hookEventName).toBe(ev);
+      expect(out.additionalContext).toContain('mockups/ at the project root');
+      expect(run(ev, {})).toBe('');
+    }
+    expect(fs.existsSync(inHelm.HELM_AGENT_DIR)).toBe(false); // no agent id in these: nothing to keep
+    // the others would reach Claude too, so they print nothing
+    expect(run('UserPromptSubmit', inHelm)).toBe('');
     // a fake Claude that runs the hooks the way Claude Code does
     const logH = path.join(sandbox, '.helm-e2e', 'fake-h.jsonl');
     await useFake(page, logH, { FAKE_CLAUDE_HOOKS: settings });
@@ -410,7 +425,7 @@ test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] 
     fs.writeFileSync(settings, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo mine' }] }] } }));
     const hooked = () => {
       const v = JSON.parse(fs.readFileSync(settings, 'utf8'));
-      return ['Notification', 'Stop', 'UserPromptSubmit'].every((ev) => JSON.stringify(v.hooks?.[ev] ?? []).includes('--agent-hook'));
+      return ['Notification', 'Stop', 'UserPromptSubmit', 'SessionStart', 'SubagentStart', 'SubagentStop'].every((ev) => JSON.stringify(v.hooks?.[ev] ?? []).includes('--agent-hook'));
     };
     const env = { HELM_E2E_HOOKS_AUTO: '1' };
     // a key pressed in the first moments after the page loads never reaches it: wait for the first terminal
@@ -444,6 +459,45 @@ test.describe('Claude Code hooks on a first start', { tag: ['@app', '@cockpit'] 
       } finally {
         await run.stop();
       }
+    } finally {
+      await removeSandbox(root);
+    }
+  });
+
+  test('the installer puts them in, also after its own uninstall step; a removal in Settings stays', async () => {
+    const root = makeSandbox();
+    const claude = path.join(root, '.claude', 'settings.json');
+    const own = path.join(sandboxData(root), 'settings.json');
+    const helm = (arg: string) => execFileSync(APP_EXE, [arg], { env: { ...process.env, HELM_E2E: '1', HELM_E2E_ROOT: root, HELM_E2E_HOOKS_AUTO: '1' } });
+    const count = () => (fs.readFileSync(claude, 'utf8').match(/--agent-hook/g) ?? []).length;
+    try {
+      // no Claude Code yet: nothing is made
+      fs.rmSync(path.dirname(claude), { recursive: true, force: true });
+      helm('--install-hooks');
+      expect(fs.existsSync(claude)).toBe(false);
+      fs.mkdirSync(path.dirname(claude), { recursive: true });
+      fs.writeFileSync(claude, JSON.stringify({ model: 'opus' }));
+      helm('--install-hooks');
+      expect(count()).toBe(6);
+      expect(JSON.parse(fs.readFileSync(own, 'utf8'))).toMatchObject({ hooks_auto: true, hooks_set: 2 });
+      // "Uninstall before installing", then the new version
+      helm('--remove-hooks');
+      expect(count()).toBe(0);
+      helm('--install-hooks');
+      expect(count()).toBe(6);
+      // an update from 0.10.3, whose hooks are the first three
+      const v = JSON.parse(fs.readFileSync(claude, 'utf8'));
+      delete v.hooks.SessionStart;
+      delete v.hooks.SubagentStart;
+      delete v.hooks.SubagentStop;
+      fs.writeFileSync(claude, JSON.stringify(v));
+      fs.writeFileSync(own, JSON.stringify({ start_admin: true, hooks_auto: true }));
+      helm('--install-hooks');
+      expect(count()).toBe(6);
+      // removed in Settings (its state: chosen, none there): stays out
+      fs.writeFileSync(claude, JSON.stringify({ model: 'opus' }));
+      helm('--install-hooks');
+      expect(count()).toBe(0);
     } finally {
       await removeSandbox(root);
     }

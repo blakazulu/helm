@@ -116,14 +116,13 @@ export async function screenPointOf(page: Page, selector: string, dx = 0, dy = 0
   return screenPoint(page, box.x + box.width / 2 + dx, box.y + box.height / 2 + dy);
 }
 
-/** Keeps the app's window above the others while `fn` runs, so a real drag lands on it. */
+/**
+ * Keeps the app's window above the others while `fn` runs, so a real drag lands on it. Never asks for the focus:
+ * test windows do not take it, and Tauri's setFocus presses a real Alt key when Windows refuses.
+ */
 export async function onTop<T>(page: Page, fn: () => Promise<T>): Promise<T> {
   const set = (on: boolean) =>
-    page.evaluate(async (on) => {
-      const win = (window as any).__TAURI__.window.getCurrentWindow();
-      await win.setAlwaysOnTop(on);
-      if (on) await win.setFocus();
-    }, on);
+    page.evaluate((on) => (window as any).__TAURI__.window.getCurrentWindow().setAlwaysOnTop(on), on);
   await set(true);
   try {
     return await fn();

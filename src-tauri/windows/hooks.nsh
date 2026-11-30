@@ -9,8 +9,18 @@
 ; installs skip the finish page; Tauri still makes the shortcut there unless /NS.)
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 ;
-; Helm puts its Claude Code hooks into ~/.claude/settings.json on its first
-; start. Before Helm's files go (never during an update), Helm takes them out
+; Claude Code hooks: once Helm's files are in place (a first install or an
+; update), Helm puts its hooks into ~/.claude/settings.json (helm.exe
+; --install-hooks, after a backup). An update may run the old uninstaller first
+; (the default choice on the reinstall page), which takes them out: they come
+; back here. It leaves them out if the user removed them in Helm's Settings,
+; and if Claude Code is not there yet (Helm's next start tries again). It
+; always exits 0.
+!macro NSIS_HOOK_POSTINSTALL
+  ExecWait '"$INSTDIR\helm.exe" --install-hooks'
+!macroend
+;
+; Before Helm's files go (never during an update), Helm takes them out
 ; again (helm.exe --remove-hooks, after a backup), so Claude Code never runs a
 ; program that is gone.
 !macro NSIS_HOOK_PREUNINSTALL
@@ -33,6 +43,8 @@
     RMDir /r "$LOCALAPPDATA\Helm\logs"
     Delete "$LOCALAPPDATA\Helm\settings.json"
     Delete "$LOCALAPPDATA\Helm\settings.json.tmp"
+    Delete "$LOCALAPPDATA\Helm\window.json"
+    Delete "$LOCALAPPDATA\Helm\window.json.tmp"
     ; copies of Claude Code's settings and the hook state files
     RMDir /r "$LOCALAPPDATA\Helm\backups"
     RMDir /r "$LOCALAPPDATA\Helm\agents"

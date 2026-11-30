@@ -106,6 +106,20 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
     for (const label of ['Open', 'Pin to board', 'Show in sidebar', 'Show in Explorer', 'Copy path', 'Open its folder in a new terminal']) {
       await expect(page.locator('.menu .mi', { hasText: label }).first()).toBeVisible();
     }
+    // every item is one line, at the default text size and at a large one
+    const lines = () =>
+      page.locator('.menu .mi .nm').evaluateAll((els) =>
+        els.map((e) => {
+          const r = document.createRange();
+          r.selectNodeContents(e);
+          return new Set([...r.getClientRects()].map((c) => Math.round(c.top))).size;
+        }),
+      );
+    expect(Math.max(...(await lines()))).toBe(1);
+    const k = await js<string>(page, `document.documentElement.style.getPropertyValue('--k')`);
+    await js(page, `document.documentElement.style.setProperty('--k','1.7')`);
+    expect(Math.max(...(await lines()))).toBe(1);
+    await js(page, `document.documentElement.style.setProperty('--k',${JSON.stringify(k)})`);
     await page.locator('.menu .mi', { hasText: 'Show in sidebar' }).click();
     await expect.poll(() => js<string[]>(page, `[...document.querySelectorAll('#tree .row.sel')].map(r=>r.dataset.path)`), { timeout: 8000 }).toEqual([file]);
 

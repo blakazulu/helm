@@ -27,6 +27,18 @@ test.describe('app smoke', { tag: ['@app', '@boot'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('a focus while Helm still starts never looks for the demo folder on the real disk', async ({ app }) => {
+    const { page } = app;
+    await expect.poll(() => page.evaluate(() => (globalThis as any).eval('REAL&&tiles.some(t=>t.term)')), { timeout: 30_000 }).toBe(true);
+    // the moment between real mode and the real folder: what was asked of the disk then, and once there is a folder
+    const asked = await page.evaluate(() =>
+      (globalThis as any).eval(`(async()=>{const root=rootPath,list=FS.list,got=[];FS.list=d=>{got.push(d);return list(d);};
+        while(syncing)await new Promise(r=>setTimeout(r,20));
+        try{rootPath=DEMO_TOP;await syncListings();const early=got.length;rootPath=root;await syncListings();return [early,got.includes(root)];}finally{rootPath=root;FS.list=list;}})()`),
+    );
+    expect(asked).toEqual([0, true]);
+  });
+
   test('logs into the sandbox, not into the user log folder', async ({ app, sandbox }) => {
     await expect.poll(() => logFiles(sandboxLogs(sandbox)).length).toBeGreaterThan(0);
     const text = () => logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('');

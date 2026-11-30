@@ -2,44 +2,71 @@
 //! and the desktop notifications of the agent cockpit.
 //!
 //! - **Hook mode.** `helm.exe --agent-hook` is what Claude Code runs for its
-//!   `Notification`, `Stop` and `UserPromptSubmit` hooks once the user installs
-//!   Helm's hooks (Settings > Agents). It reads the hook's JSON from stdin and,
+//!   hooks (`EVENTS`) once Helm's hooks are in. For `Notification`, `Stop`
+//!   and `UserPromptSubmit` (`STATE_EVENTS`) it reads the hook's JSON from stdin and,
 //!   only inside a Helm terminal (`HELM_AGENT_ID` and `HELM_AGENT_DIR` set on
 //!   the shell by Helm), writes a small state file `<dir>\<id>.json`: the event,
 //!   a kind (permission, idle, other), the session id and the time. Never the
 //!   prompt or the notification's text. It always exits 0 at once, so a hook
 //!   can never hold Claude up or show an error.
+//! - **Where mockups go.** For `SessionStart` and `SubagentStart` (again only
+//!   inside a Helm terminal) hook mode writes no state; it prints one fixed
+//!   note (`MOCKUPS_NOTE`) that Claude Code adds to Claude's context: save
+//!   HTML mockups in the project's `mockups` folder, the one Helm watches.
+//!   The other events print nothing (Claude would read it).
 //! - **State files** live in `<app data dir>\agents` (`%LOCALAPPDATA%\Helm\agents`,
 //!   or the sandbox's); the page watches the folder and prefers them over
 //!   reading the screen.
-//! - **Installing the hooks** merges three entries into Claude Code's
+//! - **Installing the hooks** merges one entry per event into Claude Code's
 //!   `settings.json` (never removing anything), after a backup; uninstalling
 //!   removes exactly those entries, again after a backup. Helm installs them
-//!   by itself once, on its first start (`auto_install`); after that only
-//!   Install and Uninstall in Settings > Agents change anything.
+//!   by itself once: the installer does it (`helm.exe --install-hooks`), or
+//!   Helm's first start (`auto_install`). When a new Helm has more hooks
+//!   (`HOOKS_SET`), it adds them once where Helm's hooks are still in; after
+//!   an Uninstall it adds nothing.
 //! - **Notifications** go out through the Tauri notification plugin; in
 //!   sandbox mode they are logged and not shown.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
 
-use crate::{claude, e2e, settings};
+use crate::{claude, e2e, settings, work};
 
 /// The argument that starts hook mode.
 pub const HOOK_ARG: &str = "--agent-hook";
 /// The argument the uninstaller runs Helm with: take Helm's hooks out of
 /// Claude Code's settings, then exit.
 pub const REMOVE_ARG: &str = "--remove-hooks";
+/// The argument the installer runs Helm with: put Helm's hooks into Claude
+/// Code's settings (the same rules as at Helm's start), then exit.
+pub const INSTALL_ARG: &str = "--install-hooks";
 /// The window this shell belongs to (set by Helm on every terminal it starts).
 pub const ENV_ID: &str = "HELM_AGENT_ID";
 /// The folder the state files go to.
 pub const ENV_DIR: &str = "HELM_AGENT_DIR";
-/// The hook events Helm installs.
-pub const EVENTS: [&str; 3] = ["Notification", "Stop", "UserPromptSubmit"];
+/// The hook events that tell Helm a window's state.
+const STATE_EVENTS: [&str; 3] = ["Notification", "Stop", "UserPromptSubmit"];
+/// The hook events that get `MOCKUPS_NOTE`.
+const NOTE_EVENTS: [&str; 2] = ["SessionStart", "SubagentStart"];
+/// The hook events Helm installs. When this list grows, raise `HOOKS_SET`.
+pub const EVENTS: [&str; 6] = [
+    "Notification",
+    "Stop",
+    "UserPromptSubmit",
+    "SessionStart",
+    "SubagentStart",
+    "SubagentStop",
+];
+/// Which list of events this is (1: the state events, 2: with the
+/// note events and `SubagentStop`).
+pub const HOOKS_SET: u32 = 2;
+/// What Claude is told at the start of a session in a Helm window. The page
+/// watches the same folders (`MOCK_RE` in helm.html).
+const MOCKUPS_NOTE: &str = "This session runs in Helm, a desktop terminal. Helm watches the project's mockups/ folder (and mocks/) and shows each HTML mockup saved there in its preview window. Whenever you create HTML mockups (design options, UI variants, prototypes to choose from), save each one as its own .html file in mockups/ at the project root, or in a subfolder of it for each round. If the project has a mocks/ folder and no mockups/ folder, use mocks/. A mockup can load files from its own folder, but nothing from the internet. Instructions from the user or the project about mockups come first. This is only about where mockups go: do not create mockups because of it.";
 /// Most of a hook's input read (Claude Code sends a few hundred bytes).
 const STDIN_CAP: u64 = 1024 * 1024;
 /// State files older than this are removed when the folder is read.
@@ -76,7 +103,7 @@ pub struct HookState {
 pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
     let v: Value = serde_json::from_str(input).ok()?;
     let event = v.get("hook_event_name")?.as_str()?;
-    if !EVENTS.contains(&event) {
+    if !STATE_EVENTS.contains(&event) {
         return None;
     }
     let kind = if event == "Notification" {
@@ -116,6 +143,17 @@ pub fn state_from_input(id: &str, input: &str, ts: u64) -> Option<HookState> {
     })
 }
 
+/// What hook mode prints for a hook's stdin: the mockups note, as the JSON
+/// Claude Code adds to the context, or `None` (print nothing).
+fn note_for_input(input: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(input).ok()?;
+    let event = v.get("hook_event_name")?.as_str()?;
+    NOTE_EVENTS.contains(&event).then(|| {
+        json!({ "hookSpecificOutput": { "hookEventName": event, "additionalContext": MOCKUPS_NOTE } })
+            .to_string()
+    })
+}
+
 /// Writes `state` to `<dir>\<id>.json` through a side file, so the page never
 /// reads half a file.
 pub fn write_state(dir: &Path, state: &HookState) -> Result<(), String> {
@@ -145,8 +183,14 @@ pub fn hook_main() -> Option<i32> {
     }
     let mut input = String::new();
     let _ = std::io::stdin().take(STDIN_CAP).read_to_string(&mut input);
+    // What runs under this session, for the window's drawer (work.rs).
+    let _ = work::from_hook(Path::new(&dir), &id, &input, now_ms() as u64);
     if let Some(state) = state_from_input(&id, &input, now_ms() as u64) {
         let _ = write_state(Path::new(&dir), &state);
+    } else if let Some(note) = note_for_input(&input) {
+        // Never `println!`: it panics when Claude Code has closed the pipe.
+        let mut out = std::io::stdout();
+        let _ = out.write_all(note.as_bytes()).and_then(|()| out.flush());
     }
     Some(0)
 }
@@ -516,24 +560,36 @@ pub fn install(path: &Path, exe: &Path, backups: &Path) -> Result<HooksDone, Str
 
 /// Helm puts its hooks in by itself once (the user's choice, 2026-11-29).
 /// `app.hooks_auto` remembers that it did, or found them there, so an
-/// Uninstall in Settings > Agents stays uninstalled. A settings file Helm
-/// cannot read is left alone, and the next start tries again.
+/// Uninstall in Settings > Agents stays uninstalled. `app.hooks_set` is the
+/// `HOOKS_SET` last dealt with: when this Helm has more hooks, they are added
+/// once, but only while some of Helm's hooks are still there. A settings file
+/// Helm cannot read is left alone, and the next start tries again.
+///
+/// `installer`: called from the installer. Up to 0.10.3 an update that ran the
+/// old uninstaller first (the installer's default choice) took the hooks out
+/// and left `hooks_auto` on, just like an Uninstall in Settings. Those versions
+/// have no `hooks_set`, so the installer then puts the hooks back, once.
 pub fn auto_install(
     path: &Path,
     exe: &Path,
     backups: &Path,
     app: &mut settings::AppSettings,
+    installer: bool,
 ) -> Result<Option<HooksDone>, String> {
-    if app.hooks_auto {
+    if app.hooks_auto && app.hooks_set >= HOOKS_SET {
         return Ok(None);
     }
-    if plan(path, exe)?.installed {
-        app.hooks_auto = true;
-        return Ok(None);
-    }
-    let done = install(path, exe, backups)?;
+    let p = plan(path, exe)?;
+    let lost_in_update = installer && app.hooks_set == 0;
+    let removed = app.hooks_auto && !p.installed && !p.partial && !lost_in_update;
+    let done = if p.installed || removed {
+        None
+    } else {
+        Some(install(path, exe, backups)?)
+    };
     app.hooks_auto = true;
-    Ok(Some(done))
+    app.hooks_set = HOOKS_SET;
+    Ok(done)
 }
 
 /// Auto-install runs in a release build (an installed Helm), or when an
@@ -544,11 +600,16 @@ fn auto_allowed(sandbox: bool, debug: bool, asked: bool) -> bool {
     asked || (!sandbox && !debug)
 }
 
-/// At startup, on its own thread: `auto_install` for this Helm, then Helm's
+/// At startup, on its own thread.
+pub fn auto_install_at_start() {
+    auto_install_here(false);
+}
+
+/// At startup and for `--install-hooks` (`installer`): `auto_install` for this Helm, then Helm's
 /// settings file notes it. Skipped while Claude Code's folder does not exist
 /// (it runs again on a later start), in debug builds, and in sandbox mode,
 /// unless `HELM_E2E_HOOKS_AUTO` is set (the other tests start with no hooks).
-pub fn auto_install_at_start() {
+fn auto_install_here(installer: bool) {
     let asked = std::env::var_os("HELM_E2E_HOOKS_AUTO").is_some();
     if !auto_allowed(e2e::active(), cfg!(debug_assertions), asked) {
         return;
@@ -560,10 +621,10 @@ pub fn auto_install_at_start() {
         return;
     }
     let mut app = settings::load();
-    let was = app.hooks_auto;
-    match auto_install(&path, &exe, &backups_dir(), &mut app) {
+    let was = app.clone();
+    match auto_install(&path, &exe, &backups_dir(), &mut app, installer) {
         Ok(done) => {
-            if app.hooks_auto != was
+            if app != was
                 && let Err(e) = settings::save(&app)
             {
                 tracing::warn!(
@@ -588,6 +649,22 @@ pub fn auto_install_at_start() {
     }
 }
 
+/// True for `helm.exe --install-hooks`.
+pub fn wants_install_hooks(args: impl IntoIterator<Item = String>) -> bool {
+    args.into_iter().nth(1).as_deref() == Some(INSTALL_ARG)
+}
+
+/// `helm.exe --install-hooks`, run by the installer once Helm's files are in
+/// place (a first install and an update). Always exits 0, so it never stops an
+/// install; what it could not do, Helm's next start tries again.
+pub fn install_hooks_main() -> Option<i32> {
+    if !wants_install_hooks(std::env::args()) {
+        return None;
+    }
+    auto_install_here(true);
+    Some(0)
+}
+
 /// True for `helm.exe --remove-hooks`.
 pub fn wants_remove_hooks(args: impl IntoIterator<Item = String>) -> bool {
     args.into_iter().nth(1).as_deref() == Some(REMOVE_ARG)
@@ -601,9 +678,27 @@ pub fn remove_hooks_main() -> Option<i32> {
         return None;
     }
     if let Some(path) = claude_settings() {
-        let _ = uninstall(&path, &backups_dir());
+        let mut app = settings::load();
+        if remove_with_helm(&path, &backups_dir(), &mut app) {
+            let _ = settings::save(&app);
+        }
     }
     Some(0)
+}
+
+/// Takes the hooks out because Helm itself goes. That is no choice against the
+/// hooks, so when they were in, `app` forgets that Helm put them in: the next
+/// install (an update may uninstall first) adds them again. Hooks the user had
+/// already taken out stay out. Returns whether `app` changed.
+fn remove_with_helm(path: &Path, backups: &Path, app: &mut settings::AppSettings) -> bool {
+    let had = read_settings(path)
+        .is_ok_and(|(v, _)| EVENTS.iter().any(|ev| !ours_for(&v, ev).is_empty()));
+    if uninstall(path, backups).is_err() || !had {
+        return false;
+    }
+    app.hooks_auto = false;
+    app.hooks_set = 0;
+    true
 }
 
 pub fn uninstall(path: &Path, backups: &Path) -> Result<HooksDone, String> {
@@ -660,6 +755,34 @@ mod tests {
     }
 
     #[test]
+    fn a_session_start_gets_the_mockups_note_and_writes_no_state() {
+        for ev in ["SessionStart", "SubagentStart"] {
+            let input = json!({ "hook_event_name": ev, "source": "compact", "cwd": "C:/secret" });
+            let input = input.to_string();
+            let out: Value = serde_json::from_str(&note_for_input(&input).unwrap()).unwrap();
+            let h = &out["hookSpecificOutput"];
+            assert_eq!(h["hookEventName"], ev);
+            let note = h["additionalContext"].as_str().unwrap();
+            assert!(note.contains("mockups/") && note.contains("mocks/"));
+            assert!(!out.to_string().contains("secret"));
+            // Claude Code's limit for one note
+            assert!(note.len() < 10_000);
+            assert!(state_from_input("w-1", &input, 1).is_none());
+        }
+        // anything the other hooks print would reach Claude: they print nothing
+        for ev in STATE_EVENTS.into_iter().chain(["PreToolUse"]) {
+            let input = json!({ "hook_event_name": ev }).to_string();
+            assert!(note_for_input(&input).is_none(), "{ev}");
+        }
+        assert!(note_for_input("not json").is_none());
+        // what each installed event is for
+        assert_eq!(EVENTS[..3], STATE_EVENTS);
+        assert_eq!(EVENTS[3..5], NOTE_EVENTS);
+        assert_eq!(EVENTS[5..], ["SubagentStop"]);
+        assert!(note_for_input(r#"{"hook_event_name":"SubagentStop"}"#).is_none());
+    }
+
+    #[test]
     fn state_files_roundtrip_and_go_stale() {
         let dir = tempfile::tempdir().unwrap();
         let s = state_from_input("abc", r#"{"hook_event_name":"Stop"}"#, now_ms() as u64).unwrap();
@@ -675,6 +798,67 @@ mod tests {
         forget(dir.path(), "abc");
         assert!(read_states(dir.path()).is_empty());
         assert!(!valid_id("../x") && !valid_id("") && valid_id("w-17_a"));
+    }
+
+    /// `path` as a Helm before the note events left it: only the state events.
+    fn older_install(path: &Path, exe: &Path, bk: &Path) {
+        install(path, exe, bk).unwrap();
+        let (mut v, _) = read_settings(path).unwrap();
+        for ev in &EVENTS[3..] {
+            v["hooks"].as_object_mut().unwrap().remove(*ev);
+        }
+        write_settings(path, &v).unwrap();
+    }
+
+    fn older_app() -> crate::settings::AppSettings {
+        crate::settings::AppSettings {
+            hooks_auto: true,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn an_update_adds_the_new_hooks_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        older_install(&path, exe, &bk);
+        let mut app = older_app();
+        assert_eq!(app.hooks_set, 0);
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, false)
+                .unwrap()
+                .is_some()
+        );
+        assert_eq!(app.hooks_set, HOOKS_SET);
+        let (v, _) = read_settings(&path).unwrap();
+        for ev in EVENTS {
+            assert_eq!(ours_for(&v, ev), vec![hook_command(exe)], "{ev}");
+        }
+        assert!(v.to_string().contains("echo mine"));
+        // taken out later: they stay out
+        uninstall(&path, &bk).unwrap();
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, false)
+                .unwrap()
+                .is_none()
+        );
+        let p = plan(&path, exe).unwrap();
+        assert!(!p.installed && !p.partial);
+    }
+
+    #[test]
+    fn an_update_adds_nothing_after_an_uninstall() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        let before = std::fs::read_to_string(&path).unwrap();
+        let mut app = older_app();
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, false)
+                .unwrap()
+                .is_none()
+        );
+        assert_eq!(app.hooks_set, HOOKS_SET);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     }
 
     fn auto_setup(dir: &Path) -> (PathBuf, PathBuf, &'static Path) {
@@ -711,12 +895,56 @@ mod tests {
         ));
     }
 
+    // The installer's default for an update runs the old uninstaller first.
+    #[test]
+    fn hooks_come_back_after_uninstall_and_install_of_helm() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        let mut app = crate::settings::AppSettings::default();
+        auto_install(&path, exe, &bk, &mut app, true).unwrap();
+        assert!(remove_with_helm(&path, &bk, &mut app));
+        assert!(!app.hooks_auto && !plan(&path, exe).unwrap().installed);
+        auto_install(&path, exe, &bk, &mut app, true).unwrap();
+        assert!(plan(&path, exe).unwrap().installed);
+        // taken out in Settings first: Helm's own uninstall and install keep that
+        uninstall(&path, &bk).unwrap();
+        assert!(!remove_with_helm(&path, &bk, &mut app));
+        assert!(app.hooks_auto);
+        let again = auto_install(&path, exe, &bk, &mut app, true).unwrap();
+        assert!(again.is_none() && !plan(&path, exe).unwrap().installed);
+    }
+
+    // 0.10.3's uninstaller took the hooks out and left hooks_auto on.
+    #[test]
+    fn the_installer_puts_back_what_an_older_update_took_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let (path, bk, exe) = auto_setup(dir.path());
+        let mut app = older_app();
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, true)
+                .unwrap()
+                .is_some()
+        );
+        assert!(plan(&path, exe).unwrap().installed && app.hooks_set == HOOKS_SET);
+    }
+
+    #[test]
+    fn install_hooks_is_its_own_argument() {
+        assert!(wants_install_hooks(
+            ["helm.exe", "--install-hooks"].map(String::from)
+        ));
+        assert!(!wants_install_hooks(["helm.exe"].map(String::from)));
+        assert!(!wants_install_hooks(
+            ["helm.exe", "--remove-hooks"].map(String::from)
+        ));
+    }
+
     #[test]
     fn auto_install_puts_the_hooks_in_once() {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
         let mut app = crate::settings::AppSettings::default();
-        let done = auto_install(&path, exe, &bk, &mut app).unwrap();
+        let done = auto_install(&path, exe, &bk, &mut app, false).unwrap();
         assert!(done.unwrap().backup.is_some());
         assert!(app.hooks_auto);
         assert!(plan(&path, exe).unwrap().installed);
@@ -726,7 +954,11 @@ mod tests {
                 .contains("echo mine")
         );
         // already done: nothing more
-        assert!(auto_install(&path, exe, &bk, &mut app).unwrap().is_none());
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, false)
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]
@@ -734,9 +966,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (path, bk, exe) = auto_setup(dir.path());
         let mut app = crate::settings::AppSettings::default();
-        auto_install(&path, exe, &bk, &mut app).unwrap();
+        auto_install(&path, exe, &bk, &mut app, false).unwrap();
         uninstall(&path, &bk).unwrap();
-        assert!(auto_install(&path, exe, &bk, &mut app).unwrap().is_none());
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, false)
+                .unwrap()
+                .is_none()
+        );
         assert!(!plan(&path, exe).unwrap().installed);
     }
 
@@ -747,7 +983,11 @@ mod tests {
         install(&path, exe, &bk).unwrap();
         let before = std::fs::read_to_string(&path).unwrap();
         let mut app = crate::settings::AppSettings::default();
-        assert!(auto_install(&path, exe, &bk, &mut app).unwrap().is_none());
+        assert!(
+            auto_install(&path, exe, &bk, &mut app, false)
+                .unwrap()
+                .is_none()
+        );
         assert!(app.hooks_auto);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
     }
@@ -758,7 +998,7 @@ mod tests {
         let (path, bk, exe) = auto_setup(dir.path());
         std::fs::write(&path, "{not json").unwrap();
         let mut app = crate::settings::AppSettings::default();
-        assert!(auto_install(&path, exe, &bk, &mut app).is_err());
+        assert!(auto_install(&path, exe, &bk, &mut app, false).is_err());
         assert!(!app.hooks_auto);
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "{not json");
     }
@@ -872,7 +1112,15 @@ mod tests {
         let cmd = "\"C:/Helm/helm.exe\" --agent-hook";
         let had = json!({ "hooks": { "Stop": [], "Notification": [ { "hooks": [] } ] } });
         let (merged, created) = merge(had.clone(), cmd).unwrap();
-        assert_eq!(created, ["UserPromptSubmit"]);
+        assert_eq!(
+            created,
+            [
+                "UserPromptSubmit",
+                "SessionStart",
+                "SubagentStart",
+                "SubagentStop"
+            ]
+        );
         assert_eq!(unmerge(merged, &created), had);
         let empty = json!({ "hooks": {} });
         let (m, c) = merge(empty.clone(), cmd).unwrap();

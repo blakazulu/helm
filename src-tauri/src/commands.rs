@@ -12,6 +12,7 @@ use tauri::ipc::Channel;
 
 use crate::admin::{self, AdminState};
 use crate::agents;
+use crate::automodel;
 use crate::claude;
 use crate::clip::{self, ClipFiles};
 use crate::e2e::{self, E2eInfo};
@@ -24,6 +25,8 @@ use crate::locks;
 use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
 use crate::os::{self, OsInfo};
 use crate::settings;
+use crate::statusline;
+use crate::work::{self, Click};
 use crate::transfer::{self, Progress, TransferItem, TransferSummary};
 use crate::watch::{SetResult, WatchEvent, Watcher};
 
@@ -677,13 +680,44 @@ pub async fn git_run(
 #[derive(serde::Serialize)]
 pub struct AgentsInfo {
     pub dir: String,
+    /// The settings file Claude windows start with (the status row), or `None`
+    /// when it could not be written: Claude Code then keeps its own status line.
+    pub settings: Option<String>,
 }
 
 #[tauri::command]
-pub fn agents_info() -> AgentsInfo {
-    AgentsInfo {
-        dir: agents::dir().to_string_lossy().into_owned(),
-    }
+pub async fn agents_info() -> Result<AgentsInfo, String> {
+    blocking(move || {
+        let dir = agents::dir();
+        let settings = hook_exe()
+            .and_then(|exe| statusline::write_window_settings(&dir, &exe))
+            .map_err(|e| {
+                tracing::warn!(
+                    area = "agents",
+                    reason = e.as_str(),
+                    "could not write the Claude window settings"
+                );
+            })
+            .ok();
+        AgentsInfo {
+            dir: dir.to_string_lossy().into_owned(),
+            settings: settings.map(|p| p.to_string_lossy().into_owned()),
+        }
+    })
+    .await
+}
+
+/// The numbers of every Claude window's status row.
+#[tauri::command]
+pub async fn agents_status() -> Result<Vec<statusline::Status>, String> {
+    blocking(move || {
+        timed_with("agents", "status", OkLevel::Debug, |kv| {
+            let s = statusline::read_all(&agents::dir());
+            kv.num("windows", s.len());
+            Ok(s)
+        })
+    })
+    .await?
 }
 
 /// Every hook state file (kept for 2 days).
@@ -699,10 +733,60 @@ pub async fn agents_states() -> Result<Vec<agents::HookState>, String> {
     .await?
 }
 
+/// What runs under every Claude window (the drawers). Counts only in the log.
+#[tauri::command]
+pub async fn agents_work() -> Result<Vec<serde_json::Value>, String> {
+    blocking(move || {
+        timed_with("agents", "work", OkLevel::Debug, |kv| {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
+            let w = work::read_all(&agents::dir(), now);
+            kv.num("files", w.len());
+            Ok(w)
+        })
+    })
+    .await?
+}
+
+/// Clicks in a Claude window's row or drawer, for the mod in that session.
+#[tauri::command]
+pub async fn agents_click(id: String, session: String, list: Vec<Click>) -> Result<(), String> {
+    blocking(move || {
+        timed_with("agents", "click", OkLevel::Info, |kv| {
+            kv.num("clicks", list.len());
+            work::write_clicks(&agents::dir(), &id, &session, &list)
+        })
+    })
+    .await?
+}
+
+/// The models auto-model may use in every session; `None` without that mod.
+#[tauri::command]
+pub async fn auto_models() -> Result<Option<Vec<String>>, String> {
+    blocking(|| automodel::dir().map(|d| automodel::read(&d))).await
+}
+
+/// Saves that choice, for every session.
+#[tauri::command]
+pub async fn set_auto_models(models: Vec<String>) -> Result<Vec<String>, String> {
+    blocking(move || {
+        timed_with("agents", "auto models", OkLevel::Info, |kv| {
+            let dir = automodel::dir().ok_or("the auto-model mod is not here")?;
+            let saved = automodel::write(&dir, &models)?;
+            kv.num("models", saved.len());
+            Ok(saved)
+        })
+    })
+    .await?
+}
+
 /// A window closed: its state file goes.
 #[tauri::command]
 pub fn agents_forget(id: String) {
     agents::forget(&agents::dir(), &id);
+    statusline::forget(&agents::dir(), &id);
+    work::forget(&agents::dir(), &id);
 }
 
 /// The hook state watcher: a change in the agents folder streams to
@@ -763,7 +847,7 @@ pub async fn hooks_plan() -> Result<agents::HooksPlan, String> {
 }
 
 /// Settings > Agents > Install (only from the user's click): backs up
-/// Claude Code's settings.json and merges Helm's three hooks into it.
+/// Claude Code's settings.json and merges Helm's hooks into it.
 #[tauri::command]
 pub async fn hooks_install() -> Result<agents::HooksDone, String> {
     blocking(move || {

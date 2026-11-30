@@ -298,12 +298,8 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     await page.waitForTimeout(3500);
     const b = await js<number>(page, 'MC.calls');
     expect(b - a).toBeLessThanOrEqual(1);
-    await page.evaluate(async () => {
-      const w = (window as any).__TAURI__.window.getCurrentWindow();
-      await w.unminimize();
-      await w.setFocus();
-    });
-    // another test app may hold the real focus by now: give the page Playwright's focus back, as the other tests have it
+    await page.evaluate(() => (window as any).__TAURI__.window.getCurrentWindow().unminimize());
+    // a test window never takes the real focus: give the page Playwright's focus back, as the other tests have it
     await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await js(page, `delete document.hasFocus;dispatchEvent(new Event('focus'));true`);
     await expect.poll(() => js<number>(page, 'MC.calls'), { timeout: 10_000 }).toBeGreaterThan(b + 1);

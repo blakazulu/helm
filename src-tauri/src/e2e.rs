@@ -18,6 +18,11 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use serde::Serialize;
+use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, HCBT_ACTIVATE, SetWindowsHookExW, WH_CBT,
+};
 
 use crate::logging;
 
@@ -286,18 +291,44 @@ fn rect_text(r: Rect) -> String {
     format!("{},{} {}x{}", r.x, r.y, r.w, r.h)
 }
 
+/// The hook of [`never_take_focus`]: a nonzero answer to `HCBT_ACTIVATE` keeps
+/// Windows from activating the window.
+unsafe extern "system" fn refuse_activation(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    if code == HCBT_ACTIVATE as i32 {
+        return LRESULT(1);
+    }
+    // SAFETY: passes the hook's own arguments on.
+    unsafe { CallNextHookEx(None, code, wp, lp) }
+}
+
+/// Sandbox mode only, on the main thread: no window of this thread is ever
+/// activated, so what the user types while tests run never lands in a test
+/// window. `WS_EX_NOACTIVATE` (Tauri's `focusable: false`) is not enough: a
+/// window with it is still activated when the program itself shows or restores
+/// it. The window shows, minimizes and takes the mouse as usual, and the page
+/// has Playwright's emulated focus. The hook ends with the thread.
+fn never_take_focus() {
+    // SAFETY: a hook for this thread only, with a procedure in this program.
+    let hook =
+        unsafe { SetWindowsHookExW(WH_CBT, Some(refuse_activation), None, GetCurrentThreadId()) };
+    match hook {
+        Ok(_) => tracing::info!(area = "window", "test window takes no focus"),
+        Err(e) => tracing::warn!(
+            area = "window",
+            reason = e.to_string().as_str(),
+            "the test window may take the focus"
+        ),
+    }
+}
+
 /// Sandbox mode only: moves the (still hidden) main window to the test screen
 /// (see [`pick_screen`]), centered at its configured size, then shows it, so
-/// it never appears on the primary screen first. `logical` is the configured
-/// size in logical pixels; `focus` whether the window takes focus when shown,
-/// as a window that starts visible does. The window is shown even when
-/// placing it fails.
-pub fn place_window<R: tauri::Runtime>(
-    win: &tauri::WebviewWindow<R>,
-    logical: (f64, f64),
-    focus: bool,
-) {
+/// it never appears on the primary screen first, and never with the focus
+/// ([`never_take_focus`]). `logical` is the configured size in logical pixels.
+/// The window is shown even when placing it fails.
+pub fn place_window<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>, logical: (f64, f64)) {
     use tauri::{PhysicalPosition, PhysicalSize};
+    never_take_focus();
     let _ = logging::timed("window", "place on the test screen", || {
         let monitors = win.available_monitors().map_err(|e| e.to_string())?;
         let primary = win
@@ -373,9 +404,6 @@ pub fn place_window<R: tauri::Runtime>(
             reason = e.to_string().as_str(),
             "show failed"
         );
-    }
-    if focus {
-        let _ = win.set_focus();
     }
 }
 

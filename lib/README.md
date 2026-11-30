@@ -1,0 +1,13 @@
+# Libraries built into Helm
+
+Helm's terminals need these from the first second, so they ship with Helm and it starts without the internet. `tools/build-web.ps1` copies this folder into the app; the demo page loads it from here.
+
+| File | npm package | License |
+| --- | --- | --- |
+| `xterm/xterm.js` | `@xterm/xterm` 6.0.0 (`lib/xterm.js`) | MIT, `xterm/LICENSE` |
+| `xterm/addon-fit.js` | `@xterm/addon-fit` 0.11.0 (`lib/addon-fit.js`) | MIT, `xterm/LICENSE-addon-fit` |
+| `xterm/addon-webgl.js` | `@xterm/addon-webgl` 0.19.0 (`lib/addon-webgl.js`) | MIT, `xterm/LICENSE-addon-webgl` |
+
+The files are the published ones, byte for byte (`.gitattributes` keeps git from changing their line endings). `e2e/tests/offline.spec.ts` checks their sha384.
+
+To update one: `npm pack <package>@<version>`, copy the file and its LICENSE here, then change the version above and the hash in that test. xterm's CSS is inlined in `helm.html`, so update it there too. Keep the three versions matching.

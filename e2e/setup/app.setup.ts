@@ -10,7 +10,8 @@ const OVERLAY = path.join('e2e', 'tauri.e2e.json');
 /**
  * The overlay replaces the app's `windows` list as a whole (Tauri merges the
  * two configs, and lists are not merged), so its window must stay the app's
- * own window with only `visible: false` and `additionalBrowserArgs` added. The latter carries the DevTools
+ * own window (created hidden, as `visible: false` says) with only `focus: false` (test windows never take the focus,
+ * see never_take_focus in e2e.rs) and `additionalBrowserArgs` added. That carries the DevTools
  * port (0 = any free one, read from DevToolsActivePort) and keeps the window drawing while covered: WebView2 158
  * ignores the WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS variable the tests used before.
  */
@@ -18,10 +19,10 @@ function checkOverlayWindow() {
   const read = (f: string) => JSON.parse(fs.readFileSync(path.join(REPO, f), 'utf8'));
   const app = read(path.join('src-tauri', 'tauri.conf.json')).app.windows;
   const test = read(OVERLAY).app.windows;
-  const { visible, additionalBrowserArgs: _args, ...rest } = test?.[0] ?? {};
-  if (test?.length !== 1 || app?.length !== 1 || visible !== false || !isDeepStrictEqual(rest, app[0]))
+  const { additionalBrowserArgs: _args, focus, ...rest } = test?.[0] ?? {};
+  if (test?.length !== 1 || app?.length !== 1 || rest.visible !== false || focus !== false || !isDeepStrictEqual(rest, app[0]))
     throw new Error(
-      `${OVERLAY}: its "windows" must be src-tauri/tauri.conf.json's window plus "visible": false. Copy the window again.`,
+      `${OVERLAY}: its "windows" must be src-tauri/tauri.conf.json's window ("visible": false too) plus "focus": false and additionalBrowserArgs. Copy the window again.`,
     );
 }
 

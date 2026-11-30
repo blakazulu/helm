@@ -19,6 +19,8 @@ pub struct DirEntry {
     pub is_file: bool,
     pub is_directory: bool,
     pub is_symbolic_link: bool,
+    /// When it was created. Windows gives it with the listing, at no extra cost.
+    pub created_ms: Option<f64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -91,6 +93,12 @@ pub fn read_dir(path: &str) -> Result<Vec<DirEntry>, String> {
             is_file: ft.is_file(),
             is_directory: ft.is_dir(),
             is_symbolic_link: ft.is_symlink(),
+            created_ms: entry
+                .metadata()
+                .and_then(|m| m.created())
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_millis() as f64),
         });
     }
     Ok(out)

@@ -127,6 +127,60 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Name options were offered; **picked: Helm**.
 - Icon options: Wheel, Heading, Fleet, Monogram. **Picked: Fleet** (six terminal windows circling a hub with a `>` prompt, on a dark tile).
 
+## What runs under Claude, and the watch mod (round 17)
+
+- **Everything the user's watch mod shows moves to Helm** (2026-11-30, the user). In the windows where Helm shows it, the mod keeps its pane and band closed and only feeds Helm. Everywhere else, and with an older Helm, it works as before.
+- Three places were mocked (`mockups/round17`: the Cockpit panel, a drawer in each window, a side column). **Picked: 2, the drawer.**
+- The user then asked for much better animations. Three were built to try (2a Walk the line, 2b Crab parade, 2c Liquid glass). **Picked: 2b, "and i want walk the line"**, built as both together: the crabs leap out of the row onto the lines of their cards, walk along them (where a crab stands is how far its work is), and leap back.
+- A crab only celebrates work that finished. One that was stopped falls apart into its pixels; anything else just leaves. A key opens the drawer at once, and reduced motion only fades.
+- The mod's questions use the answer buttons, always with Send, a single question too, so one click never sends an answer.
+- Helm can ask a mod for four things only: stop one agent or job, keep the cache warm, switch auto-model, choose auto-model's models for that session (round 18). A click older than 15 s is never acted on.
+
+## Mockup rounds
+
+- **The newest mockups come first, with a separator that shows which round is the latest, and the mockup window opens maximized** (2026-11-30, the user). When showing mockups in chat, list the newest first too. A round is the files of one folder made one after the other (a pause of 4 minutes starts the next), by creation time: round 17 had two rounds in one folder, and all its files were saved again later.
+
+## The models auto-model may use (round 18)
+
+- Three places for a gear on the auto-model button were mocked (`mockups/round18`: a small panel, the models in the row, the Settings page). **Picked: the panel, and also in Settings. The panel changes the current session, Settings changes all of them** (2026-11-30, the user).
+- **The newer choice counts.** A change in Settings also reaches a session with its own choice, and that session can be changed again after it. The panel says which one it follows, and can go back to Settings.
+- Fable stays off until it is turned on, as before. The next stronger allowed model does the work of one that is off, else the strongest allowed one. That also goes for risky and unclear work, which is meant for Opus. A model the user names (`!fable`) always runs, unless the conversation is too long to switch.
+- The mod owns the rules and the file (`~/.claude/auto-model/settings.json`), so they also work outside Helm (`/auto-model models`). Without the mod, Helm shows none of this.
+- Both buttons show a spinner until Claude answers (the user: "it takes it some time to load it").
+
+## Claude's status in Helm (round 16)
+
+- Three places were mocked (`mockups/round16`: a row under each window, the limits once in the sidebar, details on hover). **Picked: Row under each window, for everyone, with a switch that is on by default** (2026-11-30, the user). It replaces Claude Code's status line in Claude windows that Helm opens.
+- The status line is the only place Claude Code gives the limits and the context, so it has to keep running: Helm's prints nothing, and runs the user's own unseen (the user's saves the limits for Prism).
+- **The user's Claude Code settings are never changed for this**: each window starts with `claude --settings <file>`. An update cannot lose anything, Claude Code outside Helm is untouched, and an older Helm is never started with an argument it does not know (it would open its window).
+- Checked in Claude Code 2.1.332: a status line that prints nothing still takes one empty line.
+
+## Mockups button and hook
+
+- **The mockup button on a Claude window opens the project's existing mockups and types nothing** (2026-11-30, the user). It used to ask Claude for three mockups.
+- **A hook tells Claude to save mockups in `mockups` (or `mocks`), the folders Helm watches, and it goes in when Helm is installed** (2026-11-30, the user). Only Claude in a Helm window gets the note. The project's and the user's own instructions come first.
+- An Uninstall in Settings > Agents stays, also across updates. One exception: versions up to 0.10.3 lost the hooks in an update and cannot tell that from an Uninstall, so the first install over one of them puts the hooks back.
+
+## Libraries in Helm
+
+- **xterm is built into Helm (`lib/xterm`), no longer loaded from jsdelivr** (2026-11-30, the user). Helm must start and open terminals without the internet. Preview libraries (PDF, Word, Excel) still load on first use.
+
+## Pasted pictures (round 15)
+
+- Three places were mocked (`mockups/round15`: a tray above the prompt, on the divider line, a row at the bottom). **Picked: Row at the bottom, with green labels** (2026-11-30, the user). It replaces round 14's strip under the status strip.
+- Pictures go in as one paste, so Claude Code attaches them and shows `[Image #N]`. Claude Code picks the numbers, so Helm reads them off the screen and never counts by itself.
+
+## Window place
+
+- **Helm opens maximized the first time, and after that exactly as it was left** (2026-11-30, the user): place, size, screen, maximized or not.
+
+## A session's place
+
+- **A Claude session opened again comes back at its last position and size** (2026-11-30, the user: "i opened a lot of sessions and when i open them again - i want them in the last position and size that they were"). Kept by session id, never by folder. Helm does not open sessions by itself at the start.
+- Only the user changes a place: a move, a throw (where it lands), a resize, filling, and an Arrange layout, since the windows really go there. A smaller board, the sidebar, minimizing and folding do not. A session that filled the board fills it again, and its green button gives back the normal size. It never comes back minimized or folded.
+- Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
+- Only Claude windows count, not a `claude` typed into a plain terminal.
+
 ## Paths in terminal output
 
 - **A left click on a path opens its full menu; right-click does not** (2026-11-30, the user; it was right-click before). Only a plain click: a drag, a double-click and Shift+click stay the terminal's own text selection, so the menu waits 220 ms for a second click. **Ctrl+click** opens directly. Programs and scripts still ask before they run.
@@ -138,5 +192,6 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 ## Process rules from the user
 
+- **Testing** (2026-11-30): no stress tests unless the user asks. E2e tests only for what changed, only before a rebuild, and only after telling the user.
 - Show mockups or options before visual changes; small tweaks to a chosen direction can go straight in.
 - No em or en dashes and no emojis in user-facing text.

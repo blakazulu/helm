@@ -693,7 +693,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 
 /* ---- shell picker ---- */
 .app{position:relative}
-.menu{position:absolute;z-index:80;width:290px;padding:6px;border-radius:14px;background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+.menu{position:absolute;z-index:80;width:calc(290px*var(--k));max-width:calc(100% - 16px);padding:6px;border-radius:14px;background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
   box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.5);transform-origin:top right;opacity:0;scale:.96;transition:opacity 140ms ease-out,scale 220ms var(--spring)}
 .menu.on{opacity:1;scale:1}
 .menu .hd{padding:6px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint)}
@@ -975,19 +975,120 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .ck-st.waiting .tk{color:#FFE3A3}
 .ck-st.failed .tk{color:#FFB3AE}
 .ck-st.done .pb i{background:var(--green)}
-/* pasted pictures (round 14 variant 2, "Strip"): under the status strip, with its entrance; thumbnails join with a transition */
-.pic-ps{flex:none;margin:0 8px 4px;padding:5px 8px;border-radius:9px;display:flex;align-items:center;gap:7px;min-width:0;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08);
+/* Claude Code's status line as Helm's own row (round 16 variant 1, "Row under each window"): the last row of a Claude
+   window. It wraps rather than cut anything off; a narrow window leaves out the token count and the reset times */
+.ck-row{flex:none;margin:0 8px 8px;container-type:inline-size;font-size:calc(11.5px*var(--k))}
+.ck-row>div{display:flex;flex-wrap:wrap;align-items:center;gap:5px 1.2em;padding:calc(6px*var(--k)) 10px;border-radius:10px;min-width:0;color:var(--faint);white-space:nowrap;
+  font-variant-numeric:tabular-nums;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1)}
+.ck-row .mo{font-weight:600;color:var(--teal)}
+.ck-row .tok,.ck-row .gi,.ck-row b{font-family:var(--mono);font-size:calc(10.5px*var(--k))}
+.ck-row .gi{flex:0 1 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ck-row .gi i{font-style:normal;margin-right:1em}
+.ck-row .gi .w{color:var(--yellow)}.ck-row .gi .e{color:#ff8d85}
+.ck-row .ck-cx{color:var(--dim)}
+.ck-row .gi:empty,.ck-row .mo:empty,.ck-row .tok:empty{display:none}.ck-row .lims{display:flex;gap:1.2em;margin-left:auto}.ck-row .lims:empty{display:none}
+.ck-row .lim{display:flex;align-items:center;gap:.6em}
+.ck-row .tr{width:calc(38px*var(--k));height:5px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;flex:none}
+.ck-row .tr i{display:block;height:100%;border-radius:5px;background:var(--lc)}
+.ck-row b{font-weight:600;color:var(--text)}.ck-row .hot b{color:var(--lc)}
+@container (max-width:72em){.ck-row .rs{display:none}}
+@container (max-width:46em){.ck-row .tok,.ck-row .rs,.ck-row .wd{display:none}.ck-row>div{column-gap:.7em}.ck-row .tr{width:calc(24px*var(--k))}}
+/* ---- what runs under a Claude window (round 17: 2-drawer, moving as 2b "Crab parade" and 2a "Walk the line") ----
+   cells in its row (cache, auto-model, what runs) and the drawer the last one opens, over the end of the terminal */
+.wk-c{display:inline-flex;align-items:center;gap:.5em;height:calc(18px*var(--k));padding:0 .8em;border:0;border-radius:999px;background:rgba(255,255,255,.07);color:var(--dim);font-size:inherit;white-space:nowrap;cursor:pointer;
+  transition:background 120ms ease,opacity 160ms ease,transform 120ms var(--out)}
+.wk-c[hidden]{display:none}.wk-c:disabled{cursor:default}.wk-c:not(:disabled):active{transform:scale(.97)}
+.wk-c.on{background:rgba(48,209,88,.14);color:#9fe8b2}.wk-c.cold{opacity:.65}
+/* the gear next to auto-model, and the panel it opens (round 18 variant 1): the models it may use in this session */
+.wk-pair{display:inline-flex;align-items:center;gap:2px}.wk-pair:not(:has(>:not([hidden]))){display:none}
+.wk-gear{display:grid;place-items:center;width:calc(18px*var(--k));height:calc(18px*var(--k));padding:0;border:0;border-radius:50%;background:none;color:var(--dim);cursor:pointer;transition:background 120ms ease,color 120ms ease,transform 120ms var(--out)}
+.wk-gear[hidden]{display:none}.wk-gear svg{width:calc(11px*var(--k));height:calc(11px*var(--k))}.wk-gear:active{transform:scale(.94)}
+.wk-gear[aria-expanded=true]{background:rgba(255,255,255,.18);color:var(--text)}.wk-gear:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.am-p{position:fixed;z-index:79;width:calc(270px*var(--k));max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow:auto;padding:calc(9px*var(--k)) calc(11px*var(--k));border-radius:14px;font-size:calc(10.5px*var(--k));color:var(--text);
+  background:rgba(44,44,52,.98);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 18px 46px rgba(0,0,0,.6);transform-origin:var(--ox,50%) var(--oy,100%);opacity:0;transform:scale(.95);transition:opacity 180ms var(--out),transform 180ms var(--out)}
+.am-p.on{opacity:1;transform:none}.am-p.now{transition:none}.am-p h3{margin:0 0 2px;font-size:calc(11.5px*var(--k))}
+.am-m{display:grid;grid-template-columns:calc(8px*var(--k)) 1fr auto auto;gap:0 calc(8px*var(--k));align-items:center;padding:calc(6px*var(--k)) 0}
+.am-m+.am-m{box-shadow:inset 0 .5px 0 var(--hair)}
+.am-m>i{grid-row:1/3;width:calc(8px*var(--k));height:calc(8px*var(--k));border-radius:3px;background:var(--c)}.am-m b{font-weight:600}
+.am-m small{grid-column:2;color:var(--faint);font-size:calc(9.5px*var(--k))}.am-m .switch{grid-column:4;grid-row:1/3}
+.am-m .sp{grid-column:3;grid-row:1/3;width:.95em;height:.95em;border-radius:50%;border:2px solid rgba(255,255,255,.22);border-top-color:var(--text);visibility:hidden}
+.am-m.pend .sp{visibility:visible;animation:ck-spin 700ms linear infinite}
+.am-n{margin:calc(5px*var(--k)) 0 0;color:var(--dim);font-size:calc(9.5px*var(--k));line-height:1.45}
+.am-n button{padding:0;border:0;background:none;font:inherit;color:var(--teal);cursor:pointer;border-radius:3px}.am-n button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.pf-card .am-n{padding:0 0 calc(9px*var(--k));font-size:calc(11px*var(--k));color:var(--faint)}.pf-card .am-m{font-size:calc(12.5px*var(--k))}.pf-card .am-m small{font-size:calc(11px*var(--k))}
+/* clicked, and Claude has not answered yet (about a second): a small ring turns in place of the dot */
+.wk-c.pend::before{content:"";flex:none;width:.85em;height:.85em;border-radius:50%;border:2px solid color-mix(in srgb,currentColor 28%,transparent);border-top-color:currentColor;animation:ck-spin 700ms linear infinite}
+.wk-c.pend .d{display:none}
+.wk-c:focus-visible,.wk-d button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.wk-c .d{width:.6em;height:.6em;border-radius:50%;background:var(--dc,var(--faint));flex:none}.wk-c .roll{display:inline-block}
+.wk-chip{overflow:hidden}.wk-chip[aria-expanded=true]{background:rgba(255,255,255,.18);color:var(--text)}
+.wk-chip .mi{display:flex;gap:3px}.wk-chip .mi:empty{display:none}.wk-chip .mi span{display:block;flex:none}.wk-chip .mi span:nth-child(n+6){display:none}
+.wk-chip .mi svg{display:block;width:calc(14px*var(--k));height:calc(11.2px*var(--k))}
+.wk-d{position:absolute;left:8px;right:8px;bottom:calc(var(--rowh,0px) + 4px);z-index:4;max-height:calc(100% - var(--rowh,0px) - 12px);overflow:auto;padding:9px 10px 10px;border-radius:14px;
+  visibility:hidden;opacity:0;transform:translateY(18px) scale(.95);transform-origin:var(--ox,70%) 100%;
+  background:rgba(34,34,42,.98);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 -12px 40px rgba(0,0,0,.5);font-size:calc(10.5px*var(--k))}
+.wk-hd{display:flex;align-items:center;gap:8px;width:100%;padding:0;border:0;background:none;color:var(--faint);font-weight:600;font-size:inherit;text-align:left;cursor:pointer}
+.wk-hd em{font-style:normal;font-weight:400}.wk-hd .ar{display:inline-block;transition:transform 160ms var(--out)}.wk-hd[aria-expanded=false] .ar{transform:rotate(-90deg)}
+.wk-g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,calc(240px*var(--k))),1fr));gap:8px;margin-top:8px}
+.wk-a{position:relative;overflow:hidden;display:grid;align-content:center;gap:3px;padding:8px 10px;border-radius:11px;background:rgba(0,0,0,.26);min-width:0}
+.wk-a.o{grid-template-columns:calc(30px*var(--k)) 1fr;column-gap:10px}.wk-a.o .wk-ic{grid-row:1/3;align-self:center}.wk-a.o .wk-ic svg{width:calc(28px*var(--k));height:calc(18.7px*var(--k))}
+.wk-ic{display:block;transform-origin:50% 100%}.wk-ic svg{display:block;width:100%;height:100%}
+.wk-a .l1,.wk-a .l2,.wk-a .l3{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;position:relative}
+.wk-a .l1 b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600;font-size:calc(11px*var(--k));color:var(--text)}
+.wk-a .l2{color:var(--faint)}.wk-a .l2 span:first-child{color:var(--c)}.wk-a .l2 .x{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wk-a .l3{font:calc(9.5px*var(--k)) var(--mono);color:var(--dim);font-variant-numeric:tabular-nums}.wk-a .l3 i{font-style:normal;color:var(--h)}.wk-a .l3 .r{margin-left:auto;color:var(--faint)}.wk-a .n{display:inline-block;color:var(--text)}
+.wk-a .tm{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);font-variant-numeric:tabular-nums}
+.wk-s{flex:none;height:calc(17px*var(--k));padding:0 .8em;border:0;border-radius:6px;font-size:calc(9.5px*var(--k));background:rgba(255,69,58,.13);color:#ff9e97;cursor:pointer;transition:background 120ms ease,transform 120ms var(--out)}
+.wk-s:disabled{background:rgba(255,255,255,.07);color:var(--faint);cursor:default}.wk-s:not(:disabled):active{transform:scale(.97)}
+.wk-w{position:absolute;inset:0;opacity:0;pointer-events:none;background:radial-gradient(120% 140% at 0 100%,color-mix(in srgb,var(--h) 55%,transparent),transparent 62%)}
+/* the crab is the progress: it stands where its work is, on the line to the flag; with no estimate it paces */
+.wk-l{--cw:calc(32px*var(--k));position:relative;height:calc(var(--cw)*.8 + 6px)}
+.wk-l .ln{position:absolute;left:0;right:14px;bottom:2px;height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}
+.wk-l .ln i{display:block;height:100%;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,color-mix(in srgb,var(--h) 35%,transparent),var(--h));transition:transform 900ms cubic-bezier(.77,0,.175,1)}
+.wk-l .walk{position:absolute;left:0;bottom:6px;width:var(--cw);height:calc(var(--cw)*.8);transition:transform 900ms cubic-bezier(.77,0,.175,1)}
+.wk-l .turn{display:block;width:100%;height:100%}.wk-l .wk-ic{width:100%;height:100%}
+.wk-l .flag{position:absolute;right:0;bottom:2px;width:14px;height:26px;transform-origin:0 100%}
+.wk-l.pace .walk{transition:none}.wk-l.pace .flag,.wk-l.pace .ln i{display:none}.wk-l.pace .ln{right:0}
+.wk-d.sm .wk-a:not(.o) .l2,.wk-d.sm .wk-a:not(.o) .l3,.wk-d.sm .wk-a.o .l2{display:none}.wk-d.sm .wk-a.o .wk-ic{grid-row:1}
+/* legs and small machines: two drawings taking turns, only while the drawer or the row shows them */
+.wk-b{animation:wk-b .8s steps(1) infinite}.wk-f{animation:wk-f .8s steps(1) infinite}
+@keyframes wk-wait{to{opacity:.35}}@keyframes wk-f{0%{opacity:1}50%{opacity:0}}@keyframes wk-b{0%{opacity:0}50%{opacity:1}}
+.wk-d:not(.on) .wk-b,.wk-d:not(.on) .wk-f{animation-play-state:paused}
+/* crabs in the air, pixels and the answer on its way to the prompt */
+.wk-x{position:absolute;inset:0;z-index:6;pointer-events:none;overflow:hidden}
+.wk-x>*{position:absolute;left:0;top:0}.wk-x .fly svg{display:block;width:40px;height:32px}.wk-x .bit{width:4px;height:4px}
+.wk-x .said{max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:4px 14px;border-radius:999px;background:var(--amber);color:#1a1405;font-weight:600;font-size:calc(11px*var(--k))}
+/* what waits on you, from the mod: each question with its answers, each step with Done, one Send */
+.ck-wq .ck-mq-row{flex-wrap:wrap}.ck-wq .t{flex:1 1 calc(150px*var(--k))}.ck-wq .os{display:flex;flex-wrap:wrap;gap:4px}
+.ck-wq .ck-opt{min-height:calc(23px*var(--k));padding:2px 10px}.ck-wq .ck-opt[aria-pressed=true]{background:var(--amber);color:#1a1405;font-weight:600}
+.ck-wq small{color:var(--faint);font-size:calc(10px*var(--k))}.ck-qn{color:var(--dim);font-size:calc(10.5px*var(--k))}
+.ck-tray.fresh .ck-wq .ck-mq-row{animation:wk-q 280ms var(--out) both;animation-delay:calc(90ms + var(--i)*60ms)}
+@keyframes wk-q{from{opacity:0;transform:translateY(12px)}}
+@media (hover:hover) and (pointer:fine){.wk-gear:hover{background:rgba(255,255,255,.15);color:var(--text)}.am-n button:hover{text-decoration:underline}.wk-c:not(:disabled):hover{background:rgba(255,255,255,.15)}.wk-c.on:not(:disabled):hover{background:rgba(48,209,88,.24)}.wk-s:not(:disabled):hover{background:rgba(255,69,58,.26)}.wk-hd:hover{color:var(--text)}}
+@media (prefers-reduced-motion:reduce){.wk-c.pend::before,.am-m.pend .sp{animation:wk-wait 1.2s ease-in-out infinite alternate}.am-p{transform:none;transition:opacity 160ms ease}.wk-b,.wk-f{animation:none}.wk-b{opacity:0}.wk-l .walk,.wk-l .ln i{transition:none}.ck-tray.fresh .ck-wq .ck-mq-row{animation:none}.wk-d{transform:none}}
+/* pasted pictures (round 15 variant 3, "Row at the bottom"): a row of its own under the terminal, so it covers nothing */
+.pic-ps{flex:none;margin:0 8px 8px;padding:5px 8px;border-radius:10px;display:flex;align-items:center;gap:8px;min-width:0;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);
   transition:opacity 320ms var(--spring),transform 320ms var(--spring)}
-@starting-style{.pic-ps{opacity:0;transform:translateY(-4px)}}
-.pic-ps .lb{flex:none;font-size:calc(11px*var(--k));color:var(--faint)}
+@starting-style{.pic-ps{opacity:0;transform:translateY(4px)}}
 .pic-ths{display:flex;gap:6px;min-width:0;overflow:hidden;padding:2px}
-.pic-th{position:relative;flex:none;width:calc(48px*var(--k));height:calc(30px*var(--k));padding:0;border:0;border-radius:6px;overflow:hidden;cursor:zoom-in;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px rgba(255,255,255,.12);
+.pic-th{position:relative;flex:none;width:calc(47px*var(--k));height:calc(29px*var(--k));padding:0;border:0;border-radius:7px;overflow:hidden;cursor:zoom-in;background:linear-gradient(135deg,#3a4a7a,#1d2438);box-shadow:0 0 0 1px rgba(255,255,255,.12);
   transition:opacity 200ms var(--out),transform 200ms var(--out),box-shadow 120ms ease}
 @starting-style{.pic-th{opacity:0;transform:scale(.92)}}
 .pic-th img{display:block;width:100%;height:100%;object-fit:cover}
 .pic-th.sent::after{content:"";position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 1.5px rgba(0,0,0,.6)}
 .pic-th:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
-@media (hover:hover) and (pointer:fine){.pic-th:hover{transform:scale(1.04);box-shadow:0 0 0 1.5px var(--blue)}}
+.pic-th .n{position:absolute;left:3px;bottom:3px;min-width:calc(12px*var(--k));padding:0 calc(3px*var(--k));border-radius:5px;font:600 calc(8.5px*var(--k))/calc(12px*var(--k)) var(--ui);text-align:center;color:#0b0b14;background:var(--green)}
+.pic-th.hot{box-shadow:0 0 0 2px var(--green)}.pic-th:active{transform:scale(.97)}
+/* Claude Code's [Image #5] in the terminal, painted over its own cells: solid, so the text under it does not show */
+.pic-labs{position:absolute;inset:0;z-index:9;pointer-events:none}
+.pic-lab{position:absolute;overflow:hidden;white-space:pre;text-align:center;border-radius:4px;cursor:zoom-in;pointer-events:auto;color:var(--green);background:#1d3a29;box-shadow:inset 0 0 0 1px rgba(48,209,88,.34);transition:background 120ms ease}
+.pic-lab.hot{background:#23573a}
+.pic-card{position:fixed;z-index:78;width:calc(262px*var(--k));padding:6px;border-radius:14px;pointer-events:none;background:rgba(40,40,48,.96);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18),0 18px 50px rgba(0,0,0,.6);
+  opacity:0;transform:scale(.97);transition:opacity 140ms var(--out),transform 140ms var(--out)}
+.pic-card.on{opacity:1;transform:none}
+.pic-card img{display:block;width:100%;max-height:calc(230px*var(--k));object-fit:contain;border-radius:9px;background:rgba(0,0,0,.3)}
+.pic-card p{display:flex;justify-content:space-between;gap:10px;margin:6px 6px 2px;font-size:calc(9.5px*var(--k));color:var(--dim)}.pic-card b{color:var(--green)}
+@media (prefers-reduced-motion:reduce){.pic-card{transform:none;transition:opacity 140ms ease}}
 .pic-ps .sp{flex:1}.pic-ps .mini{flex:none;color:var(--dim)}
 @media (prefers-reduced-motion:reduce){.pic-ps,.pic-th{transition:opacity 150ms ease}@starting-style{.pic-ps,.pic-th{transform:none}}.pic-th:hover{transform:none}}
 .ck-st.failed .pb i{background:var(--red)}
@@ -997,10 +1098,10 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .ck-ring .fg{stroke:var(--rc,var(--teal));stroke-linecap:round}
 /* the answer tray: slides up inside a waiting window (the body clips it while it is down) */
 .tile.k-agent .body{overflow:hidden}
-.ck-tray{position:absolute;left:6px;right:6px;bottom:6px;z-index:3;padding:10px 12px 12px;border-radius:12px;max-height:calc(100% - 12px);overflow:auto;
+.ck-tray{position:absolute;left:6px;right:6px;bottom:calc(var(--rowh,0px) + 6px);z-index:3;padding:10px 12px 12px;border-radius:12px;max-height:calc(100% - var(--rowh,0px) - 12px);overflow:auto;
   background:rgba(44,40,34,.9);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(255,197,61,.35),0 -10px 30px rgba(0,0,0,.35);
-  translate:0 calc(100% + 12px);opacity:0;visibility:hidden;transition:translate 240ms ease-out,opacity 180ms ease-out,visibility 0s 240ms}
+  translate:0 calc(100% + var(--rowh,0px) + 12px);opacity:0;visibility:hidden;transition:translate 240ms ease-out,opacity 180ms ease-out,visibility 0s 240ms}
 .ck-tray:focus{outline:none}.ck-tray:focus-visible{outline:2px solid var(--amber);outline-offset:-2px}
 .ck-tray.on{translate:0 0;opacity:1;visibility:visible;transition:translate 480ms var(--spring),opacity 200ms ease-out,visibility 0s}
 .lite .ck-tray{background:rgba(44,40,34,.97)}
@@ -1858,7 +1959,8 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .sv-qroff{display:grid;gap:6px;justify-items:start;padding:10px 12px;border-radius:10px;background:rgba(255,197,61,.08);box-shadow:inset 0 0 0 .5px rgba(255,197,61,.25);font-size:calc(11.5px*var(--k));color:var(--dim)}
 .sv-qroff b{color:#FFE3A3;font-weight:600}
 .sv-qroff code{font:calc(11px*var(--k)) var(--mono);color:var(--text)}
-.sv-qroff .mini{display:inline-flex;align-items:center;gap:6px}
+.sv-qroff .mini{display:inline-flex;align-items:center;gap:6px;max-width:100%}
+.sv-qroff span{overflow-wrap:anywhere}
 /* the Servers tab */
 .ck-tabs.four{grid-template-columns:repeat(4,auto);justify-content:stretch}
 .ck-tabs.four button{padding:0 6px;gap:5px}
@@ -1941,6 +2043,13 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .wv-mh code{font:calc(11px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .wv-mh .sp{flex:1}
 .wv-mk{display:grid;gap:8px}
+/* where a round of mockups starts: the newest comes first and says so */
+.sv-rd{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:calc(10.5px*var(--k));color:var(--faint);white-space:nowrap;min-width:0}
+.sv-rd:first-child{margin-top:0}
+.sv-rd::after{content:"";flex:1;min-width:8px;height:1px;background:rgba(255,255,255,.14)}
+.sv-rd span{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sv-rd b{flex:none;font-weight:700;padding:1px 8px;border-radius:999px;background:rgba(48,209,88,.2);color:var(--green)}
+.sv-rd.new{color:var(--dim)}.sv-rd.new::after{background:rgba(48,209,88,.4)}
 .sv-mk{position:relative;border:0;text-align:left;padding:6px;border-radius:10px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.08);cursor:pointer;display:grid;gap:6px;color:inherit;transition:box-shadow 200ms ease-out,background 140ms ease-out,transform 100ms ease-out}
 .sv-mk:active{transform:scale(.99)}
 .sv-mk.cur{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.7)}
@@ -1962,9 +2071,9 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 @media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
 </style>
 
-<script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@6.0.0/lib/xterm.js" integrity="sha384-f/1U6Z9wM4D71a5eRXEZnyOTMOvjqxr2XLwh+Go1OvIl3L3tOcvUrzudnhbECwl4" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.11.0/lib/addon-fit.js" integrity="sha384-txoiwu4RR2GD3qySbaj+BbzibkLbSJRcfqGYMu6z1EqHil4A2dyBiBW5dlacG6OR" crossorigin="anonymous"></script>
-<script src="https://cdn.jsdelivr.net/npm/@xterm/addon-webgl@0.19.0/lib/addon-webgl.js" integrity="sha384-8/2DNT7OeuMQVc7wBPoMHAQ+NmEoYSx27k7IdbsItiomGC5D9+LTrbo8jtY6YZv8" crossorigin="anonymous"></script>
+<script src="lib/xterm/xterm.js"></script>
+<script src="lib/xterm/addon-fit.js"></script>
+<script src="lib/xterm/addon-webgl.js"></script>
 
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
@@ -2196,9 +2305,10 @@ const FILES={...INIT};
 const drel=p=>p===DEMO_TOP?'':p.slice(DEMO_TOP.length+1);
 const dfull=r=>r?DEMO_TOP+'/'+r:DEMO_TOP;
 const demoIsDir=r=>r===''||Object.keys(FILES).some(k=>k.startsWith(r+'/'));
+const DEMO_AT={}; /* when a file was made while the demo runs */
 function demoList(r){const pre=r?r+'/':'',seen=new Map();
   for(const k of Object.keys(FILES)){if(!k.startsWith(pre))continue;const rest=k.slice(pre.length),i=rest.indexOf('/');const nm=i<0?rest:rest.slice(0,i);if(!seen.has(nm))seen.set(nm,i>=0);}
-  return [...seen].map(([name,dir])=>({name,dir,path:dfull(pre+name)}));}
+  return [...seen].map(([name,dir])=>({name,dir,path:dfull(pre+name),at:DEMO_AT[pre+name]||0}));}
 /* a demo file's bytes: generated samples and files tests put in (DEMO_BIN), and any other image as the app icon */
 function demoBin(r){if(DEMO_BIN[r])return DEMO_BYTES[r]??=DEMO_BIN[r]();if(IMG_MIME[extOf(r)]&&extOf(r)!=='svg'&&FILES[r]==='')return DEMO_BYTES[r]??=demoPng();return null;}
 function demoChanges(){const m=new Map();for(const k of Object.keys(FILES)){if(k.endsWith('.png'))continue;if(ORIG[k]===null)m.set(dfull(k),{st:'U'});else if(FILES[k]!==ORIG[k])m.set(dfull(k),{st:'M'});}return m;}
@@ -2214,7 +2324,7 @@ const demoFS={sep:'/',home:DEMO_TOP,norm:p=>p,
     if(b.length>PV_B64)return{kind:'large',size:b.length};const mime=MEDIA_MIME[extOf(r)]||'application/octet-stream';
     return{kind:'url',url:await dataUrl(b,mime),size:b.length,mime,stream:false,read:async()=>b.length<=waveCap(r)?b.slice():null,close(){}};},
   async orig(p){const o=ORIG[drel(p)];return o==null?'':o;},
-  async write(p,text){FILES[drel(p)]=text;},
+  async write(p,text){const r=drel(p);if(!(r in FILES))DEMO_AT[r]=Date.now();FILES[r]=text;},
   parent:p=>p.slice(0,p.lastIndexOf('/'))||p};
 
 function demoSession(cwd,cols,rows,sh){
@@ -2301,7 +2411,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,follow:true};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -2610,6 +2720,40 @@ const PF_SECTIONS=[
  {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
 const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
 const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
+/* ---- the models the auto-model mod may use (round 18) ----
+   AM.all: the choice for every session (Settings > Agents; null without the mod, then nothing is shown). A session's
+   own choice is made in the gear panel (amOpen). The newer of the two counts, in the mod (its models.ts). */
+const AM={all:null,p:null,t:null,g:null,at:'',busy:false};
+const AM_MODELS=[['haiku','Haiku','Lookups and simple edits','#4ADE80'],['sonnet','Sonnet','Clear, well-defined tasks','#60A5FA'],['opus','Opus','Everything else, and when unsure','#D97757'],['fable','Fable','Big, open-ended work that needs judgment','#A78BFA']];
+const AM_MORE='At least one stays on. A model you name yourself, as in !opus, runs even when it is off, unless the conversation is too long to switch.';
+const amKnown=l=>Array.isArray(l)?AM_MODELS.map(m=>m[0]).filter(m=>l.includes(m)):[];
+/* who does the work of a model that is off: the next stronger one that is on, else the strongest (as the mod's fit) */
+function amFor(m,on){const i=AM_MODELS.findIndex(x=>x[0]===m);return (AM_MODELS.slice(i+1).find(x=>on.includes(x[0]))||AM_MODELS.slice(0,i).reverse().find(x=>on.includes(x[0])))?.[1]||'';}
+const amAbout=(m,on)=>on.includes(m[0])?m[2]:'Off. '+amFor(m[0],on)+' does this work';
+const amToggle=(on,m)=>{const l=on.includes(m)?on.filter(x=>x!==m):[...on,m];return l.length?amKnown(l):on;};
+const amRows=on=>AM_MODELS.map(m=>`<div class="am-m" style="--c:${m[3]}"><i></i><b>${m[1]}</b><small>${amAbout(m,on)}</small><span class="sp" aria-hidden="true"></span><button class="switch" role="switch" data-am-m="${m[0]}" aria-label="${m[1]}" aria-checked="${on.includes(m[0])}"></button></div>`).join('');
+/* the switches follow `on` in place, so they keep their motion; `wait` is the one that was clicked */
+function amPaint(box,on,wait,off){
+  if(!box)return;
+  for(const b of box.querySelectorAll('[data-am-m]')){const m=AM_MODELS.find(x=>x[0]===b.dataset.amM),is=on.includes(m[0]),last=is&&on.length===1,row=b.parentElement,s=row.querySelector('small'),txt=amAbout(m,on);
+    b.setAttribute('aria-checked',String(is));b.disabled=!!off||last;b.title=last?'At least one model stays on':'';
+    row.classList.toggle('pend',wait===m[0]);b.setAttribute('aria-busy',String(wait===m[0]));if(s.textContent!==txt)s.textContent=txt;}
+}
+const amAllBox=()=>PF.el?.querySelector('[data-am=all]');
+async function amRead(){
+  if(IN_TAURI&&!AM.busy)try{const l=await desktop.helm.autoModels(),was=!!AM.all;AM.all=l?amKnown(l):null;
+    if(was!==!!AM.all&&PF.el&&PF.cur==='agents'){const y=PF.el.querySelector('.pf-body').scrollTop;pfShow('agents',false);PF.el.querySelector('.pf-body').scrollTop=y;return;}}
+    catch(e){log.warn('agents','auto models could not be read',{reason:e?.message??String(e)});}
+  amPaint(amAllBox(),AM.all||[],'',AM.busy);
+}
+/* a click in Settings: for every session. Saved at once; each session takes it up within seconds */
+async function amSetAll(m){
+  const was=AM.all;if(!was||AM.busy)return;const next=amToggle(was,m);if(next===was)return;
+  AM.busy=true;AM.all=next;amPaint(amAllBox(),next,m,true);
+  try{if(IN_TAURI)AM.all=amKnown(await desktop.helm.setAutoModels(next));else amDemoAll(next);log.info('agents','auto models saved',{models:next.length});}
+  catch(e){AM.all=was;log.warn('agents','auto models not saved',{reason:e?.message??String(e)});toast('Could not save the models: '+(e?.message||e),5000);}
+  AM.busy=false;amPaint(amAllBox(),AM.all,'',false);
+}
 const pfSwitch=(k,label,on,dis)=>`<button class="switch" role="switch" data-sw="${k}" aria-label="${esc(label)}" aria-checked="${!!on}"${dis?' disabled':''}></button>`;
 function pfVersion(){
   if(!IN_TAURI)return 'Demo with sample files';
@@ -2638,7 +2782,10 @@ const PF_ROW={
  /* Agents: notifications, and Claude Code hooks (the Helm app; only on a click, after showing what changes) */
  notify:()=>`<div class="pf-row top"><div class="lb">Notifications<small>When an agent finishes, fails or starts waiting, or a watch's output changes, while Helm is in the background or its window is out of sight. The bell on a Claude window mutes that window.</small></div>${pfSwitch('notify','Notifications',SET.notify!==false)}</div>`,
 notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in notifications<small>Off: a notification says only the project and what happened ("alpha needs you"). On: it also shows the question or the last line from that Claude's screen (for a watch, its new output), which Windows may keep in its notification list.</small></div>${pfSwitch('notifyText','Show the message in notifications',SET.notifyText)}</div>`,
- hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). Helm adds three entries to Claude Code's settings.json on its first start, after a backup (kept with Helm's own data); nothing else changes, and an Uninstall stays. Applies to new Claude sessions.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
+ /* only with the auto-model mod (AM.all): the choice for every session */
+ autoModels:()=>`<div data-am="all">${amRows(AM.all||[],true)}</div><p class="am-n">For every Claude session and its subagents, right away, also for a session that has its own choice. The gear in a Claude window's row changes only that session, until you change this again. ${AM_MORE}</p>`,
+ claudeRow:()=>`<div class="pf-row top"><div class="lb">Claude status in Helm<small>Each Claude window shows its model, context, git and your limits in a row of its own, in place of Claude Code's status line, and what runs under it in a drawer. Your own status line command still runs, unseen, in case it does more than draw. Claude Code outside Helm, and its settings, stay as they are. Applies to new Claude windows.</small></div>${pfSwitch('claudeRow','Claude status in Helm',SET.claudeRow!==false)}</div>`,
+ hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). They also say which subagents and background commands run, and tell each Claude in a Helm window to save HTML mockups in the project's mockups folder, where Helm shows them. Helm's installer adds six entries to Claude Code's settings.json (or Helm does at its start), after a backup (kept with Helm's own data); nothing else changes, and an Uninstall stays. Applies to new Claude sessions.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" title="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
  convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`};
@@ -2658,7 +2805,7 @@ async function hooksInstall(){
   catch(e){log.warn('agents','hooks install failed',{reason:e.message||String(e)});toast('Could not install the hooks: '+(e.message||e),6000);}
 }
 async function hooksUninstall(){
-  const r=await askChoice('Remove Helm hooks?','Helm backs up Claude Code\'s settings.json, then removes only its own three entries.',[['cancel','Cancel'],['remove','Remove',true]]);
+  const r=await askChoice('Remove Helm hooks?','Helm backs up Claude Code\'s settings.json, then removes only its own entries.',[['cancel','Cancel'],['remove','Remove',true]]);
   if(r!=='remove')return;
   try{const d=await desktop.helm.hooksUninstall();log.info('agents','hooks removed',{backup:!!d.backup});toast('Hooks removed'+(d.backup?'. Backup: '+baseName(d.backup):''),5000);}
   catch(e){toast('Could not remove the hooks: '+(e.message||e),6000);}
@@ -2667,14 +2814,14 @@ const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','hooks']]],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['',['reset']]]}[id];
 }
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
 function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,startAdmin:ADMIN.start};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,startAdmin:ADMIN.start};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -2697,7 +2844,7 @@ function pfShow(id,anim){
     pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
-  if(id==='agents')pfHooks();
+  if(id==='agents'){pfHooks();amRead();}
   pfButtons();
 }
 /* which: 'keys' opens Keyboard shortcuts, anything else Settings at the last section shown;
@@ -2706,7 +2853,7 @@ function openPrefs(which,now){
   if(dialogOpen)return;
   const id=which==='keys'?'keys':PF.last;
   if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
-  closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);
+  closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);amClose(true);
   const focus=()=>PF.el&&(PF.cur==='keys'?PF.el.querySelector('[data-keyq]'):PF.el.querySelector('.pf-it[aria-current=true]')).focus({preventScroll:true});
   /* opened again while it fades out: the same sheet turns back from where it is (no second sheet or scrim) */
   if(PF.closing){const c=PF.closing;PF.closing=null;clearTimeout(c.t);
@@ -2774,11 +2921,13 @@ function pfClick(e){
   if(rb){const id=rb.dataset.rb;PF.rec=PF.rec===id?null:id;PF.msg=null;hkPaint();return;}
   if(PF.rec){PF.rec=null;hkPaint();}
   const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
+  const am=t.closest('[data-am-m]');if(am){amSetAll(am.dataset.amM);return;}
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
+    else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);}
     else if(k==='startAdmin'){
       /* the Helm app: one switch for the whole app, kept in its settings file and applied on the next launch */
       const on=!ADMIN.start;ADMIN.start=on;pfSync();
@@ -3001,7 +3150,7 @@ function updateBadges(glow){
     if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
   const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
-  renderRail();watchSoon();
+  renderRail();watchSoon();ckPaint();
   /* Ship starts over for a project that has something new to ship */
   try{shipSync();}catch{}
 }
@@ -4682,7 +4831,7 @@ function mzAnim(t,up){
 function mzClean(t){const el=t.el;if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}el.style.transformOrigin='';el.style.pointerEvents='';}
 function minimize(t,instant){
   if(t.mz||!canMin(t)||!tiles.includes(t)||t.el.classList.contains('closing'))return;
-  const el=t.el;t.stop.forEach(s=>s());t.stop=[];t.mz=true;el.classList.add('mzd');mzMark(t);
+  const el=t.el;t.stop.forEach(s=>s());t.stop=[];plcStop(t);t.mz=true;el.classList.add('mzd');mzMark(t);
   if(el.contains(document.activeElement))document.activeElement.blur();
   if(front===t){el.classList.remove('front');front=null;
     const nx=tiles.filter(x=>!x.mz&&x.kind!=='watch'&&!x.el.classList.contains('closing')).sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
@@ -4711,6 +4860,44 @@ function restore(t,instant){
   if(!instant)mzAnim(t,true).onfinish=()=>mzClean(t);
   drawLinks();fitBoardSoon();if(t.kind==='dock')mxSync();
 }
+/* ---- a Claude session's place ----
+   A session opened again (claude --resume <id>) comes back where its window last was. Kept by session id, the PLC_MAX
+   used last (the newest at the end): [id, x, y, w, h, 1 when it filled the board].
+   t.home is a Claude window's normal rect as the user left it: where a move, a throw, a resize or a layout ends.
+   Clamping to a smaller board, folding and minimizing never change it, and filling only sets its full.
+   t.sid is the session the window holds, kept after Claude ends: from its command, then from what Claude Code reports
+   (ckHooksRead, wkTake). One window at a time keeps a session's place (t.plcOwn), until it closes or its Claude ends. */
+const PLC_KEY='canvas-terminal-session-places',PLC_MAX=200,PLC={q:new Map(),timer:0};
+const plcOk=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,64}$/.test(id);
+const plcId=cmd=>{const id=/\s--resume[ =]([^\s-]\S*)/.exec(cmd||'')?.[1];return plcOk(id)?id:null;};
+function plcLoad(){
+  const m=new Map(),l=store.get(PLC_KEY);
+  for(const e of Array.isArray(l)?l:[])if(Array.isArray(e)&&plcOk(e[0])&&[1,2,3,4].every(i=>Number.isFinite(e[i])))m.set(e[0],{x:e[1],y:e[2],w:e[3],h:e[4],full:e[5]===1});
+  return m;
+}
+function plcFlush(){
+  clearTimeout(PLC.timer);PLC.timer=0;if(!PLC.q.size)return;
+  const m=plcLoad();for(const [id,p] of PLC.q){m.delete(id);m.set(id,p);}
+  PLC.q.clear();store.set(PLC_KEY,[...m].slice(-PLC_MAX).map(([id,p])=>[id,...[p.x,p.y,p.w,p.h].map(Math.round),p.full?1:0]));
+}
+addEventListener('pagehide',plcFlush);
+const plcLive=t=>t.state!=='dead'&&ckAlive(t)&&!t.el.classList.contains('closing');
+const plcOwner=id=>tiles.find(t=>t.plcOwn&&t.sid===id);
+/* where a session comes back; none while a live window holds it (another one opens like any new window) */
+function plcFor(id){const o=id&&plcOwner(id);return !id||o&&plcLive(o)?null:PLC.q.get(id)||plcLoad().get(id)||null;}
+function plcPut(t){PLC.q.delete(t.sid);PLC.q.set(t.sid,{...t.home});PLC.timer||=setTimeout(plcFlush,300);}
+function plcTake(t){const o=plcOwner(t.sid);if(o&&plcLive(o))return false;if(o)o.plcOwn=false;return t.plcOwn=true;}
+/* the window holds this session now; the one it held before (until /clear) keeps its last place */
+function plcSession(t,id){if(!t?.home||!plcOk(id)||t.sid===id)return;t.plcOwn=false;t.sid=id;if(plcTake(t))plcPut(t);}
+/* the user moved or resized the window, or laid the windows out (x, y: where it is going). Without x and y: filled it
+   or took that back, and its normal rect stays as it was, even if a smaller board shows it clamped */
+function plcNote(t,x,y){
+  if(!t.home)return;
+  t.home=x==null||t.saved?{...t.home,full:!!t.saved}:{x,y,w:t.w,h:t.h,full:false};
+  if(t.sid&&(t.plcOwn||plcLive(t)&&plcTake(t)))plcPut(t);
+}
+/* a throw or a layout cut short (t.fly: its springs still run) leaves the window where it is */
+function plcStop(t){if(t.fly>0&&!t.saved)plcNote(t,t.x,t.y);t.fly=0;}
 function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   const t={kind,x,y,w,h,link,color,stop:[],state:'idle',onFit:()=>{},onClose:()=>{}};
   const el=document.createElement('section');t.el=el;el.className='tile k-'+kind;el.style.setProperty('--c',color);
@@ -4729,21 +4916,21 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   lm.addEventListener('click',e=>{e.stopPropagation();if(canMin(t))minimize(t);else fold(t);});
   el.querySelector('.l-max').addEventListener('click',e=>{e.stopPropagation();
     /* a double-click on the bar also ends a tiny move whose settle spring would put the window back */
-    t.stop.forEach(s=>s());t.stop=[];el.classList.remove('min');
+    t.stop.forEach(s=>s());t.stop=[];plcStop(t);el.classList.remove('min');
     if(t.saved){Object.assign(t,t.saved);t.saved=null;el.style.width=t.w+'px';el.style.height=t.h+'px';pullIn(t);}
     else{t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
-    requestAnimationFrame(()=>{t.onFit();drawLinks();});fitBoardSoon();saveLayout();});
+    plcNote(t);requestAnimationFrame(()=>{t.onFit();drawLinks();});fitBoardSoon();saveLayout();});
   /* move: 1:1 with the grab offset, rubber-banded edges, then momentum + spring on release */
   const bar=el.querySelector('.bar');
   bar.addEventListener('pointerdown',e=>{if(e.button!==0||e.target.closest('.lights,.tprob'))return;
-    t.stop.forEach(s=>s());t.stop=[];try{bar.setPointerCapture(e.pointerId);}catch{}el.classList.add('lift');
+    t.stop.forEach(s=>s());t.stop=[];plcStop(t);try{bar.setPointerCapture(e.pointerId);}catch{}el.classList.add('lift');
     const ox=e.clientX-t.x,oy=e.clientY-t.y,hist=[];
     /* on a scrolling board a window may go anywhere in what can be scrolled to */
     const scr=board.classList.contains('scroll'),bw=board.scrollWidth,bh=board.scrollHeight;
     const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,board.clientHeight):board.clientHeight)-el.offsetHeight);
     /* a real move (not the presses of a double-click) unfills a filled window, like Windows does */
-    const px=e.clientX,py=e.clientY;
-    const mv=ev=>{if(t.saved&&Math.hypot(ev.clientX-px,ev.clientY-py)>3)t.saved=null;
+    const px=e.clientX,py=e.clientY;let moved=false;
+    const mv=ev=>{moved||=ev.clientX!==px||ev.clientY!==py;if(t.saved&&Math.hypot(ev.clientX-px,ev.clientY-py)>3)t.saved=null;
       let nx=ev.clientX-ox,ny=ev.clientY-oy;const mx=maxX(),my=maxY();
       if(nx<0)nx=-rubber(-nx,board.clientWidth);else if(nx>mx)nx=mx+rubber(nx-mx,board.clientWidth);
       if(ny<0)ny=-rubber(-ny,board.clientHeight);else if(ny>my)ny=my+rubber(ny-my,board.clientHeight);
@@ -4753,8 +4940,9 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
       if(r.length>1){const a=r[0],b=r[r.length-1],dt=Math.max(.001,(b.t-a.t)/1000);vx=(b.x-a.x)/dt;vy=(b.y-a.y)/dt;}
       const opt={response:.45,damping:Math.hypot(vx,vy)>400?.8:1};
       const tx=clamp(0,t.x+project(vx),maxX()),ty=clamp(0,t.y+project(vy),maxY());
-      t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));
-      t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){saveLayout();fitBoardSoon();}}));};
+      if(moved){t.fly=2;plcNote(t,tx,ty);}
+      t.stop.push(spring(t.x,tx,vx,opt,(v,done)=>{t.x=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));
+      t.stop.push(spring(t.y,ty,vy,opt,(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.fly--;saveLayout();fitBoardSoon();}}));};
     bar.addEventListener('pointermove',mv);bar.addEventListener('pointerup',up);bar.addEventListener('pointercancel',up);});
   /* keys: win.fill */
   bar.addEventListener('dblclick',e=>{if(!e.target.closest('.lights,.tprob'))el.querySelector('.l-max').click();});
@@ -4763,17 +4951,17 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
      the left and top edges move the window, so the opposite edges stay put. The terminal refits in the pointer event itself (one per frame), not in a later frame: xterm repaints in the
      next animation frame after a refit, so a refit made inside a frame showed a cleared canvas for one frame. */
   const resize=(h,d)=>h.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();e.stopPropagation();try{h.setPointerCapture(e.pointerId);}catch{}
-    t.stop.forEach(s=>s());t.stop=[];
-    const sx=e.clientX,sy=e.clientY,x0=t.x,y0=t.y,sw=el.offsetWidth,sh=el.offsetHeight,R=x0+sw,B=y0+sh,W=d.includes('w'),E=d.includes('e'),N=d[0]==='n',S=d[0]==='s';let raf=0;
+    t.stop.forEach(s=>s());t.stop=[];plcStop(t);
+    const sx=e.clientX,sy=e.clientY,x0=t.x,y0=t.y,sw=el.offsetWidth,sh=el.offsetHeight,R=x0+sw,B=y0+sh,W=d.includes('w'),E=d.includes('e'),N=d[0]==='n',S=d[0]==='s';let raf=0,moved=false;
     t.w=sw;t.h=sh;rzLabel(t,e);
-    const mv=ev=>{t.saved=null;const dx=ev.clientX-sx,dy=ev.clientY-sy;
+    const mv=ev=>{t.saved=null;moved=true;const dx=ev.clientX-sx,dy=ev.clientY-sy;
       if(E)t.w=clamp(300,sw+dx,Math.max(board.clientWidth-t.x,sw));
       if(W){t.x=clamp(Math.min(0,x0),x0+dx,R-300);t.w=R-t.x;}
       if(S)t.h=clamp(170,sh+dy,Math.max(board.clientHeight-t.y,sh));
       if(N){t.y=clamp(Math.min(0,y0),y0+dy,B-170);t.h=B-t.y;}
       el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);t.onFit();};
     const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);rzLabel(null);
-      t.onFit();fitBoardSoon();saveLayout();if(t.corner)dockPins();};
+      if(moved)plcNote(t,t.x,t.y);t.onFit();fitBoardSoon();saveLayout();if(t.corner)dockPins();};
     h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);h.addEventListener('pointercancel',up);});
   resize(el.querySelector('.grip'),'se');for(const z of el.querySelectorAll('.wrz'))resize(z,z.dataset.d);
   requestAnimationFrame(drawLinks);fitBoardSoon();
@@ -4864,22 +5052,27 @@ function tpToggle(t,reopen){
 function tpDismiss(t){const w=t.el.querySelector('.tprob');if(!w)return;
   document.removeEventListener('pointerdown',t.tpOut,true);document.removeEventListener('keydown',t.tpKey,true);
   w.remove();t.probs=[];t.term?.focus();}
-function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null}){
+function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null}){
   const sh=shell||defaultShell();
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
   /* the link comes from the folder, not from the window that happened to be in front (the passed link is ignored) */
   const t=makeWindow({kind:agent?'agent':'term',title:agent?'✻ Claude · '+baseName(cwd):baseName(cwd),sub:cwd,color:agent?CLAUDE:hashColor(baseName(cwd)),x,y,w,h,link:homeTerm(cwd)});
+  /* home: a session's place as it was left (this board may clamp it); one that filled the board fills it again */
+  if(agent){t.home=home||{x:t.x,y:t.y,w:t.w,h:t.h,full:false};
+    if(t.home.full){t.saved={x:home.x,y:home.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}}
   t.cwd=cwd;t.shellId=sh.id;t.label=(agent?'Claude · ':'')+baseName(cwd);tileProj(t);relinkUnder(t);sideFollow(t);
   /* each window's id for Claude Code hooks (HELM_AGENT_ID on its shell); the hook writes <dir>\<id>.json */
   t.aid='w'+Date.now().toString(36)+'-'+(++ckIds);
-  const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir}:null;
+  const env=CK.dir?{HELM_AGENT_ID:t.aid,HELM_AGENT_DIR:CK.dir}:null,run0=agentCmd||'claude';
+  /* a window with a status row also shows what runs under it: a mod that would show it leaves it to Helm (wkTake) */
+  if(env&&agent&&slCmd(run0,sh)!==run0){env.HELM_WORK='1';t.wkOn=true;}
   if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
   const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */
-  QSB_TERMS.set(host,t);termLinks(t,term,host);
+  QSB_TERMS.set(host,t);termLinks(t,term,host);if(agent)term.onRender(()=>picLook(t));
   host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});
   host.addEventListener('keydown',e=>{if(e.shiftKey&&QSB_TERM_KEYS.has(e.key))qsbTermScrolled(t);},{passive:true,capture:true});
   if(QSB.off)termBarsAlways(t);
@@ -4916,7 +5109,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
     return true;});
-  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{try{sess.kill();}catch{}term.dispose();};
+  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
   if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */
@@ -4936,12 +5129,17 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     bringToFront(t);
     (async()=>{const r=await askChoice('Paste into '+t.label+'?',(n>1?n+' lines, starting with: ':'')+(first.length>60?first.slice(0,60)+'…':first),[['cancel','Cancel'],['paste','Paste',true]],t.el);
       if(r==='paste')term.paste(clean);term.focus();})();});
+  if(agent&&!REAL&&SET.claudeRow!==false){slTake([slDemo(t.aid)]);wkDemo(t);}
   requestAnimationFrame(()=>{t.onFit();drawLinks();});
   renderStrip();saveLayout();return t;
 }
 function openAgent(cwd,{x,y,w,h,cmd,resumed}={}){
-  const W=board.clientWidth,s=newSize();w??=s.w;h??=s.h;
-  return createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
+  const W=board.clientWidth,s=newSize(),id=plcId(cmd),p=plcFor(id),home=[x,y,w,h].every(v=>v==null)?p:null;
+  /* a session opened again: its last place (plcFor), but whatever the caller gives wins */
+  if(p){x??=p.x;y??=p.y;w??=clamp(300,p.w,W);h??=clamp(170,p.h,board.clientHeight);}
+  w??=s.w;h??=s.h;
+  const t=createTerm({cwd,x:x??W-w-24,y:y??56+tiles.length*18,w,h,home,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});
+  plcSession(t,id);return t;
 }
 
 /* ==================== peek, then pin ==================== */
@@ -5577,8 +5775,9 @@ function arrange(mode){
     rects=ts.map((_,i)=>({x:AX+(i%cols)*(w+g),y:AY+Math.floor(i/cols)*(h+g),w,h}));}
   ts.forEach((t,i)=>{const r=rects[i];t.stop.forEach(s=>s());t.stop=[];t.saved=null;t.el.classList.remove('min');
     t.w=Math.max(300,Math.round(r.w));t.h=Math.max(170,Math.round(r.h));t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';t.el.style.zIndex=++z;
-    t.stop.push(spring(t.x,r.x,0,{response:.42,damping:1},v=>{t.x=v;place(t);drawLinks();}));
-    t.stop.push(spring(t.y,r.y,0,{response:.42,damping:1},(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.onFit();fitBoardSoon();saveLayout();}}));});
+    t.fly=2;plcNote(t,r.x,r.y);
+    t.stop.push(spring(t.x,r.x,0,{response:.42,damping:1},(v,done)=>{t.x=v;place(t);drawLinks();if(done)t.fly--;}));
+    t.stop.push(spring(t.y,r.y,0,{response:.42,damping:1},(v,done)=>{t.y=v;place(t);drawLinks();if(done){t.fly--;t.onFit();fitBoardSoon();saveLayout();}}));});
   if(mode==='focus'&&front)bringToFront(front);
   requestAnimationFrame(()=>ts.forEach(t=>t.onFit()));
 }
@@ -5836,30 +6035,37 @@ followPaint();
 async function pasteImage(t,agent){
   if(!agent||!IN_TAURI)return null;
   try{const p=await desktop.helm.clipImage();if(!p)return null;const q=quotePaths(t,[p]);if(q==null)return null;
-    picAdd(t,p);return q+' ';}
+    picAdd(t,p);return picText(t,p,q);}
   catch(e){log.warn('clip','picture paste failed',{reason:String(e&&e.message||e).slice(0,120)});return null;}
 }
-/* The pictures a Claude window got, in a strip under its status strip (round 14 variant 2, "Strip"): newest last, a green
+/* The pictures a Claude window got, in a row at its bottom (round 15 variant 3): newest last, a green
    dot on the ones already sent (Enter pressed after the paste). A click peeks at one full size; Paste again types the
    newest one's path once more; Clear empties the strip (the files stay until the sweep). A picture whose file is gone
    drops out. Nothing is logged but that the strip was cleared. */
 const PIC_MAX=12;
+/* What puts a picture in the prompt. Sent as one paste (bracketed paste, when the program asked for it), Claude Code
+   attaches the picture and shows [Image #1]; typed key by key, the path stays plain text. q: the quoted path to type. */
+function picText(t,p,q){return t.term?.modes.bracketedPasteMode?'\x1b[200~'+p+'\x1b[201~':q+' ';}
 function picAdd(t,p){
   if(!t||!p)return;t.pics=(t.pics||[]).filter(x=>FS.norm(x.path)!==FS.norm(p));t.pics.push({path:p,sent:false});
-  if(t.pics.length>PIC_MAX)t.pics.splice(0,t.pics.length-PIC_MAX);picPaint(t);
+  if(t.pics.length>PIC_MAX)t.pics.splice(0,t.pics.length-PIC_MAX);picWait(t,p);picPaint(t);
 }
 function picSent(t){if(!t.pics?.some(x=>!x.sent))return;for(const x of t.pics)x.sent=true;picPaint(t);}
 function picPaint(t){
   let ps=t.picEl;
+  /* a picture that left the row takes its labels' color with it */
+  if(t.picN)for(const [n,p] of t.picN)if(!t.pics?.some(x=>x.path===p))t.picN.delete(n);
+  picLook(t);
   if(!t.pics?.length){if(ps){ps.remove();t.picEl=null;t.onFit();}return;}
   if(!ps){ps=document.createElement('div');ps.className='pic-ps';
-    ps.innerHTML=`<span class="lb">Pictures</span><span class="pic-ths"></span><span class="sp"></span><button class="mini" data-pic="again" title="Type the newest picture's path again">Paste again</button><button class="mini" data-pic="clear" title="Take the pictures off this strip">Clear</button>`;
+    ps.innerHTML=`<span class="pic-ths"></span><span class="sp"></span><button class="mini" data-pic="again" title="Put the newest picture in the prompt again">Paste again</button><button class="mini" data-pic="clear" title="Take the pictures off this strip">Clear</button>`;
     ps.addEventListener('click',e=>picClick(t,e));
-    if(t.ckSt)t.ckSt.after(ps);else t.body.prepend(ps);t.picEl=ps;t.onFit();}
+    t.term.element.closest('.term').after(ps);t.picEl=ps;t.onFit();}
   const box=ps.querySelector('.pic-ths'),have=new Map([...box.children].map(b=>[b.dataset.p,b]));
   for(const x of t.pics){let b=have.get(x.path);have.delete(x.path);
-    if(!b){b=document.createElement('button');b.className='pic-th';b.dataset.p=x.path;b.title=baseName(x.path);b.setAttribute('aria-label','See '+baseName(x.path));box.appendChild(b);picThumb(t,b,x.path);}
-    b.classList.toggle('sent',x.sent);}
+    if(!b){b=document.createElement('button');b.className='pic-th';b.dataset.p=x.path;b.title=baseName(x.path);b.setAttribute('aria-label','See '+baseName(x.path));box.appendChild(b);picThumb(t,b,x.path);picHover(t,b,()=>x.path);}
+    b.classList.toggle('sent',x.sent);
+    const n=picNum(t,x.path);let e=b.querySelector('.n');if(!n)e?.remove();else{if(!e){e=document.createElement('span');e.className='n';b.appendChild(e);}e.textContent=n;}}
   for(const b of have.values())b.remove();
   /* in order, moving only what is out of place (a moved node would play its entrance again) */
   t.pics.forEach((x,i)=>{const b=[...box.children].find(c=>c.dataset.p===x.path);if(b&&box.children[i]!==b)box.insertBefore(b,box.children[i]||null);});
@@ -5869,12 +6075,97 @@ async function picThumb(t,b,p){
     const img=new Image();img.alt='';img.draggable=false;img.decoding='async';img.src=await dataUrl(r.bytes,IMG_MIME[extOf(p)]||'image/png');b.appendChild(img);}
   catch{if(!tiles.includes(t))return;t.pics=(t.pics||[]).filter(x=>x.path!==p);picPaint(t);}
 }
+/* Claude Code numbers its labels itself (pasted text counts too, and /clear starts over), so a picture's number is read
+   off the screen: what is there at the paste is old, and the next new labels go to the pictures waiting, in order.
+   t.picN: label number -> path. t.picQ: the pictures waiting for a label, for at most 10 s. t.picSeen: the old numbers. */
+const PIC_LAB=/\[Image #(\d+)\]/g,PIC_WAIT=10000;
+function picWait(t,p){
+  if(!t.term?.modes.bracketedPasteMode)return;
+  t.picN=t.picN||new Map();t.picQ=(t.picQ||[]).filter(q=>Date.now()-q.at<PIC_WAIT);
+  if(!t.picQ.length)t.picSeen=new Set(picLabels(t).map(l=>l.n));
+  t.picQ.push({p,at:Date.now()});picLook(t);
+}
+const picNum=(t,p)=>{let n=0;for(const [k,v] of t.picN||[])if(v===p)n=Math.max(n,k);return n;};
+/* the labels in view: their number, text, and cells (a wide character takes two, so cells are counted, not letters) */
+function picLabels(t){
+  const b=t.term.buffer.active,out=[];
+  for(let y=0;y<t.term.rows;y++){
+    const l=b.getLine(b.viewportY+y);if(!l)break;const s=l.translateToString(true);if(!s.includes('[Image #'))continue;
+    for(const m of s.matchAll(PIC_LAB)){
+      let x=0;for(let i=0;x<l.length&&i<m.index;x++){const c=l.getCell(x);if(c.getWidth())i+=c.getChars().length||1;}
+      while(x<l.length&&!l.getCell(x).getWidth())x++;
+      out.push({n:+m[1],s:m[0],x,y});}}
+  return out;
+}
+/* Called after the terminal has drawn, and only reads while the window has pictures: at most once a frame, and the
+   page is touched only when a label moved. */
+function picLook(t){
+  if(t.picRaf||!t.term||(!t.picN?.size&&!t.picQ?.length&&!t.picLayer))return;
+  t.picRaf=requestAnimationFrame(()=>{t.picRaf=0;if(tiles.includes(t)&&!t.mz)picLabPaint(t);});
+}
+function picLabPaint(t){
+  const all=picLabels(t),b=t.term.buffer.active;
+  if(t.picQ?.length){
+    t.picQ=t.picQ.filter(q=>Date.now()-q.at<PIC_WAIT);
+    /* only at the end of the output: scrolling up to an old label must not give it away */
+    if(b.viewportY===b.baseY){let got=false;
+      for(const n of [...new Set(all.map(l=>l.n))].sort((x,y)=>x-y)){if(t.picSeen.has(n))continue;
+        t.picSeen.add(n);const q=t.picQ.shift();if(!q)break;
+        if(t.pics?.some(x=>x.path===q.p)){t.picN.set(n,q.p);got=true;}}
+      if(got)picPaint(t);}}
+  const list=t.picN?.size?all.filter(l=>t.picN.has(l.n)):[],sc=t.term.element?.querySelector('.xterm-screen');
+  const w=sc?sc.clientWidth/t.term.cols:0,h=sc?sc.clientHeight/t.term.rows:0,o=t.term.options;
+  const key=list.length&&w?JSON.stringify([list,w,h,o.fontFamily,o.fontSize]):'';
+  if(key===(t.picKey||''))return;t.picKey=key;
+  if(!key){t.picLayer?.remove();t.picLayer=null;picCardCheck();return;}
+  /* inside xterm's own screen, so a drag, a click and the wheel on a label still reach the terminal */
+  if(!t.picLayer){t.picLayer=document.createElement('div');t.picLayer.className='pic-labs';sc.appendChild(t.picLayer);}
+  const box=t.picLayer;while(box.children.length>list.length)box.lastChild.remove();
+  list.forEach((l,i)=>{let e=box.children[i];
+    if(!e){e=document.createElement('span');e.className='pic-lab';box.appendChild(e);
+      picHover(t,e,()=>t.picN?.get(+e.dataset.n));
+      e.addEventListener('click',ev=>{const path=t.picN?.get(+e.dataset.n);
+        if(!path||ev.detail>1||t.term.hasSelection()||ev.ctrlKey||ev.shiftKey||ev.altKey)return;
+        /* no further: the page's click-outside would close the peek it just opened */
+        ev.stopPropagation();picCardHide();openPeek(path);});}
+    if(e.dataset.n!==String(l.n)&&PIC_CARD.a===e)picCardHide();
+    e.dataset.n=l.n;e.textContent=l.s;
+    e.style.cssText=`left:${l.x*w}px;top:${l.y*h}px;width:${l.s.length*w}px;height:${h}px;line-height:${h}px;font-size:${o.fontSize}px`;
+    e.style.fontFamily=o.fontFamily;});
+  picCardCheck();
+}
+/* pointing at a label or a thumbnail shows the picture above it, and marks both */
+const PIC_CARD={el:null,a:null,t:null,wait:0};
+function picHover(t,a,pathOf){
+  a.addEventListener('pointerenter',()=>{clearTimeout(PIC_CARD.wait);PIC_CARD.wait=setTimeout(()=>picCardShow(t,a,pathOf()),PIC_CARD.a?0:120);});
+  a.addEventListener('pointerleave',picCardHide);a.addEventListener('pointerdown',picCardHide);
+}
+function picCardShow(t,a,path){
+  const th=path&&[...(t.picEl?.querySelectorAll('.pic-th')||[])].find(x=>x.dataset.p===path),src=th?.querySelector('img');
+  if(!src?.naturalWidth||!a.isConnected||menu||dialogOpen)return;
+  picMark(false);PIC_CARD.a=a;PIC_CARD.t=t;PIC_CARD.path=path;picMark(true);
+  let c=PIC_CARD.el;if(!c){c=PIC_CARD.el=document.createElement('div');c.className='pic-card';c.setAttribute('aria-hidden','true');c.innerHTML='<img alt=""><p><b></b><span></span></p>';document.body.appendChild(c);}
+  const n=+a.dataset.n||picNum(t,path);
+  c.querySelector('img').src=src.src;c.querySelector('b').textContent=n?'Image '+n:'Picture';c.querySelector('span').textContent=src.naturalWidth+' x '+src.naturalHeight;
+  /* laid out at the picture's own shape before its copy has loaded, so it never jumps */
+  c.querySelector('img').style.aspectRatio=src.naturalWidth+' / '+src.naturalHeight;
+  const r=a.getBoundingClientRect(),w=c.offsetWidth,h=c.offsetHeight,left=clamp(8,r.left,Math.max(8,innerWidth-w-8)),up=r.top-h-8>=8;
+  c.style.left=left+'px';c.style.top=(up?r.top-h-8:Math.min(r.bottom+8,innerHeight-h-8))+'px';
+  c.style.transformOrigin=(r.left+r.width/2-left)+'px '+(up?'100%':'0');c.classList.add('on');
+}
+function picMark(on){const {t,path}=PIC_CARD;if(!t||!path)return;
+  t.picEl?.querySelectorAll('.pic-th').forEach(x=>x.classList.toggle('hot',on&&x.dataset.p===path));
+  t.picLayer?.querySelectorAll('.pic-lab').forEach(x=>x.classList.toggle('hot',on&&t.picN?.get(+x.dataset.n)===path));}
+function picCardHide(){clearTimeout(PIC_CARD.wait);if(!PIC_CARD.a)return;picMark(false);PIC_CARD.a=PIC_CARD.t=PIC_CARD.path=null;PIC_CARD.el.classList.remove('on');}
+/* what it points at is gone (the label was sent or deleted, the window closed): no pointerleave comes for that */
+function picCardCheck(){if(PIC_CARD.a&&!PIC_CARD.a.isConnected)picCardHide();}
+addEventListener('blur',picCardHide);
 function picClick(t,e){
   const th=e.target.closest('.pic-th'),a=e.target.closest('[data-pic]')?.dataset.pic;
   /* the click goes no further: the page's click-outside would close the peek it just opened */
-  if(th){e.stopPropagation();openPeek(th.dataset.p);return;}
-  if(a==='clear'){t.pics=[];picPaint(t);log.info('clip','picture strip cleared',{});t.term?.focus();}
-  else if(a==='again'){const x=t.pics?.at(-1);if(!x)return;const q=quotePaths(t,[x.path]);if(q!=null){t.sess.write(q+' ');x.sent=false;picPaint(t);}t.term?.focus();}
+  if(th){e.stopPropagation();picCardHide();openPeek(th.dataset.p);return;}
+  if(a==='clear'){t.pics=[];t.picQ=[];picCardHide();picPaint(t);log.info('clip','picture strip cleared',{});t.term?.focus();}
+  else if(a==='again'){const x=t.pics?.at(-1);if(!x)return;const q=quotePaths(t,[x.path]);if(q!=null){picWait(t,x.path);t.sess.write(picText(t,x.path,q));x.sent=false;picPaint(t);}t.term?.focus();}
 }
 /* ---- paths in terminal output: underlined on hover when they exist, a click gives a menu, Ctrl+click opens.
    Only the line under the pointer is read (xterm asks per hovered line), never output as it arrives; results are cached for a
@@ -6224,6 +6515,8 @@ async function showPasted(dir){
    drag, a rename or a dialog is on. */
 let syncing=false,syncT=0;
 async function syncListings(){
+  /* real mode is on a moment before its folder is set (a focus may come in between): the demo's is not on the disk */
+  if(REAL&&rootPath===DEMO_TOP)return;
   if(!SIDE_FILES()||syncing||renaming||sideDrag||dialogOpen||document.hidden)return;syncing=true;
   try{
     const lists=[[rootPath,$('#tree')]];
@@ -7007,7 +7300,7 @@ async function rmPoll(force,only){
   rmPaint();
   rmAgain();
 }
-function rmPaint(){projPaint();railSoon();}
+function rmPaint(){projPaint();railSoon();ckPaint();}
 /* the marks of one project, as [class, title]: CI, the live site, each PR, then the changelog */
 function rmMarkList(x){
   if(!x)return[];const out=[],cls=st=>st==='ok'?'ok':st==='fail'?'fail':'run';
@@ -7210,13 +7503,15 @@ sideRender();
 /* @agp-start: the pure screen reader (no DOM, no globals); e2e/tests/cockpit-parser.spec.ts runs it on captured screens */
 const AGP=(()=>{
   const RULE=/^\s*[─━▔═]{8,}\s*$/,SEP=/^\s*[╌┄]{8,}\s*$/,OLDTOP=/^\s*╭[─━]{4,}/;
-  const PROMPT=/^\s*[❯>](?: |$)/,OLDPROMPT=/^\s*│\s*>(?: |$)/;
+  /* \s, not a space: the live Claude Code puts a no-break space after its ❯ */
+  const PROMPT=/^\s*[❯>](?:\s|$)/,OLDPROMPT=/^\s*│\s*>(?:\s|$)/;
   const OPT=/^\s*[│ ]?\s*([❯›>▸])?\s*(\d{1,2})[.)]\s+(\S.*?)\s*│?\s*$/;
   const MORE=/^\s*[↑↓]\s*\d+\s+more\b/;
   const MARK=/^\s*[│ ]?\s*[❯›]\s/;
   const SPIN=/^\s*([·✢✳✶✻✽✺✹✸*⠂⠐])\s+(\S[^…]*?)(?:…|\.\.\.)/;
   const BUSY=/esc to interrupt|\(\s*\d+(?:\.\d+)?s\b[^)]*(?:tokens|esc|·)[^)]*\)/i;
-  const BULLET=/^\s*[●⏺]\s+(\S.*?)\s*$/;
+  /* a message starts at the left edge; further in it is a hint at the right edge ("● high · /effort") */
+  const BULLET=/^\s{0,8}[●⏺]\s+(\S.*?)\s*$/;
   const TODO=/^\s*(?:⎿\s+)?([☐☒■□◼◻✔✓☑])\s+(\S.*?)\s*$/;
   const TOOL=/^([A-Za-z][\w:.-]*)\((.*)\)(?:\s.*)?$/;
   const PLAIN=new Set(['Bash','Read','Edit','MultiEdit','Write','Update','Grep','Glob','Search','WebFetch','Fetch','WebSearch','TodoWrite','NotebookEdit','List','LS','Create','Delete','BashOutput','KillShell','Skill','SlashCommand']);
@@ -7373,7 +7668,7 @@ const CK={dir:null,hooks:new Map(),sess:new Map(),sent:[],cyc:-1,tab:'need',pane
   /* the command an agent window starts with (tests point it at a fake Claude) */
   agentCmd:()=>store.get('canvas-terminal-agent-cmd')||'claude'};
 const CK_LABEL={starting:'Starting',working:'Working',waiting:'Needs you',idle:'Idle',done:'Finished',failed:'Failed',ended:'Ended'};
-const CK_KIND={permission:'Permission',choice:'Question',ask:'Question',multi:'Questions',open:'Asked, then stopped',hook:'Needs you'};
+const CK_KIND={permission:'Permission',choice:'Question',ask:'Question',multi:'Questions',open:'Asked, then stopped',hook:'Needs you',work:'Waiting on you'};
 const ckSleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ckAgents=()=>tiles.filter(t=>t.kind==='agent');
 /* a keep-alive window (every prompt typed there was just "hi", like the Prism keeper) stays out of the counts and notifications */
@@ -7392,7 +7687,7 @@ const ckAlive=t=>t.ag&&t.ag.st!=='ended';
 const ckName=t=>{const r=t.cwd&&repoFor(t.cwd);return baseName(r?r.top:t.cwd||'');};
 function ckFmt(s){s=Math.max(0,Math.floor(s));const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return h?`${h}:${String(m).padStart(2,'0')}:${String(x).padStart(2,'0')}`:`${m}:${String(x).padStart(2,'0')}`;}
 const ckAgo=ms=>{const s=Math.max(0,(Date.now()-ms)/1000);return s<60?Math.floor(s)+'s':s<3600?Math.floor(s/60)+'m':Math.floor(s/3600)+'h';};
-function ckRing(p){if(p==null)return '';const c=2*Math.PI*7,col=p>=85?'var(--orange)':p>=60?'var(--yellow)':'var(--teal)';
+function ckRing(p,c0){if(p==null)return '';const c=2*Math.PI*7,col=c0?c0:p>=85?'var(--orange)':p>=60?'var(--yellow)':'var(--teal)';
   return `<svg class="ck-ring" viewBox="0 0 20 20" style="--rc:${col}" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="7"/><circle class="fg" cx="10" cy="10" r="7" stroke-dasharray="${(c*p/100).toFixed(1)} ${c.toFixed(1)}"/></svg>${p}%`;}
 /* elapsed: the run that is going (or how long the last one took); waiting: since when */
 function ckTimeHTML(a){
@@ -7401,13 +7696,19 @@ function ckTimeHTML(a){
   return `<span class="ck-tm" data-ck-t0="${a.born}">${ckFmt((Date.now()-a.born)/1000)}</span>`;}
 function ckOf(t){return t.ag||(t.ag={st:'starting',scr:'unknown',scrAt:0,since:Date.now(),born:Date.now(),runAt:0,endAt:0,worked:false,seen:false,task:'',todo:null,last:'',ctx:null,ask:null,err:'',subs:[],muted:false,src:'screen',sig:''});}
 /* the bottom of a terminal's buffer, as plain lines (wrapped rows joined) */
+/* Rows the terminal wrapped are joined back into one line, but only those. A program that fills its rows to the last
+   column (Claude Code's rules, its prompt, its status lines) makes xterm mark the next row as wrapped too: in a
+   full-screen program every row is its own, and elsewhere a row after a rule or after padding, or a rule itself, is. */
+const CK_RULE=/[─━▔═]{8}/;
 function ckLines(t,max=90){
   const b=t.term?.buffer?.active;if(!b)return [];
   /* up to the cursor's row, or the last written row below it in view (status lines), never the blank rest */
   let end=b.baseY+b.cursorY+1;
   for(let y=b.length-1;y>=end;y--){const l=b.getLine(y);if(l&&l.translateToString(true).trim()){end=y+1;break;}}
   const out=[];const from=Math.max(0,end-max);
-  for(let y=from;y<end;y++){const l=b.getLine(y);if(!l)continue;const s=l.translateToString(true);if(l.isWrapped&&out.length)out[out.length-1]+=s;else out.push(s);}
+  for(let y=from;y<end;y++){const l=b.getLine(y);if(!l)continue;const s=l.translateToString(true);
+    const prev=l.isWrapped&&out.length&&b.type!=='alternate'?b.getLine(y-1).translateToString():'';
+    if(prev&&!prev.endsWith('  ')&&!CK_RULE.test(prev.slice(-8))&&!CK_RULE.test(s.slice(0,8)))out[out.length-1]+=s;else out.push(s);}
   return out;
 }
 /* ---- reading ---- */
@@ -7442,12 +7743,15 @@ function ckApply(t,p){
   const h=t.aid&&CK.hooks.get(t.aid);let st=scr;a.src='screen';
   if(h&&h.ts>a.scrAt&&scr!=='ended'&&!(p.ask&&p.ask.menu)){const hs=h.event==='Notification'?(h.kind==='permission'?'waiting':h.kind==='idle'?'idle':null):HOOK_ST[h.event];if(hs){st=hs;a.src='hooks';}}
   let ask=st==='waiting'||st==='idle'?p.ask:null;
+  /* the mod's questions and steps say more than a question read off the screen; a menu on screen comes first, and
+     so does a question you have begun to answer */
+  if((st==='waiting'||st==='idle')&&!ask?.menu&&!(a.ask&&a.ask.kind!=='work'&&a.picks?.some(Boolean)))ask=wkAsk(t)||ask;
   if(st==='idle'&&ask)st='waiting';
   if(st==='waiting'&&!ask)ask={kind:'hook',q:'Claude needs you in this window',opts:[]};
   if(st==='idle'&&p.error&&a.worked)st='failed';
   else if(st==='idle'&&a.worked)st='done';
   if(p.task)a.task=p.task;if(p.todo)a.todo=p.todo;
-  if(p.last)a.last=p.last;if(p.ctx!=null)a.ctx=p.ctx;a.err=p.error;a.subs=st==='working'?p.subs:[];
+  if(p.last)a.last=p.last;if(p.ctx!=null&&!t.sl)a.ctx=p.ctx;a.err=p.error;a.subs=st==='working'?p.subs:[];
   a.ask=st==='waiting'?ask:null;
   /* a new question shows the tray again and clears the picks */
   /* the key names the exact question: its kind, the tool and its command (two permission dialogs with the same
@@ -7467,7 +7771,7 @@ function ckApply(t,p){
     else if(st==='done'&&prev==='working')ckNotify(t,'done',a.last||'');
     else if(st==='failed')ckNotify(t,'failed',a.err||a.last||'');
     if(st==='waiting'&&CK.cyc>=0)CK.cyc=Math.min(CK.cyc,ckWaiting().length-1);
-    if(st==='ended')CK.sess.delete(t.aid);
+    if(st==='ended'){CK.sess.delete(t.aid);slEnd(t);}
     ckDot(t);
   }
   /* repaint only when something shown changed */
@@ -7494,6 +7798,8 @@ async function ckHooksRead(){
       if(known&&s.session&&s.session!==known){const w=tiles.find(x=>x.aid===s.id);
         if(w?.ag?.st==='working'){const keep=CK.hooks.get(s.id);if(keep)next.set(s.id,keep);continue;}
         CK.sess.set(s.id,s.session);}
+      /* (not a state from before Claude ended there) */
+      const w=tiles.find(x=>x.aid===s.id);if(w&&s.ts>(w.slFrom||0))plcSession(w,CK.sess.get(s.id));
       next.set(s.id,s);}
     CK.hooks=next;
     for(const t of ckAgents())if(CK.hooks.has(t.aid))ckScan(t);}
@@ -7501,9 +7807,566 @@ async function ckHooksRead(){
 }
 async function ckHooksStart(){
   if(!IN_TAURI)return;
-  try{CK.dir=(await desktop.helm.agentsInfo()).dir;
-    let t=0;await desktop.helm.agentsWatch(()=>{clearTimeout(t);t=setTimeout(ckHooksRead,60);});ckHooksRead();}
+  try{const i=await desktop.helm.agentsInfo();CK.dir=i.dir;SL.path=i.settings||'';
+    amRead();const read=async()=>{await ckHooksRead();slRead();wkRead();};
+    let t=0;await desktop.helm.agentsWatch(()=>{clearTimeout(t);t=setTimeout(read,60);});read();}
   catch(e){log.warn('agents','hook watcher failed',{reason:e?.message??String(e)});}
+}
+/* ---- the status row (Claude Code's status line, drawn by Helm) ----
+   A Claude window Helm opens starts with `claude --settings <file>` (slCmd): that file's status line is this Helm
+   (helm.exe --status-line, statusline.rs). It writes the window's numbers to <agents dir>\<id>.status, runs the user's
+   own status line unseen, and prints nothing. The hook watcher sees the file. t.sl is the window's newest reading; the
+   limits are the account's, so every row shows the newest reading of any window. Git comes from what Helm already knows. */
+const SL={path:'',lim:null,timer:0,comp:new Map()};
+const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash']),SL_COMP=60000;
+/* the line typed to start Claude. Only a plain `claude ...` with no --settings of its own, in a shell that takes a
+   Windows path, and only a path every one of them reads as it is between double quotes */
+function slCmd(cmd,sh){
+  if(SET.claudeRow===false||!SL.path||!SL_SHELLS.has(sh?.id)||!/^claude(?:\.exe|\.cmd)?(?=\s|$)/i.test(cmd)||/\s--settings\b/.test(cmd))return cmd;
+  const p=SL.path.replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
+  return cmd.replace(/^\S+/,m=>`${m} --settings "${p}"`);
+}
+function slTake(list){
+  for(const s of list)if((s.five||s.seven)&&s.ts>(SL.lim?.ts||0))SL.lim={ts:s.ts,five:s.five,seven:s.seven};
+  for(const s of list){const t=ckAgents().find(x=>x.aid===s.id);
+    if(!t||s.ts<=(t.slFrom||0)||s.ts<=(t.sl?.ts||0))continue;
+    t.sl=s;ckOf(t).ctx=Math.round(s.pct);slCompanion(repoFor(t.cwd));}
+  ckPaint();
+}
+async function slRead(){
+  if(!IN_TAURI||!SL.path)return;
+  try{slTake(await desktop.helm.agentsStatus());}catch(e){log.warn('agents','status could not be read',{reason:e?.message??String(e)});}
+}
+/* Claude ended: the row goes, and an older reading never brings it back */
+function slEnd(t){t.slFrom=Date.now();t.sl=null;wkClear(t);}
+/* a project with more than one branch to push (Settings > Ship): how far each other one is behind the first, as last
+   fetched. Read when a Claude there reports, at most once a minute */
+async function slCompanion(r){
+  const br=r?convFor(r.top)?.br||[]:[];if(!REAL||br.length<2||r.branch!==br[0])return;
+  const k=FS.norm(r.top),c=SL.comp.get(k);if(c&&Date.now()-c.at<SL_COMP)return;
+  const next={at:Date.now(),list:c?.list||[]};SL.comp.set(k,next);
+  const list=[];for(const b of br.slice(1)){
+    try{const g=await desktop.helm.gitRun(r.top,['rev-list','--count','origin/'+b+'..origin/'+br[0]],5000);
+      const n=g.code===0?+String(g.stdout).trim():0;if(n>0)list.push([b,n]);}catch{}}
+  next.list=list;ckPaint();
+}
+/* a project's git in the row: what needs attention, else the branch with a check mark */
+function slGit(r){
+  if(!r||!r.branch||r.upstream==null)return '';
+  const out=[],add=(c,s)=>out.push(`<i class="${c}">${esc(s)}</i>`),x=rmOf(r),c=SL.comp.get(FS.norm(r.top));
+  if(!r.upstream)add('w','no upstream');
+  if(r.ahead)add('w','↑'+r.ahead+' unpushed');
+  if(r.behind)add('w','↓'+r.behind+' behind');
+  if(c&&r.branch===convFor(r.top)?.br[0])for(const [b,n] of c.list)add('e',b+' ↓'+n);
+  if(x&&Date.now()-(x.okAt||x.at||0)<RM_STALE)for(const [n,v] of [['CI',x.ci],['deploy',x.deploy]]){
+    if(v?.state==='fail')add('e',n+' failed');else if(v?.state==='running')add('w',n+' running');}
+  return out.join('')||esc(r.branch+' ✓');
+}
+const slCol=p=>p>=80?'var(--red)':p>=50?'var(--yellow)':'var(--green)';
+const slNum=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?Math.round(n/1000)+'k':String(n);
+/* "1:00pm", or "Sun 1:00pm" on another day */
+function slReset(at){
+  const d=new Date(at*1000),h=d.getHours(),s=(h%12||12)+':'+String(d.getMinutes()).padStart(2,'0')+(h<12?'am':'pm');
+  return d.toDateString()===new Date().toDateString()?s:d.toLocaleDateString('en-US',{weekday:'short'})+' '+s;
+}
+/* a limit whose window is over is not known until Claude Code reports again */
+const slLive=l=>l&&(!l.at||l.at*1000>Date.now())?l:null;
+function slLimit(name,l){
+  l=slLive(l);if(!l)return '';const p=Math.round(l.pct);
+  return `<span class="lim${p>=80?' hot':''}" style="--lc:${slCol(p)}" title="${name==='5h'?'5-hour':'7-day'} limit: ${p}% used${l.at?', resets '+slReset(l.at):''}">${name}<span class="tr"><i style="width:${p}%"></i></span><b>${p}%</b>${l.at?`<span class="rs">${slReset(l.at)}</span>`:''}</span>`;
+}
+function slPaint(t){
+  const s=t.sl;let el=t.slEl;
+  if(!s&&!t.wk||!t.term){if(el){t.slRO?.disconnect();t.slRO=null;el.remove();t.slEl=t.wkChip=null;t.slH='';t.body.style.removeProperty('--rowh');t.onFit();}return;}
+  const p=s?Math.round(s.pct):0,h=[s?esc(s.model):'',s?`<span title="Context: ${p}% full" style="display:contents">${ckRing(p,slCol(p))}</span>`:'',s?.size?`${slNum(s.used)} / ${slNum(s.size)}`:'',
+    slGit(repoFor(t.cwd)),slLimit('5h',SL.lim?.five)+slLimit('7d',SL.lim?.seven)],sig=h.join('\u0001');
+  if(el&&sig===t.slH)return;
+  if(!el){el=document.createElement('div');el.className='ck-row';el.setAttribute('role','group');el.setAttribute('aria-label','Claude status');
+    el.innerHTML=`<div><span class="mo"></span><span class="ck-cx"></span><span class="tok"></span><span class="gi"></span>${WK_CELLS}<span class="lims"></span></div>`;
+    (t.picEl||t.term.element.closest('.term')).after(el);t.slEl=el;t.wkChip=el.querySelector('.wk-chip');
+    el.addEventListener('click',e=>wkRowClick(t,e));
+    for(const x of t.wkList||[])if(!x.kind&&!x.gone)wkFace(t,x,false);wkChipPaint(t);
+    /* the row wraps and unwraps: the terminal gets the rest, and the tray and the drawer sit above it */
+    let was=0;t.slRO=new ResizeObserver(()=>{const n=el.offsetHeight;if(!n||n===was)return;was=n;t.body.style.setProperty('--rowh',n+8+'px');t.onFit();});t.slRO.observe(el);}
+  t.slH=sig;['mo','ck-cx','tok','gi','lims'].forEach((c,i)=>{const e=el.querySelector('.'+c);if(e._h!==h[i]){e._h=h[i];e.innerHTML=h[i];}});
+  wkCells(t);slTimer();
+}
+/* one timer, for the next limit that starts over */
+function slTimer(){
+  clearTimeout(SL.timer);const at=[SL.lim?.five,SL.lim?.seven].map(l=>slLive(l)?.at||0).filter(Boolean);
+  if(at.length)SL.timer=setTimeout(()=>{ckPaint();slTimer();},Math.min(Math.min(...at)*1000-Date.now()+1000,864e5));
+}
+/* the demo's reading */
+const slDemo=id=>{const now=Date.now();return{id,ts:now,cache:Math.floor(now/1000)+42*60-5,model:'Opus 5.5',used:120000,size:1000000,pct:12,five:{pct:2,at:Math.floor(now/1000)+9000},seven:{pct:17,at:Math.floor(now/1000)+4*86400}};};
+/* ---- what runs under a Claude window: the drawer (round 17) ----
+   mockups/round17: 2-drawer, moving as 2b and 2a together: the crabs live in the row; open the drawer and they leap
+   out, each onto the line of its own card, and walk to where their work is; close it and they leap back.
+   t.wk is the window's newest reading, from one of two sources (work.rs reads both):
+   - a Claude Code mod (the watch mod). Helm sets HELM_WORK=1 in the windows that have a row, so the mod leaves its
+     pane and band closed and writes <id>.<session>.work; clicks go back through <id>.<session>.do (agents_click).
+     Its file is written at least every 30 s; after WK.STALE without one it no longer counts.
+   - else Helm's own hooks: which subagents run, and Claude Code's list of background work after each reply. No
+     steps, no cache switch, nothing to stop.
+   t.wkList are the cards (one object each, with its elements); wkSync brings them in line. Nothing here is logged
+   but counts. A click plays the drawer, a key opens it at once, and reduced motion only fades. */
+const WK={STALE:120000,ANSWER:12000,DAY:864e5,sm:store.get('canvas-terminal-work-fold')===true,again:0};
+const wkLive=t=>!!t.wk?.mod&&Date.now()-t.wk.ts<WK.STALE;
+const WK_KINDS={
+ 'claude':['#D97757',['..K.KK.K..','..KKKKKK..','..KKRRKK..'],{K:'#FACC15',R:'#EF4444'}],
+ 'general-purpose':['#5AA9F2',['..RR..GG..','....YY....','..PPPPPP..'],{R:'#EF4444',G:'#22C55E',Y:'#FACC15',P:'#8B5CF6'}],
+ 'Explore':['#2DD4BF',['...KKKK...','..NNNNNN..','KKKKKKKKKK'],{K:'#E2CF9A',N:'#8B6F3E'}],
+ 'Plan':['#A78BFA',['...YYYY...','...YWWY...','....GG....'],{Y:'#FACC15',W:'#FEF9C3',G:'#9CA3AF'}],
+ 'code-simplifier':['#F472B6',['..S....S..','....SS....','..RR..RR..'],{S:'#E5E7EB',R:'#EF4444'}],
+ 'log-analyzer':['#F5B942',['...HhHh...','..hHhHhH..','.HHHHHHHH.'],{H:'#7A4E2D',h:'#A9744A'}],
+ 'claude-code-guide':['#A3E635',['.WWW..WWW.','.WLWWWWLW.','..CCCCCC..'],{W:'#F8FAFC',L:'#94A3B8',C:'#2563EB'}],
+ 'context-ow-verify':['#E7E5E4',['.......GG.','.GG...GG..','..GGGGG...'],{G:'#22C55E'}],
+ 'context-ow-fixer':['#EF4444',['...YYYY...','..YYYYYY..','.yyyyyyyy.'],{Y:'#FACC15',y:'#CA8A04'}],
+ 'statusline-setup':['#94A3B8',['..O.OO.O..','.OOO..OOO.','..O.OO.O..'],{O:'#FB923C'}]};
+const WK_BODY=['.BBBBBBBB.','.BEBBBBEB.','DBBBBBBBBD','.BBBBBBBB.'],WK_LEGS=['.D.D..D.D.','D.D....D.D'];
+const WK_MACH={
+ shell:['command','#4ADE80',{T:'#64748B',K:'#0F1A12',G:'#4ADE80',C:'#E5E7EB'},['TTTTTT','KGKKKK','KKGKKK','KGKCCK'],['TTTTTT','KGKKKK','KKGKKK','KGKKKK']],
+ workflow:['workflow','#C084FC',{A:'#C084FC',a:'#4C2F66',B:'#F472B6',b:'#6B2A4A',L:'#6B7280',c:'#1C5C55'},['AA..bb','AA..bb','.LLLL.','..cc..'],['aa..BB','aa..BB','.LLLL.','..cc..']],
+ monitor:['monitor','#FB7185',{R:'#FB7185'},['...R..','..R.R.','RR...R','......'],['.R....','R.R...','...R.R','....R.']],
+ cron:['scheduled','#7AA2F7',{B:'#7AA2F7',W:'#E0E7FF',H:'#1E293B'},['.BBBB.','BWHWWB','BWHWWB','.BBBB.'],['.BBBB.','BWWWWB','BWHHWB','.BBBB.']],
+ watch:['page watch','#FBBF24',{P:'#F8FAFC',F:'#CBD5E1',L:'#94A3B8',E:'#FBBF24'},['PPPPF.','PLLLP.','PLLPPE','PPPPP.'],['PPPPF.','PLLLP.','PLLPP.','PPPPP.']]};
+const WK_TASK=['task','#94A3B8',{S:'#94A3B8',D:'#E5E7EB'},['SSSSSS','S.DD.S','S.DD.S','SSSSSS'],['SSSSSS','S....S','S....S','SSSSSS']];
+const WK_HARD={low:['light','#4ADE80'],medium:['medium','#60A5FA'],high:['heavy','#FB923C'],xhigh:['heavy','#FB923C'],max:['heavy','#FB923C']};
+const WK_FLAG='<svg class="flag" viewBox="0 0 7 13" shape-rendering="crispEdges" aria-hidden="true"><path fill="#cbd5e1" d="M0 0h1v13H0z"/><path fill="#30D158" d="M1 1h6v1H6v1H5v1h1v1h1v1H1z"/></svg>';
+const WK_PARTY=['#FACC15','#30D158','#64D2FF','#F472B6','#FB923C'];
+const wkPx=(rows,col,y0=0)=>rows.map((r,y)=>[...r].map((c,x)=>c==='.'?'':`<rect x="${x}" y="${y+y0}" width="1.03" height="1.03" fill="${col(c)}"/>`).join('')).join('');
+/* an agent type's crab: a plugin's "name:type" is its type; one we do not know gets a party hat colored by its name */
+function wkLook(type){
+  const k=Object.hasOwn(WK_KINDS,type)?type:String(type).split(':').pop();let body,hat,pal;
+  if(Object.hasOwn(WK_KINDS,k))[body,hat,pal]=WK_KINDS[k];
+  else{let h=0;for(const c of String(type))h=(h*31+c.charCodeAt(0))>>>0;h%=360;body=`hsl(${h} 72% 64%)`;hat=['....W.....','....HH....','...HHHH...'];pal={W:'#F8FAFC',H:`hsl(${(h+160)%360} 85% 62%)`};}
+  return {body,dark:`color-mix(in srgb,${body} 62%,black)`,hat,pal};
+}
+function wkCrab(type){
+  const l=wkLook(type),col=c=>c==='B'?l.body:c==='D'?l.dark:c==='E'?'#121212':l.pal[c];
+  return `<svg viewBox="0 0 10 8" shape-rendering="crispEdges" aria-hidden="true">${wkPx([...l.hat,...WK_BODY],col)}<g class="wk-f">${wkPx([WK_LEGS[0]],col,7)}</g><g class="wk-b">${wkPx([WK_LEGS[1]],col,7)}</g></svg>`;
+}
+const wkMach=k=>Object.hasOwn(WK_MACH,k)?WK_MACH[k]:[String(k||'task'),...WK_TASK.slice(1)];
+function wkMachine(k){const [,,pal,a,b]=wkMach(k),col=c=>pal[c];
+  return `<svg viewBox="0 0 6 4" shape-rendering="crispEdges" aria-hidden="true"><g class="wk-f">${wkPx(a,col)}</g><g class="wk-b">${wkPx(b,col)}</g></svg>`;}
+
+/* ---- motion ---- */
+const WK_OUT='cubic-bezier(.23,1,.32,1)',WK_DRAWER='cubic-bezier(.32,.72,0,1)',WK_MOVE='cubic-bezier(.77,0,.175,1)';
+/* a spring as a CSS easing (bounce 0.1 to 0.3), so it runs off the main thread */
+const wkSpring=b=>{const z=1-b,w0=6.9/z,wd=w0*Math.sqrt(1-z*z),f=t=>1-Math.exp(-z*w0*t)*(Math.cos(wd*t)+(z*w0/wd)*Math.sin(wd*t));
+  return 'linear('+Array.from({length:41},(_,i)=>i===40?1:f(i/40).toFixed(4)).join(',')+')';};
+const WK_POP=wkSpring(.28),WK_SOFT=wkSpring(.15);
+/* nobody sees it: a hidden page, or a folded or minimized window */
+const wkUnseen=t=>document.hidden||away(t);
+const wkStill=t=>RM.matches||wkUnseen(t);
+/* an animation's end; never waits for one that a hidden window holds up */
+const wkEnd=(a,ms)=>Promise.race([a.finished.catch(()=>{}),ckSleep(ms+300)]);
+function wkPlay(t,el,kf,o={}){
+  if(!el?.isConnected||wkUnseen(t)||RM.matches&&!o.fade)return Promise.resolve();
+  if(RM.matches)kf=[{opacity:kf[0].opacity},{opacity:kf.at(-1).opacity}];
+  const d={duration:300,easing:WK_OUT,fill:'backwards',...o};delete d.fade;return wkEnd(el.animate(kf,d),d.duration+(d.delay||0));
+}
+/* to a state from wherever it is now, so a click half way turns it around */
+function wkGo(t,el,to,o={}){
+  const cs=getComputedStyle(el),from={};for(const k in to)from[k]=cs[k];el._go?.cancel();Object.assign(el.style,to);
+  if(o.now||wkUnseen(t))return Promise.resolve();
+  const d=RM.matches?{duration:160,easing:'ease'}:{duration:o.duration||300,easing:o.easing||WK_OUT};
+  const a=el._go=el.animate(RM.matches?[{opacity:from.opacity},{opacity:to.opacity}]:[from,to],d);return wkEnd(a,d.duration);
+}
+/* what stays glides to its new place when something joins or leaves */
+function wkFlip(t,els,change){
+  const list=wkStill(t)?[]:[...els],was=list.map(x=>x.getBoundingClientRect());change();
+  list.forEach((x,i)=>{if(!x.isConnected||!was[i].width)return;const r=x.getBoundingClientRect(),dx=was[i].left-r.left,dy=was[i].top-r.top;
+    if(r.width&&(dx||dy))wkPlay(t,x,[{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:480,easing:WK_SOFT});});
+}
+const wkAt=(t,el)=>{const a=t.body.getBoundingClientRect(),r=el.getBoundingClientRect();return [r.left-a.left+r.width/2,r.top-a.top+r.height/2,r.width];};
+/* where a crab stands at the start of its line, whatever moves now (layout knows nothing of transforms) */
+function wkHome(t,x){let l=x.ic.offsetWidth/2,y=x.ic.offsetHeight/2;for(let e=x.ic;e&&e!==t.body;e=e.offsetParent){l+=e.offsetLeft;y+=e.offsetTop;if(e===t.wkD.el)y-=e.scrollTop;}return [l,y,x.ic.offsetWidth];}
+function wkFx(t){if(!t.wkX){t.wkX=document.createElement('div');t.wkX.className='wk-x';t.wkX.setAttribute('aria-hidden','true');t.body.appendChild(t.wkX);}return t.wkX;}
+async function wkLeap(t,type,[x0,y0,w0],[x1,y1,w1],o={}){
+  if(wkStill(t))return;const h=o.h??Math.min(150,60+Math.abs(x1-x0)*.16),f=document.createElement('span');f.className='fly';f.innerHTML=wkCrab(type);wkFx(t).appendChild(f);
+  await wkPlay(t,f,Array.from({length:21},(_,i)=>{const k=i/20,s=(w0+(w1-w0)*k)/40;
+    return {transform:`translate(${(x0+(x1-x0)*k-20).toFixed(1)}px,${(y0+(y1-y0)*k-h*4*k*(1-k)-16).toFixed(1)}px) rotate(${((o.spin||0)*k).toFixed(1)}deg) scale(${s.toFixed(3)})`};}),
+    {duration:o.duration||520,easing:'linear',delay:o.delay||0,fill:'both'});
+  f.remove();
+}
+const wkLand=(t,el)=>wkPlay(t,el,[{transform:'scale(1.24,.72)'},{transform:'scale(.9,1.14)',offset:.4},{transform:'scale(1.05,.95)',offset:.7},{transform:'none'}],{duration:420});
+const wkHop=(t,el,h)=>wkPlay(t,el,[{transform:'scale(1.12,.86)'},{transform:`translateY(${-h}px) scale(.95,1.08)`,offset:.4},{transform:'scale(1.12,.88)',offset:.78},{transform:'none'}],{duration:380});
+const wkBump=t=>wkPlay(t,t.wkChip,[{transform:'scale(1.09,.92)'},{transform:'scale(.98,1.03)',offset:.5},{transform:'none'}],{duration:300});
+const wkWash=(t,x)=>wkPlay(t,x.el.querySelector('.wk-w'),[{opacity:0},{opacity:.85,offset:.3},{opacity:0}],{duration:800,easing:'ease'});
+/* pixels: up like confetti, or a crab falling apart */
+function wkBits(t,[x,y],cols,{n=26,up=true,spread=0}={}){
+  if(wkStill(t))return;const fx=wkFx(t);n=Math.min(n,90-fx.childElementCount);
+  for(let i=0;i<n;i++){const b=document.createElement('i');b.className='bit';b.style.background=cols[i%cols.length];fx.appendChild(b);
+    const a=up?-Math.PI*(.12+.76*Math.random()):Math.random()*Math.PI*2,v=(up?70:18)+Math.random()*(up?110:30),dx=Math.cos(a)*v,dy=Math.sin(a)*v,g=up?150:90,sx=x+spread*(Math.random()-.5),sy=y+spread*.8*(Math.random()-.5);
+    wkPlay(t,b,Array.from({length:9},(_,k)=>{const p=k/8;return {transform:`translate(${(sx+dx*p).toFixed(1)}px,${(sy+dy*p+g*p*p).toFixed(1)}px) rotate(${Math.round(p*260)}deg)`,opacity:p<.6?1:(1-p)/.4};}),
+      {duration:700+Math.random()*300,easing:'linear'}).then(()=>b.remove());}
+}
+function wkRoll(t,el,v){if(el.textContent===String(v))return;el.textContent=v;wkPlay(t,el,[{transform:'translateY(70%)',opacity:0},{transform:'none',opacity:1}],{duration:260});}
+
+/* ---- reading ---- */
+const wkS=(v,n=120)=>String(v??'').slice(0,n),wkN=v=>Number.isFinite(+v)?+v:0,wkL=v=>Array.isArray(v)?v.slice(0,40):[];
+function wkFromMod(f){
+  const c=f.cache||{};
+  return {mod:true,ts:wkN(f.ts),session:wkS(f.session,64),
+    cache:{at:wkN(c.at),tokens:wkN(c.tokens),held:wkN(c.held),ping:wkN(c.ping)},
+    auto:f.auto&&typeof f.auto.enabled==='boolean'?{on:f.auto.enabled,label:wkS(f.auto.label,40),why:wkS(f.auto.reason,160),models:amKnown(f.auto.models),own:f.auto.own===true}:null,
+    agents:wkL(f.agents).map(a=>({k:'a'+wkS(a.id),id:wkS(a.id),type:wkS(a.type,60),title:wkS(a.title),model:wkS(a.model,40),ef:wkS(a.effort,12),n:wkN(a.steps),est:wkN(a.est),tokens:wkN(a.tokens),pct:wkN(a.pct),since:wkN(a.since),stop:true})),
+    items:wkL(f.items).map(i=>({k:'i'+wkS(i.id),id:wkS(i.id),kind:wkS(i.kind,20),title:wkS(i.title),detail:wkS(i.detail),since:wkN(i.since),next:wkN(i.next),stop:!!i.stop})),
+    waiting:wkL(f.waiting).slice(0,4).map(w=>({t:wkS(w.text),step:w.kind==='action',opts:wkL(w.options).slice(0,5).map(o=>({k:wkS(o?.key,8),label:wkS(o?.label,30)})).filter(o=>o.k)})).filter(w=>w.t),
+    busy:f.busy&&typeof f.busy==='object'?f.busy:{},ended:wkL(f.ended)};
+}
+function wkFromHooks(files){
+  const jobs=files.filter(f=>f.kind==='jobs').at(-1);
+  return {mod:false,ts:wkN(files.at(-1)?.ts),session:wkS(files.at(-1)?.session,64),cache:null,auto:null,waiting:[],busy:{},ended:[],
+    agents:files.filter(f=>f.kind==='sub').map(a=>({k:'a'+wkS(a.agent),id:wkS(a.agent),type:wkS(a.type,60)||'agent',title:wkS(a.type,60)||'Agent',model:'',ef:'',n:null,est:0,tokens:0,pct:0,since:wkN(a.ts),stop:false})),
+    items:wkL(jobs?.items).map(i=>({k:'i'+wkS(i.id),id:wkS(i.id),kind:wkS(i.kind,20),title:wkS(i.title),detail:wkS(i.detail),since:0,next:0,stop:false}))};
+}
+/* every window's newest reading. A nested claude -p inherits the window's id, so the window's own session (as its
+   hooks know it) comes first, else the newest one */
+function wkTake(list){
+  const now=Date.now();
+  for(const t of ckAgents()){
+    if(!t.wkOn)continue;
+    const mine=list.filter(f=>f.id===t.aid&&f.ts>(t.slFrom||0)),own=CK.sess.get(t.aid);
+    const mods=mine.filter(f=>f.kind==='work'&&now-f.ts<WK.STALE),mod=mods.find(f=>f.session===own)||mods.at(-1);
+    /* no hooks: the mod says which session this is, when only one reports */
+    if(!own&&mods.length===1)plcSession(t,mods[0].session);
+    let wk=null;
+    if(mod)wk=wkFromMod(mod);
+    else{const rest=mine.filter(f=>f.kind!=='work'),s=rest.some(f=>f.session===own)?own:rest.at(-1)?.session,its=rest.filter(f=>f.session===s);if(its.length)wk=wkFromHooks(its);}
+    wkSet(t,wk);
+  }
+}
+function wkSet(t,wk){
+  const was=JSON.stringify(t.wk?.waiting||[]);t.wk=wk;
+  const key=JSON.stringify(wk?.waiting||[]);if(key==='[]')t.wkDone='';
+  wkSync(t);
+  if(key!==was&&t.term)ckScan(t);
+}
+async function wkRead(){
+  if(!IN_TAURI||!SL.path)return;
+  try{wkTake(await desktop.helm.agentsWork());}catch(e){log.warn('agents','work could not be read',{reason:e?.message??String(e)});}
+}
+/* a click for the mod; its time is its number, and the mod never acts on an old one */
+function wkClick(t,c){
+  if(!REAL)return wkDemoClick(t,c);
+  if(!wkLive(t))return;
+  t.wkNo=Math.max(Date.now(),(t.wkNo||0)+1);t.wkClicks=[...(t.wkClicks||[]),{...c,n:t.wkNo}].slice(-10);
+  desktop.helm.agentsClick(t.aid,t.wk.session,t.wkClicks).catch(e=>{log.warn('agents','click not sent',{reason:e?.message??String(e)});toast('Could not reach Claude');});
+}
+
+/* ---- the row's cells ---- */
+const WK_GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7.2"/><path d="M12 1.800v3M12 19.200v3M1.800 12h3M19.200 12h3M4.800 4.800l2.100 2.100M17.100 17.100l2.100 2.100M4.800 19.200l2.100-2.100M17.100 6.900l2.100-2.100"/></svg>';
+const WK_CELLS='<button class="wk-c wk-hold" data-wk="hold" hidden></button><span class="wk-pair"><button class="wk-c wk-auto" data-wk="auto" hidden></button><button class="wk-gear" data-wk="gear" aria-haspopup="dialog" aria-expanded="false" aria-label="Models auto-model may use" title="Choose the models auto-model may use in this session" hidden>'+WK_GEAR+'</button></span><button class="wk-c wk-chip" data-wk="open" aria-expanded="false" title="Show or hide what runs under this Claude" hidden><span class="mi"></span><span class="roll"></span></button>';
+/* when the cache goes cold: Claude Code's own time, or an hour after the last request or keep-warm ping the mod knows */
+function wkCold(t){const c=t.wk?.cache;return Math.max((t.sl?.cache||0)*1000,c?.ping?c.ping+36e5:0,!t.sl?.cache&&c?.at?c.at+36e5:0);}
+/* one cell: its look (state) and its text; a new state rolls in */
+function wkCell(t,el,state,html,title,off){
+  const pend=t.wkPend?.[el.dataset.wk];el.hidden=!html;el.disabled=off||!!pend;el.classList.toggle('pend',!!pend);el.setAttribute('aria-busy',String(!!pend));
+  if(el.title!==title)el.title=title;
+  const sig=state+html;if(el._h===sig)return;const turned=el._s!==undefined&&el._s!==state;el._h=sig;el._s=state;
+  el.className='wk-c wk-'+el.dataset.wk+(state==='on'?' on':state==='cold'?' cold':'')+(pend?' pend':'');
+  if(state==='on'||state==='off')el.setAttribute('aria-pressed',String(state==='on'));else el.removeAttribute('aria-pressed');
+  if(!turned){el.innerHTML=html;return;}
+  wkFlip(t,t.slEl.firstElementChild.children,()=>{el.innerHTML=html;});
+  wkPlay(t,el.lastElementChild,[{transform:'translateY(60%)',opacity:0},{transform:'none',opacity:1}],{duration:240});
+  const d=el.querySelector('.d');if(d&&state==='on')wkPlay(t,d,[{transform:'scale(1)'},{transform:'scale(2.1)',offset:.2},{transform:'scale(1)',offset:.45},{transform:'scale(1.7)',offset:.62},{transform:'scale(1)'}],{duration:700});
+}
+function wkCells(t){
+  const row=t.slEl;if(!row)return;const now=Date.now(),live=wkLive(t)||!REAL,c=t.wk?.cache,at=wkCold(t),hold=row.querySelector('.wk-hold'),auto=row.querySelector('.wk-auto');
+  const size=c?.tokens||t.sl?.used||0,left=Math.ceil((at-now)/60000),dot=v=>`<span class="d" style="--dc:${v}"></span>`;
+  if(at>now)t.wkWarm=true;
+  for(const k of ['hold','auto']){const p=t.wkPend?.[k];if(!p)continue;const is=k==='hold'?!!(c?.held>now):!!t.wk?.auto?.on,bad=t.wk?.busy?.[k==='hold'?'warm':'auto'];
+    if(is===p.on)delete t.wkPend[k];
+    else if(bad?.phase==='fail'||now-p.at>WK.ANSWER){delete t.wkPend[k];toast(bad?.phase==='fail'?wkS(bad.text,60):'Claude did not answer');}}
+  if(live&&c?.held>now)wkCell(t,hold,'on',dot('var(--green)')+'<span class="roll">cache kept warm</span>','Kept warm until '+new Date(c.held).toTimeString().slice(0,5)+'. Click to stop',false);
+  else if(at>now)wkCell(t,hold,live?'off':'n',dot(left>20?'var(--green)':left>5?'var(--yellow)':'var(--red)')+`<span class="roll">cache <b>${left}m</b>${size?`<span class="wd"> ${slNum(size)}</span>`:''}</span>`,live?'The prompt cache is warm. Click to keep it warm for 6 hours':'How long the prompt cache stays warm',!live);
+  else if(t.wkWarm||c?.at)wkCell(t,hold,'cold',dot('var(--faint)')+'<span class="roll">cache cold</span>','The next message reads the whole conversation again',true);
+  else wkCell(t,hold,'','','',true);
+  const a=live?t.wk?.auto:null;
+  if(a)wkCell(t,auto,a.on?'on':'off',`<span class="roll">${a.on?(a.label?'<span class="wd">auto </span>'+esc(a.label):'auto on'):'auto off'}</span>`,a.on?(a.why?a.why+'. ':'')+'Click to turn auto-model off':'Click to turn auto-model on',false);
+  else wkCell(t,auto,'','','',true);
+  /* the models: an older auto-model says none, and then there is no gear */
+  row.querySelector('.wk-gear').hidden=!a?.models?.length;
+  const m=t.wkPend?.models;if(m){const bad=t.wk?.busy?.models;
+    if(a&&(m.list.length?a.own&&a.models.join()===m.list.join():!a.own))delete t.wkPend.models;
+    else if(bad?.phase==='fail'||now-m.at>WK.ANSWER){delete t.wkPend.models;toast(bad?.phase==='fail'?wkS(bad.text,60):'Claude did not answer');}}
+  if(AM.t===t)amPanel();
+}
+/* the gear's panel: the models for this session only. One at a time, above its gear (below it without room) */
+function amOpen(t,now){
+  const same=AM.t===t;amClose(now);if(same)return;
+  const g=t.slEl.querySelector('.wk-gear'),el=document.createElement('div');AM.t=t;AM.p=el;AM.g=g;g.setAttribute('aria-expanded','true');
+  el.className='am-p'+(now?' now':'');el.setAttribute('role','dialog');el.setAttribute('aria-label','Models auto-model may use in this session');
+  el.innerHTML=`<h3>Models auto-model may use</h3><div>${amRows(t.wk.auto.models)}</div><p class="am-n"></p>`;
+  el.onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+    if(b.dataset.amM)amSet(t,amToggle(t.wk.auto.models,b.dataset.amM),b.dataset.amM);
+    else if(b.dataset.am==='reset')amSet(t,[],'');
+    else if(b.dataset.am==='settings'){amClose(true);PF.last='agents';openPrefs();}};
+  document.body.appendChild(el);amPanel();
+  el.getBoundingClientRect();el.classList.add('on');
+  if(now)el.querySelector('.switch:not(:disabled)')?.focus({preventScroll:true});
+}
+function amPlace(){
+  const r=AM.g.getBoundingClientRect(),w=AM.p.offsetWidth,h=AM.p.offsetHeight,x=clamp(8,r.left+r.width/2-w/2,Math.max(8,innerWidth-w-8)),up=r.top-h-8>=8;
+  AM.p.style.left=x+'px';AM.p.style.top=(up?r.top-h-8:clamp(8,r.bottom+8,Math.max(8,innerHeight-h-8)))+'px';
+  AM.p.style.setProperty('--ox',r.left+r.width/2-x+'px');AM.p.style.setProperty('--oy',up?'100%':'0%');AM.at=r.left+','+r.top;
+}
+function amClose(now){
+  const el=AM.p,g=AM.g;if(!el)return;AM.p=AM.t=AM.g=null;AM.at='';g?.setAttribute('aria-expanded','false');
+  if(el.contains(document.activeElement))g?.focus({preventScroll:true});
+  el.inert=true;el.classList.remove('on');if(now)el.remove();else setTimeout(()=>el.remove(),200);
+}
+/* what it shows now. It follows its gear (auto-model's label next to it changes width), and goes when that is gone */
+function amPanel(){
+  const t=AM.t,a=t?.wk?.auto,g=AM.g;if(!t)return;
+  const r=g.isConnected&&!g.hidden&&!away(t)?g.getBoundingClientRect():null;
+  if(!a?.models?.length||!tiles.includes(t)||!r?.width){amClose(true);return;}
+  const p=t.wkPend?.models;amPaint(AM.p,p?.list.length?p.list:a.models,p?.m||'',!!p);
+  const n=AM.p.querySelector('.am-n'),h=(a.own?'This session has its own choice. <button data-am="reset">Use the one in Settings</button>':'Follows <button data-am="settings">Settings</button>. A change here is for this session only, until you change Settings.')+' '+AM_MORE,k=h+!!p;
+  if(n._h!==k){const f=n.contains(document.activeElement);n._h=k;n.innerHTML=h;for(const b of n.querySelectorAll('[data-am=reset]'))b.disabled=!!p;if(f)(n.querySelector('button:not(:disabled)')||AM.p.querySelector('.switch:not(:disabled)'))?.focus({preventScroll:true});}
+  if(AM.at!==r.left+','+r.top)amPlace();
+}
+/* a click in the panel (an empty list: follow Settings again). Shown at once, with a ring until Claude answers */
+function amSet(t,list,m){
+  if(t.wkPend?.models||list===t.wk.auto.models)return;
+  (t.wkPend??={}).models={list,m,at:Date.now()};wkClick(t,{act:'models',models:list});wkCells(t);
+}
+/* keys: app.escape (closes the panel) */
+addEventListener('keydown',e=>{if(e.key==='Escape'&&AM.p){e.preventDefault();e.stopPropagation();const g=AM.g;amClose(true);g?.focus({preventScroll:true});}},true);
+addEventListener('pointerdown',e=>{if(AM.p&&!AM.p.contains(e.target)&&!AM.g?.contains(e.target))amClose();},true);
+addEventListener('resize',()=>amClose(true));
+function wkRowClick(t,e){
+  const b=e.target.closest('[data-wk]');if(!b||b.disabled)return;const k=b.dataset.wk;
+  if(k==='open')return void wkToggle(t,!t.wkOpen,e.detail===0);
+  if(k==='gear')return void amOpen(t,e.detail===0);
+  const on=b.getAttribute('aria-pressed')!=='true';(t.wkPend??={})[k]={on,at:Date.now()};wkClick(t,{act:k,on});wkCells(t);
+}
+const wkChipOf=(t,x)=>[...t.wkChip.querySelector('.mi').children].find(e=>e.dataset.k===x.k);
+/* from or to its place in the row, or the cell itself when it has none (more than fit) */
+const wkChipAt=(t,x)=>{const c=wkChipOf(t,x),p=c&&wkAt(t,c);return p&&p[2]?p:[...wkAt(t,t.wkChip).slice(0,2),17];};
+const wkSum=list=>{const a=list.filter(x=>!x.kind).length,o=list.length-a;return [a?a+(a===1?' agent':' agents'):'',o?o+' in the background':''].filter(Boolean).join(', ');};
+function wkChipPaint(t){
+  const n=t.wkList?.length||0,s=wkSum(t.wkList||[]);if(!t.wkChip)return;
+  const roll=t.wkChip.querySelector('.roll'),[a,b]=s.split(', ');
+  wkFlip(t,t.wkChip.parentElement.children,()=>{t.wkChip.hidden=!n;if(roll.textContent!==s){wkRoll(t,roll,s);if(b){roll.textContent=a;const w=document.createElement('span');w.className='wd';w.textContent=', '+b;roll.appendChild(w);}}});
+  if(t.wkD)t.wkD.el.querySelector('em').textContent=s;
+  if(!n&&t.wkOpen)wkToggle(t,false);
+}
+
+/* ---- the drawer and its cards ---- */
+function wkDrawer(t){
+  if(t.wkD)return t.wkD;
+  const el=document.createElement('div');el.className='wk-d'+(WK.sm?' sm':'');el.inert=true;el.setAttribute('role','group');el.setAttribute('aria-label','Running under this Claude');
+  el.innerHTML=`<button class="wk-hd" aria-expanded="${!WK.sm}" title="Show more or less about each one"><span class="ar">▾</span>Running<em></em></button><div class="wk-g"></div>`;
+  const hd=el.querySelector('.wk-hd');
+  hd.onclick=()=>{WK.sm=!WK.sm;store.set('canvas-terminal-work-fold',WK.sm);for(const o of ckAgents())if(o.wkD){o.wkD.el.classList.toggle('sm',WK.sm);o.wkD.el.querySelector('.wk-hd').setAttribute('aria-expanded',String(!WK.sm));}};
+  el.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();e.preventDefault();wkToggle(t,false,true);}});
+  t.body.appendChild(el);
+  const ro=new ResizeObserver(()=>{for(const x of t.wkList||[])if(!x.kind&&!x.gone){if(x.est)wkWalk(x);else if(t.wkOpen&&!x.air)wkPace(t,x);}});ro.observe(el.querySelector('.wk-g'));
+  return t.wkD={el,grid:el.querySelector('.wk-g'),ro};
+}
+/* keys: app.escape (in the drawer: closes it) */
+async function wkToggle(t,open,now){
+  open=!!open;if(open===!!t.wkOpen||open&&!t.wkList?.length)return;
+  const {el,grid}=wkDrawer(t),back=el.contains(document.activeElement);t.wkOpen=open;const turn=t.wkTurn=(t.wkTurn||0)+1;
+  t.wkChip?.setAttribute('aria-expanded',String(open));t.wkX?.replaceChildren();
+  for(const x of t.wkList){x.air=false;x.ic.style.opacity='';}
+  el.inert=!open;el.style.visibility='visible';el.classList.add('on');
+  if(!open&&back)t.wkChip?.focus({preventScroll:true});
+  now=now||wkUnseen(t);
+  if(now)for(const a of el.getAnimations({subtree:true}))if(a.effect.getTiming().iterations!==Infinity)a.cancel();
+  wkTick();
+  const shown={opacity:'1',transform:'none'},hidden={opacity:'0',transform:'translateY(18px) scale(.95)'},crabs=t.wkList.filter(x=>!x.kind&&!x.gone);
+  if(open){
+    for(const x of crabs)wkProgress(x);
+    if(now||RM.matches){for(const x of crabs)if(!x.est)wkPace(t,x);await wkGo(t,el,shown,{now});return;}
+    const r=el.getBoundingClientRect(),c=t.wkChip.getBoundingClientRect();el.style.setProperty('--ox',(c.left+c.width/2-r.left)+'px');
+    const done=wkGo(t,el,shown,{duration:380,easing:WK_DRAWER});
+    [...grid.children].slice(0,10).forEach((k,i)=>wkPlay(t,k,[{opacity:0,transform:'translateY(14px)'},{opacity:1,transform:'none'}],{duration:320,delay:60+i*50}));
+    /* out of the row, one after the other, each onto its own line, then off to where its work is */
+    crabs.forEach((x,i)=>wkEnter(t,x,80+Math.min(i,8)*90,turn));
+    await done;
+  }else{
+    for(const x of crabs)x.pace?.forEach(a=>a.pause());
+    if(!now&&!RM.matches){const from=crabs.map(x=>wkAt(t,x.ic));
+      crabs.slice(0,10).forEach((x,i)=>{x.ic.style.opacity='0';wkLeap(t,x.type,from[i],wkChipAt(t,x),{delay:i*40,duration:340,h:46}).then(()=>{if(i===Math.min(crabs.length,10)-1&&turn===t.wkTurn)wkBump(t);});});}
+    await wkGo(t,el,hidden,{duration:240,now});
+    if(turn!==t.wkTurn)return;
+    el.style.visibility='hidden';el.classList.remove('on');for(const x of crabs){x.ic.style.opacity='';x.pace?.forEach(a=>a.cancel());x.pace=null;}
+  }
+}
+async function wkEnter(t,x,delay,turn){
+  x.air=true;x.ic.style.opacity='0';x.pace?.forEach(a=>a.cancel());x.pace=null;const fly=620;
+  if(x.est){const f=x.el.querySelector('.ln i'),o={duration:900,delay:delay+fly+120,easing:WK_MOVE};
+    wkPlay(t,x.walk,[{transform:'translateX(0)'},{transform:x.walk.style.transform||'translateX(0)'}],o);wkPlay(t,f,[{transform:'scaleX(0)'},{transform:f.style.transform||'scaleX(0)'}],o);}
+  await wkLeap(t,x.type,wkChipAt(t,x),wkHome(t,x),{delay,duration:fly,spin:360});
+  if(turn!==t.wkTurn||!t.wkOpen)return;
+  x.air=false;x.ic.style.opacity='';if(x.gone)return;wkLand(t,x.ic);wkWash(t,x);if(!x.est)wkPace(t,x);
+}
+const wkPct=x=>x.est?Math.min(.95,x.n/x.est):0;
+function wkWalk(x,to){
+  const lane=x.el.querySelector('.wk-l'),w=lane.clientWidth,cw=x.walk.offsetWidth;if(!w)return;const max=Math.max(0,w-cw-14),at=max*(to??wkPct(x));
+  x.walk.style.transform=`translateX(${at.toFixed(1)}px)`;x.el.querySelector('.ln i').style.transform=`scaleX(${to===1?1:Math.min(1,(at+cw/2)/(w-14)).toFixed(3)})`;
+}
+function wkProgress(x){if(x.est&&!x.gone)wkWalk(x);}
+/* no estimate: it paces up and down and turns around at each end */
+function wkPace(t,x){
+  x.pace?.forEach(a=>a.cancel());x.pace=null;if(wkStill(t)||x.gone)return;
+  const l=x.el.querySelector('.wk-l').clientWidth-x.walk.offsetWidth;if(l<30)return;const o={duration:l*34,iterations:Infinity,easing:'linear'};
+  x.pace=[x.walk.animate([{transform:'translateX(0)'},{transform:`translateX(${l}px)`,offset:.5},{transform:'translateX(0)'}],o),
+    x.el.querySelector('.turn').animate([{transform:'scaleX(1)',offset:0},{transform:'scaleX(1)',offset:.49},{transform:'scaleX(-1)',offset:.51},{transform:'scaleX(-1)',offset:.99},{transform:'scaleX(1)',offset:1}],o)];
+}
+function wkCard(t,x){
+  const el=document.createElement('div'),stop=x.stop?`<button class="wk-s" aria-label="Stop ${esc(x.title)}">Stop</button>`:'';
+  if(x.kind){const [word,c]=wkMach(x.kind);el.className='wk-a o';el.style.setProperty('--c',c);
+    el.innerHTML=`<span class="wk-ic">${wkMachine(x.kind)}</span><div class="l1"><b title="${esc(x.title)}">${esc(x.title)}</b><span class="tm"></span>${stop}</div><div class="l2"><span>${esc(word)}</span><span class="x" title="${esc(x.detail)}">${esc(x.detail)}</span></div>`;}
+  else{const [hard,h]=WK_HARD[x.ef]||['',wkLook(x.type).body];el.className='wk-a';el.style.setProperty('--c',wkLook(x.type).body);el.style.setProperty('--h',h);
+    el.innerHTML=`<span class="wk-w"></span><div class="l1"><b title="${esc(x.title)}">${esc(x.title)}</b>${stop}</div><div class="l2"><span>${esc(x.type)}</span><span class="x"></span></div>
+      <div class="l3"><span class="s">${x.n==null?'':`<i>${hard}</i> <span class="n">${x.n}</span><span class="es"></span> steps`}</span><span class="r"><span class="cx"></span> <span class="tm"></span></span></div>
+      <div class="wk-l${x.est?'':' pace'}"><span class="ln"><i></i></span>${WK_FLAG}<span class="walk"><span class="turn"><span class="wk-ic">${wkCrab(x.type)}</span></span></span></div>`;
+    x.walk=el.querySelector('.walk');}
+  x.el=el;x.ic=el.querySelector('.wk-ic');const b=el.querySelector('.wk-s');if(b)b.onclick=()=>wkStop(t,x);
+  wkText(t,x);return el;
+}
+/* what changes on a card while it runs */
+function wkText(t,x){
+  if(x.kind)return;const q=s=>x.el.querySelector(s),put=(e,v)=>{if(e&&e.textContent!==v)e.textContent=v;};
+  put(q('.l2 .x'),[x.model,x.ef].filter(Boolean).join(', '));put(q('.es'),x.est?'/~'+x.est:'');put(q('.cx'),x.tokens?`ctx ${x.pct}%, ${slNum(x.tokens)}`:'');
+  const [hard,h]=WK_HARD[x.ef]||[];if(hard){put(q('.l3 i'),hard);x.el.style.setProperty('--h',h);}
+  q('.wk-l').classList.toggle('pace',!x.est);
+}
+function wkSpawn(t,x,quiet){
+  const {grid}=wkDrawer(t);t.wkList.push(x);const el=wkCard(t,x),first=[...grid.children].find(c=>c.classList.contains('o'));
+  wkFlip(t,t.wkOpen?grid.children:[],()=>grid.insertBefore(el,x.kind?null:first||null));
+  if(!x.kind&&t.wkChip)wkFace(t,x,!quiet);
+  if(x.kind){if(!quiet&&t.wkOpen)wkPlay(t,el,[{opacity:0,transform:'scale(.95)'},{opacity:1,transform:'none'}],{duration:280,fade:true});return;}
+  wkProgress(x);if(quiet){if(t.wkOpen&&!x.est)wkPace(t,x);return;}
+  if(t.wkChip&&!t.wkOpen)wkBump(t);
+  if(t.wkOpen){wkPlay(t,el,[{opacity:0,transform:'scale(.95)'},{opacity:1,transform:'none'}],{duration:280,fade:true});
+    if(!wkStill(t))requestAnimationFrame(()=>{if(t.wkOpen&&!x.gone&&x.el.isConnected){const turn=t.wkTurn;wkEnter(t,x,60,turn);}});
+    const f=el.querySelector('.flag');if(x.est)wkPlay(t,f,[{transform:'scaleY(.2)',opacity:0},{transform:'none',opacity:1}],{duration:460,delay:500,easing:WK_POP});}
+}
+/* its small crab in the row */
+function wkFace(t,x,pop){
+  const s=document.createElement('span');s.dataset.k=x.k;s.innerHTML=wkCrab(x.type);
+  wkFlip(t,t.wkChip.parentElement.children,()=>{t.wkChip.hidden=false;t.wkChip.querySelector('.mi').appendChild(s);});
+  if(pop)wkPlay(t,s,[{transform:'translateY(14px) scale(.7)',opacity:0},{transform:'none',opacity:1}],{duration:460,easing:WK_POP});
+}
+function wkUpdate(t,x,d){
+  const more=d.n!=null&&x.n!=null&&d.n>x.n,first=!x.est&&d.est;Object.assign(x,d);
+  if(x.kind){const q=x.el.querySelector('.l2 .x');if(q.textContent!==x.detail){q.textContent=x.detail;q.title=x.detail;}}
+  else{wkText(t,x);if(first){x.pace?.forEach(a=>a.cancel());x.pace=null;}
+    if(x.n!=null)wkRoll(t,x.el.querySelector('.n'),x.n);
+    if(more){wkProgress(x);if(!t.wkOpen)wkHop(t,wkChipOf(t,x),4);
+      else if(!x.air){wkHop(t,x.ic,11);ckSleep(380).then(()=>{if(x.gone||x.air||!t.wkOpen||wkStill(t))return;const p=wkAt(t,x.ic);wkBits(t,[p[0]-10,p[1]+p[2]*.36],['rgba(235,235,245,.5)'],{n:4,up:false});});}}}
+  const b=x.el.querySelector('.wk-s'),s=t.wk?.busy?.['stop-'+x.id];
+  if(x.stopping&&s?.phase==='fail'){x.stopping=false;b.disabled=false;b.textContent='Stop';toast('Could not stop it: '+wkS(s.text,60));}
+  else if(x.stopping&&s?.phase==='done')b.textContent='Stopped';
+}
+function wkStop(t,x){
+  if(x.gone||x.stopping)return;const b=x.el.querySelector('.wk-s');x.stopping=true;b.disabled=true;b.textContent='Stopping';wkClick(t,{act:'stop',id:x.id});
+  log.info('agents','stop asked',{kind:x.kind||'agent'});
+  setTimeout(()=>{if(x.stopping&&!x.gone&&x.el.isConnected){x.stopping=false;b.disabled=false;b.textContent='Stop';toast('Claude did not answer');}},WK.ANSWER);
+}
+function wkDrop(t,x){
+  t.wkList=t.wkList.filter(y=>y!==x);x.pace?.forEach(a=>a.cancel());
+  wkFlip(t,t.wkOpen?t.wkD.grid.children:[],()=>x.el.remove());
+  if(!x.kind&&t.wkChip)wkFlip(t,t.wkChip.parentElement.children,()=>wkChipOf(t,x)?.remove());
+  wkChipPaint(t);
+}
+/* it ended: finished work celebrates and its crab leaps home, a stopped one falls apart, anything else just goes */
+async function wkLeave(t,x,how){
+  if(x.gone)return;x.gone=true;x.pace?.forEach(a=>a.pause());const b=x.el.querySelector('.wk-s'),open=()=>t.wkOpen&&tiles.includes(t)&&x.el.isConnected;if(b){b.disabled=true;if(how==='stop')b.textContent='Stopped';}
+  if(!x.kind&&!wkStill(t)){
+    if(how==='done'&&open()&&!x.air){
+      if(x.est){wkRoll(t,x.el.querySelector('.n'),Math.max(x.n,x.est));wkWalk(x,1);await ckSleep(900);}
+      if(open()){const c=wkAt(t,x.ic),f=x.el.querySelector('.flag'),mid={transformOrigin:'50% 50%'};wkBits(t,c,WK_PARTY,{n:36});wkWash(t,x);
+        if(x.est)wkPlay(t,f,[{transform:'none'},{transform:'skewX(-14deg)',offset:.25},{transform:'skewX(10deg)',offset:.55},{transform:'none'}],{duration:700});
+        await wkPlay(t,x.ic,[{transform:'none',...mid},{transform:'translateY(-16px) rotate(200deg)',...mid,offset:.5},{transform:'rotate(360deg)',...mid}],{duration:640,easing:WK_MOVE});
+        wkLand(t,x.ic);await ckSleep(300);}
+      if(open()){const from=wkAt(t,x.ic);x.ic.style.opacity='0';await wkLeap(t,x.type,from,wkChipAt(t,x),{duration:460});wkBump(t);}
+    }else if(how==='done'&&t.wkChip){wkHop(t,wkChipOf(t,x),12);const c=wkAt(t,t.wkChip);wkBits(t,[c[0],c[1]-8],WK_PARTY,{n:14});await ckSleep(420);}
+    else if(how==='stop'&&open()){const l=wkLook(x.type),c=wkAt(t,x.ic);x.ic.style.opacity='0';wkBits(t,c,[l.body,l.body,l.dark,...Object.values(l.pal)],{n:34,up:false,spread:34});await ckSleep(520);}
+  }
+  if(open())await wkPlay(t,x.el,[{opacity:1,transform:'none'},{opacity:0,transform:'scale(.95)'}],{duration:200,fill:'both',fade:true});
+  if(tiles.includes(t)&&t.wkList?.includes(x))wkDrop(t,x);
+}
+function wkClear(t){
+  if(AM.t===t)amClose(true);
+  t.wk=null;t.wkPend=null;t.wkWarm=false;if(!t.wkList)return;
+  for(const x of t.wkList){x.gone=true;x.pace?.forEach(a=>a.cancel());x.el.remove();}
+  t.wkList=null;t.wkChip?.querySelector('.mi').replaceChildren();t.wkX?.replaceChildren();
+  if(t.wkOpen)t.wkList=[],t.wkOpen=true,wkToggle(t,false,true),t.wkList=null;
+  if(t.wkChip)t.wkChip.hidden=true;
+}
+/* brings the cards in line with the newest reading; the first one, and a whole crowd at once, come in quietly */
+function wkSync(t){
+  if(!t.wk){wkClear(t);ckPaint();return;}
+  slPaint(t);if(!t.slEl)return;
+  const want=[...t.wk.agents,...t.wk.items],keys=new Map(want.map(x=>[x.k,x])),first=!t.wkList;
+  if(first&&!want.length){wkCells(t);return;}
+  t.wkList??=[];const fresh=want.filter(d=>!t.wkList.some(x=>x.k===d.k)),quiet=first||fresh.length>6;
+  for(const x of [...t.wkList])if(!x.gone&&!keys.has(x.k))wkLeave(t,x,x.stopping?'stop':t.wk.ended.some(e=>e&&e.id===x.id&&e.ok===true)?'done':'');
+  for(const x of t.wkList)if(!x.gone&&keys.has(x.k))wkUpdate(t,x,keys.get(x.k));
+  for(const d of fresh)wkSpawn(t,{...d},quiet);
+  wkChipPaint(t);wkCells(t);wkTick();
+}
+/* once a second while Helm has the focus (ckTick): times, the cache's minutes, a mod that went quiet */
+function wkTick(){
+  const now=Date.now();let quiet=false;
+  for(const t of ckAgents()){
+    if(!t.slEl)continue;wkCells(t);
+    if(t.wk?.mod&&REAL&&!wkLive(t))quiet=true;
+    if(t.wkOpen)for(const x of t.wkList||[]){const e=x.el.querySelector('.tm'),v=x.next?'next in '+ckFmt(Math.max(0,(x.next-now)/1000)):x.kind==='watch'?'watching':x.since?ckFmt((now-x.since)/1000):'';if(e.textContent!==v)e.textContent=v;}
+  }
+  if(quiet&&now-WK.again>10000){WK.again=now;wkRead();}
+}
+
+/* ---- what waits on you, from the mod ---- */
+/* as a question for the answer buttons; null when there is none, or it was just answered */
+function wkAsk(t){
+  const w=wkLive(t)?t.wk.waiting:[];if(!w.length||JSON.stringify(w)===t.wkDone)return null;
+  const q=w.filter(x=>!x.step).length,s=w.length-q;
+  return {kind:'work',q:w.length===1?w[0].t:[q?q+(q===1?' question':' questions'):'',s?s+(s===1?' step':' steps')+' for you':''].filter(Boolean).join(', '),opts:[],items:w};
+}
+const wkAnswer=(it,k)=>{if(it.step)return 'done';const o=it.opts.find(x=>x.k===k);return o?.label?`${k} (${o.label})`:k;};
+function wkAskHTML(k,picks,off){
+  return `<div class="ck-mq ck-wq">${k.items.map((it,i)=>`<div class="ck-mq-row" style="--i:${i}"><span class="n">${i+1}</span><span class="t">${esc(it.t)}</span>`+
+    (it.step||it.opts.length?`<span class="os">${(it.step?[{k:'done',label:'Done'}]:it.opts).map(o=>`<button class="ck-opt" data-ck="wk-pick"${off} data-i="${i}" data-v="${esc(o.k)}" aria-pressed="${picks[i]===o.k}">${esc(it.step?'Done':o.label?o.k+'  '+o.label:o.k)}</button>`).join('')}</span>`:'<small>type your answer</small>')+'</div>').join('')}</div>`;
+}
+/* one message with everything picked: "1: yes, 3: done"; a single one is just its answer */
+function wkSend(t,el){
+  const a=t.ag,k=a?.ask,p=a?.picks||[];if(k?.kind!=='work')return;
+  const got=k.items.map((it,i)=>p[i]?[i+1,wkAnswer(it,p[i])]:null).filter(Boolean);if(!got.length)return;
+  const text=k.items.length===1?got[0][1]:got.map(([n,v])=>n+': '+v).join(', ');
+  const from=t.ckTray?.contains(el)&&!wkStill(t)?wkAt(t,el):null,done=JSON.stringify(k.items);ckLock(el);
+  if(!ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text}))return;
+  t.wkDone=done;if(!from)return;
+  /* the answer flies to the prompt */
+  const s=document.createElement('span');s.className='said';s.textContent=text;wkFx(t).appendChild(s);
+  const h=t.term.element.closest('.term'),x0=from[0]-60,y0=from[1]-14,x1=h.offsetLeft+24,y1=h.offsetTop+h.offsetHeight-90;
+  wkPlay(t,s,Array.from({length:17},(_,i)=>{const n=i/16,q=1-Math.pow(1-n,3);return {transform:`translate(${(x0+(x1-x0)*q).toFixed(1)}px,${(y0+(y1-y0)*q-70*4*n*(1-n)).toFixed(1)}px) scale(${(1-.16*n).toFixed(3)})`,opacity:n>.86?(1-n)/.14:1};}),{duration:560,easing:'linear',fill:'both'}).then(()=>s.remove());
+}
+
+/* ---- the demo: a Claude window with work under it, which goes on while its drawer is open ---- */
+function wkDemo(t){
+  const now=Date.now(),a=(id,type,title,model,ef,n,est,ago)=>({k:'a'+id,id,type,title,model,ef,n,est,tokens:6000*(n+1),pct:3*(n+1),since:now-ago*1000,stop:true});
+  wkSet(t,{mod:true,ts:now,session:'demo',cache:{at:now-18*60000,tokens:120000,held:0,ping:0},auto:{on:true,label:'Opus, medium',why:'Several files, and a mistake would be costly',models:AM.all??=['haiku','sonnet','opus'],own:false},waiting:[],busy:{},ended:[],
+    agents:[a('1','Explore','Find every reader of the rate limit','Haiku 5.5','low',4,12,38),a('2','general-purpose','Fix the flaky signup test','Sonnet 5.5','medium',6,14,131),a('3','code-simplifier','Tidy the new handler','Opus 5.5','high',3,0,54)],
+    items:[{k:'i4',id:'4',kind:'shell',title:'Watch the build',detail:'npm run build -- --watch',since:now-134000,next:0,stop:true},{k:'i5',id:'5',kind:'cron',title:'Check the deploy',detail:'every 5 minutes',since:now,next:now+192000,stop:true}]});
+  let i=0;const next=()=>{if(!tiles.includes(t)||!t.wk)return;
+    if(t.wkOpen&&!document.hidden&&t.wk.agents.length){const g=t.wk.agents,x=g[i++%g.length],over=x.est?x.n+1>=x.est:x.n>=12;
+      wkSet(t,{...t.wk,agents:over?g.filter(y=>y!==x):g.map(y=>y===x?{...y,n:y.n+1,tokens:y.tokens+6000,pct:Math.min(95,y.pct+3)}:y),ended:over?[{id:x.id,ok:true}]:[]});}
+    t.wkT=setTimeout(next,1400);};t.wkT=setTimeout(next,1400);
+}
+/* a choice in Settings is the newest one, so every session follows it */
+function amDemoAll(l){for(const t of ckAgents())if(t.wk?.auto)wkSet(t,{...t.wk,auto:{...t.wk.auto,models:l,own:false}});}
+function wkDemoClick(t,c){
+  setTimeout(()=>{if(!tiles.includes(t)||!t.wk)return;const w=t.wk,now=Date.now();
+    if(c.act==='stop')wkSet(t,{...w,agents:w.agents.filter(x=>x.id!==c.id),items:w.items.filter(x=>x.id!==c.id)});
+    else if(c.act==='models')wkSet(t,{...w,auto:{...w.auto,models:c.models.length?c.models:AM.all,own:!!c.models.length}});
+    else wkSet(t,c.act==='hold'?{...w,cache:{...w.cache,held:c.on?now+6*36e5:0}}:{...w,auto:{...w.auto,on:c.on}});},500);
 }
 /* ---- the timer: only while Helm has the focus, and only working agents you can see ---- */
 function ckTimerSync(){
@@ -7524,7 +8387,7 @@ function ckTick(){
   const now=Date.now();
   for(const el of document.querySelectorAll('[data-ck-t0]')){const t1=+el.dataset.ckT1||now;el.textContent=ckFmt((t1-el.dataset.ckT0)/1000);}
   for(const el of document.querySelectorAll('[data-ck-w]'))el.textContent='waiting '+ckAgo(+el.dataset.ckW);
-  ckCounts();
+  ckCounts();wkTick();
   /* a terminal busy for 10 s joins Running */
   if(CK.panel&&CK.tab==='run')ckRenderRun();
 }
@@ -7619,13 +8482,16 @@ async function ckStop(t){
 /* ---- views ---- */
 const CK_BELL='<svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 21h4"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 9.5-4.9M18 11v5l1.5 2H8"/><path d="M10 21h4M4 4l16 16"/></svg>';
 const CK_MOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>';
-/* what the title bar's mockup button tells Claude (one line: typed, then Enter). Helm opens the files it writes (mockWritten). */
-const CK_MOCK_ASK='Make 3 genuinely different HTML mockups of what we are working on. Save each as its own file in mockups/ in this project, named roundN-<topic>.html with N one higher than the highest round already there, and do not change any app code. Helm opens them in its preview window.';
-async function ckAskMockups(t){
-  if(!tiles.includes(t)||t.state==='dead'||!t.sess)return;
-  log.info('agents','mockups asked',{busy:t.state==='busy'});
-  t.sess.write(CK_MOCK_ASK);await ckSleep(80);t.sess.write('\r');
-  toast('Asked Claude in '+ckName(t)+' for mockups');ckSoon(t,500);
+/* the title bar's mockup button: the mockups of that window's project in a preview window (the one that shows them
+   already, if any; one on a dev server keeps its page). Nothing is typed. Claude learns where to save mockups from
+   Helm's SessionStart hook (agents.rs), and mockWritten opens what it saves there. */
+async function ckMockups(t){
+  const cwd=t.cwd,top=svTopOf(cwd);if(!top)return;
+  const dir=await svMockDir(cwd)||(FS.norm(cwd)!==FS.norm(top)&&await svMockDir(top))||top+FS.sep+'mockups';
+  let p=svPreviews().find(x=>x.pv.top&&FS.norm(x.pv.top)===FS.norm(top)&&(x.pv.mock||!x.pv.url));
+  if(p){if(p.pv.mock&&!within(p.pv.mock,dir))p.pv.mock=null;await svPvMocks(p,dir,true);if(!tiles.includes(p))return;svPvChrome(p);}
+  else p=openPreview({top,mock:dir});
+  jump(p);log.info('agents','mockups opened',{});
 }
 const CK_SHIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
 const CK_PANEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 9h1.5M17 12h1.5"/></svg>';
@@ -7635,8 +8501,8 @@ function ckWindow(t){
   const tag=document.createElement('span');tag.className='ck-tag';tag.textContent='NEEDS YOU';bar.querySelector('.path').before(tag);
   const bell=document.createElement('button');bell.className='ck-bell';bell.type='button';bell.innerHTML=CK_BELL;bell.setAttribute('aria-pressed','false');bell.title='Mute notifications for this window';bell.setAttribute('aria-label','Mute notifications for this window');
   bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});
-  const mk=document.createElement('button');mk.className='ck-mock';mk.type='button';mk.innerHTML=CK_MOCK;mk.title='Ask Claude for mockups (sends a request to this window)';mk.setAttribute('aria-label','Ask Claude for mockups');
-  mk.addEventListener('pointerdown',e=>e.stopPropagation());mk.addEventListener('click',e=>{e.stopPropagation();ckAskMockups(t);});bar.appendChild(mk);bar.appendChild(bell);
+  const mk=document.createElement('button');mk.className='ck-mock';mk.type='button';mk.innerHTML=CK_MOCK;mk.title='Open this project\'s mockups';mk.setAttribute('aria-label','Open this project\'s mockups');
+  mk.addEventListener('pointerdown',e=>e.stopPropagation());mk.addEventListener('click',e=>{e.stopPropagation();ckMockups(t);});bar.appendChild(mk);bar.appendChild(bell);
   /* filled now, at its final height, so the terminal fits under it from the start */
   const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
   const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');tray.tabIndex=-1;t.body.appendChild(tray);t.ckTray=tray;
@@ -7653,31 +8519,41 @@ function ckAskHTML(t,where){
   /* keys: agent.answer */
   if(k.opts?.length)body+=`<div class="ck-opts">${k.opts.map(o=>`<button class="ck-opt${/^no\b/i.test(o.label)?' no':''}${k.menu&&+o.k===k.sel?' sel':''}" data-ck="answer"${off} data-opt="${esc(o.k)}"${k.menu?'':` data-text="${esc(o.k)}"`} title="${esc(o.label)}"><kbd>${esc(o.k)}</kbd><span>${esc(o.label)}</span></button>`).join('')}</div>`;
   if(k.kind==='multi')body+=`<div class="ck-mq">${k.items.map((q,i)=>`<div class="ck-mq-row"><span class="n">${i+1}</span><span class="t">${esc(q)}</span><span class="ck-seg"><button data-ck="pick" data-i="${i}" data-v="yes" aria-pressed="${picks[i]==='yes'}">yes</button><button data-ck="pick" data-i="${i}" data-v="no" aria-pressed="${picks[i]==='no'}">no</button></span></div>`).join('')}</div>`;
+  if(k.kind==='work')body+=wkAskHTML(k,picks,off);
   let quick='';
-  if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer"${off} data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks"${off}>Send picks</button>`;
+  if(k.kind==='work')quick=k.items.some(it=>it.step||it.opts.length)?`<button class="ck-qk pri" data-ck="wk-send"${off||(picks.some(Boolean)?'':' disabled')}>Send</button><span class="ck-qn">Nothing is sent until you press Send</span>`:'';
+  else if(k.kind==='multi')quick=`<button class="ck-qk pri" data-ck="answer"${off} data-text="${esc(k.items.map((_,i)=>(i+1)+': yes').join(', '))}">yes to all</button><button class="ck-qk ck-ghost" data-ck="send-picks"${off}>Send picks</button>`;
   else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer"${off} data-opt="${esc(y.k)}">yes</button>`;}
   else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer"${off} data-text="${x}">${x}</button>`).join('');
   /* a wait known only from the hooks (no menu or question on screen): nothing to answer from here, only Show */
   const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
   return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name,t.cwd)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
-    `<div class="ck-q">${esc(k.q||'')}</div>${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
+    `${k.kind==='work'&&k.items.length===1?'':`<div class="ck-q">${esc(k.q||'')}</div>`}${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
 }
 function ckStripHTML(t){
   const a=t.ag,st=a.st;
   const tk=st==='waiting'?(a.ask?.q||'Needs you'):st==='failed'?(a.err||a.last||'Failed'):(a.todo?.cur&&(!a.task||/^\w+$/.test(a.task))?a.todo.cur:a.task)||(st==='starting'?'Starting Claude Code':st==='ended'?'Claude Code ended':st==='done'?'Finished':st==='idle'?'Ready for a prompt':'Working');
   const p=a.todo?a.todo.done/a.todo.total:st==='done'?1:0;
   const ln=(a.todo?a.todo.done+'/'+a.todo.total+(a.last?' · ':''):'')+(a.last?'● '+a.last:'');
-  return `<div class="r1"><span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span><span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
+  return `<div class="r1"><span class="ck-lb ${st}">${CK_LABEL[st].toUpperCase()}</span><span class="tk">${esc(tk)}</span>${ckTimeHTML(a)}<span class="ck-cx">${t.sl?'':ckRing(a.ctx)}</span></div><div class="pb" style="--p:${p.toFixed(3)}"><i></i></div><div class="ln">${esc(ln)||'&nbsp;'}</div>`;
 }
 let ckRaf=0;
 function ckPaint(){if(!ckRaf)ckRaf=requestAnimationFrame(()=>{ckRaf=0;ckRender();});}
 function ckRender(){
   for(const t of ckAgents()){
     const a=ckOf(t);if(!t.ckSt)continue;
-    const sig=[a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted].join('\u0001');
+    const sig=[a.st,a.task,a.todo&&a.todo.done+'/'+a.todo.total+a.todo.cur,a.last,a.ctx,a.err,a.runAt,a.endAt,a.since,a.muted,!!t.sl].join('\u0001');
+    slPaint(t);
     if(sig!==t.ckSig){t.ckSig=sig;t.ckSt.className='ck-st '+a.st;t.ckSt.innerHTML=ckStripHTML(t);}
     const on=a.st==='waiting'&&!!a.ask&&!a.trayOff,asig=on?JSON.stringify([a.ask,a.picks,a.since]):'';
-    if(asig!==t.ckAsk){t.ckAsk=asig;if(on)t.ckTray.innerHTML=ckAskHTML(t,'tray');}
+    if(asig!==t.ckAsk){t.ckAsk=asig;
+      if(on){
+        /* a new question comes in with its rows; a pick only redraws, and keeps the focus on its button */
+        const f=t.ckTray.contains(document.activeElement)?document.activeElement.dataset:null;
+        t.ckTray.classList.toggle('fresh',t.ckFresh!==a.askKey);if(t.ckFresh!==a.askKey&&t.wkOpen)wkToggle(t,false);t.ckFresh=a.askKey;
+        t.ckTray.innerHTML=ckAskHTML(t,'tray');
+        if(f?.ck==='wk-pick')[...t.ckTray.querySelectorAll('[data-ck="wk-pick"]')].find(b=>b.dataset.i===f.i&&b.dataset.v===f.v)?.focus({preventScroll:true});}
+      else t.ckFresh='';}
     t.ckTray.classList.toggle('on',on);
   }
   ckSum();ckCounts();
@@ -7796,6 +8672,8 @@ function ckClick(e){
   switch(act){
     case 'answer':if(t){ckLock(el);ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});}break;
     case 'pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]);p[+el.dataset.i]=el.dataset.v;ckPaint();}break;
+    case 'wk-pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]),i=+el.dataset.i;p[i]=p[i]===el.dataset.v?'':el.dataset.v;ckPaint();}break;
+    case 'wk-send':if(t)wkSend(t,el);break;
     case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckLock(el);ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
     case 'tray-off':case 'show-term':if(t){t.ag.trayOff=true;ckPaint();t.term?.focus();}break;
     case 'focus':if(t)ckFocus(t);break;
@@ -8106,13 +8984,14 @@ function svCardHTML(s){
 /* the phone: a QR of the LAN address, or why there is none (a Vite or Astro server listening on this PC only gets
    Restart with --host) */
 function svLanUrl(s,lan){const hit=(s.nets||[]).find(n=>svHostPort(n).split(':')[0]===lan);return hit||s.url.replace(/^(https?:\/\/)[^/:?#]+/,'$1'+lan);}
-function svQrHTML(s,big){
+/* page: the address shown, when it is this server's: the phone opens that page, not the first one */
+function svQrHTML(s,big,page){
   if(!s||s.st!=='running')return `<div class="sv-qroff"><b>Nothing to open yet</b><span>Start the server first.</span></div>`;
   if(s.local&&s.t&&!s.agent&&/^(Vite|Astro)\b/.test(s.fw))return `<div class="sv-qroff"><b>${esc(s.fw)} only listens on this PC.</b><span>Restart it with <code>--host</code> so a phone on the same Wi-Fi can reach it.</span><button class="mini pri" data-sv="host">${svIc('reload')}Restart with --host</button></div>`;
   if(s.local&&s.t&&!s.agent&&/^http\.server\b/.test(s.fw)&&s.cmd)return `<div class="sv-qroff"><b>http.server only listens on this PC.</b><span>Restart it with <code>--bind 0.0.0.0</code> so a phone on the same Wi-Fi can reach it (Windows may ask to let Python through the firewall).</span><button class="mini pri" data-sv="host">${svIc('reload')}Restart with --bind 0.0.0.0</button></div>`;
   if(s.local)return `<div class="sv-qroff"><b>It only listens on this PC.</b><span>Start it on all network addresses (0.0.0.0) to reach it from a phone.</span></div>`;
   if(!SV.lan)return `<div class="sv-qroff"><b>${SV.lanAt?'No network address':'Finding this PC on the network'}</b>${SV.lanAt?'<span>Connect to Wi-Fi or Ethernet to test on a phone.</span>':''}</div>`;
-  const u=svLanUrl(s,SV.lan);
+  let u=svLanUrl(s,SV.lan);if(page&&svPortOf(page)===s.port)try{const a=new URL(page);u=new URL(a.pathname+a.search+a.hash,u).href;}catch{}
   return `<div class="sv-qrw${big?' big':''}"><div class="sv-qr" data-qr="${esc(u)}">${QR.svg(u)}</div><div class="sv-qrt"><span>On a phone on the same Wi-Fi</span><code>${esc(u)}</code><button class="mini" data-sv="copy" data-text="${esc(u)}">${CLIP_ICONS.copy}Copy</button></div></div>`;
 }
 app.addEventListener('pointerover',e=>{
@@ -8294,6 +9173,7 @@ function openPreview(o={}){
   t.onFit=()=>svPvLayout(t);
   t.onClose=()=>{ro.disconnect();pv.io?.disconnect();clearTimeout(pv.saveT);clearTimeout(pv.busyT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.helm.previewDrop(pv.pid).catch(()=>{});
     for(const id of pv.thumbs.values())if(id&&IN_TAURI)desktop.helm.previewDrop(id).catch(()=>{});requestAnimationFrame(()=>{svSync();watchSoon();});};
+  if(o.mock||o.fill){t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
   if(o.mock)svPvMocks(t,o.mock,true);else if(o.url)svPvGo(t,o.url,true);else svPvChrome(t);
   svPvStrip(t);renderStrip();svSync();watchSoon();svLanSoon();ping(t);
   log.info('servers','preview opened',{at:o.url?svHostPort(o.url):'mockups'});
@@ -8387,7 +9267,14 @@ async function svPvClick(t,e){
   const pv=t.pv,b=e.target.closest('button');if(!b||b.disabled)return;
   if(b.dataset.wvd){SVP.dev=b.dataset.wvd;svSave();for(const x of t.body.querySelectorAll('.wv-devs button'))x.setAttribute('aria-pressed',String(x.dataset.wvd===SVP.dev));svPvLayout(t);return;}
   if(b.dataset.wvt){pv.tab=SVP.tab=b.dataset.wvt;svSave();for(const x of t.body.querySelectorAll('.wv-tabs button'))x.setAttribute('aria-pressed',String(x.dataset.wvt===pv.tab));svPvStrip(t);svTailSync();return;}
-  if(b.dataset.wvs==='start'){const s=svPvServer(t);if(s)svStartAgain(s);return;}
+  switch(b.dataset.wvs){
+    case 'start':{const s=svPvServer(t);if(s)svStartAgain(s);return;}
+    case 'serve':if(pv.mock)svPvServe(t);return;
+    case 'run':{const c=pv.cmds?.list?.[+b.dataset.i];if(c)svPvStart(t,pv.cmds.top,c.cmd);return;}
+    case 'project':svPvProject(t,b);return;
+    case 'running':svPvPick(t,b);return;
+    case 'term':if(pv.wait&&tiles.includes(pv.wait.r))jump(pv.wait.r);return;
+  }
   if(b.dataset.mk){svPvMockClick(t,b.dataset.mk);return;}
   if(b.dataset.sv){svClick(e);return;}
   switch(b.dataset.wv){
@@ -8428,41 +9315,112 @@ function svChanged(p){
       svPvLoad(t);if(pv.mock&&within(p,pv.mockDir||''))svPvMocks(t,pv.mockDir,false,true);},350);}
 }
 
-/* mockups made by an agent open themselves: an HTML file written in a "mockups" folder while a terminal or Claude window
+/* mockups made by an agent open themselves: an HTML file written in a "mockups" or "mocks" folder (Helm's hook tells
+   Claude to save them there: MOCKUPS_NOTE in agents.rs) while a terminal or Claude window
    in that project is working shows in the preview window's Mockups strip (a window for that folder is reused). Files that
    change while nothing in the project works (git pull, an editor) are left alone. Only the path is read, never logged. */
-const MOCK_RE=/[\\/]mockups?[\\/](?:[^\\/]+[\\/])*[^\\/]+\.html?$/i,mockT=new Map();
+const MOCK_RE=/[\\/](?:mockups?|mocks)[\\/](?:[^\\/]+[\\/])*[^\\/]+\.html?$/i,mockT=new Map();
 function mockWritten(p){
   if(!p||!MOCK_RE.test(p)||SV_SKIP.test(p))return;const k=FS.norm(p);clearTimeout(mockT.get(k));
   mockT.set(k,setTimeout(async()=>{mockT.delete(k);
     const top=svTopOf(p);if(!top||!tiles.some(x=>(x.kind==='term'||x.kind==='agent')&&x.cwd&&within(x.cwd,top)&&(x.state==='busy'||x.ag?.st==='working')))return;
     const dir=FS.parent(p);let there=false;try{there=(await FS.list(dir)).some(e=>!e.dir&&FS.norm(e.path)===k);}catch{}
     if(!there)return;
-    let t=svPreviews().find(x=>x.pv.mockDir&&FS.norm(x.pv.mockDir)===FS.norm(dir));
-    if(t){if(t.pv.mock===p||t.pv.mockFiles.some(f=>FS.norm(f)===k))return;}
-    else t=openPreview({top});
-    t.pv.mock=p;await svPvMocks(t,dir,true);if(!tiles.includes(t))return;
+    const ps=svPreviews().filter(x=>x.pv.mockDir);let show=dir;
+    let t=ps.find(x=>FS.norm(x.pv.mockDir)===FS.norm(dir))||ps.find(x=>MOCK_DIR.test(baseName(x.pv.mockDir))&&within(dir,x.pv.mockDir));
+    if(t){show=t.pv.mockDir;if(t.pv.mock===p||t.pv.mockFiles.some(f=>FS.norm(f)===k))return;}
+    else t=openPreview({top,fill:true});
+    t.pv.mock=p;await svPvMocks(t,show,true);if(!tiles.includes(t))return;
     svPvMockClick(t,p,true);jump(t);log.info('servers','mockup preview opened',{});},600));
 }
 
 /* ---- the strip: Mockups, Phone, Server ---- */
 function svPvStrip(t){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb');if(!pv.strip||!sb)return;
-  if(pv.tab==='mockups'){if(sb.dataset.tab!=='mockups'){sb.dataset.tab='mockups';sb.innerHTML='';}svPvMocks(t,pv.mockDir,false,true);}
-  else{sb.dataset.tab=pv.tab;sb._h='';svPvStripPaint(t);}
+  /* the Mockups list notes what it drew (_key): another tab draws over it, so the note goes too */
+  if(sb.dataset.tab!==pv.tab){sb.innerHTML='';sb._h=sb._key='';sb.dataset.tab=pv.tab;pv.cmds=null;}
+  if(pv.tab==='mockups')svPvMocks(t,pv.mockDir,false,true);else svPvStripPaint(t);
 }
 function svPvStripPaint(t){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb');if(!pv.strip||!sb||sb.dataset.tab==='mockups')return;const s=pv.mock?null:svPvServer(t);let h;
-  if(pv.tab==='phone')h=s?`<div data-svk="${esc(s.k)}">${svQrHTML(s,true)}</div>`:`<div class="sv-qroff"><b>${pv.mock?'A mockup is showing':'No server'}</b><span>Pick a dev server to open it on a phone.</span></div>`;
-  else h=s?`<div class="sv-in" data-svk="${esc(s.k)}">${svHead(s)}${s.other?svOtherNote(s):`<div class="sv-tail" data-svtail="${esc(s.k)}"></div>`}${svActs(s,'pv')}${svFoot(s)}</div>`:`<div class="sv-qroff"><b>No server</b><span>Pick one above, or start one from a project's right-click menu.</span></div>`;
+  if(pv.wait||!s)h=svPvEmpty(t);
+  else if(pv.tab==='phone')h=`<div data-svk="${esc(s.k)}">${svQrHTML(s,true,pv.url)}</div>`;
+  else h=`<div class="sv-in" data-svk="${esc(s.k)}">${svHead(s)}${s.other?svOtherNote(s):`<div class="sv-tail" data-svtail="${esc(s.k)}"></div>`}${svActs(s,'pv')}${svFoot(s)}</div>`;
   if(sb._h!==h){sb._h=h;sb.innerHTML=h;svFillTail(sb.querySelector('[data-svtail]'),s);}
   if(pv.tab==='phone')svLanSoon();
 }
-/* the default folder of mockups: <project>\mockups (or its first subfolder with HTML files), else the project */
+/* the Phone and Server tabs with nothing to show yet: what can be started from here */
+function svPvEmpty(t){
+  const pv=t.pv,phone=pv.tab==='phone',top=pv.top||svTopOf(rootPath),name=top?baseName(top):'';
+  if(pv.wait)return `<div class="sv-qroff"><b>Starting the server</b><span>${esc(pv.wait.cmd)}</span><button class="mini" data-wvs="term">Show its terminal</button></div>`;
+  if(pv.cmds?.top!==top){const c=pv.cmds={top,list:null};
+    (top?svCommands(top):Promise.resolve([])).catch(()=>[]).then(l=>{c.list=l;if(tiles.includes(t)&&pv.cmds===c)svPvStripPaint(t);});}
+  const cmds=pv.cmds.list,on=svState().servers.some(s=>s.st==='running');let h='';
+  if(pv.mock)h+=`<div class="sv-qroff"><b>${phone?'Open this mockup on a phone':'This mockup is a file'}</b><span>${phone
+    ?`Helm serves <code>${esc(baseName(FS.parent(pv.mock)))}</code> on your network, so anyone on your network can open that folder until you stop the server. Windows may ask to let Python through the firewall.`
+    :`Serve <code>${esc(baseName(FS.parent(pv.mock)))}</code> to open it at an address, on this PC only.`} Needs Python.</span><button class="mini pri" data-wvs="serve">${svIc('play')}${phone?'Open on a phone':'Serve this mockup'}</button></div>`;
+  h+=`<div class="sv-qroff"><b>${esc(!cmds?'Looking for what '+(name||'it')+' can run':cmds.length?'Start '+name:'Nothing to start in '+(name||'this folder'))}</b>${
+    cmds&&!cmds.length?'<span>It has no dev, start, preview or serve script, and no index.html.</span>':''}${
+    (cmds||[]).slice(0,4).map((c,i)=>`<button class="mini${pv.mock||i?'':' pri'}" data-wvs="run" data-i="${i}" title="${esc(c.sub||'')}">${svIc('play')}${esc(c.label)}</button>`).join('')}<button class="mini" data-wvs="project">Another project…</button>${
+    on?`<button class="mini" data-wvs="running">Pick a running server…</button>`:''}</div>`;
+  return h;
+}
+/* a port nothing known listens on; a fixed one, so the address stays the same after Restart */
+function svFreePort(){const used=new Set(SV.ports.map(p=>p.port).concat(svState().servers.map(s=>s.port)));
+  for(let i=0;i<50;i++){const p=8100+Math.floor(Math.random()*800);if(!used.has(p))return p;}return 8999;}
+/* runs cmd in dir in a terminal and shows the server here once it answers (page: the file to open, else its first page) */
+async function svPvStart(t,dir,cmd,page){
+  const pv=t.pv,r=svRun(dir,cmd),w=pv.wait={r,cmd},k='t'+r.aid;bringToFront(t);svPvStripPaint(t);
+  for(const end=Date.now()+60000;Date.now()<end;){
+    await ckSleep(250);if(!tiles.includes(t)||pv.wait!==w)return;
+    const s=svFind(k);if(s?.st==='running'&&s.url){pv.wait=null;svPvShow(t,s,page);return;}
+    if(!tiles.includes(r)||r.state==='dead')break;}
+  pv.wait=null;svPvStripPaint(t);toast('The server did not start. Its terminal shows why',4000);
+}
+function svPvShow(t,s,page){t.pv.k=s.k;svPvTop(t,s.top);
+  svPvGo(t,page?new URL(encodeURIComponent(page),svNormUrl(s.url)).href:s.url,true);svPvStrip(t);svTailSync();}
+/* the shown mockup over http: from a server that already serves its folder, else a new one */
+function svPvServe(t){
+  const pv=t.pv,dir=FS.parent(pv.mock),page=baseName(pv.mock),phone=pv.tab==='phone';
+  const s=svState().servers.find(x=>x.st==='running'&&x.t?.kind==='term'&&x.cmd.startsWith('python -m http.server')&&FS.norm(x.t.cwd)===FS.norm(dir)&&!(phone&&x.local));
+  if(s)svPvShow(t,s,page);else svPvStart(t,dir,`python -m http.server ${svFreePort()} --bind ${phone?'0.0.0.0':'127.0.0.1'}`,page);
+}
+function svPvProject(t,b){
+  const r=b.getBoundingClientRect(),tops=[...REPOS.values()].map(x=>x.top).sort((x,y)=>NAME_CMP.compare(baseName(x),baseName(y)));
+  openMenu(r.left,r.bottom+6,{title:tops.length?'Start from another project':'No projects found',noShells:true,
+    groups:[{items:tops.map(p=>[chipCode(baseName(p)),baseName(p),pathColor(p),()=>{svPvTop(t,p);t.pv.cmds=null;svPvStripPaint(t);}])}]});
+}
+/* the HTML files of a folder of mockups (at most 80): its own, and for a mockups or mocks folder its subfolders' too
+   (three deep). In rounds, the newest first: a round is the files of one folder made one after the other, so two
+   rounds in one folder stay apart (a pause of SV_PAUSE starts the next). When they were made counts, not when they
+   were last saved: an edit to an old one does not make it new. Without times, each folder is a round, the last by
+   name first. Within a round, by name. */
+const MOCK_DIR=/^(?:mockups?|mocks)$/i,SV_PAUSE=4*60000;
+function svRounds(files){
+  const dirs=new Map();for(const f of files){const d=FS.parent(f.path);if(!dirs.has(d))dirs.set(d,[]);dirs.get(d).push(f);}
+  const rounds=[];
+  for(const [dir,list] of dirs){let cur=null;
+    for(const f of [...list].sort((a,b)=>(a.at||0)-(b.at||0))){
+      if(!cur||(f.at||0)-cur.at>SV_PAUSE){cur={dir,at:0,files:[]};rounds.push(cur);}
+      cur.files.push(f);cur.at=f.at||0;}}
+  rounds.sort((a,b)=>b.at-a.at);
+  for(const r of rounds)r.files.sort((a,b)=>NAME_CMP.compare(a.name,b.name));
+  return rounds;
+}
+async function svMockFiles(dir){
+  const out=[],deep=MOCK_DIR.test(baseName(dir));
+  const scan=async(d,n)=>{let es;try{es=[...await FS.list(d)];}catch{return;}
+    es.sort((a,b)=>NAME_CMP.compare(a.name,b.name));out.push(...es.filter(e=>!e.dir&&/\.html?$/i.test(e.name)));
+    if(deep&&n<3)for(const e of es.filter(e=>e.dir&&!SV_SKIP.test(e.path)).reverse()){if(out.length>=400)break;await scan(e.path,n+1);}};
+  await scan(dir,0);let left=80;const all=[];
+  svRounds(out).forEach((r,i)=>{for(const f of r.files)if(left-->0)all.push({...f,round:i,made:r.at});});return all;
+}
+/* the folder of mockups in a folder: the first of these with HTML files, else null */
+async function svMockDir(at){for(const n of ['mockups','mocks','mockup']){const d=at+FS.sep+n;if((await svMockFiles(d)).length)return d;}return null;}
+/* the default folder of mockups: the project's mockups (or mocks) folder, else the project */
 async function svMockDefault(top){
   if(!top)return null;const html=async d=>{try{return (await FS.list(d)).filter(e=>!e.dir&&/\.html?$/i.test(e.name)).length;}catch{return 0;}};
-  const m=top+FS.sep+'mockups';let subs=[];try{subs=(await FS.list(m)).filter(e=>e.dir);}catch{return (await html(top))?top:null;}
-  if(await html(m))return m;for(const s of subs.slice(0,12))if(await html(s.path))return s.path;return (await html(top))?top:m;
+  return await svMockDir(top)||((await html(top))?top:top+FS.sep+'mockups');
 }
 async function svPvMocks(t,dir,show,keep){
   const pv=t.pv;
@@ -8472,22 +9430,31 @@ async function svPvMocks(t,dir,show,keep){
   if(!pv.strip&&show){pv.strip=SVP.strip=true;svSave();t.body.classList.remove('nostrip');t.body.querySelector('[data-wv=strip]').setAttribute('aria-pressed','true');}
   if(pv.tab!=='mockups'&&(show||!keep)){pv.tab=SVP.tab='mockups';svSave();for(const x of t.body.querySelectorAll('.wv-tabs button'))x.setAttribute('aria-pressed',String(x.dataset.wvt==='mockups'));}
   const changed=dir!==pv.mockDir;pv.mockDir=dir;
-  let files=[];if(dir)try{files=(await FS.list(dir)).filter(e=>!e.dir&&/\.html?$/i.test(e.name)).sort((a,b)=>NAME_CMP.compare(a.name,b.name)).slice(0,80);}catch{}
-  pv.mockFiles=files.map(f=>f.path);
-  if(changed){pv.pick=null;}
+  const files=dir?await svMockFiles(dir):[];if(!tiles.includes(t)||pv.mockDir!==dir)return;
+  pv.mockFiles=files.map(f=>f.path);pv.mockRounds=files;
+  if(changed&&!pv.mockFiles.includes(pv.pick))pv.pick=null;
   if(!pv.top&&dir)svPvTop(t,svTopOf(dir));
   const sb=t.body.querySelector('.wv-sb');
   if(pv.strip&&pv.tab==='mockups'&&sb){sb.dataset.tab='mockups';svPvMocksPaint(t,files);}
   if(show&&files.length&&!pv.mock)svPvMockClick(t,files[0].path,true);
-  else if(show&&!files.length)toast('No HTML files in '+(dir?baseName(dir):'this project'));
+  else if(show&&!files.length&&!MOCK_DIR.test(baseName(dir||'')))toast('No HTML files in '+(dir?baseName(dir):'this project'));
 }
 function svPvMocksPaint(t,files){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb'),rel=pv.mockDir?(pv.top&&within(pv.mockDir,pv.top)&&FS.norm(pv.mockDir)!==FS.norm(pv.top)?pv.mockDir.slice(pv.top.length+1):baseName(pv.mockDir)).replace(/\\/g,'/'):'';
-  const key=JSON.stringify([pv.mockDir,pv.mockFiles]);
+  /* a file in a subfolder is named with it ("round15/3-bottom-row") */
+  const label=f=>(pv.mockDir&&within(f.path,pv.mockDir)?f.path.slice(pv.mockDir.length+1).replace(/\\/g,'/'):f.name);
+  /* a line before each round, when there is more than one: which folder, when, and which one is the latest */
+  files=pv.mockRounds||files;const many=files.some(f=>f.round);let last=-1;
+  const line=f=>{if(!many||f.round===last)return '';last=f.round;
+    const d=FS.parent(f.path),name=FS.norm(d)===FS.norm(pv.mockDir)?'':d.slice(pv.mockDir.length+1).replace(/\\/g,'/');
+    const n=files.filter(x=>x.round===f.round).length,t=f.made?new Date(f.made):null,hm=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
+    const when=t?(t.toDateString()===new Date().toDateString()?hm:t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+hm):'';
+    return `<div class="sv-rd${f.round?'':' new'}" role="heading" aria-level="3">${f.round?'':'<b>Latest</b>'}<span>${esc([name,when,n+(n===1?' mockup':' mockups')].filter(Boolean).join(', '))}</span></div>`;};
+  const key=JSON.stringify([pv.mockDir,files.map(f=>[f.path,f.round])]);
   if(sb._key!==key){sb._key=key;pv.io?.disconnect();
     if(IN_TAURI)for(const id of pv.thumbs.values())if(id)desktop.helm.previewDrop(id).catch(()=>{});pv.thumbs.clear();
     sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code title="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" title="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button></div>
-      <div class="wv-mk">${files.length?files.map(f=>`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(f.name)}"><span class="lab"><b>${esc(f.name.replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`).join(''):`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
+      <div class="wv-mk">${files.length?files.map(f=>line(f)+`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(label(f))}"><span class="lab"><b>${esc(label(f).replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`).join(''):MOCK_DIR.test(baseName(pv.mockDir||''))?`<div class="sv-qroff"><b>No mockups yet</b><span>HTML mockups that Claude saves in <code>${esc(rel)}</code> show up here. Or pick another folder.</span></div>`:`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
       ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}<div class="wv-send"></div>`;
     pv.io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){pv.io.unobserve(en.target);svPvThumb(t,en.target);}},{root:sb});
     for(const m of sb.querySelectorAll('.sv-mk'))pv.io.observe(m);}
@@ -9010,6 +9977,7 @@ function guardClose(){
   const unsavedPaths=()=>[...(peek?.v?.dirty?[peek.path]:[]),...tiles.filter(t=>t.kind==='file'&&t.view?.dirty).map(t=>t.path)];
   const front=async()=>{if(await win.isMinimized().catch(()=>false))await win.unminimize().catch(()=>{});await win.setFocus().catch(()=>{});};
   win.onCloseRequested(async e=>{
+    plcFlush();
     const unsaved=unsavedPaths();
     try{window.__TAURI__.core.invoke('close_ack',{unsaved}).catch(()=>{});}catch{}
     if(asking||dialogOpen){
@@ -9142,7 +10110,7 @@ function tauriDesktop(){
       /* the agent cockpit: Ship's git (no shell, never a force-push), the hook state files and their watcher,
          installing Claude Code hooks (only from Settings, on a click), desktop notifications */
       gitRun:(top,args,timeoutMs)=>call('git_run',{top,args,timeoutMs:timeoutMs??null}),
-      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsForget:id=>call('agents_forget',{id}),
+      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
       notify:(kind,title,body)=>call('agent_notify',{kind,title,body}),
@@ -9172,7 +10140,7 @@ async function startReal(){
   REAL=true;const t0=performance.now();
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
   FS={sep,home,norm:win?p=>p.replace(/\//g,'\\').replace(/\\+$/,'').toLowerCase():p=>p.replace(/\/+$/,''),
-    async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
+    async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,at:e.createdMs||0,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
     async load(p){const st=await desktop.fs.stat(p);
       if(st.size>2*1048576)return{kind:'large',size:st.size};
       /* lossy: not valid UTF-8, so its bad bytes would become U+FFFD and a save would destroy them (shown read-only) */
@@ -9208,7 +10176,7 @@ async function startReal(){
     s.elevated=ADMIN.mode==='elevated';return s;};
   /* start claude once the shell has printed something (after any admin approval) */
   makeAgent=(cwd,cols,rows,sh,cmd,resumed,env)=>{const s=makeSession(cwd,cols,rows,sh,env);const on=s.onData;let sent=false;
-    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write((cmd||'claude')+'\r'),600);}f(d);});return s;};
+    s.onData=f=>on(d=>{if(!sent){sent=true;setTimeout(()=>s.write(slCmd(cmd||'claude',sh||defaultShell())+'\r'),600);}f(d);});return s;};
   /* the sidebar starts on the Code folder (all projects); falls back to home.
      In the end-to-end sandbox it is always the sandbox folder, and no saved layout comes back. */
   let root=E2E_ROOT||store.get('canvas-terminal-root');
