@@ -9,6 +9,16 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.6] - 2026-11-30
+
+### Fixed
+
+- "Finished" notifications only appear when a window has really finished. Claude Code's Stop signal shows it at once. When only the screen says so (it can read idle for a moment during a long step), Helm waits 8 seconds and shows nothing if the window is working again, and nothing at all while Claude Code says the turn is still open.
+
+### Changed
+
+- The installer updates Helm over the old version without asking, and no longer runs the old uninstaller first. A release that needs a clean uninstall brings the question back.
+
 ## [0.10.5] - 2026-11-30
 
 ### Added

@@ -149,14 +149,17 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     // the fake has written it; wait until Helm's terminal shows it too (under load the output arrives later)
     // and click in that same moment, inside the page: Helm's own next read of the screen replaces the old tray
     expect(
-      await stale!.evaluate(async (el: HTMLElement, lines: string) => {
+      // the handle's own evaluate runs in a world the page's CSP can refuse eval in: mark the tray and work in the page
+      (await stale!.evaluate((el: HTMLElement) => el.setAttribute('data-stale-tray', '1')),
+      await page.evaluate(async (lines: string) => {
+        const el = document.querySelector('[data-stale-tray]') as HTMLElement;
         const end = Date.now() + 10_000;
         while (el.isConnected && Date.now() < end) {
           if ((globalThis as any).eval(lines).includes('rm -rf node_modules')) return el.click(), 'clicked';
           await new Promise((r) => setTimeout(r, 10));
         }
         return el.isConnected ? 'never shown' : 'gone';
-      }, `ckLines(${agent(b)},40).join(' ')`),
+      }, `ckLines(${agent(b)},40).join(' ')`)),
     ).toBe('clicked');
     await expect(page.locator('#toast')).toContainText('The question changed');
     await page.waitForTimeout(600);

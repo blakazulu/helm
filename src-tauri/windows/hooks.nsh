@@ -9,10 +9,18 @@
 ; installs skip the finish page; Tauri still makes the shortcut there unless /NS.)
 !define MUI_FINISHPAGE_SHOWREADME_NOTCHECKED
 ;
+; An update installs over the old version without asking and without the old
+; uninstaller (windows/installer.nsi, a copy of Tauri's template with that one
+; change, so keep it in step when Tauri is updated). A release that needs the old
+; version gone first (files that must not stay, a changed layout) removes the
+; comment marks below for that release only: the reinstall page then comes back,
+; with "Uninstall before installing" as the default.
+;!define HELM_UPGRADE_NEEDS_UNINSTALL
+;
 ; Claude Code hooks: once Helm's files are in place (a first install or an
 ; update), Helm puts its hooks into ~/.claude/settings.json (helm.exe
-; --install-hooks, after a backup). An update may run the old uninstaller first
-; (the default choice on the reinstall page), which takes them out: they come
+; --install-hooks, after a backup). An uninstall first (a release that asks for
+; it, or the user's own choice) takes them out: they come
 ; back here. It leaves them out if the user removed them in Helm's Settings,
 ; and if Claude Code is not there yet (Helm's next start tries again). It
 ; always exits 0.

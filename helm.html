@@ -7758,7 +7758,7 @@ function ckApply(t,p){
      question and options are still different answers), the question, the options */
   const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];}
   if(st!==prev){
-    a.st=st;a.since=now;
+    a.st=st;a.since=now;clearTimeout(a.doneT);
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
     if(st==='working')a.worked=true;
     if(prev==='working'&&st!=='working'&&st!=='waiting')a.endAt=now;
@@ -7768,7 +7768,7 @@ function ckApply(t,p){
     else log.debug('agents','state',{from:prev,to:st,src:a.src});
     /* just answered: the screen may still show the question for a moment, so no second ping for it */
     if(st==='waiting'&&!(now<(a.quietUntil||0)&&a.askKey===a.answeredKey))ckNotify(t,'waiting',a.ask?.q||'');
-    else if(st==='done'&&prev==='working')ckNotify(t,'done',a.last||'');
+    else if(st==='done'&&prev==='working')ckDoneNote(t,h);
     else if(st==='failed')ckNotify(t,'failed',a.err||a.last||'');
     if(st==='waiting'&&CK.cyc>=0)CK.cyc=Math.min(CK.cyc,ckWaiting().length-1);
     if(st==='ended'){CK.sess.delete(t.aid);slEnd(t);}
@@ -8403,6 +8403,16 @@ function ckPing(t,kind){
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return;
   b.style.setProperty('--pc',kind==='failed'?'var(--red)':kind==='done'?'var(--green)':'var(--amber)');
   b.classList.remove('ck-ping');void b.offsetWidth;b.classList.add('ck-ping');setTimeout(()=>b.classList.remove('ck-ping'),820);
+}
+/* "finished" only when it is: the Stop hook says so at once. The screen alone is not enough, since it can read idle for a
+   moment in the middle of a turn (a long tool call), so then: no ping while the hooks say a turn is open (an interrupted
+   turn sends no Stop, and needs no ping), else only if it still reads done after DONE_WAIT. Never per output chunk. */
+const DONE_WAIT=8000;
+function ckDoneNote(t,h){
+  const a=t.ag;clearTimeout(a.doneT);
+  if(a.src==='hooks'&&h?.event==='Stop')return ckNotify(t,'done',a.last||'');
+  if(h?.event==='UserPromptSubmit'){log.debug('agents','finish not shown',{why:'turn still open'});return;}
+  a.doneT=setTimeout(()=>{if(t.ag===a&&a.st==='done')ckNotify(t,'done',a.last||'');},DONE_WAIT);
 }
 function ckNotify(t,kind,text){
   const a=t.ag;if(!a||a.muted||ckKeeper(t))return;
