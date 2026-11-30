@@ -41,7 +41,10 @@ test.describe('the status row of a Claude window (demo)', { tag: ['@demo', '@coc
     await expect(row.locator('.lim.hot b')).toHaveText('91%');
     await expect(row.locator('.tok')).toBeHidden();
     await expect(row.locator('.rs')).toBeHidden();
-    expect(await row.evaluate((e) => [...e.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= e.getBoundingClientRect().right + 1))).toBe(true);
+    // measured once it settles: the work chip slides to its new place (wkFlip) when the demo's agents change
+    await expect
+      .poll(() => row.evaluate((e) => [...e.querySelectorAll('*')].every((x) => x.getBoundingClientRect().right <= e.getBoundingClientRect().right + 1)), { timeout: 5000 })
+      .toBe(true);
     // a limit that started over is not known until Claude reports again
     await js(page, `slTake([{...${A}.sl,ts:Date.now()+2,five:{pct:91,at:Math.floor(Date.now()/1000)-5},seven:null}])`);
     await expect(row.locator('.lim')).toHaveCount(0);
