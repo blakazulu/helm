@@ -4778,8 +4778,9 @@ function drawLinksNow(){
     if(p.getAttribute('stroke')!==t.color)p.setAttribute('stroke',t.color);}
   for(const [t,p] of linkPaths)if(!seen.has(t)){p.remove();linkPaths.delete(t);}
 }
-let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.w).length)dockSave();if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>t.kind==='term');
-  store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link)})));},300);}
+let saveTimer;function saveLayout(){if(Object.keys(DK.t).length||Object.keys(DK.w).length)dockSave();if(!REAL)return;clearTimeout(saveTimer);saveTimer=setTimeout(()=>{const ts=tiles.filter(t=>t.kind==='term'||t.kind==='agent');
+  /* Claude windows keep their session, so they reopen with claude --resume */
+  store.set('canvas-terminal-layout',ts.map(t=>({cwd:t.cwd,shell:t.shellId,x:Math.round(t.x),y:Math.round(t.y),w:t.w,h:t.h,link:ts.indexOf(t.link),...(t.kind==='agent'?{agent:true,sid:SESSION_ID.test(t.sid||'')?t.sid:''}:{})})));},300);}
 /* t.off: the sidebar's spring offset while the board's edge moves (0 at rest) */
 const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
   /* a window at the board's right or bottom edge keeps its resize zones inside (they would widen the scroll area) */
@@ -10197,9 +10198,10 @@ async function offerRestore(saved,home){
   saved=saved.slice(0,12);
   const names=[...new Set(saved.map(s=>baseName(String(s.cwd||''))||'~'))];
   const list=names.slice(0,4).join(', ')+(names.length>4?' and '+(names.length-4)+' more':'');
-  const r=await askChoice('Open your last terminals?',`${saved.length===1?'1 terminal was':saved.length+' terminals were'} open when Helm closed (${list}).`,[['empty','Start empty'],['open','Open '+(saved.length===1?'it':'them'),true]]);
+  const na=saved.filter(s=>s.agent).length,nt=saved.length-na,what=[nt?nt+(nt===1?' terminal':' terminals'):'',na?na+(na===1?' Claude window':' Claude windows'):''].filter(Boolean).join(' and ');
+  const r=await askChoice('Open your last windows?',`${what} ${saved.length===1?'was':'were'} open when Helm closed (${list}).`,[['empty','Start empty'],['open','Open '+(saved.length===1?'it':'them'),true]]);
   if(r!=='open'){store.set('canvas-terminal-layout',[]);log.info('restore','declined',{n:saved.length});return;}
-  const made=[];for(const s of saved){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
+  const made=[];for(const s of saved){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(s.agent?openAgent(cwd,{x:s.x,y:s.y,w:s.w,h:s.h,...(SESSION_ID.test(s.sid||'')?{cmd:'claude --resume '+s.sid}:{})}):createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
   saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();front?.term?.focus();
   log.info('restore','reopened',{n:made.length});
 }

@@ -16,7 +16,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
-- Starting Helm asks "Open your last terminals?" when terminals were open at the last close: Open them brings them back where they were, Start empty (or Esc) forgets them. The board no longer opens a blank terminal by itself; press + for one.
+- Starting Helm asks "Open your last windows?" when terminals or Claude windows were open at the last close: Open them brings them back where they were (a Claude window resumes its session), Start empty (or Esc) forgets them. The board no longer opens a blank terminal by itself; press + for one.
 
 ### Fixed
 
