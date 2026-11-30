@@ -147,6 +147,7 @@
       { "anchor": "/* ---- Helm app window frame:", "tags": ["@frame"] },
       { "anchor": "function guardClose(", "tags": ["@close"] },
       { "anchor": "function tauriDesktop(", "tags": ["@boot", "@terminal"], "stress": true },
+      { "anchor": "/* start of the app: asks whether to bring back", "tags": ["@boot"] },
       { "anchor": "async function startReal(", "tags": ["@boot"] },
       { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }

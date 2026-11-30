@@ -10192,6 +10192,17 @@ function tauriDesktop(){
     shell:{openPath:path=>call('helm_open_path',{path})},
     os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)}};
 }
+/* start of the app: asks whether to bring back the terminals that were open when Helm closed; "Start empty" forgets them */
+async function offerRestore(saved,home){
+  saved=saved.slice(0,12);
+  const names=[...new Set(saved.map(s=>baseName(String(s.cwd||''))||'~'))];
+  const list=names.slice(0,4).join(', ')+(names.length>4?' and '+(names.length-4)+' more':'');
+  const r=await askChoice('Open your last terminals?',`${saved.length===1?'1 terminal was':saved.length+' terminals were'} open when Helm closed (${list}).`,[['empty','Start empty'],['open','Open '+(saved.length===1?'it':'them'),true]]);
+  if(r!=='open'){store.set('canvas-terminal-layout',[]);log.info('restore','declined',{n:saved.length});return;}
+  const made=[];for(const s of saved){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
+  saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();front?.term?.focus();
+  log.info('restore','reopened',{n:made.length});
+}
 async function startReal(){
   REAL=true;const t0=performance.now();
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
@@ -10239,11 +10250,11 @@ async function startReal(){
   if(!root){const code=win?'C:\\Code':home+'/Code';root=(await desktop.fs.exists(code).catch(()=>false))?code:home;}
   try{if(!(await desktop.fs.exists(root)))root=home;}catch{root=home;}
   setRoot(root);
+  /* the last terminals come back only when the user says so, and the board never starts with a blank one (the
+     end-to-end sandbox still gets one: its tests start from a terminal) */
   const saved=E2E_ROOT?null:store.get('canvas-terminal-layout');
-  if(Array.isArray(saved)&&saved.length){
-    const made=[];for(const s of saved.slice(0,12)){let cwd=s.cwd;try{if(!(await desktop.fs.exists(cwd)))cwd=home;}catch{cwd=home;}made.push(createTerm({cwd,x:s.x,y:s.y,w:s.w,h:s.h,shell:shellById(s.shell)}));}
-    saved.forEach((s,i)=>{if(s.link>=0&&made[s.link])made[i].link=made[s.link];});drawLinks();saveLayout();
-  } else createTerm({cwd:root,x:28,y:56});
+  if(E2E_ROOT)createTerm({cwd:root,x:28,y:56});
+  else if(Array.isArray(saved)&&saved.length)offerRestore(saved,home);
   front?.term?.focus();
   mxStart();
   phase('startReal',{ms:Math.round(performance.now()-t0),shells:SHELLS.length,terminals:tiles.filter(t=>t.term).length});
