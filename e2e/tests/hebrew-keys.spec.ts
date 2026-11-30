@@ -4,8 +4,8 @@ import { expect, test } from '../fixtures';
 /**
  * Ctrl keys in a terminal on the Hebrew layout. There the keys carry Hebrew letters (Ctrl+R comes as key "ר" with
  * code KeyR), and the shell must still get the control character: Ctrl+C, D, R, V, L and Z. Fired as the browser
- * fires them on that layout, so this runs on any layout the test machine has. In the app Ctrl+V goes through Helm's
- * own paste (files on the clipboard become paths; anything else is Ctrl+V for the shell).
+ * fires them on that layout, so this runs on any layout the test machine has. In the app Ctrl+V is a paste
+ * (files on the clipboard become paths, text is the browser's own paste), so only the demo checks its byte.
  *
  * Checked by hand with real key presses (SendInput) while the layout was Hebrew for the window and for the
  * terminal's console: the same bytes, reverse search and paste in PowerShell work. Changing the layout is not done
@@ -31,7 +31,8 @@ async function body(page: Page, errors: string[], w: 'app' | 'demo') {
   await js(page, `(t=>{hkShow(t);t.term.clearSelection();t.term.focus();window.__w=[];if(!t.__write)t.__write=t.sess.write;t.sess.write=d=>window.__w.push(d);})(${T})`);
   if (w === 'app') await js(page, "desktop.helm.__clipRead=desktop.helm.clipRead;desktop.helm.clipRead=()=>Promise.resolve({paths:[],cut:false})");
   try {
-    for (const [code, key, byte] of KEYS) {
+    // In the app Ctrl+V is the browser's own paste (text) plus Helm's files and pictures: no control character
+    for (const [code, key, byte] of KEYS.filter(([c]) => !(w === 'app' && c === 'KeyV'))) {
       for (const k of [key, code.slice(3).toLowerCase()]) {
         await js(page, 'window.__w=[]');
         const prevented = await page.evaluate(

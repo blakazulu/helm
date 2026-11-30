@@ -9,6 +9,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.7] - 2026-11-30
+
 ### Added
 
 - A short welcome tour for new users: five steps over the real screen (the board, Claude windows, the Control center, mockup and phone previews, and a start), with a cutout round the part being shown. Skip it at any step with Skip tour or Esc. It shows once, only on a first start, and Settings > About > Welcome tour plays it again.
@@ -20,6 +22,9 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Preview window: the Phone, Tablet and Desktop size buttons (and Rotate) work while a mockup is shown, not only after serving it.
+- Serving a mockup (Open on a phone, Serve this mockup) now serves the whole mockups folder, rounds included, so the other mockups open on the same server. Once one is served, clicking another mockup keeps using the server instead of asking to serve it again, and going back to an earlier one needs no restart.
+- Terminal windows: Ctrl+V pastes clipboard text in every shell and in Claude windows (it was sent to the shell as a control key, which only PowerShell turned into a paste), and Ctrl+C copies while text is selected; with nothing selected it still stops the running command.
 - A question hidden with Hide can be brought back: click the "NEEDS YOU" tag in the window's title bar or the label in its status row, or use the Needs you pill or Ctrl+J, which now also bring the question back instead of only showing the terminal.
 
 ## [0.10.6] - 2026-11-30

@@ -2510,7 +2510,7 @@ const KEYS=[
   {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
   {id:'win.layouts',k:[KM('Right-click')],d:'On the bar: show, minimize, fold or close windows, and layouts',s:'Grid, side by side, stacked, cascade, focus'}]},
  {area:'Terminal',c:'#30D158',items:[
-  {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text'},
+  {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text',s:'Ctrl+C copies too while text is selected'},
   {id:'term.paste',k:['Ctrl','V'],x:['Ctrl+Shift+KeyV'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
   {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'},
   {id:'term.undo',k:['Ctrl','/'],d:'Goes to the shell as Ctrl+_',s:'Undo in bash'}]},
@@ -5130,7 +5130,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
   term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);}});
   const pasteKey=()=>{if(held)return;held=[];
-    desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '\x16';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '\x16';})
+    desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   /* keys: term.copy term.paste term.ctrlc term.undo (Ctrl+C itself is left to the shell). By the key's position
@@ -5140,7 +5140,11 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   term.attachCustomKeyEventHandler(e=>{
     if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='Slash'&&!'-=+0'.includes(e.key)){e.preventDefault();term.input('');return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
-    if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){e.preventDefault();pasteKey();return false;}
+    /* Ctrl+C with text selected copies it (as Windows Terminal does); with nothing selected it goes to the shell */
+    if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyC'&&term.hasSelection()){const s=term.getSelection();navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));term.clearSelection();return false;}
+    /* Ctrl+V: no preventDefault, so the browser's own paste puts clipboard text in (bracketed, as every terminal does);
+       pasteKey only adds what the browser cannot: file paths and pictures, which come with no text */
+    if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){pasteKey();return false;}
     return true;});
   t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
@@ -9255,7 +9259,7 @@ function svPvGo(t,url,push){
   const pv=t.pv;url=svNormUrl(String(url||'').trim());if(!url)return false;
   if(!/^[a-z][\w+.-]*:\/\//i.test(url))url='http://'+url;
   if(!svLocalUrl(url)){svPvBad(t,'The preview shows pages on this PC only (http://localhost or 127.0.0.1)');return false;}
-  pv.mock=null;pv.url=url;if(push){pv.hist=pv.hist.slice(0,pv.hi+1);pv.hist.push(url);pv.hi=pv.hist.length-1;}
+  pv.mock=null;pv.sm=null;pv.url=url;if(push){pv.hist=pv.hist.slice(0,pv.hi+1);pv.hist.push(url);pv.hi=pv.hist.length-1;}
   if(!pv.k||svFind(pv.k)?.port!==svPortOf(url)){const s=svState(),p=svPortOf(url),m=s.servers.find(x=>x.port===p&&x.st!=='stopped')||s.other.find(x=>x.port===p);if(m){pv.k=m.k;svPvTop(t,m.top);}}
   svPvLoad(t);return true;
 }
@@ -9290,7 +9294,7 @@ function svDemoPage(t){
 }
 function svPvLayout(t){
   const pv=t.pv,st=t.body.querySelector('.wv-stage'),box=t.body.querySelector('.wv-frame');if(!st||!st.clientWidth)return;
-  const W=st.clientWidth,H=st.clientHeight,d=pv.mock?null:SV_SIZES[SVP.dev];let w,h,s=1;
+  const W=st.clientWidth,H=st.clientHeight,d=SV_SIZES[SVP.dev];let w,h,s=1;
   if(!d){w=W;h=H;}else{[w,h]=SVP.rot?[d[1],d[0]]:d;s=Math.min(1,(W-28)/w,(H-28)/h);}
   const cls='wv-frame '+(d?SVP.dev:'full');if(box.className!==cls)box.className=cls;
   box.style.width=Math.round(w*s)+'px';box.style.height=Math.round(h*s)+'px';box.style.left=Math.round((W-w*s)/2)+'px';box.style.top=(d?Math.round((H-h*s)/2):0)+'px';
@@ -9308,7 +9312,6 @@ function svPvChrome(t){
   const sub=t.el.querySelector('.bar .path bdi'),subT=pv.mock?shown:s?.fw?s.fw+', '+svHostPort(pv.url):svHostPort(pv.url);if(sub.textContent!==subT){sub.textContent=subT;sub.parentElement.title=subT;}
   b.querySelector('[data-wv=back]').disabled=pv.hi<=0;b.querySelector('[data-wv=fwd]').disabled=pv.hi>=pv.hist.length-1;
   b.querySelector('[data-wv=browser]').disabled=!!pv.mock||!pv.url;
-  for(const x of b.querySelectorAll('.wv-devs button,[data-wv=rot]'))x.disabled=!!pv.mock;
   /* down: its server stopped or is starting, or (the app) nothing listens on its port any more */
   const port=svPortOf(pv.url),gone=!s&&REAL&&SV.b?.kind==='tauri'&&SV.portsAt>(pv.at||0)&&!SV.ports.some(p=>p.port===port);
   const down=!pv.mock&&!!pv.url&&((s&&s.st!=='running')||gone);
@@ -9336,8 +9339,8 @@ async function svPvClick(t,e){
   if(b.dataset.sv){svClick(e);return;}
   switch(b.dataset.wv){
     case 'pick':svPvPick(t,b);break;
-    case 'back':if(pv.hi>0){pv.hi--;pv.mock=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
-    case 'fwd':if(pv.hi<pv.hist.length-1){pv.hi++;pv.mock=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
+    case 'back':if(pv.hi>0){pv.hi--;pv.mock=null;pv.sm=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
+    case 'fwd':if(pv.hi<pv.hist.length-1){pv.hi++;pv.mock=null;pv.sm=null;pv.url=pv.hist[pv.hi];svPvLoad(t);}break;
     case 'reload':svPvLoad(t);break;
     case 'live':pv.live=!pv.live;if(!pv.hmr){SVP.live=pv.live;svSave();}b.setAttribute('aria-pressed',String(pv.live));toast(pv.live?'Reload on save is on':'Reload on save is off');break;
     case 'rot':SVP.rot=!SVP.rot;svSave();b.setAttribute('aria-pressed',String(SVP.rot));svPvLayout(t);break;
@@ -9426,21 +9429,27 @@ function svPvEmpty(t){
 function svFreePort(){const used=new Set(SV.ports.map(p=>p.port).concat(svState().servers.map(s=>s.port)));
   for(let i=0;i<50;i++){const p=8100+Math.floor(Math.random()*800);if(!used.has(p))return p;}return 8999;}
 /* runs cmd in dir in a terminal and shows the server here once it answers (page: the file to open, else its first page) */
-async function svPvStart(t,dir,cmd,page){
+async function svPvStart(t,dir,cmd,page,mock){
   const pv=t.pv,r=svRun(dir,cmd),w=pv.wait={r,cmd},k='t'+r.aid;bringToFront(t);svPvStripPaint(t);
   for(const end=Date.now()+60000;Date.now()<end;){
     await ckSleep(250);if(!tiles.includes(t)||pv.wait!==w)return;
-    const s=svFind(k);if(s?.st==='running'&&s.url){pv.wait=null;svPvShow(t,s,page);return;}
+    const s=svFind(k);if(s?.st==='running'&&s.url){pv.wait=null;svPvShow(t,s,page,mock);return;}
     if(!tiles.includes(r)||r.state==='dead')break;}
   pv.wait=null;svPvStripPaint(t);toast('The server did not start. Its terminal shows why',4000);
 }
-function svPvShow(t,s,page){t.pv.k=s.k;svPvTop(t,s.top);
-  svPvGo(t,page?new URL(encodeURIComponent(page),svNormUrl(s.url)).href:s.url,true);svPvStrip(t);svTailSync();}
-/* the shown mockup over http: from a server that already serves its folder, else a new one */
+/* mock: the mockup file this page is (kept as pv.sm, so the Mockups list still marks it) */
+function svPvShow(t,s,page,mock){t.pv.k=s.k;svPvTop(t,s.top);
+  svPvGo(t,page?new URL(page.split('/').map(encodeURIComponent).join('/'),svNormUrl(s.url)).href:s.url,true);t.pv.sm=mock||null;svPvStrip(t);svTailSync();}
+/* the running python http.server of a terminal whose folder holds the file (not a PC-only one when the phone needs it) */
+function svMockServer(t,p){const phone=t.pv.tab==='phone';
+  return svState().servers.find(x=>x.st==='running'&&x.t?.kind==='term'&&x.cmd.startsWith('python -m http.server')&&x.t.cwd&&within(p,x.t.cwd)&&!(phone&&x.local))||null;}
+const svMockPage=(p,root)=>p.slice(FS.norm(root).length+1).replace(/\\/g,'/');
+/* the shown mockup over http: from a server that already serves its folder, else a new one. A new one serves the
+   whole mockups folder (its rounds too), so every other mockup of it opens on the same server */
 function svPvServe(t){
-  const pv=t.pv,dir=FS.parent(pv.mock),page=baseName(pv.mock),phone=pv.tab==='phone';
-  const s=svState().servers.find(x=>x.st==='running'&&x.t?.kind==='term'&&x.cmd.startsWith('python -m http.server')&&FS.norm(x.t.cwd)===FS.norm(dir)&&!(phone&&x.local));
-  if(s)svPvShow(t,s,page);else svPvStart(t,dir,`python -m http.server ${svFreePort()} --bind ${phone?'0.0.0.0':'127.0.0.1'}`,page);
+  const pv=t.pv,p=pv.mock,dir=pv.mockDir&&within(p,pv.mockDir)?pv.mockDir:FS.parent(p),phone=pv.tab==='phone';pv.viaHttp=true;
+  const s=svMockServer(t,p);
+  if(s)svPvShow(t,s,svMockPage(p,s.t.cwd),p);else svPvStart(t,dir,`python -m http.server ${svFreePort()} --bind ${phone?'0.0.0.0':'127.0.0.1'}`,svMockPage(p,dir),p);
 }
 function svPvProject(t,b){
   const r=b.getBoundingClientRect(),tops=[...REPOS.values()].map(x=>x.top).sort((x,y)=>NAME_CMP.compare(baseName(x),baseName(y)));
@@ -9493,7 +9502,7 @@ async function svPvMocks(t,dir,show,keep){
   if(!pv.top&&dir)svPvTop(t,svTopOf(dir));
   const sb=t.body.querySelector('.wv-sb');
   if(pv.strip&&pv.tab==='mockups'&&sb){sb.dataset.tab='mockups';svPvMocksPaint(t,files);}
-  if(show&&files.length&&!pv.mock)svPvMockClick(t,files[0].path,true);
+  if(show&&files.length&&!pv.mock&&!pv.sm)svPvMockClick(t,files[0].path,true);
   else if(show&&!files.length&&!MOCK_DIR.test(baseName(dir||'')))toast('No HTML files in '+(dir?baseName(dir):'this project'));
 }
 function svPvMocksPaint(t,files){
@@ -9515,7 +9524,7 @@ function svPvMocksPaint(t,files){
       ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}<div class="wv-send"></div>`;
     pv.io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){pv.io.unobserve(en.target);svPvThumb(t,en.target);}},{root:sb});
     for(const m of sb.querySelectorAll('.sv-mk'))pv.io.observe(m);}
-  for(const m of sb.querySelectorAll('.sv-mk')){m.setAttribute('aria-pressed',String(m.dataset.mk===pv.pick));m.classList.toggle('cur',m.dataset.mk===pv.mock);}
+  for(const m of sb.querySelectorAll('.sv-mk')){m.setAttribute('aria-pressed',String(m.dataset.mk===pv.pick));m.classList.toggle('cur',m.dataset.mk===(pv.mock||pv.sm));}
   const who=svSendTarget(t),send=sb.querySelector('.wv-send'),name=pv.pick?baseName(pv.pick):'';
   const h=`<span class="who"><span class="state ${who?who.ag?.st==='working'?'busy':who.state:'dead'}"></span>${who?'To Claude in '+esc(ckName(who))+(pv.target?'':', who made them'):'No Claude window'}</span><button class="ib" data-wv="target" title="Send to another Claude window" aria-label="Send to another Claude window">▾</button>
     <button class="mini cl" data-wv="send"${pv.pick&&who?'':' disabled'}>${svIc('send')}${pv.pick?'Send '+esc(name):'Pick one to send'}</button>`;
@@ -9534,8 +9543,11 @@ async function svPvThumb(t,btn){
 }
 function svPvMockClick(t,p,quiet){
   const pv=t.pv;
-  if(pv.mock===p&&!quiet){pv.pick=pv.pick===p?null:p;}
-  else{pv.mock=p;svPvLoad(t);}
+  if((pv.mock===p||pv.sm===p)&&!quiet){pv.pick=pv.pick===p?null:p;}
+  else{
+    /* once a mockup was opened over http, the others open the same way while a server holds them: no new Serve click */
+    const s=pv.viaHttp&&REAL?svMockServer(t,p):null;
+    if(s)svPvShow(t,s,svMockPage(p,s.t.cwd),p);else{pv.mock=p;pv.sm=null;svPvLoad(t);}}
   svPvMocksPaint(t,pv.mockFiles.map(x=>({path:x,name:baseName(x)})));svPvLayout(t);
 }
 async function svPvFolderMenu(t,b){
