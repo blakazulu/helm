@@ -491,6 +491,39 @@ pub async fn open_web(url: String) -> Result<(), String> {
     .await?
 }
 
+/// The text on the Windows clipboard, for a terminal's right-click paste. Only its length is logged.
+#[tauri::command]
+pub async fn clip_text() -> Result<Option<String>, String> {
+    blocking(move || {
+        timed_with("clip", "text", OkLevel::Info, |kv| {
+            let t = clip::read_text()?;
+            kv.num("chars", t.as_ref().map_or(0, |t| t.chars().count()));
+            Ok(t)
+        })
+    })
+    .await?
+}
+
+/// Opens a web link a terminal printed (a click on it) in the browser: http or https only, no user name or password
+/// in it. Logged: the host only.
+#[tauri::command]
+pub async fn open_link(url: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("terminal", "open link", OkLevel::Info, |kv| {
+            let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
+            if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() {
+                return Err("Helm only opens http and https links".into());
+            }
+            kv.str("host", u.host_str().unwrap_or(""));
+            if e2e::active() {
+                return Ok(());
+            }
+            crate::os::open_url(u.as_str(), crate::admin::is_elevated())
+        })
+    })
+    .await?
+}
+
 /// Saves the picture on the Windows clipboard (a screenshot) as a PNG in Helm's temp folder and returns its path, or
 /// None when there is no picture (or the clipboard also holds text). Only whether there was one is logged.
 #[tauri::command]

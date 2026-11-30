@@ -31,6 +31,11 @@ pub fn read_image() -> Result<Option<Vec<u8>>, String> {
     win::read_image()
 }
 
+/// The text on the clipboard (a terminal's right-click paste), or None when it holds no text. Never logged.
+pub fn read_text() -> Result<Option<String>, String> {
+    win::read_text()
+}
+
 /// Saves the clipboard's picture as `paste-<ms>.png` in `dir` (made when missing) and returns the file; pictures in
 /// `dir` older than a day are deleted first. None when the clipboard holds no picture. Nothing is logged here.
 pub fn save_image(dir: &std::path::Path) -> Result<Option<std::path::PathBuf>, String> {
@@ -240,6 +245,19 @@ mod win {
             return Ok(Some(b));
         }
         Ok(bytes_of(CF_DIB).and_then(|d| super::dib_to_png(&d)))
+    }
+
+    pub fn read_text() -> Result<Option<String>, String> {
+        const CF_UNICODETEXT: u32 = 13;
+        let _open = Open::new()?;
+        Ok(bytes_of(CF_UNICODETEXT).map(|b| {
+            let u: Vec<u16> = b
+                .chunks_exact(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .take_while(|&c| c != 0)
+                .collect();
+            String::from_utf16_lossy(&u)
+        }))
     }
 
     pub fn read_files() -> Result<ClipFiles, String> {

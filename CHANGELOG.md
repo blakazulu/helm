@@ -9,6 +9,19 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.10.8] - 2026-11-30
+
+### Added
+
+- Sidebar right-click menu: Show in File Explorer, for files, folders and empty sidebar space.
+- Terminal windows: right-click pastes the clipboard (and copies instead when text is selected), as in Windows Terminal.
+
+### Fixed
+
+- Clicking a web link in a terminal (such as one Claude Code prints) opens it in your browser straight away. It used to ask "are you sure" and then do nothing.
+- Right-click menus are as wide as their longest item (up to a limit), so names like "Preview localhost:5530" stay on one line; anything longer ends in "...".
+- Programs and other binary files (.exe, .dll, .msi ...) no longer open an empty "too big to display" preview; a note says to right-click them instead.
+
 ## [0.10.7] - 2026-11-30
 
 ### Added

@@ -481,6 +481,8 @@ pub fn run() {
             commands::clip_image_save,
             commands::remote_status,
             commands::open_web,
+            commands::open_link,
+            commands::clip_text,
             commands::transfer_plan,
             commands::transfer_run,
             commands::fs_recycle,

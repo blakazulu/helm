@@ -132,7 +132,7 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
 });
 
 test.describe('paths in terminal output (app)', { tag: ['@app', '@terminal'] }, () => {
-  test('a click on a real Windows path gives the menu, a right-click does not; Open peeks at the file', async ({ app, sandbox }) => {
+  test('a click on a real Windows path gives the menu, a right-click does not (it pastes); Open peeks at the file', async ({ app, sandbox }) => {
     const { page } = app;
     const file = path.join(sandbox, 'notes', 'todo.md');
     await expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
@@ -153,6 +153,8 @@ test.describe('paths in terminal output (app)', { tag: ['@app', '@terminal'] }, 
     await page.mouse.move(spot.x, spot.y);
     await expect.poll(() => js(page, `${t}.hoverLink?.path`), { timeout: 5000 }).toBe(file);
     const item = page.locator('.menu .mi', { hasText: 'Show in Explorer' });
+    // a right-click pastes the clipboard: an empty one here, so the user's clipboard never reaches the test's shell
+    await js(page, "desktop.helm.clipText=()=>Promise.resolve(null);desktop.helm.clipRead=()=>Promise.resolve({paths:[],cut:false});desktop.helm.clipImage=()=>Promise.resolve(null)");
     await page.mouse.click(spot.x, spot.y, { button: 'right' });
     await page.waitForTimeout(600);
     await expect(item).toHaveCount(0);

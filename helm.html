@@ -693,12 +693,15 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 
 /* ---- shell picker ---- */
 .app{position:relative}
-.menu{position:absolute;z-index:80;width:calc(290px*var(--k));max-width:calc(100% - 16px);padding:6px;border-radius:14px;background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+.menu{position:absolute;z-index:80;width:max-content;min-width:calc(290px*var(--k));max-width:min(calc(420px*var(--k)),calc(100% - 16px));padding:6px;border-radius:14px;background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
   box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.5);transform-origin:top right;opacity:0;scale:.96;transition:opacity 140ms ease-out,scale 220ms var(--spring)}
 .menu.on{opacity:1;scale:1}
-.menu .hd{padding:6px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint)}
+.menu .hd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint)}
 .menu .mi{display:flex;align-items:center;gap:10px;width:100%;height:calc(32px*var(--k));padding:0 6px 0 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer;color:var(--text);transition:background 100ms ease-out}
 .menu .mi:hover,.menu .mi:focus-visible{background:rgba(255,255,255,.08)}
+/* one line per item: the menu grows with its longest item up to its max width, then names and notes end in ... */
+.menu .mi .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.menu .mi .sub{flex:0 1 auto;min-width:0}
 .menu .mi:disabled{opacity:.45;cursor:default;background:none}
 .menu .mi .g{font:700 calc(10.5px*var(--k)) var(--mono);width:24px;color:var(--c);flex:none}
 .menu .mi .def{margin-left:auto;font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);padding:3px 8px;border-radius:999px;opacity:0;transition:opacity 100ms ease-out,background 100ms ease-out}
@@ -5101,11 +5104,20 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(env&&agent&&slCmd(run0,sh)!==run0){env.HELM_WORK='1';t.wkOn=true;}
   if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
-  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME});
+  const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME,
+    /* links a program prints (OSC 8, as Claude Code does): straight to the browser, no confirm() (xterm's own handler asks,
+       then calls window.open, which does nothing in the app) */
+    linkHandler:{activate:(e,uri)=>openLink(uri),allowNonHttpProtocols:false}});
   const fit=new FitAddon.FitAddon();term.loadAddon(fit);term.open(host);t.term=term;useGpu(t);
   /* xterm 6's own scrollbar in its "auto" mode, shown by Helm only while it scrolls or at its edge (qsbTerm*);
      with Windows' "Always show scrollbars" it stays (visible, 3) */
   QSB_TERMS.set(host,t);termLinks(t,term,host);if(agent)term.onRender(()=>picLook(t));
+  /* right-click: copies the selected text, else pastes the clipboard (as Windows Terminal does) */
+  host.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();
+    if(term.hasSelection()){navigator.clipboard?.writeText(term.getSelection()).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));term.clearSelection();term.focus();return;}
+    term.focus();
+    if(IN_TAURI)desktop.helm.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey());
+    else navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));});
   host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});
   host.addEventListener('keydown',e=>{if(e.shiftKey&&QSB_TERM_KEYS.has(e.key))qsbTermScrolled(t);},{passive:true,capture:true});
   if(QSB.off)termBarsAlways(t);
@@ -5182,8 +5194,11 @@ function openAgent(cwd,{x,y,w,h,cmd,resumed}={}){
 /* ==================== peek, then pin ==================== */
 let peek=null;
 /* line and find: a search match (the editor at that line, its matches marked, a counter to step through them) */
+/* programs and other binaries with nothing to show: no preview (the row's menu opens or shows them) */
+const NO_PEEK=/\.(exe|dll|msi|msix|appx|com|scr|sys|lnk|jar|bin|obj|pdb|lib|o|so|dylib|iso|img)$/i;
 async function openPeek(path,{tab,line,find}={}){
   if(isSel(path))selPath=path;else selectRow(path);
+  if(NO_PEEK.test(path)){toast(baseName(path)+' has no preview. Right-click it to open it or show it in File Explorer');return;}
   recentAdd(path);
   if(peek&&peek.path===path){if(line){peek.v.goto(line,find);peekFind(peek);}return;}
   if(peek){await closePeek(!peek.v.dirty);if(peek)return;}
@@ -6255,6 +6270,12 @@ function termLinks(t,term,host){
 }
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
+/* a web link from a terminal: http and https only, in the browser (the demo: a new tab) */
+function openLink(uri){
+  if(!/^https?:\/\//i.test(uri||''))return;
+  if(IN_TAURI)desktop.helm.openLink(uri).catch(e=>toast('Could not open: '+e.message));
+  else window.open(uri,'_blank','noopener,noreferrer');
+}
 async function linkOpen(p){
   if(TL_EXEC.test(p)){
     const r=await askChoice('Open '+baseName(p)+'?','This is a program or script. Opening it runs it with Windows, as double-clicking it in Explorer would.',[['cancel','Cancel'],['run','Open it',true]]);
@@ -6423,7 +6444,7 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   /* empty sidebar space stands for the sidebar's own folder (the root), like the background of an Explorer window */
   if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
     const m=openMenu(x,y,{title:'Open in '+baseName(rootPath),open:sh=>createTerm({cwd:rootPath,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-      after:[['✻','Claude in '+baseName(rootPath),CLAUDE,()=>openAgent(rootPath)],'-',...rootMenuItems()]});
+      after:[['✻','Claude in '+baseName(rootPath),CLAUDE,()=>openAgent(rootPath)],['↗','Show in File Explorer','#64D2FF',()=>explorerShow(rootPath,true)],'-',...rootMenuItems()]});
     armPaste(m);return;}
   e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
@@ -6441,7 +6462,7 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
     /* opens at once; the dev server items (they read package.json) join it when they are ready */
     const ctx={title:'Open in '+baseName(p),
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
+    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
     svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;
       /* the new items join the open menu after "Claude in"; the rest stays as it is (Paste keeps its state) */
@@ -6452,6 +6473,7 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
   if(REAL)before.push(['↗','Open in its app',fileColor(p),()=>desktop.shell.openPath(p).catch(err=>toast('Could not open: '+err.message))]);
+  before.push(['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)]);
   const runners=await fileRunners(p);
   const groups=runners?[runners]:[];if(manage.length)groups.unshift({items:manage});if(clipItems.length)groups.unshift({items:clipItems});
   openMenu(x,y,{title:baseName(p),noShells:true,before,groups});});
@@ -10168,7 +10190,7 @@ function tauriDesktop(){
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
-      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),openLink:url=>call('open_link',{url}),clipText:()=>call('clip_text'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
       /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
          its path), and the programs holding files open ([{name,pid}]) */
       recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),

@@ -356,6 +356,16 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('right-click in a terminal pastes the clipboard text', async ({ app, sandbox }) => {
+    const { page } = app;
+    await expect.poll(() => termText(page, 0), { timeout: 20_000 }).toContain(sandbox);
+    setClipText('right-click-e2e');
+    await page.locator('section.tile').first().locator('.term').click({ button: 'right' });
+    await expect.poll(() => termText(page, 0), { timeout: 10_000 }).toContain('right-click-e2e');
+    await page.keyboard.press('Escape');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('Ctrl+V of a picture types its saved PNG path in a Claude window only; text wins over a picture', async ({ app, sandbox }) => {
     test.setTimeout(90_000);
     const { page } = app;

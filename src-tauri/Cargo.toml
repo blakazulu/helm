@@ -1,6 +1,6 @@
 [package]
 name = "helm"
-version = "0.10.7"
+version = "0.10.8"
 description = "Helm, a desktop terminal board"
 edition = "2024"
 
