@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://helm.esekpo.co.il/sitemap.xml
