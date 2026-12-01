@@ -29,6 +29,14 @@ test.describe('remote status in the demo', { tag: ['@demo', '@remote', '@sidebar
     await expect(row(pixel).locator('.rmk i')).toHaveCount(3); // CI, live, the winget PR
     await expect(row(nebula).locator('.rmk i.run')).toHaveCount(1);
     await expect(row(orbit).locator('.rmk i.warn')).toHaveAttribute('title', 'Changelog not updated');
+    // the branch pills end at the same place, whatever each row has after them (1 to 3 marks, a change count, then none)
+    const ends = () =>
+      js<number[]>(page, `[...new Set([...document.querySelectorAll('#tree .row.repo .br')].filter(b=>b.offsetWidth).map(b=>Math.round(b.getBoundingClientRect().right)))]`);
+    await expect.poll(async () => (await ends()).length).toBe(1);
+    await js(page, `(()=>{const k=FS.norm(${JSON.stringify(orbit)});window.__rm=REM.by.get(k);REM.by.delete(k);rmPaint()})()`);
+    await expect(row(orbit).locator('.rmk')).toHaveCount(0);
+    expect((await ends()).length).toBe(1);
+    await js(page, `REM.by.set(FS.norm(${JSON.stringify(orbit)}),window.__rm);rmPaint()`);
     // a folder that is not a project has none
     expect(await page.locator(`#tree .row[data-path="${await js<string>(page, `dfull('scripts')`)}"] .rmk`).count()).toBe(0);
     // the rail chip of a project in use carries the same marks

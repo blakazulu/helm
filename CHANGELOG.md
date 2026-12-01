@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-01
+
+### Fixed
+
+- The branch names in the sidebar now line up. Before, each one moved left or right with the number of status dots and changed files next to it.
+
 ## [0.11.0] - 2026-12-01
 
 ### Added

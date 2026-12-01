@@ -177,6 +177,13 @@ html:not(.tauri) #follow-btn{display:none}
 .rmk i.run{background:conic-gradient(#FFC53D 0 70%,transparent 70%);-webkit-mask:radial-gradient(circle,transparent 1.6px,#000 2px);mask:radial-gradient(circle,transparent 1.6px,#000 2px);animation:rmSpin 1.1s linear infinite}
 @keyframes rmSpin{to{transform:rotate(1turn)}}
 .rmk.stale{opacity:.45}
+/* project rows line up: the change count and the marks each keep a column as wide as the widest one in the tree
+   (--bn digits, set by updateBadges; --rn marks, set by projPaint), so every branch pill ends at the same place.
+   A row without marks keeps their room as a margin: 11px a mark less the last gap, the marks' own margin, the row's gap.
+   A row with a dev server's port shows no branch, so it keeps its own spacing */
+.row.repo:not(:has(>.sv-pill)) .br:not(:empty)+.badge{flex:none;box-sizing:content-box;min-width:calc(var(--bn,0)*1ch);text-align:right}
+.tree.rm-col .row.repo:not(:has(>.sv-pill))>.rmk{width:calc(var(--rn)*11px - 4px);justify-content:flex-end}
+.tree.rm-col .row.repo:not(:has(>.rmk,>.sv-pill))>.badge{margin-right:calc(var(--rn)*11px + 10px)}
 .chip .rmk{position:absolute;left:50%;bottom:-4px;translate:-50% 0;margin:0;gap:2px;padding:1px 2px;border-radius:4px;background:#26262e}
 .chip .rmk i{width:4px;height:4px}
 .chip .rmk i.run{-webkit-mask:none;mask:none;background:#FFC53D;animation:none}
@@ -3197,17 +3204,18 @@ function updateBadges(glow){
   const ns=FS.sep,perDir=new Map(),glowDirs=new Set();
   const up=(p,fn)=>{let i=p.lastIndexOf(ns);while(i>0){p=p.slice(0,i);fn(p);i=p.lastIndexOf(ns);}};
   for(const k of CHG.keys())up(k,d=>perDir.set(d,(perDir.get(d)||0)+1));
-  const gl=glow?new Set([...glow].map(p=>FS.norm(p))):null;
+  const gl=glow?new Set([...glow].map(p=>FS.norm(p))):null;let bn=0;
   if(gl)for(const g of gl)up(g,d=>glowDirs.add(d));
   document.querySelectorAll('#tree .row').forEach(row=>{
     const k=FS.norm(row.dataset.path),dir=row.classList.contains('dir'),o=CHG.get(k),repo=dir&&REPOS.get(k);
     const inside=dir?perDir.get(k)||0:0;
-    const st=dir?(inside?(repo?String(inside):'•'):''):o?(o.st==='A'?'U':o.st):'';
+    const st=dir?(inside?(repo?String(inside):'•'):''):o?(o.st==='A'?'U':o.st):'';if(repo)bn=Math.max(bn,st.length);
     row.classList.toggle('repo',!!repo);const br=row.querySelector('.br');br.textContent=repo?repo.branch:'';br.title=repo?'Git project, branch '+repo.branch:'';
     row.classList.toggle('chg',!dir&&!!st);row.classList.toggle('new',st==='U');row.classList.toggle('gone',st==='D');row.classList.toggle('has-chg',dir&&!!st);
     row.querySelector('.badge').textContent=st;row.querySelector('.badge').title=repo&&inside?inside+' changed files':'';
     if(gl&&(gl.has(k)||(dir&&glowDirs.has(k)))){row.classList.remove('glow');void row.offsetWidth;row.classList.add('glow');}
   });
+  $('#tree').style.setProperty('--bn',bn);
   const n=[...CHG.values()].length;$('#chg-count').textContent=n?n+' changed':'';
   renderRail();watchSoon();ckPaint();
   /* Ship starts over for a project that has something new to ship */
@@ -7189,6 +7197,9 @@ function projPaint(){const tops=new Set(),rows=new Map();
   if(!tops.has(FS.norm(rootPath)))$('#tree').style.removeProperty('--fc');
   for(const d of document.querySelectorAll('#tree .pdot')){const row=d.closest('.row');if(!tops.has(FS.norm(row.dataset.path))){d.remove();row.parentElement.style.removeProperty('--fc');}}
   for(const m of document.querySelectorAll('#tree .row>.rmk')){const row=m.parentElement;if(!tops.has(FS.norm(row.dataset.path))){m.remove();row._rmk='';}}
+  /* the marks' column (see .rm-col) */
+  let rn=0;for(const m of document.querySelectorAll('#tree .row>.rmk'))rn=Math.max(rn,m.childElementCount);
+  $('#tree').style.setProperty('--rn',rn);$('#tree').classList.toggle('rm-col',rn>0);
   tiles.forEach(tileProj);}
 /* the rail lists only projects in use: one with a window (terminal, Claude or file), an unsaved edit, changes not
    committed or commits not pushed */
