@@ -32,6 +32,7 @@
     "@hotkeys": "keyboard shortcuts and browser keys",
     "@terminal": "shells, pty, quoting paths for a shell",
     "@git": "changes, git status, the file watcher",
+    "@drift": "Drift, the game behind the windows",
     "@admin": "start as administrator, Run as administrator",
     "@close": "closing Helm and windows that ask first",
     "@dialogs": "questions, toasts and long text in them"
@@ -150,6 +151,7 @@
       { "anchor": "/* start of the app: asks whether to bring back", "tags": ["@boot"] },
       { "anchor": "async function startReal(", "tags": ["@boot"] },
       { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
+      { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }
     ]
   },

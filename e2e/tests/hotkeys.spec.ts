@@ -334,9 +334,9 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await openKeys(page);
   const reset = page.locator('.prefs [data-act="keys-reset"]');
   await expect(reset).toBeDisabled();
-  // only the window, layout and Needs you shortcuts can be changed
+  // only Drift's and the window, layout and Needs you shortcuts can be changed
   const changeable = await page.locator('.prefs .hk-k').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rb));
-  expect(changeable).toEqual(['win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox']);
+  expect(changeable).toEqual(['app.drift', 'win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox']);
 
   // record: a combo another shortcut uses is refused, and so are AltGr and a key on its own; recording goes on
   await row(page, 'win.claude').locator('.hk-k').click();
@@ -402,9 +402,9 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect(row(page, 'win.jump').locator('.hk-msg.warn')).toContainText('Alt+1: readline and PowerShell use Alt keys');
   // the + button's tip follows New terminal
   await row(page, 'win.new').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyG');
-  expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+G');
-  expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+G opens the default');
+  await page.keyboard.press('Control+Shift+KeyO');
+  expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+O');
+  expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+O opens the default');
   // the search finds the new keys
   await page.locator('.prefs [data-keyq]').fill('ctrl+shift+y');
   expect(await page.locator('.prefs .hk').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(['win.claude']);
@@ -462,7 +462,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
     'win.claude': 'Ctrl+Shift+KeyY',
     'win.fold': 'Ctrl+KeyK',
     'win.jump': 'Alt+Digit',
-    'win.new': 'Ctrl+Shift+KeyG',
+    'win.new': 'Ctrl+Shift+KeyO',
   });
   await openKeys(page);
   expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+Y');
@@ -498,7 +498,7 @@ const DEFAULTS: [string, string][] = [
   ['Control+Shift+Enter', 'win.max'], ['Control+Tab', 'win.next'], ['Control+Shift+Tab', 'win.prev'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Control+Shift+Digit${n}`, 'win.jump']),
   ['Control+Shift+F1', 'win.grid'], ['Control+Shift+F2', 'win.cols'], ['Control+Shift+F3', 'win.rows'], ['Control+Shift+F4', 'win.cascade'],
-  ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'],
+  ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'], ['Control+Shift+KeyG', 'app.drift'],
 ];
 
 bodies.push(['every default reaches Helm and never the shell; what xterm 6 itself sends for them', async (page, errors, w) => {

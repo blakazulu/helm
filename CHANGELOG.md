@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- Drift, a small boat game on the board behind your windows, for the minutes you spend watching agents work. Your windows are islands: hold the mouse on open water to steer and pick up the lights in one-minute rounds. Start it from its button at the end of the bar or with Ctrl+Shift+G (changeable in Keyboard shortcuts). It folds the sidebar while it runs, never takes the keyboard from your terminals, and pauses when Claude needs you. Your best score is kept.
+
 ## [0.10.11] - 2026-11-30
 
 ### Fixed

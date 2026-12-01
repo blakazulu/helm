@@ -140,6 +140,15 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 - **The newest mockups come first, with a separator that shows which round is the latest, and the mockup window opens maximized** (2026-11-30, the user). When showing mockups in chat, list the newest first too. A round is the files of one folder made one after the other (a pause of 4 minutes starts the next), by creation time: round 17 had two rounds in one folder, and all its files were saved again later.
 
+## Drift, a game behind the windows (round 19)
+
+- The user often watches the board while agents work and asked for a game in the background, with the sidebar folded. Four were mocked (`mockups/round19`): two hands-on (Drift, a boat among the windows; Bug hunt, clicking bugs) and two to glance at (Reef, a fish per Claude window; Night sky, stars from finished tasks). **Picked: Drift** (2026-12-01, the user).
+- The windows are islands. Mouse only: it never takes the keys. Started from its button at the end of the bar or Ctrl+Shift+G (can be changed); it folds the sidebar and unfolds it when it stops, only if it folded it.
+- **A Claude window waiting on the user pauses it.** Only the water dims, so the user answers in the window; Go to it jumps there, and only Resume goes on.
+- **Double-click on the water does nothing while Drift is on** (2026-12-01, the user): no stray terminals while steering. The + button and right-click still open terminals.
+- Costs nothing while off, and nothing while Helm is unfocused or minimized (the round stands still). The best score is kept; on or off is not.
+- Spec: `docs/superpowers/specs/2026-12-01-drift-design.md`.
+
 ## The models auto-model may use (round 18)
 
 - Three places for a gear on the auto-model button were mocked (`mockups/round18`: a small panel, the models in the row, the Settings page). **Picked: the panel, and also in Settings. The panel changes the current session, Settings changes all of them** (2026-11-30, the user).
