@@ -175,6 +175,8 @@
     { "glob": "lib/**", "tags": "full", "stress": true },
     { "glob": "docs/**", "tags": "none" },
     { "glob": "mockups/**", "tags": "none" },
+    { "glob": "tools/release-check*.mjs", "tags": "none" },
+    { "glob": ".github/**", "tags": "none" },
     { "glob": ".claude/**", "tags": "none" },
     { "glob": ".gitignore", "tags": "none" },
     { "glob": ".gitattributes", "tags": ["@boot"] },

@@ -140,6 +140,14 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 - **The newest mockups come first, with a separator that shows which round is the latest, and the mockup window opens maximized** (2026-11-30, the user). When showing mockups in chat, list the newest first too. A round is the files of one folder made one after the other (a pause of 4 minutes starts the next), by creation time: round 17 had two rounds in one folder, and all its files were saved again later.
 
+## Installer releases (2026-12-01)
+
+- **Picked: build on GitHub from a version tag**, as a draft release with a checksum and a build record. Not picked: building on the user's PC and uploading it (nobody can check where it came from), and getting a signature first (it would delay the site).
+- The first release is 0.11.2. It is **not signed** for now, and people are told so before they install.
+- Only the user decides when a draft is published, after installing that exact file. A bad release is fixed in a new version: tags are never moved or reused.
+- GitHub does not run Helm's tests. They stay on the user's PC, under the user's rules.
+- **Ship's starting push rules stay as they are** (`SHIP_DEFAULT`), for everyone (the user, after the review): they match projects by folder name. The choice was this, or empty rules in a new version.
+
 ## Drift, a game behind the windows (round 19)
 
 - The user often watches the board while agents work and asked for a game in the background, with the sidebar folded. Four were mocked (`mockups/round19`): two hands-on (Drift, a boat among the windows; Bug hunt, clicking bugs) and two to glance at (Reef, a fish per Claude window; Night sky, stars from finished tasks). **Picked: Drift** (2026-12-01, the user).

@@ -70,6 +70,18 @@ cargo test; cargo clippy
 
 Never run the installer or the release app on the user's behalf (it changes their system and shows a UAC prompt); hand them the installer path.
 
+### Releases
+
+`.github/workflows/release.yml` builds the installer on GitHub. Design: `docs/superpowers/specs/2026-12-01-installer-release-design.md`.
+
+- **Every step needs its own yes from the user:** pushing, a trial run, a tag, publishing a draft, and deleting anything. A push to `master` also publishes `site/` on Netlify.
+- **Trial:** `gh workflow run release.yml --ref master` only builds, and keeps the files for 7 days. It makes no tag, release or public record, but any signed-in GitHub user can download the files. Say so before asking.
+- **Release:** bump the version and move the changelog entries first. Then a tag `v<version>` on a `master` commit makes a draft release and a public, permanent build record. Its build files can also be downloaded for 7 days. If the run fails, never rerun it or delete the draft without asking. Check the draft's files (hash, `gh attestation verify`, no personal paths). The user installs and tests that exact file before the draft is published. Never run it for them.
+- **Never move or reuse a tag, or replace a release file.** Fix a bad release in a new version.
+- `tools/release-check.mjs` checks the versions, tag and changelog, and writes the release notes (`node --test tools/release-check.test.mjs`).
+- Rust and the Tauri CLI are pinned in the workflow to the versions on the user's PC. `src-tauri/windows/installer.nsi` is a changed copy of that CLI's template: update the two together. Actions are pinned to full commits.
+- The build job runs third-party code, so it can only read the repo. Never give it write access or secrets. The draft job can write, so it never checks out or runs Helm's code.
+
 End-to-end tests (`e2e/`, Node 24): `npm run e2e` builds the debug app with `e2e/tauri.e2e.json` and the demo page, then tests both (`e2e:app`, `e2e:demo` for one). `npm run e2e:perf` measures idle CPU, memory and a 50,000-line burst (see `e2e/perf/perf.spec.ts` for running it on a release build). The app runs in **sandbox mode** (`HELM_E2E=1`, `HELM_E2E_ROOT`): a throwaway folder with its own settings, logs and WebView2 profile, never the user's `C:\Code` or `%LOCALAPPDATA%\Helm`, and never a UAC relaunch. **Second-screen rule:** test windows open on the largest non-primary screen of at least 1280x800 (or `HELM_E2E_SCREEN`), never on the main screen first. Screenshots: only Helm's webview content, never full-screen or desktop captures.
 
 ## Page rules that shape the code

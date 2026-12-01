@@ -9,6 +9,10 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+### Added
+
+- Installers are now built on GitHub from the public code, with a checksum and a build record you can check.
+
 ## [0.11.2] - 2026-12-01
 
 ### Fixed

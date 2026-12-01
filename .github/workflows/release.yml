@@ -1,0 +1,150 @@
+# Builds Helm's installer (docs/superpowers/specs/2026-12-01-installer-release-design.md).
+# - Started by hand: a trial. Only "build" runs: no tag, no release, no public record. Also when it is started on a tag.
+# - A pushed tag like v0.11.2: "build", then "draft" makes a draft release and the public build record. Only a person
+#   publishes the draft. Never move a tag or replace a release file: fix the problem in a new version.
+# "build" runs third-party code (Rust libraries), so it can only read the repo. "draft" can write, so it runs none of
+# Helm's code. Scripts get GitHub's values through env, never as text inside the script.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      # The versions on the user's PC. src-tauri/windows/installer.nsi is a changed copy of this Tauri CLI's template:
+      # update the two together.
+      RUSTUP_TOOLCHAIN: '1.100.0'
+      TAURI_CLI: '2.12.6'
+      RELEASE_TAG: ${{ github.event_name == 'push' && github.ref_name || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check the versions, the tag and the changelog
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($env:RELEASE_TAG) { git merge-base --is-ancestor HEAD origin/master }
+          $version = node tools/release-check.mjs (Join-Path $env:RUNNER_TEMP 'notes.md')
+          "HELM_VERSION=$version" >> $env:GITHUB_ENV
+
+      - name: Install Rust and the Tauri CLI
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          rustup toolchain install $env:RUSTUP_TOOLCHAIN --profile minimal
+          cargo install tauri-cli --version $env:TAURI_CLI --locked
+
+      - name: Build the installer
+        working-directory: src-tauri
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          cargo tauri build -- --locked
+          $changed = git status --porcelain
+          if ($changed) { throw "the build changed files in the repo: $changed" }
+
+      - name: Collect the files
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $name = "Helm_$($env:HELM_VERSION)_x64-setup.exe"
+          $found = @(Get-ChildItem src-tauri/target/release/bundle/nsis -Filter *.exe -File)
+          if ($found.Count -ne 1 -or $found[0].Name -cne $name) { throw "expected only $name, found: $($found.Name -join ', ')" }
+          $out = New-Item -ItemType Directory (Join-Path $env:RUNNER_TEMP 'release')
+          Copy-Item $found[0].FullName $out
+          Copy-Item (Join-Path $env:RUNNER_TEMP 'notes.md') $out
+          $hash = (Get-FileHash (Join-Path $out $name) -Algorithm SHA256).Hash.ToLowerInvariant()
+          [IO.File]::WriteAllText((Join-Path $out 'SHA256SUMS.txt'), "$hash  $name`n")
+          "$hash  $name"
+
+      # any signed-in GitHub user can download this for 7 days, also from a trial
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: helm-installer
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: build
+    # a pushed tag only: a run started by hand on a tag is still a trial
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: helm-installer
+          path: release
+
+      - name: Check the files
+        working-directory: release
+        run: |
+          set -euo pipefail
+          name="Helm_${TAG#v}_x64-setup.exe"
+          expected="$(printf '%s\n' "./$name" ./SHA256SUMS.txt ./notes.md | LC_ALL=C sort)"
+          found="$(find . -mindepth 1 | LC_ALL=C sort)"
+          if [ "$found" != "$expected" ]; then
+            echo "unexpected files:"; echo "$found"; exit 1
+          fi
+          if [ "$(cut -c67- SHA256SUMS.txt)" != "$name" ]; then
+            echo "SHA256SUMS.txt does not list only $name"; exit 1
+          fi
+          sha256sum --strict --check SHA256SUMS.txt
+
+      # drafts cannot be found by tag, so this reads the whole list
+      - name: Stop if this tag already has a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tags="$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[].tag_name')"
+          if grep -Fxq -- "$TAG" <<< "$tags"; then
+            echo "$TAG already has a release or a draft"; exit 1
+          fi
+
+      - name: Make the draft release
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release create "$TAG" --draft --verify-tag --title "Helm ${TAG#v}" --notes-file notes.md \
+            "Helm_${TAG#v}_x64-setup.exe" SHA256SUMS.txt
+
+      # public and permanent, so it comes last: from here on there is a draft, and a rerun for this tag stops at the
+      # check above. If this step fails, never publish that draft, and never delete it just to run again: a failed
+      # step does not prove that no record was made.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: release/Helm_*_x64-setup.exe
