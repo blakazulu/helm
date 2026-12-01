@@ -8107,6 +8107,9 @@ function wkRoll(t,el,v){if(el.textContent===String(v))return;el.textContent=v;wk
 
 /* ---- reading ---- */
 const wkS=(v,n=120)=>String(v??'').slice(0,n),wkN=v=>Number.isFinite(+v)?+v:0,wkL=v=>Array.isArray(v)?v.slice(0,40):[];
+/* a button that only says "a" or "2" tells nobody what it means: such a question takes a typed answer instead
+   (the watch mod checks the same, clearOptions in hooks/waiting.ts) */
+const wkOpts=v=>{const o=wkL(v).slice(0,5).map(o=>({k:wkS(o?.key,8),label:wkS(o?.label,30)})).filter(o=>o.k);return o.some(x=>!x.label.trim()&&/^\W*(?:[a-z]|\d+)\W*$/i.test(x.k))?[]:o;};
 function wkFromMod(f){
   const c=f.cache||{};
   return {mod:true,ts:wkN(f.ts),session:wkS(f.session,64),
@@ -8114,7 +8117,7 @@ function wkFromMod(f){
     auto:f.auto&&typeof f.auto.enabled==='boolean'?{on:f.auto.enabled,label:wkS(f.auto.label,40),why:wkS(f.auto.reason,160),models:amKnown(f.auto.models),own:f.auto.own===true}:null,
     agents:wkL(f.agents).map(a=>({k:'a'+wkS(a.id),id:wkS(a.id),type:wkS(a.type,60),title:wkS(a.title),model:wkS(a.model,40),ef:wkS(a.effort,12),n:wkN(a.steps),est:wkN(a.est),tokens:wkN(a.tokens),pct:wkN(a.pct),since:wkN(a.since),stop:true})),
     items:wkL(f.items).map(i=>({k:'i'+wkS(i.id),id:wkS(i.id),kind:wkS(i.kind,20),title:wkS(i.title),detail:wkS(i.detail),since:wkN(i.since),next:wkN(i.next),stop:!!i.stop})),
-    waiting:wkL(f.waiting).slice(0,4).map(w=>({t:wkS(w.text),step:w.kind==='action',opts:wkL(w.options).slice(0,5).map(o=>({k:wkS(o?.key,8),label:wkS(o?.label,30)})).filter(o=>o.k)})).filter(w=>w.t),
+    waiting:wkL(f.waiting).slice(0,4).map(w=>({t:wkS(w.text),step:w.kind==='action',opts:wkOpts(w.options)})).filter(w=>w.t),
     busy:f.busy&&typeof f.busy==='object'?f.busy:{},ended:wkL(f.ended)};
 }
 function wkFromHooks(files){

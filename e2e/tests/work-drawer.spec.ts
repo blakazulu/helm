@@ -104,6 +104,17 @@ test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockp
     expect(preview.consoleErrors).toEqual([]);
   });
 
+  test('answer buttons that say nothing (a bare letter or number) become a typed answer', async ({ preview }) => {
+    const { page } = preview;
+    const keys = (options: unknown) =>
+      js<string[]>(page, `wkFromMod(${JSON.stringify({ waiting: [{ kind: 'question', text: 'Run the tests now?', options }] })}).waiting[0].opts.map(o=>o.k)`);
+    expect(await keys([{ key: 'a', label: '' }, { key: 'b', label: '' }])).toEqual([]);
+    expect(await keys([{ key: '1' }, { key: '2)' }])).toEqual([]);
+    expect(await keys([{ key: 'a', label: 'Drawer' }, { key: 'b', label: '' }])).toEqual([]);
+    expect(await keys([{ key: 'yes', label: '' }, { key: 'no', label: '' }])).toEqual(['yes', 'no']);
+    expect(await keys([{ key: 'a', label: 'Drawer' }, { key: 'b', label: 'Panel' }])).toEqual(['a', 'b']);
+  });
+
   test('what waits on you: nothing is sent before Send, then one message, and it does not come back', async ({ preview }) => {
     const { page } = preview;
     await js(page, `(t=>{window.__sent=[];t.sess.write=d=>{window.__sent.push(d)};t.state='idle';t.ag.seen=true;t.wk.ts=Date.now();

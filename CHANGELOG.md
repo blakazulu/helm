@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.11.2] - 2026-12-01
+
+### Fixed
+
+- "Waiting on you" no longer shows answer buttons that only say "a" and "b" (or a number) without what they mean. Such a question now takes a typed answer.
+
 ## [0.11.1] - 2026-12-01
 
 ### Fixed
