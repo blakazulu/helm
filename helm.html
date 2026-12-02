@@ -1135,7 +1135,8 @@ html.lite .dr-hud,html.lite .dr-card{backdrop-filter:none;-webkit-backdrop-filte
 /* the answer tray: slides up inside a waiting window (the body clips it while it is down) */
 .tile.k-agent .body{overflow:hidden}
 /* the mic beside Claude's prompt: the terminal leaves it a column; while recording it widens over the text */
-.tile.has-mic .term{padding-right:calc(62px*var(--k))}
+/* a margin, not padding: xterm's fit measures the border box, so padding would take no columns away */
+.tile.has-mic .term{margin-right:calc(48px*var(--k) + 18px)}
 .mic{position:absolute;right:8px;bottom:calc(var(--rowh,0px) + 8px);z-index:2;width:calc(48px*var(--k));height:calc(46px*var(--k));display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;background:#0A84FF;color:#fff;cursor:pointer;
   transition:width 220ms cubic-bezier(.23,1,.32,1),transform 120ms ease-out,background 160ms ease-out}
 .mic:active{transform:scale(.96)}
@@ -2159,7 +2160,36 @@ html.lite .upd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(
 .upd .upd-ver{display:flex;align-items:center;gap:8px;margin:calc(10px*var(--k)) 0;font:600 calc(12px*var(--k))/1.2 var(--mono);color:var(--dim)}
 .upd .upd-ver b{color:var(--text)}.upd .upd-ver em{font-style:normal;color:var(--green);margin-left:auto}
 .upd .upd-new{margin:0;padding:calc(10px*var(--k)) calc(12px*var(--k));border-radius:calc(10px*var(--k));background:rgba(0,0,0,.25);list-style:none;display:grid;gap:5px;color:var(--dim);font-size:calc(12.5px*var(--k))}
-.upd .upd-new{max-height:min(calc(170px*var(--k)),40vh);overflow-y:auto;overflow-wrap:anywhere}
+.upd .upd-new li{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.upd .upd-new{grid-template-columns:minmax(0,1fr)}
+.upd .upd-more{margin-top:calc(6px*var(--k));padding:calc(4px*var(--k)) 0;border:0;background:none;color:#5EB0FF;font:600 calc(12.5px*var(--k))/1.2 var(--ui);cursor:pointer}
+.upd .upd-more:hover{text-decoration:underline}.upd .upd-more:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+/* the "What's new" sheet (round 24, variant 1), and the same lists in Settings > What's new */
+.wn-scrim{position:fixed;inset:0;z-index:400;background:rgba(5,5,12,.55);opacity:0;transition:opacity 180ms ease-out}
+.wn{position:fixed;z-index:401;left:50%;top:50%;translate:-50% -50%;width:min(calc(600px*var(--k)),calc(100vw - 32px));max-height:76vh;display:flex;flex-direction:column;border-radius:18px;overflow:hidden;color:var(--text);
+  background:rgba(32,32,42,.94);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 .5px 0 var(--edge),0 0 0 1px rgba(255,255,255,.07),0 30px 80px rgba(0,0,0,.55);
+  opacity:0;scale:.96;transition:opacity 180ms ease-out,scale 320ms var(--spring)}
+.wn-scrim.on{opacity:1}.wn.on{opacity:1;scale:1}
+html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,42)}
+@media (prefers-reduced-motion:reduce){.wn{scale:1!important}}
+.wn-hd{display:flex;align-items:center;gap:10px;padding:calc(14px*var(--k)) calc(20px*var(--k));border-bottom:1px solid rgba(255,255,255,.08)}
+.wn-hd h2{flex:1;margin:0;font-size:calc(16px*var(--k))}
+.wn-hd button{width:calc(28px*var(--k));height:calc(28px*var(--k));border:0;border-radius:50%;background:rgba(255,255,255,.08);color:var(--text);cursor:pointer;font-size:calc(15px*var(--k));line-height:1}
+.wn-body{overflow-y:auto;min-height:0;padding:0 calc(22px*var(--k)) calc(18px*var(--k))}
+.wn-ft{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;padding:calc(12px*var(--k)) calc(20px*var(--k));border-top:1px solid rgba(255,255,255,.08)}
+.wn-ft button{border:0;border-radius:calc(9px*var(--k));min-height:calc(32px*var(--k));padding:0 calc(13px*var(--k));background:rgba(255,255,255,.1);color:var(--text);font:600 calc(12.5px*var(--k))/1 var(--ui);cursor:pointer;transition:transform 140ms cubic-bezier(.23,1,.32,1)}
+.wn-ft button:active{transform:scale(.97)}.wn-ft .pri{background:var(--blue);color:#fff}.wn-ft .ghosted{background:none;color:var(--dim)}
+.wn button:focus-visible,.wn-ver summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.wn-notes{user-select:text;overflow-wrap:anywhere}
+.wn-notes h4{margin:calc(16px*var(--k)) 0 calc(6px*var(--k));font-size:calc(11px*var(--k));letter-spacing:.08em;text-transform:uppercase;color:var(--dim)}
+.wn-notes h4.added{color:var(--green)}.wn-notes h4.fixed{color:#5EB0FF}.wn-notes h4.changed{color:var(--orange)}
+.wn-notes ul{margin:0;padding-left:calc(18px*var(--k));display:grid;gap:calc(8px*var(--k));font-size:calc(13px*var(--k));line-height:1.5}
+.wn-ver{border-radius:12px;background:rgba(255,255,255,.05);margin-bottom:8px}
+.wn-ver summary{display:flex;gap:10px;align-items:baseline;padding:calc(11px*var(--k)) calc(14px*var(--k));cursor:pointer;font-weight:700;font-size:calc(13px*var(--k));border-radius:12px;list-style:none}
+.wn-ver summary::-webkit-details-marker{display:none}
+.wn-ver summary::before{content:"\203A";color:var(--dim);display:inline-block;transition:rotate 160ms ease-out}.wn-ver[open] summary::before{rotate:90deg}
+.wn-ver summary small{margin-left:auto;font-weight:400;color:var(--dim)}
+.wn-ver .wn-notes{padding:0 calc(16px*var(--k)) calc(14px*var(--k))}.wn-ver .wn-notes h4{margin-top:calc(6px*var(--k))}
 .upd .upd-new li:before{content:"+";color:var(--green);margin-right:8px;font-weight:700}
 .upd .upd-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:calc(12px*var(--k))}
 .upd .ub{border:0;border-radius:calc(9px*var(--k));padding:0 calc(12px*var(--k));min-height:calc(32px*var(--k));background:rgba(255,255,255,.1);color:var(--text);font:600 calc(12.5px*var(--k))/1 var(--ui);cursor:pointer;transition:transform 140ms cubic-bezier(.23,1,.32,1),background 120ms ease-out}
@@ -2821,6 +2851,7 @@ const PF_SECTIONS=[
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
+ {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
  {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
 const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
 const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
@@ -2882,6 +2913,7 @@ const PF_ROW={
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
  about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small></div></div>`,
  updateStart:()=>`<div class="pf-row top"><div class="lb">Check for updates when Helm starts<small>Helm asks GitHub once at start. It downloads only after you click.</small></div>${pfSwitch('updateStart','Check for updates when Helm starts',UPS.on)}</div>`,
+ news:()=>'<div data-out="news">Loading...</div>',
  updateNow:()=>`<div class="pf-row"><div class="lb">Updates<small data-out="updMsg">${esc(UPS.msg)}</small></div><button class="mini" data-act="updatenow">Check now</button></div>`,
  aboutUrl:()=>`<div class="pf-row"><div class="lb">Source code<small class="url">${HELM_REPO.replace(/^https:\/\//,'')}</small></div>${IN_TAURI?'<button class="mini" data-act="openrepo">Open</button>':`<a class="mini" href="${HELM_REPO}" target="_blank" rel="noopener">Open</a>`}</div>`,
  tour:()=>`<div class="pf-row"><div class="lb">Welcome tour<small>A short walk through the board, Claude windows, the Control center and previews</small></div><button class="mini" data-act="tour">Show</button></div>`,
@@ -2921,6 +2953,7 @@ const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
+    news:[['Versions',['news']]],
     admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
@@ -2951,6 +2984,7 @@ function pfShow(id,anim){
     pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
+  if(id==='news')pfNews();
   if(id==='agents'){pfHooks();amRead();}
   pfButtons();
 }
@@ -2960,7 +2994,7 @@ function openPrefs(which,now){
   if(dialogOpen)return;
   const id=which==='keys'?'keys':PF.last;
   if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
-  closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);amClose(true);
+  wnClose();closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);amClose(true);
   const focus=()=>PF.el&&(PF.cur==='keys'?PF.el.querySelector('[data-keyq]'):PF.el.querySelector('.pf-it[aria-current=true]')).focus({preventScroll:true});
   /* opened again while it fades out: the same sheet turns back from where it is (no second sheet or scrim) */
   if(PF.closing){const c=PF.closing;PF.closing=null;clearTimeout(c.t);
@@ -5238,7 +5272,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
        pasteKey only adds what the browser cannot: file paths and pictures, which come with no text */
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){pasteKey();return false;}
     return true;});
-  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
+  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);t.mic?.ro.disconnect();if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
   if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */
@@ -8026,8 +8060,14 @@ function micAdd(t){
   b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();});
   b.addEventListener('click',e=>{e.stopPropagation();micClick(t);});
   t.mic={b,st:'idle',timer:0,since:0,asked:0};t.body.appendChild(b);t.el.classList.add('has-mic');micShow(t,'idle');t.onFit();
+  /* it stays beside the terminal's foot, above whatever sits under the terminal (the picture strip, the status row) */
+  t.mic.ro=new ResizeObserver(()=>micPlace(t));t.mic.ro.observe(t.term.element.closest('.term'));
 }
-function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.b.remove();t.mic=null;t.el.classList.remove('has-mic');t.onFit();}
+function micPlace(t){
+  const m=t.mic,host=t.term?.element.closest('.term');if(!m||!host||!host.offsetHeight||!m.b.offsetParent)return;
+  m.b.style.bottom=Math.max(8,m.b.offsetParent.clientHeight-host.offsetTop-host.offsetHeight+8)+'px';
+}
+function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.ro.disconnect();t.mic.b.remove();t.mic=null;t.el.classList.remove('has-mic');t.onFit();}
 function micShow(t,st){
   const m=t.mic;if(st==='rec'&&m.st!=='rec')m.since=Date.now();m.st=st;m.b.dataset.st=st;
   const s=Math.floor((Date.now()-m.since)/1000),time=st==='rec'?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
@@ -10377,7 +10417,7 @@ function tauriDesktop(){
       watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
       /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
-      updateCheck:manual=>call('update_check',{manual}),updateDownload:onProgress=>{const ch=new Channel();ch.onmessage=onProgress;return call('update_download',{onProgress:ch});},updateCancel:()=>call('update_cancel'),updateInstall:now=>call('update_install',{now}),updateUnschedule:()=>call('update_unschedule'),updateSettings:on=>call('update_settings',{on:on??null}),
+      updateCheck:manual=>call('update_check',{manual}),updateDownload:onProgress=>{const ch=new Channel();ch.onmessage=onProgress;return call('update_download',{onProgress:ch});},updateCancel:()=>call('update_cancel'),updateInstall:now=>call('update_install',{now}),updateUnschedule:()=>call('update_unschedule'),changelog:()=>call('changelog'),updateSettings:on=>call('update_settings',{on:on??null}),
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
       clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),openLink:url=>call('open_link',{url}),clipText:()=>call('clip_text'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
@@ -10823,7 +10863,7 @@ function upHTML(){
     case 'offer':return `<button class="x" data-up="hide" aria-label="Close">&times;</button>
       <div class="upd-hd"><img class="upd-logo" src="${drawIcon()}" alt=""><h3>A new Helm is ready</h3><p>${UP.how==='manual'?'Found just now.':'Found when Helm started.'}</p></div>
       <div class="upd-ver"><span>${cur}</span><span>&rarr;</span><b>${v}</b><em>${upMB(o.size)} MB</em></div>
-      ${o.notes.length?`<ul class="upd-new" tabindex="0" aria-label="What changed">${o.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+      ${o.notes.length?`<ul class="upd-new" aria-label="What changed">${o.notes.slice(0,3).map(n=>`<li>${esc(n)}</li>`).join('')}</ul><button class="upd-more" data-up="changes">Show changes &rarr;</button>`:''}
       ${btns(['now','Update now','pri'],['close','On next close'],['hide','Dismiss','upg'])}
       <div class="upd-foot">It asks again at every launch until you update. Turn the check off in Settings.</div>`;
     case 'confirm':return `<div class="upd-hd"><div class="upd-logo warn">!</div><h3>This closes work in progress</h3><p>${esc(upCountText(UP.counts))} They end when Helm closes, and it opens again after.</p></div>
@@ -10929,12 +10969,45 @@ function upAct(k){
     case 'go':upInstallNow();break;
     case 'close':upGet('close');break;
     case 'back':upShow('offer');break;
+    case 'changes':wnOpen();break;
     case 'hide':upHideNow();break;
     /* back to the offer at once: a stalled download ends on its own (Rust stops waiting after 30 s) and the page has moved on */
     case 'cancel':UP.run++;UP.busy=false;desktop.helm.updateCancel().catch(()=>{});upShow('offer');break;
     case 'unsched':desktop.helm.updateUnschedule().catch(()=>{}).then(()=>upShow('offer'));break;
     case 'retry':UP.then==='now'?upInstallNow():upGet('close');break;
   }
+}
+/* ---- "What's new": the new release's changes in full, from the popup's Show changes (round 24, variant 1) ---- */
+const WN={el:null,sc:null,back:null};
+const wnNotes=changes=>`<div class="wn-notes">${changes.map(s=>`<h4 class="${esc(s.title.toLowerCase())}">${esc(s.title)}</h4><ul>${s.items.map(i=>`<li>${esc(i)}</li>`).join('')}</ul>`).join('')}</div>`;
+function wnOpen(){
+  const o=UP.offer;if(!o||WN.el||dialogOpen)return;
+  closePrefs(true);closeMenu(true);
+  const changes=o.changes?.length?o.changes:[{title:'Changes',items:o.notes}];
+  const sc=document.createElement('div');sc.className='wn-scrim';
+  const el=document.createElement('div');el.className='wn';el.setAttribute('role','dialog');el.setAttribute('aria-modal','true');el.setAttribute('aria-label',"What's new");
+  el.innerHTML=`<div class="wn-hd"><h2>What's new in ${esc(o.version)}</h2><button data-wn="x" aria-label="Close">&times;</button></div><div class="wn-body">${wnNotes(changes)}</div>
+    <div class="wn-ft"><button class="ghosted" data-wn="x">Close</button><button data-wn="close">On next close</button><button class="pri" data-wn="now">Update now</button></div>`;
+  WN.el=el;WN.sc=sc;WN.back=document.activeElement;
+  sc.addEventListener('click',()=>wnClose());
+  el.addEventListener('click',e=>{const k=e.target.closest('[data-wn]')?.dataset.wn;if(!k)return;wnClose();if(k!=='x')upAct(k);});
+  document.body.append(sc,el);$('#app').inert=true;if(UP.el)UP.el.inert=true;
+  addEventListener('keydown',wnKey,true);
+  requestAnimationFrame(()=>{if(WN.el!==el)return;sc.classList.add('on');el.classList.add('on');el.querySelector('.pri').focus({preventScroll:true});});
+}
+/* keys: app.escape */
+function wnKey(e){if(e.key!=='Escape'||dialogOpen)return;e.preventDefault();e.stopPropagation();wnClose();}
+function wnClose(){
+  if(!WN.el)return;
+  WN.el.remove();WN.sc.remove();removeEventListener('keydown',wnKey,true);$('#app').inert=!!PF.el;if(UP.el)UP.el.inert=false;
+  const back=WN.back;WN.el=WN.sc=WN.back=null;if(back?.isConnected&&back!==document.body)back.focus({preventScroll:true});
+}
+/* Settings > What's new: every released version, from the changelog built into Helm; the newest one open */
+async function pfNews(){
+  const out=PF.el?.querySelector('[data-out=news]');if(!out)return;
+  try{const all=await desktop.helm.changelog();if(!out.isConnected)return;
+    out.innerHTML=all.map((r,i)=>`<details class="wn-ver"${i?'':' open'}><summary>Helm ${esc(r.version)}<small>${esc(r.date)}</small></summary>${wnNotes(r.changes)}</details>`).join('');}
+  catch(e){log.warn('update','changelog failed',{reason:e.message||String(e)});out.textContent='The list of changes could not be read.';}
 }
 /* the start-up check: once per launch, 8 s after the board is ready, only when the switch (kept in Helm's settings file) is on */
 var UPS={on:true,msg:''};
@@ -10950,6 +11023,8 @@ function upMsg(s){UPS.msg=s;for(const o of document.querySelectorAll('.prefs [da
 async function upCheckNow(){
   upMsg('Checking...');
   const r=await upCheck(true);
+  /* the popup is behind Settings: close it, so the offer is in view */
+  if(r.state==='newer')closePrefs();
   upMsg(r.state==='newer'?r.offer.version+' is ready. See the popup at the bottom left.':r.state==='same'?'Helm is up to date.':'Could not reach GitHub. Try again later.');
 }
 

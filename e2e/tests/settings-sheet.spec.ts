@@ -209,7 +209,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       const names = await page.locator('.prefs .pf-it').allTextContents();
       expect(names).toEqual(
         w === 'app'
-          ? ['Appearance', 'Terminal', 'Search', 'Shells', 'Administrator', 'Agents', 'Ship', 'Logs', 'About', 'Keyboard shortcuts']
+          ? ['Appearance', 'Terminal', 'Search', 'Shells', 'Administrator', 'Agents', 'Ship', 'Logs', 'About', "What's new", 'Keyboard shortcuts']
           : ['Appearance', 'Terminal', 'Search', 'Shells', 'Agents', 'Ship', 'Logs', 'About', 'Keyboard shortcuts'],
       );
       for (const n of names) {
@@ -467,7 +467,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       await openSettings(page, w);
       await page.locator('.prefs [data-navq]').fill('scrollback');
       await expect(heading(page)).toHaveText('Terminal');
-      await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(w === 'app' ? 9 : 8);
+      await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(w === 'app' ? 10 : 8);
       await page.locator('.prefs [data-navq]').fill('');
       await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(0);
       await page.keyboard.press('Escape');

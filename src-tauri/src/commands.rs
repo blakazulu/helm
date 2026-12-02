@@ -1579,6 +1579,12 @@ pub fn update_unschedule(state: tauri::State<'_, crate::update::UpdateState>) {
     state.schedule(false);
 }
 
+/// Helm's past versions, from the changelog built into the program (Settings > What's new).
+#[tauri::command]
+pub fn changelog() -> Vec<crate::update::Release> {
+    crate::update::changelog()
+}
+
 /// The "Check for updates when Helm starts" switch: sets it when `on` is given, and answers with its value.
 #[tauri::command]
 pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {

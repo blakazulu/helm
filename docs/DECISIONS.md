@@ -231,3 +231,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **Testing** (2026-11-30): no stress tests unless the user asks. E2e tests only for what changed, only before a rebuild, and only after telling the user.
 - Show mockups or options before visual changes; small tweaks to a chosen direction can go straight in.
 - No em or en dashes and no emojis in user-facing text.
+
+## What's new (round 24, 2026-12-02)
+
+- Picked variant 1 (`mockups/round24/1-sheet.html`): the update popup keeps a short line per change and gets **Show changes**, which opens a centered sheet with the new release only. Past versions are in **Settings > What's new**, one fold-out per version, read from `CHANGELOG.md` built into the program. **Check now** closes Settings when it finds a new version.

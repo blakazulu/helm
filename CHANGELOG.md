@@ -9,6 +9,23 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.11.6] - 2026-12-02
+
+### Added
+
+- Show changes in the update popup opens What's new, with everything in the new version in full, and Update now at the bottom.
+- Settings > What's new lists the changes of every version of Helm, without a network connection.
+
+### Changed
+
+- The update popup shows a short line per change.
+- When Check now in Settings finds a new version, Settings closes so the popup is in view.
+
+### Fixed
+
+- The microphone button no longer covers Claude's text: the terminal now leaves it its own column.
+- The microphone button no longer covers the buttons of the pasted-picture strip: it sits above the strip.
+
 ## [0.11.5] - 2026-12-02
 
 ### Fixed

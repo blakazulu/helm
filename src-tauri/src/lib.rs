@@ -484,6 +484,7 @@ pub fn run() {
             commands::update_install,
             commands::update_unschedule,
             commands::update_settings,
+            commands::changelog,
             commands::restart_app,
             commands::window_frame,
             commands::clip_read,

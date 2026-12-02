@@ -19,6 +19,9 @@ pub struct Offer {
     pub notes: Vec<String>,
     /// The installer's size in bytes, as GitHub lists it.
     pub size: u64,
+    /// The same changes in full, by heading, for the "What's new" sheet.
+    #[serde(default)]
+    pub changes: Vec<Section>,
     /// Where GitHub serves the installer.
     pub url: String,
     /// The installer's SHA-256 as GitHub lists it, 64 lowercase hex characters.
@@ -88,6 +91,110 @@ pub fn notes_from(body: &str) -> Vec<String> {
     out
 }
 
+/// One heading of a release's changes (`Added`, `Fixed`) and its bullets, in full.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Section {
+    pub title: String,
+    pub items: Vec<String>,
+}
+
+/// One released version in Helm's changelog.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Release {
+    pub version: String,
+    pub date: String,
+    pub changes: Vec<Section>,
+}
+
+/// A changelog line as plain text: no bold or code marks, a link is its words.
+fn plain(s: &str) -> String {
+    let s = s.replace("**", "").replace('`', "");
+    let mut out = String::new();
+    let mut rest = s.as_str();
+    while let Some(open) = rest.find('[') {
+        let Some(mid) = rest[open..].find("](").map(|i| open + i) else {
+            break;
+        };
+        let Some(end) = rest[mid..].find(')').map(|i| mid + i) else {
+            break;
+        };
+        out.push_str(&rest[..open]);
+        out.push_str(&rest[open + 1..mid]);
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Adds one line of a release to its sections: a `###` heading, a bullet, or the indented rest of a bullet.
+fn section_line(out: &mut Vec<Section>, line: &str) {
+    if let Some(t) = line.strip_prefix("### ") {
+        out.push(Section { title: plain(t.trim()), items: Vec::new() });
+    } else if let Some(b) = line.strip_prefix("- ") {
+        if out.is_empty() {
+            out.push(Section { title: "Changes".into(), items: Vec::new() });
+        }
+        if let Some(s) = out.last_mut() {
+            s.items.push(plain(b.trim()));
+        }
+    } else if line.starts_with("  ")
+        && !line.trim().is_empty()
+        && let Some(item) = out.last_mut().and_then(|s| s.items.last_mut())
+    {
+        item.push(' ');
+        item.push_str(&plain(line.trim().trim_start_matches("- ")));
+    }
+}
+
+/// Everything under `## Changes in this version` in the release notes, for the "What's new" sheet.
+pub fn changes_from(body: &str) -> Vec<Section> {
+    let mut out = Vec::new();
+    let mut inside = false;
+    for line in body.lines() {
+        let line = line.trim_end();
+        if line == NOTES_HEADING {
+            inside = true;
+        } else if inside && (line.starts_with("## ") || line.starts_with("All versions:")) {
+            break;
+        } else if inside {
+            section_line(&mut out, line);
+        }
+    }
+    out.retain(|s| !s.items.is_empty());
+    out
+}
+
+/// The released versions in a Keep a Changelog file, newest first as written. `Unreleased` is left out.
+pub fn releases_from(text: &str) -> Vec<Release> {
+    let mut out: Vec<Release> = Vec::new();
+    let mut inside = false;
+    for line in text.lines() {
+        let line = line.trim_end();
+        if let Some(head) = line.strip_prefix("## ") {
+            let found = head.strip_prefix('[').and_then(|h| h.split_once(']'));
+            inside = false;
+            if let Some((version, rest)) = found
+                && plain_version(version).is_some()
+            {
+                let date = rest.trim_start_matches([' ', '-']).to_string();
+                out.push(Release { version: version.into(), date, changes: Vec::new() });
+                inside = true;
+            }
+        } else if inside && let Some(r) = out.last_mut() {
+            section_line(&mut r.changes, line);
+        }
+    }
+    for r in &mut out {
+        r.changes.retain(|s| !s.items.is_empty());
+    }
+    out
+}
+
+/// Helm's own changelog, built into the program, so past versions show without a network.
+pub fn changelog() -> Vec<Release> {
+    releases_from(include_str!("../../CHANGELOG.md"))
+}
+
 /// The offer in GitHub's latest-release JSON, or None: not newer than `current`, a draft or pre-release, no
 /// installer for that version, no size, a size over [`MAX_SIZE`], or no usable `sha256:` digest. A release without a
 /// digest is never offered, because nothing could check the download.
@@ -115,6 +222,7 @@ pub fn offer_from(json: &str, current: &str) -> Option<Offer> {
     Some(Offer {
         version: version.to_string(),
         notes: notes_from(v.get("body").and_then(Value::as_str).unwrap_or("")),
+        changes: changes_from(v.get("body").and_then(Value::as_str).unwrap_or("")),
         size,
         url: asset.get("browser_download_url")?.as_str()?.to_string(),
         sha256: hex.to_ascii_lowercase(),
@@ -815,6 +923,7 @@ mod tests {
         Offer {
             version: "0.11.3".into(),
             notes: vec![],
+            changes: Vec::new(),
             size: bytes.len() as u64,
             url: format!("http://127.0.0.1:{port}{path}"),
             sha256: sha_hex(bytes),
@@ -1167,5 +1276,33 @@ mod tests {
     fn notes_lose_markdown_marks() {
         let body = "## Changes in this version\n\n- **Bold** and `code` here\n";
         assert_eq!(notes_from(body), vec!["Bold and code here".to_string()]);
+    }
+
+    #[test]
+    fn changes_keep_headings_and_full_bullets() {
+        let long = "x".repeat(900);
+        let body = notes_body(&["### Added", "", &format!("- {long}"), "- A **bold** [link](https://x.example) and `code`", "  that goes on", "", "### Fixed", "", "- Second"]);
+        let c = changes_from(&body);
+        assert_eq!(c.len(), 2);
+        assert_eq!(c[0].title, "Added");
+        assert_eq!(c[0].items, vec![long.clone(), "A bold link and code that goes on".to_string()]);
+        assert_eq!(c[1], Section { title: "Fixed".into(), items: vec!["Second".into()] });
+        assert!(changes_from("no changes here").is_empty());
+    }
+
+    #[test]
+    fn the_changelog_lists_released_versions_only() {
+        let text = "# Changelog\n\n## [Unreleased]\n\n- not yet\n\n## [1.2.0] - 2026-01-02\n\n### Added\n\n- New\n\n## [1.1.0] - 2026-01-01\n\n- Old\n";
+        let r = releases_from(text);
+        assert_eq!(r.iter().map(|r| (r.version.as_str(), r.date.as_str())).collect::<Vec<_>>(), vec![("1.2.0", "2026-01-02"), ("1.1.0", "2026-01-01")]);
+        assert_eq!(r[0].changes[0].items, vec!["New".to_string()]);
+        assert_eq!(r[1].changes[0].title, "Changes");
+    }
+
+    #[test]
+    fn the_built_in_changelog_has_this_version() {
+        let all = changelog();
+        let me = all.iter().find(|r| r.version == env!("CARGO_PKG_VERSION")).expect("this version is in CHANGELOG.md");
+        assert!(!me.changes.is_empty());
     }
 }

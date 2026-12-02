@@ -68,6 +68,31 @@ test.describe('the update popup', { tag: ['@app', '@update'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test("Show changes opens What's new with the new version in full, and Escape closes it", async ({ app }) => {
+    const { page } = app;
+    await fake(page);
+    const long = 'A long change that the popup cuts to one line and the sheet shows in full, to its very last word: pelican';
+    await js(page, `upOffered(${JSON.stringify({ ...OFFER, changes: [{ title: 'Fixed', items: [long] }] })});true`);
+    await btn(page, 'Show changes \u2192').click();
+    const sheet = page.getByRole('dialog', { name: "What's new" });
+    await expect(sheet).toContainText(`What's new in ${OFFER.version}`);
+    await expect(sheet.locator('li')).toHaveText([long]);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await expect(btn(page, 'Update now')).toBeVisible();
+    await js(page, 'upHideNow()');
+  });
+
+  test("Settings > What's new lists the released versions, the newest open", async ({ app }) => {
+    const { page } = app;
+    await js(page, "openPrefs();pfShow('news')");
+    const versions = page.locator('.prefs .wn-ver');
+    await expect.poll(() => versions.count()).toBeGreaterThan(3);
+    await expect(versions.first()).toHaveAttribute('open', '');
+    await expect(versions.nth(1)).not.toHaveAttribute('open', '');
+    await js(page, 'closePrefs(true)');
+  });
+
   test('without notes the popup still works', async ({ app }) => {
     const { page } = app;
     await fake(page);

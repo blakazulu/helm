@@ -12,6 +12,10 @@ test.describe('the mic button', { tag: ['@app', '@cockpit'] }, () => {
     // a stand-in window: its session only notes what is typed
     await js(page, `window.__mic=(()=>{const t=tiles.find(t=>t.term),typed=[];t.kind='agent';t.sess={...t.sess,write:s=>typed.push(s)};micAdd(t);return {t,typed};})()`);
     const mic = page.locator('.tile .mic');
+    // the terminal's text ends before the button's column
+    await expect
+      .poll(() => js<boolean>(page, `__mic.t.el.querySelector('.xterm-screen').getBoundingClientRect().right<=__mic.t.el.querySelector('.mic').getBoundingClientRect().left`))
+      .toBe(true);
     const screen = (s: string) => {
       const ESC = String.fromCharCode(27);
       return js(page, `new Promise(r=>__mic.t.term.write(${JSON.stringify(`${ESC}[2J${ESC}[H${s}`)},r))`);
