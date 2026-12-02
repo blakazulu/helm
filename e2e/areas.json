@@ -36,7 +36,8 @@
     "@update": "the update check and the update popup",
     "@admin": "start as administrator, Run as administrator",
     "@close": "closing Helm and windows that ask first",
-    "@dialogs": "questions, toasts and long text in them"
+    "@dialogs": "questions, toasts and long text in them",
+    "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into"
   },
   "smoke": "@smoke",
   "rust": {
@@ -142,6 +143,7 @@
       { "anchor": "/* ---- Claude popover:", "tags": ["@rail"] },
       { "anchor": "/* ==================== agent cockpit ====================", "tags": ["@cockpit"] },
       { "anchor": "/* ==================== dev servers and the preview window", "tags": ["@devservers"] },
+      { "anchor": "/* ==================== git in the window (round 25", "tags": ["@wingit", "@git"] },
       { "anchor": "/* ==================== Ship ====================", "tags": ["@ship"] },
       { "anchor": "/* ==================== the demo's Claude", "tags": ["@cockpit"] },
       { "anchor": "/* ==================== app icon ====================", "tags": ["@boot"] },

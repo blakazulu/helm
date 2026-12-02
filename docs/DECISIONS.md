@@ -235,3 +235,13 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 ## What's new (round 24, 2026-12-02)
 
 - Picked variant 1 (`mockups/round24/1-sheet.html`): the update popup keeps a short line per change and gets **Show changes**, which opens a centered sheet with the new release only. Past versions are in **Settings > What's new**, one fold-out per version, read from `CHANGELOG.md` built into the program. **Check now** closes Settings when it finds a new version.
+
+## Needs you (2026-12-02)
+
+- The user: "Needs you" pops up only when a reply from Claude comes in and needs answers. Never from re-reading an old question, and not while you are already typing your answer.
+
+## Git in the window (round 25, 2026-12-02)
+
+- Picked variant 1, "Chip" (`mockups/round25/window-git.html`): a git chip in every terminal and Claude window's bar, after the shell name: branch, ahead / behind, a dot for uncommitted changes.
+- The user's correction: **hovering the chip shows nothing** (only its tooltip). A **click** opens the menu: Pull, Push, Fetch, then **Switch branch** and **Merge <branch> into**, each opening a sub-menu of branches beside it, the same way.
+- New Claude windows (a folder dropped on the Claude button, a folder's "Claude in ...", the shortcut) open in the middle of the visible board, not at its right edge.

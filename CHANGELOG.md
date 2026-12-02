@@ -9,6 +9,17 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-03
+
+### Added
+
+- Git in every terminal and Claude window: a chip in the title bar shows the branch, how many commits are waiting to be pushed or pulled, and a dot when there are uncommitted changes. Click it for Pull, Push and Fetch, plus two menus that open beside it: Switch branch (local and remote branches, the most recent first) and Merge into (Helm switches to that branch, merges yours into it, can push it, and switches back). It asks first when a Claude window is working in the project, and shows what git said when something goes wrong.
+
+### Fixed
+
+- "Needs you" now appears only when a reply from Claude arrives and asks you something: a question as Claude finishes, a permission prompt or a choice menu. It no longer pops up later from the same old question (for example while you type, scroll or resize), and once you have started typing your answer in that window it stays quiet.
+- A Claude window started by dropping a folder on "Drop a folder for Claude", from a folder's right-click menu or with the shortcut now opens in the middle of the screen, not at the far right. A second one steps a little down and right so both stay visible.
+
 ## [0.11.7] - 2026-12-02
 
 ### Changed

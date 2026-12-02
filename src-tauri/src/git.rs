@@ -281,6 +281,8 @@ pub fn ship_refusal(args: &[String]) -> Option<String> {
                 "-vv",
                 "--all",
                 "--remotes",
+                // the window's git menu lists the most recent branches first
+                "--sort=-committerdate",
             ];
             if after.iter().any(|a| !READ.contains(a)) {
                 return Some("Ship only lists branches".into());
@@ -856,6 +858,10 @@ mod tests {
             &["remote", "get-url", "origin"],
             &["show", "origin/main:package.json"],
             &["checkout", "staging"],
+            // the window's git menu
+            &["branch", "-vv", "--sort=-committerdate"],
+            &["branch", "-r", "--sort=-committerdate"],
+            &["merge", "--ff-only", "origin/main"],
         ] {
             assert_eq!(ship_refusal(&v(ok)), None, "{ok:?}");
         }
