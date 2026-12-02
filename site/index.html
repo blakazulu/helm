@@ -3,20 +3,314 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HELM is coming</title>
-<meta name="description" content="HELM is coming.">
+<title>Helm: run all your coding agents on one board</title>
+<meta name="description" content="Helm is a free, open source desktop terminal for Windows. See every Claude Code agent, terminal and project on one board, and try it in your browser.">
 <link rel="canonical" href="https://helm.esekpo.co.il/">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23fff'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='700' text-anchor='middle' fill='%23000'%3EH%3C/text%3E%3C/svg%3E">
+<meta name="theme-color" content="#0b0b14">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Helm">
+<meta property="og:title" content="Helm: run all your coding agents on one board">
+<meta property="og:description" content="Helm is a free, open source desktop terminal for Windows. See every Claude Code agent, terminal and project on one board, and try it in your browser.">
+<meta property="og:url" content="https://helm.esekpo.co.il/">
+<meta property="og:image" content="https://helm.esekpo.co.il/media/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Helm board, with Claude asking to edit a file">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/icon.png">
 <style>
-html{scrollbar-color:#000 #fff}
-::-webkit-scrollbar{width:12px}::-webkit-scrollbar-track{background:#fff}::-webkit-scrollbar-thumb{background:#000;border:3px solid #fff;border-radius:8px}
-html,body{height:100%;margin:0}
-body{background:#fff;color:#000;display:flex;align-items:center;justify-content:center;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
-h1{font-size:clamp(2rem,8vw,5rem);font-weight:800;letter-spacing:.04em;margin:0;text-align:center;padding:1rem}
+/* Look: mockups/round20/1-helm-glass.html (docs/superpowers/specs/2026-12-01-site-design.md). Only the header blurs. */
+:root{--ground:#0b0b14;--text:rgba(255,255,255,.94);--dim:rgba(235,235,245,.76);--soft:rgba(235,235,245,.66);--card:#1a1a24;--line:rgba(255,255,255,.14);--blue:#0071e3;--focus:#64D2FF;
+  --ui:"Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif;--display:"Segoe UI Variable Display","Segoe UI",system-ui,-apple-system,sans-serif;--mono:"Cascadia Mono","Cascadia Code",ui-monospace,Consolas,Menlo,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:96px;color-scheme:dark;background:var(--ground)}
+body{position:relative;z-index:0;display:flow-root;margin:0;color:var(--text);font:400 1.0625rem/1.55 var(--ui);overflow-x:clip;-webkit-text-size-adjust:100%}
+body::before{content:"";position:absolute;z-index:-1;inset:0 0 auto;height:1200px;background:radial-gradient(50% 45% at 12% 30%,#173a5c88,transparent),radial-gradient(45% 42% at 90% 28%,#5c1a2c77,transparent),radial-gradient(50% 40% at 60% 90%,#5a3a0c55,transparent)}
+h1,h2,p,ul,figure{margin:0;padding:0}ul{list-style:none}
+img,video{display:block;width:100%;height:auto}
+a{color:inherit}button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+h1,h2{font-family:var(--display);font-weight:700;text-wrap:balance}
+h1{font-size:clamp(2.5rem,5.2vw,4.5rem);line-height:1.04;letter-spacing:-.03em;max-width:20ch;margin:0 auto}
+h2{font-size:clamp(2rem,3.8vw,3.25rem);line-height:1.1;letter-spacing:-.025em}
+.skip{position:absolute;left:16px;top:-80px;z-index:20;padding:12px 18px;border-radius:12px;background:#fff;color:#000}.skip:focus{top:12px}
+
+header{position:sticky;top:12px;z-index:5;width:min(1120px,calc(100% - 32px));margin:12px auto 0;display:flex;justify-content:space-between;align-items:center;gap:16px;padding:8px 8px 8px 16px;border-radius:18px;background:rgba(28,28,36,.72);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%);box-shadow:inset 0 1px var(--line),0 10px 30px rgba(0,0,0,.3)}
+.brand{display:flex;gap:10px;align-items:center;min-height:44px;text-decoration:none;font-weight:700;border-radius:10px}.brand img{width:28px}
+nav{display:flex;gap:8px;align-items:center}
+nav a:not(.btn){display:flex;align-items:center;min-height:44px;padding:0 10px;border-radius:10px;color:var(--dim);text-decoration:none}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 22px;border:0;border-radius:14px;font-weight:600;text-decoration:none;color:#fff;background:#2a2a36;box-shadow:inset 0 1px var(--line);transition:transform .1s ease-out,background-color .2s}
+.btn:active{transform:scale(.97)}
+.btn.pri{background:var(--blue)}.btn.sm{min-height:44px;padding:8px 16px;border-radius:11px}
+@media (hover:hover) and (pointer:fine){.btn:hover{background:#363644}.btn.pri:hover{background:#0068d1}nav a:not(.btn):hover{color:#fff}}
+
+.hero{text-align:center;padding:44px 24px 0}
+.sub{max-width:62ch;margin:18px auto 22px;color:var(--dim);font-size:1.1875rem}
+.cta{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.fact{margin-top:14px;color:var(--soft);font-size:.9375rem}
+
+/* the demo: a still with a button, then Helm itself in the same frame. Small and touch screens get a clip and a link,
+   but a demo that is already open stays open when its window gets smaller ([data-open]) */
+#demo{max-width:1288px;margin:0 auto;padding:0 24px}
+.big{display:none}
+@media (min-width:1024px) and (hover:hover) and (pointer:fine){.big{display:block}.small{display:none!important}}
+#demo[data-open] .big{display:block}#demo[data-open] .small{display:none!important}
+.bar{display:flex;gap:8px;justify-content:flex-end;align-items:center;min-height:56px;visibility:hidden}
+[data-open] .bar{visibility:visible}
+#demo-status{margin-right:auto;color:var(--dim)}
+#demo-frame{position:relative;width:100%;aspect-ratio:1440/860;min-height:600px;border-radius:22px;overflow:hidden;background:var(--ground);box-shadow:0 0 0 1px var(--line),0 40px 120px rgba(0,0,0,.6);animation:rise .7s cubic-bezier(.32,.72,0,1) both}
+@keyframes rise{from{opacity:0;transform:translateY(24px) scale(.98)}}
+#demo-frame picture,#demo-frame picture img,#demo-frame iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#demo-frame picture{z-index:1}#demo-frame picture img{object-fit:cover;object-position:top}
+#demo-frame[data-state=ready] picture{visibility:hidden}
+#demo-try{position:absolute;inset:0;z-index:2;width:100%;border:0;padding:0;background:none;border-radius:22px}
+#demo-try:focus-visible{outline-offset:-6px}
+#demo-try span{position:absolute;left:50%;top:30%;translate:-50% 0;font-size:1.125rem;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+[data-open] #demo-try{display:none}
+#demo-slow{position:absolute;z-index:3;left:50%;top:30%;translate:-50% 0;width:min(420px,calc(100% - 32px));padding:20px;border-radius:18px;background:var(--card);box-shadow:0 0 0 1px var(--line),0 20px 60px rgba(0,0,0,.6);text-align:center}
+#demo-slow p{margin-bottom:14px}#demo-slow[hidden]{display:none}
+.note{margin-top:18px;text-align:center;color:var(--soft);font-size:.9375rem}
+.small{margin-top:36px;text-align:center}.small .btn{margin-top:18px}
+
+main>section.part{max-width:1288px;margin:clamp(88px,11vw,148px) auto 0;padding:0 24px;text-align:center}
+.part>p{max-width:56ch;margin:16px auto 0;color:var(--dim)}
+.clip{position:relative;max-width:780px;margin:36px auto 0;border-radius:20px;overflow:hidden;background:var(--card);box-shadow:0 0 0 1px var(--line),0 30px 80px rgba(0,0,0,.5)}
+.clip video{aspect-ratio:780/584}
+.clip button{display:block;margin:8px 8px 8px auto;min-width:72px;min-height:44px;padding:8px 14px;border:0;border-radius:12px;background:#14141c;box-shadow:0 0 0 1px rgba(255,255,255,.3);font-size:.9375rem;font-weight:600}
+.small .clip{margin-top:0}
+
+.picks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:44px}
+.picks li{position:relative;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line)}
+.picks img{border-radius:16px}
+.picks .on{box-shadow:0 0 0 3px #30D158}
+.picks b{position:absolute;left:50%;top:-16px;translate:-50% 0;padding:4px 14px;border-radius:999px;background:#30D158;color:#04210d;font-size:.9375rem}
+.sent{display:block;width:fit-content;max-width:100%;margin:32px auto 0;padding:14px 18px;border-radius:14px;background:var(--card);box-shadow:0 0 0 1px var(--line);font:400 .9375rem/1.5 var(--mono);overflow-wrap:anywhere;text-align:left}
+.sent::before{content:"> ";color:#E08A6D}
+.part .end{margin-top:18px;color:var(--text);font-weight:600}
+
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:36px 0 24px;text-align:left}
+.cards li{padding:22px;border-radius:16px;background:var(--card);box-shadow:0 0 0 1px var(--line);color:var(--dim)}
+.cards b{display:block;margin-bottom:6px;color:var(--text)}
+.cards.two{grid-template-columns:repeat(2,minmax(0,1fr));max-width:860px;margin-inline:auto}
+#get .cta{margin-top:28px}
+#get .check{margin-top:28px;font-size:.9375rem}
+.cmd{max-width:640px;margin:10px auto 0;padding:12px 16px;border-radius:12px;background:var(--card);box-shadow:0 0 0 1px var(--line);font:400 .875rem/1.5 var(--mono);text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}
+footer{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;max-width:1288px;margin:clamp(88px,11vw,148px) auto 0;padding:24px 24px 96px;border-top:1px solid var(--line);color:var(--soft);font-size:.9375rem}
+footer a{display:flex;align-items:center;min-height:44px}footer p{margin-left:auto}
+
+@media (max-width:760px){
+  nav a:not(.btn){display:none}
+  .hero{padding:40px 16px 0}#demo,main>section.part,footer{padding-inline:16px}
+  .picks,.cards,.cards.two{grid-template-columns:minmax(0,1fr)}.picks{gap:32px}
+  footer p{margin-left:0}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-transparency:reduce){header{background:#1c1c24;-webkit-backdrop-filter:none;backdrop-filter:none}}
+@media (prefers-contrast:more){:root{--dim:#fff;--soft:#fff;--line:rgba(255,255,255,.7)}header{background:#1c1c24;-webkit-backdrop-filter:none;backdrop-filter:none}.picks li,.cards li,.clip,.sent{border:1px solid #fff}}
 </style>
 </head>
 <body>
-<main><h1>HELM IS COMING</h1></main>
+<a class="skip" href="#main">Skip to the page</a>
+<header id="top">
+  <a class="brand" href="#top"><img src="media/icon.png" alt="" width="28" height="28">Helm</a>
+  <nav aria-label="Page"><a href="#demo">Demo</a><a href="#agents">Features</a><a class="btn pri sm" href="#get">Get Helm</a></nav>
+</header>
+
+<main id="main">
+<section class="hero">
+  <h1>Run all your coding agents on one board</h1>
+  <p class="sub">Helm is a desktop terminal for Windows. Claude Code agents, terminals and files from every project stay in view, so you always know which agent needs you.</p>
+  <div class="cta"><a class="btn pri" href="#get">Get Helm</a><a class="btn" href="https://github.com/blakazulu/helm">View on GitHub</a></div>
+  <p class="fact">Free and open source. Windows 10 and 11.</p>
+</section>
+
+<section id="demo" aria-label="Demo">
+  <div class="big">
+    <div class="bar">
+      <span id="demo-status" role="status"></span>
+      <a class="btn sm" href="/demo/" target="_blank" rel="noopener">Full screen</a>
+      <button class="btn sm" id="demo-close" type="button">Close demo</button>
+    </div>
+    <div id="demo-frame" data-state="idle">
+      <picture>
+        <!-- each still is the scene that the demo opens with at that frame width (tools/site-scene.js); other screens get an empty picture -->
+        <source media="(min-width:1148px) and (hover:hover) and (pointer:fine)" srcset="media/hero-full.webp" width="2480" height="1480">
+        <source media="(min-width:1024px) and (hover:hover) and (pointer:fine)" srcset="media/hero-narrow.webp" width="1952" height="1200">
+        <img src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" alt="Helm's board: terminals on the left, and Claude on the right asking to edit auth.ts" width="1440" height="860">
+      </picture>
+      <button id="demo-try" type="button"><span class="btn pri" data-pill>Try the demo</span></button>
+      <div id="demo-slow" hidden><p>The demo is taking longer than usual.</p><div class="cta"><button class="btn pri sm" id="demo-again" type="button">Try again</button><a class="btn sm" href="/demo/" target="_blank" rel="noopener">Full screen</a></div></div>
+    </div>
+    <p class="note">Sample files and pretend shells. Some shortcuts only work in the app.<br>With a keyboard, F8 goes to Claude's question, and Shift+F8 leaves the demo.</p>
+  </div>
+  <div class="small">
+    <div class="clip">
+      <video data-clip muted loop playsinline preload="none" width="780" height="584" poster="media/agents.webp" data-src="media/agents.mp4" aria-label="Claude asks to edit a file in Helm, gets a one-click Yes, and goes on working"></video>
+      <button type="button" data-clip-toggle data-name="agents clip">Play</button>
+    </div>
+    <a class="btn" href="/demo/" target="_blank" rel="noopener">Open the demo (best on a computer)</a>
+  </div>
+</section>
+
+<section class="part" id="agents">
+  <h2>Know which agent needs you.</h2>
+  <p>When Claude asks something, its window turns amber. Answer with one click. Helm checks the question again before it types anything.</p>
+  <div class="big"><div class="clip">
+    <video data-clip muted loop playsinline preload="none" width="780" height="584" poster="media/agents.webp" data-src="media/agents.mp4" aria-label="Claude asks to edit a file in Helm, gets a one-click Yes, and goes on working"></video>
+    <button type="button" data-clip-toggle data-name="agents clip">Play</button>
+  </div></div>
+</section>
+
+<section class="part" id="mockups">
+  <h2>Claude makes the mockups. You pick one.</h2>
+  <p>Ask for a few designs, and Helm lists them all next to a full-size view. Choose one, and Send to Claude tells the Claude that made them which one you picked.</p>
+  <ul class="picks">
+    <li class="on"><b>Picked</b><img src="media/mockup-1.webp" width="800" height="500" loading="lazy" alt="The first mockup of this page: dark, with a glass header"></li>
+    <li><img src="media/mockup-2.webp" width="800" height="500" loading="lazy" alt="The second mockup: light, with one green accent"></li>
+    <li><img src="media/mockup-3.webp" width="800" height="500" loading="lazy" alt="The third mockup: huge black capitals on off-white, with red buttons"></li>
+  </ul>
+  <code class="sent">Go with 1-helm-glass.html (mockups/round20/1-helm-glass.html).</code>
+  <p class="end">That's how we picked this page.</p>
+</section>
+
+<section class="part" id="servers">
+  <h2>Every running server, and your phone one scan away.</h2>
+  <p>See which projects have a server running, and on which port. Preview it at phone, tablet or desktop size, or scan the QR code to open it on your phone over the same Wi-Fi.</p>
+  <div class="clip">
+    <video data-clip muted loop playsinline preload="none" width="780" height="584" poster="media/servers.webp" data-src="media/servers.mp4" aria-label="A dev server starts in Helm, opens in a phone-size preview, and shows its QR code"></video>
+    <button type="button" data-clip-toggle data-name="dev servers clip">Play</button>
+  </div>
+</section>
+
+<section class="part" id="drift">
+  <h2>Your agents work. You sail.</h2>
+  <p>Drift is a small boat game behind your windows, which become islands. It pauses when Claude needs you.</p>
+  <div class="clip">
+    <video data-clip muted loop playsinline preload="none" width="780" height="584" poster="media/drift.webp" data-src="media/drift.mp4" aria-label="A boat picks up a light between two Helm windows, then the game pauses because Claude asks a question"></video>
+    <button type="button" data-clip-toggle data-name="Drift clip">Play</button>
+  </div>
+</section>
+
+<section class="part" id="built">
+  <h2>How it's built</h2>
+  <ul class="cards">
+    <li><b>Rust and Tauri 2</b>A Rust backend runs the shells, files and git. Terminals are xterm.js, drawn on the GPU, and search uses ripgrep's engine.</li>
+    <li><b>Push all</b>One button pushes every project that is ready, each by its own steps. Helm never force-pushes.</li>
+    <li><b>Quiet logs</b>Helm's logs never hold terminal output, file contents, the clipboard or anything you type.</li>
+  </ul>
+  <a class="btn" href="https://github.com/blakazulu/helm/blob/master/ARCHITECTURE.md">Read the architecture</a>
+</section>
+
+<section class="part" id="get">
+  <h2>Get Helm</h2>
+  <!-- get:start (the installer job replaces this part) -->
+  <p>Download the installer for Windows 10 and 11. It is not signed, so Windows may warn you the first time.</p>
+  <div class="cta"><a class="btn pri" href="https://github.com/blakazulu/helm/releases/latest">Download for Windows</a><a class="btn" href="https://github.com/blakazulu/helm#build-it-yourself">Build it yourself</a></div>
+  <p class="check">To check the file you downloaded, compare its hash with <b>SHA256SUMS.txt</b> on the release page, or verify its build record:</p>
+  <pre class="cmd"><code>Get-FileHash .\Helm_&lt;version&gt;_x64-setup.exe</code></pre>
+  <pre class="cmd"><code>gh attestation verify .\Helm_&lt;version&gt;_x64-setup.exe --repo blakazulu/helm</code></pre>
+  <!-- get:end -->
+  <ul class="cards two">
+    <li><b>Starts as administrator</b>This is the default, and Windows asks once each time Helm opens. Turn it off in Settings &gt; Administrator.</li>
+    <li><b>Adds hooks to Claude Code</b>The installer backs up Claude Code's settings, then adds hooks. They tell Helm what each agent is doing, and tell Claude in Helm windows where to save mockups. Remove them in Settings &gt; Agents. Uninstalling Helm removes them too.</li>
+  </ul>
+</section>
+</main>
+
+<footer>
+  <a href="https://github.com/blakazulu/helm/blob/master/LICENSE">MIT License</a><a href="https://github.com/blakazulu/helm">GitHub</a><a href="https://github.com/blakazulu/helm/blob/master/CHANGELOG.md">Changelog</a>
+  <p>Helm is not affiliated with Anthropic.</p>
+</footer>
+
+<script>
+/* the demo frame: idle -> loading -> ready, or slow after 15 s (a late ready still counts) */
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const demo = $('demo'), frame = $('demo-frame'), status = $('demo-status'), slow = $('demo-slow');
+  let iframe = null, timer = 0;
+  function set(state, text) {
+    frame.dataset.state = state;
+    status.textContent = text;
+    slow.hidden = state !== 'slow';
+  }
+  /* each start has its own iframe, so a message or a timer from an earlier start finds nothing to change */
+  function stop() {
+    clearTimeout(timer);
+    iframe?.remove();
+    iframe = null;
+  }
+  function start() {
+    stop();
+    demo.dataset.open = '';
+    const mine = iframe = document.createElement('iframe');
+    mine.src = '/demo/';
+    mine.title = 'The Helm demo';
+    frame.prepend(mine);
+    set('loading', 'Starting the demo');
+    timer = setTimeout(() => { if (iframe === mine) set('slow', ''); }, 15000);
+    $('demo-close').focus({ preventScroll: true });
+  }
+  addEventListener('message', (e) => {
+    if (!iframe || e.origin !== location.origin || e.source !== iframe.contentWindow) return;
+    /* Shift+F8 in the demo: its terminals keep Tab for themselves */
+    if (e.data?.type === 'helm-demo-leave') { $('demo-close').focus(); return; }
+    if (e.data?.type !== 'helm-demo-ready') return;
+    clearTimeout(timer);
+    set('ready', '');
+  });
+  $('demo-try').addEventListener('click', start);
+  $('demo-again').addEventListener('click', start);
+  $('demo-close').addEventListener('click', () => {
+    stop();
+    delete demo.dataset.open;
+    set('idle', '');
+    const next = $('demo-try').offsetParent ? $('demo-try') : demo.querySelector('.small > .btn');
+    next.focus({ preventScroll: true });
+  });
+})();
+</script>
+<script>
+/* clips: loaded when they come near, played while at least half is on screen. What the visitor chose with the button
+   wins. With reduced motion or data saver nothing starts, or loads, before Play */
+(() => {
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const auto = () => !still.matches && !navigator.connection?.saveData;
+  const clips = new Map();
+  for (const video of document.querySelectorAll('[data-clip]')) {
+    const button = video.parentElement.querySelector('[data-clip-toggle]');
+    const clip = { video, seen: false, choice: null };
+    clip.label = () => {
+      const word = video.paused ? 'Play' : 'Pause';
+      button.textContent = word;
+      button.setAttribute('aria-label', word + ' ' + button.dataset.name);
+    };
+    clip.load = () => { if (!video.getAttribute('src')) { video.preload = 'auto'; video.src = video.dataset.src; } };
+    clip.update = () => {
+      if (clip.seen && (clip.choice ?? auto())) { clip.load(); video.play().catch(clip.label); }
+      else video.pause();
+    };
+    for (const type of ['play', 'pause']) video.addEventListener(type, clip.label);
+    button.addEventListener('click', () => { clip.choice = video.paused; clip.seen = true; clip.update(); });
+    clip.label();
+    clips.set(video, clip);
+  }
+  still.addEventListener('change', () => { for (const clip of clips.values()) clip.update(); });
+  const near = new IntersectionObserver((list) => {
+    for (const e of list) if (e.isIntersecting && auto()) { clips.get(e.target).load(); near.unobserve(e.target); }
+  }, { rootMargin: '200px' });
+  const onScreen = new IntersectionObserver((list) => {
+    for (const e of list) {
+      const clip = clips.get(e.target);
+      clip.seen = e.intersectionRatio >= 0.5;
+      clip.update();
+    }
+  }, { threshold: [0, 0.5] });
+  /* after the page itself has loaded */
+  const watch = () => { for (const video of clips.keys()) { near.observe(video); onScreen.observe(video); } };
+  if (document.readyState === 'complete') watch(); else addEventListener('load', watch);
+})();
+</script>
 <script>window.A11yConfig={siteKey:"6Rswuxxj54DmGetFpv4HkAWGEh85bWpc",language:"en"};</script>
 <script src="https://shayach.co.il/v1/widget.js" defer></script>
 </body>

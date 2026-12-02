@@ -1,3 +1,17 @@
-# HELM
+# Helm
 
-HELM is coming.
+> Helm is a free, open source (MIT) desktop terminal for Windows 10 and 11. It is for developers who run several Claude Code agents at once, and keeps agents, terminals and files from every project on one board.
+
+- Agents: see which Claude Code agent is working, waiting or done, and answer its questions with one click. Helm checks the question again before it types anything.
+- Mockups: when Claude makes design mockups, Helm lists them all next to a full-size view. Pick one, and Helm tells the Claude that made them.
+- Dev servers: see which projects have a server running and on which port, preview it at phone, tablet or desktop size, or scan a QR code to open it on a phone on the same Wi-Fi.
+- Drift: a small boat game behind the windows. It pauses when Claude needs you.
+
+Helm is built with Rust and Tauri 2. It is not affiliated with Anthropic.
+
+## Links
+
+- [Website, with a demo that runs in the browser](https://helm.esekpo.co.il/)
+- [Download for Windows (latest release)](https://github.com/blakazulu/helm/releases/latest)
+- [Source code](https://github.com/blakazulu/helm)
+- [README, with how to get Helm](https://github.com/blakazulu/helm#readme)
