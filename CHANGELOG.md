@@ -17,7 +17,6 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
-- Reorganized the Claude instructions into smaller topic files.
 - The installer now looks like Helm: its own side picture and icon, plainer wording, and no folder page (Helm always installs for your user, in one place).
 
 ### Added
