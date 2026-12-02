@@ -884,7 +884,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .tile:focus{outline:0}
 
 /* ---- mission control strip ---- */
-.strip{position:absolute;bottom:12px;left:50%;translate:-50% 0;z-index:25;display:flex;align-items:center;gap:2px;padding:4px;border-radius:14px;
+.strip{position:absolute;bottom:12px;left:50%;translate:calc(-50% + var(--cx,0px)) 0;z-index:25;display:flex;align-items:center;gap:2px;padding:4px;border-radius:14px;
   background:rgba(30,30,38,.72);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:inset 0 .5px 0 var(--edge),0 12px 30px rgba(0,0,0,.4);
   max-width:calc(100% - 16px);overflow:hidden;transition:box-shadow 200ms ease-out}
 .strip[hidden]{display:none}
@@ -5832,12 +5832,20 @@ function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.
 const STRIP_KEY='canvas-terminal-strip';
 function placeStrip(){
   const s=store.get(STRIP_KEY);
-  if(!s){strip.classList.remove('placed');strip.style.left=strip.style.top=strip.style.width=strip.style.height='';fitStrip();return;}
+  if(!s){strip.classList.remove('placed');strip.style.left=strip.style.top=strip.style.width=strip.style.height='';fitStrip();stripCenter();return;}
   strip.classList.add('placed');const W=surface.clientWidth,H=surface.clientHeight;
   strip.style.width=s.w?Math.min(s.w,W-16)+'px':'';strip.style.height=s.h?Math.min(s.h,H-16)+'px':'';fitStrip();
   const w=strip.offsetWidth,h=strip.offsetHeight;
   strip.style.left=clamp(8,s.x,Math.max(8,W-w-8))+'px';strip.style.top=clamp(8,s.y,Math.max(8,H-h-8))+'px';
 }
+/* a bar nobody moved sits in the middle of the window, not of the board beside the sidebar; a wide one stays on the board.
+   A translate, so the bar's own size and wrapping never depend on it. */
+function stripCenter(){
+  if(strip.hidden||strip.classList.contains('placed'))return;
+  const w=surface.offsetWidth,win=surface.parentElement.clientWidth/2-surface.offsetLeft-w/2,room=Math.max(0,w/2-strip.offsetWidth/2-8);
+  strip.style.setProperty('--cx',clamp(-room,win,room).toFixed(1)+'px');
+}
+{const ro=new ResizeObserver(stripCenter);ro.observe(surface);ro.observe(strip);}
 function stripRect(){const r=strip.getBoundingClientRect(),sr=surface.getBoundingClientRect();return{x:r.left-sr.left,y:r.top-sr.top,w:r.width,h:r.height};}
 function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),y:Math.round(r.y),w:strip.style.width?Math.round(r.w):0,h:strip.style.height?Math.round(r.h):0});}
 {
@@ -6286,7 +6294,7 @@ function picClick(t,e){
   else if(a==='again'){const x=t.pics?.at(-1);if(!x)return;const q=quotePaths(t,[x.path]);if(q!=null){picWait(t,x.path);t.sess.write(picText(t,x.path,q));x.sent=false;picPaint(t);}t.term?.focus();}
 }
 /* ---- paths in terminal output: underlined on hover when they exist, a click gives a menu, Ctrl+click opens.
-   Only the line under the pointer is read (xterm asks per hovered line), never output as it arrives; results are cached for a
+   Only the lines around the pointer are read (xterm asks per hovered line), never output as it arrives; results are cached for a
    few seconds. Paths are never logged. Executables ask before they run. ---- */
 const TL_EXEC=/\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|wsf|lnk|reg|jar)$/i,TL_SEEN=new Map();
 const TL_START=/^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\w.@+\-]+[\\/])/;
@@ -6311,19 +6319,45 @@ function pathsIn(text,cwd){
     out.push([at,tok.length,abs.replace(/[\\/]+/g,FS.sep)]);}
   return out;
 }
+/* The text around buffer row y (0-based) as logical lines. A row the terminal wrapped continues its line. A program such as
+   Claude Code wraps long lines itself and indents the rest: a line that fills the width may continue on the next one
+   (joined without that indent). Only a path that exists proves a join, so prose that merely fills a row links nothing new. */
+const TL_EDGE=8,TL_JOIN=4;
+function softLine(buf,y){
+  let s=y;while(s>0&&buf.getLine(s)?.isWrapped)s--;
+  let text='',n=s;for(;;n++){const ln=buf.getLine(n);if(!ln)break;const more=buf.getLine(n+1)?.isWrapped;text+=ln.translateToString(!more);if(!more)break;}
+  return {s,e:n,text};
+}
+function runsOn(a,b,cols){const last=a.text.length-(a.e-a.s)*cols;return last>=cols-TL_EDGE&&/\S$/.test(a.text)&&/^ {0,12}\S/.test(b.text);}
+/* the joined lines through row y, or null when nothing joins: text, and where each of its characters is on screen */
+function joinedLine(buf,own,cols){
+  const parts=[own];
+  for(let i=0;i<TL_JOIN&&parts[0].s>0;i++){const p=softLine(buf,parts[0].s-1);if(!runsOn(p,parts[0],cols))break;parts.unshift(p);}
+  for(let i=0;i<TL_JOIN;i++){const a=parts[parts.length-1];if(!buf.getLine(a.e+1))break;const b=softLine(buf,a.e+1);if(!runsOn(a,b,cols))break;parts.push(b);}
+  if(parts.length<2)return null;
+  let text='';const segs=parts.map((p,i)=>{const skip=i?p.text.length-p.text.trimStart().length:0,at=text.length;text+=p.text.slice(skip);return {at,skip,s:p.s};});
+  return {text,segs,at:i=>{let g=segs[0];for(const x of segs)if(x.at<=i)g=x;const k=i-g.at+g.skip;return {x:k%cols+1,y:g.s+Math.floor(k/cols)+1};}};
+}
 function termLinks(t,term,host){
   term.registerLinkProvider({provideLinks(y,cb){
-    const buf=term.buffer.active;let s0=y-1;while(s0>0&&buf.getLine(s0)?.isWrapped)s0--;
-    let text='',n=s0;for(;;n++){const ln=buf.getLine(n);if(!ln)break;const more=buf.getLine(n+1)?.isWrapped;text+=ln.translateToString(!more);if(!more)break;}
-    if(text.length>800||!/[\\/]/.test(text))return cb(undefined);
-    const cols=term.cols,cand=pathsIn(text,t.cwd);if(!cand.length)return cb(undefined);
-    Promise.all(cand.map(async([at,len,path])=>{
-      const e=at+len-1,sy=s0+Math.floor(at/cols)+1,ey=s0+Math.floor(e/cols)+1;if(y<sy||y>ey)return null;
-      const kind=await pathKind(path);if(!kind)return null;
-      return {range:{start:{x:at%cols+1,y:sy},end:{x:e%cols+1,y:ey}},text:text.substr(at,len),decorations:{underline:true,pointerCursor:true},
+    const buf=term.buffer.active,cols=term.cols,own=softLine(buf,y-1),found=[];
+    const add=(line,at,crosses)=>{if(line.text.length>800||!/[\\/]/.test(line.text))return;
+      for(const [i,len,path] of pathsIn(line.text,t.cwd)){
+        if(crosses&&!line.segs.some(g=>g.at>i&&g.at<i+len))continue;
+        const a=at(i),b=at(i+len-1);if(y<a.y||y>b.y)continue;
+        found.push({a,b,path,text:line.text.substr(i,len)});}};
+    /* joined ones first: the whole path wins over the half of it on one row */
+    const joined=joinedLine(buf,own,cols);if(joined)add(joined,joined.at,true);
+    add(own,i=>({x:i%cols+1,y:own.s+Math.floor(i/cols)+1}),false);
+    if(!found.length)return cb(undefined);
+    Promise.all(found.map(async f=>{
+      const kind=await pathKind(f.path);if(!kind)return null;const path=f.path;
+      return {range:{start:f.a,end:f.b},text:f.text,decorations:{underline:true,pointerCursor:true},
         hover:()=>{t.hoverLink={path,kind};},leave:()=>{if(t.hoverLink?.path===path)t.hoverLink=null;},
         activate:(ev)=>{if(ev.button!==0||!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}};
-    })).then(ls=>cb(ls.filter(Boolean)),()=>cb(undefined));}});
+    })).then(ls=>{const n=p=>(p.y-1)*cols+p.x,kept=[];
+      for(const l of ls)if(l&&!kept.some(k=>n(l.range.start)<=n(k.range.end)&&n(l.range.end)>=n(k.range.start)))kept.push(l);
+      cb(kept);},()=>cb(undefined));}});
   /* The menu comes from a plain click only: a drag selects text, Shift+click extends a selection and a double-click selects
      the word (so the click waits a beat for a second one, as the sidebar's file rows do). Listened for on the way down, since
      a program that takes the mouse has xterm stop the event. */

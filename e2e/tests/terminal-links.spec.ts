@@ -131,6 +131,41 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
   });
 });
 
+test.describe('wrapped paths in terminal output', { tag: ['@demo', '@terminal'] }, () => {
+  test('a path wrapped by the program or by the terminal is one link on both rows', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('nebula-app')`);
+    const sep = await js<string>(page, 'FS.sep');
+    const file = `${top}${sep}src${sep}index.ts`;
+    const idx = await js<number>(page, `(()=>{const t=createTerm({cwd:${JSON.stringify(top)},x:60,y:70,w:520,h:420,link:front,type:null});return tiles.indexOf(t);})()`);
+    const cols = await js<number>(page, `tiles[${idx}].term.cols`);
+    /** Writes the lines on a clear screen and returns the paths linked on screen row y (1-based). */
+    const links = async (lines: string[], y: number) => {
+      const ESC = String.fromCharCode(27);
+      const NL = String.fromCharCode(13, 10);
+      const out = `${ESC}[2J${ESC}[3J${ESC}[H${lines.join(NL)}${NL}`;
+      return js<string[]>(
+        page,
+        `new Promise(done=>{const t=tiles[${idx}],term=t.term;term.write(${JSON.stringify(out)},()=>{
+          let p;const real=term.registerLinkProvider;term.registerLinkProvider=x=>{p=x;};termLinks({cwd:t.cwd},term,document.createElement('div'));term.registerLinkProvider=real;
+          p.provideLinks(${y},ls=>done((ls||[]).map(l=>l.text)));});})`,
+      );
+    };
+    const cut = file.length - 6;
+    // wrapped by the program, which indents the rest (as Claude Code does)
+    const hard = ['  ' + 'x'.repeat(cols - 5 - cut) + ' : ' + file.slice(0, cut), '  ' + file.slice(cut)];
+    expect(await links(hard, 1)).toEqual([file]);
+    expect(await links(hard, 2)).toEqual([file]);
+    // wrapped by the terminal itself
+    const soft = ['y'.repeat(cols - 10) + ' ' + file];
+    expect(await links(soft, 1)).toEqual([file]);
+    expect(await links(soft, 2)).toEqual([file]);
+    // a full row of prose, then a path on its own row
+    expect(await links(['z'.repeat(cols - 1), '  ' + file], 2)).toEqual([file]);
+  });
+});
+
 test.describe('paths in terminal output (app)', { tag: ['@app', '@terminal'] }, () => {
   test('a click on a real Windows path gives the menu, a right-click does not (it pastes); Open peeks at the file', async ({ app, sandbox }) => {
     const { page } = app;

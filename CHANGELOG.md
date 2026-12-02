@@ -13,6 +13,11 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 - Helm's website, where you can try Helm in your browser. It shows how Helm handles agents, mockups and dev servers, and Drift, the boat game. On phones and tablets there is a short clip, and a link to the demo.
 
+### Fixed
+
+- The bar at the bottom now sits in the middle of the window, not in the middle of the space beside the sidebar. A bar you moved stays where you put it.
+- A path that wraps onto a second line can be clicked again, also when Claude Code wraps it and indents the rest.
+
 ## [0.11.3] - 2026-12-02
 
 ### Changed

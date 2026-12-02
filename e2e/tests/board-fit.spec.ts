@@ -287,6 +287,23 @@ test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
   });
 });
 
+test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
+  test('a bar nobody moved sits in the middle of the window, with the sidebar open or folded', async ({ preview }) => {
+    const { page } = preview;
+    const off = () =>
+      page.evaluate(() => {
+        const s = document.querySelector('#strip')!.getBoundingClientRect();
+        return Math.abs((s.left + s.right) / 2 - innerWidth / 2);
+      });
+    await expect(page.locator('#strip')).toBeVisible();
+    await expect.poll(off).toBeLessThan(1.5);
+    await page.evaluate(() => (globalThis as any).eval('setCollapsed(true)'));
+    await expect.poll(off).toBeLessThan(1.5);
+    await page.evaluate(() => (globalThis as any).eval('setCollapsed(false)'));
+    await expect.poll(off).toBeLessThan(1.5);
+  });
+});
+
 test.describe('board fit in the app', { tag: ['@app', '@board'] }, () => {
   test.describe.configure({ mode: 'serial' });
 
