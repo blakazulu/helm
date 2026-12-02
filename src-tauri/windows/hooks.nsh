@@ -45,6 +45,11 @@
 ; Claude Code's settings and the hook state files. Nothing else is touched;
 ; unticked, everything stays.
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; downloaded installers of the update check (also when the data box is not ticked; never during an update)
+  ${If} $UpdateMode <> 1
+    SetShellVarContext current
+    RMDir /r "$LOCALAPPDATA\Helm\updates"
+  ${EndIf}
   ${If} $DeleteAppDataCheckboxState = 1
   ${AndIf} $UpdateMode <> 1
     SetShellVarContext current

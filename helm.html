@@ -2131,6 +2131,32 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .onb-foot button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
 html.lite .onb-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(28,28,38)}
 @media (prefers-reduced-motion:reduce){.onb-hole,.onb-card,.onb-pips i{transition:none}}
+/* Update popup (docs/superpowers/specs/2026-12-02-update-check-design.md; look: mockups/round21/3-release.html) */
+.upd{position:fixed;left:16px;bottom:16px;z-index:90;box-sizing:border-box;width:min(calc(344px*var(--k)),calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:calc(16px*var(--k));border-radius:16px;
+  background:rgba(30,30,38,.78);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);box-shadow:inset 0 0 0 .5px var(--edge),0 18px 50px rgba(0,0,0,.5);
+  opacity:0;visibility:hidden;pointer-events:none;transform:translateY(14px) scale(.97);transform-origin:0 100%;
+  transition:opacity 180ms cubic-bezier(.23,1,.32,1),transform 180ms cubic-bezier(.23,1,.32,1),visibility 0s 180ms}
+.upd.in{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity 320ms var(--spring),transform 320ms var(--spring),visibility 0s}
+html.lite .upd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,40)}
+.upd h3{margin:0 0 2px;font-size:calc(14px*var(--k));letter-spacing:-.01em}
+.upd p{margin:0;color:var(--dim);font-size:calc(12.5px*var(--k))}
+.upd .upd-hd{overflow:hidden}.upd .upd-hd h3{margin-top:1px}
+.upd .upd-logo{float:left;width:calc(30px*var(--k));height:calc(30px*var(--k));margin:0 calc(11px*var(--k)) 0 0;border-radius:calc(9px*var(--k));display:grid;place-items:center;font-weight:800;color:#fff;background:var(--blue);object-fit:cover}
+.upd .upd-logo.warn{background:var(--orange);color:#201400}.upd .upd-logo.ok{background:var(--green)}
+.upd .upd-ver{display:flex;align-items:center;gap:8px;margin:calc(10px*var(--k)) 0;font:600 calc(12px*var(--k))/1.2 var(--mono);color:var(--dim)}
+.upd .upd-ver b{color:var(--text)}.upd .upd-ver em{font-style:normal;color:var(--green);margin-left:auto}
+.upd .upd-new{margin:0;padding:calc(10px*var(--k)) calc(12px*var(--k));border-radius:calc(10px*var(--k));background:rgba(0,0,0,.25);list-style:none;display:grid;gap:5px;color:var(--dim);font-size:calc(12.5px*var(--k))}
+.upd .upd-new li:before{content:"+";color:var(--green);margin-right:8px;font-weight:700}
+.upd .upd-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:calc(12px*var(--k))}
+.upd .ub{border:0;border-radius:calc(9px*var(--k));padding:0 calc(12px*var(--k));min-height:calc(32px*var(--k));background:rgba(255,255,255,.1);color:var(--text);font:600 calc(12.5px*var(--k))/1 var(--ui);cursor:pointer;transition:transform 140ms cubic-bezier(.23,1,.32,1),background 120ms ease-out}
+.upd .ub:active{transform:scale(.97)}.upd .ub:hover{background:rgba(255,255,255,.16)}
+.upd .ub.pri{background:var(--blue);color:#fff}.upd .ub.pri:hover{background:#2b95ff}.upd .ub.pri.warn{background:var(--orange);color:#201400}
+.upd .ub.upg{background:none;color:var(--dim);font-weight:500;padding:0 calc(8px*var(--k))}.upd .ub.upg:hover{color:var(--text)}
+.upd .ub:focus-visible,.upd .x:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.upd .upd-foot{margin-top:calc(10px*var(--k));font-size:calc(11.5px*var(--k));color:var(--faint)}
+.upd .upd-bar{height:5px;border-radius:3px;background:rgba(255,255,255,.1);margin:calc(10px*var(--k)) 0 calc(4px*var(--k));overflow:hidden}.upd .upd-bar b{display:block;height:100%;width:0;background:var(--blue);border-radius:3px}
+.upd .x{position:absolute;top:8px;right:8px;width:24px;height:24px;border:0;border-radius:50%;background:none;color:var(--faint);cursor:pointer;font-size:15px;line-height:1}.upd .x:hover{background:rgba(255,255,255,.1);color:var(--text)}
+@media (prefers-reduced-motion:reduce){.upd,.upd.in{transform:none;transition:opacity 180ms}}
 </style>
 
 <script src="lib/xterm/xterm.js"></script>
@@ -2780,7 +2806,7 @@ const PF_SECTIONS=[
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
- {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults'},
+ {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
  {id:'keys',name:'Keyboard shortcuts',c:'#64D2FF',ic:'keys',k:'keyboard shortcuts hotkeys keys'}];
 const pfSections=()=>PF_SECTIONS.filter(s=>!s.app||IN_TAURI);
 const pfOpts=(list,cur)=>list.map(f=>`<option value="${esc(f.id)}"${String(f.id)===String(cur)?' selected':''}>${esc(f.name)}</option>`).join('');
@@ -2841,6 +2867,8 @@ const PF_ROW={
  logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
  about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small></div></div>`,
+ updateStart:()=>`<div class="pf-row top"><div class="lb">Check for updates when Helm starts<small>Helm asks GitHub once at start. It downloads only after you click.</small></div>${pfSwitch('updateStart','Check for updates when Helm starts',UPS.on)}</div>`,
+ updateNow:()=>`<div class="pf-row"><div class="lb">Updates<small data-out="updMsg">${esc(UPS.msg)}</small></div><button class="mini" data-act="updatenow">Check now</button></div>`,
  aboutUrl:()=>`<div class="pf-row"><div class="lb">Source code<small class="url">${HELM_REPO.replace(/^https:\/\//,'')}</small></div>${IN_TAURI?'<button class="mini" data-act="openrepo">Open</button>':`<a class="mini" href="${HELM_REPO}" target="_blank" rel="noopener">Open</a>`}</div>`,
  tour:()=>`<div class="pf-row"><div class="lb">Welcome tour<small>A short walk through the board, Claude windows, the Control center and previews</small></div><button class="mini" data-act="tour">Show</button></div>`,
  reset:()=>`<div class="pf-row"><div class="lb">Reset to defaults<small>Fonts, text size, history, effects and logs</small></div><button class="mini" data-act="reset">Reset</button></div>`,
@@ -2879,14 +2907,14 @@ const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
 function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,startAdmin:ADMIN.start};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,startAdmin:ADMIN.start,updateStart:UPS.on};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -2993,6 +3021,8 @@ function pfClick(e){
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);}
+    else if(k==='updateStart'){const on=!UPS.on;UPS.on=on;pfSync();
+      desktop.helm.updateSettings(on).catch(err=>{UPS.on=!on;pfSync();toast('Could not save the setting: '+(err.message||err));});}
     else if(k==='startAdmin'){
       /* the Helm app: one switch for the whole app, kept in its settings file and applied on the next launch */
       const on=!ADMIN.start;ADMIN.start=on;pfSync();
@@ -3003,6 +3033,7 @@ function pfClick(e){
   const a=t.closest('[data-act]')?.dataset.act;
   if(a==='logs')window.__TAURI__.core.invoke('log_open_folder').catch(()=>toast('Could not open the logs folder'));
   else if(a==='copylog')navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));
+  else if(a==='updatenow')upCheckNow();
   else if(a==='openrepo')desktop.helm.openWeb(HELM_REPO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='tour'){closePrefs(true);onbStart(true);}
   else if(a==='reset'){Object.assign(SET,SET_DEFAULT);applySettings(true);toast('Settings reset to defaults');}
@@ -10241,6 +10272,7 @@ function tauriDesktop(){
       watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
       /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
       adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
+      updateCheck:manual=>call('update_check',{manual}),updateDownload:onProgress=>{const ch=new Channel();ch.onmessage=onProgress;return call('update_download',{onProgress:ch});},updateCancel:()=>call('update_cancel'),updateInstall:now=>call('update_install',{now}),updateUnschedule:()=>call('update_unschedule'),updateSettings:on=>call('update_settings',{on:on??null}),
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
       clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),openLink:url=>call('open_link',{url}),clipText:()=>call('clip_text'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
@@ -10453,7 +10485,7 @@ async function boot(){
       setTimeout(()=>toast('Helm\'s window stopped working and was reloaded. Its terminals started again; any unsaved edits were lost.',7000),600);}
     frameAdmin();
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
-    return startReal().then(onbLater).catch(realFailed);
+    return startReal().then(onbLater).then(upSchedule).catch(realFailed);
   }
   /* anywhere else (a browser, a preview): the demo, with a pointer to the Helm app */
   startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});
@@ -10651,6 +10683,170 @@ $('#drift-btn').addEventListener('mousedown',e=>e.preventDefault());
 $('#drift-btn').addEventListener('click',drToggle);
 board.addEventListener('scroll',()=>{if(DR.on&&DR.paused)requestAnimationFrame(()=>{if(DR.on){drScroll();drDraw(performance.now()/1000);}});},{passive:true});
 addEventListener('focus',drSync);addEventListener('blur',drSync);document.addEventListener('visibilitychange',drSync);
+
+/* ==================== Update check: a popup at the bottom left when a newer Helm exists ====================
+   (design: docs/superpowers/specs/2026-12-02-update-check-design.md; look: mockups/round21/3-release.html)
+   Rust (update.rs) asks GitHub once at start and keeps the offer it found; this page only draws the popup and
+   drives the choices. Update now asks first when agents are working or terminals are open (they end when Helm
+   closes), then the unsaved-files question, then downloads and installs (Helm opens again). On next close
+   downloads now and installs at quit. Dismiss hides it for this launch only; nothing is saved. The popup never
+   takes the focus and is a polite status region. Logs: states and codes only, never the notes or a version. */
+var UP={state:'none',offer:null,got:0,err:'',cur:'',busy:false,ready:'',how:'start',then:'now',counts:{working:0,terms:0},run:0,el:null,raf:0};
+const upMB=n=>(n/1048576).toFixed(1);
+const UP_ERR={checksum:'The download did not match its checksum',size:'The download was not the size GitHub lists',network:'The download did not arrive',disk:'Helm could not save the download',refused:'Helm could not use this download',installer:'The installer could not be started',busy:'Another download is still finishing. Try again in a moment.',missing:'The downloaded file is gone'};
+/* the running version, for "0.11.2 -> 0.11.3" and "Helm 0.11.2 keeps working" */
+function upVersion(){
+  if(UP.cur||!IN_TAURI)return;
+  window.__TAURI__.app.getVersion().then(v=>{UP.cur=v;if(UP.state!=='none')upDraw();}).catch(()=>{});
+}
+/* what ends when Helm closes: agents that are working, and every other open terminal (an idle Claude window counts) */
+function upCounts(){
+  const live=tiles.filter(t=>(t.kind==='term'||t.kind==='agent')&&t.state!=='dead');
+  const working=live.filter(t=>t.kind==='agent'&&t.ag?.st==='working').length;
+  return{working,terms:live.length-working};
+}
+function upCountText(c){
+  const p=[];
+  if(c.working)p.push(c.working===1?'1 agent is working':c.working+' agents are working');
+  if(c.terms)p.push(c.terms===1?'1 terminal is open':c.terms+' terminals are open');
+  return p.join(' and ')+'.';
+}
+function upHTML(){
+  const o=UP.offer||{version:'',notes:[],size:0},v=esc(o.version),cur=esc(UP.cur||'this version');
+  const btns=(...b)=>`<div class="upd-btns">${b.map(([k,t,c])=>`<button class="ub${c?' '+c:''}" data-up="${k}">${t}</button>`).join('')}</div>`;
+  switch(UP.state){
+    case 'offer':return `<button class="x" data-up="hide" aria-label="Close">&times;</button>
+      <div class="upd-hd"><img class="upd-logo" src="${drawIcon()}" alt=""><h3>A new Helm is ready</h3><p>${UP.how==='manual'?'Found just now.':'Found when Helm started.'}</p></div>
+      <div class="upd-ver"><span>${cur}</span><span>&rarr;</span><b>${v}</b><em>${upMB(o.size)} MB</em></div>
+      ${o.notes.length?`<ul class="upd-new">${o.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+      ${btns(['now','Update now','pri'],['close','On next close'],['hide','Dismiss','upg'])}
+      <div class="upd-foot">It asks again at every launch until you update. Turn the check off in Settings.</div>`;
+    case 'confirm':return `<div class="upd-hd"><div class="upd-logo warn">!</div><h3>This closes work in progress</h3><p>${esc(upCountText(UP.counts))} They end when Helm closes, and it opens again after.</p></div>
+      ${btns(['go','Close and update','pri warn'],['close','On next close'],['back','Back','upg'])}`;
+    case 'down':{const pct=o.size?Math.min(100,UP.got/o.size*100):0;
+      return `<h3>Downloading ${v}</h3><div class="upd-bar"><b style="width:${pct}%"></b></div><p class="upd-mb">${upMB(UP.got)} of ${upMB(o.size)} MB, checked against the checksum GitHub publishes</p>
+      ${btns(['cancel','Cancel','upg'])}`;}
+    case 'sched':return `<div class="upd-hd"><div class="upd-logo ok">&#10003;</div><h3>Ready for when you close Helm</h3><p>${v} is downloaded and checked. It installs when you quit, and Helm does not open again.</p></div>
+      ${btns(['now','Update now instead','pri'],['unsched','Cancel','upg'])}`;
+    case 'fail':return `<h3>${esc(UP_ERR[UP.err]||'The update did not finish')}</h3><p>Nothing was installed. Helm${UP.cur?' '+cur:''} keeps working.</p>
+      ${btns(['retry','Try again','pri'],['hide','Dismiss','upg'])}`;
+    case 'install':return `<h3>Closing Helm to install ${v}</h3><p>Helm opens again in a moment.</p>`;
+  }
+  return '';
+}
+function upDraw(){if(UP.el)UP.el.innerHTML=upHTML();}
+function upBuild(){
+  if(UP.el)return UP.el;
+  const el=document.createElement('section');el.id='upd';el.className='upd';el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.setAttribute('aria-label','Helm update');
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-up]');if(b)upAct(b.dataset.up);});
+  document.body.appendChild(el);return UP.el=el;
+}
+function upShow(state){
+  UP.state=state;const el=upBuild();upDraw();
+  void el.offsetWidth;el.classList.add('in');
+  log.info('update','popup',{state});
+}
+/* hides it at once (tests too); the words stay until the fade is over, then go so nothing stale is read out */
+function upHideNow(){
+  UP.state='none';UP.run++;
+  if(!UP.el)return;UP.el.classList.remove('in');
+  setTimeout(()=>{if(UP.state==='none'&&UP.el)UP.el.innerHTML='';},400);
+}
+/* an offer from a check: shown unless a download or install is already under way */
+function upOffered(offer,how){
+  if(UP.offer&&UP.offer.version!==offer.version)UP.ready='';
+  UP.offer=offer;UP.how=how||'start';upVersion();
+  if(UP.state!=='none'&&UP.state!=='offer')return;
+  upShow('offer');
+}
+async function upCheck(manual){
+  if(!IN_TAURI||!desktop.helm?.updateCheck)return{state:'off'};
+  let r;
+  try{r=await desktop.helm.updateCheck(!!manual);}
+  catch(e){log.warn('update','check failed',{reason:e.message||String(e)});return{state:'error'};}
+  log.info('update','checked',{state:r.state,manual:!!manual});
+  if(r.state==='newer')upOffered(r.offer,manual?'manual':'start');
+  return r;
+}
+function upNow(){
+  const c=UP.counts=upCounts();
+  if(c.working+c.terms>0&&UP.state!=='confirm'){upShow('confirm');return;}
+  return upInstallNow();
+}
+/* the unsaved-files question comes before anything is downloaded: Cancel there cancels the update */
+async function upInstallNow(){
+  if(UP.busy)return;
+  UP.busy=true;let ok;
+  try{ok=await confirmUnsavedAll();}finally{UP.busy=false;}
+  if(!ok){upShow('offer');return;}
+  return upGet('now');
+}
+async function upGet(then){
+  if(UP.busy)return;
+  UP.busy=true;UP.then=then;UP.got=0;UP.err='';const run=++UP.run;
+  try{
+    if(UP.ready!==UP.offer.version){
+      upShow('down');
+      try{await desktop.helm.updateDownload(n=>{if(run===UP.run){UP.got=n;upProgress();}});}
+      catch(e){
+        if(run!==UP.run)return;
+        const code=String(e?.message||e);
+        if(code==='cancelled'){upShow('offer');return;}
+        UP.err=code;log.warn('update','download failed',{code});upShow('fail');return;
+      }
+      if(run!==UP.run)return;
+      UP.ready=UP.offer.version;
+    }
+    try{
+      if(then==='now'){
+        /* work may have started while it downloaded: Helm closes next, so ask again about that and about unsaved files */
+        const c=upCounts(),was=UP.counts;
+        if(c.working+c.terms>was.working+was.terms){UP.counts=c;upShow('confirm');return;}
+        if(!(await confirmUnsavedAll())){upShow('offer');return;}
+        if(run!==UP.run)return;
+        upShow('install');await desktop.helm.updateInstall(true);
+      }else{await desktop.helm.updateInstall(false);upShow('sched');}
+    }catch(e){UP.ready='';UP.err='installer';log.warn('update','install failed',{reason:e.message||String(e)});upShow('fail');}
+  }finally{if(run===UP.run)UP.busy=false;}
+}
+/* the bar moves without drawing the popup again (at most once a frame) */
+function upProgress(){
+  if(UP.raf)return;
+  UP.raf=requestAnimationFrame(()=>{UP.raf=0;if(UP.state!=='down'||!UP.el)return;
+    const o=UP.offer;const b=UP.el.querySelector('.upd-bar b'),t=UP.el.querySelector('.upd-mb');
+    if(b)b.style.width=(o.size?Math.min(100,UP.got/o.size*100):0)+'%';
+    if(t)t.textContent=upMB(UP.got)+' of '+upMB(o.size)+' MB, checked against the checksum GitHub publishes';});
+}
+function upAct(k){
+  if(UP.busy&&(k==='now'||k==='go'||k==='close'||k==='retry'))return;
+  switch(k){
+    case 'now':upNow();break;
+    case 'go':upInstallNow();break;
+    case 'close':upGet('close');break;
+    case 'back':upShow('offer');break;
+    case 'hide':upHideNow();break;
+    /* back to the offer at once: a stalled download ends on its own (Rust stops waiting after 30 s) and the page has moved on */
+    case 'cancel':UP.run++;UP.busy=false;desktop.helm.updateCancel().catch(()=>{});upShow('offer');break;
+    case 'unsched':desktop.helm.updateUnschedule().catch(()=>{}).then(()=>upShow('offer'));break;
+    case 'retry':UP.then==='now'?upInstallNow():upGet('close');break;
+  }
+}
+/* the start-up check: once per launch, 8 s after the board is ready, only when the switch (kept in Helm's settings file) is on */
+var UPS={on:true,msg:''};
+function upLoad(){return desktop.helm.updateSettings().then(v=>{UPS.on=!!v;pfSync();}).catch(()=>{});}
+async function upStartCheck(){
+  if(UP.started||!IN_TAURI)return;UP.started=true;
+  await upLoad();if(!UPS.on)return;
+  upCheck(false);
+}
+function upSchedule(){UP.scheduled=true;upLoad();setTimeout(upStartCheck,E2E_ROOT?300:8000);}
+function upMsg(s){UPS.msg=s;for(const o of document.querySelectorAll('.prefs [data-out=updMsg]'))o.textContent=s;}
+/* Settings > About > Check now: asks whatever the switch says */
+async function upCheckNow(){
+  upMsg('Checking...');
+  const r=await upCheck(true);
+  upMsg(r.state==='newer'?r.offer.version+' is ready. See the popup at the bottom left.':r.state==='same'?'Helm is up to date.':'Could not reach GitHub. Try again later.');
+}
 
 /* ==================== the machine, Android, jobs and watches (round 10) ====================
    The user's pick combines all three mockup variants (mockups/round10-machine.html):

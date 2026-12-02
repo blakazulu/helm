@@ -33,6 +33,7 @@
     "@terminal": "shells, pty, quoting paths for a shell",
     "@git": "changes, git status, the file watcher",
     "@drift": "Drift, the game behind the windows",
+    "@update": "the update check and the update popup",
     "@admin": "start as administrator, Run as administrator",
     "@close": "closing Helm and windows that ask first",
     "@dialogs": "questions, toasts and long text in them"
@@ -74,6 +75,7 @@
     "statusline.rs": { "tags": ["@cockpit"] },
     "work.rs": { "tags": ["@cockpit"] },
     "transfer.rs": { "tags": ["@clipboard", "@sidebar"] },
+    "update.rs": { "tags": ["@update", "@settings"] },
     "watch.rs": { "tags": ["@git"], "stress": true },
     "winstate.rs": { "tags": ["@frame"] }
   },
@@ -152,6 +154,7 @@
       { "anchor": "async function startReal(", "tags": ["@boot"] },
       { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
+      { "anchor": "/* ==================== Update check: a popup at the bottom left", "tags": ["@update"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }
     ]
   },
@@ -177,6 +180,11 @@
     { "glob": "mockups/**", "tags": "none" },
     { "glob": "tools/release-check*.mjs", "tags": "none" },
     { "glob": ".github/**", "tags": "none" },
+    { "glob": "site/**", "tags": "none" },
+    { "glob": "tools/build-site*.mjs", "tags": "none" },
+    { "glob": "tools/site-*.js", "tags": "none" },
+    { "glob": "netlify.toml", "tags": "none" },
+    { "glob": "video/site-media.mjs", "tags": "none" },
     { "glob": ".claude/**", "tags": "none" },
     { "glob": ".gitignore", "tags": "none" },
     { "glob": ".gitattributes", "tags": ["@boot"] },

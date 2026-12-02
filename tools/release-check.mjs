@@ -37,7 +37,9 @@ export function checkVersions({ tauri, cargo, lock, changelog, tag }) {
   return version;
 }
 
-/** The release notes: what to know before installing, then the changes in this version. */
+/** The release notes: what to know before installing, then the changes in this version.
+ *  Helm's update popup reads the "## Changes in this version" heading below to show what changed
+ *  (src-tauri/src/update.rs, notes_from): do not rename it without changing that function. */
 export function notes(changelog, version) {
   const file = `Helm_${version}_x64-setup.exe`;
   return `Helm for Windows 10 and 11. Download \`${file}\` below and run it.

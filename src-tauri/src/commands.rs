@@ -1435,3 +1435,163 @@ pub async fn open_url(url: String) -> Result<(), String> {
     })
     .await?
 }
+
+// ---- updates (update.rs; design: docs/superpowers/specs/2026-12-02-update-check-design.md) ----
+
+/// The answer to an update check, as the page reads it.
+#[derive(serde::Serialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum UpdateCheck {
+    /// A newer Helm can be installed.
+    Newer { offer: crate::update::Offer },
+    /// This is the latest.
+    Same,
+    /// Nothing was asked (the switch is off, or a debug build).
+    Off,
+    /// GitHub could not be reached, or did not answer with a release.
+    Error,
+}
+
+fn update_override() -> Option<String> {
+    crate::update::sandbox_only(e2e::active(), std::env::var("HELM_UPDATE_URL").ok())
+}
+
+/// Asks GitHub whether a newer Helm exists. `manual`: the person pressed Check now, so it asks whatever the switch
+/// says. Logged: the outcome only (never the version, the notes or an address).
+#[tauri::command]
+pub async fn update_check(
+    manual: bool,
+    state: tauri::State<'_, crate::update::UpdateState>,
+) -> Result<UpdateCheck, String> {
+    let over = update_override();
+    let enabled = settings::load().update_check;
+    if !crate::update::should_check(enabled, manual, cfg!(debug_assertions), over.is_some()) {
+        return Ok(UpdateCheck::Off);
+    }
+    let (url, policy) = crate::update::endpoint(over);
+    let found = blocking(move || {
+        timed_with("update", "check", OkLevel::Info, |kv| {
+            let r = crate::update::check(&url, env!("CARGO_PKG_VERSION"), &policy);
+            kv.num("manual", manual).str(
+                "result",
+                match &r {
+                    Ok(Some(_)) => "newer",
+                    Ok(None) => "same",
+                    Err(crate::update::CheckError::Network) => "network",
+                    Err(crate::update::CheckError::Bad) => "bad",
+                },
+            );
+            Ok(r)
+        })
+    })
+    .await??;
+    Ok(match found {
+        Ok(Some(offer)) => {
+            state.set_offer(offer.clone());
+            UpdateCheck::Newer { offer }
+        }
+        Ok(None) => UpdateCheck::Same,
+        Err(_) => UpdateCheck::Error,
+    })
+}
+
+/// Downloads the installer for the offer the last check found (never an offer from the page) and checks its size
+/// and SHA-256. `on_progress` gets the bytes so far, at most ten times a second. The error is the word the page
+/// shows: refused, network, size, checksum, cancelled or disk.
+#[tauri::command]
+pub async fn update_download(
+    on_progress: Channel<u64>,
+    state: tauri::State<'_, crate::update::UpdateState>,
+) -> Result<(), String> {
+    let offer = state.offer().ok_or_else(|| "refused".to_string())?;
+    if !state.begin_download() {
+        return Err("busy".to_string());
+    }
+    let cancel = state.cancel_flag();
+    let mut policy = crate::update::endpoint(update_override()).1;
+    policy.allow_api = false; // a download never goes to the API host
+    let dir = e2e::app_data_dir().join("updates");
+    let done = blocking(move || {
+        timed_with("update", "download", OkLevel::Info, |kv| {
+            kv.num("size", offer.size);
+            let mut last = Instant::now() - Duration::from_secs(1);
+            let size = offer.size;
+            let mut on = |n: u64| {
+                if n >= size || last.elapsed() >= Duration::from_millis(100) {
+                    last = Instant::now();
+                    let _ = on_progress.send(n);
+                }
+            };
+            let r = crate::update::download(&offer, &dir, &policy, &cancel, &mut on);
+            if let Err(e) = &r {
+                kv.str("error", e.code());
+            }
+            Ok(r)
+        })
+    })
+    .await;
+    state.end_download();
+    let done = done??;
+    match done {
+        Ok(file) => {
+            state.set_file(file);
+            Ok(())
+        }
+        Err(e) => Err(e.code().to_string()),
+    }
+}
+
+/// Stops a download that is running.
+#[tauri::command]
+pub fn update_cancel(state: tauri::State<'_, crate::update::UpdateState>) {
+    state.cancel();
+}
+
+/// Uses the downloaded installer. `now`: starts it (silent, then Helm opens again) and ends Helm; the page has
+/// already asked about unsaved files. Not `now`: installs it when Helm closes, without opening Helm again.
+#[tauri::command]
+pub async fn update_install(
+    now: bool,
+    app: tauri::AppHandle,
+    state: tauri::State<'_, crate::update::UpdateState>,
+) -> Result<(), String> {
+    // the file is read again against the offer's size and checksum right before it can run
+    let file = state.verified_file().ok_or_else(|| "checksum".to_string())?;
+    if !now {
+        state.schedule(true);
+        tracing::info!(area = "update", "installer scheduled for the next close");
+        return Ok(());
+    }
+    state.schedule(false);
+    blocking(move || {
+        timed_with("update", "start installer", OkLevel::Info, |_| {
+            crate::update::start_installer(&file, crate::update::InstallMode::Now)
+        })
+    })
+    .await??;
+    app.exit(0);
+    Ok(())
+}
+
+/// Takes back "update on next close".
+#[tauri::command]
+pub fn update_unschedule(state: tauri::State<'_, crate::update::UpdateState>) {
+    state.schedule(false);
+}
+
+/// The "Check for updates when Helm starts" switch: sets it when `on` is given, and answers with its value.
+#[tauri::command]
+pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {
+    blocking(move || {
+        timed_with("update", "settings", OkLevel::Info, |kv| {
+            let mut s = settings::load();
+            if let Some(on) = on {
+                s.update_check = on;
+                settings::save(&s)?;
+            }
+            kv.num("on", s.update_check);
+            Ok(s.update_check)
+        })
+    })
+    .await?
+}

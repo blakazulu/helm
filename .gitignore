@@ -7,3 +7,4 @@ e2e/test-results/
 e2e/playwright-report/
 video/out/
 src-tauri/vendor/tauri/mobile/android/.gradle/
+site/demo/

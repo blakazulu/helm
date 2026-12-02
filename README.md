@@ -71,6 +71,12 @@ Helm starts as administrator by default, so your shells can do admin work withou
 
 The installer also adds six small hooks to Claude Code's `settings.json` (after a backup). They tell Helm when an agent is working, waiting or done and what runs in its background, and tell each Claude in a Helm window to save HTML mockups in the project's `mockups` folder, where Helm shows them. They never record your prompts. Remove them any time in Settings > Agents; uninstalling Helm removes them too.
 
+### Updates
+
+Helm asks GitHub once when it starts whether a newer version exists. It is one anonymous request for the public release list (no account, no identifier, nothing about your PC or projects). Nothing is downloaded until you click: a popup at the bottom left offers Update now, On next close or Dismiss. Turn the check off in Settings > About, or press Check now there to ask on demand.
+
+Before it installs anything, Helm checks that the download comes from GitHub over HTTPS, has the size GitHub lists, and matches the SHA-256 checksum GitHub publishes for that file. This catches a damaged or swapped download. It does not prove the code is safe: for that, the build record on the release page can be checked with `gh attestation verify`. Update now closes Helm (its terminals and agents end) and opens it again; On next close installs after you quit and does not open Helm again.
+
 ### Just looking?
 
 Helm's interface also runs in a browser as a demo with sample projects and pretend shells, so you can click around safely. See [CONTRIBUTING.md](CONTRIBUTING.md#try-the-demo) for the two commands that start it.

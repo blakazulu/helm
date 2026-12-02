@@ -140,6 +140,14 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 - **The newest mockups come first, with a separator that shows which round is the latest, and the mockup window opens maximized** (2026-11-30, the user). When showing mockups in chat, list the newest first too. A round is the files of one folder made one after the other (a pause of 4 minutes starts the next), by creation time: round 17 had two rounds in one folder, and all its files were saved again later.
 
+## The website (round 20, 2026-12-01)
+
+- It is for developers: "to know what we built and showcase it - so they will want to use it".
+- **Picked: "Try it right here"**, with the working demo right under the headline. Not picked: a guided tour of clips, and a one-page overview.
+- Three looks were mocked (`mockups/round20`: Helm glass, clean product, print manual). **Picked: Helm glass**, with Helm's own Send to Claude button. The page tells that story.
+- The user turned down a diff section: "sounds like every ide on the planet - we need our own uniquness there". **Picked sections: Agents, Mockups, Dev servers and Drift.** Diffs and search get no section.
+- **An installer goes on GitHub Releases before the site goes live.** That is a separate job, and the user is asked again before anything is published.
+
 ## Installer releases (2026-12-01)
 
 - **Picked: build on GitHub from a version tag**, as a draft release with a checksum and a build record. Not picked: building on the user's PC and uploading it (nobody can check where it came from), and getting a signature first (it would delay the site).
@@ -206,6 +214,16 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 - **Helm is the installable app only**, plus the browser demo. The user: "i dont think the artifact anymore - only the installable app". The artifact world (`claude.use('desktop')`: install banner, Allow access, Run as administrator through Sudo for Windows, the Claude-app backends for search, machine, dev servers, git and recent sessions) was removed from the code, and the published artifact on claude.ai was deleted at the user's request. Earlier entries that mention the artifact are history.
 - The repo went public the same day under the MIT License; forks keep the notice and credit Helm by blakazulu.
+
+## Update check and in-app update (2026-12-02)
+
+- **Findra's way, not Tauri's updater.** The user: "like we do on findra". One request to GitHub's latest-release API (`update.rs`), a download of the installer that release already carries, a check of its size and SHA-256 (the digest GitHub publishes), then the NSIS installer in silent update mode. Tauri's updater would need a signing key and an update manifest Helm does not keep; the installer is unsigned by decision (the release page says so).
+- **A popup at the bottom left on every launch until updated** (mockups/round21/3-release.html, "What's new"): Update now, Update on next close, Dismiss (this launch only, nothing saved). It shows up to three bullets from the release's `## Changes in this version`.
+- **Update now warns when work will end.** Agents that are working and open terminals end when Helm closes, so the popup says how many and asks first; the unsaved-files question comes before anything is downloaded. `/R` opens Helm again after the install.
+- **On next close** downloads at once, installs when Helm quits, and does not open Helm again.
+- **Privacy and safety:** one request at start, none while the switch (Settings > About) is off, never in a debug build; nothing downloaded without a click; downloads only from github.com or `*.githubusercontent.com` over HTTPS, every redirect hop checked, at most 64 MB. The installer runs detached, outside Helm's kill-on-close job, so it survives Helm closing. Logs carry outcomes only, never a version, note text or address.
+
+- **Final review fixes (2026-12-02):** the release check may ask `api.github.com`, a download never may (`Policy::allow_api`). The installer is checked again against the offer's size and SHA-256 right before it runs and is started without Helm's admin token (`spawn_as_desktop_user`), because the updates folder is writable by the user's other programs. One download at a time (Rust refuses a second with `busy`), Cancel returns to the offer at once, reads time out after 30 s of silence, TLS uses Windows' own certificates, and Update now asks again about new work and unsaved files after the download. Known and left: a restart with an install scheduled, and two Helms at once, can lose the scheduled install.
 
 ## Process rules from the user
 

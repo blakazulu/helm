@@ -25,6 +25,8 @@ pub struct AppSettings {
     /// purpose; 0 before sets were counted. A newer Helm with more hooks adds
     /// them once, unless the user took Helm's hooks out.
     pub hooks_set: u32,
+    /// Ask GitHub for a newer Helm at start (update.rs). On by default; Settings > About switches it.
+    pub update_check: bool,
 }
 
 impl Default for AppSettings {
@@ -33,6 +35,7 @@ impl Default for AppSettings {
             start_admin: true,
             hooks_auto: false,
             hooks_set: 0,
+            update_check: true,
         }
     }
 }
@@ -183,5 +186,21 @@ mod tests {
         // Plain JSON the user could read.
         let text = std::fs::read_to_string(&f).unwrap();
         assert!(text.contains("\"start_admin\": true"), "{text}");
+    }
+
+    #[test]
+    fn update_check_defaults_on_and_survives_old_files() {
+        assert!(AppSettings::default().update_check);
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        assert!(load_from(&f).update_check, "an old file without the field means on");
+        std::fs::write(&f, r#"{ "update_check": false }"#).unwrap();
+        assert!(!load_from(&f).update_check);
+        let mut s = load_from(&f);
+        s.update_check = true;
+        save_to(&f, &s).unwrap();
+        assert!(load_from(&f).update_check);
+        assert!(load_from(&f).start_admin, "the other settings keep their defaults");
     }
 }

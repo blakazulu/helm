@@ -11,6 +11,18 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- Helm's website, where you can try Helm in your browser. It shows how Helm handles agents, mockups and dev servers, and Drift, the boat game. On phones and tablets there is a short clip, and a link to the demo.
+
+## [0.11.3] - 2026-12-02
+
+### Changed
+
+- Reorganized the Claude instructions into smaller topic files.
+- The installer now looks like Helm: its own side picture and icon, plainer wording, and no folder page (Helm always installs for your user, in one place).
+
+### Added
+
+- Helm now checks for a newer version when it starts and offers to update in the app. A popup at the bottom left says what changed and lets you choose Update now, On next close or Dismiss, and it comes back at every start until you update. Update now tells you how many agents and terminals will end before it closes Helm. The check is one request to GitHub, nothing is downloaded until you click, and a switch in Settings > About turns it off (Check now asks on demand).
 - Installers are now built on GitHub from the public code, with a checksum and a build record you can check.
 
 ## [0.11.2] - 2026-12-01

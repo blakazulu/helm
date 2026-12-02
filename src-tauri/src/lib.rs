@@ -30,6 +30,7 @@ mod servers;
 mod settings;
 mod statusline;
 mod transfer;
+mod update;
 mod watch;
 mod winstate;
 mod work;
@@ -327,9 +328,12 @@ pub fn run() {
     job::global();
     // Claude Code hooks: Helm puts them in once (normally the installer already did).
     std::thread::spawn(agents::auto_install_at_start);
+    // Installers left by an earlier update check are not kept.
+    std::thread::spawn(|| update::clean(&e2e::app_data_dir().join("updates")));
     tauri::Builder::default()
         .manage(pty::Ptys::default())
         .manage(closing::CloseGuard::default())
+        .manage(update::UpdateState::default())
         .manage(preview::Previews::default())
         .manage(std::sync::Arc::new(media::Media::default()))
         .manage(std::sync::Arc::new(search::Names::default()))
@@ -474,6 +478,12 @@ pub fn run() {
             commands::close_ack,
             commands::admin_state,
             commands::set_start_admin,
+            commands::update_check,
+            commands::update_download,
+            commands::update_cancel,
+            commands::update_install,
+            commands::update_unschedule,
+            commands::update_settings,
             commands::restart_app,
             commands::window_frame,
             commands::clip_read,
@@ -549,13 +559,19 @@ pub fn run() {
         // Closing: the page has already asked about unsaved files (its close
         // request handler) before the window goes. When the process ends,
         // Windows closes the kill-on-close job and every child goes with it.
-        .run(move |_, event| {
+        .run(move |app, event| {
             if let tauri::RunEvent::Exit = event {
                 tracing::info!(
                     area = "app",
                     uptime_s = started.elapsed().as_secs(),
                     "Helm closing"
                 );
+                // Update on next close: the installer was downloaded and checked earlier.
+                use tauri::Manager;
+                if let Some(file) = app.try_state::<update::UpdateState>().and_then(|s| s.take_scheduled_file()) {
+                    let started = update::start_installer(&file, update::InstallMode::OnClose);
+                    tracing::info!(area = "update", ok = started.is_ok(), "installer started at close");
+                }
             }
         });
 }

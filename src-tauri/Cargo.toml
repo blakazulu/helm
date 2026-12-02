@@ -1,6 +1,6 @@
 [package]
 name = "helm"
-version = "0.11.2"
+version = "0.11.3"
 description = "Helm, a desktop terminal board"
 edition = "2024"
 
@@ -34,6 +34,8 @@ nucleo-matcher = "0.3.1"
 # The machine strip: NVIDIA GPU load, VRAM, temperature and power through NVML (nvml.dll is loaded at run time;
 # without it Helm shows the CPU and memory only).
 nvml-wrapper = "0.13.0"
+ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
+sha2 = "0.11.3"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).

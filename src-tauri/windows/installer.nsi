@@ -166,7 +166,9 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_LANGDLL_REGISTRY_VALUENAME "Installer Language"
 
 ; Installer pages, must be ordered as they appear
-; 1. Welcome Page
+; 1. Welcome Page (Helm's wording; round 22 option 1, mockups/round22/1-branded.html)
+!define MUI_WELCOMEPAGE_TITLE "Install Helm"
+!define MUI_WELCOMEPAGE_TEXT "Helm installs for your user only. It needs no admin rights and takes a few seconds.$\r$\n$\r$\nTerminals, files and Claude on one board."
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_WELCOME
 
@@ -421,8 +423,9 @@ Function PageLeaveReinstall
   reinst_done:
 FunctionEnd
 
-; 5. Choose install directory page
-!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+; 5. Choose install directory page: Helm always installs to the one per-user folder (Helm change: the page is never
+;    shown, so a fresh install has three pages: Welcome, Installing, Finished)
+!define MUI_PAGE_CUSTOMFUNCTION_PRE Skip
 !insertmacro MUI_PAGE_DIRECTORY
 
 ; 6. Start menu shortcut page
@@ -450,6 +453,9 @@ Var AppStartMenuFolder
 ; Show run app after installation.
 !define MUI_FINISHPAGE_RUN
 !define MUI_FINISHPAGE_RUN_FUNCTION RunMainBinary
+!define MUI_FINISHPAGE_RUN_TEXT "Open Helm now"
+!define MUI_FINISHPAGE_TITLE "Helm is ready"
+!define MUI_FINISHPAGE_TEXT "Open it from the Start menu any time."
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
 !insertmacro MUI_PAGE_FINISH
 

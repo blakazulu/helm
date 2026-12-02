@@ -1,7 +1,7 @@
 // Run from the repo root: node --test tools/release-check.test.mjs
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import fs, { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { checkVersions, notes } from './release-check.mjs';
@@ -75,6 +75,16 @@ test('notes say it is not signed, how to check it, and what it changes', () => {
     assert.ok(text.includes(part), part);
   }
   assert.doesNotMatch(text, /[–—]/);
+});
+
+test('release notes keep the heading the app reads', () => {
+  const text = notes(['## [Unreleased]', '', '## [0.11.2] - 2026-12-01', '', '### Fixed', '', '- one change', '- another change', ''].join('\n'), '0.11.2');
+  const lines = text.split('\n');
+  assert.equal(lines.filter((l) => l === '## Changes in this version').length, 1);
+  const i = lines.indexOf('## Changes in this version');
+  assert.ok(lines.slice(i).some((l) => l === '- one change'), 'the bullets follow the heading');
+  // the comment above notes() names the reader, so nobody renames the heading by accident
+  assert.match(fs.readFileSync(new URL('./release-check.mjs', import.meta.url), 'utf8'), /src-tauri\/src\/update\.rs/);
 });
 
 test('the real files match', () => {
