@@ -1,2 +1,4 @@
 # Published library files: keep every byte (e2e/tests/offline.spec.ts checks their hashes)
 lib/xterm/** -text
+# Tauri's build writes these with LF: a CRLF checkout would make it rewrite them, and the release build stops on changed files
+src-tauri/vendor/tauri/permissions/**/reference.md text eol=lf
