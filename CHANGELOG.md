@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.11.7] - 2026-12-02
+
+### Changed
+
+- Settings is bigger: 1024 x 768 when the window has room (less only in a smaller window), and you can make it larger from its bottom right corner. Helm remembers the size.
+
 ## [0.11.6] - 2026-12-02
 
 ### Added

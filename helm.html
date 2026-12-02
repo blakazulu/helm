@@ -782,11 +782,13 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .tauri .pf-scrim{top:calc(34px*var(--k))}
 .pf-scrim.on{opacity:1}
 .pf-scrim:not(.on),.prefs.out{pointer-events:none}
-.prefs{position:fixed;z-index:121;left:50%;top:50%;width:min(860px,calc(100% - 80px));height:min(600px,calc(100% - 120px));translate:-50% -50%;
+.prefs{position:fixed;z-index:121;left:50%;top:50%;width:min(var(--pfw,1024px),calc(100% - 40px));height:min(var(--pfh,768px),calc(100% - 60px));translate:-50% -50%;
   display:flex;border-radius:16px;overflow:hidden;background:rgba(32,32,40,.82);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 40px 100px rgba(0,0,0,.6);
   opacity:0;scale:.96;transition:opacity 200ms ease-out,scale 420ms var(--spring)}
-.tauri .prefs{top:calc(50% + 17px*var(--k));height:min(600px,calc(100% - 120px - 34px*var(--k)))}
+.tauri .prefs{top:calc(50% + 17px*var(--k));height:min(var(--pfh,768px),calc(100% - 60px - 34px*var(--k)))}
+.pf-grip{position:absolute;right:0;bottom:0;width:calc(22px*var(--k));height:calc(22px*var(--k));cursor:nwse-resize;z-index:3;touch-action:none;
+  background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.28) 55%,rgba(255,255,255,.28) 62%,transparent 62%,transparent 74%,rgba(255,255,255,.28) 74%,rgba(255,255,255,.28) 81%,transparent 81%)}
 .prefs.on{opacity:1;scale:1}
 .prefs.out{transition:opacity 160ms ease-out,scale 200ms ease-out;scale:.98}
 /* opened or closed from the keyboard: no motion */
@@ -2956,6 +2958,18 @@ function pfGroups(id){
     news:[['Versions',['news']]],
     admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
+/* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
+const PF_SIZE='canvas-terminal-prefs-size';
+function pfGrip(el,grip){
+  grip.addEventListener('pointerdown',e=>{
+    if(e.button)return;e.preventDefault();grip.setPointerCapture(e.pointerId);
+    const r=el.getBoundingClientRect(),x0=e.clientX,y0=e.clientY,w0=r.width,h0=r.height;let raf=0,w=w0,h=h0;
+    const move=ev=>{w=Math.max(1024,Math.min(innerWidth-40,w0+2*(ev.clientX-x0)));h=Math.max(768,Math.min(innerHeight-60,h0+2*(ev.clientY-y0)));
+      if(!raf)raf=requestAnimationFrame(()=>{raf=0;el.style.setProperty('--pfw',w+'px');el.style.setProperty('--pfh',h+'px');});};
+    const up=()=>{grip.removeEventListener('pointermove',move);grip.removeEventListener('pointerup',up);grip.removeEventListener('pointercancel',up);
+      cancelAnimationFrame(raf);el.style.setProperty('--pfw',w+'px');el.style.setProperty('--pfh',h+'px');store.set(PF_SIZE,{w:Math.round(w),h:Math.round(h)});};
+    grip.addEventListener('pointermove',move);grip.addEventListener('pointerup',up);grip.addEventListener('pointercancel',up);});
+}
 /* every control of the open sheet follows the settings (a key such as Ctrl+= changes them too) */
 function pfSync(){
   const el=PF.el;if(!el)return;
@@ -3010,6 +3024,8 @@ function openPrefs(which,now){
     pfSections().map(s=>(s.id==='keys'?'<hr>':'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false" style="--c:${s.c}"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}</button>`).join('')+
     `</nav><div class="pf-main"><div class="pf-head"><h2></h2><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label></div>`+
     `<div class="pf-body"></div><div class="toast" role="status"></div></div>`;
+  const grip=document.createElement('div');grip.className='pf-grip';grip.setAttribute('aria-hidden','true');el.append(grip);pfGrip(el,grip);
+  const sz=store.get(PF_SIZE);if(sz&&sz.w>=1024&&sz.h>=768){el.style.setProperty('--pfw',sz.w+'px');el.style.setProperty('--pfh',sz.h+'px');}
   PF.el=el;PF.scrim=scrim;
   scrim.addEventListener('click',()=>closePrefs());
   el.addEventListener('click',pfClick);

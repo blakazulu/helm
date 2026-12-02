@@ -217,8 +217,9 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
         await expect(heading(page)).toHaveText(n);
       }
       await section(page, 'terminal');
-      // A second click on the button closes it (in the demo the dimmed board covers the sidebar button, so the click lands there and closes it too)
-      await page.locator(settingsBtn(w)).click({ force: w === 'demo' });
+      // A second click on the button closes it (in the demo the sheet now covers the sidebar button, so Escape stands in)
+      if (w === 'demo') await page.keyboard.press('Escape');
+      else await page.locator(settingsBtn(w)).click();
       await closed(page);
       await expect(page.locator(settingsBtn(w))).toHaveAttribute('aria-expanded', 'false');
 
