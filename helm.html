@@ -8013,7 +8013,9 @@ function slCmd(cmd,sh){
 const MIC_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
 const MIC_REC=/\bREC\b[^\n]{0,6}tap to send|listening\u2026[^\n]{0,6}tap to send/i,MIC_BUSY=/Transcribing\u2026|processing\u2026/i,MIC_WAIT=4000;
 function micScreen(t){
-  const b=t.term.buffer.active,out=[];for(let y=Math.max(0,b.baseY+t.term.rows-10);y<b.baseY+t.term.rows;y++)out.push(b.getLine(y)?.translateToString(true)||'');
+  /* the last lines with text: a new session draws at the top of a tall window, not on its last rows */
+  const b=t.term.buffer.active,out=[];
+  for(let y=b.baseY+t.term.rows-1;y>=b.baseY&&out.length<10;y--){const s=b.getLine(y)?.translateToString(true)||'';if(s.trim())out.unshift(s);}
   const s=out.join('\n');return MIC_REC.test(s)?'rec':MIC_BUSY.test(s)?'busy':'';
 }
 function micAdd(t){

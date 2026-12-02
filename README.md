@@ -54,7 +54,16 @@ Helm runs on Windows 10 and 11.
 
 ### Install
 
-Ready-made installers will appear on the [Releases](https://github.com/blakazulu/helm/releases) page. Until then, building one takes a few minutes:
+[Download for Windows](https://github.com/blakazulu/helm/releases/latest): run `Helm_<version>_x64-setup.exe`. It installs for your user only and needs no admin rights. Then open **Helm** from the Start menu.
+
+The installer is not signed, so Windows may warn you the first time. To check the file you downloaded, compare its hash with `SHA256SUMS.txt` on the release page, or verify its build record:
+
+```powershell
+Get-FileHash .\Helm_<version>_x64-setup.exe
+gh attestation verify .\Helm_<version>_x64-setup.exe --repo blakazulu/helm
+```
+
+### Build it yourself
 
 1. Install [Rust](https://rustup.rs) and [Git](https://git-scm.com).
 2. In a terminal, run:

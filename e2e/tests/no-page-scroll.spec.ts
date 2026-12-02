@@ -128,6 +128,8 @@ bodies.push(['the page never scrolls while the answer tray is used by keyboard a
   const tray = page.locator('section.tile.k-agent .ck-tray.on').first();
   await expect(tray).toBeVisible();
   await js(page, `bringToFront(${a})`);
+  // the bar floats over the windows and may lie on the tray: out of the pointer's way
+  await js(page, `strip.style.pointerEvents='none'`);
   // every tray button: focused from script (a plain focus()), by Playwright (scrolls into view if needed), hovered
   const n = await tray.locator('button').count();
   expect(n).toBeGreaterThan(1);

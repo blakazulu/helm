@@ -90,7 +90,8 @@ test.describe('the status row of a Claude window (app)', { tag: ['@app', '@cockp
     const file = await js<string>(page, 'SL.path');
     expect(file.toLowerCase().startsWith(sandboxData(sandbox).toLowerCase())).toBe(true);
     const own = JSON.parse(fs.readFileSync(file, 'utf8'));
-    expect(Object.keys(own)).toEqual(['statusLine']);
+    expect(Object.keys(own)).toEqual(['statusLine', 'voice']);
+    expect(own.voice).toMatchObject({ enabled: true, mode: 'tap' });
     expect(own.statusLine.command).toBe(`"${APP_EXE.replace(/\\/g, '/')}" --status-line`);
     // the user's own status line: it prints, and saves something for another program
     const claude = path.join(sandbox, '.claude');

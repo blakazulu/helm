@@ -290,10 +290,12 @@ test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
 test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
   test('a bar nobody moved sits in the middle of the window, with the sidebar open or folded', async ({ preview }) => {
     const { page } = preview;
+    // 0 in the middle of the window; a bar too wide for that stops 8 px from the board's left edge
     const off = () =>
       page.evaluate(() => {
         const s = document.querySelector('#strip')!.getBoundingClientRect();
-        return Math.abs((s.left + s.right) / 2 - innerWidth / 2);
+        const b = document.querySelector('#surface')!.getBoundingClientRect();
+        return Math.min(Math.abs((s.left + s.right) / 2 - innerWidth / 2), Math.abs(s.left - b.left - 8));
       });
     await expect(page.locator('#strip')).toBeVisible();
     await expect.poll(off).toBeLessThan(1.5);
