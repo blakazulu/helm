@@ -2159,6 +2159,7 @@ html.lite .upd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(
 .upd .upd-ver{display:flex;align-items:center;gap:8px;margin:calc(10px*var(--k)) 0;font:600 calc(12px*var(--k))/1.2 var(--mono);color:var(--dim)}
 .upd .upd-ver b{color:var(--text)}.upd .upd-ver em{font-style:normal;color:var(--green);margin-left:auto}
 .upd .upd-new{margin:0;padding:calc(10px*var(--k)) calc(12px*var(--k));border-radius:calc(10px*var(--k));background:rgba(0,0,0,.25);list-style:none;display:grid;gap:5px;color:var(--dim);font-size:calc(12.5px*var(--k))}
+.upd .upd-new{max-height:min(calc(170px*var(--k)),40vh);overflow-y:auto;overflow-wrap:anywhere}
 .upd .upd-new li:before{content:"+";color:var(--green);margin-right:8px;font-weight:700}
 .upd .upd-btns{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:calc(12px*var(--k))}
 .upd .ub{border:0;border-radius:calc(9px*var(--k));padding:0 calc(12px*var(--k));min-height:calc(32px*var(--k));background:rgba(255,255,255,.1);color:var(--text);font:600 calc(12.5px*var(--k))/1 var(--ui);cursor:pointer;transition:transform 140ms cubic-bezier(.23,1,.32,1),background 120ms ease-out}
@@ -8019,7 +8020,8 @@ function micScreen(t){
   const s=out.join('\n');return MIC_REC.test(s)?'rec':MIC_BUSY.test(s)?'busy':'';
 }
 function micAdd(t){
-  if(t.mic||!t.term||t.kind!=='agent')return;
+  /* the app only: the demo has no microphone behind it */
+  if(!IN_TAURI||t.mic||!t.term||t.kind!=='agent')return;
   const b=document.createElement('button');b.type='button';b.className='mic';b.innerHTML=MIC_SVG+'<span class="mic-t"></span>';
   b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();});
   b.addEventListener('click',e=>{e.stopPropagation();micClick(t);});
@@ -10821,7 +10823,7 @@ function upHTML(){
     case 'offer':return `<button class="x" data-up="hide" aria-label="Close">&times;</button>
       <div class="upd-hd"><img class="upd-logo" src="${drawIcon()}" alt=""><h3>A new Helm is ready</h3><p>${UP.how==='manual'?'Found just now.':'Found when Helm started.'}</p></div>
       <div class="upd-ver"><span>${cur}</span><span>&rarr;</span><b>${v}</b><em>${upMB(o.size)} MB</em></div>
-      ${o.notes.length?`<ul class="upd-new">${o.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
+      ${o.notes.length?`<ul class="upd-new" tabindex="0" aria-label="What changed">${o.notes.map(n=>`<li>${esc(n)}</li>`).join('')}</ul>`:''}
       ${btns(['now','Update now','pri'],['close','On next close'],['hide','Dismiss','upg'])}
       <div class="upd-foot">It asks again at every launch until you update. Turn the check off in Settings.</div>`;
     case 'confirm':return `<div class="upd-hd"><div class="upd-logo warn">!</div><h3>This closes work in progress</h3><p>${esc(upCountText(UP.counts))} They end when Helm closes, and it opens again after.</p></div>

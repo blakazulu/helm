@@ -15,7 +15,7 @@ pub const MAX_SIZE: u64 = 64 * 1024 * 1024;
 pub struct Offer {
     /// `0.11.3` (the tag without its `v`).
     pub version: String,
-    /// Up to three lines of what changed (the release notes' bullets), shortened for the popup.
+    /// What changed (the release notes' bullets), for the popup's scrolling list.
     pub notes: Vec<String>,
     /// The installer's size in bytes, as GitHub lists it.
     pub size: u64,
@@ -64,8 +64,8 @@ fn shorten(s: &str, max: usize) -> String {
     format!("{}...", cut.trim_end())
 }
 
-/// The first three bullets under `## Changes in this version` in the release notes (written by `notes()` in
-/// tools/release-check.mjs: keep the two in step), shortened. Empty when the section is missing.
+/// The bullets (at most 20) under `## Changes in this version` in the release notes (written by `notes()` in
+/// tools/release-check.mjs: keep the two in step); a very long one is shortened. Empty when the section is missing.
 pub fn notes_from(body: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut inside = false;
@@ -76,10 +76,10 @@ pub fn notes_from(body: &str) -> Vec<String> {
         } else if inside && line.starts_with("## ") {
             break;
         } else if inside && let Some(b) = line.strip_prefix("- ") {
-            let b = shorten(&b.replace("**", "").replace('`', ""), 90);
+            let b = shorten(&b.replace("**", "").replace('`', ""), 600);
             if !b.is_empty() {
                 out.push(b);
-                if out.len() == 3 {
+                if out.len() == 20 {
                     break;
                 }
             }
@@ -620,18 +620,20 @@ mod tests {
     }
 
     #[test]
-    fn notes_are_the_first_three_bullets_under_the_changes_heading() {
-        let long = "A very long line about something that changed in this version of Helm and goes on and on past ninety characters";
+    fn notes_are_the_bullets_under_the_changes_heading() {
+        let long = format!("A very long line {}", "that goes on ".repeat(60));
         let body = notes_body(&["- First change", "- Second change", &format!("- {long}"), "- Fourth change"]);
         let notes = notes_from(&body);
-        assert_eq!(notes.len(), 3);
+        assert_eq!(notes.len(), 4);
         assert_eq!(notes[0], "First change");
         assert_eq!(notes[1], "Second change");
-        assert!(notes[2].chars().count() <= 90, "{}", notes[2]);
+        assert!(notes[2].chars().count() <= 600, "{}", notes[2]);
+        assert!(notes[2].ends_with("..."));
         assert!(notes[2].starts_with("A very long line"));
         assert!(!notes[2].ends_with(' '));
         assert!(notes_from("Helm for Windows.\n\n## Before you install\n\n- not a change\n").is_empty());
         assert!(notes_from("").is_empty());
+        assert_eq!(notes_from(&notes_body(&["- x"; 30])).len(), 20);
         // only bullets: prose and sub-headings under the heading are not notes, and the next heading ends the part
         let mixed = "## Changes in this version\n\n### Fixed\n\nsome prose\n\n- A fix\n\n## Other\n\n- not this one\n";
         assert_eq!(notes_from(mixed), vec!["A fix".to_string()]);

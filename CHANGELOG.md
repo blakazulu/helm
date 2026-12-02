@@ -9,6 +9,13 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.11.5] - 2026-12-02
+
+### Fixed
+
+- The update popup no longer cuts off the list of changes: it shows them in full, and the list scrolls.
+- The browser demo no longer shows the microphone button, which cannot work there.
+
 ## [0.11.4] - 2026-12-02
 
 ### Added
