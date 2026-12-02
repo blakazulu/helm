@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- A microphone button beside the prompt in Claude windows. Click, speak, click again, and Claude gets what you said. Voice dictation is turned on for Helm's Claude windows only. It needs the status row, a claude.ai sign-in and a language that Claude Code's dictation supports.
 - Helm's website, where you can try Helm in your browser. It shows how Helm handles agents, mockups and dev servers, and Drift, the boat game. On phones and tablets there is a short clip, and a link to the demo.
 
 ### Fixed

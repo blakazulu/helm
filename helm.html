@@ -1134,6 +1134,19 @@ html.lite .dr-hud,html.lite .dr-card{backdrop-filter:none;-webkit-backdrop-filte
 .ck-ring .fg{stroke:var(--rc,var(--teal));stroke-linecap:round}
 /* the answer tray: slides up inside a waiting window (the body clips it while it is down) */
 .tile.k-agent .body{overflow:hidden}
+/* the mic beside Claude's prompt: the terminal leaves it a column; while recording it widens over the text */
+.tile.has-mic .term{padding-right:calc(62px*var(--k))}
+.mic{position:absolute;right:8px;bottom:calc(var(--rowh,0px) + 8px);z-index:2;width:calc(48px*var(--k));height:calc(46px*var(--k));display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;background:#0A84FF;color:#fff;cursor:pointer;
+  transition:width 220ms cubic-bezier(.23,1,.32,1),transform 120ms ease-out,background 160ms ease-out}
+.mic:active{transform:scale(.96)}
+.mic svg{width:calc(21px*var(--k));height:calc(21px*var(--k));flex:none}
+.mic-t{font:600 calc(12px*var(--k)) var(--mono);font-variant-numeric:tabular-nums}
+.mic-t:empty{display:none}
+.mic[data-st=rec]{width:calc(112px*var(--k));background:#FF453A;animation:mic-ring 1.4s ease-out infinite}
+.mic[data-st=wait],.mic[data-st=busy]{cursor:default;animation:mic-wait 900ms ease-in-out infinite alternate}
+@keyframes mic-ring{0%{box-shadow:0 0 0 0 rgba(255,69,58,.55)}100%{box-shadow:0 0 0 14px rgba(255,69,58,0)}}
+@keyframes mic-wait{to{opacity:.55}}
+@media (prefers-reduced-motion:reduce){.mic{transition:none}.mic[data-st=rec]{animation:none;box-shadow:0 0 0 3px rgba(255,69,58,.45)}}
 .ck-tray{position:absolute;left:6px;right:6px;bottom:calc(var(--rowh,0px) + 6px);z-index:3;padding:10px 12px 12px;border-radius:12px;max-height:calc(100% - var(--rowh,0px) - 12px);overflow:auto;
   background:rgba(44,40,34,.9);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(255,197,61,.35),0 -10px 30px rgba(0,0,0,.35);
@@ -5224,7 +5237,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
        pasteKey only adds what the browser cannot: file paths and pictures, which come with no text */
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){pasteKey();return false;}
     return true;});
-  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
+  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
   if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */
@@ -7993,11 +8006,65 @@ function slCmd(cmd,sh){
   const p=SL.path.replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
   return cmd.replace(/^\S+/,m=>`${m} --settings "${p}"`);
 }
+/* ---- the mic button beside Claude's prompt (round 23, variant 3) ----
+   Helm's window settings turn Claude Code's voice dictation on in tap mode, so a click types the Space that starts and
+   stops it. What the window shows is read from the screen, only while the button is in use. It comes with the status row
+   (the sign that Claude runs with Helm's settings) and goes when Claude ends. */
+const MIC_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const MIC_REC=/\bREC\b[^\n]{0,6}tap to send|listening\u2026[^\n]{0,6}tap to send/i,MIC_BUSY=/Transcribing\u2026|processing\u2026/i,MIC_WAIT=4000;
+function micScreen(t){
+  const b=t.term.buffer.active,out=[];for(let y=Math.max(0,b.baseY+t.term.rows-10);y<b.baseY+t.term.rows;y++)out.push(b.getLine(y)?.translateToString(true)||'');
+  const s=out.join('\n');return MIC_REC.test(s)?'rec':MIC_BUSY.test(s)?'busy':'';
+}
+function micAdd(t){
+  if(t.mic||!t.term||t.kind!=='agent')return;
+  const b=document.createElement('button');b.type='button';b.className='mic';b.innerHTML=MIC_SVG+'<span class="mic-t"></span>';
+  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();});
+  b.addEventListener('click',e=>{e.stopPropagation();micClick(t);});
+  t.mic={b,st:'idle',timer:0,since:0,asked:0};t.body.appendChild(b);t.el.classList.add('has-mic');micShow(t,'idle');t.onFit();
+}
+function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.b.remove();t.mic=null;t.el.classList.remove('has-mic');t.onFit();}
+function micShow(t,st){
+  const m=t.mic;if(st==='rec'&&m.st!=='rec')m.since=Date.now();m.st=st;m.b.dataset.st=st;
+  const s=Math.floor((Date.now()-m.since)/1000),time=st==='rec'?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
+  m.b.querySelector('.mic-t').textContent=time;
+  const say={idle:'Talk to Claude',wait:'Starting the microphone',rec:'Recording. Click to send, Esc cancels',busy:'Writing down what you said'}[st];
+  m.b.title=say;m.b.setAttribute('aria-label',say);m.b.setAttribute('aria-pressed',String(st==='rec'));
+}
+function micClick(t){
+  const m=t.mic;if(!m||t.state==='dead')return;
+  if(m.st==='wait'||m.st==='busy')return;
+  if(m.st==='idle'){
+    if(t.ag?.st==='waiting'){toast('Claude is waiting for an answer. Answer it first',3200);return;}
+    m.asked=Date.now();micShow(t,'wait');log.info('agents','mic start',{});
+  }else{m.since=Date.now();micShow(t,'busy');log.info('agents','mic send',{});}
+  t.sess.write(' ');t.term.focus();micWatch(t);
+}
+function micWatch(t){
+  const m=t.mic;clearTimeout(m.timer);
+  m.timer=setTimeout(()=>{
+    if(t.mic!==m||!tiles.includes(t))return;
+    const seen=micScreen(t);
+    if(m.st==='wait'){
+      if(seen==='rec')micShow(t,'rec');
+      else if(Date.now()-m.asked>MIC_WAIT){
+        /* no recording came: take the typed space back */
+        t.sess.write('\x7f');micShow(t,'idle');log.warn('agents','mic did not start',{});
+        toast('Voice did not start. It needs an empty prompt; type /voice in this window to check it',5200);return;}
+    }else if(m.st==='rec'){
+      if(seen==='rec')micShow(t,'rec');else if(seen==='busy'){m.since=Date.now();micShow(t,'busy');}else{micShow(t,'idle');return;}
+    }else if(m.st==='busy'){
+      /* the screen may still say REC for a moment after the second Space */
+      const ms=Date.now()-m.since;if((!seen&&ms>600)||ms>30000){micShow(t,'idle');return;}
+    }
+    micWatch(t);
+  },250);
+}
 function slTake(list){
   for(const s of list)if((s.five||s.seven)&&s.ts>(SL.lim?.ts||0))SL.lim={ts:s.ts,five:s.five,seven:s.seven};
   for(const s of list){const t=ckAgents().find(x=>x.aid===s.id);
     if(!t||s.ts<=(t.slFrom||0)||s.ts<=(t.sl?.ts||0))continue;
-    t.sl=s;ckOf(t).ctx=Math.round(s.pct);slCompanion(repoFor(t.cwd));}
+    t.sl=s;ckOf(t).ctx=Math.round(s.pct);slCompanion(repoFor(t.cwd));micAdd(t);}
   ckPaint();
 }
 async function slRead(){
@@ -8005,7 +8072,7 @@ async function slRead(){
   try{slTake(await desktop.helm.agentsStatus());}catch(e){log.warn('agents','status could not be read',{reason:e?.message??String(e)});}
 }
 /* Claude ended: the row goes, and an older reading never brings it back */
-function slEnd(t){t.slFrom=Date.now();t.sl=null;wkClear(t);}
+function slEnd(t){t.slFrom=Date.now();t.sl=null;wkClear(t);micRemove(t);}
 /* a project with more than one branch to push (Settings > Ship): how far each other one is behind the first, as last
    fetched. Read when a Claude there reports, at most once a minute */
 async function slCompanion(r){

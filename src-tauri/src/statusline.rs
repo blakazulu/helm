@@ -211,7 +211,16 @@ fn window_settings(exe: &Path, user: Option<&Value>) -> Value {
     {
         line["refreshInterval"] = n.clone();
     }
-    json!({ "statusLine": line })
+    /* voice dictation on, in tap mode, for Helm's mic button: Space on an empty prompt starts and stops it.
+       Only this window's settings; the user's own voice choices (auto submit) stay. */
+    let mut voice = user
+        .and_then(|u| u.get("voice"))
+        .filter(|v| v.is_object())
+        .cloned()
+        .unwrap_or_else(|| json!({}));
+    voice["enabled"] = json!(true);
+    voice["mode"] = json!("tap");
+    json!({ "statusLine": line, "voice": voice })
 }
 
 /// Writes `<dir>\settings\window.json` for this Helm and returns its path.
@@ -413,7 +422,15 @@ mod tests {
         let want = "\"C:/Users/me/AppData/Local/Helm/helm.exe\" --status-line";
         assert_eq!(
             v,
-            json!({ "statusLine": { "type": "command", "command": want } })
+            json!({
+                "statusLine": { "type": "command", "command": want },
+                "voice": { "enabled": true, "mode": "tap" }
+            })
+        );
+        let mine = json!({ "voice": { "enabled": false, "mode": "hold", "autoSubmit": true } });
+        assert_eq!(
+            window_settings(exe, Some(&mine))["voice"],
+            json!({ "enabled": true, "mode": "tap", "autoSubmit": true })
         );
         let user = json!({ "statusLine": { "command": "x", "refreshInterval": 30 } });
         assert_eq!(
