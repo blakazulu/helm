@@ -1,6 +1,7 @@
 //! Helm's own CPU and memory, sampled every `INTERVAL` and written to the log.
 //!
-//! Each sample costs two system calls (process times and memory counters),
+//! Each sample costs two system calls (process times and memory counters)
+//! plus one process snapshot for the WebView2 processes (the page's memory),
 //! so the sampler adds nothing measurable.
 
 use std::time::{Duration, Instant};
@@ -73,6 +74,43 @@ impl Sampler {
     }
 }
 
+/// The page's memory: the WebView2 processes Helm started (browser, renderer,
+/// GPU, utilities), which `helm.exe`'s own working set does not include.
+pub struct WebViews {
+    pub procs: usize,
+    /// Private working set of all of them, in MB.
+    pub total_mb: f64,
+    /// The largest one (usually the renderer, which holds the page and the
+    /// terminals' history, or the GPU process with the WebGL terminals), in MB.
+    pub max_mb: f64,
+}
+
+pub fn webviews() -> WebViews {
+    use crate::machine::{descendants, detail, snapshot};
+    let me = std::process::id();
+    let all: Vec<_> = snapshot()
+        .into_iter()
+        .filter(|e| e.pid == me || e.name.eq_ignore_ascii_case("msedgewebview2.exe"))
+        .collect();
+    // start times, so a process whose parent id was reused by Helm is not counted
+    let details: std::collections::HashMap<u32, _> = all
+        .iter()
+        .filter_map(|e| detail(e.pid, false).map(|d| (e.pid, d)))
+        .collect();
+    let started = details.iter().map(|(p, d)| (*p, d.started)).collect();
+    let pairs: Vec<(u32, u32)> = all.iter().map(|e| (e.pid, e.ppid)).collect();
+    let mine = descendants(&pairs, me, &started);
+    let mut w = WebViews { procs: 0, total_mb: 0.0, max_mb: 0.0 };
+    for pid in mine {
+        let Some(d) = details.get(&pid) else { continue };
+        let mb = d.ram as f64 / (1024.0 * 1024.0);
+        w.procs += 1;
+        w.total_mb += mb;
+        w.max_mb = w.max_mb.max(mb);
+    }
+    w
+}
+
 /// Logs Helm's CPU and memory every `INTERVAL`, for as long as Helm runs.
 pub fn start_sampler() {
     let started = std::thread::Builder::new()
@@ -82,10 +120,14 @@ pub fn start_sampler() {
             loop {
                 std::thread::sleep(INTERVAL);
                 let got = s.sample();
+                let wv = webviews();
                 tracing::info!(
                     area = "perf",
                     cpu = %format!("{:.1}", got.cpu_percent),
                     mem_mb = %format!("{:.0}", got.working_set_mb),
+                    webview_mb = %format!("{:.0}", wv.total_mb),
+                    webview_max_mb = %format!("{:.0}", wv.max_mb),
+                    webview_procs = wv.procs,
                     "process (cpu is percent of all cores)"
                 );
             }
@@ -103,6 +145,14 @@ pub fn start_sampler() {
 mod tests {
     use super::*;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn webviews_counts_only_this_processs_webview2() {
+        // the test process starts no WebView2
+        let w = webviews();
+        assert_eq!(w.procs, 0);
+        assert_eq!(w.total_mb, 0.0);
+    }
 
     #[test]
     fn sample_reports_memory_and_cpu() {

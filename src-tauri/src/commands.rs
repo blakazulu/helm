@@ -22,7 +22,9 @@ use crate::frame::{self, FrameState};
 use crate::fsops::{self, DirEntry, Stat, TextFile};
 use crate::git::{self, Status};
 use crate::locks;
-use crate::logging::{self, LogEntry, OkLevel, timed, timed_with};
+use crate::logging::{
+    self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_slow, timed_with,
+};
 use crate::os::{self, OsInfo};
 use crate::settings;
 use crate::statusline;
@@ -41,10 +43,17 @@ async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> 
     })
 }
 
+/// `git status` slower than this is logged as a warning (it runs about once a
+/// second per project while files change, and a busy disk makes 2 s normal).
+const GIT_STATUS_SLOW_MS: u128 = 3_000;
+/// One `remote_status` round (gh and netlify-cli for every active project, in
+/// parallel) slower than this is logged as a warning.
+const REMOTE_SLOW_MS: u128 = 30_000;
+
 #[tauri::command]
 pub async fn helm_readdir(path: String) -> Result<Vec<DirEntry>, String> {
     blocking(move || {
-        timed_with("fs", "readdir", OkLevel::Debug, |kv| {
+        timed_maybe_missing("fs", "readdir", OkLevel::Debug, |kv| {
             kv.str("path", &path);
             let entries = fsops::read_dir(&path)?;
             kv.num("entries", entries.len());
@@ -57,9 +66,26 @@ pub async fn helm_readdir(path: String) -> Result<Vec<DirEntry>, String> {
 #[tauri::command]
 pub async fn helm_stat(path: String) -> Result<Stat, String> {
     blocking(move || {
-        timed_with("fs", "stat", OkLevel::Debug, |kv| {
+        timed_maybe_missing("fs", "stat", OkLevel::Debug, |kv| {
             kv.str("path", &path);
             fsops::stat(&path)
+        })
+    })
+    .await?
+}
+
+/// "dir", "file" or `None` (not there, or not readable) for a path-like word
+/// in terminal output, asked as the pointer rests on its line. The word comes
+/// from the screen, so the log never gets it: only whether it was found.
+#[tauri::command]
+pub async fn helm_path_kind(path: String) -> Result<Option<String>, String> {
+    blocking(move || {
+        timed_with("fs", "path kind", OkLevel::Silent, |kv| {
+            let kind = fsops::stat(&path).ok().map(|s| {
+                if s.is_directory { "dir" } else { "file" }.to_string()
+            });
+            kv.num("found", kind.is_some());
+            Ok(kind)
         })
     })
     .await?
@@ -243,7 +269,8 @@ pub async fn helm_exec(
 #[tauri::command]
 pub async fn git_status(top: String) -> Result<Status, String> {
     blocking(move || {
-        timed_with("git", "status", OkLevel::Debug, |kv| {
+        // under a build or a busy agent a status takes 0.5 to 2 s; only a slower one is worth a warning
+        timed_slow("git", "status", OkLevel::Debug, GIT_STATUS_SLOW_MS, |kv| {
             kv.str("top", &top);
             let s = git::status(&top)?;
             let stats = s.entries.iter().filter(|e| e.mtime_ms.is_some()).count();
@@ -445,7 +472,8 @@ pub async fn clip_read() -> Result<ClipFiles, String> {
 #[tauri::command]
 pub async fn remote_status(tops: Vec<String>, force: bool) -> Result<Vec<crate::remote::Remote>, String> {
     blocking(move || {
-        timed_with("remote", "status", OkLevel::Info, |kv| {
+        // gh and netlify-cli answer in 5 to 15 s as a rule: only a round past REMOTE_SLOW_MS is worth a warning
+        timed_slow("remote", "status", OkLevel::Info, REMOTE_SLOW_MS, |kv| {
             let now = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_millis() as i64)

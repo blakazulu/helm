@@ -258,6 +258,26 @@ pub fn recycle(path: &str, owner: isize) -> Result<(), String> {
     Ok(())
 }
 
+/// Words for the shell's copy-engine errors, which come with no message of
+/// their own ("error 0x80270027" says nothing). "in use" lets the page ask
+/// which programs hold the item and name Helm's own terminals in the folder.
+fn shell_error_text(code: windows::core::HRESULT) -> Option<&'static str> {
+    use windows::Win32::UI::Shell::{
+        COPYENGINE_E_ACCESS_DENIED_SRC, COPYENGINE_E_CANCELLED, COPYENGINE_E_PATH_NOT_FOUND_SRC,
+        COPYENGINE_E_PATH_TOO_DEEP_SRC, COPYENGINE_E_REQUIRES_ELEVATION,
+        COPYENGINE_E_SHARING_VIOLATION_SRC, COPYENGINE_E_USER_CANCELLED,
+    };
+    Some(match code {
+        c if c == COPYENGINE_E_SHARING_VIOLATION_SRC => "it is in use",
+        c if c == COPYENGINE_E_ACCESS_DENIED_SRC => "access is denied",
+        c if c == COPYENGINE_E_REQUIRES_ELEVATION => "it needs administrator rights",
+        c if c == COPYENGINE_E_PATH_NOT_FOUND_SRC => "it is not there any more",
+        c if c == COPYENGINE_E_PATH_TOO_DEEP_SRC => "its path is too long",
+        c if c == COPYENGINE_E_USER_CANCELLED || c == COPYENGINE_E_CANCELLED => "it was cancelled",
+        _ => return None,
+    })
+}
+
 fn shell_recycle(path: &str, owner: isize) -> Result<(), String> {
     use windows::Win32::System::Com::{
         CLSCTX_ALL, COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoCreateInstance,
@@ -305,7 +325,9 @@ fn shell_recycle(path: &str, owner: isize) -> Result<(), String> {
             Ok(true) => Err(format!("{name} was not deleted")),
             Err(e) => {
                 let m = e.message();
-                let why = if m.trim().is_empty() {
+                let why = if let Some(words) = shell_error_text(e.code()) {
+                    words.to_string()
+                } else if m.trim().is_empty() {
                     format!("error 0x{:08X}", e.code().0 as u32)
                 } else {
                     m.trim().to_string()
@@ -319,6 +341,15 @@ fn shell_recycle(path: &str, owner: isize) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copy_engine_errors_get_words() {
+        let hr = |c: u32| windows::core::HRESULT(c as i32);
+        // a folder a terminal is open in (seen in the logs as "error 0x80270027")
+        assert!(shell_error_text(hr(0x8027_0027)).unwrap().contains("in use"));
+        assert_eq!(shell_error_text(hr(0x8027_0021)), Some("access is denied"));
+        assert_eq!(shell_error_text(hr(0x8000_4005)), None);
+    }
 
     fn s(p: &Path) -> String {
         p.to_string_lossy().into_owned()

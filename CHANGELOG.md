@@ -9,6 +9,21 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.13.1] - 2026-12-04
+
+### Fixed
+
+- Resting the pointer on terminal text no longer writes words from the screen into Helm's log. Helm checks whether path-like words are real files, and every word that was not one was logged as an error with the word in it (more than 600 such lines in a week).
+- A folder that can't go to the Recycle Bin because it is in use now says so ("it is in use", plus the program or Helm terminal holding it) instead of "error 0x80270027". The same goes for access denied, administrator rights, paths that are too long and a cancelled delete.
+- A project whose `.git` folder is removed is no longer checked with git status about once a second, failing every time. Helm stops checking it and picks it up again if it becomes a git project.
+- Running Helm from source (`cargo tauri dev`) could open before the terminal library was copied, so no terminal opened. It now waits for the page build to finish.
+
+### Changed
+
+- git status now runs git directly instead of through cmd.exe, one process fewer each time it runs (about once a second per project while files change).
+- The log is much quieter: a slow git status warns only past 3 seconds and a slow GitHub/Netlify check past 30 seconds (they used to warn almost every time), and a missing file or folder is no longer logged as an error.
+- The 5-minute performance line in the log now includes the memory of Helm's WebView2 processes (where the page, terminal history and WebGL live), so a memory leak in the page would show up.
+
 ## [0.13.0] - 2026-12-03
 
 ### Added

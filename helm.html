@@ -3281,6 +3281,11 @@ async function refreshRepo(r){
     /* the project's folder is gone (deleted or moved outside Helm): stop checking it, or every check would fail and log
        for as long as a window there stays open; the sidebar finds it again if it comes back */
     if(REAL&&REPOS.get(FS.norm(r.top))===r&&!(await desktop.fs.exists(r.top).catch(()=>true))){r.again=false;log.info('git','project folder gone, no longer checked');moveRepos(r.top,null);}
+    /* the folder is there but its .git is gone (git deinit, a re-clone under way): the same, or every change in it
+       (one a second while files are deleted) runs a status that fails; findRepos adds it again once it has a .git */
+    else if(REAL&&REPOS.get(FS.norm(r.top))===r&&!(await desktop.fs.exists(r.top+FS.sep+'.git').catch(()=>true))){r.again=false;log.info('git','project is no longer a git project, no longer checked');
+      /* only this one: a project inside it keeps its own .git */
+      REPOS.delete(FS.norm(r.top));rebuildChg();updateBadges();watchSoon();}
   }finally{r.busy=false;if(r.again){r.again=false;refreshRepo(r);}}
 }
 /* Which projects need checking, and how often:
@@ -6438,7 +6443,8 @@ const TL_START=/^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\w.@+\-]+[\\/])/;
 async function pathKind(p){
   const k=FS.norm(p),hit=TL_SEEN.get(k);if(hit&&Date.now()-hit.at<4000)return hit.kind;
   let kind=null;
-  try{if(REAL){const st=await desktop.fs.stat(p);kind=st.isDirectory?'dir':'file';}
+  /* pathKind, not stat: the word comes from the screen, and a stat that finds nothing logs its path */
+  try{if(REAL)kind=await desktop.fs.kind(p);
     else{const name=baseName(p),es=await FS.list(FS.parent(p));const e=es.find(x=>x.name===name);kind=e?(e.dir?'dir':'file'):null;}}catch{kind=null;}
   if(TL_SEEN.size>400)TL_SEEN.clear();TL_SEEN.set(k,{kind,at:Date.now()});return kind;
 }
@@ -10807,7 +10813,7 @@ function tauriDesktop(){
     live.add(p);return p;
   }
   return{
-    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),exists:path=>call('helm_exists',{path}),
+    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),kind:path=>call('helm_path_kind',{path}),exists:path=>call('helm_exists',{path}),
       readFile:(path,encoding='utf8')=>call('helm_read_file',{path,encoding}),writeFile:(path,data)=>call('helm_write_file',{path,data})},
     /* cmd.exe itself not starting comes back as code and signal both null (reason in stderr):
        that rejects, like a failed exec in the Claude API; a non-zero code or a timeout resolves */

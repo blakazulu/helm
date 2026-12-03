@@ -453,6 +453,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::helm_readdir,
             commands::helm_stat,
+            commands::helm_path_kind,
             commands::helm_exists,
             commands::helm_read_file,
             commands::helm_read_text,

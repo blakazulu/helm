@@ -21,8 +21,17 @@ use crate::fsops;
 /// UTF-8 instead of quoted octal escapes.
 /// `-b`: the first line is `## <branch>...`, so the branch pill follows
 /// checkouts made outside Helm.
-pub const STATUS_COMMAND: &str =
-    "git --no-optional-locks -c core.quotepath=false status --porcelain=v1 -b -uall";
+/// git runs directly, not through cmd.exe: one process less on a call made
+/// about once a second per project while files change.
+pub const STATUS_ARGS: &[&str] = &[
+    "--no-optional-locks",
+    "-c",
+    "core.quotepath=false",
+    "status",
+    "--porcelain=v1",
+    "-b",
+    "-uall",
+];
 /// Most entries returned for one project.
 pub const MAX_ENTRIES: usize = 3000;
 /// Files whose modification time is read (the first ones listed).
@@ -428,7 +437,8 @@ pub fn porcelain_parse(stdout: &str, top: &str) -> Vec<StatusEntry> {
 /// `MAX_STATS` entries (deleted files have none). `Err` says why git could
 /// not answer (not a repository, timed out, could not start).
 pub fn status(top: &str) -> Result<Status, String> {
-    let r = exec::run_command(STATUS_COMMAND, Some(top), STATUS_TIMEOUT_MS);
+    let args: Vec<String> = STATUS_ARGS.iter().map(|a| a.to_string()).collect();
+    let r = exec::run_program("git", &args, Some(top), &[], STATUS_TIMEOUT_MS);
     if let Some(why) = r.failure {
         return Err(why);
     }

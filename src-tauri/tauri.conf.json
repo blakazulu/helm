@@ -1,11 +1,14 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Helm",
-  "version": "0.13.0",
+  "version": "0.13.1",
   "identifier": "com.helm.app",
   "build": {
     "frontendDist": "../dist",
-    "beforeDevCommand": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/build-web.ps1",
+    "beforeDevCommand": {
+      "script": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/build-web.ps1",
+      "wait": true
+    },
     "beforeBuildCommand": "pwsh -NoProfile -ExecutionPolicy Bypass -File tools/build-web.ps1"
   },
   "app": {

@@ -681,16 +681,54 @@ pub fn timed_with<T>(
     ok: OkLevel,
     f: impl FnOnce(&mut Fields) -> Result<T, String>,
 ) -> Result<T, String> {
+    timed_core(area, action, ok, SLOW_MS, false, f)
+}
+
+/// `timed_with` for an action whose usual time is well above `SLOW_MS`
+/// (a network round, git on a busy disk): only slower than `slow_ms` warns.
+pub fn timed_slow<T>(
+    area: &str,
+    action: &str,
+    ok: OkLevel,
+    slow_ms: u128,
+    f: impl FnOnce(&mut Fields) -> Result<T, String>,
+) -> Result<T, String> {
+    timed_core(area, action, ok, slow_ms, false, f)
+}
+
+/// `timed_with` for a question whose answer may be "not there" (a stat, a
+/// folder listing): an `ENOENT` failure is an answer, not an error, so it is
+/// written as `<action> not found` at debug (Detailed logs only).
+pub fn timed_maybe_missing<T>(
+    area: &str,
+    action: &str,
+    ok: OkLevel,
+    f: impl FnOnce(&mut Fields) -> Result<T, String>,
+) -> Result<T, String> {
+    timed_core(area, action, ok, SLOW_MS, true, f)
+}
+
+fn timed_core<T>(
+    area: &str,
+    action: &str,
+    ok: OkLevel,
+    slow_ms: u128,
+    missing_ok: bool,
+    f: impl FnOnce(&mut Fields) -> Result<T, String>,
+) -> Result<T, String> {
     let mut kv = Fields::default();
     let start = Instant::now();
     let result = f(&mut kv);
     let ms = start.elapsed().as_millis();
     kv.num("ms", ms);
     match (&result, ok) {
+        (Err(e), _) if missing_ok && e.starts_with("ENOENT") => {
+            tracing::debug!(area = area, kv = %kv, "{action} not found")
+        }
         (Err(e), _) => {
             tracing::error!(area = area, kv = %kv, reason = e.as_str(), "{action} failed")
         }
-        (Ok(_), _) if ms > SLOW_MS => tracing::warn!(area = area, kv = %kv, "{action} slow"),
+        (Ok(_), _) if ms > slow_ms => tracing::warn!(area = area, kv = %kv, "{action} slow"),
         (Ok(_), OkLevel::Info) => tracing::info!(area = area, kv = %kv, "{action} done"),
         (Ok(_), OkLevel::Debug) => tracing::debug!(area = area, kv = %kv, "{action} done"),
         (Ok(_), OkLevel::Silent) => {}
@@ -884,6 +922,44 @@ mod tests {
             "{l}"
         );
         assert!(l.contains(" ms="), "{l}");
+    }
+
+    #[test]
+    fn timed_slow_warns_only_above_its_own_limit() {
+        let tmp = tempfile::tempdir().unwrap();
+        let _g = scoped(tmp.path(), false, MAX_BYTES);
+        let nap = |ms| {
+            move |_: &mut Fields| {
+                std::thread::sleep(Duration::from_millis(ms));
+                Ok::<_, String>(())
+            }
+        };
+        let _ = timed_slow("remote", "status", OkLevel::Info, 2000, nap(600));
+        let _ = timed_slow("remote", "status", OkLevel::Info, 300, nap(400));
+        let got = entries(tmp.path());
+        assert_eq!(got.len(), 2, "{got:?}");
+        assert!(got[0].contains("INFO  remote  status done"), "{}", got[0]);
+        assert!(got[1].contains("WARN  remote  status slow"), "{}", got[1]);
+    }
+
+    #[test]
+    fn a_missing_path_is_an_answer_not_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let g = scoped(tmp.path(), false, MAX_BYTES);
+        let missing = |kv: &mut Fields| -> Result<(), String> {
+            kv.str("path", "C:\\nope");
+            Err("ENOENT: The system cannot find the path specified.".into())
+        };
+        let denied = |_: &mut Fields| -> Result<(), String> { Err("EPERM: denied".into()) };
+        let _ = timed_maybe_missing("fs", "stat", OkLevel::Debug, missing);
+        let _ = timed_maybe_missing("fs", "stat", OkLevel::Debug, denied);
+        let got = entries(tmp.path());
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(got[0].contains("ERROR fs  stat failed"), "{}", got[0]);
+        g.set_detailed(true);
+        let _ = timed_maybe_missing("fs", "stat", OkLevel::Debug, missing);
+        let got = entries(tmp.path());
+        assert!(got[1].contains("DEBUG fs  stat not found"), "{}", got[1]);
     }
 
     #[test]
