@@ -266,6 +266,12 @@ Ctrl+V of a picture in a Claude window (Helm app): `pasteImage` asks Rust's `cli
 
 The page (`UP`, `up*`, the block "Update check: a popup at the bottom left"): `upSchedule` (end of boot, 8 s later, 300 ms in sandbox mode) calls `upStartCheck` once; `upOffered` shows `#upd` in state offer, confirm, down, sched, fail or install; Settings > About has the switch (`updateStart`) and Check now (`updateNow`). Sandbox tests set `HELM_UPDATE_URL` (a local fake GitHub) and `HELM_UPDATE_RUN` (a stand-in installer); both count only in sandbox mode. Tests: `e2e/tests/update.spec.ts` (`@update`), fixtures `fake-github.ts` and `fake-installer.mjs`.
 
+## Captain's log (round 26, the easter egg)
+
+Three clicks within 650 ms on `#tb-brand` (the app's top bar icon and name, `data-tauri-drag-region="false"`, so the vendored drag script neither drags nor maximizes there) or the sidebar header's name (`capBind`) run `capOpen`: the icon spins (`cap-spin`), `capSail` draws the ship, wake, foam and ripples on a fixed canvas (`.cap-sea`, one rAF loop that stops when the ship has gone or the egg closes), `capType` types into `.cap-win`, and `capToLog` turns the same window into the log (`.cap-lg`). `capClose` (Esc in a capture listener, the close button, the scrim) clears every timer and frame. Nothing runs while it is closed. Reduced motion skips the ship, the typing and the springs.
+
+`CAP` (`canvas-terminal-captain`, saved 2 s after a change, real mode only) only counts: `capWin` from `createTerm` (windows per project by `ckName`, most at once), `capAct` from a prompt sent in `ckTyped` (per day, kept 400 days, and per hour), `capReply` and `capCount('ask')` from `ckApply`'s state edges, `capCount('push')` from `shipGit.run` (exit 0), `capCount('sw')` from `wgSwitch`. `capData()` turns it into the log (the demo returns `CAP_DEMO`). Nothing of it is logged; the log line is only "captain's log opened". Tests: `e2e/tests/captain.spec.ts` (`@egg`).
+
 ## Storage keys (localStorage)
 
 The `canvas-terminal-` prefix is from the app's first name and is kept so nothing resets.
@@ -291,3 +297,4 @@ The `canvas-terminal-` prefix is from the app's first name and is kept so nothin
 | `canvas-terminal-adb-proj` | The Android project picked in Build and install |
 | `canvas-terminal-keys` | Changed shortcuts: id to combo (`Ctrl+Shift+KeyY`); only the ones that differ from the default |
 | `canvas-terminal-agent-cmd` | The command agent windows start with (`claude` when unset; the tests point it at a fake) |
+| `canvas-terminal-captain` | The Captain's log counts: windows opened per project, Claude replies, questions and longest reply, pushes, branch switches, actions per day and hour, most windows at once, first day |

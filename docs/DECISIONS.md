@@ -245,3 +245,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Picked variant 1, "Chip" (`mockups/round25/window-git.html`): a git chip in every terminal and Claude window's bar, after the shell name: branch, ahead / behind, a dot for uncommitted changes.
 - The user's correction: **hovering the chip shows nothing** (only its tooltip). A **click** opens the menu: Pull, Push, Fetch, then **Switch branch** and **Merge <branch> into**, each opening a sub-menu of branches beside it, the same way.
 - New Claude windows (a folder dropped on the Claude button, a folder's "Claude in ...", the shortcut) open in the middle of the visible board, not at its right edge.
+
+## Captain's log, the easter egg (round 26, 2026-12-03)
+
+The user asked for an easter egg on three clicks of Helm's name or icon and picked all of the mockup's ideas together (`mockups/round26/easter-egg-2-all.html`): the icon spins like a ship's wheel, a ship sails along the bottom of the board at the same time as a big terminal types a hello and its checks, and that terminal then grows into a big Captain's log (four counters, Ports of call, Ship's records). The ship and its wake were made richer on request. The first two clicks turn the icon a notch. The app's top bar icon and name left the drag region for it (no maximize on a double-click there); the sidebar header's "Helm" works too, which is the way in the demo. The demo shows sample numbers.

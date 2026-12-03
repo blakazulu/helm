@@ -77,7 +77,7 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
     const order = await page.evaluate(() =>
       [...document.getElementById('topbar')!.children].map((e) => e.id || e.className),
     );
-    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'tb-ctl']);
+    expect(order).toEqual(['tb-brand', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'tb-ctl']);
     await expect(page.locator('#topbar .tb-name')).toHaveText('Helm');
     await expect(page.locator('#topbar .tb-ctl button')).toHaveCount(3);
     await expect(page.locator('#tb-set')).toHaveAttribute('aria-label', 'Settings');
@@ -118,7 +118,7 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
     const { page } = app;
     expect(
       await page.evaluate(() => [...document.querySelectorAll('[data-tauri-drag-region]')].map((e) => e.id + '=' + e.getAttribute('data-tauri-drag-region'))),
-    ).toEqual(['topbar=deep']);
+    ).toEqual(['topbar=deep', 'tb-brand=false']);
     for (const id of ['#tb-set', '#tb-keys']) {
       await expect(page.locator(id)).not.toHaveAttribute('data-tauri-drag-region');
       expect(await page.locator(id).evaluate((e) => e.tagName)).toBe('BUTTON');
@@ -137,7 +137,7 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
     await closed(page);
     // The strip itself still maximizes on a double-click (and restores)
     await page.evaluate(() =>
-      document.querySelector('#topbar .tb-name')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true, button: 0, detail: 2 })),
+      document.querySelector('#topbar .tb-sep')!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true, button: 0, detail: 2 })),
     );
     await expect.poll(() => win(page, 'isMaximized')).toBe(true);
     await page.locator('#tb-max').click();

@@ -37,7 +37,8 @@
     "@admin": "start as administrator, Run as administrator",
     "@close": "closing Helm and windows that ask first",
     "@dialogs": "questions, toasts and long text in them",
-    "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into"
+    "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
+    "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
   "smoke": "@smoke",
   "rust": {
@@ -102,6 +103,7 @@
       { "anchor": "/* ---- scrollbars: one quiet look everywhere", "tags": ["@scrollbars"] },
       { "anchor": "/* ---- media previews: images, video and audio", "tags": ["@media"] },
       { "anchor": "/* ---- Helm app (Tauri) window:", "tags": ["@frame"] },
+      { "anchor": "/* ---- captain's log (round 26", "tags": ["@egg", "@frame"] },
       { "anchor": "/* ---- the machine, Android, jobs and watches (round 10", "tags": ["@machine"] },
       { "anchor": "/* ---- dev servers and the preview window (round 11", "tags": ["@devservers"] },
       { "anchor": "/* ---- first-run tour (mockups/onboarding", "tags": ["@onboarding"] },
@@ -146,6 +148,7 @@
       { "anchor": "/* ==================== git in the window (round 25", "tags": ["@wingit", "@git"] },
       { "anchor": "/* ==================== Ship ====================", "tags": ["@ship"] },
       { "anchor": "/* ==================== the demo's Claude", "tags": ["@cockpit"] },
+      { "anchor": "/* ==================== captain's log (round 26", "tags": ["@egg"] },
       { "anchor": "/* ==================== app icon ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== start ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== Tauri host ====================", "tags": ["@boot"] },

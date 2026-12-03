@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-03
+
+### Added
+
+- An easter egg: click Helm's name or icon three times. The icon spins like a ship's wheel, a small ship sails across the bottom of the board while a terminal types a hello, and the terminal then grows into your Captain's log: windows opened, Claude replies, pushes, days at sea, the projects you work in most and a few records. It counts from this version on, only on your PC. In the app, double-clicking the icon or name no longer maximizes the window.
+
 ## [0.12.0] - 2026-12-03
 
 ### Added

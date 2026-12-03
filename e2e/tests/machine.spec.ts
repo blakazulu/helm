@@ -64,7 +64,7 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
   test('the strip shows CPU, GPU, VRAM and GPU temperature in the top bar and updates every second', async () => {
     const { page } = app;
     const order = await page.evaluate(() => [...document.getElementById('topbar')!.children].map((e) => e.id || e.className));
-    expect(order).toEqual(['tb-icon', 'tb-name', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'tb-ctl']);
+    expect(order).toEqual(['tb-brand', 'tb-admin', 'tb-sep', 'tb-set', 'tb-keys', 'tb-cc', 'ck-pills', 'tb-ctl']);
     // the fake GPU of sandbox mode: never NVML, never the real card
     expect(await js(page, 'MC.info.gpu.source')).toBe('test');
     expect(await page.locator('#ms .ms-l small').allTextContents()).toEqual(['CPU', 'GPU', 'VRAM', 'GPU TEMP']);

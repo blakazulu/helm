@@ -98,10 +98,10 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
 
   test('the strip is the drag region, never its buttons; double-click on it toggles maximize', async ({ app }) => {
     const { page } = app;
-    // Exactly one drag region in the page: the strip, with its whole subtree ("deep")
+    // One drag region in the page: the strip, with its whole subtree ("deep"), except Helm's icon and name (the easter egg's three clicks)
     expect(
       await page.evaluate(() => [...document.querySelectorAll('[data-tauri-drag-region]')].map((e) => e.id + '=' + e.getAttribute('data-tauri-drag-region'))),
-    ).toEqual(['topbar=deep']);
+    ).toEqual(['topbar=deep', 'tb-brand=false']);
     for (const id of ['#tb-min', '#tb-max', '#tb-close', '#tb-set', '#tb-keys']) await expect(page.locator(id)).not.toHaveAttribute('data-tauri-drag-region');
     // Nothing interactive inside the app is a drag region
     expect(await page.locator('#app [data-tauri-drag-region], .menu [data-tauri-drag-region]').count()).toBe(0);
@@ -110,14 +110,15 @@ test.describe('window frame', { tag: ['@app', '@frame'] }, () => {
     const dbl = (sel: string) =>
       page.evaluate((sel) => document.querySelector(sel)!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, composed: true, button: 0, detail: 2 })), sel);
     expect(await win(page, 'isMaximized')).toBe(false);
-    await dbl('#topbar .tb-name');
+    await dbl('#topbar .tb-sep');
     await expect.poll(() => win(page, 'isMaximized')).toBe(true);
     await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Restore');
     await dbl('#topbar');
     await expect.poll(() => win(page, 'isMaximized')).toBe(false);
     await expect(page.locator('#tb-max')).toHaveAttribute('title', 'Maximize');
-    // ...but not on a button
+    // ...but not on a button, nor on Helm's icon or name
     await dbl('#tb-max');
+    await dbl('#topbar .tb-name');
     await page.waitForTimeout(500);
     expect(await win(page, 'isMaximized')).toBe(false);
   });

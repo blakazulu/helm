@@ -62,6 +62,11 @@ All page code is the one inline script in `helm.html`. The full walkthrough, the
 - Window git chip (`wg*`, `.bar .wg`; round 25): painted from `updateBadges`, never polled; its menu uses `renderMenu`'s `fn.keep` items for the Switch branch and Merge into sub-menus; git only through `shipGit` / `git_run` (Ship's refusals), one action per project at a time (`wgDo`).
 - Rust: overflow rescans are throttled (one per 5 s plus one trailing); Helm's own folders (`e2e::own_dirs`: data, logs, WebView2 profile) are never reported.
 
+## Captain's log (round 26, the easter egg)
+
+- Three clicks on `#tb-brand` (out of the drag region: `data-tauri-drag-region="false"`) or the sidebar header's name open it (`capBind`, `capOpen`); everything (`.cap-scrim`, `.cap-sea`, `.cap-win`) is built on open and removed by `capClose`, so closed it costs nothing.
+- `CAP` (`canvas-terminal-captain`) only counts, real mode only; its hooks are one call each in `createTerm`, `ckTyped`, `ckApply`, `shipGit.run` and `wgSwitch`. Never log its contents (project names); the demo shows `CAP_DEMO`.
+
 ## Shells and admin
 
 `detectShells()` finds PowerShell 7, Windows PowerShell, cmd, Git Bash and WSL. Start as administrator elevates Helm itself once at launch (`admin.rs`), so `ADMIN.mode` is `elevated` or `none` (`demo` in the demo, which has no admin switch).
