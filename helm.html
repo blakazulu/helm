@@ -7890,9 +7890,11 @@ const AGP=(()=>{
     const opts=best.length>=2?best:[];
     const firstOpt=opts.length?lines.findIndex(l=>OPTL.test(l)&&l.match(OPTL)[2].replace(/\*\*/g,'').trim().startsWith(opts[0].label.slice(0,12))):-1;
     const lead=firstOpt>0?lines[firstOpt-1]:'';
-    const qs=opts.filter(o=>/\?["')\]*]*$/.test(o.label));
-    if(qs.length>=2)return{kind:'multi',q:lead&&!OPTL.test(lead)?lead:'A few questions',items:qs.map(o=>o.label),opts:[]};
-    const tail=lines.slice(-8),qline=[...tail].reverse().find(l=>/\?["')\]*]*\s*$/.test(l));
+    /* a question mark ends a line, or a sentence that more text follows on the same line ("May I commit? If not, ...") */
+    const QMID=/\?["')\]*]*(?:\s+[A-Z"'(“]|\s*$)/;
+    const qs=opts.filter(o=>QMID.test(o.label));
+    if(qs.length>=2)return{kind:'multi',q:lead&&!OPTL.test(lead)?lead:'A few questions',items:qs.map(o=>o.label.replace(/^(.*\?["')\]*]*)(?:\s+[A-Z"'(“].*)?$/,'$1')),opts:[]};
+    const tail=lines.slice(-8),qline=[...tail].reverse().find(l=>QMID.test(l));
     if(!qline)return null;
     /* the whole paragraph the question ends (Claude wraps long lines) */
     const paras=[];let cur=[];

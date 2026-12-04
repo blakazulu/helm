@@ -122,6 +122,10 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     const m = read(S.multi);
     expect(m.ask).toMatchObject({ kind: 'multi', q: 'Two things before I wire it in:' });
     expect(m.ask?.items).toEqual(['Keep the old OCR path behind a LEGACY_OCR flag?', 'Bump the version to 2.4.0 in this change?']);
+    /* questions that end a sentence in the middle of a line, with more text after them */
+    const mm = read(S.multiMidLine);
+    expect(mm.ask).toMatchObject({ kind: 'multi' });
+    expect(mm.ask?.items).toEqual(['Review the plan. Does it capture what you want?', 'Commits. Your rules say only commit when asked. May I commit per task?']);
   });
 
   test('finished, failed, a numbered summary is no question, and a shell after Claude exits', () => {

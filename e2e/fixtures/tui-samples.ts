@@ -179,6 +179,15 @@ export const multi = String.raw`● Two things before I wire it in:
 ❯
 ────────────────────────────────────────────────────────────────────`;
 
+export const multiMidLine = String.raw`● Two things before I start:
+
+  1. Review the plan. Does it capture what you want? One behaviour change to note: restricted PDFs will refuse printing.
+  2. Commits. Your rules say only commit when asked. May I commit per task? If not, I'll keep everything uncommitted.
+
+────────────────────────────────────────────────────────────────────
+❯
+────────────────────────────────────────────────────────────────────`;
+
 export const finished = String.raw`● Bash(npm test -- stripe)
   ⎿  21 passed (4.6s)
 
