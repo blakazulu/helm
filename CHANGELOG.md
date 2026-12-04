@@ -9,6 +9,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.13.2] - 2026-12-04
+
 ### Fixed
 
 - A Claude window now shows Needs you when Claude asks questions in plain text and a question mark sits in the middle of a line ("May I commit per task? If not, I'll ..."). Before, only a line that ended with a question mark counted.
