@@ -5,6 +5,8 @@
 //! the newest ones (by modification time) and returns, for each: its id (the
 //! file name), the folder it ran in (`cwd`), its first real prompt, how many
 //! messages it holds (typed prompts plus the assistant turns answering them),
+//! its title (the name given with `/rename`, else Claude Code's short
+//! description, newest of each read),
 //! and when it last changed. Recent
 //! folders are the distinct `cwd`s, newest first.
 //!
@@ -48,6 +50,9 @@ pub struct Session {
     pub id: String,
     pub cwd: String,
     pub prompt: String,
+    /// The session's name (`/rename`), else Claude Code's short description of
+    /// it (what `/resume` lists); `None` when it has neither yet.
+    pub title: Option<String>,
     pub messages: u32,
     /// The count stopped early (`COUNT_BYTES` or the time box): the page shows "N+ messages".
     pub more: bool,
@@ -156,6 +161,9 @@ pub struct Scan {
     pub messages: u32,
     /// The file goes on past what was read (the count is a lower bound).
     pub partial: bool,
+    /// The newest name (`custom-title` line) and description (`ai-title` line) read.
+    pub custom_title: Option<String>,
+    pub ai_title: Option<String>,
     /// A typed prompt still waiting for its assistant turn.
     pending: bool,
     lines: usize,
@@ -167,6 +175,22 @@ impl Scan {
     /// count). `tool_result`: the line holds a tool result.
     pub fn line(&mut self, text: Option<&str>, user: bool, assistant: bool, tool_result: bool) {
         self.lines += 1;
+        if let Some(t) = text {
+            for (kind, key) in [("custom-title", "customTitle"), ("ai-title", "aiTitle")] {
+                if is_type(t, kind)
+                    && let Some(v) = serde_json::from_str::<Value>(t)
+                        .ok()
+                        .and_then(|v| v.get(key).and_then(Value::as_str).and_then(real_prompt))
+                {
+                    if kind == "custom-title" {
+                        self.custom_title = Some(v);
+                    } else {
+                        self.ai_title = Some(v);
+                    }
+                    return;
+                }
+            }
+        }
         let in_head = self.lines <= HEAD_LINES;
         let need_cwd =
             in_head && self.head.cwd.is_none() && text.is_some_and(|t| t.contains("\"cwd\""));
@@ -374,6 +398,47 @@ fn session_files(home: &Path) -> Vec<(PathBuf, SystemTime)> {
     out
 }
 
+/// Prism's keep-alive pings run in `...\Prism\keeper-cwd`: pings, not work, so
+/// neither their sessions nor that folder are listed.
+fn is_keepalive_cwd(cwd: &str) -> bool {
+    let norm = cwd.replace('\\', "/").to_ascii_lowercase();
+    norm.trim_end_matches('/').ends_with("/prism/keeper-cwd")
+}
+
+#[cfg(test)]
+mod title_tests {
+    use super::scan_lines;
+
+    #[test]
+    fn a_name_wins_over_the_description_and_the_newest_counts() {
+        let s = scan_lines([
+            r#"{"type":"ai-title","aiTitle":"Old description","sessionId":"x"}"#,
+            r#"{"type":"user","cwd":"C:\\p","message":{"role":"user","content":"hi there"}}"#,
+            r#"{"type":"ai-title","aiTitle":"Microphone in the bottom bar","sessionId":"x"}"#,
+        ]);
+        assert_eq!(s.ai_title.as_deref(), Some("Microphone in the bottom bar"));
+        assert_eq!(s.custom_title, None);
+        assert_eq!(s.head.prompt.as_deref(), Some("hi there"));
+        let s = scan_lines([
+            r#"{"type":"ai-title","aiTitle":"A description","sessionId":"x"}"#,
+            r#"{"type":"custom-title","customTitle":"move-files-dir","sessionId":"x"}"#,
+        ]);
+        assert_eq!(s.custom_title.or(s.ai_title).as_deref(), Some("move-files-dir"));
+    }
+}
+
+#[cfg(test)]
+mod keepalive_tests {
+    use super::is_keepalive_cwd;
+
+    #[test]
+    fn keepalive_folder_is_not_listed() {
+        assert!(is_keepalive_cwd(r"C:\Users\a\AppData\Roaming\Prism\keeper-cwd"));
+        assert!(is_keepalive_cwd("C:/x/Prism/keeper-cwd/"));
+        assert!(!is_keepalive_cwd(r"C:\Code\Prism"));
+    }
+}
+
 /// Recent sessions (at most `limit`) and folders from the Claude folder `home`.
 pub fn recent_in(home: &Path, limit: usize) -> Recent {
     let started = Instant::now();
@@ -400,6 +465,9 @@ pub fn recent_in(home: &Path, limit: usize) -> Recent {
         };
         // Without its folder a session cannot be resumed where it ran.
         let Some(cwd) = scan.head.cwd else { continue };
+        if is_keepalive_cwd(&cwd) {
+            continue;
+        }
         let modified_ms = ms(modified);
         if !rec
             .folders
@@ -418,6 +486,7 @@ pub fn recent_in(home: &Path, limit: usize) -> Recent {
                 id,
                 cwd,
                 prompt,
+                title: scan.custom_title.or(scan.ai_title),
                 messages: scan.messages,
                 more: scan.partial,
                 modified_ms,

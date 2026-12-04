@@ -731,6 +731,9 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .bar .wg .nm{overflow:hidden;text-overflow:ellipsis;min-width:0;max-width:calc(160px*var(--k))}
 .bar .wg .up{color:var(--teal);font-weight:500}.bar .wg .dn{color:var(--purple);font-weight:500}
 .bar .wg .dot{width:6px;height:6px;border-radius:50%;background:#FFC53D;flex:none}
+.bar .wg-w{flex:0 1 auto;min-width:0;display:flex;gap:calc(4px*var(--k));overflow:hidden;cursor:pointer}.bar .wg-w[hidden]{display:none}
+.bar .wg-w i{flex:none;font:600 calc(10px*var(--k)) var(--mono);font-style:normal;height:calc(18px*var(--k));display:flex;align-items:center;padding:0 calc(7px*var(--k));border-radius:999px;white-space:nowrap}
+.bar .wg-w .w{background:rgba(255,214,10,.14);color:var(--yellow)}.bar .wg-w .e{background:rgba(255,69,58,.16);color:#ff8d85}
 .bar .wg.busy{opacity:.55;cursor:progress}
 /* a problem while a terminal runs: the Problem badge and its popover (round 12, variant 2) */
 .tprob{position:relative;flex:none;display:flex}
@@ -1027,12 +1030,9 @@ html.lite .dr-hud,html.lite .dr-card{backdrop-filter:none;-webkit-backdrop-filte
 .ck-row>div{display:flex;flex-wrap:wrap;align-items:center;gap:5px 1.2em;padding:calc(6px*var(--k)) 10px;border-radius:10px;min-width:0;color:var(--faint);white-space:nowrap;
   font-variant-numeric:tabular-nums;background:rgba(0,0,0,.26);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1)}
 .ck-row .mo{font-weight:600;color:var(--teal)}
-.ck-row .tok,.ck-row .gi,.ck-row b{font-family:var(--mono);font-size:calc(10.5px*var(--k))}
-.ck-row .gi{flex:0 1 auto;max-width:100%;overflow:hidden;text-overflow:ellipsis}
-.ck-row .gi i{font-style:normal;margin-right:1em}
-.ck-row .gi .w{color:var(--yellow)}.ck-row .gi .e{color:#ff8d85}
+.ck-row .tok,.ck-row b{font-family:var(--mono);font-size:calc(10.5px*var(--k))}
 .ck-row .ck-cx{color:var(--dim)}
-.ck-row .gi:empty,.ck-row .mo:empty,.ck-row .tok:empty{display:none}.ck-row .lims{display:flex;gap:1.2em;margin-left:auto}.ck-row .lims:empty{display:none}
+.ck-row .mo:empty,.ck-row .tok:empty{display:none}.ck-row .lims{display:flex;gap:1.2em;margin-left:auto}.ck-row .lims:empty{display:none}
 .ck-row .lim{display:flex;align-items:center;gap:.6em}
 .ck-row .tr{width:calc(38px*var(--k));height:5px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden;flex:none}
 .ck-row .tr i{display:block;height:100%;border-radius:5px;background:var(--lc)}
@@ -1146,20 +1146,23 @@ html.lite .dr-hud,html.lite .dr-card{backdrop-filter:none;-webkit-backdrop-filte
 .ck-ring .fg{stroke:var(--rc,var(--teal));stroke-linecap:round}
 /* the answer tray: slides up inside a waiting window (the body clips it while it is down) */
 .tile.k-agent .body{overflow:hidden}
-/* the mic beside Claude's prompt: the terminal leaves it a column; while recording it widens over the text */
-/* a margin, not padding: xterm's fit measures the border box, so padding would take no columns away */
-.tile.has-mic .term{margin-right:calc(48px*var(--k) + 18px)}
-.mic{position:absolute;right:8px;bottom:calc(var(--rowh,0px) + 8px);z-index:2;width:calc(48px*var(--k));height:calc(46px*var(--k));display:flex;align-items:center;justify-content:center;gap:8px;border:0;border-radius:12px;background:#0A84FF;color:#fff;cursor:pointer;
-  transition:width 220ms cubic-bezier(.23,1,.32,1),transform 120ms ease-out,background 160ms ease-out}
-.mic:active{transform:scale(.96)}
-.mic svg{width:calc(21px*var(--k));height:calc(21px*var(--k));flex:none}
-.mic-t{font:600 calc(12px*var(--k)) var(--mono);font-variant-numeric:tabular-nums}
-.mic-t:empty{display:none}
-.mic[data-st=rec]{width:calc(112px*var(--k));background:#FF453A;animation:mic-ring 1.4s ease-out infinite}
+/* the mic: the Talk zone at the left end of the status row (round 27 variant C). The row grows taller to hold it */
+.ck-row.has-mic>div{padding:0 10px 0 0;min-height:calc(46px*var(--k));row-gap:5px}
+.mic{align-self:stretch;flex:none;display:flex;align-items:center;gap:10px;margin:0 -.2em 0 0;padding:0 calc(16px*var(--k)) 0 calc(10px*var(--k));border:0;border-radius:10px 0 0 10px;color:#fff;cursor:pointer;
+  font:600 calc(13px*var(--k)) var(--ui);background:linear-gradient(90deg,rgba(10,132,255,.5),rgba(10,132,255,.14));transition:background 160ms ease-out,transform 120ms ease-out}
+.mic:hover{background:linear-gradient(90deg,rgba(10,132,255,.66),rgba(10,132,255,.2))}
+.mic:active{transform:scale(.97)}
+.mic .dot{width:calc(34px*var(--k));height:calc(34px*var(--k));flex:none;display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px rgba(255,255,255,.18);transition:background 160ms ease-out}
+.mic svg{width:calc(19px*var(--k));height:calc(19px*var(--k));flex:none}
+.mic-t{font-variant-numeric:tabular-nums;white-space:nowrap}
+.mic[data-st=rec]{background:linear-gradient(90deg,rgba(255,69,58,.5),rgba(255,69,58,.12))}
+.mic[data-st=rec] .dot{background:var(--red);animation:mic-ring 1.4s ease-out infinite}
+.mic[data-st=rec] .mic-t{font-family:var(--mono)}
 .mic[data-st=wait],.mic[data-st=busy]{cursor:default;animation:mic-wait 900ms ease-in-out infinite alternate}
-@keyframes mic-ring{0%{box-shadow:0 0 0 0 rgba(255,69,58,.55)}100%{box-shadow:0 0 0 14px rgba(255,69,58,0)}}
+@keyframes mic-ring{0%{box-shadow:0 0 0 0 rgba(255,69,58,.6)}100%{box-shadow:0 0 0 12px rgba(255,69,58,0)}}
 @keyframes mic-wait{to{opacity:.55}}
-@media (prefers-reduced-motion:reduce){.mic{transition:none}.mic[data-st=rec]{animation:none;box-shadow:0 0 0 3px rgba(255,69,58,.45)}}
+@container (max-width:30em){.mic[data-st=idle] .mic-t{display:none}.mic[data-st=idle]{padding-right:calc(10px*var(--k))}}
+@media (prefers-reduced-motion:reduce){.mic,.mic .dot{transition:none}.mic[data-st=rec] .dot{animation:none;box-shadow:0 0 0 3px rgba(255,69,58,.45)}}
 .ck-tray{position:absolute;left:6px;right:6px;bottom:calc(var(--rowh,0px) + 6px);z-index:3;padding:10px 12px 12px;border-radius:12px;max-height:calc(100% - var(--rowh,0px) - 12px);overflow:auto;
   background:rgba(44,40,34,.9);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 0 0 1px rgba(255,197,61,.35),0 -10px 30px rgba(0,0,0,.35);
@@ -5362,7 +5365,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
        pasteKey only adds what the browser cannot: file paths and pictures, which come with no text */
     if(IN_TAURI&&e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyV'||e.key==='v'||e.key==='V')){pasteKey();return false;}
     return true;});
-  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);t.mic?.ro.disconnect();if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
+  t.onFit=()=>{if(t.mz)return;try{fit.fit();}catch{}};t.onClose=()=>{clearTimeout(t.mic?.timer);if(PIC_CARD.t===t)picCardHide();if(AM.t===t)amClose(true);clearTimeout(t.wkT);t.wkD?.ro.disconnect();t.slRO?.disconnect();try{sess.kill();}catch{}term.dispose();};
   if(type&&sess.type)sess.type(type);
   if(pre)setTimeout(()=>{const q=quotePaths(t,[pre]);if(q!=null)sess.write(q+' ');},REAL?600:200);
   /* drop a file or folder into this window: paste its path */
@@ -6689,8 +6692,9 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   const at=()=>({x:40+tiles.length*28,y:56+tiles.length*28}),x=e.clientX,y=e.clientY;
   /* empty sidebar space stands for the sidebar's own folder (the root), like the background of an Explorer window */
   if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
-    const m=openMenu(x,y,{title:'Open in '+baseName(rootPath),open:sh=>createTerm({cwd:rootPath,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-      after:[['✻','Claude in '+baseName(rootPath),CLAUDE,()=>openAgent(rootPath)],['↗','Show in File Explorer','#64D2FF',()=>explorerShow(rootPath,true)],'-',...rootMenuItems()]});
+    const m=openMenu(x,y,{title:'Open in '+baseName(rootPath),before:[['✻','Open with Claude',CLAUDE,()=>openAgent(rootPath)]],
+      open:sh=>createTerm({cwd:rootPath,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
+      after:[['↗','Show in File Explorer','#64D2FF',()=>explorerShow(rootPath,true)],'-',...rootMenuItems()]});
     armPaste(m);return;}
   e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
@@ -6707,14 +6711,15 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   if(dir){
     /* opens at once; the dev server items (they read package.json) join it when they are ready */
     const ctx={title:'Open in '+baseName(p),
+    before:[['✻','Open with Claude',CLAUDE,()=>openAgent(cwd)]],
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-    after:[['✻','Claude in '+baseName(cwd),CLAUDE,()=>openAgent(cwd)],'-',...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
+    after:[...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
     svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;
-      /* the new items join the open menu after "Claude in"; the rest stays as it is (Paste keeps its state) */
+      /* the new items join the open menu above "Search in"; the rest stays as it is (Paste keeps its state) */
       const tmp=document.createElement('div');renderMenu(tmp,{title:'',noShells:true,groups:[{items:dev}]});
-      const at=[...m.querySelectorAll('.mi')].find(b=>b.querySelector('.nm')?.textContent.startsWith('Claude in'));if(!at)return;
-      const hr=document.createElement('hr');at.after(hr,...tmp.querySelectorAll('.mi'));}).catch(()=>{});
+      const at=[...m.querySelectorAll('.mi')].find(b=>b.querySelector('.nm')?.textContent.startsWith('Search in'));if(!at)return;
+      const hr=document.createElement('hr');at.before(...tmp.querySelectorAll('.mi'),hr);}).catch(()=>{});
     return;}
   /* files: no shell list, just what you do with the file, plus anything it can run */
   const before=[['◉','Peek',fileColor(p),()=>openPeek(p)],['⊞','Pin to board',fileColor(p),()=>openFileTile(p)]];
@@ -7610,7 +7615,7 @@ async function rmPoll(force,only){
     for(const x of list)REM.by.set(FS.norm(x.top),{at:now,okAt:now,...x});
   }catch(e){log.warn('remote','status failed',{reason:String(e?.message||e).slice(0,120)});}
   finally{REM.busy=false;}
-  rmPaint();
+  rmPaint();wgPaintAll();
   rmAgain();
 }
 function rmPaint(){projPaint();railSoon();ckPaint();}
@@ -7687,7 +7692,7 @@ function demoClaude(){
   const m=60000,now=Date.now(),P=n=>dfull(n);
   const sessions=[['nebula-app','fix the paste into the sidebar root',12*m,24,'a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f'],['nebula-app/src','add the activity bar',48*m,61,'9b17d0aa-2c4e-4f6a-8b1d-3e5f7a9c1b2d'],
     ['orbit-api','add a staging health check to the api',2*60*m,17,'4c88e310-7a9b-4c2d-8e1f-5a6b7c8d9e0f'],['pixel-notes','the note list flickers when scrolling a long list',3*60*m,6,'e02b55f7-1a2b-4c3d-9e4f-6a7b8c9d0e1f'],
-    ['nebula-app','write the e2e test for clipboard paste',26*60*m,45,'d4e7a2c8-3b4c-4d5e-8f6a-7b8c9d0e1f2a']].map(([n,prompt,age,messages,id])=>({id,cwd:P(n),prompt,messages,modifiedMs:now-age}));
+    ['nebula-app','write the e2e test for clipboard paste',26*60*m,45,'d4e7a2c8-3b4c-4d5e-8f6a-7b8c9d0e1f2a']].map(([n,prompt,age,messages,id],i)=>({id,cwd:P(n),prompt,title:['Paste into the sidebar root','Activity bar',null,'Note list flicker','clipboard-e2e'][i],messages,modifiedMs:now-age}));
   const folders=[];for(const s of sessions)if(!folders.some(f=>f.path===s.cwd))folders.push({path:s.cwd,modifiedMs:s.modifiedMs});
   folders.push({path:P('scripts'),modifiedMs:now-4*86400000});
   return{sessions,folders};
@@ -7705,7 +7710,7 @@ const cpRows=()=>[...cpEl.querySelectorAll('.cp-row:not([hidden])')];
 function cpSetAct(i){const r=cpRows();cpAct=r.length?clamp(0,i,r.length-1):-1;cpEl.querySelectorAll('.cp-row.act').forEach(x=>x.classList.remove('act'));r[cpAct]?.classList.add('act');r[cpAct]?.scrollIntoView({block:'nearest'});}
 function cpRender(d){
   cpData=d;const list=cpEl.querySelector('.cp-list');
-  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n,s.cwd)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;}).join('');
+  const sess=d.sessions.map((s,i)=>{const n=baseName(s.cwd);return `<div class="cp-row" role="option" data-k="s" data-i="${i}" data-q="${esc((n+' '+(s.title||'')+' '+s.prompt).toLowerCase())}" title="${esc(s.cwd)}: claude --resume ${esc(s.id)}">${projChip(n,s.cwd)}<span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(s.modifiedMs))}</span></span><span class="cp-sub"><span class="pr">${esc(s.title||s.prompt)}</span><span class="n">${s.messages}${s.more?'+':''} message${s.messages===1&&!s.more?'':'s'}</span></span></span></div>`;}).join('');
   const fold=d.folders.map((f,i)=>{const n=baseName(f.path);return `<div class="cp-row" role="option" data-k="f" data-i="${i}" data-q="${esc((n+' '+f.path).toLowerCase())}" title="${esc(f.path)}"><span class="ic"${projOf(f.path)?` style="--fc:${pathColor(f.path)}"`:''}>${fileIcon(n,true)}</span><span class="cp-main"><span class="cp-top"><b>${esc(n)}</b><span class="cp-time">${esc(ago(f.modifiedMs))}</span></span><span class="cp-sub"><span class="pt"><bdi>${esc(pathTail(f.path))}</bdi></span></span></span></div>`;}).join('');
   /* each list is its own listbox, its header a button outside it that folds it */
   const sec=(k,t,rows)=>`<div class="cp-sec" data-k="${k}"><button type="button" class="cp-h" data-k="${k}" id="cp-h-${k}" aria-expanded="${!CPF[k]}" aria-controls="cp-l-${k}">${CP_CHEV}<span>${t}</span><span class="cp-n"></span></button><div class="cp-lb" role="listbox" id="cp-l-${k}" aria-labelledby="cp-h-${k}">${rows}</div></div>`;
@@ -8146,8 +8151,8 @@ async function ckHooksStart(){
    (helm.exe --status-line, statusline.rs). It writes the window's numbers to <agents dir>\<id>.status, runs the user's
    own status line unseen, and prints nothing. The hook watcher sees the file. t.sl is the window's newest reading; the
    limits are the account's, so every row shows the newest reading of any window. Git comes from what Helm already knows. */
-const SL={path:'',lim:null,timer:0,comp:new Map()};
-const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash']),SL_COMP=60000;
+const SL={path:'',lim:null,timer:0};
+const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash']);
 /* the line typed to start Claude. Only a plain `claude ...` with no --settings of its own, in a shell that takes a
    Windows path, and only a path every one of them reads as it is between double quotes */
 function slCmd(cmd,sh){
@@ -8159,7 +8164,7 @@ function slCmd(cmd,sh){
    Helm's window settings turn Claude Code's voice dictation on in tap mode, so a click types the Space that starts and
    stops it. What the window shows is read from the screen, only while the button is in use. It comes with the status row
    (the sign that Claude runs with Helm's settings) and goes when Claude ends. */
-const MIC_SVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const MIC_SVG='<span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>';
 const MIC_REC=/\bREC\b[^\n]{0,6}tap to send|listening\u2026[^\n]{0,6}tap to send/i,MIC_BUSY=/Transcribing\u2026|processing\u2026/i,MIC_WAIT=4000;
 function micScreen(t){
   /* the last lines with text: a new session draws at the top of a tall window, not on its last rows */
@@ -8173,19 +8178,18 @@ function micAdd(t){
   const b=document.createElement('button');b.type='button';b.className='mic';b.innerHTML=MIC_SVG+'<span class="mic-t"></span>';
   b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();});
   b.addEventListener('click',e=>{e.stopPropagation();micClick(t);});
-  t.mic={b,st:'idle',timer:0,since:0,asked:0};t.body.appendChild(b);t.el.classList.add('has-mic');micShow(t,'idle');t.onFit();
-  /* it stays beside the terminal's foot, above whatever sits under the terminal (the picture strip, the status row) */
-  t.mic.ro=new ResizeObserver(()=>micPlace(t));t.mic.ro.observe(t.term.element.closest('.term'));
+  t.mic={b,st:'idle',timer:0,since:0,asked:0};micShow(t,'idle');micMount(t);
 }
-function micPlace(t){
-  const m=t.mic,host=t.term?.element.closest('.term');if(!m||!host||!host.offsetHeight||!m.b.offsetParent)return;
-  m.b.style.bottom=Math.max(8,m.b.offsetParent.clientHeight-host.offsetTop-host.offsetHeight+8)+'px';
+/* the button is the first thing in the status row; it waits detached until the row is drawn (slPaint calls this too) */
+function micMount(t){
+  const m=t.mic,row=t.slEl;if(!m||!row||m.b.parentNode===row.firstChild)return;
+  row.firstChild.prepend(m.b);row.classList.add('has-mic');
 }
-function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.ro.disconnect();t.mic.b.remove();t.mic=null;t.el.classList.remove('has-mic');t.onFit();}
+function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.b.remove();t.mic=null;t.slEl?.classList.remove('has-mic');}
 function micShow(t,st){
   const m=t.mic;if(st==='rec'&&m.st!=='rec')m.since=Date.now();m.st=st;m.b.dataset.st=st;
   const s=Math.floor((Date.now()-m.since)/1000),time=st==='rec'?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
-  m.b.querySelector('.mic-t').textContent=time;
+  m.b.querySelector('.mic-t').textContent={idle:'Talk',wait:'Starting',rec:time+' Send',busy:'Writing'}[st];
   const say={idle:'Talk to Claude',wait:'Starting the microphone',rec:'Recording. Click to send, Esc cancels',busy:'Writing down what you said'}[st];
   m.b.title=say;m.b.setAttribute('aria-label',say);m.b.setAttribute('aria-pressed',String(st==='rec'));
 }
@@ -8222,7 +8226,7 @@ function slTake(list){
   for(const s of list)if((s.five||s.seven)&&s.ts>(SL.lim?.ts||0))SL.lim={ts:s.ts,five:s.five,seven:s.seven};
   for(const s of list){const t=ckAgents().find(x=>x.aid===s.id);
     if(!t||s.ts<=(t.slFrom||0)||s.ts<=(t.sl?.ts||0))continue;
-    t.sl=s;ckOf(t).ctx=Math.round(s.pct);slCompanion(repoFor(t.cwd));micAdd(t);}
+    t.sl=s;ckOf(t).ctx=Math.round(s.pct);micAdd(t);}
   ckPaint();
 }
 async function slRead(){
@@ -8231,29 +8235,6 @@ async function slRead(){
 }
 /* Claude ended: the row goes, and an older reading never brings it back */
 function slEnd(t){t.slFrom=Date.now();t.sl=null;wkClear(t);micRemove(t);}
-/* a project with more than one branch to push (Settings > Ship): how far each other one is behind the first, as last
-   fetched. Read when a Claude there reports, at most once a minute */
-async function slCompanion(r){
-  const br=r?convFor(r.top)?.br||[]:[];if(!REAL||br.length<2||r.branch!==br[0])return;
-  const k=FS.norm(r.top),c=SL.comp.get(k);if(c&&Date.now()-c.at<SL_COMP)return;
-  const next={at:Date.now(),list:c?.list||[]};SL.comp.set(k,next);
-  const list=[];for(const b of br.slice(1)){
-    try{const g=await desktop.helm.gitRun(r.top,['rev-list','--count','origin/'+b+'..origin/'+br[0]],5000);
-      const n=g.code===0?+String(g.stdout).trim():0;if(n>0)list.push([b,n]);}catch{}}
-  next.list=list;ckPaint();
-}
-/* a project's git in the row: what needs attention, else the branch with a check mark */
-function slGit(r){
-  if(!r||!r.branch||r.upstream==null)return '';
-  const out=[],add=(c,s)=>out.push(`<i class="${c}">${esc(s)}</i>`),x=rmOf(r),c=SL.comp.get(FS.norm(r.top));
-  if(!r.upstream)add('w','no upstream');
-  if(r.ahead)add('w','↑'+r.ahead+' unpushed');
-  if(r.behind)add('w','↓'+r.behind+' behind');
-  if(c&&r.branch===convFor(r.top)?.br[0])for(const [b,n] of c.list)add('e',b+' ↓'+n);
-  if(x&&Date.now()-(x.okAt||x.at||0)<RM_STALE)for(const [n,v] of [['CI',x.ci],['deploy',x.deploy]]){
-    if(v?.state==='fail')add('e',n+' failed');else if(v?.state==='running')add('w',n+' running');}
-  return out.join('')||esc(r.branch+' ✓');
-}
 const slCol=p=>p>=80?'var(--red)':p>=50?'var(--yellow)':'var(--green)';
 const slNum=n=>n>=1e6?(n/1e6).toFixed(1)+'M':n>=1000?Math.round(n/1000)+'k':String(n);
 /* "1:00pm", or "Sun 1:00pm" on another day */
@@ -8271,16 +8252,16 @@ function slPaint(t){
   const s=t.sl;let el=t.slEl;
   if(!s&&!t.wk||!t.term){if(el){t.slRO?.disconnect();t.slRO=null;el.remove();t.slEl=t.wkChip=null;t.slH='';t.body.style.removeProperty('--rowh');t.onFit();}return;}
   const p=s?Math.round(s.pct):0,h=[s?esc(s.model):'',s?`<span title="Context: ${p}% full" style="display:contents">${ckRing(p,slCol(p))}</span>`:'',s?.size?`${slNum(s.used)} / ${slNum(s.size)}`:'',
-    slGit(repoFor(t.cwd)),slLimit('5h',SL.lim?.five)+slLimit('7d',SL.lim?.seven)],sig=h.join('\u0001');
+    slLimit('5h',SL.lim?.five)+slLimit('7d',SL.lim?.seven)],sig=h.join('\u0001');
   if(el&&sig===t.slH)return;
   if(!el){el=document.createElement('div');el.className='ck-row';el.setAttribute('role','group');el.setAttribute('aria-label','Claude status');
-    el.innerHTML=`<div><span class="mo"></span><span class="ck-cx"></span><span class="tok"></span><span class="gi"></span>${WK_CELLS}<span class="lims"></span></div>`;
-    (t.picEl||t.term.element.closest('.term')).after(el);t.slEl=el;t.wkChip=el.querySelector('.wk-chip');
+    el.innerHTML=`<div><span class="mo"></span><span class="ck-cx"></span><span class="tok"></span>${WK_CELLS}<span class="lims"></span></div>`;
+    (t.picEl||t.term.element.closest('.term')).after(el);t.slEl=el;t.wkChip=el.querySelector('.wk-chip');micMount(t);
     el.addEventListener('click',e=>wkRowClick(t,e));
     for(const x of t.wkList||[])if(!x.kind&&!x.gone)wkFace(t,x,false);wkChipPaint(t);
     /* the row wraps and unwraps: the terminal gets the rest, and the tray and the drawer sit above it */
     let was=0;t.slRO=new ResizeObserver(()=>{const n=el.offsetHeight;if(!n||n===was)return;was=n;t.body.style.setProperty('--rowh',n+8+'px');t.onFit();});t.slRO.observe(el);}
-  t.slH=sig;['mo','ck-cx','tok','gi','lims'].forEach((c,i)=>{const e=el.querySelector('.'+c);if(e._h!==h[i]){e._h=h[i];e.innerHTML=h[i];}});
+  t.slH=sig;['mo','ck-cx','tok','lims'].forEach((c,i)=>{const e=el.querySelector('.'+c);if(e._h!==h[i]){e._h=h[i];e.innerHTML=h[i];}});
   wkCells(t);slTimer();
 }
 /* one timer, for the next limit that starts over */
@@ -9970,15 +9951,46 @@ function wgChip(t){
 }
 function wgRepo(t){return t.cwd?repoFor(t.cwd):null;}
 const wgCount=r=>REAL?r.chg.size:repoChanges(r).length;
+/* a project with more than one branch to push (Settings > Ship): how far each other one is behind the first, as last
+   fetched; at most once a minute per project, from wgPaint */
+const WG_COMP=new Map();
+async function wgCompanion(r){
+  const br=r?convFor(r.top)?.br||[]:[];if(!REAL||br.length<2||r.branch!==br[0])return;
+  const k=FS.norm(r.top),c=WG_COMP.get(k);if(c&&Date.now()-c.at<60000)return;
+  const next={at:Date.now(),list:c?.list||[]};WG_COMP.set(k,next);
+  const list=[];for(const b of br.slice(1)){
+    try{const g=await desktop.helm.gitRun(r.top,['rev-list','--count','origin/'+b+'..origin/'+br[0]],5000);
+      const n=g.code===0?+String(g.stdout).trim():0;if(n>0)list.push([b,n]);}catch{}}
+  next.list=list;wgPaintAll();
+}
+/* what needs attention beyond ahead and behind (round 28 variant A): [class, text], w yellow, e red */
+function wgWarns(r){
+  if(!r||!r.branch||r.upstream==null)return [];
+  const out=[],x=rmOf(r),c=WG_COMP.get(FS.norm(r.top));
+  if(!r.upstream)out.push(['w','no upstream']);
+  if(x&&Date.now()-(x.okAt||x.at||0)<RM_STALE)for(const [n,v] of [['CI',x.ci],['deploy',x.deploy]]){
+    if(v?.state==='fail')out.push(['e',n+' failed']);else if(v?.state==='running')out.push(['w',n+' running']);}
+  if(c&&r.branch===convFor(r.top)?.br[0])for(const [b,n] of c.list)out.push(['w',b+' ↓'+n]);
+  return out;
+}
 function wgPaint(t){
   const b=t.wg;if(!b)return;const r=wgRepo(t),br=r?.branch||'';
-  if(!br){b.hidden=true;b.dataset.k='';return;}
-  const n=wgCount(r),key=[br,r.ahead||0,r.behind||0,n,!!r.wgBusy].join('|');
+  if(!br){b.hidden=true;b.dataset.k='';wgWarnPaint(t,[]);return;}
+  wgCompanion(r);
+  const n=wgCount(r),warns=wgWarns(r),key=[br,r.ahead||0,r.behind||0,n,!!r.wgBusy,warns.join(';')].join('|');
   if(b.dataset.k===key)return;b.dataset.k=key;b.hidden=false;
   b.innerHTML=WG_IC.br+'<span class="nm"></span>'+(r.ahead?`<span class="up">↑${r.ahead}</span>`:'')+(r.behind?`<span class="dn">↓${r.behind}</span>`:'')+(n?'<i class="dot"></i>':'');
   b.querySelector('.nm').textContent=br;b.classList.toggle('busy',!!r.wgBusy);
-  const tip='Git: '+br+(r.ahead?', '+r.ahead+' to push':'')+(r.behind?', '+r.behind+' to pull':'')+(n?', '+n+' changed file'+(n>1?'s':''):'')+'. Click for pull, push, switch and merge';
-  b.title=tip;b.setAttribute('aria-label',tip);
+  const tip='Git: '+br+(r.ahead?', '+r.ahead+' to push':'')+(r.behind?', '+r.behind+' to pull':'')+(n?', '+n+' changed file'+(n>1?'s':''):'')+warns.map(w=>', '+w[1]).join('')+'. Click for pull, push, switch and merge';
+  b.title=tip;b.setAttribute('aria-label',tip);wgWarnPaint(t,warns);
+}
+/* the warning pills sit right after the chip; a click opens the same git menu */
+function wgWarnPaint(t,warns){
+  let box=t.wgW;
+  if(!warns.length){if(box)box.hidden=true;return;}
+  if(!box){box=document.createElement('span');box.className='wg-w';box.addEventListener('pointerdown',e=>e.stopPropagation());
+    box.addEventListener('click',e=>{e.stopPropagation();wgMenu(t);});t.wg.after(box);t.wgW=box;}
+  box.hidden=false;box.innerHTML=warns.map(([c,x])=>`<i class="${c}">${esc(x)}</i>`).join('');
 }
 function wgPaintAll(){for(const t of tiles)if(t.wg)wgPaint(t);}
 /* remote of the branch's upstream ("origin/main" -> "origin"), else origin */

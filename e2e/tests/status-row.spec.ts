@@ -27,14 +27,8 @@ test.describe('the status row of a Claude window (demo)', { tag: ['@demo', '@coc
     expect(await js(page, `${A}.slEl.nextElementSibling===null||!${A}.slEl.nextElementSibling.matches('.term,.pic-ps')`)).toBe(true);
     expect(await js(page, `${A}.term.element.closest('.term').getBoundingClientRect().bottom<=${A}.slEl.getBoundingClientRect().top`)).toBe(true);
     await expect(page.locator('.e2e-row .ck-st .ck-ring')).toHaveCount(0);
-    // git: a check mark, or every problem, never cut off
-    const git = (r: string) => js<string>(page, `slGit(${r})`);
-    expect(await git(`{top:'x',branch:'main',upstream:'origin/main',ahead:0,behind:0}`)).toBe('main ✓');
-    expect(await git(`{top:'x',branch:'main',upstream:'',ahead:0,behind:0}`)).toContain('no upstream');
-    const bad = await git(`{top:'x',branch:'main',upstream:'origin/main',ahead:2,behind:1}`);
-    expect(bad).toContain('↑2 unpushed');
-    expect(bad).toContain('↓1 behind');
-    expect(await git(`{top:'x',branch:'main'}`)).toBe(''); // not checked yet: nothing, not "no upstream"
+    // no git in the row (the branch is in the top bar)
+    await expect(row.locator('.gi')).toHaveCount(0);
     // a narrow window leaves out the token count and the reset times, and cuts nothing off
     await js(page, `(t=>{t.w=430;t.el.style.width='430px';t.onFit();slTake([{...t.sl,ts:Date.now()+1,pct:88,five:{pct:91,at:Math.floor(Date.now()/1000)+600},seven:null}]);})(${A})`);
     await expect(row.locator('.lim')).toHaveCount(1);
