@@ -9,6 +9,16 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-04
+
+### Changed
+
+- Recent sessions in the Claude popover ("Drop a folder for Claude") show the session's name when it has one (`/rename`), else the short description Claude Code gives it in `/resume`, instead of the first prompt.
+- The Claude window's status bar no longer shows git. Its warnings moved to the window's top bar, as small pills after the branch chip: no upstream, CI or deploy failed or running (red or yellow), and other branches behind.
+- The Claude popover ("Drop a folder for Claude") no longer lists Prism's keep-alive folder (`keeper-cwd`) or its "hi" sessions.
+- The microphone moved into each Claude window's status bar, as a blue "Talk" zone at its left end (it turns red with a timer and "Send" while recording). The bar is taller to hold it, and the terminal no longer gives up a column beside the prompt.
+- Right-click on a folder in the sidebar, or on its empty space: "Open with Claude" is now the first item in the menu, above the shell list.
+
 ## [0.13.2] - 2026-12-04
 
 ### Fixed
