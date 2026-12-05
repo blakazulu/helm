@@ -637,6 +637,15 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .sp-nr.sel .tx small{color:var(--dim)}
 .sp-nr .when{font-size:calc(10.5px*var(--k));color:var(--faint);flex:none}
 .sp-fz{color:var(--teal);font-weight:700}
+/* the @ picker: the same bar, names only, with a preview of the highlighted file */
+.sp-at,.sp-mpv{display:none}
+.spot.mention{width:min(780px,calc(100% - 40px))}
+.spot.mention .sp-top>svg,.spot.mention .sp-seg,.spot.mention .sp-tgs,.spot.mention .sp-tok{display:none}
+.spot.mention .sp-at{display:block;font:700 calc(19px*var(--k)) var(--mono);color:var(--teal);flex:none}
+.spot.mention .sp-body{display:flex}
+.spot.mention .sp-names{flex:0 0 58%;min-width:0}
+.spot.mention .sp-mpv{display:block;flex:1;min-width:0;overflow:hidden;padding:12px 14px;box-shadow:inset .5px 0 0 var(--hair);font:calc(11px*var(--k))/1.55 var(--mono);color:var(--dim);white-space:pre}
+.sp-mpv h4{margin:0 0 8px;font:600 calc(12px*var(--k)) var(--ui);color:var(--text);white-space:normal;overflow-wrap:anywhere}
 .sp-pj{--c:var(--blue);display:inline-flex;align-items:center;gap:6px;flex:none;font-size:calc(11px*var(--k));color:var(--dim);white-space:nowrap;max-width:30%;overflow:hidden}
 .sp-pj i{font:normal 700 calc(9px*var(--k)) var(--mono);letter-spacing:.02em;color:var(--c);width:calc(20px*var(--k));height:calc(20px*var(--k));border-radius:6px;display:grid;place-items:center;flex:none;
   background:color-mix(in srgb,var(--c) 20%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 70%,transparent)}
@@ -2708,6 +2717,7 @@ const KEYS=[
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
   {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file'},
   {id:'search.pin',k:['Ctrl','Enter'],d:'Pin it as a window',s:'In the results, or in a peek opened from them'},
+  {id:'search.at',k:['@'],d:'In a Claude window, at the start of a word: pick a file to add to the prompt',s:'Enter adds it, Ctrl+Enter adds it and stays open, Esc closes'},
   {id:'search.toggles',k:['Alt','C'],x:['Alt+KeyW','Alt+KeyR'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
   {id:'search.next',k:['Enter','|','Shift','Enter'],d:'In a peek opened from a match: next or previous matching line'},
   {id:'search.folder',k:[KM('Right-click')],d:'On a folder: Search in this folder'},
@@ -2729,7 +2739,7 @@ const KEYS=[
   {id:'side.purge',k:['Shift','Delete'],d:'Delete permanently',s:'Asks first',app:true},
   {id:'side.drag',k:[KM('Drag')],d:'Onto a folder: move it there',s:'Onto a terminal: type the path. Onto the board: open it'},
   {id:'side.dragcopy',k:['Ctrl',KM('Drag')],d:'Onto a folder: copy instead of move'},
-  {id:'side.term',k:[KM('Double-click')],d:'On a folder: a terminal in that folder'},
+  {id:'side.term',k:[KM('Double-click')],d:'On a folder: Claude in that folder'},
   {id:'side.edge',k:[KM('Double-click')],d:'On the sidebar edge: reset its width'}]},
  {area:'Claude list',c:'#D97757',items:[
   {id:'claude.move',k:['↑','|','↓'],d:'Move through sessions and folders'},
@@ -5346,8 +5356,12 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
      anything else goes to the shell as before (Ctrl+V, which PowerShell reads as paste). Keys typed
      while the clipboard is read wait their turn. */
   let held=null;
+  /* the @ picker: the last character typed into this Claude window, to tell when an @ starts a word ('' = a fresh line).
+     Only the class of the character is kept in mind, never the text. */
+  let atPrev='',atEat=false;t.mnWrite=s=>sess.write(s);
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
-  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);}});
+  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
+    if(d==='\r'||d==='\x03'||d==='\x15')atPrev='';else if(d==='\x7f')atPrev=' ';else if(d[0]!=='\x1b'&&d>=' ')atPrev=d[d.length-1];}});
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
@@ -5357,6 +5371,12 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
      Ctrl+/ stays the shell's (the user's decision): xterm 6 sends nothing for it, so it goes out as Ctrl+_ (0x1f),
      as other terminals send it (undo in bash); a key that types - = + or 0 there is Helm's text size instead. */
   term.attachCustomKeyEventHandler(e=>{
+    /* keys: search.at
+       An @ that starts a word in a Claude window opens the file picker instead of typing: xterm sees
+       the keydown, keypress and keyup of that key, all three are held back. Anywhere else (an e-mail's @) it types. */
+    if(agent&&e.key==='@'&&!e.metaKey&&!(e.ctrlKey&&!e.altKey)){
+      if(e.type==='keydown'&&!held&&t.state!=='dead'&&!dialogOpen&&!PF.el&&(atPrev===''||/\s/.test(atPrev))){e.preventDefault();atEat=true;spOpen('names',{now:true,mention:t});return false;}
+      if(atEat){if(e.type==='keyup')atEat=false;return false;}}
     if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='Slash'&&!'-=+0'.includes(e.key)){e.preventDefault();term.input('');return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     /* Ctrl+C with text selected copies it (as Windows Terminal does); with nothing selected it goes to the shell */
@@ -5489,7 +5509,7 @@ function openFileTile(path,{tab,x,y,draft,line,find}={}){
    Results of a content search are a virtualized list (only the rows in view are in the DOM). Opened from the
    keyboard the bar shows at once (no motion); from a click (Search in this folder) it fades in. Nothing of it
    runs while it is closed. The log gets counts and times only, never what was typed (it can hold secrets). */
-const SP={el:null,open:false,mode:'names',back:null,nameQ:'',nseq:0,items:[],sel:0,recent:false,timer:0,list:null,
+const SP={el:null,open:false,mention:null,mpvSeq:0,mode:'names',back:null,nameQ:'',nseq:0,items:[],sel:0,recent:false,timer:0,list:null,
   st:{q:'',cs:false,ww:false,rx:false,inc:'',exc:'',scope:{type:'root'}},find:null};
 const IDX={files:0,bytes:0,building:false,ready:false,watching:false,repos:[]};
 const RECENT_KEY='canvas-terminal-recent-files';
@@ -5629,15 +5649,15 @@ function spBuild(){
   if(SP.el)return;
   const scrim=document.createElement('div');scrim.className='sp-scrim';
   const el=document.createElement('div');el.className='spot';el.dataset.mode='names';el.setAttribute('role','dialog');el.setAttribute('aria-label','Search');
-  el.innerHTML=`<div class="sp-top">${PF_IC.search}<button class="sp-tok" title="Back to file names (Backspace in an empty box)">In files<span>×</span></button><input class="sp-in" spellcheck="false" autocomplete="off" aria-label="Search">`+
+  el.innerHTML=`<div class="sp-top">${PF_IC.search}<span class="sp-at" aria-hidden="true">@</span><button class="sp-tok" title="Back to file names (Backspace in an empty box)">In files<span>×</span></button><input class="sp-in" spellcheck="false" autocomplete="off" aria-label="Search">`+
     `<span class="sp-tgs"><button class="sp-tg" data-t="cs" title="Match case (Alt+C)" aria-label="Match case" aria-pressed="false">Aa</button><button class="sp-tg" data-t="ww" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button><button class="sp-tg" data-t="rx" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button></span>`+
     `<div class="sp-seg" role="tablist"><button data-m="names" aria-pressed="true">Names</button><button data-m="content" aria-pressed="false">In files<kbd>Tab</kbd></button></div></div>`+
     `<div class="sp-flt"><label class="sp-gl"><span>Include</span><input data-g="inc" placeholder="src/**, *.ts" spellcheck="false" autocomplete="off" aria-label="Files to include"></label><label class="sp-gl"><span>Exclude</span><input data-g="exc" placeholder="*.test.*, docs/**" spellcheck="false" autocomplete="off" aria-label="Files to exclude"></label><button class="sp-scope" aria-haspopup="menu"></button></div>`+
-    `<div class="sp-body"><div class="sp-names" role="listbox" aria-label="Files"></div><div class="sp-split"><div class="sp-resw"><div class="sp-prog"></div><div class="sp-vs" role="listbox" aria-label="Matches"></div></div><div class="sp-pv"></div></div></div>`+
+    `<div class="sp-body"><div class="sp-names" role="listbox" aria-label="Files"></div><div class="sp-mpv" aria-hidden="true"></div><div class="sp-split"><div class="sp-resw"><div class="sp-prog"></div><div class="sp-vs" role="listbox" aria-label="Matches"></div></div><div class="sp-pv"></div></div></div>`+
     `<div class="sp-foot"><span class="sp-hints"></span><span class="sp-st" aria-live="polite"></span></div>`;
   surface.append(scrim,el);
   Object.assign(SP,{el,scrim,inp:el.querySelector('.sp-in'),body:el.querySelector('.sp-body'),nl:el.querySelector('.sp-names'),vs:el.querySelector('.sp-vs'),
-    prog:el.querySelector('.sp-prog'),pv:el.querySelector('.sp-pv'),stEl:el.querySelector('.sp-st'),hints:el.querySelector('.sp-hints')});
+    prog:el.querySelector('.sp-prog'),pv:el.querySelector('.sp-pv'),stEl:el.querySelector('.sp-st'),hints:el.querySelector('.sp-hints'),mpv:el.querySelector('.sp-mpv')});
   SP.c=spContentCtl();
   /* a search still running when the page goes (reload, close) is cancelled in Rust too */
   if(!SP.pagehide){SP.pagehide=true;addEventListener('pagehide',()=>{try{SP.c?.cancel();}catch{}});}
@@ -5649,11 +5669,12 @@ function spBuild(){
   el.querySelectorAll('[data-g]').forEach(i=>i.oninput=()=>{SP.st[i.dataset.g]=i.value;SP.c.run(false);});
   el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
   SP.inp.addEventListener('input',()=>{const v=SP.inp.value;
-    if(SP.mode==='names'&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
+    if(SP.mode==='names'&&!SP.mention&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
     if(SP.mode==='names'){const d=spBackend().nameDelay||0;clearTimeout(SP.nT);if(d){SP.nseq++;SP.nT=setTimeout(()=>spNames(v),d);}else spNames(v);}else{SP.st.q=v;SP.c.run(false);}});
   /* keys: search.mode search.move search.peek search.pin search.toggles */
   el.addEventListener('keydown',e=>{
     const main=e.target===SP.inp,glob=!!e.target.matches?.('.sp-gl input');if(!main&&!glob)return;
+    if(e.key==='Tab'&&main&&SP.mention){e.preventDefault();return;}
     if(e.key==='Tab'&&main&&!e.ctrlKey&&!e.altKey){e.preventDefault();spMode(SP.mode==='names'?'content':'names');return;}
     if(SP.mode==='content'&&e.altKey&&!e.ctrlKey&&!e.metaKey){const k={KeyC:'cs',KeyW:'ww',KeyR:'rx'}[e.code];if(k){e.preventDefault();SP.st[k]=!SP.st[k];spSyncFilters();SP.c.run(true);return;}}
     if(e.key==='Backspace'&&main&&SP.mode==='content'&&!SP.inp.value){e.preventDefault();spMode('names');return;}
@@ -5672,8 +5693,9 @@ const SP_HINTS={names:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>E
   content:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>peek at the line</span><span><kbd>Ctrl+Enter</kbd>pin</span><span><kbd>Alt+C</kbd><kbd>W</kbd><kbd>R</kbd>case, word, regex</span><span><kbd>Tab</kbd>file names</span>'};
 const spStatus=(html,err)=>{SP.stEl.innerHTML=html||'';SP.stEl.classList.toggle('err',!!err);};
 function spSizeBody(){if(SP.mode==='content'){const top=SP.el.offsetTop||surface.clientHeight*.09;SP.body.style.height=Math.round(Math.max(260,Math.min(600,surface.clientHeight-top-150*spK()/1.2308)))+'px';}else SP.body.style.height='';}
-function spModeUI(){const m=SP.mode;SP.el.dataset.mode=m;SP.el.querySelectorAll('.sp-seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
-  SP.hints.innerHTML=SP_HINTS[m];SP.inp.placeholder=m==='names'?'Search files by name':'Search in files';spSizeBody();}
+const SP_MHINTS='<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>add to the prompt</span><span><kbd>Ctrl+Enter</kbd>add and stay</span><span><kbd>Esc</kbd>close</span>';
+function spModeUI(){const m=SP.mode;SP.el.dataset.mode=m;SP.el.classList.toggle('mention',!!SP.mention);SP.el.querySelectorAll('.sp-seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
+  SP.hints.innerHTML=SP.mention?SP_MHINTS:SP_HINTS[m];SP.inp.placeholder=SP.mention?'Find a file to add':m==='names'?'Search files by name':'Search in files';spSizeBody();}
 /* Tab, "/" or "#": the same bar switches between names and contents, carrying what was typed */
 function spMode(m){if(m===SP.mode)return;
   if(SP.mode==='names')SP.nameQ=SP.inp.value;else SP.st.q=SP.inp.value;
@@ -5685,7 +5707,11 @@ function spMode(m){if(m===SP.mode)return;
 function spOpen(m,o={}){
   if(dialogOpen||PF.el)return;
   idxNow();spBuild();closeMenu(true);
-  if(peek&&!peek.v.dirty)closePeek(true);
+  /* o.mention: a Claude window's tile; the bar picks a file for its prompt (names only) */
+  if(SP.open&&!!SP.mention!==!!o.mention)spClose(true);
+  if(o.mention){m='names';SP.nameQ='';}
+  SP.mention=o.mention||null;
+  if(peek&&!peek.v.dirty&&!SP.mention)closePeek(true);
   if(o.scope){SP.st.scope=o.scope;spSyncFilters();}
   if(!SP.open){
     SP.back=document.activeElement;SP.open=true;SP.mode=m;spModeUI();
@@ -5702,7 +5728,8 @@ function spOpen(m,o={}){
 /* toPeek: a result is opening, so the focus goes there rather than back */
 function spClose(now,toPeek){
   if(!SP.open)return false;SP.open=false;
-  if(SP.mode==='names')SP.nameQ=SP.inp.value;else SP.st.q=SP.inp.value;
+  if(SP.mention)SP.nameQ='';else if(SP.mode==='names')SP.nameQ=SP.inp.value;else SP.st.q=SP.inp.value;
+  SP.mention=null;SP.mpvSeq=(SP.mpvSeq||0)+1;clearTimeout(SP.mpvT);
   for(const x of [SP.el,SP.scrim])x.classList.toggle('now',!!now);
   SP.el.classList.remove('on');SP.scrim.classList.remove('on');
   if(now)requestAnimationFrame(()=>{SP.el.classList.remove('now');SP.scrim.classList.remove('now');});
@@ -5738,11 +5765,30 @@ function spNameRender(){
   const q=SP.inp.value.trim();
   SP.nl.innerHTML=SP.items.length?(SP.recent?'<div class="sp-nh">Recent files</div>':'')+SP.items.map(spNameRow).join('')
     :q?`<div class="sp-empty">No file names match <b>${esc(q)}</b>.</div>`:'<div class="sp-empty">Type part of a file name. Letters can skip, as in <b>plcard</b> for PlayerCard.</div>';
-  SP.nl.scrollTop=0;}
+  SP.nl.scrollTop=0;spMentionPv();}
 function spNameSel(i,hover){if(!SP.items.length)return;SP.sel=clamp(0,i,SP.items.length-1);
-  for(const r of SP.nl.querySelectorAll('.sp-nr')){const on=+r.dataset.i===SP.sel;r.classList.toggle('sel',on);r.setAttribute('aria-selected',String(on));if(on&&!hover)r.scrollIntoView({block:'nearest'});}}
+  for(const r of SP.nl.querySelectorAll('.sp-nr')){const on=+r.dataset.i===SP.sel;r.classList.toggle('sel',on);r.setAttribute('aria-selected',String(on));if(on&&!hover)r.scrollIntoView({block:'nearest'});}
+  spMentionPv();}
 const spNameMove=d=>spNameSel(SP.sel+d,false);
-function spNameOpen(pin){const it=SP.items[SP.sel];if(!it)return false;spClose(false,true);if(pin)openFileTile(it.path);else openPeek(it.path);return true;}
+/* the @ picker: what goes into the prompt. A path inside the window's folder is relative to it, any other absolute;
+   forward slashes; quoted when it has a space. */
+function mentionText(t,path){const base=(t.cwd||'').replace(/[\\/]+$/,'');
+  let p=base&&FS.norm(path).startsWith(FS.norm(base)+FS.sep)?path.slice(base.length+1):path;p=p.replace(/\\/g,'/');
+  return '@'+(/\s/.test(p)?'"'+p+'"':p)+' ';}
+/* keep: Ctrl+Enter adds the file and leaves the bar open for the next one */
+function spMention(it,keep){const t=SP.mention;if(!t||!it)return false;
+  if(!tiles.includes(t)||!t.mnWrite){spClose(true);return false;}
+  t.mnWrite(mentionText(t,it.path));log.debug('search','file added to prompt',{keep:!!keep});
+  if(keep){SP.inp.value='';spNames('');SP.inp.focus({preventScroll:true});}else spClose(false);
+  return true;}
+/* the preview of the highlighted file: its first lines, read once the highlight rests for a moment */
+function spMentionPv(){if(!SP.mention||!SP.mpv)return;clearTimeout(SP.mpvT);const it=SP.items[SP.sel],seq=++SP.mpvSeq;
+  if(!it){SP.mpv.textContent='';return;}
+  SP.mpvT=setTimeout(async()=>{let body='';
+    try{const tx=await spText(it.path);body=tx==null?'(not a text file)':tx.split('\n').slice(0,16).map(l=>l.length>120?l.slice(0,120)+'…':l).join('\n').slice(0,1800);}catch{body='(could not be read)';}
+    if(seq!==SP.mpvSeq||!SP.open||!SP.mention)return;
+    SP.mpv.innerHTML='<h4>'+esc(it.rel)+'</h4>'+esc(body);},90);}
+function spNameOpen(pin){const it=SP.items[SP.sel];if(!it)return false;if(SP.mention)return spMention(it,pin);spClose(false,true);if(pin)openFileTile(it.path);else openPeek(it.path);return true;}
 function spOpenHit(g,line,pin){const find=spFindOf(g),path=g.path;spClose(false,true);if(pin)openFileTile(path,{tab:'Edit',line,find});else openPeek(path,{line,find});}
 
 /* ---- contents: filters and scope ---- */
@@ -6258,7 +6304,7 @@ function entryLi(en){
       row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
       row._open=()=>sub.hidden?toggle():null;row._close=()=>sub.hidden?null:toggle();
       /* keys: side.term */
-      row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;createTerm({cwd:en.path,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});});
+      row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;openAgent(en.path);});
       if(!REAL&&EXPAND.has(en.path))toggle();
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */

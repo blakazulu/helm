@@ -9,6 +9,15 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+### Added
+
+- Typing `@` at the start of a word in a Claude window opens a file picker, the same bar as file search with a preview of the highlighted file. Enter puts `@path` in the prompt, Ctrl+Enter adds it and keeps the picker open for more files, Esc closes it. An `@` inside a word (an e-mail) types as usual.
+
+### Changed
+
+- Double-clicking a folder in the sidebar now opens Claude in that folder (it opened a plain terminal before). Right-click still offers a terminal.
+- The note Helm gives Claude at the start of a session now says to make each mockup option its own page in `mockups/` (3 options, 3 files) and never one page with a switcher or tabs, so Helm's mockup screen shows them.
+
 ## [0.14.0] - 2026-12-04
 
 ### Changed

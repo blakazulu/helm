@@ -101,6 +101,7 @@ All page code is the one inline script in `helm.html`. The full walkthrough, the
 
 ## Search (Spotlight, round 9 variant 1)
 
+- The @ picker (round 29): `spOpen('names',{mention:t})` shows the same bar for a Claude window (`SP.mention`, `.spot.mention`, preview `.sp-mpv`); `createTerm` holds back an `@` that starts a word (`atPrev`) and Enter writes `@path ` through `t.mnWrite` (`spMention`, `mentionText`). Keep `search.at` in `KEYS`.
 - One centered glass bar (`.spot`, state `SP`, built on first use): file names (Shift twice: `SHIFT2`, not from `.xterm` or `.ed` unless `SET.shiftSearch`) and search in files (Ctrl+Shift+F, `spKey`); Tab or a leading "/" or "#" switches modes in place.
 - Two backends, one shape (`spBackend()`): the app's Rust (`search.rs`: an arena-string index of every file under the root, built off the main thread by `idxStart` from `setRoot`, kept current by its own watcher, fuzzy matched with nucleo on all cores; `grep.rs`: ripgrep's crates, streamed over a Channel, a new search cancels the old) and the demo (`FILES`).
 - Content results are a virtualized list (`spVList`); Enter peeks at the line (`openPeek(path,{line,find})`: `.ed-cur` band, `.ed-find` marks, `peekFind` counter), Ctrl+Enter pins. Logs: counts and times only.
