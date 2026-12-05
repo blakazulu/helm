@@ -643,7 +643,7 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .spot.mention .sp-top>svg,.spot.mention .sp-seg,.spot.mention .sp-tgs,.spot.mention .sp-tok{display:none}
 .spot.mention .sp-at{display:block;font:700 calc(19px*var(--k)) var(--mono);color:var(--teal);flex:none}
 .spot.mention .sp-body{display:flex}
-.spot.mention .sp-names{flex:0 0 58%;min-width:0}
+.spot.mention .sp-names{flex:0 0 58%;min-width:0;max-height:none}
 .spot.mention .sp-mpv{display:block;flex:1;min-width:0;overflow:hidden;padding:12px 14px;box-shadow:inset .5px 0 0 var(--hair);font:calc(11px*var(--k))/1.55 var(--mono);color:var(--dim);white-space:pre}
 .sp-mpv h4{margin:0 0 8px;font:600 calc(12px*var(--k)) var(--ui);color:var(--text);white-space:normal;overflow-wrap:anywhere}
 .sp-pj{--c:var(--blue);display:inline-flex;align-items:center;gap:6px;flex:none;font-size:calc(11px*var(--k));color:var(--dim);white-space:nowrap;max-width:30%;overflow:hidden}
@@ -2717,7 +2717,7 @@ const KEYS=[
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
   {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file'},
   {id:'search.pin',k:['Ctrl','Enter'],d:'Pin it as a window',s:'In the results, or in a peek opened from them'},
-  {id:'search.at',k:['@'],d:'In a Claude window, at the start of a word: pick a file to add to the prompt',s:'Enter adds it, Ctrl+Enter adds it and stays open, Esc closes'},
+  {id:'search.at',k:['@'],d:'In a Claude window, at the start of a word: pick a file to add to the prompt',s:'Enter adds it, Ctrl+Enter adds it and stays open. Space or Esc types the @ as written, Backspace in an empty box cancels'},
   {id:'search.toggles',k:['Alt','C'],x:['Alt+KeyW','Alt+KeyR'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
   {id:'search.next',k:['Enter','|','Shift','Enter'],d:'In a peek opened from a match: next or previous matching line'},
   {id:'search.folder',k:[KM('Right-click')],d:'On a folder: Search in this folder'},
@@ -5358,7 +5358,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   let held=null;
   /* the @ picker: the last character typed into this Claude window, to tell when an @ starts a word ('' = a fresh line).
      Only the class of the character is kept in mind, never the text. */
-  let atPrev='',atEat=false;t.mnWrite=s=>sess.write(s);
+  let atPrev='',atEat=false;t.mnWrite=s=>{sess.write(s);atPrev=s.slice(-1);};
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
   term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
     if(d==='\r'||d==='\x03'||d==='\x15')atPrev='';else if(d==='\x7f')atPrev=' ';else if(d[0]!=='\x1b'&&d>=' ')atPrev=d[d.length-1];}});
@@ -5661,7 +5661,7 @@ function spBuild(){
   SP.c=spContentCtl();
   /* a search still running when the page goes (reload, close) is cancelled in Rust too */
   if(!SP.pagehide){SP.pagehide=true;addEventListener('pagehide',()=>{try{SP.c?.cancel();}catch{}});}
-  scrim.addEventListener('click',()=>spClose(false));
+  scrim.addEventListener('click',()=>{if(!spLiteral(''))spClose(false);});
   el.querySelector('.sp-tok').onclick=()=>{spMode('names');SP.inp.focus({preventScroll:true});};
   for(const b of el.querySelectorAll('.sp-seg button,.sp-tg,.sp-tok'))b.addEventListener('mousedown',e=>e.preventDefault());
   el.querySelectorAll('.sp-seg button').forEach(b=>b.onclick=()=>{spMode(b.dataset.m);SP.inp.focus({preventScroll:true});});
@@ -5675,6 +5675,8 @@ function spBuild(){
   el.addEventListener('keydown',e=>{
     const main=e.target===SP.inp,glob=!!e.target.matches?.('.sp-gl input');if(!main&&!glob)return;
     if(e.key==='Tab'&&main&&SP.mention){e.preventDefault();return;}
+    if(e.key===' '&&main&&SP.mention){e.preventDefault();spLiteral(' ');return;}
+    if(e.key==='Backspace'&&main&&SP.mention&&!SP.inp.value){e.preventDefault();spClose(true);return;}
     if(e.key==='Tab'&&main&&!e.ctrlKey&&!e.altKey){e.preventDefault();spMode(SP.mode==='names'?'content':'names');return;}
     if(SP.mode==='content'&&e.altKey&&!e.ctrlKey&&!e.metaKey){const k={KeyC:'cs',KeyW:'ww',KeyR:'rx'}[e.code];if(k){e.preventDefault();SP.st[k]=!SP.st[k];spSyncFilters();SP.c.run(true);return;}}
     if(e.key==='Backspace'&&main&&SP.mode==='content'&&!SP.inp.value){e.preventDefault();spMode('names');return;}
@@ -5692,8 +5694,23 @@ function spBuild(){
 const SP_HINTS={names:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>peek</span><span><kbd>Ctrl+Enter</kbd>pin</span><span><kbd>Tab</kbd>or <kbd>/</kbd> search in files</span><span><kbd>Esc</kbd>close</span>',
   content:'<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>peek at the line</span><span><kbd>Ctrl+Enter</kbd>pin</span><span><kbd>Alt+C</kbd><kbd>W</kbd><kbd>R</kbd>case, word, regex</span><span><kbd>Tab</kbd>file names</span>'};
 const spStatus=(html,err)=>{SP.stEl.innerHTML=html||'';SP.stEl.classList.toggle('err',!!err);};
-function spSizeBody(){if(SP.mode==='content'){const top=SP.el.offsetTop||surface.clientHeight*.09;SP.body.style.height=Math.round(Math.max(260,Math.min(600,surface.clientHeight-top-150*spK()/1.2308)))+'px';}else SP.body.style.height='';}
-const SP_MHINTS='<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>add to the prompt</span><span><kbd>Ctrl+Enter</kbd>add and stay</span><span><kbd>Esc</kbd>close</span>';
+/* the @ picker hugs the prompt it writes into: just above its input line (below it only when there is no room above),
+   centered on that window. The line is the lowest one on screen that starts with a prompt mark, else the cursor's. */
+function spAnchor(){const t=SP.mention,el=SP.el,term=t?.term,scr=t?.el.querySelector('.xterm-screen');if(!term||!scr)return;
+  const sr=surface.getBoundingClientRect(),r=scr.getBoundingClientRect(),w=t.el.getBoundingClientRect(),cell=r.height/term.rows,buf=term.buffer.active;
+  let row=clamp(0,buf.baseY+buf.cursorY-buf.viewportY,term.rows-1);
+  for(let i=term.rows-1;i>=0;i--){if(/^\s*(?:│\s*)?[>❯](?:\s|$)/.test(buf.getLine(buf.viewportY+i)?.translateToString(true)??'')){row=i;break;}}
+  const line=r.top+row*cell-sr.top,above=line-cell-14,below=sr.height-line-2*cell-14,up=above>=240||above>=below,chrome=100*spK()/1.2308;
+  SP.body.style.height=Math.round(clamp(120,(up?above:below)-chrome,300*spK()/1.2308))+'px';
+  const half=el.offsetWidth/2+8;
+  el.style.left=Math.round(clamp(half,w.left+w.width/2-sr.left,Math.max(half,sr.width-half)))+'px';
+  el.style.top=up?'auto':Math.round(line+2*cell)+'px';
+  el.style.bottom=up?Math.round(sr.height-(line-cell))+'px':'auto';
+  el.style.transformOrigin=up?'50% 100%':'50% 0';}
+function spSizeBody(){if(SP.mention){spAnchor();return;}
+  Object.assign(SP.el.style,{left:'',top:'',bottom:'',transformOrigin:''});
+  if(SP.mode==='content'){const top=SP.el.offsetTop||surface.clientHeight*.09;SP.body.style.height=Math.round(Math.max(260,Math.min(600,surface.clientHeight-top-150*spK()/1.2308)))+'px';}else SP.body.style.height='';}
+const SP_MHINTS='<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>add</span><span><kbd>Ctrl+Enter</kbd>add and stay</span><span><kbd>Space</kbd><kbd>Esc</kbd>type @ as written</span>';
 function spModeUI(){const m=SP.mode;SP.el.dataset.mode=m;SP.el.classList.toggle('mention',!!SP.mention);SP.el.querySelectorAll('.sp-seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
   SP.hints.innerHTML=SP.mention?SP_MHINTS:SP_HINTS[m];SP.inp.placeholder=SP.mention?'Find a file to add':m==='names'?'Search files by name':'Search in files';spSizeBody();}
 /* Tab, "/" or "#": the same bar switches between names and contents, carrying what was typed */
@@ -5788,7 +5805,10 @@ function spMentionPv(){if(!SP.mention||!SP.mpv)return;clearTimeout(SP.mpvT);cons
     try{const tx=await spText(it.path);body=tx==null?'(not a text file)':tx.split('\n').slice(0,16).map(l=>l.length>120?l.slice(0,120)+'…':l).join('\n').slice(0,1800);}catch{body='(could not be read)';}
     if(seq!==SP.mpvSeq||!SP.open||!SP.mention)return;
     SP.mpv.innerHTML='<h4>'+esc(it.rel)+'</h4>'+esc(body);},90);}
-function spNameOpen(pin){const it=SP.items[SP.sel];if(!it)return false;if(SP.mention)return spMention(it,pin);spClose(false,true);if(pin)openFileTile(it.path);else openPeek(it.path);return true;}
+/* the @ was meant as text: the bar closes and the prompt gets the @ and whatever was typed after it */
+function spLiteral(end){const t=SP.mention;if(!t)return false;const s='@'+SP.inp.value+end;spClose(true);
+  if(tiles.includes(t))t.mnWrite?.(s);return true;}
+function spNameOpen(pin){const it=SP.items[SP.sel];if(!it)return SP.mention?spLiteral(' '):false;if(SP.mention)return spMention(it,pin);spClose(false,true);if(pin)openFileTile(it.path);else openPeek(it.path);return true;}
 function spOpenHit(g,line,pin){const find=spFindOf(g),path=g.path;spClose(false,true);if(pin)openFileTile(path,{tab:'Edit',line,find});else openPeek(path,{line,find});}
 
 /* ---- contents: filters and scope ---- */
@@ -5934,7 +5954,7 @@ function spKey(e){
     if(SP.open&&SP.mode==='content')spClose(true);else spOpen('content',{now:true});return true;}
   if(!SP.open||e.key!=='Escape')return false;
   if(menu){if(menu.dataset.from!=='sp-scope')return false;e.preventDefault();e.stopPropagation();closeMenu(true);SP.inp.focus({preventScroll:true});return true;}
-  e.preventDefault();e.stopPropagation();spClose(true);return true;
+  e.preventDefault();e.stopPropagation();if(!spLiteral(''))spClose(true);return true;
 }
 /* keys: search.names
    Shift pressed twice: two taps, each pressed and released within 300 ms with no other key, modifier, click or

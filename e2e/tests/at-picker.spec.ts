@@ -24,7 +24,7 @@ async function claudeWindow(page: Page) {
 const sent = (page: Page) => read<string[]>(page, '__sent');
 
 test.describe('@ picker (demo)', { tag: ['@demo', '@search'] }, () => {
-  test('@ at the start of a Claude prompt opens the picker; Enter adds the file, Ctrl+Enter adds and stays, Esc closes', async ({ preview }) => {
+  test('@ at the start of a Claude prompt opens the picker; Enter adds the file, Ctrl+Enter adds and stays, Esc and Space type it', async ({ preview }) => {
     const { page } = preview;
     await claudeWindow(page);
     await page.keyboard.press('@');
@@ -51,13 +51,17 @@ test.describe('@ picker (demo)', { tag: ['@demo', '@search'] }, () => {
     expect(await sent(page)).toHaveLength(2);
     await expect(page.locator('.xterm-helper-textarea:focus')).toHaveCount(1);
 
-    // Esc adds nothing
-    await page.keyboard.press('Enter'); // a fresh line: @ opens again
-    await page.keyboard.press('@');
-    await expect(bar(page)).toHaveClass(/\bon\b/);
-    await page.keyboard.press('Escape');
-    await expect.poll(() => isOpen(page)).toBe(false);
-    expect(await sent(page)).toHaveLength(2);
+    // Esc types the @ as written; Space adds what was typed after it; Backspace in an empty box cancels
+    for (const [typed, key, text] of [['', 'Escape', '@'], ['bob', 'Space', '@bob '], ['', 'Backspace', null]] as const) {
+      await page.keyboard.press('Enter'); // a fresh line: @ opens again
+      await page.keyboard.press('@');
+      await expect(bar(page)).toHaveClass(/\bon\b/);
+      if (typed) await typeText(page, typed);
+      const before = (await sent(page)).length;
+      await page.keyboard.press(key);
+      await expect.poll(() => isOpen(page)).toBe(false);
+      expect((await sent(page)).slice(before)).toEqual(text ? [text] : []);
+    }
   });
 
   test('an @ in the middle of a word (an e-mail) types as usual and opens nothing', async ({ preview }) => {

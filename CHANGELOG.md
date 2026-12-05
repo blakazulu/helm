@@ -9,6 +9,16 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.15.1] - 2026-12-05
+
+### Changed
+
+- The `@` file picker now opens right at the Claude window's input line, not at the top of the board.
+
+### Fixed
+
+- You can type a plain `@` again: in the picker, Space or Esc puts the `@` and what you typed after it into the prompt as written. Backspace in an empty box cancels.
+
 ## [0.15.0] - 2026-12-05
 
 ### Added
