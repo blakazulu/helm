@@ -18,6 +18,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - The diff is **side by side**.
 - **Single click peeks, double-click pins** to the board.
 - **Double-click on a folder opens Claude in it** (2026-12-05, the user; it opened a terminal before). Terminals stay in the folder's right-click menu.
+- **Helm sends Ctrl+L to Claude to close the blank space a list leaves** (2026-12-05, the user's idea): only after the user typed, with scrollback, blank rows under Claude's own input box, never while it works or asks, at most once per 5 s. Resizing the terminal and back did not remove the space; Claude's redraw does.
 - **Mockup options are separate pages** (2026-12-05, the user): the session note tells Claude to make one `.html` per option in `mockups/`, never one page with a switcher.
 - **`@` in a Claude window opens a file picker like Spotlight** (round 29, 2026-12-05, the user picked variant 1, the Spotlight bar with a preview): only for an `@` at the start of a word, so an e-mail types as usual. Enter adds `@path` to the prompt and closes, Ctrl+Enter adds and stays open. Since 2026-12-05 (the user): the bar sits right at the prompt's input line, and Space or Esc (or a click outside, or Enter with no match) types the `@` and the typed text as written; Backspace in an empty box cancels.
 - Closing an unsaved file asks **Save / Don't save / Cancel**.

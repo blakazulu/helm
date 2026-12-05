@@ -5301,6 +5301,18 @@ function tpToggle(t,reopen){
 function tpDismiss(t){const w=t.el.querySelector('.tprob');if(!w)return;
   document.removeEventListener('pointerdown',t.tpOut,true);document.removeEventListener('keydown',t.tpKey,true);
   w.remove();t.probs=[];t.term?.focus();}
+/* Claude Code in a long conversation: closing a list under its prompt (/, @) leaves the rows it scrolled up as blank
+   space under the input box, until it redraws. True when the screen (rows, top to bottom) shows that: at least GAP_ROWS
+   blank rows at the end, and above them Claude's input box (a rule, the ❯ line, a rule) followed only by indented
+   footer lines, so a shell's prompt after Claude has left never matches. */
+const GAP_ROWS=4,GAP_WAIT=700,GAP_COOL=5000;
+function claudeGap(rows){
+  let last=rows.length-1;while(last>=0&&!rows[last].trim())last--;
+  if(rows.length-1-last<GAP_ROWS)return false;
+  let p=last;while(p>0&&!(/^❯/.test(rows[p])&&/^─{10}/.test(rows[p-1])))p--;
+  if(p<=0)return false;
+  let b=p+1;while(b<=last&&!/^─{10}/.test(rows[b]))b++;
+  return b<=last&&rows.slice(b+1,last+1).every(r=>!r.trim()||/^\s/.test(r));}
 function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=null,run=null,agentCmd=null,resumed=null,home=null}){
   const sh=shell||defaultShell();
   if(w==null||h==null){const s=newSize();w??=s.w;h??=s.h;}
@@ -5359,8 +5371,21 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   /* the @ picker: the last character typed into this Claude window, to tell when an @ starts a word ('' = a fresh line).
      Only the class of the character is kept in mind, never the text. */
   let atPrev='',atEat=false;t.mnWrite=s=>{sess.write(s);atPrev=s.slice(-1);};
+  /* The blank space a closed list leaves (claudeGap): once typing rests, Claude is asked to redraw with Ctrl+L, which
+     keeps its input and conversation. Only with scrollback above (a new session's blank space is as it should be), at
+     the bottom of it, never while Claude works or asks. At most once per GAP_COOL (older Claude Code ran /clear on a
+     quick second Ctrl+L), and not again until the screen has scrolled since (a redraw that could not fill it). */
+  let gapT=0,gapAt=0,gapY=-1;
+  const gapCheck=()=>{const b=term.buffer.active;
+    if(t.state==='dead'||!tiles.includes(t)||t.ag?.ask||t.ag?.st==='ended'||t.ag?.st==='working')return;
+    if(b.type!=='normal'||b.baseY<1||b.viewportY!==b.baseY||b.baseY===gapY)return;
+    const rows=[];for(let i=0;i<term.rows;i++)rows.push(b.getLine(b.baseY+i)?.translateToString(true)??'');
+    if(!claudeGap(rows))return;
+    const wait=gapAt+GAP_COOL-Date.now();if(wait>0){gapSoon(wait);return;}
+    gapAt=Date.now();gapY=b.baseY;sess.write('\x0c');log.debug('term','redraw asked for blank space under the prompt');};
+  const gapSoon=ms=>{clearTimeout(gapT);gapT=setTimeout(gapCheck,ms);};
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
-  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
+  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){gapSoon(GAP_WAIT);ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
     if(d==='\r'||d==='\x03'||d==='\x15')atPrev='';else if(d==='\x7f')atPrev=' ';else if(d[0]!=='\x1b'&&d>=' ')atPrev=d[d.length-1];}});
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})

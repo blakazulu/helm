@@ -9,6 +9,12 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.15.2] - 2026-12-05
+
+### Fixed
+
+- Closing Claude Code's `/` or `@` list in a long conversation no longer leaves a block of blank space under the prompt: once you stop typing, Helm asks Claude to redraw the screen (Ctrl+L, which keeps what you typed).
+
 ## [0.15.1] - 2026-12-05
 
 ### Changed
