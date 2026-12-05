@@ -9,6 +9,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-05
+
 ### Added
 
 - Typing `@` at the start of a word in a Claude window opens a file picker, the same bar as file search with a preview of the highlighted file. Enter puts `@path` in the prompt, Ctrl+Enter adds it and keeps the picker open for more files, Esc closes it. An `@` inside a word (an e-mail) types as usual.
