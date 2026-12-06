@@ -1483,6 +1483,21 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .dlg.code{width:min(560px,calc(100% - 32px))}
 @media (prefers-reduced-motion:reduce){.ck-tray,.ck-panel,.ck-hcard,.ck-note{translate:none!important;scale:1!important}}
 
+/* ---- Nova on the board (round 34 C, mockups/round34/c-motes.html): a layer in #surface above the windows and below
+   the bar, menus, popovers, Settings and dialogs; trails canvas under the crisp one; only the round middle (.nova-hit)
+   takes the mouse, so windows around the sphere stay usable; the size hint and the captions ---- */
+#nova{position:absolute;left:0;top:0;z-index:22;pointer-events:none;will-change:transform}
+#nova canvas{position:absolute;left:0;top:0;display:block;pointer-events:none}
+#nova .nova-hit{position:absolute;left:20%;top:20%;width:60%;height:60%;border-radius:50%;pointer-events:auto;cursor:grab;touch-action:none}
+#nova.drag .nova-hit{cursor:grabbing}
+#nova .nova-hint{position:absolute;left:50%;top:6px;transform:translateX(-50%);font:calc(11px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;
+  background:rgba(22,22,30,.8);box-shadow:inset 0 0 0 1px var(--hair);border-radius:6px;padding:2px 7px;opacity:0;transition:opacity .2s ease;pointer-events:none}
+#nova .nova-hint.on{opacity:1}
+#nova .nova-cap{position:absolute;left:50%;top:86%;transform:translateX(-50%);width:calc(380px*var(--k));text-align:center;color:var(--dim);
+  font-size:calc(13.5px*var(--k));line-height:1.45;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.8);opacity:0;transition:opacity .3s ease}
+#nova .nova-cap.on{opacity:1}
+#nova .nova-cap b{color:var(--text);font-weight:500}
+
 /* ---- gate / banner / toast ---- */
 .gate{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:50}
 .gate .card{max-width:420px;padding:24px;border-radius:18px;background:rgba(36,36,44,.8);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 1px 0 var(--edge),0 30px 70px rgba(0,0,0,.5);display:grid;gap:12px;animation:materialize 360ms var(--spring) both}
@@ -2698,6 +2713,7 @@ async function applySettings(save){
   views.forEach(v=>v.inspSync?.(false));
   document.documentElement.classList.toggle('lite',!!SET.lite);
   if(DR?.on)drSize();
+  novaApply();
   if(IN_TAURI)frameEffects();
   log.setDetailed(SET.detailedLogs);
   if(save)store.set('canvas-terminal-settings',SET);
@@ -2724,6 +2740,7 @@ const KEYS=[
   {id:'app.control',k:['Ctrl','Shift','M'],d:'Open or close the Control center',s:'Machine, Android, scheduled jobs and watches. Works from a terminal too'},
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
+  {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
@@ -5280,7 +5297,7 @@ function clampAll(){
   const pull=()=>{for(const t of tiles){if(t.mz)continue;if(t.saved)fillBoard(t);else pullIn(t);}};
   pull();if(boardScroll())pull();boardSize=board.offsetWidth+'x'+board.offsetHeight;
   for(const t of tiles)if(!t.mz)t.onFit();drawLinks();
-  dockPins(true);
+  dockPins(true);novaClampAll();
 }
 /* after a window changed size or place: scrollbars on or off, and filled windows follow the new board size */
 let fitRaf=0;
@@ -7530,6 +7547,8 @@ const HK_RUN={
   'win.claude':()=>{const t=openAgent(rootPath);bringToFront(t);t.term?.focus();},
   /* keys: app.drift */
   'app.drift':()=>drToggle(),
+  /* keys: app.nova */
+  'app.nova':()=>novaKey(),
   'win.close':()=>hkClose(),
   'win.fold':()=>hkOn(t=>{const was=t.el.classList.contains('min');fold(t);
     if(was)hkFocus(t);else if(t.el.contains(document.activeElement))document.activeElement.blur();}),
@@ -11429,15 +11448,380 @@ async function boot(){
       setTimeout(()=>toast('Helm\'s window stopped working and was reloaded. Its terminals started again; any unsaved edits were lost.',7000),600);}
     frameAdmin();
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
-    return startReal().then(onbLater).then(upSchedule).catch(realFailed);
+    return startReal().then(novaInit).then(onbLater).then(upSchedule).catch(realFailed);
   }
   /* anywhere else (a browser, a preview): the demo, with a pointer to the Helm app */
-  startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});
+  startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});novaInit();
   const bn=document.createElement('div');bn.className='banner';
   bn.innerHTML=`<span>Demo with sample files. <a href="${HELM_REPO}" target="_blank" rel="noopener">Get the Helm app</a> for your real shells.</span>`;
   surface.appendChild(bn);
   onbLater();
 }
+/* ==================== Nova on the board (round 34 C) ====================
+   The voice assistant's sphere, as the user picked it (mockups/round34/c-motes.html: float.js's layer and
+   neural-deep.js with the motes around it), on two Canvas 2D canvases in #nova, a layer in #surface over the board:
+   above the windows, below the bar, menus, popovers, Settings, dialogs and the tour. Its place is in the board's
+   visible area (not scrolled with the board): NOVA.x / NOVA.y are its center, NOVA.size its size (NOVA.want is the
+   size the user picked, NOVA.size that size fitted to the board), kept in canvas-terminal-nova 300 ms after the last
+   change; SET.novaShow (Settings > Nova, Ctrl+Shift+Y) shows it and SET.nova turns Nova off. Drag it (a press moves
+   4 px before it drags), wheel over it to resize (420 to 1280, never more than the board), a click without a drag
+   calls novaOnTalk. Only the round middle (.nova-hit) takes the mouse, so the windows around the sphere stay usable.
+   Cost: no frame at all while it is hidden, while Helm is not visible, or while it rests and Helm is unfocused
+   (mxAway) or reduced motion is on; 30 fps at rest, at most 60 otherwise; the sphere and its links are built once
+   (novaGeo). Reduced motion: no trails, no spin, the colors still change. Under automation (the e2e sandbox, a
+   browser under webdriver) it starts hidden until something shows it, as the tour does, unless a place was kept.
+   Logs: shown, hidden, the build time and counts. */
+const NOVA_MIN=420,NOVA_MAX=1280,NOVA_KEY='canvas-terminal-nova',NOVA_SIZE=480,NOVA_TRAIL=.16,NOVA_CAP_MS=6000;
+const NOVA_STATES=['resting','listening','thinking','working','speaking'];
+/* the states' colors are Helm's palette (the mockup's COL values are the same) */
+const NOVA_VARS={resting:'--gray',listening:'--blue',thinking:'--purple',working:'--claude',speaking:'--teal'};
+const NOVA_COL={resting:[152,152,157],listening:[10,132,255],thinking:[191,90,242],working:[217,119,87],speaking:[100,210,255]};
+/* the demo's scripted conversation (the mockup's, with Nova's name): state, seconds, caption (Helm's own fixed HTML) */
+const NOVA_DEMO=[
+ {s:'listening',d:2.3,c:'<b>You:</b> Hey Nova, good morning.'},
+ {s:'thinking',d:1.2,c:''},
+ {s:'speaking',d:5.0,c:'<b>Nova:</b> Good morning. Two Claude sessions finished overnight, and helm has three uncommitted files.'},
+ {s:'listening',d:3.0,c:'<b>את/ה:</b> תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
+ {s:'thinking',d:.9,c:''},
+ {s:'working',d:3.6,c:'נשלח ל-Claude ב-<b>helm</b>: "להריץ את הטסטים"'},
+ {s:'speaking',d:3.0,c:'<b>נובה:</b> בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
+ {s:'listening',d:2.2,c:'<b>You:</b> Switch back to English.'},
+ {s:'speaking',d:2.4,c:'<b>Nova:</b> Sure, English from here on.'}];
+Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,hint:null,ctx:null,tctx:null,spr:null,sctx:null,geo:null,cols:NOVA_COL,
+  x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',state:'resting',
+  w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
+  frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,sig:'',drag:null,demo:null,placeT:0,capT:0,hintT:0});
+const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
+const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+/* n points spread evenly on a unit sphere (a Fibonacci lattice) */
+function novaSphere(n){
+  const p=[],ga=Math.PI*(3-Math.sqrt(5));
+  for(let i=0;i<n;i++){const y=1-(i+.5)/n*2,r=Math.sqrt(1-y*y),a=i*ga;p.push([Math.cos(a)*r,y,Math.sin(a)*r]);}
+  return p;
+}
+/* each point's k nearest neighbours, each link listed once: [[i, j], ...] (the mockup's links(), keeping only the k
+   best while it scans instead of sorting every distance, same result) */
+function novaLinks(P,k){
+  const out=[],n=P.length,bd=new Float64Array(k),bj=new Int32Array(k);
+  for(let i=0;i<n;i++){
+    bd.fill(Infinity);bj.fill(-1);const a=P[i];
+    for(let j=0;j<n;j++){if(j===i)continue;const b=P[j],d=(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+      if(d<bd[k-1]){let m=k-1;while(m>0&&bd[m-1]>d){bd[m]=bd[m-1];bj[m]=bj[m-1];m--;}bd[m]=d;bj[m]=j;}}
+    for(let m=0;m<k;m++)if(bj[m]>i)out.push([i,bj[m]]);
+  }
+  return out;
+}
+/* a made-up voice level (syllables and pauses) for the demo's listening and speaking */
+function novaFakeVoice(){
+  let next=0,end=0,target=0,amp=0,last=0;
+  return function(now){
+    const dt=Math.min(.05,now-last);last=now;
+    if(now>=next){
+      if(Math.random()<.14){target=0;end=now;next=now+.16+Math.random()*.26;}
+      else{const dur=.08+Math.random()*.16;target=.45+Math.random()*.55;end=now+dur;next=end+.03+Math.random()*.07;}}
+    const want=now<end?target:0;
+    amp+=(want-amp)*(1-Math.exp(-dt/(want>amp?.025:.07)));
+    return amp;
+  };
+}
+/* built once, at mount: the shell of 1,300 points and its links, the inner nebula, pulses and motes */
+function novaGeo(){
+  const t0=performance.now(),P=novaSphere(1300),L=novaLinks(P,3),ADJ=P.map(()=>[]);
+  for(const [i,j] of L){ADJ[i].push(j);ADJ[j].push(i);}
+  const INN=novaSphere(320),n=P.length,m=INN.length;
+  const G={P,L,ADJ,INN,IL:novaLinks(INN,3),FL:new Float32Array(n),X:new Float32Array(n),Y:new Float32Array(n),Z:new Float32Array(n),
+    IX:new Float32Array(m),IY:new Float32Array(m),IZ:new Float32Array(m),WAVES:[],spin:0,spin2:0,ring:0,lastLevel:0,
+    PULSE:Array.from({length:320},()=>{const a=(Math.random()*n)|0;return{a,b:ADJ[a][0],u:Math.random(),sp:1.2+Math.random()*1.6};}),
+    MOTES:Array.from({length:90},()=>({a:Math.random()*6.283,r:1.3+Math.random()*.7,y:(Math.random()-.5)*1.6,v:(Math.random()<.5?-1:1)*(.3+Math.random()*.5),s:.5+Math.random(),f:.8+Math.random()*2,p:Math.random()*6.283}))};
+  log.info('nova','sphere built',{ms:Math.round(performance.now()-t0),points:n,links:L.length});
+  return G;
+}
+/* one glow sprite, recolored each frame (a single 64 px gradient) */
+function novaSprite(col){
+  const g=NOVA.sctx;g.clearRect(0,0,64,64);
+  const r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.16,novaRgba(novaMix(col,[255,255,255],.45),.9));
+  r.addColorStop(.42,novaRgba(col,.32));r.addColorStop(1,novaRgba(col,0));
+  g.fillStyle=r;g.fillRect(0,0,64,64);
+}
+function novaThreads(ctx,Ls,x,y,z,col,a0,bright,S){
+  ctx.lineWidth=Math.max(.5,S/900);
+  for(let band=0;band<4;band++){
+    ctx.beginPath();
+    for(const [i,j] of Ls){const d=(z[i]+z[j])/2;if(Math.min(3,(d*4)|0)!==band)continue;ctx.moveTo(x[i],y[i]);ctx.lineTo(x[j],y[j]);}
+    ctx.strokeStyle=novaRgba(col,a0*(.03+.065*band)*(.3+.7*bright));ctx.stroke();
+  }
+}
+/* one frame of the sphere (neural-deep.js with AROUND = 'motes'); f.k is the frame's length in 60ths of a second */
+function novaRender(ctx,S,f,tctx){
+  const G=NOVA.geo,{P,L,ADJ,INN,IL,FL,X,Y,Z,IX,IY,IZ,PULSE,WAVES,MOTES}=G;
+  const {t,w,col,level,sprite}=f,still=f.reduce?0:1,c=S/2,dt=f.dt*still,tt=t*still;
+  G.spin+=dt*(.1+.9*w.thinking+1.5*w.working+.25*w.speaking);
+  G.spin2-=dt*(.25+1.4*w.thinking+.5*w.speaking);
+  G.ring+=dt*(.07+.6*w.working);
+  const R=S*.25*(1-.08*w.listening+.12*level*w.listening);
+  const bright=.35*w.resting+.9*w.listening+.85*w.thinking+.85*w.working+w.speaking;
+  const tilt=.38+.9*w.working,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(tilt),st=Math.sin(tilt);
+  /* the outer shell */
+  for(let i=0;i<P.length;i++){
+    const p=P[i],x0=p[0],y0=p[1],z0=p[2],x=x0*cs-z0*sn,z=x0*sn+z0*cs;let y=y0;
+    const k=1+.08*w.thinking*Math.sin(7*y0+tt*4)+.12*FL[i]*w.speaking+.35*w.working;
+    y*=1-.9*w.working;
+    const yy=y*ct-z*st,zz=y*st+z*ct;
+    X[i]=c+x*R*k;Y[i]=c+yy*R*k;Z[i]=(zz+1)/2;
+  }
+  /* the inner nebula, turning the other way */
+  const t2=.9-.4*w.working,c2=Math.cos(t2),s2=Math.sin(t2),cs2=Math.cos(G.spin2),sn2=Math.sin(G.spin2),R2=R*.5;
+  for(let i=0;i<INN.length;i++){
+    const p=INN[i],x0=p[0],y0=p[1],z0=p[2],x=x0*cs2-z0*sn2,z=x0*sn2+z0*cs2,y=y0*(1-.4*w.working);
+    const yy=y*c2-z*s2,zz=y*s2+z*c2;
+    IX[i]=c+x*R2;IY[i]=c+yy*R2;IZ[i]=(zz+1)/2;
+  }
+  /* a syllable starting sends a wave across the surface */
+  if(w.speaking>.5&&level>.45&&G.lastLevel<=.45&&still)WAVES.push({o:(Math.random()*P.length)|0,r:0});
+  G.lastLevel=level;
+  for(let k=WAVES.length-1;k>=0;k--){
+    const wv=WAVES[k],o=P[wv.o];wv.r+=dt*2.6;
+    if(wv.r>3.2){WAVES.splice(k,1);continue;}
+    for(let i=0;i<P.length;i++){
+      const ang=Math.acos(Math.max(-1,Math.min(1,P[i][0]*o[0]+P[i][1]*o[1]+P[i][2]*o[2])));
+      const e=1-Math.abs(ang-wv.r)/.18;if(e>0)FL[i]=Math.max(FL[i],e*(1-wv.r/3.4));
+    }
+  }
+  /* pulses walk the graph, with short tails (the trails canvas) */
+  const live=Math.round(PULSE.length*Math.min(1,.08*w.resting+.35*w.listening+w.thinking+.6*w.working+.5*w.speaking));
+  tctx.globalCompositeOperation='lighter';
+  const ps=S*.022;
+  for(let n=0;n<live;n++){
+    const p=PULSE[n];
+    p.u+=dt*p.sp*(1+1.5*w.thinking);
+    if(p.u>=1){FL[p.b]=Math.max(FL[p.b],.8);const nx=ADJ[p.b];const nb=nx[(Math.random()*nx.length)|0];p.a=p.b;p.b=nb===p.a?nx[0]:nb;p.u-=1;}
+    const d=Z[p.a]*(1-p.u)+Z[p.b]*p.u;if(d<.4)continue;
+    tctx.globalAlpha=d*(.5+.5*bright);
+    tctx.drawImage(sprite,X[p.a]+(X[p.b]-X[p.a])*p.u-ps/2,Y[p.a]+(Y[p.b]-Y[p.a])*p.u-ps/2,ps,ps);
+  }
+  /* the core: two layers of light */
+  const cr=R*(.9+.3*level*w.speaking);
+  let g=ctx.createRadialGradient(c,c,0,c,c,cr*1.5);
+  g.addColorStop(0,novaRgba(col,.22*bright));g.addColorStop(1,novaRgba(col,0));
+  ctx.fillStyle=g;ctx.fillRect(0,0,S,S);
+  g=ctx.createRadialGradient(c,c,0,c,c,cr*.45);
+  g.addColorStop(0,novaRgba([255,255,255],.32*bright));g.addColorStop(1,novaRgba(novaMix(col,[255,255,255],.3),0));
+  ctx.fillStyle=g;ctx.fillRect(0,0,S,S);
+  ctx.globalCompositeOperation='lighter';
+  /* the inner nebula */
+  novaThreads(ctx,IL,IX,IY,IZ,novaMix(col,[255,255,255],.2),.8,bright,S);
+  for(let i=0;i<INN.length;i++){
+    const d=IZ[i],s=S*.015*(.35+.9*d);
+    ctx.globalAlpha=.7*(.08+.92*d)*(.3+.7*bright);
+    ctx.drawImage(sprite,IX[i]-s/2,IY[i]-s/2,s,s);
+  }
+  /* outer threads and nodes: flashes, the side facing you lights up while you talk, the back is out of focus */
+  novaThreads(ctx,L,X,Y,Z,col,1,bright,S);
+  const base=S*.018,decay=Math.exp(-dt*2.2);
+  for(let i=0;i<P.length;i++){
+    const d=Z[i],face=w.listening*level*Math.pow(Math.max(0,d-.5)*2,2),fl=FL[i]+face;FL[i]*=decay;
+    if(still&&Math.random()<.0005*(1+4*w.thinking)*f.k)FL[i]=1;
+    const blur=d<.35?1+(.35-d)*5:1,s=base*(.35+.9*d)*(1+1.4*fl)*blur;
+    ctx.globalAlpha=Math.min(1,(.08+.92*d)*(.28+.72*bright)*(1+2*fl)/(blur*blur));
+    ctx.drawImage(sprite,X[i]-s/2,Y[i]-s/2,s,s);
+  }
+  /* around it: a sparse cloud of tiny points drifting slowly in 3D, each twinkling on its own */
+  for(const m of MOTES){
+    const a=m.a+G.ring*m.v,x=Math.cos(a)*m.r,z=Math.sin(a)*m.r,y=m.y;
+    const yy=y*ct-z*st,d=(y*st+z*ct+2)/4,tw=.5+.5*Math.sin(tt*m.f+m.p),s=S*.008*m.s*(.6+d);
+    ctx.globalAlpha=(.05+.45*d)*tw*(.4+.6*bright);
+    ctx.drawImage(sprite,c+x*R-s/2,c+yy*R-s/2,s,s);
+  }
+}
+/* the canvases follow the drawn size (a new size clears them, so the trails start over) */
+function novaFit(){
+  const px=Math.round(NOVA.ease),dpr=Math.max(1,devicePixelRatio||1);
+  if(px===NOVA.cur&&dpr===NOVA.dpr)return false;
+  NOVA.cur=px;NOVA.dpr=dpr;NOVA.el.style.width=NOVA.el.style.height=px+'px';
+  for(const c of [NOVA.cv,NOVA.tv]){c.width=Math.round(px*dpr);c.height=Math.round(px*dpr);c.style.width=c.style.height=px+'px';}
+  NOVA.ctx.setTransform(dpr,0,0,dpr,0,0);NOVA.tctx.setTransform(dpr,0,0,dpr,0,0);
+  return true;
+}
+function novaPlace(){
+  if(!NOVA.cur)return;
+  const tf=`translate(${(NOVA.x-NOVA.cur/2).toFixed(1)}px,${(NOVA.y-NOVA.cur/2).toFixed(1)}px)`;
+  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;}
+}
+/* one drawn frame: the demo's script, the states' blend, the level, the size, then the sphere; dt 0 draws in place */
+function novaTick(now,dt){
+  if(dt==null)dt=Math.min(.05,NOVA.last?now-NOVA.last:.016);
+  NOVA.last=now;NOVA.frames++;
+  const D=NOVA.demo;
+  if(D&&now>=D.end){
+    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
+    else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;novaCaption(s.c);}}
+  const w=NOVA.w,k=1-Math.exp(-dt/.18),col=NOVA.col;let sum=0;
+  for(const s of NOVA_STATES){w[s]+=((s===NOVA.state?1:0)-w[s])*k;sum+=w[s];}
+  col[0]=col[1]=col[2]=0;
+  for(const s of NOVA_STATES){const c=NOVA.cols[s];for(let i=0;i<3;i++)col[i]+=c[i]*w[s]/sum;}
+  /* the voice level: the demo's made-up one, else what novaLevel was given, while listening or speaking */
+  const m=NOVA.mic(now),v=NOVA.tts(now),st=NOVA.state;
+  const src=NOVA.demo?(st==='listening'?m:st==='speaking'?v:0):(st==='listening'||st==='speaking'?NOVA.lvIn:0);
+  NOVA.level+=(src-NOVA.level)*(1-Math.exp(-dt/.04));
+  NOVA.ease+=(NOVA.size-NOVA.ease)*(1-Math.exp(-dt/.07));if(Math.abs(NOVA.size-NOVA.ease)<.5)NOVA.ease=NOVA.size;
+  const fresh=novaFit();novaPlace();
+  novaSprite(col);
+  const ctx=NOVA.ctx,tctx=NOVA.tctx,S=NOVA.cur,reduce=RM.matches;
+  /* the trails fade as they did at 60 fps, whatever the frame rate */
+  if(!reduce&&!fresh){tctx.globalCompositeOperation='destination-out';tctx.fillStyle=`rgba(0,0,0,${(1-Math.pow(1-NOVA_TRAIL,dt*60)).toFixed(3)})`;tctx.fillRect(0,0,S,S);}
+  else tctx.clearRect(0,0,S,S);
+  ctx.clearRect(0,0,S,S);
+  tctx.globalCompositeOperation='source-over';ctx.globalCompositeOperation='source-over';
+  novaRender(ctx,S,{t:now,dt,k:dt*60,w,col,level:NOVA.level,reduce,sprite:NOVA.spr},tctx);
+  ctx.globalCompositeOperation='source-over';tctx.globalCompositeOperation='source-over';ctx.globalAlpha=tctx.globalAlpha=1;
+}
+/* at rest: resting, blended in, at its size, not dragged, no demo playing */
+const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo;
+const novaVisible=()=>!!NOVA.el&&!NOVA.el.hidden;
+function novaRun(){
+  if(!novaVisible()||document.hidden)return false;
+  return !(novaResting()&&(mxAway()||RM.matches));
+}
+function novaFrame(ts){
+  NOVA.raf=0;if(!novaRun())return;
+  /* at most 60 frames a second, 30 at rest (a faster screen skips some) */
+  if(NOVA.lastTs&&ts-NOVA.lastTs<1000/(novaResting()?30:60)-2){NOVA.raf=requestAnimationFrame(novaFrame);return;}
+  NOVA.lastTs=ts;
+  novaTick(ts/1000);
+  /* at rest 30 frames a second: wait most of the gap, then the next frame */
+  if(novaResting())NOVA.tm=setTimeout(()=>{NOVA.tm=0;if(novaRun()&&!NOVA.raf)NOVA.raf=requestAnimationFrame(novaFrame);},Math.max(0,1000/30-(performance.now()-ts)-9));
+  else NOVA.raf=requestAnimationFrame(novaFrame);
+}
+function novaSync(){
+  if(novaRun()){if(!NOVA.raf&&!NOVA.tm){NOVA.last=0;NOVA.lastTs=0;NOVA.raf=requestAnimationFrame(novaFrame);}}
+  else{cancelAnimationFrame(NOVA.raf);clearTimeout(NOVA.tm);NOVA.raf=NOVA.tm=0;}
+}
+/* the size the board allows (never below what fits: a board under 420 px gives its smaller side), and the place
+   kept inside the board; from clampAll (the board's resize, the sidebar at rest), the wheel and showing it */
+function novaClampAll(){
+  if(!NOVA.el)return;
+  const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
+  const lo=Math.min(NOVA_MIN,W,H),hi=Math.max(lo,Math.min(NOVA_MAX,W,H));
+  NOVA.size=Math.round(clamp(lo,NOVA.want,hi));
+  const h=NOVA.size/2;
+  NOVA.x=clamp(h,NOVA.x??W-h,W-h);NOVA.y=clamp(h,NOVA.y??H-h,H-h);
+  if(NOVA.el.hidden)return;
+  novaPlace();
+  /* not drawing (resting while Helm is unfocused): one frame at the new size and place */
+  if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}
+}
+/* the place, size and shown, 300 ms after the last change (and at once when the page goes) */
+function novaPlaceSave(){clearTimeout(NOVA.placeT);NOVA.placeT=setTimeout(novaWrite,300);}
+function novaWrite(){
+  clearTimeout(NOVA.placeT);NOVA.placeT=0;
+  const r=v=>v==null?null:Math.round(v);
+  store.set(NOVA_KEY,{x:r(NOVA.x),y:r(NOVA.y),size:Math.round(NOVA.want),shown:SET.novaShow!==false});
+}
+function novaCaption(html){
+  const c=NOVA.cap;if(!c)return;
+  clearTimeout(NOVA.capT);
+  if(!html){c.classList.remove('on');return;}
+  /* html is only ever Helm's own fixed text; dir=auto reads Hebrew right to left */
+  c.innerHTML=`<span dir="auto">${html}</span>`;c.classList.add('on');
+  NOVA.capT=setTimeout(()=>c.classList.remove('on'),NOVA_CAP_MS);
+}
+function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();}
+function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
+/* a click on Nova (phase 2 replaces this with the voice session). The demo plays its scripted conversation (a click
+   while it plays stops it); the app opens Settings > Google AI keys without a key, and says the voice comes later */
+async function novaOnTalk(){
+  if(!IN_TAURI){novaDemo();return;}
+  let keys=[];
+  try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
+  if(!Array.isArray(keys)||!keys.some(k=>k&&k.missing===false)){PF.last='novakeys';openPrefs();return;}
+  novaCaption(esc(NOVA_NO_VOICE));
+}
+function novaDemo(){
+  if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
+  else{NOVA.demo={i:-1,end:0};log.info('nova','demo conversation');}
+  novaSync();
+}
+function novaMount(){
+  if(NOVA.el)return;
+  const el=document.createElement('div');el.id='nova';el.hidden=true;
+  el.innerHTML='<canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="nova-hit" aria-hidden="true"></div>'+
+    '<div class="nova-hint" aria-hidden="true"></div><div class="nova-cap" aria-live="polite"></div>';
+  const [tv,cv]=el.querySelectorAll('canvas');
+  Object.assign(NOVA,{el,tv,cv,hit:el.querySelector('.nova-hit'),hint:el.querySelector('.nova-hint'),cap:el.querySelector('.nova-cap'),
+    ctx:cv.getContext('2d'),tctx:tv.getContext('2d'),geo:novaGeo(),mic:novaFakeVoice(),tts:novaFakeVoice()});
+  NOVA.spr=document.createElement('canvas');NOVA.spr.width=NOVA.spr.height=64;NOVA.sctx=NOVA.spr.getContext('2d');
+  const css=getComputedStyle(document.documentElement);NOVA.cols={};
+  for(const s of NOVA_STATES){const m=/^#([0-9a-f]{6})$/i.exec(css.getPropertyValue(NOVA_VARS[s]).trim());
+    NOVA.cols[s]=m?[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)):NOVA_COL[s];}
+  const hit=NOVA.hit;
+  /* the press never moves the focus: typing stays with the terminal */
+  hit.addEventListener('mousedown',e=>e.preventDefault());
+  hit.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;e.preventDefault();e.stopPropagation();
+    hit.setPointerCapture(e.pointerId);NOVA.drag={x:e.clientX,y:e.clientY,cx:NOVA.x,cy:NOVA.y,moved:false};novaSync();});
+  hit.addEventListener('pointermove',e=>{
+    const d=NOVA.drag;if(!d)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.moved&&Math.hypot(dx,dy)>4){d.moved=true;el.classList.add('drag');}
+    if(!d.moved)return;
+    const h=NOVA.size/2;NOVA.x=clamp(h,d.cx+dx,board.clientWidth-h);NOVA.y=clamp(h,d.cy+dy,board.clientHeight-h);novaPlace();});
+  const end=talk=>{const d=NOVA.drag;if(!d)return;NOVA.drag=null;el.classList.remove('drag');
+    if(d.moved)novaPlaceSave();else if(talk)novaOnTalk();novaSync();};
+  hit.addEventListener('pointerup',()=>end(true));
+  hit.addEventListener('pointercancel',()=>end(false));hit.addEventListener('lostpointercapture',()=>end(false));
+  /* the wheel over Nova sizes it, and never scrolls the board or a terminal under it */
+  hit.addEventListener('wheel',e=>{
+    e.preventDefault();e.stopPropagation();
+    /* from the size picked (unrounded, so small touchpad steps add up), or from the size the board allowed */
+    const from=Math.abs(NOVA.want-NOVA.size)<1?NOVA.want:NOVA.size;
+    NOVA.want=clamp(NOVA_MIN,from*Math.exp(-e.deltaY*.0012),NOVA_MAX);novaClampAll();
+    NOVA.hint.textContent=NOVA.size+' px';NOVA.hint.classList.add('on');clearTimeout(NOVA.hintT);
+    NOVA.hintT=setTimeout(()=>NOVA.hint.classList.remove('on'),700);
+    novaPlaceSave();novaSync();},{passive:false});
+  board.after(el);
+}
+/* shows or hides Nova by SET.nova and SET.novaShow (from applySettings, novaShow, novaInit) */
+function novaApply(){
+  if(!NOVA.ready)return;
+  const sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);
+  if(sig!==NOVA.sig){NOVA.sig=sig;NOVA.auto=false;}
+  const on=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto;
+  if(on&&!NOVA.el)novaMount();
+  if(NOVA.el&&NOVA.el.hidden===on){
+    NOVA.el.hidden=!on;
+    if(on){novaClampAll();NOVA.ease=NOVA.size;}
+    else{if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';}NOVA.drag=null;NOVA.el.classList.remove('drag');novaCaption('');}
+    log.info('nova',on?'shown':'hidden');novaPlaceSave();
+  }
+  novaSync();
+}
+/* shows or hides Nova and keeps Settings' switch in step (no motion, as from the keyboard) */
+function novaShow(on){
+  on=!!on;NOVA.auto=false;
+  if((SET.novaShow!==false)!==on){SET.novaShow=on;store.set('canvas-terminal-settings',SET);pfSync();}
+  novaApply();
+}
+function novaKey(){
+  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  novaShow(!novaVisible());
+}
+/* from boot, once the world is up: the kept place and size, then shown or not */
+function novaInit(){
+  try{
+    const r=store.get(NOVA_KEY),num=v=>typeof v==='number'&&isFinite(v);
+    if(r&&typeof r==='object'){
+      if(num(r.size))NOVA.want=Math.round(clamp(NOVA_MIN,r.size,NOVA_MAX));
+      if(num(r.x)&&num(r.y)){NOVA.x=r.x;NOVA.y=r.y;}}
+    NOVA.auto=(!!E2E_ROOT||!!navigator.webdriver)&&!r;
+    NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.ready=true;
+    novaApply();
+  }catch(e){log.error('nova','could not start',{reason:e?.message??String(e)});}
+}
+addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.addEventListener('visibilitychange',novaSync);
+RM.addEventListener('change',novaSync);
+addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
+
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:
    docs/superpowers/specs/2026-12-01-drift-design.md). Every window that is not away(t) is an island. Mouse only:

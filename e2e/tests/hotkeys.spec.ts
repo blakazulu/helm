@@ -334,9 +334,9 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await openKeys(page);
   const reset = page.locator('.prefs [data-act="keys-reset"]');
   await expect(reset).toBeDisabled();
-  // only Drift's and the window, layout and Needs you shortcuts can be changed
+  // only Drift's, Nova's and the window, layout and Needs you shortcuts can be changed
   const changeable = await page.locator('.prefs .hk-k').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rb));
-  expect(changeable).toEqual(['app.drift', 'win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox']);
+  expect(changeable).toEqual(['app.drift', 'app.nova', 'win.new', 'win.claude', 'win.close', 'win.fold', 'win.minimize', 'win.max', 'win.next', 'win.prev', 'win.jump', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'agent.inbox']);
 
   // record: a combo another shortcut uses is refused, and so are AltGr and a key on its own; recording goes on
   await row(page, 'win.claude').locator('.hk-k').click();
@@ -371,17 +371,17 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect(page.locator('.prefs .pf-keys-top small')).toContainText('Keys go by their position on the keyboard');
   await recording(page, 'win.claude');
   // a free combo is kept: the table, the list, the store
-  await page.keyboard.press('Control+Shift+KeyY');
+  await page.keyboard.press('Control+Shift+KeyU');
   await expect(row(page, 'win.claude').locator('.hk-k')).not.toHaveClass(/\brec\b/);
-  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+Y');
+  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+U');
   await expect(row(page, 'win.claude').locator('.hk-msg')).toHaveCount(0);
-  expect(await js(page, "keyText(hkItem('win.claude').k)")).toBe('Ctrl+Shift+Y');
-  expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({ 'win.claude': 'Ctrl+Shift+KeyY' });
+  expect(await js(page, "keyText(hkItem('win.claude').k)")).toBe('Ctrl+Shift+U');
+  expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({ 'win.claude': 'Ctrl+Shift+KeyU' });
   await expect(reset).toBeEnabled();
   // a changed combo is taken too; Escape cancels and keeps the old keys
   await row(page, 'win.grid').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyY');
-  await expect(row(page, 'win.grid').locator('.hk-msg.err')).toHaveText('Ctrl+Shift+Y is taken: New Claude window in the sidebar folder. Pick other keys');
+  await page.keyboard.press('Control+Shift+KeyU');
+  await expect(row(page, 'win.grid').locator('.hk-msg.err')).toHaveText('Ctrl+Shift+U is taken: New Claude window in the sidebar folder. Pick other keys');
   await page.keyboard.press('Control+Shift+Digit4');
   await expect(row(page, 'win.grid').locator('.hk-msg.err')).toHaveText('Ctrl+Shift+4 is taken: Window 1 to 9. Pick other keys');
   await page.keyboard.press('Escape');
@@ -406,7 +406,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+O');
   expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+O opens the default');
   // the search finds the new keys
-  await page.locator('.prefs [data-keyq]').fill('ctrl+shift+y');
+  await page.locator('.prefs [data-keyq]').fill('ctrl+shift+u');
   expect(await page.locator('.prefs .hk').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(['win.claude']);
   await page.locator('.prefs [data-keyq]').fill('');
   await page.keyboard.press('Escape');
@@ -418,7 +418,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await page.keyboard.press('Control+Shift+KeyA');
   await page.waitForTimeout(300);
   expect(await agents(page)).toBe(a0);
-  await page.keyboard.press('Control+Shift+KeyY');
+  await page.keyboard.press('Control+Shift+KeyU');
   await expect.poll(() => agents(page)).toBe(a0 + 1);
   await board(page);
   await page.keyboard.press('Control+KeyK');
@@ -459,13 +459,13 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await page.reload({ waitUntil: 'load' });
   await ready(page, w);
   expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({
-    'win.claude': 'Ctrl+Shift+KeyY',
+    'win.claude': 'Ctrl+Shift+KeyU',
     'win.fold': 'Ctrl+KeyK',
     'win.jump': 'Alt+Digit',
     'win.new': 'Ctrl+Shift+KeyO',
   });
   await openKeys(page);
-  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+Y');
+  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+U');
   expect(await caps(page, 'win.fold')).toBe('Ctrl+K');
   expect(await caps(page, 'win.jump')).toBe('Alt+1-9');
   await expect(page.locator('.prefs .hk-k.mod')).toHaveCount(4);
@@ -498,7 +498,7 @@ const DEFAULTS: [string, string][] = [
   ['Control+Shift+Enter', 'win.max'], ['Control+Tab', 'win.next'], ['Control+Shift+Tab', 'win.prev'],
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Control+Shift+Digit${n}`, 'win.jump']),
   ['Control+Shift+F1', 'win.grid'], ['Control+Shift+F2', 'win.cols'], ['Control+Shift+F3', 'win.rows'], ['Control+Shift+F4', 'win.cascade'],
-  ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'], ['Control+Shift+KeyG', 'app.drift'],
+  ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'], ['Control+Shift+KeyG', 'app.drift'], ['Control+Shift+KeyY', 'app.nova'],
 ];
 
 bodies.push(['every default reaches Helm and never the shell; what xterm 6 itself sends for them', async (page, errors, w) => {

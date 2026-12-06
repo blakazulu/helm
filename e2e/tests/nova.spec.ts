@@ -281,3 +281,298 @@ test.describe('Settings > Nova in the demo', { tag: ['@nova', '@demo'] }, () => 
     expect(preview.consoleErrors).toEqual([]);
   });
 });
+
+/*
+ * Nova on the board (round 34 C): the sphere in #nova over the board. Under automation it starts hidden (as the tour
+ * does) until something shows it, so every test here shows it first. NOVA.x / NOVA.y are its center in the board's
+ * visible area, NOVA.size its size (420 to 1280, never more than the board), NOVA.frames counts drawn frames.
+ */
+type World = 'app' | 'demo';
+type Body = (page: Page, errors: string[], w: World) => Promise<void>;
+const boardBodies: [string, Body][] = [];
+type NovaState = { x: number; y: number; size: number; frames: number; shown: boolean };
+const nova = (page: Page) => js<NovaState>(page, '({x:NOVA.x,y:NOVA.y,size:NOVA.size,frames:NOVA.frames,shown:!!NOVA.el&&!NOVA.el.hidden})');
+const frames = (page: Page) => js<number>(page, 'NOVA.frames');
+/** The middle of the sphere (the round part that takes the mouse), in page coordinates. */
+const middle = (page: Page) =>
+  js<{ x: number; y: number }>(page, '(()=>{const r=NOVA.hit.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()');
+/** The board's size and the sizes Nova may take on it. */
+const fits = (page: Page) =>
+  js<{ W: number; H: number; lo: number; hi: number }>(
+    page,
+    '(()=>{const W=board.clientWidth,H=board.clientHeight,lo=Math.min(NOVA_MIN,W,H);return{W,H,lo,hi:Math.max(lo,Math.min(NOVA_MAX,W,H))}})()',
+  );
+
+/** The world is up, nothing over the board, Nova shown and resting, no stray spy. */
+async function novaUp(page: Page) {
+  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+  await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaSetState('resting');true");
+  await expect(page.locator('#nova')).toBeVisible();
+}
+/** Puts Nova at a size and a center (board coordinates), as kept. */
+const putNova = (page: Page, x: number, y: number, size: number) => js(page, `NOVA.want=${size};NOVA.x=${x};NOVA.y=${y};novaClampAll();NOVA.ease=NOVA.size;true`);
+/** A live terminal (the shared app may have none left). */
+async function aTerm(page: Page) {
+  await js(page, "if(!tiles.some(t=>t.kind==='term'&&t.state!=='dead'&&!t.mz))newTerm();true");
+  await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term'&&t.state!=='dead'&&!t.mz&&!!t.term)"), { timeout: 30_000 }).toBe(true);
+}
+const away = (page: Page) => js(page, "document.hasFocus=()=>false;dispatchEvent(new Event('blur'));true");
+const back = (page: Page) => js(page, "delete document.hasFocus;dispatchEvent(new Event('focus'));true");
+
+boardBodies.push(['shows and hides with Ctrl+Shift+Y (also from a terminal), with the Settings switch, and after a reload', async (page, errors) => {
+  await novaUp(page);
+  expect(await js(page, 'SET.novaShow')).toBe(true);
+  await aTerm(page);
+  await js(page, "tiles.find(t=>t.kind==='term'&&t.state!=='dead'&&!t.mz).term.focus()");
+  await page.keyboard.press('Control+Shift+KeyY');
+  await expect(page.locator('#nova')).toBeHidden();
+  expect(await js(page, 'SET.novaShow')).toBe(false);
+  expect(await js(page, "store.get('canvas-terminal-settings').novaShow")).toBe(false);
+  await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.shown')).toBe(false);
+  // the keys stayed with the terminal
+  expect(await js(page, "!!document.activeElement.closest('.xterm')")).toBe(true);
+  // kept after a reload
+  await page.reload({ waitUntil: 'load' });
+  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect(page.locator('#nova')).toBeHidden();
+  await js(page, 'document.activeElement?.blur?.()');
+  await page.keyboard.press('Control+Shift+KeyY');
+  await expect(page.locator('#nova')).toBeVisible();
+  expect(await js(page, 'SET.novaShow')).toBe(true);
+  await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.shown')).toBe(true);
+  await page.reload({ waitUntil: 'load' });
+  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect(page.locator('#nova')).toBeVisible();
+  // Nova turned off in Settings hides it, and the key only says so
+  await js(page, 'SET.nova=false;applySettings(true);true');
+  await expect(page.locator('#nova')).toBeHidden();
+  await page.keyboard.press('Control+Shift+KeyY');
+  await expect(page.locator('#nova')).toBeHidden();
+  await js(page, 'SET.nova=true;applySettings(true);true');
+  await expect(page.locator('#nova')).toBeVisible();
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['the wheel over it resizes it within 420 and 1280 (or what the board allows), and a terminal under it keeps its scroll', async (page, errors) => {
+  await novaUp(page);
+  const f = await fits(page);
+  await putNova(page, f.W / 2, f.H / 2, f.lo);
+  // a terminal right under Nova's middle, scrolled up into its history
+  await aTerm(page);
+  await js(
+    page,
+    "(()=>{const t=window.__nt=tiles.find(t=>t.kind==='term'&&t.state!=='dead'&&!t.mz);t.x=Math.round(board.scrollLeft+board.clientWidth/2-t.el.offsetWidth/2-(t.off||0));t.y=Math.round(board.scrollTop+board.clientHeight/2-t.el.offsetHeight/2);place(t);t.term.write('\\r\\n'.repeat(300));return true})()",
+  );
+  await expect.poll(() => js<number>(page, '__nt.term.buffer.active.baseY')).toBeGreaterThan(100);
+  await js(page, '__nt.term.scrollToLine(40)');
+  await expect.poll(() => js<number>(page, '__nt.term.buffer.active.viewportY')).toBe(40);
+  const m = await middle(page);
+  expect(await js(page, `(()=>{const r=__nt.el.getBoundingClientRect();return r.left<${m.x}&&r.right>${m.x}&&r.top<${m.y}&&r.bottom>${m.y}})()`)).toBe(true);
+  expect(await js(page, `NOVA.hit===document.elementFromPoint(${m.x},${m.y})`)).toBe(true);
+  await page.mouse.move(m.x, m.y);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -100);
+  await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(f.hi);
+  await expect(page.locator('#nova .nova-hint')).toHaveText(`${f.hi} px`);
+  for (let i = 0; i < 40; i++) await page.mouse.wheel(0, 100);
+  await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(f.lo);
+  expect(await js<number>(page, '__nt.term.buffer.active.viewportY')).toBe(40);
+  // the size is kept
+  await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.size')).toBe(f.lo);
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['a drag moves it and the place is kept', async (page, errors) => {
+  await novaUp(page);
+  const f = await fits(page);
+  await putNova(page, f.W / 2 - 100, f.H / 2 - 60, f.lo);
+  const a = await nova(page);
+  const m = await middle(page);
+  await page.mouse.move(m.x, m.y);
+  await page.mouse.down();
+  await page.mouse.move(m.x + 100, m.y + 60, { steps: 5 });
+  await page.mouse.move(m.x + 200, m.y + 120, { steps: 5 });
+  await page.mouse.up();
+  const b = await nova(page);
+  expect(Math.round(b.x - a.x)).toBe(200);
+  expect(Math.round(b.y - a.y)).toBe(120);
+  // where it is drawn follows
+  const m2 = await middle(page);
+  expect(Math.round(m2.x - m.x)).toBe(200);
+  expect(Math.round(m2.y - m.y)).toBe(120);
+  await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.x')).toBe(Math.round(b.x));
+  await page.reload({ waitUntil: 'load' });
+  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect(page.locator('#nova')).toBeVisible();
+  const c = await nova(page);
+  expect([Math.round(c.x), Math.round(c.y), c.size]).toEqual([Math.round(b.x), Math.round(b.y), b.size]);
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['a click without a drag talks, a drag does not', async (page, errors) => {
+  await novaUp(page);
+  const f = await fits(page);
+  await putNova(page, f.W / 2, f.H / 2, f.lo);
+  await js(page, 'window.__talk=0;window.__ot=novaOnTalk;novaOnTalk=()=>{window.__talk++}');
+  try {
+    const m = await middle(page);
+    await page.mouse.click(m.x, m.y);
+    await expect.poll(() => js<number>(page, '__talk')).toBe(1);
+    // a press that moves 3 px is still a click
+    await page.mouse.move(m.x, m.y);
+    await page.mouse.down();
+    await page.mouse.move(m.x + 3, m.y);
+    await page.mouse.up();
+    await expect.poll(() => js<number>(page, '__talk')).toBe(2);
+    // a drag is not
+    await page.mouse.move(m.x, m.y);
+    await page.mouse.down();
+    await page.mouse.move(m.x + 60, m.y + 30, { steps: 4 });
+    await page.mouse.up();
+    await page.waitForTimeout(200);
+    expect(await js<number>(page, '__talk')).toBe(2);
+  } finally {
+    await js(page, 'novaOnTalk=window.__ot;delete window.__ot;true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['draws only when seen: not while hidden, not while Helm is not visible, not while it rests unfocused', async (page, errors) => {
+  await novaUp(page);
+  const f0 = await frames(page);
+  await expect.poll(() => frames(page)).toBeGreaterThan(f0 + 5);
+  // at rest: about 30 frames a second, never 60
+  await expect.poll(() => js<boolean>(page, 'novaResting()')).toBe(true);
+  const r0 = await frames(page);
+  await page.waitForTimeout(1000);
+  expect(await frames(page)).toBeLessThan(r0 + 42);
+  // hidden: no loop at all
+  await js(page, 'novaShow(false)');
+  const f1 = await frames(page);
+  await page.waitForTimeout(500);
+  expect(await frames(page)).toBe(f1);
+  expect(await js(page, 'NOVA.raf||NOVA.tm')).toBe(0);
+  await js(page, 'novaShow(true)');
+  await expect.poll(() => frames(page)).toBeGreaterThan(f1 + 2);
+  // Helm not visible (minimized)
+  await js(page, "Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));true");
+  try {
+    const f2 = await frames(page);
+    await page.waitForTimeout(500);
+    expect(await frames(page)).toBe(f2);
+  } finally {
+    await js(page, "delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));true");
+  }
+  const f3 = await frames(page);
+  await expect.poll(() => frames(page)).toBeGreaterThan(f3 + 2);
+  // unfocused while resting: no frames; a state other than resting still draws
+  await away(page);
+  try {
+    const f4 = await frames(page);
+    await page.waitForTimeout(500);
+    expect(await frames(page)).toBe(f4);
+    await js(page, "novaSetState('thinking')");
+    await expect.poll(() => frames(page)).toBeGreaterThan(f4 + 5);
+    await js(page, "novaSetState('resting')");
+  } finally {
+    await back(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['the states blend into each other', async (page, errors) => {
+  await novaUp(page);
+  await expect.poll(() => js<number>(page, 'NOVA.w.resting')).toBeGreaterThan(0.98);
+  await js(page, "novaSetState('speaking');novaLevel(0.8)");
+  await page.waitForTimeout(600);
+  await expect.poll(() => js<number>(page, 'NOVA.w.speaking'), { timeout: 2000 }).toBeGreaterThan(0.9);
+  expect(await js<number>(page, 'NOVA.w.resting')).toBeLessThan(0.1);
+  // the color follows: the speaking teal
+  await expect.poll(() => js<number[]>(page, 'NOVA.col.map(Math.round)'), { timeout: 3000 }).toEqual([100, 210, 255]);
+  // an unknown state changes nothing
+  await js(page, "novaSetState('dancing')");
+  expect(await js(page, 'NOVA.state')).toBe('speaking');
+  await js(page, "novaLevel(0);novaSetState('resting')");
+  await expect.poll(() => js<number>(page, 'NOVA.w.resting'), { timeout: 3000 }).toBeGreaterThan(0.9);
+  expect(errors).toEqual([]);
+}]);
+
+test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
+  for (const [name, body] of boardBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+  test("a click opens Google AI keys without a key, and with one says the voice comes in the next update", async ({ app }) => {
+    const { page } = app;
+    await novaUp(page);
+    await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
+    const f = await fits(page);
+    await putNova(page, f.W / 2, f.H / 2, f.lo);
+    let m = await middle(page);
+    await page.mouse.click(m.x, m.y);
+    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Google AI keys');
+    await js(page, 'closePrefs(true);true');
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
+    try {
+      m = await middle(page);
+      await page.mouse.click(m.x, m.y);
+      await expect(page.locator('#nova .nova-cap.on')).toHaveText("Nova's voice comes in the next update.");
+      await expect(page.locator('.prefs')).toHaveCount(0);
+    } finally {
+      await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
+  for (const [name, body] of boardBodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+
+  test('pulled back into view when the board gets smaller', async ({ preview }) => {
+    const { page } = preview;
+    await novaUp(page);
+    const f = await fits(page);
+    await putNova(page, f.W - 240, f.H - 240, 480);
+    const inside = () =>
+      js<boolean>(page, "(()=>{const n=NOVA.el.getBoundingClientRect(),b=board.getBoundingClientRect();return n.left>=b.left-0.5&&n.top>=b.top-0.5&&n.right<=b.left+board.clientWidth+0.5&&n.bottom<=b.top+board.clientHeight+0.5})()");
+    await page.setViewportSize({ width: 900, height: 640 });
+    await expect.poll(inside).toBe(true);
+    const g = await fits(page);
+    expect(await js<number>(page, 'NOVA.size')).toBe(Math.min(480, g.hi));
+    // a board smaller than 420: Nova takes the board's smaller side
+    await page.setViewportSize({ width: 820, height: 380 });
+    await expect.poll(inside).toBe(true);
+    const h = await fits(page);
+    expect(h.lo).toBeLessThan(420);
+    await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(Math.min(h.W, h.H));
+    // a bigger board again: the size picked comes back
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(480);
+    await expect.poll(inside).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('the demo conversation plays: English, then Hebrew right to left', async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    await novaUp(page);
+    const f = await fits(page);
+    await putNova(page, f.W / 2, f.H / 2, 480);
+    const m = await middle(page);
+    await page.mouse.click(m.x, m.y);
+    const cap = page.locator('#nova .nova-cap.on span[dir=auto]');
+    await expect(cap).toContainText('Hey Nova, good morning.');
+    expect(await js(page, 'NOVA.state')).toBe('listening');
+    await expect(cap).toContainText('Good morning. Two Claude sessions finished overnight', { timeout: 10_000 });
+    expect(await js(page, 'NOVA.state')).toBe('speaking');
+    // the Hebrew line reads right to left
+    await expect(cap).toContainText('תפתח את הסשן של helm', { timeout: 10_000 });
+    expect(await cap.evaluate((e) => getComputedStyle(e).direction)).toBe('rtl');
+    await expect.poll(() => js(page, 'NOVA.state'), { timeout: 10_000 }).toBe('working');
+    // at the end it rests again
+    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 30_000 }).toBe('resting:false');
+    // a click while it plays stops it
+    await page.mouse.click(m.x, m.y);
+    await expect.poll(() => js(page, 'NOVA.state')).toBe('listening');
+    await page.mouse.click(m.x, m.y);
+    expect(await js(page, 'NOVA.state+":"+!!NOVA.demo')).toBe('resting:false');
+    await expect(page.locator('#nova .nova-cap.on')).toHaveCount(0);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});

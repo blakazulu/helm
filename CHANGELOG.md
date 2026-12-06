@@ -14,6 +14,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Right-click a folder in the sidebar (or empty sidebar space) and pick New file: an empty "New file" appears with its name ready to type, extension and all.
 - Settings > Google AI keys: add your own Google AI keys for Nova, test them, and see what Nova sends to Google.
 - Settings > Nova: pick Nova's voice from 30 Google voices (female, male or neutral, each with a description) and its personality: Straight, Wisecracker, Butler AI, Coach or your own description, with a humor level.
+- Nova appears on the board: a glowing sphere you can drag anywhere and resize with the mouse wheel (420 to 1280 px). Ctrl+Shift+Y shows or hides it.
 
 ### Changed
 

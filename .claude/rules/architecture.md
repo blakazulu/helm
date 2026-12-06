@@ -62,6 +62,12 @@ All page code is the one inline script in `helm.html`. The full walkthrough, the
 - Window git chip (`wg*`, `.bar .wg`; round 25): painted from `updateBadges`, never polled; its menu uses `renderMenu`'s `fn.keep` items for the Switch branch and Merge into sub-menus; git only through `shipGit` / `git_run` (Ship's refusals), one action per project at a time (`wgDo`).
 - Rust: overflow rescans are throttled (one per 5 s plus one trailing); Helm's own folders (`e2e::own_dirs`: data, logs, WebView2 profile) are never reported.
 
+## Nova on the board (round 34 C)
+
+- `#nova` (built by `novaMount` on first show, after `#board` in `#surface`, z-index 22) draws `mockups/round34/c-motes.html` on two canvases; keep the look as the user picked it. State `NOVA` (shared with Settings > Nova: never reuse its `g`, `lang`, `saveT`, `keys`, `prefs` fields), `nova*` functions; phase 2 uses `novaSetState`, `novaLevel`, `novaCaption`, `novaOnTalk`.
+- No frame while hidden, `document.hidden`, or at rest while `mxAway()` or reduced motion (`novaRun`); 30 fps at rest, 60 otherwise; geometry only in `novaGeo` at mount. Only `.nova-hit` takes the mouse; its wheel never reaches what is under it. `clampAll` ends with `novaClampAll`.
+- `SET.novaShow` is the switch (`novaShow`, `app.nova`); place in `canvas-terminal-nova`. Under automation Nova starts hidden until shown (`NOVA.auto`), as the tour does. Tests: `e2e/tests/nova.spec.ts`.
+
 ## Captain's log (round 26, the easter egg)
 
 - Three clicks on `#tb-brand` (out of the drag region: `data-tauri-drag-region="false"`) or the sidebar header's name open it (`capBind`, `capOpen`); everything (`.cap-scrim`, `.cap-sea`, `.cap-win`) is built on open and removed by `capClose`, so closed it costs nothing.
