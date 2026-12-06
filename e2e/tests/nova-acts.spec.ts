@@ -9,20 +9,42 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
 /**
  * Nova acts (the bridge and helm_action). The page owns the tool catalog (novaTools(), sent with nova_start) and runs
  * each call (novaRunTool, which these tests call directly, as Rust's 'tool' event does). helm_action runs one of Helm's
- * own actions by its KEYS id, through the same HK_RUN entry the keys use; a toast the action shows meanwhile (no window
- * in front) is the error Nova says; an action that asks first leaves its question up. Every KEYS id is runnable or in
- * NOVA_SKIP with a reason. In the app, a session with a key starting "ok-tool-" plays the sandbox's tool exchange:
- * Gemini calls helm_action win.grid, the page runs it, its answer goes back through nova_tool_result, and Nova says
- * "Done.".
+ * own actions by its KEYS id, through the same HK_RUN entry the keys use (or NOVA_RUN, for the keys that act on what
+ * has the keys), on the windows it names; a toast the action shows meanwhile (no window in front) is the error Nova
+ * says. Every KEYS id is runnable, the same as another (NOVA_SAME), done by a typed tool (NOVA_BY_TOOL) or in
+ * NOVA_SKIP with a reason. Actions that close, change or remove something need the user's spoken approval: the first
+ * call answers needs_approval with the phrase, and the same call again runs only once a 'heard' caption approved it
+ * (the tests feed the caption through novaHeard, as Rust's 'heard' event does). In the app, a session with a key
+ * starting "ok-tool-" plays the sandbox's tool exchange: Gemini calls helm_action win.grid, the page answers that it
+ * needs the user's approval, the answer goes back through nova_tool_result, and Nova says "Done.".
  */
 
 type World = 'app' | 'demo';
 type Body = (page: Page, errors: string[], w: World, sandbox?: string) => Promise<void>;
 const bodies: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
-type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[] };
+type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; needs_approval?: boolean; phrase?: string };
 const run = (page: Page, name: string, args: unknown) =>
   js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
+/** The user's words as Rust's 'heard' event brings them, said while Nova is quiet (or, with talking, while she speaks). */
+const heard = (page: Page, text: string, talking = false) =>
+  js(page, `(()=>{NAP.talking=${talking};NAP.talkEnd=${talking ? 'performance.now()' : '-1e9'};NAP.cap=null;novaHeard(${JSON.stringify(text)},true);NAP.talking=false;return true})()`);
+/** A call that needs approval: it asks for the phrase, the user says it, the same call runs. */
+async function approved(page: Page, name: string, args: unknown, phrase?: string) {
+  const ask = await run(page, name, args);
+  expect(ask.needs_approval, JSON.stringify(ask)).toBe(true);
+  if (phrase) expect(ask.phrase).toBe(phrase);
+  expect(ask.said).toContain(`say exactly: "${ask.phrase}"`);
+  await heard(page, ask.phrase!);
+  return run(page, name, args);
+}
+/** helm_action as the user would have it: approved when it asks. */
+async function act(page: Page, args: Record<string, unknown>) {
+  const r = await run(page, 'helm_action', args);
+  if (!r.needs_approval) return r;
+  await heard(page, r.phrase!);
+  return run(page, 'helm_action', args);
+}
 
 async function ready(page: Page, w: World) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
@@ -62,7 +84,16 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act).toBeTruthy();
   expect(act.description).toContain('\nwin.grid: Arrange: grid');
   expect(act.description).toContain('\napp.settings: Open Settings');
-  expect(act.description).not.toContain('term.copy');
+  // the keys that act on what has the keys run on what the call names, with their arguments
+  expect(act.description).toContain('\nterm.copy: Copy the selected text of a terminal [window: an id, name or bar number]');
+  expect(act.description).toContain('\nwin.close: Close windows [window: ids, names or bar numbers, several or all]');
+  expect(act.description).toContain('\nwin.minimize: ');
+  expect(act.description).toContain('direction: minimize or restore');
+  expect(act.description).toContain('\nsearch.toggles: ');
+  expect(act.description).toContain('option: case, word or regex');
+  expect(act.description).toContain('\nfile.page: Go to page n of the open PDF [n]');
+  expect(act.description).not.toContain('term.undo');
+  expect(act.description).not.toContain('side.delete');
   expect(act.description).not.toContain('agent.answer');
   expect(act.description).not.toContain('side.purge');
   // labels the model can act on, and win.max once (win.fill is the same action)
@@ -71,14 +102,19 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act.description).toContain('\napp.drift: Start or stop Drift, a game');
   expect(act.description).toContain('\nwin.max: ');
   expect(act.description).not.toContain('win.fill');
-  // the actions that would end the talk unanswered: hiding Nova, the tour (its Nova step holds Nova)
+  // hiding Nova would end the talk unanswered; the tour waits for the talk's end (its Nova step holds Nova)
   expect(act.description).not.toContain('app.nova');
-  expect(act.description).not.toContain('app.tour');
+  expect(act.description).toContain('\napp.tour: Start the welcome tour (it starts once this talk ends)');
   // the app-only actions only where they run
   if (w === 'app') expect(act.description).toContain('\nfile.app: ');
   else expect(act.description).not.toContain('file.app');
   expect(act.parameters.required).toEqual(['id']);
   expect(act.parameters.properties.id.type).toBe('string');
+  expect(act.parameters.properties.window.type).toBe('array');
+  for (const p of ['n', 'direction', 'option', 'text']) expect(act.parameters.properties[p], p).toBeTruthy();
+  // close_panel closes what Esc closes, by name
+  const cp = tools.find((t) => t.name === 'close_panel')!;
+  expect(cp.parameters.properties.what.enum).toEqual(expect.arrayContaining(['settings', 'ship', 'control_center', 'search', 'peek']));
   // compact: the whole catalog stays far under Rust's 32 KB cap
   expect(JSON.stringify(tools).length).toBeLessThan(16_000);
   // no dashes Helm's UI text never uses
@@ -86,29 +122,260 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['every KEYS id is runnable by helm_action or in NOVA_SKIP with a reason', async (page, errors, w) => {
+bodies.push(['every KEYS id is runnable by helm_action, the same as another, done by a typed tool, or in NOVA_SKIP with a reason', async (page, errors, w) => {
   await ready(page, w);
-  const neither = await js<string[]>(page, 'KEYS.flatMap(g=>g.items).map(it=>it.id).filter(id=>!novaActable(id)&&!NOVA_SKIP[id])');
-  expect(neither, 'new KEYS ids need an HK_RUN entry or a NOVA_SKIP reason').toEqual([]);
-  const stray = await js<string[]>(page, 'Object.keys(NOVA_SKIP).filter(id=>!hkItem(id))');
-  expect(stray, 'NOVA_SKIP names only KEYS ids').toEqual([]);
+  const neither = await js<string[]>(page, 'KEYS.flatMap(g=>g.items).map(it=>it.id).filter(id=>!novaActable(id)&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id])');
+  expect(neither, 'new KEYS ids need an HK_RUN or NOVA_RUN entry, a NOVA_SAME or NOVA_BY_TOOL entry, or a NOVA_SKIP reason').toEqual([]);
+  const stray = await js<string[]>(page, '[NOVA_SKIP,NOVA_SAME,NOVA_BY_TOOL,NOVA_RUN,NOVA_ACTS].flatMap(o=>Object.keys(o)).filter(id=>!hkItem(id))');
+  expect(stray, 'the Nova tables name only KEYS ids').toEqual([]);
+  // one place each: a skipped id is not also another's or a tool's
+  expect(await js<string[]>(page, 'Object.keys(NOVA_SKIP).filter(id=>NOVA_SAME[id]||NOVA_BY_TOOL[id])')).toEqual([]);
+  // the same-as ids point at runnable ones, the tools named exist
+  expect(await js<string[]>(page, 'Object.values(NOVA_SAME).filter(id=>!novaActable(id))')).toEqual([]);
+  expect(await js<string[]>(page, "Object.values(NOVA_BY_TOOL).flatMap(s=>s.split(' or ')).filter(n=>!NOVA_TOOLS[n])")).toEqual([]);
   const noReason = await js<string[]>(page, "Object.entries(NOVA_SKIP).filter(([,r])=>typeof r!=='string'||r.length<5).map(([id])=>id)");
   expect(noReason).toEqual([]);
-  // the actions the plan names are runnable
+  // the actions the plan names are runnable, and the keys that act on what has the keys
   for (const id of ['app.settings', 'app.shortcuts', 'app.control', 'app.sidebar', 'app.bigger', 'app.smaller', 'app.size0',
-    'win.max', 'win.layouts', 'search.names', 'search.content', 'agent.panel', 'agent.next', 'claude.open', 'claude.close', 'win.grid'])
+    'win.max', 'win.layouts', 'search.names', 'search.content', 'agent.panel', 'agent.next', 'claude.open', 'claude.close', 'win.grid',
+    'term.copy', 'term.paste', 'term.ctrlc', 'term.scroll', 'file.zoom', 'file.play', 'file.page', 'search.mode', 'search.toggles',
+    'app.sections', 'agent.tabs', 'prev.nav', 'app.tour'])
     expect(await js<boolean>(page, `novaActable(${JSON.stringify(id)})`), id).toBe(true);
   expect(await js<boolean>(page, "novaActable('win.fill')")).toBe(false);
+  // the approval table: closing, changing and arranging ask; opening, showing and moving the focus do not
+  const asks = (id: string) => js<boolean>(page, `(()=>{const a=NOVA_ACTS[${JSON.stringify(id)}]?.approve;return typeof a==='function'?'fn':!!a})()`);
+  for (const id of ['win.close', 'win.fold', 'win.max', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.foldall', 'term.paste', 'term.ctrlc', 'file.save', 'side.edge', 'claude.open'])
+    expect(await asks(id), id).toBe(true);
+  for (const id of ['win.jump', 'win.git', 'term.copy', 'term.scroll', 'file.zoom', 'search.mode', 'agent.tabs', 'app.settings', 'win.next'])
+    expect(await asks(id), id).toBe(false);
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['helm_action win.grid arranges the windows in a grid', async (page, errors, w) => {
+bodies.push(['helm_action win.grid arranges the windows in a grid once the user approves it', async (page, errors, w) => {
   await ready(page, w);
   await twoWindows(page);
   expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
+  const ask = await run(page, 'helm_action', { id: 'win.grid' });
+  expect(ask).toEqual({ needs_approval: true, phrase: 'I approve arranging the windows in a grid',
+    said: 'Ask the user to say exactly: "I approve arranging the windows in a grid". Do not say the phrase as if it were theirs; ask them to say it.' });
+  // nothing ran
+  expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
+  // called again without the user's words: refused, the request stays
+  expect(await run(page, 'helm_action', { id: 'win.grid' })).toEqual({ error: 'I did not hear the approval. Ask the user to say: "I approve arranging the windows in a grid".' });
+  expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
+  await heard(page, 'I approve arranging the windows in a grid');
   expect(await run(page, 'helm_action', { id: 'win.grid' })).toEqual({ ok: true });
   // one cell size for every window: the grid's
   expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBe(1);
+  // the approval is used up: the next grid asks again
+  expect((await run(page, 'helm_action', { id: 'win.grid' })).needs_approval).toBe(true);
+  // the log never has the phrase
+  expect(await js<boolean>(page, "log.text().includes('I approve')")).toBe(false);
+  await js(page, 'NAP.apr=null;true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['spoken approval: only the user\'s own words, said while Nova is quiet, approve; a no takes it back', async (page, errors, w) => {
+  await ready(page, w);
+  await twoWindows(page);
+  const grid = { id: 'win.grid' };
+  const ask = async () => expect((await run(page, 'helm_action', grid)).needs_approval).toBe(true);
+  const refusedNow = async (why: string) => expect((await run(page, 'helm_action', grid)).error, why).toContain('I did not hear the approval');
+  // a negation before the approval
+  await ask();
+  await heard(page, "I don't approve arranging the windows in a grid");
+  await refusedNow('negated');
+  await heard(page, 'I do not approve the grid');
+  await refusedNow('negated');
+  // "approve" alone, or the subject of another action, is not this approval
+  await heard(page, 'I approve');
+  await refusedNow('no subject');
+  await heard(page, 'I approve closing settings');
+  await refusedNow('another subject');
+  // said while Nova speaks (her own voice, or within 800 ms of it): not the user's approval
+  await heard(page, 'I approve arranging the windows in a grid', true);
+  await refusedNow('while Nova speaks');
+  // a later no takes it back
+  await heard(page, 'I approve the grid');
+  await heard(page, 'no wait, cancel');
+  await refusedNow('taken back');
+  // a caption from before the request never counts
+  await js(page, "NAP.cap={at:performance.now()-60000,clean:true};novaHeard('I approve the grid',true);true");
+  await refusedNow('from before the request');
+  // too late: past 2 minutes the request is gone and the next call asks again
+  await js(page, 'NAP.apr.at-=121000;true');
+  await heard(page, 'I approve the grid');
+  await ask();
+  // Hebrew, in other words: approved
+  await heard(page, 'אני מאשר לסדר את החלונות ברשת');
+  expect(await run(page, 'helm_action', grid)).toEqual({ ok: true });
+  // a call for something else replaces the request: an approval for the old one no longer runs it
+  await ask();
+  expect((await run(page, 'helm_action', { id: 'win.cascade' })).phrase).toBe('I approve cascading the windows');
+  await heard(page, 'I approve arranging the windows in a grid');
+  expect((await run(page, 'helm_action', grid)).needs_approval).toBe(true);
+  await js(page, 'NAP.apr=null;true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['windows by name, number, several or all: minimize, restore, fold and unfold several at once', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, "for(const t of [...tiles])closeTile(t);true");
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  await js(page, 'newTerm();newTerm();newTerm();true');
+  await expect.poll(() => js<number>(page, "hkOrder().length")).toBe(3);
+  const names = await js<string[]>(page, 'hkOrder().map(novaWinName)');
+  const mz = () => js<boolean[]>(page, 'hkOrder().map(t=>!!t.mz)');
+  const folded = () => js<boolean[]>(page, "hkOrder().map(t=>t.el.classList.contains('min'))");
+  // two windows by their bar numbers: one phrase for the set
+  const mini = await approved(page, 'helm_action', { id: 'win.minimize', window: ['1', '2'] });
+  expect(mini.ok).toBe(true);
+  // a success says nothing more: Nova only confirms it in a word or two
+  expect(mini).toEqual({ ok: true });
+  expect(await mz()).toEqual([true, true, false]);
+  // restore: at once, every minimized window when none is named
+  expect(await run(page, 'helm_action', { id: 'win.minimize', direction: 'restore' })).toEqual({ ok: true });
+  expect(await mz()).toEqual([false, false, false]);
+  // all of them, folded with one approval
+  expect(await approved(page, 'helm_action', { id: 'win.fold', window: ['all'] }, 'I approve folding all windows')).toEqual({ ok: true });
+  expect(await folded()).toEqual([true, true, true]);
+  // the same call again unfolds them (the direction follows what they are); one named direction
+  expect(await approved(page, 'helm_action', { id: 'win.fold', window: ['all'] }, 'I approve unfolding all windows')).toEqual({ ok: true });
+  expect(await folded()).toEqual([false, false, false]);
+  expect((await approved(page, 'helm_action', { id: 'win.fold', window: '1, 3', direction: 'fold' })).ok).toBe(true);
+  expect(await folded()).toEqual([true, false, true]);
+  expect((await run(page, 'helm_action', { id: 'win.fold', window: ['1'], direction: 'fold' })).said).toBe('Those windows are folded already.');
+  expect(await approved(page, 'helm_action', { id: 'win.foldall', direction: 'unfold' }, 'I approve unfolding all windows')).toEqual({ ok: true });
+  expect(await folded()).toEqual([false, false, false]);
+  // by name: the phrase names it
+  const one = await run(page, 'helm_action', { id: 'win.minimize', window: [names[2] + ' window'] });
+  if (names.filter((n) => n === names[2]).length === 1) expect(one.phrase).toBe(`I approve minimizing the ${names[2]} window`);
+  else expect(one.choices ?? one.phrase).toBeTruthy();
+  await js(page, 'NAP.apr=null;true');
+  // wrong targets: answered, nothing runs
+  expect((await run(page, 'helm_action', { id: 'win.minimize', window: ['7'] })).error).toBe('There is no window 7 in the bar.');
+  expect((await run(page, 'helm_action', { id: 'win.minimize', window: ['zzqq-none'] })).error).toContain('No window is called');
+  expect((await run(page, 'helm_action', { id: 'win.max', window: ['all'] })).error).toBe('That works on one window at a time. Which one?');
+  expect((await run(page, 'helm_action', { id: 'win.grid', window: ['1'] })).error).toContain('takes no window');
+  expect((await run(page, 'helm_action', { id: 'win.minimize', direction: 'sideways' })).error).toBe('Say minimize or restore.');
+  expect(await mz()).toEqual([false, false, false]);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['window-targeted close and jump: by number or name, the phrase names them; an unsaved file is refused before asking', async (page, errors, w, sandbox) => {
+  await ready(page, w);
+  await js(page, "for(const t of [...tiles])closeTile(t);true");
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  await js(page, 'newTerm();newTerm();true');
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(2);
+  // win.jump by window number: at once
+  expect(await run(page, 'helm_action', { id: 'win.jump', window: ['1'] })).toEqual({ ok: true });
+  expect(await js<boolean>(page, 'front===hkOrder()[0]')).toBe(true);
+  // close window 2 (not the front one)
+  await js(page, 'window.__w2=hkOrder()[1];true');
+  const r = await approved(page, 'helm_action', { id: 'win.close', window: ['2'] });
+  expect(r).toEqual({ ok: true });
+  await expect.poll(() => js<boolean>(page, 'tiles.includes(window.__w2)')).toBe(false);
+  expect(await js<number>(page, 'hkOrder().length')).toBe(1);
+  // a file with unsaved changes: refused before any approval, nothing asked
+  const file = w === 'app' ? path.join(sandbox!, 'alpha', 'README.md') : await js<string>(page, "dfull(Object.keys(FILES).find(k=>k.endsWith('.md')))");
+  await js(page, `(()=>{const t=openFileTile(${JSON.stringify(file)});window.__ft=t;bringToFront(t);return true})()`);
+  await expect.poll(() => js<boolean>(page, '!!window.__ft.view')).toBe(true);
+  await js(page, 'window.__ft.view.dirty=true;true');
+  const dirty = await run(page, 'helm_action', { id: 'win.close' });
+  expect(dirty.error).toContain('has unsaved changes');
+  expect(await js<boolean>(page, '!NAP.apr&&!dialogOpen&&tiles.includes(window.__ft)')).toBe(true);
+  await js(page, 'window.__ft.view.dirty=false;closeTile(window.__ft);delete window.__ft;delete window.__w2;true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['window ids: list_windows describes each window; ids stay through reorder and other closes; close and minimize by id', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, "for(const t of [...tiles])closeTile(t);true");
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  await js(page, 'newTerm();newTerm();newTerm();true');
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(3);
+  type Win = { id: string; kind: string; title: string; project?: string; state?: string; bar?: number; front?: boolean; minimized?: boolean; folded?: boolean };
+  const list = async () => (await run(page, 'list_windows', {})) as Answer & { items: Win[]; count: number };
+  const l0 = await list();
+  expect(l0.ok).toBe(true);
+  expect(l0.count).toBe(3);
+  expect(l0.said).toBe('3 windows');
+  const ids = l0.items.map((x) => x.id);
+  expect(new Set(ids).size).toBe(3);
+  for (const x of l0.items) {
+    expect(x.id).toMatch(/^w\d+$/);
+    expect(x.kind).toBe('terminal');
+    expect(['running', 'idle']).toContain(x.state);
+    expect(x.title).toBeTruthy();
+    // no paths: the project is a folder name
+    expect(x.project ?? '').not.toMatch(/[\\/]/);
+  }
+  expect(l0.items.map((x) => x.bar)).toEqual([1, 2, 3]);
+  expect(l0.items.filter((x) => x.front).length).toBe(1);
+  // the same ids the windows carry, never shown on screen
+  expect(await js<string[]>(page, 'hkOrder().map(t=>t.wid)')).toEqual(ids);
+  expect(await js<boolean>(page, `document.body.innerText.includes(${JSON.stringify(ids[0])})`)).toBe(false);
+  // reorder (the bar's order changes) and close another: the ids stay with their windows
+  await js(page, `(()=>{const t=tiles.find(t=>t.wid===${JSON.stringify(ids[2])});tiles.splice(tiles.indexOf(t),1);tiles.unshift(t);return true})()`);
+  expect(await js<string[]>(page, 'hkOrder().map(t=>t.wid)')).toEqual([ids[2], ids[0], ids[1]]);
+  expect(await approved(page, 'helm_action', { id: 'win.close', window: [ids[0]] })).toEqual({ ok: true });
+  await expect.poll(() => js<string[]>(page, 'hkOrder().map(t=>t.wid)')).toEqual([ids[2], ids[1]]);
+  const l1 = await list();
+  expect(l1.items.map((x) => x.id)).toEqual([ids[2], ids[1]]);
+  // a closed window's id is gone and never reused
+  expect((await run(page, 'helm_action', { id: 'win.minimize', window: [ids[0]] })).error).toContain(`No window has the id ${ids[0]}`);
+  await js(page, 'newTerm();true');
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(3);
+  const fresh = await js<string>(page, `hkOrder().find(t=>!${JSON.stringify(ids)}.includes(t.wid)).wid`);
+  expect(ids).not.toContain(fresh);
+  // minimize a list of ids with one approval; list_windows shows it
+  expect((await approved(page, 'helm_action', { id: 'win.minimize', window: [ids[1], ids[2]] })).ok).toBe(true);
+  expect(await js<boolean[]>(page, `[${JSON.stringify(ids[1])},${JSON.stringify(ids[2])},${JSON.stringify(fresh)}].map(id=>!!tiles.find(t=>t.wid===id).mz)`)).toEqual([true, true, false]);
+  expect((await list()).items.filter((x) => x.minimized).map((x) => x.id).sort()).toEqual([ids[1], ids[2]].sort());
+  // ids win over names, and work for one-window actions too
+  expect(await run(page, 'helm_action', { id: 'win.jump', window: [fresh] })).toEqual({ ok: true });
+  expect(await js<string>(page, 'front.wid')).toBe(fresh);
+  await js(page, "for(const t of tiles)if(t.mz)restore(t,true);true");
+  // Nova's log has the tool's word, never an id
+  expect(await js<boolean>(page, `JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes(${JSON.stringify(JSON.stringify(ids[1]))})`)).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['newly reachable keys: terminal scroll and copy, the search bar\'s mode and options, close_panel', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, "if(!hkOrder().some(t=>t.kind==='term'))newTerm();true");
+  await expect.poll(() => js<boolean>(page, "hkOrder().some(t=>t.kind==='term'&&!!t.term)")).toBe(true);
+  await js(page, "(()=>{const t=hkOrder().find(t=>t.kind==='term');bringToFront(t);hkFocus(t);t.term.clearSelection();return true})()");
+  // at once: scroll, and copy says when nothing is selected
+  expect(await run(page, 'helm_action', { id: 'term.scroll', direction: 'top' })).toEqual({ ok: true });
+  expect((await run(page, 'helm_action', { id: 'term.copy' })).error).toContain('Nothing is selected');
+  expect((await run(page, 'helm_action', { id: 'term.scroll', direction: 'left' })).error).toBe('Say up, down, top or bottom.');
+  // Ctrl+C asks first
+  expect((await run(page, 'helm_action', { id: 'term.ctrlc' })).phrase).toMatch(/^I approve stopping the command in the .* window$/);
+  await js(page, 'NAP.apr=null;true');
+  // the search bar: switch the mode, then an option of search in files
+  expect(await run(page, 'helm_action', { id: 'search.mode' })).toEqual({ error: 'The search bar is not open.' });
+  expect(await run(page, 'helm_action', { id: 'search.names' })).toEqual({ ok: true });
+  expect(await run(page, 'helm_action', { id: 'search.toggles', option: 'case' })).toEqual({ error: 'Those are options of search in files; switch the search bar first (search.mode).' });
+  expect(await run(page, 'helm_action', { id: 'search.mode' })).toEqual({ ok: true, said: 'The search bar searches in files.' });
+  expect(await run(page, 'helm_action', { id: 'search.toggles', option: 'whole word' })).toEqual({ ok: true, said: 'Whole word is on.' });
+  expect(await js<boolean>(page, 'SP.st.ww')).toBe(true);
+  expect(await run(page, 'helm_action', { id: 'search.toggles', option: 'whole word' })).toEqual({ ok: true, said: 'Whole word is off.' });
+  expect((await run(page, 'helm_action', { id: 'search.toggles', option: 'bold' })).error).toBe('Say case, word or regex.');
+  // closing the search bar asks first; close_panel closes it by name
+  expect((await run(page, 'helm_action', { id: 'search.close' })).phrase).toBe('I approve closing the search bar');
+  expect(await approved(page, 'close_panel', { what: 'search' }, 'I approve closing the search bar')).toEqual({ ok: true });
+  expect(await js<boolean>(page, 'SP.open')).toBe(false);
+  // Settings: its sections, then "I approve closing settings"
+  expect(await run(page, 'close_panel', { what: 'settings' })).toEqual({ ok: true, said: 'Settings is not open.' });
+  expect(await run(page, 'helm_action', { id: 'app.settings' })).toEqual({ ok: true });
+  expect((await run(page, 'helm_action', { id: 'app.sections' })).said).toMatch(/^Settings shows /);
+  expect(await approved(page, 'close_panel', { what: 'settings' }, 'I approve closing settings')).toEqual({ ok: true });
+  expect(await js<boolean>(page, '!!PF.el')).toBe(false);
+  expect((await run(page, 'close_panel', { what: 'everything' })).error).toMatch(/^Say which: settings, /);
+  // a picture or video action with none open says so
+  expect((await run(page, 'helm_action', { id: 'file.play' })).error).toBeTruthy();
   expect(errors).toEqual([]);
 }]);
 
@@ -116,12 +383,15 @@ bodies.push(['a skipped, an unknown or a missing id is an error, and nothing run
   await ready(page, w);
   await js(page, 'window.__run={...HK_RUN};window.__hits=[];for(const k in HK_RUN)HK_RUN[k]=()=>window.__hits.push(k)');
   try {
-    for (const args of [{ id: 'term.copy' }, { id: 'nope' }, {}, { id: 'nova.talk' }, { id: 'agent.answer' }, { id: 42 }]) {
+    for (const args of [{ id: 'term.undo' }, { id: 'nope' }, {}, { id: 'nova.talk' }, { id: 'agent.answer' }, { id: 42 }, { id: 'side.delete' }]) {
       const r = await run(page, 'helm_action', args);
       expect(r.error, JSON.stringify(args)).toBeTruthy();
       expect(r.ok).toBeUndefined();
     }
-    expect((await run(page, 'helm_action', { id: 'term.copy' })).error).toContain('a key inside a terminal');
+    expect((await run(page, 'helm_action', { id: 'term.undo' })).error).toContain("the shell's own line editing");
+    // an id a typed tool does names the tool
+    expect((await run(page, 'helm_action', { id: 'side.delete' })).error).toBe('helm_action does not do side.delete; the delete_items tool does.');
+    expect((await run(page, 'helm_action', { id: 'app.escape' })).error).toContain('the close_panel tool does');
     // win.jump needs its number
     expect((await run(page, 'helm_action', { id: 'win.jump' })).error).toBe('Say which window, 1 to 9.');
     expect((await run(page, 'helm_action', { id: 'win.jump', n: 12 })).error).toBe('Say which window, 1 to 9.');
@@ -150,22 +420,20 @@ bodies.push(['a toast is the error: win.close with no window in front', async (p
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['an action that asks first leaves its question up: Nova never answers it', async (page, errors, w, sandbox) => {
+bodies.push(['while Helm asks a question on screen nothing runs, approved or not: Nova never answers it', async (page, errors, w) => {
   await ready(page, w);
-  const file = w === 'app' ? path.join(sandbox!, 'alpha', 'README.md') : await js<string>(page, "dfull(Object.keys(FILES).find(k=>k.endsWith('.md')))");
-  await js(page, `(()=>{const t=openFileTile(${JSON.stringify(file)});window.__ft=t;bringToFront(t);return true})()`);
-  await expect.poll(() => js<boolean>(page, '!!window.__ft.view')).toBe(true);
-  await js(page, 'window.__ft.view.dirty=true;true');
-  const r = await run(page, 'helm_action', { id: 'win.close' });
-  expect(r.ok).toBe(true);
-  expect(r.said).toContain('asks first');
-  expect(await js<boolean>(page, 'dialogOpen')).toBe(true);
-  // while the question is up nothing else runs
+  await twoWindows(page);
+  // an approval asked for before the question came up
+  expect((await run(page, 'helm_action', { id: 'win.grid' })).needs_approval).toBe(true);
+  await heard(page, 'I approve the grid');
+  await js(page, "window.__q=askChoice('A question','Its body',[['a','First'],['b','Second',true]]);true");
+  await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(true);
   expect((await run(page, 'helm_action', { id: 'win.grid' })).error).toContain('Answer it first');
+  expect((await run(page, 'helm_action', { id: 'app.settings' })).error).toContain('Answer it first');
+  expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
   await page.keyboard.press('Escape');
   await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(false);
-  expect(await js<boolean>(page, 'tiles.includes(window.__ft)')).toBe(true);
-  await js(page, 'window.__ft.view.dirty=false;closeTile(window.__ft);delete window.__ft;true');
+  await js(page, 'NAP.apr=null;true');
   expect(errors).toEqual([]);
 }]);
 
@@ -184,9 +452,11 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   }
   // a toggle says where it left things
   const folded = await js<boolean>(page, 'SIDE.collapsed');
-  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is shown.' : 'The sidebar is folded.' });
+  // folding it asks first, showing it does not
+  if (!folded) expect((await run(page, 'helm_action', { id: 'app.sidebar' })).phrase).toBe('I approve folding the sidebar');
+  expect(await act(page, { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is shown.' : 'The sidebar is folded.' });
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(!folded);
-  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is folded.' : 'The sidebar is shown.' });
+  expect(await act(page, { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is folded.' : 'The sidebar is shown.' });
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(folded);
   // an action that would do nothing says why: the search bar never opens over Settings
   await js(page, "openPrefs('settings',true);true");
@@ -197,12 +467,12 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   await js(page, 'closePrefs(true);true');
   expect(await run(page, 'helm_action', { id: 'search.names' })).toEqual({ ok: true });
   expect(await js<string>(page, "SP.open&&SP.mode")).toBe('names');
-  expect(await run(page, 'helm_action', { id: 'search.close' })).toEqual({ ok: true });
+  expect(await act(page, { id: 'search.close' })).toEqual({ ok: true });
   expect(await js<boolean>(page, 'SP.open')).toBe(false);
   const panel = await js<boolean>(page, '!!CK.panel');
-  expect(await run(page, 'helm_action', { id: 'agent.panel' })).toEqual({ ok: true, said: panel ? 'The agent panel is closed.' : 'The agent panel is open.' });
+  expect(await act(page, { id: 'agent.panel' })).toEqual({ ok: true, said: panel ? 'The agent panel is closed.' : 'The agent panel is open.' });
   expect(await js<boolean>(page, '!!CK.panel')).toBe(!panel);
-  expect((await run(page, 'helm_action', { id: 'agent.panel' })).said).toBe(panel ? 'The agent panel is open.' : 'The agent panel is closed.');
+  expect((await act(page, { id: 'agent.panel' })).said).toBe(panel ? 'The agent panel is open.' : 'The agent panel is closed.');
   // the Claude list's close is fine when it is not open; its open says why it cannot
   expect(await run(page, 'helm_action', { id: 'claude.close' })).toEqual({ ok: true });
   expect(await run(page, 'helm_action', { id: 'claude.open' })).toEqual({ error: 'The Claude list is not open' });
@@ -220,7 +490,9 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   for (const n of ['list_projects', 'recent_sessions', 'open_claude', 'resume_claude', 'send_to_claude', 'claude_status'])
     expect(by[n]?.description, n).toBeTruthy();
   expect(by.open_claude.parameters.required).toEqual(['project']);
-  expect(by.resume_claude.parameters.required).toEqual(['project']);
+  expect(by.resume_claude.parameters.required).toBeUndefined();
+  expect(by.resume_claude.parameters.properties.which.type).toBe('array');
+  expect(by.resume_claude.parameters.properties.count.type).toBe('integer');
   expect(by.send_to_claude.parameters.required).toEqual(['target', 'instructions']);
   expect(by.list_projects.parameters).toBeUndefined();
   expect(JSON.stringify(tools).length).toBeLessThan(16_000);
@@ -325,14 +597,14 @@ bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits en
     await js(page, "__open();NOVA_TQ.then(()=>{novaToolAnswer=window.__ta;delete NOVA_TOOLS.__slow;NOVA_CALLS.clear()}).then(()=>true)");
   }
   // an action that never ends, in a call 26.5 s old: it answers within the budget, not after the 5 s settle
-  await js(page, "window.__grid=HK_RUN['win.grid'];HK_RUN['win.grid']=()=>new Promise(()=>{});true");
+  await js(page, "window.__grid=HK_RUN['win.next'];HK_RUN['win.next']=()=>new Promise(()=>{});true");
   try {
-    const [took, r] = await js<[number, Answer]>(page, "(async()=>{const t=performance.now();const r=await novaRunTool('helm_action',{id:'win.grid'},{cancelled:false,t0:performance.now()-26500});return [performance.now()-t,r]})()");
+    const [took, r] = await js<[number, Answer]>(page, "(async()=>{const t=performance.now();const r=await novaRunTool('helm_action',{id:'win.next'},{cancelled:false,t0:performance.now()-26500});return [performance.now()-t,r]})()");
     expect(took).toBeLessThan(2000);
     // still running: no state is reported (it would be the one before)
     expect(r).toEqual({ ok: true, said: 'Helm is still doing it.' });
   } finally {
-    await js(page, "HK_RUN['win.grid']=window.__grid;true");
+    await js(page, "HK_RUN['win.next']=window.__grid;true");
   }
   expect(errors).toEqual([]);
 }]);
@@ -410,13 +682,17 @@ test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
       expect(call.name).toBe('helm_action');
       expect(call.args).toEqual({ id: 'win.grid' });
       expect(ev.filter((e) => e.t === 'state').map((e) => e.s)).toContain('working');
-      // the page ran it: the grid
-      expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBe(1);
-      // the answer reached the fake Gemini: it said "Done."
+      // the page answered that the grid needs the user's spoken approval: nothing ran, and "Arrange the windows in a
+      // grid" (the heard caption) is no approval
+      expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
+      expect(ev.some((e) => e.t === 'heard')).toBe(true);
+      // the answer reached the fake Gemini (no error in it): it said "Done."
       expect(ev.some((e) => e.t === 'said' && e.done && e.text === 'Done.')).toBe(true);
       expect(ev.some((e) => e.t === 'toolcancel')).toBe(false);
-      // the log has the tool's word, never its arguments
-      expect(await js<boolean>(page, "log.text().includes('win.grid')")).toBe(false);
+      // the log has the tool's word, never its arguments or the phrase
+      expect(await js<boolean>(page, "log.text().includes('win.grid')||log.text().includes('I approve')")).toBe(false);
+      // the talk ended: the request went with it
+      expect(await js<boolean>(page, 'NAP.apr===null')).toBe(true);
     } finally {
       await js(page, 'if(window.__ne){novaEvent=window.__ne;delete window.__ne;}if(NOVA.live)novaStop();true');
       await expect.poll(() => js<boolean>(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
@@ -560,8 +836,8 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       // answering the menu is no prompt of the user's: the instructions still go in, once, with Enter
       await expect.poll(prompts, { timeout: 60_000 }).toEqual(['push']);
       expect(records(log).find((x) => x.ev === 'pick')).toBeTruthy();
-      // a background note never becomes a later call's answer: helm_action win.grid still answers ok
-      expect(await run(page, 'helm_action', { id: 'win.grid' })).toEqual({ ok: true });
+      // a background note never becomes a later call's answer: helm_action win.next still answers ok
+      expect(await run(page, 'helm_action', { id: 'win.next' })).toEqual({ ok: true });
     } finally {
       await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
       await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
@@ -617,12 +893,51 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
     const st = (await run(page, 'claude_status', {})) as Answer & { items: string[] };
     expect(st.ok).toBe(true);
     expect(st.items.some((s) => s.startsWith('orbit-api: '))).toBe(true);
-    const res = await run(page, 'resume_claude', { project: 'nebula-app' });
-    expect(res).toEqual({ ok: true, said: 'Resumed Paste into the sidebar root in nebula-app.' });
-    expect(await js<boolean>(page, "tiles.some(t=>t.kind==='agent'&&t.agentCmd==='claude --resume a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f')")).toBe(true);
+    // numbered, so resume_claude's which can name them
+    expect(rs.items[0]).toMatch(/^1\. nebula-app: /);
+    expect(rs.items[1]).toMatch(/^2\. nebula-app: /);
+    const resumed = (id: string) => js<number>(page, `tiles.filter(t=>t.kind==='agent'&&t.state!=='dead'&&t.agentCmd==='claude --resume ${id}').length`);
+    // resuming asks for the user's spoken approval first; nothing opens before it
+    const ask = await run(page, 'resume_claude', { project: 'nebula-app' });
+    expect(ask.phrase).toBe('I approve resuming Paste into the sidebar root');
+    expect(await resumed('a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f')).toBe(0);
+    await heard(page, ask.phrase!);
+    expect(await run(page, 'resume_claude', { project: 'nebula-app' })).toEqual({ ok: true, said: 'Resumed Paste into the sidebar root in nebula-app.' });
+    expect(await resumed('a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f')).toBe(1);
+    // one already open only comes to the front, with no approval
+    expect(await run(page, 'resume_claude', { project: 'nebula-app' })).toEqual({ ok: true, said: 'That session is already open; it is in front now.' });
     // by words of the session's title
-    expect((await run(page, 'resume_claude', { project: 'nebula-app', which: 'activity bar' })).said).toBe('Resumed Activity bar in nebula-app.');
+    expect((await approved(page, 'resume_claude', { project: 'nebula-app', which: 'activity bar' })).said).toBe('Resumed Activity bar in nebula-app.');
     expect((await run(page, 'resume_claude', { project: 'nebula-app', which: '9' })).error).toBe('nebula-app has 3 recent sessions.');
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('resume_claude opens several sessions at once: the newest N of all projects, or a list of numbers; open ones are skipped', async ({ preview }) => {
+    const { page } = preview;
+    await ready(page, 'demo');
+    await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))closeTile(t);true");
+    const open = () => js<number>(page, "tiles.filter(t=>t.kind==='agent'&&t.state!=='dead'&&!t.el.classList.contains('closing')&&/^claude --resume /.test(t.agentCmd||'')).length");
+    await expect.poll(open).toBe(0);
+    const all = (await run(page, 'recent_sessions', {})) as Answer & { items: string[] };
+    expect(all.items.length).toBeGreaterThanOrEqual(4);
+    // the newest 4 across all projects, with one approval
+    const four = await approved(page, 'resume_claude', { count: 4 }, 'I approve resuming 4 sessions');
+    expect(four.ok).toBe(true);
+    expect(four.said).toMatch(/^Resumed 4 sessions: /);
+    expect(await open()).toBe(4);
+    // a list of numbers, one of them already open: only the new one opens, and the answer says so
+    const two = await approved(page, 'resume_claude', { which: ['1', '5'] });
+    expect(two.ok).toBe(true);
+    expect(two.said).toContain('already open');
+    expect(await open()).toBe(5);
+    // all of them open already: no approval, nothing opens
+    expect(await run(page, 'resume_claude', { which: ['2', '3'] })).toEqual({ ok: true, said: 'Those sessions are already open.' });
+    // limits
+    expect((await run(page, 'resume_claude', { count: 9 })).error).toBe('Nova resumes at most 8 sessions at once.');
+    expect((await run(page, 'resume_claude', { count: 0 })).error).toBe('Say how many sessions, 1 to 8.');
+    expect((await run(page, 'resume_claude', { which: ['99'] })).error).toMatch(/recent sessions\.$/);
+    expect(await open()).toBe(5);
+    await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))closeTile(t);true");
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -638,8 +953,8 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
 
 /**
  * Nova acts: search and files. Files only under the sidebar folder: a path outside it or with ".." in it is refused
- * before anything is looked up; a name that fits two things asks. Move, copy and delete open Helm's own question on
- * screen, and only the user's click (or Enter on the default button) there runs them (delete to the Recycle Bin).
+ * before anything is looked up; a name that fits two things asks. Move, copy, rename and delete run only after the user
+ * said the approval phrase (no question on screen; delete to the Recycle Bin only).
  */
 type Listed = Answer & { items?: string[]; count?: number };
 const runL = (page: Page, name: string, args: unknown) => run(page, name, args) as Promise<Listed>;
@@ -657,8 +972,9 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
       expect(by[n]?.description, n).toBeTruthy();
     expect(by.move_items.parameters.required).toEqual(['items', 'to']);
     expect(by.move_items.parameters.properties).not.toHaveProperty('confirmed');
-    expect(by.move_items.description).toContain('click on Move');
-    expect(by.copy_items.description).toContain('click on Copy');
+    for (const n of ['move_items', 'copy_items', 'rename_item', 'delete_items', 'resume_claude', 'close_panel']) expect(by[n].description, n).toContain('spoken approval');
+    expect(by.delete_items.description).toContain('Recycle Bin (never deletes for good)');
+    expect(by.search_in_files.parameters.properties.folder.type).toBe('string');
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
     expect(JSON.stringify(tools).length).toBeLessThan(16_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
@@ -752,7 +1068,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     const tile = `tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(${JSON.stringify(readme)}))`;
     await expect.poll(() => js<boolean>(page, `!!${tile}?.view?.tab`)).toBe(true);
     // file_view switches the front file window's tab
-    expect(await run(page, 'file_view', { tab: 'edit' })).toEqual({ ok: true, said: 'README.md shows Edit.' });
+    expect(await run(page, 'file_view', { tab: 'edit' })).toEqual({ ok: true });
     expect(await js<string>(page, `${tile}.view.tab`)).toBe('Edit');
     expect((await run(page, 'file_view', { tab: 'diff' })).ok).toBe(true);
     expect(await js<string>(page, `${tile}.view.tab`)).toBe('Diff');
@@ -801,7 +1117,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('move_items and copy_items ask on screen; only a click on Move or Copy (or Enter) runs them', async ({ app, sandbox }) => {
+  test('move_items and copy_items run only after the user says the approval phrase; nothing is asked on screen', async ({ app, sandbox }) => {
     test.setTimeout(90_000);
     const { page } = app;
     await ready(page, 'app');
@@ -809,153 +1125,132 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     write(path.join(box, 'a.txt'), 'a\n');
     write(path.join(box, 'b.txt'), 'b\n');
     fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
-    const rel = (...p: string[]) => path.join('nova-move', ...p);
-    const dlg = page.locator('.dlg.on');
-    const btn = (name: string) => dlg.getByRole('button', { name, exact: true });
-    /** starts a call that waits for the question; window.__mv gets its answer, window.__ctx its ctx */
-    const start = (tool: string, items: string[], to: string, t0 = 'performance.now()') =>
-      js(page, `window.__ctx={cancelled:false,t0:${t0}};window.__t=performance.now();window.__mv=novaRunTool(${JSON.stringify(tool)},${JSON.stringify({ items, to })},window.__ctx);true`);
-    const answer = () => js<Answer & { plan?: string }>(page, 'window.__mv');
+    const mv = { items: ['nova-move/a.txt'], to: 'nova-move/dest' };
 
-    // the question names what goes where; nothing moves without a click, and the call answers that the question is up
-    await start('move_items', ['nova-move/a.txt'], 'nova-move/dest', 'performance.now()-26000');
-    await expect(dlg).toContainText('Move a.txt to ' + rel('dest') + '?');
-    await expect(dlg).toContainText(`${rel('a.txt')} goes into ${rel('dest')}.`);
-    const late = await answer();
-    expect(late.said).toBe('The question is on screen; click Move to run it.');
-    expect(late.plan).toBe(`Read this to the user: Move ${rel('a.txt')} into ${rel('dest')}.`);
+    // the first call asks for the phrase; nothing moves and no question comes up on screen
+    const ask = await run(page, 'move_items', mv);
+    expect(ask.needs_approval).toBe(true);
+    expect(ask.phrase).toBe('I approve moving a.txt into dest');
+    expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
+    // the same call without the user's words: refused, nothing moves
+    expect(await run(page, 'move_items', mv)).toEqual({ error: 'I did not hear the approval. Ask the user to say: "I approve moving a.txt into dest".' });
     expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
-    // while it is up, no other file action runs
-    expect((await run(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' })).error).toContain('Answer it first');
-    // Cancel: nothing moves
-    await btn('Cancel').click();
-    await expect(page.locator('.dlg')).toHaveCount(0);
+    // the phrase said while Nova still speaks (her own voice): no approval
+    await heard(page, 'I approve moving a.txt into dest', true);
+    expect((await run(page, 'move_items', mv)).error).toContain('I did not hear the approval');
+    // a negation: no approval
+    await heard(page, 'I do not approve moving a.txt');
+    expect((await run(page, 'move_items', mv)).error).toContain('I did not hear the approval');
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
-
-    // Cancel while the call waits: the answer says so
-    await start('move_items', ['nova-move/a.txt'], 'nova-move/dest');
-    await expect(dlg).toContainText('Move a.txt to');
-    await btn('Cancel').click();
-    expect(await answer()).toEqual({ ok: true, said: 'You cancelled it. Nothing was moved.' });
-    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-
-    // the Move button moves (a toast from something else meanwhile is not the answer)
-    await start('move_items', ['nova-move/a.txt'], 'nova-move/dest');
-    await expect(dlg).toContainText('Move a.txt to');
+    // the user says it: it moves (a toast from something else meanwhile is not the answer)
+    await heard(page, 'I approve moving a.txt into dest');
     await js(page, "toast('Unrelated note');true");
-    await btn('Move').click();
-    expect(await answer()).toEqual({ ok: true, said: 'Moved 1 item.' });
+    expect(await run(page, 'move_items', mv)).toEqual({ ok: true });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(false);
     expect(fs.readFileSync(path.join(box, 'dest', 'a.txt'), 'utf8')).toBe('a\n');
+    // used up: the same move again (now refused before asking: it is there already)
+    expect((await run(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
 
-    // Enter runs the default button: Copy
-    await start('copy_items', ['nova-move/b.txt'], 'nova-move/dest');
-    await expect(dlg).toContainText('Copy b.txt to');
-    await expect(btn('Copy')).toBeFocused();
-    // past the dialog's first 150 ms, when a held Enter is ignored
-    await expect.poll(() => js<number>(page, 'performance.now()-window.__t')).toBeGreaterThan(300);
-    await page.keyboard.press('Enter');
-    expect(await answer()).toEqual({ ok: true, said: 'Copied 1 item.' });
+    // copy, approved in Hebrew
+    const cp = { items: ['nova-move/b.txt'], to: 'nova-move/dest' };
+    expect((await run(page, 'copy_items', cp)).phrase).toBe('I approve copying b.txt into dest');
+    await heard(page, 'אני מאשר להעתיק את b.txt');
+    expect(await run(page, 'copy_items', cp)).toEqual({ ok: true });
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
     expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
 
-    // a name already there: the question says both are kept, and Copy keeps both
-    await start('copy_items', ['nova-move/b.txt'], 'nova-move/dest');
-    await expect(dlg).toContainText('b.txt is already there: the copied one gets a number added, both are kept.');
-    await btn('Copy').click();
-    expect(await answer()).toEqual({ ok: true, said: 'Copied 1 item.' });
+    // a name already there: the request says both are kept, and the copy keeps both
+    const again = await run(page, 'copy_items', cp);
+    expect(again.said).toContain('b.txt is already in dest, so the copied one gets a number added and both are kept.');
+    await heard(page, again.phrase!);
+    expect(await run(page, 'copy_items', cp)).toEqual({ ok: true });
     expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(2);
-    expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
 
-    // the call called off while the question is up: the question stays, and a later click still moves
-    await start('move_items', ['nova-move/b.txt'], 'nova-move/dest');
-    await expect(dlg).toContainText('Move b.txt to');
-    await js(page, 'window.__ctx.cancelled=true;true');
-    expect((await answer()).said).toBe('The question is on screen; click Move to run it.');
-    await expect(dlg).toBeVisible();
+    // a call called off after the approval: nothing moves
+    await heard(page, (await run(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' })).phrase!);
+    const off = await js<Answer>(page, "novaRunTool('move_items',{items:['nova-move/b.txt'],to:'nova-move/dest'},{cancelled:true})");
+    expect(off.error).toBeTruthy();
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
-    await btn('Move').click();
-    await expect(page.locator('.dlg')).toHaveCount(0);
-    await expect.poll(() => fs.existsSync(path.join(box, 'b.txt'))).toBe(false);
-    expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(3);
+    await js(page, 'NAP.apr=null;true');
 
-    // a folder into itself, and a move to where it is already: refused before any question
+    // a folder into itself, and a move to where it is already: refused before any request
     expect((await run(page, 'move_items', { items: ['nova-move/dest'], to: 'nova-move/dest' })).error).toContain('into itself');
     expect((await run(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
-    expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
+    expect(await js<boolean>(page, 'dialogOpen||!!NAP.apr')).toBe(false);
+    // Nova's log lines never have the phrase or the names
+    expect(await js<boolean>(page, "JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes('a.txt')||log.text().includes('I approve')")).toBe(false);
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('delete_items opens Helm\'s question; only a click on Delete sends it to the Recycle Bin', async ({ app, sandbox }) => {
+  test('delete_items sends to the Recycle Bin only after the spoken approval, with no question on screen; unsaved changes stop it', async ({ app, sandbox }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await ready(page, 'app');
     const box = path.join(sandbox, 'nova-del');
     const name = 'nova-bin-' + Date.now() + '.txt', file = path.join(box, name);
     write(file, 'bin\n');
-    const dlg = page.locator('.dlg.on');
-    const ask = `novaRunTool('delete_items',{items:[${JSON.stringify('nova-del/' + name)}]})`;
+    const del = { items: ['nova-del/' + name] };
 
-    // Cancel: nothing deleted, and the answer says so (a toast from something else meanwhile is not the answer)
-    await js(page, `window.__del=${ask};true`);
-    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
+    const ask = await run(page, 'delete_items', del);
+    expect(ask.needs_approval).toBe(true);
+    expect(ask.phrase).toBe(`I approve deleting ${name}`);
+    expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.existsSync(file)).toBe(true);
+    // not heard: nothing deleted
+    expect((await run(page, 'delete_items', del)).error).toContain('I did not hear the approval');
+    // "approve" with another subject, or taken back: nothing deleted
+    await heard(page, 'I approve closing settings');
+    expect((await run(page, 'delete_items', del)).error).toContain('I did not hear the approval');
+    await heard(page, `I approve deleting ${name}`);
+    await heard(page, 'no, cancel that');
+    expect((await run(page, 'delete_items', del)).error).toContain('I did not hear the approval');
+    expect(fs.existsSync(file)).toBe(true);
+
+    // an open file with unsaved changes in it: refused before any request
+    await js(page, `(()=>{const t=openFileTile(${JSON.stringify(file)});window.__ft=t;return true})()`);
+    await expect.poll(() => js<boolean>(page, '!!window.__ft.view')).toBe(true);
+    await js(page, 'window.__ft.view.dirty=true;NAP.apr=null;true');
+    expect((await run(page, 'delete_items', del)).error).toBe(`${name} has unsaved changes. Save or close it first; nothing was deleted.`);
+    expect(await js<boolean>(page, '!!NAP.apr')).toBe(false);
+    await js(page, 'window.__ft.view.dirty=false;closeTile(window.__ft);delete window.__ft;true');
+
+    // approved: to the Recycle Bin, no question on screen (a toast from something else meanwhile is not the answer)
+    await heard(page, (await run(page, 'delete_items', del)).phrase!);
     await js(page, "toast('Unrelated note');true");
-    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: 'You cancelled it. Nothing was deleted.' });
-    await expect(page.locator('.dlg')).toHaveCount(0);
-    expect(fs.existsSync(file)).toBe(true);
-
-    // a call called off while the question is up stops waiting; the question stays for the user, who cancels
-    await js(page, `window.__ctx={cancelled:false};window.__del=novaRunTool('delete_items',{items:[${JSON.stringify('nova-del/' + name)}]},window.__ctx);true`);
-    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
-    await js(page, 'window.__ctx.cancelled=true;true');
-    expect((await js<Answer>(page, 'window.__del')).said).toContain('only a click on Delete there deletes');
-    await expect(dlg).toBeVisible();
-    // while the question is up, no other file action runs
-    expect((await run(page, 'rename_item', { item: 'nova-del/' + name, new_name: 'other.txt' })).error).toContain('Answer it first');
-    expect((await run(page, 'delete_items', { items: ['nova-del/' + name] })).error).toContain('Answer it first');
-    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(page.locator('.dlg')).toHaveCount(0);
-    expect(fs.existsSync(file)).toBe(true);
-
-    // Delete: to the Recycle Bin (a toast from something else while the question is up is not the answer)
-    await js(page, `window.__del=${ask};true`);
-    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
-    expect(fs.existsSync(file)).toBe(true);
-    await js(page, "toast('Unrelated note');true");
-    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
-    expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: `Moved ${name} to the Recycle Bin.` });
+    expect(await run(page, 'delete_items', del)).toEqual({ ok: true });
+    expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.existsSync(file)).toBe(false);
     expect(takeFromRecycleBin(box, name.replace('.txt', ''))).toBe(1);
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('new_folder and rename_item: a named folder, never over a taken name', async ({ app, sandbox }) => {
+  test('new_folder and rename_item: a named folder at once, a rename after the approval, never over a taken name', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page, 'app');
     const box = path.join(sandbox, 'nova-names');
     fs.mkdirSync(box, { recursive: true });
-    expect(await run(page, 'new_folder', { parent: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true, said: `Made the folder ${path.join('nova-names', 'made-by-nova')}.` });
+    expect(await run(page, 'new_folder', { parent: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true });
     expect(fs.statSync(path.join(box, 'made-by-nova')).isDirectory()).toBe(true);
     expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'Made-By-Nova' })).error).toContain('already there');
     expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a/b' })).error).toBeTruthy();
     expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a:b' })).error).toBeTruthy();
     expect(fs.readdirSync(box)).toEqual(['made-by-nova']);
     write(path.join(box, 'taken.txt'), 't\n');
-    expect(await run(page, 'rename_item', { item: 'nova-names/made-by-nova', new_name: 'renamed' })).toEqual({ ok: true, said: `Renamed ${path.join('nova-names', 'made-by-nova')} to renamed.` });
+    expect(await approved(page, 'rename_item', { item: 'nova-names/made-by-nova', new_name: 'renamed' }, 'I approve renaming made-by-nova to renamed'))
+      .toEqual({ ok: true });
     expect(fs.readdirSync(box).sort()).toEqual(['renamed', 'taken.txt']);
+    // a taken name and a bad one are refused before any request
     expect((await run(page, 'rename_item', { item: 'nova-names/renamed', new_name: 'taken.txt' })).error).toContain('already there');
     expect((await run(page, 'rename_item', { item: 'nova-names/renamed', new_name: '..' })).error).toBeTruthy();
+    expect(await js<boolean>(page, '!!NAP.apr')).toBe(false);
     expect(fs.readdirSync(box).sort()).toEqual(['renamed', 'taken.txt']);
     expect(app.consoleErrors).toEqual([]);
   });
 });
 
 test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@sidebar', '@search'] }, () => {
-  test('search, open_file, file_view, project_status and a move on the fake folder (asked on screen); the app-only tools say so', async ({ preview }) => {
+  test('search, open_file, file_view, project_status and a move on the fake folder (after the spoken approval); the app-only tools say so', async ({ preview }) => {
     const { page } = preview;
     await ready(page, 'demo');
     const names = await runL(page, 'search_files', { query: 'server.ts' });
@@ -985,14 +1280,12 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     expect(st.ok).toBe(true);
     expect(st.said).toMatch(/^nebula-app, branch main: \d+ changed files?, 2 commits to push\.$/);
 
-    // move: Helm asks on screen; nothing moves until the click on Move
-    await js(page, "window.__mv=novaRunTool('move_items',{items:['scripts/notes.md'],to:'pixel-notes'});true");
-    const dlg = page.locator('.dlg.on');
-    await expect(dlg).toContainText('Move notes.md to pixel-notes?');
-    await expect(dlg).toContainText('scripts/notes.md goes into pixel-notes.');
-    expect(await js<boolean>(page, "'scripts/notes.md' in FILES")).toBe(true);
-    await dlg.getByRole('button', { name: 'Move', exact: true }).click();
-    expect(await js<Answer>(page, 'window.__mv')).toEqual({ ok: true, said: 'Moved 1 item.' });
+    // move: the first call asks for the phrase; nothing moves until the user says it
+    const mv = { items: ['scripts/notes.md'], to: 'pixel-notes' };
+    expect((await run(page, 'move_items', mv)).phrase).toBe('I approve moving notes.md into pixel-notes');
+    expect(await js<boolean>(page, "'scripts/notes.md' in FILES&&!dialogOpen")).toBe(true);
+    await heard(page, 'I approve moving notes.md into pixel-notes');
+    expect(await run(page, 'move_items', mv)).toEqual({ ok: true });
     expect(await js<boolean[]>(page, "['scripts/notes.md' in FILES,'pixel-notes/notes.md' in FILES]")).toEqual([false, true]);
     expect((await run(page, 'move_items', { items: ['../x'], to: 'pixel-notes' })).error).toContain('..');
     for (const tool of ['rename_item', 'new_folder', 'delete_items'])
