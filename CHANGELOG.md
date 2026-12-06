@@ -28,6 +28,9 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
+- Resizing Nova no longer shows its size in pixels.
+- Settings > Nova has a new switch, "Show what you and Nova say", to turn the captions under Nova on or off (on by default). It applies at once, also during a talk.
+- The red "Mic on" sign now sits in the middle of the top bar instead of above Nova. On a narrow window it shrinks to its red dot.
 - Nova has a new look: a swarm of gold points that flows from shape to shape, with a heart that changes color with what Nova is doing.
 - Ctrl+Shift+S now opens Ship everywhere, the editor included; Ctrl+S still saves.
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
