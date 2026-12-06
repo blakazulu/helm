@@ -5731,7 +5731,7 @@ function clampAll(){
   const pull=()=>{for(const t of tiles){if(t.mz)continue;if(t.saved)fillBoard(t);else pullIn(t);}};
   pull();if(boardScroll())pull();boardSize=board.offsetWidth+'x'+board.offsetHeight;
   for(const t of tiles)if(!t.mz)t.onFit();drawLinks();
-  dockPins(true);novaClampAll();
+  dockPins(true);novaClampAll(true);
 }
 /* after a window changed size or place: scrollbars on or off, and filled windows follow the new board size */
 let fitRaf=0;
@@ -12153,7 +12153,7 @@ function novaFakeVoice(){
 }
 /* ---- the swarm (round 42 A; ported from our mockup, mockups/round42/morph.js) ----
    Each shape is lines of points, so it reads as built, not sprayed. q multiplies the points along every line (novaShape
-   picks the q that comes closest to NOVA_N points); a is where the points go (an array, or a counter). Shapes: globe, torus, double helix, galaxy, nested cubes,
+   picks the q with the largest point count not over NOVA_N); a is where the points go (an array, or a counter). Shapes: globe, torus, double helix, galaxy, nested cubes,
    rippling sheet (wave), trefoil knot, atom, and round 41 A's dotted gold globe (brahma) */
 const NOVA_N=16000,NOVA_TAU=Math.PI*2,NOVA_MORPH=2.2,NOVA_DELAY=.35,NOVA_TRAVEL=NOVA_MORPH-NOVA_DELAY,NOVA_RIPPLE=.36;
 const novaP=(r,lat,lon)=>[r*Math.cos(lat)*Math.cos(lon),r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
@@ -12252,11 +12252,14 @@ function novaGeo(){
   novaPrebuild(G);
   return G;
 }
-/* the other shapes, one per idle moment after mount, so a timed morph never waits for a build */
+/* the other shapes, one per idle moment after mount, so a timed morph never waits for a build. Only while Nova and
+   the page are shown (no forced run while hidden); novaSync starts it again when they are */
 function novaPrebuild(G){
+  if(!G||G.pre)return;
   const left=NOVA_SHAPE_NAMES.find(n=>!G.shapes[n]);if(!left)return;
+  if(!novaVisible()||document.hidden)return;
   const idle=window.requestIdleCallback||(f=>setTimeout(f,300));
-  idle(()=>{novaShape(G,left);novaPrebuild(G);},{timeout:10000});
+  G.pre=idle(()=>{G.pre=0;if(!novaVisible()||document.hidden)return;novaShape(G,left);novaPrebuild(G);});
 }
 /* the share of the dots a box of S px draws: 6,000 at 420 px, all 16,000 at 1280 */
 const novaShare=S=>Math.max(6000,Math.min(NOVA_N,6000+(NOVA_N-6000)*(S-420)/860))/NOVA_N;
@@ -12264,7 +12267,7 @@ const novaShare=S=>Math.max(6000,Math.min(NOVA_N,6000+(NOVA_N-6000)*(S-420)/860)
    color goes from the state's tint (0) through gold (1) to the bright front gold (2) */
 const novaDepthA=u=>u<.125?.22:u<.375?.22+(u-.125)*.8:u<.625?.42+(u-.375)*1.12:u<.875?.7+(u-.625)*1.2:1;
 const novaDepthC=u=>u<.375?0:u<.625?(u-.375)*4:u<.875?1+(u-.625)*4:2;
-const NOVA_DEPTH=8;
+const NOVA_DEPTH=16;
 /* every dot's place before the voice pulse (the morph and the sheet's ripple), for the dots whose rank is under
    share, into out (out may be G.from: each dot reads its own place before writing it) */
 function novaBases(G,out,share){
@@ -12295,7 +12298,7 @@ function novaMorphHook(name){
 /* one frame of the swarm (morph.js's frame): time is the swarm's own clock (real elapsed time, clamped by novaTick),
    so nothing jumps after a pause. The voice level is eased once more (attack 140 ms, release 380 ms) and becomes one
    slow breathing wave across the whole shape (4%), never per-dot noise. A dot's size grows smoothly from back to front;
-   its brightness and color come from eight depth buckets (one Path2D each), the back ones tinted by the state. The heart glows in the state's colors. The
+   its brightness and color come from sixteen depth buckets (one Path2D each), the back ones tinted by the state. The heart glows in the state's colors. The
    bloom: the drawn frame, copied once at half resolution through one blur, onto the canvas under the dots */
 function novaRender(dt,reduce){
   const G=NOVA.geo,ctx=NOVA.ctx,S=NOVA.cur,w=NOVA.w,col=NOVA.col,hot=NOVA.hot;
@@ -12326,7 +12329,7 @@ function novaRender(dt,reduce){
      perspective), with k at most NOVA_K x 0.92: 0.306 of the box, between the chip and the captions */
   const c=S/2,k=S*NOVA_K*scale,cam=4.2,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(.32),st=Math.sin(.32);
   const r0=Math.max(.75,S/1000),pa=G.disp*.04,ph=G.t*2.4,R=G.R,ND=NOVA_DEPTH;
-  /* eight depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth */
+  /* sixteen depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth */
   const B=[],FB=[];for(let b=0;b<ND;b++){B.push(new Path2D());FB.push(hi>lo?new Path2D():null);}
   for(let i=0,j=0;i<NOVA_N;i++,j+=3){
     const rk=R[i];if(rk>=hi)continue;
@@ -12422,12 +12425,14 @@ function novaFrame(ts){
   else NOVA.raf=requestAnimationFrame(novaFrame);
 }
 function novaSync(){
+  novaPrebuild(NOVA.geo);
   if(novaRun()){if(!NOVA.raf&&!NOVA.tm){NOVA.last=0;NOVA.lastTs=0;NOVA.raf=requestAnimationFrame(novaFrame);}}
   else{cancelAnimationFrame(NOVA.raf);clearTimeout(NOVA.tm);NOVA.raf=NOVA.tm=0;}
 }
 /* the size the board allows (never below what fits: a board under 420 px gives its smaller side), and the place
-   kept inside the board; from clampAll (the board's resize, the sidebar at rest), the wheel and showing it */
-function novaClampAll(){
+   kept inside the board; from clampAll (the board's resize, the sidebar at rest), the wheel and showing it. moved:
+   the board may have moved on the page (clampAll, showing), so the pixel-grid origin is read again; never per wheel tick */
+function novaClampAll(moved){
   if(!NOVA.el)return;
   const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
   const lo=Math.min(NOVA_MIN,W,H),hi=Math.max(lo,Math.min(NOVA_MAX,W,H));
@@ -12435,7 +12440,8 @@ function novaClampAll(){
   const h=NOVA.size/2;
   NOVA.x=clamp(h,NOVA.x??W-h,W-h);NOVA.y=clamp(h,NOVA.y??H-h,H-h);
   if(NOVA.el.hidden)return;
-  novaOrigin();novaPlace();
+  if(moved||!NOVA.org)novaOrigin();
+  novaPlace();
   /* not drawing (resting while Helm is unfocused): one frame at the new size and place */
   if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}
 }
@@ -12614,7 +12620,7 @@ function novaApply(){
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
     NOVA.el.hidden=!on;
-    if(on){novaClampAll();NOVA.ease=NOVA.size;}
+    if(on){novaClampAll(true);NOVA.ease=NOVA.size;}
     else{if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';}NOVA.drag=null;NOVA.el.classList.remove('drag');novaCaption('');}
     log.info('nova',on?'shown':'hidden');
     /* shown only for the tour, or hidden again after it: nothing the user picked changed, so nothing is kept */
