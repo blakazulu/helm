@@ -19,9 +19,11 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Nova talks: click Nova and speak, in English or Hebrew, with the voice and personality you picked; captions show what you said and what Nova answered. The "Mic on" sign shows as soon as the microphone opens, and words said while Nova connects are not lost. When a free per-minute limit is reached Nova steps down to a smaller model and tells you.
 - When the live voice models are used up, Nova keeps answering with a text model and Windows' own voice, and a goodbye ends the conversation there too.
 - Nine new shortcuts, all changeable in Settings > Keyboard shortcuts and working from inside a terminal too: Ctrl+Shift+F6 folds all windows (again unfolds them), Ctrl+Shift+L opens the recent Claude sessions, Ctrl+Shift+K the front window's git menu, Ctrl+Shift+O this project's mockups, Ctrl+Shift+S Ship, Ctrl+Shift+P the dev servers, Ctrl+Shift+E moves the keys into the sidebar file list, Ctrl+Shift+U talks to Claude in the front window (the app), and Ctrl+Shift+Q talks to Nova. The buttons that do the same show the keys in their tooltips.
+- Fixed keys that act only in one place: in a peek or file window Alt+1, Alt+2 and Alt+3 pick the Preview, Edit or Diff tab, Ctrl+Enter pins a peek as a window and Ctrl+O opens the file in its app (the app); in the preview window F5 reloads its page and Alt+Left and Alt+Right go back and forward; Up and Down move through the sections of Settings and the Control center; Left and Right move through the cockpit's tabs. The buttons they match show the keys. A terminal always keeps its own keys.
 
 ### Changed
 
+- Ctrl+Shift+S now opens Ship everywhere, the editor included; Ctrl+S still saves.
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
 - Right-clicking empty space on the board lists "Claude here" first, above the shells.
 - Every control and menu item with a shortcut now shows its current keys: the bar's right-click menu (Arrange, Minimize, Fold, Close, Fold all), the window lights (Close, Minimize or Fold, Fill the board), the bar's window buttons (Ctrl+Shift+1 to 9), the sidebar, rail, top bar and cockpit buttons, Drift, Nova, the board's "Claude here" and the sidebar's Paste. When you change a shortcut in Settings, all of them show the new keys.

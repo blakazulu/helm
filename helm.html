@@ -2781,6 +2781,7 @@ const KEYS=[
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
   {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center or the Machine dropdown'},
   {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
+  {id:'app.sections',k:['↑','|','↓'],d:'Previous or next section',s:'In the list of sections of Settings or the Control center, while it has the keys'},
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
   {id:'app.reload',k:['F5','|','Ctrl','R'],x:['Ctrl+Shift+KeyR','Ctrl+F5','Shift+F5'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
  {area:'Windows',c:'#BF5AF2',items:[
@@ -2818,8 +2819,11 @@ const KEYS=[
   {id:'file.find',k:['Ctrl','F'],d:'Search a PDF'},
   {id:'file.next',k:['Enter','|','Shift','Enter'],d:'In a PDF search: next or previous match'},
   {id:'file.clear',k:['Esc'],d:'In a preview\'s search or filter field: clear it'},
+  {id:'file.view',k:['Alt','1','|','2','|','3'],x:['Alt+Digit2','Alt+Digit3'],d:'Preview, Edit or Diff tab',s:'In a peek or a file window; a tab the file does not have does nothing. Not inside a terminal'},
+  {id:'file.pin',k:['Ctrl','Enter'],d:'Pin the peek as a window',s:'In a peek, from the sidebar or from search (its Pin to board button). In the search results, see Search'},
+  {id:'file.app',k:['Ctrl','O'],d:'Open the file in its app',s:'In a peek or a file window. Not inside a terminal',app:true},
   {id:'file.peek',k:[KM('Click')],d:'On a file: peek it'},
-  {id:'file.pin',k:[KM('Double-click')],d:'On a file: open it as a window'},
+  {id:'file.window',k:[KM('Double-click')],d:'On a file: open it as a window'},
   {id:'file.fit',k:[KM('Double-click')],d:'On a table\'s column edge: fit the column'}]},
  {area:'Search',c:'#66D4CF',items:[
   {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal, the editor or a text field unless Settings > Search allows it'},
@@ -2827,7 +2831,7 @@ const KEYS=[
   {id:'search.mode',k:['Tab','|','/'],d:'Switch between file names and search in files',s:'Or start with / or #'},
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
   {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file'},
-  {id:'search.pin',k:['Ctrl','Enter'],d:'Pin it as a window',s:'In the results, or in a peek opened from them'},
+  {id:'search.pin',k:['Ctrl','Enter'],d:'Pin the highlighted result as a window',s:'In the search box, on the results. In a peek, see Files'},
   {id:'search.at',k:['@'],d:'In a Claude window, at the start of a word: pick a file to add to the prompt',s:'Enter adds it, Ctrl+Enter adds it and stays open. Space or Esc types the @ as written, Backspace in an empty box cancels'},
   {id:'search.toggles',k:['Alt','C'],x:['Alt+KeyW','Alt+KeyR'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
   {id:'search.next',k:['Enter','|','Shift','Enter'],d:'In a peek opened from a match: next or previous matching line'},
@@ -2866,6 +2870,9 @@ const KEYS=[
   {id:'agent.inbox',def:'Ctrl+Shift+Period',d:'Go to the Needs you list',s:'Shows the cockpit at its Needs you tab. Works from inside a terminal too'},
   {id:'agent.servers',def:'Ctrl+Shift+KeyP',d:'Show the dev servers',s:'Shows the cockpit at its Servers tab. Works from a terminal too'},
   {id:'ship.open',def:'Ctrl+Shift+KeyS',d:'Open Ship',s:'Push each project by its convention. Works from a terminal too'},
+  {id:'agent.tabs',k:['←','|','→'],d:'Previous or next cockpit tab',s:'While a tab of the cockpit has the keys'},
+  {id:'prev.reload',k:['F5'],d:'Reload the page in the preview window',s:'Only the preview window has the keys; Helm itself never reloads'},
+  {id:'prev.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward in the preview window',s:'Only while the preview window has the keys'},
   {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
@@ -2985,8 +2992,13 @@ function hkKeysOf(id,n){
   const it=hkItem(id);if(!it)return [];
   let k;
   if(it.def)k=hkCaps(hkGet(id));
+  else if(n){
+    /* a fixed shortcut written "Alt+1 or 2 or 3" (or "Alt+Left or Right"): the n-th way, with the first one's modifiers */
+    const gs=[[]];for(const x of it.k){if(x==='|')gs.push([]);else gs[gs.length-1].push(x);}
+    const g=gs[n-1];if(!g||g.some(x=>typeof x==='object'))return [];
+    return [...gs[0].slice(0,-1),g[g.length-1]];}
   else{k=[];for(const x of it.k){if(x==='|')break;if(typeof x==='object')return [];k.push(x);}}
-  return n?k.map(x=>x==='1-9'?String(n):x):k;
+  return n&&k.length?k.map(x=>x==='1-9'?String(n):x):k;
 }
 const hkSub=(id,n)=>hkKeysOf(id,n).join('+');
 /* the label and its keys: "Close (Ctrl+Shift+X)"; with no label, the shortcut's own description */
@@ -3382,6 +3394,18 @@ function pfClick(e){
    and Spanish layouts is on the Slash key and still makes the text smaller). While
    the sheet is open it holds the keyboard. Escape clears its search or closes it, Tab stays inside, and only
    the text size keys still reach Helm (the sheet follows them). True when the key was the sheet's. */
+/* keys: app.sections
+   Up and Down on a section of a list of sections (Settings, the Control center): the previous or next section,
+   the focus goes with it; they wrap, and the sections the search dimmed are skipped. At once, no motion. */
+function secKey(root,e,go){
+  if((e.key!=='ArrowUp'&&e.key!=='ArrowDown')||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||e.isComposing)return false;
+  const cur=e.target?.closest?.('.pf-nav .pf-it');if(!cur||!root.contains(cur))return false;
+  const its=[...root.querySelectorAll('.pf-nav .pf-it')].filter(b=>b===cur||!b.classList.contains('dim')),i=its.indexOf(cur);
+  e.preventDefault();e.stopPropagation();
+  const n=its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length];
+  if(n!==cur){go(n.dataset.sec);n.focus({preventScroll:true});}
+  return true;
+}
 function prefsKey(e){
   if(PF.el&&PF.rec)return hkRecKey(e);
   if(e.ctrlKey&&!e.altKey&&!e.shiftKey&&!e.metaKey){
@@ -3391,6 +3415,7 @@ function prefsKey(e){
     if(c===','||c==='/'){e.preventDefault();e.stopPropagation();if(!e.repeat)openPrefs(c==='/'?'keys':'settings',true);return true;}
   }
   if(!PF.el)return false;
+  if(secKey(PF.el,e,id=>pfShow(id,false)))return true;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();
     const a=document.activeElement;
     if(a?.matches?.('.prefs [data-navq],.prefs [data-keyq]')&&a.value){a.value='';a.dispatchEvent(new Event('input',{bubbles:true}));}
@@ -3853,7 +3878,7 @@ const views=new Set();
 function fileView(path,opts={}){
   let ext=extOf(path),md=ext==='md',pk=pvKind(path);
   const el=document.createElement('div');el.className='fv';el.tabIndex=-1;
-  el.innerHTML=`<div class="fv-bar"><div class="seg"></div><span class="fv-tools"></span><span class="fv-stat"></span><span class="tg fv-insp" hidden><button class="ib insp-tog" title="Inspector (Ctrl+I)" aria-label="Inspector" aria-pressed="false">${pic('panel')}</button></span><button class="mini fv-save" title="Save (Ctrl+S)" disabled hidden>Save</button>${opts.pin?'<button class="mini pri fv-pin">Pin to board</button>':''}</div><div class="fv-body"><div class="msg">Loading…</div></div>`;
+  el.innerHTML=`<div class="fv-bar"><div class="seg"></div><span class="fv-tools"></span><span class="fv-stat"></span><span class="tg fv-insp" hidden><button class="ib insp-tog" title="Inspector (Ctrl+I)" aria-label="Inspector" aria-pressed="false">${pic('panel')}</button></span><button class="mini fv-save" title="Save (Ctrl+S)" disabled hidden>Save</button>${opts.pin?`<button class="mini pri fv-pin"${hkAttrs('file.pin','Pin to board')}>Pin to board</button>`:''}</div><div class="fv-body"><div class="msg">Loading…</div></div>`;
   const v={path,el,tab:null,dirty:false,draft:opts.draft??null,kind:null,text:'',orig:null,eol:'\n',onDirty:()=>{},line:opts.line||0,find:opts.find||null};
   const seg=el.querySelector('.seg'),body=el.querySelector('.fv-body'),stat=el.querySelector('.fv-stat'),saveBtn=el.querySelector('.fv-save');
   const tools=el.querySelector('.fv-tools'),inspWrap=el.querySelector('.fv-insp'),inspBtn=inspWrap.firstChild;
@@ -3882,7 +3907,10 @@ function fileView(path,opts={}){
     if(v.kind==='text'&&chgOf(path)){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
     saveBtn.hidden=v.kind!=='text'||v.lossy;
   }
-  function renderSeg(){seg.innerHTML='';for(const n of tabs()){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',String(n===v.tab));b.onclick=()=>show(n);seg.appendChild(b);}}
+  /* each tab has its place in Alt+1 (Preview), Alt+2 (Edit), Alt+3 (Diff), whether the file has it or not */
+  const TAB_N={Preview:1,Edit:2,Diff:3};
+  function renderSeg(){seg.innerHTML='';for(const n of tabs()){const b=document.createElement('button');b.textContent=n;b.setAttribute('aria-pressed',String(n===v.tab));b.onclick=()=>show(n);
+    b.dataset.key='file.view';b.dataset.keyN=TAB_N[n];b.dataset.tl=n;hkHint(b);seg.appendChild(b);}}
   function updStat(){
     if(v.tab==='Preview'&&pk&&(v.kind==='doc'||v.kind==='text')){stat.classList.remove('ro');stat.textContent=v.pv?v.pv.stat():'';stat.title=stat.textContent;return;}
     if(v.kind!=='text'){stat.textContent='';return;}
@@ -3891,12 +3919,12 @@ function fileView(path,opts={}){
     const o=chgOf(path),st=o?({M:'modified',U:'new file',A:'added',D:'deleted'}[o.st]):'';
     stat.textContent=cur().split('\n').length+' lines'+(st?'  ·  '+st:'')+(v.dirty?'  ·  unsaved':'');}
   function message(text,withOpen){const w=document.createElement('div');w.className='msg';w.innerHTML='<span></span>';w.firstChild.textContent=text;
-    if(withOpen&&REAL){const b=document.createElement('button');b.className='mini pri';b.textContent='Open in its app';b.onclick=()=>desktop.shell.openPath(path).catch(e=>toast('Could not open: '+e.message));w.appendChild(b);}
+    if(withOpen&&REAL){const b=document.createElement('button');b.className='mini pri';b.textContent='Open in its app';b.dataset.key='file.app';b.dataset.tl='Open in its app';hkHint(b);b.onclick=v.openApp;w.appendChild(b);}
     return w;}
   /* the large-file card: icon, size, Open in its app (in the demo it says where that works) */
-  function bigView(){const w=pvDiv('big');w.innerHTML=`<div class="bigic">${fileIcon(baseName(path),false)}</div><b></b><span></span><button class="mini pri">Open in its app</button>`;
+  function bigView(){const w=pvDiv('big');w.innerHTML=`<div class="bigic">${fileIcon(baseName(path),false)}</div><b></b><span></span><button class="mini pri"${REAL?hkAttrs('file.app','Open in its app'):''}>Open in its app</button>`;
     w.querySelector('b').textContent=v.why||'This file is too large to preview ('+fmtSize(v.size)+').';w.querySelector('span').textContent=(ext?ext.toUpperCase()+' file':'File')+'  ·  '+fmtSize(v.size);
-    w.querySelector('button').onclick=()=>REAL?desktop.shell.openPath(path).catch(e=>toast('Could not open: '+e.message)):toast('Files open in their own apps in the installed Helm.');return w;}
+    w.querySelector('button').onclick=()=>REAL?v.openApp():toast('Files open in their own apps in the installed Helm.');return w;}
   /* Preview of a PDF, Word, HTML, CSV or Excel file: the viewer next to the Inspector */
   let split=null;
   const iwFull=()=>Math.round(300*sk());
@@ -3966,7 +3994,9 @@ function fileView(path,opts={}){
     v.text=text;v.draft=null;setDirty(false);svChanged(path);v.selfSave=true;await refreshFor(path);v.selfSave=false;
     if(chgOf(path)&&v.orig==null){try{const o=await FS.orig(path);v.orig=o==null?null:o.replace(/\r\n/g,'\n');}catch{}}
     renderSeg();updStat();toast('Saved '+baseName(path));return true;};
-  v.show=show;
+  v.show=show;v.tabs=tabs;
+  /* the file in its own program (Ctrl+O, and the buttons that say so); the app only */
+  v.openApp=()=>desktop.shell.openPath(v.path).catch(e=>toast('Could not open: '+e.message));
   /* a search match: the editor at that line with its matches marked (find: {src,flags}) */
   v.goto=(line,find)=>{v.line=line||0;if(find)v.find=find;if(v.kind!=='text')return;
     if(v.tab!=='Edit'||!body.querySelector('.ed'))show('Edit');else{v.marks?.();v.goLine?.(v.line,true);}};
@@ -4750,6 +4780,57 @@ addEventListener('message',e=>{if(e.data!==PV_CTRL_I||!e.source)return;
 /* Escape in a preview's field with text clears the field (its own handler) instead of closing the peek */
 /* keys: file.clear */
 const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv input')&&!!document.activeElement.value;
+/* ---- scoped keys: they act only where their scope has the keys, never inside a terminal ----
+   fvKey: Alt+1, Alt+2, Alt+3 (Preview, Edit, Diff), Ctrl+Enter (pin a peek) and Ctrl+O (open in its app) go to the
+   file view the keys are in: the focus is inside a file window or the peek, or the peek is open and the focus is on
+   the page or the sidebar. A terminal keeps all of them (Alt+1 is readline's). Keys go by their position. */
+function fvTarget(e){
+  const a=e.target;if(a?.closest?.('.xterm'))return null;
+  for(const x of views)if(a&&x.el.contains(a))return x;
+  if(peek&&(!a||a===document.body||a.closest?.('.peek')||(a.closest?.('#tree')&&!a.matches('input,textarea,select,[contenteditable]'))))return peek.v;
+  return null;
+}
+/* keys: file.view file.pin file.app */
+function fvKey(e){
+  if(e.metaKey||e.isComposing||e.shiftKey||(!e.ctrlKey&&!e.altKey))return false;
+  const c=hkOfEvent(e),m=/^Alt\+Digit([123])$/.exec(c);
+  if(!m&&c!=='Ctrl+Enter'&&c!=='Ctrl+KeyO')return false;
+  const v=fvTarget(e);if(!v)return false;
+  if(m){
+    e.preventDefault();e.stopPropagation();
+    const n=['Preview','Edit','Diff'][+m[1]-1];if(e.repeat||!v.tabs?.().includes(n))return true;
+    v.show(n);(v.el.querySelector('textarea')||v.el).focus({preventScroll:true});return true;}
+  if(c==='Ctrl+Enter'){
+    const b=peek&&peek.v===v?v.el.querySelector('.fv-pin'):null;if(!b)return false;
+    e.preventDefault();e.stopPropagation();if(!e.repeat)b.click();return true;}
+  if(!REAL)return false;
+  e.preventDefault();e.stopPropagation();if(!e.repeat)v.openApp();return true;
+}
+/* keys: prev.reload prev.nav
+   F5 reloads the page of the preview window, Alt+Left and Alt+Right go back and forward in it: only while that
+   window has the keys (the focus is in it, or nothing has it and it is in front). They press its own buttons.
+   Helm's page itself never reloads (guardPage keeps F5's default blocked everywhere). */
+function pvwKey(e){
+  if(e.metaKey||e.isComposing||e.ctrlKey||e.shiftKey)return false;
+  const c=hkOfEvent(e);if(c!=='F5'&&c!=='Alt+ArrowLeft'&&c!=='Alt+ArrowRight')return false;
+  const a=e.target;if(a?.closest?.('.xterm'))return false;
+  const el=a?.closest?.('section.tile'),t=el?tiles.find(x=>x.el===el):(!a||a===document.body)?front:null;
+  if(!t||t.kind!=='preview'||!hkLive(t)||!t.pv)return false;
+  e.preventDefault();e.stopPropagation();if(e.repeat)return true;
+  const b=t.body.querySelector(c==='F5'?'[data-wv=reload]':c==='Alt+ArrowLeft'?'[data-wv=back]':'[data-wv=fwd]');
+  if(b&&!b.disabled)b.click();return true;
+}
+/* keys: agent.tabs
+   Left and Right on a tab of the cockpit: the previous or next tab (they wrap), the focus goes with it. At once, no motion. */
+function tabsKey(e){
+  if((e.key!=='ArrowLeft'&&e.key!=='ArrowRight')||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||e.isComposing)return false;
+  const cur=e.target?.closest?.('.ck-tabs button');if(!cur)return false;
+  const its=[...cur.parentElement.querySelectorAll('button')].filter(b=>b.getClientRects().length),i=its.indexOf(cur);if(i<0)return false;
+  e.preventDefault();e.stopPropagation();
+  const n=its[(i+(e.key==='ArrowRight'?1:its.length-1))%its.length];
+  if(n!==cur){ckTab(n.dataset.v);for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');n.focus({preventScroll:true});}
+  return true;
+}
 
 /* ==================== scrollbars: one quiet overlay for every scroll area ====================
    mockups/round8-media-scroll.html, variant 1 ("Quiet"). Native bars are hidden everywhere (scrollbar-width:none);
@@ -5914,9 +5995,9 @@ async function openPeek(path,{tab,line,find}={}){
   if(peek){await closePeek(!peek.v.dirty);if(peek)return;}
   const scrim=document.createElement('div');scrim.className='peek-scrim';
   const card=document.createElement('div');card.className='peek';card.setAttribute('role','dialog');card.setAttribute('aria-label','Preview of '+baseName(path));card.style.setProperty('--c',fileColor(path));
-  card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?'<button class="mini open">Open in its app</button>':''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
+  card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?`<button class="mini open"${hkAttrs('file.app','Open in its app')}>Open in its app</button>`:''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
   card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').title=path;
-  const v=fileView(path,{tab,line,find,pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null,line:v.line,find:v.find};closePeek();openFileTile(v.path,st);}});
+  const v=fileView(path,{tab,line,find,pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null,line:v.line,find:v.find};closePeek(v.dirty);openFileTile(v.path,st);}});
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
@@ -5925,7 +6006,7 @@ async function openPeek(path,{tab,line,find}={}){
   if(line){card.tabIndex=-1;card.focus({preventScroll:true});peekFind(peek);}
 }
 /* the match counter of a peek opened from search: "2 of 5 lines" with previous and next (Shift+Enter, Enter),
-   Ctrl+Enter pins it at the line. Built once the text is loaded. */
+   Ctrl+Enter pins it at the line (fvKey, for every peek). Built once the text is loaded. */
 const PK_UP='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 7.5L6 4l3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const PK_DOWN='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 function peekFind(p){
@@ -5941,10 +6022,9 @@ function peekFind(p){
       p.v.goto(hits[i]);count();};
     w.addEventListener('click',e=>{const b=e.target.closest('[data-pk]');if(b)p.go(b.dataset.pk==='next'?1:-1);});
     if(!p.keys){p.keys=true;
-      /* keys: search.next search.pin */
+      /* keys: search.next */
       p.card.addEventListener('keydown',e=>{if(!p.go||e.target.closest?.('textarea,input,select'))return;
-        if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();e.stopPropagation();const st={tab:'Edit',line:p.v.line,find:p.v.find,draft:p.v.dirty?p.v.draft:null};closePeek(true);openFileTile(p.path,st);}
-        else if(e.key==='Enter'&&!e.altKey){e.preventDefault();e.stopPropagation();p.go(e.shiftKey?-1:1);}});}
+        if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopPropagation();p.go(e.shiftKey?-1:1);}});}
   });
 }
 async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
@@ -6811,7 +6891,7 @@ function entryLi(en){
       if(!REAL&&EXPAND.has(en.path))toggle();
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
-      /* keys: file.peek file.pin side.open */
+      /* keys: file.peek file.window side.open */
       let clickT=0;
       row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
       row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey)return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
@@ -7837,6 +7917,7 @@ document.addEventListener('keydown',e=>{
   if(shipKey(e))return;
   if(ckKey(e))return;
   if(hkKey(e))return;
+  if(fvKey(e)||pvwKey(e)||tabsKey(e))return;
   if(e.key==='Escape'&&CK.panel&&$('#ck-panel').contains(document.activeElement)){e.preventDefault();ckPanel(false,true);return;}
   if(sideKey(e))return;
   if(pvKey(e))return;
@@ -10166,7 +10247,7 @@ function openPreview(o={}){
     tab:SVP.tab,strip:SVP.strip,busyT:0,saveT:0,io:null,thumbs:new Map()};
   t.body.classList.add('wv');if(!t.pv.strip)t.body.classList.add('nostrip');
   t.body.innerHTML=`<div class="wv-nav"><button class="wv-pick" data-wv="pick" aria-haspopup="menu" title="Pick a dev server"><span class="sv-dot"></span><b></b><span class="pt"></span><span class="chev">▾</span></button>
-    <button class="ib" data-wv="back" title="Back" aria-label="Back">${svIc('back')}</button><button class="ib" data-wv="fwd" title="Forward" aria-label="Forward">${svIc('fwd')}</button><button class="ib" data-wv="reload" title="Reload" aria-label="Reload">${svIc('reload')}</button>
+    <button class="ib" data-wv="back"${hkAttrs('prev.nav','Back',1)} aria-label="Back">${svIc('back')}</button><button class="ib" data-wv="fwd"${hkAttrs('prev.nav','Forward',2)} aria-label="Forward">${svIc('fwd')}</button><button class="ib" data-wv="reload"${hkAttrs('prev.reload','Reload')} aria-label="Reload">${svIc('reload')}</button>
     <label class="wv-url"><span class="sv-dot"></span><input spellcheck="false" autocomplete="off" aria-label="Address (this PC only)"></label>
     <button class="ib" data-wv="live" aria-pressed="${t.pv.live}" title="Reload on save: the page reloads when a file in the project changes${t.pv.hmr?' (off: this server reloads the page itself)':''}" aria-label="Reload on save">${svIc('bolt')}</button>
     <div class="seg wv-devs" role="group" aria-label="Size">${['phone','tablet','desktop'].map(d=>`<button data-wvd="${d}" aria-pressed="${SVP.dev===d}" title="${d==='phone'?'Phone, 375 px':d==='tablet'?'Tablet, 768 px':'Desktop: the whole window'}" aria-label="${d}">${svIc(d)}</button>`).join('')}</div>
@@ -13473,6 +13554,7 @@ function ccKey(e){
   if(e.key==='Escape'&&$('.pinpop')){e.preventDefault();e.stopPropagation();pinClose();return true;}
   if(e.key==='Escape'&&MC.drop&&!CC.el){e.preventDefault();e.stopPropagation();mdClose(true);MC.ms?.focus({preventScroll:true});return true;}
   if(!CC.el)return false;
+  if(secKey(CC.el,e,id=>ccShow(id,false)))return true;
   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();ccClose(true);return true;}
   if(e.key==='Tab'){
     const f=[...CC.el.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(document.activeElement);
