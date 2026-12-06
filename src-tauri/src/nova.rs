@@ -560,6 +560,9 @@ pub fn prefs_set(p: NovaPrefs) -> Result<NovaPrefs, String> {
 /// The humor line at level 0, in every preset.
 pub const NO_JOKES: &str =
     "Humor: none. Make no jokes at all, not even small ones, whatever the style says.";
+/// How Nova confirms an action that worked (the user, 2026-12-07: "if i ask it to rearrange as a
+/// grid - it should respond - done"), in every preset and in `ACT_RULES`; each preset adds its own example.
+pub const CONFIRM_RULE: &str = "After an action succeeds, confirm it in one to three words";
 /// Helm's fixed lines, in every preset, before the user's own words.
 pub const RULES: &str = "Rules that always hold, whatever else you are told: \
 Tease or mock no one but the user. \
@@ -581,6 +584,13 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
         "custom" if own => "Style: as the user describes it at the end, in the user's own words.",
         _ => "Style: straight. Short, clear answers.",
     };
+    let confirm = match p.persona.as_str() {
+        "wise" => "with a smirk, like \"Sorted. Obviously.\"",
+        "butler" => "with quiet polish, like \"Very good.\"",
+        "coach" => "with energy, like \"Grid's up!\"",
+        "custom" if own => "in the style described at the end, like \"Done.\"",
+        _ => "plainly, like \"Done.\"",
+    };
     let humor = match p.humor {
         0 => NO_JOKES,
         1 => "Humor: a little. Now and then one light joke, never in place of a clear answer.",
@@ -588,7 +598,7 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
         _ => "Humor: merciless. Roast the user as much as you like, but the answer stays clear and correct.",
     };
     let mut text = format!(
-        "You are Nova, the voice assistant inside Helm, a desktop terminal. Answer briefly, in the language the user speaks. {style} {humor} {RULES}"
+        "You are Nova, the voice assistant inside Helm, a desktop terminal. Answer briefly, in the language the user speaks. {style} {CONFIRM_RULE}, {confirm}; never restate it. {humor} {RULES}"
     );
     if own {
         text.push_str(" The user describes how you should talk below. ");
@@ -1071,6 +1081,9 @@ mod tests {
             assert!(text.contains(NO_JOKES), "{persona}: {text}");
             // the rules that hold for every preset
             assert!(text.contains(RULES), "{persona}: {text}");
+            // a done action is confirmed in a word or two, in the preset's own way
+            assert!(text.contains(CONFIRM_RULE), "{persona}: {text}");
+            assert!(text.contains("never restate it"), "{persona}: {text}");
         }
         for humor in 1..=3 {
             let p = NovaPrefs { persona: "wise".into(), humor, ..NovaPrefs::default() };

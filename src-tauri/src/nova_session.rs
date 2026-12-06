@@ -51,7 +51,7 @@ use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Before a move or a copy, say what will go where; Helm then asks the user on screen. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error: say briefly what you did or what happened, in the user's language, and when Helm asks a question on screen, tell the user to answer it. When nothing in your tools does what the user asks, say you cannot do that yet.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When nothing in your tools does what the user asks, say you cannot do that yet.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
 pub const TALK_RULE: &str = "Right now you can only talk: you cannot act in Helm. If asked to do something, say that you can only talk right now.";
 /// The system instruction of the `voice` sample.
@@ -2158,12 +2158,17 @@ mod tests {
         for want in [
             "open_claude with the user's instructions",
             "reorganizing a folder or changing code",
-            "Before a move or a copy, say what will go where; Helm then asks the user on screen.",
+            "Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's.",
             "When a tool answers choices, ask the user which one; never pick.",
             "Never answer Claude's questions: tell the user to click",
             "Files are only under the sidebar folder.",
-            "say briefly what you did",
+            crate::nova::CONFIRM_RULE,
+            "When it fails, say the reason in one short sentence.",
+            "do not restate what was done, and offer nothing more",
             "never run an action the user did not ask for",
+            "call helm_action once with all of them in window",
+            "call list_windows first and act on ids",
+            "Never say the phrase as the user's.",
         ] {
             assert!(ACT_RULES.contains(want), "ACT_RULES lacks {want:?}");
         }

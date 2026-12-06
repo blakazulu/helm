@@ -5872,8 +5872,10 @@ function plcNote(t,x,y){
 }
 /* a throw or a layout cut short (t.fly: its springs still run) leaves the window where it is */
 function plcStop(t){if(t.fly>0&&!t.saved)plcNote(t,t.x,t.y);t.fly=0;}
+/* every window gets an id for its life (Nova acts on windows by it: list_windows); never shown, never reused in a run */
+let tileIds=0;
 function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
-  const t={kind,x,y,w,h,link,color,stop:[],state:'idle',onFit:()=>{},onClose:()=>{}};
+  const t={wid:'w'+(++tileIds),kind,x,y,w,h,link,color,stop:[],state:'idle',onFit:()=>{},onClose:()=>{}};
   const el=document.createElement('section');t.el=el;el.className='tile k-'+kind;el.style.setProperty('--c',color);
   el.style.width=w+'px';el.style.height=h+'px';el.setAttribute('aria-label',title);
   el.innerHTML=`<div class="bar"><div class="lights"><button class="l-close" aria-label="Close">×</button><button class="l-min" aria-label="Fold">−</button><button class="l-max" aria-label="Fill board">+</button></div><b></b><span class="path"><bdi></bdi></span><span class="state"></span></div><div class="body"></div><div class="grip" aria-hidden="true"></div>${RZ_DIRS.map(d=>`<span class="wrz" data-d="${d}" aria-hidden="true"></span>`).join('')}`;
@@ -6127,6 +6129,9 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})
       .then(s=>{sess.write(s);const h=held;held=null;h.forEach(d=>sess.write(d));});};
+  /* Nova's paste (helm_action term.paste): the clipboard's text as a right-click pastes it, else its files or picture */
+  t.clipPaste=()=>IN_TAURI?desktop.helm.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey())
+    :navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));
   term.onResize(({cols,rows})=>sess.resize(cols,rows));
   /* keys: term.copy term.paste term.ctrlc term.undo (Ctrl+C itself is left to the shell). By the key's position
      too (other layouts), but never with Alt: Ctrl+Alt is AltGr on Windows, which types letters such as Polish Ć.
@@ -7846,18 +7851,21 @@ function moveRepos(from,to){
    a file inside them) close; unsaved changes there are asked about next (Shift+Delete says so in its question).
    Each item is marked busy for the whole run, so a clash with a running operation refuses it. */
 async function deleteItem(p,permanent){return deleteItems([p],permanent);}
-/* out (Nova): gets the result toast's text, and cancelled:true when the user cancelled a question */
-async function deleteItems(paths,permanent,out){
+/* out (Nova): gets the result toast's text, and cancelled:true when the user cancelled a question. approved (Nova,
+   after the user's spoken approval): no question; unsaved changes in an item stop it (nothing is deleted) */
+async function deleteItems(paths,permanent,out,approved){
   paths=topOnly(paths);if(!paths.length)return;
-  return withBusy(paths.map(deepOp),()=>deleteNow(paths,permanent,out));
+  return withBusy(paths.map(deepOp),()=>deleteNow(paths,permanent,out,approved&&!permanent));
 }
-async function deleteNow(paths,permanent,out){
+async function deleteNow(paths,permanent,out,approved){
   const n=paths.length,one=n===1,name=baseName(paths[0]),what=one?name:itemsText(n),inAny=q=>paths.some(p=>within(q,p));
   const dirtyViews=()=>[...tiles.filter(t=>t.kind==='file'&&inAny(t.path)).map(t=>[t.path,t.view]),...(peek&&inAny(peek.path)?[[peek.path,peek.v]]:[])].filter(x=>x[1].dirty);
   let dv=dirtyViews();
   if(permanent){
     const r=await askChoice('Delete '+what+' permanently?',(one?'It skips':'They skip')+' the Recycle Bin and cannot be undone.'+(dv.length?' Unsaved changes in '+(one?'it':'them')+' are lost too.':''),[['cancel','Cancel'],['delete','Delete permanently',true]]);
     if(r!=='delete'){if(out)out.cancelled=true;return;}
+  } else if(approved){
+    if(dv.length){out?.push(baseName(dv[0][0])+' has unsaved changes, so nothing was deleted');return;}
   } else {
     const r=await askChoice('Move '+what+' to the Recycle Bin?','You can restore '+(one?'it':'them')+' from the Recycle Bin.',[['cancel','Cancel'],['delete','Delete',true]]);
     if(r!=='delete'){if(out)out.cancelled=true;return;}
@@ -8129,12 +8137,12 @@ function hkFile(f){
   return f(v);
 }
 /* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all).
-   Minimized ones stay as they are: they are not on the board */
-function hkFoldAll(){
+   Minimized ones stay as they are: they are not on the board. dir (Nova): 'fold' or 'unfold' them all, whatever they are */
+function hkFoldAll(dir){
   const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length){toast('No windows');return;}
   const open=ts.filter(t=>!t.el.classList.contains('min'));
-  if(open.length){for(const t of open)fold(t);if(open.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}
-  else{for(const t of ts)fold(t);if(hkLive(front)&&!front.mz)hkFocus(front);}
+  if(dir?dir==='fold':open.length){for(const t of open)fold(t);if(open.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}
+  else{for(const t of ts)if(t.el.classList.contains('min'))fold(t);if(hkLive(front)&&!front.mz)hkFocus(front);}
 }
 /* the front window's project mockups, as its title bar's mockup button; only when the project has a mockups folder */
 async function hkMockups(t){
@@ -12633,11 +12641,13 @@ function novaEvent(id,m){
     case 'toolcancel':for(const i of m.ids||[]){const c=NOVA_CALLS.get(i);if(c){c.cancelled=true;NOVA_CALLS.delete(i);}}break;
     case 'level':novaLevel(m.v);break;
     case 'mic':novaMic(m.on);break;
-    case 'state':novaSetState(m.s);break;
+    case 'state':novaSpoke(m.s);novaSetState(m.s);break;
     case 'heard':
       /* your words after Nova's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
       if(m.done)NOVA.talks.heard++;
+      /* a spoken approval Nova waits for (never shown or logged as such) */
+      novaHeard(m.text,!!m.done);
       novaCaption(m.text,'You');break;
     case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
@@ -12650,6 +12660,9 @@ function novaEnded(reason){
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
   NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   log.info('nova','session ended',{reason,...NOVA.talks});
+  /* an approval belongs to its talk; the tour asked for in it starts now that Nova is quiet */
+  const tour=NAP.tourAfter;Object.assign(NAP,{apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false});
+  if(tour)setTimeout(()=>{if(!dialogOpen&&!ONB)HK_RUN['app.tour']();},400);
 }
 /* ends the running session (or a sample): NOVA.live goes false with its ended event. Rust answers whether anything
    ran: false while the page still shows a session (not one still starting) means no ended will come, so the page
@@ -12785,59 +12798,392 @@ const NOVA_APP_ONLY='Only in the Helm app.';
    start (ctx.t0, stamped when the call arrives, so the queue counts too), and the call answers itself in time */
 const NOVA_BUDGET=27000;
 const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(ctx?.t0??performance.now()))));
-/* the KEYS ids helm_action never runs, with why: keys that act on what has the keys, typing, the mouse, answering
-   a question or Claude, and actions that need input (the typed tools do those). Every KEYS id is runnable (it has an
-   HK_RUN entry) or here; e2e/tests/nova-acts.spec.ts fails on a new id that is neither */
-const NOVA_SKIP=(()=>{
-  const o={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
-    'app.nova':'Nova cannot hide itself mid-talk; say goodbye instead',
-    'app.tour':'the tour shows Nova itself, which ends the talk; say goodbye, then start it',
-    'app.escape':'Esc closes what has the keys, which Nova cannot see','app.menu-keys':'moves through an open menu',
-    'app.sections':'moves through a list of sections','app.dialog':'answers a question on screen, which only you do',
-    'app.submenu':'opens a sub-menu of an open menu','app.keytips':'a key held down','app.reload':'reload is turned off',
-    'win.talk':"Claude's dictation needs the microphone Nova is using",'win.board-dbl':'a place on the board; win.claude opens a Claude window',
-    'win.board-menu':'a menu at a place on the board','file.tab':'typing in the editor','file.find':'needs the words to find',
-    'file.next':'moves through a search in a PDF','file.clear':'clears the field that has the keys','file.view':'needs a tab (the file_view tool)',
-    'file.peek':'needs a file (the open_file tool)','file.window':'needs a file (the open_file tool)','file.fit':'a column edge under the mouse',
-    'file.page':'needs a page number','search.at':'typing in a Claude window','search.folder':'needs a folder (the search_in_files tool)',
-    'side.rename':'needs a new name (the rename_item tool)','side.newdir':'needs a name (the new_folder tool)',
-    'side.delete':'the delete_items tool asks you first','side.purge':'Nova never deletes for good',
-    'side.term':'needs a folder (the open_claude tool)','side.root':'typing in the folder field','claude.drop':'a mouse drag (the open_claude tool)',
-    'agent.next-term':'the same as agent.next','win.fill':'the same as win.max','prev.nav':'needs back or forward','prev.address':'typing in the preview address',
-    'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do'};
-  const all=(ids,why)=>{for(const id of ids)o[id]=why;};
-  all(['term.copy','term.paste','term.ctrlc','term.undo','term.scroll','term.rclick'],'a key inside a terminal');
-  all(['file.zoom','file.zoomfit','file.zoom1','file.pan'],'a picture preview that has the keys');
-  all(['file.play','file.seek','file.ends','file.frame','file.loop','file.mute'],'a video or audio preview that has the keys');
-  all(['search.mode','search.move','search.peek','search.pin','search.toggles','search.next'],'a key inside the search bar or its peek');
-  all(['side.move','side.extend','side.focus','side.all','side.toggle','side.range','side.open'],'moves or selects in the sidebar list');
-  all(['side.copy','side.cut','side.paste','side.drag','side.dragcopy'],'the sidebar selection (the move_items and copy_items tools)');
-  all(['claude.move','agent.tabs'],'moves through a list that has the keys');
-  return o;})();
+/* ---- what helm_action runs (the user: "make sure all keyboard shortcuts can be done by nova") ----
+   Every KEYS id is one of: runnable (an HK_RUN entry its key runs too, or a NOVA_RUN entry for an id whose key acts
+   on what has the keys: a terminal, a viewer, the search bar, a list of tabs), the same as another id (NOVA_SAME),
+   done by a typed tool (NOVA_BY_TOOL), or skipped with why (NOVA_SKIP: pure key and mouse mechanics, answering a
+   question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
+const NOVA_SKIP={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
+  'app.nova':'Nova cannot hide itself mid-talk; say goodbye instead',
+  'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
+  'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',
+  'app.reload':'reload is turned off','win.talk':"Claude's dictation needs the microphone Nova is using",
+  'win.board-menu':'a menu at the place you right-click on the board; win.new and open_claude open windows',
+  'term.undo':"a key for the shell's own line editing",'term.rclick':'a right-click; term.copy and term.paste do the same',
+  'file.tab':'typing in the editor','file.clear':'Esc in the field that has the keys','file.fit':'a column edge under the mouse',
+  'search.at':'typing @ in a Claude window','search.move':'arrow keys through the results',
+  'side.move':'arrow keys in the sidebar list','side.extend':'arrow keys in the sidebar list','side.focus':'arrow keys in the sidebar list',
+  'side.all':'selects in the sidebar list','side.toggle':'a click in the sidebar list','side.range':'a click in the sidebar list',
+  'side.root':'typing in the folder field; Nova works only inside the sidebar folder','side.purge':'Nova never deletes for good',
+  'claude.move':'arrow keys through the Claude list','prev.address':'typing in the preview address',
+  'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do'};
+/* ids that are another id's action (the catalog lists the other one) */
+const NOVA_SAME={'win.fill':'win.max','agent.next-term':'agent.next','win.board-dbl':'win.claude'};
+/* ids a typed tool does (it takes the names the key takes from the selection or the pointer) */
+const NOVA_BY_TOOL={'app.escape':'close_panel','file.view':'file_view','file.peek':'open_file','file.window':'open_file','side.open':'open_file',
+  'search.folder':'search_in_files','side.rename':'rename_item','side.newdir':'new_folder','side.delete':'delete_items',
+  'side.copy':'copy_items','side.cut':'move_items','side.paste':'move_items or copy_items','side.drag':'move_items','side.dragcopy':'copy_items',
+  'side.term':'open_claude','claude.drop':'open_claude'};
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
-const NOVA_LABEL={'win.jump':'Show window n (1 to 9, in the bar\'s order); give n',
+const NOVA_LABEL={'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or window)',
   'win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
+  'win.close':'Close windows','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back (direction restore)',
+  'win.max':'Fill the board with a window, again to restore it','win.focus':'Arrange: one window big on the left, the others beside it',
+  'win.foldall':'Fold or unfold all windows','win.git':'Open a window\'s git menu','win.mockups':'Open the mockups of a window\'s project',
   'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a game behind the windows',
+  'app.tour':'Start the welcome tour (it starts once this talk ends)','app.sections':'Next or previous section of the open Settings or Control center',
   'side.focus-list':'Show the sidebar file list and put the keys in it',
+  'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
+  'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
-  'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app','search.close':'Close the search bar',
+  'file.find':'Search the open PDF','file.next':'Next or previous match of the PDF search','file.page':'Go to page n of the open PDF',
+  'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app',
+  'file.zoom':'Zoom the open picture or PDF in or out','file.zoomfit':'Fit the open picture to its window','file.zoom1':'Show the open picture at its actual size',
+  'file.pan':'Move around the zoomed picture','file.play':'Play or pause the open video or audio','file.seek':'5 seconds back or forward in the open video or audio',
+  'file.ends':'To the start or end of the open video or audio','file.frame':'One frame back or forward in the open video',
+  'file.loop':'Loop the open video or audio on or off','file.mute':'Sound of the open video or audio on or off',
+  'search.close':'Close the search bar','search.mode':'Switch the open search bar between file names and search in files',
+  'search.toggles':'Match case, Whole word or Regular expression on or off in search in files',
+  'search.peek':'Peek the highlighted search result (n: result n of the file names)','search.pin':'Open the highlighted search result as a window (n as search.peek)',
+  'search.next':'Next or previous matching line in a peek opened from search',
   'side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
-  'claude.close':'Close the Claude list','prev.reload':'Reload the page in the front preview window'};
-/* an id helm_action runs (in this world: app-only ones need the Helm app) */
-const novaActable=id=>!!HK_RUN[id]&&!NOVA_SKIP[id];
+  'claude.close':'Close the Claude list','agent.tabs':'Next or previous tab of the agent panel',
+  'prev.reload':'Reload the page in a preview window','prev.nav':'Back or forward in a preview window'};
+/* An id helm_action runs (in this world: app-only ones need the Helm app); NOVA_RUN wins over HK_RUN for Nova */
+const novaActable=id=>!!(NOVA_RUN[id]||HK_RUN[id])&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id];
 const novaActs=()=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI));
+/* What each action takes and whether it needs the user's spoken approval (one table, so it is visible and tested).
+   approve: true, or a function of the call (closing or hiding needs it, opening or showing does not); actions not
+   here, or without approve, run at once. verb and what: the action's words in the phrase ("closing" "settings";
+   what defaults to the windows it acts on). win: takes window, 'one' or 'many' (several, or "all"); dir: the
+   directions it takes (the first is the default unless needDir; free: prep picks it); n / needN: a number; opt: one of
+   these options; text: some words; need: the open file view it works on ('file', 'pdf', 'image', 'zoom', 'media');
+   prep(x): checks and settles the call before any approval, answers an error (or a said) to stop. */
+const NOVA_ACTS={
+  'app.control':{approve:()=>!!CC.el,verb:'closing',what:'the Control center'},
+  'app.sidebar':{approve:()=>!(SIDE.collapsed&&!rp.on),verb:'folding',what:'the sidebar'},
+  'app.drift':{approve:()=>!!DR.on,verb:'stopping',what:'Drift'},
+  'app.sections':{dir:['next','previous']},
+  'win.close':{approve:true,verb:'closing',win:'many',
+    prep:x=>{const d=x.ts.find(t=>t.kind==='file'&&t.view?.dirty);if(d)return{error:baseName(d.path)+' has unsaved changes. Save it first (file.save), or close it yourself.'};}},
+  'win.fold':{approve:true,verb:x=>x.dir==='fold'?'folding':'unfolding',win:'many',dir:['fold','unfold'],free:true,
+    prep:x=>{x.ts=x.ts.filter(t=>!t.mz);if(!x.ts.length)return{error:'Those windows are minimized. Bring them back first.'};
+      x.dir??=x.ts.some(t=>!t.el.classList.contains('min'))?'fold':'unfold';
+      x.ts=x.ts.filter(t=>t.el.classList.contains('min')!==(x.dir==='fold'));if(!x.ts.length)return{said:'Those windows are '+x.dir+'ed already.'};}},
+  'win.minimize':{approve:x=>x.dir!=='restore',verb:'minimizing',win:'many',dir:['minimize','restore'],def:x=>x.dir==='restore'?hkOrder().filter(t=>t.mz):null,
+    prep:x=>{x.ts=x.ts.filter(t=>!!t.mz===(x.dir==='restore'));
+      if(!x.ts.length)return{error:x.dir==='restore'?'No window there is minimized.':'Those windows are minimized already.'};}},
+  'win.max':{approve:true,verb:x=>x.t.saved?'restoring the size of':'filling the board with',win:'one'},
+  'win.jump':{n:true,win:'one'},
+  'win.grid':{approve:true,verb:'arranging',what:'the windows in a grid'},
+  'win.cols':{approve:true,verb:'arranging',what:'the windows side by side'},
+  'win.rows':{approve:true,verb:'stacking',what:'the windows'},
+  'win.cascade':{approve:true,verb:'cascading',what:'the windows'},
+  'win.focus':{approve:true,verb:'arranging',what:x=>'the windows around '+novaWinsSay(x.ts),win:'one'},
+  'win.foldall':{approve:true,verb:x=>x.dir==='fold'?'folding':'unfolding',what:'all windows',dir:['fold','unfold'],free:true,
+    prep:x=>{const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length)return{error:'No windows'};
+      x.dir??=ts.some(t=>!t.el.classList.contains('min'))?'fold':'unfold';
+      if(!ts.some(t=>t.el.classList.contains('min')!==(x.dir==='fold')))return{said:'All windows are '+x.dir+'ed already.'};}},
+  'win.git':{win:'one'},'win.mockups':{win:'one'},
+  'term.copy':{win:'one',prep:x=>novaTermOk(x.t,true)},
+  'term.paste':{approve:true,verb:'pasting into',win:'one',prep:x=>novaTermOk(x.t)},
+  'term.ctrlc':{approve:true,verb:'stopping the command in',win:'one',prep:x=>novaTermOk(x.t)},
+  'term.scroll':{win:'one',dir:['up','down','top','bottom'],prep:x=>novaTermOk(x.t,true)},
+  'file.save':{approve:true,verb:'saving',what:x=>baseName(x.v.path),need:'file',prep:x=>x.v.dirty?null:{said:'No unsaved changes in '+baseName(x.v.path)+'.'}},
+  'file.inspector':{approve:()=>!!INSP.open,verb:'hiding',what:'the Inspector'},
+  'file.find':{text:true,need:'pdf'},'file.next':{dir:['next','previous'],need:'pdf'},'file.page':{n:true,needN:'Say which page.',need:'pdf'},
+  'file.zoom':{dir:['in','out'],need:'zoom'},'file.zoomfit':{need:'image'},'file.zoom1':{need:'image'},
+  'file.pan':{dir:['left','right','up','down'],needDir:true,need:'image'},
+  'file.play':{need:'media'},'file.seek':{dir:['forward','back'],need:'media'},'file.ends':{dir:['start','end'],needDir:true,need:'media'},
+  'file.frame':{dir:['forward','back'],need:'media'},'file.loop':{need:'media'},'file.mute':{need:'media'},
+  'search.close':{approve:()=>!!SP.open,verb:'closing',what:'the search bar'},
+  'search.toggles':{opt:['case','word','regex']},'search.peek':{n:true},'search.pin':{n:true},'search.next':{dir:['next','previous']},
+  'side.edge':{approve:true,verb:'resetting',what:'the sidebar width'},
+  'claude.list':{approve:()=>!!cpAnchor,verb:'closing',what:'the Claude list'},
+  'claude.open':{approve:true,verb:'opening',what:'the highlighted Claude session',
+    prep:()=>!cpAnchor?{error:'The Claude list is not open'}:!cpRows()[cpAct]?{error:'Nothing is highlighted in the Claude list'}:null},
+  'claude.close':{approve:()=>!!cpAnchor,verb:'closing',what:'the Claude list'},
+  'agent.panel':{approve:()=>!!CK.panel,verb:'closing',what:'the agent panel'},
+  'agent.tabs':{dir:['next','previous']},
+  'prev.reload':{win:'one'},'prev.nav':{win:'one',dir:['back','forward']}};
+const NOVA_DIR={prev:'previous',previous:'previous',last:'previous',backward:'back',backwards:'back',back:'back',forward:'forward',forwards:'forward',
+  next:'next',up:'up',down:'down',left:'left',right:'right',in:'in',out:'out',start:'start',beginning:'start',end:'end',top:'top',bottom:'bottom',
+  fold:'fold',unfold:'unfold',collapse:'fold',expand:'unfold',minimize:'minimize',restore:'restore',show:'restore'};
+const NOVA_DIR_ALT={next:'forward',forward:'next',previous:'back',back:'previous',top:'start',start:'top',bottom:'end',end:'bottom'};
+const NOVA_OPT={case:'case','match case':'case',word:'word','whole word':'word',regex:'regex','regular expression':'regex'};
+const novaOr=l=>l.length>1?l.slice(0,-1).join(', ')+' or '+l[l.length-1]:l.join('');
+/* ---- windows by name or number: "the dagi window", "2", ["dagi","helm"], ["all"] ---- */
+const NOVA_KIND={agent:'claude',term:'terminal',file:'file',preview:'preview',dock:'panel'};
+const novaWinName=t=>t.kind==='agent'?ckName(t):t.kind==='file'?baseName(t.path||''):t.kind==='term'?baseName(t.cwd||''):String(t.label||t.kind).replace(/^\S+ · /,'');
+function novaAnyWinCands(order){
+  return order.map(t=>{const n=novaWinName(t)||t.kind,k=NOVA_KIND[t.kind]||t.kind;
+    return{names:[n,t.label,k,k+' '+n,n+' '+k].filter(Boolean),label:n+(order.filter(o=>novaWinName(o)===n).length>1?' (window '+(order.indexOf(t)+1)+')':''),v:t};});
+}
+const NOVA_ALL=/^(?:all|all (?:the )?windows|every window|everything|all of them|כל החלונות|כולם|הכל|את כולם)$/i;
+/* the windows w names (a list, or one string with commas or "and"): {ts, all?} or {error, choices?}; none: the front one */
+function novaWins(w,many,def){
+  let l=(Array.isArray(w)?w:w==null?[]:[w]).flatMap(v=>typeof v==='number'?[String(v)]:typeof v==='string'?v.split(/\s*,\s*|\s+and\s+/):[]).map(s=>s.trim().slice(0,120)).filter(Boolean);
+  const order=hkOrder();
+  if(!l.length){if(def)return{ts:def,all:false};return hkLive(front)&&front.kind!=='watch'?{ts:[front]}:{error:'No window in front'};}
+  if(l.some(s=>NOVA_ALL.test(s))){if(!many)return{error:'That works on one window at a time. Which one?'};if(!order.length)return{error:'No windows'};return{ts:order,all:true};}
+  const ts=[];
+  for(const s of l){
+    /* a window's id (list_windows) wins over a name */
+    if(/^w\d+$/i.test(s)){const t=tiles.find(o=>o.wid===s.toLowerCase()&&hkLive(o));if(!t)return{error:'No window has the id '+s.toLowerCase()+' now. Call list_windows for the open ones.'};ts.push(t);continue;}
+    const m=/^(?:(?:the\s+)?window\s*|חלון\s*)?(?:number\s*)?#?(\d{1,2})$/i.exec(s);
+    if(m){const t=order[+m[1]-1];if(!t)return{error:'There is no window '+m[1]+' in the bar.'};ts.push(t);continue;}
+    const p=novaPick(s.replace(/^the\s+|\s+window$/gi,''),novaAnyWinCands(order));
+    if(p.error)return p.choices?{error:'More than one window fits '+JSON.stringify(s.slice(0,60))+'. Which one?',choices:p.choices}:{error:'No window is called '+JSON.stringify(s.slice(0,60))+'.'};
+    ts.push(p.item);}
+  const u=[...new Set(ts)];
+  if(!many&&u.length>1)return{error:'That works on one window at a time. Which one?'};
+  return{ts:u};
+}
+/* windows as said in a phrase or an answer: "the dagi window", "dagi and helm", "4 windows", "all windows" */
+function novaWinsSay(ts,all){
+  if(all&&ts.length>1)return 'all windows';
+  const n=ts.map(t=>novaWinName(t)||NOVA_KIND[t.kind]||t.kind);
+  if(ts.length===1)return 'the '+n[0]+' window';
+  return ts.length===2&&n[0]!==n[1]?n[0]+' and '+n[1]:ts.length+' windows';
+}
+const novaTermOk=(t,any)=>!t.term?{error:novaWinsSay([t])+' is not a terminal.'}:!any&&(!t.sess||t.state==='dead')?{error:'The shell in '+novaWinsSay([t])+' has ended.'}:null;
+/* the open file view (the peek, else the front file window) and its preview of kind need */
+const novaFV=()=>peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
+const NOVA_NEED={pdf:[['pdf'],'a PDF'],image:[['image'],'a picture'],zoom:[['image','pdf'],'a picture or a PDF'],media:[['video','audio'],'a video or audio file']};
+function novaView(need){
+  const v=novaFV();if(!v)return{error:'No file is open in front.'};if(need==='file')return{v};
+  const [types,what]=NOVA_NEED[need],p=v.pv;
+  return p&&types.includes(p.type)?{v,p}:{error:baseName(v.path)+' is not '+what+', or is still loading.'};
+}
+/* helm_action's arguments into x (n, dir, opt, text, the windows ts / t, the file view v and its preview p): an
+   answer when they do not fit the action */
+function novaArgs(a,spec,x,id){
+  if(a.n!=null&&a.n!==''){if(!spec.n)return{error:id+' takes no number.'};const n=Number(a.n);
+    if(!Number.isInteger(n)||n<1||(id==='win.jump'&&n>9))return{error:id==='win.jump'?'Say which window, 1 to 9.':'Say a number from 1.'};x.n=n;}
+  const named=a.window!=null&&a.window!==''&&!(Array.isArray(a.window)&&!a.window.length);
+  if(id==='win.jump'&&x.n==null&&!named)return{error:'Say which window, 1 to 9.'};
+  if(spec.needN&&x.n==null)return{error:spec.needN};
+  const d=novaStr(a.direction).toLowerCase();
+  if(d){if(!spec.dir)return{error:id+' takes no direction.'};let v=NOVA_DIR[d]||d;
+    if(!spec.dir.includes(v)&&spec.dir.includes(NOVA_DIR_ALT[v]))v=NOVA_DIR_ALT[v];
+    if(!spec.dir.includes(v))return{error:'Say '+novaOr(spec.dir)+'.'};x.dir=v;}
+  else if(spec.dir&&spec.needDir)return{error:'Say '+novaOr(spec.dir)+'.'};
+  else if(spec.dir&&!spec.free)x.dir=spec.dir[0];
+  const o=novaStr(a.option).toLowerCase();
+  if(spec.opt){const v=NOVA_OPT[o]||o;if(!spec.opt.includes(v))return{error:'Say '+novaOr(spec.opt)+'.'};x.opt=v;}
+  else if(o)return{error:id+' takes no option.'};
+  if(spec.text)x.text=novaStr(a.text).slice(0,200);
+  if(spec.win){const w=novaWins(named?a.window:null,spec.win==='many',named?null:spec.def?.(x));if(w.error)return w;
+    x.ts=w.ts;x.all=!!w.all;x.t=w.ts[0];x.named=named;if(id==='win.jump'&&named)x.n=hkOrder().indexOf(x.t)+1;}
+  else if(named)return{error:id+' takes no window: it works on what is open in front.'};
+  if(spec.need){const r=novaView(spec.need);if(r.error)return r;x.v=r.v;x.p=r.p;}
+  return null;
+}
+/* the actions whose key acts on what has the keys, run for Nova on what the call names (the same calls the keys make);
+   and the window actions on several windows at once */
+const novaGone=t=>!tiles.includes(t)||t.el.classList.contains('closing');
+function novaSpOpen(x,pin){
+  if(!SP.open||SP.mention)return{error:'The search bar is not open.'};
+  if(SP.mode==='names'){
+    if(x.n!=null){if(x.n>SP.items.length)return{error:'The search bar lists '+novaS(SP.items.length,'file','files')+'.'};spNameSel(x.n-1,false);}
+    if(!SP.items[SP.sel])return{error:'Nothing is highlighted in the search bar.'};spNameOpen(pin);return;}
+  if(x.n!=null)return{error:'Result numbers are for file names; in search in files the highlighted match opens.'};
+  SP.c.open(pin);
+}
+const NOVA_RUN={
+  'win.close':x=>{const ts=x.ts.filter(t=>!novaGone(t));if(!ts.length)return{error:'Those windows are closed already.'};
+    for(const t of ts)closeTile(t);
+    if(!hkLive(front)||ts.includes(front)){const top=tiles.filter(o=>!ts.includes(o)&&hkLive(o)&&!o.mz&&o.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+      if(top){bringToFront(top);hkFocus(top);}}
+    return;},
+  'win.minimize':x=>{const ts=x.ts.filter(t=>!novaGone(t));
+    if(x.dir==='restore'){for(const t of ts)restore(t,true);const l=ts[ts.length-1];if(l){bringToFront(l);hkFocus(l);}return;}
+    for(const t of ts){if(canMin(t))minimize(t,true);else if(!t.el.classList.contains('min'))fold(t);}
+    if(ts.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();
+    return;},
+  'win.fold':x=>{const ts=x.ts.filter(t=>!novaGone(t)),f=x.dir==='fold';
+    for(const t of ts)if(t.el.classList.contains('min')!==f)fold(t);
+    if(f){if(ts.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}else if(ts.length===1){bringToFront(ts[0]);hkFocus(ts[0]);}
+    return;},
+  'win.foldall':x=>{hkFoldAll(x.dir);},
+  'app.tour':()=>{if(NOVA.live){NAP.tourAfter=true;return{said:'The tour starts as soon as this talk ends: say goodbye to start it.'};}return HK_RUN['app.tour']();},
+  'app.sections':x=>{const root=PF.el||CC.el;if(!root)return{error:'Settings and the Control center are closed.'};
+    const its=[...root.querySelectorAll('.pf-nav .pf-it')].filter(b=>!b.classList.contains('dim')||b.getAttribute('aria-current')==='true');if(!its.length)return{error:'There are no sections to move through.'};
+    const i=Math.max(0,its.findIndex(b=>b.getAttribute('aria-current')==='true')),n=its[(i+(x.dir==='previous'?its.length-1:1))%its.length];
+    if(PF.el)pfShow(n.dataset.sec,false);else ccShow(n.dataset.sec,false);
+    return{said:(PF.el?'Settings':'The Control center')+' shows '+n.textContent.trim().slice(0,40)+'.'};},
+  'agent.tabs':x=>{if(!CK.panel)return{error:'The agent panel is closed.'};
+    const its=[...document.querySelectorAll('.ck-tabs button')].filter(b=>b.getClientRects().length);if(!its.length)return{error:'The agent panel shows no tabs.'};
+    const i=Math.max(0,its.findIndex(b=>b.dataset.v===CK.tab)),n=its[(i+(x.dir==='previous'?its.length-1:1))%its.length];
+    ckTab(n.dataset.v);
+    return{said:'The agent panel shows '+n.textContent.trim().slice(0,40)+'.'};},
+  'term.copy':x=>{const s=x.t.term.getSelection();if(!s)return{error:'Nothing is selected in '+novaWinsSay([x.t])+'.'};
+    return (navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject(new Error('no clipboard'))).then(()=>null,()=>({error:'Copy was blocked'}));},
+  'term.paste':x=>Promise.resolve(x.t.clipPaste?.()).then(()=>null),
+  'term.ctrlc':x=>{const t=x.t;t.sess.write('\x03');if(t.kind==='agent'){ckTyped(t,'\x03');ckSoon(t,900);}},
+  'term.scroll':x=>{const tm=x.t.term;if(x.dir==='top')tm.scrollToTop();else if(x.dir==='bottom')tm.scrollToBottom();else tm.scrollPages(x.dir==='up'?-1:1);qsbTermScrolled(x.t);},
+  'file.find':x=>{const p=x.p;if(!INSP.open)setInsp(true,null);p.panel?.openSearch?.();
+    if(x.text){const inp=p.panel?.querySelector?.('.is-in');if(inp)inp.value=x.text;p.search(x.text);return;}
+    return{said:'The search of '+baseName(x.v.path)+' is open.'};},
+  'file.next':x=>{if(!x.p.query)return{error:'Search the PDF first (file.find).'};if(x.dir==='previous')x.p.prev();else x.p.next();},
+  'file.page':x=>{const p=x.p;if(x.n>p.pages)return{error:baseName(x.v.path)+' has '+novaS(p.pages,'page','pages')+'.'};p.goto(x.n-1);},
+  'file.zoom':x=>{const p=x.p,i=x.dir==='in';if(p.type==='image'){if(i)p.zoomIn();else p.zoomOut();}else if(typeof p.zoomBy==='function')p.zoomBy(i?1:-1);else return{error:'That preview does not zoom.'};},
+  'file.zoomfit':x=>{x.p.fit();},'file.zoom1':x=>{x.p.actual();},
+  'file.pan':x=>{const p=x.p,s=p.state(),d=80,k=x.dir;p.centerOn((s.vw/2-s.x)/s.z+(k==='right'?d:k==='left'?-d:0)/s.z,(s.vh/2-s.y)/s.z+(k==='down'?d:k==='up'?-d:0)/s.z,true);},
+  'file.play':x=>{const m=x.p.p,was=m.playing;m.toggle();return{said:was?'Paused.':'Playing.'};},
+  'file.seek':x=>{const m=x.p.p;m.seek(m.t+(x.dir==='back'?-5:5));},
+  'file.ends':x=>{const m=x.p.p;m.seek(x.dir==='start'?0:m.dur);},
+  'file.frame':x=>{const m=x.p.p,b=x.dir==='back';if(x.p.type==='video')m.step(b?-1:1);else m.seek(m.t+(b?-.1:.1));},
+  'file.loop':x=>{const m=x.p.p;m.setLoop(!m.loop);return{said:'Loop is '+(m.loop?'on':'off')+'.'};},
+  'file.mute':x=>{const m=x.p.p;m.setMuted(!m.muted);return{said:'Sound is '+(m.muted?'off':'on')+'.'};},
+  'search.mode':()=>{if(!SP.open||SP.mention)return{error:'The search bar is not open.'};spMode(SP.mode==='names'?'content':'names');
+    return{said:SP.mode==='names'?'The search bar searches file names.':'The search bar searches in files.'};},
+  'search.toggles':x=>{if(!SP.open||SP.mention)return{error:'The search bar is not open.'};
+    if(SP.mode!=='content')return{error:'Those are options of search in files; switch the search bar first (search.mode).'};
+    const k={case:'cs',word:'ww',regex:'rx'}[x.opt];SP.st[k]=!SP.st[k];spSyncFilters();SP.c.run(true);
+    return{said:{case:'Match case',word:'Whole word',regex:'Regular expression'}[x.opt]+' is '+(SP.st[k]?'on':'off')+'.'};},
+  'search.peek':x=>novaSpOpen(x,false),'search.pin':x=>novaSpOpen(x,true),
+  'search.next':x=>{if(!peek?.go)return{error:'No peek opened from a search match is open.'};peek.go(x.dir==='previous'?-1:1);},
+  'prev.nav':x=>{const t=x.t;if(t.kind!=='preview'||!t.pv)return{error:novaWinsSay([t])+' is not a preview window.'};
+    const b=t.body.querySelector(x.dir==='back'?'[data-wv=back]':'[data-wv=fwd]');if(!b||b.disabled)return{error:'The preview window cannot go '+x.dir+'.'};b.click();}};
+const NOVA_CATALOG_NOTE=s=>[s.win==='many'?'window: ids, names or bar numbers, several or all':s.win==='one'?'window: an id, name or bar number':'',
+  s.dir?'direction: '+novaOr(s.dir):'',s.n?'n':'',s.opt?'option: '+novaOr(s.opt):'',s.text?'text: the words':''].filter(Boolean).join('; ');
 const NOVA_TOOLS={
   helm_action:{
     decl:()=>({name:'helm_action',
-      description:"Runs one of Helm's own actions, as its keyboard shortcut does. The actions (id: what it does):\n"+novaActs().map(it=>it.id+': '+(NOVA_LABEL[it.id]||it.d)).join('\n'),
+      description:"Runs one of Helm's own actions, as its keyboard shortcut does. Without window, an action works on the front window. The actions (id: what it does [what it takes]):\n"+
+        novaActs().map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n'),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
-        n:{type:'integer',description:'Only for win.jump: the window number, 1 to 9'}},required:['id']}}),
-    run:(a,ctx)=>novaAction(a,ctx)}};
+        window:{type:'array',items:{type:'string'},description:'Which windows: ids from list_windows ("w3"), names (a project, a file, claude, terminal) or numbers in the bar ("2"), or ["all"]. Leave out for the front window'},
+        n:{type:'integer',description:'A number: the window for win.jump (1 to 9), the page for file.page, the result for search.peek'},
+        direction:{type:'string',description:'For an action that takes one: next, previous, back, forward, up, down, left, right, in, out, start, end, top, bottom, fold, unfold, minimize or restore'},
+        option:{type:'string',description:'For search.toggles: case, word or regex'},
+        text:{type:'string',description:'For file.find: the words to find'}},required:['id']}}),
+    run:(a,ctx)=>novaAction(a,ctx)},
+  /* the user, 2026-12-07: "each open window should get an id and description"; at once, no approval */
+  list_windows:{
+    decl:{name:'list_windows',description:"Lists the open windows, each with its id (for helm_action's window), kind, title, project, state (a Claude window: working, waiting, idle or done; a terminal: running or idle), place in the bar, and whether it is in front, minimized or folded."},
+    run:()=>{const order=hkOrder(),ts=tiles.filter(t=>hkLive(t));
+      if(!ts.length)return{ok:true,said:'No windows are open.',count:0};
+      const items=ts.map(novaWinInfo).sort((x,y)=>(x.bar??99)-(y.bar??99));
+      return{ok:true,said:novaS(ts.length,'window','windows')+(order.length<ts.length?' ('+(ts.length-order.length)+' not in the bar)':''),items,count:ts.length,cap:NOVA_WIN_LIST};}}};
+const NOVA_WIN_LIST=20;
+/* one window as list_windows says it: no paths, only the project folder's name */
+function novaWinInfo(t){
+  const bar=hkOrder().indexOf(t),p=t.kind==='file'?(t.path?repoFor(t.path)?.top||FS.parent(t.path):''):t.cwd?repoFor(t.cwd)?.top||t.cwd:'';
+  const st=t.kind==='agent'?(t.state==='dead'?'ended':t.ag?.st||'starting'):t.kind==='term'?(t.state==='dead'?'ended':t.state==='busy'?'running':'idle'):'';
+  const o={id:t.wid,kind:NOVA_KIND[t.kind]||t.kind,title:String((t.kind==='agent'||t.kind==='term'?novaWinName(t):t.label)||novaWinName(t)||t.kind).slice(0,60)};
+  if(p)o.project=baseName(String(p).replace(/[\\/]+$/,'')).slice(0,60);
+  if(st)o.state=st;
+  if(bar>=0)o.bar=bar+1;
+  if(t===front)o.front=true;if(t.mz)o.minimized=true;else if(t.el.classList.contains('min'))o.folded=true;
+  return o;
+}
 /* the catalog for nova_start: one declaration per tool */
 function novaTools(){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl():t.decl);}
+
+/* ---- spoken approval (the user, 2026-12-07: "if an action requires user approval - ask for it specifically") ----
+   An action that changes, closes or removes something (NOVA_ACTS' approve; the tools that move, copy, rename, delete,
+   resume or close) never runs on its first call: novaApprove answers {needs_approval, phrase, said} and keeps ONE
+   pending approval (NAP.apr: the tool, its key, the phrase, the words that name the action, when, the session). Gemini
+   asks the user to say the phrase and calls the same tool again with the same arguments; that call runs only if the
+   user was heard approving it, and uses the approval up. A call for anything else replaces the pending one.
+   Heard approval (novaHeard, from the 'heard' captions: Gemini's transcript of the microphone, never Nova's words):
+   "approve" (any form) or the Hebrew root (מאשר, מאשרת, מאשרים, אישור), no negation just before it, and at least one
+   word that names the action (a target's name, the object's noun or the action's verb, English or Hebrew, fuzzy as
+   novaScore); the caption's first piece came after the approval was asked for, within NOVA_APPROVE_MS, in the same
+   talk, while Nova was not speaking and at least NOVA_QUIET_MS after she stopped (NAP.talking, from the 'state'
+   events). A later "no", "cancel", "לא" or "בטל" takes it back. Rust never sends the microphone to Gemini while Nova's
+   voice plays or for 300 ms after (nova_audio.rs BargeGate; only a barge sends it, and that stops her voice first),
+   so her own "I approve ..." cannot come back as the user's words; the quiet rule is a second guard. The second call
+   waits up to NOVA_HEAR_LAG for a caption still on its way (the transcript can lag the call); approval waiting is
+   never a wait inside a call: the first call answers at once. Never logged: phrases, words or captions. */
+const NAP={apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false};
+const NOVA_APPROVE_MS=120000,NOVA_QUIET_MS=800,NOVA_HEAR_LAG=3000;
+const NOVA_YES=/^(?:approve|approved|approves|approving|[ושה]?(?:מאשר|מאשרת|מאשרים|מאשרות|אישור|מאושר))$/;
+const NOVA_NEG=new Set(['not','no','never','dont','לא','אל','איני','אינני','בלי']);
+const NOVA_NO=new Set(['no','not','nope','cancel','dont','never','wait','לא','בטל','ביטול','חכה','רגע','אל']);
+const NOVA_STOP=new Set(['the','a','an','i','to','of','and','please','yes','ok','okay','it','this','that','my','me','with','for','in','into','on','now','do','is','am',
+  'אני','את','של','זה','כן','בבקשה','על','עם']);
+const NOVA_NUM={2:['two','שניים','שני','שתי'],3:['three','שלושה','שלוש'],4:['four','ארבעה','ארבע'],5:['five','חמישה','חמש'],6:['six','שישה','שש'],7:['seven','שבעה','שבע'],8:['eight','שמונה']};
+/* Hebrew words for the English words of the phrases (the approval may be said in Hebrew, "in any words") */
+const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],folding:['קפל','קיפול'],unfolding:['פרוס','פריסה','פתח','פתיחה'],minimizing:['מזער','מזעור'],
+  filling:['מלא','הגדל'],restoring:['החזר','שחזר'],arranging:['סדר','סידור'],stacking:['סדר','סידור'],cascading:['סדר','סידור','מדורג'],
+  stopping:['עצור','עצירה','הפסק'],pasting:['הדבק','הדבקה'],saving:['שמור','שמירה'],hiding:['הסתר','הסתרה'],resetting:['אפס','איפוס'],
+  opening:['פתח','פתיחה'],deleting:['מחק','מחיקה'],moving:['העבר','העברה'],copying:['העתק','העתקה'],renaming:['שנה','שינוי'],
+  resuming:['המשך','חידוש','חדש','פתח'],settings:['הגדרות'],window:['חלון'],windows:['חלונות'],sidebar:['סרגל','צד'],search:['חיפוש'],
+  bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
+  claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
+  inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
+const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u2019`]/g,'').split(/[^a-z0-9א-ת]+/).filter(Boolean);
+/* the words that name an action's subject: those of its phrase but the verb, and of extra (names), their Hebrew words,
+   and numbers as words. Never the verb alone: "I approve closing settings" must not approve closing a window */
+const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling','restoring','arranging','stacking','cascading','stopping',
+  'pasting','saving','hiding','resetting','opening','deleting','moving','copying','renaming','resuming']);
+function novaWordsOf(act,extra=[]){
+  const w=new Set();
+  for(const s of [act,...extra]){if(s==null||s==='')continue;const str=String(s);if(str!==act)w.add(str.slice(0,120));
+    for(const tk of novaToks(str))if(!NOVA_STOP.has(tk)&&!NOVA_VERBS.has(tk)&&(tk.length>=3||/\d/.test(tk))){w.add(tk);for(const h of NOVA_HE_W[tk]||[])w.add(h);for(const h of NOVA_NUM[tk]||[])w.add(h);}}
+  return [...w].slice(0,80);
+}
+/* does the caption (its tokens) name one of words? Whole multi-word names said with spaces count too */
+function novaNamed(words,toks){
+  const flat=toks.join(''),use=toks.filter(x=>!NOVA_STOP.has(x)&&!NOVA_YES.test(x));
+  return words.some(w=>{const n=novaNorm(w);if(!n)return false;
+    if(n.length>=4&&flat.includes(n))return true;
+    if(/[א-ת]/.test(n))return use.some(x=>x===n||(x.length-n.length<=2&&x.length>n.length&&(x.endsWith(n)||x.startsWith(n))));
+    return use.some(x=>x===n||(x.length>=3&&novaScore(x,w)>=.75));});
+}
+/* 'yes' (approves the action words name), 'no' (a negation or a cancel), or null (neither) */
+function novaVerdict(text,words){
+  const t=novaToks(text),i=t.findIndex(x=>NOVA_YES.test(x));
+  if(i<0)return t.some(x=>NOVA_NO.has(x))?'no':null;
+  if(t.slice(Math.max(0,i-3),i).some(x=>NOVA_NEG.has(x))||t.slice(i+1).some(x=>NOVA_NO.has(x)))return 'no';
+  return novaNamed(words,t)?'yes':null;
+}
+/* Nova's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it) */
+function novaSpoke(s){
+  if(s==='speaking')NAP.talking=true;
+  else if((s==='listening'||s==='resting')&&NAP.talking){NAP.talking=false;NAP.talkEnd=performance.now();}
+}
+/* one 'heard' caption (the text so far; done ends it): approves or takes back the pending approval */
+function novaHeard(text,done){
+  const now=performance.now();
+  if(!NAP.cap)NAP.cap={at:now,clean:!NAP.talking&&now-NAP.talkEnd>=NOVA_QUIET_MS};
+  const c=NAP.cap,a=NAP.apr;
+  if(a&&a.sess===NOVA.sess&&c.at>=a.at&&c.at-a.at<=NOVA_APPROVE_MS){
+    const v=novaVerdict(text,a.words);
+    if(v==='yes'&&c.clean){a.ok=true;a.by=c;}
+    else if(v==='no'||(a.by===c&&v!=='yes')){a.ok=false;a.by=null;}}
+  if(done)NAP.cap=null;
+}
+/* the approval gate: null when the user approved this action (the approval is used up), else the answer. o: {tool,
+   key (what exactly runs), act (the phrase's words after "I approve"), words, note (said with the request)} */
+async function novaApprove(ctx,o){
+  const a=NAP.apr,fresh=a&&a.key===o.key&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPROVE_MS;
+  if(fresh){
+    if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}
+    if(ctx.cancelled)return{error:'Called off.'};
+    if(a.ok&&NAP.apr===a){NAP.apr=null;return null;}
+    return{error:'I did not hear the approval. Ask the user to say: "'+a.phrase+'".'};}
+  const phrase=('I approve '+o.act).slice(0,160);
+  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,at:performance.now(),ok:false,by:null};
+  return{needs_approval:true,phrase,said:'Ask the user to say exactly: "'+phrase+'". Do not say the phrase as if it were theirs; ask them to say it.'+(o.note||'')};
+}
+/* helm_action's approval: the phrase from the table, the key from what exactly runs */
+const novaWinKey=t=>t.wid;
+function novaActAsk(id,spec,x){
+  const verb=typeof spec.verb==='function'?spec.verb(x):spec.verb,what=spec.what==null?(x.ts?novaWinsSay(x.ts,x.all):''):typeof spec.what==='function'?spec.what(x):spec.what;
+  const act=verb+(what?' '+what:''),names=(x.ts||[]).map(novaWinName);
+  /* windows named in the phrase must be named back: "window" alone would approve closing any window */
+  const generic=new Set(['window','windows','חלון','חלונות']),byName=x.ts&&!x.all&&x.ts.length<=2&&names.every(Boolean);
+  const words=novaWordsOf(act,[...names,...(x.ts&&!byName?['window','windows',String(x.ts.length)]:[]),...(x.all?['all']:[])]);
+  return{tool:'helm_action',key:['helm_action',id,(x.ts||[]).map(novaWinKey).join(','),x.dir||'',x.v?.path||''].join('|'),act,
+    words:byName?words.filter(w=>!generic.has(w)):words};
+}
 /* a helm_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
-   the error Nova says. An action that asks first (closing a Claude window) leaves its question up and says so: only
-   the user answers it. Nothing runs while a question is up */
+   the error Nova says. An action Helm asks about first leaves its question up: only the user answers it. Nothing runs
+   while a question is up. Actions the table marks approve run only after the user's spoken approval */
 const NOVA_ASKED={},NOVA_GOING={};
 const NOVA_SETTLE_MS=5000;
 /* actions that would do nothing right now, with why (said instead of a silent ok) */
@@ -12853,20 +13199,31 @@ const NOVA_NOW={
   'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',
   'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
-  'win.fold':()=>hkLive(front)?(front.el.classList.contains('min')?'The front window is folded.':'The front window is unfolded.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.'};
 async function novaAction(a,ctx){
-  const id=typeof a?.id==='string'?a.id.trim():'',it=id?hkItem(id):null;
-  /* a skipped id says why first: most have no HK_RUN entry (their key acts on what has the keys) */
+  let id=typeof a?.id==='string'?a.id.trim():'';
+  if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];
+  const it=id?hkItem(id):null;
+  /* a skipped id says why first; one a typed tool does names the tool */
   if(it&&NOVA_SKIP[id])return{error:'Nova does not run '+id+': '+NOVA_SKIP[id]};
-  if(!it||!HK_RUN[id])return{error:'Helm has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
+  if(it&&NOVA_BY_TOOL[id])return{error:'helm_action does not do '+id+'; the '+NOVA_BY_TOOL[id]+' tool does.'};
+  if(!it||!novaActable(id))return{error:'Helm has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
   if(it.app&&!IN_TAURI)return{error:NOVA_APP_ONLY};
   if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};
   const why=NOVA_WHY[id]?.();if(why)return{error:why};
-  let n=1;
-  if(id==='win.jump'){n=Number(a.n);if(!Number.isInteger(n)||n<1||n>9)return{error:'Say which window, 1 to 9.'};}
+  const spec=NOVA_ACTS[id]||{},x={id};
+  const bad=novaArgs(a,spec,x,id);if(bad)return bad;
+  const stop=spec.prep?.(x);if(stop)return stop;
+  if(typeof spec.approve==='function'?spec.approve(x):spec.approve){
+    const g=await novaApprove(ctx,novaActAsk(id,spec,x));if(g)return g;
+    if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};}
   const tap=[];TOAST_TAPS.add(tap);let r;
-  try{closeMenu(true);r=HK_RUN[id](n);if(r&&typeof r.then==='function')r=await novaSettle(r,novaLeft(ctx,NOVA_SETTLE_MS));}
+  try{closeMenu(true);
+    if(NOVA_RUN[id])r=NOVA_RUN[id](x);
+    else{/* a named window comes to the front first: the key's action works on the front window */
+      if(spec.win==='one'&&x.named&&id!=='win.jump'&&(x.t!==front||away(x.t)))hkShow(x.t);
+      r=HK_RUN[id](x.n??1);}
+    if(r&&typeof r.then==='function')r=await novaSettle(r,novaLeft(ctx,NOVA_SETTLE_MS));}
   finally{TOAST_TAPS.delete(tap);}
   if(r===NOVA_ASKED)return{ok:true,said:'Helm asks first: answer the question on screen.'};
   /* still running when the time was up: no state yet (it would be the one before) */
@@ -12900,9 +13257,10 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
 /* an answer, small enough to be spoken: lists cut to 10 with their count */
 function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
+  if(r.needs_approval&&r.error==null)return{needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};
   if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);return o;}
   const o={ok:true};if(r.said!=null)o.said=String(r.said).slice(0,400);if(r.plan!=null)o.plan=String(r.plan).slice(0,400);
-  if(Array.isArray(r.items)){o.items=r.items.slice(0,10);o.count=r.count??r.items.length;}else if(r.count!=null)o.count=r.count;
+  if(Array.isArray(r.items)){o.items=r.items.slice(0,Math.min(30,r.cap||10));o.count=r.count??r.items.length;}else if(r.count!=null)o.count=r.count;
   return o;
 }
 /* one 'tool' event of the live session: run it, then answer unless Rust called it off meanwhile. Calls run one at a
@@ -13091,19 +13449,21 @@ async function novaWindow(target,ctx){
 }
 const novaRecent=async(top)=>(await claudeRecent()).sessions.filter(s=>(!top||within(s.cwd,top))&&SESSION_ID.test(s.id||'')).sort((x,y)=>y.modifiedMs-x.modifiedMs);
 const NOVA_PROJ={type:'string',description:'Project name'};
+const NOVA_RESUME_MAX=8,NOVA_NEWEST=/^(?:the\s+)?(?:last|latest|newest|most recent|recent)(?:\s+one)?$|^ה?אחרו(?:ן|נה)$/i;
+const novaSessProj=s=>baseName(repoFor(s.cwd)?.top||s.cwd);
 Object.assign(NOVA_TOOLS,{
   list_projects:{
     decl:{name:'list_projects',description:"Names the user's projects (the folders in Helm's sidebar)."},
     run:async(a,ctx)=>{const l=await novaProjects(ctx);if(!l.length)return{error:'There are no projects in the sidebar folder.'};
       return{ok:true,said:novaS(l.length,'project','projects'),items:l.map(c=>c.label),count:l.length};}},
   recent_sessions:{
-    decl:{name:'recent_sessions',description:'Recent Claude Code sessions, newest first; only one project\'s if given.',
+    decl:{name:'recent_sessions',description:"Recent Claude Code sessions, numbered newest first (resume_claude's which takes these numbers); only one project's if given.",
       parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional)'}}}},
     run:async(a,ctx)=>{let top=null,where='';
       if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;top=m.item;where=' in '+m.label;}
       const ss=await novaRecent(top);
       if(!ss.length)return{ok:true,said:'No recent Claude sessions'+where+'.'};
-      return{ok:true,said:novaS(ss.length,'recent session','recent sessions')+where,items:ss.map(s=>baseName(repoFor(s.cwd)?.top||s.cwd)+': '+novaSessName(s)+', '+ago(s.modifiedMs)),count:ss.length};}},
+      return{ok:true,said:novaS(ss.length,'recent session','recent sessions')+where,items:ss.map((s,i)=>(i+1)+'. '+novaSessProj(s)+': '+novaSessName(s)+', '+ago(s.modifiedMs)),count:ss.length};}},
   open_claude:{
     decl:{name:'open_claude',description:'Opens a new Claude Code window in a project. With instructions, types them into Claude and presses Enter once it is ready.',
       parameters:{type:'object',properties:{project:NOVA_PROJ,instructions:{type:'string',description:'What to ask Claude to do (optional)'}},required:['project']}},
@@ -13116,23 +13476,51 @@ Object.assign(NOVA_TOOLS,{
       if(!text)return{ok:true,said:'Opened Claude in '+m.label+'.'};
       return novaTypeWhenReady(t,text,m.label,ctx);}},
   resume_claude:{
-    decl:{name:'resume_claude',description:"Reopens a past Claude Code session of a project: the newest, or the one 'which' names (its title or words of its first prompt, or 2 for the one before the newest).",
-      parameters:{type:'object',properties:{project:NOVA_PROJ,which:{type:'string',description:'Which session (optional; the newest if not given)'}},required:['project']}},
+    decl:{name:'resume_claude',description:"Reopens past Claude Code sessions, each in its own window (one already open comes to the front), of one project or of all projects. The newest if neither which nor count is given; the user's spoken approval first.",
+      parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional; all projects if not given)'},
+        which:{type:'array',items:{type:'string'},description:'Which sessions (optional): numbers as recent_sessions numbers them ("2" is the one before the newest), or words of a title'},
+        count:{type:'integer',description:'Resume the newest this many (1 to 8)'}}}},
     run:async(a,ctx)=>{
-      const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;
-      const ss=await novaRecent(m.item);if(!ss.length)return{error:'No recent Claude sessions in '+m.label+'.'};
-      const w=novaStr(a.which);let s=ss[0];
-      if(w&&!/^(?:the\s+)?(?:last|latest|newest|most recent|recent)(?:\s+one)?$|^ה?אחרו(?:ן|נה)$/i.test(w)){
-        const n=/^#?(\d{1,2})$/.exec(w);
-        if(n){s=ss[+n[1]-1];if(!s)return{error:m.label+' has '+novaS(ss.length,'recent session','recent sessions')+'.'};}
-        else{const p=await novaMatch('session',w,ss.map(novaSessCand));if(p.error)return p;s=p.item;}}
-      if(ctx.cancelled)return{error:'Called off.'};
-      const open=tiles.find(t=>t.kind==='agent'&&t.state!=='dead'&&t.sid===s.id);
-      if(open){jump(open);return{ok:true,said:'That session is already open; it is in front now.'};}
-      if(REAL&&!(await desktop.fs.exists(s.cwd).catch(()=>false)))return{error:"That session's folder is gone."};
-      if(ctx.cancelled)return{error:'Called off.'};
-      const t=openAgent(s.cwd,{cmd:'claude --resume '+s.id,resumed:s.prompt});bringToFront(t);ping(t);
-      return{ok:true,said:'Resumed '+novaSessName(s)+' in '+m.label+'.'};}},
+      let top=null,where='';
+      if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;top=m.item;where=m.label;}
+      const ss=await novaRecent(top);if(!ss.length)return{error:'No recent Claude sessions'+(where?' in '+where:'')+'.'};
+      if(ctx.cancelled)return novaOff;
+      const has=()=>(where?where+' has ':'There are ')+novaS(ss.length,'recent session','recent sessions')+'.';
+      let pick=[];
+      if(a.count!=null&&a.count!==''){const c=Number(a.count);if(!Number.isInteger(c)||c<1)return{error:'Say how many sessions, 1 to '+NOVA_RESUME_MAX+'.'};
+        if(c>NOVA_RESUME_MAX)return{error:'Nova resumes at most '+NOVA_RESUME_MAX+' sessions at once.'};pick=ss.slice(0,c);}
+      else{
+        /* "2 and 4", "2, 4", [2, 4] or words of a title */
+        const ws=(Array.isArray(a.which)?a.which:a.which==null||a.which===''?[]:[a.which]).map(v=>typeof v==='number'?String(v):novaStr(v)).filter(Boolean)
+          .flatMap(s=>/^#?\d{1,2}(?:\s*(?:,|and|&|ו)\s*#?\d{1,2})+$/i.test(s)?s.match(/\d{1,2}/g):[s]);
+        if(ws.length>NOVA_RESUME_MAX)return{error:'Nova resumes at most '+NOVA_RESUME_MAX+' sessions at once.'};
+        for(const w of ws){
+          if(NOVA_NEWEST.test(w)){pick.push(ss[0]);continue;}
+          const n=/^#?(\d{1,2})$/.exec(w);
+          if(n){const s=ss[+n[1]-1];if(!s)return{error:has()};pick.push(s);continue;}
+          const p=await novaMatch('session',w,ss.map(novaSessCand));if(p.error)return p;pick.push(p.item);}
+        if(!pick.length)pick=[ss[0]];}
+      pick=[...new Set(pick)];
+      const all=pick.map(s=>({s,t:tiles.find(t=>t.kind==='agent'&&t.state!=='dead'&&!t.el.classList.contains('closing')&&t.sid===s.id)}));
+      const go=all.filter(o=>!o.t),open=all.filter(o=>o.t);
+      if(!go.length){jump(open[open.length-1].t);return{ok:true,said:open.length===1?'That session is already open; it is in front now.':'Those sessions are already open.'};}
+      if(REAL)for(const o of go)if(!(await desktop.fs.exists(o.s.cwd).catch(()=>false)))return{error:'The folder of '+novaSessName(o.s)+' is gone.'};
+      if(ctx.cancelled)return novaOff;
+      /* opening a past session needs the user's spoken approval (a session already open only comes to the front) */
+      const act='resuming '+(go.length===1?novaSessName(go[0].s).slice(0,60):go.length+' sessions');
+      const g=await novaApprove(ctx,{tool:'resume_claude',key:'resume_claude|'+go.map(o=>o.s.id).join(','),act,
+        words:novaWordsOf(act,['session','sessions','claude',...go.map(o=>novaSessProj(o.s)),...go.map(o=>novaSessName(o.s))])});
+      if(g)return g;
+      let last=null;
+      for(const o of all){
+        if(o.t){if(tiles.includes(o.t))last=o.t;continue;}
+        /* opened by the user meanwhile: only to the front */
+        const t0=tiles.find(t=>t.kind==='agent'&&t.state!=='dead'&&t.sid===o.s.id);if(t0){last=t0;continue;}
+        const t=openAgent(o.s.cwd,{cmd:'claude --resume '+o.s.id,resumed:o.s.prompt});ping(t);last=t;}
+      if(last)bringToFront(last);
+      const s0=go[0].s,already=!open.length?'':' '+(open.length===1?novaSessName(open[0].s).slice(0,60)+' was':open.length+' others were')+' already open.';
+      if(go.length===1)return{ok:true,said:'Resumed '+novaSessName(s0)+' in '+(where||novaSessProj(s0))+'.'+already};
+      return{ok:true,said:'Resumed '+go.length+' sessions: '+novaNames(go.map(o=>novaSessName(o.s).slice(0,50)),8)+'.'+already};}},
   send_to_claude:{
     decl:{name:'send_to_claude',description:'Types instructions into an open Claude window and presses Enter, only when Claude is idle at its input box; never answers its questions.',
       parameters:{type:'object',properties:{target:{type:'string',description:'The project of the Claude window, or "window 2"'},instructions:{type:'string',description:'What to tell Claude'}},required:['target','instructions']}},
@@ -13163,17 +13551,16 @@ Object.assign(NOVA_TOOLS,{
    a path is taken from that folder, or absolute inside it; a ".." anywhere in it is refused before anything is looked
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
-   Move and copy: Nova says what goes where, and Helm asks on screen (novaAskTransfer: askChoice, Cancel and Move or
-   Copy, the list and a keep-both note for names already there); only the user's click (or Enter) runs it
-   (transferInto, as a sidebar drag does; the user, 2026-12-07: a spoken yes could not be proven from transcripts). Delete: Helm's own question (deleteItems: the Recycle Bin,
-   never for good), answered only by the user's click; the call waits NOVA_ASK_WAIT for that click (cut to the call's
-   budget, novaLeft), then answers that the question is up; a call called off stops waiting and leaves the question to
-   the user. Move and copy wait the same way (NOVA_ASK_WAIT, the question and then the run); a click after the call
-   answered still runs it, and its result toast is untapped. Only toasts shown while the delete or move starts (busy)
-   and its own result (deleteItems' and transferInto's `out`) become the answer, never another toast shown while it
-   waits. Rename, New folder and Delete need the Helm app
-   (the sidebar's file actions); the others run in the demo too. Logs: the tool's line only (novaRunTool); the sidebar
-   actions these reuse log as they do from the sidebar. */
+   Move, copy, rename and delete run only after the user's spoken approval (novaApprove: the first call answers
+   needs_approval with the phrase to say, the same call again runs once it was heard; the user, 2026-12-07, replacing
+   the on-screen question of the day before). Move and copy run as a sidebar drag does (transferInto; a name already in
+   the target folder is never replaced: the moved or copied one gets a number added, which the approval request says);
+   delete goes to the Recycle Bin only, never for good (deleteItems with approved: no question; unsaved changes in an
+   item stop it). A long run goes on past the call's budget (NOVA_ASK_WAIT, cut by novaLeft): the call then answers that
+   it goes on, and its result toast is untapped. Only toasts shown while it starts (busy) and its own result
+   (deleteItems' and transferInto's `out`) become the answer, never another toast shown meanwhile. Rename, New folder
+   and Delete need the Helm app (the sidebar's file actions); the others run in the demo too. Logs: the tool's line
+   only (novaRunTool); the sidebar actions these reuse log as they do from the sidebar. */
 const NOVA_ASK_WAIT=20000,NOVA_GREP_MS=15000,NOVA_IDX_WAIT=10000;
 const novaOff={error:'Called off.'};
 const novaOut=()=>({error:'Nova works only inside the sidebar folder, '+spRoot()+'.'});
@@ -13288,9 +13675,17 @@ function novaShowSearch(mode,q,scope){
   Object.assign(SP.st,{q,cs:false,ww:false,rx:false,inc:'',exc:'',scope:scope||{type:'root'}});spSyncFilters();
   if(!SP.open)spOpen('content');else{if(SP.mode!=='content')spMode('content');SP.inp.value=q;SP.st.q=q;SP.c.run(true);}
 }
-/* move or copy: Helm asks on screen what goes where; the user's click runs it */
+/* the name of an open file (window or peek) with unsaved changes in one of paths, else '' */
+function novaDirty(paths){
+  const inAny=q=>paths.some(p=>within(q,p));
+  const v=[...tiles.filter(t=>t.kind==='file'&&t.view&&inAny(t.path)).map(t=>t.view),...(peek&&inAny(peek.path)?[peek.v]:[])].find(x=>x.dirty);
+  return v?baseName(v.path):'';
+}
+/* the words that name files in an approval: each name, and without its extension */
+const novaFileWords=ps=>ps.flatMap(p=>{const b=baseName(p.replace(/[\/]+$/,''));return[b,b.replace(/\.[^.]+$/,'')];});
+/* move or copy: after the user's spoken approval, as a sidebar drag does (a name already there: both kept) */
 async function novaTransfer(a,ctx,cut){
-  const verb=cut?'move':'copy',done=cut?'moved':'copied',Go=cut?'Move':'Copy';
+  const verb=cut?'move':'copy',done=cut?'moved':'copied';
   const r=await novaItems(a.items,ctx,verb);if(r.error)return r;
   const d=await novaItem(a.to,'folder',ctx,{root:true});if(d.error)return d;
   if(ctx.cancelled)return novaOff;
@@ -13306,40 +13701,40 @@ async function novaTransfer(a,ctx,cut){
   if(ctx.cancelled)return novaOff;
   if(dialogOpen)return{error:novaBusy};
   if(pasting)return{error:'A paste is still running. Try again when it is done.'};
-  /* the question, then the run; out gets the result (and cancelled, clicked) */
-  /* its toasts never reach another call's tap: this call reads its result from out */
+  const n=go.length,dn=baseName(dest.replace(/[\/]+$/,''))||d.label,act=(cut?'moving ':'copying ')+(n===1?baseName(go[0]):n+' items')+' into '+dn;
+  const note=clashes.length?' Tell them too: '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already in '+dn+', so the '+(cut?'moved':'copied')+' one gets a number added and both are kept.':'';
+  const g=await novaApprove(ctx,{tool:verb+'_items',key:verb+'_items|'+FS.norm(dest)+'|'+go.map(p=>FS.norm(p)).sort().join('|'),act,note,
+    words:novaWordsOf(act,[...novaFileWords(go),dn,'items','files',String(n)])});
+  if(g)return g;
+  if(dialogOpen)return{error:novaBusy};
+  if(pasting)return{error:'A paste is still running. Try again when it is done.'};
+  /* its result toasts never reach another call's tap: this call reads its result from out; a busy refusal shown as
+     it starts is its answer too */
   const out=[];out.untapped=true;
-  const p=novaAskTransfer(dest,d.label,go,clashes,cut,out);
-  const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
-  if(w.late){
-    if(out.clicked)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
-    return{ok:true,said:'The question is on screen; click '+Go+' to run it.',plan:'Read this to the user: '+Go+' '+novaNames(go.map(novaRel))+' into '+d.label+'.'};}
-  if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
-  if(out.cancelled)return{ok:true,said:'You cancelled it. Nothing was '+done+'.'};
-  const said=out[out.length-1];
-  if(!w.v)return{error:said||'Nothing was '+done+'.'};
-  if(w.v.failed?.length)return{error:said||'Some items could not be '+done+'.'};
-  return{ok:true,said:(said||'Done')+'.'};
-}
-/* Helm's question for a move or copy Nova asked for, like Delete's: Cancel, and Move or Copy as the default (Enter);
-   Esc cancels. Clicked, it runs (transferInto; the result toast goes to out, untapped once the call has answered) */
-async function novaAskTransfer(dest,label,go,clashes,cut,out){
-  const n=go.length,what=n===1?baseName(go[0]):itemsText(n),Go=cut?'Move':'Copy';
-  const body=novaNames(go.map(novaRel))+' '+(n===1?'goes':'go')+' into '+label+'.'+
-    (clashes.length?' '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already there: the '+(cut?'moved':'copied')+' one gets a number added, both are kept.':'');
-  const c=await askChoice(Go+' '+what+' to '+label+'?',body,[['cancel','Cancel'],['go',Go,true]]);
-  if(c!=='go'){out.cancelled=true;return null;}
-  out.clicked=true;
-  const say=m=>{out.push(m);toast(m,4000,out.untapped?{untapped:true}:undefined);};
-  if(pasting){say('A paste is still running. Try again when it is done.');return null;}
-  /* a busy refusal shown as it starts is its answer too */
   const tap=[];let p;TOAST_TAPS.add(tap);
   try{p=transferInto(dest,go,cut,cut?'nova move':'nova copy',SIDE_FILES()?'keepBoth':undefined,out);}finally{TOAST_TAPS.delete(tap);}
-  const v=await p.catch(e=>{log.warn('nova','transfer failed',{});out.push('The '+(cut?'move':'copy')+' failed.');return null;});
-  if(!v&&!out.length&&tap.length)out.push(tap[tap.length-1]);
-  return v;
+  const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
+  if(w.late)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
+  if(w.e){log.warn('nova','transfer failed',{});return{error:'The '+verb+' failed.'};}
+  const said=out[out.length-1]||tap[tap.length-1];
+  if(!w.v)return{error:said||'Nothing was '+done+'.'};
+  if(w.v.failed?.length)return{error:said||'Some items could not be '+done+'.'};
+  return{ok:true};
 }
 const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or folders: paths from the sidebar folder, or their names'};
+/* close_panel's panels: the name in the phrase ("I approve closing settings"), open, close, and what stops it */
+const NOVA_PANELS={
+  settings:{name:'settings',open:()=>!!PF.el,close:()=>closePrefs(true)},
+  ship:{name:'Ship',open:()=>!!SH.el,close:()=>closeShip(true)},
+  control_center:{name:'the Control center',open:()=>!!CC.el,close:()=>ccClose(true)},
+  whats_new:{name:"What's new",words:['whats','new'],open:()=>!!WN.el,close:()=>wnClose()},
+  search:{name:'the search bar',open:()=>!!SP.open,close:()=>spClose(true)},
+  claude_list:{name:'the Claude list',open:()=>!!cpAnchor,close:()=>closeCPop()},
+  peek:{name:'the peek',open:()=>!!peek,close:()=>closePeek(true),
+    check:()=>peek?.v.dirty?{error:baseName(peek.path)+' in the peek has unsaved changes. Save them first (helm_action file.save).'}:null},
+  agent_panel:{name:'the agent panel',words:['cockpit'],open:()=>!!CK.panel,close:()=>ckPanel(false,true)},
+  machine:{name:'the Machine dropdown',open:()=>!!MC.drop,close:()=>mdClose(true)},
+  menu:{name:'the menu',open:()=>!!menu,close:()=>closeMenu(true)}};
 Object.assign(NOVA_TOOLS,{
   search_files:{
     decl:{name:'search_files',description:"Finds files (or folders) under the sidebar folder by name, fuzzy, and shows them in Helm's search bar.",
@@ -13360,12 +13755,15 @@ Object.assign(NOVA_TOOLS,{
       if(!r.items?.length)return{ok:true,said:'No file names match that.'};
       return{ok:true,said:novaS(r.total,'file matches','files match')+(r.total>10?'; the best 10:':''),items:r.items.map(x=>novaRel(x.path)),count:r.total};}},
   search_in_files:{
-    decl:{name:'search_in_files',description:"Finds text inside the files under the sidebar folder (or one project's), and shows the matches in Helm's search bar.",
-      parameters:{type:'object',properties:{text:{type:'string',description:'The text to find (case ignored)'},project:{...NOVA_PROJ,description:'Only this project (optional)'}},required:['text']}},
+    decl:{name:'search_in_files',description:"Finds text inside the files under the sidebar folder (or one project's, or one folder's), and shows the matches in Helm's search bar.",
+      parameters:{type:'object',properties:{text:{type:'string',description:'The text to find (case ignored)'},project:{...NOVA_PROJ,description:'Only this project (optional)'},
+        folder:{type:'string',description:'Only this folder: its path from the sidebar folder, or its name (optional)'}},required:['text']}},
     run:async(a,ctx)=>{
       const q=novaStr(a.text).slice(0,500);if(!q)return{error:'Say what text to look for.'};
       let dir=spRoot(),where='',scope={type:'root'};
       if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;dir=m.item;where=' in '+m.label;scope={type:'project',path:m.item};}
+      else if(novaStr(a.folder)){const f=await novaItem(a.folder,'folder',ctx,{root:true});if(f.error)return f;
+        if(!isRoot(f.item.path)){dir=f.item.path;where=' in '+f.label;scope={type:'folder',path:dir};}}
       const r=await novaGrep({dir,root:spRoot(),query:q,case:false,word:false,regex:false,include:'',exclude:''},ctx);
       if(r.error)return r;
       novaShowSearch('content',q,scope);
@@ -13399,28 +13797,38 @@ Object.assign(NOVA_TOOLS,{
       return{ok:true,said:m.label+(s.branch?', branch '+s.branch:'')+': '+(n?novaS(n,'changed file','changed files'):'nothing to commit')+sync+'.',
         items:s.ch.map(c=>(W[c.st]||'changed')+': '+novaRel(c.path)),count:n};}},
   move_items:{
-    decl:{name:'move_items',description:"Moves files or folders into a folder under the sidebar folder, after the user's click on Move in Helm's own question on screen (Nova cannot confirm it). Say what goes where; answers what the user chose.",
+    decl:{name:'move_items',description:"Moves files or folders into a folder under the sidebar folder, after the user's spoken approval. A name already there is kept: the moved one gets a number added.",
       parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to move them into'}},required:['items','to']}},
     run:(a,ctx)=>novaTransfer(a,ctx,true)},
   copy_items:{
-    decl:{name:'copy_items',description:"Copies files or folders into a folder under the sidebar folder, after the user's click on Copy in Helm's own question on screen (Nova cannot confirm it). Say what goes where; answers what the user chose.",
+    decl:{name:'copy_items',description:"Copies files or folders into a folder under the sidebar folder, after the user's spoken approval. A name already there is kept: the copy gets a number added.",
       parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to copy them into'}},required:['items','to']}},
     run:(a,ctx)=>novaTransfer(a,ctx,false)},
   rename_item:{app:true,
-    decl:{name:'rename_item',description:'Renames a file or folder under the sidebar folder (never over a name that is taken).',
+    decl:{name:'rename_item',description:"Renames a file or folder under the sidebar folder (never over a name that is taken), after the user's spoken approval.",
       parameters:{type:'object',properties:{item:{type:'string',description:'Its path from the sidebar folder, or its name'},new_name:{type:'string',description:'The new name'}},required:['item','new_name']}},
     run:async(a,ctx)=>{
       const nn=novaStr(a.new_name).slice(0,260);if(!nn)return{error:'Say the new name.'};
       if(/[\\/]/.test(nn))return{error:'A name has no \\ or / in it. To put it in another folder, move it.'};
+      /* a name Windows refuses is refused before the user is asked to approve it */
+      if(/^[. ]+$|[<>:"|?*\x00-\x1f]|[. ]$/.test(nn))return{error:'Windows does not take that name.'};
       const m=await novaItem(a.item,'any',ctx,{verb:'rename'});if(m.error)return m;
       if(ctx.cancelled)return novaOff;
       if(dialogOpen)return{error:novaBusy};
       if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
-      const p=m.item.path;let x;
+      const p=m.item.path,act='renaming '+baseName(p)+' to '+nn;
+      if(baseName(p)===nn)return{ok:true,said:'It is called '+nn+' already.'};
+      const taken=await novaEntry(inDir(FS.parent(p),nn));
+      if(taken&&FS.norm(taken.path)!==FS.norm(p))return{error:nn+' is already there. Pick another name.'};
+      const g=await novaApprove(ctx,{tool:'rename_item',key:'rename_item|'+FS.norm(p)+'|'+nn,act,words:novaWordsOf(act,[...novaFileWords([p]),nn])});
+      if(g)return g;
+      if(dialogOpen)return{error:novaBusy};
+      if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
+      let x;
       try{x=await novaTapped(()=>withBusy([deepOp(p)],()=>desktop.helm.rename(p,nn)));}catch(e){return{error:e?.message||String(e)};}
       const np=x.r;if(!np)return{error:x.tap[x.tap.length-1]||'Nothing was renamed.'};
       if(np!==p){followMove(p,np);await reloadDir(FS.parent(p));refreshFor(FS.parent(p));}
-      return{ok:true,said:'Renamed '+m.label+' to '+baseName(np)+'.'};}},
+      return{ok:true};}},
   new_folder:{app:true,
     decl:{name:'new_folder',description:'Makes a new folder with a name, in a folder under the sidebar folder (the sidebar folder itself if no parent is given).',
       parameters:{type:'object',properties:{parent:{type:'string',description:'The folder to make it in (optional)'},name:{type:'string',description:"The new folder's name"}},required:['name']}},
@@ -13432,25 +13840,30 @@ Object.assign(NOVA_TOOLS,{
       let x;try{x=await novaTapped(()=>withBusy([intoOp(d.item.path)],()=>desktop.helm.newFolder(d.item.path,nm)));}catch(e){return{error:e?.message||String(e)};}
       if(!x.r)return{error:x.tap[x.tap.length-1]||'No folder was made.'};
       await showPasted(d.item.path);
-      return{ok:true,said:'Made the folder '+novaRel(x.r)+'.'};}},
+      return{ok:true};}},
   delete_items:{app:true,
-    decl:{name:'delete_items',description:"Asks the user, in Helm's own question on screen, to move files or folders to the Recycle Bin; only the user's click there deletes (Nova cannot confirm it). Answers what the user chose.",
+    decl:{name:'delete_items',description:"Moves files or folders to the Recycle Bin (never deletes for good), after the user's spoken approval.",
       parameters:{type:'object',properties:{items:NOVA_ITEMS},required:['items']}},
     run:async(a,ctx)=>{
       const r=await novaItems(a.items,ctx,'delete');if(r.error)return r;
       if(ctx.cancelled)return novaOff;
       if(dialogOpen)return{error:novaBusy};
       const paths=r.items.map(x=>x.path),what=paths.length===1?novaRel(paths[0]):itemsText(paths.length);
-      /* toasts count only while it starts (busy) and its own result (out) */
+      const dirty=novaDirty(paths);if(dirty)return{error:dirty+' has unsaved changes. Save or close it first; nothing was deleted.'};
+      const act='deleting '+(paths.length===1?baseName(paths[0]):paths.length+' items');
+      const g=await novaApprove(ctx,{tool:'delete_items',key:'delete_items|'+paths.map(p=>FS.norm(p)).sort().join('|'),act,
+        words:novaWordsOf(act,[...novaFileWords(paths),'items','files',String(paths.length)])});
+      if(g)return g;
+      if(dialogOpen)return{error:novaBusy};
+      /* to the Recycle Bin with no question (the user approved it); toasts count only while it starts (busy) and its own result (out) */
       const out=[],tap=[];let p;TOAST_TAPS.add(tap);
-      try{p=deleteItems(paths,false,out);}finally{TOAST_TAPS.delete(tap);}
+      try{p=deleteItems(paths,false,out,true);}finally{TOAST_TAPS.delete(tap);}
       const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
-      if(w.late)return{ok:true,said:'Helm asks on screen whether to move '+what+' to the Recycle Bin; only a click on Delete there deletes.'};
+      if(w.late)return{ok:true,said:'Deleting goes on; Helm shows when it is done.'};
       if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
-      if(out.cancelled)return{ok:true,said:'You cancelled it. Nothing was deleted.'};
       const gone=(await Promise.all(paths.map(novaEntry))).filter(x=>!x).length,said=out[out.length-1]||tap[tap.length-1];
       if(!gone)return{error:said||'Nothing was deleted.'};
-      return{ok:true,said:(said||'Moved '+what+' to the Recycle Bin')+'.'};}},
+      return{ok:true};}},
   file_view:{
     decl:{name:'file_view',description:'Switches the open file (the peek, else the file window in front) to its Preview, Edit or Diff view.',
       parameters:{type:'object',properties:{tab:{type:'string',enum:['preview','edit','diff']}},required:['tab']}},
@@ -13462,7 +13875,23 @@ Object.assign(NOVA_TOOLS,{
       await novaWait(v.ready,novaLeft(ctx,5000),ctx);if(ctx.cancelled)return novaOff;
       if(!(v.tabs?.()||[]).includes(n))return{error:baseName(v.path)+' has no '+n+' view'+(n==='Diff'?': it has no changes since the last commit.':'.')};
       if(v.tab!==n)v.show(n);
-      return{ok:true,said:baseName(v.path)+' shows '+n+'.'};}}});
+      return{ok:true};}},
+  /* what Esc closes, by name (the user: "close the settings window"); windows close with helm_action win.close */
+  close_panel:{
+    decl:{name:'close_panel',description:"Closes one of Helm's panels, after the user's spoken approval: Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown or an open menu. Windows close with helm_action win.close.",
+      parameters:{type:'object',properties:{what:{type:'string',enum:Object.keys(NOVA_PANELS)}},required:['what']}},
+    run:async(a,ctx)=>{
+      const k=novaStr(a.what).toLowerCase().replace(/[\s-]+/g,'_'),P=Object.hasOwn(NOVA_PANELS,k)?NOVA_PANELS[k]:null;
+      if(!P)return{error:'Say which: '+novaOr(Object.keys(NOVA_PANELS))+'.'};
+      if(!P.open())return{ok:true,said:P.name[0].toUpperCase()+P.name.slice(1)+' is not open.'};
+      if(dialogOpen)return{error:novaBusy};
+      const bad=P.check?.();if(bad)return bad;
+      const act='closing '+P.name;
+      const g=await novaApprove(ctx,{tool:'close_panel',key:'close_panel|'+k,act,words:novaWordsOf(act,P.words||[])});if(g)return g;
+      if(!P.open())return{ok:true,said:P.name[0].toUpperCase()+P.name.slice(1)+' is closed.'};
+      if(dialogOpen)return{error:novaBusy};
+      P.close();
+      return{ok:true};}}});
 
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:
