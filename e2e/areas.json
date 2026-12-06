@@ -118,6 +118,7 @@
       { "anchor": "/* ==================== settings: fonts and size", "tags": ["@settings"] },
       { "anchor": "/* ==================== keyboard shortcuts: one table", "tags": ["@hotkeys"] },
       { "anchor": "/* ==================== Settings sheet ====================", "tags": ["@settings", "@admin"] },
+      { "anchor": "/* ---- Settings > Nova: the Google AI keys", "tags": ["@settings", "@nova"] },
       { "anchor": "/* ==================== shells ====================", "tags": ["@terminal", "@admin"] },
       { "anchor": "/* ==================== shared state ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== changed files ====================", "tags": ["@git", "@rail"] },

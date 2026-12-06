@@ -12,6 +12,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ### Added
 
 - Right-click a folder in the sidebar (or empty sidebar space) and pick New file: an empty "New file" appears with its name ready to type, extension and all.
+- Settings > Nova: add your own Google AI keys for Nova, test them, and see what Nova sends to Google.
 
 ### Changed
 

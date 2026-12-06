@@ -846,6 +846,16 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-row .lb .restart{margin-top:7px}
 .pf-row .url{font-family:var(--mono);user-select:text;overflow-wrap:anywhere}
 .pf-row a.mini{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
+/* Settings > Nova: the key list (a "missing" mark, the test's answer) and the add row (fields as the Ship table's) */
+.nova-add{box-shadow:inset 0 .5px 0 var(--hair)}
+.nova-add .lb{flex:none}
+.nova-add input{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12px*var(--k))}
+.nova-add input[type=password]{flex:1.6}
+.nova-add input:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.nova-miss{margin-left:6px;padding:0 6px;border-radius:5px;background:rgba(255,159,10,.18);color:var(--orange);font-size:calc(10.5px*var(--k));font-weight:600}
+.pf-row .lb .nova-st:empty,.nova-msg:empty{display:none}
+.pf-row .lb .nova-st.ok{color:var(--green)}.pf-row .lb .nova-st.bad{color:var(--orange)}
+.nova-msg{padding:0 0 calc(9px*var(--k));font-size:calc(11px*var(--k));color:var(--dim)}
 .prefs select{appearance:none;-webkit-appearance:none;min-width:calc(150px*var(--k));height:calc(26px*var(--k));padding:0 26px 0 9px;border-radius:7px;border:0;cursor:pointer;font-size:calc(12px*var(--k));
   background:rgba(255,255,255,.09) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffffaa' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center}
 .prefs select:focus-visible,.prefs .mini:focus-visible,.prefs .switch:focus-visible,.pf-shell .def:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
@@ -2625,7 +2635,7 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true,nova:true,novaShow:true};
 const HISTORY_OPTS=[1000,2000,5000,10000];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
@@ -2932,6 +2942,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice assistant talk speak listen gemini google ai key keys api free'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
  {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
@@ -3010,7 +3021,16 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  hooks:()=>IN_TAURI?`<div class="pf-row top"><div class="lb">Claude Code hooks<small>More reliable states: Claude Code tells Helm when it starts, waits and stops (a small file per window, never your prompts). They also say which subagents and background commands run, and tell each Claude in a Helm window to save HTML mockups in the project's mockups folder, where Helm shows them. Helm's installer adds six entries to Claude Code's settings.json (or Helm does at its start), after a backup (kept with Helm's own data); nothing else changes, and an Uninstall stays. Applies to new Claude sessions.</small><small data-out="hooks">Checking…</small></div><button class="mini" data-act="hooks-install" hidden>Install…</button><button class="mini" data-act="hooks-uninstall" hidden>Uninstall</button></div>`
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" title="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
- convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`};
+ convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
+ /* Nova (see "Settings > Nova" below): the keys live in the Helm app; the demo only says so */
+ novaOn:()=>`<div class="pf-row top"><div class="lb">Nova<small>Talk to Nova by voice. Wakes on a click (and later on "Hey Nova").</small></div>${pfSwitch('nova','Nova',SET.nova!==false)}</div>`,
+ novaShow:()=>`<div class="pf-row"><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
+ novaKeys:()=>IN_TAURI?`<div data-out="novaKeys">${novaListHTML()}</div><div class="pf-row nova-add"><div class="lb">Add a key</div><input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini" data-act="nova-save">Save</button></div><div class="nova-msg" data-out="novaMsg" role="status"></div>`
+  :`<div class="pf-row top"><div class="lb">Your keys<small>Google AI keys are kept in the Helm app, in Windows Credential Manager. This demo has none.</small></div></div>`,
+ novaAbout:()=>`<div class="pf-row top"><div class="lb">What Nova is<small>A voice assistant inside Helm: ask it for information, or for work that it hands to a Claude window. Nothing goes to Google until you call Nova.</small></div></div>`+
+  `<div class="pf-row top"><div class="lb">What Nova sends to Google<small>Nova uses your own free Google AI key. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div></div>`+
+  `<div class="pf-row top"><div class="lb">Get a free key<small>1. Open AI Studio and sign in with your Google account.<br>2. Click Get API key and create a key.<br>3. ${IN_TAURI?'Copy it and paste it here, in Add a key.':'Copy it and paste it into Settings &gt; Nova in the Helm app.'}</small></div>${IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`}</div>`+
+  `<div class="pf-row top"><div class="lb"><small>Several keys: Nova uses the next one only when a key stops working, never to go past Google's daily free limit.</small></div></div>`};
 /* the hooks row: installed or not, from Claude Code's settings.json */
 async function pfHooks(){
   if(!IN_TAURI||!PF.el)return;const out=PF.el.querySelector('[data-out=hooks]');if(!out)return;
@@ -3037,7 +3057,7 @@ function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
     news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[['Nova',['novaOn','novaShow']],['Google AI keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -3056,7 +3076,7 @@ function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,startAdmin:ADMIN.start,updateStart:UPS.on};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,nova:SET.nova!==false,novaShow:SET.novaShow!==false,startAdmin:ADMIN.start,updateStart:UPS.on};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -3081,6 +3101,7 @@ function pfShow(id,anim){
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
   if(id==='news')pfNews();
   if(id==='agents'){pfHooks();amRead();}
+  if(id==='nova')pfNovaKeys();
   pfButtons();
 }
 /* which: 'keys' opens Keyboard shortcuts, anything else Settings at the last section shown;
@@ -3166,6 +3187,7 @@ function pfClick(e){
     else if(k==='notify'){SET.notify=SET.notify===false;applySettings(true);}
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);}
+    else if(k==='nova'||k==='novaShow'){SET[k]=SET[k]===false;applySettings(true);}
     else if(k==='updateStart'){const on=!UPS.on;UPS.on=on;pfSync();
       desktop.helm.updateSettings(on).catch(err=>{UPS.on=!on;pfSync();toast('Could not save the setting: '+(err.message||err));});}
     else if(k==='startAdmin'){
@@ -3186,6 +3208,10 @@ function pfClick(e){
   else if(a==='restart'){closePrefs(true);restartApp();}
   else if(a==='hooks-install')hooksInstall();
   else if(a==='hooks-uninstall')hooksUninstall();
+  else if(a==='nova-save')novaSave();
+  else if(a==='nova-test')novaTest(t.closest('[data-act]').dataset.id);
+  else if(a==='nova-rm')novaRemove(t.closest('[data-act]').dataset.id);
+  else if(a==='nova-studio')desktop.helm.openLink(NOVA_AISTUDIO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='conv-add'||a==='conv-rm'||a==='conv-reset'){
     if(a==='conv-add')SHIPCONV.push({p:'',br:'main',before:'',twice:false});
     else if(a==='conv-rm')SHIPCONV.splice(+t.closest('[data-act]').dataset.i,1);
@@ -3221,6 +3247,61 @@ function prefsKey(e){
     return true;}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0'))return false;
   return true;
+}
+
+/* ---- Settings > Nova: the Google AI keys (the Helm app; Rust nova.rs keeps each secret in Windows Credential Manager) ----
+   A key goes from its password field straight to Rust on Save, and the field is emptied at once, success or not:
+   the key is never kept in the page (not in the DOM, store, the log, a toast or a message). The page only sees a
+   key's id, label and last four characters. SET.nova and SET.novaShow are the section's switches. */
+const NOVA_AISTUDIO='https://aistudio.google.com/apikey';
+/* the key list as Rust gave it last (null until read), and whether a Save is on its way */
+const NOVA={keys:null,busy:false};
+const NOVA_MISSING='This key is missing from Windows Credential Manager. Remove it and add it again.';
+const NOVA_TEST={ok:'Works',invalid:'Google refused this key',quota:"Today's free limit is used up",network:'Cannot reach Google'};
+const novaTestText=r=>NOVA_TEST[r?.reason]||'Google answered with an error'+(r?.status!=null?' (status '+r.status+')':'');
+/* a Rust error as a sentence: ENOENT is a key whose secret is gone; other codes lose their prefix */
+const novaErr=e=>{const m=String(e?.message??e);return m.startsWith('ENOENT')?NOVA_MISSING:m.replace(/^[A-Z]+:\s*/,'');};
+/* empty once trimmed and rid of one pair of quotes (Rust's clean_key refuses it too) */
+const novaBlank=raw=>{let k=raw.trim();const q=k[0];if(k.length>=2&&(q==='"'||q==="'")&&k.endsWith(q))k=k.slice(1,-1).trim();return !k;};
+function novaListHTML(){
+  const l=NOVA.keys;
+  if(!l)return '<div class="pf-row"><div class="lb"><small>Loading...</small></div></div>';
+  if(!l.length)return '<div class="pf-row nova-none"><div class="lb"><small>No keys yet. Add one below.</small></div></div>';
+  return l.map(k=>`<div class="pf-row" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:''}<small>${k.missing?'Not in Windows Credential Manager':'...'+esc(k.last4)}</small><small class="nova-st" data-nova-st role="status"></small></div><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
+}
+const novaMsg=txt=>{const o=PF.el?.querySelector('[data-out=novaMsg]');if(o)o.textContent=txt;};
+/* re-reads the keys and redraws their list (the add row and its message stay) */
+async function pfNovaKeys(){
+  if(!IN_TAURI)return;
+  try{NOVA.keys=await desktop.helm.novaKeys();}
+  catch(e){NOVA.keys=NOVA.keys||[];novaMsg('Could not read the keys: '+novaErr(e));}
+  const box=PF.el?.querySelector('[data-out=novaKeys]');if(box)box.innerHTML=novaListHTML();
+}
+async function novaSave(){
+  const el=PF.el;if(!el||NOVA.busy)return;
+  const lf=el.querySelector('[data-nova=label]'),kf=el.querySelector('[data-nova=key]');if(!lf||!kf)return;
+  let key=kf.value;const label=lf.value;kf.value='';
+  if(novaBlank(key)){novaMsg('The key is empty. Paste the key from AI Studio.');return;}
+  NOVA.busy=true;novaMsg('Saving...');
+  try{const k=await desktop.helm.novaKeyAdd(label,key);lf.value='';novaMsg('Saved '+k.label+'.');}
+  catch(e){const m=String(e?.message??e);novaMsg(m.startsWith('EINVAL')?'That does not look like a key. Copy it again from AI Studio.':'Could not save the key: '+novaErr(e));}
+  key='';NOVA.busy=false;
+  await pfNovaKeys();
+}
+async function novaTest(id){
+  const st=()=>[...(PF.el?.querySelectorAll('[data-nova-id]')||[])].find(r=>r.dataset.novaId===id)?.querySelector('[data-nova-st]');
+  let s=st();if(s){s.className='nova-st';s.textContent='Testing...';}
+  let txt,ok=false;
+  try{const r=await desktop.helm.novaKeyTest(id);txt=novaTestText(r);ok=r?.reason==='ok';}catch(e){txt=novaErr(e);}
+  s=st();if(s){s.textContent=txt;s.classList.add(ok?'ok':'bad');}
+}
+/* asks first (askChoice closes Settings), then opens Settings > Nova again */
+async function novaRemove(id){
+  const k=NOVA.keys?.find(x=>x.id===id);if(!k)return;
+  const r=await askChoice('Remove this key?','Helm removes "'+k.label+'" from Nova and from Windows Credential Manager. You can add a key again at any time.',[['cancel','Cancel',false,true],['remove','Remove',true]]);
+  let err='';
+  if(r==='remove')try{await desktop.helm.novaKeyRemove(id);NOVA.keys=NOVA.keys.filter(x=>x.id!==id);}catch(e){err='Could not remove the key: '+novaErr(e);}
+  PF.last='nova';openPrefs();if(err)novaMsg(err);
 }
 
 /* ==================== shells ==================== */
@@ -10971,6 +11052,9 @@ function tauriDesktop(){
       agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
+      /* Nova's Google AI keys (Settings > Nova): the list ([{id,label,last4,missing}]), adding one (the key goes to
+         Credential Manager, only its KeyInfo comes back), removing one, and a test ({reason,status}) */
+      novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
