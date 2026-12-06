@@ -163,6 +163,7 @@
       { "anchor": "/* start of the app: asks whether to bring back", "tags": ["@boot"] },
       { "anchor": "async function startReal(", "tags": ["@boot"] },
       { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
+      { "anchor": "/* ==================== Nova in the tour and the one-time card", "tags": ["@onboarding", "@nova"] },
       { "anchor": "/* ==================== Nova on the board (round 34 C)", "tags": ["@nova"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
       { "anchor": "/* ==================== Update check: a popup at the bottom left", "tags": ["@update"] },

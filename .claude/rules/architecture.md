@@ -67,6 +67,7 @@ All page code is the one inline script in `helm.html`. The full walkthrough, the
 - `#nova` (built by `novaMount` on first show, after `#board` in `#surface`, z-index 22) draws `mockups/round34/c-motes.html` on two canvases; keep the look as the user picked it. State `NOVA` (shared with Settings > Nova: never reuse its `g`, `lang`, `saveT`, `keys`, `prefs` fields), `nova*` functions; phase 2 uses `novaSetState`, `novaLevel`, `novaCaption`, `novaOnTalk`.
 - No frame while hidden, `document.hidden`, or at rest while `mxAway()` or reduced motion (`novaRun`); 30 fps at rest, 60 otherwise; geometry only in `novaGeo` at mount. Only `.nova-hit` takes the mouse; its wheel never reaches what is under it. `clampAll` ends with `novaClampAll`.
 - `SET.novaShow` is the switch (`novaShow`, `app.nova`); place in `canvas-terminal-nova`. Under automation Nova starts hidden until shown (`NOVA.auto`), as the tour does. Tests: `e2e/tests/nova.spec.ts`.
+- The tour's Nova step and the one-time card (round 36 C; `ONB_NOVA`, `onbNovaSave`, `novaIntroMaybe`) show Nova through `novaHold`, which changes no switch and saves no place. Their key Save reuses Settings' `novaAddKey` / `novaTestKey`; never a second copy of that flow.
 
 ## Captain's log (round 26, the easter egg)
 

@@ -15,6 +15,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Settings > Google AI keys: add your own Google AI keys for Nova, test them, and see what Nova sends to Google.
 - Settings > Nova: pick Nova's voice from 30 Google voices (female, male or neutral, each with a description) and its personality: Straight, Wisecracker, Butler AI, Coach or your own description, with a humor level.
 - Nova appears on the board: a glowing sphere you can drag anywhere and resize with the mouse wheel (420 to 1280 px). Ctrl+Shift+Y shows or hides it.
+- The welcome tour introduces Nova and lets you paste your Google AI key right there, and existing users see a one-time card to set it up.
 
 ### Changed
 

@@ -267,6 +267,13 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - The user asked for a **description under every voice** (Google's first sentence, such as "Soft, calm, and soothing voice with a higher pitch").
 - Whatever the persona, Nova teases no one but the user, never jokes about people the user works with, and humor None means no jokes at all. "Your own" words come after Helm's fixed rules, so Nova still never answers Claude's questions itself and still asks before moving files.
 
+## Nova in the welcome tour (round 36, 2026-12-06)
+
+- Picked option C, "Set up inside" (`mockups/round36/c-setup-inside.html`): the tour gets a sixth step, **Nova**, before "You are ready". It spotlights Nova's sphere with a round cutout and a wider card beside it: what Nova does, the two steps to get a key (a free key at aistudio.google.com/apikey, then paste it here; it is kept in Windows Credential Manager), a key field with Save, and the free-tier disclosure. **The key is pasted right in the card**, no trip to Settings. Foot: pips, Skip tour, Later, Next.
+- Save works as Settings > Google AI keys does (add, then test, same messages); a key that works says "Key saved. Click Nova to try it." (phase 1 has no wake word yet). The demo shows the step with a line that keys are added in the Helm app.
+- Users who took the tour before Nova get the same card once (the one-time card, without pips, Back or Skip), after start, only in the app, only with no key saved; Later, Escape or a key that works ends it for good.
+- The builder's calls: the tour shows Nova for the step even when it is hidden and puts it back after; the one-time card does not show while Nova is switched off in Settings.
+
 ## Captain's log, the easter egg (round 26, 2026-12-03)
 
 The user asked for an easter egg on three clicks of Helm's name or icon and picked all of the mockup's ideas together (`mockups/round26/easter-egg-2-all.html`): the icon spins like a ship's wheel, a ship sails along the bottom of the board at the same time as a big terminal types a hello and its checks, and that terminal then grows into a big Captain's log (four counters, Ports of call, Ship's records). The ship and its wake were made richer on request. The first two clicks turn the icon a notch. The app's top bar icon and name left the drag region for it (no maximize on a double-click there); the sidebar header's "Helm" works too, which is the way in the demo. The demo shows sample numbers.

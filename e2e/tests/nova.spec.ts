@@ -538,6 +538,117 @@ test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
   });
 });
 
+/*
+ * The one-time card (round 36 C): the tour's Nova card alone, for a user who took the tour before Nova. novaIntroMaybe
+ * (once after boot) shows it only in the app, with the tour done, no key saved and the card never seen, nothing else
+ * open; never under automation unless forced, so these tests call novaIntroMaybe(true). It shows Nova (hidden here
+ * under automation) and puts it back.
+ */
+test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  test.afterEach(async ({ app }) => {
+    if (app.page.isClosed()) return;
+    await js(app.page, "if(ONB)onbEnd('skipped');store.set(NOVA_INTRO_KEY,null);store.set(ONB_KEY,null);true");
+    await js(app.page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
+    await novaDown(app.page);
+  });
+  const card = (page: Page) => page.locator('.onb.intro');
+  const ready = async (page: Page) => {
+    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+    await js(page, "closePrefs(true);if(ONB)onbEnd('skipped');store.set(ONB_KEY,1);store.set(NOVA_INTRO_KEY,null);true");
+    await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
+  };
+
+  test('after the tour: shows once, Later hides it for good', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    // never by itself under automation
+    expect(await js(page, 'novaIntroMaybe()')).toBe(false);
+    await expect(card(page)).toHaveCount(0);
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(true);
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).locator('h3')).toHaveText('Meet Nova, your voice assistant');
+    // no pips, Back, Skip or Next; Later and the key field
+    await expect(card(page).locator('.onb-pips i')).toHaveCount(0);
+    for (const o of ['back', 'skip', 'next']) await expect(card(page).locator(`[data-o=${o}]`)).toBeHidden();
+    await expect(card(page).locator('[data-o=later]')).toBeVisible();
+    await expect(card(page).locator('[data-onb-key]')).toBeVisible();
+    // Nova is shown for it, under a round cutout
+    await expect(page.locator('#nova')).toBeVisible();
+    expect(await js(page, "getComputedStyle(document.querySelector('.onb-hole')).borderRadius")).toBe('50%');
+    // the arrows do not leave it; Later does, and it never comes again
+    await page.keyboard.press('ArrowRight');
+    await expect(card(page)).toBeVisible();
+    expect(await js(page, 'store.get(NOVA_INTRO_KEY)')).toBeNull();
+    await card(page).locator('[data-o=later]').click();
+    await expect(card(page)).toHaveCount(0);
+    expect(await js(page, 'store.get(NOVA_INTRO_KEY)')).toBe(1);
+    await expect(page.locator('#nova')).toBeHidden();
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await expect(card(page)).toHaveCount(0);
+    // the tour itself is still to be had
+    expect(await js(page, 'store.get(ONB_KEY)')).toBe(1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Escape closes it for good too', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+    expect(await js(page, 'store.get(NOVA_INTRO_KEY)')).toBe(1);
+  });
+
+  test('a key that works is saved from the card, and the card is not asked about again', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(true);
+    const field = card(page).locator('[data-onb-key]');
+    // the field has the focus: a paste goes straight in, and no key reaches a terminal
+    await expect(field).toBeFocused();
+    await typeText(page, 'ok-1234');
+    await card(page).locator('[data-o=nova-save]').click();
+    await expect(field).toHaveValue('');
+    await expect(card(page).locator('.onb-ok')).toHaveText('Key saved. Click Nova to try it.');
+    expect(await js(page, 'store.get(NOVA_INTRO_KEY)')).toBe(1);
+    await expect(card(page).locator('[data-o=later]')).toHaveText('Done');
+    await card(page).locator('[data-o=later]').click();
+    await expect(card(page)).toHaveCount(0);
+    expect(await js<{ last4: string }[]>(page, 'desktop.helm.novaKeys()')).toEqual([expect.objectContaining({ last4: '1234' })]);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('never with a key saved, before the tour, over the tour or over Settings', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    // a key saved
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-5678').then(()=>true)");
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
+    // the tour not taken yet (the tour has the Nova step)
+    await js(page, 'store.set(ONB_KEY,null);true');
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await js(page, 'store.set(ONB_KEY,1);true');
+    // while the tour runs (its first step)
+    await js(page, 'onbStart(true)');
+    await expect(page.locator('.onb')).toBeVisible();
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await expect(card(page)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.onb')).toHaveCount(0);
+    // while Settings is open
+    await js(page, 'openPrefs();true');
+    await expect(page.locator('.prefs.on')).toBeVisible();
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await js(page, 'closePrefs(true);true');
+    await expect(card(page)).toHaveCount(0);
+    // with all of that gone, it shows
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(true);
+    await expect(card(page)).toBeVisible();
+  });
+});
+
 test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
   test.afterEach(async ({ preview }) => novaDown(preview.page));
   for (const [name, body] of boardBodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
