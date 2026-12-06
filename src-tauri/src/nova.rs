@@ -599,6 +599,22 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
     text
 }
 
+/// How Nova refers to itself, from the gender of the voice it speaks with: a man's voice says
+/// he (and the masculine forms in Hebrew), a woman's she, and a neutral voice avoids both.
+pub fn self_reference(voice: &str) -> String {
+    let gender = VOICE_CACHE
+        .lock()
+        .ok()
+        .and_then(|c| c.as_ref().and_then(|v| v.iter().find(|x| x.id == voice).map(|x| x.gender.clone())))
+        .or_else(|| builtin_voices().into_iter().find(|x| x.id == voice).map(|x| x.gender))
+        .unwrap_or_default();
+    match gender.as_str() {
+        "male" => "Your voice is a man's: refer to yourself as a man, with masculine words about yourself (in Hebrew, the masculine verb and adjective forms).".into(),
+        "female" => "Your voice is a woman's: refer to yourself as a woman, with feminine words about yourself (in Hebrew, the feminine verb and adjective forms).".into(),
+        _ => "Your voice has no gender: avoid gendered words about yourself.".into(),
+    }
+}
+
 // ---- the four commands' work (commands.rs wraps these) ---------------------------------
 
 /// Nova's keys, in failover order.
@@ -1038,6 +1054,13 @@ mod tests {
         assert_eq!(c.custom.chars().count(), 1000);
         let short = clean_prefs(NovaPrefs { custom: "Short.".into(), ..NovaPrefs::default() });
         assert_eq!(short.custom, "Short.");
+    }
+
+    #[test]
+    fn self_reference_follows_the_voice_gender() {
+        assert!(self_reference("charon").contains("a man"), "{}", self_reference("charon"));
+        assert!(self_reference("kore").contains("a woman"), "{}", self_reference("kore"));
+        assert!(self_reference("no-such-voice").contains("no gender"));
     }
 
     #[test]

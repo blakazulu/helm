@@ -68,7 +68,7 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 /// tool (the goodbye is the answer's `end`), then the JSON rule.
 pub fn system_text(p: &NovaPrefs) -> String {
     let rules = nova_session::PHASE2_RULES.replace(LIVE_GOODBYE, ".");
-    format!("{} {} {}", nova::persona_prompt(p), rules, JSON_RULE)
+    format!("{} {} {} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), rules, JSON_RULE)
 }
 
 // ---- the user's words -----------------------------------------------------------------------

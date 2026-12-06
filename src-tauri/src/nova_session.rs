@@ -320,7 +320,7 @@ pub struct Env {
 
 /// The persona's paragraph, then the phase 2 rules.
 pub fn system_text(p: &NovaPrefs) -> String {
-    format!("{} {}", nova::persona_prompt(p), PHASE2_RULES)
+    format!("{} {} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES)
 }
 
 /// Claims the slot, picks a key, opens the speaker and the microphone, and returns the

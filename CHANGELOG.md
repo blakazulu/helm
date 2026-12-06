@@ -26,6 +26,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Nova refers to itself as a man with a man's voice and as a woman with a woman's voice (in Hebrew too), and not at all with a neutral voice.
 - When Helm cannot read its settings file, changing a setting no longer replaces the file with the defaults: the change is refused and the file stays as it was.
 
 ## [0.15.2] - 2026-12-05
