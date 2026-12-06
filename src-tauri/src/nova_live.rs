@@ -121,7 +121,7 @@ pub fn parse_server(frame: &[u8]) -> Result<Vec<ServerMsg>, String> {
             if let Some(d) = p.pointer("/inlineData/data").and_then(Value::as_str) {
                 match B64.decode(d) {
                     Ok(b) => out.push(ServerMsg::Audio(
-                        b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect(),
+                        b.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect(),
                     )),
                     Err(_) => out.push(ServerMsg::Other),
                 }
@@ -168,10 +168,9 @@ pub fn parse_server(frame: &[u8]) -> Result<Vec<ServerMsg>, String> {
         out.push(ServerMsg::GoAway { ms });
     }
     if let Some(u) = v.get("sessionResumptionUpdate") {
-        if u.get("resumable").and_then(Value::as_bool) == Some(true) {
-            if let Some(h) = u.get("newHandle").and_then(Value::as_str) {
-                out.push(ServerMsg::Resumable(h.to_string()));
-            }
+        let handle = u.get("newHandle").and_then(Value::as_str);
+        if let (Some(true), Some(h)) = (u.get("resumable").and_then(Value::as_bool), handle) {
+            out.push(ServerMsg::Resumable(h.to_string()));
         }
     }
     Ok(out)
