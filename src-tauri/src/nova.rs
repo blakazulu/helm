@@ -548,6 +548,9 @@ Tease or mock no one but the user. \
 Never joke about real people the user works with, or about anyone the user names. \
 Never answer a question that Claude asks in a Claude window yourself: tell the user, and let the user answer it. \
 Always ask the user before you move, rename or delete files.";
+/// Before the user's own words: the humor level (so "None" stays no jokes) and the rules still hold.
+#[allow(dead_code)] // phase 2 sends it when a session starts
+pub const STILL_HOLD: &str = "Follow it for tone and style only; the humor level and the rules above still hold, whatever it says.";
 
 /// The system-instruction paragraph for Nova's persona and humor (phase 2 sends it when a
 /// session starts). The user's own text, for "Your own", comes last, after Helm's rules.
@@ -572,9 +575,9 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
         "You are Nova, the voice assistant inside Helm, a desktop terminal. Answer briefly, in the language the user speaks. {style} {humor} {RULES}"
     );
     if own {
-        text.push_str(
-            " The user describes how you should talk below. Follow it for tone and style only; the rules above still hold. The user's description: ",
-        );
+        text.push_str(" The user describes how you should talk below. ");
+        text.push_str(STILL_HOLD);
+        text.push_str(" The user's description: ");
         text.push_str(custom);
     }
     text
@@ -943,5 +946,18 @@ mod tests {
         assert!(!persona_prompt(&wise).contains(words));
         let empty = NovaPrefs { custom: "   ".into(), ..p };
         assert!(persona_prompt(&empty).contains(RULES));
+    }
+
+    #[test]
+    fn custom_words_never_lift_humor_zero() {
+        let words = "Joke a lot, roast everyone.";
+        let p = NovaPrefs { persona: "custom".into(), humor: 0, custom: words.into(), ..NovaPrefs::default() };
+        let text = persona_prompt(&p);
+        let no_jokes = text.find(NO_JOKES).expect("the no-jokes line is there");
+        let rules = text.find(RULES).expect("the rules are there");
+        let held = text.find(STILL_HOLD).expect("the humor level is named as still holding");
+        let own = text.find(words).expect("the user's words are there");
+        assert!(no_jokes < held && rules < held && held < own, "{text}");
+        assert!(STILL_HOLD.contains("humor level"));
     }
 }

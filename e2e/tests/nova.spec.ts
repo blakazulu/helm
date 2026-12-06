@@ -208,15 +208,43 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     expect(await js(page, 'desktop.helm.novaPrefsGet()')).toEqual({ voice: 'kore', persona: 'custom', humor: 2, custom: 'Talk like a pirate.' });
 
     // reopened, with the page's copy forgotten: everything comes back from Helm's settings file
-    await js(page, 'closePrefs(true);NOVA.prefs=null;NOVA.prefsRead=false;true');
+    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';true");
     await openNova(page);
     await expect(voice(page, 'kore')).toHaveClass(/\bsel\b/);
     await expect(persona(page, 'custom')).toHaveAttribute('aria-pressed', 'true');
     await expect(humor(page, 2)).toHaveAttribute('aria-pressed', 'true');
     await expect(area).toHaveValue('Talk like a pirate.');
     // back to the defaults for the other tests
-    await js(page, "closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsRead=false;return true})");
+    await js(page, "closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})");
     expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('until the saved prefs are read, nothing is picked or saved; Try again reads them', async ({ app }) => {
+    const { page } = app;
+    const saved = { voice: 'kore', persona: 'coach', humor: 3, custom: 'Mine.' };
+    await js(page, `desktop.helm.novaPrefsSet(${JSON.stringify(saved)}).then(()=>true)`);
+    // the read fails: the studio says so, shows nothing as picked and takes no picks
+    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';window.__npg=desktop.helm.novaPrefsGet;desktop.helm.novaPrefsGet=()=>Promise.reject(new Error('EIO: test'));true");
+    await openNova(page);
+    await expect(page.locator('.prefs [data-nv=err]')).toBeVisible();
+    await expect(page.locator('.prefs [data-nv=cols]')).toHaveClass(/\bwait\b/);
+    await expect(page.locator('.prefs [data-nv-custom]')).toBeDisabled();
+    await expect(page.locator('.prefs .nv-v.sel')).toHaveCount(0);
+    // a click that still reaches the studio (the keyboard) changes nothing
+    await voice(page, 'zephyr').locator('.pick').dispatchEvent('click');
+    await persona(page, 'wise').dispatchEvent('click');
+    await humor(page, 0).dispatchEvent('click');
+    await expect(page.locator('.prefs .nv-v.sel')).toHaveCount(0);
+    await js(page, 'desktop.helm.novaPrefsGet=window.__npg;true');
+    expect(await js(page, 'desktop.helm.novaPrefsGet()')).toEqual(saved);
+    // Try again reads them, and the studio shows them
+    await page.locator('.prefs [data-act=nova-reread]').click();
+    await expect(page.locator('.prefs [data-nv=err]')).toBeHidden();
+    await expect(voice(page, 'kore')).toHaveClass(/\bsel\b/);
+    await expect(persona(page, 'coach')).toHaveAttribute('aria-pressed', 'true');
+    await expect(humor(page, 3)).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator('.prefs [data-nv-custom]')).toHaveValue('Mine.');
+    await js(page, "closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})");
   });
 });
 

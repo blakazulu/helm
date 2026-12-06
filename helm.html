@@ -872,7 +872,9 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-bubble[dir=rtl]{border-radius:12px 12px 4px 12px}
 .nv-bubble .who{display:block;font-size:calc(10.5px*var(--k));font-weight:700;color:var(--teal);margin-bottom:3px;letter-spacing:.02em}
 .nv-hear{margin-top:8px;display:flex;gap:8px;align-items:center}
-.nv-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.nv-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;transition:opacity 160ms ease-out}
+.nv-cols.wait{opacity:.5;pointer-events:none}
+.nv-err{display:flex;align-items:center;gap:10px;margin:10px 2px 0;font-size:calc(11.5px*var(--k));color:var(--orange)}.nv-err[hidden]{display:none}
 .nv-col{border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);padding:12px 12px 8px;display:flex;flex-direction:column;min-width:0}
 .nv-col h3{margin:0 0 4px;font-size:calc(12.5px*var(--k));display:flex;align-items:center;gap:8px}
 .nv-col h3 small{font-weight:400;color:var(--faint);font-size:calc(11px*var(--k))}
@@ -3386,7 +3388,10 @@ const NOVA_PERSONAS=[
 const NOVA_HUMOR=['None','A little','Plenty','Merciless'];
 const NOVA_GENDERS=['all','female','male','neutral'];
 const NOVA_PLAY='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>';
-Object.assign(NOVA,{prefs:null,prefsRead:false,voices:null,g:'all',lang:'en',saveT:0});
+/* prefsState (the app): '' not read yet, 'reading', 'read', 'failed'. Until it is 'read' the studio takes no picks and
+   saves nothing, so the saved prefs are never overwritten with the defaults it shows meanwhile */
+Object.assign(NOVA,{prefs:null,prefsState:'',voices:null,voicesBusy:false,g:'all',lang:'en',saveT:0});
+const novaReady=()=>!IN_TAURI||NOVA.prefsState==='read';
 const novaCap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 /* the prefs as the page keeps them: known persona, humor 0..3, text capped (Rust checks again) */
 function novaCleanPrefs(p){
@@ -3407,51 +3412,65 @@ function novaStudioHTML(){
   return `<div class="nv-stage"><div class="nv-orb" aria-hidden="true"></div><div class="r"><p class="nv-q">Try it: pick something to say, Nova answers with the voice and personality below.</p>`+
     `<div class="nv-chips" data-nv="say">${[['en','"Good morning"'],['he','"בוקר טוב"']].map(([l,t])=>`<button class="nv-chip" data-nv-l="${l}" aria-pressed="${NOVA.lang===l}"${l==='he'?' dir="rtl"':''}>${t}</button>`).join('')}</div>`+
     `<div class="nv-bubble" data-nv="bubble"></div><div class="nv-hear"><button class="mini pri" data-act="nova-hear">Hear it</button><span class="nv-q" data-nv="who"></span></div></div></div>`+
-    `<div class="nv-cols"><div class="nv-col" data-nv="voice"><h3>Voice <small>how Nova sounds</small></h3><div class="nv-chips" role="group" aria-label="Voices to show">${NOVA_GENDERS.map(g=>`<button class="nv-chip" data-nv-g="${g}" aria-pressed="${NOVA.g===g}">${novaCap(g)}</button>`).join('')}</div><div class="nv-list" data-nv="list">${novaVoicesHTML()}</div></div>`+
+    `<p class="nv-err" data-nv="err" role="status" hidden>Could not read Nova's settings, so nothing here can change yet. <button class="mini" data-act="nova-reread">Try again</button></p>`+
+    `<div class="nv-cols${novaReady()?'':' wait'}" data-nv="cols"><div class="nv-col" data-nv="voice"><h3>Voice <small>how Nova sounds</small></h3><div class="nv-chips" role="group" aria-label="Voices to show">${NOVA_GENDERS.map(g=>`<button class="nv-chip" data-nv-g="${g}" aria-pressed="${NOVA.g===g}">${novaCap(g)}</button>`).join('')}</div><div class="nv-list" data-nv="list">${novaVoicesHTML()}</div></div>`+
     `<div class="nv-col" data-nv="persona"><h3>Personality <small>how Nova talks, not its voice</small></h3><div class="nv-plist">${NOVA_PERSONAS.map(x=>`<button class="nv-p" data-nv-p="${x.id}" aria-pressed="${x.id===p.persona}"><b>${esc(x.name)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>`+
-    `<div class="nv-custom"${p.persona==='custom'?'':' hidden'}><textarea data-nv-custom rows="3" maxlength="${NOVA_CUSTOM_MAX}" aria-label="How Nova should talk" placeholder="For example: Talk like a sarcastic movie antihero. Short sentences, lots of jabs at me, still get the work done." spellcheck="false">${esc(p.custom)}</textarea></div>`+
+    `<div class="nv-custom"${p.persona==='custom'?'':' hidden'}><textarea data-nv-custom${novaReady()?'':' disabled'} rows="3" maxlength="${NOVA_CUSTOM_MAX}" aria-label="How Nova should talk" placeholder="For example: Talk like a sarcastic movie antihero. Short sentences, lots of jabs at me, still get the work done." spellcheck="false">${esc(p.custom)}</textarea></div>`+
     `<div class="nv-hl">Humor</div><div class="nv-chips" role="group" aria-label="Humor">${NOVA_HUMOR.map((h,i)=>`<button class="nv-chip" data-nv-h="${i}" aria-pressed="${i===p.humor}">${h}</button>`).join('')}</div></div></div>`;
 }
 /* the studio follows NOVA.prefs in place (the list keeps its scroll, the text area its caret) */
 function novaPaint(){
-  const el=PF.el;if(!el||PF.cur!=='nova')return;const p=novaPrefs(),per=NOVA_PERSONAS.find(x=>x.id===p.persona)||NOVA_PERSONAS[0];
-  for(const r of el.querySelectorAll('[data-nv-v]')){const on=r.dataset.nvV===p.voice;r.classList.toggle('sel',on);r.querySelector('.pick').setAttribute('aria-pressed',String(on));}
-  for(const b of el.querySelectorAll('[data-nv-p]'))b.setAttribute('aria-pressed',String(b.dataset.nvP===p.persona));
-  for(const b of el.querySelectorAll('[data-nv-h]'))b.setAttribute('aria-pressed',String(+b.dataset.nvH===p.humor));
+  const el=PF.el;if(!el||PF.cur!=='nova')return;const p=novaPrefs(),per=NOVA_PERSONAS.find(x=>x.id===p.persona)||NOVA_PERSONAS[0],ok=novaReady();
+  /* until the saved prefs are read nothing shows as picked, and the columns take no clicks */
+  for(const r of el.querySelectorAll('[data-nv-v]')){const on=ok&&r.dataset.nvV===p.voice;r.classList.toggle('sel',on);r.querySelector('.pick').setAttribute('aria-pressed',String(on));}
+  for(const b of el.querySelectorAll('[data-nv-p]'))b.setAttribute('aria-pressed',String(ok&&b.dataset.nvP===p.persona));
+  for(const b of el.querySelectorAll('[data-nv-h]'))b.setAttribute('aria-pressed',String(ok&&+b.dataset.nvH===p.humor));
+  const cols=el.querySelector('[data-nv=cols]');if(cols){cols.classList.toggle('wait',!ok);cols.setAttribute('aria-busy',String(NOVA.prefsState==='reading'));}
+  const ta=el.querySelector('[data-nv-custom]');if(ta)ta.disabled=!ok;
+  const er=el.querySelector('[data-nv=err]');if(er)er.hidden=NOVA.prefsState!=='failed';
   for(const b of el.querySelectorAll('[data-nv-g]'))b.setAttribute('aria-pressed',String(b.dataset.nvG===NOVA.g));
   for(const b of el.querySelectorAll('[data-nv-l]'))b.setAttribute('aria-pressed',String(b.dataset.nvL===NOVA.lang));
   const cu=el.querySelector('.nv-custom');if(cu)cu.hidden=p.persona!=='custom';
   const bb=el.querySelector('[data-nv=bubble]');
   if(bb){bb.dir=NOVA.lang==='he'?'rtl':'ltr';bb.innerHTML=`<span class="who">NOVA</span>${esc(per[NOVA.lang])}`;}
   const v=novaVoiceList().find(x=>x.id===p.voice),who=el.querySelector('[data-nv=who]');
-  if(who)who.textContent='Voice: '+(v?v.name:novaCap(p.voice))+', '+per.name+', humor: '+NOVA_HUMOR[p.humor].toLowerCase();
+  if(who)who.textContent=!ok?(NOVA.prefsState==='failed'?'':"Reading Nova's settings..."):'Voice: '+(v?v.name:novaCap(p.voice))+', '+per.name+', humor: '+NOVA_HUMOR[p.humor].toLowerCase();
 }
 const novaList=()=>{const l=PF.el?.querySelector('[data-nv=list]');if(l)l.innerHTML=novaVoicesHTML();};
-/* opening the section: paints at once from what is known, then reads the prefs and the voices (the app) */
-async function novaStudioLoad(){
+/* opening the section: paints at once from what is known; in the app the saved prefs and the voices are read
+   apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
+function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();}
+async function novaPrefsRead(){
+  if(!IN_TAURI||NOVA.prefsState==='read'||NOVA.prefsState==='reading')return;
+  NOVA.prefsState='reading';novaPaint();
+  try{NOVA.prefs=novaCleanPrefs(await desktop.helm.novaPrefsGet());NOVA.prefsState='read';
+    const ta=PF.el?.querySelector('[data-nv-custom]');if(ta)ta.value=NOVA.prefs.custom;}
+  catch(e){NOVA.prefsState='failed';log.warn('nova','prefs could not be read',{reason:e?.message??String(e)});}
   novaPaint();
-  if(!IN_TAURI)return;
-  const [p,v]=await Promise.allSettled([NOVA.prefsRead?null:desktop.helm.novaPrefsGet(),NOVA.voices?null:desktop.helm.novaVoices()]);
-  if(p.status==='fulfilled'&&p.value&&!NOVA.prefsRead){NOVA.prefs=novaCleanPrefs(p.value);NOVA.prefsRead=true;
-    const ta=PF.el?.querySelector('[data-nv-custom]');if(ta&&document.activeElement!==ta)ta.value=NOVA.prefs.custom;}
-  else if(p.status==='rejected')log.warn('nova','prefs could not be read',{reason:p.reason?.message??String(p.reason)});
-  if(v.status==='fulfilled'&&Array.isArray(v.value)&&v.value.length){NOVA.voices=v.value;novaList();}
-  else if(v.status==='rejected')log.warn('nova','voices could not be read',{reason:v.reason?.message??String(v.reason)});
-  novaPaint();
+}
+async function novaVoicesRead(){
+  if(!IN_TAURI||NOVA.voices||NOVA.voicesBusy)return;
+  NOVA.voicesBusy=true;
+  try{const v=await desktop.helm.novaVoices();if(Array.isArray(v)&&v.length){NOVA.voices=v;novaList();novaPaint();}}
+  catch(e){log.warn('nova','voices could not be read',{reason:e?.message??String(e)});}
+  NOVA.voicesBusy=false;
 }
 /* saves NOVA.prefs (the app: Rust; the demo: store); the log never gets the user's own text */
 async function novaPrefsSave(){
-  clearTimeout(NOVA.saveT);NOVA.saveT=0;const p={...novaPrefs()};
+  clearTimeout(NOVA.saveT);NOVA.saveT=0;if(!novaReady())return;const p={...novaPrefs()};
   if(!IN_TAURI){store.set(NOVA_PREFS_KEY,p);log.info('nova','prefs saved',{persona:p.persona,voice:p.voice,humor:p.humor});return;}
-  try{await desktop.helm.novaPrefsSet(p);NOVA.prefsRead=true;}
+  try{await desktop.helm.novaPrefsSet(p);}
   catch(e){log.warn('nova','prefs not saved',{reason:e?.message??String(e)});toast("Could not save Nova's settings: "+(e?.message||e),5000);}
 }
-function novaSet(ch){NOVA.prefsRead=true;Object.assign(novaPrefs(),ch);novaPaint();novaPrefsSave();}
+function novaSet(ch){if(!novaReady())return;Object.assign(novaPrefs(),ch);novaPaint();novaPrefsSave();}
 /* the user's own text: kept as typed, saved half a second after the last key */
-function novaCustomInput(txt){NOVA.prefsRead=true;novaPrefs().custom=txt.slice(0,NOVA_CUSTOM_MAX);clearTimeout(NOVA.saveT);NOVA.saveT=setTimeout(novaPrefsSave,500);}
+function novaCustomInput(txt){if(!novaReady())return;novaPrefs().custom=txt.slice(0,NOVA_CUSTOM_MAX);clearTimeout(NOVA.saveT);NOVA.saveT=setTimeout(novaPrefsSave,500);}
 /* a click in the studio; true when it was the studio's */
 function novaStudioClick(t){
   if(t.closest('[data-act=nova-play],[data-act=nova-hear]')){toast(NOVA_NO_VOICE);return true;}
+  if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}
+  /* no pick before the saved prefs are read (the columns take no clicks then; this stops keys too) */
+  if(!novaReady()&&t.closest('[data-nv-v],[data-nv-p],[data-nv-h]'))return true;
   const g=t.closest('[data-nv-g]');if(g){NOVA.g=g.dataset.nvG;novaList();novaPaint();return true;}
   const l=t.closest('[data-nv-l]');if(l){NOVA.lang=l.dataset.nvL;novaPaint();return true;}
   const v=t.closest('[data-nv-v]');if(v){if(v.dataset.nvV!==novaPrefs().voice)novaSet({voice:v.dataset.nvV});return true;}
