@@ -12,15 +12,19 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ### Added
 
 - Right-click a folder in the sidebar (or empty sidebar space) and pick New file: an empty "New file" appears with its name ready to type, extension and all.
-- Settings > Google AI keys: add your own Google AI keys for Nova, test them, and see what Nova sends to Google.
+- Settings > Google AI keys: add your own Google AI keys for Nova, test them, and see what Nova sends to Google. Each key is tested when you save it, and a key Google refuses is not kept.
 - Settings > Nova: pick Nova's voice from 30 Google voices (female, male or neutral, each with a description) and its personality: Straight, Wisecracker, Butler AI, Coach or your own description, with a humor level.
 - Nova appears on the board: a glowing sphere you can drag anywhere and resize with the mouse wheel (420 to 1280 px). Ctrl+Shift+Y shows or hides it.
-- The welcome tour introduces Nova and lets you paste your Google AI key right there, and existing users see a one-time card to set it up.
+- The welcome tour introduces Nova and lets you paste your Google AI key right there, and existing users (also those from before the tour) see a one-time card to set it up, once nothing else is open on screen.
 
 ### Changed
 
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
 - Right-clicking empty space on the board lists "Claude here" first, above the shells.
+
+### Fixed
+
+- When Helm cannot read its settings file, changing a setting no longer replaces the file with the defaults: the change is refused and the file stays as it was.
 
 ## [0.15.2] - 2026-12-05
 

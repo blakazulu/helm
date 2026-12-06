@@ -19,9 +19,12 @@ const EXE = process.env.HELM_E2E_EXE || APP_EXE;
  *   cargo tauri build --no-bundle --config e2e/tauri.e2e.json
  *   $env:HELM_E2E_EXE = "$PWD\src-tauri\target\perf\release\helm.exe"; cd e2e; npm run e2e:perf
  *
- * 1. Idle: 3 PowerShell terminals and 5 git projects in the sidebar, then the
+ * 1. Idle: 3 PowerShell terminals, 5 git projects in the sidebar and Nova shown
+ *    at rest (it starts hidden under automation, so the test shows it), then the
  *    CPU time of Helm's whole process tree (helm.exe, WebView2, shells) over
- *    HELM_PERF_IDLE_S seconds (120 by default).
+ *    HELM_PERF_IDLE_S seconds (120 by default). Nova must draw through the
+ *    window (its frames are counted), so its cost is in the number; it is
+ *    hidden again before the burst.
  * 2. Memory: private bytes of helm.exe, its WebView2 processes and the shells.
  * 3. A burst: 50,000 lines printed in one terminal. Time until the prompt is
  *    back, page long tasks (over 50 ms) and the longest gap between frames.
@@ -141,14 +144,34 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
     for (const n of ['alpha', 'beta', 'gamma', 'delta', 'epsilon'])
       await expect(page.locator(`#tree .row[data-path="${path.join(root, n).replace(/\\/g, '\\\\')}"]`)).toBeVisible();
 
+    // Nova at rest on the board (past the automation gate, as the user has it)
+    const ev = <T = unknown>(e: string) => page.evaluate((x) => (globalThis as any).eval(x), e) as Promise<T>;
+    await expect.poll(() => ev<boolean>('typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+    await ev("SET.nova=true;novaShow(true);novaSetState('resting');true");
+    await expect(page.locator('#nova')).toBeVisible();
+
     // 1. idle, after half a minute to settle
     await page.waitForTimeout(30_000);
+    expect(await ev<boolean>('document.hasFocus()&&!document.hidden'), 'Nova at rest draws only while Helm has the focus').toBe(true);
+    await expect.poll(() => ev<boolean>('novaResting()')).toBe(true);
+    const n0 = await ev<number>('NOVA.frames');
     const a = tree(app.pid);
     const t0 = Date.now();
     await page.waitForTimeout(idleS * 1000);
     const b = tree(app.pid);
     const secs = (Date.now() - t0) / 1000;
-    result.idle = { seconds: +secs.toFixed(1), terminals: 3, projects: 5, ...cpuPercent(a, b, secs) };
+    const novaFrames = (await ev<number>('NOVA.frames')) - n0;
+    result.idle = {
+      seconds: +secs.toFixed(1),
+      terminals: 3,
+      projects: 5,
+      nova: { frames: novaFrames, fps: +(novaFrames / secs).toFixed(1) },
+      ...cpuPercent(a, b, secs),
+    };
+    // Nova drew all through the window (about 30 frames a second at rest), so its cost is in the number
+    expect(novaFrames).toBeGreaterThan(secs * 10);
+    await ev('novaShow(false);true');
+    await expect(page.locator('#nova')).toBeHidden();
 
     // 2. memory (private bytes)
     const mem = summarize(b);

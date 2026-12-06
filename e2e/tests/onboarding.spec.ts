@@ -8,7 +8,8 @@ import { expect, test, typeText } from '../fixtures';
  * saved layout and the flag, checked by reading them.
  *
  * The Nova step (round 36 C) shows Nova for the tour (it starts hidden under automation) and puts it back after;
- * in the app its card takes a Google AI key (sandbox secrets: "ok-..." works, anything else is refused).
+ * in the app its card takes a Google AI key (sandbox secrets: "ok-..." works, anything else is refused; a refused key
+ * is removed again). Ctrl+Shift+Y does nothing while the tour holds Nova.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -59,6 +60,11 @@ async function novaStep(page: Page) {
   await expect.poll(() => js<boolean>(page, `(()=>{const c=document.querySelector('.onb-card').getBoundingClientRect(),h=document.querySelector('.onb-hole').getBoundingClientRect();
     return c.left>=0&&c.top>=0&&c.right<=innerWidth&&c.bottom<=innerHeight&&(c.right<=h.left||c.left>=h.right)})()`)).toBe(true);
   expect(await js<boolean>(page, "document.querySelector('.onb-card').classList.contains('wide')")).toBe(true);
+  // Ctrl+Shift+Y does nothing while the tour holds Nova: the switch stays on, and Nova stays for the step
+  await page.keyboard.press('Control+Shift+KeyY');
+  expect(await js(page, 'novaKey();SET.novaShow')).toBe(true);
+  await expect(page.locator('#nova')).toBeVisible();
+  await expect(step(page)).toHaveText('Nova');
   // Later goes on to the next step
   await page.locator('.onb [data-o=later]').click();
   await expect(step(page)).toHaveText('You are ready');
@@ -151,7 +157,7 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
     await novaStep(page);
     expect(app.consoleErrors).toEqual([]);
   });
-  test('the Nova step takes a key: one that works says so and is in Settings, a refused one says why', async ({ app }) => {
+  test('the Nova step takes a key: one that works says so and is in Settings, a refused one says why and is not kept', async ({ app }) => {
     const { page } = app;
     await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     const noKeys = () => js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
@@ -166,8 +172,10 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
       await expect(field).toHaveValue('bad-1');
       await page.locator('.onb [data-o=nova-save]').click();
       await expect(field).toHaveValue('');
-      await expect(out).toHaveText('Google refused this key');
+      await expect(out).toHaveText('Google refused this key. It was not saved.');
       await expect(out).toHaveClass(/\bbad\b/);
+      // the refused key is not kept: it would sit first in the failover order and stop the one-time card
+      expect(await js(page, 'desktop.helm.novaKeys()')).toEqual([]);
       // Enter in the field saves too
       await field.click();
       await typeText(page, 'ok-1234');
@@ -175,6 +183,7 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
       await expect(field).toHaveValue('');
       await expect(out).toHaveText('Key saved. Click Nova to try it.');
       await expect(step(page)).toHaveText('Nova');
+      expect(await js<unknown[]>(page, 'desktop.helm.novaKeys()')).toHaveLength(1);
       await expect(page.locator('.onb [data-o=later]')).toBeHidden();
       expect(await js<boolean>(page, "/ok-1234|bad-1/.test(document.body.innerHTML+JSON.stringify(localStorage))")).toBe(false);
       await page.keyboard.press('Escape');
@@ -183,6 +192,7 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
       await js(page, "closePrefs(true);openPrefs();pfShow('novakeys',false);true");
       await expect(page.locator('.prefs .pf-head h2')).toHaveText('Google AI keys');
       await expect(page.locator('.prefs [data-nova-id]').filter({ hasText: '1234' })).toHaveCount(1);
+      await expect(page.locator('.prefs [data-nova-id]')).toHaveCount(1);
       await js(page, 'closePrefs(true);true');
     } finally {
       await noKeys();

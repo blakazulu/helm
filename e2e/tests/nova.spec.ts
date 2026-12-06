@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
 
@@ -9,6 +11,10 @@ import { expect, test, typeText } from '../fixtures';
  * ("ok-..." works, "quota-..." is out of today's free limit, anything else is refused), with no network.
  * The demo shows the studio with the built-in voices and says the keys are kept in the Helm app. Sandbox mode
  * never reads Google's voice list: the app shows the built-in 30 too.
+ *
+ * Save tests the key at once (Settings and the tour's card, one rule): a key Google refuses is removed again, any
+ * other outcome keeps it. A key Credential Manager cannot read (here: a key file that is not valid) is "unreadable",
+ * not "missing".
  *
  * The app is shared by the tests of this file, so each app test starts by removing every key.
  */
@@ -93,6 +99,7 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     const { page } = app;
     await fresh(page);
     await addKey(page, 'Main', 'ok-1234');
+    await expect(msg(page)).toHaveText('Saved Main. It works.');
     await expect(rows(page)).toHaveCount(1);
     await expect(row(page, 'Main')).toContainText('1234');
     expect(await js<boolean>(page, "document.body.innerHTML.includes('ok-1234')")).toBe(false);
@@ -146,19 +153,54 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     await js(page, 'closePrefs(true);true');
   });
 
-  test('quota and invalid keys say so', async ({ app }) => {
+  test('quota and invalid keys say so; a refused key is not kept', async ({ app }) => {
     const { page } = app;
     await fresh(page);
+    // out of today's limit: the key may be fine, so it stays
     await addKey(page, 'Spent', 'quota-1');
+    await expect(msg(page)).toHaveText("Saved Spent. Today's free limit is used up.");
     await expect(row(page, 'Spent')).toHaveCount(1);
+    // refused by Google: removed again, so it never sits first in the failover order
     await addKey(page, 'Bad', 'bad-1');
-    await expect(row(page, 'Bad')).toHaveCount(1);
+    await expect(msg(page)).toHaveText('Google refused this key. It was not saved.');
+    await expect(row(page, 'Bad')).toHaveCount(0);
+    expect(await js<{ label: string }[]>(page, 'desktop.helm.novaKeys()')).toEqual([expect.objectContaining({ label: 'Spent' })]);
     await row(page, 'Spent').locator('[data-act=nova-test]').click();
     await expect(row(page, 'Spent').locator('[data-nova-st]')).toHaveText("Today's free limit is used up");
+    // a stored key Google refuses later says so on Test
+    await js(page, "desktop.helm.novaKeyAdd('Bad','bad-1').then(()=>true)");
+    await openKeys(page);
     await row(page, 'Bad').locator('[data-act=nova-test]').click();
     await expect(row(page, 'Bad').locator('[data-nova-st]')).toHaveText('Google refused this key');
     expect(await js<boolean>(page, "/quota-1|bad-1/.test(document.body.innerHTML)")).toBe(false);
     await js(page, 'closePrefs(true);true');
+  });
+
+  test('a key Credential Manager cannot read shows as unreadable, not missing, and Test says so', async ({ app, sandbox }) => {
+    const { page } = app;
+    await fresh(page);
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-4321').then(()=>true)");
+    // sandbox mode keeps the secrets in this file; a file that is not valid fails every read, as a failing store does
+    const file = path.join(sandbox, '.helm-e2e', 'nova-keys.json');
+    const kept = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, '{not json');
+    try {
+      expect(await js(page, 'desktop.helm.novaKeys()')).toEqual([
+        expect.objectContaining({ label: 'Main', missing: false, unreadable: true, last4: '' }),
+      ]);
+      await openKeys(page);
+      await expect(row(page, 'Main').locator('[data-nova-unread]')).toHaveText('unreadable');
+      await expect(row(page, 'Main')).toContainText('Cannot read this key from Windows Credential Manager right now.');
+      await expect(row(page, 'Main').locator('.nova-miss', { hasText: 'missing' })).toHaveCount(0);
+      await row(page, 'Main').locator('[data-act=nova-test]').click();
+      await expect(row(page, 'Main').locator('[data-nova-st]')).toHaveText('Cannot read this key from Windows Credential Manager right now.');
+    } finally {
+      fs.writeFileSync(file, kept);
+    }
+    await openKeys(page);
+    await expect(row(page, 'Main')).toContainText('4321');
+    await js(page, 'closePrefs(true);true');
+    expect(app.consoleErrors).toEqual([]);
   });
 
   test('the switches are saved with the settings', async ({ app }) => {
@@ -495,6 +537,24 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   expect(errors).toEqual([]);
 }]);
 
+boardBodies.push(['a caption is plain text with an optional speaker label, never HTML', async (page, errors) => {
+  await novaUp(page);
+  await js(page, "window.__xss=0;novaCaption('<img src=x onerror=\"window.__xss=1\"> Hello & bye','<i>Nova</i>');true");
+  const cap = page.locator('#nova .nova-cap.on span[dir=auto]');
+  await expect(cap).toHaveText('<i>Nova</i>: <img src=x onerror="window.__xss=1"> Hello & bye');
+  await expect(cap.locator('b')).toHaveText('<i>Nova</i>:');
+  expect(await js<number>(page, "document.querySelectorAll('#nova .nova-cap img,#nova .nova-cap i').length")).toBe(0);
+  await page.waitForTimeout(100);
+  expect(await js(page, 'window.__xss')).toBe(0);
+  // without a speaker: the text alone; an empty text hides it
+  await js(page, "novaCaption('Just text');true");
+  await expect(cap).toHaveText('Just text');
+  await expect(cap.locator('b')).toHaveCount(0);
+  await js(page, "novaCaption('');true");
+  await expect(page.locator('#nova .nova-cap.on')).toHaveCount(0);
+  expect(errors).toEqual([]);
+}]);
+
 boardBodies.push(['the states blend into each other', async (page, errors) => {
   await novaUp(page);
   await expect.poll(() => js<number>(page, 'NOVA.w.resting')).toBeGreaterThan(0.98);
@@ -539,23 +599,24 @@ test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
 });
 
 /*
- * The one-time card (round 36 C): the tour's Nova card alone, for a user who took the tour before Nova. novaIntroMaybe
- * (once after boot) shows it only in the app, with the tour done, no key saved and the card never seen, nothing else
- * open; never under automation unless forced, so these tests call novaIntroMaybe(true). It shows Nova (hidden here
- * under automation) and puts it back.
+ * The one-time card (round 36 C): the tour's Nova card alone, for someone already using Helm when Nova came (ONB_OLD:
+ * the tour taken or a saved layout, read at boot). novaIntroMaybe (1.5 s after boot) shows it only in the app, with no
+ * key saved and the card never seen; while something is open (a dialog, Settings, a menu, the tour) it waits and
+ * tries again every NOVA_INTRO_WAIT ms, at most NOVA_INTRO_TRIES times. Never under automation unless forced, so these
+ * tests call novaIntroMaybe(true). It shows Nova (hidden here under automation) and puts it back.
  */
 test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] }, () => {
   test.describe.configure({ mode: 'serial' });
   test.afterEach(async ({ app }) => {
     if (app.page.isClosed()) return;
-    await js(app.page, "if(ONB)onbEnd('skipped');store.set(NOVA_INTRO_KEY,null);store.set(ONB_KEY,null);true");
+    await js(app.page, "clearTimeout(NOVA.introT);NOVA.introT=0;if(ONB)onbEnd('skipped');store.set(NOVA_INTRO_KEY,null);store.set(ONB_KEY,null);ONB_OLD=false;true");
     await js(app.page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
     await novaDown(app.page);
   });
   const card = (page: Page) => page.locator('.onb.intro');
   const ready = async (page: Page) => {
     await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-    await js(page, "closePrefs(true);if(ONB)onbEnd('skipped');store.set(ONB_KEY,1);store.set(NOVA_INTRO_KEY,null);true");
+    await js(page, "closePrefs(true);clearTimeout(NOVA.introT);NOVA.introT=0;if(ONB)onbEnd('skipped');store.set(ONB_KEY,1);ONB_OLD=true;store.set(NOVA_INTRO_KEY,null);true");
     await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
   };
 
@@ -579,6 +640,12 @@ test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] 
     // the arrows do not leave it; Later does, and it never comes again
     await page.keyboard.press('ArrowRight');
     await expect(card(page)).toBeVisible();
+    // Ctrl+Shift+Y does nothing while the card holds Nova: the switch stays as the user has it
+    await page.keyboard.press('Control+Shift+KeyY');
+    expect(await js(page, 'novaKey();SET.novaShow')).toBe(true);
+    await expect(page.locator('#nova')).toBeVisible();
+    await expect(card(page)).toBeVisible();
+    expect(await js(page, "store.get('canvas-terminal-settings')?.novaShow")).not.toBe(false);
     expect(await js(page, 'store.get(NOVA_INTRO_KEY)')).toBeNull();
     await card(page).locator('[data-o=later]').click();
     await expect(card(page)).toHaveCount(0);
@@ -619,33 +686,101 @@ test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('never with a key saved, before the tour, over the tour or over Settings', async ({ app }) => {
+  test('never with a key saved, nor for a new user', async ({ app }) => {
     const { page } = app;
     await ready(page);
     // a key saved
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-5678').then(()=>true)");
     expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
     await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
-    // the tour not taken yet (the tour has the Nova step)
-    await js(page, 'store.set(ONB_KEY,null);true');
+    // a new user at boot (the tour has the Nova step), even once the tour is done in this run
+    await js(page, 'ONB_OLD=false;true');
     expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
-    await js(page, 'store.set(ONB_KEY,1);true');
-    // while the tour runs (its first step)
-    await js(page, 'onbStart(true)');
+    expect(await js(page, 'NOVA.introT')).toBe(0);
+    await expect(card(page)).toHaveCount(0);
+  });
+
+  test('someone with a saved layout from before the tour counts as already using Helm', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    const layout = await js(page, "store.get('canvas-terminal-layout')");
+    try {
+      await js(page, "store.set(ONB_KEY,null);store.set('canvas-terminal-layout',null);true");
+      expect(await js(page, 'onbOldUser()')).toBe(false);
+      await js(page, "store.set('canvas-terminal-layout',[]);true");
+      expect(await js(page, 'onbOldUser()')).toBe(true);
+      await js(page, "store.set('canvas-terminal-layout',[{cwd:'x'}]);true");
+      expect(await js(page, 'onbOldUser()')).toBe(true);
+      // boot's reading of it lets the card show with no tour flag at all
+      await js(page, 'ONB_OLD=onbOldUser();true');
+      expect(await js(page, 'novaIntroMaybe(true)')).toBe(true);
+      await expect(card(page)).toBeVisible();
+    } finally {
+      await js(page, `store.set('canvas-terminal-layout',${JSON.stringify(layout)});true`);
+    }
+  });
+
+  test('waits while a dialog, Settings, a menu or the tour is open, and shows once it closes', async ({ app }) => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    await ready(page);
+    // a dialog (as "Open your last windows?" at start)
+    await js(page, "window.__ask=askChoice('Open your last windows?','Test.',[['empty','Start empty'],['open','Open them',true]]);true");
+    await expect(page.locator('.dlg')).toBeVisible();
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    expect(await js<number>(page, 'NOVA.introT')).not.toBe(0);
+    await expect(card(page)).toHaveCount(0);
+    await page.locator('.dlg button', { hasText: 'Start empty' }).click();
+    await expect(card(page)).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+
+    // Settings
+    await js(page, 'store.set(NOVA_INTRO_KEY,null);openPrefs();true');
+    await expect(page.locator('.prefs.on')).toBeVisible();
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await page.waitForTimeout(3500);
+    await expect(card(page)).toHaveCount(0);
+    await js(page, 'closePrefs(true);true');
+    await expect(card(page)).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+
+    // a menu (the board's right-click menu)
+    await js(page, 'store.set(NOVA_INTRO_KEY,null);true');
+    const b = await js<{ x: number; y: number }>(page, '(()=>{const r=board.getBoundingClientRect();return{x:r.right-20,y:r.bottom-20}})()');
+    await page.mouse.click(b.x, b.y, { button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    await expect(card(page)).toHaveCount(0);
+    await js(page, 'closeMenu(true);true');
+    await expect(card(page)).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+
+    // the tour (its first step): the card waits for it too
+    await js(page, 'store.set(NOVA_INTRO_KEY,null);onbStart(true)');
     await expect(page.locator('.onb')).toBeVisible();
     expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
     await expect(card(page)).toHaveCount(0);
     await page.keyboard.press('Escape');
-    await expect(page.locator('.onb')).toHaveCount(0);
-    // while Settings is open
+    await expect(card(page)).toBeVisible({ timeout: 10_000 });
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toHaveCount(0);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('gives up after its last try', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
     await js(page, 'openPrefs();true');
     await expect(page.locator('.prefs.on')).toBeVisible();
-    expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
+    // the last try: nothing more is scheduled
+    expect(await js(page, 'novaIntroMaybe(true,NOVA_INTRO_TRIES)')).toBe(false);
+    expect(await js(page, 'NOVA.introT')).toBe(0);
     await js(page, 'closePrefs(true);true');
+    await page.waitForTimeout(3500);
     await expect(card(page)).toHaveCount(0);
-    // with all of that gone, it shows
-    expect(await js(page, 'novaIntroMaybe(true)')).toBe(true);
-    await expect(card(page)).toBeVisible();
+    // the bound: a minute at most
+    expect(await js<number>(page, 'NOVA_INTRO_WAIT*NOVA_INTRO_TRIES')).toBeLessThanOrEqual(60_000);
   });
 });
 
@@ -687,6 +822,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await page.mouse.click(m.x, m.y);
     const cap = page.locator('#nova .nova-cap.on span[dir=auto]');
     await expect(cap).toContainText('Hey Nova, good morning.');
+    await expect(cap.locator('b')).toHaveText('You:');
     expect(await js(page, 'NOVA.state')).toBe('listening');
     await expect(cap).toContainText('Good morning. Two Claude sessions finished overnight', { timeout: 10_000 });
     expect(await js(page, 'NOVA.state')).toBe('speaking');

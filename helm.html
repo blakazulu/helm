@@ -3101,7 +3101,7 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  novaShow:()=>`<div class="pf-row"><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
  novaKeys:()=>IN_TAURI?`<div data-out="novaKeys">${novaListHTML()}</div><div class="pf-row nova-add"><div class="lb">Add a key</div><input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini" data-act="nova-save">Save</button></div><div class="nova-msg" data-out="novaMsg" role="status"></div>`
   :`<div class="pf-row top"><div class="lb">In the Helm app<small>Google AI keys are kept in the Helm app, in Windows Credential Manager. This demo has none.</small></div></div>`,
- novaAbout:()=>`<div class="pf-row top"><div class="lb">What Nova is<small>A voice assistant inside Helm: ask it for information, or for work that it hands to a Claude window. Nothing goes to Google until you call Nova.</small></div></div>`+
+ novaAbout:()=>`<div class="pf-row top"><div class="lb">What Nova is<small>A voice assistant inside Helm: ask it for information, or for work that it hands to a Claude window. Nothing you say goes to Google until you call Nova.</small></div></div>`+
   `<div class="pf-row top"><div class="lb">What Nova sends to Google<small>Nova uses your own free Google AI key. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div></div>`+
   `<div class="pf-row top"><div class="lb">Get a free key<small>1. Open AI Studio and sign in with your Google account.<br>2. Click Get API key and create a key.<br>3. ${IN_TAURI?'Copy it and paste it here, in Add a key.':'Copy it and paste it into Settings &gt; Google AI keys in the Helm app.'}</small></div>${IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`}</div>`+
   `<div class="pf-row top"><div class="lb"><small>Several keys: Nova uses the next one only when a key stops working, never to go past Google's daily free limit.</small></div></div>`};
@@ -3337,17 +3337,19 @@ const NOVA_AISTUDIO='https://aistudio.google.com/apikey';
 /* the key list as Rust gave it last (null until read), and whether a Save is on its way */
 const NOVA={keys:null,busy:false};
 const NOVA_MISSING='This key is missing from Windows Credential Manager. Remove it and add it again.';
+const NOVA_UNREADABLE='Cannot read this key from Windows Credential Manager right now.';
 const NOVA_TEST={ok:'Works',invalid:'Google refused this key',quota:"Today's free limit is used up",network:'Cannot reach Google'};
 const novaTestText=r=>NOVA_TEST[r?.reason]||'Google answered with an error'+(r?.status!=null?' (status '+r.status+')':'');
-/* a Rust error as a sentence: ENOENT is a key whose secret is gone; other codes lose their prefix */
-const novaErr=e=>{const m=String(e?.message??e);return m.startsWith('ENOENT')?NOVA_MISSING:m.replace(/^[A-Z]+:\s*/,'');};
+/* a Rust error as a sentence: ENOENT is a key whose secret is gone, EUNREAD one Credential Manager would not read
+   (it may still be there); other codes lose their prefix */
+const novaErr=e=>{const m=String(e?.message??e);return m.startsWith('ENOENT')?NOVA_MISSING:m.startsWith('EUNREAD')?NOVA_UNREADABLE:m.replace(/^[A-Z]+:\s*/,'');};
 /* empty once trimmed and rid of one pair of quotes (Rust's clean_key refuses it too) */
 const novaBlank=raw=>{let k=raw.trim();const q=k[0];if(k.length>=2&&(q==='"'||q==="'")&&k.endsWith(q))k=k.slice(1,-1).trim();return !k;};
 function novaListHTML(){
   const l=NOVA.keys;
   if(!l)return '<div class="pf-row"><div class="lb"><small>Loading...</small></div></div>';
   if(!l.length)return '<div class="pf-row nova-none"><div class="lb"><small>No keys yet. Add one below.</small></div></div>';
-  return l.map(k=>`<div class="pf-row" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:''}<small>${k.missing?'Not in Windows Credential Manager':'...'+esc(k.last4)}</small><small class="nova-st" data-nova-st role="status"></small></div><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
+  return l.map(k=>`<div class="pf-row" data-nova-id="${esc(k.id)}"><div class="lb">${esc(k.label)}${k.missing?`<span class="nova-miss" title="${esc(NOVA_MISSING)}">missing</span>`:k.unreadable?'<span class="nova-miss" data-nova-unread>unreadable</span>':''}<small>${k.missing?'Not in Windows Credential Manager':k.unreadable?esc(NOVA_UNREADABLE):'...'+esc(k.last4)}</small><small class="nova-st" data-nova-st role="status"></small></div><button class="mini" data-act="nova-test" data-id="${esc(k.id)}">Test</button><button class="mini" data-act="nova-rm" data-id="${esc(k.id)}">Remove</button></div>`).join('');
 }
 const novaMsg=txt=>{const o=PF.el?.querySelector('[data-out=novaMsg]');if(o)o.textContent=txt;};
 /* re-reads the keys and redraws their list (the add row and its message stay) */
@@ -3364,18 +3366,35 @@ async function novaAddKey(label,key){
   try{return await desktop.helm.novaKeyAdd(label,key);}
   catch(e){const m=String(e?.message??e);throw new Error(m.startsWith('EINVAL')?'That does not look like a key. Copy it again from AI Studio.':'Could not save the key: '+novaErr(e));}
 }
-/* tests a saved key: {ok, txt} with Settings' sentence for the outcome */
+/* tests a saved key: {ok, reason, txt} with Settings' sentence for the outcome */
 async function novaTestKey(id){
-  try{const r=await desktop.helm.novaKeyTest(id);return {ok:r?.reason==='ok',txt:novaTestText(r)};}catch(e){return {ok:false,txt:novaErr(e)};}
+  try{const r=await desktop.helm.novaKeyTest(id);return {ok:r?.reason==='ok',reason:r?.reason||'other',txt:novaTestText(r)};}catch(e){return {ok:false,reason:'error',txt:novaErr(e)};}
+}
+const NOVA_REFUSED='Google refused this key. It was not saved.';
+/* adds a key and tests it at once (Settings' Save and the Nova card, one rule): a key Google refuses (invalid) is
+   removed again, so it never sits first in the failover order or counts as a key; any other outcome (quota, network,
+   an error) keeps it, since the key may be fine. {k, ok, reason, txt, removed}; throws (nothing saved) like
+   novaAddKey. The message for a refused key is NOVA_REFUSED, or says it could not be removed */
+async function novaAddTested(label,key,testing){
+  const k=await novaAddKey(label,key);
+  testing?.();
+  const r=await novaTestKey(k.id);
+  if(r.reason!=='invalid')return {k,...r,removed:false};
+  try{await desktop.helm.novaKeyRemove(k.id);return {k,...r,removed:true,txt:NOVA_REFUSED};}
+  catch(e){log.warn('nova','refused key not removed',{reason:e?.message??String(e)});return {k,...r,removed:false,txt:'Google refused this key, and it could not be removed: '+novaErr(e)};}
 }
 async function novaSave(){
   const el=PF.el;if(!el||NOVA.busy)return;
   const lf=el.querySelector('[data-nova=label]'),kf=el.querySelector('[data-nova=key]');if(!lf||!kf)return;
   let key=kf.value;const label=lf.value;kf.value='';
   if(novaBlank(key)){key='';novaMsg('The key is empty. Paste the key from AI Studio.');return;}
-  NOVA.busy=true;novaMsg('Saving...');
-  try{const k=await novaAddKey(label,key);lf.value='';novaMsg('Saved '+k.label+'.');}
-  catch(e){novaMsg(e.message);}
+  NOVA.busy=true;novaMsg('Saving...');let outcome='not saved';
+  try{
+    const r=await novaAddTested(label,key,()=>novaMsg('Testing...'));key='';
+    if(r.removed){outcome='refused';novaMsg(r.txt);}
+    else{outcome=r.ok?'works':'kept';lf.value='';novaMsg('Saved '+r.k.label+'. '+(r.ok?'It works.':r.txt.replace(/[.]?$/,'.')));}
+  }catch(e){novaMsg(e.message);}
+  log.info('nova','settings key',{outcome});
   key='';NOVA.busy=false;
   await pfNovaKeys();
 }
@@ -3409,7 +3428,7 @@ const NOVA_VOICES=[['achernar','female','high','Soft, calm, and soothing voice w
   .map(([id,gender,pitch,description])=>({id,name:id[0].toUpperCase()+id.slice(1),gender,pitch,description}));
 /* the presets and the stage's sample lines (round 35's shared.js) */
 const NOVA_PERSONAS=[
- {id:'plain',name:'Straight',d:'Short, clear answers. No jokes.',
+ {id:'plain',name:'Straight',d:'Short, clear answers, no frills.',
   en:'Good morning. Two Claude windows are waiting for you, and helm has three changes not committed.',
   he:'בוקר טוב. שני חלונות של Claude מחכים לך, ול-helm יש שלושה שינויים שלא נשמרו ב-commit.'},
  {id:'wise',name:'Wisecracker',d:'Funny jabs, sarcasm, breaks the fourth wall. Teases you, never the people you work with.',
@@ -11388,6 +11407,10 @@ function showGate(html,actions){
    that back at the end. The same card alone is the one-time card for users who took the tour before Nova
    (novaIntroMaybe, below boot). */
 const ONB_KEY='canvas-terminal-onboarded';
+/* someone already using Helm (the tour's own test for "not a new user"): the tour taken, or a saved layout, also from
+   before the tour existed. ONB_OLD is that test read in boot, before the first window saves a layout */
+const onbOldUser=()=>!!(store.get(ONB_KEY)||store.get('canvas-terminal-layout'));
+let ONB_OLD=false;
 const ONB_NOVA={t:['#nova'],round:.62,side:'left',wide:true,later:true,nova:true,n:'Nova',h:'Meet Nova, your voice assistant',
   p:'Talk to Helm: what needs you, open Claude for a project with instructions, find files, check GitHub. Click Nova to talk to it.',art:()=>onbNovaArt()};
 const ONB_STEPS=[
@@ -11482,7 +11505,8 @@ function onbEnd(how){
 }
 async function boot(){
   /* a new user: no flag and no saved layout (read before the first window saves one) */
-  const onbNew=!store.get(ONB_KEY)&&!store.get('canvas-terminal-layout')&&!navigator.webdriver;
+  ONB_OLD=onbOldUser();
+  const onbNew=!ONB_OLD&&!navigator.webdriver;
   const onbLater=()=>{if(onbNew&&!E2E_ROOT)setTimeout(()=>onbStart(),1200);};
   /* the Helm desktop app: no install banner, access gate or window options, straight to real mode */
   if(IN_TAURI){
@@ -11513,10 +11537,14 @@ async function boot(){
    The card's body (the two steps, the key field, the disclosure) for the tour's Nova step and the one-time card.
    In the app the key goes from the password field to Rust on Save through Settings' own novaAddKey and novaTestKey
    (same checks, same sentences), and the field is emptied at once: the key is never kept, shown or logged. The demo
-   has no field: it says keys are added in the Helm app. The one-time card (novaIntroMaybe, once after boot) is for a
-   user who took the tour before Nova: the app only, tour done (ONB_KEY), no key saved, never seen (NOVA_INTRO_KEY),
-   nothing else open, Nova not switched off, and never under automation unless forced (as the tour). Later, Escape
-   or a key that works set NOVA_INTRO_KEY. Logs: shown, how it ended, the save's outcome. */
+   has no field: it says keys are added in the Helm app. The one-time card (novaIntroMaybe, 1.5 s after boot) is for
+   someone already using Helm when Nova came (ONB_OLD: the tour taken or a saved layout, read at boot, so a new user
+   who skipped the tour's Nova step never gets it): the app only, no key saved, never seen (NOVA_INTRO_KEY), Nova not
+   switched off, and never under automation unless forced (as the tour). It never covers anything (novaIntroBusy: the
+   tour, a dialog such as "Open your last windows?", Settings, Ship, the control center, a menu, a popover, Spotlight,
+   the captain's log): then it tries again every NOVA_INTRO_WAIT ms, at most NOVA_INTRO_TRIES times (a minute), and
+   gives up for this run. Later, Escape or a key that works set NOVA_INTRO_KEY. Logs: shown, how it ended, the save's
+   outcome, gave up. */
 const NOVA_INTRO_KEY='canvas-terminal-nova-intro';
 function onbNovaArt(){
   const link=`<a href="${NOVA_AISTUDIO}" data-o="studio"${IN_TAURI?'':' target="_blank" rel="noopener"'}>aistudio.google.com/apikey</a>`;
@@ -11532,25 +11560,34 @@ async function onbNovaSave(){
   const say=(t,c)=>{if(ONB!==o)return;out.textContent=t;out.className='onb-ok'+(c?' '+c:'');onbPlace();};
   NOVA.busy=true;let outcome='not saved';
   try{
-    say('Saving...','wait');const k=await novaAddKey('',key);key='';outcome='saved';
-    say('Testing...','wait');const r=await novaTestKey(k.id);
+    say('Saving...','wait');const r=await novaAddTested('',key,()=>say('Testing...','wait'));key='';
     if(r.ok){outcome='works';o.saved=true;say('Key saved. Click Nova to try it.');
       const l=o.el.querySelector('[data-o=later]');
       if(o.intro){store.set(NOVA_INTRO_KEY,1);l.textContent='Done';l.classList.add('pri');}else l.style.display='none';}
-    else{outcome='test failed';say(r.txt,'bad');}
+    else{outcome=r.removed?'refused':'test failed';say(r.txt,'bad');}
   }catch(e){say(e.message,'bad');}
   key='';NOVA.busy=false;
   log.info('nova','card key',{outcome});
 }
 /* the tour shows Nova for its step without changing what the user picked (see novaApply) */
 function novaHold(on){NOVA.held=!!on;novaApply();}
-async function novaIntroMaybe(force){
+const NOVA_INTRO_WAIT=3000,NOVA_INTRO_TRIES=20;
+/* something open that the card must not cover */
+const novaIntroBusy=()=>!!(ONB||dialogOpen||menu||MC.drop||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
+/* true when it showed the card; tries counts the waits so far (a later try is scheduled while something is open) */
+async function novaIntroMaybe(force,tries=0){
+  clearTimeout(NOVA.introT);NOVA.introT=0;
   if(!IN_TAURI||(!force&&(E2E_ROOT||navigator.webdriver)))return false;
-  if(!store.get(ONB_KEY)||store.get(NOVA_INTRO_KEY)||SET.nova===false)return false;
+  if(!ONB_OLD||store.get(NOVA_INTRO_KEY)||SET.nova===false)return false;
+  const later=()=>{
+    if(tries<NOVA_INTRO_TRIES)NOVA.introT=setTimeout(()=>{NOVA.introT=0;novaIntroMaybe(force,tries+1);},NOVA_INTRO_WAIT);
+    else log.info('nova','intro card gave up',{tries});
+    return false;};
+  if(novaIntroBusy())return later();
   let keys;
   try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','intro card: keys could not be read',{reason:e?.message??String(e)});return false;}
   if(!Array.isArray(keys)||keys.length)return false;
-  if(ONB||dialogOpen||document.querySelector('.prefs,.dlg'))return false;
+  if(novaIntroBusy())return later();
   onbStart(false,true);
   return !!ONB?.intro;
 }
@@ -11574,21 +11611,22 @@ const NOVA_STATES=['resting','listening','thinking','working','speaking'];
 /* the states' colors are Helm's palette (the mockup's COL values are the same) */
 const NOVA_VARS={resting:'--gray',listening:'--blue',thinking:'--purple',working:'--claude',speaking:'--teal'};
 const NOVA_COL={resting:[152,152,157],listening:[10,132,255],thinking:[191,90,242],working:[217,119,87],speaking:[100,210,255]};
-/* the demo's scripted conversation (the mockup's, with Nova's name): state, seconds, caption (Helm's own fixed HTML) */
+/* the demo's scripted conversation (the mockup's, with Nova's name): state, seconds, caption (plain text) and who
+   says it (a fixed speaker label, shown bold) */
 const NOVA_DEMO=[
- {s:'listening',d:2.3,c:'<b>You:</b> Hey Nova, good morning.'},
+ {s:'listening',d:2.3,w:'You',c:'Hey Nova, good morning.'},
  {s:'thinking',d:1.2,c:''},
- {s:'speaking',d:5.0,c:'<b>Nova:</b> Good morning. Two Claude sessions finished overnight, and helm has three uncommitted files.'},
- {s:'listening',d:3.0,c:'<b>את/ה:</b> תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
+ {s:'speaking',d:5.0,w:'Nova',c:'Good morning. Two Claude sessions finished overnight, and helm has three uncommitted files.'},
+ {s:'listening',d:3.0,w:'את/ה',c:'תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
  {s:'thinking',d:.9,c:''},
- {s:'working',d:3.6,c:'נשלח ל-Claude ב-<b>helm</b>: "להריץ את הטסטים"'},
- {s:'speaking',d:3.0,c:'<b>נובה:</b> בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
- {s:'listening',d:2.2,c:'<b>You:</b> Switch back to English.'},
- {s:'speaking',d:2.4,c:'<b>Nova:</b> Sure, English from here on.'}];
+ {s:'working',d:3.6,c:'נשלח ל-Claude ב-helm: "להריץ את הטסטים"'},
+ {s:'speaking',d:3.0,w:'נובה',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
+ {s:'listening',d:2.2,w:'You',c:'Switch back to English.'},
+ {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'}];
 Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,hint:null,ctx:null,tctx:null,spr:null,sctx:null,geo:null,cols:NOVA_COL,
   x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',state:'resting',
   w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
-  frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,hintT:0});
+  frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,hintT:0,introT:0});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* n points spread evenly on a unit sphere (a Fibonacci lattice) */
@@ -11753,7 +11791,7 @@ function novaTick(now,dt){
   const D=NOVA.demo;
   if(D&&now>=D.end){
     if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
-    else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;novaCaption(s.c);}}
+    else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;novaCaption(s.c,s.w);}}
   const w=NOVA.w,k=1-Math.exp(-dt/.18),col=NOVA.col;let sum=0;
   for(const s of NOVA_STATES){w[s]+=((s===NOVA.state?1:0)-w[s])*k;sum+=w[s];}
   col[0]=col[1]=col[2]=0;
@@ -11816,12 +11854,15 @@ function novaWrite(){
   const r=v=>v==null?null:Math.round(v);
   store.set(NOVA_KEY,{x:r(NOVA.x),y:r(NOVA.y),size:Math.round(NOVA.want),shown:SET.novaShow!==false});
 }
-function novaCaption(html){
+/* a caption under Nova: plain text (phase 2 passes what was heard and said), with an optional speaker label in bold.
+   Both go in as text, never as HTML; dir=auto reads Hebrew right to left. An empty text hides it */
+function novaCaption(text,who){
   const c=NOVA.cap;if(!c)return;
   clearTimeout(NOVA.capT);
-  if(!html){c.classList.remove('on');return;}
-  /* html is only ever Helm's own fixed text; dir=auto reads Hebrew right to left */
-  c.innerHTML=`<span dir="auto">${html}</span>`;c.classList.add('on');
+  if(!text){c.classList.remove('on');return;}
+  const s=document.createElement('span');s.dir='auto';
+  if(who){const b=document.createElement('b');b.textContent=who+':';s.append(b,' ');}
+  s.append(String(text));c.replaceChildren(s);c.classList.add('on');
   NOVA.capT=setTimeout(()=>c.classList.remove('on'),NOVA_CAP_MS);
 }
 function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();}
@@ -11832,8 +11873,8 @@ async function novaOnTalk(){
   if(!IN_TAURI){novaDemo();return;}
   let keys=[];
   try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
-  if(!Array.isArray(keys)||!keys.some(k=>k&&k.missing===false)){PF.last='novakeys';openPrefs();return;}
-  novaCaption(esc(NOVA_NO_VOICE));
+  if(!Array.isArray(keys)||!keys.some(k=>k&&k.missing===false&&!k.unreadable)){PF.last='novakeys';openPrefs();return;}
+  novaCaption(NOVA_NO_VOICE);
 }
 function novaDemo(){
   if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
@@ -11905,6 +11946,8 @@ function novaShow(on){
   novaApply();
 }
 function novaKey(){
+  /* the tour and the one-time card hold Nova on screen and put it back after: the switch waits until they end */
+  if(ONB)return;
   if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
   novaShow(!novaVisible());
 }
