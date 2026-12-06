@@ -172,21 +172,21 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   // the Needs you tab follows agent.inbox
   await openKeys(page);
   await row(page, 'agent.inbox').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyU');
+  await page.keyboard.press('Control+Shift+KeyB');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+U)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+B)');
 
   // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
   await openKeys(page);
   await row(page, 'win.new').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyO');
+  await page.keyboard.press('Control+Shift+F8');
   await row(page, 'win.jump').locator('.hk-k').click();
   await page.keyboard.press('Alt+Digit3');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+O opens the default)');
-  expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+O');
+  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+F8 opens the default)');
+  expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+F8');
   const first = await js<string>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.key==='win.jump'&&b.title).title");
   expect(first).toMatch(/\(Alt\+[1-9]\)$/);
 

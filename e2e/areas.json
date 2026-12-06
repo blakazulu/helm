@@ -150,6 +150,7 @@
       { "anchor": "/* ==================== drops ====================", "tags": ["@sidebar", "@board"] },
       { "anchor": "/* ==================== sidebar ====================", "tags": ["@sidebar"] },
       { "anchor": "/* ==================== the sidebar as a file manager", "tags": ["@sidebar", "@clipboard"] },
+      { "anchor": "/* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys */", "tags": ["@hotkeys", "@windows", "@cockpit"] },
       { "anchor": "/* ==================== sidebar: resize, rail of projects", "tags": ["@rail"] },
       { "anchor": "/* ---- git changes popover:", "tags": ["@rail", "@git"] },
       { "anchor": "/* ---- remote status (round 13", "tags": ["@remote", "@sidebar"] },

@@ -371,17 +371,17 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect(page.locator('.prefs .pf-keys-top small')).toContainText('Keys go by their position on the keyboard');
   await recording(page, 'win.claude');
   // a free combo is kept: the table, the list, the store
-  await page.keyboard.press('Control+Shift+KeyU');
+  await page.keyboard.press('Control+Shift+KeyB');
   await expect(row(page, 'win.claude').locator('.hk-k')).not.toHaveClass(/\brec\b/);
-  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+U');
+  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+B');
   await expect(row(page, 'win.claude').locator('.hk-msg')).toHaveCount(0);
-  expect(await js(page, "keyText(hkItem('win.claude').k)")).toBe('Ctrl+Shift+U');
-  expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({ 'win.claude': 'Ctrl+Shift+KeyU' });
+  expect(await js(page, "keyText(hkItem('win.claude').k)")).toBe('Ctrl+Shift+B');
+  expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({ 'win.claude': 'Ctrl+Shift+KeyB' });
   await expect(reset).toBeEnabled();
   // a changed combo is taken too; Escape cancels and keeps the old keys
   await row(page, 'win.grid').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyU');
-  await expect(row(page, 'win.grid').locator('.hk-msg.err')).toHaveText('Ctrl+Shift+U is taken: New Claude window in the sidebar folder. Pick other keys');
+  await page.keyboard.press('Control+Shift+KeyB');
+  await expect(row(page, 'win.grid').locator('.hk-msg.err')).toHaveText('Ctrl+Shift+B is taken: New Claude window in the sidebar folder. Pick other keys');
   await page.keyboard.press('Control+Shift+Digit4');
   await expect(row(page, 'win.grid').locator('.hk-msg.err')).toHaveText('Ctrl+Shift+4 is taken: Window 1 to 9. Pick other keys');
   await page.keyboard.press('Escape');
@@ -402,11 +402,11 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect(row(page, 'win.jump').locator('.hk-msg.warn')).toContainText('Alt+1: readline and PowerShell use Alt keys');
   // the + button's tip follows New terminal
   await row(page, 'win.new').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyO');
-  expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+O');
-  expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+O opens the default');
+  await page.keyboard.press('Control+Shift+KeyW');
+  expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+W');
+  expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+W opens the default');
   // the search finds the new keys
-  await page.locator('.prefs [data-keyq]').fill('ctrl+shift+u');
+  await page.locator('.prefs [data-keyq]').fill('ctrl+shift+b');
   expect(await page.locator('.prefs .hk').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(['win.claude']);
   await page.locator('.prefs [data-keyq]').fill('');
   await page.keyboard.press('Escape');
@@ -418,7 +418,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await page.keyboard.press('Control+Shift+KeyA');
   await page.waitForTimeout(300);
   expect(await agents(page)).toBe(a0);
-  await page.keyboard.press('Control+Shift+KeyU');
+  await page.keyboard.press('Control+Shift+KeyB');
   await expect.poll(() => agents(page)).toBe(a0 + 1);
   await board(page);
   await page.keyboard.press('Control+KeyK');
@@ -459,13 +459,13 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await page.reload({ waitUntil: 'load' });
   await ready(page, w);
   expect(await js(page, "store.get('canvas-terminal-keys')")).toEqual({
-    'win.claude': 'Ctrl+Shift+KeyU',
+    'win.claude': 'Ctrl+Shift+KeyB',
     'win.fold': 'Ctrl+KeyK',
     'win.jump': 'Alt+Digit',
-    'win.new': 'Ctrl+Shift+KeyO',
+    'win.new': 'Ctrl+Shift+KeyW',
   });
   await openKeys(page);
-  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+U');
+  expect(await caps(page, 'win.claude')).toBe('Ctrl+Shift+B');
   expect(await caps(page, 'win.fold')).toBe('Ctrl+K');
   expect(await caps(page, 'win.jump')).toBe('Alt+1-9');
   await expect(page.locator('.prefs .hk-k.mod')).toHaveCount(4);
@@ -499,6 +499,9 @@ const DEFAULTS: [string, string][] = [
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`Control+Shift+Digit${n}`, 'win.jump']),
   ['Control+Shift+F1', 'win.grid'], ['Control+Shift+F2', 'win.cols'], ['Control+Shift+F3', 'win.rows'], ['Control+Shift+F4', 'win.cascade'],
   ['Control+Shift+F5', 'win.focus'], ['Control+Shift+Period', 'agent.inbox'], ['Control+Shift+KeyG', 'app.drift'], ['Control+Shift+KeyY', 'app.nova'],
+  ['Control+Shift+F6', 'win.foldall'], ['Control+Shift+KeyL', 'claude.list'], ['Control+Shift+KeyK', 'win.git'], ['Control+Shift+KeyO', 'win.mockups'],
+  ['Control+Shift+KeyS', 'ship.open'], ['Control+Shift+KeyP', 'agent.servers'], ['Control+Shift+KeyE', 'side.focus-list'], ['Control+Shift+KeyU', 'win.talk'],
+  ['Control+Shift+KeyQ', 'nova.talk'],
 ];
 
 bodies.push(['every default reaches Helm and never the shell; what xterm 6 itself sends for them', async (page, errors, w) => {
@@ -518,6 +521,7 @@ bodies.push(['every default reaches Helm and never the shell; what xterm 6 itsel
   const own: Record<string, string> = {
     'Control+Shift+Enter': '\r', 'Control+Shift+Digit2': '\x00', 'Control+Tab': '\t', 'Control+Shift+Tab': '\x1b[Z',
     'Control+Shift+F1': '\x1b[1;6P', 'Control+Shift+F2': '\x1b[1;6Q', 'Control+Shift+F3': '\x1b[1;6R', 'Control+Shift+F4': '\x1b[1;6S', 'Control+Shift+F5': '\x1b[15;6~',
+    'Control+Shift+F6': '\x1b[17;6~',
   };
   await js(page, 'HK_BOUND=[]');
   try {
@@ -541,7 +545,7 @@ bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, rese
   await js(
     page,
     `localStorage.setItem('canvas-terminal-keys',JSON.stringify({
-      'win.fold':'Ctrl+Shift+KeyQ', 'win.max':'Ctrl+Shift+KeyQ',
+      'win.fold':'Ctrl+Shift+KeyB', 'win.max':'Ctrl+Shift+KeyB',
       'win.claude':'Ctrl+Shift+KeyM', 'win.next':'Shift+KeyQ', 'win.prev':'Ctrl+Bogus', 'win.jump':'Ctrl+Shift+KeyJ',
       'win.grid':42, 'win.cols':'Ctrl+Alt+KeyQ', 'win.rows':'Ctrl+KeyZ', 'nope.id':'Ctrl+Shift+KeyU',
       'win.cascade':'Shift+Ctrl+KeyU', 'win.close':'Ctrl+Shift+Shift+KeyU', 'agent.inbox':'Ctrl+Escape', 'win.new':'Meta+Ctrl+KeyU',
@@ -551,7 +555,7 @@ bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, rese
   await page.reload({ waitUntil: 'load' });
   await ready(page, w);
   // the first of two with the same keys goes; everything else broken goes; the store is cleaned up
-  const kept = { 'win.max': 'Ctrl+Shift+KeyQ', 'win.focus': 'Ctrl+Shift+F12' };
+  const kept = { 'win.max': 'Ctrl+Shift+KeyB', 'win.focus': 'Ctrl+Shift+F12' };
   expect(await js(page, 'HKB')).toEqual(kept);
   expect(await js(page, "JSON.parse(localStorage.getItem('canvas-terminal-keys'))")).toEqual(kept);
   expect(await js(page, "keyText(hkItem('win.fold').k)")).toBe('Ctrl+Shift+H');
@@ -566,7 +570,7 @@ bodies.push(['stored shortcuts are checked when Helm starts: broken, taken, rese
   await js(page, "window.__set=Storage.prototype.setItem;Storage.prototype.setItem=function(){throw new Error('full')}");
   await openKeys(page);
   await row(page, 'win.fold').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyU');
+  await page.keyboard.press('Control+Shift+KeyB');
   await expect(page.locator('.prefs .toast')).toHaveText('Could not keep the shortcuts: they last until Helm restarts');
   await js(page, 'Storage.prototype.setItem=window.__set');
   await page.locator('.prefs [data-act="keys-reset"]').click();

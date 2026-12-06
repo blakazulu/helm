@@ -2401,14 +2401,14 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
     <div class="section">Files<span class="count" id="chg-count"></span><button class="tsearch-btn" id="tsearch-btn" title="Find a project folder by name" aria-label="Find a project folder" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div>
     <div class="root tsearch" id="tsearch" hidden><input id="tsearch-in" aria-label="Find a project folder" placeholder="Find a folder" spellcheck="false" autocomplete="off"></div>
     <ul class="tree" id="tree"></ul>
-    <div class="side-foot"><div class="claude-drop" id="claude-drop" role="button" tabindex="0" aria-haspopup="dialog" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there"><span class="spark">✻</span><span>Drop a folder for Claude</span></div></div>
+    <div class="side-foot"><div class="claude-drop" id="claude-drop" role="button" tabindex="0" aria-haspopup="dialog" data-key="claude.list" data-tl="Claude: recent sessions and folders ({k}). Drop a folder to start Claude Code there" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there"><span class="spark">✻</span><span>Drop a folder for Claude</span></div></div>
    </div>
    <div class="rail" id="rail" aria-label="Projects">
     <button class="rbtn" id="rail-show" data-key="app.sidebar" data-tl="Show sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button>
     <div class="rsep"></div>
     <div class="chips" id="rail-chips"></div>
     <div class="grow"></div>
-    <button class="rbtn cl" id="rail-claude" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there" aria-label="Claude" aria-haspopup="dialog"><span class="spark">✻</span></button>
+    <button class="rbtn cl" id="rail-claude" data-key="claude.list" data-tl="Claude: recent sessions and folders ({k}). Drop a folder to start Claude Code there" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there" aria-label="Claude" aria-haspopup="dialog"><span class="spark">✻</span></button>
     <button class="rbtn" id="rail-set" data-key="app.settings" data-tl="Settings" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <button class="rbtn ccbtn" id="rail-cc" data-key="app.control" data-tl="Control center" title="Control center (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>
    </div>
@@ -2424,7 +2424,7 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
   <div class="gpop" id="gpop" role="tooltip"></div>
   <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
   <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" data-key="agent.panel" data-tl="Hide" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
-   <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true" data-key="agent.inbox" data-tl="Needs you">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
+   <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true" data-key="agent.inbox" data-tl="Needs you">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false" data-key="agent.servers" data-tl="Servers">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
     <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
     <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
@@ -2775,6 +2775,7 @@ const KEYS=[
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
+  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on Nova; shows Nova first when it is hidden. Works from a terminal too'},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
@@ -2797,6 +2798,10 @@ const KEYS=[
   {id:'win.rows',def:'Ctrl+Shift+F3',d:'Arrange: stacked'},
   {id:'win.cascade',def:'Ctrl+Shift+F4',d:'Arrange: cascade'},
   {id:'win.focus',def:'Ctrl+Shift+F5',d:'Arrange: focus the front window',s:'Big on the left, the others in a column beside it'},
+  {id:'win.foldall',def:'Ctrl+Shift+F6',d:'Fold all windows, again to unfold them',s:'Works from a terminal too'},
+  {id:'win.git',def:'Ctrl+Shift+KeyK',d:'Open the front window\'s git menu',s:'Pull, push, fetch, switch branch and merge. Works from a terminal too'},
+  {id:'win.mockups',def:'Ctrl+Shift+KeyO',d:'Open this project\'s mockups',s:'The front window\'s project, in a preview window. Works from a terminal too'},
+  {id:'win.talk',def:'Ctrl+Shift+KeyU',d:'Talk to Claude in the front window',s:'Starts dictation, again to send it. Works from a terminal too',app:true},
   {id:'win.board-dbl',k:[KM('Double-click')],d:'On the board: a new Claude window right there',s:'In the sidebar folder'},
   {id:'win.board-menu',k:[KM('Right-click')],d:'On the board: Claude, or pick a shell, right there'},
   {id:'win.fill',k:[KM('Double-click')],d:'On a title bar: fill the board, again to restore'},
@@ -2846,17 +2851,21 @@ const KEYS=[
   {id:'side.drag',k:[KM('Drag')],d:'Onto a folder: move it there',s:'Onto a terminal: type the path. Onto the board: open it'},
   {id:'side.dragcopy',k:['Ctrl',KM('Drag')],d:'Onto a folder: copy instead of move'},
   {id:'side.term',k:[KM('Double-click')],d:'On a folder: Claude in that folder'},
-  {id:'side.edge',k:[KM('Double-click')],d:'On the sidebar edge: reset its width'}]},
+  {id:'side.edge',k:[KM('Double-click')],d:'On the sidebar edge: reset its width'},
+  {id:'side.focus-list',def:'Ctrl+Shift+KeyE',d:'Move the keys into the sidebar file list',s:'Unfolds the sidebar first. Works from a terminal too'}]},
  {area:'Claude list',c:'#D97757',items:[
   {id:'claude.move',k:['↑','|','↓'],d:'Move through sessions and folders'},
   {id:'claude.open',k:['Enter'],d:'Open the highlighted one',s:'A session resumes in a new Claude window'},
   {id:'claude.close',k:['Esc'],d:'Close the list'},
-  {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'}]},
+  {id:'claude.drop',k:[KM('Drag')],d:'A folder onto "Drop a folder for Claude": start Claude there'},
+  {id:'claude.list',def:'Ctrl+Shift+KeyL',d:'Open the recent Claude sessions',s:'Again or Esc closes the list. Works from a terminal too'}]},
  {area:'Agents',c:'#FFC53D',items:[
   {id:'agent.panel',k:['Ctrl','.'],d:'Show or hide the cockpit',s:'Needs you, Running and Ship. Works inside terminals too'},
   {id:'agent.next',k:['Ctrl','J'],d:'Next window that needs you',s:'Not inside a terminal, where Ctrl+J is a new line. The Needs you pill does the same'},
   {id:'agent.next-term',k:['Ctrl','Shift','J'],d:'Next window that needs you, from inside a terminal too',app:true},
   {id:'agent.inbox',def:'Ctrl+Shift+Period',d:'Go to the Needs you list',s:'Shows the cockpit at its Needs you tab. Works from inside a terminal too'},
+  {id:'agent.servers',def:'Ctrl+Shift+KeyP',d:'Show the dev servers',s:'Shows the cockpit at its Servers tab. Works from a terminal too'},
+  {id:'ship.open',def:'Ctrl+Shift+KeyS',d:'Open Ship',s:'Push each project by its convention. Works from a terminal too'},
   {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
@@ -2983,6 +2992,8 @@ const hkSub=(id,n)=>hkKeysOf(id,n).join('+');
 /* the label and its keys: "Close (Ctrl+Shift+X)"; with no label, the shortcut's own description */
 function hkTip(id,label,n){
   label=label??hkItem(id)?.d??'';if(!label)return '';
+  /* "{k:<id>}": another shortcut's keys in the same sentence (Nova's sphere names talk and show or hide) */
+  label=label.replace(/\{k:([a-z]+\.[a-z0-9-]+)\}/g,(_,o)=>hkSub(o));
   const k=hkSub(id,n);if(!k)return label;
   return label.includes('{k}')?label.replace('{k}',k):label+' ('+k+')';
 }
@@ -7732,7 +7743,48 @@ const HK_RUN={
   'win.jump':n=>{const t=hkOrder()[n-1];if(t)hkShow(t);else toast('No window '+n);},
   'win.grid':()=>arrange('grid'),'win.cols':()=>arrange('cols'),'win.rows':()=>arrange('rows'),'win.cascade':()=>arrange('cascade'),'win.focus':()=>arrange('focus'),
   'agent.inbox':()=>{ckPanel(true,true);ckTab('need');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
-    document.querySelector('.ck-tabs [data-v=need]')?.focus({preventScroll:true});}};
+    document.querySelector('.ck-tabs [data-v=need]')?.focus({preventScroll:true});},
+  /* keys: win.foldall */
+  'win.foldall':()=>hkFoldAll(),
+  /* keys: claude.list */
+  'claude.list':()=>{if(cpAnchor){closeCPop();return;}if(NARROW.matches)$('#app').classList.add('show-side');
+    openCPop(SIDE.collapsed&&!NARROW.matches?$('#rail-claude'):$('#claude-drop'));},
+  /* keys: win.git */
+  'win.git':()=>hkOn(t=>{if(!t.wg||!wgRepo(t)?.branch){toast('No git repository in this window');return;}if(t.mz)jump(t,true);wgMenu(t);}),
+  /* keys: win.mockups */
+  'win.mockups':()=>hkOn(t=>hkMockups(t)),
+  /* keys: ship.open */
+  'ship.open':()=>openShip('all'),
+  /* keys: agent.servers */
+  'agent.servers':()=>{ckPanel(true,true);ckTab('servers');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
+    document.querySelector('.ck-tabs [data-v=servers]')?.focus({preventScroll:true});},
+  /* keys: side.focus-list */
+  'side.focus-list':()=>hkSideList(),
+  /* keys: win.talk */
+  'win.talk':()=>IN_TAURI?hkOn(t=>{if(t.kind!=='agent'){toast('Talk works in a Claude window');return;}
+    if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),
+  /* keys: nova.talk */
+  'nova.talk':()=>novaTalkKey()};
+/* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all) */
+function hkFoldAll(){
+  const ts=tiles.filter(t=>hkLive(t));if(!ts.length){toast('No windows');return;}
+  const open=ts.filter(t=>!t.el.classList.contains('min'));
+  if(open.length){for(const t of open)fold(t);if(open.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}
+  else{for(const t of ts)fold(t);if(hkLive(front))hkFocus(front);}
+}
+/* the front window's project mockups, as its title bar's mockup button; only when the project has a mockups folder */
+async function hkMockups(t){
+  const cwd=t.cwd,top=svTopOf(cwd);
+  if(!top||!(await svMockDir(cwd)||(FS.norm(cwd)!==FS.norm(top)&&await svMockDir(top)))){toast('No mockups folder in this project');return;}
+  if(tiles.includes(t))ckMockups(t);
+}
+/* the keys go into the sidebar's file list: the selected row (else the first one), the sidebar unfolded first */
+function hkSideList(){
+  if(NARROW.matches)$('#app').classList.add('show-side');else if(SIDE.collapsed)setCollapsed(false);
+  const rs=visRows();if(!rs.length){$('#tree').focus({preventScroll:true});return;}
+  const r=(selPath&&rs.find(x=>FS.norm(x.dataset.path)===FS.norm(selPath)))||rs[0];
+  r.focus({preventScroll:true});r.scrollIntoView({block:'nearest'});if(!SEL.size)selectRow(r.dataset.path);
+}
 /* held down, only next and previous repeat */
 const HK_REPEAT=new Set(['win.next','win.prev']);
 const hkLive=t=>t&&tiles.includes(t)&&!t.el.classList.contains('closing');
@@ -8740,7 +8792,7 @@ function micShow(t,st){
   const s=Math.floor((Date.now()-m.since)/1000),time=st==='rec'?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
   m.b.querySelector('.mic-t').textContent={idle:'Talk',wait:'Starting',rec:time+' Send',busy:'Writing'}[st];
   const say={idle:'Talk to Claude',wait:'Starting the microphone',rec:'Recording. Click to send, Esc cancels',busy:'Writing down what you said'}[st];
-  m.b.title=say;m.b.setAttribute('aria-label',say);m.b.setAttribute('aria-pressed',String(st==='rec'));
+  m.b.dataset.key='win.talk';m.b.dataset.tl=say;hkHint(m.b);m.b.setAttribute('aria-label',say);m.b.setAttribute('aria-pressed',String(st==='rec'));
 }
 function micClick(t){
   const m=t.mic;if(!m||t.state==='dead')return;
@@ -9442,7 +9494,7 @@ function ckWindow(t){
   const tag=document.createElement('span');tag.className='ck-tag';tag.textContent='NEEDS YOU';bar.querySelector('.path').before(tag);
   const bell=document.createElement('button');bell.className='ck-bell';bell.type='button';bell.innerHTML=CK_BELL;bell.setAttribute('aria-pressed','false');bell.title='Mute notifications for this window';bell.setAttribute('aria-label','Mute notifications for this window');
   bell.addEventListener('pointerdown',e=>e.stopPropagation());bell.addEventListener('click',e=>{e.stopPropagation();ckMute(t);});
-  const mk=document.createElement('button');mk.className='ck-mock';mk.type='button';mk.innerHTML=CK_MOCK;mk.title='Open this project\'s mockups';mk.setAttribute('aria-label','Open this project\'s mockups');
+  const mk=document.createElement('button');mk.className='ck-mock';mk.type='button';mk.innerHTML=CK_MOCK;mk.dataset.key='win.mockups';mk.dataset.tl='Open this project\'s mockups';hkHint(mk);mk.setAttribute('aria-label','Open this project\'s mockups');
   mk.addEventListener('pointerdown',e=>e.stopPropagation());mk.addEventListener('click',e=>{e.stopPropagation();ckMockups(t);});bar.appendChild(mk);bar.appendChild(bell);
   /* filled now, at its final height, so the terminal fits under it from the start */
   const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
@@ -9547,7 +9599,7 @@ function ckPills(){
   /* keys: agent.next */
   p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" data-key="agent.next" data-tl="Nothing is waiting on you" title="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
     `<button class="ck-pill" data-ck="open-run" title="Running agents, commands and servers">Running <b data-ckn="run">0</b></button>`+
-    `<button class="ck-pill" data-ck="open-ship" title="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
+    `<button class="ck-pill" data-ck="open-ship" data-key="ship.open" data-tl="Ship: push each project by its convention" title="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
     `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}<span class="bd" data-ckn="need">0</span></button>`;
   hkHints(p);p.addEventListener('click',ckClick);
   if(IN_TAURI){for(const b of p.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());($('#tb-cc')||$('#tb-keys')).after(p);}
@@ -10533,7 +10585,7 @@ function wgPaint(t){
   b.innerHTML=WG_IC.br+'<span class="nm"></span>'+(r.ahead?`<span class="up">↑${r.ahead}</span>`:'')+(r.behind?`<span class="dn">↓${r.behind}</span>`:'')+(n?'<i class="dot"></i>':'');
   b.querySelector('.nm').textContent=br;b.classList.toggle('busy',!!r.wgBusy);
   const tip='Git: '+br+(r.ahead?', '+r.ahead+' to push':'')+(r.behind?', '+r.behind+' to pull':'')+(n?', '+n+' changed file'+(n>1?'s':''):'')+warns.map(w=>', '+w[1]).join('')+'. Click for pull, push, switch and merge';
-  b.title=tip;b.setAttribute('aria-label',tip);wgWarnPaint(t,warns);
+  b.dataset.key='win.git';b.dataset.tl=tip;hkHint(b);b.setAttribute('aria-label',tip);wgWarnPaint(t,warns);
 }
 /* the warning pills sit right after the chip; a click opens the same git menu */
 function wgWarnPaint(t,warns){
@@ -12136,7 +12188,7 @@ function novaMount(){
     NOVA.cols[s]=m?[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)):NOVA_COL[s];}
   const hit=NOVA.hit;
   /* the sphere says what a click and the wheel do, and the key that shows or hides it */
-  hit.dataset.key='app.nova';hit.dataset.tl='Nova: click to talk, drag to move, scroll to resize. {k} shows or hides it';hkHint(hit);
+  hit.dataset.key='nova.talk';hit.dataset.tl='Nova: click or {k} to talk, drag to move, scroll to resize. {k:app.nova} shows or hides it';hkHint(hit);
   /* the press never moves the focus: typing stays with the terminal */
   hit.addEventListener('mousedown',e=>e.preventDefault());
   hit.addEventListener('pointerdown',e=>{
@@ -12195,6 +12247,14 @@ function novaKey(){
   if(ONB)return;
   if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
   novaShow(!novaVisible());
+}
+/* Talk to Nova from the keyboard: a click on Nova (the demo's scripted talk too), shown first when it is hidden. The
+   same turns as a click: a live session ends, Claude's dictation keeps the microphone (novaOnTalk refuses) */
+function novaTalkKey(){
+  if(ONB)return;
+  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  if(!novaVisible())novaShow(true);
+  novaOnTalk();
 }
 /* from boot, once the world is up: the kept place and size, then shown or not */
 function novaInit(){

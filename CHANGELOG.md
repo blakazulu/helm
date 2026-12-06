@@ -18,6 +18,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - The welcome tour introduces Nova and lets you paste your Google AI key right there, and existing users (also those from before the tour) see a one-time card to set it up, once nothing else is open on screen.
 - Nova talks: click Nova and speak, in English or Hebrew, with the voice and personality you picked; captions show what you said and what Nova answered. The "Mic on" sign shows as soon as the microphone opens, and words said while Nova connects are not lost. When a free per-minute limit is reached Nova steps down to a smaller model and tells you.
 - When the live voice models are used up, Nova keeps answering with a text model and Windows' own voice, and a goodbye ends the conversation there too.
+- Nine new shortcuts, all changeable in Settings > Keyboard shortcuts and working from inside a terminal too: Ctrl+Shift+F6 folds all windows (again unfolds them), Ctrl+Shift+L opens the recent Claude sessions, Ctrl+Shift+K the front window's git menu, Ctrl+Shift+O this project's mockups, Ctrl+Shift+S Ship, Ctrl+Shift+P the dev servers, Ctrl+Shift+E moves the keys into the sidebar file list, Ctrl+Shift+U talks to Claude in the front window (the app), and Ctrl+Shift+Q talks to Nova. The buttons that do the same show the keys in their tooltips.
 
 ### Changed
 
