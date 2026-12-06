@@ -524,7 +524,17 @@ pub fn clean_prefs(p: NovaPrefs) -> NovaPrefs {
         persona: if PERSONAS.contains(&p.persona.as_str()) { p.persona } else { d.persona },
         humor: p.humor.min(3),
         custom: p.custom.chars().take(CUSTOM_MAX).collect(),
+        mic: clean_device(p.mic),
+        speaker: clean_device(p.speaker),
     }
+}
+
+/// Most characters of a device name.
+const DEVICE_MAX: usize = 200;
+
+/// A device name as given, at most 200 characters; empty or blank = the default (`None`).
+fn clean_device(name: Option<String>) -> Option<String> {
+    name.filter(|n| !n.trim().is_empty()).map(|n| n.chars().take(DEVICE_MAX).collect())
 }
 
 /// Nova's voice and personality, from Helm's settings file.
@@ -957,7 +967,14 @@ mod tests {
         let p = settings::load_from(&f).nova_prefs;
         assert_eq!((p.voice.as_str(), p.persona.as_str(), p.humor), ("kore", "plain", 1));
         // a round trip keeps everything
-        let want = NovaPrefs { voice: "zephyr".into(), persona: "custom".into(), humor: 3, custom: "Talk like a pirate.".into() };
+        let want = NovaPrefs {
+            voice: "zephyr".into(),
+            persona: "custom".into(),
+            humor: 3,
+            custom: "Talk like a pirate.".into(),
+            mic: Some("USB Mic".into()),
+            speaker: None,
+        };
         settings::update_at(&f, |s| {
             s.nova_prefs = want.clone();
             Ok(())
@@ -965,10 +982,41 @@ mod tests {
         .unwrap();
         assert_eq!(settings::load_from(&f).nova_prefs, want);
         // what the page sends is checked: unknown persona, humor past 3, odd voice ids
-        let c = clean_prefs(NovaPrefs { voice: "Not a voice!".into(), persona: "evil".into(), humor: 9, custom: String::new() });
+        let c = clean_prefs(NovaPrefs {
+            voice: "Not a voice!".into(),
+            persona: "evil".into(),
+            humor: 9,
+            ..NovaPrefs::default()
+        });
         assert_eq!(c, NovaPrefs { humor: 3, ..NovaPrefs::default() });
-        let c = clean_prefs(NovaPrefs { voice: " Kore ".into(), persona: "wise".into(), humor: 0, custom: String::new() });
+        let c = clean_prefs(NovaPrefs { voice: " Kore ".into(), persona: "wise".into(), humor: 0, ..NovaPrefs::default() });
         assert_eq!((c.voice.as_str(), c.persona.as_str(), c.humor), ("kore", "wise", 0));
+    }
+
+    #[test]
+    fn prefs_keep_devices() {
+        // an older file saved before the device choice loads with the defaults (None)
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        std::fs::write(&f, r#"{ "nova_prefs": { "voice": "kore", "persona": "wise", "humor": 2, "custom": "" } }"#)
+            .unwrap();
+        let p = settings::load_from(&f).nova_prefs;
+        assert_eq!((p.voice.as_str(), p.mic.as_deref(), p.speaker.as_deref()), ("kore", None, None));
+        // kept as given
+        let c = clean_prefs(NovaPrefs {
+            mic: Some("Microphone (USB Audio)".into()),
+            speaker: Some("Speakers (Realtek)".into()),
+            ..NovaPrefs::default()
+        });
+        assert_eq!(c.mic.as_deref(), Some("Microphone (USB Audio)"));
+        assert_eq!(c.speaker.as_deref(), Some("Speakers (Realtek)"));
+        // capped at 200 characters
+        let c = clean_prefs(NovaPrefs { mic: Some("é".repeat(300)), speaker: Some("s".repeat(201)), ..NovaPrefs::default() });
+        assert_eq!(c.mic.unwrap().chars().count(), 200);
+        assert_eq!(c.speaker.unwrap().chars().count(), 200);
+        // an empty (or blank) name means the default device
+        let c = clean_prefs(NovaPrefs { mic: Some(String::new()), speaker: Some("  ".into()), ..NovaPrefs::default() });
+        assert_eq!((c.mic, c.speaker), (None, None));
     }
 
     #[test]

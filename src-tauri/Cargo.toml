@@ -38,6 +38,11 @@ ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] 
 sha2 = "0.11.3"
 # Nova's Google AI keys live in Windows Credential Manager (its Windows store only on Windows; nova.rs).
 keyring = "4.2.0"
+# Nova's session engine: channels and timers on the tokio runtime Tauri already runs.
+tokio = { version = "1.54.1", default-features = false, features = ["sync", "time", "macros", "rt"] }
+# Nova's microphone and speaker (nova_audio.rs): WASAPI through cpal, sample rates through rubato.
+cpal = "0.18.2"
+rubato = "5.1.0"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).

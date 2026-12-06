@@ -47,11 +47,22 @@ pub struct NovaPrefs {
     pub humor: u8,
     /// The user's own description of how Nova talks (persona `custom`), at most 1000 characters.
     pub custom: String,
+    /// The microphone Nova listens with, by name; `None` = the Windows default.
+    pub mic: Option<String>,
+    /// The speaker Nova talks through, by name; `None` = the Windows default.
+    pub speaker: Option<String>,
 }
 
 impl Default for NovaPrefs {
     fn default() -> Self {
-        NovaPrefs { voice: "charon".into(), persona: "plain".into(), humor: 1, custom: String::new() }
+        NovaPrefs {
+            voice: "charon".into(),
+            persona: "plain".into(),
+            humor: 1,
+            custom: String::new(),
+            mic: None,
+            speaker: None,
+        }
     }
 }
 
