@@ -5,8 +5,8 @@ import { expect, test } from '../fixtures';
  * Hold Ctrl for half a second and every visible control that has a shortcut shows its key (round 39 B,
  * mockups/round39/b-hold.html).
  *
- * The tips show only the last key: the close light X, the bar's window 1 its digit, the sidebar fold B. Blue keycaps
- * are Ctrl+Shift, green (class c) Ctrl alone, purple (class s) anything else; the bar shows the legend. Letting go of
+ * The tips show only the last key: the close light X, the bar's window 1 its digit (on the button's top edge), the
+ * sidebar fold B. Blue keycaps are exactly Ctrl+Shift, green (class c) Ctrl alone, purple (class s) anything else; the bar shows the legend. Letting go of
  * Ctrl, another key before the half second, a pointer down or Settings > Appearance's switch keeps them away. A
  * changed shortcut shows its new key. With Settings open only what is inside it gets a tip.
  *
@@ -86,13 +86,25 @@ bodies.push(['holding Ctrl shows every key; letting go hides them', async (page,
   // minimize and fill: D and the Enter arrow
   expect(all.filter((t) => t.k === 'win.minimize' || t.k === 'win.fold').every((t) => t.t === 'D' || t.t === 'H')).toBe(true);
   expect(all.filter((t) => t.k === 'win.max').every((t) => t.t === '↵')).toBe(true);
-  // the bar's window 1: its digit, at the button's right end
+  // the bar's window 1: its digit, centered on the button's top edge, so no word of the label is covered
   const w1 = all.find((t) => t.k === 'win.jump' && t.n === '1');
   expect(w1, 'window 1 in the bar has a tip').toBeTruthy();
   expect(w1!.t).toBe('1');
-  expect(w1!.c).toMatch(/\bend\b/);
-  const b1 = await js<number>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.keyN==='1').getBoundingClientRect().right");
-  expect(Math.abs(w1!.x - (b1 - 5))).toBeLessThan(1);
+  const b1 = await js<{ x: number; top: number }>(
+    page,
+    "(r=>({x:r.left+r.width/2,top:r.top}))([...strip.querySelectorAll('.items button')].find(b=>b.dataset.keyN==='1').getBoundingClientRect())",
+  );
+  expect(Math.abs(w1!.x - b1.x)).toBeLessThan(1);
+  expect(Math.abs(w1!.y - b1.top)).toBeLessThan(1);
+  // every tip in the bar sits on its button's top edge (the bar's buttons all carry words)
+  const barTops = await js<{ k: string; n: string; top: number }[]>(
+    page,
+    "[...strip.querySelectorAll('[data-key][data-tl],[data-key][data-tip]')].map(e=>({k:e.dataset.key,n:e.dataset.keyN||'',top:e.getBoundingClientRect().top}))",
+  );
+  for (const b of barTops) {
+    const t = all.find((x) => x.k === b.k && x.n === b.n && Math.abs(x.y - b.top) < 1);
+    if (all.some((x) => x.k === b.k && x.n === b.n)) expect(t, `${b.k}${b.n} sits on the button's top edge`).toBeTruthy();
+  }
   // the sidebar fold (or the rail's Show sidebar): B, green
   const side = all.find((t) => t.k === 'app.sidebar');
   expect(side, 'the sidebar fold has a tip').toBeTruthy();
@@ -107,6 +119,40 @@ bodies.push(['holding Ctrl shows every key; letting go hides them', async (page,
 
   // a repeat of the held Ctrl keeps them; letting go hides them
   await page.keyboard.down('Control');
+  expect(await shown(page)).toBe(true);
+  await page.keyboard.up('Control');
+  await gone(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['colors: only exact Ctrl+Shift is blue; nothing to tip shows nothing; a resize moves them in place', async (page, errors) => {
+  await ready(page);
+  expect(await js(page, "ktCap(['Ctrl','Shift','X'])")).toEqual({ t: 'X', c: '' });
+  expect(await js(page, "ktCap(['Ctrl','B'])")).toEqual({ t: 'B', c: 'c' });
+  expect(await js(page, "ktCap(['Ctrl','Shift','Alt','X']).c")).toBe('s');
+  expect(await js(page, "ktCap(['Ctrl','Alt','X']).c")).toBe('s');
+  expect(await js(page, "ktCap(['Alt','1']).c")).toBe('s');
+  expect(await js(page, "ktCap(['F5']).c")).toBe('s');
+  expect(await js(page, "ktCap(['Ctrl','Shift','Enter']).t")).toBe('↵');
+
+  // a question is open and has no control with a shortcut: the overlay and the legend stay off
+  await js(page, "askChoice('Key tips','Nothing here has a shortcut',[['cancel','Cancel']]);true");
+  await expect(page.locator('.dlg')).toBeVisible();
+  await page.keyboard.down('Control');
+  await expect.poll(() => js<boolean>(page, 'KT.on'), { timeout: 5_000 }).toBe(true);
+  expect(await js<boolean>(page, "!!document.querySelector('#keytips.on')")).toBe(false);
+  expect(await js<number>(page, "document.querySelectorAll('#keytips .keytip,#keytips .kt-leg').length")).toBe(0);
+  await page.keyboard.up('Control');
+  await gone(page);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.dlg')).toHaveCount(0);
+
+  // a resize while they are up moves the tips in place: the same elements, none starting over
+  await board(page);
+  await hold(page);
+  await js(page, "window.__tips=[...document.querySelectorAll('#keytips .keytip')]");
+  await js(page, "dispatchEvent(new Event('resize'))");
+  expect(await js<boolean>(page, "window.__tips.every(t=>t.isConnected)&&!document.querySelector('#keytips .kt-new')")).toBe(true);
   expect(await shown(page)).toBe(true);
   await page.keyboard.up('Control');
   await gone(page);
