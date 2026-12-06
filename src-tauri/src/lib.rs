@@ -501,6 +501,7 @@ pub fn run() {
             commands::fs_delete,
             commands::fs_rename,
             commands::fs_new_folder,
+            commands::fs_new_file,
             commands::fs_lockers,
             commands::git_run,
             commands::agents_info,

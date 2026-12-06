@@ -149,7 +149,7 @@ bodies.push(['the water: steering, over a window, no double-click terminal, the 
   expect(await js<number>(page, 'tiles.length')).toBe(n);
   // right-click still opens the board menu
   await page.mouse.click(q.x, q.y, { button: 'right' });
-  await expect(page.locator('.menu')).toContainText('New terminal here');
+  await expect(page.locator('.menu')).toContainText('New window here');
   await js(page, 'closeMenu(true)');
   // a window over the boat pushes it out
   await js(page, "const t=tiles.find(t=>!away(t));const r=drIslands().find(r=>r.t===t);DR.boat.x=r.x+r.w/2;DR.boat.y=r.y+r.h/2;DR.boat.vx=DR.boat.vy=0;true");

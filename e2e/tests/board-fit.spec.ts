@@ -222,6 +222,8 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
       ghost,
       want: [Math.round(cx - br.left + b.scrollLeft - 250), Math.round(cy - br.top + b.scrollTop - 17)],
       made: !!made,
+      // a double-click on the empty board opens Claude there, in the sidebar folder
+      kind: made?.kind,
       // the new window lands in the part of the board you can see
       inView: !!r && r.left >= br.left - 0.5 && r.top >= br.top - 0.5 && r.right <= br.left + b.clientWidth + 0.5 && r.bottom <= br.top + b.clientHeight + 0.5,
     };
@@ -232,7 +234,7 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
   expect(pos.ghost).not.toBeNull();
   expect(Math.abs(pos.ghost![0] - pos.want[0])).toBeLessThanOrEqual(1);
   expect(Math.abs(pos.ghost![1] - pos.want[1])).toBeLessThanOrEqual(1);
-  expect(pos).toMatchObject({ made: true, inView: true });
+  expect(pos).toMatchObject({ made: true, kind: 'agent', inView: true });
 
   await resize(...big);
   await expectNoScroll(page);

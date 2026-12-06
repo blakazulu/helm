@@ -279,6 +279,31 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('New file makes an empty "New file" and starts naming it, in a folder and in the sidebar root', async ({ app, sandbox }) => {
+    const { page } = app;
+    const notes = path.join(sandbox, 'notes');
+    await row(page, notes).click({ button: 'right' });
+    await menuItem(page, 'New file').click();
+    const nf = path.join(notes, 'New file');
+    await expect(row(page, nf).locator('input.ren')).toBeFocused();
+    expect(fs.statSync(nf).isFile()).toBe(true);
+    expect(fs.statSync(nf).size).toBe(0);
+    // no extension, so the whole name is selected and the typed one replaces it, extension and all
+    await typeText(page, 'todo.md');
+    await page.keyboard.press('Enter');
+    await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
+    expect(fs.statSync(path.join(notes, 'todo.md')).isFile()).toBe(true);
+
+    // Empty sidebar space: the root.
+    const tree = (await page.locator('#tree').boundingBox())!;
+    await page.mouse.click(tree.x + 3, tree.y + tree.height - 4, { button: 'right' });
+    await menuItem(page, 'New file').click();
+    await expect(row(page, path.join(sandbox, 'New file')).locator('input.ren')).toBeFocused();
+    await page.keyboard.press('Escape');
+    expect(fs.statSync(path.join(sandbox, 'New file')).isFile()).toBe(true);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('New folder makes "New folder" and starts naming it, in a folder and in the sidebar root', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');

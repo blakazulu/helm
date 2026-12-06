@@ -43,7 +43,7 @@ The real world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the sa
 | `helm.claudeRecent(limit)` | `claude_recent` (recent Claude Code sessions and folders) | `claude` |
 | `helm.adminState / setStartAdmin / restartApp` | `admin_state`, `set_start_admin`, `restart_app` | `admin`, `settings` |
 | `helm.clipRead / clipWrite`, `helm.transferPlan / transferRun` | `clip_read`, `clip_write`, `transfer_plan`, `transfer_run` (progress over a `Channel`) | `clip`, `transfer` |
-| `helm.recycle / deletePermanent / rename / newFolder`, `helm.lockers` | `fs_recycle`, `fs_delete`, `fs_rename`, `fs_new_folder`, `fs_lockers` | `fileops`, `locks` |
+| `helm.recycle / deletePermanent / rename / newFolder / newFile`, `helm.lockers` | `fs_recycle`, `fs_delete`, `fs_rename`, `fs_new_folder`, `fs_new_file`, `fs_lockers` | `fileops`, `locks` |
 | `log.*` (batched), Settings > Detailed logs / Open logs folder | `log_write`, `log_set_detailed`, `log_open_folder` | `logging` |
 | sandbox check at boot, Reduce effects read-out | `helm_e2e`, `window_frame` | `e2e`, `frame` |
 | close handler started (unsaved paths) | `close_ack` | `closing` |
@@ -60,7 +60,7 @@ The real world: `src-tauri/` is a Tauri 2 app (Rust, WebView2) that loads the sa
 - `git`, `watch`: one-call project status and discovery; the `notify` watcher (300 ms debounce, build folders ignored, overflow throttled).
 - `admin`, `settings`: Start as administrator and `%LOCALAPPDATA%\Helm\settings.json`.
 - `clip`, `transfer`: the Windows file clipboard (`CF_HDROP` + drop effect) and safe copy and move (temp file + rename, source removed only after a full copy).
-- `fileops`: the sidebar's Delete (Recycle Bin through `IFileOperation` with undo; network shares refused), permanent delete (links removed as links, never followed), rename (never replaces; Explorer's name rules) and New folder.
+- `fileops`: the sidebar's Delete (Recycle Bin through `IFileOperation` with undo; network shares refused), permanent delete (links removed as links, never followed), rename (never replaces; Explorer's name rules), New folder and New file (`fs_new_file`: an empty "New file", next free "New file (n)").
 - `locks`: "what is locking this" from the Restart Manager (a folder stands for up to 200 files under it; answers within 2 s or gives up), asked by the page after a failed delete, rename, move or paste.
 - `winstate`: where the window was. The window is created hidden (`"visible": false`), `restore` puts it in place in setup (maximized with no file), then it is shown. `<app data>\window.json` keeps the normal place (frame corner, inner size), maximized, and the screen's corner; written 500 ms after the last move or resize and on a close request, never while minimized. `place_for` (pure, unit-tested) keeps a reachable window exactly, puts a maximized one on its old screen, and moves one whose screen is gone inside another. Sandbox mode skips it unless `HELM_E2E_WINDOW` is set.
 - `frame`: Windows 11 rounded corners and a read-out of the backdrop (Mica or none).

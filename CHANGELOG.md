@@ -9,6 +9,15 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ## [Unreleased]
 
+### Added
+
+- Right-click a folder in the sidebar (or empty sidebar space) and pick New file: an empty "New file" appears with its name ready to type, extension and all.
+
+### Changed
+
+- Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
+- Right-clicking empty space on the board lists "Claude here" first, above the shells.
+
 ## [0.15.2] - 2026-12-05
 
 ### Fixed

@@ -691,6 +691,20 @@ pub async fn fs_new_folder(dir: String) -> Result<String, String> {
     .await?
 }
 
+/// Creates an empty "New file" (or the next free "New file (n)") in `dir`.
+#[tauri::command]
+pub async fn fs_new_file(dir: String) -> Result<String, String> {
+    blocking(move || {
+        timed_with("files", "new file", OkLevel::Info, |kv| {
+            kv.str("dir", &dir);
+            let p = fileops::new_file(&dir)?;
+            kv.str("path", &p);
+            Ok(p)
+        })
+    })
+    .await?
+}
+
 /// The programs holding `paths` (or the files under a folder) open, asked
 /// after a delete, rename, move or paste failed. Logs the count and the
 /// program names only.

@@ -27,6 +27,8 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 
 - Shell picker on `+` and on right-click (board and folders). **Default: PowerShell 7**, switchable with Set default (in Settings > Shells since round 6).
 - **Every shell runs as administrator** by default (switchable). Done with Sudo for Windows in Inline mode, which the user turned on (registry `Enabled` = 3), or by running the Claude app elevated.
+- **The empty board (the user, 2026-12-06):** a double-click opens a Claude window there, in the sidebar folder (it was a terminal); the right-click menu lists Claude here first, then the shells.
+- **New file (the user, 2026-12-06):** a folder's right-click menu (and empty sidebar space) has New file above New folder: an empty "New file" with no extension, its name ready to type.
 - Right-click on a **file** shows no shell list: Peek, Pin, Open, and runnable items (package.json scripts, or a run command).
 
 ## Layout and look details

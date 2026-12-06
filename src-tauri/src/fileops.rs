@@ -167,6 +167,33 @@ pub fn new_folder(dir: &str) -> Result<String, String> {
     Err("Could not create the folder: too many named New folder".into())
 }
 
+// ---- new file ---------------------------------------------------------------
+
+/// Creates an empty "New file" in `dir` ("New file (2)", "(3)"... when taken)
+/// and returns its path. No extension: the name is typed next, extension and all.
+pub fn new_file(dir: &str) -> Result<String, String> {
+    if !long_path(dir).is_dir() {
+        return Err(format!("The folder {} is not there", name_of(dir)));
+    }
+    for n in 1..10_000u32 {
+        let name = if n == 1 {
+            "New file".to_string()
+        } else {
+            format!("New file ({n})")
+        };
+        let p = join(dir, &name);
+        if fs::symlink_metadata(long_path(&p)).is_ok() {
+            continue;
+        }
+        match fs::OpenOptions::new().write(true).create_new(true).open(long_path(&p)) {
+            Ok(_) => return Ok(p),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(say(e, "create the file")),
+        }
+    }
+    Err("Could not create the file: too many named New file".into())
+}
+
 // ---- permanent delete -------------------------------------------------------
 
 /// Deletes `path` for good (Shift+Delete). A junction or symbolic link is
@@ -426,6 +453,20 @@ mod tests {
         assert_eq!(b, s(&d.path().join("New folder (3)")));
         assert!(Path::new(&b).is_dir());
         assert!(new_folder(&s(&d.path().join("missing"))).is_err());
+    }
+
+    #[test]
+    fn new_file_picks_the_next_free_name_and_is_empty() {
+        let d = tempfile::tempdir().unwrap();
+        let root = s(d.path());
+        let a = new_file(&root).unwrap();
+        assert_eq!(a, s(&d.path().join("New file")));
+        assert_eq!(fs::read(&a).unwrap().len(), 0);
+        fs::create_dir(d.path().join("New file (2)")).unwrap();
+        let b = new_file(&root).unwrap();
+        assert_eq!(b, s(&d.path().join("New file (3)")));
+        assert!(Path::new(&b).is_file());
+        assert!(new_file(&s(&d.path().join("missing"))).is_err());
     }
 
     #[test]
