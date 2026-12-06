@@ -40,6 +40,9 @@ sha2 = "0.11.3"
 keyring = "4.2.0"
 # Nova's session engine: channels and timers on the tokio runtime Tauri already runs.
 tokio = { version = "1.54.1", default-features = false, features = ["sync", "time", "macros", "rt"] }
+# Nova's Gemini Live socket (nova_link.rs): WebSocket over TLS with Windows' certificates.
+tokio-tungstenite = { version = "0.30.0", features = ["native-tls"] }
+futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 # Nova's microphone and speaker (nova_audio.rs): WASAPI through cpal, sample rates through rubato.
 cpal = "0.18.2"
 rubato = "5.1.0"
@@ -81,6 +84,8 @@ windows = { version = "0.62.2", features = [
 
 [dev-dependencies]
 tempfile = "3.27.0"
+# Nova's session tests run on a paused clock.
+tokio = { version = "1.54.1", default-features = false, features = ["test-util"] }
 
 # Search stays fast in debug and test builds too: the matching and walking crates are built optimized.
 [profile.dev.package.nucleo-matcher]

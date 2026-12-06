@@ -1,8 +1,6 @@
 //! Nova's Gemini Live messages: what Helm sends and how it reads what the server sends.
 //! Pure: no sockets, no logging of message contents (they are speech and transcripts).
 
-// Not used by the app until the session engine (a later task) calls it.
-#![allow(dead_code)]
 use base64::Engine;
 use serde_json::{json, Value};
 
@@ -194,10 +192,10 @@ pub fn classify_close(code: u16, reason: &str) -> Fail {
     }
 }
 
-/// The handshake's HTTP status.
+/// The handshake's HTTP status. 400 is a bad key too (Google's REST answers one with it).
 pub fn classify_status(status: u16) -> Fail {
     match status {
-        401 | 403 => Fail::Invalid,
+        400 | 401 | 403 => Fail::Invalid,
         429 => Fail::Quota,
         404 => Fail::Model,
         500..=599 => Fail::Network,
@@ -256,7 +254,7 @@ mod tests {
         let a = &v["realtimeInput"]["audio"];
         assert_eq!(a["mimeType"], "audio/pcm;rate=16000");
         let b = B64.decode(a["data"].as_str().unwrap()).unwrap();
-        let s: Vec<i16> = b.chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+        let s: Vec<i16> = b.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect();
         assert_eq!(s, vec![1, -2, 300]);
     }
 
@@ -318,5 +316,13 @@ mod tests {
         assert_eq!(classify_status(403), Fail::Invalid);
         assert_eq!(classify_status(429), Fail::Quota);
         assert_eq!(classify_status(404), Fail::Model);
+    }
+
+    #[test]
+    fn handshake_400_is_a_bad_key() {
+        // Google's REST answers a bad key with 400; the WebSocket handshake may too
+        assert_eq!(classify_status(400), Fail::Invalid);
+        assert_eq!(classify_status(503), Fail::Network);
+        assert_eq!(classify_status(418), Fail::Other);
     }
 }

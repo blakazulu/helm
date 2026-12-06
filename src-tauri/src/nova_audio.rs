@@ -9,9 +9,6 @@
 //! lives on its own thread (cpal streams are not `Send` on every host) and only between
 //! `start` and `stop`. Device names never go to the log: counts, rates and failure kinds only.
 
-// Not used by the app until the session engine (a later task) calls it.
-#![allow(dead_code)]
-
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc as smpsc;
@@ -80,6 +77,13 @@ pub trait Speaker: Send {
     fn level(&self) -> f32;
     /// Closes the device; nothing keeps running. Safe to call when not started.
     fn stop(&mut self);
+    /// The reply ended: what still waits in the resampler plays (padded with silence), and
+    /// nothing of it is left to start the next reply.
+    fn end_turn(&self) {}
+    /// The device stopped working (unplugged, taken away) since `start`.
+    fn lost(&self) -> bool {
+        false
+    }
 }
 
 /// The audio devices, by name, for Settings > Nova.
@@ -100,7 +104,8 @@ pub fn level(pcm: &[i16]) -> f32 {
     level_of_rms((sum / pcm.len() as f64).sqrt() as f32)
 }
 
-/// `level` for samples in -1..1.
+/// `level` for samples in -1..1 (the callback computes it inline; the tests check they agree).
+#[cfg(test)]
 fn level_f32(pcm: &[f32]) -> f32 {
     if pcm.is_empty() {
         return 0.0;
@@ -253,6 +258,18 @@ impl Rate {
             f.reset();
         }
     }
+
+    /// Plays out what waits (padded with silence to a whole chunk, plus one chunk of silence
+    /// for the filter's delay), then starts clean.
+    fn finish(&mut self, dst: &mut Vec<f32>) {
+        if self.fft.is_none() || self.pending.is_empty() {
+            self.reset();
+            return;
+        }
+        let pad = self.chunk - self.pending.len() + self.chunk;
+        self.push(&vec![0.0; pad], dst);
+        self.reset();
+    }
 }
 
 /// The capture path: the device's interleaved samples (any rate, any channels) to 16 kHz mono
@@ -312,6 +329,11 @@ impl Playback {
 
     pub(crate) fn reset(&mut self) {
         self.rate.reset();
+    }
+
+    /// The end of a reply: the tail plays, nothing waits for the next one.
+    pub(crate) fn finish(&mut self, out: &mut Vec<f32>) {
+        self.rate.finish(out);
     }
 }
 
@@ -579,6 +601,8 @@ struct SpkShared {
     level: AtomicU32,
     sounding: AtomicBool,
     pushed: AtomicU64,
+    /// The output stream died since `start`.
+    lost: AtomicBool,
 }
 
 /// The speaker through cpal.
@@ -597,6 +621,7 @@ impl Default for CpalSpeaker {
                 level: AtomicU32::new(0),
                 sounding: AtomicBool::new(false),
                 pushed: AtomicU64::new(0),
+                lost: AtomicBool::new(false),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
@@ -736,6 +761,19 @@ impl Speaker for CpalSpeaker {
             let _ = th.join();
         }
     }
+
+    fn end_turn(&self) {
+        let mut buf = Vec::new();
+        match lock(&self.shared.play).as_mut() {
+            Some(p) => p.finish(&mut buf),
+            None => return,
+        }
+        lock(&self.shared.queue).extend(buf);
+    }
+
+    fn lost(&self) -> bool {
+        self.shared.lost.load(Ordering::Acquire)
+    }
 }
 
 impl Drop for CpalSpeaker {
@@ -760,9 +798,10 @@ fn speaker_thread(
         *lock(&shared.play) = Some(Playback::new(config.sample_rate)?);
         lock(&shared.queue).clear();
         shared.pushed.store(0, Ordering::Relaxed);
-        let lost = AtomicBool::new(false);
+        shared.lost.store(false, Ordering::Release);
+        let flag = shared.clone();
         let on_err = move |e: cpal::Error| {
-            if fatal(e.kind()) && !lost.swap(true, Ordering::AcqRel) {
+            if fatal(e.kind()) && !flag.lost.swap(true, Ordering::AcqRel) {
                 tracing::warn!(area = "nova", kind = ?e.kind(), "speaker lost");
             }
         };
@@ -808,6 +847,9 @@ pub struct FakeMic {
     pub answer: Result<DeviceUse, String>,
     /// The device asked for by each `start`.
     pub starts: Arc<Mutex<Vec<Option<String>>>>,
+    /// A sender into the session's channel while started (`None` once stopped): tests send
+    /// frames and `Lost` through it at the moment they choose.
+    pub tap: Arc<Mutex<Option<mpsc::Sender<MicEvent>>>>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
 }
@@ -819,12 +861,14 @@ impl FakeMic {
             pace: Duration::ZERO,
             answer: Ok(DeviceUse::Picked),
             starts: Arc::new(Mutex::new(Vec::new())),
+            tap: Arc::new(Mutex::new(None)),
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
         }
     }
 
     /// Started and not stopped.
+    #[cfg(test)]
     pub fn running(&self) -> bool {
         self.thread.is_some()
     }
@@ -835,6 +879,7 @@ impl Mic for FakeMic {
         self.stop();
         lock(&self.starts).push(device.map(str::to_string));
         let used = self.answer.clone()?;
+        *lock(&self.tap) = Some(out.clone());
         let stop = Arc::new(AtomicBool::new(false));
         let (flag, script, pace) = (stop.clone(), std::mem::take(&mut self.script), self.pace);
         self.stop = stop;
@@ -864,6 +909,7 @@ impl Mic for FakeMic {
 
     fn stop(&mut self) {
         self.stop.store(true, Ordering::Release);
+        *lock(&self.tap) = None;
         if let Some(th) = self.thread.take() {
             let _ = th.join();
         }
@@ -885,10 +931,18 @@ pub struct FakeSpeakerState {
     pub level: f32,
     pub starts: Vec<Option<String>>,
     pub running: bool,
+    /// `end_turn` calls.
+    pub turn_ends: u32,
+    /// What `lost` answers.
+    pub lost: bool,
+    /// Plays in (tokio) time: `playing` until what was pushed has lasted (sandbox mode).
+    pub drain: bool,
+    /// When a draining speaker's queue runs out.
+    pub until: Option<tokio::time::Instant>,
 }
 
 /// A speaker that keeps what it is given. `push` makes it play until a test (or `flush`)
-/// says it stopped.
+/// says it stopped; a `draining` one plays for as long as the samples last.
 pub struct FakeSpeaker {
     pub state: Arc<Mutex<FakeSpeakerState>>,
     /// What `start` answers.
@@ -898,6 +952,23 @@ pub struct FakeSpeaker {
 impl FakeSpeaker {
     pub fn new() -> Self {
         FakeSpeaker { state: Arc::new(Mutex::new(FakeSpeakerState::default())), answer: Ok(DeviceUse::Picked) }
+    }
+
+    /// Sandbox mode's speaker: plays in time, with a level that moves while it plays.
+    pub fn draining() -> Self {
+        let s = FakeSpeaker::new();
+        lock(&s.state).drain = true;
+        s
+    }
+}
+
+impl FakeSpeakerState {
+    fn sounding(&self) -> bool {
+        if self.drain {
+            self.until.is_some_and(|u| u > tokio::time::Instant::now())
+        } else {
+            self.playing
+        }
     }
 }
 
@@ -921,6 +992,12 @@ impl Speaker for FakeSpeaker {
         if s.running {
             s.pushed.extend_from_slice(pcm24k);
             s.playing = true;
+            if s.drain {
+                let now = tokio::time::Instant::now();
+                let from = s.until.filter(|u| *u > now).unwrap_or(now);
+                let lasts = Duration::from_micros(pcm24k.len() as u64 * 1_000_000 / SPEAKER_RATE as u64);
+                s.until = Some(from + lasts);
+            }
         }
     }
 
@@ -928,20 +1005,40 @@ impl Speaker for FakeSpeaker {
         let mut s = lock(&self.state);
         s.flushes += 1;
         s.playing = false;
+        s.until = None;
     }
 
     fn playing(&self) -> bool {
-        lock(&self.state).playing
+        lock(&self.state).sounding()
     }
 
     fn level(&self) -> f32 {
-        lock(&self.state).level
+        let s = lock(&self.state);
+        if !s.drain {
+            return s.level;
+        }
+        match s.until {
+            Some(u) if s.sounding() => {
+                let t = u.duration_since(tokio::time::Instant::now()).as_secs_f32();
+                0.45 + 0.25 * (t * 12.0).sin()
+            }
+            _ => 0.0,
+        }
     }
 
     fn stop(&mut self) {
         let mut s = lock(&self.state);
         s.running = false;
         s.playing = false;
+        s.until = None;
+    }
+
+    fn end_turn(&self) {
+        lock(&self.state).turn_ends += 1;
+    }
+
+    fn lost(&self) -> bool {
+        lock(&self.state).lost
     }
 }
 
@@ -1071,6 +1168,67 @@ mod tests {
         let before = out.len();
         pb.push(&tone[..140], &mut out);
         assert_eq!(out.len(), before, "140 samples are less than one chunk after a reset");
+    }
+
+    #[test]
+    fn end_of_turn_plays_the_tail_and_forgets_it() {
+        // 100 samples are less than one 10 ms chunk (240 at 24 kHz): they wait in the resampler
+        let tone: Vec<i16> = (0..400).map(|i| ((i as f32 * 0.1).sin() * 8000.0) as i16).collect();
+        let mut pb = Playback::new(44_100).unwrap();
+        let mut out = Vec::new();
+        pb.push(&tone[..100], &mut out);
+        assert!(out.is_empty());
+        // the end of the turn plays them (padded with silence)...
+        pb.finish(&mut out);
+        assert!(out.len() >= 441, "{}", out.len());
+        // ...and nothing of them is left for the next reply
+        let before = out.len();
+        pb.push(&tone[..140], &mut out);
+        assert_eq!(out.len(), before, "140 new samples are less than one chunk after the end of a turn");
+        // without it the stale 100 would start the next reply
+        let mut stale = Playback::new(44_100).unwrap();
+        let mut o2 = Vec::new();
+        stale.push(&tone[..100], &mut o2);
+        stale.push(&tone[..140], &mut o2);
+        assert!(!o2.is_empty());
+        // nothing waiting: nothing added; the same rate never waits
+        let mut pb = Playback::new(44_100).unwrap();
+        let mut out = Vec::new();
+        pb.finish(&mut out);
+        assert!(out.is_empty());
+        let mut pb = Playback::new(SPEAKER_RATE).unwrap();
+        pb.push(&tone[..10], &mut out);
+        pb.finish(&mut out);
+        assert_eq!(out.len(), 10);
+    }
+
+    #[test]
+    fn fake_mic_tap_and_fake_speaker_drain_lost_turns() {
+        // a test can send through the fake microphone's channel while it runs
+        let (tx, mut rx) = mpsc::channel(4);
+        let mut mic = FakeMic::new(Vec::new());
+        let tap = mic.tap.clone();
+        mic.start(None, tx).unwrap();
+        tap.lock().unwrap().as_ref().unwrap().try_send(MicEvent::Lost).unwrap();
+        assert_eq!(rx.blocking_recv(), Some(MicEvent::Lost));
+        mic.stop();
+        assert!(tap.lock().unwrap().is_none(), "stop closes the tap");
+
+        // a draining speaker plays for as long as what it was given lasts
+        let mut spk = FakeSpeaker::draining();
+        spk.start(None).unwrap();
+        assert!(!spk.playing());
+        spk.push(&vec![0; 2_400]); // 100 ms
+        assert!(spk.playing());
+        assert!(spk.level() > 0.0);
+        std::thread::sleep(Duration::from_millis(150));
+        assert!(!spk.playing());
+        assert_eq!(spk.level(), 0.0);
+        spk.end_turn();
+        assert!(!spk.lost());
+        spk.state.lock().unwrap().lost = true;
+        assert!(spk.lost());
+        assert_eq!(spk.state.lock().unwrap().turn_ends, 1);
     }
 
     #[test]

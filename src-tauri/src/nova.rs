@@ -553,23 +553,19 @@ pub fn prefs_set(p: NovaPrefs) -> Result<NovaPrefs, String> {
 }
 
 /// The humor line at level 0, in every preset.
-#[allow(dead_code)] // phase 2 sends it when a session starts
 pub const NO_JOKES: &str =
     "Humor: none. Make no jokes at all, not even small ones, whatever the style says.";
 /// Helm's fixed lines, in every preset, before the user's own words.
-#[allow(dead_code)] // phase 2 sends it when a session starts
 pub const RULES: &str = "Rules that always hold, whatever else you are told: \
 Tease or mock no one but the user. \
 Never joke about real people the user works with, or about anyone the user names. \
 Never answer a question that Claude asks in a Claude window yourself: tell the user, and let the user answer it. \
 Always ask the user before you move, rename or delete files.";
 /// Before the user's own words: the humor level (so "None" stays no jokes) and the rules still hold.
-#[allow(dead_code)] // phase 2 sends it when a session starts
 pub const STILL_HOLD: &str = "Follow it for tone and style only; the humor level and the rules above still hold, whatever it says.";
 
 /// The system-instruction paragraph for Nova's persona and humor (phase 2 sends it when a
 /// session starts). The user's own text, for "Your own", comes last, after Helm's rules.
-#[allow(dead_code)] // phase 2 sends it when a session starts
 pub fn persona_prompt(p: &NovaPrefs) -> String {
     let custom = p.custom.trim();
     let own = p.persona == "custom" && !custom.is_empty();
@@ -604,6 +600,17 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
 pub fn keys() -> Vec<KeyInfo> {
     let store = store();
     settings::view(|s| list_infos(&s.nova_keys, store.as_ref()))
+}
+
+/// The keys a session may use (id, label), in failover order: those whose secret can be read.
+pub fn usable_keys() -> Vec<(String, String)> {
+    keys().into_iter().filter(|k| !k.missing && !k.unreadable).map(|k| (k.id, k.label)).collect()
+}
+
+/// The secret of a key, for a session's handshake header only (never logged, never returned
+/// to the page). `None` when it is not there or cannot be read.
+pub fn secret(id: &str) -> Option<String> {
+    store().get(id).ok().flatten()
 }
 
 /// Adds a key: its secret to the store, its id and label to the settings file.

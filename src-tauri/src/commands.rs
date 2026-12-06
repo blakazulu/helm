@@ -26,6 +26,7 @@ use crate::logging::{
     self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_slow, timed_with,
 };
 use crate::nova;
+use crate::nova_session;
 use crate::os::{self, OsInfo};
 use crate::settings;
 use crate::statusline;
@@ -1688,12 +1689,20 @@ pub async fn nova_key_remove(id: String) -> Result<(), String> {
     .await?
 }
 
-/// Tests a stored key against Google (never in sandbox mode); the answer is a reason.
+/// Tests a stored key against Google (never in sandbox mode); the answer is a reason. A key
+/// that tests Ok is no longer refused by the session's ladder.
 #[tauri::command]
-pub async fn nova_key_test(id: String) -> Result<nova::TestResult, String> {
+pub async fn nova_key_test(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    id: String,
+) -> Result<nova::TestResult, String> {
+    let session = state.inner().clone();
     blocking(move || {
         timed_slow("nova", "key tested", OkLevel::Info, 12_000, |kv| {
             let r = nova::key_test(&id)?;
+            if r.reason == nova::TestReason::Ok {
+                session.key_ok(&id);
+            }
             kv.str("reason", nova::reason_str(&r));
             if let Some(s) = r.status {
                 kv.num("status", s);
@@ -1740,4 +1749,63 @@ pub async fn nova_prefs_set(prefs: nova::NovaPrefs) -> Result<nova::NovaPrefs, S
         })
     })
     .await?
+}
+
+// ---- Nova's voice sessions (nova_session.rs) --------------------------------------------
+
+/// Starts a Nova conversation: picks a key and rung, opens the speaker and the microphone,
+/// then runs the session on Tauri's runtime, telling the page through `on_event`. Errors:
+/// `EBUSY` (a session or sample runs), `ENOKEY` (no usable key), `ENOMIC`.
+#[tauri::command]
+pub async fn nova_start(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    on_event: Channel<nova_session::NovaEvent>,
+) -> Result<(), String> {
+    let session = state.inner().clone();
+    let run = blocking(move || {
+        timed_with("nova", "start", OkLevel::Info, |_| {
+            nova_session::start_talk(&session, Box::new(move |e| on_event.send(e).is_ok()))
+        })
+    })
+    .await??;
+    tauri::async_runtime::spawn(run);
+    Ok(())
+}
+
+/// Ends the running session or sample (it sends `resting` and `Ended{stopped}`).
+#[tauri::command]
+pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) {
+    let stopped = state.stop();
+    tracing::info!(area = "nova", running = stopped, "nova stop");
+}
+
+/// The audio devices for Settings > Nova (names; the log gets counts only).
+#[tauri::command]
+pub async fn nova_devices() -> Result<crate::nova_audio::Devices, String> {
+    blocking(nova_session::devices).await
+}
+
+/// One short session that speaks and closes: `kind` `voice` (a fixed line in `voice`) or
+/// `hear` (good morning, with the saved prefs), `lang` `en` or `he`. Answers when it has
+/// played (at most 15 s); `EBUSY` while anything runs; sandbox mode answers Ok without sound.
+#[tauri::command]
+pub async fn nova_sample(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    kind: String,
+    voice: String,
+    lang: String,
+) -> Result<(), String> {
+    let session = state.inner().clone();
+    let run = blocking(move || {
+        timed_with("nova", "sample", OkLevel::Info, |kv| {
+            kv.str("kind", &kind).str("lang", &lang);
+            nova_session::start_sample(&session, &kind, &voice, &lang)
+        })
+    })
+    .await??;
+    let Some(run) = run else { return Ok(()) };
+    let reason = tauri::async_runtime::spawn(run)
+        .await
+        .map_err(|e| format!("EIO: the sample failed: {e}"))?;
+    nova_session::sample_result(reason)
 }

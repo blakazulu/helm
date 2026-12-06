@@ -2,8 +2,6 @@
 //! notices shown when that changes. Pure and in memory (one `Ladder` per app run): it sees key
 //! ids and labels only, never secrets, and takes `now` (unix seconds) as a parameter.
 
-// Not used by the app until the session engine (a later task) calls it.
-#![allow(dead_code)]
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 
@@ -43,6 +41,13 @@ pub struct Notice {
     pub kind: &'static str,
     pub text: String,
 }
+
+/// The `out` notice: no rung left today on the key in use.
+pub const OUT_TEXT: &str = "I've hit today's free limit, back after midnight Pacific time.";
+/// The `text` notice: the Live rungs are used up, the text rung is next.
+pub const TEXT_TEXT: &str = "Live voice is used up for today. Using a text model and Windows' own voice.";
+/// The `offline` notice.
+pub const OFFLINE_TEXT: &str = "Cannot reach Google. Check the connection and click Nova to try again.";
 
 type Day = (i32, u32, u32);
 
@@ -104,6 +109,7 @@ pub fn pacific_day(unix_secs: i64) -> (i32, u32, u32) {
 }
 
 impl Ladder {
+    #[cfg(test)]
     pub fn new() -> Ladder {
         Ladder::default()
     }
@@ -183,16 +189,9 @@ impl Ladder {
                 let today = pacific_day(now);
                 self.used.insert((key_id.to_string(), rung), today);
                 match self.free_rung(key_id, today) {
-                    None => notice(
-                        "out",
-                        "I've hit today's free limit, back after midnight Pacific time.".to_string(),
-                    ),
+                    None => notice("out", OUT_TEXT.to_string()),
                     Some(next) => match LADDER[next].0 {
-                        Rung::Text(_) => notice(
-                            "text",
-                            "Live voice is used up for today. Using a text model and Windows' own voice."
-                                .to_string(),
-                        ),
+                        Rung::Text(_) => notice("text", TEXT_TEXT.to_string()),
                         Rung::Live(_) => {
                             let mut text = format!(
                                 "Today's free limit for {} is used up. Switching to {}.",
@@ -206,11 +205,7 @@ impl Ladder {
                     },
                 }
             }
-            Fail::Network => notice(
-                "offline",
-                "Cannot reach Google. Check the connection and click Nova to try again."
-                    .to_string(),
-            ),
+            Fail::Network => notice("offline", OFFLINE_TEXT.to_string()),
             Fail::Other => notice(
                 "failed",
                 "Something went wrong talking to Google. Click Nova to try again.".to_string(),

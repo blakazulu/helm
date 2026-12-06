@@ -22,7 +22,9 @@ mod media;
 mod nova;
 mod nova_audio;
 mod nova_ladder;
+mod nova_link;
 mod nova_live;
+mod nova_session;
 mod os;
 mod patch_check;
 mod perf;
@@ -345,6 +347,8 @@ pub fn run() {
         .manage(std::sync::Arc::new(machine::Machine::default()))
         .manage(std::sync::Arc::new(android::Adb::default()))
         .manage(std::sync::Arc::new(jobs::Tasks::default()))
+        // Nova: the running voice session and the model ladder (one per run).
+        .manage(std::sync::Arc::new(nova_session::Nova::default()))
         .manage(std::sync::Arc::new(commands::AgentsWatcher(
             watch::Watcher::new(&[]),
         )))
@@ -503,6 +507,10 @@ pub fn run() {
             commands::nova_voices,
             commands::nova_prefs_get,
             commands::nova_prefs_set,
+            commands::nova_start,
+            commands::nova_stop,
+            commands::nova_devices,
+            commands::nova_sample,
             commands::open_web,
             commands::open_link,
             commands::clip_text,
