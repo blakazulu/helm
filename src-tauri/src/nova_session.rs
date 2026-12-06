@@ -931,6 +931,8 @@ impl Session {
         let ids: Vec<String> = self.pending.drain().map(|(id, _)| id).collect();
         tracing::info!(area = "nova", count = ids.len(), why, "nova tool calls dropped");
         self.emit(NovaEvent::ToolCancel { ids });
+        // never stuck at `working`: nothing runs any more
+        self.calls_settled(true);
     }
 
     /// Answers one pending call on the link and logs it (Helm's word for the tool, ok, ms).
@@ -2340,6 +2342,8 @@ mod tests {
         let p1 = tool_event(&mut r).await;
         c.drop_link().await;
         r.until(|e| *e == NovaEvent::ToolCancel { ids: vec![p1.clone()] }).await;
+        // nothing runs any more: never left at `working`
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
         // the resumed link never gets an answer for the old socket's call
         let mut c2 = r.conn().await;
         let setup = c2.sent().await;

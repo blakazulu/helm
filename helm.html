@@ -12731,6 +12731,8 @@ const NOVA_APP_ONLY='Only in the Helm app.';
    HK_RUN entry) or here; e2e/tests/nova-acts.spec.ts fails on a new id that is neither */
 const NOVA_SKIP=(()=>{
   const o={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
+    'app.nova':'Nova cannot hide itself mid-talk; say goodbye instead',
+    'app.tour':'the tour shows Nova itself, which ends the talk; say goodbye, then start it',
     'app.escape':'Esc closes what has the keys, which Nova cannot see','app.menu-keys':'moves through an open menu',
     'app.sections':'moves through a list of sections','app.dialog':'answers a question on screen, which only you do',
     'app.submenu':'opens a sub-menu of an open menu','app.keytips':'a key held down','app.reload':'reload is turned off',
@@ -12754,7 +12756,7 @@ const NOVA_SKIP=(()=>{
   all(['claude.move','agent.tabs'],'moves through a list that has the keys');
   return o;})();
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
-const NOVA_LABEL={'app.tour':'Start the welcome tour, or its next step while it is open','win.jump':'Show window n (1 to 9, in the bar\'s order); give n',
+const NOVA_LABEL={'win.jump':'Show window n (1 to 9, in the bar\'s order); give n',
   'win.fill':'Fill the board with the front window, again to restore it','win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
   'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app','search.close':'Close the search bar',
@@ -12820,12 +12822,18 @@ function novaResult(r){
   if(Array.isArray(r.items)){o.items=r.items.slice(0,10);o.count=r.count??r.items.length;}else if(r.count!=null)o.count=r.count;
   return o;
 }
-/* one 'tool' event of the live session: run it, then answer unless Rust called it off meanwhile */
-async function novaToolCall(m){
+/* one 'tool' event of the live session: run it, then answer unless Rust called it off meanwhile. Calls run one at a
+   time (NOVA_TQ), so one call's toast tap never catches another call's toast; a call called off while it waits never runs */
+let NOVA_TQ=Promise.resolve();
+function novaToolCall(m){
   const ctx={cancelled:false};NOVA_CALLS.set(m.id,ctx);
-  let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
-  if(ctx.cancelled)return;
-  NOVA_CALLS.delete(m.id);novaToolAnswer(m.id,r);
+  NOVA_TQ=NOVA_TQ.then(async()=>{
+    if(ctx.cancelled)return;
+    let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
+    if(ctx.cancelled)return;
+    NOVA_CALLS.delete(m.id);novaToolAnswer(m.id,r);
+  }).catch(()=>{});
+  return NOVA_TQ;
 }
 function novaToolAnswer(id,r){
   if(!IN_TAURI||!desktop)return;

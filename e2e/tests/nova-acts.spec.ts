@@ -46,6 +46,9 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act.description).not.toContain('term.copy');
   expect(act.description).not.toContain('agent.answer');
   expect(act.description).not.toContain('side.purge');
+  // the actions that would end the talk unanswered: hiding Nova, the tour (its Nova step holds Nova)
+  expect(act.description).not.toContain('app.nova');
+  expect(act.description).not.toContain('app.tour');
   // the app-only actions only where they run
   if (w === 'app') expect(act.description).toContain('\nfile.app: ');
   else expect(act.description).not.toContain('file.app');
@@ -67,7 +70,7 @@ bodies.push(['every KEYS id is runnable by helm_action or in NOVA_SKIP with a re
   const noReason = await js<string[]>(page, "Object.entries(NOVA_SKIP).filter(([,r])=>typeof r!=='string'||r.length<5).map(([id])=>id)");
   expect(noReason).toEqual([]);
   // the actions the plan names are runnable
-  for (const id of ['app.settings', 'app.shortcuts', 'app.control', 'app.sidebar', 'app.bigger', 'app.smaller', 'app.size0', 'app.tour',
+  for (const id of ['app.settings', 'app.shortcuts', 'app.control', 'app.sidebar', 'app.bigger', 'app.smaller', 'app.size0',
     'win.fill', 'win.layouts', 'search.names', 'search.content', 'agent.panel', 'agent.next', 'claude.open', 'claude.close', 'win.grid'])
     expect(await js<boolean>(page, `novaActable(${JSON.stringify(id)})`), id).toBe(true);
   expect(errors).toEqual([]);
