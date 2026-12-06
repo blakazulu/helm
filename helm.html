@@ -12564,7 +12564,7 @@ async function novaOnTalk(){
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
-    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};NOVA_HEARD.counted=false;
+    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};NOVA_HEARD.turns.clear();NOVA_HEARD.last=0;NOVA_HEARD.said='';
     novaCapHide();
     log.info('nova','session start',{});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
@@ -12601,7 +12601,7 @@ function novaEvent(id,m){
       if(m.done)NOVA.talks.heard++;
       novaHeard(m);
       novaCaption(m.text,'You');break;
-    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
+    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;NOVA_HEARD.said=String(m.text??'');novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
     case 'ended':novaEnded(m.reason);break;
   }
@@ -12743,15 +12743,38 @@ const NOVA_APP_ONLY='Only in the Helm app.';
    start (ctx.t0, stamped when the call arrives, so the queue counts too), and the call answers itself in time */
 const NOVA_BUDGET=27000;
 const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(ctx?.t0??performance.now()))));
-/* the user's new turns: Rust marks a heard caption `new` once one of its pieces came while the microphone had heard
-   the user's own voice after Nova's last tool answer (never Nova's playback, never the request's late tail or done).
-   The first such piece of a caption counts one. A confirmed move or copy runs only after one since its plan
-   (novaTransfer), so neither Nova's own call nor the user's request can be its yes */
-const NOVA_HEARD={n:0,counted:false};
+/* the user's new turns, for a confirmed move or copy (novaTransfer, novaYes). The yes is proven three ways:
+   turn: Rust gives a heard caption `new` and the next turn number once a piece of it came after the microphone heard
+   250 ms of the user's own voice starting 300 ms or more after Nova's last tool answer (or a dropped or cancelled
+   call; never Nova's playback, never the request's late tail or done, timed by when the microphone captured it);
+   every tool call carries the user's last turn, and a confirmed call runs only with a turn higher than its plan's.
+   voice: that rule in Rust. words: the text of those new turns has a yes word and no no-word as whole words, and is not
+   Nova's own last caption heard back (`nova`: what Nova had last said when the turn began). turns: turn -> {text, nova}
+   (the last 20); last: the highest turn seen; said: Nova's caption so far */
+const NOVA_HEARD={turns:new Map(),last:0,said:''};
 function novaHeard(m){
-  if(!m)return;
-  if(m.new&&m.text&&!NOVA_HEARD.counted){NOVA_HEARD.n++;NOVA_HEARD.counted=true;}
-  if(m.done)NOVA_HEARD.counted=false;
+  const n=Number(m?.turn)||0;
+  if(!m?.new||n<1||!m.text)return;
+  const had=NOVA_HEARD.turns.get(n);
+  NOVA_HEARD.turns.set(n,{text:String(m.text),nova:had?had.nova:NOVA_HEARD.said});
+  if(n>NOVA_HEARD.last)NOVA_HEARD.last=n;
+  while(NOVA_HEARD.turns.size>20)NOVA_HEARD.turns.delete(NOVA_HEARD.turns.keys().next().value);
+}
+/* the yes words and no-words, whole words (a letter or digit on neither side; Hebrew too, so no word boundary) */
+const NOVA_YES=/(?<![\p{L}\p{N}'])(?:yes|yeah|yep|sure|ok|okay|go\s+ahead|do\s+it|confirm|correct|כן|בסדר|סבבה|תעשה|תעשי|קדימה|נכון|אוקיי|יאללה)(?![\p{L}\p{N}'])/u;
+const NOVA_NO=/(?<![\p{L}\p{N}'])(?:no|don'?t|stop|cancel|wait|לא|אל|עצור|בטל|רגע)(?![\p{L}\p{N}'])/u;
+const novaWords=s=>novaBare(s).replace(/[‘’`]/g,"'").replace(/[^\p{L}\p{N}']+/gu,' ').trim();
+/* the user's yes to a plan made at turn `from`, said in the turns after it up to `to`: their words (Nova's own
+   caption heard back drops out) with a yes word and no no-word */
+function novaYes(from,to){
+  const words=[];
+  for(const [n,v] of NOVA_HEARD.turns){
+    if(n<=from||n>to)continue;
+    const w=novaWords(v.text),nova=novaWords(v.nova);
+    if(w&&!(nova&&(' '+nova+' ').includes(' '+w+' ')))words.push(w);
+  }
+  const all=words.join(' ');
+  return !!all&&NOVA_YES.test(all)&&!NOVA_NO.test(all);
 }
 /* the KEYS ids helm_action never runs, with why: keys that act on what has the keys, typing, the mouse, answering
    a question or Claude, and actions that need input (the typed tools do those). Every KEYS id is runnable (it has an
@@ -12855,6 +12878,8 @@ function novaSettle(p,ms){return new Promise((res,rej)=>{
 async function novaRunTool(name,args,ctx={cancelled:false}){
   const t0=performance.now(),tool=Object.hasOwn(NOVA_TOOLS,name)?NOVA_TOOLS[name]:null;
   if(ctx.t0==null)ctx.t0=t0;
+  /* a call without Rust's turn (the tests call tools directly): the user's last turn, as Rust would send */
+  if(ctx.turn==null)ctx.turn=NOVA_HEARD.last;
   let r;
   if(!tool)r={error:'Nova has no such tool.'};
   else if(tool.app&&!IN_TAURI)r={error:NOVA_APP_ONLY};
@@ -12876,7 +12901,7 @@ function novaResult(r){
    time (NOVA_TQ), so one call's toast tap never catches another call's toast; a call called off while it waits never runs */
 let NOVA_TQ=Promise.resolve();
 function novaToolCall(m){
-  const ctx={cancelled:false,t0:performance.now()};NOVA_CALLS.set(m.id,ctx);
+  const ctx={cancelled:false,t0:performance.now(),turn:Number(m.turn)||0};NOVA_CALLS.set(m.id,ctx);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
     let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
@@ -13131,9 +13156,10 @@ Object.assign(NOVA_TOOLS,{
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
    Move and copy: the first call answers the plan (what goes where; a name already there gets a number added, both
-   kept); only a second call with confirmed:true for that same plan, in the same talk, within NOVA_PLAN_MS and after
-   the user spoke since the plan (NOVA_HEARD, Rust's `new` captions), runs it (transferInto, as a sidebar drag does); a confirmed
-   call before the user spoke is refused and the plan kept. Delete: Helm's own question (deleteItems: the Recycle Bin,
+   kept); only a second call with confirmed:true for that same plan, in the same talk, within NOVA_PLAN_MS, whose turn
+   is higher than the plan's and whose new turns say yes (novaYes: Rust's turn and voice proof, then the words), runs it
+   (transferInto, as a sidebar drag does). A confirmed call without a new turn, or whose words are no yes, is refused
+   and the plan kept (after words that were no yes, the next yes must come in a later turn). Delete: Helm's own question (deleteItems: the Recycle Bin,
    never for good), answered only by the user's click; the call waits NOVA_DEL_WAIT for that click (cut to the call's
    budget, novaLeft), then answers that the question is up; a call called off stops waiting and leaves the question to
    the user. A long move or copy goes on past NOVA_RUN_WAIT the same way. Only toasts shown while the delete or move
@@ -13275,13 +13301,15 @@ async function novaTransfer(a,ctx,cut){
   const key=verb+'|'+FS.norm(dest)+'|'+go.map(p=>FS.norm(p)).sort().join('|');
   const plan=NOVA_PLAN,ok=a.confirmed===true&&plan&&plan.key===key&&plan.sess===NOVA.sess&&Date.now()-plan.at<NOVA_PLAN_MS;
   if(!ok){
-    NOVA_PLAN={key,sess:NOVA.sess,at:Date.now(),heard:NOVA_HEARD.n};
+    NOVA_PLAN={key,sess:NOVA.sess,at:Date.now(),turn:ctx.turn};
     const said=(a.confirmed===true?'Nothing was '+done+' yet: this is the plan. ':'')+(cut?'Move ':'Copy ')+novaNames(go.map(novaRel))+' into '+d.label+'.'+
       (clashes.length?' '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already there: the '+done+' one gets a number added, both are kept.':'')+
-      ' Read this to the user; only after their yes, call again with confirmed true.';
+      ' Read this to the user and ask them, without saying yes or okay yourself; only after their yes, call again with confirmed true.';
     return{ok:true,said,items:go.map(novaRel),count:go.length};}
-  /* the user has not spoken since the plan: no yes yet (the plan stays for it) */
-  if(NOVA_HEARD.n<=plan.heard)return{error:'Ask the user first and wait for their yes.'};
+  /* no new turn of the user since the plan: no yes yet (the plan stays for it) */
+  if(!(ctx.turn>plan.turn))return{error:'Ask the user first and wait for their yes.'};
+  /* their words are no yes: the plan stays, and the next answer must come in a later turn */
+  if(!novaYes(plan.turn,ctx.turn)){plan.turn=ctx.turn;return{error:'I did not hear a yes. Ask the user again.'};}
   if(dialogOpen)return{error:novaBusy};
   if(pasting)return{error:'A paste is still running. Try again when it is done.'};
   NOVA_PLAN=null;

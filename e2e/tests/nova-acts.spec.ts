@@ -23,9 +23,13 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[] };
 const run = (page: Page, name: string, args: unknown) =>
   js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
-/** Heard events as Rust sends them to the page ([text, done, new]: `new` when the user spoke after the last tool answer). */
-const heard = (page: Page, evs: [string, boolean, boolean][]) =>
-  js(page, `for(const [text,done,nw] of ${JSON.stringify(evs)})novaHeard({t:'heard',text,done,new:nw});true`);
+/** Heard events as Rust sends them to the page ([text, done, new, turn]: `new` and a turn number when the user's
+ * voice proved a new turn after the last tool answer). */
+const heard = (page: Page, evs: [string, boolean, boolean, number?][]) =>
+  js(page, `for(const [text,done,nw,turn] of ${JSON.stringify(evs)})novaHeard({t:'heard',text,done,new:nw,turn:turn??0});true`);
+/** The user says `text` in a new turn (the next number, as Rust gives it); answers that turn. */
+const say = (page: Page, text: string) =>
+  js<number>(page, `(()=>{const n=NOVA_HEARD.last+1;for(const done of [false,true])novaHeard({t:'heard',text:${JSON.stringify(text)},done,new:true,turn:n});return n})()`);
 
 async function ready(page: Page, w: World) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
@@ -326,19 +330,33 @@ bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits en
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the user\'s turns: only a caption Rust marks new counts, once', async (page, errors, w) => {
+bodies.push(['the user\'s turns: only captions Rust marks new are kept, by turn; the yes is words, not an echo', async (page, errors, w) => {
   await ready(page, w);
-  const n0 = await js<number>(page, 'NOVA_HEARD.counted=false;NOVA_HEARD.n');
-  const n = () => js<number>(page, 'NOVA_HEARD.n');
-  // the request's own caption (pieces and done, also late ones) is never new
+  const t0 = await js<number>(page, "NOVA_HEARD.said='Move a into b?';NOVA_HEARD.last");
+  const last = () => js<number>(page, 'NOVA_HEARD.last');
+  const turn = (n: number) => js<{ text: string; nova: string } | null>(page, `NOVA_HEARD.turns.get(${n})??null`);
+  // the request's own caption (pieces and done, also late ones) is never new: nothing kept
   await heard(page, [['Move a', false, false], ['Move a into b', false, false], ['Move a into b', true, false], [' please', false, false], [' please', true, false]]);
-  expect(await n()).toBe(n0);
-  // the user's yes: its first new piece counts, the rest of that caption does not
-  await heard(page, [['Yes', false, true], ['Yes do', false, true], ['Yes do it', true, true]]);
-  expect(await n()).toBe(n0 + 1);
-  // a caption that turns new on a later piece counts then, once
-  await heard(page, [['Wait', false, false], ['Wait, yes', false, true], ['Wait, yes', true, true]]);
-  expect(await n()).toBe(n0 + 2);
+  expect(await last()).toBe(t0);
+  // the user's new turn: kept under its number, growing with its pieces, with what Nova had said when it began
+  await heard(page, [['Yes', false, true, t0 + 1]]);
+  await js(page, "NOVA_HEARD.said='Moving it now';true");
+  await heard(page, [['Yes do', false, true, t0 + 1], ['Yes do it', true, true, t0 + 1]]);
+  expect(await turn(t0 + 1)).toEqual({ text: 'Yes do it', nova: 'Move a into b?' });
+  expect(await last()).toBe(t0 + 1);
+  // the words: a yes word and no no-word, whole words, English and Hebrew; Nova's own caption heard back is no yes
+  const yesOf = (text: string, nova = '') =>
+    js<boolean>(page, `(()=>{NOVA_HEARD.said=${JSON.stringify(nova)};const n=NOVA_HEARD.last+1;novaHeard({t:'heard',text:${JSON.stringify(text)},done:true,new:true,turn:n});return novaYes(n-1,n)})()`);
+  for (const t of ['Yes', 'yes do it', 'Okay!', 'Go ahead.', 'כן', 'כן, תעשה', 'בסדר גמור', 'יאללה'])
+    expect(await yesOf(t), t).toBe(true);
+  for (const t of ['Move it', 'yesterday', 'No', 'Wait, yes', 'Don\u2019t, yes', 'לא', 'כן... רגע', 'stop'])
+    expect(await yesOf(t), t).toBe(false);
+  expect(await yesOf('shall I go ahead', 'Move a into b? Shall I go ahead?')).toBe(false);
+  expect(await yesOf('Yes', 'Move a into b? Shall I go ahead?')).toBe(true);
+  // turns outside (plan, call] never count
+  const n = await last();
+  expect(await js<boolean>(page, `novaYes(${n},${n})`)).toBe(false);
+  await js(page, "NOVA_HEARD.said='';true");
   expect(errors).toEqual([]);
 }]);
 
@@ -647,8 +665,8 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
 type Listed = Answer & { items?: string[]; count?: number };
 const runL = (page: Page, name: string, args: unknown) => run(page, name, args) as Promise<Listed>;
 const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
-/** The user says something (a caption of theirs starts and ends), as after Nova read a plan. */
-const yes = (page: Page) => heard(page, [['Yes', false, true], ['Yes', true, true]]);
+/** The user says yes in a new turn, as after Nova read a plan. */
+const yes = (page: Page) => say(page, 'Yes');
 
 test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@sidebar', '@search'] }, () => {
   test.describe.configure({ mode: 'serial' });
@@ -833,9 +851,24 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await heard(page, [['move a.txt into dest', false, false], ['move a.txt into dest', true, false], [' please', false, false]]);
     expect(await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ error: 'Ask the user first and wait for their yes.' });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    // the user's yes (a caption Rust marks new), then confirmed: moved
-    await yes(page);
-    const moved = await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true });
+    const confirm = { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true };
+    const noYes = { error: 'I did not hear a yes. Ask the user again.' };
+    // a new turn without a yes word, a no, and Nova's own question heard back: refused, the plan stays
+    await say(page, 'Hmm, let me think');
+    expect(await runL(page, 'move_items', confirm)).toEqual(noYes);
+    await say(page, 'No');
+    expect(await runL(page, 'move_items', confirm)).toEqual(noYes);
+    await js(page, "NOVA_HEARD.said='Move a.txt into dest? Say yes to go ahead.';true");
+    await say(page, 'say yes to go ahead');
+    await js(page, "NOVA_HEARD.said='';true");
+    expect(await runL(page, 'move_items', confirm)).toEqual(noYes);
+    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
+    // the user's yes, but the call carries no turn higher than the plan's (it came before the yes): refused
+    const yt = await yes(page);
+    expect(await js<Answer>(page, `novaRunTool('move_items',${JSON.stringify(confirm)},{cancelled:false,turn:${yt - 1}})`)).toEqual({ error: 'Ask the user first and wait for their yes.' });
+    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
+    // the call after that yes (its turn): moved
+    const moved = await js<Answer>(page, `novaRunTool('move_items',${JSON.stringify(confirm)},{cancelled:false,turn:${yt}})`);
     expect(moved).toEqual({ ok: true, said: 'Moved 1 item.' });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(false);
     expect(fs.readFileSync(path.join(box, 'dest', 'a.txt'), 'utf8')).toBe('a\n');
@@ -844,15 +877,15 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect((await runL(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move', confirmed: true })).said).toMatch(/^Nothing was moved yet/);
     expect(fs.existsSync(path.join(box, 'dest', 'a.txt'))).toBe(true);
 
-    // copy: the plan, then confirmed; then again into the same folder, where the name is taken: both kept
+    // copy: the plan, then confirmed (a Hebrew yes); then again into the same folder, where the name is taken: both kept
     await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
-    await yes(page);
+    await say(page, 'כן');
     expect(await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ ok: true, said: 'Copied 1 item.' });
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
     const again = await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
     expect(again.said).toContain('b.txt is already there');
     expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(1);
-    await yes(page);
+    await say(page, 'yes do it');
     // a toast shown by something else while it runs never becomes the answer: its own result does
     await js(page, "window.__tt=setInterval(()=>toast('Unrelated note'),5);true");
     try {

@@ -27,6 +27,7 @@ use tokio::sync::mpsc;
 pub const MIC_RATE: u32 = 16_000;
 /// One microphone frame: 40 ms at 16 kHz.
 pub const FRAME: usize = 640;
+const FRAME_MS: u64 = 40;
 /// What Gemini Live speaks: 24 kHz mono.
 pub const SPEAKER_RATE: u32 = 24_000;
 /// A voice at least this loud (`level`), and `ECHO_MARGIN` over the echo the gate learned,
@@ -54,8 +55,9 @@ const START_WAIT: Duration = Duration::from_secs(10);
 /// What the microphone sends to the session.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MicEvent {
-    /// 640 samples at 16 kHz, mono.
-    Frame(Vec<i16>),
+    /// 640 samples at 16 kHz, mono, and when it was captured (its end; tokio's clock, which is
+    /// the system's outside a paused test runtime).
+    Frame(Vec<i16>, tokio::time::Instant),
     /// The device stopped working (unplugged, taken away); sent once.
     Lost,
 }
@@ -661,9 +663,13 @@ fn mic_thread(
         }
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(buf) => {
+                // the buffer just came from the device: its frames end now, 40 ms apart
+                let at = tokio::time::Instant::now();
                 cap.push(&buf, &mut frames);
-                for f in frames.drain(..) {
-                    match out.try_send(MicEvent::Frame(f)) {
+                let n = frames.len() as u32;
+                for (i, f) in frames.drain(..).enumerate() {
+                    let back = Duration::from_millis(FRAME_MS) * (n - 1 - i as u32);
+                    match out.try_send(MicEvent::Frame(f, at.checked_sub(back).unwrap_or(at))) {
                         Ok(()) => sent += 1,
                         Err(mpsc::error::TrySendError::Full(_)) => dropped += 1,
                         Err(mpsc::error::TrySendError::Closed(_)) => break 'run,
@@ -969,6 +975,11 @@ impl Mic for FakeMic {
         self.stop = stop;
         self.thread = Some(std::thread::spawn(move || {
             for ev in script {
+                // a scripted frame is captured when it is sent
+                let ev = match ev {
+                    MicEvent::Frame(f, _) => MicEvent::Frame(f, tokio::time::Instant::now()),
+                    e => e,
+                };
                 let mut ev = Some(ev);
                 while let Some(e) = ev.take() {
                     if flag.load(Ordering::Acquire) {
@@ -1439,11 +1450,23 @@ mod tests {
     #[test]
     fn fake_mic_plays_its_script_and_stops() {
         let (tx, mut rx) = mpsc::channel(2);
-        let script = vec![MicEvent::Frame(vec![1; FRAME]), MicEvent::Frame(vec![2; FRAME]), MicEvent::Lost];
-        let mut mic = FakeMic::new(script.clone());
+        let t0 = tokio::time::Instant::now();
+        let script = vec![MicEvent::Frame(vec![1; FRAME], t0), MicEvent::Frame(vec![2; FRAME], t0), MicEvent::Lost];
+        let mut mic = FakeMic::new(script);
         assert_eq!(mic.start(Some("Mic A"), tx), Ok(DeviceUse::Picked));
         let got: Vec<MicEvent> = (0..3).map(|_| rx.blocking_recv().unwrap()).collect();
-        assert_eq!(got, script);
+        // each frame is stamped when it is sent (its capture), never before the script was made
+        let mut samples = Vec::new();
+        for e in &got {
+            match e {
+                MicEvent::Frame(f, at) => {
+                    assert!(*at >= t0);
+                    samples.push(f[0]);
+                }
+                MicEvent::Lost => samples.push(-1),
+            }
+        }
+        assert_eq!(samples, vec![1, 2, -1]);
         mic.stop();
         assert!(!mic.running());
         assert_eq!(*mic.starts.lock().unwrap(), vec![Some("Mic A".to_string())]);
@@ -1469,7 +1492,8 @@ mod tests {
     fn lost_waits_for_room_in_a_full_channel() {
         // full channel, drained later: Lost arrives after the frame, never dropped
         let (tx, mut rx) = mpsc::channel(1);
-        tx.try_send(MicEvent::Frame(vec![0; FRAME])).unwrap();
+        let t0 = tokio::time::Instant::now();
+        tx.try_send(MicEvent::Frame(vec![0; FRAME], t0)).unwrap();
         let stop = AtomicBool::new(false);
         let reader = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(60));
@@ -1479,7 +1503,7 @@ mod tests {
         });
         assert!(deliver_lost(&tx, &stop));
         let (a, b) = reader.join().unwrap();
-        assert_eq!((a, b), (Some(MicEvent::Frame(vec![0; FRAME])), Some(MicEvent::Lost)));
+        assert_eq!((a, b), (Some(MicEvent::Frame(vec![0; FRAME], t0)), Some(MicEvent::Lost)));
         // the receiver gone: gives up
         let (tx, rx) = mpsc::channel::<MicEvent>(1);
         drop(rx);
