@@ -7,6 +7,7 @@
 //! file inside their sandbox and never the user's.
 
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -79,59 +80,90 @@ pub fn path() -> PathBuf {
     e2e::app_data_dir().join("settings.json")
 }
 
-/// The settings from `file`; the defaults when it is missing or unreadable.
-pub fn load_from(file: &Path) -> AppSettings {
+/// The settings from `file`: the defaults when it is not there, an error when it is there
+/// but cannot be read or is not valid (the reason never holds the file's text).
+pub fn try_load_from(file: &Path) -> Result<AppSettings, String> {
     match std::fs::read_to_string(file) {
-        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
-            tracing::warn!(
-                area = "settings",
-                path = file.to_string_lossy().as_ref(),
-                reason = e.to_string().as_str(),
-                "settings file is not valid; using the defaults"
-            );
-            AppSettings::default()
-        }),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => AppSettings::default(),
-        Err(e) => {
-            tracing::warn!(
-                area = "settings",
-                path = file.to_string_lossy().as_ref(),
-                reason = e.to_string().as_str(),
-                "could not read the settings file; using the defaults"
-            );
-            AppSettings::default()
-        }
+        Ok(text) => serde_json::from_str(&text)
+            .map_err(|e| format!("EIO: Helm's settings file is not valid ({e})")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AppSettings::default()),
+        Err(e) => Err(format!("EIO: could not read Helm's settings file ({e})")),
     }
 }
 
-/// Writes `s` to `file` (creating its folder).
-pub fn save_to(file: &Path, s: &AppSettings) -> Result<(), String> {
+/// The settings from `file`; the defaults when it is missing or unreadable. For reading
+/// only: every change goes through `update_at`, which refuses to save over a file it could
+/// not read.
+pub fn load_from(file: &Path) -> AppSettings {
+    try_load_from(file).unwrap_or_else(|e| {
+        tracing::warn!(area = "settings", reason = e.as_str(), "using the default settings");
+        AppSettings::default()
+    })
+}
+
+/// Writes `s` to `file` (creating its folder), through a side file of this process that
+/// is then swapped in, so a crash never leaves half a file. Only `update_at` calls it
+/// outside the tests.
+fn save_to(file: &Path, s: &AppSettings) -> Result<(), String> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir)
-            .map_err(|e| format!("could not create {}: {e}", dir.display()))?;
+            .map_err(|e| format!("EIO: could not create the settings folder ({e})"))?;
     }
     let text = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
-    // Write a side file, then swap it in, so a crash never leaves half a file.
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, text + "\n")
-        .map_err(|e| format!("could not write {}: {e}", tmp.display()))?;
+    let tmp = file.with_extension(format!("json.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, text + "
+")
+        .map_err(|e| format!("EIO: could not write the settings file ({e})"))?;
     std::fs::rename(&tmp, file).map_err(|e| {
         let _ = std::fs::remove_file(&tmp);
-        format!("could not write {}: {e}", file.display())
+        format!("EIO: could not write the settings file ({e})")
     })
+}
+
+/// Serializes every change of the settings file in this process (read, change, write).
+static LOCK: Mutex<()> = Mutex::new(());
+
+/// The one way to change the settings file: under one process-wide lock, reads it (the
+/// defaults when it is not there), lets `change` edit it, and writes it back when it
+/// changed. A file that is there but cannot be read or parsed is never written over (that
+/// would drop every other setting, such as the list of Nova's keys whose secrets are in
+/// Credential Manager): the error comes back and `change` never runs. An error from
+/// `change` saves nothing.
+pub fn update_at<T>(
+    file: &Path,
+    change: impl FnOnce(&mut AppSettings) -> Result<T, String>,
+) -> Result<T, String> {
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut s = try_load_from(file)?;
+    let before = s.clone();
+    let out = change(&mut s)?;
+    if s != before {
+        save_to(file, &s)?;
+    }
+    Ok(out)
+}
+
+/// `update_at` on Helm's settings file.
+pub fn update<T>(change: impl FnOnce(&mut AppSettings) -> Result<T, String>) -> Result<T, String> {
+    update_at(&path(), change)
+}
+
+/// Reads Helm's settings file under the same lock as `update` (the defaults when it cannot
+/// be read), so what `look` checks next to it (Nova's secrets) matches the list it sees.
+pub fn view<T>(look: impl FnOnce(&AppSettings) -> T) -> T {
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    look(&load_from(&path()))
 }
 
 /// Settings > Agents Install or Uninstall: the user chose, so Helm never puts
 /// this set of hooks in by itself again (`hooks_auto`, `hooks_set`). The other
 /// settings stay.
 pub fn mark_hooks_chosen_at(file: &Path) -> Result<(), String> {
-    let mut s = load_from(file);
-    if s.hooks_auto && s.hooks_set >= agents::HOOKS_SET {
-        return Ok(());
-    }
-    s.hooks_auto = true;
-    s.hooks_set = agents::HOOKS_SET;
-    save_to(file, &s)
+    update_at(file, |s| {
+        s.hooks_auto = true;
+        s.hooks_set = s.hooks_set.max(agents::HOOKS_SET);
+        Ok(())
+    })
 }
 
 /// `mark_hooks_chosen_at` on Helm's settings file.
@@ -142,11 +174,6 @@ pub fn mark_hooks_chosen() -> Result<(), String> {
 /// The settings from Helm's settings file.
 pub fn load() -> AppSettings {
     load_from(&path())
-}
-
-/// Writes Helm's settings file.
-pub fn save(s: &AppSettings) -> Result<(), String> {
-    save_to(&path(), s)
 }
 
 #[cfg(test)]
@@ -233,6 +260,86 @@ mod tests {
         save_to(&f, &s).unwrap();
         assert_eq!(load_from(&f).nova_keys, s.nova_keys);
         assert!(!load_from(&f).start_admin);
+    }
+
+    #[test]
+    fn update_after_a_corrupt_file_refuses_and_leaves_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        std::fs::write(&f, "{not json").unwrap();
+        let mut ran = false;
+        let r = update_at(&f, |s| {
+            ran = true;
+            s.nova_keys.clear();
+            s.start_admin = false;
+            Ok(())
+        });
+        let e = r.unwrap_err();
+        assert!(e.starts_with("EIO"), "{e}");
+        assert!(!ran, "nothing is changed from defaults that stand in for a file that could not be read");
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "{not json");
+    }
+
+    #[test]
+    fn two_updates_in_sequence_both_land() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        update_at(&f, |s| {
+            s.start_admin = false;
+            Ok(())
+        })
+        .unwrap();
+        update_at(&f, |s| {
+            s.nova_keys.push(NovaKey { id: "a1".into(), label: "Main".into() });
+            Ok(())
+        })
+        .unwrap();
+        let s = load_from(&f);
+        assert!(!s.start_admin);
+        assert_eq!(s.nova_keys.len(), 1);
+    }
+
+    #[test]
+    fn updates_from_many_threads_all_land() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        let hs: Vec<_> = (0..8)
+            .map(|i| {
+                let f = f.clone();
+                std::thread::spawn(move || {
+                    update_at(&f, |s| {
+                        s.nova_keys.push(NovaKey { id: format!("k{i}"), label: String::new() });
+                        Ok(())
+                    })
+                    .unwrap();
+                })
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        assert_eq!(load_from(&f).nova_keys.len(), 8);
+    }
+
+    #[test]
+    fn update_on_a_missing_file_starts_from_the_defaults() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("new").join("settings.json");
+        let got = update_at(&f, |s| {
+            s.update_check = false;
+            Ok(s.start_admin)
+        })
+        .unwrap();
+        assert!(got, "the defaults stood in for the missing file");
+        let s = load_from(&f);
+        assert!(!s.update_check && s.start_admin && s.nova_keys.is_empty());
+        // an error from the change itself saves nothing
+        let e = update_at(&f, |s| -> Result<(), String> {
+            s.start_admin = false;
+            Err("no".into())
+        });
+        assert!(e.is_err());
+        assert!(load_from(&f).start_admin);
     }
 
     #[test]

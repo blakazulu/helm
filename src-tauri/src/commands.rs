@@ -414,9 +414,10 @@ pub async fn set_start_admin(on: bool) -> Result<(), String> {
     blocking(move || {
         timed_with("admin", "set_start_admin", OkLevel::Info, |kv| {
             kv.num("on", on);
-            let mut s = settings::load();
-            s.start_admin = on;
-            settings::save(&s)
+            settings::update(|s| {
+                s.start_admin = on;
+                Ok(())
+            })
         })
     })
     .await?
@@ -1633,13 +1634,15 @@ pub fn changelog() -> Vec<crate::update::Release> {
 pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {
     blocking(move || {
         timed_with("update", "settings", OkLevel::Info, |kv| {
-            let mut s = settings::load();
-            if let Some(on) = on {
-                s.update_check = on;
-                settings::save(&s)?;
-            }
-            kv.num("on", s.update_check);
-            Ok(s.update_check)
+            let now = match on {
+                Some(on) => settings::update(|s| {
+                    s.update_check = on;
+                    Ok(on)
+                })?,
+                None => settings::load().update_check,
+            };
+            kv.num("on", now);
+            Ok(now)
         })
     })
     .await?
@@ -1647,7 +1650,7 @@ pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {
 
 // ---- Nova's Google AI keys (nova.rs) ---------------------------------------------------
 
-/// Nova's keys in failover order (id, label, last four characters, missing). Never a secret.
+/// Nova's keys in failover order (id, label, last four characters, missing, unreadable). Never a secret.
 #[tauri::command]
 pub async fn nova_keys() -> Result<Vec<nova::KeyInfo>, String> {
     blocking(move || {

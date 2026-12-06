@@ -29,8 +29,9 @@ const SERVICE: &str = "Helm Nova";
 const LABEL_MAX: usize = 60;
 /// Google's model list: any valid key may read it, and it costs no quota.
 const TEST_URL: &str = "https://generativelanguage.googleapis.com/v1beta/models";
-/// Serializes every change of the key list (load, change, save).
-static LOCK: Mutex<()> = Mutex::new(());
+/// The start of the error for a key whose secret Windows Credential Manager would not give
+/// (the page says "Cannot read this key ..."), unlike `ENOENT` for a secret that is not there.
+pub const UNREADABLE: &str = "EUNREAD";
 
 /// Where the secrets are kept.
 pub trait Secrets {
@@ -141,6 +142,8 @@ pub struct KeyInfo {
     pub last4: String,
     /// The list has the key but the secret store does not (removed from Credential Manager by hand).
     pub missing: bool,
+    /// The secret store failed to read the key (it may be there): not the same as `missing`.
+    pub unreadable: bool,
 }
 
 /// Why a key test came out as it did.
@@ -214,16 +217,19 @@ fn new_id() -> Result<String, String> {
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 
-/// The listed keys with their last four characters; a key whose secret cannot be read is `missing`.
+/// The listed keys with their last four characters; a key whose secret is not in the store
+/// is `missing`, one the store failed to read is `unreadable`.
 pub fn list_infos(list: &[NovaKey], store: &dyn Secrets) -> Vec<KeyInfo> {
     list.iter()
         .map(|k| {
-            let secret = store.get(&k.id).ok().flatten();
+            let got = store.get(&k.id);
+            let secret = got.as_ref().ok().cloned().flatten();
             KeyInfo {
                 id: k.id.clone(),
                 label: k.label.clone(),
                 last4: secret.as_deref().map(last4).unwrap_or_default(),
-                missing: secret.is_none(),
+                missing: matches!(got, Ok(None)),
+                unreadable: got.is_err(),
             }
         })
         .collect()
@@ -243,7 +249,7 @@ pub fn add(
     let id = new_id()?;
     store.set(&id, &key)?;
     list.push(NovaKey { id: id.clone(), label: label.clone() });
-    Ok(KeyInfo { id, last4: last4(&key), label, missing: false })
+    Ok(KeyInfo { id, last4: last4(&key), label, missing: false, unreadable: false })
 }
 
 /// Removes the secret, then the list entry (a failing store keeps the entry, so
@@ -478,9 +484,8 @@ fn fetch_voices(key: &str) -> Result<Vec<Voice>, String> {
 
 /// The first key in the list whose secret is there.
 fn first_key() -> Option<String> {
-    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let store = store();
-    settings::load().nova_keys.iter().find_map(|k| store.get(&k.id).ok().flatten())
+    settings::view(|s| s.nova_keys.iter().find_map(|k| store.get(&k.id).ok().flatten()))
 }
 
 /// Nova's voices: Google's list (read once a run), else the built-in one.
@@ -530,10 +535,10 @@ pub fn prefs_get() -> NovaPrefs {
 /// Saves Nova's voice and personality (checked first); returns what was saved.
 pub fn prefs_set(p: NovaPrefs) -> Result<NovaPrefs, String> {
     let p = clean_prefs(p);
-    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    let mut s = settings::load();
-    s.nova_prefs = p.clone();
-    settings::save(&s)?;
+    settings::update(|s| {
+        s.nova_prefs = p.clone();
+        Ok(())
+    })?;
     Ok(p)
 }
 
@@ -587,45 +592,61 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
 
 /// Nova's keys, in failover order.
 pub fn keys() -> Vec<KeyInfo> {
-    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-    list_infos(&settings::load().nova_keys, store().as_ref())
+    let store = store();
+    settings::view(|s| list_infos(&s.nova_keys, store.as_ref()))
 }
 
 /// Adds a key: its secret to the store, its id and label to the settings file.
 /// Returns the new count too, for the log.
 pub fn key_add(label: &str, key: &str) -> Result<(KeyInfo, usize), String> {
-    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let store = store();
-    let mut s = settings::load();
-    let info = add(&mut s.nova_keys, store.as_ref(), label, key)?;
-    if let Err(e) = settings::save(&s) {
-        let _ = store.remove(&info.id); // no secret without a list entry
-        return Err(e);
+    let mut stored: Option<String> = None;
+    let r = settings::update(|s| {
+        let info = add(&mut s.nova_keys, store.as_ref(), label, key)?;
+        stored = Some(info.id.clone());
+        Ok((info, s.nova_keys.len()))
+    });
+    if r.is_err()
+        && let Some(id) = stored
+    {
+        let _ = store.remove(&id); // no secret without a list entry
     }
-    Ok((info, s.nova_keys.len()))
+    r
 }
 
 /// Removes a key; returns how many are left.
 pub fn key_remove(id: &str) -> Result<usize, String> {
-    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let store = store();
-    let mut s = settings::load();
-    remove(&mut s.nova_keys, store.as_ref(), id)?;
-    settings::save(&s)?;
-    Ok(s.nova_keys.len())
+    settings::update(|s| {
+        remove(&mut s.nova_keys, store.as_ref(), id)?;
+        Ok(s.nova_keys.len())
+    })
 }
 
-/// Tests one stored key. The secret is read here and never returned.
-pub fn key_test(id: &str) -> Result<TestResult, String> {
-    let secret = {
-        let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
-        if !settings::load().nova_keys.iter().any(|k| k.id == id) {
-            return Err("ENOENT: no such key".into());
-        }
-        store().get(id)?
+/// Reads the secret of `id` (listed in `list`) from `store` and tests it. A key not in the
+/// list or not in the store is `ENOENT`; a store that fails to read is `UNREADABLE`.
+pub fn test_stored(
+    list: &[NovaKey],
+    store: &dyn Secrets,
+    id: &str,
+    sandbox: bool,
+    net: impl FnOnce(&str) -> TestResult,
+) -> Result<TestResult, String> {
+    if !list.iter().any(|k| k.id == id) {
+        return Err("ENOENT: no such key".into());
     }
-    .ok_or("ENOENT: the key is missing from Credential Manager")?;
-    Ok(test_key_with(e2e::active(), &secret, call_google))
+    let secret = store
+        .get(id)
+        .map_err(|e| format!("{UNREADABLE}: {}", e.trim_start_matches("EIO: ")))?
+        .ok_or("ENOENT: the key is missing from Credential Manager")?;
+    Ok(test_key_with(sandbox, &secret, net))
+}
+
+/// Tests one stored key. The secret is read here and never returned; the list is read under
+/// the settings lock, the test (network) runs outside it.
+pub fn key_test(id: &str) -> Result<TestResult, String> {
+    let list = settings::view(|s| s.nova_keys.clone());
+    test_stored(&list, store().as_ref(), id, e2e::active(), call_google)
 }
 
 /// What the log says about a test.
@@ -765,6 +786,49 @@ mod tests {
         assert_eq!(store.get(&info.id).unwrap(), None);
     }
 
+    /// A secret store that cannot be read (Credential Manager failing).
+    struct Unreadable;
+    impl Secrets for Unreadable {
+        fn get(&self, _: &str) -> Result<Option<String>, String> {
+            Err("EIO: Windows Credential Manager failed: test".into())
+        }
+        fn set(&self, _: &str, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+        fn remove(&self, _: &str) -> Result<(), String> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_store_read_error_is_unreadable_not_missing() {
+        let list = vec![NovaKey { id: "a1".into(), label: "Main".into() }];
+        let infos = list_infos(&list, &Unreadable);
+        assert!(infos[0].unreadable && !infos[0].missing, "{infos:?}");
+        assert_eq!(infos[0].last4, "");
+        // a secret that is simply not there stays missing
+        let infos = list_infos(&list, &Mem::default());
+        assert!(infos[0].missing && !infos[0].unreadable, "{infos:?}");
+        // the page tells them apart by name
+        let v = serde_json::to_value(&infos[0]).unwrap();
+        assert_eq!(v["unreadable"], false);
+    }
+
+    #[test]
+    fn testing_an_unreadable_key_says_so() {
+        let list = vec![NovaKey { id: "a1".into(), label: "Main".into() }];
+        let never = |_: &str| -> TestResult { panic!("no secret, no test") };
+        let e = test_stored(&list, &Unreadable, "a1", true, never).unwrap_err();
+        assert!(e.starts_with(UNREADABLE), "{e}");
+        let e = test_stored(&list, &Mem::default(), "a1", true, never).unwrap_err();
+        assert!(e.starts_with("ENOENT"), "{e}");
+        let e = test_stored(&list, &Mem::default(), "zz", true, never).unwrap_err();
+        assert!(e.starts_with("ENOENT"), "{e}");
+        let m = Mem::default();
+        m.set("a1", "ok-1").unwrap();
+        assert_eq!(test_stored(&list, &m, "a1", true, never).unwrap().reason, TestReason::Ok);
+    }
+
     #[test]
     fn add_refuses_a_bad_key_and_names_a_blank_label() {
         let store = Mem::default();
@@ -893,10 +957,13 @@ mod tests {
         let p = settings::load_from(&f).nova_prefs;
         assert_eq!((p.voice.as_str(), p.persona.as_str(), p.humor), ("kore", "plain", 1));
         // a round trip keeps everything
-        let mut s = settings::load_from(&f);
-        s.nova_prefs = NovaPrefs { voice: "zephyr".into(), persona: "custom".into(), humor: 3, custom: "Talk like a pirate.".into() };
-        settings::save_to(&f, &s).unwrap();
-        assert_eq!(settings::load_from(&f).nova_prefs, s.nova_prefs);
+        let want = NovaPrefs { voice: "zephyr".into(), persona: "custom".into(), humor: 3, custom: "Talk like a pirate.".into() };
+        settings::update_at(&f, |s| {
+            s.nova_prefs = want.clone();
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(settings::load_from(&f).nova_prefs, want);
         // what the page sends is checked: unknown persona, humor past 3, odd voice ids
         let c = clean_prefs(NovaPrefs { voice: "Not a voice!".into(), persona: "evil".into(), humor: 9, custom: String::new() });
         assert_eq!(c, NovaPrefs { humor: 3, ..NovaPrefs::default() });

@@ -620,19 +620,10 @@ fn auto_install_here(installer: bool) {
     if !path.parent().is_some_and(Path::is_dir) {
         return;
     }
-    let mut app = settings::load();
-    let was = app.clone();
-    match auto_install(&path, &exe, &backups_dir(), &mut app, installer) {
+    // Under the settings lock: a settings file that cannot be read stops it (it would read as
+    // "never installed"), and what it notes is saved only when the install went through.
+    match settings::update(|app| auto_install(&path, &exe, &backups_dir(), app, installer)) {
         Ok(done) => {
-            if app != was
-                && let Err(e) = settings::save(&app)
-            {
-                tracing::warn!(
-                    area = "agents",
-                    reason = e.as_str(),
-                    "could not note the hooks in Helm's settings"
-                );
-            }
             if let Some(d) = done {
                 tracing::info!(
                     area = "agents",
@@ -678,10 +669,8 @@ pub fn remove_hooks_main() -> Option<i32> {
         return None;
     }
     if let Some(path) = claude_settings() {
-        let mut app = settings::load();
-        if remove_with_helm(&path, &backups_dir(), &mut app) {
-            let _ = settings::save(&app);
-        }
+        // saved only when it changed (update writes a changed file only)
+        let _ = settings::update(|app| Ok(remove_with_helm(&path, &backups_dir(), app)));
     }
     Some(0)
 }
