@@ -53,6 +53,11 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Nova presses Enter in Claude only if no menu came up after it typed, and when you call off "open Claude with instructions" while Claude is still starting, a note says the window is open and nothing was typed. Pressing Esc twice in a Claude window now counts as clearing what you had typed there.
 - A folder search by Nova shows that folder's files in the search bar too.
 - If Helm's list of Nova's actions is ever refused, Nova still starts and can talk.
+- Key tips stay on their buttons in the bar when the bar changes size while you hold Ctrl (for example when a Claude window starts working).
+- When you ask Nova for a key that only works where you type or point (copy in a terminal, moving through a list), Nova says why it cannot run it instead of saying Helm has no such action.
+- Clicking a heading near the end of a Word document's outline keeps that heading marked, even when the document cannot scroll far enough to bring it to the top.
+- Nova's shapes are ready before its first change of shape even on a busy PC, so that change never waits.
+- The preview window's Back, Forward and Reload buttons and the other buttons built when a view opens tell screen readers their keys, like the rest of Helm's buttons.
 
 ## [0.15.2] - 2026-12-05
 

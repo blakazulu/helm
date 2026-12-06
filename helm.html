@@ -3074,8 +3074,9 @@ function hkHint(el){
   if(a){if(el.getAttribute('aria-keyshortcuts')!==a)el.setAttribute('aria-keyshortcuts',a);}else if(el.hasAttribute('aria-keyshortcuts'))el.removeAttribute('aria-keyshortcuts');
 }
 const hkHints=root=>(root||document).querySelectorAll('[data-key][data-tl],[data-key][data-tip]').forEach(hkHint);
-/* the same for markup built as text: data-key, data-tl and the tooltip, to put inside a tag */
-const hkAttrs=(id,label,n)=>` data-key="${esc(id)}" data-tl="${esc(label)}"${n?` data-key-n="${n}"`:''} title="${esc(hkTip(id,label,n))}"`;
+/* the same for markup built as text: data-key, data-tl, the tooltip and aria-keyshortcuts, to put inside a tag */
+const hkAttrs=(id,label,n)=>{const a=hkAria(id,n);
+  return ` data-key="${esc(id)}" data-tl="${esc(label)}"${n?` data-key-n="${n}"`:''} title="${esc(hkTip(id,label,n))}"${a?` aria-keyshortcuts="${esc(a)}"`:''}`;};
 function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;hkSaved();hkApply();}
 const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last until Helm restarts');};
 hkLoad();hkApply();
@@ -3125,7 +3126,7 @@ function hkRecKey(e){
    keys (hkKeysOf, so a changed shortcut shows its new key; Enter is the return arrow). Blue: exactly Ctrl+Shift, green:
    Ctrl, purple: anything else. The window lights' tips sit just below the light, tips in the bar and on controls with
    words sit on their top edge, and the bar shows the legend. One fixed overlay (#keytips, no pointer events), built when the tips
-   appear from each control's rect, measured again on resize while they are up, emptied once they fade.
+   appear from each control's rect, measured again on resize (or a change of the bar's size) while they are up, emptied once they fade.
    Nothing runs while Ctrl is not held: the listeners only start or clear one timer. The timer starts on a Control
    key down with no other modifier, no repeat and no pointer button held; any other key, letting go of Ctrl, a pointer down (a Ctrl+drag in
    the sidebar never shows them), the wheel, leaving the window or hiding it puts them away. Holding Ctrl in a terminal
@@ -3202,13 +3203,13 @@ function keyTipsShow(){
   if(!KT.el){KT.el=document.createElement('div');KT.el.id='keytips';KT.el.setAttribute('aria-hidden','true');document.body.appendChild(KT.el);}
   clearTimeout(KT.clr);KT.clr=0;KT.on=true;
   /* the tips start at .9 and transparent: one style pass, then they grow in (ones still fading out turn back) */
-  const n=ktPaint();
+  const n=ktPaint();KT.ro.observe(strip);
   log.debug('keys','key tips shown',{count:n});
 }
 const ktClear=()=>{KT.el.textContent='';KT.map=new Map();KT.leg=null;};
 /* now: gone at once (the switch turned off); else they fade and the overlay is emptied after */
 function keyTipsHide(now){
-  clearTimeout(KT.t);KT.t=0;if(!KT.on)return;KT.on=false;
+  clearTimeout(KT.t);KT.t=0;if(!KT.on)return;KT.on=false;KT.ro.disconnect();
   KT.el.classList.remove('on');clearTimeout(KT.clr);KT.clr=0;
   if(now)ktClear();else KT.clr=setTimeout(()=>{KT.clr=0;if(!KT.on)ktClear();},160);
 }
@@ -3230,8 +3231,12 @@ addEventListener('pointermove',e=>{if(KT.down&&!e.buttons)KT.down=false;},{captu
 addEventListener('wheel',ktStop,{capture:true,passive:true});
 addEventListener('blur',()=>{KT.down=false;ktStop();});
 document.addEventListener('visibilitychange',ktStop);
-/* a resize while they are up moves them in place: once per frame however many resize events come */
-addEventListener('resize',()=>{if(KT.on&&!KT.raf)KT.raf=requestAnimationFrame(()=>{KT.raf=0;if(KT.on)ktPaint();});});
+/* a resize while they are up moves them in place: once per frame however many resize events come. The bar is
+   centered, so a state that changes its width (All idle, 1 working) moves every button: it is watched only while
+   the tips are up */
+const ktResized=()=>{if(KT.on&&!KT.raf)KT.raf=requestAnimationFrame(()=>{KT.raf=0;if(KT.on)ktPaint();});};
+addEventListener('resize',ktResized);
+KT.ro=new ResizeObserver(ktResized);
 
 /* ==================== Settings sheet ====================
    One glass sheet centered over a dimmed board, like System Settings: sections on the left, the chosen
@@ -4635,13 +4640,17 @@ async function docViewer(host){
   const Z=sval(1,z=>{const ay=(el.scrollTop+el.clientHeight/2)/Math.max(1,el.scrollHeight);el.style.setProperty('--dz',z);el.scrollTop=ay*el.scrollHeight-el.clientHeight/2;},{response:.36,eps:.0005});
   const ro=new ResizeObserver(()=>{if(mode==='auto'&&el.clientWidth&&Math.abs(fit()-Z.target)>.001)Z.jump(fit());ev.emit('zoom');});ro.observe(el);
   const top=x=>el.scrollTop+x.getBoundingClientRect().top-el.getBoundingClientRect().top;
-  let sr=0;el.addEventListener('scroll',()=>{if(sr||!heads.length)return;sr=requestAnimationFrame(()=>{sr=0;const y=el.scrollTop+80;let a=heads[0].id;for(const x of heads){if(top(x)<=y)a=x.id;else break;}if(a!==active){active=a;ev.emit('active');}});},{passive:true});
+  /* the current heading is the last one above the top band; a heading picked in the outline stays current while it is
+     in view (in a short document, or near the end, the scroll stops before it reaches the top) */
+  let sr=0,pick=null;el.addEventListener('scroll',()=>{if(sr||!heads.length)return;sr=requestAnimationFrame(()=>{sr=0;const y=el.scrollTop+80;let a=heads[0].id;for(const x of heads){if(top(x)<=y)a=x.id;else break;}
+    if(pick){const p=heads.find(x=>x.id===pick),t=top(p);if(t>=el.scrollTop-4&&t<el.scrollTop+el.clientHeight)a=pick;else pick=null;}
+    if(a!==active){active=a;ev.emit('active');}});},{passive:true});
   /* links within the document scroll to their target; nothing navigates the page */
   el.addEventListener('click',e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const hr=a.getAttribute('href');if(hr){const t=art.querySelector('#'+CSS.escape(hr.slice(1)));if(t)el.scrollTo({top:top(t)-18,behavior:pvBeh()});}});
   const STEPS=[.5,.67,.75,.9,1,1.1,1.25,1.5,2];
   const v={type:'doc',el,ev,outline,words,meta,
     get active(){return active;},get zoom(){return Z.target;},get mode(){return mode;},
-    goto(id){const x=heads.find(y=>y.id===id);if(!x)return;el.scrollTo({top:top(x)-18,behavior:pvBeh()});active=id;ev.emit('active');},
+    goto(id){const x=heads.find(y=>y.id===id);if(!x)return;pick=id;el.scrollTo({top:top(x)-18,behavior:pvBeh()});active=id;ev.emit('active');},
     setZoom(z){if(z==='auto'){mode='auto';Z.to(fit());}else{mode='num';Z.to(clamp(.5,z,2));}ev.emit('zoom');},
     zoomBy(d){const c=Z.target;v.setZoom(d>0?(STEPS.find(s=>s>c+.001)||2):([...STEPS].reverse().find(s=>s<c-.001)||.5));},
     stat(){return `Read-only  ·  Word  ·  ${nf(words)} words`;},
@@ -12307,12 +12316,15 @@ function novaGeo(){
   return G;
 }
 /* the other shapes, one per idle moment after mount, so a timed morph never waits for a build. Only while Nova and
-   the page are shown (no forced run while hidden); novaSync starts it again when they are */
+   the page are shown (no forced run while hidden); novaSync starts it again when they are. A busy machine may have
+   no idle moment for many seconds (the swarm draws every frame): each one waits at most NOVA_PRE_MS, so all are built
+   before the first timed morph (7 to 10 s after mount) */
+const NOVA_PRE_MS=800;
 function novaPrebuild(G){
   if(!G||G.pre)return;
   const left=NOVA_SHAPE_NAMES.find(n=>!G.shapes[n]);if(!left)return;
   if(!novaVisible()||document.hidden)return;
-  const idle=window.requestIdleCallback||(f=>setTimeout(f,300));
+  const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:NOVA_PRE_MS}):f=>setTimeout(f,300);
   G.pre=idle(()=>{G.pre=0;if(!novaVisible()||document.hidden)return;novaShape(G,left);novaPrebuild(G);});
 }
 /* the share of the dots a box of S px draws: 6,000 at 420 px, all 16,000 at 1280 */
@@ -12814,8 +12826,9 @@ const NOVA_NOW={
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.'};
 async function novaAction(a,ctx){
   const id=typeof a?.id==='string'?a.id.trim():'',it=id?hkItem(id):null;
+  /* a skipped id says why first: most have no HK_RUN entry (their key acts on what has the keys) */
+  if(it&&NOVA_SKIP[id])return{error:'Nova does not run '+id+': '+NOVA_SKIP[id]};
   if(!it||!HK_RUN[id])return{error:'Helm has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
-  if(NOVA_SKIP[id])return{error:'Nova does not run '+id+': '+NOVA_SKIP[id]};
   if(it.app&&!IN_TAURI)return{error:NOVA_APP_ONLY};
   if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};
   const why=NOVA_WHY[id]?.();if(why)return{error:why};
