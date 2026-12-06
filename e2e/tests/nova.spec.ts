@@ -468,7 +468,7 @@ test.describe('Settings > Nova in the demo', { tag: ['@nova', '@demo'] }, () => 
 });
 
 /*
- * Nova on the board (round 34 C): the sphere in #nova over the board. Under automation it starts hidden (as the tour
+ * Nova on the board (round 34 C, drawn as round 42 A's swarm): #nova over the board. Under automation it starts hidden (as the tour
  * does) until something shows it, so every test here shows it first. NOVA.x / NOVA.y are its center in the board's
  * visible area, NOVA.size its size (420 to 1280, never more than the board), NOVA.frames counts drawn frames.
  */
@@ -478,7 +478,7 @@ const boardBodies: [string, Body][] = [];
 type NovaState = { x: number; y: number; size: number; frames: number; shown: boolean };
 const nova = (page: Page) => js<NovaState>(page, '({x:NOVA.x,y:NOVA.y,size:NOVA.size,frames:NOVA.frames,shown:!!NOVA.el&&!NOVA.el.hidden})');
 const frames = (page: Page) => js<number>(page, 'NOVA.frames');
-/** The middle of the sphere (the round part that takes the mouse), in page coordinates. */
+/** The middle of Nova (the round part that takes the mouse), in page coordinates. */
 const middle = (page: Page) =>
   js<{ x: number; y: number }>(page, '(()=>{const r=NOVA.hit.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()');
 /** The board's size and the sizes Nova may take on it. */
@@ -744,13 +744,35 @@ boardBodies.push(['the states blend into each other', async (page, errors) => {
   await page.waitForTimeout(600);
   await expect.poll(() => js<number>(page, 'NOVA.w.speaking'), { timeout: 2000 }).toBeGreaterThan(0.9);
   expect(await js<number>(page, 'NOVA.w.resting')).toBeLessThan(0.1);
-  // the color follows: the speaking teal
-  await expect.poll(() => js<number[]>(page, 'NOVA.col.map(Math.round)'), { timeout: 3000 }).toEqual([100, 210, 255]);
+  // the color follows: speaking is gold (round 42 A)
+  await expect.poll(() => js<number[]>(page, 'NOVA.col.map(Math.round)'), { timeout: 3000 }).toEqual([255, 190, 26]);
   // an unknown state changes nothing
   await js(page, "novaSetState('dancing')");
   expect(await js(page, 'NOVA.state')).toBe('speaking');
   await js(page, "novaLevel(0);novaSetState('resting')");
   await expect.poll(() => js<number>(page, 'NOVA.w.resting'), { timeout: 3000 }).toBeGreaterThan(0.9);
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['a forced morph flows into the shape, also from the middle of another', async (page, errors) => {
+  await novaUp(page);
+  // the hook works in the demo and sandbox mode
+  expect(await js<string[]>(page, 'NOVA_SHAPE_NAMES')).toEqual(['globe', 'torus', 'helix', 'galaxy', 'cubes', 'wave', 'knot', 'atom', 'brahma']);
+  await js(page, "novaSetState('thinking');NOVA.geo.next=1e9;true");
+  const to = (await js<string>(page, 'NOVA.geo.name')) === 'torus' ? 'helix' : 'torus';
+  expect(await js(page, `NOVA.morph('${to}')`)).toBe(true);
+  expect(await js(page, 'NOVA.geo.name')).toBe(to);
+  // mid-morph: another morph starts from where the dots are
+  await expect.poll(() => js<number>(page, 'NOVA.geo.mt')).toBeGreaterThan(0.3);
+  expect(await js<number>(page, 'NOVA.geo.mt')).toBeLessThan(2.2);
+  expect(await js(page, "NOVA.morph('cubes')")).toBe(true);
+  expect(await js<number>(page, 'NOVA.geo.mt')).toBeLessThan(0.1);
+  await expect.poll(() => js<number>(page, 'NOVA.geo.mt'), { timeout: 5000 }).toBe(2.2);
+  expect(await js(page, 'NOVA.geo.name')).toBe('cubes');
+  // the shape it is already: nothing to do; an unknown one: refused
+  expect(await js(page, "NOVA.morph('cubes')")).toBe(false);
+  expect(await js(page, "NOVA.morph('teapot')")).toBe(false);
+  await js(page, "novaSetState('resting');true");
   expect(errors).toEqual([]);
 }]);
 
@@ -1253,6 +1275,108 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(480);
     await expect.poll(inside).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  /*
+   * Round 42 A: a swarm of gold dots that flows from shape to shape. Pixels are read from the dots' canvas
+   * (NOVA.cv, device pixels) and the bloom's half-resolution canvas under it (NOVA.tv).
+   */
+  /** The largest alpha in a ring of `css` CSS px at the edge of both canvases. */
+  const edgeAlpha = (page: Page, css: number) =>
+    js<number[]>(
+      page,
+      `(()=>{const ring=(cv,px)=>{const W=cv.width,d=cv.getContext('2d').getImageData(0,0,W,W).data;let m=0;
+        for(let y=0;y<W;y++)for(let x=0;x<W;x++){if(x>=px&&y>=px&&x<W-px&&y<W-px)continue;m=Math.max(m,d[(y*W+x)*4+3]);}return m;};
+        return [ring(NOVA.cv,Math.ceil(${css}*NOVA.dpr)),ring(NOVA.tv,Math.ceil(${css}*NOVA.dpr/2))]})()`,
+    );
+  /** Bright gold pixels (and the hue of the light) in a ring 5 to 15% of the box from the middle. */
+  const middleLight = (page: Page) =>
+    js<{ gold: number; hue: number }>(
+      page,
+      `(()=>{const cv=NOVA.cv,W=cv.width,d=cv.getContext('2d').getImageData(0,0,W,W).data;let R=0,G=0,B=0,gold=0;
+        for(let y=0;y<W;y+=2)for(let x=0;x<W;x+=2){const q=Math.hypot(x-W/2,y-W/2);if(q<W*.05||q>W*.15)continue;
+          const i=(y*W+x)*4,a=d[i+3]/255;R+=d[i]*a;G+=d[i+1]*a;B+=d[i+2]*a;if(d[i+3]>200&&d[i]>200&&d[i+1]>120&&d[i+2]<150)gold++;}
+        const mx=Math.max(R,G,B),mn=Math.min(R,G,B),c=mx-mn||1;
+        let h=mx===R?((G-B)/c)%6:mx===G?(B-R)/c+2:(R-G)/c+4;h*=60;if(h<0)h+=360;return{gold,hue:Math.round(h)}})()`,
+    );
+  /** Holds the swarm on a shape (no timed morphs), settled. */
+  const holdShape = (page: Page, name: string) => js(page, `NOVA.morph('${name}');NOVA.geo.mt=NOVA_MORPH;NOVA.geo.next=1e9;true`);
+
+  test('the swarm is built once, gold in the middle, and every shape stays inside its box at 420 and 1280 px', async ({ preview }) => {
+    test.setTimeout(90_000);
+    const { page } = preview;
+    await page.setViewportSize({ width: 1700, height: 1450 });
+    await novaUp(page);
+    // the log line (counts and times only)
+    expect(await js<boolean>(page, "/swarm built.*dots=16000/.test(log.text())")).toBe(true);
+    expect(await js<boolean>(page, "/sphere built/.test(log.text())")).toBe(false);
+    const f = await fits(page);
+    expect(f.hi).toBe(1280);
+    // speaking with the voice at full level: the shape at its largest
+    await js(page, "novaSetState('speaking');novaLevel(1);true");
+    await expect.poll(() => js<number>(page, 'NOVA.w.speaking')).toBeGreaterThan(0.99);
+    await expect.poll(() => js<number>(page, 'NOVA.geo.disp')).toBeGreaterThan(0.95);
+    for (const size of [420, 1280]) {
+      await putNova(page, f.W / 2, f.H / 2, size);
+      expect(await js<number>(page, 'NOVA.cur')).toBe(size);
+      for (const name of await js<string[]>(page, 'NOVA_SHAPE_NAMES')) {
+        await holdShape(page, name);
+        const n = await frames(page);
+        await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);
+        expect(await edgeAlpha(page, 4), `${name} at ${size} px`).toEqual([0, 0]);
+        expect((await middleLight(page)).gold, `${name} at ${size} px`).toBeGreaterThan(5);
+      }
+    }
+    await js(page, "novaLevel(0);novaSetState('resting');true");
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('the heart takes the state color: cyan listening, amber thinking', async ({ preview }) => {
+    const { page } = preview;
+    await novaUp(page);
+    const f = await fits(page);
+    await putNova(page, f.W / 2, f.H / 2, 480);
+    await holdShape(page, 'globe');
+    const hue = async (s: string) => {
+      await js(page, `novaSetState('${s}');novaLevel(0);true`);
+      await expect.poll(() => js<number>(page, `NOVA.w.${s}`), { timeout: 3000 }).toBeGreaterThan(0.99);
+      const n = await frames(page);
+      await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);
+      return (await middleLight(page)).hue;
+    };
+    const rest = await hue('resting');
+    expect(rest).toBeGreaterThan(38);
+    expect(rest).toBeLessThan(55);
+    const listen = await hue('listening');
+    expect(listen).toBeGreaterThan(150);
+    expect(listen).toBeLessThan(210);
+    const think = await hue('thinking');
+    expect(think).toBeGreaterThan(15);
+    expect(think).toBeLessThan(rest - 4);
+    await js(page, "novaSetState('resting');true");
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('reduced motion: no morphs, the globe', async ({ preview }) => {
+    const { page } = preview;
+    await novaUp(page);
+    await js(page, "novaSetState('thinking');NOVA.geo.next=1e9;NOVA.morph('knot');true");
+    expect(await js(page, 'NOVA.geo.name')).toBe('knot');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await expect.poll(() => js(page, 'NOVA.geo.name')).toBe('globe');
+      expect(await js<number>(page, 'NOVA.geo.mt')).toBe(2.2);
+      // the timer never morphs it
+      await js(page, 'NOVA.geo.next=NOVA.geo.t;true');
+      const n = await frames(page);
+      await expect.poll(() => frames(page)).toBeGreaterThan(n + 5);
+      expect(await js(page, 'NOVA.geo.name')).toBe('globe');
+      expect(await js<number>(page, 'NOVA.geo.disp')).toBe(0);
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await js(page, "novaSetState('resting');true");
+    }
     expect(preview.consoleErrors).toEqual([]);
   });
 

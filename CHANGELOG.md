@@ -25,6 +25,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
+- Nova has a new look: a swarm of gold points that flows from shape to shape, with a heart that changes color with what Nova is doing.
 - Ctrl+Shift+S now opens Ship everywhere, the editor included; Ctrl+S still saves.
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
 - Right-clicking empty space on the board lists "Claude here" first, above the shells.
