@@ -1,6 +1,8 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { REPO } from '../fixtures/paths';
 
 /**
  * Nova acts (the bridge and helm_action). The page owns the tool catalog (novaTools(), sent with nova_start) and runs
@@ -22,8 +24,9 @@ const run = (page: Page, name: string, args: unknown) =>
 
 async function ready(page: Page, w: World) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
-  // Claude windows run a plain shell in the app
-  if (w === 'app') await js(page, 'makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env)');
+  // Claude windows run a plain shell in the app (the real one is kept for the Claude tools' tests)
+  if (w === 'app')
+    await js(page, 'if(!makeAgent.plain)window.__realAgent=makeAgent;makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env);makeAgent.plain=true;true');
   await js(page, 'closePrefs(true);closeMenu(true);spClose(true);true');
 }
 /** At least two windows on the board (not minimized), of different sizes. */
@@ -179,6 +182,91 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['the Claude tools are in the catalog, each with its parameters', async (page, errors, w) => {
+  await ready(page, w);
+  const tools = await js<{ name: string; description: string; parameters?: any }[]>(page, 'novaTools()');
+  const by = Object.fromEntries(tools.map((t) => [t.name, t]));
+  for (const n of ['list_projects', 'recent_sessions', 'open_claude', 'resume_claude', 'send_to_claude', 'claude_status'])
+    expect(by[n]?.description, n).toBeTruthy();
+  expect(by.open_claude.parameters.required).toEqual(['project']);
+  expect(by.resume_claude.parameters.required).toEqual(['project']);
+  expect(by.send_to_claude.parameters.required).toEqual(['target', 'instructions']);
+  expect(by.list_projects.parameters).toBeUndefined();
+  expect(JSON.stringify(tools).length).toBeLessThan(16_000);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['novaMatch: fuzzy names, Hebrew spoken names, two good matches ask', async (page, errors, w) => {
+  await ready(page, w);
+  const m = (name: string, list: string[]) => js<{ item?: string; label?: string; error?: string; choices?: string[] }>(
+    page, `novaMatch('x',${JSON.stringify(name)},${JSON.stringify(list)})`);
+  const L = ['alpha', 'beta', 'notes', 'gamma-one', 'gamma-two', 'pixel-notes', 'nebula-app'];
+  expect(await m('alpha', L)).toEqual({ item: 'alpha', label: 'alpha' });
+  expect((await m('Alpha', L)).item).toBe('alpha');
+  expect((await m('nebula app', L)).item).toBe('nebula-app');
+  // Hebrew spoken names
+  expect((await m('אלפא', L)).item).toBe('alpha');
+  expect((await m('ביתא', L)).item).toBe('beta');
+  expect((await m('נבולה', L)).item).toBe('nebula-app');
+  // two good matches: Nova asks, never guesses
+  const g = await m('gamma', L);
+  expect(g.item).toBeUndefined();
+  expect(g.error).toBeTruthy();
+  expect(g.choices).toEqual(['gamma-one', 'gamma-two']);
+  expect((await m('gamma two', L)).item).toBe('gamma-two');
+  // nothing close
+  const z = await m('zzzz', L);
+  expect(z.error).toBeTruthy();
+  expect(z.item).toBeUndefined();
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['list_projects names the sidebar folder\'s projects', async (page, errors, w) => {
+  await ready(page, w);
+  const want = w === 'app' ? ['alpha', 'beta', 'notes'] : ['nebula-app', 'orbit-api', 'pixel-notes'];
+  await expect.poll(async () => {
+    const r = await js<{ ok?: boolean; items?: string[] }>(page, "novaRunTool('list_projects',{})");
+    return want.every((n) => r.items?.includes(n));
+  }, { timeout: 15_000 }).toBe(true);
+  const r = await run(page, 'list_projects', {}) as Answer & { items: string[] };
+  expect(r.ok).toBe(true);
+  // no hidden folders (the sandbox's own .helm-e2e)
+  expect(r.items.some((n) => n.startsWith('.'))).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a call called off while it waits in the queue never runs', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, `(()=>{window.__hits=[];window.__ans=[];window.__ta=novaToolAnswer;novaToolAnswer=(id)=>{__ans.push(id)};
+    let go;window.__go=new Promise(r=>{go=r});window.__open=go;
+    NOVA_TOOLS.__slow={decl:{name:'__slow'},run:async()=>{__hits.push('slow');await __go;return{ok:true}}};
+    NOVA_TOOLS.__hit={decl:{name:'__hit'},run:()=>{__hits.push('hit');return{ok:true}}};
+    novaToolCall({id:'s1',name:'__slow',args:{}});novaToolCall({id:'h1',name:'__hit',args:{}});novaToolCall({id:'h2',name:'__hit',args:{}});
+    return true})()`);
+  try {
+    await expect.poll(() => js<string[]>(page, '__hits')).toEqual(['slow']);
+    // Rust calls h1 off (a toolcancel) while s1 still runs: h1 waits in the queue
+    await js(page, "(()=>{const c=NOVA_CALLS.get('h1');c.cancelled=true;NOVA_CALLS.delete('h1');__open();return true})()");
+    await js(page, 'NOVA_TQ.then(()=>true)');
+    expect(await js<string[]>(page, '__hits')).toEqual(['slow', 'hit']);
+    expect(await js<string[]>(page, '__ans')).toEqual(['s1', 'h2']);
+  } finally {
+    await js(page, 'novaToolAnswer=window.__ta;delete NOVA_TOOLS.__slow;delete NOVA_TOOLS.__hit;NOVA_CALLS.clear();true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+const FAKE = path.join(REPO, 'e2e', 'fixtures', 'fake-claude.mjs');
+type Rec = { ev: string; data?: string; text?: string };
+const records = (file: string): Rec[] =>
+  fs.existsSync(file) ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+/** The command the next Claude windows run: the fake Claude, logging to `log`. */
+async function useFake(page: Page, log: string, extra: Record<string, string> = {}) {
+  const env = Object.entries({ FAKE_CLAUDE_LOG: log, ...extra }).map(([k, v]) => `$env:${k}='${v.replace(/'/g, "''")}'`).join('; ');
+  await js(page, `store.set('canvas-terminal-agent-cmd',${JSON.stringify(`${env}; node '${FAKE}'`)})`);
+}
+const claudeIn = (dir: string) => `tiles.find(t=>t.kind==='agent'&&t.state!=='dead'&&FS.norm(t.cwd)===FS.norm(${JSON.stringify(dir)}))`;
+
 test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
@@ -235,7 +323,116 @@ test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
   });
 });
 
+test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@cockpit'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('open_claude types the instructions once Claude is ready; send_to_claude never types into a waiting or working one; claude_status', async ({ app, sandbox }) => {
+    test.setTimeout(180_000);
+    const { page } = app;
+    await expect.poll(() => js(page, "REAL&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
+    await ready(page, 'app');
+    // the real Claude windows (the fake Claude), not the plain shell the other tests use
+    await js(page, 'makeAgent=window.__realAgent;true');
+    const alpha = path.join(sandbox, 'alpha'), beta = path.join(sandbox, 'beta'), notes = path.join(sandbox, 'notes');
+    const logA = path.join(sandbox, '.helm-e2e', 'nova-a.jsonl'), logB = path.join(sandbox, '.helm-e2e', 'nova-b.jsonl');
+    const logN = path.join(sandbox, '.helm-e2e', 'nova-n.jsonl');
+    const prompts = (f: string) => records(f).filter((r) => r.ev === 'prompt').map((r) => r.text);
+    // what was typed (not Helm's own redraw request or a terminal's reply to a query)
+    const keys = (f: string) => records(f).filter((r) => r.ev === 'key' && !/^[\x1b\x0c]/.test(r.data ?? '')).map((r) => r.data).join('');
+    try {
+      // an ambiguous project: Nova asks, nothing opens
+      fs.mkdirSync(path.join(sandbox, 'gamma-one'));
+      fs.mkdirSync(path.join(sandbox, 'gamma-two'));
+      const n0 = await js<number>(page, "tiles.filter(t=>t.kind==='agent').length");
+      const amb = await run(page, 'open_claude', { project: 'gamma', instructions: 'push' });
+      expect(amb.ok).toBeUndefined();
+      expect(amb.choices).toEqual(['gamma-one', 'gamma-two']);
+      expect(await js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(n0);
+      expect((await run(page, 'open_claude', { project: 'zzzz-none' })).error).toBeTruthy();
+
+      // open_claude with instructions: typed once Claude sits idle at its input box, then Enter
+      await useFake(page, logA);
+      const r = await run(page, 'open_claude', { project: 'alpha', instructions: 'push' });
+      expect(r.ok).toBe(true);
+      expect(r.said).toContain('alpha');
+      await expect.poll(() => prompts(logA), { timeout: 60_000 }).toEqual(['push']);
+      expect(keys(logA)).toBe('push\r');
+      await expect.poll(() => js<string>(page, `${claudeIn(alpha)}?.ag?.st`), { timeout: 20_000 }).toBe('done');
+
+      // a window waiting on a question: refused with the reason, nothing typed
+      await useFake(page, logB);
+      await js(page, `openAgent(${JSON.stringify(beta)},{cmd:CK.agentCmd()});true`);
+      await expect.poll(() => js<string>(page, `${claudeIn(beta)}?.ag?.st`), { timeout: 30_000 }).toBe('idle');
+      await js(page, `${claudeIn(beta)}.term.input('go\\r')`);
+      await expect.poll(() => js<string>(page, `${claudeIn(beta)}?.ag?.st`), { timeout: 30_000 }).toBe('waiting');
+      const kb = keys(logB);
+      const refused = await run(page, 'send_to_claude', { target: 'beta', instructions: 'yes' });
+      expect(refused.ok).toBeUndefined();
+      expect(refused.error).toContain('asking you');
+      await page.waitForTimeout(600);
+      expect(keys(logB)).toBe(kb);
+
+      // a working one: refused too
+      await useFake(page, logN, { FAKE_CLAUDE_SCENARIO: 'stubborn' });
+      await js(page, `openAgent(${JSON.stringify(notes)},{cmd:CK.agentCmd()});true`);
+      await expect.poll(() => js<string>(page, `${claudeIn(notes)}?.ag?.st`), { timeout: 30_000 }).toBe('idle');
+      await js(page, `${claudeIn(notes)}.term.input('think\\r')`);
+      await expect.poll(() => js<string>(page, `${claudeIn(notes)}?.ag?.st`), { timeout: 30_000 }).toBe('working');
+      const kn = keys(logN);
+      expect((await run(page, 'send_to_claude', { target: 'notes', instructions: 'stop' })).error).toContain('working');
+      await page.waitForTimeout(600);
+      expect(keys(logN)).toBe(kn);
+
+      // claude_status: working, waiting (with its question) and finished
+      const st = (await run(page, 'claude_status', {})) as Answer & { items: string[] };
+      expect(st.ok).toBe(true);
+      expect(st.items).toEqual(expect.arrayContaining([
+        expect.stringMatching(/^alpha: finished/),
+        expect.stringMatching(/^beta: waiting on you: Do you want to proceed\?/),
+        expect.stringMatching(/^notes: working/),
+      ]));
+
+      // send_to_claude to the finished one, named in Hebrew: typed, then Enter
+      const sent = await run(page, 'send_to_claude', { target: 'אלפא', instructions: 'push' });
+      expect(sent).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
+      await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push']);
+      // a project without a Claude window, and nothing to send
+      fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
+      expect((await run(page, 'send_to_claude', { target: 'gamma-two', instructions: 'hi' })).error).toBe('No Claude window is open in gamma-two.');
+      expect((await run(page, 'send_to_claude', { target: 'alpha', instructions: '  ' })).error).toBeTruthy();
+      // the log has the tool's line, never what was typed or named
+      expect(await js<boolean>(page, "log.text().includes('gamma')")).toBe(false);
+    } finally {
+      fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
+      fs.rmSync(path.join(sandbox, 'gamma-two'), { recursive: true, force: true });
+      await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
+      await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
 test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () => {
+  test('the Claude tools answer from the demo: projects, sessions, open, resume, status', async ({ preview }) => {
+    const { page } = preview;
+    await ready(page, 'demo');
+    const rs = (await run(page, 'recent_sessions', { project: 'nebula' })) as Answer & { items: string[] };
+    expect(rs.ok).toBe(true);
+    expect(rs.said).toBe('3 recent sessions in nebula-app');
+    expect(rs.items[0]).toContain('Paste into the sidebar root');
+    expect(await run(page, 'open_claude', { project: 'orbit' })).toEqual({ ok: true, said: 'Opened Claude in orbit-api.' });
+    const st = (await run(page, 'claude_status', {})) as Answer & { items: string[] };
+    expect(st.ok).toBe(true);
+    expect(st.items.some((s) => s.startsWith('orbit-api: '))).toBe(true);
+    const res = await run(page, 'resume_claude', { project: 'nebula-app' });
+    expect(res).toEqual({ ok: true, said: 'Resumed Paste into the sidebar root in nebula-app.' });
+    expect(await js<boolean>(page, "tiles.some(t=>t.kind==='agent'&&t.agentCmd==='claude --resume a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f')")).toBe(true);
+    // by words of the session's title
+    expect((await run(page, 'resume_claude', { project: 'nebula-app', which: 'activity bar' })).said).toBe('Resumed Activity bar in nebula-app.');
+    expect((await run(page, 'resume_claude', { project: 'nebula-app', which: '9' })).error).toBe('nebula-app has 3 recent sessions.');
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
   test('an app-only action answers that it needs the app', async ({ preview }) => {

@@ -12840,6 +12840,213 @@ function novaToolAnswer(id,r){
   desktop.helm.novaToolResult(String(id),r).catch(e=>log.warn('nova','tool answer not sent',{reason:novaCode(e)}));
 }
 
+/* ---- names: novaMatch(kind, name, list?) finds a project, a Claude window or a session by a spoken name ----
+   Fuzzy and tolerant of Hebrew spoken names ("אלפא" is alpha): the name and every candidate are compared as written
+   (exact, a start, a part) and as a consonant skeleton both scripts share (novaSkel: Hebrew letters to their sounds,
+   vowels and silent letters dropped, sound-alike letters merged). Two or more good matches close together never pick:
+   {error, choices} so Nova asks. kind: 'project' (the sidebar root's folders and the git projects under it), 'window'
+   (open Claude windows), 'session' (needs list); `list` (strings or {names, label, v}) overrides the candidates, so the
+   file tools match their own lists. Answers {item, label} or {error, choices?}. */
+const NOVA_HE={'א':'','ב':'B','ג':'G','ד':'D','ה':'','ו':'','ז':'S','ח':'K','ט':'T','י':'','כ':'K','ך':'K','ל':'L','מ':'M','ם':'M',
+  'נ':'N','ן':'N','ס':'S','ע':'','פ':'P','ף':'P','צ':'S','ץ':'S','ק':'K','ר':'R','ש':'S','ת':'T'};
+const NOVA_GOOD=.6;
+const novaBare=s=>String(s??'').normalize('NFKD').replace(/[̀-֑ͯ-ׇ]/g,'').toLowerCase();
+const novaNorm=s=>novaBare(s).replace(/[^a-z0-9א-ת]+/g,'');
+function novaSkel(s){
+  /* Hebrew letters become upper-case sounds first, so the Latin spelling rules below (all lower case) never touch them */
+  return novaBare(s).replace(/[גז]['׳]/g,'G').replace(/[צץ]['׳]/g,'K').replace(/[א-ת]/g,c=>NOVA_HE[c]??'')
+    .replace(/[^a-zA-Z0-9]+/g,'').replace(/ph/g,'p').replace(/ck/g,'k').replace(/ch/g,'k').replace(/sh/g,'s').replace(/th/g,'t')
+    .replace(/t[sz]/g,'s').replace(/c(?=[eiy])/g,'s').replace(/[cq]/g,'k').replace(/x/g,'ks').replace(/j/g,'g').replace(/f/g,'p')
+    .replace(/v/g,'b').replace(/z/g,'s').replace(/[aeiouyhw]/g,'').toLowerCase().replace(/(.)\1+/g,'$1');
+}
+function novaLev(a,b){
+  if(a===b)return 0;if(!a.length||!b.length)return Math.max(a.length,b.length);
+  let p=Array.from({length:b.length+1},(_,j)=>j);
+  for(let i=1;i<=a.length;i++){const c=[i];for(let j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c;}
+  return p[b.length];
+}
+/* how well spoken name q fits candidate name n, 0 to 1 */
+function novaScore(q,n){
+  const a=novaNorm(q),b=novaNorm(n);if(!a||!b)return 0;
+  if(a===b)return 1;
+  if(a.length>=3&&b.startsWith(a))return .9;
+  if(a.length>=3&&b.includes(a))return .8;
+  if(b.length>=3&&a.startsWith(b))return .8;
+  const x=novaSkel(q),y=novaSkel(n);
+  if(x.length>=2&&x===y)return .85;
+  if(x.length>=3&&y.startsWith(x))return .75;
+  if(x.length>=3&&y.includes(x))return .7;
+  const near=(u,v)=>{const m=Math.max(u.length,v.length);return m<3?0:1-novaLev(u,v)/m;};
+  return Math.max(near(x,y),near(a,b))*.8;
+}
+const novaCand=c=>typeof c==='string'?{names:[c],label:c,v:c}:{names:(c.names||[c.label]).filter(Boolean).map(String),label:String(c.label??c.names?.[0]??''),v:c.v};
+function novaPick(name,list){
+  const cands=list.map(novaCand),q=String(name??'').trim().slice(0,200);
+  if(!q)return{error:'Say which one.',choices:cands.map(c=>c.label)};
+  const sc=cands.map(c=>({c,s:Math.max(0,...c.names.map(n=>novaScore(q,n)))})).filter(x=>x.s>=NOVA_GOOD).sort((a,b)=>b.s-a.s);
+  if(!sc.length)return{error:'Nothing here is called that.'};
+  const top=sc[0].s,close=sc.filter(x=>top===1?x.s===1:x.s>=top-.1);
+  if(close.length>1)return{error:'More than one fits that name. Which one?',choices:[...new Set(close.map(x=>x.c.label))]};
+  return{item:sc[0].c.v,label:sc[0].c.label};
+}
+/* the projects: the root's own folders (no hidden ones) and every git project under the root, by name (two with one
+   name show their last two folders) */
+async function novaProjects(){
+  const out=new Map(),rk=FS.norm(rootPath),add=p=>{const k=FS.norm(p);if(k&&k!==rk&&!out.has(k))out.set(k,p);};
+  try{for(const e of await FS.list(rootPath))if(e.dir&&!e.name.startsWith('.'))add(e.path);}catch{}
+  for(const r of REPOS.values())if(within(r.top,rootPath))add(r.top);
+  const l=[...out.values()].map(p=>({p,n:baseName(p.replace(/[\\/]+$/,''))}));
+  return l.map(x=>({names:[x.n],label:l.filter(y=>y.n.toLowerCase()===x.n.toLowerCase()).length>1?pathTail(x.p):x.n,v:x.p}))
+    .sort((a,b)=>a.label.localeCompare(b.label));
+}
+/* open Claude windows, in the bar's order; two in one project are told apart by their number */
+const novaClaudes=()=>ckAgents().filter(t=>t.state!=='dead'&&t.ag?.st!=='ended');
+function novaWinCands(){
+  const l=novaClaudes();
+  return l.map((t,i)=>({names:[ckName(t),baseName(t.cwd||''),t.label],label:ckName(t)+(l.filter(o=>ckName(o)===ckName(t)).length>1?' (Claude window '+(i+1)+')':''),v:t}));
+}
+const novaSessName=s=>s.title||String(s.prompt||'').slice(0,80)||'a session';
+const novaSessCand=s=>({names:[s.title,s.prompt].filter(Boolean),label:novaSessName(s)+' ('+ago(s.modifiedMs)+')',v:s});
+async function novaMatch(kind,name,list){
+  const cands=list?list:kind==='project'?await novaProjects():kind==='window'?novaWinCands():[];
+  if(!cands.length)return{error:{project:'There are no projects in the sidebar folder.',window:'No Claude window is open.',session:'There are no recent Claude sessions there.'}[kind]||'There is nothing to pick from.'};
+  return novaPick(name,cands);
+}
+
+/* ==================== Nova acts: the Claude tools ====================
+   list_projects, recent_sessions, open_claude, resume_claude, send_to_claude, claude_status (spec: "Nova's actions",
+   "Typing into Claude"). Nova never answers Claude's questions: it types only into a window the cockpit, reading the
+   screen again right before (novaClaudeReady, as ckTryAnswer does), sees idle or done at Claude Code's input box, with
+   no menu, no question and nothing half typed there; else it says why and types nothing. Text goes in as typed (one
+   line), or as one bracketed paste when Claude takes pastes and it is long or has several lines, then Enter.
+   open_claude with instructions waits for that state up to NOVA_CL_WAIT: the first NOVA_CL_INLINE inside the call (a
+   call called off stops there, nothing typed); then, so the one-at-a-time queue and Rust's 30 s limit are not held, it
+   answers that it will type once Claude is ready and goes on waiting in the background. That wait outlives the talk on
+   purpose (the user asked for it in that talk); it gives up, with a toast, when the window closes, Claude ends, the user
+   types in that window, or the minute is up. Logs: the tool's line only (novaRunTool). */
+const NOVA_CL_WAIT=60000,NOVA_CL_INLINE=10000;
+const novaS=(n,one,many)=>n+' '+(n===1?one:many);
+const novaStr=v=>typeof v==='string'&&v.trim()?v.trim():'';
+/* the user's words for Claude: no control characters (nothing that could leave a paste or press keys), lines kept */
+const novaClean=s=>typeof s==='string'?s.replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,' ').trim().slice(0,8000):'';
+/* {ok:true} when Nova may type into Claude window t now; else {why, wait} (wait: it may get ready on its own or once
+   the user answers it) */
+function novaClaudeReady(t){
+  const n='Claude in '+ckName(t);
+  if(!tiles.includes(t)||t.state==='dead'||!t.sess)return{why:n+' has closed.'};
+  if(!t.term)return{why:n+' is still starting.',wait:true};
+  const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
+  if(!a||a.st==='ended')return{why:n+' has ended.'};
+  if(a.st==='waiting'||p.ask?.menu||a.ask)return{why:n+' is asking you something'+(a.ask?.q?': '+String(a.ask.q).slice(0,160):'')+'. Only you answer its questions.',wait:true};
+  if(a.st==='working')return{why:n+' is working. Try again when it is done.',wait:true};
+  if(a.st==='failed')return{why:n+' stopped on an error. Look at it first.'};
+  if((a.st!=='idle'&&a.st!=='done')||!p.box)return{why:n+' is still starting.',wait:true};
+  if((t.ckLine||'').trim())return{why:'There is text typed in '+n+'. Send or clear it first.'};
+  return{ok:true};
+}
+function novaType(t,text){
+  const paste=!!t.term?.modes?.bracketedPasteMode&&(text.includes('\n')||text.length>200);
+  const line=text.replace(/\s*\n\s*/g,' ');
+  t.sess.write(paste?'\x1b[200~'+text.replace(/\n/g,'\r')+'\x1b[201~':line);
+  setTimeout(()=>{if(!tiles.includes(t)||t.state==='dead')return;t.sess.write('\r');ckTyped(t,line+'\r');ckSoon(t,500);},paste?150:80);
+}
+async function novaTypeWhenReady(t,text,name,ctx){
+  const t0=Date.now();
+  while(Date.now()-t0<NOVA_CL_INLINE){
+    if(ctx.cancelled)return{error:'Called off.'};
+    if((t.ckTypedAt||0)>t0)return{error:'You typed in Claude in '+name+' yourself, so nothing was typed.'};
+    const r=novaClaudeReady(t);
+    if(r.ok){novaType(t,text);return{ok:true,said:'Opened Claude in '+name+' and gave it your instructions.'};}
+    if(!r.wait)return{error:r.why+' Nothing was typed.'};
+    await ckSleep(400);
+  }
+  if(ctx.cancelled)return{error:'Called off.'};
+  (async()=>{
+    while(Date.now()-t0<NOVA_CL_WAIT){
+      await ckSleep(500);
+      if((t.ckTypedAt||0)>t0){if(tiles.includes(t))toast('You typed in Claude in '+name+' yourself, so Nova typed nothing',4000);return;}
+      const r=novaClaudeReady(t);
+      if(r.ok){novaType(t,text);toast('Nova gave Claude in '+name+' your instructions');return;}
+      if(!r.wait){if(tiles.includes(t))toast(r.why+' Nova typed nothing.',4000);return;}
+    }
+    if(tiles.includes(t))toast('Claude in '+name+' was not ready after a minute, so Nova typed nothing',4000);
+  })().catch(()=>{});
+  return{ok:true,said:'Opened Claude in '+name+'. It is still starting; your instructions go in once it is ready (up to a minute).'};
+}
+/* the Claude window a spoken target names: a project's name, or "window 2" (the bar's order among Claude windows) */
+async function novaWindow(target){
+  const l=novaClaudes();if(!l.length)return{error:'No Claude window is open.'};
+  const s=novaStr(target),n=/^(?:claude\s*)?(?:window\s*)?#?(\d{1,2})$/i.exec(s);
+  if(n){const t=l[+n[1]-1];return t?{item:t,label:ckName(t)}:{error:'There '+(l.length===1?'is one Claude window.':'are '+l.length+' Claude windows.')}}
+  if(!s&&l.length===1)return{item:l[0],label:ckName(l[0])};
+  const m=await novaMatch('window',s);if(!m.error||m.choices)return m;
+  const p=await novaMatch('project',s);
+  return p.error?m:{error:'No Claude window is open in '+p.label+'.'};
+}
+const novaRecent=async(top)=>(await claudeRecent()).sessions.filter(s=>(!top||within(s.cwd,top))&&SESSION_ID.test(s.id||'')).sort((x,y)=>y.modifiedMs-x.modifiedMs);
+const NOVA_PROJ={type:'string',description:'Project name'};
+Object.assign(NOVA_TOOLS,{
+  list_projects:{
+    decl:{name:'list_projects',description:"Names the user's projects (the folders in Helm's sidebar)."},
+    run:async()=>{const l=await novaProjects();if(!l.length)return{error:'There are no projects in the sidebar folder.'};
+      return{ok:true,said:novaS(l.length,'project','projects'),items:l.map(c=>c.label),count:l.length};}},
+  recent_sessions:{
+    decl:{name:'recent_sessions',description:'Recent Claude Code sessions, newest first; only one project\'s if given.',
+      parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional)'}}}},
+    run:async a=>{let top=null,where='';
+      if(novaStr(a.project)){const m=await novaMatch('project',a.project);if(m.error)return m;top=m.item;where=' in '+m.label;}
+      const ss=await novaRecent(top);
+      if(!ss.length)return{ok:true,said:'No recent Claude sessions'+where+'.'};
+      return{ok:true,said:novaS(ss.length,'recent session','recent sessions')+where,items:ss.map(s=>baseName(repoFor(s.cwd)?.top||s.cwd)+': '+novaSessName(s)+', '+ago(s.modifiedMs)),count:ss.length};}},
+  open_claude:{
+    decl:{name:'open_claude',description:'Opens a new Claude Code window in a project. With instructions, types them into Claude and presses Enter once it is ready.',
+      parameters:{type:'object',properties:{project:NOVA_PROJ,instructions:{type:'string',description:'What to ask Claude to do (optional)'}},required:['project']}},
+    run:async(a,ctx)=>{
+      const m=await novaMatch('project',a.project);if(m.error)return m;
+      if(REAL&&!(await desktop.fs.exists(m.item).catch(()=>false)))return{error:'That folder is gone.'};
+      if(ctx.cancelled)return{error:'Called off.'};
+      /* the demo's own Claude when no command is given (its scripted run) */
+      const text=novaClean(a.instructions),t=openAgent(m.item,REAL?{cmd:CK.agentCmd()}:{});bringToFront(t);ping(t);
+      if(!text)return{ok:true,said:'Opened Claude in '+m.label+'.'};
+      return novaTypeWhenReady(t,text,m.label,ctx);}},
+  resume_claude:{
+    decl:{name:'resume_claude',description:"Reopens a past Claude Code session of a project: the newest, or the one 'which' names (its title or words of its first prompt, or 2 for the one before the newest).",
+      parameters:{type:'object',properties:{project:NOVA_PROJ,which:{type:'string',description:'Which session (optional; the newest if not given)'}},required:['project']}},
+    run:async a=>{
+      const m=await novaMatch('project',a.project);if(m.error)return m;
+      const ss=await novaRecent(m.item);if(!ss.length)return{error:'No recent Claude sessions in '+m.label+'.'};
+      const w=novaStr(a.which);let s=ss[0];
+      if(w&&!/^(?:the\s+)?(?:last|latest|newest|most recent|recent)(?:\s+one)?$|^ה?אחרו(?:ן|נה)$/i.test(w)){
+        const n=/^#?(\d{1,2})$/.exec(w);
+        if(n){s=ss[+n[1]-1];if(!s)return{error:m.label+' has '+novaS(ss.length,'recent session','recent sessions')+'.'};}
+        else{const p=await novaMatch('session',w,ss.map(novaSessCand));if(p.error)return p;s=p.item;}}
+      const open=tiles.find(t=>t.kind==='agent'&&t.state!=='dead'&&t.sid===s.id);
+      if(open){jump(open);return{ok:true,said:'That session is already open; it is in front now.'};}
+      if(REAL&&!(await desktop.fs.exists(s.cwd).catch(()=>false)))return{error:"That session's folder is gone."};
+      const t=openAgent(s.cwd,{cmd:'claude --resume '+s.id,resumed:s.prompt});bringToFront(t);ping(t);
+      return{ok:true,said:'Resumed '+novaSessName(s)+' in '+m.label+'.'};}},
+  send_to_claude:{
+    decl:{name:'send_to_claude',description:'Types instructions into an open Claude window and presses Enter, only when Claude is idle at its input box; never answers its questions.',
+      parameters:{type:'object',properties:{target:{type:'string',description:'The project of the Claude window, or "window 2"'},instructions:{type:'string',description:'What to tell Claude'}},required:['target','instructions']}},
+    run:async a=>{
+      const text=novaClean(a.instructions);if(!text)return{error:'Say what to send.'};
+      const w=await novaWindow(a.target);if(w.error)return w;const t=w.item;
+      const r=novaClaudeReady(t);if(!r.ok)return{error:r.why+' Nothing was typed.'};
+      novaType(t,text);ping(t);
+      return{ok:true,said:'Sent to Claude in '+ckName(t)+'.'};}},
+  claude_status:{
+    decl:{name:'claude_status',description:'Which Claude windows are working, waiting on the user (and what they ask) or finished.'},
+    run:()=>{
+      const c=novaWinCands();if(!c.length)return{ok:true,said:'No Claude window is open.'};
+      const W={starting:'starting',working:'working',waiting:'waiting on you',idle:'idle',done:'finished',failed:'failed'},n={};
+      const items=c.map(({label,v:t})=>{ckScan(t);const a=t.ag||{},st=W[a.st]||'starting';n[st]=(n[st]||0)+1;
+        let s=label+': '+st;
+        if(a.st==='working'&&a.task)s+=' ('+a.task+')';
+        else if(a.st==='waiting'&&a.ask?.q)s+=': '+a.ask.q;
+        else if(a.st==='failed'&&a.err)s+=': '+a.err;
+        return s.slice(0,240);});
+      return{ok:true,said:novaS(c.length,'Claude window','Claude windows')+': '+Object.entries(n).map(([k,v])=>v+' '+k).join(', '),items,count:items.length};}}});
+
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:
    docs/superpowers/specs/2026-12-01-drift-design.md). Every window that is not away(t) is an island. Mouse only:
