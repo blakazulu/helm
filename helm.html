@@ -12956,7 +12956,7 @@ function novaClaudeReady(t){
 function novaType(t,text){
   const line=text.replace(/\s*\n\s*/g,' ');
   const body=text.includes('\n')||text.length>200?picText(t,text.replace(/\n/g,'\r'),line):line,paste=body.startsWith('\x1b[200~');
-  t.novaTyping=true;t.sess.write(body);
+  t.novaTyping=true;try{t.sess.write(body);}catch(e){t.novaTyping=false;throw e;}
   setTimeout(()=>{t.novaTyping=false;if(!tiles.includes(t)||t.state==='dead')return;t.sess.write('\r');ckTyped(t,line+'\r');ckSoon(t,500);},paste?150:80);
 }
 /* waits (briefly) for Nova's own text before to go in */
