@@ -65,10 +65,18 @@ const WAV_MAX: u64 = 64 << 20;
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
 /// The system instruction on the text rung: the persona, the phase 2 rules without the Live
-/// tool (the goodbye is the answer's `end`), then the JSON rule.
+/// tool (the goodbye is the answer's `end`), that Nova can only talk here (this rung has no
+/// tools), then the JSON rule.
 pub fn system_text(p: &NovaPrefs) -> String {
     let rules = nova_session::PHASE2_RULES.replace(LIVE_GOODBYE, ".");
-    format!("{} {} {} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), rules, JSON_RULE)
+    format!(
+        "{} {} {} {} {}",
+        nova::persona_prompt(p),
+        nova::self_reference(&p.voice),
+        rules,
+        nova_session::TALK_RULE,
+        JSON_RULE
+    )
 }
 
 // ---- the user's words -----------------------------------------------------------------------
@@ -1081,6 +1089,9 @@ mod tests {
         assert!(nova_session::PHASE2_RULES.contains("end_conversation"));
         assert!(!s.contains("end_conversation"), "{s}");
         assert!(s.contains("When the user says goodbye or asks you to stop, say a short goodbye."), "{s}");
+        // no tools on this rung: Nova says it can only talk, and never names helm_action
+        assert!(s.contains(nova_session::TALK_RULE), "{s}");
+        assert!(!s.contains("helm_action"), "{s}");
         assert!(JSON_RULE.ends_with(" \"end\" is true only when the user said goodbye or asked you to stop."), "{JSON_RULE}");
     }
 }

@@ -17,8 +17,16 @@
 //! before the end. Every end stops the microphone and the speaker, closes the socket, then
 //! sends `State{resting}` and `Ended` last.
 //!
-//! Logs: states of the session, rung, counts, timings, levels and failure kinds only; never
-//! transcripts, prompts, tool names, device names or keys.
+//! Tool calls: `end_conversation` is Rust's own; a call of a tool the page declared (`nova_start`'s
+//! list) goes to the page as `Tool` with Helm's own id (state `working`) and is answered once:
+//! with the page's result (`nova_tool_result`), or `TOOL_SLOW_TEXT` after `TOOL_WAIT`. Gemini's
+//! cancel, the timeout and a dropped link send `ToolCancel` to the page; a dropped link's calls
+//! are never answered (not on the resumed link either), and a late answer is dropped. Any other
+//! name is answered "Not available yet." at once.
+//!
+//! Logs: states of the session, rung, counts, timings, levels and failure kinds only; tool names
+//! only as Helm's fixed words (`nova_live::tool_word`); never transcripts, prompts, arguments,
+//! results, device names or keys.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,14 +42,18 @@ use tokio::time::Instant;
 
 use crate::nova::{self, NovaPrefs};
 use crate::nova_audio::{self, BargeGate, DeviceUse, Gate, Mic, MicEvent, NoiseFloor, Speaker};
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use crate::nova_ladder::{self, LADDER, Ladder, Notice, Pick, Rung};
 use crate::nova_link::{Connect, Link, LinkIn};
 use crate::nova_live::{self, Fail, ServerMsg, SetupOpts};
 use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 
 /// Appended to the persona's paragraph in every phase 2 session.
-pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. You cannot act on the computer yet: if asked to, say that this comes in a later update. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
+pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
+/// After `PHASE2_RULES` in a Live session with the page's tools.
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Every tool answers ok, or an error: say briefly what happened, in the user's language, and when Helm asks a question on screen, tell the user to answer it. When nothing in your tools does what the user asks, say you cannot do that yet.";
+/// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
+pub const TALK_RULE: &str = "Right now you can only talk: you cannot act in Helm. If asked to do something, say that you can only talk right now.";
 /// The system instruction of the `voice` sample.
 pub const SAMPLE_SYSTEM: &str = "Read the user's text aloud exactly as written, nothing else.";
 
@@ -85,6 +97,12 @@ const GOODBYE_CAP: Duration = Duration::from_secs(8);
 pub(crate) const MIC_STALE: Duration = Duration::from_millis(150);
 /// The longest a sample runs.
 const SAMPLE_MAX: Duration = Duration::from_secs(15);
+/// A tool call the page has not answered in this long gets `TOOL_SLOW_TEXT` as its answer.
+pub const TOOL_WAIT: Duration = Duration::from_secs(30);
+pub const TOOL_SLOW_TEXT: &str = "That took too long.";
+/// The longest answer the page may give to one tool call (its JSON); longer is an error answer.
+const RESULT_MAX_BYTES: usize = 16 * 1024;
+const RESULT_LONG_TEXT: &str = "The answer was too long.";
 
 /// What the page hears about a session.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -102,6 +120,13 @@ pub enum NovaEvent {
     /// The microphone opened (the first event of a conversation) or closed (just before
     /// `resting`): the page's "Mic on" chip.
     Mic { on: bool },
+    /// A tool call for the page to run (`id` is Helm's own, unique for the run); the page
+    /// answers it with `nova_tool_result`.
+    Tool { id: String, name: String, args: serde_json::Value },
+    /// These calls are off (Gemini cancelled them, they timed out, or the link dropped): the
+    /// page stops them where it can, and their answers are ignored.
+    #[serde(rename = "toolcancel")]
+    ToolCancel { ids: Vec<String> },
     /// Always the last event: `stopped`, `goodbye`, `quiet`, `lost`, `mic`, `speaker`,
     /// `limit`, `refused`, `failed`.
     Ended { reason: &'static str },
@@ -218,11 +243,15 @@ pub struct Nova {
     ladder: Mutex<Ladder>,
     run: Mutex<Option<Running>>,
     next: AtomicU64,
+    /// Helm's ids for the page's tool calls, unique for the run.
+    calls: AtomicU64,
 }
 
 struct Running {
     id: u64,
     stop: watch::Sender<bool>,
+    /// The page's answers to tool calls (`nova_tool_result`): (Helm's call id, result).
+    results: mpsc::UnboundedSender<(String, serde_json::Value)>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -250,15 +279,26 @@ impl Nova {
         lock(&self.ladder).key_ok(key_id);
     }
 
-    fn claim(&self) -> Result<(u64, watch::Receiver<bool>), String> {
+    /// The page's answer to a tool call: handed to the running session, which sends it only
+    /// while that call is still pending (a late, cancelled or unknown one is dropped there).
+    /// False when no session runs.
+    pub fn tool_result(&self, id: String, result: serde_json::Value) -> bool {
+        match lock(&self.run).as_ref() {
+            Some(r) => r.results.send((id, result)).is_ok(),
+            None => false,
+        }
+    }
+
+    fn claim(&self) -> Result<(u64, watch::Receiver<bool>, ResultRx), String> {
         let mut run = lock(&self.run);
         if run.is_some() {
             return Err("EBUSY".into());
         }
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, rx) = watch::channel(false);
-        *run = Some(Running { id, stop: tx });
-        Ok((id, rx))
+        let (rtx, rrx) = mpsc::unbounded_channel();
+        *run = Some(Running { id, stop: tx, results: rtx });
+        Ok((id, rx, rrx))
     }
 
     /// The slot, freed when the guard drops (also when a panic unwinds through it).
@@ -278,6 +318,15 @@ impl Nova {
         l.set_keys(keys);
         l.pick(keys, now)
     }
+}
+
+type ResultRx = mpsc::UnboundedReceiver<(String, serde_json::Value)>;
+
+/// A tool call the page runs: Gemini's id and name (for the answer) and when it went out.
+struct Pending {
+    call_id: String,
+    name: String,
+    at: Instant,
 }
 
 /// Frees the session slot by id when dropped, so a panic never leaves Nova busy for the run.
@@ -316,11 +365,16 @@ pub struct Env {
     pub quiet: Duration,
     /// Unix seconds (the ladder's Pacific day).
     pub now: fn() -> i64,
+    /// The page's tool declarations (`nova_live::tool_list`); a conversation's Live setups
+    /// declare them, a sample and the text rung never do.
+    pub tools: Vec<serde_json::Value>,
 }
 
-/// The persona's paragraph, then the phase 2 rules.
-pub fn system_text(p: &NovaPrefs) -> String {
-    format!("{} {} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES)
+/// The persona's paragraph, then the phase 2 rules, then what Nova can do: act through its
+/// tools (`acts`), or only talk.
+pub fn system_text(p: &NovaPrefs, acts: bool) -> String {
+    let can = if acts { ACT_RULES } else { TALK_RULE };
+    format!("{} {} {} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES, can)
 }
 
 /// Claims the slot, picks a key, opens the speaker and the microphone, and returns the
@@ -334,7 +388,7 @@ pub fn prepare(
     mut spk: Box<dyn Speaker>,
     sink: Sink,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
-    let (id, stop) = nova.claim()?;
+    let (id, stop, results) = nova.claim()?;
     let slot = nova.slot(id);
     let opened = (|| {
         if env.keys.is_empty() || nova.pick(&env.keys, (env.now)()) == Pick::NoKeys {
@@ -368,8 +422,14 @@ pub fn prepare(
     // an error (or a panic) drops `slot`, which frees it
     let (mic, mic_rx, mic_default) = opened?;
     let now = Instant::now();
+    let declared = env.tools.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect();
     let mut s = Session {
         nova: nova.clone(),
+        results,
+        results_open: true,
+        declared,
+        pending: HashMap::new(),
+        tools_bytes: serde_json::to_string(&env.tools).map(|s| s.len()).unwrap_or(0),
         env,
         mode,
         ui: Ui::new(sink),
@@ -513,6 +573,7 @@ enum Ev {
     Stop,
     Link(Option<LinkIn>),
     Mic(Option<MicEvent>),
+    Result(Option<(String, serde_json::Value)>),
     Tick,
     SetupLate,
 }
@@ -548,6 +609,16 @@ pub(crate) async fn mic_next(rx: &mut Option<mpsc::Receiver<MicEvent>>) -> Optio
 
 struct Session {
     nova: Arc<Nova>,
+    /// The page's answers to tool calls (`Nova::tool_result`).
+    results: ResultRx,
+    results_open: bool,
+    /// The names of the page's tools: only these calls go to the page.
+    declared: HashSet<String>,
+    /// Tool calls the page runs, by Helm's call id. Cleared (never answered) when the link
+    /// drops, and with the session.
+    pending: HashMap<String, Pending>,
+    /// The size of the page's tool declarations (the `nova setup` log).
+    tools_bytes: usize,
     env: Env,
     mode: Mode,
     ui: Ui,
@@ -764,15 +835,19 @@ impl Session {
                     Step::End(r) => return r,
                 },
             };
-            let (voice, system) = match &self.mode {
-                Mode::Talk => (self.env.prefs.voice.clone(), system_text(&self.env.prefs)),
-                Mode::Sample { voice, system, .. } => (voice.clone(), system.clone()),
+            let (voice, system, tools) = match &self.mode {
+                Mode::Talk => {
+                    let acts = !self.env.tools.is_empty();
+                    (self.env.prefs.voice.clone(), system_text(&self.env.prefs, acts), self.env.tools.clone())
+                }
+                Mode::Sample { voice, system, .. } => (voice.clone(), system.clone(), Vec::new()),
             };
             let setup = nova_live::setup_message(&SetupOpts {
                 model: model.to_string(),
                 voice,
                 system,
                 resume: self.handle.clone(),
+                tools,
             });
             self.send(&link, setup.to_string());
             let out = self.pump(&mut link).await;
@@ -793,6 +868,9 @@ impl Session {
     fn failed(&mut self, key: &str, rung: usize, fail: Option<Fail>) -> Step {
         self.live = false;
         self.broken = false;
+        // the calls of the dropped link are never answered (a resumed session is not sent an
+        // answer for a call of the old socket): the page stops them, later answers are dropped
+        self.drop_calls("link");
         // a reply cut by the drop never completes: no turn in flight, `listening` once
         // playback stops, so the state never sticks at `speaking`
         self.in_turn = false;
@@ -845,7 +923,76 @@ impl Session {
         }
     }
 
-    /// One link: messages, microphone frames, the tick and the stop signal.
+    /// Drops every pending tool call unanswered and tells the page to stop them (`why`: the log).
+    fn drop_calls(&mut self, why: &'static str) {
+        if self.pending.is_empty() {
+            return;
+        }
+        let ids: Vec<String> = self.pending.drain().map(|(id, _)| id).collect();
+        tracing::info!(area = "nova", count = ids.len(), why, "nova tool calls dropped");
+        self.emit(NovaEvent::ToolCancel { ids });
+    }
+
+    /// Answers one pending call on the link and logs it (Helm's word for the tool, ok, ms).
+    fn answer(&mut self, link: &Link, p: Pending, result: serde_json::Value, timed_out: bool) {
+        let ok = !timed_out && result.get("error").is_none();
+        tracing::info!(
+            area = "nova",
+            tool = nova_live::tool_word(&p.name),
+            ok,
+            timed_out,
+            ms = p.at.elapsed().as_millis() as u64,
+            "nova tool"
+        );
+        self.send(link, nova_live::tool_response(&p.call_id, &p.name, result));
+        self.calls_settled(false);
+    }
+
+    /// No call left: `working` goes on to `thinking` (the reply comes next) or, after a cancel,
+    /// `listening`; the quiet spell counts from now.
+    fn calls_settled(&mut self, cancelled: bool) {
+        if !self.pending.is_empty() {
+            return;
+        }
+        self.quiet_from = Instant::now();
+        if self.ui.state == "working" {
+            self.set_state(if cancelled { "listening" } else { "thinking" });
+        }
+    }
+
+    /// The page's answer to a call: sent when the call is still pending, else dropped.
+    fn on_result(&mut self, id: String, result: serde_json::Value, link: &Link) {
+        let Some(p) = self.pending.remove(&id) else {
+            tracing::info!(area = "nova", "nova tool result dropped");
+            return;
+        };
+        let result = if !result.is_object() {
+            json!({ "error": "Helm gave no answer." })
+        } else if result.to_string().len() > RESULT_MAX_BYTES {
+            json!({ "error": RESULT_LONG_TEXT })
+        } else {
+            result
+        };
+        self.answer(link, p, result, false);
+    }
+
+    /// Calls the page has not answered in `TOOL_WAIT`: answered with `TOOL_SLOW_TEXT` once, and
+    /// the page told to stop them.
+    fn calls_timeout(&mut self, link: &Link) {
+        let now = Instant::now();
+        let late: Vec<String> = self.pending.iter().filter(|(_, p)| now - p.at >= TOOL_WAIT).map(|(id, _)| id.clone()).collect();
+        if late.is_empty() {
+            return;
+        }
+        self.emit(NovaEvent::ToolCancel { ids: late.clone() });
+        for id in late {
+            if let Some(p) = self.pending.remove(&id) {
+                self.answer(link, p, json!({ "error": TOOL_SLOW_TEXT }), true);
+            }
+        }
+    }
+
+    /// One link: messages, microphone frames, the tick, the page's tool answers and the stop signal.
     async fn pump(&mut self, link: &mut Link) -> Out {
         let mut tick = tokio::time::interval(TICK);
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -858,10 +1005,12 @@ impl Session {
                 return Out::Lost(None);
             }
             let live = self.live;
+            let results_open = self.results_open;
             let ev = tokio::select! {
                 _ = stopped(&mut self.stop) => Ev::Stop,
                 m = link.rx.recv() => Ev::Link(m),
                 m = mic_next(&mut self.mic_rx) => Ev::Mic(m),
+                r = self.results.recv(), if results_open => Ev::Result(r),
                 _ = tick.tick() => Ev::Tick,
                 _ = tokio::time::sleep_until(setup_by), if !live => Ev::SetupLate,
             };
@@ -881,7 +1030,10 @@ impl Session {
                     return Out::End("mic");
                 }
                 Ev::Mic(Some(MicEvent::Frame(f))) => self.on_frame(&f, link),
+                Ev::Result(Some((id, result))) => self.on_result(id, result, link),
+                Ev::Result(None) => self.results_open = false,
                 Ev::Tick => {
+                    self.calls_timeout(link);
                     if let Some(r) = self.on_tick() {
                         return Out::End(r);
                     }
@@ -903,6 +1055,8 @@ impl Session {
                     rung = self.rung,
                     ms = (now - self.connect_at).as_millis() as u64,
                     resumed = self.resuming,
+                    tools = self.declared.len(),
+                    tools_bytes = self.tools_bytes,
                     "nova setup"
                 );
                 self.live = true;
@@ -1020,6 +1174,14 @@ impl Session {
                             self.goodbye_at = Some(now);
                         }
                         json!({ "ok": true })
+                    } else if self.declared.contains(&c.name) && matches!(self.mode, Mode::Talk) {
+                        // the page runs it and answers through `nova_tool_result`
+                        let id = (self.nova.calls.fetch_add(1, Ordering::Relaxed) + 1).to_string();
+                        self.pending.insert(id.clone(), Pending { call_id: c.id, name: c.name.clone(), at: now });
+                        self.heard_at = None;
+                        self.emit(NovaEvent::Tool { id, name: c.name, args: c.args });
+                        self.set_state("working");
+                        continue;
                     } else {
                         // the name is the model's choice: never logged
                         tracing::info!(area = "nova", "nova unknown tool");
@@ -1035,7 +1197,19 @@ impl Session {
                 }
             }
             ServerMsg::Resumable(h) => self.handle = Some(h),
-            ServerMsg::ToolCancel(_) | ServerMsg::Other => {}
+            ServerMsg::ToolCancel(ids) => {
+                let off: Vec<String> =
+                    self.pending.iter().filter(|(_, p)| ids.contains(&p.call_id)).map(|(id, _)| id.clone()).collect();
+                if !off.is_empty() {
+                    for id in &off {
+                        self.pending.remove(id);
+                    }
+                    tracing::info!(area = "nova", count = off.len(), "nova tool calls cancelled");
+                    self.emit(NovaEvent::ToolCancel { ids: off });
+                    self.calls_settled(true);
+                }
+            }
+            ServerMsg::Other => {}
         }
         None
     }
@@ -1142,9 +1316,11 @@ impl Session {
         }
         // quiet: no voice (over the noise floor), no heard piece and no playback for `quiet`;
         // or no heard piece at all for `HEARD_CAP` (a loud room Google hears no words in)
+        // never while the page runs a tool call (it has `TOOL_WAIT` to answer)
         if talk
             && self.live
             && !playing
+            && self.pending.is_empty()
             && (now - self.quiet_from.max(self.last_voice).max(self.last_play).max(self.last_heard) >= self.env.quiet
                 || now - self.last_heard >= HEARD_CAP)
         {
@@ -1207,13 +1383,20 @@ fn app_env(sandbox: bool) -> Env {
         prefs: nova::prefs_get(),
         quiet: if sandbox { SANDBOX_QUIET } else { QUIET },
         now: unix_now,
+        tools: Vec::new(),
     }
 }
 
-/// `nova_start`: a conversation with the saved prefs (sandbox mode: fakes and the scripted link).
-pub fn start_talk(nova: &Arc<Nova>, sink: Sink) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
+/// `nova_start`: a conversation with the saved prefs and the page's tools (`nova_live::tool_list`;
+/// sandbox mode: fakes and the scripted link).
+pub fn start_talk(
+    nova: &Arc<Nova>,
+    tools: Vec<serde_json::Value>,
+    sink: Sink,
+) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
     let sandbox = crate::e2e::active();
-    let env = app_env(sandbox);
+    let mut env = app_env(sandbox);
+    env.tools = tools;
     let (mic, spk): (Box<dyn Mic>, Box<dyn Speaker>) = if sandbox {
         (Box::new(sandbox_mic()), Box::new(nova_audio::FakeSpeaker::draining()))
     } else {
@@ -1257,7 +1440,7 @@ pub fn start_sample(
         let voice = nova::clean_prefs(NovaPrefs { voice: voice.to_string(), ..NovaPrefs::default() }).voice;
         Mode::Sample { voice, system: SAMPLE_SYSTEM.to_string(), text: text.to_string() }
     } else {
-        Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs), text: text.to_string() }
+        Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs, false), text: text.to_string() }
     };
     prepare(nova, env, mode, None, Box::new(nova_audio::CpalSpeaker::new()), Box::new(|_| true)).map(Some)
 }
@@ -1430,6 +1613,7 @@ mod tests {
             prefs,
             quiet: QUIET,
             now: || NOON,
+            tools: Vec::new(),
         };
         (env, crx, setups)
     }
@@ -1439,7 +1623,35 @@ mod tests {
     }
 
     fn rig_text(nova: Arc<Nova>, keys: &[&str], plans: Vec<Plan>, prefs: NovaPrefs, text: TestText, voice: TestVoice) -> Rig {
-        let (mut env, conns, setups) = env_with(keys, plans, prefs);
+        let (env, conns, setups) = env_with(keys, plans, prefs);
+        start_rig(nova, env, conns, setups, text, voice)
+    }
+
+    /// The page's tool list as the page sends it (only `helm_action`).
+    fn sandbox_tools() -> Vec<Value> {
+        nova_live::tool_list(json!([{
+            "name": "helm_action",
+            "description": "Runs one of Helm's own actions by its id.\nwin.grid: Arrange: grid",
+            "parameters": { "type": "object", "properties": { "id": { "type": "string", "description": "The action's id" } }, "required": ["id"] }
+        }]))
+        .unwrap()
+    }
+
+    /// A session on keys A and B whose page declared `sandbox_tools()`.
+    fn rig_tools() -> Rig {
+        let (mut env, conns, setups) = env_with(&["A", "B"], vec![], NovaPrefs::default());
+        env.tools = sandbox_tools();
+        start_rig(Arc::new(Nova::default()), env, conns, setups, TestText::default(), TestVoice::default())
+    }
+
+    fn start_rig(
+        nova: Arc<Nova>,
+        mut env: Env,
+        conns: mpsc::UnboundedReceiver<Conn>,
+        setups: Setups,
+        text: TestText,
+        voice: TestVoice,
+    ) -> Rig {
         let (text, voice) = (Arc::new(text), Arc::new(voice));
         env.text = text.clone();
         env.voice = voice.clone();
@@ -1888,10 +2100,16 @@ mod tests {
             "nova playback mic peak",
             "nova noise floor",
             "nova unknown tool",
+            "tools_bytes=",
+            "nova tool",
+            "helm_action",
         ] {
             assert!(log.contains(want), "no {want:?} in:\n{log}");
         }
+        // a name the page did not declare is never logged, nor a call's arguments or answer
         assert!(!log.contains("list_projects"), "a tool name in the log:\n{log}");
+        assert!(!log.contains("private-arg"), "a tool's arguments in the log:\n{log}");
+        assert!(!log.contains("private-result"), "a tool's answer in the log:\n{log}");
         // the latency is from the last voice frame (the words ended ~600 ms before the reply)
         let lat = log.lines().find(|l| l.contains("nova reply latency")).unwrap();
         let ms: u64 = lat.split("ms=").nth(1).unwrap().chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
@@ -1899,8 +2117,14 @@ mod tests {
     }
 
     async fn log_scenario() {
-        let mut r = rig(vec![]);
-        let (c, _) = r.live().await;
+        let mut r = rig_tools();
+        let (mut c, _) = r.live().await;
+        // a call the page runs: its word, ok and ms only
+        c.msg(ServerMsg::ToolCalls(vec![ToolCall { id: "h1".into(), name: "helm_action".into(), args: json!({ "id": "private-arg" }) }]))
+            .await;
+        let NovaEvent::Tool { id, .. } = r.until(|e| matches!(e, NovaEvent::Tool { .. })).await else { unreachable!() };
+        assert!(r.nova.tool_result(id, json!({ "ok": true, "said": "private-result" })));
+        c.sent().await;
         // the user's words, a reply, an echo and a barge
         r.say();
         sleep_ms(600).await;
@@ -1996,6 +2220,175 @@ mod tests {
         r.spk().playing = false;
         assert_eq!(r.end().await, "goodbye");
         assert!(!r.mic_open());
+    }
+
+    fn call(id: &str) -> ToolCall {
+        ToolCall { id: id.into(), name: "helm_action".into(), args: json!({ "id": "win.grid" }) }
+    }
+
+    /// The next `Tool` event's id (Helm's own).
+    async fn tool_event(r: &mut Rig) -> String {
+        match r.until(|e| matches!(e, NovaEvent::Tool { .. })).await {
+            NovaEvent::Tool { id, .. } => id,
+            _ => unreachable!(),
+        }
+    }
+
+    /// Nothing more was sent on the link (a moment later).
+    async fn nothing_sent(c: &mut Conn) {
+        sleep_ms(200).await;
+        let more = c.out.try_recv();
+        assert!(more.is_err(), "sent: {more:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_tool_call_goes_to_the_page_and_its_answer_back_once() {
+        let mut r = rig_tools();
+        let (mut c, setup) = r.live().await;
+        // the page's tools come after end_conversation, and the rules say Nova acts with them
+        let d = setup["setup"]["tools"][0]["functionDeclarations"].as_array().unwrap().clone();
+        assert_eq!(d.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), vec!["end_conversation", "helm_action"]);
+        assert!(setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().ends_with(ACT_RULES));
+        // a declared call goes to the page (working); one the page does not have is answered at once
+        c.msg(ServerMsg::ToolCalls(vec![
+            call("g7"),
+            ToolCall { id: "u1".into(), name: "list_projects".into(), args: json!({}) },
+        ]))
+        .await;
+        let e = r.until(|e| matches!(e, NovaEvent::Tool { .. })).await;
+        let NovaEvent::Tool { id, name, args } = e else { unreachable!() };
+        assert_eq!((name.as_str(), args), ("helm_action", json!({ "id": "win.grid" })));
+        assert_ne!(id, "g7", "the page gets Helm's own id");
+        r.until(|e| *e == NovaEvent::State { s: "working" }).await;
+        let u = c.sent().await;
+        assert_eq!(u["toolResponse"]["functionResponses"][0]["id"], "u1");
+        assert_eq!(u["toolResponse"]["functionResponses"][0]["response"]["error"], "Not available yet.");
+        nothing_sent(&mut c).await;
+        // no quiet end while the page works, however long (under TOOL_WAIT)
+        sleep_ms(25_000).await;
+        assert!(!r.ended_yet(), "ended while a call ran: {:?}", r.seen);
+        // the page's answer: one toolResponse with Gemini's id and name, then thinking
+        assert!(r.nova.tool_result(id.clone(), json!({ "ok": true, "said": "Arranged." })));
+        let a = c.sent().await;
+        let f = &a["toolResponse"]["functionResponses"][0];
+        assert_eq!((f["id"].as_str(), f["name"].as_str()), (Some("g7"), Some("helm_action")));
+        assert_eq!(f["response"], json!({ "ok": true, "said": "Arranged." }));
+        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+        // a second answer, and one for an id never sent, go nowhere
+        assert!(r.nova.tool_result(id, json!({ "ok": true })));
+        assert!(r.nova.tool_result("999".into(), json!({ "ok": true })));
+        nothing_sent(&mut c).await;
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_unanswered_call_gets_the_timeout_answer_once() {
+        let mut r = rig_tools();
+        let (mut c, _) = r.live().await;
+        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+        let id = tool_event(&mut r).await;
+        sleep_ms(TOOL_WAIT.as_millis() as u64 - 500).await;
+        assert!(c.out.try_recv().is_err(), "answered before the wait");
+        let a = c.sent().await;
+        let f = &a["toolResponse"]["functionResponses"][0];
+        assert_eq!((f["id"].as_str(), f["response"]["error"].as_str()), (Some("g1"), Some(TOOL_SLOW_TEXT)));
+        // the page is told to stop it; a late answer is dropped
+        r.until(|e| *e == NovaEvent::ToolCancel { ids: vec![id.clone()] }).await;
+        // never stuck at working
+        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+        assert!(r.nova.tool_result(id, json!({ "ok": true })));
+        nothing_sent(&mut c).await;
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_cancelled_call_is_never_answered() {
+        let mut r = rig_tools();
+        let (mut c, _) = r.live().await;
+        c.msg(ServerMsg::ToolCalls(vec![call("g1"), call("g2")])).await;
+        let p1 = tool_event(&mut r).await;
+        let p2 = tool_event(&mut r).await;
+        c.msg(ServerMsg::ToolCancel(vec!["g1".into(), "not-ours".into()])).await;
+        r.until(|e| *e == NovaEvent::ToolCancel { ids: vec![p1.clone()] }).await;
+        assert!(r.nova.tool_result(p1, json!({ "ok": true })));
+        nothing_sent(&mut c).await;
+        // the other one still runs, and its answer goes out
+        assert_eq!(r.states().last(), Some(&"working"));
+        assert!(r.nova.tool_result(p2, json!({ "error": "No window in front" })));
+        let a = c.sent().await;
+        let f = &a["toolResponse"]["functionResponses"][0];
+        assert_eq!((f["id"].as_str(), f["response"]["error"].as_str()), (Some("g2"), Some("No window in front")));
+        // a call cancelled while it was the only one: listening, never stuck at working
+        c.msg(ServerMsg::ToolCalls(vec![call("g3")])).await;
+        tool_event(&mut r).await;
+        r.until(|e| *e == NovaEvent::State { s: "working" }).await;
+        c.msg(ServerMsg::ToolCancel(vec!["g3".into()])).await;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        nothing_sent(&mut c).await;
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_dropped_link_drops_its_calls_and_the_end_clears_them() {
+        let mut r = rig_tools();
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+        let p1 = tool_event(&mut r).await;
+        c.drop_link().await;
+        r.until(|e| *e == NovaEvent::ToolCancel { ids: vec![p1.clone()] }).await;
+        // the resumed link never gets an answer for the old socket's call
+        let mut c2 = r.conn().await;
+        let setup = c2.sent().await;
+        assert_eq!(setup["setup"]["sessionResumption"]["handle"], "h1");
+        c2.msg(ServerMsg::SetupComplete).await;
+        assert!(r.nova.tool_result(p1, json!({ "ok": true })));
+        nothing_sent(&mut c2).await;
+        // a call still running when the session ends is never answered
+        c2.msg(ServerMsg::ToolCalls(vec![call("g2")])).await;
+        let p2 = tool_event(&mut r).await;
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+        assert!(!r.nova.tool_result(p2, json!({ "ok": true })), "no session: nothing takes the answer");
+        assert!(c2.out.try_recv().is_err());
+    }
+
+    #[tokio::test]
+    async fn sandbox_tool_exchange() {
+        // the scripted tool exchange, on a real clock: the call reaches the page, its answer goes back
+        let nova = Arc::new(Nova::default());
+        let env = Env {
+            keys: vec![("t".to_string(), "Key t".to_string())],
+            secret: Box::new(|_| Some(format!("{}1", crate::nova_link::SANDBOX_TOOL_KEY))),
+            connect: Arc::new(crate::nova_link::SandboxConnect),
+            text: Arc::new(nova_text::SandboxText),
+            voice: Arc::new(nova_text::SandboxVoice),
+            prefs: NovaPrefs::default(),
+            quiet: SANDBOX_QUIET,
+            now: || NOON,
+            tools: sandbox_tools(),
+        };
+        let (etx, mut rx) = mpsc::unbounded_channel();
+        let fut = prepare(&nova, env, Mode::Talk, Some(Box::new(sandbox_mic())), Box::new(FakeSpeaker::draining()), Box::new(move |e| etx.send(e).is_ok()))
+            .unwrap();
+        let task = tokio::spawn(fut);
+        let mut all = Vec::new();
+        while let Some(e) = rx.recv().await {
+            if let NovaEvent::Tool { id, name, args } = &e {
+                assert_eq!((name.as_str(), args), ("helm_action", &json!({ "id": "win.grid" })));
+                assert!(nova.tool_result(id.clone(), json!({ "ok": true })));
+            }
+            if !matches!(e, NovaEvent::Level { .. }) {
+                all.push(e);
+            }
+        }
+        assert_eq!(task.await.unwrap(), "quiet");
+        let states: Vec<&str> = all.iter().filter_map(|e| if let NovaEvent::State { s } = e { Some(*s) } else { None }).collect();
+        assert!(states.contains(&"working"), "{all:?}");
+        assert!(all.contains(&NovaEvent::Said { text: crate::nova_link::SANDBOX_TOOL_SAID.into(), done: true }), "{all:?}");
     }
 
     fn bye() -> ServerMsg {
@@ -2583,8 +2976,11 @@ mod tests {
         let (_c, setup) = r.live().await;
         let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
         assert!(sys.starts_with(&nova::persona_prompt(&prefs)), "{sys}");
-        assert!(sys.ends_with(PHASE2_RULES), "{sys}");
-        assert_eq!(sys, system_text(&prefs));
+        // no tools from the page: Nova can only talk
+        assert!(sys.contains(PHASE2_RULES), "{sys}");
+        assert!(sys.ends_with(TALK_RULE), "{sys}");
+        assert_eq!(sys, system_text(&prefs, false));
+        assert!(system_text(&prefs, true).ends_with(ACT_RULES));
         assert_eq!(setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "Kore");
         r.nova.stop();
         r.end().await;
@@ -2656,6 +3052,7 @@ mod tests {
                 prefs: NovaPrefs::default(),
                 quiet: SANDBOX_QUIET,
                 now: || NOON,
+                tools: sandbox_tools(),
             };
             let (etx, events) = mpsc::unbounded_channel();
             let fut = prepare(
@@ -2745,8 +3142,9 @@ mod tests {
                     let setup = nova_live::setup_message(&SetupOpts {
                         model: model.to_string(),
                         voice: "charon".into(),
-                        system: system_text(&NovaPrefs::default()),
+                        system: system_text(&NovaPrefs::default(), true),
                         resume: None,
+                        tools: sandbox_tools(),
                     });
                     let _ = link.tx.send(setup.to_string());
                     let answer = tokio::time::timeout(Duration::from_secs(15), async {

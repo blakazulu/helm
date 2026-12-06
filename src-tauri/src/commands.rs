@@ -1754,22 +1754,34 @@ pub async fn nova_prefs_set(prefs: nova::NovaPrefs) -> Result<nova::NovaPrefs, S
 // ---- Nova's voice sessions (nova_session.rs) --------------------------------------------
 
 /// Starts a Nova conversation: picks a key and rung, opens the speaker and the microphone,
-/// then runs the session on Tauri's runtime, telling the page through `on_event`. Errors:
-/// `EBUSY` (a session or sample runs), `ENOKEY` (no usable key), `ENOMIC`.
+/// then runs the session on Tauri's runtime, telling the page through `on_event`. `tools` is the
+/// page's tool catalog (`novaTools()`; checked by `nova_live::tool_list`, at most 32 KB). Errors:
+/// `EBUSY` (a session or sample runs), `ENOKEY` (no usable key), `ENOMIC`, `EINVAL` (the tools).
 #[tauri::command]
 pub async fn nova_start(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
     on_event: Channel<nova_session::NovaEvent>,
+    tools: Option<serde_json::Value>,
 ) -> Result<(), String> {
+    let tools = crate::nova_live::tool_list(tools.unwrap_or(serde_json::Value::Null))?;
     let session = state.inner().clone();
     let run = blocking(move || {
-        timed_with("nova", "start", OkLevel::Info, |_| {
-            nova_session::start_talk(&session, Box::new(move |e| on_event.send(e).is_ok()))
+        timed_with("nova", "start", OkLevel::Info, |kv| {
+            kv.num("tools", tools.len() as u64);
+            nova_session::start_talk(&session, tools, Box::new(move |e| on_event.send(e).is_ok()))
         })
     })
     .await??;
     tauri::async_runtime::spawn(run);
     Ok(())
+}
+
+/// The page's answer to a Nova tool call (`id` is the one its `tool` event carried): the session
+/// sends it to Gemini when that call is still pending, else drops it. False when no session runs.
+/// Never logged here (the session logs the tool's word, ok and ms).
+#[tauri::command]
+pub fn nova_tool_result(state: tauri::State<'_, Arc<nova_session::Nova>>, id: String, result: serde_json::Value) -> bool {
+    state.tool_result(id, result)
 }
 
 /// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers

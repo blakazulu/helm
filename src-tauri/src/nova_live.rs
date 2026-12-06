@@ -13,6 +13,88 @@ pub struct SetupOpts {
     pub voice: String,
     pub system: String,
     pub resume: Option<String>,
+    /// The page's tool declarations (`tool_list`), sent after `end_conversation`.
+    pub tools: Vec<Value>,
+}
+
+/// The most bytes the page's tool declarations may take (the catalog goes into every setup).
+pub const TOOLS_MAX_BYTES: usize = 32 * 1024;
+/// The most tools the page may declare.
+pub const TOOLS_MAX: usize = 32;
+
+/// Helm's own tool names: only these go into the log (`nova tool`); any other is `other`.
+pub const TOOL_NAMES: &[&str] = &[
+    "helm_action",
+    "list_projects",
+    "recent_sessions",
+    "open_claude",
+    "resume_claude",
+    "send_to_claude",
+    "claude_status",
+    "search_files",
+    "search_in_files",
+    "open_file",
+    "project_status",
+    "move_items",
+    "copy_items",
+    "rename_item",
+    "new_folder",
+    "delete_items",
+    "file_view",
+];
+
+/// A tool's name for the log: Helm's fixed word, never what the model or the page sent.
+pub fn tool_word(name: &str) -> &'static str {
+    TOOL_NAMES.iter().find(|n| **n == name).copied().unwrap_or("other")
+}
+
+fn tool_name_ok(n: &str) -> bool {
+    !n.is_empty() && n.len() <= 64 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The page's tool list (`nova_start`), checked: an array of objects, each with a name (letters,
+/// digits and `_`, never `end_conversation`, never twice), an optional string description and an
+/// optional object `parameters`; nothing else is kept. At most `TOOLS_MAX` of them in at most
+/// `TOOLS_MAX_BYTES`. `null` is no tools.
+pub fn tool_list(v: Value) -> Result<Vec<Value>, String> {
+    let list = match v {
+        Value::Null => return Ok(Vec::new()),
+        Value::Array(a) => a,
+        _ => return Err("EINVAL: the tools are not a list".into()),
+    };
+    if list.len() > TOOLS_MAX {
+        return Err("EINVAL: too many tools".into());
+    }
+    let mut out = Vec::with_capacity(list.len());
+    let mut seen = std::collections::HashSet::new();
+    for t in list {
+        let Some(o) = t.as_object() else { return Err("EINVAL: a tool is not an object".into()) };
+        let name = o.get("name").and_then(Value::as_str).unwrap_or_default();
+        if !tool_name_ok(name) || name == "end_conversation" || !seen.insert(name.to_string()) {
+            return Err("EINVAL: a tool has no usable name".into());
+        }
+        let mut d = serde_json::Map::new();
+        d.insert("name".into(), json!(name));
+        match o.get("description") {
+            None | Some(Value::Null) => {}
+            Some(Value::String(s)) => {
+                d.insert("description".into(), json!(s));
+            }
+            Some(_) => return Err("EINVAL: a tool's description is not text".into()),
+        }
+        match o.get("parameters") {
+            None | Some(Value::Null) => {}
+            Some(p @ Value::Object(_)) => {
+                d.insert("parameters".into(), p.clone());
+            }
+            Some(_) => return Err("EINVAL: a tool's parameters are not an object".into()),
+        }
+        out.push(Value::Object(d));
+    }
+    if serde_json::to_string(&out).map(|s| s.len()).unwrap_or(usize::MAX) > TOOLS_MAX_BYTES {
+        return Err("EINVAL: the tools are too long".into());
+    }
+    Ok(out)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -60,6 +142,11 @@ pub fn setup_message(o: &SetupOpts) -> Value {
         Some(h) => json!({ "handle": h }),
         None => json!({}),
     };
+    let mut decls = vec![json!({
+        "name": "end_conversation",
+        "description": "Ends the voice conversation when the user is done talking."
+    })];
+    decls.extend(o.tools.iter().cloned());
     json!({
         "setup": {
             "model": format!("models/{}", o.model),
@@ -72,12 +159,7 @@ pub fn setup_message(o: &SetupOpts) -> Value {
             "outputAudioTranscription": {},
             "sessionResumption": resumption,
             "contextWindowCompression": { "slidingWindow": {} },
-            "tools": [{
-                "functionDeclarations": [{
-                    "name": "end_conversation",
-                    "description": "Ends the voice conversation when the user is done talking."
-                }]
-            }]
+            "tools": [{ "functionDeclarations": decls }]
         }
     })
 }
@@ -234,7 +316,7 @@ mod tests {
 
     #[test]
     fn setup_has_voice_persona_resume_and_compression() {
-        let o = SetupOpts { model: "gemini-4-live".into(), voice: "charon".into(), system: "S".into(), resume: Some("h1".into()) };
+        let o = SetupOpts { model: "gemini-4-live".into(), voice: "charon".into(), system: "S".into(), resume: Some("h1".into()), tools: vec![] };
         let s = &setup_message(&o)["setup"];
         assert_eq!(s["model"], "models/gemini-4-live");
         assert_eq!(s["generationConfig"]["responseModalities"], json!(["AUDIO"]));
@@ -250,6 +332,50 @@ mod tests {
         assert!(d[0].get("parameters").is_none());
         let o2 = SetupOpts { resume: None, ..o };
         assert_eq!(setup_message(&o2)["setup"]["sessionResumption"], json!({}));
+    }
+
+    #[test]
+    fn setup_lists_the_page_tools_after_end_conversation() {
+        let tools = tool_list(json!([
+            { "name": "helm_action", "description": "Runs one of Helm's actions.", "parameters": { "type": "object", "properties": { "id": { "type": "string" } }, "required": ["id"] } },
+            { "name": "list_projects", "description": "Names the projects." }
+        ]))
+        .unwrap();
+        let o = SetupOpts { model: "m".into(), voice: "puck".into(), system: "S".into(), resume: None, tools };
+        let d = setup_message(&o)["setup"]["tools"][0]["functionDeclarations"].as_array().unwrap().clone();
+        let names: Vec<&str> = d.iter().map(|x| x["name"].as_str().unwrap()).collect();
+        assert_eq!(names, vec!["end_conversation", "helm_action", "list_projects"]);
+        assert_eq!(d[1]["parameters"]["required"], json!(["id"]));
+        assert!(d[2].get("parameters").is_none());
+    }
+
+    #[test]
+    fn the_tool_list_is_checked() {
+        assert_eq!(tool_list(Value::Null), Ok(vec![]));
+        assert_eq!(tool_list(json!([])), Ok(vec![]));
+        // only name, description and parameters are kept
+        let t = tool_list(json!([{ "name": "a_1", "description": "d", "extra": 1 }])).unwrap();
+        assert_eq!(t, vec![json!({ "name": "a_1", "description": "d" })]);
+        for bad in [
+            json!({ "name": "x" }),
+            json!(["x"]),
+            json!([{ "description": "no name" }]),
+            json!([{ "name": "" }]),
+            json!([{ "name": "has space" }]),
+            json!([{ "name": "end_conversation" }]),
+            json!([{ "name": "a" }, { "name": "a" }]),
+            json!([{ "name": "a", "description": 3 }]),
+            json!([{ "name": "a", "parameters": "x" }]),
+        ] {
+            assert!(tool_list(bad.clone()).is_err(), "{bad}");
+        }
+        let many: Vec<Value> = (0..=TOOLS_MAX).map(|i| json!({ "name": format!("t{i}") })).collect();
+        assert!(tool_list(Value::Array(many)).is_err());
+        let long = json!([{ "name": "a", "description": "x".repeat(TOOLS_MAX_BYTES) }]);
+        assert!(tool_list(long).is_err());
+        // the log's word: Helm's own names only
+        assert_eq!(tool_word("helm_action"), "helm_action");
+        assert_eq!(tool_word("rm_rf_everything"), "other");
     }
 
     #[test]

@@ -163,7 +163,8 @@ fn err_kind(e: &tungstenite::Error) -> &'static str {
 
 /// Sandbox mode's link: no network. A secret starting `bad-` is refused (`Invalid`), `quota-`
 /// is out of quota on every rung (`nova_text::SandboxText` answers the same on the text rung,
-/// so the ladder walks to `out`); anything else plays a short scripted exchange after the
+/// so the ladder walks to `out`); `ok-tool-` plays the tool exchange (`SANDBOX_TOOL_KEY`);
+/// anything else plays a short scripted exchange after the
 /// setup (with `nova_session`'s sandbox microphone, which talks for the first 1.2 s, so
 /// `thinking` never shows).
 pub struct SandboxConnect;
@@ -183,6 +184,31 @@ impl SandboxConnect {
 /// The words of the scripted exchange.
 pub const SANDBOX_HEARD: &str = "Good morning";
 pub const SANDBOX_SAID: [&str; 2] = ["Good morning.", " Ready when you are."];
+/// A secret starting so plays the tool exchange instead: the user asks for a grid, Gemini calls
+/// `helm_action` with `win.grid` (`SANDBOX_TOOL_ID`), and once the answer comes back Nova says
+/// `SANDBOX_TOOL_SAID` (ok) or `SANDBOX_TOOL_FAILED` (an error answer). No answer in 40 s: it
+/// says nothing more.
+pub const SANDBOX_TOOL_KEY: &str = "ok-tool-";
+pub const SANDBOX_TOOL_HEARD: &str = "Arrange the windows in a grid";
+pub const SANDBOX_TOOL_ID: &str = "sbx-1";
+pub const SANDBOX_TOOL_SAID: &str = "Done.";
+pub const SANDBOX_TOOL_FAILED: &str = "That did not work.";
+
+/// The tool exchange's answer: whether the toolResponse for `SANDBOX_TOOL_ID` came, and if it
+/// was ok. Other frames (the microphone's audio) are skipped.
+async fn sandbox_tool_answer(out_rx: &mut mpsc::UnboundedReceiver<String>) -> Option<bool> {
+    let wait = async {
+        while let Some(t) = out_rx.recv().await {
+            let Ok(v) = serde_json::from_str::<serde_json::Value>(&t) else { continue };
+            let Some(f) = v.pointer("/toolResponse/functionResponses/0") else { continue };
+            if f.get("id").and_then(|i| i.as_str()) == Some(SANDBOX_TOOL_ID) {
+                return Some(f.pointer("/response/error").is_none());
+            }
+        }
+        None
+    };
+    tokio::time::timeout(Duration::from_secs(40), wait).await.ok().flatten()
+}
 
 impl Connect for SandboxConnect {
     fn connect(&self, secret: String) -> BoxFut<Result<Link, Fail>> {
@@ -191,6 +217,7 @@ impl Connect for SandboxConnect {
             if let Some(f) = fail {
                 return Err(f);
             }
+            let tool = secret.starts_with(SANDBOX_TOOL_KEY);
             let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
             let (in_tx, in_rx) = mpsc::channel::<LinkIn>(64);
             tokio::spawn(async move {
@@ -200,6 +227,40 @@ impl Connect for SandboxConnect {
                 }
                 let sleep = |ms| tokio::time::sleep(Duration::from_millis(ms));
                 let tone: Vec<i16> = (0..2_400).map(|i| ((i as f32 * 0.12).sin() * 9_000.0) as i16).collect();
+                if tool {
+                    let call = nova_live::ToolCall {
+                        id: SANDBOX_TOOL_ID.into(),
+                        name: "helm_action".into(),
+                        args: serde_json::json!({ "id": "win.grid" }),
+                    };
+                    let first = [
+                        (0, ServerMsg::SetupComplete),
+                        (300, ServerMsg::Heard(SANDBOX_TOOL_HEARD.into())),
+                        (900, ServerMsg::ToolCalls(vec![call])),
+                    ];
+                    for (wait, m) in first {
+                        if wait > 0 {
+                            sleep(wait).await;
+                        }
+                        if in_tx.send(LinkIn::Msg(m)).await.is_err() {
+                            return;
+                        }
+                    }
+                    if let Some(ok) = sandbox_tool_answer(&mut out_rx).await {
+                        let said = if ok { SANDBOX_TOOL_SAID } else { SANDBOX_TOOL_FAILED };
+                        let mut reply: Vec<ServerMsg> = (0..6).map(|_| ServerMsg::Audio(tone.clone())).collect();
+                        reply.insert(1, ServerMsg::Said(said.into()));
+                        reply.push(ServerMsg::TurnComplete);
+                        for m in reply {
+                            sleep(60).await;
+                            if in_tx.send(LinkIn::Msg(m)).await.is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    while out_rx.recv().await.is_some() {}
+                    return;
+                }
                 let mut script = vec![(0, ServerMsg::SetupComplete), (300, ServerMsg::Heard(SANDBOX_HEARD.into()))];
                 for i in 0..12 {
                     // the reply starts after the user's words had their 800 ms pause (done)

@@ -38,7 +38,7 @@
     "@close": "closing Helm and windows that ask first",
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
-    "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (voice and personality) and Settings > Google AI keys",
+    "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (voice and personality), Settings > Google AI keys and the tools Nova acts through",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
   "smoke": "@smoke",
@@ -176,6 +176,7 @@
       { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
       { "anchor": "/* ==================== Nova in the tour and the one-time card", "tags": ["@onboarding", "@nova"] },
       { "anchor": "/* ==================== Nova on the board (round 34 C)", "tags": ["@nova"] },
+      { "anchor": "/* ==================== Nova acts: tools", "tags": ["@nova", "@hotkeys"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
       { "anchor": "/* ==================== Update check: a popup at the bottom left", "tags": ["@update"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }

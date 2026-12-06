@@ -2526,7 +2526,9 @@ const IMG_MIME={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gi
 const CLAUDE='#D97757';
 const clamp=(a,v,b)=>Math.max(a,Math.min(b,v));
 const store={get(k){try{return JSON.parse(localStorage.getItem(k));}catch{return null;}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}};
-let toastTimer;function toast(msg,ms=2600){const t=$('.prefs.on .toast')||$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
+/* while Nova runs a tool, every toast is also kept in its tap (novaAction), so a failure Helm toasts is Nova's answer */
+const TOAST_TAPS=new Set();
+let toastTimer;function toast(msg,ms=2600){for(const a of TOAST_TAPS)a.push(String(msg));const t=$('.prefs.on .toast')||$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('on'),ms);}
 /* a toast that stays until the next toast (progress of a long paste) */
 function toastHold(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastTimer);}
 function spring(from,to,v0,{response=.45,damping=1}={},onUpdate){
@@ -3577,7 +3579,7 @@ function prefsKey(e){
     const own='-=+0'.includes(e.key)&&e.key.length===1;
     const c=own?'':e.code==='Comma'?',':e.code==='Slash'?'/':(!e.code||e.code==='Unidentified')?e.key:'';
     if(c==='/'&&e.target?.closest?.('.xterm'))return false;
-    if(c===','||c==='/'){e.preventDefault();e.stopPropagation();if(!e.repeat)openPrefs(c==='/'?'keys':'settings',true);return true;}
+    if(c===','||c==='/'){e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN[c==='/'?'app.shortcuts':'app.settings']();return true;}
   }
   if(!PF.el)return false;
   if(secKey(PF.el,e,id=>pfShow(id,false)))return true;
@@ -6726,7 +6728,7 @@ window.addEventListener('resize',()=>{if(SP.open)spSizeBody();});
 function spKey(e){
   if(e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyF'||((!e.code||e.code==='Unidentified')&&(e.key==='f'||e.key==='F')))){
     if(dialogOpen||PF.el||SH.el||CC.el)return false;e.preventDefault();e.stopPropagation();if(e.repeat)return true;
-    if(SP.open&&SP.mode==='content')spClose(true);else spOpen('content',{now:true});return true;}
+    if(SP.open&&SP.mode==='content')spClose(true);else HK_RUN['search.content']();return true;}
   if(!SP.open||e.key!=='Escape')return false;
   if(menu){if(menu.dataset.from!=='sp-scope')return false;e.preventDefault();e.stopPropagation();closeMenu(true);SP.inp.focus({preventScroll:true});return true;}
   e.preventDefault();e.stopPropagation();if(!spLiteral(''))spClose(true);return true;
@@ -6757,7 +6759,7 @@ addEventListener('keyup',e=>{
   SHIFT2.tapUp=-1e9;
   if(dialogOpen||PF.el||SH.el||CC.el)return;
   if(spTyping(e.target)&&!SET.shiftSearch)return;
-  spOpen('names',{now:true});},true);
+  HK_RUN['search.names']();},true);
 const shiftReset=()=>{SHIFT2.other=true;SHIFT2.tapUp=-1e9;SHIFT2.held.clear();};
 addEventListener('blur',shiftReset);
 addEventListener('pointerdown',shiftReset,true);
@@ -6861,17 +6863,22 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
     rc.addEventListener('pointermove',mv);rc.addEventListener('pointerup',up);rc.addEventListener('pointercancel',up);});
   /* right-click the bar: this window's actions, then layouts for every window */
   /* keys: win.layouts */
-  strip.addEventListener('contextmenu',e=>{e.preventDefault();
-    const t=e.target.closest('.items button')?._tile,groups=[];
-    if(t)groups.push({title:t.label,items:winItems(t,true)});
-    const L='#64D2FF';
-    groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]]});
-    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
-      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
-    const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
-    all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
-    groups.push({title:'All windows',items:all});
-    openMenu(e.clientX,e.clientY,{title:t?'Window':'Windows',noShells:true,groups});});
+  strip.addEventListener('contextmenu',e=>{e.preventDefault();stripMenu(e.target.closest('.items button')?._tile,e.clientX,e.clientY);});
+}
+/* the bar's menu: window t's actions (none: no window), then layouts for every window. Without a place (Nova's
+   win.layouts) it opens over the bar, or the middle of the board while the bar is hidden */
+function stripMenu(t,x,y){
+  if(x==null){const r=(strip.hidden?surface:strip).getBoundingClientRect();x=r.left+r.width/2;y=strip.hidden?r.top+r.height/2:r.top;}
+  const groups=[];
+  if(t)groups.push({title:t.label,items:winItems(t,true)});
+  const L='#64D2FF';
+  groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]]});
+  const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
+    ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
+  const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
+  all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
+  groups.push({title:'All windows',items:all});
+  openMenu(x,y,{title:t?'Window':'Windows',noShells:true,groups});
 }
 /* lay every window out again; sizes jump, positions glide on a critically damped spring */
 function arrange(mode){
@@ -8013,10 +8020,10 @@ $('#menu-btn').addEventListener('click',()=>$('#app').classList.toggle('show-sid
    hides at once, with no motion. */
 function ckKey(e){
   if(!e.ctrlKey||e.altKey||e.metaKey||SH.el)return false;
-  if(!e.shiftKey&&(e.code==='Period'||((!e.code||e.code==='Unidentified')&&e.key==='.'))){e.preventDefault();e.stopPropagation();if(!e.repeat)ckPanel(undefined,true);return true;}
+  if(!e.shiftKey&&(e.code==='Period'||((!e.code||e.code==='Unidentified')&&e.key==='.'))){e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN['agent.panel']();return true;}
   if(e.code==='KeyJ'||((!e.code||e.code==='Unidentified')&&(e.key==='j'||e.key==='J'))){
     if(!e.shiftKey&&e.target?.closest?.('.xterm'))return false;
-    e.preventDefault();e.stopPropagation();if(!e.repeat)ckCycle(true);return true;}
+    e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN['agent.next']();return true;}
   return false;
 }
 /* keys: win.new win.claude win.close win.fold win.minimize win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus agent.inbox
@@ -8063,7 +8070,42 @@ const HK_RUN={
   'win.talk':()=>IN_TAURI?hkOn(t=>{if(t.kind!=='agent'){toast('Talk works in a Claude window');return;}
     if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),
   /* keys: nova.talk */
-  'nova.talk':()=>novaTalkKey()};
+  'nova.talk':()=>novaTalkKey(),
+  /* The fixed keys' actions that need no input, here so Nova runs them too (helm_action; "Nova acts" below). Their
+     key handlers call them and keep their own "keys:" comments; ones that act on what has the keys (a file view, the
+     preview window) use the peek or the front window here. A failure toasts, as from the keys (Nova says the toast) */
+  'app.settings':()=>openPrefs('settings',true),
+  'app.shortcuts':()=>openPrefs('keys',true),
+  'app.control':()=>{if(CC.el)ccClose(true);else ccOpen(null,true);},
+  'app.sidebar':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();if(rp.on){rp.hide(true);setCollapsed(false);}else sideToggle();},
+  'app.bigger':()=>hkSize(SET.size+1),'app.smaller':()=>hkSize(SET.size-1),'app.size0':()=>hkSize(SET_DEFAULT.size),
+  /* the welcome tour from the start; while it is open, its next step */
+  'app.tour':()=>{if(ONB){if(!ONB.intro)onbGo(ONB.i+1);return;}closePrefs(true);onbStart(true);},
+  'win.fill':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
+  'win.layouts':()=>stripMenu(null),
+  'file.save':()=>hkFile(async v=>{if(!v.dirty)return{said:'No unsaved changes in '+baseName(v.path)};
+    if(await v.save())return{said:'Saved '+baseName(v.path)};if(v.lossy)return{error:'Helm cannot save this file without changing it'};}),
+  'file.inspector':()=>hkFile(v=>{if(!v.pv){toast('No preview with an Inspector in front');return;}setInsp(!INSP.open,null);}),
+  'file.pin':()=>{const b=peek?.v.el.querySelector('.fv-pin');if(!b){toast('No peek open');return;}b.click();},
+  'file.app':()=>hkFile(v=>v.openApp()),
+  'search.names':()=>spOpen('names',{now:true}),
+  'search.content':()=>spOpen('content',{now:true}),
+  'search.close':()=>{spClose(true);},
+  'side.edge':()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed;SIDE.collapsed=false;app.classList.remove('collapsed');sideSave();if(was)onCollapse();sideAim(sideW());},
+  'claude.open':()=>{if(!cpAnchor){toast('The Claude list is not open');return;}const r=cpRows()[cpAct];if(!r){toast('Nothing is highlighted in the Claude list');return;}cpChoose(r);},
+  'claude.close':()=>{closeCPop();},
+  'agent.panel':()=>ckPanel(undefined,true),
+  'agent.next':()=>ckCycle(true),
+  'prev.reload':()=>hkOn(t=>{if(t.kind!=='preview'||!t.pv){toast('The front window is not a preview window');return;}
+    const b=t.body.querySelector('[data-wv=reload]');if(b&&!b.disabled)b.click();})};
+/* text size from a key or Nova: the size toasts, and Nova says it */
+function hkSize(n){setSize(n);toast('Text size '+SET.size+'px');return{said:'Text size '+SET.size+' pixels'};}
+/* the file view Nova's file actions go to: the open peek, else the front window when it is a file window */
+function hkFile(f){
+  const v=peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
+  if(!v){toast('No file open in front');return;}
+  return f(v);
+}
 /* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all).
    Minimized ones stay as they are: they are not on the board */
 function hkFoldAll(){
@@ -8142,7 +8184,7 @@ document.addEventListener('keydown',e=>{
   if(sideKey(e))return;
   if(pvKey(e))return;
   if(pvEscape(e))return;
-  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();setSize(e.key==='0'?SET_DEFAULT.size:SET.size+(e.key==='-'?-1:1));toast('Text size '+SET.size+'px');}
+  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();HK_RUN[e.key==='0'?'app.size0':e.key==='-'?'app.smaller':'app.bigger']();}
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus({preventScroll:true});return;}
   if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus({preventScroll:true});return;}
   if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
@@ -8253,7 +8295,7 @@ function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPre
   };
   edgeEl.addEventListener('pointerup',end);edgeEl.addEventListener('pointercancel',end);
   /* keys: side.edge */
-  edgeEl.addEventListener('dblclick',()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed;SIDE.collapsed=false;app.classList.remove('collapsed');sideSave();if(was)onCollapse();sideAim(sideW());});
+  edgeEl.addEventListener('dblclick',()=>HK_RUN['side.edge']());
   window.addEventListener('resize',()=>{side.pad=parseFloat(getComputedStyle(app).paddingLeft)||12;sideRender();});
 }
 
@@ -8699,8 +8741,7 @@ function sideKey(e){
   if(!(e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyB'||e.key==='b'||e.key==='B')))return false;
   if(dialogOpen||renaming)return false;
   const a=document.activeElement;if(a?.closest?.('.xterm,textarea,input,select,[contenteditable]'))return false;
-  e.preventDefault();closeCPop();hideGit();
-  if(rp.on){rp.hide(true);setCollapsed(false);}else sideToggle();
+  e.preventDefault();HK_RUN['app.sidebar']();
   return true;
 }
 /* Escape: the Claude popover, then the git popover (the peek after any file peek) */
@@ -11788,7 +11829,8 @@ function tauriDesktop(){
          'notice'|'ended', ...}; mic on is first, ended always last; errors EBUSY, ENOKEY, ENOMIC), ending it (true when
          something ran), the audio devices ({inputs, outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en'
          or 'he') that answers once it has played */
-      novaStart:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch});},
+      novaStart:(onEvent,tools)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null});},
+      novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),
       novaStop:()=>call('nova_stop'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
@@ -12513,7 +12555,8 @@ async function novaOnTalk(){
     NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
     novaCapHide();
     log.info('nova','session start',{});
-    try{await desktop.helm.novaStart(m=>novaEvent(id,m));}
+    /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
+    try{await desktop.helm.novaStart(m=>novaEvent(id,m),novaTools());}
     catch(e){
       const code=novaCode(e);
       if(NOVA.sess===id){NOVA.live=false;novaMic(false);}
@@ -12531,8 +12574,12 @@ async function novaOnTalk(){
 /* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
    captions come at most 10 times a second (Rust's limit). The log gets kinds, reasons and counts, never the text */
 function novaEvent(id,m){
+  /* every tool call gets an answer, also one that comes after the page let its session go */
+  if(m?.t==='tool'&&(id!==NOVA.sess||!NOVA.live)){novaToolAnswer(m.id,{error:'Nova stopped.'});return;}
   if(id!==NOVA.sess||!m||!NOVA.live)return;
   switch(m.t){
+    case 'tool':novaToolCall(m);break;
+    case 'toolcancel':for(const i of m.ids||[]){const c=NOVA_CALLS.get(i);if(c){c.cancelled=true;NOVA_CALLS.delete(i);}}break;
     case 'level':novaLevel(m.v);break;
     case 'mic':novaMic(m.on);break;
     case 'state':novaSetState(m.s);break;
@@ -12548,6 +12595,8 @@ function novaEvent(id,m){
 }
 /* the session is over: not live, the chip off, resting, the captions fade */
 function novaEnded(reason){
+  /* calls still running are off: Rust answers none of them any more */
+  for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
   NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   log.info('nova','session ended',{reason,...NOVA.talks});
 }
@@ -12665,6 +12714,123 @@ addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.ad
 /* reduced motion turned on: one frame at once, which puts the swarm back on the globe even at rest (no loop then) */
 RM.addEventListener('change',()=>{if(RM.matches&&novaVisible()&&NOVA.geo&&!document.hidden)novaTick(performance.now()/1000,0);novaSync();});
 addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
+
+/* ==================== Nova acts: tools (helm_action runs Helm's own actions) ====================
+   Rust (nova_session.rs) sends each tool call Gemini makes as a 'tool' event with Helm's own id; novaToolCall runs it
+   (novaRunTool) and answers it once (desktop.helm.novaToolResult), whatever happens: an error is an answer too. A
+   'toolcancel' (Gemini cancelled it, it took over 30 s, the link dropped) or the session's end marks the call
+   cancelled: its answer is never sent, and a tool that runs long checks ctx.cancelled where it can stop. The catalog
+   (novaTools) goes to Rust with nova_start, once per session. NOVA_TOOLS: name -> {decl, run(args, ctx), app?}; the
+   Claude and file tools are added to it. Answers are small: {ok:true, said?, items?, count?} or {error, choices?}.
+   The log gets the tool's name (this fixed table's, else "other"), ok and ms; never arguments or answers. Tests call
+   novaRunTool directly (the demo too, no Gemini). */
+const NOVA_CALLS=new Map();
+const NOVA_APP_ONLY='Only in the Helm app.';
+/* the KEYS ids helm_action never runs, with why: keys that act on what has the keys, typing, the mouse, answering
+   a question or Claude, and actions that need input (the typed tools do those). Every KEYS id is runnable (it has an
+   HK_RUN entry) or here; e2e/tests/nova-acts.spec.ts fails on a new id that is neither */
+const NOVA_SKIP=(()=>{
+  const o={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
+    'app.escape':'Esc closes what has the keys, which Nova cannot see','app.menu-keys':'moves through an open menu',
+    'app.sections':'moves through a list of sections','app.dialog':'answers a question on screen, which only you do',
+    'app.submenu':'opens a sub-menu of an open menu','app.keytips':'a key held down','app.reload':'reload is turned off',
+    'win.talk':"Claude's dictation needs the microphone Nova is using",'win.board-dbl':'a place on the board; win.claude opens a Claude window',
+    'win.board-menu':'a menu at a place on the board','file.tab':'typing in the editor','file.find':'needs the words to find',
+    'file.next':'moves through a search in a PDF','file.clear':'clears the field that has the keys','file.view':'needs a tab (the file_view tool)',
+    'file.peek':'needs a file (the open_file tool)','file.window':'needs a file (the open_file tool)','file.fit':'a column edge under the mouse',
+    'file.page':'needs a page number','search.at':'typing in a Claude window','search.folder':'needs a folder (the search_in_files tool)',
+    'side.rename':'needs a new name (the rename_item tool)','side.newdir':'needs a name (the new_folder tool)',
+    'side.delete':'the delete_items tool asks you first','side.purge':'Nova never deletes for good',
+    'side.term':'needs a folder (the open_claude tool)','side.root':'typing in the folder field','claude.drop':'a mouse drag (the open_claude tool)',
+    'agent.next-term':'the same as agent.next','prev.nav':'needs back or forward','prev.address':'typing in the preview address',
+    'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do'};
+  const all=(ids,why)=>{for(const id of ids)o[id]=why;};
+  all(['term.copy','term.paste','term.ctrlc','term.undo','term.scroll','term.rclick'],'a key inside a terminal');
+  all(['file.zoom','file.zoomfit','file.zoom1','file.pan'],'a picture preview that has the keys');
+  all(['file.play','file.seek','file.ends','file.frame','file.loop','file.mute'],'a video or audio preview that has the keys');
+  all(['search.mode','search.move','search.peek','search.pin','search.toggles','search.next'],'a key inside the search bar or its peek');
+  all(['side.move','side.extend','side.focus','side.all','side.toggle','side.range','side.open'],'moves or selects in the sidebar list');
+  all(['side.copy','side.cut','side.paste','side.drag','side.dragcopy'],'the sidebar selection (the move_items and copy_items tools)');
+  all(['claude.move','agent.tabs'],'moves through a list that has the keys');
+  return o;})();
+/* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
+const NOVA_LABEL={'app.tour':'Start the welcome tour, or its next step while it is open','win.jump':'Show window n (1 to 9, in the bar\'s order); give n',
+  'win.fill':'Fill the board with the front window, again to restore it','win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
+  'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
+  'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app','search.close':'Close the search bar',
+  'side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
+  'claude.close':'Close the Claude list','prev.reload':'Reload the page in the front preview window'};
+/* an id helm_action runs (in this world: app-only ones need the Helm app) */
+const novaActable=id=>!!HK_RUN[id]&&!NOVA_SKIP[id];
+const novaActs=()=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI));
+const NOVA_TOOLS={
+  helm_action:{
+    decl:()=>({name:'helm_action',
+      description:"Runs one of Helm's own actions, as its keyboard shortcut does. The actions (id: what it does):\n"+novaActs().map(it=>it.id+': '+(NOVA_LABEL[it.id]||it.d)).join('\n'),
+      parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
+        n:{type:'integer',description:'Only for win.jump: the window number, 1 to 9'}},required:['id']}}),
+    run:a=>novaAction(a)}};
+/* the catalog for nova_start: one declaration per tool */
+function novaTools(){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl():t.decl);}
+/* a helm_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
+   the error Nova says. An action that asks first (closing a Claude window) leaves its question up and says so: only
+   the user answers it. Nothing runs while a question is up */
+const NOVA_ASKED={};
+const NOVA_SETTLE_MS=5000;
+async function novaAction(a){
+  const id=typeof a?.id==='string'?a.id.trim():'',it=id?hkItem(id):null;
+  if(!it||!HK_RUN[id])return{error:'Helm has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
+  if(NOVA_SKIP[id])return{error:'Nova does not run '+id+': '+NOVA_SKIP[id]};
+  if(it.app&&!IN_TAURI)return{error:NOVA_APP_ONLY};
+  if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};
+  let n=1;
+  if(id==='win.jump'){n=Number(a.n);if(!Number.isInteger(n)||n<1||n>9)return{error:'Say which window, 1 to 9.'};}
+  const tap=[];TOAST_TAPS.add(tap);let r;
+  try{closeMenu(true);r=HK_RUN[id](n);if(r&&typeof r.then==='function')r=await novaSettle(r);}
+  finally{TOAST_TAPS.delete(tap);}
+  if(r===NOVA_ASKED)return{ok:true,said:'Helm asks first: answer the question on screen.'};
+  if(r&&typeof r==='object'&&r.error)return{error:String(r.error)};
+  if(r&&typeof r==='object'&&r.said)return{ok:true,said:String(r.said)};
+  if(tap.length)return{error:tap[tap.length-1]};
+  return{ok:true};
+}
+/* an action that runs on: its end, or NOVA_ASKED once it asks a question, or nothing after NOVA_SETTLE_MS (it goes on) */
+function novaSettle(p){return new Promise((res,rej)=>{
+  let done=false;const t0=performance.now();
+  const end=(f,v)=>{if(done)return;done=true;clearInterval(iv);f(v);};
+  const iv=setInterval(()=>{if(dialogOpen)end(res,NOVA_ASKED);else if(performance.now()-t0>NOVA_SETTLE_MS)end(res,undefined);},50);
+  p.then(v=>end(res,v),e=>end(rej,e));});}
+/* runs tool name with args: always an answer, never a throw. ctx.cancelled turns true when Rust called it off */
+async function novaRunTool(name,args,ctx={cancelled:false}){
+  const t0=performance.now(),tool=Object.hasOwn(NOVA_TOOLS,name)?NOVA_TOOLS[name]:null;
+  let r;
+  if(!tool)r={error:'Nova has no such tool.'};
+  else if(tool.app&&!IN_TAURI)r={error:NOVA_APP_ONLY};
+  else try{r=await tool.run(args&&typeof args==='object'&&!Array.isArray(args)?args:{},ctx);}
+    catch(e){r={error:'That did not work: '+(e?.message||String(e))};}
+  r=novaResult(r);
+  log.info('nova','tool',{tool:tool?name:'other',ok:!r.error,ms:Math.round(performance.now()-t0)});
+  return r;
+}
+/* an answer, small enough to be spoken: lists cut to 10 with their count */
+function novaResult(r){
+  if(!r||typeof r!=='object')return{ok:true};
+  if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);return o;}
+  const o={ok:true};if(r.said!=null)o.said=String(r.said).slice(0,400);
+  if(Array.isArray(r.items)){o.items=r.items.slice(0,10);o.count=r.count??r.items.length;}else if(r.count!=null)o.count=r.count;
+  return o;
+}
+/* one 'tool' event of the live session: run it, then answer unless Rust called it off meanwhile */
+async function novaToolCall(m){
+  const ctx={cancelled:false};NOVA_CALLS.set(m.id,ctx);
+  let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
+  if(ctx.cancelled)return;
+  NOVA_CALLS.delete(m.id);novaToolAnswer(m.id,r);
+}
+function novaToolAnswer(id,r){
+  if(!IN_TAURI||!desktop)return;
+  desktop.helm.novaToolResult(String(id),r).catch(e=>log.warn('nova','tool answer not sent',{reason:novaCode(e)}));
+}
 
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:
@@ -13863,7 +14029,7 @@ function ccBadges(){
 function ccKey(e){
   if(e.ctrlKey&&e.shiftKey&&!e.altKey&&!e.metaKey&&(e.code==='KeyM'||((!e.code||e.code==='Unidentified')&&(e.key==='m'||e.key==='M')))){
     e.preventDefault();e.stopPropagation();if(e.repeat)return true;
-    if(CC.el)ccClose(true);else ccOpen(null,true);return true;}
+    HK_RUN['app.control']();return true;}
   if(e.key==='Escape'&&$('.pinpop')){e.preventDefault();e.stopPropagation();pinClose();return true;}
   if(e.key==='Escape'&&MC.drop&&!CC.el){e.preventDefault();e.stopPropagation();mdClose(true);MC.ms?.focus({preventScroll:true});return true;}
   if(!CC.el)return false;
