@@ -17,6 +17,7 @@
  * FAKE_CLAUDE_CTRL: a file the test writes "swap" into to change the open menu
  * (another question, other options), or "swapcmd" for the same question about another command.
  * FAKE_CLAUDE_FIRST_CMD: the command its first permission dialog asks about.
+ * FAKE_CLAUDE_TRUST=1: it starts on Claude Code's "Do you trust the files in this folder?" menu (1 goes on, 2 exits).
  * Usage: node fake-claude.mjs [prompt]
  */
 import { spawn } from 'node:child_process';
@@ -72,7 +73,11 @@ function draw() {
     if (todos) todos.forEach((x, i) => bottom.push((i ? '     ' : '  ⎿  ') + (x[1] ? '☒ ' : '☐ ') + x[0]));
     bottom.push('');
   }
-  if (mode === 'menu') {
+  if (mode === 'menu' && menu.trust) {
+    bottom.push(rule, ' ' + process.cwd(), '', ' ' + menu.q);
+    menu.opts.forEach((o, i) => bottom.push((menu.sel === i ? ' ❯ ' : '   ') + (i + 1) + '. ' + o));
+    bottom.push('', ' Enter to confirm · Esc to exit');
+  } else if (mode === 'menu') {
     bottom.push(rule, ' Bash command', '', '   ' + menu.cmd, '   Push the commit to origin', '', ' ' + menu.q);
     menu.opts.forEach((o, i) => bottom.push((menu.sel === i ? ' ❯ ' : '   ') + (i + 1) + '. ' + o));
     bottom.push('', ' Esc to cancel · Tab to amend');
@@ -160,6 +165,11 @@ function prompt(text) {
 }
 function pick(i) {
   record({ ev: 'pick', option: i + 1 });
+  if (menu?.trust) {
+    menu = null;
+    if (i !== 0) process.exit(0);
+    return idle(false);
+  }
   menu = null;
   if (i === 2) {
     say('  ⎿  Rejected', '', '● Okay. What should I do instead?', '');
@@ -240,6 +250,10 @@ if (CTRL)
     }
   }, 100);
 say(' ▐▛███▛█   Claude Code (fake, for tests)', '▝▜██████▀  no service, no prompts leave this machine', ' ▝▝   ▝▝   ' + process.cwd(), '');
+if (process.env.FAKE_CLAUDE_TRUST === '1') {
+  mode = 'menu';
+  menu = { trust: true, q: 'Do you trust the files in this folder?', opts: ['Yes, proceed', 'No, exit'], sel: 0 };
+}
 draw();
 if (process.argv[2]) setTimeout(() => prompt(process.argv.slice(2).join(' ')), 300);
 else if (SCENARIO === 'loop') setTimeout(() => prompt('round 1'), rand(1000, 4000));

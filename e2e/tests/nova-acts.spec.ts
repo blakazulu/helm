@@ -214,6 +214,10 @@ bodies.push(['novaMatch: fuzzy names, Hebrew spoken names, two good matches ask'
   expect(g.error).toBeTruthy();
   expect(g.choices).toEqual(['gamma-one', 'gamma-two']);
   expect((await m('gamma two', L)).item).toBe('gamma-two');
+  // one letter off a 4-letter name is another name: no match (a float edge never lets it through)
+  const meta = await m('beta', ['meta', 'alpha']);
+  expect(meta.item).toBeUndefined();
+  expect(meta.error).toBeTruthy();
   // nothing close
   const z = await m('zzzz', L);
   expect(z.error).toBeTruthy();
@@ -232,6 +236,22 @@ bodies.push(['list_projects names the sidebar folder\'s projects', async (page, 
   expect(r.ok).toBe(true);
   // no hidden folders (the sandbox's own .helm-e2e)
   expect(r.items.some((n) => n.startsWith('.'))).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a called-off open_claude or resume_claude opens nothing', async (page, errors, w) => {
+  await ready(page, w);
+  const n = () => js<number>(page, "tiles.filter(t=>t.kind==='agent').length");
+  const n0 = await n();
+  const project = w === 'app' ? 'alpha' : 'nebula-app';
+  for (const [tool, args] of [['open_claude', { project, instructions: 'push' }], ['resume_claude', { project }]] as const) {
+    const r = await js<Answer>(page, `novaRunTool(${JSON.stringify(tool)},${JSON.stringify(args)},{cancelled:true})`);
+    expect(r.ok, tool).toBeUndefined();
+    expect(r.error, tool).toBeTruthy();
+  }
+  expect(await n()).toBe(n0);
+  // a background wait's note is shown untapped: a running call never takes it for its answer
+  expect(await js<string[]>(page, "(()=>{const tap=[];TOAST_TAPS.add(tap);try{toast('note',10,{untapped:true});toast('mine',10);}finally{TOAST_TAPS.delete(tap);}return tap})()")).toEqual(['mine']);
   expect(errors).toEqual([]);
 }]);
 
@@ -392,6 +412,12 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
         expect.stringMatching(/^notes: working/),
       ]));
 
+      // called off before it types: nothing typed
+      const ka = keys(logA);
+      const off = await js<Answer>(page, "novaRunTool('send_to_claude',{target:'alpha',instructions:'push'},{cancelled:true})");
+      expect(off.ok).toBeUndefined();
+      await page.waitForTimeout(400);
+      expect(keys(logA)).toBe(ka);
       // send_to_claude to the finished one, named in Hebrew: typed, then Enter
       const sent = await run(page, 'send_to_claude', { target: 'אלפא', instructions: 'push' });
       expect(sent).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
@@ -407,6 +433,39 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       fs.rmSync(path.join(sandbox, 'gamma-two'), { recursive: true, force: true });
       await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
       await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('open_claude in a folder Claude asks to trust: a key answers it, then the instructions go in', async ({ app, sandbox }) => {
+    test.setTimeout(120_000);
+    const { page } = app;
+    await expect.poll(() => js(page, "REAL&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
+    await ready(page, 'app');
+    await js(page, 'makeAgent=window.__realAgent;true');
+    const delta = path.join(sandbox, 'delta');
+    fs.mkdirSync(delta, { recursive: true });
+    const log = path.join(sandbox, '.helm-e2e', 'nova-trust.jsonl');
+    const prompts = () => records(log).filter((r) => r.ev === 'prompt').map((r) => r.text);
+    try {
+      await useFake(page, log, { FAKE_CLAUDE_TRUST: '1' });
+      // the call waits (up to 10 s inside it); meanwhile the trust question shows and the user answers it with a key
+      const call = js<Answer>(page, "novaRunTool('open_claude',{project:'delta',instructions:'push'})");
+      await expect.poll(() => js<string>(page, `${claudeIn(delta)}?.ag?.st`), { timeout: 30_000 }).toBe('waiting');
+      expect(await js<string>(page, `${claudeIn(delta)}.ag.ask.q`)).toContain('trust');
+      expect(prompts()).toEqual([]);
+      await js(page, `${claudeIn(delta)}.term.input('1')`);
+      const r = await call;
+      expect(r.ok).toBe(true);
+      // answering the menu is no prompt of the user's: the instructions still go in, once, with Enter
+      await expect.poll(prompts, { timeout: 60_000 }).toEqual(['push']);
+      expect(records(log).find((x) => x.ev === 'pick')).toBeTruthy();
+      // a background note never becomes a later call's answer: helm_action win.grid still answers ok
+      expect(await run(page, 'helm_action', { id: 'win.grid' })).toEqual({ ok: true });
+    } finally {
+      await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
+      await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
+      fs.rmSync(delta, { recursive: true, force: true });
     }
     expect(app.consoleErrors).toEqual([]);
   });
