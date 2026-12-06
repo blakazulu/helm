@@ -8,6 +8,8 @@ e2e/playwright-report/
 video/out/
 src-tauri/vendor/tauri/mobile/android/.gradle/
 site/demo/
+tools/nova-check/target/
+tools/nova-check/out/
 
 # Design mockups (local only, reference for the current round)
 mockups/

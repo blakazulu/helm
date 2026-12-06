@@ -188,6 +188,7 @@
     { "glob": "site/**", "tags": "none" },
     { "glob": "tools/build-site*.mjs", "tags": "none" },
     { "glob": "tools/site-*.js", "tags": "none" },
+    { "glob": "tools/nova-check/**", "tags": "none" },
     { "glob": "netlify.toml", "tags": "none" },
     { "glob": "video/site-media.mjs", "tags": "none" },
     { "glob": ".claude/**", "tags": "none" },
