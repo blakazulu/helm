@@ -23,13 +23,6 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[] };
 const run = (page: Page, name: string, args: unknown) =>
   js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
-/** Heard events as Rust sends them to the page ([text, done, new, turn]: `new` and a turn number when the user's
- * voice proved a new turn after the last tool answer). */
-const heard = (page: Page, evs: [string, boolean, boolean, number?][]) =>
-  js(page, `for(const [text,done,nw,turn] of ${JSON.stringify(evs)})novaHeard({t:'heard',text,done,new:nw,turn:turn??0});true`);
-/** The user says `text` in a new turn (the next number, as Rust gives it); answers that turn. */
-const say = (page: Page, text: string) =>
-  js<number>(page, `(()=>{const n=NOVA_HEARD.last+1;for(const done of [false,true])novaHeard({t:'heard',text:${JSON.stringify(text)},done,new:true,turn:n});return n})()`);
 
 async function ready(page: Page, w: World) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
@@ -327,36 +320,6 @@ bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits en
   } finally {
     await js(page, "HK_RUN['win.grid']=window.__grid;true");
   }
-  expect(errors).toEqual([]);
-}]);
-
-bodies.push(['the user\'s turns: only captions Rust marks new are kept, by turn; the yes is words, not an echo', async (page, errors, w) => {
-  await ready(page, w);
-  const t0 = await js<number>(page, "NOVA_HEARD.said='Move a into b?';NOVA_HEARD.last");
-  const last = () => js<number>(page, 'NOVA_HEARD.last');
-  const turn = (n: number) => js<{ text: string; nova: string } | null>(page, `NOVA_HEARD.turns.get(${n})??null`);
-  // the request's own caption (pieces and done, also late ones) is never new: nothing kept
-  await heard(page, [['Move a', false, false], ['Move a into b', false, false], ['Move a into b', true, false], [' please', false, false], [' please', true, false]]);
-  expect(await last()).toBe(t0);
-  // the user's new turn: kept under its number, growing with its pieces, with what Nova had said when it began
-  await heard(page, [['Yes', false, true, t0 + 1]]);
-  await js(page, "NOVA_HEARD.said='Moving it now';true");
-  await heard(page, [['Yes do', false, true, t0 + 1], ['Yes do it', true, true, t0 + 1]]);
-  expect(await turn(t0 + 1)).toEqual({ text: 'Yes do it', nova: 'Move a into b?' });
-  expect(await last()).toBe(t0 + 1);
-  // the words: a yes word and no no-word, whole words, English and Hebrew; Nova's own caption heard back is no yes
-  const yesOf = (text: string, nova = '') =>
-    js<boolean>(page, `(()=>{NOVA_HEARD.said=${JSON.stringify(nova)};const n=NOVA_HEARD.last+1;novaHeard({t:'heard',text:${JSON.stringify(text)},done:true,new:true,turn:n});return novaYes(n-1,n)})()`);
-  for (const t of ['Yes', 'yes do it', 'Okay!', 'Go ahead.', 'כן', 'כן, תעשה', 'בסדר גמור', 'יאללה'])
-    expect(await yesOf(t), t).toBe(true);
-  for (const t of ['Move it', 'yesterday', 'No', 'Wait, yes', 'Don\u2019t, yes', 'לא', 'כן... רגע', 'stop'])
-    expect(await yesOf(t), t).toBe(false);
-  expect(await yesOf('shall I go ahead', 'Move a into b? Shall I go ahead?')).toBe(false);
-  expect(await yesOf('Yes', 'Move a into b? Shall I go ahead?')).toBe(true);
-  // turns outside (plan, call] never count
-  const n = await last();
-  expect(await js<boolean>(page, `novaYes(${n},${n})`)).toBe(false);
-  await js(page, "NOVA_HEARD.said='';true");
   expect(errors).toEqual([]);
 }]);
 
@@ -658,15 +621,12 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
 
 /**
  * Nova acts: search and files. Files only under the sidebar folder: a path outside it or with ".." in it is refused
- * before anything is looked up; a name that fits two things asks. Move and copy answer the plan first and run only on
- * a second call with confirmed:true for that same plan. Delete opens Helm's own question and only the user's click
- * there deletes (to the Recycle Bin).
+ * before anything is looked up; a name that fits two things asks. Move, copy and delete open Helm's own question on
+ * screen, and only the user's click (or Enter on the default button) there runs them (delete to the Recycle Bin).
  */
 type Listed = Answer & { items?: string[]; count?: number };
 const runL = (page: Page, name: string, args: unknown) => run(page, name, args) as Promise<Listed>;
 const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
-/** The user says yes in a new turn, as after Nova read a plan. */
-const yes = (page: Page) => say(page, 'Yes');
 
 test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@sidebar', '@search'] }, () => {
   test.describe.configure({ mode: 'serial' });
@@ -679,8 +639,9 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     for (const n of ['search_files', 'search_in_files', 'open_file', 'project_status', 'move_items', 'copy_items', 'rename_item', 'new_folder', 'delete_items', 'file_view'])
       expect(by[n]?.description, n).toBeTruthy();
     expect(by.move_items.parameters.required).toEqual(['items', 'to']);
-    expect(by.move_items.parameters.properties.confirmed.type).toBe('boolean');
-    expect(by.delete_items.parameters.properties).not.toHaveProperty('confirmed');
+    expect(by.move_items.parameters.properties).not.toHaveProperty('confirmed');
+    expect(by.move_items.description).toContain('click on Move');
+    expect(by.copy_items.description).toContain('click on Copy');
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
     expect(JSON.stringify(tools).length).toBeLessThan(16_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
@@ -823,7 +784,8 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('move_items and copy_items: the plan first; only a confirmed call for that plan runs', async ({ app, sandbox }) => {
+  test('move_items and copy_items ask on screen; only a click on Move or Copy (or Enter) runs them', async ({ app, sandbox }) => {
+    test.setTimeout(90_000);
     const { page } = app;
     await ready(page, 'app');
     const box = path.join(sandbox, 'nova-move');
@@ -831,80 +793,81 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     write(path.join(box, 'b.txt'), 'b\n');
     fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
     const rel = (...p: string[]) => path.join('nova-move', ...p);
+    const dlg = page.locator('.dlg.on');
+    const btn = (name: string) => dlg.getByRole('button', { name, exact: true });
+    /** starts a call that waits for the question; window.__mv gets its answer, window.__ctx its ctx */
+    const start = (tool: string, items: string[], to: string, t0 = 'performance.now()') =>
+      js(page, `window.__ctx={cancelled:false,t0:${t0}};window.__t=performance.now();window.__mv=novaRunTool(${JSON.stringify(tool)},${JSON.stringify({ items, to })},window.__ctx);true`);
+    const answer = () => js<Answer & { plan?: string }>(page, 'window.__mv');
 
-    // the plan: nothing moves
-    const plan = await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest' });
-    expect(plan.ok).toBe(true);
-    expect(plan.said).toContain(`Move ${rel('a.txt')} into ${rel('dest')}.`);
-    expect(plan.said).toContain('confirmed true');
-    expect(plan.items).toEqual([rel('a.txt')]);
+    // the question names what goes where; nothing moves without a click, and the call answers that the question is up
+    await start('move_items', ['nova-move/a.txt'], 'nova-move/dest', 'performance.now()-26000');
+    await expect(dlg).toContainText('Move a.txt to ' + rel('dest') + '?');
+    await expect(dlg).toContainText(`${rel('a.txt')} goes into ${rel('dest')}.`);
+    const late = await answer();
+    expect(late.said).toBe('The question is on screen; click Move to run it.');
+    expect(late.plan).toBe(`Read this to the user: Move ${rel('a.txt')} into ${rel('dest')}.`);
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    // confirmed for another plan than the last one: the plan again, nothing moves
-    const other = await runL(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true });
-    expect(other.said).toMatch(/^Nothing was moved yet/);
     expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
-    // the plan, then confirmed before the user said anything: refused, nothing moves, the plan stays
-    await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest' });
-    expect(await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ error: 'Ask the user first and wait for their yes.' });
+    // while it is up, no other file action runs
+    expect((await run(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' })).error).toContain('Answer it first');
+    // Cancel: nothing moves
+    await btn('Cancel').click();
+    await expect(page.locator('.dlg')).toHaveCount(0);
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    // the request's own caption ending after the plan (its tail and done, not new) is no yes
-    await heard(page, [['move a.txt into dest', false, false], ['move a.txt into dest', true, false], [' please', false, false]]);
-    expect(await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ error: 'Ask the user first and wait for their yes.' });
+    expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
+
+    // Cancel while the call waits: the answer says so
+    await start('move_items', ['nova-move/a.txt'], 'nova-move/dest');
+    await expect(dlg).toContainText('Move a.txt to');
+    await btn('Cancel').click();
+    expect(await answer()).toEqual({ ok: true, said: 'You cancelled it. Nothing was moved.' });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    const confirm = { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true };
-    const noYes = { error: 'I did not hear a yes. Ask the user again.' };
-    // a new turn without a yes word, a no, and Nova's own question heard back: refused, the plan stays
-    await say(page, 'Hmm, let me think');
-    expect(await runL(page, 'move_items', confirm)).toEqual(noYes);
-    await say(page, 'No');
-    expect(await runL(page, 'move_items', confirm)).toEqual(noYes);
-    await js(page, "NOVA_HEARD.said='Move a.txt into dest? Say yes to go ahead.';true");
-    await say(page, 'say yes to go ahead');
-    await js(page, "NOVA_HEARD.said='';true");
-    expect(await runL(page, 'move_items', confirm)).toEqual(noYes);
-    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    // the user's yes, but the call carries no turn higher than the plan's (it came before the yes): refused
-    const yt = await yes(page);
-    expect(await js<Answer>(page, `novaRunTool('move_items',${JSON.stringify(confirm)},{cancelled:false,turn:${yt - 1}})`)).toEqual({ error: 'Ask the user first and wait for their yes.' });
-    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    // the call after that yes (its turn): moved
-    const moved = await js<Answer>(page, `novaRunTool('move_items',${JSON.stringify(confirm)},{cancelled:false,turn:${yt}})`);
-    expect(moved).toEqual({ ok: true, said: 'Moved 1 item.' });
+
+    // the Move button moves (a toast from something else meanwhile is not the answer)
+    await start('move_items', ['nova-move/a.txt'], 'nova-move/dest');
+    await expect(dlg).toContainText('Move a.txt to');
+    await js(page, "toast('Unrelated note');true");
+    await btn('Move').click();
+    expect(await answer()).toEqual({ ok: true, said: 'Moved 1 item.' });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(false);
     expect(fs.readFileSync(path.join(box, 'dest', 'a.txt'), 'utf8')).toBe('a\n');
-    // a confirmed plan is used once
-    await yes(page);
-    expect((await runL(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move', confirmed: true })).said).toMatch(/^Nothing was moved yet/);
-    expect(fs.existsSync(path.join(box, 'dest', 'a.txt'))).toBe(true);
 
-    // copy: the plan, then confirmed (a Hebrew yes); then again into the same folder, where the name is taken: both kept
-    await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
-    await say(page, 'כן');
-    expect(await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ ok: true, said: 'Copied 1 item.' });
+    // Enter runs the default button: Copy
+    await start('copy_items', ['nova-move/b.txt'], 'nova-move/dest');
+    await expect(dlg).toContainText('Copy b.txt to');
+    await expect(btn('Copy')).toBeFocused();
+    // past the dialog's first 150 ms, when a held Enter is ignored
+    await expect.poll(() => js<number>(page, 'performance.now()-window.__t')).toBeGreaterThan(300);
+    await page.keyboard.press('Enter');
+    expect(await answer()).toEqual({ ok: true, said: 'Copied 1 item.' });
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
-    const again = await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
-    expect(again.said).toContain('b.txt is already there');
-    expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(1);
-    await say(page, 'yes do it');
-    // a toast shown by something else while it runs never becomes the answer: its own result does
-    await js(page, "window.__tt=setInterval(()=>toast('Unrelated note'),5);true");
-    try {
-      expect(await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ ok: true, said: 'Copied 1 item.' });
-    } finally {
-      await js(page, 'clearInterval(window.__tt);true');
-    }
+    expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
+
+    // a name already there: the question says both are kept, and Copy keeps both
+    await start('copy_items', ['nova-move/b.txt'], 'nova-move/dest');
+    await expect(dlg).toContainText('b.txt is already there: the copied one gets a number added, both are kept.');
+    await btn('Copy').click();
+    expect(await answer()).toEqual({ ok: true, said: 'Copied 1 item.' });
     expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(2);
     expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
 
-    // a folder into itself, and a move to where it is already
-    expect((await run(page, 'move_items', { items: ['nova-move/dest'], to: 'nova-move/dest' })).error).toContain('into itself');
-    expect((await run(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move' })).error).toContain('already');
-    // a called-off confirmed call moves nothing
-    await runL(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
-    await yes(page);
-    const off = await js<Answer>(page, "novaRunTool('move_items',{items:['nova-move/b.txt'],to:'nova-move/dest',confirmed:true},{cancelled:true})");
-    expect(off.ok).toBeUndefined();
+    // the call called off while the question is up: the question stays, and a later click still moves
+    await start('move_items', ['nova-move/b.txt'], 'nova-move/dest');
+    await expect(dlg).toContainText('Move b.txt to');
+    await js(page, 'window.__ctx.cancelled=true;true');
+    expect((await answer()).said).toBe('The question is on screen; click Move to run it.');
+    await expect(dlg).toBeVisible();
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
+    await btn('Move').click();
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    await expect.poll(() => fs.existsSync(path.join(box, 'b.txt'))).toBe(false);
+    expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(3);
+
+    // a folder into itself, and a move to where it is already: refused before any question
+    expect((await run(page, 'move_items', { items: ['nova-move/dest'], to: 'nova-move/dest' })).error).toContain('into itself');
+    expect((await run(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
+    expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -975,7 +938,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
 });
 
 test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@sidebar', '@search'] }, () => {
-  test('search, open_file, file_view, project_status and a confirmed move on the fake folder; the app-only tools say so', async ({ preview }) => {
+  test('search, open_file, file_view, project_status and a move on the fake folder (asked on screen); the app-only tools say so', async ({ preview }) => {
     const { page } = preview;
     await ready(page, 'demo');
     const names = await runL(page, 'search_files', { query: 'server.ts' });
@@ -1005,13 +968,14 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     expect(st.ok).toBe(true);
     expect(st.said).toMatch(/^nebula-app, branch main: \d+ changed files?, 2 commits to push\.$/);
 
-    // move: the plan, then confirmed
-    expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes' })).said).toContain('Move scripts/notes.md into pixel-notes.');
+    // move: Helm asks on screen; nothing moves until the click on Move
+    await js(page, "window.__mv=novaRunTool('move_items',{items:['scripts/notes.md'],to:'pixel-notes'});true");
+    const dlg = page.locator('.dlg.on');
+    await expect(dlg).toContainText('Move notes.md to pixel-notes?');
+    await expect(dlg).toContainText('scripts/notes.md goes into pixel-notes.');
     expect(await js<boolean>(page, "'scripts/notes.md' in FILES")).toBe(true);
-    expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes', confirmed: true })).error).toBe('Ask the user first and wait for their yes.');
-    expect(await js<boolean>(page, "'scripts/notes.md' in FILES")).toBe(true);
-    await yes(page);
-    expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes', confirmed: true })).ok).toBe(true);
+    await dlg.getByRole('button', { name: 'Move', exact: true }).click();
+    expect(await js<Answer>(page, 'window.__mv')).toEqual({ ok: true, said: 'Moved 1 item.' });
     expect(await js<boolean[]>(page, "['scripts/notes.md' in FILES,'pixel-notes/notes.md' in FILES]")).toEqual([false, true]);
     expect((await run(page, 'move_items', { items: ['../x'], to: 'pixel-notes' })).error).toContain('..');
     for (const tool of ['rename_item', 'new_folder', 'delete_items'])

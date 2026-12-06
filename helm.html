@@ -12564,7 +12564,7 @@ async function novaOnTalk(){
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
-    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};NOVA_HEARD.turns.clear();NOVA_HEARD.last=0;NOVA_HEARD.said='';
+    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
     novaCapHide();
     log.info('nova','session start',{});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
@@ -12599,9 +12599,8 @@ function novaEvent(id,m){
       /* your words after Nova's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
       if(m.done)NOVA.talks.heard++;
-      novaHeard(m);
       novaCaption(m.text,'You');break;
-    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;NOVA_HEARD.said=String(m.text??'');novaCaption(m.text,'Nova');break;
+    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
     case 'ended':novaEnded(m.reason);break;
   }
@@ -12743,39 +12742,6 @@ const NOVA_APP_ONLY='Only in the Helm app.';
    start (ctx.t0, stamped when the call arrives, so the queue counts too), and the call answers itself in time */
 const NOVA_BUDGET=27000;
 const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(ctx?.t0??performance.now()))));
-/* the user's new turns, for a confirmed move or copy (novaTransfer, novaYes). The yes is proven three ways:
-   turn: Rust gives a heard caption `new` and the next turn number once a piece of it came after the microphone heard
-   250 ms of the user's own voice starting 300 ms or more after Nova's last tool answer (or a dropped or cancelled
-   call; never Nova's playback, never the request's late tail or done, timed by when the microphone captured it);
-   every tool call carries the user's last turn, and a confirmed call runs only with a turn higher than its plan's.
-   voice: that rule in Rust. words: the text of those new turns has a yes word and no no-word as whole words, and is not
-   Nova's own last caption heard back (`nova`: what Nova had last said when the turn began). turns: turn -> {text, nova}
-   (the last 20); last: the highest turn seen; said: Nova's caption so far */
-const NOVA_HEARD={turns:new Map(),last:0,said:''};
-function novaHeard(m){
-  const n=Number(m?.turn)||0;
-  if(!m?.new||n<1||!m.text)return;
-  const had=NOVA_HEARD.turns.get(n);
-  NOVA_HEARD.turns.set(n,{text:String(m.text),nova:had?had.nova:NOVA_HEARD.said});
-  if(n>NOVA_HEARD.last)NOVA_HEARD.last=n;
-  while(NOVA_HEARD.turns.size>20)NOVA_HEARD.turns.delete(NOVA_HEARD.turns.keys().next().value);
-}
-/* the yes words and no-words, whole words (a letter or digit on neither side; Hebrew too, so no word boundary) */
-const NOVA_YES=/(?<![\p{L}\p{N}'])(?:yes|yeah|yep|sure|ok|okay|go\s+ahead|do\s+it|confirm|correct|כן|בסדר|סבבה|תעשה|תעשי|קדימה|נכון|אוקיי|יאללה)(?![\p{L}\p{N}'])/u;
-const NOVA_NO=/(?<![\p{L}\p{N}'])(?:no|don'?t|stop|cancel|wait|לא|אל|עצור|בטל|רגע)(?![\p{L}\p{N}'])/u;
-const novaWords=s=>novaBare(s).replace(/[‘’`]/g,"'").replace(/[^\p{L}\p{N}']+/gu,' ').trim();
-/* the user's yes to a plan made at turn `from`, said in the turns after it up to `to`: their words (Nova's own
-   caption heard back drops out) with a yes word and no no-word */
-function novaYes(from,to){
-  const words=[];
-  for(const [n,v] of NOVA_HEARD.turns){
-    if(n<=from||n>to)continue;
-    const w=novaWords(v.text),nova=novaWords(v.nova);
-    if(w&&!(nova&&(' '+nova+' ').includes(' '+w+' ')))words.push(w);
-  }
-  const all=words.join(' ');
-  return !!all&&NOVA_YES.test(all)&&!NOVA_NO.test(all);
-}
 /* the KEYS ids helm_action never runs, with why: keys that act on what has the keys, typing, the mouse, answering
    a question or Claude, and actions that need input (the typed tools do those). Every KEYS id is runnable (it has an
    HK_RUN entry) or here; e2e/tests/nova-acts.spec.ts fails on a new id that is neither */
@@ -12878,8 +12844,6 @@ function novaSettle(p,ms){return new Promise((res,rej)=>{
 async function novaRunTool(name,args,ctx={cancelled:false}){
   const t0=performance.now(),tool=Object.hasOwn(NOVA_TOOLS,name)?NOVA_TOOLS[name]:null;
   if(ctx.t0==null)ctx.t0=t0;
-  /* a call without Rust's turn (the tests call tools directly): the user's last turn, as Rust would send */
-  if(ctx.turn==null)ctx.turn=NOVA_HEARD.last;
   let r;
   if(!tool)r={error:'Nova has no such tool.'};
   else if(tool.app&&!IN_TAURI)r={error:NOVA_APP_ONLY};
@@ -12901,7 +12865,7 @@ function novaResult(r){
    time (NOVA_TQ), so one call's toast tap never catches another call's toast; a call called off while it waits never runs */
 let NOVA_TQ=Promise.resolve();
 function novaToolCall(m){
-  const ctx={cancelled:false,t0:performance.now(),turn:Number(m.turn)||0};NOVA_CALLS.set(m.id,ctx);
+  const ctx={cancelled:false,t0:performance.now()};NOVA_CALLS.set(m.id,ctx);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
     let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
@@ -13155,20 +13119,18 @@ Object.assign(NOVA_TOOLS,{
    a path is taken from that folder, or absolute inside it; a ".." anywhere in it is refused before anything is looked
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
-   Move and copy: the first call answers the plan (what goes where; a name already there gets a number added, both
-   kept); only a second call with confirmed:true for that same plan, in the same talk, within NOVA_PLAN_MS, whose turn
-   is higher than the plan's and whose new turns say yes (novaYes: Rust's turn and voice proof, then the words), runs it
-   (transferInto, as a sidebar drag does). A confirmed call without a new turn, or whose words are no yes, is refused
-   and the plan kept (after words that were no yes, the next yes must come in a later turn). Delete: Helm's own question (deleteItems: the Recycle Bin,
-   never for good), answered only by the user's click; the call waits NOVA_DEL_WAIT for that click (cut to the call's
+   Move and copy: Nova says what goes where, and Helm asks on screen (novaAskTransfer: askChoice, Cancel and Move or
+   Copy, the list and a keep-both note for names already there); only the user's click (or Enter) runs it
+   (transferInto, as a sidebar drag does; the user, 2026-12-07: a spoken yes could not be proven from transcripts). Delete: Helm's own question (deleteItems: the Recycle Bin,
+   never for good), answered only by the user's click; the call waits NOVA_ASK_WAIT for that click (cut to the call's
    budget, novaLeft), then answers that the question is up; a call called off stops waiting and leaves the question to
-   the user. A long move or copy goes on past NOVA_RUN_WAIT the same way. Only toasts shown while the delete or move
-   starts (busy) and its own result (deleteItems' and transferInto's `out`) become the answer, never another toast
-   shown while it waits. Rename, New folder and Delete need the Helm app
+   the user. Move and copy wait the same way (NOVA_ASK_WAIT, the question and then the run); a click after the call
+   answered still runs it, and its result toast is untapped. Only toasts shown while the delete or move starts (busy)
+   and its own result (deleteItems' and transferInto's `out`) become the answer, never another toast shown while it
+   waits. Rename, New folder and Delete need the Helm app
    (the sidebar's file actions); the others run in the demo too. Logs: the tool's line only (novaRunTool); the sidebar
    actions these reuse log as they do from the sidebar. */
-const NOVA_PLAN_MS=120000,NOVA_DEL_WAIT=20000,NOVA_RUN_WAIT=20000,NOVA_GREP_MS=15000,NOVA_IDX_WAIT=10000;
-let NOVA_PLAN=null;
+const NOVA_ASK_WAIT=20000,NOVA_GREP_MS=15000,NOVA_IDX_WAIT=10000;
 const novaOff={error:'Called off.'};
 const novaOut=()=>({error:'Nova works only inside the sidebar folder, '+spRoot()+'.'});
 /* a path as the user sees it: from the sidebar folder (the folder itself by its name) */
@@ -13282,9 +13244,9 @@ function novaShowSearch(mode,q,scope){
   Object.assign(SP.st,{q,cs:false,ww:false,rx:false,inc:'',exc:'',scope:scope||{type:'root'}});spSyncFilters();
   if(!SP.open)spOpen('content');else{if(SP.mode!=='content')spMode('content');SP.inp.value=q;SP.st.q=q;SP.c.run(true);}
 }
-/* move or copy: the plan, then (confirmed, the same plan) the run */
+/* move or copy: Helm asks on screen what goes where; the user's click runs it */
 async function novaTransfer(a,ctx,cut){
-  const verb=cut?'move':'copy',done=cut?'moved':'copied';
+  const verb=cut?'move':'copy',done=cut?'moved':'copied',Go=cut?'Move':'Copy';
   const r=await novaItems(a.items,ctx,verb);if(r.error)return r;
   const d=await novaItem(a.to,'folder',ctx,{root:true});if(d.error)return d;
   if(ctx.cancelled)return novaOff;
@@ -13298,34 +13260,41 @@ async function novaTransfer(a,ctx,cut){
     /* the demo never pastes over a name that is taken */
     const c=go.map(baseName).find(n=>there.has(n.toLowerCase()));if(c)return{error:c+' is already in '+d.label+'.'};clashes=[];}
   if(ctx.cancelled)return novaOff;
-  const key=verb+'|'+FS.norm(dest)+'|'+go.map(p=>FS.norm(p)).sort().join('|');
-  const plan=NOVA_PLAN,ok=a.confirmed===true&&plan&&plan.key===key&&plan.sess===NOVA.sess&&Date.now()-plan.at<NOVA_PLAN_MS;
-  if(!ok){
-    NOVA_PLAN={key,sess:NOVA.sess,at:Date.now(),turn:ctx.turn};
-    const said=(a.confirmed===true?'Nothing was '+done+' yet: this is the plan. ':'')+(cut?'Move ':'Copy ')+novaNames(go.map(novaRel))+' into '+d.label+'.'+
-      (clashes.length?' '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already there: the '+done+' one gets a number added, both are kept.':'')+
-      ' Read this to the user and ask them, without saying yes or okay yourself; only after their yes, call again with confirmed true.';
-    return{ok:true,said,items:go.map(novaRel),count:go.length};}
-  /* no new turn of the user since the plan: no yes yet (the plan stays for it) */
-  if(!(ctx.turn>plan.turn))return{error:'Ask the user first and wait for their yes.'};
-  /* their words are no yes: the plan stays, and the next answer must come in a later turn */
-  if(!novaYes(plan.turn,ctx.turn)){plan.turn=ctx.turn;return{error:'I did not hear a yes. Ask the user again.'};}
   if(dialogOpen)return{error:novaBusy};
   if(pasting)return{error:'A paste is still running. Try again when it is done.'};
-  NOVA_PLAN=null;
-  /* toasts count only while it starts (busy) and its own result (out): never one shown by something else meanwhile */
-  const out=[],tap=[];let p;TOAST_TAPS.add(tap);
-  try{p=transferInto(dest,go,cut,cut?'nova move':'nova copy',SIDE_FILES()?'keepBoth':undefined,out);}finally{TOAST_TAPS.delete(tap);}
-  const w=await novaWait(p,novaLeft(ctx,NOVA_RUN_WAIT),ctx);
-  const said=out[out.length-1]||tap[tap.length-1];
-  if(w.late)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
+  /* the question, then the run; out gets the result (and cancelled, clicked) */
+  const out=[];
+  const p=novaAskTransfer(dest,d.label,go,clashes,cut,out);
+  const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
+  if(w.late){out.untapped=true;
+    if(out.clicked)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
+    return{ok:true,said:'The question is on screen; click '+Go+' to run it.',plan:'Read this to the user: '+Go+' '+novaNames(go.map(novaRel))+' into '+d.label+'.'};}
   if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
+  if(out.cancelled)return{ok:true,said:'You cancelled it. Nothing was '+done+'.'};
+  const said=out[out.length-1];
   if(!w.v)return{error:said||'Nothing was '+done+'.'};
   if(w.v.failed?.length)return{error:said||'Some items could not be '+done+'.'};
   return{ok:true,said:(said||'Done')+'.'};
 }
+/* Helm's question for a move or copy Nova asked for, like Delete's: Cancel, and Move or Copy as the default (Enter);
+   Esc cancels. Clicked, it runs (transferInto; the result toast goes to out, untapped once the call has answered) */
+async function novaAskTransfer(dest,label,go,clashes,cut,out){
+  const n=go.length,what=n===1?baseName(go[0]):itemsText(n),Go=cut?'Move':'Copy';
+  const body=novaNames(go.map(novaRel))+' '+(n===1?'goes':'go')+' into '+label+'.'+
+    (clashes.length?' '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already there: the '+(cut?'moved':'copied')+' one gets a number added, both are kept.':'');
+  const c=await askChoice(Go+' '+what+' to '+label+'?',body,[['cancel','Cancel'],['go',Go,true]]);
+  if(c!=='go'){out.cancelled=true;return null;}
+  out.clicked=true;
+  const say=m=>{out.push(m);toast(m,4000,out.untapped?{untapped:true}:undefined);};
+  if(pasting){say('A paste is still running. Try again when it is done.');return null;}
+  /* a busy refusal shown as it starts is its answer too */
+  const tap=[];let p;TOAST_TAPS.add(tap);
+  try{p=transferInto(dest,go,cut,cut?'nova move':'nova copy',SIDE_FILES()?'keepBoth':undefined,out);}finally{TOAST_TAPS.delete(tap);}
+  const v=await p;
+  if(!v&&!out.length&&tap.length)out.push(tap[tap.length-1]);
+  return v;
+}
 const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or folders: paths from the sidebar folder, or their names'};
-const NOVA_CONF={type:'boolean',description:'true only on the second call, after the user said yes to the plan'};
 Object.assign(NOVA_TOOLS,{
   search_files:{
     decl:{name:'search_files',description:"Finds files (or folders) under the sidebar folder by name, fuzzy, and shows them in Helm's search bar.",
@@ -13385,12 +13354,12 @@ Object.assign(NOVA_TOOLS,{
       return{ok:true,said:m.label+(s.branch?', branch '+s.branch:'')+': '+(n?novaS(n,'changed file','changed files'):'nothing to commit')+sync+'.',
         items:s.ch.map(c=>(W[c.st]||'changed')+': '+novaRel(c.path)),count:n};}},
   move_items:{
-    decl:{name:'move_items',description:'Moves files or folders into a folder under the sidebar folder. The first call only answers the plan; read it to the user, and only after their yes call again with confirmed true.',
-      parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to move them into'},confirmed:NOVA_CONF},required:['items','to']}},
+    decl:{name:'move_items',description:"Moves files or folders into a folder under the sidebar folder, after the user's click on Move in Helm's own question on screen (Nova cannot confirm it). Say what goes where; answers what the user chose.",
+      parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to move them into'}},required:['items','to']}},
     run:(a,ctx)=>novaTransfer(a,ctx,true)},
   copy_items:{
-    decl:{name:'copy_items',description:'Copies files or folders into a folder under the sidebar folder. The first call only answers the plan; read it to the user, and only after their yes call again with confirmed true.',
-      parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to copy them into'},confirmed:NOVA_CONF},required:['items','to']}},
+    decl:{name:'copy_items',description:"Copies files or folders into a folder under the sidebar folder, after the user's click on Copy in Helm's own question on screen (Nova cannot confirm it). Say what goes where; answers what the user chose.",
+      parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to copy them into'}},required:['items','to']}},
     run:(a,ctx)=>novaTransfer(a,ctx,false)},
   rename_item:{app:true,
     decl:{name:'rename_item',description:'Renames a file or folder under the sidebar folder (never over a name that is taken).',
@@ -13430,7 +13399,7 @@ Object.assign(NOVA_TOOLS,{
       /* toasts count only while it starts (busy) and its own result (out) */
       const out=[],tap=[];let p;TOAST_TAPS.add(tap);
       try{p=deleteItems(paths,false,out);}finally{TOAST_TAPS.delete(tap);}
-      const w=await novaWait(p,novaLeft(ctx,NOVA_DEL_WAIT),ctx);
+      const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
       if(w.late)return{ok:true,said:'Helm asks on screen whether to move '+what+' to the Recycle Bin; only a click on Delete there deletes.'};
       if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
       if(out.cancelled)return{ok:true,said:'You cancelled it. Nothing was deleted.'};

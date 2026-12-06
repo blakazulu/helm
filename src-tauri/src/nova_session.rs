@@ -51,7 +51,7 @@ use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Before a move or a copy runs, read its plan to the user and wait for their yes; only then call again with confirmed true. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error: say briefly what you did or what happened, in the user's language, and when Helm asks a question on screen, tell the user to answer it. When nothing in your tools does what the user asks, say you cannot do that yet.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Before a move or a copy, say what will go where; Helm then asks the user on screen. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error: say briefly what you did or what happened, in the user's language, and when Helm asks a question on screen, tell the user to answer it. When nothing in your tools does what the user asks, say you cannot do that yet.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
 pub const TALK_RULE: &str = "Right now you can only talk: you cannot act in Helm. If asked to do something, say that you can only talk right now.";
 /// The system instruction of the `voice` sample.
@@ -97,11 +97,6 @@ const GOODBYE_CAP: Duration = Duration::from_secs(8);
 pub(crate) const MIC_STALE: Duration = Duration::from_millis(150);
 /// The longest a sample runs.
 const SAMPLE_MAX: Duration = Duration::from_secs(15);
-/// The user's voice proves a new turn after a tool answer: at least `PROOF_VOICE` of voice frames
-/// (gaps up to `PROOF_GAP`) that start `PROOF_AFTER` past the answer or later.
-pub(crate) const PROOF_AFTER: Duration = Duration::from_millis(300);
-pub(crate) const PROOF_VOICE: Duration = Duration::from_millis(250);
-const PROOF_GAP: Duration = Duration::from_millis(150);
 /// A tool call the page has not answered in this long gets `TOOL_SLOW_TEXT` as its answer.
 pub const TOOL_WAIT: Duration = Duration::from_secs(30);
 pub const TOOL_SLOW_TEXT: &str = "That took too long.";
@@ -117,13 +112,8 @@ pub enum NovaEvent {
     State { s: &'static str },
     /// The voice level, 0..1 (the user's while listening, Nova's while speaking).
     Level { v: f32 },
-    /// What the user said so far (`done` once the sentence ended). `new`: words the user spoke
-    /// after Nova's last tool answer went to Gemini (a piece of this caption came after the
-    /// microphone heard at least `PROOF_VOICE` of their voice starting `PROOF_AFTER` past that
-    /// answer; Nova's own voice never counts). A caption that becomes new gets the next `turn`
-    /// number (0 while not new), so the page knows a confirmed move or copy follows the user's own
-    /// yes, not their request.
-    Heard { text: String, done: bool, new: bool, turn: u64 },
+    /// What the user said so far (`done` once the sentence ended).
+    Heard { text: String, done: bool },
     /// What Nova said so far.
     Said { text: String, done: bool },
     Notice { kind: &'static str, text: String },
@@ -131,8 +121,8 @@ pub enum NovaEvent {
     /// `resting`): the page's "Mic on" chip.
     Mic { on: bool },
     /// A tool call for the page to run (`id` is Helm's own, unique for the run); the page
-    /// answers it with `nova_tool_result`. `turn`: the user's last new turn when it came.
-    Tool { id: String, name: String, args: serde_json::Value, turn: u64 },
+    /// answers it with `nova_tool_result`.
+    Tool { id: String, name: String, args: serde_json::Value },
     /// These calls are off (Gemini cancelled them, they timed out, or the link dropped): the
     /// page stops them where it can, and their answers are ignored.
     #[serde(rename = "toolcancel")]
@@ -450,11 +440,6 @@ pub fn prepare(
         gate: BargeGate::new(),
         heard: Caption::default(),
         said: Caption::default(),
-        answered_at: None,
-        voice_run: None,
-        voice_proven: None,
-        voice_used: None,
-        turn: 0,
         started: now,
         live: false,
         was_live: false,
@@ -532,10 +517,6 @@ pub fn prepare(
 #[derive(Default)]
 struct Caption {
     text: String,
-    /// Sticky for the caption: one of its pieces came after the user's voice proved a new turn
-    /// past the last tool answer (`Session::voice_proven`), and its turn number. Heard only.
-    new: bool,
-    turn: u64,
     dirty: bool,
     sent_at: Option<Instant>,
     piece_at: Option<Instant>,
@@ -548,22 +529,21 @@ impl Caption {
         self.piece_at = Some(now);
     }
 
-    /// What to send now, if anything: (text so far, done, new, turn).
-    fn poll(&mut self, now: Instant, end: bool) -> Option<(String, bool, bool, u64)> {
+    /// What to send now, if anything: (text so far, done).
+    fn poll(&mut self, now: Instant, end: bool) -> Option<(String, bool)> {
         if self.text.is_empty() {
             return None;
         }
         let paused = self.piece_at.is_some_and(|p| now - p >= CAPTION_PAUSE);
         if end || paused {
             let text = std::mem::take(&mut self.text);
-            let (new, turn) = (self.new, self.turn);
             *self = Caption::default();
-            return Some((text, true, new, turn));
+            return Some((text, true));
         }
         if self.dirty && self.sent_at.is_none_or(|s| now - s >= CAPTION_EVERY) {
             self.dirty = false;
             self.sent_at = Some(now);
-            return Some((self.text.clone(), false, self.new, self.turn));
+            return Some((self.text.clone(), false));
         }
         None
     }
@@ -649,14 +629,6 @@ struct Session {
     gate: BargeGate,
     heard: Caption,
     said: Caption,
-    /// When a tool answer last went to Gemini (or calls were dropped or cancelled), the run of the
-    /// user's voice since (start, end; capture times of frames the barge gate passed) and when it
-    /// proved a new turn: a heard caption becomes `new` (and gets the next `turn`) after that.
-    answered_at: Option<Instant>,
-    voice_run: Option<(Instant, Instant)>,
-    voice_proven: Option<(Instant, Instant)>,
-    voice_used: Option<Instant>,
-    turn: u64,
     started: Instant,
     /// The current link answered its setup.
     live: bool,
@@ -759,9 +731,9 @@ impl Session {
             Who::Heard => &mut self.heard,
             Who::Said => &mut self.said,
         };
-        if let Some((text, done, new, turn)) = c.poll(now, end) {
+        if let Some((text, done)) = c.poll(now, end) {
             self.emit(match who {
-                Who::Heard => NovaEvent::Heard { text, done, new, turn },
+                Who::Heard => NovaEvent::Heard { text, done },
                 Who::Said => NovaEvent::Said { text, done },
             });
         }
@@ -958,7 +930,6 @@ impl Session {
         }
         let ids: Vec<String> = self.pending.drain().map(|(id, _)| id).collect();
         tracing::info!(area = "nova", count = ids.len(), why, "nova tool calls dropped");
-        self.answered(Instant::now());
         self.emit(NovaEvent::ToolCancel { ids });
         // never stuck at `working`: nothing runs any more
         self.calls_settled(true);
@@ -976,34 +947,7 @@ impl Session {
             "nova tool"
         );
         self.send(link, nova_live::tool_response(&p.call_id, &p.name, result));
-        self.answered(Instant::now());
         self.calls_settled(false);
-    }
-
-    /// A tool answer went to Gemini, or calls were dropped or cancelled (an answer may be lost
-    /// with them): the user's voice must prove a new turn from now on.
-    fn answered(&mut self, now: Instant) {
-        self.answered_at = Some(now);
-        self.voice_proven = None;
-    }
-
-    /// A voice frame of the user (the barge gate let it through) captured at `cap`, `dt` long:
-    /// extends the run of voice it belongs to (gaps up to `PROOF_GAP`). A run that started at
-    /// least `PROOF_AFTER` past the last answer (never one already going on at the answer) and
-    /// lasted `PROOF_VOICE` proves a new turn from the moment it was reached.
-    fn count_voice(&mut self, cap: Instant, dt: Duration) {
-        let start = cap.checked_sub(dt).unwrap_or(cap);
-        let run = match self.voice_run {
-            Some((s, end)) if start <= end + PROOF_GAP && cap >= s => (s, cap.max(end)),
-            _ => (start, cap),
-        };
-        self.voice_run = Some(run);
-        let Some(a) = self.answered_at else { return };
-        // one run proves one turn
-        let fresh = self.voice_used != Some(run.0);
-        if fresh && self.voice_proven.is_none() && run.0 >= a + PROOF_AFTER && run.1 - run.0 >= PROOF_VOICE {
-            self.voice_proven = Some((run.0, run.1));
-        }
     }
 
     /// No call left: `working` goes on to `thinking` (the reply comes next) or, after a cancel,
@@ -1087,7 +1031,7 @@ impl Session {
                     self.notice("device", MIC_LOST_TEXT.to_string());
                     return Out::End("mic");
                 }
-                Ev::Mic(Some(MicEvent::Frame(f, cap))) => self.on_frame(&f, cap, link),
+                Ev::Mic(Some(MicEvent::Frame(f))) => self.on_frame(&f, link),
                 Ev::Result(Some((id, result))) => self.on_result(id, result, link),
                 Ev::Result(None) => self.results_open = false,
                 Ev::Tick => {
@@ -1174,16 +1118,6 @@ impl Session {
                 self.last_heard = now;
                 // late pieces (they often come after the reply began) join the same caption
                 self.heard.push(&t, now);
-                // the user spoke after the last tool answer: this caption has their new words and
-                // the next turn number (a late piece of the words before it, without new voice,
-                // never sets it). The proof is in hand, so this piece came after that voice.
-                if let Some((s, _)) = self.voice_proven.filter(|_| !self.heard.new) {
-                    self.voice_proven = None;
-                    self.voice_used = Some(s);
-                    self.turn += 1;
-                    self.heard.new = true;
-                    self.heard.turn = self.turn;
-                }
                 // only words of a new turn (the user spoke since the last reply ended) lead to
                 // `thinking`; a late piece of the last turn does not
                 if !self.in_turn
@@ -1247,7 +1181,7 @@ impl Session {
                         let id = (self.nova.calls.fetch_add(1, Ordering::Relaxed) + 1).to_string();
                         self.pending.insert(id.clone(), Pending { call_id: c.id, name: c.name.clone(), at: now });
                         self.heard_at = None;
-                        self.emit(NovaEvent::Tool { id, name: c.name, args: c.args, turn: self.turn });
+                        self.emit(NovaEvent::Tool { id, name: c.name, args: c.args });
                         self.set_state("working");
                         continue;
                     } else {
@@ -1256,7 +1190,6 @@ impl Session {
                         json!({ "error": "Not available yet." })
                     };
                     self.send(link, nova_live::tool_response(&c.id, &c.name, answer));
-                    self.answered(now);
                 }
             }
             ServerMsg::GoAway { ms } => {
@@ -1274,7 +1207,6 @@ impl Session {
                         self.pending.remove(id);
                     }
                     tracing::info!(area = "nova", count = off.len(), "nova tool calls cancelled");
-                    self.answered(now);
                     self.emit(NovaEvent::ToolCancel { ids: off });
                     self.calls_settled(true);
                 }
@@ -1284,10 +1216,8 @@ impl Session {
         None
     }
 
-    /// One microphone frame, captured at `cap` (never later than now).
-    fn on_frame(&mut self, f: &[i16], cap: Instant, link: &Link) {
+    fn on_frame(&mut self, f: &[i16], link: &Link) {
         let now = Instant::now();
-        let cap = cap.min(now);
         let lv = nova_audio::level(f);
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
         self.mic_level = lv;
@@ -1322,13 +1252,7 @@ impl Session {
             }
             return;
         }
-        let gate = self.gate.feed(lv, playing, dt);
-        // the user's own voice: what the gate lets through (during playback only a barge-in),
-        // timed by when it was captured
-        if voice && !matches!(gate, Gate::Hold) {
-            self.count_voice(cap, Duration::from_millis(u64::from(dt)));
-        }
-        match gate {
+        match self.gate.feed(lv, playing, dt) {
             Gate::Hold => {}
             Gate::Send => {
                 if voice {
@@ -1485,7 +1409,7 @@ pub fn start_talk(
 
 /// Sandbox mode's microphone: a quiet voice (level 0.3) for 1.2 s, then nothing.
 fn sandbox_mic() -> nova_audio::FakeMic {
-    let mut m = nova_audio::FakeMic::new(vec![MicEvent::Frame(vec![260; nova_audio::FRAME], Instant::now()); 30]);
+    let mut m = nova_audio::FakeMic::new(vec![MicEvent::Frame(vec![260; nova_audio::FRAME]); 30]);
     m.pace = Duration::from_millis(40);
     m
 }
@@ -1769,7 +1693,7 @@ mod tests {
     fn voice(level: f32) -> MicEvent {
         // a constant signal's level is its RMS in dBFS mapped -60..0 to 0..1
         let amp = (32767.0 * 10f32.powf((level * 60.0 - 60.0) / 20.0)).round() as i16;
-        MicEvent::Frame(vec![amp; nova_audio::FRAME], Instant::now())
+        MicEvent::Frame(vec![amp; nova_audio::FRAME])
     }
 
     impl Rig {
@@ -1988,7 +1912,7 @@ mod tests {
         assert_eq!(r.next().await, Some(NovaEvent::Mic { on: true }));
         // 3.2 s of words before the setup is answered: none goes out yet
         for i in 0..80i16 {
-            r.mic(MicEvent::Frame(vec![1_000 + i; nova_audio::FRAME], Instant::now()));
+            r.mic(MicEvent::Frame(vec![1_000 + i; nova_audio::FRAME]));
             sleep_ms(40).await;
         }
         assert!(c.out.try_recv().is_err(), "nothing is sent before the setup is answered");
@@ -2001,7 +1925,7 @@ mod tests {
         }
         assert_eq!(sent, (5..80).map(|i| 1_000 + i).collect::<Vec<i16>>());
         // later frames go out as they come
-        r.mic(MicEvent::Frame(vec![7; nova_audio::FRAME], Instant::now()));
+        r.mic(MicEvent::Frame(vec![7; nova_audio::FRAME]));
         assert_eq!(first_sample(&c.sent().await), 7);
         r.nova.stop();
         r.end().await;
@@ -2234,8 +2158,7 @@ mod tests {
         for want in [
             "open_claude with the user's instructions",
             "reorganizing a folder or changing code",
-            "read its plan to the user and wait for their yes",
-            "confirmed true",
+            "Before a move or a copy, say what will go where; Helm then asks the user on screen.",
             "When a tool answers choices, ask the user which one; never pick.",
             "Never answer Claude's questions: tell the user to click",
             "Files are only under the sidebar folder.",
@@ -2358,7 +2281,7 @@ mod tests {
         ]))
         .await;
         let e = r.until(|e| matches!(e, NovaEvent::Tool { .. })).await;
-        let NovaEvent::Tool { id, name, args, .. } = e else { unreachable!() };
+        let NovaEvent::Tool { id, name, args } = e else { unreachable!() };
         assert_eq!((name.as_str(), args), ("helm_action", json!({ "id": "win.grid" })));
         assert_ne!(id, "g7", "the page gets Helm's own id");
         r.until(|e| *e == NovaEvent::State { s: "working" }).await;
@@ -2382,221 +2305,6 @@ mod tests {
         nothing_sent(&mut c).await;
         r.nova.stop();
         assert_eq!(r.end().await, "stopped");
-    }
-
-    /// The next `Heard` event as (text, done, new).
-    async fn heard_event(r: &mut Rig) -> (String, bool, bool) {
-        let (text, done, new, _) = heard_turn(r).await;
-        (text, done, new)
-    }
-
-    /// The next `Heard` event as (text, done, new, turn).
-    async fn heard_turn(r: &mut Rig) -> (String, bool, bool, u64) {
-        match r.until(|e| matches!(e, NovaEvent::Heard { .. })).await {
-            NovaEvent::Heard { text, done, new, turn } => (text, done, new, turn),
-            _ => unreachable!(),
-        }
-    }
-
-    /// The next `Tool` event as (id, turn).
-    async fn tool_turn(r: &mut Rig) -> (String, u64) {
-        match r.until(|e| matches!(e, NovaEvent::Tool { .. })).await {
-            NovaEvent::Tool { id, turn, .. } => (id, turn),
-            _ => unreachable!(),
-        }
-    }
-
-    /// The room is quiet for `n` frames (40 ms each).
-    async fn quiet(r: &Rig, n: u32) {
-        for _ in 0..n {
-            r.mic(voice(0.0));
-            sleep_ms(40).await;
-        }
-    }
-
-    /// The user talks for `n` frames (40 ms each, captured as they are sent).
-    async fn talk(r: &Rig, n: u32) {
-        for _ in 0..n {
-            r.mic(voice(0.5));
-            sleep_ms(40).await;
-        }
-    }
-
-    /// A heard caption is `new` only when the user's voice came after the last tool answer: the
-    /// tail of the request and its `done`, a late piece after the caption closed, and Nova's own
-    /// playback never set it; the user speaking after the answer sets it on the first piece.
-    #[tokio::test(start_paused = true)]
-    async fn a_heard_caption_is_new_only_with_the_users_voice_after_a_tool_answer() {
-        let mut r = rig_tools();
-        let (c, _) = r.live().await;
-        // the request: the user speaks, its first piece comes, then the call; the page answers it
-        r.say();
-        sleep_ms(100).await;
-        c.msg(ServerMsg::Heard("Move a".into())).await;
-        assert_eq!(heard_event(&mut r).await, ("Move a".into(), false, false));
-        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
-        // no new turn yet: the call carries turn 0
-        let (id, turn) = tool_turn(&mut r).await;
-        assert_eq!(turn, 0);
-        assert!(r.nova.tool_result(id, json!({ "ok": true, "said": "The plan." })));
-        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
-        // the request's tail and its done arrive after the answer: not new (no voice since)
-        c.msg(ServerMsg::Heard(" into b".into())).await;
-        assert_eq!(heard_event(&mut r).await, ("Move a into b".into(), false, false));
-        sleep_ms(900).await;
-        assert_eq!(heard_event(&mut r).await, ("Move a into b".into(), true, false));
-        // a late piece after the caption closed, with no new voice: a new caption, still not new
-        c.msg(ServerMsg::Heard(" please".into())).await;
-        assert_eq!(heard_event(&mut r).await, (" please".into(), false, false));
-        sleep_ms(900).await;
-        assert_eq!(heard_event(&mut r).await, (" please".into(), true, false));
-        // Nova reads the plan: its echo on the microphone is held by the barge gate, never voice
-        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
-        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
-        echo(&r, 0.3).await;
-        c.msg(ServerMsg::Heard("plan".into())).await;
-        assert_eq!(heard_event(&mut r).await, ("plan".into(), false, false));
-        sleep_ms(900).await;
-        assert_eq!(heard_event(&mut r).await, ("plan".into(), true, false));
-        c.msg(ServerMsg::TurnComplete).await;
-        // the reply has played (and the gate's tail after it is over: the microphone hears the
-        // room for a moment)
-        r.spk().playing = false;
-        sleep_ms(1000).await;
-        quiet(&r, 10).await;
-        // a short sound of the user (under PROOF_VOICE) proves nothing
-        talk(&r, 3).await;
-        c.msg(ServerMsg::Heard("Mm".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Mm".into(), false, false, 0));
-        sleep_ms(900).await;
-        assert_eq!(heard_turn(&mut r).await, ("Mm".into(), true, false, 0));
-        // the user says yes after the answer (PROOF_VOICE of voice): new on its first piece, at
-        // once (no pause needed), with turn 1
-        talk(&r, 8).await;
-        c.msg(ServerMsg::Heard("Yes".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Yes".into(), false, true, 1));
-        // sticky for the caption, done included
-        sleep_ms(900).await;
-        assert_eq!(heard_turn(&mut r).await, ("Yes".into(), true, true, 1));
-        // a late piece after it closed, with no new voice: one run proves one turn
-        c.msg(ServerMsg::Heard(" sure".into())).await;
-        assert_eq!(heard_turn(&mut r).await, (" sure".into(), false, false, 0));
-        sleep_ms(900).await;
-        heard_turn(&mut r).await;
-        // the next call carries the user's last turn
-        c.msg(ServerMsg::ToolCalls(vec![call("g2")])).await;
-        assert_eq!(tool_turn(&mut r).await.1, 1);
-        r.nova.stop();
-        r.end().await;
-    }
-
-    /// The voice that proves a turn is timed by when the microphone captured it: frames captured
-    /// before the answer and processed after it never count.
-    #[tokio::test(start_paused = true)]
-    async fn voice_is_timed_by_its_capture() {
-        let mut r = rig_tools();
-        let (c, _) = r.live().await;
-        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
-        let id = tool_event(&mut r).await;
-        // the user talks while the call runs; the frames reach the session late
-        let mut late = Vec::new();
-        for _ in 0..10 {
-            late.push(voice(0.5));
-            sleep_ms(40).await;
-        }
-        assert!(r.nova.tool_result(id, json!({ "ok": true, "said": "The plan." })));
-        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
-        sleep_ms(500).await;
-        for f in late {
-            r.mic(f);
-        }
-        sleep_ms(50).await;
-        c.msg(ServerMsg::Heard("Move it".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Move it".into(), false, false, 0));
-        sleep_ms(900).await;
-        heard_turn(&mut r).await;
-        // voice captured after the answer does
-        talk(&r, 8).await;
-        c.msg(ServerMsg::Heard("Yes".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Yes".into(), false, true, 1));
-        r.nova.stop();
-        r.end().await;
-    }
-
-    /// Voice right after the answer (under PROOF_AFTER), or a run already going on when the
-    /// answer went out, never proves a turn.
-    #[tokio::test(start_paused = true)]
-    async fn voice_must_start_well_after_the_answer() {
-        let mut r = rig_tools();
-        let (c, _) = r.live().await;
-        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
-        let id = tool_event(&mut r).await;
-        // the user goes on talking through the answer
-        talk(&r, 5).await;
-        assert!(r.nova.tool_result(id, json!({ "ok": true, "said": "The plan." })));
-        // 800 ms more of the same run: long past PROOF_AFTER + PROOF_VOICE, still no proof
-        talk(&r, 20).await;
-        c.msg(ServerMsg::Heard("and then".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("and then".into(), false, false, 0));
-        r.nova.stop();
-        r.end().await;
-    }
-
-    /// A cancelled call counts as answered: the user's voice after it proves a new turn.
-    #[tokio::test(start_paused = true)]
-    async fn a_cancelled_call_starts_the_wait_for_a_new_turn() {
-        let mut r = rig_tools();
-        let (c, _) = r.live().await;
-        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
-        tool_event(&mut r).await;
-        // no answer yet: the user's voice proves nothing
-        talk(&r, 8).await;
-        c.msg(ServerMsg::Heard("Hmm".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Hmm".into(), false, false, 0));
-        sleep_ms(900).await;
-        heard_turn(&mut r).await;
-        c.msg(ServerMsg::ToolCancel(vec!["g1".into()])).await;
-        r.until(|e| matches!(e, NovaEvent::ToolCancel { .. })).await;
-        sleep_ms(400).await;
-        talk(&r, 8).await;
-        c.msg(ServerMsg::Heard("Yes".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Yes".into(), false, true, 1));
-        r.nova.stop();
-        r.end().await;
-    }
-
-    /// A dropped link drops its calls and counts as answered too.
-    #[tokio::test(start_paused = true)]
-    async fn a_dropped_call_starts_the_wait_for_a_new_turn() {
-        let mut r = rig_tools();
-        let (c, _) = r.live().await;
-        c.msg(ServerMsg::Resumable("h1".into())).await;
-        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
-        tool_event(&mut r).await;
-        c.drop_link().await;
-        r.until(|e| matches!(e, NovaEvent::ToolCancel { .. })).await;
-        let mut c2 = r.conn().await;
-        c2.sent().await;
-        c2.msg(ServerMsg::SetupComplete).await;
-        sleep_ms(400).await;
-        talk(&r, 8).await;
-        c2.msg(ServerMsg::Heard("Yes".into())).await;
-        assert_eq!(heard_turn(&mut r).await, ("Yes".into(), false, true, 1));
-        r.nova.stop();
-        r.end().await;
-    }
-
-    /// Before any tool answer nothing is new (only a yes to a plan needs it).
-    #[tokio::test(start_paused = true)]
-    async fn no_caption_is_new_before_a_tool_answer() {
-        let mut r = rig_tools();
-        let (c, _) = r.live().await;
-        r.say();
-        sleep_ms(100).await;
-        c.msg(ServerMsg::Heard("Hello".into())).await;
-        assert_eq!(heard_event(&mut r).await, ("Hello".into(), false, false));
-        r.nova.stop();
-        r.end().await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -2696,7 +2404,7 @@ mod tests {
         let task = tokio::spawn(fut);
         let mut all = Vec::new();
         while let Some(e) = rx.recv().await {
-            if let NovaEvent::Tool { id, name, args, .. } = &e {
+            if let NovaEvent::Tool { id, name, args } = &e {
                 assert_eq!((name.as_str(), args), ("helm_action", &json!({ "id": "win.grid" })));
                 assert!(nova.tool_result(id.clone(), json!({ "ok": true })));
             }
@@ -2775,7 +2483,7 @@ mod tests {
         c.msg(ServerMsg::Said("Hi".into())).await;
         c.msg(ServerMsg::TurnComplete).await;
         let e = r.until(|e| matches!(e, NovaEvent::Heard { done: true, .. })).await;
-        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true, new: false, turn: 0 });
+        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true });
         r.spk().playing = false;
         r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
         // one more late piece after the turn: a caption of its own, done after its pause, no thinking
@@ -2922,7 +2630,7 @@ mod tests {
         assert!(t0.elapsed() >= THINK_AFTER, "{:?}", t0.elapsed());
         // the words are done after a pause of 800 ms
         let e = r.until(|e| matches!(e, NovaEvent::Heard { done: true, .. })).await;
-        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true, new: false, turn: 0 });
+        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true });
         c.msg(ServerMsg::Audio(vec![500; 100])).await;
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
         r.nova.stop();
@@ -2995,7 +2703,7 @@ mod tests {
         r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
         assert_eq!(
             r.until(|e| matches!(e, NovaEvent::Heard { .. })).await,
-            NovaEvent::Heard { text: "Good morning".into(), done: true, new: false, turn: 0 }
+            NovaEvent::Heard { text: "Good morning".into(), done: true }
         );
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
         assert_eq!(
@@ -3403,8 +3111,8 @@ mod tests {
             NovaEvent::Mic { on: true },
             NovaEvent::Notice { kind: "refused", text: "Google refused the key Key a. Using Key b instead.".into() },
             NovaEvent::State { s: "listening" },
-            NovaEvent::Heard { text: "Good morning".into(), done: false, new: false, turn: 0 },
-            NovaEvent::Heard { text: "Good morning".into(), done: true, new: false, turn: 0 },
+            NovaEvent::Heard { text: "Good morning".into(), done: false },
+            NovaEvent::Heard { text: "Good morning".into(), done: true },
             NovaEvent::State { s: "speaking" },
             NovaEvent::Said { text: "Good morning.".into(), done: false },
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: false },
@@ -3433,7 +3141,7 @@ mod tests {
             NovaEvent::Notice { kind: "text", text: nova_ladder::TEXT_TEXT.into() },
             NovaEvent::State { s: "listening" },
             NovaEvent::State { s: "thinking" },
-            NovaEvent::Heard { text: "Good morning".into(), done: true, new: false, turn: 0 },
+            NovaEvent::Heard { text: "Good morning".into(), done: true },
             NovaEvent::State { s: "speaking" },
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: true },
             NovaEvent::State { s: "listening" },
