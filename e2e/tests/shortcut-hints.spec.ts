@@ -29,10 +29,15 @@ const board = (page: Page) => js(page, 'document.activeElement?.blur()');
 /** The first terminal's light, as `title|aria-keyshortcuts`. */
 const light = (page: Page, cls: string) =>
   js<string>(page, `(t=>{const b=t.el.querySelector('.${cls}');return b.title+'|'+(b.getAttribute('aria-keyshortcuts')||'')})(tiles.find(t=>t.kind==='term'))`);
-/** Opens the bar's menu on a terminal's button and reads each item's right column, then closes it. */
-async function barMenu(page: Page) {
-  const btn = page.locator('#strip .items button').first();
-  await btn.click({ button: 'right' });
+/** Opens the bar's menu on the button of the front window (`front`) or of one that is not in front, reads each item's
+ *  right column, then closes it. The menu's window is only the one the keys act on when it is the front one. */
+async function barMenu(page: Page, which: 'front' | 'other' = 'front') {
+  const i = await js<number>(
+    page,
+    `[...strip.querySelectorAll('.items button')].findIndex(b=>(b._tile===front)===${which === 'front'}&&b._tile.kind==='term')`,
+  );
+  expect(i).toBeGreaterThanOrEqual(0);
+  await page.locator('#strip .items button').nth(i).click({ button: 'right' });
   await expect(page.locator('.menu .mi').first()).toBeVisible();
   const rows = await page.locator('.menu .mi').evaluateAll((els) =>
     Object.fromEntries(els.map((e) => [e.querySelector('.nm')!.textContent, e.querySelector('.sub')?.textContent ?? ''])),
@@ -50,6 +55,9 @@ async function openKeys(page: Page) {
 
 bodies.push(['hints show the keys', async (page, errors, w) => {
   await ready(page);
+  // two terminals, the newer one in front, so the bar has a window that is and one that is not
+  await js(page, 'newTerm()');
+  await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='term'&&!t.el.classList.contains('closing')).length")).toBeGreaterThanOrEqual(2);
   await board(page);
 
   // the bar's right-click menu: keys in the right column
@@ -68,6 +76,13 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
   expect(rows['Unfold all']).toBe(foldAll);
   // Show names the window's own digit
   expect(rows['Show']).toMatch(/^Ctrl\+Shift\+[1-9]$/);
+  // a window that is not in front: its Show keeps the digit, but Minimize, Fold and Close show no keys (they act on the front window)
+  const other = await barMenu(page, 'other');
+  expect(other['Show']).toMatch(/^Ctrl\+Shift\+[1-9]$/);
+  expect(other['Minimize']).toBe('');
+  expect(other['Fold']).toBe('');
+  expect(other['Close']).toBe('');
+  expect(other['Grid']).toBe('Ctrl+Shift+F1');
 
   // the board's right-click: Claude here
   await page.locator('#board').click({ button: 'right', position: { x: 5, y: 5 } });
@@ -111,6 +126,9 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
   expect(await js(page, "document.getElementById('drift-btn').title")).toBe('Drift: a game behind the windows (Ctrl+Shift+G)');
   expect(await js(page, "document.querySelector('.ck-pill.ic').title")).toBe('Cockpit (Ctrl+.)');
   expect(await js(page, "document.querySelector('#ck-panel [data-ck=panel]').title")).toBe('Hide (Ctrl+.)');
+  // the cockpit's Needs you tab: agent.inbox (Ctrl+Shift+.)
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+.)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+Period');
   expect(await js<string>(page, "document.getElementById('ck-need').title")).toMatch(
     /^(Nothing is waiting on you \(Ctrl\+J\)|\d+ waiting on you\. Click or press Ctrl\+J for the next one)$/,
   );
@@ -150,6 +168,14 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   // a window made after the change gets the new keys at once
   await js(page, 'newTerm()');
   expect(await js<string>(page, "tiles.filter(t=>t.kind==='term').at(-1).el.querySelector('.l-close').title")).toBe('Close (Ctrl+Shift+W)');
+
+  // the Needs you tab follows agent.inbox
+  await openKeys(page);
+  await row(page, 'agent.inbox').locator('.hk-k').click();
+  await page.keyboard.press('Control+Shift+KeyU');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.prefs')).toHaveCount(0);
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+U)');
 
   // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
   await openKeys(page);

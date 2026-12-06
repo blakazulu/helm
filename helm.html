@@ -2424,7 +2424,7 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
   <div class="gpop" id="gpop" role="tooltip"></div>
   <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
   <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" data-key="agent.panel" data-tl="Hide" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
-   <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
+   <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true" data-key="agent.inbox" data-tl="Needs you">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
     <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
     <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
@@ -2995,7 +2995,8 @@ function hkHint(el){
   if(el.hasAttribute('data-tip')){if(k&&el.dataset.kbd!==k)el.dataset.kbd=k;}
   else if(tl!=null){const t=hkTip(id,tl,n);if(!t)el.removeAttribute('title');else if(el.title!==t)el.title=t;}
   if(el.getAttribute('aria-hidden')==='true')return;
-  const a=hkAria(id,n);if(a)el.setAttribute('aria-keyshortcuts',a);else el.removeAttribute('aria-keyshortcuts');
+  const a=hkAria(id,n);
+  if(a){if(el.getAttribute('aria-keyshortcuts')!==a)el.setAttribute('aria-keyshortcuts',a);}else if(el.hasAttribute('aria-keyshortcuts'))el.removeAttribute('aria-keyshortcuts');
 }
 const hkHints=root=>(root||document).querySelectorAll('[data-key][data-tl],[data-key][data-tip]').forEach(hkHint);
 /* the same for markup built as text: data-key, data-tl and the tooltip, to put inside a tag */
@@ -3157,7 +3158,7 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
  /* Nova (see "Settings > Nova" below): the studio (voice and personality), and the keys, which live in the Helm app (the demo only says so) */
  novaStudio:()=>novaStudioHTML(),
- novaShow:()=>`<div class="pf-row"${hkAttrs('app.nova','Show Nova on the board')}><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
+ novaShow:()=>`<div class="pf-row"><div class="lb"${hkAttrs('app.nova','Show Nova on the board')}>Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
  /* round 37 A: the microphone and speaker Nova uses (filled by novaPaint once the prefs and devices are read) */
  novaMic:()=>`<div class="pf-row"><div class="lb">Microphone</div><select data-nv-dev="mic" aria-label="Microphone"${novaReady()?'':' disabled'}>${novaDevOpts('mic')}</select></div>`,
  novaSpk:()=>`<div class="pf-row"><div class="lb">Speaker</div><select data-nv-dev="speaker" aria-label="Speaker"${novaReady()?'':' disabled'}>${novaDevOpts('speaker')}</select></div>`,
@@ -6502,8 +6503,8 @@ $('#files-btn').addEventListener('click',e=>{
 });
 /* right-clicking the Files button opens the same list */
 $('#files-btn').addEventListener('contextmenu',e=>{e.preventDefault();if(!(menu&&menu.dataset.from==='files'))e.currentTarget.click();});
-/* with keys, the bar's menu shows the window shortcuts (they act on the front window) in its right column; the Files list's menu does not */
-const winItems=(t,keys)=>{const hs=id=>keys?hkSub(id):'',n=hkOrder().indexOf(t)+1;
+/* with keys, the bar's menu shows the window shortcuts in its right column, Minimize, Fold and Close only for the front window (the keys act on that one); the Files list's menu shows none */
+const winItems=(t,keys)=>{const hs=id=>keys&&t===front?hkSub(id):'',n=hkOrder().indexOf(t)+1;
   return [['◎','Show',t.color,()=>jump(t),keys&&n>=1&&n<=9?hkSub('win.jump',n):''],...(canMin(t)&&!t.mz?[['↓','Minimize',t.color,()=>minimize(t),hs('win.minimize')]]:[]),['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>fold(t),hs('win.fold')],['×','Close','#FF5F57',()=>requestClose(t),hs('win.close')]];};
 /* show a window: back from the bar, unfolded, in front, a ping around it (amber while its agent waits on you; not
    after a restore, which already shows where it went). instant: from a key, no restore animation */
@@ -9268,7 +9269,7 @@ function wkSend(t,el){
   const picked=!got.length?'':k.items.length===1?got[0][1]:got.map(([n,v])=>n+': '+v).join(', ');
   const text=picked&&note?picked+' - '+note:picked||note;
   const from=t.ckTray?.contains(el)&&!wkStill(t)?wkAt(t,el):null,done=JSON.stringify(k.items);ckLock(el);
-  if(!ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text}))return;
+  if(!ckTryAnswer(t,el.closest('.ck-ask')?.dataset.key??'',{text}))return;
   t.wkDone=done;if(!from)return;
   /* the answer flies to the prompt */
   const s=document.createElement('span');s.className='said';s.textContent=text;wkFx(t).appendChild(s);
@@ -9626,11 +9627,11 @@ function ckClick(e){
   const host=el.closest('[data-aid]'),t=host?tiles.find(x=>x.aid===host.dataset.aid):tiles.find(x=>x.ckTray&&x.ckTray.contains(el));
   const act=el.dataset.ck;
   switch(act){
-    case 'answer':if(t){ckLock(el);ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});}break;
+    case 'answer':if(t){ckLock(el);ckTryAnswer(t,el.closest('.ck-ask')?.dataset.key??'',el.dataset.text!=null?{text:el.dataset.text}:{opt:el.dataset.opt});}break;
     case 'pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]);p[+el.dataset.i]=el.dataset.v;ckPaint();}break;
     case 'wk-pick':if(t){const a=t.ag,p=a.picks||(a.picks=[]),i=+el.dataset.i;p[i]=p[i]===el.dataset.v?'':el.dataset.v;ckPaint();}break;
     case 'wk-send':if(t)wkSend(t,el);break;
-    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckLock(el);ckTryAnswer(t,el.closest('[data-key]')?.dataset.key??'',{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
+    case 'send-picks':if(t){const a=t.ag,k=a.ask;if(!k?.items)break;const p=a.picks||[];if(k.items.some((_,i)=>!p[i])){toast('Pick yes or no for each question');break;}ckLock(el);ckTryAnswer(t,el.closest('.ck-ask')?.dataset.key??'',{text:k.items.map((_,i)=>(i+1)+': '+p[i]).join(', ')});}break;
     case 'show-tray':if(t)ckFocus(t);break;
     case 'tray-off':case 'show-term':if(t){t.ag.trayOff=true;ckPaint();t.term?.focus();}break;
     case 'focus':if(t)ckFocus(t);break;
