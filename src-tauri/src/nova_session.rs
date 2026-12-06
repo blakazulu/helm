@@ -51,7 +51,7 @@ use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Every tool answers ok, or an error: say briefly what happened, in the user's language, and when Helm asks a question on screen, tell the user to answer it. When nothing in your tools does what the user asks, say you cannot do that yet.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Before a move or a copy runs, read its plan to the user and wait for their yes; only then call again with confirmed true. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error: say briefly what you did or what happened, in the user's language, and when Helm asks a question on screen, tell the user to answer it. When nothing in your tools does what the user asks, say you cannot do that yet.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
 pub const TALK_RULE: &str = "Right now you can only talk: you cannot act in Helm. If asked to do something, say that you can only talk right now.";
 /// The system instruction of the `voice` sample.
@@ -2150,6 +2150,30 @@ mod tests {
         r.end().await;
     }
 
+    /// The rules Nova acts by (spec "Nova acts"): bigger jobs go to Claude, a move or copy waits for the
+    /// user's yes, choices are asked, Claude's questions are the user's, files stay under the sidebar
+    /// folder, and Nova says briefly what it did. The talk-only rule says it cannot act.
+    #[test]
+    fn the_act_rules_say_how_nova_acts() {
+        for want in [
+            "open_claude with the user's instructions",
+            "reorganizing a folder or changing code",
+            "read its plan to the user and wait for their yes",
+            "confirmed true",
+            "When a tool answers choices, ask the user which one; never pick.",
+            "Never answer Claude's questions: tell the user to click",
+            "Files are only under the sidebar folder.",
+            "say briefly what you did",
+            "never run an action the user did not ask for",
+        ] {
+            assert!(ACT_RULES.contains(want), "ACT_RULES lacks {want:?}");
+        }
+        assert!(!ACT_RULES.contains('\u{2013}') && !ACT_RULES.contains('\u{2014}'));
+        let p = NovaPrefs::default();
+        assert!(system_text(&p, true).ends_with(ACT_RULES));
+        assert!(system_text(&p, false).ends_with(TALK_RULE));
+    }
+
     #[test]
     fn sample_log_words_are_checked() {
         assert_eq!(sample_kind_word("voice"), "voice");
@@ -3137,10 +3161,56 @@ mod tests {
     #[ignore]
     async fn live_rungs_setup() {
         let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+        live_setup_on_every_rung(&key, sandbox_tools()).await;
+    }
+
+    /// The page's real tool catalog against Google's real Live models: each Live rung answers the
+    /// setup (system text of the default prefs, the catalog after end_conversation) within 15 s.
+    /// `NOVA_CATALOG` is a file holding `novaTools()`'s JSON; get it from the demo page (preview
+    /// served on port 5517, see CLAUDE.md):
+    /// `agent-browser open http://localhost:5517/_preview.html` then
+    /// `agent-browser eval "JSON.stringify(novaTools())" > catalog.json` (a quoted JSON string, as
+    /// the CLI prints it, is read too), or `copy(JSON.stringify(novaTools()))` in the page's console.
+    /// Then `NOVA_CATALOG=catalog.json GEMINI_API_KEY=... cargo test --manifest-path
+    /// src-tauri/Cargo.toml --lib -- nova_session::tests::live_catalog_setup --ignored --nocapture`.
+    /// The catalog first passes `nova_live::tool_list`, as `nova_start` checks it. Prints the
+    /// catalog's size, the rung, model and outcome only, never the key.
+    #[tokio::test]
+    #[ignore]
+    async fn live_catalog_setup() {
+        let path = std::env::var("NOVA_CATALOG").expect("set NOVA_CATALOG to the catalog file to run this test");
+        let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+        let tools = catalog_from(&std::fs::read_to_string(&path).expect("read NOVA_CATALOG"));
+        println!("catalog: {} tools, {} bytes", tools.len(), serde_json::to_string(&tools).unwrap().len());
+        live_setup_on_every_rung(&key, tools).await;
+    }
+
+    /// `novaTools()`'s JSON, or that JSON as a quoted string (what a CLI eval prints), checked as
+    /// `nova_start` checks it.
+    fn catalog_from(text: &str) -> Vec<Value> {
+        let text = text.trim_start_matches('\u{feff}').trim();
+        let mut v: Value = serde_json::from_str(text).expect("the catalog is not JSON");
+        if let Value::String(s) = &v {
+            v = serde_json::from_str(s).expect("the quoted catalog is not JSON");
+        }
+        nova_live::tool_list(v).expect("nova_start would refuse this catalog")
+    }
+
+    #[test]
+    fn a_catalog_file_is_read_plain_or_quoted() {
+        let plain = r#"[{"name":"helm_action","description":"d","parameters":{"type":"object","properties":{"id":{"type":"string"}}}}]"#;
+        let a = catalog_from(plain);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0]["name"], "helm_action");
+        let quoted = serde_json::to_string(plain).unwrap();
+        assert_eq!(catalog_from(&format!("\u{feff}{quoted}\n")), a);
+    }
+
+    async fn live_setup_on_every_rung(key: &str, tools: Vec<Value>) {
         let mut bad = Vec::new();
         for (i, (rung, name, _)) in LADDER.iter().enumerate() {
             let Rung::Live(model) = rung else { continue };
-            let outcome = match crate::nova_link::LiveConnect.connect(key.clone()).await {
+            let outcome = match crate::nova_link::LiveConnect.connect(key.to_string()).await {
                 Err(f) => format!("connect failed: {f:?}"),
                 Ok(mut link) => {
                     let setup = nova_live::setup_message(&SetupOpts {
@@ -3148,7 +3218,7 @@ mod tests {
                         voice: "charon".into(),
                         system: system_text(&NovaPrefs::default(), true),
                         resume: None,
-                        tools: sandbox_tools(),
+                        tools: tools.clone(),
                     });
                     let _ = link.tx.send(setup.to_string());
                     let answer = tokio::time::timeout(Duration::from_secs(15), async {

@@ -1759,15 +1759,16 @@ pub async fn nova_prefs_set(prefs: nova::NovaPrefs) -> Result<nova::NovaPrefs, S
 
 /// Starts a Nova conversation: picks a key and rung, opens the speaker and the microphone,
 /// then runs the session on Tauri's runtime, telling the page through `on_event`. `tools` is the
-/// page's tool catalog (`novaTools()`; checked by `nova_live::tool_list`, at most 32 KB). Errors:
-/// `EBUSY` (a session or sample runs), `ENOKEY` (no usable key), `ENOMIC`, `EINVAL` (the tools).
+/// page's tool catalog (`novaTools()`; checked by `nova_live::tool_list`, at most 32 KB): a catalog
+/// the check refuses starts Nova without tools, talking only (`nova_live::tools_or_talk` logs it).
+/// Errors: `EBUSY` (a session or sample runs), `ENOKEY` (no usable key), `ENOMIC`.
 #[tauri::command]
 pub async fn nova_start(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
     on_event: Channel<nova_session::NovaEvent>,
     tools: Option<serde_json::Value>,
 ) -> Result<(), String> {
-    let tools = crate::nova_live::tool_list(tools.unwrap_or(serde_json::Value::Null))?;
+    let tools = crate::nova_live::tools_or_talk(tools.unwrap_or(serde_json::Value::Null));
     let session = state.inner().clone();
     let run = blocking(move || {
         timed_with("nova", "start", OkLevel::Info, |kv| {

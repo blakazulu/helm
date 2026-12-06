@@ -52,6 +52,15 @@ fn tool_name_ok(n: &str) -> bool {
     !n.is_empty() && n.len() <= 64 && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
+/// `nova_start`'s tools: the checked list, or none when the check refuses it, so Nova still starts
+/// and only talks (the system text then says so). One log line with the refusal's fixed reason.
+pub fn tools_or_talk(v: Value) -> Vec<Value> {
+    tool_list(v).unwrap_or_else(|e| {
+        tracing::warn!(area = "nova", reason = %e, "nova tools refused, talking only");
+        Vec::new()
+    })
+}
+
 /// The page's tool list (`nova_start`), checked: an array of objects, each with a name (letters,
 /// digits and `_`, never `end_conversation`, never twice), an optional string description and an
 /// optional object `parameters`; nothing else is kept. At most `TOOLS_MAX` of them in at most
@@ -376,6 +385,18 @@ mod tests {
         // the log's word: Helm's own names only
         assert_eq!(tool_word("helm_action"), "helm_action");
         assert_eq!(tool_word("rm_rf_everything"), "other");
+    }
+
+    #[test]
+    fn a_refused_catalog_leaves_nova_talking_only() {
+        // a list Rust refuses: no tools (the session starts and only talks), never an error
+        assert_eq!(tools_or_talk(json!([{ "name": "end_conversation" }])), Vec::<Value>::new());
+        assert_eq!(tools_or_talk(json!("not a list")), Vec::<Value>::new());
+        let long = json!([{ "name": "a", "description": "x".repeat(TOOLS_MAX_BYTES) }]);
+        assert!(tools_or_talk(long).is_empty());
+        // a good one is kept as tool_list keeps it
+        assert_eq!(tools_or_talk(json!([{ "name": "a_1", "extra": 1 }])), vec![json!({ "name": "a_1" })]);
+        assert!(tools_or_talk(Value::Null).is_empty());
     }
 
     #[test]
