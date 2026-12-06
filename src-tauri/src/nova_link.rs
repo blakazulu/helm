@@ -42,11 +42,6 @@ pub type BoxFut<T> = Pin<Box<dyn Future<Output = T> + Send>>;
 /// Opens links. `connect` gets the key's secret; it never returns or logs it.
 pub trait Connect: Send + Sync + 'static {
     fn connect(&self, secret: String) -> BoxFut<Result<Link, Fail>>;
-    /// The text rung (Gemini 3.5 Flash Lite with Windows' voice) is not built yet: `None` ends
-    /// the session with the `text` notice. Sandbox mode answers a failure for its test keys.
-    fn text(&self, _secret: &str) -> Option<Fail> {
-        None
-    }
 }
 
 // ---- the real socket ------------------------------------------------------------------------
@@ -165,13 +160,14 @@ fn err_kind(e: &tungstenite::Error) -> &'static str {
 // ---- sandbox mode ---------------------------------------------------------------------------
 
 /// Sandbox mode's link: no network. A secret starting `bad-` is refused (`Invalid`), `quota-`
-/// is out of quota on every rung (the text rung too, so the ladder walks to `out`); anything
-/// else plays a short scripted exchange after the setup (with `nova_session`'s sandbox
-/// microphone, which talks for the first 1.2 s, so `thinking` never shows).
+/// is out of quota on every rung (`nova_text::SandboxText` answers the same on the text rung,
+/// so the ladder walks to `out`); anything else plays a short scripted exchange after the
+/// setup (with `nova_session`'s sandbox microphone, which talks for the first 1.2 s, so
+/// `thinking` never shows).
 pub struct SandboxConnect;
 
 impl SandboxConnect {
-    fn fail_of(secret: &str) -> Option<Fail> {
+    pub(crate) fn fail_of(secret: &str) -> Option<Fail> {
         if secret.starts_with("bad-") {
             Some(Fail::Invalid)
         } else if secret.starts_with("quota-") {
@@ -227,9 +223,5 @@ impl Connect for SandboxConnect {
             });
             Ok(Link { tx: out_tx, rx: in_rx })
         })
-    }
-
-    fn text(&self, secret: &str) -> Option<Fail> {
-        Self::fail_of(secret)
     }
 }

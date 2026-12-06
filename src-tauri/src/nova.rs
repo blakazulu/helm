@@ -434,6 +434,11 @@ pub fn voices_with(
 
 /// An HTTPS agent for Google: Windows' certificates, 10 s for a whole call, statuses as answers.
 fn agent() -> ureq::Agent {
+    agent_for(Duration::from_secs(10))
+}
+
+/// The same, with its own time for a whole call (Nova's text rung).
+pub(crate) fn agent_for(timeout: Duration) -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
         .https_only(true)
@@ -443,7 +448,7 @@ fn agent() -> ureq::Agent {
                 .root_certs(ureq::tls::RootCerts::PlatformVerifier)
                 .build(),
         )
-        .timeout_global(Some(Duration::from_secs(10)))
+        .timeout_global(Some(timeout))
         .user_agent("Helm")
         .build()
         .into()

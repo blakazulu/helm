@@ -72,6 +72,7 @@
     "nova_audio.rs": { "tags": ["@nova"] },
     "nova_link.rs": { "tags": ["@nova"] },
     "nova_session.rs": { "tags": ["@nova"] },
+    "nova_text.rs": { "tags": ["@nova"] },
     "os.rs": { "tags": ["@boot", "@sidebar"] },
     "patch_check.rs": { "tags": ["@terminal"] },
     "perf.rs": { "tags": ["@boot"] },

@@ -25,6 +25,7 @@ mod nova_ladder;
 mod nova_link;
 mod nova_live;
 mod nova_session;
+mod nova_text;
 mod os;
 mod patch_check;
 mod perf;

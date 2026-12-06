@@ -8,7 +8,9 @@
 //! microphone frames (through `BargeGate`), a 33 ms tick (levels, captions, `thinking`,
 //! playback drained, quiet) and the stop signal. Connect failures go to the ladder (its notice
 //! is sent) and the next pick is tried; a dropped link with a resumption handle reconnects on
-//! the same key and rung, up to `RECONNECTS` times in a row. Every end stops the microphone and
+//! the same key and rung, up to `RECONNECTS` times in a row. A conversation whose pick is the
+//! ladder's text rung is handed to `nova_text::run` (a text model and Windows' voice), with the
+//! session's `Ui`, microphone, speaker and stop signal. Every end stops the microphone and
 //! the speaker, closes the socket, then sends `State{resting}` and `Ended` last.
 //!
 //! Logs: states of the session, rung, counts, timings and failure kinds only; never
@@ -31,6 +33,7 @@ use crate::nova_audio::{self, BargeGate, DeviceUse, Gate, Mic, MicEvent, Speaker
 use crate::nova_ladder::{self, LADDER, Ladder, Notice, Pick, Rung};
 use crate::nova_link::{Connect, Link, LinkIn};
 use crate::nova_live::{self, Fail, ServerMsg, SetupOpts};
+use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. You cannot act on the computer yet: if asked to, say that this comes in a later update. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
@@ -38,11 +41,11 @@ pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a
 pub const SAMPLE_SYSTEM: &str = "Read the user's text aloud exactly as written, nothing else.";
 
 const MIC_DEFAULT_TEXT: &str = "The microphone you picked is not connected. Using the default.";
-const MIC_LOST_TEXT: &str = "The microphone stopped working.";
-const SPEAKER_LOST_TEXT: &str = "The speaker stopped working.";
+pub(crate) const MIC_LOST_TEXT: &str = "The microphone stopped working.";
+pub(crate) const SPEAKER_LOST_TEXT: &str = "The speaker stopped working.";
 
 /// A microphone level at least this loud is the user's voice (quiet and `thinking` rules).
-const VOICE_LEVEL: f32 = 0.08;
+pub(crate) const VOICE_LEVEL: f32 = 0.08;
 /// No voice and no playback this long ends a session (`quiet`).
 pub const QUIET: Duration = Duration::from_secs(20);
 /// The same in sandbox mode.
@@ -54,9 +57,9 @@ const CAPTION_PAUSE: Duration = Duration::from_millis(800);
 /// At most one caption update per stream in this time (10 a second).
 const CAPTION_EVERY: Duration = Duration::from_millis(100);
 /// The engine's tick: levels at most 30 a second.
-const TICK: Duration = Duration::from_millis(33);
+pub(crate) const TICK: Duration = Duration::from_millis(33);
 /// A level change smaller than this is not sent.
-const LEVEL_STEP: f32 = 0.02;
+pub(crate) const LEVEL_STEP: f32 = 0.02;
 /// How long the server may take to answer the setup.
 const SETUP_WAIT: Duration = Duration::from_secs(15);
 /// Reconnects with the resumption handle in a row before the session is `lost`.
@@ -67,7 +70,7 @@ const GOODBYE_WAIT: Duration = Duration::from_millis(2_500);
 /// The longest the goodbye waits for its turn to complete before it ends once playback is done.
 const GOODBYE_CAP: Duration = Duration::from_secs(8);
 /// A microphone level older than this (no frames came) counts as silence.
-const MIC_STALE: Duration = Duration::from_millis(150);
+pub(crate) const MIC_STALE: Duration = Duration::from_millis(150);
 /// The longest a sample runs.
 const SAMPLE_MAX: Duration = Duration::from_secs(15);
 
@@ -91,6 +94,50 @@ pub enum NovaEvent {
 
 /// Where the events go (the page's `Channel`); false = gone, which ends the session.
 pub type Sink = Box<dyn FnMut(NovaEvent) -> bool + Send>;
+
+/// The page's side of a session (shared with the text rung, `nova_text`): the sink, whether
+/// the page is gone, the state it shows and the last notice it saw.
+pub struct Ui {
+    sink: Sink,
+    /// The sink failed: the page is gone.
+    pub dead: bool,
+    pub state: &'static str,
+    last_notice: Option<&'static str>,
+}
+
+impl Ui {
+    fn new(sink: Sink) -> Ui {
+        Ui { sink, dead: false, state: "resting", last_notice: None }
+    }
+
+    pub fn emit(&mut self, e: NovaEvent) {
+        if self.dead {
+            return;
+        }
+        if !(self.sink)(e) {
+            self.dead = true;
+        }
+    }
+
+    pub fn set_state(&mut self, s: &'static str) {
+        if self.state != s {
+            self.state = s;
+            self.emit(NovaEvent::State { s });
+        }
+    }
+
+    pub fn notice(&mut self, kind: &'static str, text: String) {
+        self.last_notice = Some(kind);
+        self.emit(NovaEvent::Notice { kind, text });
+    }
+
+    /// A ladder notice the user saw last is not repeated (the step to `text`, then the end).
+    pub fn notice_once(&mut self, kind: &'static str, text: &str) {
+        if self.last_notice != Some(kind) {
+            self.notice(kind, text.to_string());
+        }
+    }
+}
 
 /// The app's one Nova: the running session's stop signal and the ladder (kept for the run, so
 /// used-up rungs and refused keys carry over to the next session).
@@ -189,6 +236,9 @@ pub struct Env {
     /// The secret of a key id (read when connecting; never logged).
     pub secret: SecretFn,
     pub connect: Arc<dyn Connect>,
+    /// The text rung's model and Windows' voice (`nova_text`).
+    pub text: Arc<dyn TextModel>,
+    pub voice: Arc<dyn Voice>,
     /// Read at start; changes apply to the next session.
     pub prefs: NovaPrefs,
     pub quiet: Duration,
@@ -250,13 +300,11 @@ pub fn prepare(
         nova: nova.clone(),
         env,
         mode,
-        sink,
-        dead: false,
+        ui: Ui::new(sink),
         mic,
         mic_rx,
         spk,
         stop,
-        state: "resting",
         gate: BargeGate::new(),
         heard: Caption::default(),
         said: Caption::default(),
@@ -284,7 +332,6 @@ pub fn prepare(
         handle: None,
         turns: 0,
         first_audio: false,
-        last_notice: None,
     };
     Ok(async move {
         if mic_default {
@@ -396,12 +443,12 @@ impl Speaker for NoSpeaker {
     fn stop(&mut self) {}
 }
 
-async fn stopped(rx: &mut watch::Receiver<bool>) {
+pub(crate) async fn stopped(rx: &mut watch::Receiver<bool>) {
     // a dropped sender counts as a stop too
     let _ = rx.wait_for(|v| *v).await;
 }
 
-async fn mic_next(rx: &mut Option<mpsc::Receiver<MicEvent>>) -> Option<MicEvent> {
+pub(crate) async fn mic_next(rx: &mut Option<mpsc::Receiver<MicEvent>>) -> Option<MicEvent> {
     match rx {
         Some(r) => r.recv().await,
         None => std::future::pending().await,
@@ -412,14 +459,11 @@ struct Session {
     nova: Arc<Nova>,
     env: Env,
     mode: Mode,
-    sink: Sink,
-    /// The sink failed: the page is gone.
-    dead: bool,
+    ui: Ui,
     mic: Option<Box<dyn Mic>>,
     mic_rx: Option<mpsc::Receiver<MicEvent>>,
     spk: Box<dyn Speaker>,
     stop: watch::Receiver<bool>,
-    state: &'static str,
     gate: BargeGate,
     heard: Caption,
     said: Caption,
@@ -460,17 +504,11 @@ struct Session {
     handle: Option<String>,
     turns: u32,
     first_audio: bool,
-    last_notice: Option<&'static str>,
 }
 
 impl Session {
     fn emit(&mut self, e: NovaEvent) {
-        if self.dead {
-            return;
-        }
-        if !(self.sink)(e) {
-            self.dead = true;
-        }
+        self.ui.emit(e);
     }
 
     /// Sends on the link; a failure (the writer is gone) marks the link dropped.
@@ -482,26 +520,19 @@ impl Session {
     }
 
     fn set_state(&mut self, s: &'static str) {
-        if self.state != s {
-            self.state = s;
-            self.emit(NovaEvent::State { s });
-        }
+        self.ui.set_state(s);
     }
 
     fn notice(&mut self, kind: &'static str, text: String) {
-        self.last_notice = Some(kind);
-        self.emit(NovaEvent::Notice { kind, text });
+        self.ui.notice(kind, text);
     }
 
     fn notice_of(&mut self, n: Notice) {
         self.notice(n.kind, n.text);
     }
 
-    /// A ladder notice the user saw last is not repeated (the step to `text`, then the end).
     fn notice_once(&mut self, kind: &'static str, text: &str) {
-        if self.last_notice != Some(kind) {
-            self.notice(kind, text.to_string());
-        }
+        self.ui.notice_once(kind, text);
     }
 
     fn record(&mut self, key: &str, rung: usize, fail: Fail) {
@@ -557,20 +588,40 @@ impl Session {
             };
             let model = match LADDER.get(rung).map(|r| r.0) {
                 Some(Rung::Live(m)) => m,
-                Some(Rung::Text(_)) | None => match self.env.connect.text(&secret) {
-                    // the text rung comes with a later task
-                    None => {
-                        self.notice_once("text", nova_ladder::TEXT_TEXT);
-                        return "limit";
-                    }
-                    Some(f) => match self.failed(&key, rung, Some(f)) {
-                        Step::Again(t) => {
-                            target = t;
+                // the last rung: a text model and Windows' voice (`nova_text`)
+                Some(Rung::Text(m)) if matches!(self.mode, Mode::Talk) => {
+                    self.notice_once("text", nova_ladder::TEXT_TEXT);
+                    let ctx = TextCtx {
+                        key_id: &key,
+                        rung,
+                        model: m,
+                        secret,
+                        system: nova_text::system_text(&self.env.prefs),
+                        ladder: &self.nova.ladder,
+                        now: self.env.now,
+                        ui: &mut self.ui,
+                        mic: &mut self.mic_rx,
+                        spk: &mut self.spk,
+                        stop: &mut self.stop,
+                        text: self.env.text.clone(),
+                        voice: self.env.voice.clone(),
+                        quiet: self.env.quiet,
+                        turns: &mut self.turns,
+                    };
+                    match nova_text::run(ctx).await {
+                        TextEnd::End(r) => return r,
+                        // the key was refused: a fresh pick (the next key, from the top)
+                        TextEnd::Repick => {
+                            self.handle = None;
                             continue;
                         }
-                        Step::End(r) => return r,
-                    },
-                },
+                    }
+                }
+                // a sample has no text rung
+                Some(Rung::Text(_)) | None => {
+                    self.notice_once("text", nova_ladder::TEXT_TEXT);
+                    return "limit";
+                }
             };
             let connecting = self.env.connect.connect(secret);
             let linked = tokio::select! {
@@ -622,7 +673,7 @@ impl Session {
         self.in_turn = false;
         self.muted = false;
         self.heard_at = None;
-        if self.state == "speaking" || self.state == "thinking" {
+        if self.ui.state == "speaking" || self.ui.state == "thinking" {
             self.draining = true;
         }
         match fail {
@@ -659,7 +710,7 @@ impl Session {
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let setup_by = Instant::now() + SETUP_WAIT;
         loop {
-            if self.dead {
+            if self.ui.dead {
                 return Out::End("stopped");
             }
             if self.broken {
@@ -710,7 +761,8 @@ impl Session {
                 self.was_live = true;
                 self.retries = 0;
                 self.quiet_from = now;
-                if self.state == "resting" {
+                // `thinking`: the text rung's key was refused mid-turn and this is the next key
+                if self.ui.state == "resting" || self.ui.state == "thinking" {
                     self.set_state("listening");
                 }
                 if let Mode::Sample { text, .. } = &self.mode
@@ -747,7 +799,7 @@ impl Session {
                 // `thinking`; a late piece of the last turn does not
                 if !self.in_turn
                     && !self.draining
-                    && self.state != "speaking"
+                    && self.ui.state != "speaking"
                     && self.turn_end.is_none_or(|t| self.last_voice > t)
                 {
                     self.heard_at = Some(now);
@@ -828,7 +880,7 @@ impl Session {
         if lv >= VOICE_LEVEL {
             self.last_voice = now;
             // the user goes on talking
-            if self.state == "thinking" {
+            if self.ui.state == "thinking" {
                 self.set_state("listening");
             }
         }
@@ -887,7 +939,7 @@ impl Session {
             return Some("goodbye");
         }
         if self.live
-            && self.state == "listening"
+            && self.ui.state == "listening"
             && let Some(h) = self.heard_at
             && now - h.max(self.last_voice) >= THINK_AFTER
         {
@@ -901,7 +953,7 @@ impl Session {
         if now - self.mic_at > MIC_STALE {
             self.mic_level = 0.0;
         }
-        let v = match self.state {
+        let v = match self.ui.state {
             "speaking" => self.spk.level(),
             _ if self.live => self.mic_level,
             _ => 0.0,
@@ -939,15 +991,17 @@ fn unix_now() -> i64 {
 }
 
 fn app_env(sandbox: bool) -> Env {
-    let connect: Arc<dyn Connect> = if sandbox {
-        Arc::new(crate::nova_link::SandboxConnect)
+    let (connect, text, voice): (Arc<dyn Connect>, Arc<dyn TextModel>, Arc<dyn Voice>) = if sandbox {
+        (Arc::new(crate::nova_link::SandboxConnect), Arc::new(nova_text::SandboxText), Arc::new(nova_text::SandboxVoice))
     } else {
-        Arc::new(crate::nova_link::LiveConnect)
+        (Arc::new(crate::nova_link::LiveConnect), Arc::new(nova_text::GeminiText), Arc::new(nova_text::WinVoice))
     };
     Env {
         keys: nova::usable_keys(),
         secret: Box::new(nova::secret),
         connect,
+        text,
+        voice,
         prefs: nova::prefs_get(),
         quiet: if sandbox { SANDBOX_QUIET } else { QUIET },
         now: unix_now,
@@ -1032,8 +1086,45 @@ mod tests {
     use crate::nova_audio::{FakeMic, FakeSpeaker, FakeSpeakerState};
     use crate::nova_link::BoxFut;
     use crate::nova_live::ToolCall;
+    use base64::Engine;
     use serde_json::Value;
     use std::collections::VecDeque;
+
+    /// The text rung's model in tests: answers in turn (then "Good morning" / "Hi there."),
+    /// 200 ms after the call; keeps every call (secret, model, body).
+    #[derive(Default)]
+    struct TestText {
+        answers: Mutex<VecDeque<Result<String, Fail>>>,
+        asked: Mutex<Vec<(String, &'static str, Value)>>,
+    }
+
+    impl TextModel for TestText {
+        fn generate(&self, secret: String, model: &'static str, body: Value) -> BoxFut<Result<String, Fail>> {
+            lock(&self.asked).push((secret, model, body));
+            let a = lock(&self.answers).pop_front().unwrap_or_else(|| Ok(nova_text::answer_body("Good morning", "Hi there.")));
+            Box::pin(async move {
+                sleep_ms(200).await;
+                a
+            })
+        }
+    }
+
+    /// Windows' voice in tests: 200 ms of sound per text; no Hebrew voice unless `hebrew`.
+    #[derive(Default)]
+    struct TestVoice {
+        hebrew: bool,
+        spoken: Mutex<Vec<(String, bool)>>,
+    }
+
+    impl Voice for TestVoice {
+        fn speak(&self, text: &str, hebrew: bool) -> Result<Vec<i16>, String> {
+            lock(&self.spoken).push((text.to_string(), hebrew));
+            if hebrew && !self.hebrew {
+                return Err(nova_text::NO_HEBREW.into());
+            }
+            Ok(vec![700; 4_800])
+        }
+    }
 
     const SAY_EN: &str = include_str!("../tests/fixtures/nova/say-en.jsonl");
     const NOON: i64 = 1_796_000_000;
@@ -1115,6 +1206,8 @@ mod tests {
         spk: Arc<Mutex<FakeSpeakerState>>,
         tap: Arc<Mutex<Option<mpsc::Sender<MicEvent>>>>,
         setups: Arc<Mutex<Vec<(String, Value)>>>,
+        text: Arc<TestText>,
+        voice: Arc<TestVoice>,
         task: tokio::task::JoinHandle<&'static str>,
         /// Every event seen (levels left out).
         seen: Vec<NovaEvent>,
@@ -1130,6 +1223,8 @@ mod tests {
             keys: keys.iter().map(|k| (k.to_string(), format!("Key {k}"))).collect(),
             secret: Box::new(|id| Some(format!("secret-{id}"))),
             connect,
+            text: Arc::new(TestText::default()),
+            voice: Arc::new(TestVoice::default()),
             prefs,
             quiet: QUIET,
             now: || NOON,
@@ -1138,7 +1233,14 @@ mod tests {
     }
 
     fn rig_with(nova: Arc<Nova>, keys: &[&str], plans: Vec<Plan>, prefs: NovaPrefs) -> Rig {
-        let (env, conns, setups) = env_with(keys, plans, prefs);
+        rig_text(nova, keys, plans, prefs, TestText::default(), TestVoice::default())
+    }
+
+    fn rig_text(nova: Arc<Nova>, keys: &[&str], plans: Vec<Plan>, prefs: NovaPrefs, text: TestText, voice: TestVoice) -> Rig {
+        let (mut env, conns, setups) = env_with(keys, plans, prefs);
+        let (text, voice) = (Arc::new(text), Arc::new(voice));
+        env.text = text.clone();
+        env.voice = voice.clone();
         let mic = FakeMic::new(Vec::new());
         let tap = mic.tap.clone();
         let spk = FakeSpeaker::new();
@@ -1146,7 +1248,26 @@ mod tests {
         let (etx, events) = mpsc::unbounded_channel();
         let fut = prepare(&nova, env, Mode::Talk, Some(Box::new(mic)), Box::new(spk), Box::new(move |e| etx.send(e).is_ok()))
             .expect("the session starts");
-        Rig { nova, events, conns, spk: spk_state, tap, setups, task: tokio::spawn(fut), seen: Vec::new() }
+        Rig { nova, events, conns, spk: spk_state, tap, setups, text, voice, task: tokio::spawn(fut), seen: Vec::new() }
+    }
+
+    /// The Live rungs of a key used up for today: the next pick is the text rung.
+    fn live_used_up(nova: &Nova, key: &str) {
+        let mut l = lock(&nova.ladder);
+        l.set_keys(&[(key.to_string(), format!("Key {key}"))]);
+        for r in 0..3 {
+            l.record(key, r, Fail::Quota, NOON);
+        }
+    }
+
+    /// A text rung session on key A (B next) with these answers, listening.
+    async fn text_rig(answers: Vec<Result<String, Fail>>, voice: TestVoice) -> Rig {
+        let nova = Arc::new(Nova::default());
+        live_used_up(&nova, "A");
+        let text = TestText { answers: Mutex::new(answers.into()), ..TestText::default() };
+        let mut r = rig_text(nova, &["A", "B"], vec![], NovaPrefs::default(), text, voice);
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        r
     }
 
     fn rig(plans: Vec<Plan>) -> Rig {
@@ -1218,6 +1339,13 @@ mod tests {
                 }
             }
             self.seen.iter().any(|e| matches!(e, NovaEvent::Ended { .. }))
+        }
+
+        /// The user says a few words: 400 ms of voice, then no more frames (the silence after).
+        fn say(&self) {
+            for _ in 0..10 {
+                self.mic(voice(0.5));
+            }
         }
 
         fn mic_open(&self) -> bool {
@@ -1637,10 +1765,11 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn quota_walks_the_ladder_on_one_key() {
+    async fn text_rung_runs_after_live_is_used_up() {
         let q = Plan::CloseAfterSetup(Fail::Quota);
         let mut r = rig(vec![q.clone(), q.clone(), q]);
-        assert_eq!(r.end().await, "limit");
+        // the Live rungs, on key A only, then the text rung listens
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
         let setups = r.setups.lock().unwrap().clone();
         let models: Vec<&str> = setups.iter().map(|(_, s)| s["setup"]["model"].as_str().unwrap()).collect();
         assert_eq!(
@@ -1650,10 +1779,158 @@ mod tests {
         assert!(setups.iter().all(|(k, _)| k == "secret-A"), "key A only");
         let kinds: Vec<&str> = r.notices().iter().map(|n| n.0).collect();
         assert_eq!(kinds, vec!["stepdown", "stepdown", "text"]);
-        // the next session starts on the text rung: the same end, the notice once
+        // a turn: the words, thinking, what was heard, speaking with Windows' voice, the reply
+        r.say();
+        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+        assert_eq!(
+            r.until(|e| matches!(e, NovaEvent::Heard { .. })).await,
+            NovaEvent::Heard { text: "Good morning".into(), done: true }
+        );
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        assert_eq!(
+            r.until(|e| matches!(e, NovaEvent::Said { .. })).await,
+            NovaEvent::Said { text: "Hi there.".into(), done: true }
+        );
+        assert_eq!(r.spk().pushed.len(), 4_800, "the voice reached the speaker");
+        assert_eq!(r.spk().turn_ends, 1);
+        assert_eq!(*lock(&r.voice.spoken), vec![("Hi there.".to_string(), false)]);
+        r.spk().playing = false;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        // what the text model got: key A, the text rung's model, the words as a WAV
+        {
+            let asked = lock(&r.text.asked);
+            assert_eq!(asked.len(), 1);
+            let (secret, model, body) = &asked[0];
+            assert_eq!((secret.as_str(), *model), ("secret-A", "gemini-3.5-flash-lite"));
+            assert_eq!(body["systemInstruction"]["parts"][0]["text"], nova_text::system_text(&NovaPrefs::default()));
+            let inline = &body["contents"][0]["parts"][0]["inlineData"];
+            let wav = base64::engine::general_purpose::STANDARD.decode(inline["data"].as_str().unwrap()).unwrap();
+            assert_eq!(&wav[0..4], b"RIFF");
+            // the 10 frames, the ones before the start was sure included; not the silence after
+            assert_eq!(wav.len(), 44 + 10 * nova_audio::FRAME * 2);
+        }
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+        assert_eq!(r.states(), vec!["listening", "thinking", "speaking", "listening", "resting"]);
+        // the next session starts on the text rung: the notice once, then listening
+        let mut r = rig_with(r.nova.clone(), &["A", "B"], vec![], NovaPrefs::default());
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        assert_eq!(r.notices(), vec![("text", nova_ladder::TEXT_TEXT.to_string())]);
+        assert!(r.conns.try_recv().is_err(), "no Live connect");
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_out_for_today_is_spoken_then_limit() {
+        let mut r = text_rig(vec![Err(Fail::Quota)], TestVoice::default()).await;
+        r.say();
+        let e = r.until(|e| matches!(e, NovaEvent::Notice { .. })).await;
+        assert_eq!(e, NovaEvent::Notice { kind: "out", text: nova_ladder::OUT_TEXT.into() });
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        assert_eq!(*lock(&r.voice.spoken), vec![(nova_ladder::OUT_TEXT.to_string(), false)]);
+        // it ends once the notice was said
+        sleep_ms(2_000).await;
+        assert!(!r.ended_yet());
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "limit");
+        assert!(!r.seen.iter().any(|e| matches!(e, NovaEvent::Said { .. } | NovaEvent::Heard { .. })));
+        // the next start: out for today
         let mut r = rig_with(r.nova.clone(), &["A", "B"], vec![], NovaPrefs::default());
         assert_eq!(r.end().await, "limit");
-        assert_eq!(r.notices(), vec![("text", nova_ladder::TEXT_TEXT.to_string())]);
+        assert_eq!(r.notices(), vec![("out", nova_ladder::OUT_TEXT.to_string())]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_refused_key_and_offline() {
+        // refused: the next key, from the top of the ladder (Live)
+        let mut r = text_rig(vec![Err(Fail::Invalid)], TestVoice::default()).await;
+        r.say();
+        let e = r.until(|e| matches!(e, NovaEvent::Notice { kind: "refused", .. })).await;
+        assert_eq!(e, NovaEvent::Notice { kind: "refused", text: "Google refused the key Key A. Using Key B instead.".into() });
+        let (c, setup) = r.live().await;
+        assert_eq!(c.secret, "secret-B");
+        assert_eq!(setup["setup"]["model"], "models/gemini-4-live");
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+        // no answer: offline, lost
+        let mut r = text_rig(vec![Err(Fail::Network)], TestVoice::default()).await;
+        r.say();
+        assert_eq!(r.end().await, "lost");
+        let kinds: Vec<&str> = r.notices().iter().map(|n| n.0).collect();
+        assert_eq!(kinds, vec!["text", "offline"]);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_hebrew_without_a_voice_is_captions_only() {
+        let he = || Ok(nova_text::answer_body("בוקר טוב", "בוקר אור!"));
+        let mut r = text_rig(vec![he(), he()], TestVoice::default()).await;
+        for _ in 0..2 {
+            r.say();
+            r.until(|e| *e == NovaEvent::Said { text: "בוקר אור!".into(), done: true }).await;
+            r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        }
+        r.nova.stop();
+        r.end().await;
+        let voice: Vec<(&'static str, String)> = r.notices().into_iter().filter(|n| n.0 == "voice").collect();
+        assert_eq!(voice, vec![("voice", nova_text::NO_HEBREW_TEXT.to_string())], "once per run");
+        assert!(!r.states().contains(&"speaking"));
+        assert!(r.spk().pushed.is_empty());
+        assert_eq!(lock(&r.voice.spoken).len(), 2);
+        assert!(lock(&r.voice.spoken).iter().all(|(_, h)| *h));
+        // with a Hebrew voice it speaks
+        let v = TestVoice { hebrew: true, ..TestVoice::default() };
+        let mut r = text_rig(vec![he()], v).await;
+        r.say();
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_barge_flushes_and_quiet_ends() {
+        let mut r = text_rig(vec![], TestVoice::default()).await;
+        r.say();
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        // the echo is held back; a real voice over the reply cuts it short
+        r.mic(voice(0.3));
+        sleep_ms(40).await;
+        for _ in 0..8 {
+            r.mic(voice(0.7));
+            sleep_ms(40).await;
+        }
+        assert_eq!(r.spk().flushes, 1);
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        // the voice that barged in is the next turn's words
+        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        assert_eq!(lock(&r.text.asked).len(), 2);
+        // the second turn's history has the first exchange
+        assert_eq!(lock(&r.text.asked)[1].2["contents"][0]["parts"][0]["text"], "Good morning");
+        r.spk().playing = false;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        let at = Instant::now();
+        assert_eq!(r.end().await, "quiet");
+        let after = at.elapsed();
+        assert!(after >= QUIET - Duration::from_millis(100) && after < QUIET + Duration::from_millis(200), "{after:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_devices_and_stop() {
+        let mut r = text_rig(vec![], TestVoice::default()).await;
+        r.mic(MicEvent::Lost);
+        assert_eq!(r.end().await, "mic");
+        assert_eq!(r.notices().last().unwrap(), &("device", MIC_LOST_TEXT.to_string()));
+        let mut r = text_rig(vec![], TestVoice::default()).await;
+        r.spk().lost = true;
+        assert_eq!(r.end().await, "speaker");
+        // a stop while the model thinks
+        let mut r = text_rig(vec![], TestVoice::default()).await;
+        r.say();
+        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+        assert!(!r.mic_open() && !r.spk().running);
     }
 
     #[tokio::test(start_paused = true)]
@@ -1822,8 +2099,11 @@ mod tests {
     #[tokio::test]
     async fn sandbox_script_and_keys() {
         // the scripted exchange, on a real clock (the draining speaker plays in real time)
-        let run = |keys: Vec<(&str, &str)>| {
+        let run = |keys: Vec<(&str, &str)>, used_up: bool| {
             let nova = Arc::new(Nova::default());
+            if used_up {
+                live_used_up(&nova, keys[0].0);
+            }
             let keys: Vec<(String, String)> = keys.iter().map(|(i, _)| (i.to_string(), format!("Key {i}"))).collect();
             let secrets: std::collections::HashMap<String, String> =
                 [("a", "bad-1"), ("b", "ok-2"), ("q", "quota-3")].iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
@@ -1831,6 +2111,8 @@ mod tests {
                 keys,
                 secret: Box::new(move |id| secrets.get(id).cloned()),
                 connect: Arc::new(crate::nova_link::SandboxConnect),
+                text: Arc::new(nova_text::SandboxText),
+                voice: Arc::new(nova_text::SandboxVoice),
                 prefs: NovaPrefs::default(),
                 quiet: SANDBOX_QUIET,
                 now: || NOON,
@@ -1855,7 +2137,7 @@ mod tests {
             all
         };
         // a refused key, then the scripted talk on the next
-        let (task, rx) = run(vec![("a", ""), ("b", "")]);
+        let (task, rx) = run(vec![("a", ""), ("b", "")], false);
         let all = collect(rx).await;
         assert_eq!(task.await.unwrap(), "quiet");
         let levels = all.iter().filter(|e| matches!(e, NovaEvent::Level { v } if *v > 0.0)).count();
@@ -1875,11 +2157,30 @@ mod tests {
             NovaEvent::Ended { reason: "quiet" },
         ];
         assert_eq!(main, want);
-        // a quota key walks the ladder's notices to out
-        let (task, rx) = run(vec![("q", "")]);
+        // a quota key walks the ladder's notices to out: the text rung answers 429 once the
+        // words were heard, and the notice is said in Windows' voice
+        let (task, rx) = run(vec![("q", "")], false);
         let all = collect(rx).await;
         assert_eq!(task.await.unwrap(), "limit");
         let kinds: Vec<&str> = all.iter().filter_map(|e| if let NovaEvent::Notice { kind, .. } = e { Some(*kind) } else { None }).collect();
         assert_eq!(kinds, vec!["stepdown", "stepdown", "text", "out"]);
+        assert!(all.contains(&NovaEvent::State { s: "speaking" }), "{all:?}");
+        // the text rung's scripted turn, then the quiet end
+        let (task, rx) = run(vec![("b", "")], true);
+        let all = collect(rx).await;
+        assert_eq!(task.await.unwrap(), "quiet");
+        let main: Vec<NovaEvent> = all.into_iter().filter(|e| !matches!(e, NovaEvent::Level { .. })).collect();
+        let want = vec![
+            NovaEvent::Notice { kind: "text", text: nova_ladder::TEXT_TEXT.into() },
+            NovaEvent::State { s: "listening" },
+            NovaEvent::State { s: "thinking" },
+            NovaEvent::Heard { text: "Good morning".into(), done: true },
+            NovaEvent::State { s: "speaking" },
+            NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: true },
+            NovaEvent::State { s: "listening" },
+            NovaEvent::State { s: "resting" },
+            NovaEvent::Ended { reason: "quiet" },
+        ];
+        assert_eq!(main, want);
     }
 }

@@ -80,6 +80,11 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
     "Wdk_System_Threading",
+    # Nova's text rung (nova_text.rs): Windows' own voice through WinRT SpeechSynthesizer.
+    "Foundation_Collections",
+    "Media_Core",
+    "Media_SpeechSynthesis",
+    "Storage_Streams",
 ] }
 
 [dev-dependencies]
