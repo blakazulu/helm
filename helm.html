@@ -2871,8 +2871,8 @@ const KEYS=[
   {id:'agent.servers',def:'Ctrl+Shift+KeyP',d:'Show the dev servers',s:'Shows the cockpit at its Servers tab. Works from a terminal too'},
   {id:'ship.open',def:'Ctrl+Shift+KeyS',d:'Open Ship',s:'Push each project by its convention. Works from a terminal too'},
   {id:'agent.tabs',k:['←','|','→'],d:'Previous or next cockpit tab',s:'While a tab of the cockpit has the keys'},
-  {id:'prev.reload',k:['F5'],d:'Reload the page in the preview window',s:'Only the preview window has the keys; Helm itself never reloads'},
-  {id:'prev.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward in the preview window',s:'Only while the preview window has the keys'},
+  {id:'prev.reload',k:['F5'],d:'Reload the page in the preview window',s:'Only the preview window has the keys, not inside the page itself; Helm itself never reloads'},
+  {id:'prev.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward in the preview window',s:'Only while the preview window has the keys, not inside the page itself'},
   {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
@@ -4005,6 +4005,8 @@ function fileView(path,opts={}){
   v.move=np=>{const was=ext;path=np;v.path=np;ext=extOf(np);md=ext==='md';pk=pvKind(np);if(v.kind){renderSeg();updStat();}
     const ta=body.querySelector('textarea');if(ta){ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(np));if(ext!==was)v.repaint?.();}};
   /* insert text at the last cursor spot in this file (the end if it was never clicked), switching to Edit */
+  /* edits from elsewhere (a peek pinned over this window): they become this view's draft, marked unsaved */
+  v.takeDraft=d=>{if(v.kind!=='text'||v.lossy)return;v.draft=d;setDirty(d!==v.text);show('Edit');};
   v.insertText=txt=>{if(v.kind!=='text'||v.lossy)return false;const c=cur(),at=v.caret==null?c.length:Math.min(v.caret,c.length);
     const pre=at&&c[at-1]!=='\n'&&v.caret==null?'\n':'';v.draft=c.slice(0,at)+pre+txt+c.slice(at);v.caret=at+pre.length+txt.length;
     setDirty(v.draft!==v.text);show('Edit');return true;};
@@ -6001,7 +6003,7 @@ async function openPeek(path,{tab,line,find}={}){
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
-  card.querySelector('.open')?.addEventListener('click',()=>desktop.shell.openPath(v.path).catch(e=>toast('Could not open: '+e.message)));
+  card.querySelector('.open')?.addEventListener('click',()=>v.openApp());
   peek={path,scrim,card,v};watchSoon();
   if(line){card.tabIndex=-1;card.focus({preventScroll:true});peekFind(peek);}
 }
@@ -6034,7 +6036,16 @@ async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
 function openFileTile(path,{tab,x,y,draft,line,find}={}){
   recentAdd(path);
   const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
-  if(ex){bringToFront(ex);ping(ex);if(line)ex.view.ready.then(()=>ex.view.goto(line,find));else if(tab)ex.view.show(tab);return ex;}
+  if(ex){bringToFront(ex);ping(ex);
+    /* unsaved edits handed in (a peek pinned over a window of the same file) are never dropped: the window takes them */
+    const v=ex.view;
+    if(draft!=null||line||tab)v.ready.then(async()=>{
+      if(draft!=null&&v.kind==='text'&&!v.lossy&&draft!==v.draft&&draft!==v.text){
+        let use=true;
+        if(v.dirty&&v.draft!==draft)use=(await askChoice('Two sets of unsaved edits','The window and the peek of '+baseName(path)+' both have changes. Keep which?',[['window',"Keep the window's"],['peek',"Use the peek's",true]],ex.el))==='peek';
+        if(use)v.takeDraft(draft);}
+      if(line)v.goto(line,find);else if(tab)v.show(tab);});
+    return ex;}
   /* every file window (text or preview) opens at 1280 x 1024, or the board's size when that is smaller */
   const W=board.clientWidth,H=board.clientHeight,{w,h}=newSize(true),n=tiles.filter(t=>t.kind==='file').length;
   const link=homeTerm(path);

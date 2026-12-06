@@ -108,6 +108,25 @@ bodies.push(['Ctrl+Enter pins a peek (also one opened from search, at its line);
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['pinning an edited peek over a window of the same file hands the window the edits, unsaved', async (page, errors, _w, f) => {
+  await ready(page);
+  await board(page);
+  await js(page, `openFileTile(${q(f.js)})`);
+  await expect.poll(() => js<boolean>(page, "(t=>!!t?.view.tab)(tiles.find(t=>t.kind==='file'))")).toBe(true);
+  await js(page, `openPeek(${q(f.js)})`);
+  await expect.poll(() => js<boolean>(page, 'peek?.v.kind==="text"&&!!peek.v.tab')).toBe(true);
+  await js(page, "(()=>{const ta=peek.v.el.querySelector('textarea');ta.value='// edited in the peek\\n'+ta.value;ta.dispatchEvent(new Event('input'));ta.blur();})()");
+  expect(await js(page, 'peek.v.dirty')).toBe(true);
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.peek.on')).toHaveCount(0);
+  await expect.poll(() => js<string>(page, "(v=>v.dirty+'|'+v.draft.split('\\n')[0])(tiles.find(t=>t.kind==='file').view)")).toBe('true|// edited in the peek');
+  expect(await js<number>(page, "tiles.filter(t=>t.kind==='file').length")).toBe(1);
+  await expect(page.locator('section.tile.k-file .ed textarea')).toHaveValue(/^\/\/ edited in the peek\n/);
+  await js(page, "tiles.find(t=>t.kind==='file').view.draft=null;tiles.find(t=>t.kind==='file').view.dirty=false");
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['Ctrl+O opens the file in its app (the app only); a terminal keeps it', async (page, errors, w, f) => {
   await ready(page);
   await board(page);
