@@ -60,6 +60,21 @@ bodies.push(['Fold all: every window folds, again every one unfolds; the bar men
   await expect.poll(folded).toMatch(/^1+$/);
   await page.keyboard.press('Control+Shift+F6');
   await expect.poll(folded).toMatch(/^0+$/);
+  // a minimized window is left as it is: neither folded nor unfolded, still minimized
+  await js(page, 'newTerm()');
+  await js(page, "(t=>{window.__mz=t;minimize(t,true);})(tiles.find(t=>hkLive(t)&&canMin(t)))");
+  await expect.poll(() => js<boolean>(page, '!!__mz.mz')).toBe(true);
+  const onBoard = () => js<string>(page, "tiles.filter(t=>hkLive(t)&&!t.mz).map(t=>t.el.classList.contains('min')?1:0).join('')");
+  const mzState = () => js<string>(page, "(__mz.mz?'mz':'')+(__mz.el.classList.contains('min')?'+folded':'')");
+  await board(page);
+  await page.keyboard.press('Control+Shift+F6');
+  await expect.poll(onBoard).toMatch(/^1+$/);
+  expect(await mzState()).toBe('mz');
+  await page.keyboard.press('Control+Shift+F6');
+  await expect.poll(onBoard).toMatch(/^0+$/);
+  expect(await mzState()).toBe('mz');
+  await js(page, 'jump(__mz,true)');
+  await expect.poll(() => js<boolean>(page, '!!__mz.mz')).toBe(false);
   expect(await js(page, "hkSub('win.foldall')")).toBe('Ctrl+Shift+F6');
   expect(errors).toEqual([]);
 }]);
@@ -291,5 +306,29 @@ test.describe('every handled key is listed', { tag: ['@demo', '@hotkeys', '@sett
     expect(listed.filter((id) => !named.has(id)), 'in KEYS without a handler comment').toEqual([]);
     for (const id of ['win.foldall', 'claude.list', 'win.git', 'win.mockups', 'ship.open', 'agent.servers', 'side.focus-list', 'win.talk', 'nova.talk'])
       expect(named.has(id), id).toBe(true);
+  });
+  test('the keys of the viewers, the tour, sub-menus, fields and holding Ctrl are listed in Settings too', async ({ preview }) => {
+    const page = preview.page;
+    const more: [string, string][] = [
+      ['app.keytips', 'Ctrl'], ['app.tour', '←+→'], ['app.submenu', '→'],
+      ['file.zoom', '++-'], ['file.zoomfit', 'F+0'], ['file.zoom1', 'A+1'], ['file.pan', '←+→+↑+↓'],
+      ['file.play', 'Space+K'], ['file.seek', '←+→'], ['file.ends', 'Home+End'], ['file.frame', ',+.'], ['file.loop', 'L'], ['file.mute', 'M'],
+      ['file.page', 'Enter'], ['term.scroll', 'Shift+PageUp+PageDown'], ['term.rclick', 'Right-click'],
+      ['side.root', 'Enter'], ['prev.address', 'Enter'], ['agent.send', 'Enter'],
+    ];
+    for (const [id, keys] of more) expect(await js<string>(page, `(it=>it?keyText(it.k):'')(hkItem(${JSON.stringify(id)}))`), id).toBe(keys);
+    expect(await js<string>(page, "hkItem('app.keytips').d")).toBe("Hold to show every button's key");
+    // none of them leaves a combo a changeable shortcut could take that it did not refuse before (all plain keys or Shift)
+    expect(await js<string>(page, "hkCheck('win.new','Ctrl+Shift+KeyW').err||''")).toBe('');
+    await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term')"), { timeout: 30_000 }).toBe(true);
+    await js(page, 'document.activeElement?.blur()');
+    await page.keyboard.press('Control+Slash');
+    await expect(page.locator('.prefs')).toHaveCount(1);
+    for (const [id] of more) await expect(page.locator(`.prefs .hk[data-key="${id}"]`), id).toHaveCount(1);
+    await page.locator('.prefs [data-keyq]').fill('hold');
+    await expect(page.locator('.prefs .hk[data-key="app.keytips"]')).toHaveCount(1);
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.prefs')).toHaveCount(0);
   });
 });

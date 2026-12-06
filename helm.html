@@ -2800,10 +2800,13 @@ const KEYS=[
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
-  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center or the Machine dropdown'},
+  {id:'app.escape',k:['Esc'],d:'Close the open menu, popover, peek, Settings, the Control center or the Machine dropdown',s:'Also the sidebar\'s folder filter, a problem card and the Captain\'s log'},
   {id:'app.menu-keys',k:['↑','|','↓'],d:'Move through an open menu'},
   {id:'app.sections',k:['↑','|','↓'],d:'Previous or next section',s:'In the list of sections of Settings or the Control center, while it has the keys'},
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
+  {id:'app.submenu',k:['→'],d:'Open the sub-menu of the highlighted menu item',s:'In an open menu, on an item with a sub-menu (Switch branch, Merge into). Esc closes the sub-menu'},
+  {id:'app.tour',k:['←','|','→'],d:'Previous or next step of the welcome tour',s:'While the tour is open. Esc ends it'},
+  {id:'app.keytips',k:['Ctrl'],d:'Hold to show every button\'s key',s:'Hold Ctrl alone for half a second; let go and they hide. Settings > Appearance turns it off'},
   {id:'app.reload',k:['F5','|','Ctrl','R'],x:['Ctrl+Shift+KeyR','Ctrl+F5','Shift+F5'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
  {area:'Windows',c:'#BF5AF2',items:[
   {id:'win.new',def:'Ctrl+Shift+KeyT',d:'New terminal in the sidebar folder',s:'With the default shell. Works from inside a terminal too'},
@@ -2832,7 +2835,9 @@ const KEYS=[
   {id:'term.copy',k:['Ctrl','Shift','C'],d:'Copy the selected text',s:'Ctrl+C copies too while text is selected'},
   {id:'term.paste',k:['Ctrl','V'],x:['Ctrl+Shift+KeyV'],d:'Paste',s:'PowerShell and cmd paste the clipboard (bash takes Ctrl+V as: type the next key as is). In the Helm app, files on the clipboard paste as their quoted paths'},
   {id:'term.ctrlc',k:['Ctrl','C'],d:'Goes to the shell',s:'Stops the running command'},
-  {id:'term.undo',k:['Ctrl','/'],d:'Goes to the shell as Ctrl+_',s:'Undo in bash'}]},
+  {id:'term.undo',k:['Ctrl','/'],d:'Goes to the shell as Ctrl+_',s:'Undo in bash'},
+  {id:'term.scroll',k:['Shift','PageUp','|','PageDown'],x:['Shift+PageDown'],d:'Scroll the terminal up or down a page',s:'Its scrollbar shows while it scrolls'},
+  {id:'term.rclick',k:[KM('Right-click')],d:'In a terminal: copy the selected text, or paste when nothing is selected',s:'A program that reads the mouse (Claude Code\'s full-screen view) gets the click itself'}]},
  {area:'Files',c:'#FF9F0A',items:[
   {id:'file.save',k:['Ctrl','S'],d:'Save the file',s:'In the editor, in a peek or a file window'},
   {id:'file.tab',k:['Tab'],d:'Indent by two spaces in the editor'},
@@ -2845,7 +2850,18 @@ const KEYS=[
   {id:'file.app',k:['Ctrl','O'],d:'Open the file in its app',s:'In a peek or a file window. Not inside a terminal',app:true},
   {id:'file.peek',k:[KM('Click')],d:'On a file: peek it'},
   {id:'file.window',k:[KM('Double-click')],d:'On a file: open it as a window'},
-  {id:'file.fit',k:[KM('Double-click')],d:'On a table\'s column edge: fit the column'}]},
+  {id:'file.fit',k:[KM('Double-click')],d:'On a table\'s column edge: fit the column'},
+  {id:'file.page',k:['Enter'],d:'In a PDF\'s page number: go to that page',s:'Esc leaves the field'},
+  {id:'file.zoom',k:['+','|','-'],d:'Zoom a picture in or out',s:'In a picture preview, while it has the keys. = zooms in too'},
+  {id:'file.zoomfit',k:['F','|','0'],d:'Fit the picture to the window'},
+  {id:'file.zoom1',k:['A','|','1'],d:'Show the picture at its actual size (100%)'},
+  {id:'file.pan',k:['←','|','→','|','↑','|','↓'],d:'Move around a zoomed picture'},
+  {id:'file.play',k:['Space','|','K'],d:'Play or pause',s:'In a video or audio preview, while it has the keys'},
+  {id:'file.seek',k:['←','|','→'],d:'Back or forward 5 seconds',s:'In a video or audio preview. On the timeline or the waveform, a step of up to 5 seconds'},
+  {id:'file.ends',k:['Home','|','End'],d:'To the start or the end',s:'On a video\'s timeline or an audio waveform'},
+  {id:'file.frame',k:[',','|','.'],d:'One frame back or forward',s:'In a video; in audio a tenth of a second'},
+  {id:'file.loop',k:['L'],d:'Loop on or off',s:'In a video or audio preview'},
+  {id:'file.mute',k:['M'],d:'Sound on or off',s:'In a video or audio preview'}]},
  {area:'Search',c:'#66D4CF',items:[
   {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal, the editor or a text field unless Settings > Search allows it'},
   {id:'search.content',k:['Ctrl','Shift','F'],d:'Search in files',s:'Works from a terminal too. Again or Esc closes it'},
@@ -2877,6 +2893,7 @@ const KEYS=[
   {id:'side.dragcopy',k:['Ctrl',KM('Drag')],d:'Onto a folder: copy instead of move'},
   {id:'side.term',k:[KM('Double-click')],d:'On a folder: Claude in that folder'},
   {id:'side.edge',k:[KM('Double-click')],d:'On the sidebar edge: reset its width'},
+  {id:'side.root',k:['Enter'],d:'In the folder field at the top: show that folder in the sidebar'},
   {id:'side.focus-list',def:'Ctrl+Shift+KeyE',d:'Move the keys into the sidebar file list',s:'Unfolds the sidebar first. Works from a terminal too'}]},
  {area:'Claude list',c:'#D97757',items:[
   {id:'claude.move',k:['↑','|','↓'],d:'Move through sessions and folders'},
@@ -2894,7 +2911,9 @@ const KEYS=[
   {id:'agent.tabs',k:['←','|','→'],d:'Previous or next cockpit tab',s:'While a tab of the cockpit has the keys'},
   {id:'prev.reload',k:['F5'],d:'Reload the page in the preview window',s:'Only the preview window has the keys, not inside the page itself; Helm itself never reloads'},
   {id:'prev.nav',k:['Alt','←','|','→'],x:['Alt+ArrowRight'],d:'Back or forward in the preview window',s:'Only while the preview window has the keys, not inside the page itself'},
-  {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'}]}];
+  {id:'prev.address',k:['Enter'],d:'In the preview window\'s address: go there',s:'Esc puts back the address shown'},
+  {id:'agent.answer',k:[KM('Click')],d:'An answer in a waiting window\'s tray or the cockpit: types it into that Claude',s:'Helm never answers on its own'},
+  {id:'agent.send',k:['Enter'],d:'In a waiting window\'s tray, in the note or a typed answer: send it',s:'Like its Send button'}]}];
 /* the shortcuts that work here (the app-only ones need the Helm desktop app) */
 const keysHere=g=>g.items.filter(it=>!it.app||IN_TAURI);
 const keyText=k=>k.filter(x=>x!=='|').map(x=>typeof x==='object'?x.m:x).join('+');
@@ -2943,11 +2962,20 @@ function hkWellFormed(id,c){
 /* the kept combos, each well formed and then checked as if it were recorded now (hkCheck): one another shortcut
    takes, a duplicate (the first one goes), a reserved or a Ctrl+Alt one is dropped, and the store is cleaned up */
 function hkLoad(){
-  const v=store.get(HK_KEY);HKB={};
+  const v=store.get(HK_KEY);HKB={};let taken=0;
   if(v&&typeof v==='object'&&!Array.isArray(v))for(const [id,c] of Object.entries(v))if(hkItem(id)?.def&&c!==hkItem(id).def&&hkWellFormed(id,c))HKB[id]=c;
-  for(let again=true,i=0;again&&i<20;i++){again=false;for(const id of Object.keys(HKB))if(hkCheck(id,HKB[id]).err){delete HKB[id];again=true;}}
-  if(JSON.stringify(v??{})!==JSON.stringify(HKB)){if(v!=null)log.warn('keys','dropped stored shortcuts that cannot be used',{kept:Object.keys(HKB).length});hkStore();}
+  for(let again=true,i=0;again&&i<20;i++){again=false;for(const id of Object.keys(HKB))if(hkCheck(id,HKB[id]).err){
+    /* taken by one of Helm's own keys (a fixed one, or another shortcut's default: keys added in an update), not by another changed one */
+    if(hkHelmTakes(id,HKB[id]))taken++;
+    delete HKB[id];again=true;}}
+  if(JSON.stringify(v??{})!==JSON.stringify(HKB)){if(v!=null)log.warn('keys','dropped stored shortcuts that cannot be used',{kept:Object.keys(HKB).length,taken});hkStore();}
+  HK_RESET=taken>0;
 }
+/* set at start when a changed shortcut was reset because Helm's own keys now use its combo: one toast once Helm is up (hkResetNote) */
+let HK_RESET=false;
+function hkHelmTakes(id,c){const save=HKB;HKB={[id]:c};try{return /is taken/.test(hkCheck(id,c).err||'');}finally{HKB=save;}}
+function hkResetNote(){if(!HK_RESET)return;HK_RESET=false;
+  setTimeout(()=>toast('Some of your shortcuts now belong to new Helm keys and were reset. See Settings > Keyboard shortcuts.',7000),900);}
 /* false when the browser would not keep it (storage blocked or full) */
 function hkStore(){try{localStorage.setItem(HK_KEY,JSON.stringify(HKB));return true;}catch{return false;}}
 /* the combos of a shortcut that cannot be changed, read from its keys */
@@ -3096,11 +3124,11 @@ function hkRecKey(e){
    words sit on their top edge, and the bar shows the legend. One fixed overlay (#keytips, no pointer events), built when the tips
    appear from each control's rect, measured again on resize while they are up, emptied once they fade.
    Nothing runs while Ctrl is not held: the listeners only start or clear one timer. The timer starts on a Control
-   key down with no other modifier and no repeat; any other key, letting go of Ctrl, a pointer down (a Ctrl+drag in
+   key down with no other modifier, no repeat and no pointer button held; any other key, letting go of Ctrl, a pointer down (a Ctrl+drag in
    the sidebar never shows them), the wheel, leaving the window or hiding it puts them away. Holding Ctrl in a terminal
    is fine: Ctrl alone sends nothing, and no event is stopped here. Off: Settings > Appearance (canvas-terminal-keytips '0'). */
 const KT_KEY='canvas-terminal-keytips';
-const KT={t:0,on:false,el:null,leg:null,map:new Map(),clr:0,off:String(store.get(KT_KEY))==='0'};
+const KT={t:0,on:false,el:null,leg:null,map:new Map(),clr:0,raf:0,down:false,off:String(store.get(KT_KEY))==='0'};
 /* an open question, Settings, What's new, the Control center or the Ship sheet covers the rest: only what is inside it */
 function ktScope(){
   if(dialogOpen){const d=[...document.querySelectorAll('.dlg')].pop();if(d)return d;}
@@ -3114,7 +3142,9 @@ const ktCap=k=>{const m=k.slice(0,-1),last=k[k.length-1],is=(...x)=>m.length===x
    A tip of a control with words on it, or of anything in the bar, sits on the control's top edge so no word is covered
    (on its bottom edge at the top of the screen); the window lights' tips just below the light; others in the middle. */
 function ktBuild(){
-  const ov=KT.el,scope=ktScope(),W=innerWidth,H=innerHeight,old=KT.map,map=new Map(),up=ov.classList.contains('on'),fresh=[];let purple=false;
+  const ov=KT.el,scope=ktScope(),W=innerWidth,H=innerHeight,old=KT.map,map=new Map(),up=ov.classList.contains('on'),fresh=[],found=[];let purple=false;
+  /* first every read (rects, hit tests, the legend's place), then every write, so moving tips that are up (a resize)
+     never makes the browser lay the page out again between two reads */
   for(const el of scope.querySelectorAll('[data-key][data-tl],[data-key][data-tip]')){
     const k=hkKeysOf(el.dataset.key,el.dataset.keyN);if(!k.length||k.includes('1-9'))continue;
     const r=el.getBoundingClientRect();
@@ -3122,26 +3152,32 @@ function ktBuild(){
     if(el.checkVisibility&&!el.checkVisibility({opacityProperty:true,visibilityProperty:true}))continue;
     const cx=r.left+r.width/2,cy=r.top+r.height/2,hit=document.elementFromPoint(cx,cy);
     if(!hit||!(hit===el||el.contains(hit)))continue;
-    const cap=ktCap(k),lt=!!el.closest('.lights');let tip=old.get(el);
-    if(tip)old.delete(el);else{tip=document.createElement('span');fresh.push(tip);}
-    tip.className='keytip'+(cap.c?' '+cap.c:'')+(lt?' lt':'');if(tip.textContent!==cap.t)tip.textContent=cap.t;
-    tip.dataset.k=el.dataset.key;if(el.dataset.keyN)tip.dataset.n=el.dataset.keyN;else delete tip.dataset.n;
+    const cap=ktCap(k),lt=!!el.closest('.lights');
     let y=cy;
     if(lt)y=r.bottom+11;
     else if(el.closest('#strip')||el.textContent.trim().length>1)y=r.top<16?r.bottom:r.top;
-    tip.style.left=cx+'px';tip.style.top=y+'px';map.set(el,tip);if(cap.c==='s')purple=true;
+    found.push({el,cap,lt,x:cx,y});if(cap.c==='s')purple=true;
+  }
+  /* the legend: on top of the bar (under it when the bar sits at the top), else at the bottom of the board or the open sheet */
+  let lx=0,ly=0,below=false;
+  if(found.length){
+    if(scope===document&&!strip.hidden){const s=strip.getBoundingClientRect();lx=s.left+s.width/2;
+      /* clear of the tips on the bar's buttons, which stand half above its top edge */
+      if(s.top<60){ly=s.bottom+14;below=true;}else ly=s.top-16;}
+    else{const s=(scope===document?surface:scope).getBoundingClientRect();lx=s.left+s.width/2;ly=s.bottom-12;}
+  }
+  for(const {el,cap,lt,x,y} of found){
+    let tip=old.get(el);
+    if(tip)old.delete(el);else{tip=document.createElement('span');fresh.push(tip);}
+    const cls='keytip'+(cap.c?' '+cap.c:'')+(lt?' lt':'');if(tip.className!==cls)tip.className=cls;if(tip.textContent!==cap.t)tip.textContent=cap.t;
+    tip.dataset.k=el.dataset.key;if(el.dataset.keyN)tip.dataset.n=el.dataset.keyN;else delete tip.dataset.n;
+    tip.style.left=x+'px';tip.style.top=y+'px';map.set(el,tip);
   }
   for(const t of old.values())t.remove();KT.map=map;
   if(map.size){
-    /* the legend: on top of the bar (under it when the bar sits at the top), else at the bottom of the board or the open sheet */
     let lg=KT.leg;if(!lg){lg=KT.leg=document.createElement('div');lg.className='kt-leg';fresh.push(lg);}
     const html='<i></i>Blue Ctrl+Shift, <i class="c"></i>green Ctrl'+(purple?', <i class="s"></i>purple other keys':'');if(lg.innerHTML!==html)lg.innerHTML=html;
-    let x,y,below=false;
-    if(scope===document&&!strip.hidden){const s=strip.getBoundingClientRect();x=s.left+s.width/2;
-      /* clear of the tips on the bar's buttons, which stand half above its top edge */
-      if(s.top<60){y=s.bottom+14;below=true;}else y=s.top-16;}
-    else{const s=(scope===document?surface:scope).getBoundingClientRect();x=s.left+s.width/2;y=s.bottom-12;}
-    lg.classList.toggle('below',below);lg.style.left=x+'px';lg.style.top=y+'px';
+    lg.classList.toggle('below',below);lg.style.left=lx+'px';lg.style.top=ly+'px';
   }else if(KT.leg){KT.leg.remove();KT.leg=null;}
   if(fresh.length){
     /* new ones while the tips are up start small and clear, then grow in (one style pass) */
@@ -3174,18 +3210,25 @@ function keyTipsHide(now){
   if(now)ktClear();else KT.clr=setTimeout(()=>{KT.clr=0;if(!KT.on)ktClear();},160);
 }
 const ktStop=()=>{if(KT.t||KT.on)keyTipsHide();};
+/* keys: app.keytips */
 addEventListener('keydown',e=>{
   if(e.key==='Control'&&!e.shiftKey&&!e.altKey&&!e.metaKey){
     if(e.repeat||KT.t||KT.on)return;
-    if(!KT.off&&!PF.rec&&!ONB&&!document.hidden)KT.t=setTimeout(keyTipsShow,500);
+    /* not while a pointer button is held (a Ctrl+drag, a Ctrl pressed mid-drag) */
+    if(!KT.off&&!KT.down&&!PF.rec&&!ONB&&!document.hidden)KT.t=setTimeout(keyTipsShow,500);
     return;}
   ktStop();},true);
 addEventListener('keyup',e=>{if(e.key==='Control')ktStop();},true);
-addEventListener('pointerdown',ktStop,true);
+addEventListener('pointerdown',e=>{KT.down=!!e.buttons;ktStop();},true);
+/* the buttons still held after this one is let go. A release outside the window, or after a drag (a native drag
+   cancels the pointer and ends with no pointerup), is noticed on the next move with no button down */
+addEventListener('pointerup',e=>{KT.down=!!e.buttons;},true);
+addEventListener('pointermove',e=>{if(KT.down&&!e.buttons)KT.down=false;},{capture:true,passive:true});
 addEventListener('wheel',ktStop,{capture:true,passive:true});
-addEventListener('blur',ktStop);
+addEventListener('blur',()=>{KT.down=false;ktStop();});
 document.addEventListener('visibilitychange',ktStop);
-addEventListener('resize',()=>{if(KT.on)ktPaint();});
+/* a resize while they are up moves them in place: once per frame however many resize events come */
+addEventListener('resize',()=>{if(KT.on&&!KT.raf)KT.raf=requestAnimationFrame(()=>{KT.raf=0;if(KT.on)ktPaint();});});
 
 /* ==================== Settings sheet ====================
    One glass sheet centered over a dimmed board, like System Settings: sections on the left, the chosen
@@ -4787,6 +4830,7 @@ function pageBox(v){const w=pvDiv('tg');w.setAttribute('role','group');w.setAttr
   const inp=w.querySelector('input'),p=w.querySelector('[data-a=p]'),n=w.querySelector('[data-a=n]');
   const upd=()=>{if(document.activeElement!==inp)inp.value=v.page+1;p.disabled=v.page===0;n.disabled=v.page===v.pages-1;};
   p.onclick=()=>v.goto(v.page-1);n.onclick=()=>v.goto(v.page+1);
+  /* keys: file.page */
   inp.addEventListener('keydown',e=>{if(e.key==='Enter'){const x=parseInt(inp.value,10);if(x>=1&&x<=v.pages)v.goto(x-1);inp.blur();}else if(e.key==='Escape'){e.stopPropagation();inp.blur();}});
   inp.addEventListener('focus',()=>inp.select());inp.addEventListener('blur',()=>{inp.value=v.page+1;});
   v.ev.on(k=>{if(k==='page')upd();});upd();return w;}
@@ -4847,6 +4891,7 @@ function inspPanel(host,v){
     P.addEventListener('click',e=>{const s=e.target.closest('[data-s]'),cl=e.target.closest('[data-c]'),so=e.target.closest('[data-sort]');
       if(s)v.setSheet(+s.dataset.s);else if(cl)v.select(+cl.dataset.c);else if(so)v.sort(+P.dataset.sel,+so.dataset.sort);});
     P.addEventListener('input',e=>{if(!e.target.matches('[data-filter]'))return;clearTimeout(ft);const q=e.target.value.trim(),c2=+P.dataset.sel;ft=setTimeout(()=>v.filter(c2,q),140);});
+    /* keys: file.clear */
     P.addEventListener('keydown',e=>{if(e.key==='Escape'&&e.target.matches('[data-filter]')&&e.target.value){e.stopPropagation();e.preventDefault();e.target.value='';v.filter(+P.dataset.sel,'');}});
     v.ev.on(k=>{if(k==='sheet'||k==='rows'||k==='select')draw();});draw();
   }
@@ -4894,7 +4939,7 @@ function pvFocused(){
 function pvKey(e){
   if(!(e.ctrlKey||e.metaKey)||e.altKey||e.shiftKey)return false;
   const k=e.code==='KeyI'?'i':e.code==='KeyF'?'f':e.key.toLowerCase();if(k!=='i'&&k!=='f')return false;
-  const x=pvFocused();if(!x)return false;
+  const x=hkCovered()?null:pvFocused();if(!x)return false;
   if(k==='i'){e.preventDefault();e.stopPropagation();setInsp(!INSP.open,null);return true;}
   if(x.pv.type!=='pdf')return false;
   e.preventDefault();e.stopPropagation();if(!INSP.open)setInsp(true,null);x.pv.panel?.openSearch?.();return true;
@@ -4906,12 +4951,21 @@ addEventListener('message',e=>{if(e.data!==PV_CTRL_I||!e.source)return;
 const pvEscape=e=>e.key==='Escape'&&!!document.activeElement?.matches?.('.fv input')&&!!document.activeElement.value;
 /* ---- scoped keys: they act only where their scope has the keys, never inside a terminal ----
    fvKey: Alt+1, Alt+2, Alt+3 (Preview, Edit, Diff), Ctrl+Enter (pin a peek) and Ctrl+O (open in its app) go to the
-   file view the keys are in: the focus is inside a file window or the peek, or the peek is open and the focus is on
-   the page or the sidebar. A terminal keeps all of them (Alt+1 is readline's). Keys go by their position. */
+   file view the keys are in: the focus is inside a file view; else the peek while it is open (it covers the board, so
+   the focus may still be on what opened it: a sidebar row, the Changes popover, a picture in a Claude window's strip),
+   unless a text field outside it has the keys; else a file window that has the focus itself (the window keys give it
+   that: Ctrl+Tab, Ctrl+Shift+1 to 9); else, with the focus nowhere, the front window when it is a file window.
+   A terminal keeps all of them (Alt+1 is readline's), and none of them acts while Settings, the Control center, the
+   Ship sheet, What's new or a question covers the page. Keys go by their position. */
+const hkCovered=()=>!!(dialogOpen||PF.el||CC.el||SH.el||WN.el);
+const HK_FIELD='input,textarea,select,[contenteditable]:not([contenteditable=false])';
 function fvTarget(e){
-  const a=e.target;if(a?.closest?.('.xterm'))return null;
+  const a=e.target;if(a?.closest?.('.xterm')||hkCovered())return null;
   for(const x of views)if(a&&x.el.contains(a))return x;
-  if(peek&&(!a||a===document.body||a.closest?.('.peek')||(a.closest?.('#tree')&&!a.matches('input,textarea,select,[contenteditable]'))))return peek.v;
+  if(peek){if(a?.matches?.(HK_FIELD)&&!a.closest('.peek'))return null;return peek.v;}
+  const tl=a?.closest?.('section.tile');
+  if(tl){const t=tiles.find(x=>x.el===tl);return t?.kind==='file'&&hkLive(t)&&t.view?t.view:null;}
+  if((!a||a===document.body)&&front?.kind==='file'&&hkLive(front)&&!front.mz&&front.view)return front.view;
   return null;
 }
 /* keys: file.view file.pin file.app */
@@ -4937,7 +4991,7 @@ function fvKey(e){
 function pvwKey(e){
   if(e.metaKey||e.isComposing||e.ctrlKey||e.shiftKey)return false;
   const c=hkOfEvent(e);if(c!=='F5'&&c!=='Alt+ArrowLeft'&&c!=='Alt+ArrowRight')return false;
-  const a=e.target;if(a?.closest?.('.xterm'))return false;
+  const a=e.target;if(a?.closest?.('.xterm')||hkCovered())return false;
   const el=a?.closest?.('section.tile'),t=el?tiles.find(x=>x.el===el):(!a||a===document.body)?front:null;
   if(!t||t.kind!=='preview'||!hkLive(t)||!t.pv)return false;
   e.preventDefault();e.stopPropagation();if(e.repeat)return true;
@@ -5347,6 +5401,7 @@ async function imageViewer(host){
       box.style.animation='none';void box.offsetWidth;box.style.animation='';fit(false);ev.emit('src');v.ev.emit('stat');},
     stat:()=>`${w} x ${h}  ·  ${fmtSize(a.bytes)}  ·  ${Math.round(z*100)}%`,
     inspector:()=>imageInspector(v,ev,host),
+    /* keys: file.zoom file.zoomfit file.zoom1 file.pan */
     key(e){const k=e.key;if(e.ctrlKey||e.metaKey||e.altKey)return false;
       if(k==='+'||k==='='){v.zoomIn();return true;}if(k==='-'||k==='_'){v.zoomOut();return true;}
       if(k==='f'||k==='F'||k==='0'){fit();return true;}if(k==='a'||k==='A'||k==='1'){zoomTo(1);return true;}
@@ -5475,6 +5530,7 @@ function scrubber(host,p,hover){
     const mv=q=>{p.seek(tAt(q));hover(q,tAt(q));},up=()=>{host.classList.remove('drag');if(was)p.play();host.removeEventListener('pointermove',mv);host.removeEventListener('pointerup',up);host.removeEventListener('pointercancel',up);};
     host.addEventListener('pointermove',mv);host.addEventListener('pointerup',up);host.addEventListener('pointercancel',up);});
   host.addEventListener('pointermove',e=>{if(!host.classList.contains('drag'))hover(e,tAt(e));});
+  /* keys: file.seek file.ends */
   host.addEventListener('keydown',e=>{const st=Math.min(5,p.dur/8);if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();p.seek(p.t+(e.key==='ArrowLeft'?-st:st));}
     else if(e.key==='Home'||e.key==='End'){e.preventDefault();e.stopPropagation();p.seek(e.key==='Home'?0:p.dur);}});
   let vn=-1;p.ev.on(k=>{if(k==='time'){const n=Math.round(p.t);if(n!==vn){vn=n;host.setAttribute('aria-valuenow',String(n));host.setAttribute('aria-valuemax',String(Math.round(p.dur)));}}});
@@ -5568,6 +5624,7 @@ async function mediaViewer(host){
     get facts(){return facts;},get wave(){return wave;},
     stat:()=>isV?`${m.videoWidth} x ${m.videoHeight}  ·  ${fmtT(p.dur)}  ·  ${fmtSize(host.size)}`:`${fmtT(p.dur)}  ·  ${ext.toUpperCase()}  ·  ${fmtSize(host.size)}`,
     inspector:()=>mediaInspector(v,host,isV,m,src),
+    /* keys: file.play file.seek file.frame file.loop file.mute */
     key(e){const k=e.key;if(e.ctrlKey||e.metaKey||e.altKey)return false;
       if((k===' '&&e.target.tagName!=='BUTTON'&&e.target.tagName!=='INPUT')||k==='k'||k==='K'){p.toggle();return true;}
       if((k==='ArrowLeft'||k==='ArrowRight')&&e.target.getAttribute?.('role')!=='slider'&&e.target.tagName!=='INPUT'){p.seek(p.t+(k==='ArrowLeft'?-5:5));return true;}
@@ -5953,6 +6010,7 @@ function tpToggle(t,reopen){
     else tpDismiss(t);});
   w.appendChild(pop);b.setAttribute('aria-expanded','true');
   t.tpOut=e=>{if(!w.contains(e.target))tpToggle(t);};
+  /* keys: app.escape */
   t.tpKey=e=>{if(e.key==='Escape'){e.stopPropagation();tpToggle(t);b.focus();}};
   document.addEventListener('pointerdown',t.tpOut,true);document.addEventListener('keydown',t.tpKey,true);
   if(!reopen)pop.querySelector('[data-tp=dismiss]').focus({preventScroll:true});
@@ -5997,6 +6055,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
      with Windows' "Always show scrollbars" it stays (visible, 3) */
   QSB_TERMS.set(host,t);termLinks(t,term,host);if(agent)term.onRender(()=>picLook(t));
   /* right-click: copies the selected text, else pastes the clipboard (as Windows Terminal does), unless the program reads the mouse */
+  /* keys: term.rclick */
   host.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();
     if(term.hasSelection()){navigator.clipboard?.writeText(term.getSelection()).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));term.clearSelection();term.focus();return;}
     term.focus();
@@ -6006,6 +6065,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     if(IN_TAURI)desktop.helm.clipText().then(x=>{if(x)term.paste(x);else pasteKey();},()=>pasteKey());
     else navigator.clipboard?.readText().then(x=>{if(x)term.paste(x);}).catch(()=>toast('Paste was blocked'));});
   host.addEventListener('wheel',()=>qsbTermScrolled(t),{passive:true,capture:true});
+  /* keys: term.scroll (xterm scrolls; this only shows the scrollbar) */
   host.addEventListener('keydown',e=>{if(e.shiftKey&&QSB_TERM_KEYS.has(e.key))qsbTermScrolled(t);},{passive:true,capture:true});
   if(QSB.off)termBarsAlways(t);
   try{fit.fit();}catch{}
@@ -6121,7 +6181,7 @@ async function openPeek(path,{tab,line,find}={}){
   const card=document.createElement('div');card.className='peek';card.setAttribute('role','dialog');card.setAttribute('aria-label','Preview of '+baseName(path));card.style.setProperty('--c',fileColor(path));
   card.innerHTML=`<div class="peek-head"><span class="ic">${fileIcon(baseName(path),false)}</span><b></b><span class="pp"><bdi></bdi></span><div class="acts">${REAL?`<button class="mini open"${hkAttrs('file.app','Open in its app')}>Open in its app</button>`:''}<button class="mini close">Close<kbd>Esc</kbd></button></div></div>`;
   card.querySelector('b').textContent=baseName(path);card.querySelector('.pp bdi').textContent=path;card.querySelector('.pp').title=path;
-  const v=fileView(path,{tab,line,find,pin:v=>{const st={tab:v.tab,draft:v.dirty?v.draft:null,line:v.line,find:v.find};closePeek(v.dirty);openFileTile(v.path,st);}});
+  const v=fileView(path,{tab,line,find,pin:v=>peekPin(v)});
   card.appendChild(v.el);surface.append(scrim,card);
   requestAnimationFrame(()=>{scrim.classList.add('on');card.classList.add('on');});
   scrim.onclick=()=>closePeek();card.querySelector('.close').onclick=()=>closePeek();
@@ -6151,20 +6211,43 @@ function peekFind(p){
         if(e.key==='Enter'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();e.stopPropagation();p.go(e.shiftKey?-1:1);}});}
   });
 }
+/* Pin to board (its button, Ctrl+Enter): the peek becomes a window, which takes the keys. Unsaved edits go with it.
+   A window of that file with other unsaved edits: which to keep is asked first, over the peek, so Esc (or a click
+   beside the question) cancels the pin and leaves the peek open with its edits. */
+async function peekPin(v){
+  const p=peek;if(!p||p.v!==v||p.pinning)return;
+  const st={tab:v.tab,draft:v.dirty?v.draft:null,line:v.line,find:v.find};
+  const ex=tiles.find(t=>t.kind==='file'&&hkLive(t)&&FS.norm(t.path)===FS.norm(v.path));
+  if(ex&&st.draft!=null){
+    p.pinning=true;
+    try{await ex.view.ready;
+      const w=ex.view;
+      if(w.kind==='text'&&!w.lossy&&w.dirty&&w.draft!==st.draft&&st.draft!==w.text){
+        const r=await askChoice('Two sets of unsaved edits','The window and the peek of '+baseName(v.path)+' both have changes. Keep which?',[['window',"Keep the window's"],['peek',"Use the peek's",true]]);
+        if(r==='cancel'||peek!==p||!hkLive(ex))return;
+        st.use=r==='peek';}
+      st.draft=v.dirty?v.draft:null;
+    }finally{p.pinning=false;}
+    if(peek!==p)return;}
+  closePeek(v.dirty);
+  const t=openFileTile(v.path,st);
+  if(t){bringToFront(t);hkFocus(t);}
+}
 async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
   if(p.v.dirty&&!instant){const r=await askSave(baseName(p.path));if(r==='cancel')return;if(r==='save'&&!(await p.v.save()))return;if(peek!==p)return;}
   peek=null;watchSoon();p.v.destroy();p.scrim.classList.remove('on');p.card.classList.remove('on');
   setTimeout(()=>{p.scrim.remove();p.card.remove();},instant?0:260);}
-function openFileTile(path,{tab,x,y,draft,line,find}={}){
+function openFileTile(path,{tab,x,y,draft,line,find,use}={}){
   recentAdd(path);
   const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
   if(ex){bringToFront(ex);ping(ex);
-    /* unsaved edits handed in (a peek pinned over a window of the same file) are never dropped: the window takes them */
+    /* unsaved edits handed in (a peek pinned over a window of the same file) are never dropped: the window takes them.
+       use: the answer peekPin already got (true: the peek's, false: the window's); without it the question is asked here */
     const v=ex.view;
     if(draft!=null||line||tab)v.ready.then(async()=>{
       if(draft!=null&&v.kind==='text'&&!v.lossy&&draft!==v.draft&&draft!==v.text){
-        let use=true;
-        if(v.dirty&&v.draft!==draft)use=(await askChoice('Two sets of unsaved edits','The window and the peek of '+baseName(path)+' both have changes. Keep which?',[['window',"Keep the window's"],['peek',"Use the peek's",true]],ex.el))==='peek';
+        if(use==null){use=true;
+          if(v.dirty&&v.draft!==draft)use=(await askChoice('Two sets of unsaved edits','The window and the peek of '+baseName(path)+' both have changes. Keep which?',[['window',"Keep the window's"],['peek',"Use the peek's",true]],ex.el))==='peek';}
         if(use)v.takeDraft(draft);}
       if(line)v.goto(line,find);else if(tab)v.show(tab);});
     return ex;}
@@ -7309,6 +7392,7 @@ function linkMenu(x,y,t,p,kind){
 }
 function setRoot(p){selectRow(null);rootPath=p;if(!$('#tsearch').hidden)treeSearch(false);$('#root-in').value=p;if(REAL)store.set('canvas-terminal-root',p);renderDir(p,$('#tree'));gitInit(p);
   SP.list=null;if(IN_TAURI&&REAL)idxSoon(p);}
+/* keys: side.root */
 $('#root-in').addEventListener('keydown',async e=>{if(e.key!=='Enter')return;let v=e.target.value.trim();if(!v)return;
   if(REAL&&v.startsWith('~'))v=FS.home+v.slice(1);
   try{if(!REAL||!(await desktop.fs.stat(v)).isDirectory)throw 0;setRoot(v);}catch{toast(REAL?'That folder does not exist':'The demo shows sample files only');e.target.value=rootPath;}});
@@ -7361,6 +7445,7 @@ function treeSearch(open){const box=$('#tsearch'),b=$('#tsearch-btn');box.hidden
   if(open){TF.dirs=null;$('#tsearch-in').focus();}else $('#tsearch-in').value='';treeFilter();}
 $('#tsearch-btn').addEventListener('click',()=>treeSearch($('#tsearch').hidden));
 $('#tsearch-in').addEventListener('input',treeFilter);
+/* keys: app.escape */
 $('#tsearch-in').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();treeSearch(false);}});
 const newTerm=sh=>createTerm({cwd:rootPath,x:40+tiles.length*28,y:56+tiles.length*28,link:front,shell:sh});
 /* + opens the shell picker: click a shell to open it (the default one is marked; Settings > Shells changes it) */
@@ -7813,6 +7898,7 @@ function startRename(row){
     await reloadDir(FS.parent(p));
     for(const o of opened)await rowFor(np+o.slice(p.length))?._open?.(); /* parents come first */
     selectRow(np);rowFor(np)?.focus();refreshFor(FS.parent(p));};
+  /* keys: side.rename */
   inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();commit(false);}else if(e.key==='Escape'){e.preventDefault();end();row.focus();}});
   inp.addEventListener('blur',()=>{if(!busy)commit(true);});
   for(const ev of ['click','dblclick','mousedown'])inp.addEventListener(ev,e=>e.stopPropagation());
@@ -7978,12 +8064,13 @@ const HK_RUN={
     if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),
   /* keys: nova.talk */
   'nova.talk':()=>novaTalkKey()};
-/* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all) */
+/* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all).
+   Minimized ones stay as they are: they are not on the board */
 function hkFoldAll(){
-  const ts=tiles.filter(t=>hkLive(t));if(!ts.length){toast('No windows');return;}
+  const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length){toast('No windows');return;}
   const open=ts.filter(t=>!t.el.classList.contains('min'));
   if(open.length){for(const t of open)fold(t);if(open.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}
-  else{for(const t of ts)fold(t);if(hkLive(front))hkFocus(front);}
+  else{for(const t of ts)fold(t);if(hkLive(front)&&!front.mz)hkFocus(front);}
 }
 /* the front window's project mockups, as its title bar's mockup button; only when the project has a mockups folder */
 async function hkMockups(t){
@@ -9724,6 +9811,7 @@ function ckWindow(t){
     if(el.matches('[data-ck-ans]')){(a.picks||(a.picks=[]))[+el.dataset.i]=el.value.trim()?el.value:'';}
     else if(el.matches('[data-ck-note]'))a.note=el.value;else return;
     const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.dataset.lock)b.disabled=!(a.picks?.some(Boolean)||(a.note||'').trim());});
+  /* keys: agent.send */
   tray.addEventListener('keydown',e=>{if(!e.target.matches?.('[data-ck-note],[data-ck-ans]'))return;e.stopPropagation();if(e.key==='Enter'&&!e.isComposing){e.preventDefault();const b=tray.querySelector('[data-ck=wk-send]');if(b&&!b.disabled)b.click();}});
   a.sig='';ckTickSync();
 }
@@ -10392,6 +10480,7 @@ function openPreview(o={}){
     <aside class="wv-strip" aria-label="Preview strip"><div class="seg wv-tabs" role="tablist">${['mockups','phone','server'].map(v=>`<button role="tab" data-wvt="${v}" aria-pressed="${t.pv.tab===v}">${v[0].toUpperCase()+v.slice(1)}</button>`).join('')}</div><div class="wv-sb"></div></aside></div>`;
   const pv=t.pv,input=t.body.querySelector('.wv-url input');
   t.body.addEventListener('click',e=>svPvClick(t,e));
+  /* keys: prev.address */
   input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(svPvGo(t,input.value,true))input.blur();}else if(e.key==='Escape'){input.value=svPvShown(t);input.blur();}});
   const ro=new ResizeObserver(()=>svPvLayout(t));ro.observe(t.body.querySelector('.wv-stage'));
   t.onFit=()=>svPvLayout(t);
@@ -10831,6 +10920,7 @@ function wgMenu(t){
     if(b.dataset.keep)hov=setTimeout(()=>{if(menu===m&&subMenu?.dataset.at!==b.textContent)b.click();},140);
     else if(subMenu)closeSub();});
   m.addEventListener('pointerleave',()=>clearTimeout(hov));
+  /* keys: app.submenu */
   m.addEventListener('keydown',e=>{const b=e.target.closest?.('.mi');if(e.key==='ArrowRight'&&b?.dataset.keep){e.preventDefault();b.click();}});
 }
 /* the branches, from one git call each (local with ahead / behind, then remote ones with no local branch) */
@@ -11379,6 +11469,7 @@ function capClose(){
   scrim?.classList.remove('on');w?.classList.remove('in','log');w?.classList.add('out');sea?.remove();
   setTimeout(()=>{scrim?.remove();w?.remove();},300);
 }
+/* keys: app.escape */
 document.addEventListener('keydown',e=>{if(CAPX.on&&e.key==='Escape'){e.preventDefault();e.stopPropagation();capClose();}},true);
 
 /* the ship: a boat in Helm's colors, a V wake, foam and ripples, along the bottom of the board */
@@ -11848,6 +11939,7 @@ function onbStart(force,intro){
     if(o==='skip')onbEnd('skipped');else if(o==='back')onbGo(ONB.i-1);else if(o==='nova-save')onbNovaSave();
     else if(o==='later'&&ONB.intro)onbEnd(ONB.saved?'done':'later');else onbGo(ONB.i+1);});
   el.addEventListener('auxclick',e=>{if(IN_TAURI&&e.target.closest('a[data-o=studio]'))e.preventDefault();});
+  /* keys: app.tour app.escape */
   ONB.key=e=>{
     if(e.key==='Escape'){e.preventDefault();e.stopPropagation();onbEnd('skipped');return;}
     if(e.key==='Tab'){const bs=[...el.querySelectorAll('.onb-card button,.onb-card input,.onb-card a[href]')].filter(b=>b.offsetParent);if(!bs.length)return;
@@ -11933,14 +12025,14 @@ async function boot(){
       setTimeout(()=>toast('Helm\'s window stopped working and was reloaded. Its terminals started again; any unsaved edits were lost.',7000),600);}
     frameAdmin();
     phase('boot',{script:Math.round(performance.now()-T0),mode:'tauri',sandbox:!!E2E_ROOT});
-    return startReal().then(novaInit).then(onbLater).then(()=>{setTimeout(()=>novaIntroMaybe(),1500);}).then(upSchedule).catch(realFailed);
+    return startReal().then(novaInit).then(onbLater).then(()=>{hkResetNote();setTimeout(()=>novaIntroMaybe(),1500);}).then(upSchedule).catch(realFailed);
   }
   /* anywhere else (a browser, a preview): the demo, with a pointer to the Helm app */
   startDemo();phase('boot',{script:Math.round(performance.now()-T0),mode:'demo'});novaInit();
   const bn=document.createElement('div');bn.className='banner';
   bn.innerHTML=`<span>Demo with sample files. <a href="${HELM_REPO}" target="_blank" rel="noopener">Get the Helm app</a> for your real shells.</span>`;
   surface.appendChild(bn);
-  onbLater();
+  onbLater();hkResetNote();
 }
 /* ==================== Nova in the tour and the one-time card (round 36 C) ====================
    The card's body (the two steps, the key field, the disclosure) for the tour's Nova step and the one-time card.

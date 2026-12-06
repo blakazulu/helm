@@ -127,6 +127,98 @@ bodies.push(['pinning an edited peek over a window of the same file hands the wi
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['the window keys give a file window the scoped keys: Ctrl+Tab to it, then Alt+2; a pinned peek has them at once', async (page, errors, _w, f) => {
+  await ready(page);
+  await clean(page);
+  const fileTab = () => js<string>(page, "tiles.find(t=>t.kind==='file')?.view.tab||''");
+  await js(page, `openFileTile(${q(f.md)})`);
+  await expect.poll(fileTab).toBe('Preview');
+  // Ctrl+Tab until the file window is in front: the window itself has the keys (not a field inside it)
+  await inTerm(page);
+  for (let i = 0; i < 12 && (await js<string>(page, 'front?.kind')) !== 'file'; i++) await page.keyboard.press('Control+Tab');
+  expect(await js<string>(page, 'front?.kind')).toBe('file');
+  expect(await js<boolean>(page, "document.activeElement===tiles.find(t=>t.kind==='file').el")).toBe(true);
+  await page.keyboard.press('Alt+Digit2');
+  await expect.poll(fileTab).toBe('Edit');
+  await page.keyboard.press('Alt+Digit1');
+  await expect.poll(fileTab).toBe('Preview');
+  // nothing has the keys: the front window, a file window, takes them
+  await board(page);
+  await page.keyboard.press('Alt+Digit2');
+  await expect.poll(fileTab).toBe('Edit');
+  // ... but not while the Control center covers the page
+  await page.keyboard.press('Alt+Digit1');
+  await expect.poll(fileTab).toBe('Preview');
+  await page.keyboard.press('Control+Shift+KeyM');
+  await expect(page.locator('.prefs.ccs')).toHaveCount(1);
+  await board(page);
+  await page.keyboard.press('Alt+Digit2');
+  await page.waitForTimeout(300);
+  expect(await fileTab()).toBe('Preview');
+  await page.keyboard.press('Control+Shift+KeyM');
+  await expect(page.locator('.prefs.ccs')).toHaveCount(0);
+  await clean(page);
+
+  // pin a peek with Ctrl+Enter: the new window has the keys, so Alt+2 and Alt+1 switch its tabs
+  await board(page);
+  await js(page, `openPeek(${q(f.md)})`);
+  await expect.poll(() => js<boolean>(page, 'peek?.v.kind==="text"&&!!peek.v.tab')).toBe(true);
+  await page.keyboard.press('Control+Enter');
+  await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='file').length")).toBe(1);
+  await expect(page.locator('.peek.on')).toHaveCount(0);
+  expect(await js<boolean>(page, "tiles.find(t=>t.kind==='file').el.contains(document.activeElement)")).toBe(true);
+  await page.keyboard.press('Alt+Digit2');
+  await expect.poll(fileTab).toBe('Edit');
+  await page.keyboard.press('Alt+Digit1');
+  await expect.poll(fileTab).toBe('Preview');
+  await clean(page);
+
+  // a peek opened while the focus is on a button elsewhere (the Changes popover, a picture in a Claude window's strip): the peek has the keys
+  await js(page, "document.getElementById('new-btn').focus()");
+  await js(page, `openPeek(${q(f.md)})`);
+  await expect.poll(() => js<boolean>(page, 'peek?.v.kind==="text"&&!!peek.v.tab')).toBe(true);
+  await page.keyboard.press('Alt+Digit2');
+  await expect.poll(() => tab(page)).toBe('Edit');
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['pinning over a window with other unsaved edits: Esc on the question keeps the peek and its edits', async (page, errors, _w, f) => {
+  await ready(page);
+  await board(page);
+  await clean(page);
+  const edit = (where: string, text: string) =>
+    js(page, `(()=>{const ta=${where}.el.querySelector('textarea');ta.value=${q(text)}+ta.value;ta.dispatchEvent(new Event('input'));ta.blur();})()`);
+  await js(page, `openFileTile(${q(f.js)})`);
+  await expect.poll(() => js<boolean>(page, "(t=>!!t?.view.tab)(tiles.find(t=>t.kind==='file'))")).toBe(true);
+  await edit("tiles.find(t=>t.kind==='file').view", '// window edit\n');
+  await js(page, `openPeek(${q(f.js)})`);
+  await expect.poll(() => js<boolean>(page, 'peek?.v.kind==="text"&&!!peek.v.tab')).toBe(true);
+  await edit('peek.v', '// peek edit\n');
+  await board(page);
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.dlg.on')).toHaveCount(1);
+  await expect(page.locator('.dlg h3')).toHaveText('Two sets of unsaved edits');
+  // Esc: no pin, the peek stays open with its edits, the window keeps its own
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.dlg')).toHaveCount(0);
+  expect(await js<boolean>(page, '!!peek&&peek.v.dirty')).toBe(true);
+  expect(await js<string>(page, "peek.v.draft.split('\\n')[0]")).toBe('// peek edit');
+  await expect(page.locator('.peek.on')).toHaveCount(1);
+  expect(await js<string>(page, "tiles.find(t=>t.kind==='file').view.draft.split('\\n')[0]")).toBe('// window edit');
+  // again, and use the peek's: the window takes them
+  await board(page);
+  await page.keyboard.press('Control+Enter');
+  await expect(page.locator('.dlg.on')).toHaveCount(1);
+  await page.locator('.dlg button', { hasText: "Use the peek's" }).click();
+  await expect(page.locator('.peek.on')).toHaveCount(0);
+  await expect.poll(() => js<string>(page, "tiles.find(t=>t.kind==='file').view.draft.split('\\n')[0]")).toBe('// peek edit');
+  expect(await js<number>(page, "tiles.filter(t=>t.kind==='file').length")).toBe(1);
+  await js(page, "tiles.find(t=>t.kind==='file').view.draft=null;tiles.find(t=>t.kind==='file').view.dirty=false");
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['Ctrl+O opens the file in its app (the app only); a terminal keeps it', async (page, errors, w, f) => {
   await ready(page);
   await board(page);

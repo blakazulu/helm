@@ -182,13 +182,15 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   await row(page, 'win.new').locator('.hk-k').click();
   await page.keyboard.press('Control+Shift+F8');
   await row(page, 'win.jump').locator('.hk-k').click();
-  await page.keyboard.press('Alt+Digit3');
+  // (Alt+1 to 9 is taken by the file view's tabs; Alt+Shift with a digit is free)
+  await page.keyboard.press('Alt+Shift+Digit3');
+  await expect(row(page, 'win.jump').locator('.keys kbd')).toHaveText(['Alt', 'Shift', '1-9']);
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
   expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+F8 opens the default)');
   expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+F8');
   const first = await js<string>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.key==='win.jump'&&b.title).title");
-  expect(first).toMatch(/\(Alt\+[1-9]\)$/);
+  expect(first).toMatch(/\(Alt\+Shift\+[1-9]\)$/);
 
   // Reset all: the defaults are back everywhere
   await openKeys(page);

@@ -29,11 +29,18 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
 - Right-clicking empty space on the board lists "Claude here" first, above the shells.
 - Every control and menu item with a shortcut now shows its current keys: the bar's right-click menu (Arrange, Minimize, Fold, Close, Fold all), the window lights (Close, Minimize or Fold, Fill the board), the bar's window buttons (Ctrl+Shift+1 to 9), the sidebar, rail, top bar and cockpit buttons, Drift, Nova, the board's "Claude here" and the sidebar's Paste. When you change a shortcut in Settings, all of them show the new keys.
+- Settings > Keyboard shortcuts now lists every key Helm has: the picture keys (+, -, F, 0, A, 1, arrows), the video and audio keys (Space, K, arrows, comma, period, L, M, Home, End), the welcome tour's arrows, Right arrow into a sub-menu, Enter in the PDF page, folder, preview address and tray fields, Shift+PageUp and PageDown and right-click in a terminal, and holding Ctrl to see the keys.
+- A shortcut you changed whose keys now belong to one of Helm's newer keys (for example Alt+1 to 9, now the file view's tabs) goes back to its default, and Helm says so once after it starts.
 
 ### Fixed
 
 - Nova refers to itself as a man with a man's voice and as a woman with a woman's voice (in Hebrew too), and not at all with a neutral voice.
 - When Helm cannot read its settings file, changing a setting no longer replaces the file with the defaults: the change is refused and the file stays as it was.
+- Alt+1, Alt+2, Alt+3, Ctrl+Enter and Ctrl+O now work in a file window reached with the window keys (Ctrl+Tab, Ctrl+Shift+1 to 9), in the front file window when nothing has the keys, in a peek opened from the Changes popover or a picture in a Claude window, and in a window just pinned from a peek, which now gets the keys.
+- Pressing Esc on the "Two sets of unsaved edits" question while pinning a peek now cancels the pin and keeps the peek open with its edits, instead of dropping them.
+- The keys of a peek, file window or preview window (F5, Alt+1 to 3, Ctrl+I and the like) no longer act on it while the Control center, Settings or a question covers it.
+- Fold all (Ctrl+Shift+F6) leaves minimized windows as they are.
+- Key tips no longer appear when you press Ctrl while holding a mouse button, and resizing the window moves them once per frame.
 
 ## [0.15.2] - 2026-12-05
 

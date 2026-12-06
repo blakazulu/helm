@@ -151,7 +151,11 @@ bodies.push(['colors: only exact Ctrl+Shift is blue; nothing to tip shows nothin
   await board(page);
   await hold(page);
   await js(page, "window.__tips=[...document.querySelectorAll('#keytips .keytip')]");
-  await js(page, "dispatchEvent(new Event('resize'))");
+  // several resize events in one frame measure them once, in the next frame
+  expect(await js<number>(page, "window.__kp=ktPaint;window.__kn=0;ktPaint=()=>{__kn++;return __kp();};for(let i=0;i<5;i++)dispatchEvent(new Event('resize'));__kn")).toBe(0);
+  await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))');
+  expect(await js<number>(page, '__kn')).toBe(1);
+  await js(page, 'ktPaint=__kp;1');
   expect(await js<boolean>(page, "window.__tips.every(t=>t.isConnected)&&!document.querySelector('#keytips .kt-new')")).toBe(true);
   expect(await shown(page)).toBe(true);
   await page.keyboard.up('Control');
@@ -173,6 +177,16 @@ bodies.push(['another key, a pointer down or the wheel keeps them away', async (
   await js(page, "document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,ctrlKey:true}))");
   await never(page);
   await page.keyboard.up('Control');
+
+  // a pointer button held down (a drag on its way), then Ctrl: no tips; once it is let go, Ctrl shows them again
+  await js(page, "document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,buttons:1}))");
+  await page.keyboard.down('Control');
+  await never(page);
+  await page.keyboard.up('Control');
+  await js(page, "document.body.dispatchEvent(new PointerEvent('pointerup',{bubbles:true,buttons:0}))");
+  await hold(page);
+  await page.keyboard.up('Control');
+  await gone(page);
 
   // up already: a pointer down, the wheel or another key puts them away while Ctrl is still held
   await hold(page);
