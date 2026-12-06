@@ -836,7 +836,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await expect.poll(() => ended(page), { timeout: 20_000 }).toBe('limit');
     const notices = (await events(page)).filter((e) => e.t === 'notice');
     expect(notices.map((e) => e.kind)).toEqual(['stepdown', 'stepdown', 'text', 'out']);
-    expect(notices[0].text).toBe("Today's free limit for Gemini 4 Live is used up. Switching to Gemini 3.8 Live.");
+    expect(notices[0].text).toBe('The free per-minute limit for Gemini 4 Live is reached. Switching to Gemini 3.8 Live.');
     expect(notices[notices.length - 1].text).toBe("I've hit today's free limit, back after midnight Pacific time.");
     // the notice line shows the last one, in orange, with no label
     await expect(capLine(page, 'ntc')).toHaveText("I've hit today's free limit, back after midnight Pacific time.");

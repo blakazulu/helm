@@ -49,15 +49,28 @@ pub const TEXT_TEXT: &str = "Live voice is used up for today. Using a text model
 /// The `offline` notice.
 pub const OFFLINE_TEXT: &str = "Cannot reach Google. Check the connection and click Nova to try again.";
 
+/// A Live rung out of quota is skipped this long (Live has no daily cap on the free tier, only
+/// tokens per minute); the text rung's quota and a missing model last the Pacific day.
+pub const LIVE_QUOTA_SECS: i64 = 60;
+
 type Day = (i32, u32, u32);
+
+/// Until when a rung is used up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Until {
+    /// The Pacific day it was used up.
+    Day(Day),
+    /// A unix second.
+    At(i64),
+}
 
 #[derive(Default)]
 pub struct Ladder {
     /// The keys as the engine last gave them (id, label), in failover order; labels for notices.
     keys: Vec<(String, String)>,
     refused: HashSet<String>,
-    /// (key id, rung) -> the Pacific day it was used up.
-    used: HashMap<(String, usize), Day>,
+    /// (key id, rung) -> until when it is used up.
+    used: HashMap<(String, usize), Until>,
 }
 
 /// Days since 1970-01-01 of a civil date (proleptic Gregorian).
@@ -120,13 +133,17 @@ impl Ladder {
         self.keys = keys.to_vec();
     }
 
-    fn used_today(&self, key_id: &str, rung: usize, today: Day) -> bool {
-        self.used.get(&(key_id.to_string(), rung)) == Some(&today)
+    fn used_now(&self, key_id: &str, rung: usize, now: i64) -> bool {
+        match self.used.get(&(key_id.to_string(), rung)) {
+            Some(Until::Day(d)) => *d == pacific_day(now),
+            Some(Until::At(t)) => now < *t,
+            None => false,
+        }
     }
 
-    /// The first rung not used up today for a key.
-    fn free_rung(&self, key_id: &str, today: Day) -> Option<usize> {
-        (0..LADDER.len()).find(|&r| !self.used_today(key_id, r, today))
+    /// The first rung not used up now for a key.
+    fn free_rung(&self, key_id: &str, now: i64) -> Option<usize> {
+        (0..LADDER.len()).find(|&r| !self.used_now(key_id, r, now))
     }
 
     /// The label of a key; its id when the ladder was never told about it.
@@ -138,13 +155,13 @@ impl Ladder {
             .unwrap_or_else(|| key_id.to_string())
     }
 
-    /// The first key not refused in this run, then the first rung not used up today for it.
+    /// The first key not refused in this run, then the first rung not used up now for it.
     /// A key with no rung left means `OutForToday`: never another key.
     pub fn pick(&self, keys: &[(String, String)], now: i64) -> Pick {
         let Some((id, _)) = keys.iter().find(|(id, _)| !self.refused.contains(id)) else {
             return Pick::NoKeys;
         };
-        match self.free_rung(id, pacific_day(now)) {
+        match self.free_rung(id, now) {
             Some(rung) => Pick::Use {
                 key_id: id.clone(),
                 rung,
@@ -154,7 +171,8 @@ impl Ladder {
     }
 
     /// Notes what happened on a key and rung. Returns the notice to show, if any.
-    /// `Invalid` refuses the key for this run; `Quota` and `Model` use the rung up for the
+    /// `Invalid` refuses the key for this run; `Quota` uses a Live rung up for
+    /// `LIVE_QUOTA_SECS` and the text rung for the Pacific day; `Model` uses the rung up for the
     /// Pacific day; `Network` and `Other` change nothing.
     pub fn record(&mut self, key_id: &str, rung: usize, fail: Fail, now: i64) -> Option<Notice> {
         let notice = |kind: &'static str, text: String| Some(Notice { kind, text });
@@ -186,17 +204,27 @@ impl Ladder {
                 if rung >= LADDER.len() {
                     return None;
                 }
-                let today = pacific_day(now);
-                self.used.insert((key_id.to_string(), rung), today);
-                match self.free_rung(key_id, today) {
+                let until = match (fail, LADDER[rung].0) {
+                    (Fail::Quota, Rung::Live(_)) => Until::At(now + LIVE_QUOTA_SECS),
+                    _ => Until::Day(pacific_day(now)),
+                };
+                self.used.insert((key_id.to_string(), rung), until);
+                match self.free_rung(key_id, now) {
                     None => notice("out", OUT_TEXT.to_string()),
                     Some(next) => match LADDER[next].0 {
                         Rung::Text(_) => notice("text", TEXT_TEXT.to_string()),
                         Rung::Live(_) => {
-                            let mut text = format!(
-                                "Today's free limit for {} is used up. Switching to {}.",
-                                LADDER[rung].1, LADDER[next].1
-                            );
+                            let mut text = if fail == Fail::Quota {
+                                format!(
+                                    "The free per-minute limit for {} is reached. Switching to {}.",
+                                    LADDER[rung].1, LADDER[next].1
+                                )
+                            } else {
+                                format!(
+                                    "{} is not available right now. Switching to {}.",
+                                    LADDER[rung].1, LADDER[next].1
+                                )
+                            };
                             if LADDER[next].2 {
                                 text.push_str(" Hebrew may be weaker with this one.");
                             }
@@ -251,7 +279,7 @@ mod tests {
         assert_eq!(n.kind, "stepdown");
         assert_eq!(
             n.text,
-            "Today's free limit for Gemini 4 Live is used up. Switching to Gemini 3.8 Live."
+            "The free per-minute limit for Gemini 4 Live is reached. Switching to Gemini 3.8 Live."
         );
         assert_eq!(l.pick(&ks, NOON), use_of("A", 1));
         l.record("A", 1, Fail::Quota, NOON);
@@ -315,13 +343,59 @@ mod tests {
     }
 
     #[test]
-    fn model_error_steps_down_like_quota() {
+    fn model_error_steps_down_for_the_day() {
         let ks = keys(&["A"]);
         let mut l = Ladder::new();
         l.set_keys(&ks);
         let n = l.record("A", 0, Fail::Model, NOON).unwrap();
         assert_eq!(n.kind, "stepdown");
+        assert_eq!(
+            n.text,
+            "Gemini 4 Live is not available right now. Switching to Gemini 3.8 Live."
+        );
         assert_eq!(l.pick(&ks, NOON), use_of("A", 1));
+        // a model that is not there stays skipped past the per-minute wait
+        assert_eq!(l.pick(&ks, NOON + 3600), use_of("A", 1));
+    }
+
+    #[test]
+    fn a_live_quota_lasts_a_minute_the_text_quota_the_pacific_day() {
+        let ks = keys(&["A"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let night = utc(2026, 12, 7, 7, 30); // 2026-12-06 23:30 PST
+        l.record("A", 0, Fail::Quota, night);
+        assert_eq!(l.pick(&ks, night), use_of("A", 1));
+        assert_eq!(l.pick(&ks, night + 59), use_of("A", 1));
+        assert_eq!(l.pick(&ks, night + 60), use_of("A", 0));
+        // the text rung: used up until midnight Pacific, however many minutes pass
+        for r in 0..3 {
+            l.record("A", r, Fail::Quota, night);
+        }
+        let n = l.record("A", 3, Fail::Quota, night).unwrap();
+        assert_eq!(n.kind, "out");
+        assert_eq!(l.pick(&ks, night + 30), Pick::OutForToday);
+        // a minute on: the Live rungs are back, the text rung is not
+        assert_eq!(l.pick(&ks, night + 60), use_of("A", 0));
+        for r in 0..3 {
+            l.record("A", r, Fail::Quota, utc(2026, 12, 7, 7, 58));
+        }
+        assert_eq!(l.pick(&ks, utc(2026, 12, 7, 7, 58)), Pick::OutForToday);
+        // 00:01 PST: the text rung too (the Live rungs' minute has passed as well)
+        assert_eq!(l.pick(&ks, utc(2026, 12, 7, 8, 1)), use_of("A", 0));
+        let mut t = Ladder::new();
+        t.set_keys(&ks);
+        for r in 0..3 {
+            t.record("A", r, Fail::Model, night);
+        }
+        t.record("A", 3, Fail::Quota, night);
+        assert_eq!(t.pick(&ks, utc(2026, 12, 7, 7, 59)), Pick::OutForToday);
+        assert_eq!(t.pick(&ks, utc(2026, 12, 7, 8, 1)), use_of("A", 0));
+        // the new day: the text rung is free again even while the Live ones are not
+        for r in 0..3 {
+            t.record("A", r, Fail::Model, utc(2026, 12, 7, 8, 1));
+        }
+        assert_eq!(t.pick(&ks, utc(2026, 12, 7, 8, 2)), use_of("A", 3));
     }
 
     #[test]
@@ -363,7 +437,7 @@ mod tests {
         assert_eq!(n.kind, "stepdown");
         assert_eq!(
             n.text,
-            "Today's free limit for Gemini 3.8 Live is used up. Switching to Gemini 2.5 native audio. Hebrew may be weaker with this one."
+            "The free per-minute limit for Gemini 3.8 Live is reached. Switching to Gemini 2.5 native audio. Hebrew may be weaker with this one."
         );
         let n = l.record("A", 2, Fail::Quota, NOON).unwrap();
         assert_eq!(n.kind, "text");
@@ -374,12 +448,12 @@ mod tests {
     }
 
     #[test]
-    fn used_up_clears_after_midnight_pacific() {
+    fn a_model_failure_clears_after_midnight_pacific() {
         let ks = keys(&["A"]);
         let mut l = Ladder::new();
         l.set_keys(&ks);
         let night = utc(2026, 12, 7, 7, 30); // 2026-12-06 23:30 PST
-        l.record("A", 0, Fail::Quota, night);
+        l.record("A", 0, Fail::Model, night);
         assert_eq!(l.pick(&ks, night), use_of("A", 1));
         assert_eq!(l.pick(&ks, utc(2026, 12, 7, 7, 59)), use_of("A", 1));
         assert_eq!(l.pick(&ks, utc(2026, 12, 7, 8, 1)), use_of("A", 0)); // 00:01 PST

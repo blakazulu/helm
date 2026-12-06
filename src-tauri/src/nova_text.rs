@@ -317,7 +317,9 @@ fn post(secret: &str, model: &str, body: &Value) -> Result<String, Fail> {
     };
     let status = resp.status().as_u16();
     if status != 200 {
-        let fail = nova_live::classify_status(status);
+        // the body tells a bad key (400 API_KEY_INVALID) from a bad request; never logged
+        let body = resp.body_mut().read_to_string().unwrap_or_default();
+        let fail = nova_live::classify_status(status, &body);
         tracing::warn!(area = "nova", status, fail = ?fail, ms, "nova text call refused");
         return Err(fail);
     }

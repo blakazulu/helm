@@ -175,6 +175,8 @@ pub fn parse_server(frame: &[u8]) -> Result<Vec<ServerMsg>, String> {
 }
 
 /// What a WebSocket close means. 1007 and 1008 carry the reason text, so look at it first.
+/// A model failure is only a 1008 whose reason names the model (`models/... is not found ...`,
+/// the recorded close); any other 1008 is `Other`.
 pub fn classify_close(code: u16, reason: &str) -> Fail {
     let r = reason.to_lowercase();
     if r.contains("quota") || r.contains("resource_exhausted") || r.contains("rate limit") {
@@ -183,7 +185,7 @@ pub fn classify_close(code: u16, reason: &str) -> Fail {
     if r.contains("api key") || r.contains("permission_denied") || r.contains("unauthenticated") {
         return Fail::Invalid;
     }
-    if r.contains("not found") || r.contains("not supported") {
+    if code == 1008 && reason.trim_start().starts_with("models/") {
         return Fail::Model;
     }
     match code {
@@ -192,10 +194,12 @@ pub fn classify_close(code: u16, reason: &str) -> Fail {
     }
 }
 
-/// The handshake's HTTP status. 400 is a bad key too (Google's REST answers one with it).
-pub fn classify_status(status: u16) -> Fail {
+/// An HTTP answer's status (and its body, when there is one). A 400 is a bad key only when the
+/// body says so (`API_KEY_INVALID`, or it names the API key); any other 400 is `Other`.
+pub fn classify_status(status: u16, body: &str) -> Fail {
     match status {
-        400 | 401 | 403 => Fail::Invalid,
+        400 if body.contains("API_KEY_INVALID") || body.to_lowercase().contains("api key") => Fail::Invalid,
+        401 | 403 => Fail::Invalid,
         429 => Fail::Quota,
         404 => Fail::Model,
         500..=599 => Fail::Network,
@@ -312,17 +316,36 @@ mod tests {
         assert_eq!(classify_close(1011, "RESOURCE_EXHAUSTED: quota"), Fail::Quota);
         assert_eq!(classify_close(1008, "You exceeded your current quota"), Fail::Quota);
         assert_eq!(classify_close(1006, ""), Fail::Network);
-        assert_eq!(classify_status(401), Fail::Invalid);
-        assert_eq!(classify_status(403), Fail::Invalid);
-        assert_eq!(classify_status(429), Fail::Quota);
-        assert_eq!(classify_status(404), Fail::Model);
+        assert_eq!(classify_status(401, ""), Fail::Invalid);
+        assert_eq!(classify_status(403, ""), Fail::Invalid);
+        assert_eq!(classify_status(429, ""), Fail::Quota);
+        assert_eq!(classify_status(404, ""), Fail::Model);
     }
 
     #[test]
-    fn handshake_400_is_a_bad_key() {
-        // Google's REST answers a bad key with 400; the WebSocket handshake may too
-        assert_eq!(classify_status(400), Fail::Invalid);
-        assert_eq!(classify_status(503), Fail::Network);
-        assert_eq!(classify_status(418), Fail::Other);
+    fn a_400_is_a_bad_key_only_when_the_body_says_so() {
+        // Google's REST answers a bad key with 400 and API_KEY_INVALID; any other 400 is a bad request
+        let bad_key = r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#;
+        assert_eq!(classify_status(400, bad_key), Fail::Invalid);
+        assert_eq!(classify_status(400, "API_KEY_INVALID"), Fail::Invalid);
+        assert_eq!(classify_status(400, "the api key is wrong"), Fail::Invalid);
+        let bad_request = r#"{"error":{"code":400,"message":"Invalid JSON payload received.","status":"INVALID_ARGUMENT"}}"#;
+        assert_eq!(classify_status(400, bad_request), Fail::Other);
+        assert_eq!(classify_status(400, ""), Fail::Other);
+        assert_eq!(classify_status(401, ""), Fail::Invalid);
+        assert_eq!(classify_status(503, ""), Fail::Network);
+        assert_eq!(classify_status(418, ""), Fail::Other);
+    }
+
+    #[test]
+    fn model_is_only_a_1008_naming_the_model() {
+        // the recorded close: 1008, "models/... is not found"
+        let (c, r) = close_of(BAD_MODEL);
+        assert_eq!((c, classify_close(c, &r)), (1008, Fail::Model));
+        // other 1008s and "not found" / "not supported" elsewhere are not a model failure
+        assert_eq!(classify_close(1008, "Requested entity was not found."), Fail::Other);
+        assert_eq!(classify_close(1008, "Operation is not supported."), Fail::Other);
+        assert_eq!(classify_close(1007, "models/x is not found"), Fail::Other);
+        assert_eq!(classify_close(1011, "Internal error: not found"), Fail::Network);
     }
 }

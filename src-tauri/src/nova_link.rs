@@ -69,7 +69,9 @@ async fn live_connect(secret: String) -> Result<Link, Fail> {
         }
         Ok(Err(tungstenite::Error::Http(resp))) => {
             let status = resp.status().as_u16();
-            let fail = nova_live::classify_status(status);
+            // the body (when the server sent one) tells a bad key from a bad request; never logged
+            let body = resp.body().as_deref().map(String::from_utf8_lossy).unwrap_or_default();
+            let fail = nova_live::classify_status(status, &body);
             tracing::warn!(area = "nova", status, fail = ?fail, "nova connect refused");
             return Err(fail);
         }
