@@ -2396,7 +2396,7 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
 <div class="app" id="app">
   <aside class="side" id="side" aria-label="Files">
    <div class="full" id="side-full">
-    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn pf-open" id="set-btn" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn pf-open" id="keys-btn" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg></button><button class="icon-btn pf-open ccbtn" id="cc-btn" title="Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><button class="icon-btn" id="follow-btn" aria-pressed="true" title="Sidebar follows the focused window" aria-label="Sidebar follows the focused window"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button><button class="icon-btn plus" id="new-btn" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
+    <div class="side-head"><b>Helm</b><button class="icon-btn" id="side-btn" data-key="app.sidebar" data-tl="Collapse to rail" title="Collapse to rail (Ctrl+B)" aria-label="Collapse to rail"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button><button class="icon-btn pf-open" id="set-btn" data-key="app.settings" data-tl="Settings" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button><button class="icon-btn pf-open" id="keys-btn" data-key="app.shortcuts" data-tl="Keyboard shortcuts" title="Keyboard shortcuts (Ctrl+/)" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17.5 10h.01M7.5 14h9"/></svg></button><button class="icon-btn pf-open ccbtn" id="cc-btn" data-key="app.control" data-tl="Control center: machine, Android, scheduled jobs, watches" title="Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><button class="icon-btn" id="follow-btn" aria-pressed="true" title="Sidebar follows the focused window" aria-label="Sidebar follows the focused window"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></svg></button><button class="icon-btn plus" id="new-btn" data-key="win.new" data-tl="New terminal: pick a shell ({k} opens the default)" title="New terminal: pick a shell (Ctrl+Shift+T opens the default)" aria-label="New terminal" aria-haspopup="menu">+</button></div>
     <div class="root" title="Folder shown in the sidebar"><input id="root-in" aria-label="Folder shown in the sidebar" spellcheck="false" autocomplete="off"></div>
     <div class="section">Files<span class="count" id="chg-count"></span><button class="tsearch-btn" id="tsearch-btn" title="Find a project folder by name" aria-label="Find a project folder" aria-expanded="false"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg></button></div>
     <div class="root tsearch" id="tsearch" hidden><input id="tsearch-in" aria-label="Find a project folder" placeholder="Find a folder" spellcheck="false" autocomplete="off"></div>
@@ -2404,26 +2404,26 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
     <div class="side-foot"><div class="claude-drop" id="claude-drop" role="button" tabindex="0" aria-haspopup="dialog" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there"><span class="spark">✻</span><span>Drop a folder for Claude</span></div></div>
    </div>
    <div class="rail" id="rail" aria-label="Projects">
-    <button class="rbtn" id="rail-show" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button>
+    <button class="rbtn" id="rail-show" data-key="app.sidebar" data-tl="Show sidebar" title="Show sidebar (Ctrl+B)" aria-label="Show sidebar"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/><path d="M5.5 8.5h1.5M5.5 11h1.5"/></svg></button>
     <div class="rsep"></div>
     <div class="chips" id="rail-chips"></div>
     <div class="grow"></div>
     <button class="rbtn cl" id="rail-claude" title="Claude: recent sessions and folders. Drop a folder to start Claude Code there" aria-label="Claude" aria-haspopup="dialog"><span class="spark">✻</span></button>
-    <button class="rbtn" id="rail-set" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-    <button class="rbtn ccbtn" id="rail-cc" title="Control center (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>
+    <button class="rbtn" id="rail-set" data-key="app.settings" data-tl="Settings" title="Settings (Ctrl+,)" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button class="rbtn ccbtn" id="rail-cc" data-key="app.control" data-tl="Control center" title="Control center (Ctrl+Shift+M)" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>
    </div>
   </aside>
   <div class="side-edge" id="side-edge" title="Drag to resize, double-click to reset" aria-hidden="true"></div>
   <main class="surface" id="surface">
     <button class="icon-btn menu-btn" id="menu-btn" aria-label="Show files">≡</button>
     <div class="board" id="board"><svg class="links" id="links"></svg><div class="ghost" id="ghost"></div></div>
-    <nav class="strip" id="strip" aria-label="Running terminals and agents" hidden><span class="handle" title="Drag to move. Right-click for layouts." aria-hidden="true"></span><div class="items"></div><button class="files-btn" id="files-btn" hidden aria-haspopup="menu"></button><button class="drift-btn" id="drift-btn" aria-pressed="false" title="Drift: a game behind the windows"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v9M8 2.5l4.5 7H8M2 11.5h12l-1.6 2.5H3.6z"/></svg>Drift</button><span class="rs" title="Drag to resize" aria-hidden="true"></span><span class="rc" title="Drag to resize" aria-hidden="true"></span></nav>
+    <nav class="strip" id="strip" aria-label="Running terminals and agents" hidden><span class="handle" title="Drag to move. Right-click for layouts." aria-hidden="true"></span><div class="items"></div><button class="files-btn" id="files-btn" hidden aria-haspopup="menu"></button><button class="drift-btn" id="drift-btn" aria-pressed="false" data-key="app.drift" data-tl="Drift: a game behind the windows" title="Drift: a game behind the windows"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v9M8 2.5l4.5 7H8M2 11.5h12l-1.6 2.5H3.6z"/></svg>Drift</button><span class="rs" title="Drag to resize" aria-hidden="true"></span><span class="rc" title="Drag to resize" aria-hidden="true"></span></nav>
     <div class="toast" id="toast" role="status"></div>
   </main>
   <aside class="rpeek" id="rpeek" aria-label="Files (peek)"></aside>
   <div class="gpop" id="gpop" role="tooltip"></div>
   <div class="cpop" id="cpop" role="dialog" aria-label="Claude: recent sessions and folders"><label class="cp-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg><input placeholder="Search sessions and folders" aria-label="Search sessions and folders" spellcheck="false" autocomplete="off"></label><div class="cp-list"></div><div class="cp-foot"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open<span class="sp"></span>or drop a folder</div></div>
-  <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
+  <aside class="ck-panel" id="ck-panel" aria-label="Cockpit"><div class="ck-head"><b>Cockpit</b><kbd>Ctrl+.</kbd><span class="sp"></span><button class="x" data-ck="panel" data-key="agent.panel" data-tl="Hide" title="Hide (Ctrl+.)" aria-label="Hide the cockpit">×</button></div>
    <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
     <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
@@ -2962,8 +2962,44 @@ let HK_BOUND=[];
 function hkApply(){
   HK_BOUND=[];
   for(const g of KEYS)for(const it of g.items)if(it.def){const c=hkGet(it.id);it.k=hkCaps(c);HK_BOUND.push([it.id,c]);}
-  const nb=document.getElementById('new-btn');if(nb)nb.title='New terminal: pick a shell ('+hkName(hkGet('win.new'))+' opens the default)';
+  hkHints();
 }
+/* ---- hints: every control that has a shortcut shows its current keys ----
+   A control names its shortcut with data-key="<id>" (data-key-n: the digit of Window 1 to 9) and its own words
+   with data-tl ("{k}" marks where the keys go in the sentence, else " (keys)" is added). hkHint writes the
+   tooltip (the top bar's tip reads data-kbd) and aria-keyshortcuts from the table, so a changed shortcut shows
+   its new keys everywhere: hkApply runs hkHints after every change, and what is built later (windows, the bar,
+   menus, the top bar) calls hkHint / hkAttrs / hkSub as it is made. The Settings list's rows (.hk) and the
+   cockpit's questions (.ck-ask) also carry a data-key, but no data-tl or data-tip, so they are never touched. */
+/* the keys now, as caps: a changeable shortcut's bound combo, else the first way a fixed one is written; none for a mouse action or an unknown id */
+function hkKeysOf(id,n){
+  const it=hkItem(id);if(!it)return [];
+  let k;
+  if(it.def)k=hkCaps(hkGet(id));
+  else{k=[];for(const x of it.k){if(x==='|')break;if(typeof x==='object')return [];k.push(x);}}
+  return n?k.map(x=>x==='1-9'?String(n):x):k;
+}
+const hkSub=(id,n)=>hkKeysOf(id,n).join('+');
+/* the label and its keys: "Close (Ctrl+Shift+X)"; with no label, the shortcut's own description */
+function hkTip(id,label,n){
+  label=label??hkItem(id)?.d??'';if(!label)return '';
+  const k=hkSub(id,n);if(!k)return label;
+  return label.includes('{k}')?label.replace('{k}',k):label+' ('+k+')';
+}
+const HK_ARIA={Ctrl:'Control',Win:'Meta'};
+/* aria-keyshortcuts for the keys now ('' for Window 1 to 9 without a digit) */
+function hkAria(id,n){const k=hkKeysOf(id,n);return !k.length||k.includes('1-9')?'':k.map(x=>HK_ARIA[x]||HK_SYM_R[x]||x).join('+');}
+function hkHint(el){
+  const id=el.dataset.key;if(!hkItem(id))return;
+  const n=el.dataset.keyN,tl=el.dataset.tl,k=hkSub(id,n);
+  if(el.hasAttribute('data-tip')){if(k&&el.dataset.kbd!==k)el.dataset.kbd=k;}
+  else if(tl!=null){const t=hkTip(id,tl,n);if(!t)el.removeAttribute('title');else if(el.title!==t)el.title=t;}
+  if(el.getAttribute('aria-hidden')==='true')return;
+  const a=hkAria(id,n);if(a)el.setAttribute('aria-keyshortcuts',a);else el.removeAttribute('aria-keyshortcuts');
+}
+const hkHints=root=>(root||document).querySelectorAll('[data-key][data-tl],[data-key][data-tip]').forEach(hkHint);
+/* the same for markup built as text: data-key, data-tl and the tooltip, to put inside a tag */
+const hkAttrs=(id,label,n)=>` data-key="${esc(id)}" data-tl="${esc(label)}"${n?` data-key-n="${n}"`:''} title="${esc(hkTip(id,label,n))}"`;
 function hkSet(id,c){if(!c||c===hkItem(id).def)delete HKB[id];else HKB[id]=c;hkSaved();hkApply();}
 const hkSaved=()=>{if(!hkStore())toast('Could not keep the shortcuts: they last until Helm restarts');};
 hkLoad();hkApply();
@@ -3121,7 +3157,7 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
  /* Nova (see "Settings > Nova" below): the studio (voice and personality), and the keys, which live in the Helm app (the demo only says so) */
  novaStudio:()=>novaStudioHTML(),
- novaShow:()=>`<div class="pf-row"><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
+ novaShow:()=>`<div class="pf-row"${hkAttrs('app.nova','Show Nova on the board')}><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
  /* round 37 A: the microphone and speaker Nova uses (filled by novaPaint once the prefs and devices are read) */
  novaMic:()=>`<div class="pf-row"><div class="lb">Microphone</div><select data-nv-dev="mic" aria-label="Microphone"${novaReady()?'':' disabled'}>${novaDevOpts('mic')}</select></div>`,
  novaSpk:()=>`<div class="pf-row"><div class="lb">Speaker</div><select data-nv-dev="speaker" aria-label="Speaker"${novaReady()?'':' disabled'}>${novaDevOpts('speaker')}</select></div>`,
@@ -5559,6 +5595,9 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   el.querySelector('.l-close').addEventListener('click',e=>{e.stopPropagation();requestClose(t);});
   /* the orange light minimizes to the bar; a watch window has no button there, so it still folds */
   const lm=el.querySelector('.l-min');if(canMin(t)){lm.setAttribute('aria-label','Minimize');}
+  /* the lights say what they do and the keys that do it (kept current by hkApply) */
+  for(const [b,id,tl] of [[el.querySelector('.l-close'),'win.close','Close'],[lm,canMin(t)?'win.minimize':'win.fold',canMin(t)?'Minimize':'Fold'],[el.querySelector('.l-max'),'win.max','Fill the board']]){
+    b.dataset.key=id;b.dataset.tl=tl;hkHint(b);}
   lm.addEventListener('click',e=>{e.stopPropagation();if(canMin(t))minimize(t);else fold(t);});
   el.querySelector('.l-max').addEventListener('click',e=>{e.stopPropagation();
     /* a double-click on the bar also ends a tiny move whose settle spring would put the window back */
@@ -5640,7 +5679,13 @@ function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.stat
   ckEdge(t,prev,s);}
 function stripState(t){
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return renderStrip();
-  b.title=stripTitle(t);ckDot(t);ckSum();
+  stripHint(b,t);ckDot(t);ckSum();
+}
+/* a bar button's tooltip: what the window is, then the keys of Window 1 to 9 that show it (the first nine in the bar's order) */
+function stripHint(b,t,order=hkOrder()){
+  const i=order.indexOf(t)+1;b.dataset.tl=stripTitle(t);
+  if(i>=1&&i<=9){b.dataset.key='win.jump';b.dataset.keyN=i;hkHint(b);}
+  else{delete b.dataset.key;delete b.dataset.keyN;b.title=b.dataset.tl;}
 }
 const stripTitle=t=>t.kind==='agent'?'':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
 function closeTile(t){
@@ -6422,8 +6467,9 @@ function renderStrip(){
     fb.title=files.length+' open file'+(files.length>1?'s':'')+(dirty?', some unsaved':'');}
   const busy=items.filter(t=>t.state==='busy').length;
   box.innerHTML=items.length?`<span class="sum">${busy?busy+' working':'All idle'}</span>`:'';
+  const order=hkOrder();
   for(const t of items){const b=document.createElement('button');b.style.setProperty('--c',t.color);if(t===front)b.className='cur';b._tile=t;
-    b.title=stripTitle(t);
+    stripHint(b,t,order);
     b.innerHTML=`<span class="state ${t.state}"></span><span class="g">${t.kind==='agent'?'✻':t.kind==='dock'?'◈':t.kind==='preview'?'◐':'&gt;_'}</span><span></span>`;b.lastChild.textContent=t.label||'';
     if(t.mz)b.classList.add('mz');
     b.onclick=()=>jump(t);box.appendChild(b);if(t.ag)ckDot(t);}
@@ -6456,7 +6502,9 @@ $('#files-btn').addEventListener('click',e=>{
 });
 /* right-clicking the Files button opens the same list */
 $('#files-btn').addEventListener('contextmenu',e=>{e.preventDefault();if(!(menu&&menu.dataset.from==='files'))e.currentTarget.click();});
-const winItems=t=>[['◎','Show',t.color,()=>jump(t)],...(canMin(t)&&!t.mz?[['↓','Minimize',t.color,()=>minimize(t)]]:[]),['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>fold(t)],['×','Close','#FF5F57',()=>requestClose(t)]];
+/* with keys, the bar's menu shows the window shortcuts (they act on the front window) in its right column; the Files list's menu does not */
+const winItems=(t,keys)=>{const hs=id=>keys?hkSub(id):'',n=hkOrder().indexOf(t)+1;
+  return [['◎','Show',t.color,()=>jump(t),keys&&n>=1&&n<=9?hkSub('win.jump',n):''],...(canMin(t)&&!t.mz?[['↓','Minimize',t.color,()=>minimize(t),hs('win.minimize')]]:[]),['−',t.el.classList.contains('min')?'Unfold':'Fold',t.color,()=>fold(t),hs('win.fold')],['×','Close','#FF5F57',()=>requestClose(t),hs('win.close')]];};
 /* show a window: back from the bar, unfolded, in front, a ping around it (amber while its agent waits on you; not
    after a restore, which already shows where it went). instant: from a key, no restore animation */
 function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.contains('min'))fold(t);t.el.classList.toggle('pa',t.ag?.st==='waiting');bringToFront(t);if(!back)ping(t);t.term?.focus();}
@@ -6507,11 +6555,11 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
   /* keys: win.layouts */
   strip.addEventListener('contextmenu',e=>{e.preventDefault();
     const t=e.target.closest('.items button')?._tile,groups=[];
-    if(t)groups.push({title:t.label,items:winItems(t)});
+    if(t)groups.push({title:t.label,items:winItems(t,true)});
     const L='#64D2FF';
-    groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid')],['▥','Side by side',L,()=>arrange('cols')],['▤','Stacked',L,()=>arrange('rows')],['❐','Cascade',L,()=>arrange('cascade')],['◧','Focus front window',L,()=>arrange('focus')]]});
-    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.el.classList.contains('min'))fold(x);})],
-      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(x.el.classList.contains('min'))fold(x);})]];
+    groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]]});
+    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
+      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
     const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
     all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
     groups.push({title:'All windows',items:all});
@@ -7148,7 +7196,7 @@ document.addEventListener('pointerdown',e=>{
 board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg&&!(DR?.canvas&&e.target===DR.canvas))return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();
   const bx=pt.x,by=pt.y;
   openMenu(e.clientX,e.clientY,{title:'New window here, in '+baseName(rootPath),
-    before:[['✻','Claude here',CLAUDE,()=>openAgent(rootPath,{x:bx-20,y:by-17})]],
+    before:[['✻','Claude here',CLAUDE,()=>openAgent(rootPath,{x:bx-20,y:by-17}),hkSub('win.claude')]],
     open:sh=>createTerm({cwd:rootPath,x:bx-20,y:by-17,link:nearestTile(bx,by),shell:sh})});});
 /* right-click on a sidebar row: open things in that folder (or the file's folder) */
 /* what a file can run: package.json scripts (with the folder's package manager), or the file itself */
@@ -7254,7 +7302,7 @@ function relinkUnder(t){let moved=false;
 /* the right-click items for a sidebar row; folders also get Paste, which armPaste turns on when the clipboard has files */
 function clipMenuItems(p,dir,paths=[p]){
   const its=[[CLIP_ICONS.copy,'Copy',CLIP_C,()=>clipPut(paths,false),'Ctrl+C'],[CLIP_ICONS.cut,'Cut',CLIP_C,()=>clipPut(paths,true),'Ctrl+X']];
-  if(dir)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),'…']);
+  if(dir)its.push([CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(p),hkSub('side.paste')]);
   return its;
 }
 const deleteMenuItem=paths=>[CLIP_ICONS.trash,'Delete',CLIP_C,()=>deleteItems(paths,false),'Del'];
@@ -7264,13 +7312,13 @@ function manageItems(p,dir){
   return its;
 }
 /* empty sidebar space: the sidebar's own folder */
-const rootMenuItems=()=>[[CLIP_ICONS.file,'New file',CLIP_C,()=>newFileIn(rootPath),''],[CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(rootPath),'Ctrl+Shift+N'],[CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(rootPath),'…']];
+const rootMenuItems=()=>[[CLIP_ICONS.file,'New file',CLIP_C,()=>newFileIn(rootPath),''],[CLIP_ICONS.folder,'New folder',CLIP_C,()=>newFolderIn(rootPath),'Ctrl+Shift+N'],[CLIP_ICONS.paste,'Paste',CLIP_C,()=>pasteInto(rootPath),hkSub('side.paste')]];
 /* the menu opens at once with Paste off; reading the clipboard (another program may hold it a moment) turns it on */
 function armPaste(m){
   const b=[...m.querySelectorAll('.mi')].find(x=>x.querySelector('.nm')?.textContent==='Paste');if(!b)return;
   const sub=b.querySelector('.sub');b.disabled=true;
   desktop.helm.clipRead().then(c=>c.paths.length,()=>0).then(n=>{if(!b.isConnected)return;
-    b.disabled=!n;sub.textContent=n?itemsText(n):'no files';b.title=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
+    const ks=hkSub('side.paste');b.disabled=!n;sub.textContent=n?itemsText(n)+(ks?', '+ks:''):'no files';b.title=n?itemsText(n)+' on the clipboard':'No files on the clipboard';});
 }
 async function clipPut(paths,cut){
   if(!paths.length)return;
@@ -7954,7 +8002,7 @@ let peekDrag=false;
 const sideBtn=$('#side-btn');
 const SIDE_ICON=sideBtn.innerHTML,SIDE_ON_ICON=SIDE_ICON.replace('</svg>','<path d="M3.9 6.2a2.6 2.6 0 0 1 2.6-1.7h3v15h-3a2.6 2.6 0 0 1-2.6-1.7z" fill="currentColor" stroke="none" opacity=".55"/></svg>');
 function sideBtnState(){const inPeek=sideFull.parentElement===rpeekEl;sideBtn.innerHTML=inPeek?SIDE_ON_ICON:SIDE_ICON;
-  sideBtn.title=inPeek?'Keep the sidebar open (Ctrl+B)':'Collapse to rail (Ctrl+B)';sideBtn.setAttribute('aria-label',inPeek?'Keep the sidebar open':'Collapse to rail');}
+  sideBtn.dataset.tl=inPeek?'Keep the sidebar open':'Collapse to rail';hkHint(sideBtn);sideBtn.setAttribute('aria-label',sideBtn.dataset.tl);}
 /* moving the sidebar's contents (into the peek or back) keeps the tree's scroll and the focus inside it */
 function moveSideFull(to,before){
   const tree=$('#tree'),top=tree.scrollTop,left=tree.scrollLeft,a=document.activeElement,had=sideFull.contains(a)&&a!==document.body;
@@ -9490,17 +9538,17 @@ function ckCounts(){
   if(CK.cyc>=n)CK.cyc=n-1;
   for(const el of document.querySelectorAll('[data-ckn]')){if(el.dataset.ckn==='servers')continue;const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;}
   const pill=$('#ck-need');if(pill){pill.classList.toggle('zero',!n);const of=pill.querySelector('.of'),t=n&&CK.cyc>=0?(CK.cyc+1)+' of '+n:'';if(of.textContent!==t)of.textContent=t;
-    pill.title=n?n+' waiting on you. Click or press Ctrl+J for the next one':'Nothing is waiting on you';}
+    pill.dataset.tl=n?n+' waiting on you. Click or press {k} for the next one':'Nothing is waiting on you';hkHint(pill);}
 }
 /* ---- the pills: Needs you, Running, Ship and the panel ---- */
 function ckPills(){
   const p=document.createElement('div');p.className='ck-pills';p.id='ck-pills';
   /* keys: agent.next */
-  p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" title="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
+  p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" data-key="agent.next" data-tl="Nothing is waiting on you" title="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
     `<button class="ck-pill" data-ck="open-run" title="Running agents, commands and servers">Running <b data-ckn="run">0</b></button>`+
     `<button class="ck-pill" data-ck="open-ship" title="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
-    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}<span class="bd" data-ckn="need">0</span></button>`;
-  p.addEventListener('click',ckClick);
+    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}<span class="bd" data-ckn="need">0</span></button>`;
+  hkHints(p);p.addEventListener('click',ckClick);
   if(IN_TAURI){for(const b of p.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());($('#tb-cc')||$('#tb-keys')).after(p);}
   else strip.insertBefore(p,strip.querySelector('.rs'));
 }
@@ -11172,13 +11220,13 @@ function buildTopbar(){
   /* "deep": the whole strip drags the window except the buttons (Tauri skips clickable elements) */
   bar.setAttribute('data-tauri-drag-region','deep');
   bar.innerHTML=`<span class="tb-brand" id="tb-brand" data-tauri-drag-region="false"><canvas class="tb-icon" id="tb-icon" aria-hidden="true"></canvas><span class="tb-name">Helm</span></span><span class="tb-adm" id="tb-admin" hidden>ADMIN</span><span class="tb-sep" aria-hidden="true"></span>`+
-    `<button class="tb-btn" id="tb-set" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false" data-tip="Settings" data-kbd="Ctrl+,">${PF_IC.gear}</button>`+
-    `<button class="tb-btn" id="tb-keys" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false" data-tip="Keyboard shortcuts" data-kbd="Ctrl+/">${PF_IC.keys}</button>`+
-    `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><div class="tb-ctl">`+
+    `<button class="tb-btn" id="tb-set" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false" data-key="app.settings" data-tip="Settings" data-kbd="Ctrl+,">${PF_IC.gear}</button>`+
+    `<button class="tb-btn" id="tb-keys" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false" data-key="app.shortcuts" data-tip="Keyboard shortcuts" data-kbd="Ctrl+/">${PF_IC.keys}</button>`+
+    `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-key="app.control" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><div class="tb-ctl">`+
     `<button id="tb-min" tabindex="-1" title="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
     `<button id="tb-max" tabindex="-1" title="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
     `<button id="tb-close" class="x" tabindex="-1" title="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
-  document.body.appendChild(bar);
+  document.body.appendChild(bar);hkHints(bar);
   const win=window.__TAURI__.window.getCurrentWindow();
   const act=(what,fn)=>()=>fn().catch(e=>log.error('window',what+' failed',{reason:e?.message??String(e)}));
   /* like Windows' own caption buttons, a click leaves the keyboard focus where it was (the terminal) */
@@ -12086,6 +12134,8 @@ function novaMount(){
   for(const s of NOVA_STATES){const m=/^#([0-9a-f]{6})$/i.exec(css.getPropertyValue(NOVA_VARS[s]).trim());
     NOVA.cols[s]=m?[0,2,4].map(i=>parseInt(m[1].slice(i,i+2),16)):NOVA_COL[s];}
   const hit=NOVA.hit;
+  /* the sphere says what a click and the wheel do, and the key that shows or hides it */
+  hit.dataset.key='app.nova';hit.dataset.tl='Nova: click to talk, drag to move, scroll to resize. {k} shows or hides it';hkHint(hit);
   /* the press never moves the focus: typing stays with the terminal */
   hit.addEventListener('mousedown',e=>e.preventDefault());
   hit.addEventListener('pointerdown',e=>{
@@ -12876,7 +12926,7 @@ function mdOpen(){
   el.innerHTML=`<div class="md-h"><b>Machine</b><span>${esc(mcHw())}</span></div><div class="mgrid">${mcCards('drop')}</div>
     <div class="md-2"><section><div class="md-t" data-prochead></div><div class="cq" data-procs="5"></div></section>
     <section><div class="md-t">GPU power limit<span class="sp"></span><small>${MC.info.gpu?'<span data-mv="pw"></span> now':''}</small></div><div data-power="list"></div></section></div>
-    <div class="md-f"><button class="mini" data-mx="cc-open" data-sec="machine">Open Control center</button></div>`;
+    <div class="md-f"><button class="mini" data-mx="cc-open" data-sec="machine"${hkAttrs('app.control','Open Control center')}>Open Control center</button></div>`;
   document.body.appendChild(el);MC.drop=el;mcFill(el);
   const r=MC.ms.getBoundingClientRect(),up=r.top>innerHeight/2;
   /* from the sidebar foot it grows from the strip's left end */

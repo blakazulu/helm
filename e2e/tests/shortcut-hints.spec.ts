@@ -1,0 +1,185 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+
+/**
+ * Every control and menu item shows its current shortcut keys, read from the KEYS table (round 39 B).
+ *
+ * The bar's right-click menu shows keys in its right column (Arrange, Minimize, Fold, Close, Fold all), the
+ * window lights have tooltips with their keys, the bar's window buttons end with their Window 1 to 9 keys, the
+ * fixed controls (Settings, Keyboard shortcuts, Control center, sidebar fold, cockpit) show theirs, and a changed
+ * shortcut (Settings > Keyboard shortcuts) shows its new keys in all of them: tooltips, aria-keyshortcuts, menus.
+ *
+ * Both worlds. Nothing here presses a window key into a terminal.
+ */
+
+type World = 'app' | 'demo';
+const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
+type Body = (page: Page, errors: string[], w: World) => Promise<void>;
+const bodies: [string, Body][] = [];
+
+/** A live terminal; two windows at least, so the bar has buttons and the menu has a window to talk about. */
+async function ready(page: Page) {
+  await expect
+    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .toBe(true);
+  for (let i = 0; i < 4 && (await js<number>(page, 'hkOrder().length')) < 2; i++) await js(page, 'newTerm()');
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBeGreaterThanOrEqual(2);
+}
+const board = (page: Page) => js(page, 'document.activeElement?.blur()');
+/** The first terminal's light, as `title|aria-keyshortcuts`. */
+const light = (page: Page, cls: string) =>
+  js<string>(page, `(t=>{const b=t.el.querySelector('.${cls}');return b.title+'|'+(b.getAttribute('aria-keyshortcuts')||'')})(tiles.find(t=>t.kind==='term'))`);
+/** Opens the bar's menu on a terminal's button and reads each item's right column, then closes it. */
+async function barMenu(page: Page) {
+  const btn = page.locator('#strip .items button').first();
+  await btn.click({ button: 'right' });
+  await expect(page.locator('.menu .mi').first()).toBeVisible();
+  const rows = await page.locator('.menu .mi').evaluateAll((els) =>
+    Object.fromEntries(els.map((e) => [e.querySelector('.nm')!.textContent, e.querySelector('.sub')?.textContent ?? ''])),
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.menu')).toHaveCount(0);
+  return rows as Record<string, string>;
+}
+const row = (page: Page, id: string) => page.locator(`.prefs .hk[data-key="${id}"]`);
+async function openKeys(page: Page) {
+  await board(page);
+  await page.keyboard.press('Control+Slash');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Keyboard shortcuts');
+}
+
+bodies.push(['hints show the keys', async (page, errors, w) => {
+  await ready(page);
+  await board(page);
+
+  // the bar's right-click menu: keys in the right column
+  const rows = await barMenu(page);
+  expect(rows['Grid']).toBe('Ctrl+Shift+F1');
+  expect(rows['Side by side']).toBe('Ctrl+Shift+F2');
+  expect(rows['Stacked']).toBe('Ctrl+Shift+F3');
+  expect(rows['Cascade']).toBe('Ctrl+Shift+F4');
+  expect(rows['Focus front window']).toBe('Ctrl+Shift+F5');
+  expect(rows['Minimize']).toBe('Ctrl+Shift+D');
+  expect(rows['Fold']).toBe('Ctrl+Shift+H');
+  expect(rows['Close']).toBe('Ctrl+Shift+X');
+  // Fold all / Unfold all take win.foldall once it is in the table (nothing before)
+  const foldAll = await js<string>(page, "hkSub('win.foldall')");
+  expect(rows['Fold all']).toBe(foldAll);
+  expect(rows['Unfold all']).toBe(foldAll);
+  // Show names the window's own digit
+  expect(rows['Show']).toMatch(/^Ctrl\+Shift\+[1-9]$/);
+
+  // the board's right-click: Claude here
+  await page.locator('#board').click({ button: 'right', position: { x: 5, y: 5 } });
+  await expect(page.locator('.menu .mi').first()).toBeVisible();
+  const boardRows = await page.locator('.menu .mi').evaluateAll((els) =>
+    Object.fromEntries(els.map((e) => [e.querySelector('.nm')!.textContent, e.querySelector('.sub')?.textContent ?? ''])),
+  );
+  expect(boardRows['Claude here']).toBe('Ctrl+Shift+A');
+  await page.keyboard.press('Escape');
+
+  // the window lights have tooltips with their keys, and aria-keyshortcuts in step
+  expect(await light(page, 'l-close')).toBe('Close (Ctrl+Shift+X)|Control+Shift+X');
+  expect(await light(page, 'l-min')).toBe('Minimize (Ctrl+Shift+D)|Control+Shift+D');
+  expect(await light(page, 'l-max')).toBe('Fill the board (Ctrl+Shift+Enter)|Control+Shift+Enter');
+
+  // a bar window button ends with its own Window 1 to 9 keys
+  const bar = await js<{ title: string; key: string; n: number }[]>(
+    page,
+    "[...strip.querySelectorAll('.items button')].map(b=>({title:b.title,key:b.dataset.key||'',n:hkOrder().indexOf(b._tile)+1})).filter(x=>x.key)",
+  );
+  expect(bar.length).toBeGreaterThan(0);
+  for (const b of bar) {
+    expect(b.key).toBe('win.jump');
+    if (b.title) expect(b.title.endsWith(`(Ctrl+Shift+${b.n})`), b.title).toBe(true);
+  }
+  expect(bar.some((b) => b.title)).toBe(true);
+
+  // the fixed controls: tooltip, the top bar's tip, aria-keyshortcuts
+  if (w === 'app') {
+    const tb = await js<string[]>(page, "['tb-set','tb-keys','tb-cc'].map(i=>document.getElementById(i).dataset.kbd)");
+    expect(tb).toEqual(['Ctrl+,', 'Ctrl+/', 'Ctrl+Shift+M']);
+    expect(await js(page, "document.getElementById('tb-set').getAttribute('aria-keyshortcuts')")).toBe('Control+Comma');
+  } else {
+    expect(await js(page, "document.getElementById('set-btn').title")).toBe('Settings (Ctrl+,)');
+    expect(await js(page, "document.getElementById('keys-btn').title")).toBe('Keyboard shortcuts (Ctrl+/)');
+    expect(await js(page, "document.getElementById('cc-btn').title")).toBe('Control center: machine, Android, scheduled jobs, watches (Ctrl+Shift+M)');
+  }
+  expect(await js(page, "document.getElementById('side-btn').title")).toBe('Collapse to rail (Ctrl+B)');
+  expect(await js(page, "document.getElementById('rail-show').title")).toBe('Show sidebar (Ctrl+B)');
+  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
+  expect(await js(page, "document.getElementById('drift-btn').title")).toBe('Drift: a game behind the windows (Ctrl+Shift+G)');
+  expect(await js(page, "document.querySelector('.ck-pill.ic').title")).toBe('Cockpit (Ctrl+.)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-ck=panel]').title")).toBe('Hide (Ctrl+.)');
+  expect(await js<string>(page, "document.getElementById('ck-need').title")).toMatch(
+    /^(Nothing is waiting on you \(Ctrl\+J\)|\d+ waiting on you\. Click or press Ctrl\+J for the next one)$/,
+  );
+
+  // the Settings sheet's own rows are never taken for controls: the keys list keeps its rows as drawn
+  await openKeys(page);
+  expect(await row(page, 'win.close').locator('.keys kbd').allTextContents().then((t) => t.join('+'))).toBe('Ctrl+Shift+X');
+  expect(await js(page, "document.querySelector('.prefs .hk[data-key]').title")).toBe('');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.prefs')).toHaveCount(0);
+
+  // the helpers
+  expect(await js(page, "hkTip('win.close','Close')")).toBe('Close (Ctrl+Shift+X)');
+  expect(await js(page, "hkTip('win.jump','Window',3)")).toBe('Window (Ctrl+Shift+3)');
+  expect(await js(page, "hkKeysOf('win.jump',2)")).toEqual(['Ctrl', 'Shift', '2']);
+  expect(await js(page, "hkKeysOf('app.settings')")).toEqual(['Ctrl', ',']);
+  expect(await js(page, "hkKeysOf('no.such.id')")).toEqual([]);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['hints follow a rebind', async (page, errors) => {
+  await ready(page);
+  await openKeys(page);
+
+  // rebind Close to Ctrl+Shift+W through Settings > Keyboard shortcuts
+  await row(page, 'win.close').locator('.hk-k').click();
+  await page.keyboard.press('Control+Shift+KeyW');
+  await expect(row(page, 'win.close').locator('.keys kbd')).toHaveText(['Ctrl', 'Shift', 'W']);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.prefs')).toHaveCount(0);
+  await board(page);
+
+  // the close light: tooltip and aria-keyshortcuts
+  expect(await light(page, 'l-close')).toBe('Close (Ctrl+Shift+W)|Control+Shift+W');
+  // the bar's menu
+  expect((await barMenu(page))['Close']).toBe('Ctrl+Shift+W');
+  // a window made after the change gets the new keys at once
+  await js(page, 'newTerm()');
+  expect(await js<string>(page, "tiles.filter(t=>t.kind==='term').at(-1).el.querySelector('.l-close').title")).toBe('Close (Ctrl+Shift+W)');
+
+  // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
+  await openKeys(page);
+  await row(page, 'win.new').locator('.hk-k').click();
+  await page.keyboard.press('Control+Shift+KeyO');
+  await row(page, 'win.jump').locator('.hk-k').click();
+  await page.keyboard.press('Alt+Digit3');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.prefs')).toHaveCount(0);
+  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+O opens the default)');
+  expect(await js(page, "document.getElementById('new-btn').getAttribute('aria-keyshortcuts')")).toBe('Control+Shift+O');
+  const first = await js<string>(page, "[...strip.querySelectorAll('.items button')].find(b=>b.dataset.key==='win.jump'&&b.title).title");
+  expect(first).toMatch(/\(Alt\+[1-9]\)$/);
+
+  // Reset all: the defaults are back everywhere
+  await openKeys(page);
+  await page.locator('.prefs [data-act="keys-reset"]').click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.prefs')).toHaveCount(0);
+  await board(page);
+  expect(await light(page, 'l-close')).toBe('Close (Ctrl+Shift+X)|Control+Shift+X');
+  expect((await barMenu(page))['Close']).toBe('Ctrl+Shift+X');
+  expect(await js(page, "document.getElementById('new-btn').title")).toBe('New terminal: pick a shell (Ctrl+Shift+T opens the default)');
+  expect(errors).toEqual([]);
+}]);
+
+test.describe('shortcut hints (app)', { tag: ['@app', '@hotkeys', '@windows'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+});
+test.describe('shortcut hints (demo)', { tag: ['@demo', '@hotkeys', '@windows'] }, () => {
+  for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+});

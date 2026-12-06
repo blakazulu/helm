@@ -23,6 +23,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
 - Right-clicking empty space on the board lists "Claude here" first, above the shells.
+- Every control and menu item with a shortcut now shows its current keys: the bar's right-click menu (Arrange, Minimize, Fold, Close, Fold all), the window lights (Close, Minimize or Fold, Fill the board), the bar's window buttons (Ctrl+Shift+1 to 9), the sidebar, rail, top bar and cockpit buttons, Drift, Nova, the board's "Claude here" and the sidebar's Paste. When you change a shortcut in Settings, all of them show the new keys.
 
 ### Fixed
 
