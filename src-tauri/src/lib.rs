@@ -20,6 +20,7 @@ mod logging;
 mod machine;
 mod media;
 mod nova;
+mod nova_ladder;
 mod nova_live;
 mod os;
 mod patch_check;

@@ -68,6 +68,7 @@
     "media.rs": { "tags": ["@media"] },
     "nova.rs": { "tags": ["@nova", "@settings"] },
     "nova_live.rs": { "tags": ["@nova"] },
+    "nova_ladder.rs": { "tags": ["@nova"] },
     "os.rs": { "tags": ["@boot", "@sidebar"] },
     "patch_check.rs": { "tags": ["@terminal"] },
     "perf.rs": { "tags": ["@boot"] },

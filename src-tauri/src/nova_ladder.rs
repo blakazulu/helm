@@ -1,0 +1,423 @@
+//! Nova's choice of key and model: which key to use, which rung of the model ladder, and the
+//! notices shown when that changes. Pure and in memory (one `Ladder` per app run): it sees key
+//! ids and labels only, never secrets, and takes `now` (unix seconds) as a parameter.
+
+// Not used by the app until the session engine (a later task) calls it.
+#![allow(dead_code)]
+use serde::Serialize;
+use std::collections::{HashMap, HashSet};
+
+use crate::nova_live::Fail;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rung {
+    Live(&'static str),
+    Text(&'static str),
+}
+
+/// (rung, display name, Hebrew is weaker with this one). The one place the ladder is written down.
+pub const LADDER: [(Rung, &str, bool); 4] = [
+    (Rung::Live("gemini-4-live"), "Gemini 4 Live", false),
+    (Rung::Live("gemini-3.8-live"), "Gemini 3.8 Live", false),
+    (
+        Rung::Live("gemini-2.5-flash-native-audio-preview-12-2025"),
+        "Gemini 2.5 native audio",
+        true,
+    ),
+    (
+        Rung::Text("gemini-3.5-flash-lite"),
+        "Gemini 3.5 Flash Lite",
+        false,
+    ),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Pick {
+    Use { key_id: String, rung: usize },
+    OutForToday,
+    NoKeys,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Notice {
+    pub kind: &'static str,
+    pub text: String,
+}
+
+type Day = (i32, u32, u32);
+
+#[derive(Default)]
+pub struct Ladder {
+    /// The keys as the engine last gave them (id, label), in failover order; labels for notices.
+    keys: Vec<(String, String)>,
+    refused: HashSet<String>,
+    /// (key id, rung) -> the Pacific day it was used up.
+    used: HashMap<(String, usize), Day>,
+}
+
+/// Days since 1970-01-01 of a civil date (proleptic Gregorian).
+fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = i64::from(y) - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let mp = (i64::from(m) + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + i64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// The civil date of a day count since 1970-01-01.
+fn civil_from_days(z: i64) -> Day {
+    let z = z + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = (doy - (153 * mp + 2) / 5 + 1) as u32;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32;
+    let y = (yoe + era * 400) as i32 + i32::from(m <= 2);
+    (y, m, d)
+}
+
+/// Day of the month of the nth Sunday (1-based) of a month.
+fn nth_sunday(y: i32, m: u32, n: i64) -> u32 {
+    // 1970-01-01 was a Thursday; 0 = Sunday.
+    let wd = (days_from_civil(y, m, 1) + 4).rem_euclid(7);
+    (1 + (7 - wd) % 7 + 7 * (n - 1)) as u32
+}
+
+/// The calendar day in US Pacific time (UTC-8, UTC-7 from the second Sunday of March at 02:00
+/// local to the first Sunday of November at 02:00 local) at a unix time.
+pub fn pacific_day(unix_secs: i64) -> (i32, u32, u32) {
+    // The year in standard time: the switch dates never fall near New Year.
+    let (y, _, _) = civil_from_days((unix_secs - 8 * 3600).div_euclid(86_400));
+    // 02:00 PST is 10:00 UTC; 02:00 PDT is 09:00 UTC.
+    let start = days_from_civil(y, 3, nth_sunday(y, 3, 2)) * 86_400 + 10 * 3600;
+    let end = days_from_civil(y, 11, nth_sunday(y, 11, 1)) * 86_400 + 9 * 3600;
+    let offset = if unix_secs >= start && unix_secs < end {
+        7
+    } else {
+        8
+    };
+    civil_from_days((unix_secs - offset * 3600).div_euclid(86_400))
+}
+
+impl Ladder {
+    pub fn new() -> Ladder {
+        Ladder::default()
+    }
+
+    /// Tells the ladder the current keys (id, label), in failover order, so `record` can name a
+    /// refused key and the key that comes next. The engine calls it with `pick`'s keys.
+    pub fn set_keys(&mut self, keys: &[(String, String)]) {
+        self.keys = keys.to_vec();
+    }
+
+    fn used_today(&self, key_id: &str, rung: usize, today: Day) -> bool {
+        self.used.get(&(key_id.to_string(), rung)) == Some(&today)
+    }
+
+    /// The first rung not used up today for a key.
+    fn free_rung(&self, key_id: &str, today: Day) -> Option<usize> {
+        (0..LADDER.len()).find(|&r| !self.used_today(key_id, r, today))
+    }
+
+    /// The label of a key; its id when the ladder was never told about it.
+    fn label(&self, key_id: &str) -> String {
+        self.keys
+            .iter()
+            .find(|(id, _)| id == key_id)
+            .map(|(_, l)| l.clone())
+            .unwrap_or_else(|| key_id.to_string())
+    }
+
+    /// The first key not refused in this run, then the first rung not used up today for it.
+    /// A key with no rung left means `OutForToday`: never another key.
+    pub fn pick(&self, keys: &[(String, String)], now: i64) -> Pick {
+        let Some((id, _)) = keys.iter().find(|(id, _)| !self.refused.contains(id)) else {
+            return Pick::NoKeys;
+        };
+        match self.free_rung(id, pacific_day(now)) {
+            Some(rung) => Pick::Use {
+                key_id: id.clone(),
+                rung,
+            },
+            None => Pick::OutForToday,
+        }
+    }
+
+    /// Notes what happened on a key and rung. Returns the notice to show, if any.
+    /// `Invalid` refuses the key for this run; `Quota` and `Model` use the rung up for the
+    /// Pacific day; `Network` and `Other` change nothing.
+    pub fn record(&mut self, key_id: &str, rung: usize, fail: Fail, now: i64) -> Option<Notice> {
+        let notice = |kind: &'static str, text: String| Some(Notice { kind, text });
+        match fail {
+            Fail::Invalid => {
+                self.refused.insert(key_id.to_string());
+                let next = self
+                    .keys
+                    .iter()
+                    .find(|(id, _)| !self.refused.contains(id))
+                    .map(|(_, label)| label.clone());
+                match next {
+                    Some(next) => notice(
+                        "refused",
+                        format!(
+                            "Google refused the key {}. Using {} instead.",
+                            self.label(key_id),
+                            next
+                        ),
+                    ),
+                    None => notice(
+                        "refused",
+                        "Google refused your key. Check it in Settings > Google AI keys."
+                            .to_string(),
+                    ),
+                }
+            }
+            Fail::Quota | Fail::Model => {
+                if rung >= LADDER.len() {
+                    return None;
+                }
+                let today = pacific_day(now);
+                self.used.insert((key_id.to_string(), rung), today);
+                match self.free_rung(key_id, today) {
+                    None => notice(
+                        "out",
+                        "I've hit today's free limit, back after midnight Pacific time.".to_string(),
+                    ),
+                    Some(next) => match LADDER[next].0 {
+                        Rung::Text(_) => notice(
+                            "text",
+                            "Live voice is used up for today. Using a text model and Windows' own voice."
+                                .to_string(),
+                        ),
+                        Rung::Live(_) => {
+                            let mut text = format!(
+                                "Today's free limit for {} is used up. Switching to {}.",
+                                LADDER[rung].1, LADDER[next].1
+                            );
+                            if LADDER[next].2 {
+                                text.push_str(" Hebrew may be weaker with this one.");
+                            }
+                            notice("stepdown", text)
+                        }
+                    },
+                }
+            }
+            Fail::Network => notice(
+                "offline",
+                "Cannot reach Google. Check the connection and click Nova to try again."
+                    .to_string(),
+            ),
+            Fail::Other => notice(
+                "failed",
+                "Something went wrong talking to Google. Click Nova to try again.".to_string(),
+            ),
+        }
+    }
+
+    /// A Test that says ok: the key is no longer refused.
+    pub fn key_ok(&mut self, key_id: &str) {
+        self.refused.remove(key_id);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn keys(ids: &[&str]) -> Vec<(String, String)> {
+        ids.iter().map(|i| (i.to_string(), i.to_string())).collect()
+    }
+
+    /// Unix seconds of a UTC time.
+    fn utc(y: i32, m: u32, d: u32, h: i64, mi: i64) -> i64 {
+        days_from_civil(y, m, d) * 86_400 + h * 3600 + mi * 60
+    }
+
+    fn use_of(key: &str, rung: usize) -> Pick {
+        Pick::Use {
+            key_id: key.to_string(),
+            rung,
+        }
+    }
+
+    const NOON: i64 = 1_796_000_000; // 2026-11-30, a winter day
+
+    #[test]
+    fn quota_steps_down_on_the_same_key_never_the_next() {
+        let ks = keys(&["A", "B"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 0));
+        let n = l.record("A", 0, Fail::Quota, NOON).unwrap();
+        assert_eq!(n.kind, "stepdown");
+        assert_eq!(
+            n.text,
+            "Today's free limit for Gemini 4 Live is used up. Switching to Gemini 3.8 Live."
+        );
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 1));
+        l.record("A", 1, Fail::Quota, NOON);
+        l.record("A", 2, Fail::Quota, NOON);
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 3));
+        let n = l.record("A", 3, Fail::Quota, NOON).unwrap();
+        assert_eq!(l.pick(&ks, NOON), Pick::OutForToday);
+        assert_eq!(n.kind, "out");
+        assert_eq!(
+            n.text,
+            "I've hit today's free limit, back after midnight Pacific time."
+        );
+    }
+
+    #[test]
+    fn refused_key_moves_to_the_next() {
+        let ks = vec![
+            ("a".to_string(), "A".to_string()),
+            ("b".to_string(), "B".to_string()),
+        ];
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let n = l.record("a", 0, Fail::Invalid, NOON).unwrap();
+        assert_eq!(n.kind, "refused");
+        assert_eq!(n.text, "Google refused the key A. Using B instead.");
+        assert_eq!(l.pick(&ks, NOON), use_of("b", 0));
+        let n = l.record("b", 0, Fail::Invalid, NOON).unwrap();
+        assert_eq!(n.kind, "refused");
+        assert_eq!(
+            n.text,
+            "Google refused your key. Check it in Settings > Google AI keys."
+        );
+        assert_eq!(l.pick(&ks, NOON), Pick::NoKeys);
+    }
+
+    #[test]
+    fn a_test_that_says_ok_clears_refused() {
+        let ks = keys(&["A"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        l.record("A", 0, Fail::Invalid, NOON);
+        assert_eq!(l.pick(&ks, NOON), Pick::NoKeys);
+        l.key_ok("A");
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 0));
+    }
+
+    #[test]
+    fn no_keys_at_all() {
+        assert_eq!(Ladder::new().pick(&[], NOON), Pick::NoKeys);
+    }
+
+    #[test]
+    fn a_key_out_for_today_is_not_swapped_for_another() {
+        let ks = keys(&["A", "B"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        for r in 0..4 {
+            l.record("A", r, Fail::Quota, NOON);
+        }
+        assert_eq!(l.pick(&ks, NOON), Pick::OutForToday);
+    }
+
+    #[test]
+    fn model_error_steps_down_like_quota() {
+        let ks = keys(&["A"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let n = l.record("A", 0, Fail::Model, NOON).unwrap();
+        assert_eq!(n.kind, "stepdown");
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 1));
+    }
+
+    #[test]
+    fn network_changes_nothing() {
+        let ks = keys(&["A", "B"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let n = l.record("A", 0, Fail::Network, NOON).unwrap();
+        assert_eq!(n.kind, "offline");
+        assert_eq!(
+            n.text,
+            "Cannot reach Google. Check the connection and click Nova to try again."
+        );
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 0));
+    }
+
+    #[test]
+    fn other_changes_nothing_and_says_failed() {
+        let ks = keys(&["A"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let n = l.record("A", 1, Fail::Other, NOON).unwrap();
+        assert_eq!(n.kind, "failed");
+        assert_eq!(
+            n.text,
+            "Something went wrong talking to Google. Click Nova to try again."
+        );
+        assert_eq!(l.pick(&ks, NOON), use_of("A", 0));
+    }
+
+    #[test]
+    fn stepdown_to_25_warns_about_hebrew() {
+        let ks = keys(&["A"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let n = l.record("A", 0, Fail::Quota, NOON).unwrap();
+        assert!(!n.text.contains("Hebrew"));
+        let n = l.record("A", 1, Fail::Quota, NOON).unwrap();
+        assert_eq!(n.kind, "stepdown");
+        assert_eq!(
+            n.text,
+            "Today's free limit for Gemini 3.8 Live is used up. Switching to Gemini 2.5 native audio. Hebrew may be weaker with this one."
+        );
+        let n = l.record("A", 2, Fail::Quota, NOON).unwrap();
+        assert_eq!(n.kind, "text");
+        assert_eq!(
+            n.text,
+            "Live voice is used up for today. Using a text model and Windows' own voice."
+        );
+    }
+
+    #[test]
+    fn used_up_clears_after_midnight_pacific() {
+        let ks = keys(&["A"]);
+        let mut l = Ladder::new();
+        l.set_keys(&ks);
+        let night = utc(2026, 12, 7, 7, 30); // 2026-12-06 23:30 PST
+        l.record("A", 0, Fail::Quota, night);
+        assert_eq!(l.pick(&ks, night), use_of("A", 1));
+        assert_eq!(l.pick(&ks, utc(2026, 12, 7, 7, 59)), use_of("A", 1));
+        assert_eq!(l.pick(&ks, utc(2026, 12, 7, 8, 1)), use_of("A", 0)); // 00:01 PST
+    }
+
+    #[test]
+    fn pacific_day_across_both_switches_of_2026() {
+        assert_eq!(pacific_day(utc(2026, 12, 7, 7, 30)), (2026, 12, 6));
+        assert_eq!(pacific_day(utc(2026, 12, 7, 8, 0)), (2026, 12, 7));
+        assert_eq!(pacific_day(0), (1969, 12, 31));
+        // March 8: 02:00 PST (10:00 UTC) jumps to 03:00 PDT. Midnight is PST before, PDT after.
+        assert_eq!(pacific_day(utc(2026, 3, 8, 7, 59)), (2026, 3, 7));
+        assert_eq!(pacific_day(utc(2026, 3, 8, 8, 0)), (2026, 3, 8));
+        assert_eq!(pacific_day(utc(2026, 3, 9, 6, 59)), (2026, 3, 8));
+        assert_eq!(pacific_day(utc(2026, 3, 9, 7, 0)), (2026, 3, 9));
+        // November 1: 02:00 PDT (09:00 UTC) falls back to 01:00 PST.
+        assert_eq!(pacific_day(utc(2026, 11, 1, 6, 59)), (2026, 10, 31));
+        assert_eq!(pacific_day(utc(2026, 11, 1, 7, 0)), (2026, 11, 1));
+        assert_eq!(pacific_day(utc(2026, 11, 2, 7, 59)), (2026, 11, 1));
+        assert_eq!(pacific_day(utc(2026, 11, 2, 8, 0)), (2026, 11, 2));
+        // Other years: 2027's second Sunday of March is the 14th, first of November the 7th.
+        assert_eq!(pacific_day(utc(2027, 3, 14, 7, 59)), (2027, 3, 13));
+        assert_eq!(pacific_day(utc(2027, 3, 14, 8, 0)), (2027, 3, 14));
+        assert_eq!(pacific_day(utc(2027, 11, 7, 6, 59)), (2027, 11, 6));
+        assert_eq!(pacific_day(utc(2027, 11, 7, 7, 0)), (2027, 11, 7));
+    }
+
+    #[test]
+    fn ladder_matches_the_plan() {
+        assert_eq!(LADDER.len(), 4);
+        assert_eq!(LADDER[0].0, Rung::Live("gemini-4-live"));
+        assert_eq!(LADDER[3].0, Rung::Text("gemini-3.5-flash-lite"));
+        let weak: Vec<bool> = LADDER.iter().map(|r| r.2).collect();
+        assert_eq!(weak, vec![false, false, true, false]);
+    }
+}
