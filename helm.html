@@ -3554,7 +3554,7 @@ async function novaSample(kind,voice){
   NOVA.playing=kind==='voice'?'voice:'+voice:'hear';novaPaint();
   let outcome='played';
   try{await desktop.helm.novaSample(kind,voice,NOVA.lang);}
-  catch(e){const r=String(e?.message??e).split(':')[0].trim();outcome=r;
+  catch(e){const r=novaCode(e);outcome=r;
     if(r==='EBUSY')toast('Nova is busy talking.');
     else if(r==='ENOKEY'){PF.last='novakeys';openPrefs();}
     else if(r==='silent')toast('Google sent no sound. Try again.');
@@ -11649,7 +11649,7 @@ async function onbNovaSave(){
   log.info('nova','card key',{outcome});
 }
 /* the tour shows Nova for its step without changing what the user picked (see novaApply) */
-function novaHold(on){NOVA.held=!!on;if(on&&NOVA.live)novaStop();novaApply();}
+function novaHold(on){NOVA.held=!!on;if(on&&(NOVA.live||NOVA.starting))novaStop();novaApply();}
 const NOVA_INTRO_WAIT=3000,NOVA_INTRO_TRIES=20;
 /* something open that the card must not cover */
 const novaIntroBusy=()=>!!(ONB||dialogOpen||menu||MC.drop||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
@@ -11977,6 +11977,8 @@ function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSyn
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
 /* a usable key: its secret is there and readable */
 const novaUsable=keys=>Array.isArray(keys)&&keys.some(k=>k&&k.missing===false&&!k.unreadable);
+/* a session may run: Nova shown, switched on and not held by the tour */
+const novaCanTalk=()=>novaVisible()&&SET.nova!==false&&!NOVA.held;
 /* a Rust error's code ("EBUSY", "ENOMIC", the word before a colon) */
 const novaCode=e=>String(e?.message??e).split(':')[0].trim();
 /* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
@@ -11986,15 +11988,18 @@ async function novaOnTalk(){
   if(!IN_TAURI){novaDemo();return;}
   if(NOVA.live){novaStop();return;}
   if(NOVA.starting)return;
-  NOVA.starting=true;
+  /* a stop asked for from here until nova_start answers (a second click, hiding Nova, the tour) is kept in stopWanted */
+  NOVA.starting=true;NOVA.stopWanted=false;
   try{
     let keys=[];
     try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
+    /* hidden, turned off, held by the tour or stopped while the keys were read: no session */
+    if(NOVA.stopWanted||!novaCanTalk())return;
     if(!novaUsable(keys)){PF.last='novakeys';openPrefs();return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
-    NOVA.live=true;NOVA.stopWanted=false;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
+    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
     novaCapHide();
     log.info('nova','session start',{});
     try{await desktop.helm.novaStart(m=>novaEvent(id,m));}
@@ -12003,12 +12008,13 @@ async function novaOnTalk(){
       if(NOVA.sess===id){NOVA.live=false;novaMic(false);}
       log.info('nova','session not started',{reason:code});
       if(code==='ENOMIC')novaCaption('No microphone found. Pick one in Settings > Nova.');
+      else if(code==='EMIC')novaCaption('Windows did not let Nova use the microphone. Check the microphone privacy settings.');
       else if(code==='ENOSPEAKER')novaCaption('No speaker found. Pick one in Settings > Nova.');
       else if(code==='ENOKEY'){PF.last='novakeys';openPrefs();}
       else if(code!=='EBUSY')novaCaption('Nova could not start. Try again.');
       return;}
-    /* clicked again while it was starting: end it now that Rust has it */
-    if(NOVA.stopWanted&&NOVA.sess===id&&NOVA.live)novaStop();
+    /* stopped while it was starting (or Nova went away meanwhile): end it now that Rust has it */
+    if((NOVA.stopWanted||!novaCanTalk())&&NOVA.sess===id&&NOVA.live)novaStop();
   }finally{NOVA.starting=false;}
 }
 /* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
@@ -12090,7 +12096,7 @@ function novaApply(){
   /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova step) shows it too */
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
   /* hidden, or Nova turned off: the voice session ends */
-  if(!on&&NOVA.live)novaStop();
+  if(!on&&(NOVA.live||NOVA.starting))novaStop();
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
     NOVA.el.hidden=!on;

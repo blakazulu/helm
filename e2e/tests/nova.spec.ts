@@ -887,6 +887,48 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('hiding Nova while the click is still reading the keys starts no session', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    // the key list answers slowly, so the hide lands while novaOnTalk waits on it; the chip is watched the whole time
+    await js(
+      page,
+      "window.__nk=desktop.helm.novaKeys;desktop.helm.novaKeys=()=>new Promise(r=>setTimeout(r,800)).then(()=>__nk());" +
+        "window.__micOn=0;window.__mo=new MutationObserver(()=>{if(NOVA.micEl.classList.contains('on'))__micOn++});__mo.observe(NOVA.micEl,{attributes:true});true",
+    );
+    try {
+      await click(page);
+      expect(await js(page, 'NOVA.starting')).toBe(true);
+      await js(page, 'document.activeElement?.blur?.()');
+      await page.keyboard.press('Control+Shift+KeyY');
+      await expect(page.locator('#nova')).toBeHidden();
+      await expect.poll(() => js(page, 'NOVA.starting'), { timeout: 5_000 }).toBe(false);
+      // give a session that started anyway the time to show itself
+      await page.waitForTimeout(2500);
+      expect(await js(page, 'NOVA.live')).toBe(false);
+      expect(await events(page)).toEqual([]);
+      expect(await js(page, '__micOn')).toBe(0);
+      // the tour's hold during the key read: no session either
+      await novaUp(page);
+      await click(page);
+      expect(await js(page, 'NOVA.starting')).toBe(true);
+      await js(page, 'novaHold(true);true');
+      try {
+        await expect.poll(() => js(page, 'NOVA.starting'), { timeout: 5_000 }).toBe(false);
+        await page.waitForTimeout(2500);
+        expect(await js(page, 'NOVA.live')).toBe(false);
+        expect(await events(page)).toEqual([]);
+        expect(await js(page, '__micOn')).toBe(0);
+      } finally {
+        await js(page, 'novaHold(false);true');
+      }
+    } finally {
+      await js(page, 'desktop.helm.novaKeys=window.__nk;delete window.__nk;window.__mo?.disconnect();true');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('hiding Nova ends the session', async ({ app }) => {
     test.setTimeout(60_000);
     const { page } = app;
