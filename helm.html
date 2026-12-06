@@ -7744,7 +7744,7 @@ async function transferInto(dir,paths,cut,via,fixed,out){
   return withBusy([intoOp(dir),...paths.map(deepOp),...paths.map(s=>deepOp(inDir(dir,baseName(s))))],()=>transferNow(dir,paths,cut,via,fixed,out));
 }
 async function transferNow(dir,paths,cut,via,fixed,out){
-  const say=(m,ms)=>{out?.push(m);toast(m,ms);};
+  const say=(m,ms)=>{out?.push(m);toast(m,ms,out?.untapped?{untapped:true}:undefined);};
   let clashes;
   try{clashes=await desktop.helm.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});say(e.message,4000);return null;}
   /* Apply to all covers the clashes of the same kind only: a Merge picked for folders never becomes a
@@ -7793,7 +7793,7 @@ async function transferNow(dir,paths,cut,via,fixed,out){
 }
 /* the demo moves (or copies) its sample files; a name that is taken is refused */
 async function demoTransfer(dir,paths,cut,out){
-  const d=drel(dir),pre=d?d+'/':'',say=m=>{out?.push(m);toast(m);};
+  const d=drel(dir),pre=d?d+'/':'',say=m=>{out?.push(m);toast(m,undefined,out?.untapped?{untapped:true}:undefined);};
   for(const src of paths){const s=drel(src),name=baseName(src);
     if(demoList(d).some(x=>x.name===name)){say(name+' is already in '+baseName(dir));return null;}
     for(const k of Object.keys(FILES))if(k===s||k.startsWith(s+'/')){const nk=pre+name+k.slice(s.length);
@@ -12857,7 +12857,7 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
 function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
   if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);return o;}
-  const o={ok:true};if(r.said!=null)o.said=String(r.said).slice(0,400);
+  const o={ok:true};if(r.said!=null)o.said=String(r.said).slice(0,400);if(r.plan!=null)o.plan=String(r.plan).slice(0,400);
   if(Array.isArray(r.items)){o.items=r.items.slice(0,10);o.count=r.count??r.items.length;}else if(r.count!=null)o.count=r.count;
   return o;
 }
@@ -13263,10 +13263,11 @@ async function novaTransfer(a,ctx,cut){
   if(dialogOpen)return{error:novaBusy};
   if(pasting)return{error:'A paste is still running. Try again when it is done.'};
   /* the question, then the run; out gets the result (and cancelled, clicked) */
-  const out=[];
+  /* its toasts never reach another call's tap: this call reads its result from out */
+  const out=[];out.untapped=true;
   const p=novaAskTransfer(dest,d.label,go,clashes,cut,out);
   const w=await novaWait(p,novaLeft(ctx,NOVA_ASK_WAIT),ctx);
-  if(w.late){out.untapped=true;
+  if(w.late){
     if(out.clicked)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
     return{ok:true,said:'The question is on screen; click '+Go+' to run it.',plan:'Read this to the user: '+Go+' '+novaNames(go.map(novaRel))+' into '+d.label+'.'};}
   if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
@@ -13290,7 +13291,7 @@ async function novaAskTransfer(dest,label,go,clashes,cut,out){
   /* a busy refusal shown as it starts is its answer too */
   const tap=[];let p;TOAST_TAPS.add(tap);
   try{p=transferInto(dest,go,cut,cut?'nova move':'nova copy',SIDE_FILES()?'keepBoth':undefined,out);}finally{TOAST_TAPS.delete(tap);}
-  const v=await p;
+  const v=await p.catch(e=>{log.warn('nova','transfer failed',{});out.push('The '+(cut?'move':'copy')+' failed.');return null;});
   if(!v&&!out.length&&tap.length)out.push(tap[tap.length-1]);
   return v;
 }

@@ -45,7 +45,7 @@ Examples the user gave of the work:
 - **Animations** must be cheap at rest: no per-frame DOM work, nothing drawn while Nova is hidden, the window is minimized or Helm is not visible; reduced motion respected.
 - **CPU budget** (global rule): the always-on wake listener must be light (a small ONNX model on 80 ms audio frames, not a speech recognizer).
 - **Shortcuts**: any new shortcut goes into `KEYS` with its `/* keys: ... */` comment.
-- **Ask first** (CLAUDE.md): deleting files, ending processes. Nova never deletes and never ends processes; moving files or folders needs a confirmation (click or spoken yes, see the user's answers).
+- **Ask first** (CLAUDE.md): deleting files, ending processes. Nova never deletes and never ends processes; moving files or folders needs the user's click (or Enter) on Helm's question (2026-12-07).
 - A new Rust module goes into `e2e/areas.json`; a new feature gets `e2e/tests/nova.spec.ts`.
 
 ## Facts checked (2026-12-06)
@@ -116,7 +116,7 @@ The user picked **A** (2026-12-06). Zonos stays a possible later swap for the vo
 | `search_in_files(text, scope?)` | lines in files | `grep_start` |
 | `open_file(path)` | opens a file in Helm | `openFileTile` |
 | `project_status(project)` | branch, uncommitted files, ahead or behind | `git_status` |
-| `move_items(from, to)` | moves files or folders (never deletes) | `transfer_plan` / `transfer_run`, after confirmation |
+| `move_items(from, to)` | moves files or folders (never deletes) | `transfer_plan` / `transfer_run`, after the user's click on Helm's question |
 | `github(repo, what)` | reads issues, pull requests, releases, files of a repo | `gh` through a fixed list of read-only subcommands (no shell) |
 | `web` | general questions and current facts | Google Search grounding through a Gemini 2.5 model (free there, 1,500 a day; not free on 3 or newer), its answer handed back to the Live session |
 
@@ -137,7 +137,7 @@ The demo shows Nova with the scripted conversation of the mockup (English and He
 
 ### Testing
 
-- `e2e/tests/nova.spec.ts`: drag, wheel limits (420 and 1280), click to listen, state changes from a fake session, tool calls into a sandbox (open a Claude window, refuse to type into a waiting one, move with confirmation), position and size kept across a restart; the demo's scripted run.
+- `e2e/tests/nova.spec.ts`: drag, wheel limits (420 and 1280), click to listen, state changes from a fake session, tool calls into a sandbox (open a Claude window, refuse to type into a waiting one, move only after a click on Helm's question), position and size kept across a restart; the demo's scripted run.
 - Rust unit tests: the session's message handling against recorded Gemini messages (no network in tests), the read-only `gh` filter, the reconnect logic.
 - Wake word: a test set made from the user's recordings ("Hey Nova" about 20 times, a minute of mixed talk, a minute of room noise): it should wake on almost all and never on the rest.
 - `e2e:perf`: idle CPU and memory with Nova resting stay within the current budget.
@@ -163,13 +163,13 @@ Helm is public and installed by other people, so Nova is built for any user, not
 - **Optional paid key, later:** a key with billing, used only if the user turns it on, with a monthly cap the user sets. Off by default; not in the first phases.
 - **The wake word for everyone:** a general "Hey Nova" model trained on many synthetic voices (several accents, both genders) plus openWakeWord's negative data, shipped with Helm as a download on first use of the wake feature (not in the repo; licence noted in the release notes and Settings' About: non-commercial training data). Optional **"Tune to my voice"** in Settings > Nova: the user records "Hey Nova" a few times and some normal talk; a small local adjustment (a threshold and, if feasible, a light fine-tune) runs on their PC. The developer's own recordings are used only to test the general model.
 - **What goes to Google is each user's choice:** a setting "Projects Nova may read" (all, or all but chosen folders), explained in setup. This PC's choice is all, Work included.
-- **The "Hey Nova" in the background** setting and the move confirmation (click or spoken yes) work as decided below for every user; the background listening is on by default once a key is set, and the onboarding says so.
+- **The "Hey Nova" in the background** setting and the move confirmation (a click on Helm's question) work as decided below for every user; the background listening is on by default once a key is set, and the onboarding says so.
 
 ## The user's answers to the builder check (2026-12-06)
 
 - **What goes to Google: everything, Work included.** Nova may search, read and report on every project, `C:\Code\Work` and work repos on GitHub included, and those results go into the Gemini session (free tier: Google may use them). No per-project block.
 - **"Hey Nova" works while Helm is minimized or in the background**, with a Settings switch to turn that off. The wake listener runs for as long as Helm is open (paused only during Claude Code's dictation). **On a wake Helm's window comes to the front and maximizes**, then Nova answers. (Windows may refuse to bring a background window to the front; the builder uses the usual way around it for a user-started action, and falls back to flashing the taskbar button while Nova still answers by voice.)
-- **Confirming a move: either a click on the confirmation card or a spoken "yes" ("כן")**. The card shows what moves where; a spoken answer counts only while that card is showing, and "no", "cancel" or "לא" cancels it.
+- **(Superseded 2026-12-07: moves and copies are confirmed by a click or Enter on Helm's question; a spoken yes could not be proven from transcripts.)** ~~Confirming a move: either a click on the confirmation card or a spoken "yes" ("כן")~~. The card shows what moves where; a spoken answer counts only while that card is showing, and "no", "cancel" or "לא" cancels it.
 
 ## Left to the builder
 
