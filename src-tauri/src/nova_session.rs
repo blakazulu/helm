@@ -8,13 +8,17 @@
 //! microphone frames (through `BargeGate`), a 33 ms tick (levels, captions, `thinking`,
 //! playback drained, quiet) and the stop signal. Connect failures go to the ladder (its notice
 //! is sent) and the next pick is tried; a dropped link with a resumption handle reconnects on
-//! the same key and rung, up to `RECONNECTS` times in a row. A conversation whose pick is the
-//! ladder's text rung is handed to `nova_text::run` (a text model and Windows' voice), with the
-//! session's `Ui`, microphone, speaker and stop signal. Every end stops the microphone and
-//! the speaker, closes the socket, then sends `State{resting}` and `Ended` last.
+//! the same key and rung after 0.5, 1 and 2 s, up to `RECONNECTS` times in a row (a refused
+//! resume gets one fresh try without the handle first). Words said before the first setup is
+//! answered are kept (3 s) and sent right after it. A voice is a level over the noise floor
+//! (`NoiseFloor`). A conversation whose pick is the ladder's text rung is handed to
+//! `nova_text::run` (a text model and Windows' voice), with the session's `Ui`, microphone,
+//! speaker, noise floor and stop signal. `Mic{on}` is the first event and comes again just
+//! before the end. Every end stops the microphone and the speaker, closes the socket, then
+//! sends `State{resting}` and `Ended` last.
 //!
-//! Logs: states of the session, rung, counts, timings and failure kinds only; never
-//! transcripts, prompts, device names or keys.
+//! Logs: states of the session, rung, counts, timings, levels and failure kinds only; never
+//! transcripts, prompts, tool names, device names or keys.
 
 use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,7 +33,8 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::nova::{self, NovaPrefs};
-use crate::nova_audio::{self, BargeGate, DeviceUse, Gate, Mic, MicEvent, Speaker};
+use crate::nova_audio::{self, BargeGate, DeviceUse, Gate, Mic, MicEvent, NoiseFloor, Speaker};
+use std::collections::VecDeque;
 use crate::nova_ladder::{self, LADDER, Ladder, Notice, Pick, Rung};
 use crate::nova_link::{Connect, Link, LinkIn};
 use crate::nova_live::{self, Fail, ServerMsg, SetupOpts};
@@ -44,10 +49,17 @@ const MIC_DEFAULT_TEXT: &str = "The microphone you picked is not connected. Usin
 pub(crate) const MIC_LOST_TEXT: &str = "The microphone stopped working.";
 pub(crate) const SPEAKER_LOST_TEXT: &str = "The speaker stopped working.";
 
-/// A microphone level at least this loud is the user's voice (quiet and `thinking` rules).
+/// A microphone level at least this loud, and `VOICE_MARGIN` over the noise floor
+/// (`NoiseFloor`), is the user's voice (quiet and `thinking` rules).
 pub(crate) const VOICE_LEVEL: f32 = 0.08;
-/// No voice and no playback this long ends a session (`quiet`).
+/// No voice, no heard piece and no playback this long ends a session (`quiet`).
 pub const QUIET: Duration = Duration::from_secs(20);
+/// No heard piece this long ends a session (`quiet`), however loud the microphone is.
+pub(crate) const HEARD_CAP: Duration = Duration::from_secs(600);
+/// The microphone kept before the first setup is answered (oldest dropped), sent right after.
+const EARLY_MAX: Duration = Duration::from_secs(3);
+/// The waits before the reconnects in a row (`RECONNECTS` of them).
+const BACKOFF: [Duration; 3] = [Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2)];
 /// The same in sandbox mode.
 pub const SANDBOX_QUIET: Duration = Duration::from_secs(2);
 /// The microphone quiet this long after the user's words, with no reply yet: `thinking`.
@@ -87,9 +99,69 @@ pub enum NovaEvent {
     /// What Nova said so far.
     Said { text: String, done: bool },
     Notice { kind: &'static str, text: String },
+    /// The microphone opened (the first event of a conversation) or closed (just before
+    /// `resting`): the page's "Mic on" chip.
+    Mic { on: bool },
     /// Always the last event: `stopped`, `goodbye`, `quiet`, `lost`, `mic`, `speaker`,
     /// `limit`, `refused`, `failed`.
     Ended { reason: &'static str },
+}
+
+/// The loudest microphone level while a reply plays: logged (`nova playback mic peak`) once
+/// playback stops, so the echo gate can be tuned from the log.
+#[derive(Default)]
+pub(crate) struct PlayPeak {
+    peak: Option<f32>,
+}
+
+impl PlayPeak {
+    /// One microphone frame's level, and whether the speaker plays.
+    pub(crate) fn see(&mut self, level: f32, playing: bool) {
+        if playing {
+            let p = self.peak.get_or_insert(0.0);
+            *p = p.max(level);
+        }
+    }
+
+    /// Playback stopped (or was cut): the peak of that playback goes to the log.
+    pub(crate) fn settle(&mut self, playing: bool) {
+        if !playing && let Some(p) = self.peak.take() {
+            tracing::info!(area = "nova", level = round2(p), "nova playback mic peak");
+        }
+    }
+}
+
+/// A level for the log, to two places.
+fn round2(v: f32) -> f64 {
+    (f64::from(v) * 100.0).round() / 100.0
+}
+
+/// A barge: the microphone's level and the echo the gate had learned.
+pub(crate) fn log_barge(level: f32, echo: f32) {
+    tracing::info!(area = "nova", level = round2(level), echo = round2(echo), "nova barge");
+}
+
+/// The first sound of a reply: ms since the user's last voice frame.
+pub(crate) fn log_latency(last_voice: Instant) {
+    tracing::info!(area = "nova", ms = last_voice.elapsed().as_millis() as u64, "nova reply latency");
+}
+
+/// A sample's kind for the log: only the known words, never what the page sent.
+pub fn sample_kind_word(kind: &str) -> &'static str {
+    match kind {
+        "voice" => "voice",
+        "hear" => "hear",
+        _ => "other",
+    }
+}
+
+/// A sample's language for the log: only the known words.
+pub fn sample_lang_word(lang: &str) -> &'static str {
+    match lang {
+        "en" => "en",
+        "he" => "he",
+        _ => "other",
+    }
 }
 
 /// Where the events go (the page's `Channel`); false = gone, which ends the session.
@@ -332,8 +404,23 @@ pub fn prepare(
         handle: None,
         turns: 0,
         first_audio: false,
+        floor: NoiseFloor::new(),
+        early: VecDeque::new(),
+        early_len: 0,
+        last_heard: now,
+        connect_at: now,
+        rung: 0,
+        voiced: false,
+        peak: PlayPeak::default(),
+        backoff: None,
+        resuming: false,
+        fresh_tried: false,
     };
+    let has_mic = s.mic.is_some();
     Ok(async move {
+        if has_mic {
+            s.emit(NovaEvent::Mic { on: true });
+        }
         if mic_default {
             s.notice("device", MIC_DEFAULT_TEXT.to_string());
         }
@@ -349,6 +436,10 @@ pub fn prepare(
             tracing::error!(area = "nova", "nova devices did not stop cleanly");
         }
         drop(slot);
+        if has_mic {
+            s.emit(NovaEvent::Mic { on: false });
+            tracing::info!(area = "nova", floor = round2(s.floor.floor()), "nova noise floor");
+        }
         s.emit(NovaEvent::State { s: "resting" });
         s.emit(NovaEvent::Ended { reason });
         tracing::info!(
@@ -504,6 +595,26 @@ struct Session {
     handle: Option<String>,
     turns: u32,
     first_audio: bool,
+    /// The microphone's noise floor (what counts as a voice).
+    floor: NoiseFloor,
+    /// Microphone frames before the first setup was answered (at most `EARLY_MAX`), and their
+    /// samples in all.
+    early: VecDeque<Vec<i16>>,
+    early_len: usize,
+    /// The last `Heard` piece.
+    last_heard: Instant,
+    /// When the current connect began, and its rung (the `nova setup` log).
+    connect_at: Instant,
+    rung: usize,
+    /// The user's voice went to Gemini since the last reply began (the latency log).
+    voiced: bool,
+    peak: PlayPeak,
+    /// The wait before the next connect (a reconnect's backoff).
+    backoff: Option<Duration>,
+    /// The current connect resumes with a handle.
+    resuming: bool,
+    /// A refused resume already had its one try without the handle.
+    fresh_tried: bool,
 }
 
 impl Session {
@@ -607,6 +718,7 @@ impl Session {
                         voice: self.env.voice.clone(),
                         quiet: self.env.quiet,
                         turns: &mut self.turns,
+                        floor: &mut self.floor,
                     };
                     match nova_text::run(ctx).await {
                         TextEnd::End(r) => return r,
@@ -623,6 +735,19 @@ impl Session {
                     return "limit";
                 }
             };
+            // a reconnect waits first (0.5, 1, 2 s); a stop meanwhile ends it at once
+            if let Some(wait) = self.backoff.take() {
+                let waited = tokio::select! {
+                    _ = tokio::time::sleep(wait) => true,
+                    _ = stopped(&mut self.stop) => false,
+                };
+                if !waited {
+                    return "stopped";
+                }
+            }
+            self.resuming = self.handle.is_some();
+            self.rung = rung;
+            self.connect_at = Instant::now();
             let connecting = self.env.connect.connect(secret);
             let linked = tokio::select! {
                 r = connecting => Some(r),
@@ -676,6 +801,14 @@ impl Session {
         if self.ui.state == "speaking" || self.ui.state == "thinking" {
             self.draining = true;
         }
+        // a resume the server refuses (an expired or unknown handle) is not the key's or the
+        // rung's fault: one more try on the same key and rung without the handle first
+        if self.resuming && !matches!(fail, None | Some(Fail::Network)) && !self.fresh_tried {
+            self.fresh_tried = true;
+            self.handle = None;
+            tracing::info!(area = "nova", rung, fail = ?fail, "nova resume refused, connecting fresh");
+            return Step::Again(Some((key.to_string(), rung)));
+        }
         match fail {
             Some(f @ (Fail::Invalid | Fail::Quota | Fail::Model)) => {
                 self.record(key, rung, f);
@@ -686,7 +819,15 @@ impl Session {
             other => {
                 if self.handle.is_some() && self.retries < RECONNECTS {
                     self.retries += 1;
-                    tracing::info!(area = "nova", rung, attempt = self.retries, "nova reconnect");
+                    let wait = BACKOFF[(self.retries as usize - 1).min(BACKOFF.len() - 1)];
+                    self.backoff = Some(wait);
+                    tracing::info!(
+                        area = "nova",
+                        rung,
+                        attempt = self.retries,
+                        wait_ms = wait.as_millis() as u64,
+                        "nova reconnect"
+                    );
                     return Step::Again(Some((key.to_string(), rung)));
                 }
                 if self.handle.is_some() || self.was_live {
@@ -757,10 +898,26 @@ impl Session {
         let now = Instant::now();
         match m {
             ServerMsg::SetupComplete => {
+                tracing::info!(
+                    area = "nova",
+                    rung = self.rung,
+                    ms = (now - self.connect_at).as_millis() as u64,
+                    resumed = self.resuming,
+                    "nova setup"
+                );
                 self.live = true;
                 self.was_live = true;
                 self.retries = 0;
+                self.fresh_tried = false;
                 self.quiet_from = now;
+                // the words said while it connected go first
+                if !self.early.is_empty() {
+                    let early = std::mem::take(&mut self.early);
+                    self.early_len = 0;
+                    for f in early {
+                        self.send(link, nova_live::audio_message(&f));
+                    }
+                }
                 // `thinking`: the text rung's key was refused mid-turn and this is the next key
                 if self.ui.state == "resting" || self.ui.state == "thinking" {
                     self.set_state("listening");
@@ -777,6 +934,11 @@ impl Session {
                 if self.muted {
                     return None;
                 }
+                // the first sound of a reply to the user's words: how long after their last voice
+                if !self.in_turn && self.voiced {
+                    self.voiced = false;
+                    log_latency(self.last_voice);
+                }
                 self.spk.push(&pcm);
                 self.last_play = now;
                 self.in_turn = true;
@@ -786,13 +948,18 @@ impl Session {
                 }
                 if !self.first_audio {
                     self.first_audio = true;
-                    tracing::info!(area = "nova", ms = self.started.elapsed().as_millis() as u64, "nova first audio");
+                    tracing::info!(
+                        area = "nova",
+                        ms_from_start = self.started.elapsed().as_millis() as u64,
+                        "nova first audio"
+                    );
                 }
                 // a reply: not thinking any more (the user's caption ends on its own rule)
                 self.heard_at = None;
                 self.set_state("speaking");
             }
             ServerMsg::Heard(t) => {
+                self.last_heard = now;
                 // late pieces (they often come after the reply began) join the same caption
                 self.heard.push(&t, now);
                 // only words of a new turn (the user spoke since the last reply ended) lead to
@@ -854,7 +1021,8 @@ impl Session {
                         }
                         json!({ "ok": true })
                     } else {
-                        tracing::info!(area = "nova", tool = c.name.as_str(), "nova tool not available");
+                        // the name is the model's choice: never logged
+                        tracing::info!(area = "nova", "nova unknown tool");
                         json!({ "error": "Not available yet." })
                     };
                     self.send(link, nova_live::tool_response(&c.id, &c.name, answer));
@@ -875,25 +1043,51 @@ impl Session {
     fn on_frame(&mut self, f: &[i16], link: &Link) {
         let now = Instant::now();
         let lv = nova_audio::level(f);
+        let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
         self.mic_level = lv;
         self.mic_at = now;
-        if lv >= VOICE_LEVEL {
+        self.floor.feed(lv, dt);
+        let voice = self.floor.is_voice(lv, VOICE_LEVEL);
+        if voice {
             self.last_voice = now;
             // the user goes on talking
             if self.ui.state == "thinking" {
                 self.set_state("listening");
             }
         }
+        let playing = self.spk.playing();
+        self.peak.see(lv, playing);
         if !self.live {
+            // words said while the first connect is made are kept (the last `EARLY_MAX`) and
+            // sent once the setup is answered; after a drop they are not (the turn is gone)
+            if !self.was_live && matches!(self.mode, Mode::Talk) {
+                let cap = (nova_audio::MIC_RATE as u128 * EARLY_MAX.as_millis() / 1000) as usize;
+                self.early_len += f.len();
+                self.early.push_back(f.to_vec());
+                while self.early_len > cap {
+                    match self.early.pop_front() {
+                        Some(old) => self.early_len -= old.len(),
+                        None => break,
+                    }
+                }
+                if voice {
+                    self.voiced = true;
+                }
+            }
             return;
         }
-        let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
-        match self.gate.feed(lv, self.spk.playing(), dt) {
+        match self.gate.feed(lv, playing, dt) {
             Gate::Hold => {}
             Gate::Send => {
+                if voice {
+                    self.voiced = true;
+                }
                 self.send(link, nova_live::audio_message(f));
             }
             Gate::Barge => {
+                log_barge(lv, self.gate.echo());
+                self.peak.settle(false);
+                self.voiced = true;
                 self.spk.flush();
                 // the rest of a reply still coming is dropped until Gemini says it stopped
                 self.muted = self.in_turn;
@@ -916,6 +1110,7 @@ impl Session {
         if playing {
             self.last_play = now;
         }
+        self.peak.settle(playing);
         if self.draining && !playing {
             self.draining = false;
             self.set_state("listening");
@@ -945,7 +1140,14 @@ impl Session {
         {
             self.set_state("thinking");
         }
-        if talk && self.live && !playing && now - self.quiet_from.max(self.last_voice).max(self.last_play) >= self.env.quiet {
+        // quiet: no voice (over the noise floor), no heard piece and no playback for `quiet`;
+        // or no heard piece at all for `HEARD_CAP` (a loud room Google hears no words in)
+        if talk
+            && self.live
+            && !playing
+            && (now - self.quiet_from.max(self.last_voice).max(self.last_play).max(self.last_heard) >= self.env.quiet
+                || now - self.last_heard >= HEARD_CAP)
+        {
             return Some("quiet");
         }
         self.caption(Who::Heard, false);
@@ -1423,7 +1625,16 @@ mod tests {
         sleep_ms(200).await;
         assert!(r.nova.stop());
         assert_eq!(r.end().await, "stopped");
-        assert_eq!(r.seen, vec![NovaEvent::State { s: "resting" }, NovaEvent::Ended { reason: "stopped" }]);
+        assert_eq!(
+            r.seen,
+            vec![
+                NovaEvent::Mic { on: true },
+                NovaEvent::Mic { on: false },
+                NovaEvent::State { s: "resting" },
+                NovaEvent::Ended { reason: "stopped" }
+            ]
+        );
+        assert!(!r.nova.stop(), "nothing runs: the stop says so");
         assert!(!r.mic_open(), "mic stopped");
         assert!(!r.spk().running, "speaker stopped");
         assert!(r.spk().flushes >= 1, "speaker flushed");
@@ -1442,15 +1653,295 @@ mod tests {
         assert!(c.tx.is_closed() || c.tx.send(LinkIn::Dropped).await.is_err(), "the link is closed");
     }
 
+    /// The echo of a reply for 400 ms (the gate learns it over the first 300 ms).
+    async fn echo(r: &Rig, level: f32) {
+        for _ in 0..10 {
+            r.mic(voice(level));
+            sleep_ms(40).await;
+        }
+    }
+
+    /// The first sample of an audio message the session sent.
+    fn first_sample(m: &Value) -> i16 {
+        let b = base64::engine::general_purpose::STANDARD.decode(m["realtimeInput"]["audio"]["data"].as_str().expect("audio")).unwrap();
+        i16::from_le_bytes([b[0], b[1]])
+    }
+
+    /// A noisy microphone: frames at this level every 40 ms until the microphone closes.
+    fn noise(r: &Rig, level: f32) -> tokio::task::JoinHandle<()> {
+        let tap = r.tap.clone();
+        tokio::spawn(async move {
+            loop {
+                let tx = tap.lock().unwrap().clone();
+                let Some(tx) = tx else { break };
+                let _ = tx.try_send(voice(level));
+                sleep_ms(40).await;
+            }
+        })
+    }
+
+    /// Every line the scoped log wrote.
+    fn log_lines(dir: &std::path::Path) -> String {
+        let mut all = String::new();
+        for e in std::fs::read_dir(dir).unwrap() {
+            all.push_str(&std::fs::read_to_string(e.unwrap().path()).unwrap_or_default());
+        }
+        all
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn early_words_are_kept_until_the_setup_and_the_mic_event_brackets_the_session() {
+        let mut r = rig(vec![]);
+        let mut c = r.conn().await;
+        c.sent().await;
+        // the microphone opened: said first, before any state
+        assert_eq!(r.next().await, Some(NovaEvent::Mic { on: true }));
+        // 3.2 s of words before the setup is answered: none goes out yet
+        for i in 0..80i16 {
+            r.mic(MicEvent::Frame(vec![1_000 + i; nova_audio::FRAME]));
+            sleep_ms(40).await;
+        }
+        assert!(c.out.try_recv().is_err(), "nothing is sent before the setup is answered");
+        c.msg(ServerMsg::SetupComplete).await;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        // right after it: the last 3 s (75 frames), oldest first; the 5 before them were dropped
+        let mut sent = Vec::new();
+        while let Ok(t) = c.out.try_recv() {
+            sent.push(first_sample(&serde_json::from_str(&t).unwrap()));
+        }
+        assert_eq!(sent, (5..80).map(|i| 1_000 + i).collect::<Vec<i16>>());
+        // later frames go out as they come
+        r.mic(MicEvent::Frame(vec![7; nova_audio::FRAME]));
+        assert_eq!(first_sample(&c.sent().await), 7);
+        r.nova.stop();
+        r.end().await;
+        let n = r.seen.len();
+        assert_eq!(r.seen[n - 3], NovaEvent::Mic { on: false }, "{:?}", r.seen);
+        assert_eq!(r.seen.iter().filter(|e| matches!(e, NovaEvent::Mic { .. })).count(), 2);
+        // after a reconnect, frames are not kept: only before the first setup
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        c.drop_link().await;
+        let mut c2 = r.conn().await;
+        c2.sent().await;
+        r.mic(voice(0.5));
+        sleep_ms(40).await;
+        c2.msg(ServerMsg::SetupComplete).await;
+        sleep_ms(100).await;
+        assert!(c2.out.try_recv().is_err(), "nothing kept across a reconnect");
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_noisy_mic_still_ends_quiet() {
+        let mut r = rig(vec![]);
+        let (_c, _) = r.live().await;
+        let at = Instant::now();
+        let fan = noise(&r, 0.2);
+        assert_eq!(r.end().await, "quiet");
+        let after = at.elapsed();
+        // the floor learns the fan in 1.6 s; then 20 s of no voice
+        assert!(after >= QUIET && after < QUIET + Duration::from_secs(3), "{after:?}");
+        assert!(!r.states().contains(&"thinking"));
+        fan.await.unwrap();
+        // a heard piece counts as words: quiet from the last one
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        let at = Instant::now();
+        let fan = noise(&r, 0.2);
+        sleep_ms(15_000).await;
+        c.msg(ServerMsg::Heard("hm".into())).await;
+        assert_eq!(r.end().await, "quiet");
+        let after = at.elapsed();
+        assert!(after >= Duration::from_secs(35) && after < Duration::from_secs(36), "{after:?}");
+        fan.await.unwrap();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn ten_minutes_without_a_heard_piece_end_quiet() {
+        // something loud and changing (a TV) counts as a voice, but Google hears no words
+        let mut r = rig(vec![]);
+        let (mut c, _) = r.live().await;
+        let at = Instant::now();
+        let mut i = 0u32;
+        while !r.ended_yet() {
+            r.mic(voice(if i.is_multiple_of(2) { 0.6 } else { 0.02 }));
+            i += 1;
+            sleep_ms(40).await;
+            while c.out.try_recv().is_ok() {}
+            assert!(at.elapsed() < Duration::from_secs(700), "never ended");
+        }
+        assert_eq!(r.end().await, "quiet");
+        let after = at.elapsed();
+        assert!(after >= HEARD_CAP && after < HEARD_CAP + Duration::from_secs(1), "{after:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn reconnects_back_off_and_a_stop_during_the_wait_ends_at_once() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        c.drop_link().await;
+        for want in [500u64, 1_000, 2_000] {
+            let t0 = Instant::now();
+            let mut c = r.conn().await;
+            let waited = t0.elapsed();
+            assert!(
+                waited >= Duration::from_millis(want) && waited < Duration::from_millis(want + 100),
+                "{waited:?} for {want} ms"
+            );
+            assert_eq!(c.sent().await["setup"]["sessionResumption"]["handle"], "h1");
+            c.drop_link().await;
+        }
+        assert_eq!(r.end().await, "lost");
+        // a stop during the wait: at once, no connect
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        c.drop_link().await;
+        sleep_ms(200).await;
+        let t0 = Instant::now();
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+        assert!(t0.elapsed() < Duration::from_millis(50), "{:?}", t0.elapsed());
+        assert!(r.conns.try_recv().is_err(), "no connect after the stop");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_refused_resume_tries_once_without_the_handle() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        c.drop_link().await;
+        // the handle has expired: the server refuses the resumed setup
+        let mut c2 = r.conn().await;
+        assert_eq!(c2.sent().await["setup"]["sessionResumption"]["handle"], "h1");
+        let _ = c2.tx.send(LinkIn::Closed(Fail::Quota)).await;
+        // once more on the same key and rung, fresh: the rung is not used up
+        let mut c3 = r.conn().await;
+        let s = c3.sent().await;
+        assert_eq!(s["setup"]["sessionResumption"], json!({}));
+        assert_eq!(s["setup"]["model"], "models/gemini-4-live");
+        assert_eq!(c3.secret, "secret-A");
+        assert!(r.notices().is_empty(), "{:?}", r.notices());
+        assert_eq!(lock(&r.nova.ladder).pick(&r_keys(), NOON), Pick::Use { key_id: "A".into(), rung: 0 });
+        // a refusal of the fresh one is real: the ladder steps down
+        let _ = c3.tx.send(LinkIn::Closed(Fail::Quota)).await;
+        let mut c4 = r.conn().await;
+        assert_eq!(c4.sent().await["setup"]["model"], "models/gemini-3.8-live");
+        r.until(|e| matches!(e, NovaEvent::Notice { kind: "stepdown", .. })).await;
+        r.nova.stop();
+        r.end().await;
+        // a refused key at a resume gets the same one fresh try
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        c.drop_link().await;
+        let mut c2 = r.conn().await;
+        c2.sent().await;
+        let _ = c2.tx.send(LinkIn::Closed(Fail::Invalid)).await;
+        let mut c3 = r.conn().await;
+        assert_eq!(c3.sent().await["setup"]["sessionResumption"], json!({}));
+        assert_eq!(c3.secret, "secret-A");
+        r.nova.stop();
+        r.end().await;
+        assert!(r.notices().is_empty());
+    }
+
+    fn r_keys() -> Vec<(String, String)> {
+        vec![("A".to_string(), "Key A".to_string()), ("B".to_string(), "Key B".to_string())]
+    }
+
+    /// The log test's session, in a child process of its own: tracing caches whether a log line
+    /// is wanted per call site, so lines other test threads reached first would be missed here.
+    #[test]
+    fn log_child() {
+        let Some(dir) = std::env::var_os("HELM_NOVA_LOG_CHILD") else { return };
+        let _g = crate::logging::scoped(std::path::Path::new(&dir), false, 1 << 20);
+        tokio::runtime::Builder::new_current_thread().enable_all().start_paused(true).build().unwrap().block_on(log_scenario());
+    }
+
+    #[test]
+    fn the_log_has_numbers_for_tuning_and_never_a_tool_name() {
+        let tmp = tempfile::tempdir().unwrap();
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "nova_session::tests::log_child", "--test-threads=1"])
+            .env("HELM_NOVA_LOG_CHILD", tmp.path())
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "the child failed: {}", String::from_utf8_lossy(&out.stdout));
+        let log = log_lines(tmp.path());
+        for want in [
+            "nova setup",
+            "nova first audio",
+            "ms_from_start=",
+            "nova reply latency",
+            "nova barge",
+            "echo=",
+            "nova playback mic peak",
+            "nova noise floor",
+            "nova unknown tool",
+        ] {
+            assert!(log.contains(want), "no {want:?} in:\n{log}");
+        }
+        assert!(!log.contains("list_projects"), "a tool name in the log:\n{log}");
+        // the latency is from the last voice frame (the words ended ~600 ms before the reply)
+        let lat = log.lines().find(|l| l.contains("nova reply latency")).unwrap();
+        let ms: u64 = lat.split("ms=").nth(1).unwrap().chars().take_while(char::is_ascii_digit).collect::<String>().parse().unwrap();
+        assert!((550..=700).contains(&ms), "{lat}");
+    }
+
+    async fn log_scenario() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        // the user's words, a reply, an echo and a barge
+        r.say();
+        sleep_ms(600).await;
+        c.msg(ServerMsg::Audio(vec![500; 48_000])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        echo(&r, 0.3).await;
+        for _ in 0..8 {
+            r.mic(voice(0.8));
+            sleep_ms(40).await;
+        }
+        assert_eq!(r.spk().flushes, 1);
+        // a reply that plays out (its mic peak), and a tool Nova does not have
+        c.msg(ServerMsg::Interrupted).await;
+        c.msg(ServerMsg::Audio(vec![500; 100])).await;
+        r.mic(voice(0.25));
+        sleep_ms(40).await;
+        r.spk().playing = false;
+        c.msg(ServerMsg::ToolCalls(vec![ToolCall { id: "t1".into(), name: "list_projects".into(), args: json!({}) }])).await;
+        sleep_ms(200).await;
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[test]
+    fn sample_log_words_are_checked() {
+        assert_eq!(sample_kind_word("voice"), "voice");
+        assert_eq!(sample_kind_word("hear"), "hear");
+        assert_eq!(sample_kind_word("C:\\Users\\x"), "other");
+        assert_eq!(sample_lang_word("en"), "en");
+        assert_eq!(sample_lang_word("he"), "he");
+        assert_eq!(sample_lang_word("my secret"), "other");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn barge_flushes_playback() {
         let mut r = rig(vec![]);
         let (mut c, _) = r.live().await;
         c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
-        // the echo (quiet) is held back
-        r.mic(voice(0.3));
-        sleep_ms(40).await;
+        // the echo (quiet) is held back, and learned
+        echo(&r, 0.3).await;
         // the user talks over Nova: 0.7 for 300 ms
         for _ in 0..8 {
             r.mic(voice(0.7));
@@ -1672,7 +2163,15 @@ mod tests {
         while let Some(e) = events.recv().await {
             all.push(e);
         }
-        assert_eq!(all, vec![NovaEvent::State { s: "resting" }, NovaEvent::Ended { reason: "failed" }]);
+        assert_eq!(
+            all,
+            vec![
+                NovaEvent::Mic { on: true },
+                NovaEvent::Mic { on: false },
+                NovaEvent::State { s: "resting" },
+                NovaEvent::Ended { reason: "failed" }
+            ]
+        );
         assert!(!nova.busy());
         assert!(tap.lock().unwrap().is_none() && !st.lock().unwrap().running);
         // in `prepare` after the slot was claimed
@@ -1892,9 +2391,8 @@ mod tests {
         let mut r = text_rig(vec![], TestVoice::default()).await;
         r.say();
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
-        // the echo is held back; a real voice over the reply cuts it short
-        r.mic(voice(0.3));
-        sleep_ms(40).await;
+        // the echo is held back (and learned); a real voice over the reply cuts it short
+        echo(&r, 0.3).await;
         for _ in 0..8 {
             r.mic(voice(0.7));
             sleep_ms(40).await;
@@ -1913,6 +2411,47 @@ mod tests {
         assert_eq!(r.end().await, "quiet");
         let after = at.elapsed();
         assert!(after >= QUIET - Duration::from_millis(100) && after < QUIET + Duration::from_millis(200), "{after:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_goodbye_plays_then_ends() {
+        let mut r = text_rig(vec![Ok(nova_text::answer_end("Bye", "Goodbye!", true))], TestVoice::default()).await;
+        r.say();
+        r.until(|e| *e == NovaEvent::Said { text: "Goodbye!".into(), done: true }).await;
+        // the goodbye plays to the end
+        sleep_ms(3_000).await;
+        assert!(!r.ended_yet(), "still playing the goodbye");
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "goodbye");
+        assert_eq!(*lock(&r.voice.spoken), vec![("Goodbye!".to_string(), false)]);
+        // the request asked for "end"
+        let required = lock(&r.text.asked)[0].2["generationConfig"]["responseSchema"]["required"].clone();
+        assert_eq!(required, json!(["heard", "reply", "end"]));
+        // a goodbye in Hebrew with no Hebrew voice: captions, then the end at once
+        let mut r = text_rig(vec![Ok(nova_text::answer_end("ביי", "להתראות!", true))], TestVoice::default()).await;
+        r.say();
+        assert_eq!(r.end().await, "goodbye");
+        assert!(r.seen.contains(&NovaEvent::Said { text: "להתראות!".into(), done: true }));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn text_rung_noise_is_never_a_loop_of_clips() {
+        // a fan at 0.2 from the start: at most one short clip while the floor learns it, then
+        // nothing more, and the quiet end
+        let mut r = text_rig(vec![Ok(nova_text::answer_body("", ""))], TestVoice::default()).await;
+        let at = Instant::now();
+        let fan = noise(&r, 0.2);
+        assert_eq!(r.end().await, "quiet");
+        assert!(at.elapsed() < Duration::from_secs(30), "{:?}", at.elapsed());
+        fan.await.unwrap();
+        let asked = lock(&r.text.asked);
+        assert!(asked.len() <= 1, "{} clips", asked.len());
+        for (_, _, body) in asked.iter() {
+            let inline = &body["contents"].as_array().unwrap().last().unwrap()["parts"][0]["inlineData"]["data"];
+            let wav = base64::engine::general_purpose::STANDARD.decode(inline.as_str().unwrap()).unwrap();
+            let ms = (wav.len() - 44) as u64 * 1000 / 2 / u64::from(nova_audio::MIC_RATE);
+            assert!(ms < 5_000, "a {ms} ms clip");
+        }
     }
 
     #[tokio::test(start_paused = true)]
@@ -2027,6 +2566,7 @@ mod tests {
         let fut = prepare(&nova, env, Mode::Talk, Some(Box::new(mic)), Box::new(FakeSpeaker::new()), Box::new(move |e| etx.send(e).is_ok())).unwrap();
         let task = tokio::spawn(fut);
         assert_eq!(*starts.lock().unwrap(), vec![Some("USB Mic".to_string())]);
+        assert_eq!(events.recv().await.unwrap(), NovaEvent::Mic { on: true });
         assert_eq!(
             events.recv().await.unwrap(),
             NovaEvent::Notice { kind: "device", text: "The microphone you picked is not connected. Using the default.".into() }
@@ -2144,6 +2684,7 @@ mod tests {
         assert!(levels > 3, "speaking with levels: {all:?}");
         let main: Vec<NovaEvent> = all.into_iter().filter(|e| !matches!(e, NovaEvent::Level { .. })).collect();
         let want = vec![
+            NovaEvent::Mic { on: true },
             NovaEvent::Notice { kind: "refused", text: "Google refused the key Key a. Using Key b instead.".into() },
             NovaEvent::State { s: "listening" },
             NovaEvent::Heard { text: "Good morning".into(), done: false },
@@ -2153,6 +2694,7 @@ mod tests {
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: false },
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: true },
             NovaEvent::State { s: "listening" },
+            NovaEvent::Mic { on: false },
             NovaEvent::State { s: "resting" },
             NovaEvent::Ended { reason: "quiet" },
         ];
@@ -2171,6 +2713,7 @@ mod tests {
         assert_eq!(task.await.unwrap(), "quiet");
         let main: Vec<NovaEvent> = all.into_iter().filter(|e| !matches!(e, NovaEvent::Level { .. })).collect();
         let want = vec![
+            NovaEvent::Mic { on: true },
             NovaEvent::Notice { kind: "text", text: nova_ladder::TEXT_TEXT.into() },
             NovaEvent::State { s: "listening" },
             NovaEvent::State { s: "thinking" },
@@ -2178,9 +2721,58 @@ mod tests {
             NovaEvent::State { s: "speaking" },
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: true },
             NovaEvent::State { s: "listening" },
+            NovaEvent::Mic { on: false },
             NovaEvent::State { s: "resting" },
             NovaEvent::Ended { reason: "quiet" },
         ];
         assert_eq!(main, want);
+    }
+
+    /// Google's real Live models with the engine's real setup (voice charon, the system text of
+    /// the default prefs, no handle): each Live rung of the ladder answers it within 15 s. Needs
+    /// the network and a key: `GEMINI_API_KEY=... cargo test --lib -- nova_session::tests::live_rungs_setup
+    /// --ignored --nocapture`. Prints the rung, model and outcome only, never the key.
+    #[tokio::test]
+    #[ignore]
+    async fn live_rungs_setup() {
+        let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+        let mut bad = Vec::new();
+        for (i, (rung, name, _)) in LADDER.iter().enumerate() {
+            let Rung::Live(model) = rung else { continue };
+            let outcome = match crate::nova_link::LiveConnect.connect(key.clone()).await {
+                Err(f) => format!("connect failed: {f:?}"),
+                Ok(mut link) => {
+                    let setup = nova_live::setup_message(&SetupOpts {
+                        model: model.to_string(),
+                        voice: "charon".into(),
+                        system: system_text(&NovaPrefs::default()),
+                        resume: None,
+                    });
+                    let _ = link.tx.send(setup.to_string());
+                    let answer = tokio::time::timeout(Duration::from_secs(15), async {
+                        loop {
+                            match link.rx.recv().await {
+                                Some(LinkIn::Msg(ServerMsg::SetupComplete)) => return Ok(()),
+                                Some(LinkIn::Msg(_)) => continue,
+                                // the failure kind only (a close's reason text is never kept)
+                                Some(other) => return Err(format!("{other:?}")),
+                                None => return Err("closed".to_string()),
+                            }
+                        }
+                    })
+                    .await;
+                    match answer {
+                        Ok(Ok(())) => "setup complete".to_string(),
+                        Ok(Err(e)) => e,
+                        Err(_) => "no answer in 15 s".to_string(),
+                    }
+                }
+            };
+            println!("rung {i} {model} ({name}): {outcome}");
+            if outcome != "setup complete" {
+                bad.push(i);
+            }
+        }
+        assert!(bad.is_empty(), "rungs without a setup: {bad:?}");
     }
 }

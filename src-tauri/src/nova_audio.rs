@@ -29,12 +29,25 @@ pub const MIC_RATE: u32 = 16_000;
 pub const FRAME: usize = 640;
 /// What Gemini Live speaks: 24 kHz mono.
 pub const SPEAKER_RATE: u32 = 24_000;
-/// A voice at least this loud (`level`) while Nova talks may cut her short...
+/// A voice at least this loud (`level`), and `ECHO_MARGIN` over the echo the gate learned,
+/// while Nova talks may cut her short...
 pub const BARGE_LEVEL: f32 = 0.55;
-/// ...when it lasts this long without a break.
+/// ...when it lasts this long (short dips allowed, `BARGE_SHARE`).
 pub const BARGE_MS: u32 = 250;
+/// How much louder than the learned echo a barge must be.
+pub const ECHO_MARGIN: f32 = 0.15;
+/// The gate learns the echo over the first this-long of each playback (no barge meanwhile).
+pub const LEARN_MS: u32 = 300;
+/// After that, the echo estimate falls this much a second toward the quieter levels it hears.
+pub const ECHO_DECAY: f32 = 0.1;
+/// A barge needs the voice for at least this share of its time.
+const BARGE_SHARE: f32 = 0.8;
 /// The microphone stays held this long after playback ends (the room's echo dies down).
 pub const TAIL_MS: u32 = 300;
+/// A voice is at least this much over the noise floor (`NoiseFloor`).
+pub const VOICE_MARGIN: f32 = 0.12;
+/// The noise floor rises at most this much a second (it falls at once).
+pub const FLOOR_RISE: f32 = 0.05;
 /// How long `start` waits for a device to open.
 const START_WAIT: Duration = Duration::from_secs(10);
 
@@ -138,16 +151,25 @@ pub enum Gate {
 
 /// Keeps the speaker's echo out of the microphone, and lets a real voice barge in.
 /// Rules: not playing and past the tail: `Send`. Playing, or within `TAIL_MS` after playback
-/// ends: `Hold`. While playing, `BARGE_LEVEL` or louder for `BARGE_MS` in a row: `Barge` once,
-/// then `Send` (no tail: the user is talking) until a new reply plays.
+/// ends: `Hold`. The gate learns the echo: over the first `LEARN_MS` of each playback (one that
+/// starts after the tail) it keeps the loudest level it hears; after that, levels under the
+/// barge bar pull the estimate down by at most `ECHO_DECAY` a second (a decaying peak). While
+/// playing, a level of at least `max(BARGE_LEVEL, echo + ECHO_MARGIN)` for `BARGE_MS`, with the
+/// voice in at least `BARGE_SHARE` of that time (short dips allowed): `Barge` once, then `Send`
+/// (no tail: the user is talking) until a new reply plays.
 #[derive(Debug, Clone, Default)]
 pub struct BargeGate {
-    /// How long the voice has been loud, while playing.
+    /// The voice's run while playing: its length, and how much of it was over the bar.
+    run_ms: u32,
     loud_ms: u32,
     /// What is left of the tail after playback.
     tail_ms: u32,
     /// The user barged into this reply.
     barged: bool,
+    /// The echo estimate (a level).
+    echo: f32,
+    /// What is left of this playback's learning time.
+    learn_ms: u32,
 }
 
 impl BargeGate {
@@ -155,9 +177,15 @@ impl BargeGate {
         Self::default()
     }
 
+    /// The echo the gate learned (a level; for the log).
+    pub fn echo(&self) -> f32 {
+        self.echo
+    }
+
     /// One microphone frame: its `level`, whether the speaker is playing, its length in ms.
     pub fn feed(&mut self, mic_level: f32, playing: bool, dt_ms: u32) -> Gate {
         if !playing {
+            self.run_ms = 0;
             self.loud_ms = 0;
             if self.barged {
                 self.barged = false;
@@ -172,18 +200,74 @@ impl BargeGate {
         if self.barged {
             return Gate::Send;
         }
+        // a playback that starts after the tail (not a gap inside one): learn its echo
+        if self.tail_ms == 0 {
+            self.learn_ms = LEARN_MS;
+        }
         self.tail_ms = TAIL_MS;
-        if mic_level >= BARGE_LEVEL {
+        if self.learn_ms > 0 {
+            self.learn_ms = self.learn_ms.saturating_sub(dt_ms);
+            self.echo = self.echo.max(mic_level);
+            return Gate::Hold;
+        }
+        let bar = BARGE_LEVEL.max(self.echo + ECHO_MARGIN);
+        if mic_level >= bar {
+            self.run_ms = self.run_ms.saturating_add(dt_ms);
             self.loud_ms = self.loud_ms.saturating_add(dt_ms);
-            if self.loud_ms >= BARGE_MS {
-                self.loud_ms = 0;
-                self.barged = true;
-                return Gate::Barge;
-            }
         } else {
+            self.echo = mic_level.max(self.echo - ECHO_DECAY * dt_ms as f32 / 1000.0);
+            if self.run_ms > 0 {
+                self.run_ms = self.run_ms.saturating_add(dt_ms);
+                if (self.loud_ms as f32) < BARGE_SHARE * self.run_ms as f32 {
+                    self.run_ms = 0;
+                    self.loud_ms = 0;
+                }
+            }
+        }
+        if self.run_ms >= BARGE_MS && self.loud_ms as f32 >= BARGE_SHARE * self.run_ms as f32 {
+            self.run_ms = 0;
             self.loud_ms = 0;
+            self.barged = true;
+            return Gate::Barge;
         }
         Gate::Hold
+    }
+}
+
+/// The microphone's noise floor: the level of the quietest recent frames (it starts at 0, falls
+/// at once to a quieter frame and rises by at most `FLOOR_RISE` a second, so a voice in the
+/// first frames still counts). A voice is a level of at least `max(base, floor + VOICE_MARGIN)`,
+/// so a noisy microphone (a fan, a busy room) is not taken for someone talking.
+#[derive(Debug, Clone, Default)]
+pub struct NoiseFloor {
+    floor: f32,
+}
+
+impl NoiseFloor {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// One microphone frame: its `level` and its length in ms.
+    pub fn feed(&mut self, level: f32, dt_ms: u32) {
+        if level <= self.floor {
+            self.floor = level;
+        } else {
+            self.floor = level.min(self.floor + FLOOR_RISE * dt_ms as f32 / 1000.0);
+        }
+    }
+
+    pub fn floor(&self) -> f32 {
+        self.floor
+    }
+
+    /// The level a voice needs: `base` in a quiet room, more over noise.
+    pub fn bar(&self, base: f32) -> f32 {
+        base.max(self.floor + VOICE_MARGIN)
+    }
+
+    pub fn is_voice(&self, level: f32, base: f32) -> bool {
+        level >= self.bar(base)
     }
 }
 
@@ -1065,34 +1149,141 @@ mod tests {
         assert!((level_f32(&f) - 0.5).abs() < 0.02);
     }
 
+    /// Frames of 20 ms at a level, while playing, until the gate barges: the ms it took.
+    fn ms_to_barge(g: &mut BargeGate, level: f32, max_ms: u32) -> Option<u32> {
+        let mut ms = 0;
+        while ms < max_ms {
+            ms += 20;
+            match g.feed(level, true, 20) {
+                Gate::Barge => return Some(ms),
+                Gate::Hold => {}
+                Gate::Send => panic!("Send while playing before a barge"),
+            }
+        }
+        None
+    }
+
     #[test]
-    fn gate_holds_echo_and_lets_a_real_voice_barge() {
+    fn gate_learns_the_echo_and_a_voice_over_it_barges() {
         let mut g = BargeGate::new();
         // nothing playing: everything goes out
         assert_eq!(g.feed(0.9, false, 20), Gate::Send);
-        // playing, with the echo at 0.4 for 2 s: only Hold
-        for _ in 0..100 {
-            assert_eq!(g.feed(0.4, true, 20), Gate::Hold);
-        }
-        // a loud voice: Hold up to 240 ms, Barge at 260 ms, once
-        for i in 1..=12 {
-            assert_eq!(g.feed(0.7, true, 20), Gate::Hold, "at {} ms", i * 20);
-        }
-        assert_eq!(g.feed(0.7, true, 20), Gate::Barge);
+        // a loud, steady echo (0.6, over BARGE_LEVEL) for 10 s of playback: never a barge
+        assert_eq!(ms_to_barge(&mut g, 0.6, 10_000), None);
+        assert!((g.echo() - 0.6).abs() < 0.01, "{}", g.echo());
+        // a voice at 0.85 over it: a barge within ~300 ms, once
+        let t = ms_to_barge(&mut g, 0.85, 1_000).expect("the voice barges");
+        assert!((BARGE_MS..=300).contains(&t), "{t} ms");
         // then Send, while playback is being cut and after it ends (no tail after a barge)
-        assert_eq!(g.feed(0.7, true, 20), Gate::Send);
+        assert_eq!(g.feed(0.85, true, 20), Gate::Send);
         assert_eq!(g.feed(0.2, true, 20), Gate::Send);
         assert_eq!(g.feed(0.2, false, 20), Gate::Send);
-        // a break in the voice starts the count again
+        // a quiet echo (0.4): BARGE_LEVEL is the bar, as before
         let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.4, 2_000), None);
+        assert_eq!(ms_to_barge(&mut g, 0.7, 1_000), Some(260));
+    }
+
+    #[test]
+    fn gate_learns_over_the_first_300_ms_of_each_playback() {
+        // a voice from the first frame of playback is taken for the echo: no barge
+        let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.7, 2_000), None);
+        // the next playback (after the tail) learns again, from what it heard before
+        let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.3, LEARN_MS), None);
+        for _ in 0..20 {
+            g.feed(0.0, false, 20);
+        }
+        // its first 300 ms: even a loud voice is learned, not a barge
+        for _ in 0..LEARN_MS / 20 {
+            assert_eq!(g.feed(0.95, true, 20), Gate::Hold);
+        }
+        assert!(g.echo() > 0.9);
+        // a short gap inside the tail is the same playback: no new learning
+        let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.3, 1_000), None);
+        assert_eq!(g.feed(0.3, false, 20), Gate::Hold);
+        assert_eq!(ms_to_barge(&mut g, 0.7, 1_000), Some(260));
+    }
+
+    #[test]
+    fn gate_tolerates_short_dips_but_not_long_breaks() {
+        let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.3, 1_000), None);
+        // 200 ms of voice, one 20 ms dip, then voice: the dip does not start the count again
         for _ in 0..10 {
             assert_eq!(g.feed(0.7, true, 20), Gate::Hold);
         }
-        assert_eq!(g.feed(0.1, true, 20), Gate::Hold);
-        for _ in 0..12 {
+        assert_eq!(g.feed(0.3, true, 20), Gate::Hold);
+        assert_eq!(ms_to_barge(&mut g, 0.7, 1_000), Some(40));
+        // a long break (60 ms after 100 ms of voice) starts it again
+        let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.3, 1_000), None);
+        for _ in 0..5 {
             assert_eq!(g.feed(0.7, true, 20), Gate::Hold);
         }
-        assert_eq!(g.feed(0.7, true, 20), Gate::Barge);
+        for _ in 0..3 {
+            assert_eq!(g.feed(0.3, true, 20), Gate::Hold);
+        }
+        assert_eq!(ms_to_barge(&mut g, 0.7, 1_000), Some(260));
+    }
+
+    #[test]
+    fn gate_echo_estimate_decays_when_the_echo_drops() {
+        let mut g = BargeGate::new();
+        assert_eq!(ms_to_barge(&mut g, 0.8, 1_000), None);
+        // the speaker turned down: the estimate follows the lower echo at ECHO_DECAY a second
+        assert_eq!(ms_to_barge(&mut g, 0.3, 4_000), None);
+        assert!((g.echo() - 0.4).abs() < 0.03, "{}", g.echo());
+        assert_eq!(ms_to_barge(&mut g, 0.3, 2_000), None);
+        assert!((g.echo() - 0.3).abs() < 0.01, "{}", g.echo());
+        assert_eq!(ms_to_barge(&mut g, 0.7, 1_000), Some(260));
+    }
+
+    #[test]
+    fn noise_floor_follows_a_noisy_mic() {
+        let mut n = NoiseFloor::new();
+        // it starts at 0: a steady fan at 0.2 counts as a voice until the floor has risen to
+        // 0.2 - VOICE_MARGIN (1.6 s at FLOOR_RISE a second)
+        let mut voiced_ms = 0;
+        for _ in 0..150 {
+            if n.is_voice(0.2, 0.08) {
+                voiced_ms += 40;
+            }
+            n.feed(0.2, 40);
+        }
+        assert!((1_560..=1_640).contains(&voiced_ms), "{voiced_ms}");
+        // then its own level, never a voice; a voice over it is
+        assert!((n.floor() - 0.2).abs() < 1e-6, "{}", n.floor());
+        assert!(!n.is_voice(0.2, 0.08));
+        assert!(!n.is_voice(0.3, 0.08));
+        assert!(n.is_voice(0.5, 0.08));
+        // falls at once with a quieter frame
+        n.feed(0.02, 40);
+        assert!((n.floor() - 0.02).abs() < 1e-6);
+        // a quiet room: the base level is the bar
+        assert!(!n.is_voice(0.07, 0.08));
+        assert!(n.is_voice(0.15, 0.08));
+        // rises slowly: FLOOR_RISE a second, never past the level it hears
+        for _ in 0..25 {
+            n.feed(0.5, 40);
+        }
+        assert!((n.floor() - (0.02 + FLOOR_RISE)).abs() < 1e-4, "{}", n.floor());
+        for _ in 0..250 {
+            n.feed(0.3, 40);
+        }
+        assert!((n.floor() - 0.3).abs() < 1e-6, "{}", n.floor());
+        // a voice in the very first frames is a voice
+        let mut n = NoiseFloor::new();
+        n.feed(0.5, 40);
+        assert!(n.is_voice(0.5, 0.08));
+        // nothing heard yet: the floor is 0, so the margin is the bar
+        assert!(!NoiseFloor::new().is_voice(0.1, 0.08) && NoiseFloor::new().is_voice(VOICE_MARGIN, 0.08));
+    }
+
+    #[test]
+    fn gate_tail_and_a_new_reply() {
         // playback ends without a barge: Hold for 300 ms, then Send
         let mut g = BargeGate::new();
         assert_eq!(g.feed(0.3, true, 40), Gate::Hold);
@@ -1109,9 +1300,8 @@ mod tests {
         assert_eq!(g.feed(0.9, false, 20), Gate::Send);
         // a new reply after a barge holds again
         let mut g = BargeGate::new();
-        for _ in 0..13 {
-            g.feed(0.7, true, 20);
-        }
+        assert_eq!(ms_to_barge(&mut g, 0.3, 1_000), None);
+        assert!(ms_to_barge(&mut g, 0.7, 1_000).is_some());
         assert_eq!(g.feed(0.1, false, 20), Gate::Send);
         assert_eq!(g.feed(0.1, true, 20), Gate::Hold);
     }

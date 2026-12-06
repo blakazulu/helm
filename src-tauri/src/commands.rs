@@ -1772,11 +1772,13 @@ pub async fn nova_start(
     Ok(())
 }
 
-/// Ends the running session or sample (it sends `resting` and `Ended{stopped}`).
+/// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers
+/// whether one was running: false tells the page no `ended` will come, so it clears itself.
 #[tauri::command]
-pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) {
+pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
     let stopped = state.stop();
     tracing::info!(area = "nova", running = stopped, "nova stop");
+    stopped
 }
 
 /// The audio devices for Settings > Nova (names; the log gets counts only).
@@ -1798,7 +1800,9 @@ pub async fn nova_sample(
     let session = state.inner().clone();
     let run = blocking(move || {
         timed_with("nova", "sample", OkLevel::Info, |kv| {
-            kv.str("kind", &kind).str("lang", &lang);
+            // only the known words: the page's strings are never logged as sent
+            kv.str("kind", nova_session::sample_kind_word(&kind))
+                .str("lang", nova_session::sample_lang_word(&lang));
             nova_session::start_sample(&session, &kind, &voice, &lang)
         })
     })

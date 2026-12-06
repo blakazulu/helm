@@ -4,12 +4,14 @@
 //!
 //! The engine (`nova_session`) hands a conversation to `run` when the pick's rung is
 //! `Rung::Text`. One turn: microphone frames go through a `BargeGate` and `Utter` (speech
-//! starts at level 0.12 for 150 ms, ends after 800 ms below 0.06, or at 15 s); the words (with
-//! the 350 ms before the start was sure, kept in a ring) become a 16 kHz mono WAV, sent with
-//! the last 4 exchanges to `generateContent` (`thinking`); the JSON answer's `heard` and `reply`
-//! become the `Heard` and `Said` captions and the reply is spoken (`speaking`), then `listening`
-//! once playback ends. The quiet end, stop, barge-in (flush) and the device rules are the
-//! session's. `TextModel` and `Voice` are traits, so tests and sandbox mode use fakes.
+//! starts at level 0.12 for 150 ms, ends after 800 ms below 0.06, or at 15 s; over the
+//! session's noise floor both bars rise with it); the words (with the 350 ms before the start
+//! was sure, kept in a ring) become a 16 kHz mono WAV, sent with the last 4 exchanges to
+//! `generateContent` (`thinking`); the JSON answer's `heard` and `reply` become the `Heard` and
+//! `Said` captions and the reply is spoken (`speaking`), then `listening` once playback ends (or
+//! the end `goodbye` when the answer's `end` is true). The quiet end, stop, barge-in (flush)
+//! and the device rules are the session's. `TextModel` and `Voice` are traits, so tests and
+//! sandbox mode use fakes.
 //!
 //! Logs: states, counts, timings, HTTP statuses and failure kinds only; never what was heard
 //! or said, the audio, voice names or the key.
@@ -25,14 +27,16 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use crate::nova::{self, NovaPrefs};
-use crate::nova_audio::{self, BargeGate, Gate, MicEvent, Speaker};
+use crate::nova_audio::{self, BargeGate, Gate, MicEvent, NoiseFloor, Speaker};
 use crate::nova_ladder::Ladder;
 use crate::nova_link::{self, BoxFut};
 use crate::nova_live::{self, Fail};
 use crate::nova_session::{self, NovaEvent, Ui};
 
 /// Appended to the session's system instruction on the text rung.
-pub const JSON_RULE: &str = "Reply as JSON: \"heard\" is what the user said, word for word, in their language; \"reply\" is your spoken answer in plain sentences without markdown.";
+pub const JSON_RULE: &str = "Reply as JSON: \"heard\" is what the user said, word for word, in their language; \"reply\" is your spoken answer in plain sentences without markdown. \"end\" is true only when the user said goodbye or asked you to stop.";
+/// The phase 2 rules' goodbye sentence names the Live tool; this rung has no tools.
+const LIVE_GOODBYE: &str = " and call end_conversation.";
 /// `Voice::speak`'s error when the text is Hebrew and Windows has no Hebrew voice.
 pub const NO_HEBREW: &str = "ENOHEBREW";
 /// The notice for it, once per run.
@@ -60,10 +64,11 @@ const WAV_MAX: u64 = 64 << 20;
 
 const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
 
-/// The system instruction on the text rung: the session's (persona and phase 2 rules), then
-/// the JSON rule.
+/// The system instruction on the text rung: the persona, the phase 2 rules without the Live
+/// tool (the goodbye is the answer's `end`), then the JSON rule.
 pub fn system_text(p: &NovaPrefs) -> String {
-    format!("{} {}", nova_session::system_text(p), JSON_RULE)
+    let rules = nova_session::PHASE2_RULES.replace(LIVE_GOODBYE, ".");
+    format!("{} {} {}", nova::persona_prompt(p), rules, JSON_RULE)
 }
 
 // ---- the user's words -----------------------------------------------------------------------
@@ -77,6 +82,8 @@ pub enum UtterState {
 
 /// Finds one utterance in a stream of microphone levels: it starts at `START_LEVEL` or more for
 /// `START_MS`, and ends after `END_MS` below `END_LEVEL`, or at `MAX_MS`. Done stays done.
+/// Over a noise floor (`NoiseFloor`) both bars rise with it: the start to the floor plus
+/// `VOICE_MARGIN`, the end to the floor plus half of it, so background noise is never words.
 #[derive(Debug, Default)]
 pub struct Utter {
     speaking: bool,
@@ -91,13 +98,15 @@ impl Utter {
         Self::default()
     }
 
-    /// One frame's level and length.
-    pub fn feed(&mut self, level: f32, dt_ms: u32) -> UtterState {
+    /// One frame's level, the microphone's noise floor and the frame's length.
+    pub fn feed(&mut self, level: f32, floor: f32, dt_ms: u32) -> UtterState {
         if self.done {
             return UtterState::Done;
         }
+        let start = START_LEVEL.max(floor + nova_audio::VOICE_MARGIN);
+        let end = END_LEVEL.max(floor + nova_audio::VOICE_MARGIN / 2.0);
         if !self.speaking {
-            if level >= START_LEVEL {
+            if level >= start {
                 self.loud_ms = self.loud_ms.saturating_add(dt_ms);
                 if self.loud_ms >= START_MS {
                     self.speaking = true;
@@ -110,7 +119,7 @@ impl Utter {
             return UtterState::Waiting;
         }
         self.long_ms = self.long_ms.saturating_add(dt_ms);
-        if level < END_LEVEL {
+        if level < end {
             self.quiet_ms = self.quiet_ms.saturating_add(dt_ms);
         } else {
             self.quiet_ms = 0;
@@ -235,7 +244,7 @@ pub fn wav_to_24k(bytes: &[u8]) -> Result<Vec<i16>, String> {
 // ---- the text model -------------------------------------------------------------------------
 
 /// The `generateContent` body: the system instruction, the last 4 exchanges as text turns, the
-/// new words as inline WAV, and a JSON answer `{heard, reply}`.
+/// new words as inline WAV, and a JSON answer `{heard, reply, end}`.
 pub fn request_body(system: &str, history: &[(String, String)], wav: &[u8]) -> Value {
     let mut contents: Vec<Value> = Vec::new();
     for (heard, reply) in &history[history.len().saturating_sub(HISTORY)..] {
@@ -250,22 +259,28 @@ pub fn request_body(system: &str, history: &[(String, String)], wav: &[u8]) -> V
             "responseMimeType": "application/json",
             "responseSchema": {
                 "type": "OBJECT",
-                "properties": {"heard": {"type": "STRING"}, "reply": {"type": "STRING"}},
-                "required": ["heard", "reply"]
+                "properties": {"heard": {"type": "STRING"}, "reply": {"type": "STRING"}, "end": {"type": "BOOLEAN"}},
+                "required": ["heard", "reply", "end"]
             }
         }
     })
 }
 
-/// A `generateContent` answer with `heard` and `reply` in it (sandbox mode and tests).
+/// A `generateContent` answer with `heard` and `reply` in it, not the end (sandbox mode and tests).
 pub fn answer_body(heard: &str, reply: &str) -> String {
-    let text = json!({"heard": heard, "reply": reply}).to_string();
+    answer_end(heard, reply, false)
+}
+
+/// A `generateContent` answer with `heard`, `reply` and `end` in it (tests).
+pub fn answer_end(heard: &str, reply: &str, end: bool) -> String {
+    let text = json!({"heard": heard, "reply": reply, "end": end}).to_string();
     json!({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}]}).to_string()
 }
 
-/// (heard, reply) from a `generateContent` answer: the first candidate's text parts, joined,
-/// read as JSON (a Markdown fence around it is dropped). The error is a reason for the log.
-pub fn parse_reply(body: &str) -> Result<(String, String), String> {
+/// (heard, reply, end) from a `generateContent` answer: the first candidate's text parts,
+/// joined, read as JSON (a Markdown fence around it is dropped; no `end` is false). The error
+/// is a reason for the log.
+pub fn parse_reply(body: &str) -> Result<(String, String, bool), String> {
     let v: Value = serde_json::from_str(body).map_err(|_| "the answer is not JSON".to_string())?;
     let parts = v["candidates"][0]["content"]["parts"].as_array().ok_or_else(|| "no candidate text".to_string())?;
     let text: String = parts.iter().filter_map(|p| p["text"].as_str()).collect();
@@ -274,7 +289,7 @@ pub fn parse_reply(body: &str) -> Result<(String, String), String> {
     let t = t.strip_suffix("```").unwrap_or(t).trim();
     let a: Value = serde_json::from_str(t).map_err(|_| "the candidate is not JSON".to_string())?;
     match (a["heard"].as_str(), a["reply"].as_str()) {
-        (Some(h), Some(r)) => Ok((h.trim().to_string(), r.trim().to_string())),
+        (Some(h), Some(r)) => Ok((h.trim().to_string(), r.trim().to_string(), a["end"].as_bool().unwrap_or(false))),
         _ => Err("no heard and reply".to_string()),
     }
 }
@@ -475,6 +490,8 @@ pub struct TextCtx<'a> {
     pub quiet: Duration,
     /// The session's turn count (for its end log).
     pub turns: &'a mut u32,
+    /// The session's noise floor (what a voice is; logged at the end).
+    pub floor: &'a mut NoiseFloor,
 }
 
 /// How the text rung ended.
@@ -531,7 +548,8 @@ struct Turns<'a> {
     gate: BargeGate,
     asking: Asking,
     saying: Saying,
-    /// The end once the last words played (`limit` after the out notice).
+    /// The end once the last words played (`limit` after the out notice, `goodbye` after an
+    /// answer with `end`).
     ending: Option<&'static str>,
     /// A reply plays; `listening` once it ends.
     draining: bool,
@@ -539,9 +557,13 @@ struct Turns<'a> {
     quiet_from: Instant,
     last_voice: Instant,
     last_play: Instant,
+    /// The last answer that heard words (the 10 minute cap).
+    last_heard: Instant,
     mic_at: Instant,
     mic_level: f32,
     shown: f32,
+    /// The loudest microphone level while a reply plays (logged once it stops).
+    peak: nova_session::PlayPeak,
 }
 
 /// Talks on the text rung until the session ends (or the key is refused). The caller sent the
@@ -564,9 +586,11 @@ pub async fn run(ctx: TextCtx<'_>) -> TextEnd {
         quiet_from: now,
         last_voice: now,
         last_play: now,
+        last_heard: now,
         mic_at: now,
         mic_level: 0.0,
         shown: 0.0,
+        peak: nova_session::PlayPeak::default(),
     };
     t.c.ui.set_state("listening");
     t.pump().await
@@ -636,23 +660,28 @@ impl Turns<'_> {
     fn on_frame(&mut self, f: &[i16]) {
         let now = Instant::now();
         let lv = nova_audio::level(f);
+        let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
         self.mic_level = lv;
         self.mic_at = now;
-        if lv >= nova_session::VOICE_LEVEL {
+        self.c.floor.feed(lv, dt);
+        if self.c.floor.is_voice(lv, nova_session::VOICE_LEVEL) {
             self.last_voice = now;
         }
+        let playing = self.c.spk.playing();
+        self.peak.see(lv, playing);
         if self.busy() {
             return;
         }
-        let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
         let was = self.utter.speaking();
         if !was {
             self.keep(f);
         }
-        match self.gate.feed(lv, self.c.spk.playing(), dt) {
+        match self.gate.feed(lv, playing, dt) {
             // Nova's own voice from the speakers
             Gate::Hold => return,
             Gate::Barge => {
+                nova_session::log_barge(lv, self.gate.echo());
+                self.peak.settle(false);
                 self.c.spk.flush();
                 self.draining = false;
                 self.c.ui.set_state("listening");
@@ -666,7 +695,7 @@ impl Turns<'_> {
             }
             Gate::Send => {}
         }
-        let st = self.utter.feed(lv, dt);
+        let st = self.utter.feed(lv, self.c.floor.floor(), dt);
         if was {
             self.words.extend_from_slice(f);
         } else if st != UtterState::Waiting {
@@ -687,6 +716,7 @@ impl Turns<'_> {
         if playing {
             self.last_play = now;
         }
+        self.peak.settle(playing);
         if self.draining && !playing {
             self.draining = false;
             if let Some(r) = self.ending {
@@ -698,14 +728,15 @@ impl Turns<'_> {
             self.mic_level = 0.0;
             // no frames come: silence, so the words still end
             let dt = nova_session::TICK.as_millis() as u32;
-            if !self.busy() && self.utter.speaking() && self.utter.feed(0.0, dt) == UtterState::Done {
+            if !self.busy() && self.utter.speaking() && self.utter.feed(0.0, 0.0, dt) == UtterState::Done {
                 self.ask();
             }
         }
         if !self.busy()
             && !playing
             && !self.utter.speaking()
-            && now - self.quiet_from.max(self.last_voice).max(self.last_play) >= self.c.quiet
+            && (now - self.quiet_from.max(self.last_voice).max(self.last_play) >= self.c.quiet
+                || now - self.last_heard >= nova_session::HEARD_CAP)
         {
             return Some(TextEnd::End("quiet"));
         }
@@ -750,7 +781,7 @@ impl Turns<'_> {
             Ok(b) => b,
             Err(f) => return self.failed(f, ms),
         };
-        let (heard, reply) = match parse_reply(&body) {
+        let (heard, reply, end) = match parse_reply(&body) {
             Ok(x) => x,
             Err(why) => {
                 tracing::warn!(area = "nova", ms, why = why.as_str(), "nova text answer not read");
@@ -758,11 +789,19 @@ impl Turns<'_> {
                 return None;
             }
         };
-        tracing::info!(area = "nova", ms, "nova text answer");
+        tracing::info!(area = "nova", ms, end, "nova text answer");
         if !heard.is_empty() {
+            self.last_heard = now;
             self.c.ui.emit(NovaEvent::Heard { text: heard.clone(), done: true });
         }
+        // the user said goodbye: the reply plays, then the session ends
+        if end {
+            self.ending = Some("goodbye");
+        }
         if reply.is_empty() {
+            if end {
+                return Some(TextEnd::End("goodbye"));
+            }
             self.c.ui.set_state("listening");
             return None;
         }
@@ -814,6 +853,7 @@ impl Turns<'_> {
                 Some(TextEnd::End(self.ending.unwrap_or("limit")))
             }
             (Say::Reply(reply), Ok(pcm)) if !pcm.is_empty() => {
+                nova_session::log_latency(self.last_voice);
                 self.play(&pcm);
                 self.c.ui.emit(NovaEvent::Said { text: reply, done: true });
                 None
@@ -831,6 +871,9 @@ impl Turns<'_> {
                 }
                 // captions only
                 self.c.ui.emit(NovaEvent::Said { text: reply, done: true });
+                if let Some(r) = self.ending {
+                    return Some(TextEnd::End(r));
+                }
                 self.c.ui.set_state("listening");
                 None
             }
@@ -846,36 +889,58 @@ mod tests {
     fn utter_starts_and_ends() {
         let mut u = Utter::new();
         // quiet and short sounds: still waiting
-        assert_eq!(u.feed(0.05, 40), UtterState::Waiting);
+        assert_eq!(u.feed(0.05, 0.0, 40), UtterState::Waiting);
         for _ in 0..3 {
-            assert_eq!(u.feed(0.2, 40), UtterState::Waiting);
+            assert_eq!(u.feed(0.2, 0.0, 40), UtterState::Waiting);
         }
         // a dip below 0.12 starts the count again
-        assert_eq!(u.feed(0.1, 40), UtterState::Waiting);
+        assert_eq!(u.feed(0.1, 0.0, 40), UtterState::Waiting);
         for _ in 0..3 {
-            assert_eq!(u.feed(0.2, 40), UtterState::Waiting);
+            assert_eq!(u.feed(0.2, 0.0, 40), UtterState::Waiting);
         }
         // 150 ms at 0.12 or more: speaking
-        assert_eq!(u.feed(0.12, 40), UtterState::Speaking);
+        assert_eq!(u.feed(0.12, 0.0, 40), UtterState::Speaking);
         // 760 ms below 0.06, then a word (0.08 is not below 0.06): the count starts again
         for _ in 0..19 {
-            assert_eq!(u.feed(0.03, 40), UtterState::Speaking);
+            assert_eq!(u.feed(0.03, 0.0, 40), UtterState::Speaking);
         }
-        assert_eq!(u.feed(0.08, 40), UtterState::Speaking);
+        assert_eq!(u.feed(0.08, 0.0, 40), UtterState::Speaking);
         for _ in 0..19 {
-            assert_eq!(u.feed(0.03, 40), UtterState::Speaking);
+            assert_eq!(u.feed(0.03, 0.0, 40), UtterState::Speaking);
         }
         // 800 ms below 0.06: done, and it stays done
-        assert_eq!(u.feed(0.0, 40), UtterState::Done);
-        assert_eq!(u.feed(0.9, 40), UtterState::Done);
+        assert_eq!(u.feed(0.0, 0.0, 40), UtterState::Done);
+        assert_eq!(u.feed(0.9, 0.0, 40), UtterState::Done);
         // at most 15 s
         let mut u = Utter::new();
         let mut n = 0;
-        while u.feed(0.5, 40) != UtterState::Done {
+        while u.feed(0.5, 0.0, 40) != UtterState::Done {
             n += 1;
             assert!(n < 1_000);
         }
         assert_eq!((n + 1) * 40, 15_000);
+    }
+
+    #[test]
+    fn utter_over_a_noise_floor() {
+        // a fan at 0.2 (the floor): never words, however long
+        let mut u = Utter::new();
+        for _ in 0..1_000 {
+            assert_eq!(u.feed(0.2, 0.2, 40), UtterState::Waiting);
+        }
+        // 0.3 is under the bar over that floor (0.32); 0.5 is a voice
+        for _ in 0..10 {
+            assert_eq!(u.feed(0.3, 0.2, 40), UtterState::Waiting);
+        }
+        for _ in 0..3 {
+            assert_eq!(u.feed(0.5, 0.2, 40), UtterState::Waiting);
+        }
+        assert_eq!(u.feed(0.5, 0.2, 40), UtterState::Speaking);
+        // back to the fan: the words end after 800 ms, not at 15 s
+        for _ in 0..19 {
+            assert_eq!(u.feed(0.2, 0.2, 40), UtterState::Speaking);
+        }
+        assert_eq!(u.feed(0.2, 0.2, 40), UtterState::Done);
     }
 
     fn ex(i: usize) -> (String, String) {
@@ -903,7 +968,8 @@ mod tests {
         assert_eq!(g["responseSchema"]["type"], "OBJECT");
         assert_eq!(g["responseSchema"]["properties"]["heard"]["type"], "STRING");
         assert_eq!(g["responseSchema"]["properties"]["reply"]["type"], "STRING");
-        assert_eq!(g["responseSchema"]["required"], json!(["heard", "reply"]));
+        assert_eq!(g["responseSchema"]["properties"]["end"]["type"], "BOOLEAN");
+        assert_eq!(g["responseSchema"]["required"], json!(["heard", "reply", "end"]));
         // no history: the words alone
         let b = request_body("SYS", &[], &w);
         assert_eq!(b["contents"].as_array().unwrap().len(), 1);
@@ -914,15 +980,16 @@ mod tests {
         let body = answer_body("Good morning", "Morning! Ready when you are.");
         assert_eq!(
             parse_reply(&body),
-            Ok(("Good morning".to_string(), "Morning! Ready when you are.".to_string()))
+            Ok(("Good morning".to_string(), "Morning! Ready when you are.".to_string(), false))
         );
-        // the JSON in two parts, fenced
+        assert_eq!(parse_reply(&answer_end("Bye", "Goodbye!", true)), Ok(("Bye".to_string(), "Goodbye!".to_string(), true)));
+        // the JSON in two parts, fenced; no "end" is not the end
         let body = json!({"candidates": [{"content": {"parts": [
             {"text": "```json\n{\"heard\": \"בוקר טוב\", "},
             {"text": "\"reply\": \"בוקר אור\"}\n```"}
         ]}}]})
         .to_string();
-        assert_eq!(parse_reply(&body), Ok(("בוקר טוב".to_string(), "בוקר אור".to_string())));
+        assert_eq!(parse_reply(&body), Ok(("בוקר טוב".to_string(), "בוקר אור".to_string(), false)));
         // without them: an error
         assert!(parse_reply("{}").is_err());
         assert!(parse_reply("not json").is_err());
@@ -1005,10 +1072,15 @@ mod tests {
     }
 
     #[test]
-    fn system_text_adds_the_json_rule() {
+    fn system_text_adds_the_json_rule_and_never_names_the_tool() {
         let p = NovaPrefs::default();
         let s = system_text(&p);
-        assert!(s.starts_with(&nova_session::system_text(&p)), "{s}");
+        assert!(s.starts_with(&nova::persona_prompt(&p)), "{s}");
         assert!(s.ends_with(JSON_RULE), "{s}");
+        // the Live rules call end_conversation; this rung has no tools, it answers "end"
+        assert!(nova_session::PHASE2_RULES.contains("end_conversation"));
+        assert!(!s.contains("end_conversation"), "{s}");
+        assert!(s.contains("When the user says goodbye or asks you to stop, say a short goodbye."), "{s}");
+        assert!(JSON_RULE.ends_with(" \"end\" is true only when the user said goodbye or asked you to stop."), "{JSON_RULE}");
     }
 }
