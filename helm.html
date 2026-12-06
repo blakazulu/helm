@@ -846,7 +846,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-row .lb .restart{margin-top:7px}
 .pf-row .url{font-family:var(--mono);user-select:text;overflow-wrap:anywhere}
 .pf-row a.mini{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
-/* Settings > Nova: the key list (a "missing" mark, the test's answer) and the add row (fields as the Ship table's) */
+/* Settings > Google AI keys: the key list (a "missing" mark, the test's answer) and the add row (fields as the Ship table's) */
 .nova-add{box-shadow:inset 0 .5px 0 var(--hair)}
 .nova-add .lb{flex:none}
 .nova-add input{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12px*var(--k))}
@@ -856,6 +856,49 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-row .lb .nova-st:empty,.nova-msg:empty{display:none}
 .pf-row .lb .nova-st.ok{color:var(--green)}.pf-row .lb .nova-st.bad{color:var(--orange)}
 .nova-msg{padding:0 0 calc(9px*var(--k));font-size:calc(11px*var(--k));color:var(--dim)}
+/* Settings > Nova, the studio (round 35 C): the Nova switch in the head, a stage (glow, sample line), Voice and Personality columns */
+.pf-hsw{display:flex;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
+.nv-stage{display:flex;gap:16px;align-items:center;padding:14px;border-radius:14px;margin-top:2px;background:linear-gradient(120deg,rgba(100,210,255,.08),rgba(191,90,242,.07));box-shadow:inset 0 0 0 .5px rgba(100,210,255,.2)}
+.nv-orb{width:calc(84px*var(--k));height:calc(84px*var(--k));flex:none;border-radius:50%;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.9),rgba(100,210,255,.5) 30%,rgba(100,210,255,.08) 62%,transparent 70%);animation:nvBreath 3s ease-in-out infinite}
+@keyframes nvBreath{50%{scale:1.06}}
+@media (prefers-reduced-motion:reduce){.nv-orb{animation:none}}
+.nv-stage .r{flex:1;min-width:0}
+.nv-q{font-size:calc(11px*var(--k));color:var(--faint);margin:0}
+.nv-chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.nv-chip{height:calc(24px*var(--k));padding:0 11px;border-radius:999px;border:0;background:rgba(255,255,255,.07);font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);cursor:pointer;transition:background 100ms ease-out}
+.nv-chip:hover{background:rgba(255,255,255,.12)}
+.nv-chip[aria-pressed=true]{background:rgba(10,132,255,.2);color:var(--blue);box-shadow:inset 0 0 0 1px rgba(10,132,255,.45)}
+.nv-bubble{margin-top:10px;padding:10px 13px;border-radius:12px 12px 12px 4px;background:rgba(100,210,255,.09);box-shadow:inset 0 0 0 .5px rgba(100,210,255,.22);font-size:calc(12.5px*var(--k));line-height:1.5}
+.nv-bubble[dir=rtl]{border-radius:12px 12px 4px 12px}
+.nv-bubble .who{display:block;font-size:calc(10.5px*var(--k));font-weight:700;color:var(--teal);margin-bottom:3px;letter-spacing:.02em}
+.nv-hear{margin-top:8px;display:flex;gap:8px;align-items:center}
+.nv-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px}
+.nv-col{border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);padding:12px 12px 8px;display:flex;flex-direction:column;min-width:0}
+.nv-col h3{margin:0 0 4px;font-size:calc(12.5px*var(--k));display:flex;align-items:center;gap:8px}
+.nv-col h3 small{font-weight:400;color:var(--faint);font-size:calc(11px*var(--k))}
+.nv-col .nv-chips{margin-top:4px}
+.nv-list{display:flex;flex-direction:column;gap:2px;max-height:calc(340px*var(--k));overflow:auto;margin:8px -4px 0}
+.nv-v{display:flex;align-items:flex-start;gap:9px;padding:6px;border-radius:8px;cursor:pointer;flex:none;transition:background 100ms ease-out}
+.nv-v:hover{background:rgba(255,255,255,.05)}
+.nv-v.sel{background:rgba(10,132,255,.16);box-shadow:inset 0 0 0 1px rgba(10,132,255,.4)}
+.nv-v .pick{flex:1;min-width:0;border:0;padding:0;background:none;text-align:left;font-weight:600;cursor:pointer;font-size:calc(12.5px*var(--k))}
+.nv-v .pick small{display:block;font-weight:400;color:var(--faint);font-size:calc(11px*var(--k));line-height:1.35;margin-top:1px}
+.nv-v.sel .pick small{color:var(--dim)}
+.nv-play{width:calc(26px*var(--k));height:calc(26px*var(--k));flex:none;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.09);display:grid;place-items:center;cursor:pointer;transition:transform 100ms ease-out}
+.nv-play:active{transform:scale(.94)}
+.nv-play svg{width:11px;height:11px}
+.nv-tag{flex:none;margin-top:3px;font-size:calc(10px*var(--k));font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--dim);text-transform:capitalize}
+.nv-tag.female{color:#FF8FB1;background:rgba(255,55,95,.13)}.nv-tag.male{color:#7CC2FF;background:rgba(10,132,255,.14)}.nv-tag.neutral{color:#C9A7FF;background:rgba(191,90,242,.14)}
+.nv-plist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.nv-p{display:block;width:100%;padding:9px 11px;border:0;border-radius:10px;background:rgba(0,0,0,.16);text-align:left;cursor:pointer;transition:background 100ms ease-out}
+.nv-p:hover{background:rgba(255,255,255,.06)}
+.nv-p[aria-pressed=true]{background:rgba(10,132,255,.16);box-shadow:inset 0 0 0 1px rgba(10,132,255,.45)}
+.nv-p b{font-size:calc(12.5px*var(--k))}.nv-p small{display:block;color:var(--faint);font-size:calc(11px*var(--k))}
+.nv-custom{margin-top:8px}.nv-custom[hidden]{display:none}
+.nv-custom textarea{display:block;width:100%;box-sizing:border-box;padding:8px 9px;border:0;border-radius:7px;resize:vertical;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);outline:0;font:calc(12px*var(--k))/1.45 var(--ui);color:inherit}
+.nv-custom textarea:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.nv-hl{margin-top:10px;font-size:calc(12px*var(--k))}
+.prefs .nv-chip:focus-visible,.prefs .nv-play:focus-visible,.prefs .nv-p:focus-visible,.prefs .nv-v .pick:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 .prefs select{appearance:none;-webkit-appearance:none;min-width:calc(150px*var(--k));height:calc(26px*var(--k));padding:0 26px 0 9px;border-radius:7px;border:0;cursor:pointer;font-size:calc(12px*var(--k));
   background:rgba(255,255,255,.09) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffffaa' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center}
 .prefs select:focus-visible,.prefs .mini:focus-visible,.prefs .switch:focus-visible,.pf-shell .def:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
@@ -2942,7 +2985,8 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice assistant talk speak listen gemini google ai key keys api free'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral'},
+ {id:'novakeys',name:'Google AI keys',c:'#BF5AF2',ic:'shield',k:'google ai key keys api free gemini nova credential manager studio'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
  {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
@@ -3022,14 +3066,14 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
   :`<div class="pf-row top"><div class="lb">Claude Code hooks<small>In the Helm desktop app, Claude Code hooks can tell Helm when an agent waits. Here Helm reads each Claude window's screen.</small></div></div>`,
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" title="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
  convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
- /* Nova (see "Settings > Nova" below): the keys live in the Helm app; the demo only says so */
- novaOn:()=>`<div class="pf-row top"><div class="lb">Nova<small>Talk to Nova by voice. Wakes on a click (and later on "Hey Nova").</small></div>${pfSwitch('nova','Nova',SET.nova!==false)}</div>`,
+ /* Nova (see "Settings > Nova" below): the studio (voice and personality), and the keys, which live in the Helm app (the demo only says so) */
+ novaStudio:()=>novaStudioHTML(),
  novaShow:()=>`<div class="pf-row"><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
  novaKeys:()=>IN_TAURI?`<div data-out="novaKeys">${novaListHTML()}</div><div class="pf-row nova-add"><div class="lb">Add a key</div><input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini" data-act="nova-save">Save</button></div><div class="nova-msg" data-out="novaMsg" role="status"></div>`
-  :`<div class="pf-row top"><div class="lb">Your keys<small>Google AI keys are kept in the Helm app, in Windows Credential Manager. This demo has none.</small></div></div>`,
+  :`<div class="pf-row top"><div class="lb">In the Helm app<small>Google AI keys are kept in the Helm app, in Windows Credential Manager. This demo has none.</small></div></div>`,
  novaAbout:()=>`<div class="pf-row top"><div class="lb">What Nova is<small>A voice assistant inside Helm: ask it for information, or for work that it hands to a Claude window. Nothing goes to Google until you call Nova.</small></div></div>`+
   `<div class="pf-row top"><div class="lb">What Nova sends to Google<small>Nova uses your own free Google AI key. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div></div>`+
-  `<div class="pf-row top"><div class="lb">Get a free key<small>1. Open AI Studio and sign in with your Google account.<br>2. Click Get API key and create a key.<br>3. ${IN_TAURI?'Copy it and paste it here, in Add a key.':'Copy it and paste it into Settings &gt; Nova in the Helm app.'}</small></div>${IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`}</div>`+
+  `<div class="pf-row top"><div class="lb">Get a free key<small>1. Open AI Studio and sign in with your Google account.<br>2. Click Get API key and create a key.<br>3. ${IN_TAURI?'Copy it and paste it here, in Add a key.':'Copy it and paste it into Settings &gt; Google AI keys in the Helm app.'}</small></div>${IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`}</div>`+
   `<div class="pf-row top"><div class="lb"><small>Several keys: Nova uses the next one only when a key stops working, never to go past Google's daily free limit.</small></div></div>`};
 /* the hooks row: installed or not, from Claude Code's settings.json */
 async function pfHooks(){
@@ -3057,7 +3101,7 @@ function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
     news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[['Nova',['novaOn','novaShow']],['Google AI keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -3096,12 +3140,16 @@ function pfShow(id,anim){
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
   const ks=el.querySelector('.pf-head .pf-search'),body=el.querySelector('.pf-body');ks.hidden=id!=='keys';
   body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones. Keys go by their position on the keyboard.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
-    pfGroups(id).map(([t,rows])=>(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
+    /* a group titled null is drawn without a card (Settings > Nova's studio draws its own) */
+    pfGroups(id).map(([t,rows])=>t===null?rows.map(r=>PF_ROW[r]()).join(''):(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
+  /* Nova's on/off switch sits in the head, by the name */
+  el.querySelector('.pf-head .pf-hsw').innerHTML=id==='nova'?pfSwitch('nova','Nova on',SET.nova!==false):'';
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
   if(id==='news')pfNews();
   if(id==='agents'){pfHooks();amRead();}
-  if(id==='nova')pfNovaKeys();
+  if(id==='nova')novaStudioLoad();
+  if(id==='novakeys')pfNovaKeys();
   pfButtons();
 }
 /* which: 'keys' opens Keyboard shortcuts, anything else Settings at the last section shown;
@@ -3124,7 +3172,7 @@ function openPrefs(which,now){
   el.innerHTML=`<nav class="pf-nav" aria-label="Settings sections"><div class="pf-lights"><button class="x" data-close title="Close (Esc)" aria-label="Close Settings"></button><span></span><span></span></div>`+
     `<label class="pf-search">${PF_IC.search}<input data-navq placeholder="Search" aria-label="Search settings" spellcheck="false" autocomplete="off"></label>`+
     pfSections().map(s=>(s.id==='keys'?'<hr>':'')+`<button class="pf-it" data-sec="${s.id}" aria-current="false" style="--c:${s.c}"><span class="sq">${PF_IC[s.ic]}</span>${esc(s.name)}</button>`).join('')+
-    `</nav><div class="pf-main"><div class="pf-head"><h2></h2><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label></div>`+
+    `</nav><div class="pf-main"><div class="pf-head"><h2></h2><span class="pf-hsw"></span><label class="pf-search" hidden>${PF_IC.search}<input data-keyq placeholder="Search shortcuts" aria-label="Search shortcuts" spellcheck="false" autocomplete="off"></label></div>`+
     `<div class="pf-body"></div><div class="toast" role="status"></div></div>`;
   const grip=document.createElement('div');grip.className='pf-grip';grip.setAttribute('aria-hidden','true');el.append(grip);pfGrip(el,grip);
   const sz=store.get(PF_SIZE);if(sz&&sz.w>=1024&&sz.h>=768){el.style.setProperty('--pfw',sz.w+'px');el.style.setProperty('--pfh',sz.h+'px');}
@@ -3167,6 +3215,7 @@ function pfInput(e){
       b.classList.toggle('dim',!hit);if(hit&&!first)first=s.id;}
     if(q&&first&&first!==PF.cur)pfShow(first,false);
     return;}
+  if(t.matches('[data-nv-custom]')){novaCustomInput(t.value);return;}
   if(t.dataset.conv!=null){const r=SHIPCONV[+t.dataset.conv];if(!r)return;r[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;convSave();ckPaint();return;}
   const k=t.dataset.set;if(!k)return;
   if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
@@ -3181,6 +3230,7 @@ function pfClick(e){
   if(PF.rec){PF.rec=null;hkPaint();}
   const sec=t.closest('[data-sec]');if(sec){if(sec.dataset.sec!==PF.cur)pfShow(sec.dataset.sec,e.detail>0);if(PF.cur==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
   const am=t.closest('[data-am-m]');if(am){amSetAll(am.dataset.amM);return;}
+  if(novaStudioClick(t))return;
   const sw=t.closest('[data-sw]');
   if(sw){const k=sw.dataset.sw;
     if(k==='lite'||k==='detailedLogs'||k==='shiftSearch'){SET[k]=!SET[k];applySettings(true);}
@@ -3242,14 +3292,14 @@ function prefsKey(e){
     else closePrefs(true);
     return true;}
   if(e.key==='Tab'){
-    const f=[...PF.el.querySelectorAll('button:not(:disabled),input,select,a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(document.activeElement);
+    const f=[...PF.el.querySelectorAll('button:not(:disabled),input,select,textarea,a[href]')].filter(x=>x.getClientRects().length),i=f.indexOf(document.activeElement);
     if(i<0||(!e.shiftKey&&i===f.length-1)||(e.shiftKey&&i===0)){e.preventDefault();(e.shiftKey?f[f.length-1]:f[0])?.focus();}
     return true;}
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0'))return false;
   return true;
 }
 
-/* ---- Settings > Nova: the Google AI keys (the Helm app; Rust nova.rs keeps each secret in Windows Credential Manager) ----
+/* ---- Settings > Google AI keys: Nova's keys (the Helm app; Rust nova.rs keeps each secret in Windows Credential Manager) ----
    A key goes from its password field straight to Rust on Save, and the field is emptied at once, success or not:
    the key is never kept in the page (not in the DOM, store, the log, a toast or a message). The page only sees a
    key's id, label and last four characters. SET.nova and SET.novaShow are the section's switches. */
@@ -3295,13 +3345,119 @@ async function novaTest(id){
   try{const r=await desktop.helm.novaKeyTest(id);txt=novaTestText(r);ok=r?.reason==='ok';}catch(e){txt=novaErr(e);}
   s=st();if(s){s.textContent=txt;s.classList.add(ok?'ok':'bad');}
 }
-/* asks first (askChoice closes Settings), then opens Settings > Nova again */
+/* asks first (askChoice closes Settings), then opens Settings > Google AI keys again */
 async function novaRemove(id){
   const k=NOVA.keys?.find(x=>x.id===id);if(!k)return;
   const r=await askChoice('Remove this key?','Helm removes "'+k.label+'" from Nova and from Windows Credential Manager. You can add a key again at any time.',[['cancel','Cancel',false,true],['remove','Remove',true]]);
   let err='';
   if(r==='remove')try{await desktop.helm.novaKeyRemove(id);NOVA.keys=NOVA.keys.filter(x=>x.id!==id);}catch(e){err='Could not remove the key: '+novaErr(e);}
-  PF.last='nova';openPrefs();if(err)novaMsg(err);
+  PF.last='novakeys';openPrefs();if(err)novaMsg(err);
+}
+
+/* ---- Settings > Nova, the studio (round 35 C): Nova's voice and personality ----
+   NOVA.prefs ({voice,persona,humor,custom}) is the one state: in the app Rust keeps it in Helm's settings file
+   (nova_prefs_get/set, checked there), in the demo store keeps it (canvas-terminal-nova-prefs). NOVA.voices is
+   Google's list of the 30 named Live voices from Rust (its built-in copy without a key, network or in sandbox
+   mode), the demo's NOVA_VOICES otherwise. The stage shows a fixed sample line per persona (phase 1: text only;
+   Play and Hear it say the voice comes in the next update). The user's own text is never logged. */
+const NOVA_PREFS_KEY='canvas-terminal-nova-prefs';
+const NOVA_PREFS_DEF={voice:'charon',persona:'plain',humor:1,custom:''};
+const NOVA_CUSTOM_MAX=1000;
+const NOVA_NO_VOICE="Nova's voice comes in the next update.";
+/* the built-in 30 (as nova.rs's NOVA_VOICES): id, gender, pitch, description */
+const NOVA_VOICES=[['achernar','female','high','Soft, calm, and soothing voice with a higher pitch'],['achird','male','low','Friendly, approachable, and warm voice with a lower-middle pitch'],['algenib','male','low','Gravelly, grounded, and hard-hitting voice with a low pitch'],['algieba','male','low','Smooth, relaxed, and polished voice with a low pitch'],['alnilam','male','low','Firm, direct, and commanding voice with a lower-middle pitch'],['aoede','female','medium','Breezy, light, and relaxed voice with a medium pitch'],['autonoe','female','medium','Bright, positive, and enthusiastic voice with a medium pitch'],['callirrhoe','female','medium','Easy-going, relaxed, and casual voice with a medium pitch'],['charon','male','low','Informative and steady voice with a low pitch'],['despina','female','medium','Smooth, mellow, and polished voice with a medium pitch'],['enceladus','male','low','Breathy, intimate, and soft-spoken voice with a low pitch'],['erinome','female','medium','Clear, articulate, and precise voice with a medium pitch'],['fenrir','male','low','Excitable, high-energy, and passionate voice with a lower-middle pitch'],['gacrux','female','medium','Mature, authoritative, and professional voice with a medium pitch'],['iapetus','male','low','Clear, crisp, and articulate voice with a lower-middle pitch'],['kore','female','medium','Firm, direct, and authoritative voice with a medium pitch'],['laomedeia','female','high','Upbeat, energetic, and positive voice with a higher pitch'],['leda','female','high','Youthful, vibrant, and energetic voice with a higher pitch'],['orus','male','low','Firm, serious, and no-nonsense voice with a lower-middle pitch'],['puck','male','low','Upbeat, energetic, and cheerful voice with a rich, approachable tone'],['pulcherrima','neutral','medium','Forward, confident, and direct voice with a medium pitch'],['rasalgethi','male','medium','Informative and measured voice with a medium pitch'],['sadachbia','male','low','Lively, animated, and engaging voice with a low pitch'],['sadaltager','male','medium','Knowledgeable and steady voice with a medium pitch'],['schedar','male','low','Even, balanced, and steady voice with a lower-middle pitch'],['sulafat','female','medium','Warm, inviting, and comforting voice with a medium pitch'],['umbriel','male','low','Easy-going, laid-back, and casual voice with a lower-middle pitch'],['vindemiatrix','female','medium','Gentle, mild, and calming voice with a medium pitch'],['zephyr','female','high','Bright, positive, and forward-looking voice with a higher pitch'],['zubenelgenubi','male','low','Casual, conversational, and laid-back voice with a lower-middle pitch']]
+  .map(([id,gender,pitch,description])=>({id,name:id[0].toUpperCase()+id.slice(1),gender,pitch,description}));
+/* the presets and the stage's sample lines (round 35's shared.js) */
+const NOVA_PERSONAS=[
+ {id:'plain',name:'Straight',d:'Short, clear answers. No jokes.',
+  en:'Good morning. Two Claude windows are waiting for you, and helm has three changes not committed.',
+  he:'בוקר טוב. שני חלונות של Claude מחכים לך, ול-helm יש שלושה שינויים שלא נשמרו ב-commit.'},
+ {id:'wise',name:'Wisecracker',d:'Funny jabs, sarcasm, breaks the fourth wall. Teases you, never the people you work with.',
+  en:"Morning, sunshine. Two Claude windows have been staring at you like abandoned puppies, and helm has three uncommitted changes. Bold strategy. Let's see if it pays off.",
+  he:'בוקר טוב, שמש. שני חלונות של Claude בוהים בך כמו גורים נטושים, ול-helm יש שלושה שינויים בלי commit. אסטרטגיה נועזת.'},
+ {id:'butler',name:'Butler AI',d:'Calm, polished, dry wit. Calls you "sir" or "ma\'am" if you like.',
+  en:'Good morning, sir. Two Claude sessions await your attention, and helm holds three changes not yet committed. Shall I bring them up?',
+  he:'בוקר טוב, אדוני. שני חלונות של Claude ממתינים לך, ול-helm שלושה שינויים שטרם נשמרו. להציג אותם?'},
+ {id:'coach',name:'Coach',d:'Upbeat and encouraging. Keeps you moving.',
+  en:"Good morning! Two Claude windows are ready for you and helm has three changes to ship. Let's go!",
+  he:'בוקר טוב! שני חלונות של Claude מוכנים, ול-helm שלושה שינויים לשחרר. יאללה!'},
+ {id:'custom',name:'Your own',d:'Describe how Nova should talk, in your own words.',
+  en:'(Nova answers the way your description says.)',he:'(נובה עונה כמו שכתבת בתיאור.)'}];
+const NOVA_HUMOR=['None','A little','Plenty','Merciless'];
+const NOVA_GENDERS=['all','female','male','neutral'];
+const NOVA_PLAY='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>';
+Object.assign(NOVA,{prefs:null,prefsRead:false,voices:null,g:'all',lang:'en',saveT:0});
+const novaCap=s=>s?s[0].toUpperCase()+s.slice(1):'';
+/* the prefs as the page keeps them: known persona, humor 0..3, text capped (Rust checks again) */
+function novaCleanPrefs(p){
+  const d=NOVA_PREFS_DEF,o=p&&typeof p==='object'?p:{};
+  return {voice:typeof o.voice==='string'&&o.voice?o.voice:d.voice,persona:NOVA_PERSONAS.some(x=>x.id===o.persona)?o.persona:d.persona,
+    humor:Number.isInteger(o.humor)?Math.max(0,Math.min(3,o.humor)):d.humor,custom:typeof o.custom==='string'?o.custom.slice(0,NOVA_CUSTOM_MAX):''};
+}
+const novaPrefs=()=>NOVA.prefs||(NOVA.prefs=novaCleanPrefs(IN_TAURI?null:store.get(NOVA_PREFS_KEY)));
+const novaVoiceList=()=>NOVA.voices||NOVA_VOICES;
+const novaDesc=d=>{const s=String(d||'').trim();return s&&!/[.!?]$/.test(s)?s+'.':s;};
+function novaVoicesHTML(){
+  const p=novaPrefs();
+  return novaVoiceList().filter(v=>NOVA.g==='all'||v.gender===NOVA.g).map(v=>`<div class="nv-v${v.id===p.voice?' sel':''}" data-nv-v="${esc(v.id)}"><button class="nv-play" data-act="nova-play" aria-label="Play ${esc(v.name)}" title="${esc(NOVA_NO_VOICE)}">${NOVA_PLAY}</button><button class="pick" aria-pressed="${v.id===p.voice}">${esc(v.name)}<small>${esc(novaDesc(v.description))}</small></button><span class="nv-tag ${esc(v.gender)}">${esc(v.gender)}</span></div>`).join('')
+    ||'<p class="nv-q">No voices of this kind.</p>';
+}
+function novaStudioHTML(){
+  const p=novaPrefs();
+  return `<div class="nv-stage"><div class="nv-orb" aria-hidden="true"></div><div class="r"><p class="nv-q">Try it: pick something to say, Nova answers with the voice and personality below.</p>`+
+    `<div class="nv-chips" data-nv="say">${[['en','"Good morning"'],['he','"בוקר טוב"']].map(([l,t])=>`<button class="nv-chip" data-nv-l="${l}" aria-pressed="${NOVA.lang===l}"${l==='he'?' dir="rtl"':''}>${t}</button>`).join('')}</div>`+
+    `<div class="nv-bubble" data-nv="bubble"></div><div class="nv-hear"><button class="mini pri" data-act="nova-hear">Hear it</button><span class="nv-q" data-nv="who"></span></div></div></div>`+
+    `<div class="nv-cols"><div class="nv-col" data-nv="voice"><h3>Voice <small>how Nova sounds</small></h3><div class="nv-chips" role="group" aria-label="Voices to show">${NOVA_GENDERS.map(g=>`<button class="nv-chip" data-nv-g="${g}" aria-pressed="${NOVA.g===g}">${novaCap(g)}</button>`).join('')}</div><div class="nv-list" data-nv="list">${novaVoicesHTML()}</div></div>`+
+    `<div class="nv-col" data-nv="persona"><h3>Personality <small>how Nova talks, not its voice</small></h3><div class="nv-plist">${NOVA_PERSONAS.map(x=>`<button class="nv-p" data-nv-p="${x.id}" aria-pressed="${x.id===p.persona}"><b>${esc(x.name)}</b><small>${esc(x.d)}</small></button>`).join('')}</div>`+
+    `<div class="nv-custom"${p.persona==='custom'?'':' hidden'}><textarea data-nv-custom rows="3" maxlength="${NOVA_CUSTOM_MAX}" aria-label="How Nova should talk" placeholder="For example: Talk like a sarcastic movie antihero. Short sentences, lots of jabs at me, still get the work done." spellcheck="false">${esc(p.custom)}</textarea></div>`+
+    `<div class="nv-hl">Humor</div><div class="nv-chips" role="group" aria-label="Humor">${NOVA_HUMOR.map((h,i)=>`<button class="nv-chip" data-nv-h="${i}" aria-pressed="${i===p.humor}">${h}</button>`).join('')}</div></div></div>`;
+}
+/* the studio follows NOVA.prefs in place (the list keeps its scroll, the text area its caret) */
+function novaPaint(){
+  const el=PF.el;if(!el||PF.cur!=='nova')return;const p=novaPrefs(),per=NOVA_PERSONAS.find(x=>x.id===p.persona)||NOVA_PERSONAS[0];
+  for(const r of el.querySelectorAll('[data-nv-v]')){const on=r.dataset.nvV===p.voice;r.classList.toggle('sel',on);r.querySelector('.pick').setAttribute('aria-pressed',String(on));}
+  for(const b of el.querySelectorAll('[data-nv-p]'))b.setAttribute('aria-pressed',String(b.dataset.nvP===p.persona));
+  for(const b of el.querySelectorAll('[data-nv-h]'))b.setAttribute('aria-pressed',String(+b.dataset.nvH===p.humor));
+  for(const b of el.querySelectorAll('[data-nv-g]'))b.setAttribute('aria-pressed',String(b.dataset.nvG===NOVA.g));
+  for(const b of el.querySelectorAll('[data-nv-l]'))b.setAttribute('aria-pressed',String(b.dataset.nvL===NOVA.lang));
+  const cu=el.querySelector('.nv-custom');if(cu)cu.hidden=p.persona!=='custom';
+  const bb=el.querySelector('[data-nv=bubble]');
+  if(bb){bb.dir=NOVA.lang==='he'?'rtl':'ltr';bb.innerHTML=`<span class="who">NOVA</span>${esc(per[NOVA.lang])}`;}
+  const v=novaVoiceList().find(x=>x.id===p.voice),who=el.querySelector('[data-nv=who]');
+  if(who)who.textContent='Voice: '+(v?v.name:novaCap(p.voice))+', '+per.name+', humor: '+NOVA_HUMOR[p.humor].toLowerCase();
+}
+const novaList=()=>{const l=PF.el?.querySelector('[data-nv=list]');if(l)l.innerHTML=novaVoicesHTML();};
+/* opening the section: paints at once from what is known, then reads the prefs and the voices (the app) */
+async function novaStudioLoad(){
+  novaPaint();
+  if(!IN_TAURI)return;
+  const [p,v]=await Promise.allSettled([NOVA.prefsRead?null:desktop.helm.novaPrefsGet(),NOVA.voices?null:desktop.helm.novaVoices()]);
+  if(p.status==='fulfilled'&&p.value&&!NOVA.prefsRead){NOVA.prefs=novaCleanPrefs(p.value);NOVA.prefsRead=true;
+    const ta=PF.el?.querySelector('[data-nv-custom]');if(ta&&document.activeElement!==ta)ta.value=NOVA.prefs.custom;}
+  else if(p.status==='rejected')log.warn('nova','prefs could not be read',{reason:p.reason?.message??String(p.reason)});
+  if(v.status==='fulfilled'&&Array.isArray(v.value)&&v.value.length){NOVA.voices=v.value;novaList();}
+  else if(v.status==='rejected')log.warn('nova','voices could not be read',{reason:v.reason?.message??String(v.reason)});
+  novaPaint();
+}
+/* saves NOVA.prefs (the app: Rust; the demo: store); the log never gets the user's own text */
+async function novaPrefsSave(){
+  clearTimeout(NOVA.saveT);NOVA.saveT=0;const p={...novaPrefs()};
+  if(!IN_TAURI){store.set(NOVA_PREFS_KEY,p);log.info('nova','prefs saved',{persona:p.persona,voice:p.voice,humor:p.humor});return;}
+  try{await desktop.helm.novaPrefsSet(p);NOVA.prefsRead=true;}
+  catch(e){log.warn('nova','prefs not saved',{reason:e?.message??String(e)});toast("Could not save Nova's settings: "+(e?.message||e),5000);}
+}
+function novaSet(ch){NOVA.prefsRead=true;Object.assign(novaPrefs(),ch);novaPaint();novaPrefsSave();}
+/* the user's own text: kept as typed, saved half a second after the last key */
+function novaCustomInput(txt){NOVA.prefsRead=true;novaPrefs().custom=txt.slice(0,NOVA_CUSTOM_MAX);clearTimeout(NOVA.saveT);NOVA.saveT=setTimeout(novaPrefsSave,500);}
+/* a click in the studio; true when it was the studio's */
+function novaStudioClick(t){
+  if(t.closest('[data-act=nova-play],[data-act=nova-hear]')){toast(NOVA_NO_VOICE);return true;}
+  const g=t.closest('[data-nv-g]');if(g){NOVA.g=g.dataset.nvG;novaList();novaPaint();return true;}
+  const l=t.closest('[data-nv-l]');if(l){NOVA.lang=l.dataset.nvL;novaPaint();return true;}
+  const v=t.closest('[data-nv-v]');if(v){if(v.dataset.nvV!==novaPrefs().voice)novaSet({voice:v.dataset.nvV});return true;}
+  const p=t.closest('[data-nv-p]');if(p){if(p.dataset.nvP!==novaPrefs().persona){novaSet({persona:p.dataset.nvP});if(p.dataset.nvP==='custom')PF.el?.querySelector('[data-nv-custom]')?.focus({preventScroll:true});}return true;}
+  const h=t.closest('[data-nv-h]');if(h){if(+h.dataset.nvH!==novaPrefs().humor)novaSet({humor:+h.dataset.nvH});return true;}
+  return false;
 }
 
 /* ==================== shells ==================== */
@@ -11052,9 +11208,12 @@ function tauriDesktop(){
       agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
-      /* Nova's Google AI keys (Settings > Nova): the list ([{id,label,last4,missing}]), adding one (the key goes to
+      /* Nova's Google AI keys (Settings > Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
          Credential Manager, only its KeyInfo comes back), removing one, and a test ({reason,status}) */
       novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),
+      /* Nova's voices ([{id,name,gender,pitch,description}], Google's or the built-in 30) and its voice and personality
+         ({voice,persona,humor,custom}, in Helm's settings file; Settings > Nova) */
+      novaVoices:()=>call('nova_voices'),novaPrefsGet:()=>call('nova_prefs_get'),novaPrefsSet:prefs=>call('nova_prefs_set',{prefs}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */

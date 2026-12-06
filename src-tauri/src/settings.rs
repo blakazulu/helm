@@ -30,6 +30,28 @@ pub struct AppSettings {
     /// Nova's Google AI keys, in failover order: only an id and a label. The
     /// secret itself lives in Windows Credential Manager (nova.rs), never here.
     pub nova_keys: Vec<NovaKey>,
+    /// Nova's voice and personality (Settings > Nova); nova.rs checks them.
+    pub nova_prefs: NovaPrefs,
+}
+
+/// Nova's voice and personality. A missing field means its default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NovaPrefs {
+    /// A Google voice id, such as `charon`.
+    pub voice: String,
+    /// `plain`, `wise`, `butler`, `coach` or `custom`.
+    pub persona: String,
+    /// 0 (no jokes) to 3 (merciless).
+    pub humor: u8,
+    /// The user's own description of how Nova talks (persona `custom`), at most 1000 characters.
+    pub custom: String,
+}
+
+impl Default for NovaPrefs {
+    fn default() -> Self {
+        NovaPrefs { voice: "charon".into(), persona: "plain".into(), humor: 1, custom: String::new() }
+    }
 }
 
 /// One of Nova's keys as listed in the settings file (no secret).
@@ -47,6 +69,7 @@ impl Default for AppSettings {
             hooks_set: 0,
             update_check: true,
             nova_keys: Vec::new(),
+            nova_prefs: NovaPrefs::default(),
         }
     }
 }

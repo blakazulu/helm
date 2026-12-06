@@ -1700,3 +1700,41 @@ pub async fn nova_key_test(id: String) -> Result<nova::TestResult, String> {
     })
     .await?
 }
+
+// ---- Nova's voices and personality (nova.rs) -------------------------------------------
+
+/// Nova's voices: Google's 30 named Live voices (first key that has its secret; read once a
+/// run), else the built-in copy (no key, no network, sandbox mode). Logs the source and count.
+#[tauri::command]
+pub async fn nova_voices() -> Result<Vec<nova::Voice>, String> {
+    blocking(move || {
+        timed_slow("nova", "voices", OkLevel::Debug, 30_000, |kv| {
+            let (list, source, why) = nova::voices();
+            kv.str("source", source).num("count", list.len());
+            if let Some(why) = why {
+                kv.str("reason", &why);
+            }
+            Ok(list)
+        })
+    })
+    .await?
+}
+
+/// Nova's voice and personality from Helm's settings file.
+#[tauri::command]
+pub async fn nova_prefs_get() -> Result<nova::NovaPrefs, String> {
+    blocking(nova::prefs_get).await
+}
+
+/// Saves Nova's voice and personality. The log gets the persona, voice and humor, never the user's own text.
+#[tauri::command]
+pub async fn nova_prefs_set(prefs: nova::NovaPrefs) -> Result<nova::NovaPrefs, String> {
+    blocking(move || {
+        timed_with("nova", "prefs saved", OkLevel::Info, |kv| {
+            let p = nova::prefs_set(prefs)?;
+            kv.str("persona", &p.persona).str("voice", &p.voice).num("humor", p.humor);
+            Ok(p)
+        })
+    })
+    .await?
+}

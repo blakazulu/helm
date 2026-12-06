@@ -38,7 +38,7 @@
     "@close": "closing Helm and windows that ask first",
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
-    "@nova": "Nova, the voice assistant: its Google AI keys in Settings > Nova",
+    "@nova": "Nova, the voice assistant: Settings > Nova (voice and personality) and Settings > Google AI keys",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
   "smoke": "@smoke",
@@ -118,7 +118,8 @@
       { "anchor": "/* ==================== settings: fonts and size", "tags": ["@settings"] },
       { "anchor": "/* ==================== keyboard shortcuts: one table", "tags": ["@hotkeys"] },
       { "anchor": "/* ==================== Settings sheet ====================", "tags": ["@settings", "@admin"] },
-      { "anchor": "/* ---- Settings > Nova: the Google AI keys", "tags": ["@settings", "@nova"] },
+      { "anchor": "/* ---- Settings > Google AI keys: Nova's keys", "tags": ["@settings", "@nova"] },
+      { "anchor": "/* ---- Settings > Nova, the studio", "tags": ["@settings", "@nova"] },
       { "anchor": "/* ==================== shells ====================", "tags": ["@terminal", "@admin"] },
       { "anchor": "/* ==================== shared state ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== changed files ====================", "tags": ["@git", "@rail"] },

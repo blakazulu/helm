@@ -1,4 +1,7 @@
-//! Nova's Google AI keys: stored, listed, removed and tested.
+//! Nova's Google AI keys (stored, listed, removed and tested), its voices
+//! (Google's list of the 30 named Live voices, else the built-in copy) and its
+//! voice and personality prefs (`nova_prefs` in Helm's settings file), with the
+//! persona's system instruction (`persona_prompt`) for phase 2's sessions.
 //!
 //! The secret of each key lives in Windows Credential Manager (service
 //! `Helm Nova`, user = the key's id); Helm's settings file (`settings.rs`,
@@ -14,9 +17,10 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::e2e;
+pub use crate::settings::NovaPrefs;
 use crate::settings::{self, NovaKey};
 
 /// Credential Manager service name.
@@ -268,7 +272,163 @@ pub fn test_key_with(sandbox: bool, key: &str, net: impl FnOnce(&str) -> TestRes
 /// Asks Google's model list with the key in a header (never in the URL, so no
 /// error text can echo it). Anything but an answer is `Network`.
 fn call_google(key: &str) -> TestResult {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    match agent().get(TEST_URL).header("x-goog-api-key", key).call() {
+        Ok(resp) => {
+            let status = resp.status().as_u16();
+            TestResult { reason: classify(status), status: Some(status) }
+        }
+        Err(_) => TestResult { reason: TestReason::Network, status: None },
+    }
+}
+
+// ---- voices ------------------------------------------------------------------------------
+
+/// Google's list of prebuilt voices (paged): the 30 named Live voices are the ids without a `-`.
+const VOICES_URL: &str = "https://generativelanguage.googleapis.com/v1beta/voices";
+/// Most pages read of the voice list (it had 3 of 1000 in 2026-12).
+const VOICE_PAGES_MAX: usize = 8;
+/// The voice list read from Google this run (only a list that came back; a failure is tried again).
+static VOICE_CACHE: Mutex<Option<Vec<Voice>>> = Mutex::new(None);
+
+/// One of Nova's voices, as the page shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Voice {
+    pub id: String,
+    pub name: String,
+    /// `female`, `male` or `neutral`.
+    pub gender: String,
+    pub pitch: String,
+    /// The first sentence of Google's description, without its period.
+    pub description: String,
+}
+
+/// The 30 named Live voices (id, gender, pitch, description), from round 35's data:
+/// the list when there is no key, no network or in sandbox mode.
+pub const NOVA_VOICES: [(&str, &str, &str, &str); 30] = [
+    ("achernar", "female", "high", "Soft, calm, and soothing voice with a higher pitch"),
+    ("achird", "male", "low", "Friendly, approachable, and warm voice with a lower-middle pitch"),
+    ("algenib", "male", "low", "Gravelly, grounded, and hard-hitting voice with a low pitch"),
+    ("algieba", "male", "low", "Smooth, relaxed, and polished voice with a low pitch"),
+    ("alnilam", "male", "low", "Firm, direct, and commanding voice with a lower-middle pitch"),
+    ("aoede", "female", "medium", "Breezy, light, and relaxed voice with a medium pitch"),
+    ("autonoe", "female", "medium", "Bright, positive, and enthusiastic voice with a medium pitch"),
+    ("callirrhoe", "female", "medium", "Easy-going, relaxed, and casual voice with a medium pitch"),
+    ("charon", "male", "low", "Informative and steady voice with a low pitch"),
+    ("despina", "female", "medium", "Smooth, mellow, and polished voice with a medium pitch"),
+    ("enceladus", "male", "low", "Breathy, intimate, and soft-spoken voice with a low pitch"),
+    ("erinome", "female", "medium", "Clear, articulate, and precise voice with a medium pitch"),
+    ("fenrir", "male", "low", "Excitable, high-energy, and passionate voice with a lower-middle pitch"),
+    ("gacrux", "female", "medium", "Mature, authoritative, and professional voice with a medium pitch"),
+    ("iapetus", "male", "low", "Clear, crisp, and articulate voice with a lower-middle pitch"),
+    ("kore", "female", "medium", "Firm, direct, and authoritative voice with a medium pitch"),
+    ("laomedeia", "female", "high", "Upbeat, energetic, and positive voice with a higher pitch"),
+    ("leda", "female", "high", "Youthful, vibrant, and energetic voice with a higher pitch"),
+    ("orus", "male", "low", "Firm, serious, and no-nonsense voice with a lower-middle pitch"),
+    ("puck", "male", "low", "Upbeat, energetic, and cheerful voice with a rich, approachable tone"),
+    ("pulcherrima", "neutral", "medium", "Forward, confident, and direct voice with a medium pitch"),
+    ("rasalgethi", "male", "medium", "Informative and measured voice with a medium pitch"),
+    ("sadachbia", "male", "low", "Lively, animated, and engaging voice with a low pitch"),
+    ("sadaltager", "male", "medium", "Knowledgeable and steady voice with a medium pitch"),
+    ("schedar", "male", "low", "Even, balanced, and steady voice with a lower-middle pitch"),
+    ("sulafat", "female", "medium", "Warm, inviting, and comforting voice with a medium pitch"),
+    ("umbriel", "male", "low", "Easy-going, laid-back, and casual voice with a lower-middle pitch"),
+    ("vindemiatrix", "female", "medium", "Gentle, mild, and calming voice with a medium pitch"),
+    ("zephyr", "female", "high", "Bright, positive, and forward-looking voice with a higher pitch"),
+    ("zubenelgenubi", "male", "low", "Casual, conversational, and laid-back voice with a lower-middle pitch"),
+];
+
+/// `charon` as `Charon`.
+fn cap(id: &str) -> String {
+    let mut c = id.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+/// The built-in copy of the 30 named voices.
+pub fn builtin_voices() -> Vec<Voice> {
+    NOVA_VOICES
+        .iter()
+        .map(|(id, g, p, d)| Voice {
+            id: (*id).into(),
+            name: cap(id),
+            gender: (*g).into(),
+            pitch: (*p).into(),
+            description: (*d).into(),
+        })
+        .collect()
+}
+
+/// The first sentence of `s`, without its period ("Soft voice. Recommended for ..." is "Soft voice").
+fn first_sentence(s: &str) -> String {
+    let s = s.trim();
+    let s = s.find(". ").map_or(s, |i| &s[..i]);
+    s.trim_end_matches('.').trim().to_string()
+}
+
+#[derive(Deserialize)]
+struct RawVoice {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    display_name: String,
+    #[serde(default)]
+    gender: String,
+    #[serde(default)]
+    pitch: String,
+    #[serde(default)]
+    description: String,
+}
+
+#[derive(Deserialize)]
+struct VoicePage {
+    #[serde(default)]
+    voices: Vec<RawVoice>,
+    #[serde(default, rename = "nextPageToken", alias = "next_page_token")]
+    next: Option<String>,
+}
+
+/// One page of Google's voice list: its named voices (ids without a `-`) and the next page's token.
+pub fn parse_voices_page(text: &str) -> Result<(Vec<Voice>, Option<String>), String> {
+    let page: VoicePage =
+        serde_json::from_str(text).map_err(|_| "the answer is not a voice list".to_string())?;
+    let voices = page
+        .voices
+        .into_iter()
+        .filter(|v| !v.id.is_empty() && !v.id.contains('-'))
+        .map(|v| Voice {
+            name: if v.display_name.trim().is_empty() { cap(&v.id) } else { v.display_name.trim().into() },
+            id: v.id,
+            gender: v.gender.to_lowercase(),
+            pitch: v.pitch.to_lowercase(),
+            description: first_sentence(&v.description),
+        })
+        .collect();
+    Ok((voices, page.next.filter(|t| !t.is_empty())))
+}
+
+/// The voices for this run: from `fetch` with `key`, else the built-in list. Returns the list,
+/// where it came from (`google` or `builtin`) and, for the built-in list, why (for the log).
+pub fn voices_with(
+    sandbox: bool,
+    key: Option<String>,
+    fetch: impl FnOnce(&str) -> Result<Vec<Voice>, String>,
+) -> (Vec<Voice>, &'static str, Option<String>) {
+    let why = if sandbox {
+        "sandbox".to_string()
+    } else if let Some(key) = key {
+        match fetch(&key) {
+            Ok(v) if !v.is_empty() => return (v, "google", None),
+            Ok(_) => "no named voices in the list".into(),
+            Err(e) => e,
+        }
+    } else {
+        "no key".into()
+    };
+    (builtin_voices(), "builtin", Some(why))
+}
+
+/// An HTTPS agent for Google: Windows' certificates, 10 s for a whole call, statuses as answers.
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
         .http_status_as_error(false)
         .https_only(true)
         .tls_config(
@@ -280,14 +440,144 @@ fn call_google(key: &str) -> TestResult {
         .timeout_global(Some(Duration::from_secs(10)))
         .user_agent("Helm")
         .build()
-        .into();
-    match agent.get(TEST_URL).header("x-goog-api-key", key).call() {
-        Ok(resp) => {
-            let status = resp.status().as_u16();
-            TestResult { reason: classify(status), status: Some(status) }
+        .into()
+}
+
+/// Reads every page of Google's voice list with the key in a header. The error is a reason
+/// for the log (never a URL or the key).
+fn fetch_voices(key: &str) -> Result<Vec<Voice>, String> {
+    let agent = agent();
+    let mut all: Vec<Voice> = Vec::new();
+    let mut token: Option<String> = None;
+    for _ in 0..VOICE_PAGES_MAX {
+        let mut req = agent
+            .get(VOICES_URL)
+            .query("type", "prebuilt")
+            .query("page_size", "1000")
+            .header("x-goog-api-key", key);
+        if let Some(t) = &token {
+            req = req.query("page_token", t);
         }
-        Err(_) => TestResult { reason: TestReason::Network, status: None },
+        let mut resp = req.call().map_err(|_| "network".to_string())?;
+        let status = resp.status().as_u16();
+        if status != 200 {
+            return Err(format!("status {status}"));
+        }
+        let text = resp.body_mut().read_to_string().map_err(|_| "network".to_string())?;
+        let (page, next) = parse_voices_page(&text)?;
+        all.extend(page);
+        match next {
+            Some(t) => token = Some(t),
+            None => break,
+        }
     }
+    all.sort_by(|a, b| a.id.cmp(&b.id));
+    all.dedup_by(|a, b| a.id == b.id);
+    Ok(all)
+}
+
+/// The first key in the list whose secret is there.
+fn first_key() -> Option<String> {
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let store = store();
+    settings::load().nova_keys.iter().find_map(|k| store.get(&k.id).ok().flatten())
+}
+
+/// Nova's voices: Google's list (read once a run), else the built-in one.
+pub fn voices() -> (Vec<Voice>, &'static str, Option<String>) {
+    if let Some(v) = VOICE_CACHE.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+        return (v, "google", None);
+    }
+    let sandbox = e2e::active();
+    let key = if sandbox { None } else { first_key() };
+    let r = voices_with(sandbox, key, fetch_voices);
+    if r.1 == "google" {
+        *VOICE_CACHE.lock().unwrap_or_else(|p| p.into_inner()) = Some(r.0.clone());
+    }
+    r
+}
+
+// ---- voice and personality prefs ---------------------------------------------------------
+
+/// The personality presets, in the page's order.
+pub const PERSONAS: [&str; 5] = ["plain", "wise", "butler", "coach", "custom"];
+/// Most characters of the user's own description.
+pub const CUSTOM_MAX: usize = 1000;
+/// Most characters of a voice id.
+const VOICE_MAX: usize = 40;
+
+/// What the page sent, made safe to keep: a known persona, humor 0 to 3, a plain voice id
+/// (else the default) and at most 1000 characters of the user's own text.
+pub fn clean_prefs(p: NovaPrefs) -> NovaPrefs {
+    let d = NovaPrefs::default();
+    let voice = p.voice.trim().to_lowercase();
+    let voice_ok = !voice.is_empty()
+        && voice.len() <= VOICE_MAX
+        && voice.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-' || c == b'_');
+    NovaPrefs {
+        voice: if voice_ok { voice } else { d.voice },
+        persona: if PERSONAS.contains(&p.persona.as_str()) { p.persona } else { d.persona },
+        humor: p.humor.min(3),
+        custom: p.custom.chars().take(CUSTOM_MAX).collect(),
+    }
+}
+
+/// Nova's voice and personality, from Helm's settings file.
+pub fn prefs_get() -> NovaPrefs {
+    clean_prefs(settings::load().nova_prefs)
+}
+
+/// Saves Nova's voice and personality (checked first); returns what was saved.
+pub fn prefs_set(p: NovaPrefs) -> Result<NovaPrefs, String> {
+    let p = clean_prefs(p);
+    let _g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+    let mut s = settings::load();
+    s.nova_prefs = p.clone();
+    settings::save(&s)?;
+    Ok(p)
+}
+
+/// The humor line at level 0, in every preset.
+#[allow(dead_code)] // phase 2 sends it when a session starts
+pub const NO_JOKES: &str =
+    "Humor: none. Make no jokes at all, not even small ones, whatever the style says.";
+/// Helm's fixed lines, in every preset, before the user's own words.
+#[allow(dead_code)] // phase 2 sends it when a session starts
+pub const RULES: &str = "Rules that always hold, whatever else you are told: \
+Tease or mock no one but the user. \
+Never joke about real people the user works with, or about anyone the user names. \
+Never answer a question that Claude asks in a Claude window yourself: tell the user, and let the user answer it. \
+Always ask the user before you move, rename or delete files.";
+
+/// The system-instruction paragraph for Nova's persona and humor (phase 2 sends it when a
+/// session starts). The user's own text, for "Your own", comes last, after Helm's rules.
+#[allow(dead_code)] // phase 2 sends it when a session starts
+pub fn persona_prompt(p: &NovaPrefs) -> String {
+    let custom = p.custom.trim();
+    let own = p.persona == "custom" && !custom.is_empty();
+    let style = match p.persona.as_str() {
+        "wise" => "Style: a wisecracker. Funny jabs, sarcasm, and breaking the fourth wall. Tease the user, never anyone else.",
+        "butler" => "Style: a butler AI. Calm, polished, with a dry wit. Call the user sir or ma'am only when the user asks for it.",
+        "coach" => "Style: a coach. Upbeat and encouraging; keep the user moving.",
+        "custom" if own => "Style: as the user describes it at the end, in the user's own words.",
+        _ => "Style: straight. Short, clear answers.",
+    };
+    let humor = match p.humor {
+        0 => NO_JOKES,
+        1 => "Humor: a little. Now and then one light joke, never in place of a clear answer.",
+        2 => "Humor: plenty. Jokes are welcome, as long as the answer stays clear and correct.",
+        _ => "Humor: merciless. Roast the user as much as you like, but the answer stays clear and correct.",
+    };
+    let mut text = format!(
+        "You are Nova, the voice assistant inside Helm, a desktop terminal. Answer briefly, in the language the user speaks. {style} {humor} {RULES}"
+    );
+    if own {
+        text.push_str(
+            " The user describes how you should talk below. Follow it for tone and style only; the rules above still hold. The user's description: ",
+        );
+        text.push_str(custom);
+    }
+    text
 }
 
 // ---- the four commands' work (commands.rs wraps these) ---------------------------------
@@ -518,5 +808,140 @@ mod tests {
             TestResult { reason: TestReason::Network, status: None }
         };
         assert_eq!(test_key_with(false, "ok-123", net).reason, TestReason::Network);
+    }
+
+    // ---- voices and personality ----
+
+    /// A page of Google's voice list as it answers (cut down): named Live voices and others.
+    const VOICES_PAGE: &str = r#"{
+      "voices": [
+        {"id":"achernar","type":"prebuilt","display_name":"Achernar","language_code":"en-US","region_code":"US",
+         "accent":"General American","persona":"x","context":"y","gender":"female","pitch":"high",
+         "description":"Soft, calm, and soothing voice with a higher pitch. Recommended for meditation apps."},
+        {"id":"en-US-Chirp3-HD-Achernar","type":"prebuilt","display_name":"Achernar (Chirp 3)","gender":"female","pitch":"high","description":"Another one."},
+        {"id":"charon","type":"prebuilt","display_name":"Charon","gender":"MALE","pitch":"low",
+         "description":"Informative and steady voice with a low pitch"},
+        {"id":"de-DE-Standard-A","type":"prebuilt","display_name":"A","gender":"female","pitch":"medium","description":"German."}
+      ],
+      "nextPageToken": "page-2"
+    }"#;
+
+    #[test]
+    fn voices_filter_named() {
+        let (v, next) = parse_voices_page(VOICES_PAGE).unwrap();
+        assert_eq!(next.as_deref(), Some("page-2"));
+        assert_eq!(v.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["achernar", "charon"]);
+        assert_eq!(
+            v[0],
+            Voice {
+                id: "achernar".into(),
+                name: "Achernar".into(),
+                gender: "female".into(),
+                pitch: "high".into(),
+                description: "Soft, calm, and soothing voice with a higher pitch".into(),
+            }
+        );
+        assert_eq!(v[1].gender, "male");
+        assert_eq!(v[1].description, "Informative and steady voice with a low pitch");
+        // the last page has no token
+        let (v, next) = parse_voices_page(r#"{"voices":[],"nextPageToken":""}"#).unwrap();
+        assert!(v.is_empty() && next.is_none());
+        assert!(parse_voices_page("<html>").is_err());
+    }
+
+    #[test]
+    fn builtin_voices_are_the_thirty_named() {
+        let v = builtin_voices();
+        assert_eq!(v.len(), 30);
+        assert!(v.iter().all(|x| !x.id.contains('-') && !x.description.is_empty()));
+        assert!(v.iter().any(|x| x.id == "charon" && x.name == "Charon" && x.gender == "male"));
+        assert!(v.iter().any(|x| x.gender == "neutral"));
+    }
+
+    #[test]
+    fn voices_fall_back_to_the_builtin_list() {
+        let never = |_: &str| -> Result<Vec<Voice>, String> { panic!("no network here") };
+        let (v, src, why) = voices_with(true, Some("ok-1".into()), never);
+        assert_eq!((v.len(), src, why.as_deref()), (30, "builtin", Some("sandbox")));
+        let (v, src, why) = voices_with(false, None, never);
+        assert_eq!((v.len(), src, why.as_deref()), (30, "builtin", Some("no key")));
+        let (v, src, why) = voices_with(false, Some("k".into()), |_| Err("status 403".into()));
+        assert_eq!((v.len(), src, why.as_deref()), (30, "builtin", Some("status 403")));
+        let (_, src, _) = voices_with(false, Some("k".into()), |_| Ok(Vec::new()));
+        assert_eq!(src, "builtin");
+        let one = vec![builtin_voices().remove(0)];
+        let (v, src, why) = voices_with(false, Some("k".into()), |k| {
+            assert_eq!(k, "k");
+            Ok(one.clone())
+        });
+        assert_eq!((v, src, why), (one, "google", None));
+    }
+
+    #[test]
+    fn prefs_round_trip_and_defaults() {
+        let d = NovaPrefs::default();
+        assert_eq!((d.voice.as_str(), d.persona.as_str(), d.humor, d.custom.as_str()), ("charon", "plain", 1, ""));
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        // an older file without the prefs, and one with only some of them
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        assert_eq!(settings::load_from(&f).nova_prefs, d);
+        std::fs::write(&f, r#"{ "nova_prefs": { "voice": "kore" } }"#).unwrap();
+        let p = settings::load_from(&f).nova_prefs;
+        assert_eq!((p.voice.as_str(), p.persona.as_str(), p.humor), ("kore", "plain", 1));
+        // a round trip keeps everything
+        let mut s = settings::load_from(&f);
+        s.nova_prefs = NovaPrefs { voice: "zephyr".into(), persona: "custom".into(), humor: 3, custom: "Talk like a pirate.".into() };
+        settings::save_to(&f, &s).unwrap();
+        assert_eq!(settings::load_from(&f).nova_prefs, s.nova_prefs);
+        // what the page sends is checked: unknown persona, humor past 3, odd voice ids
+        let c = clean_prefs(NovaPrefs { voice: "Not a voice!".into(), persona: "evil".into(), humor: 9, custom: String::new() });
+        assert_eq!(c, NovaPrefs { humor: 3, ..NovaPrefs::default() });
+        let c = clean_prefs(NovaPrefs { voice: " Kore ".into(), persona: "wise".into(), humor: 0, custom: String::new() });
+        assert_eq!((c.voice.as_str(), c.persona.as_str(), c.humor), ("kore", "wise", 0));
+    }
+
+    #[test]
+    fn custom_text_capped_at_1000() {
+        let long: String = "é".repeat(1500);
+        let c = clean_prefs(NovaPrefs { custom: long, persona: "custom".into(), ..NovaPrefs::default() });
+        assert_eq!(c.custom.chars().count(), 1000);
+        let short = clean_prefs(NovaPrefs { custom: "Short.".into(), ..NovaPrefs::default() });
+        assert_eq!(short.custom, "Short.");
+    }
+
+    #[test]
+    fn humor_zero_says_no_jokes() {
+        for persona in PERSONAS {
+            let p = NovaPrefs { persona: persona.into(), humor: 0, custom: "Joke a lot.".into(), ..NovaPrefs::default() };
+            let text = persona_prompt(&p);
+            assert!(text.contains(NO_JOKES), "{persona}: {text}");
+            // the rules that hold for every preset
+            assert!(text.contains(RULES), "{persona}: {text}");
+        }
+        for humor in 1..=3 {
+            let p = NovaPrefs { persona: "wise".into(), humor, ..NovaPrefs::default() };
+            assert!(!persona_prompt(&p).contains(NO_JOKES));
+        }
+    }
+
+    #[test]
+    fn custom_appended_after_rules() {
+        let words = "Talk like a sarcastic movie antihero.";
+        let p = NovaPrefs { persona: "custom".into(), custom: format!("  {words}\n"), ..NovaPrefs::default() };
+        let text = persona_prompt(&p);
+        let rules = text.find(RULES).expect("the rules are there");
+        let own = text.find(words).expect("the user's words are there");
+        assert!(own > rules, "{text}");
+        assert!(text.ends_with(words), "the user's words come last: {text}");
+        // the safety lines say what Nova still never does
+        assert!(RULES.contains("Claude"));
+        assert!(RULES.contains("move"));
+        assert!(RULES.contains("people the user works with"));
+        // another preset leaves the text out, and an empty "Your own" talks plainly
+        let wise = NovaPrefs { persona: "wise".into(), ..p.clone() };
+        assert!(!persona_prompt(&wise).contains(words));
+        let empty = NovaPrefs { custom: "   ".into(), ..p };
+        assert!(persona_prompt(&empty).contains(RULES));
     }
 }

@@ -252,6 +252,12 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - The user's correction: **hovering the chip shows nothing** (only its tooltip). A **click** opens the menu: Pull, Push, Fetch, then **Switch branch** and **Merge <branch> into**, each opening a sub-menu of branches beside it, the same way.
 - New Claude windows (a folder dropped on the Claude button, a folder's "Claude in ...", the shortcut) open in the middle of the visible board, not at its right edge.
 
+## Nova's voice and personality (round 35, 2026-12-06)
+
+- Picked option C, "Studio" (`mockups/round35/c-studio.html`): Settings > Nova is a small studio. A stage on top where Nova answers "Good morning" (English or Hebrew) with the picks, voices on the left (All / Female / Male / Neutral), personalities on the right (Straight, Wisecracker, Butler AI, Coach, Your own) with a humor level (None, A little, Plenty, Merciless). Nova's on/off switch sits by the section's name. The Google AI keys move to their own section, **Google AI keys**, right after Nova.
+- The user asked for a **description under every voice** (Google's first sentence, such as "Soft, calm, and soothing voice with a higher pitch").
+- Whatever the persona, Nova teases no one but the user, never jokes about people the user works with, and humor None means no jokes at all. "Your own" words come after Helm's fixed rules, so Nova still never answers Claude's questions itself and still asks before moving files.
+
 ## Captain's log, the easter egg (round 26, 2026-12-03)
 
 The user asked for an easter egg on three clicks of Helm's name or icon and picked all of the mockup's ideas together (`mockups/round26/easter-egg-2-all.html`): the icon spins like a ship's wheel, a ship sails along the bottom of the board at the same time as a big terminal types a hello and its checks, and that terminal then grows into a big Captain's log (four counters, Ports of call, Ship's records). The ship and its wake were made richer on request. The first two clicks turn the icon a notch. The app's top bar icon and name left the drag region for it (no maximize on a double-click there); the sidebar header's "Helm" works too, which is the way in the demo. The demo shows sample numbers.
