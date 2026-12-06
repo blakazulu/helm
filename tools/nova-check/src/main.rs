@@ -70,6 +70,8 @@ struct Args {
     list_models: bool,
     model: String,
     wav: Option<PathBuf>,
+    /// `--record <dir>`: every server frame of each check goes to `<dir>/<check>.jsonl` (audio after the first chunk cut).
+    record: Option<PathBuf>,
 }
 
 const USAGE: &str =
@@ -77,17 +79,20 @@ const USAGE: &str =
   The API key is read from the GEMINI_API_KEY environment variable only.
   models   list the Live models (bidiGenerateContent) this key can use
   --model  Live model to test (default gemini-3.8-live)
-  --wav    a short WAV of you speaking (any rate, mono or stereo); needed by 'hear'";
+  --wav    a short WAV of you speaking (any rate, mono or stereo); needed by 'hear'
+  --record write every server frame to <dir>/<check>.jsonl (test fixtures; never use with 'hear')";
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
     let mut check: Option<String> = None;
     let mut model = DEFAULT_MODEL.to_string();
     let mut wav = None;
+    let mut record = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--model" => model = it.next().ok_or("--model needs a value")?.clone(),
             "--wav" => wav = Some(PathBuf::from(it.next().ok_or("--wav needs a path")?)),
+            "--record" => record = Some(PathBuf::from(it.next().ok_or("--record needs a folder")?)),
             "-h" | "--help" => return Err(String::new()),
             s if s.starts_with("--") => return Err(format!("unknown option {s}")),
             s => {
@@ -124,6 +129,7 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
         list_models,
         model,
         wav,
+        record,
     })
 }
 
@@ -463,7 +469,60 @@ enum Frame {
     Skip,
 }
 
+/// The open fixture file of `--record`, and whether an audio chunk was already kept whole.
+static REC: std::sync::Mutex<Option<(std::fs::File, bool)>> = std::sync::Mutex::new(None);
+
+fn rec_line(v: &Value) {
+    let mut g = REC.lock().unwrap();
+    if let Some((f, kept)) = g.as_mut() {
+        let mut v = v.clone();
+        cut_audio(&mut v, kept);
+        let _ = writeln!(f, "{v}");
+    }
+}
+
+/// Keeps the first `inlineData.data` whole and replaces every later one by its length.
+fn cut_audio(v: &mut Value, kept: &mut bool) {
+    match v {
+        Value::Object(m) => {
+            if let Some(Value::String(d)) = m.get("data")
+                && m.contains_key("mimeType")
+            {
+                if *kept {
+                    let n = d.len();
+                    m.insert("data".into(), Value::String(format!("<pcm {n} base64 chars>")));
+                } else {
+                    *kept = true;
+                }
+                return;
+            }
+            for (_, x) in m.iter_mut() {
+                cut_audio(x, kept);
+            }
+        }
+        Value::Array(a) => a.iter_mut().for_each(|x| cut_audio(x, kept)),
+        _ => {}
+    }
+}
+
 fn frame_of(msg: Message) -> Frame {
+    match &msg {
+        Message::Text(t) => {
+            if let Ok(v) = serde_json::from_str::<Value>(t.as_str()) {
+                rec_line(&v)
+            }
+        }
+        Message::Binary(b) => {
+            if let Ok(v) = serde_json::from_slice::<Value>(b) {
+                rec_line(&json!({ "binary": v }))
+            }
+        }
+        Message::Close(Some(f)) => {
+            rec_line(&json!({ "close": { "code": u16::from(f.code), "reason": f.reason.as_str() } }))
+        }
+        Message::Close(None) => rec_line(&json!({ "close": null })),
+        _ => {}
+    }
     match msg {
         Message::Text(t) => match serde_json::from_str(t.as_str()) {
             Ok(v) => Frame::Json(v),
@@ -490,6 +549,7 @@ fn connect_error(e: tungstenite::Error) -> String {
                 .as_ref()
                 .map(|b| String::from_utf8_lossy(&b[..]).into_owned())
                 .unwrap_or_default();
+            rec_line(&json!({ "http": { "status": resp.status().as_u16(), "body": body.trim() } }));
             format!("HTTP {} {}", resp.status(), body.trim())
         }
         other => other.to_string(),
@@ -1020,6 +1080,16 @@ async fn main() {
             continue;
         }
         println!("[{}] running with model {} ...", check.name(), args.model);
+        if let Some(dir) = &args.record {
+            if check == Check::Hear {
+                eprintln!("--record never records 'hear' (a person's voice)");
+                std::process::exit(2);
+            }
+            let _ = std::fs::create_dir_all(dir);
+            let f = std::fs::File::create(dir.join(format!("{}.jsonl", check.name())))
+                .expect("cannot create the record file");
+            *REC.lock().unwrap() = Some((f, false));
+        }
         let r = run_check(check, &args.model, &key, wav_pcm.as_deref(), &out_dir).await;
         let text = describe(&r);
         print!("{text}");

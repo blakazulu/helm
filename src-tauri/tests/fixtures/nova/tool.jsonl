@@ -1,0 +1,66 @@
+{"binary":{"setupComplete":{}}}
+{"binary":{"sessionResumptionUpdate":{"newHandle":"31404835-5065-4241-b95c-c66b82282812","resumable":true}}}
+{"binary":{}}
+{"binary":{"serverContent":{}}}
+{"binary":{}}
+{"binary":{"toolCall":{"functionCalls":[{"args":{},"id":"call_1175332388788470334","name":"list_projects"}]}}}
+{"binary":{"serverContent":{"generationComplete":true}}}
+{"binary":{"serverContent":{"turnComplete":true},"usageMetadata":{"promptTokenCount":141,"promptTokensDetails":[{"modality":"TEXT","tokenCount":107}],"responseTokenCount":6,"thoughtsTokenCount":32,"totalTokenCount":147}}}
+{"binary":{}}
+{"binary":{"serverContent":{}}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"AAA=","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":"You have three "}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":"projects in your"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 2560 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":" code root: helm,"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 5120 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":" dagi,"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 20480 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":" and Prism."}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 20480 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 5120 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"generationComplete":true}}}
+{"binary":{"serverContent":{"turnComplete":true},"usageMetadata":{"promptTokenCount":173,"promptTokensDetails":[{"modality":"TEXT","tokenCount":119}],"responseTokenCount":124,"responseTokensDetails":[{"modality":"AUDIO","tokenCount":124}],"thoughtsTokenCount":48,"totalTokenCount":297}}}

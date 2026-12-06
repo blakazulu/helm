@@ -1,0 +1,36 @@
+{"binary":{"setupComplete":{}}}
+{"binary":{"sessionResumptionUpdate":{"newHandle":"ead29aad-2ab0-42ee-b4c8-263f7774abca","resumable":true}}}
+{"binary":{}}
+{"binary":{"serverContent":{}}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"AAA=","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":"בוקר טוב, שיהיה "}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 15360 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":"לך יום"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"},"outputTranscription":{"text":" נפלא."}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 10240 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 12800 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{}}
+{"binary":{"serverContent":{"modelTurn":{"parts":[{"inlineData":{"data":"<pcm 7680 base64 chars>","mimeType":"audio/pcm;rate=24000"}}],"role":"model"}}}}
+{"binary":{"serverContent":{"generationComplete":true}}}
+{"binary":{"serverContent":{"turnComplete":true},"usageMetadata":{"promptTokenCount":146,"promptTokensDetails":[{"modality":"TEXT","tokenCount":112}],"responseTokenCount":71,"responseTokensDetails":[{"modality":"AUDIO","tokenCount":71}],"thoughtsTokenCount":54,"totalTokenCount":217}}}
