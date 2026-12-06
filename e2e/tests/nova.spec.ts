@@ -86,6 +86,8 @@ async function studioShows(page: Page) {
 
 test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => {
   test.describe.configure({ mode: 'serial' });
+  // the Show switch turned off and on shows Nova on the board: hide it again for what runs later
+  test.afterEach(async ({ app }) => novaDown(app.page));
 
   test('add, list and remove a key', async ({ app }) => {
     const { page } = app;
@@ -316,6 +318,20 @@ async function aTerm(page: Page) {
   await js(page, "if(!tiles.some(t=>t.kind==='term'&&t.state!=='dead'&&!t.mz))newTerm();true");
   await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term'&&t.state!=='dead'&&!t.mz&&!!t.term)"), { timeout: 30_000 }).toBe(true);
 }
+/** Back to the start state for later specs in the same worker: Nova hidden under automation, nothing kept in
+ *  canvas-terminal-nova (a kept record lifts that gate, also across reloads), SET.nova and SET.novaShow on. */
+async function novaDown(page: Page) {
+  if (page.isClosed()) return;
+  await expect.poll(() => js<boolean>(page, 'typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await js(
+    page,
+    "if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();novaLevel(0);novaSetState('resting');" +
+      "if(SET.nova===false||SET.novaShow===false){SET.nova=true;SET.novaShow=true;store.set('canvas-terminal-settings',SET);pfSync();}" +
+      "NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.auto=true;novaApply();" +
+      'clearTimeout(NOVA.placeT);NOVA.placeT=0;store.set(NOVA_KEY,null);true',
+  );
+  await expect(page.locator('#nova')).toBeHidden();
+}
 const away = (page: Page) => js(page, "document.hasFocus=()=>false;dispatchEvent(new Event('blur'));true");
 const back = (page: Page) => js(page, "delete document.hasFocus;dispatchEvent(new Event('focus'));true");
 
@@ -497,6 +513,7 @@ boardBodies.push(['the states blend into each other', async (page, errors) => {
 }]);
 
 test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
+  test.afterEach(async ({ app }) => novaDown(app.page));
   for (const [name, body] of boardBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
   test("a click opens Google AI keys without a key, and with one says the voice comes in the next update", async ({ app }) => {
     const { page } = app;
@@ -522,6 +539,7 @@ test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
 });
 
 test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
+  test.afterEach(async ({ preview }) => novaDown(preview.page));
   for (const [name, body] of boardBodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
   test('pulled back into view when the board gets smaller', async ({ preview }) => {
