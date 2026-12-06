@@ -858,7 +858,7 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nova-msg{padding:0 0 calc(9px*var(--k));font-size:calc(11px*var(--k));color:var(--dim)}
 /* Settings > Nova, the studio (round 35 C): the Nova switch in the head, a stage (glow, sample line), Voice and Personality columns */
 .pf-hsw{display:flex;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
-.nv-stage{display:flex;gap:16px;align-items:center;padding:14px;border-radius:14px;margin-top:2px;background:linear-gradient(120deg,rgba(100,210,255,.08),rgba(191,90,242,.07));box-shadow:inset 0 0 0 .5px rgba(100,210,255,.2)}
+.nv-stage{display:flex;gap:16px;align-items:center;padding:14px;border-radius:14px;margin-top:2px;background:linear-gradient(120deg,rgba(255,200,60,.09),rgba(255,145,0,.05));box-shadow:inset 0 0 0 .5px rgba(255,200,60,.22)}
 .nv-orb{width:calc(84px*var(--k));height:calc(84px*var(--k));flex:none;border-radius:50%;background:radial-gradient(circle at 50% 50%,rgba(255,255,255,.95),rgba(255,234,128,.8) 13%,rgba(255,190,26,.24) 36%,rgba(255,190,26,.06) 58%,transparent 70%);animation:nvBreath 3s ease-in-out infinite}
 @keyframes nvBreath{50%{scale:1.06}}
 @media (prefers-reduced-motion:reduce){.nv-orb{animation:none}}
@@ -868,9 +868,9 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-chip{height:calc(24px*var(--k));padding:0 11px;border-radius:999px;border:0;background:rgba(255,255,255,.07);font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);cursor:pointer;transition:background 100ms ease-out}
 .nv-chip:hover{background:rgba(255,255,255,.12)}
 .nv-chip[aria-pressed=true]{background:rgba(10,132,255,.2);color:var(--blue);box-shadow:inset 0 0 0 1px rgba(10,132,255,.45)}
-.nv-bubble{margin-top:10px;padding:10px 13px;border-radius:12px 12px 12px 4px;background:rgba(100,210,255,.09);box-shadow:inset 0 0 0 .5px rgba(100,210,255,.22);font-size:calc(12.5px*var(--k));line-height:1.5}
+.nv-bubble{margin-top:10px;padding:10px 13px;border-radius:12px 12px 12px 4px;background:rgba(255,200,60,.08);box-shadow:inset 0 0 0 .5px rgba(255,200,60,.24);font-size:calc(12.5px*var(--k));line-height:1.5}
 .nv-bubble[dir=rtl]{border-radius:12px 12px 4px 12px}
-.nv-bubble .who{display:block;font-size:calc(10.5px*var(--k));font-weight:700;color:var(--teal);margin-bottom:3px;letter-spacing:.02em}
+.nv-bubble .who{display:block;font-size:calc(10.5px*var(--k));font-weight:700;color:#ffc83c;margin-bottom:3px;letter-spacing:.02em}
 .nv-hear{margin-top:8px;display:flex;gap:8px;align-items:center}
 .nv-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:12px;transition:opacity 160ms ease-out}
 .nv-cols.wait{opacity:.5;pointer-events:none}
@@ -1517,7 +1517,7 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 #nova .nova-you{color:var(--dim);font-size:calc(13px*var(--k))}
 #nova .nova-you b{color:var(--blue)}
 #nova .nova-say{color:var(--text);font-size:calc(14px*var(--k))}
-#nova .nova-say b{color:var(--teal)}
+#nova .nova-say b{color:#ffc83c}
 #nova .nova-ntc{color:var(--orange);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
 #nova .nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
 
@@ -12131,7 +12131,7 @@ const NOVA_DEMO=[
  {s:'listening',d:2.2,w:'You',c:'Switch back to English.'},
  {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'}];
 Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,hint:null,ctx:null,tctx:null,geo:null,cols:NOVA_COL,
-  x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',state:'resting',morph:novaMorphHook,
+  x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',org:null,state:'resting',morph:novaMorphHook,
   w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),hot:NOVA_HOT.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
   frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,capAt:0,hintT:0,introT:0,
   /* the voice session (phase 2): live from the start until its ended event, sess the running session's number */
@@ -12152,67 +12152,84 @@ function novaFakeVoice(){
   };
 }
 /* ---- the swarm (round 42 A; ported from our mockup, mockups/round42/morph.js) ----
-   Each shape is lines of points, so it reads as built, not sprayed. q multiplies the points along every line, so a
-   shape gets at least NOVA_N distinct points (novaShape). Shapes: globe, torus, double helix, galaxy, nested cubes,
+   Each shape is lines of points, so it reads as built, not sprayed. q multiplies the points along every line (novaShape
+   picks the q that comes closest to NOVA_N points); a is where the points go (an array, or a counter). Shapes: globe, torus, double helix, galaxy, nested cubes,
    rippling sheet (wave), trefoil knot, atom, and round 41 A's dotted gold globe (brahma) */
 const NOVA_N=16000,NOVA_TAU=Math.PI*2,NOVA_MORPH=2.2,NOVA_DELAY=.35,NOVA_TRAVEL=NOVA_MORPH-NOVA_DELAY,NOVA_RIPPLE=.36;
 const novaP=(r,lat,lon)=>[r*Math.cos(lat)*Math.cos(lon),r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
 const NOVA_SHAPES={
-  globe(q){const a=[],n=k=>Math.round(k*q);
+  globe(q,a=[]){const n=k=>Math.round(k*q);
     for(let i=-9;i<=9;i++){const lat=i/9*Math.PI/2*.92,m=n(160);for(let j=0;j<m;j++)a.push(novaP(1,lat,j/m*NOVA_TAU));}
     for(let i=0;i<16;i++){const m=n(120);for(let j=0;j<m;j++)a.push(novaP(1,-Math.PI/2+j/m*Math.PI,i/16*NOVA_TAU));}
     for(let j=0;j<20;j++){const o=(j/19-.5)*.18,m=n(200);for(let k=0;k<m;k++)a.push(novaP(1,o,k/m*NOVA_TAU));}
     return a;},
-  torus(q){const a=[],R=.72,r=.3,n=k=>Math.round(k*q),at=(u,v)=>[(R+r*Math.cos(v))*Math.cos(u),r*Math.sin(v),(R+r*Math.cos(v))*Math.sin(u)];
+  torus(q,a=[]){const R=.72,r=.3,n=k=>Math.round(k*q),at=(u,v)=>[(R+r*Math.cos(v))*Math.cos(u),r*Math.sin(v),(R+r*Math.cos(v))*Math.sin(u)];
     for(let i=0;i<64;i++){const u=i/64*NOVA_TAU,m=n(48);for(let j=0;j<m;j++)a.push(at(u,j/m*NOVA_TAU));}
     for(let j=0;j<6;j++){const v=j/6*NOVA_TAU,m=n(200);for(let i=0;i<m;i++)a.push(at(i/m*NOVA_TAU,v));}
     return a;},
-  helix(q){const a=[],m=Math.round(900*q),c=Math.round(30*q);
+  helix(q,a=[]){const m=Math.round(900*q),c=Math.round(30*q);
     for(let s=0;s<2;s++)for(let i=0;i<m;i++){const t=i/m,ang=t*NOVA_TAU*3+s*Math.PI;for(let k=0;k<3;k++){const rr=.42+k*.02;a.push([rr*Math.cos(ang),t*2-1,rr*Math.sin(ang)]);}}
     for(let i=0;i<36;i++){const t=(i+.5)/36,ang=t*NOVA_TAU*3;for(let k=0;k<c;k++){const f=k/(c-1)*2-1;a.push([.42*f*Math.cos(ang),t*2-1,.42*f*Math.sin(ang)]);}}
     return a;},
-  galaxy(q){const a=[],m=Math.round(900*q),c=Math.round(1200*q);let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
+  galaxy(q,a=[]){const m=Math.round(900*q),c=Math.round(1200*q);let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
     for(let arm=0;arm<4;arm++)for(let i=0;i<m;i++){const t=i/m,ang=arm/4*NOVA_TAU+t*NOVA_TAU*1.25,r=.08+t*.95,w=(rnd()-.5)*.12*(1-t*.5);
       a.push([(r+w)*Math.cos(ang),(rnd()-.5)*.06*(1-t),(r+w)*Math.sin(ang)]);}
     for(let i=0;i<c;i++){const r=Math.pow(rnd(),2)*.3,th=rnd()*NOVA_TAU,ph=Math.acos(2*rnd()-1);a.push([r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph)*.6,r*Math.sin(ph)*Math.sin(th)]);}
     return a;},
-  cubes(q){const a=[],E=[[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]],m=Math.round(90*q),c=Math.round(20*q);
+  cubes(q,a=[]){const E=[[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]],m=Math.round(90*q),c=Math.round(20*q);
     for(const s of [.85,.6,.35]){const V=[];for(let i=0;i<8;i++)V.push([(i&1?1:-1)*s,(i&2?1:-1)*s,(i&4?1:-1)*s]);
       for(const [x,y] of E)for(let k=0;k<m;k++){const t=k/(m-1);a.push(V[x].map((v,d)=>v+(V[y][d]-v)*t));}
       for(let i=0;i<8;i++)for(let k=0;k<c;k++){const t=k/(c-1);a.push(V[i].map(v=>v*(1+.35*t)));}}
     return a;},
-  wave(q){const a=[],m=Math.round(120*q),c=Math.round(80*q);
+  wave(q,a=[]){const m=Math.round(120*q),c=Math.round(80*q);
     for(let i=0;i<40;i++){const z=i/39*2-1;for(let j=0;j<m;j++)a.push([(j/(m-1)*2-1)*.95,0,z*.95]);}
     for(let j=0;j<24;j++){const x=j/23*2-1;for(let i=0;i<c;i++)a.push([x*.95,0,(i/(c-1)*2-1)*.95]);}
     return a;},
-  knot(q){const a=[],m=Math.round(420*q);
+  knot(q,a=[]){const m=Math.round(420*q);
     for(let i=0;i<m;i++){const t=i/m*NOVA_TAU,x=(Math.sin(t)+2*Math.sin(2*t))*.27,y=(Math.cos(t)-2*Math.cos(2*t))*.27,z=-Math.sin(3*t)*.27;
       for(let k=0;k<16;k++){const v=k/16*NOVA_TAU;a.push([x+.09*Math.cos(v),y+.09*Math.sin(v),z+.09*Math.cos(v+1)]);}}
     return a;},
-  atom(q){const a=[],m=Math.round(700*q);
+  atom(q,a=[]){const m=Math.round(700*q);
     for(let o=0;o<3;o++){const tl=o/3*Math.PI,c=Math.cos(tl),s=Math.sin(tl);
       for(let i=0;i<m;i++){const u=i/m*NOVA_TAU;for(let k=0;k<2;k++){const r=.95+k*.03,x=r*Math.cos(u),y=r*Math.sin(u)*.32;a.push([x*c,y,x*s]);}}}
-    const g=NOVA_SHAPES.globe(q);for(let i=0;i<g.length;i+=3)a.push(g[i].map(v=>v*.33));
+    /* counting (novaShape) needs only the inner globe's count */
+    const real=Array.isArray(a),g=NOVA_SHAPES.globe(q,real?[]:{length:0,push(){this.length++;}});
+    for(let i=0;i<g.length;i+=3)real?a.push(g[i].map(v=>v*.33)):a.push();
     return a;},
-  brahma(q){const a=[],n=k=>Math.round(k*q);
+  brahma(q,a=[]){const n=k=>Math.round(k*q);
     for(let i=-15;i<=15;i++){const lat=i/15*Math.PI/2*.95,m=n(i%3?60:140);for(let j=0;j<m;j++)a.push(novaP(1,lat,j/m*NOVA_TAU));}
     for(let i=0;i<4;i++)for(let j=0;j<14;j++){const o=(j/13*2-1)*.12,m=n(90);for(let k=0;k<m;k++)a.push(novaP(1,-Math.PI/2+k/m*Math.PI,i/4*NOVA_TAU+o));}
     for(let j=0;j<16;j++){const o=(j/15*2-1)*.17,m=n(160);for(let k=0;k<m;k++)a.push(novaP(1,o,k/m*NOVA_TAU));}
     for(let s=0;s<8;s++){const tr=3+s%3,ph=s/8*NOVA_TAU,m=n(160);for(let i=0;i<m;i++){const u=i/m;a.push(novaP(.45,u*Math.PI-Math.PI/2,u*tr*NOVA_TAU+ph));}}
     return a;}};
 const NOVA_SHAPE_NAMES=Object.keys(NOVA_SHAPES);
-/* each state's spin (radians a second) and size, blended by NOVA.w (morph.js's values) */
+/* each shape's density for NOVA_N points (novaShape): 15,944 to 16,000 points, so at most 56 repeats */
+const NOVA_Q={globe:1.78749,torus:3.73958,helix:2.46944,galaxy:3.33374,cubes:4.30555,wave:2.38124,knot:2.38214,atom:2.22749,brahma:1.37499};
+/* each state's spin (radians a second, morph.js's) and size, blended by NOVA.w. NOVA_K x the size is the shape's
+   radius in boxes: the largest (speaking, full voice) ends about 0.31 of the box from the middle, so it stays below
+   the "Mic on" chip (9% down) and above the captions (84% down) with a gap at every size */
 const NOVA_SPIN={resting:.12,listening:.25,thinking:.6,working:.9,speaking:.5};
-const NOVA_SCALE={resting:.86,listening:.92,thinking:.9,working:.94,speaking:.98};
+const NOVA_SCALE={resting:.86,listening:.9,thinking:.89,working:.91,speaking:.92};
+const NOVA_K=.31;
 const NOVA_GOLD=[255,200,60];
 /* a shape, built on first use and kept: resampled to NOVA_N dots, ordered by their angle around the vertical axis
    then height (so a morph travels coherently), and scaled so its farthest point (the sheet with its highest ripple)
    is 1 from the middle, which is what lets every shape fit Nova's box (novaRender) */
 function novaShape(G,name){
   if(G.shapes[name])return G.shapes[name];
-  const n=NOVA_N,wave=name==='wave';
-  let q=1,src=NOVA_SHAPES[name](q);
-  while(src.length<n){q*=Math.max(1.05,n/src.length);src=NOVA_SHAPES[name](q);}
+  const n=NOVA_N,wave=name==='wave',build=NOVA_SHAPES[name];
+  /* the density q whose point count is the largest not over NOVA_N (bisected on counts only): resampling then only
+     repeats a few points (a repeat sits on its twin) and never drops one, so no line gets a gap */
+  let src=build(NOVA_Q[name]||1,[]);
+  /* NOVA_Q holds that q for NOVA_N = 16,000 (found by this search); a changed shape or count searches again */
+  if(src.length>n||src.length<n-100){
+    const count=q=>{const c={length:0,push(){this.length++;}};build(q,c);return c.length;};
+    const q0=n/count(1);let lo=q0*.97,hi=q0*1.03;
+    while(count(lo)>n)lo*=.97;
+    while(count(hi)<=n)hi*=1.03;
+    for(let i=0;i<20&&hi-lo>lo*2e-5;i++){const m=(lo+hi)/2;if(count(m)<=n)lo=m;else hi=m;}
+    src=build(lo,[]);
+  }
   const pts=new Array(n),key=new Float64Array(n),ord=new Int32Array(n);
   for(let i=0;i<n;i++){const p=src[Math.floor(i*src.length/n)];pts[i]=p;key[i]=Math.atan2(p[2],p[0])*10+p[1];ord[i]=i;}
   ord.sort((a,b)=>key[a]-key[b]);
@@ -12227,13 +12244,27 @@ function novaShape(G,name){
 function novaGeo(){
   const t0=performance.now(),n=NOVA_N;
   const G={shapes:{},from:new Float32Array(n*3),base:new Float32Array(n*3),D:new Float32Array(n),R:new Float32Array(n),
-    to:null,name:'globe',mt:NOVA_MORPH,t:0,next:7+Math.random()*3,spin:0,disp:0};
+    to:null,name:'globe',mt:NOVA_MORPH,t:0,next:7+Math.random()*3,spin:0,disp:0,share:0,sFrom:0,sf:1};
   let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
   for(let i=0;i<n;i++){G.D[i]=rnd()*NOVA_DELAY;let r=0,f=.5;for(let b=i;b;b>>=1,f/=2)if(b&1)r+=f;G.R[i]=r;}
   G.to=novaShape(G,'globe');G.from.set(G.to.p);
   log.info('nova','swarm built',{ms:Math.round(performance.now()-t0),dots:n});
+  novaPrebuild(G);
   return G;
 }
+/* the other shapes, one per idle moment after mount, so a timed morph never waits for a build */
+function novaPrebuild(G){
+  const left=NOVA_SHAPE_NAMES.find(n=>!G.shapes[n]);if(!left)return;
+  const idle=window.requestIdleCallback||(f=>setTimeout(f,300));
+  idle(()=>{novaShape(G,left);novaPrebuild(G);},{timeout:10000});
+}
+/* the share of the dots a box of S px draws: 6,000 at 420 px, all 16,000 at 1280 */
+const novaShare=S=>Math.max(6000,Math.min(NOVA_N,6000+(NOVA_N-6000)*(S-420)/860))/NOVA_N;
+/* the depth look of a dot at u (0 back, 1 front; morph.js's four buckets made continuous): its alpha, and how far its
+   color goes from the state's tint (0) through gold (1) to the bright front gold (2) */
+const novaDepthA=u=>u<.125?.22:u<.375?.22+(u-.125)*.8:u<.625?.42+(u-.375)*1.12:u<.875?.7+(u-.625)*1.2:1;
+const novaDepthC=u=>u<.375?0:u<.625?(u-.375)*4:u<.875?1+(u-.625)*4:2;
+const NOVA_DEPTH=8;
 /* every dot's place before the voice pulse (the morph and the sheet's ripple), for the dots whose rank is under
    share, into out (out may be G.from: each dot reads its own place before writing it) */
 function novaBases(G,out,share){
@@ -12263,8 +12294,8 @@ function novaMorphHook(name){
 }
 /* one frame of the swarm (morph.js's frame): time is the swarm's own clock (real elapsed time, clamped by novaTick),
    so nothing jumps after a pause. The voice level is eased once more (attack 140 ms, release 380 ms) and becomes one
-   slow breathing wave across the whole shape (4%), never per-dot noise. Dots go into four depth buckets, one Path2D
-   each, brighter and larger in front; the back two take the state's tint. The heart glows in the state's colors. The
+   slow breathing wave across the whole shape (4%), never per-dot noise. A dot's size grows smoothly from back to front;
+   its brightness and color come from eight depth buckets (one Path2D each), the back ones tinted by the state. The heart glows in the state's colors. The
    bloom: the drawn frame, copied once at half resolution through one blur, onto the canvas under the dots */
 function novaRender(dt,reduce){
   const G=NOVA.geo,ctx=NOVA.ctx,S=NOVA.cur,w=NOVA.w,col=NOVA.col,hot=NOVA.hot;
@@ -12282,27 +12313,37 @@ function novaRender(dt,reduce){
   let spin=0,scale=0;
   for(const s of NOVA_STATES){spin+=w[s]*NOVA_SPIN[s];scale+=w[s]*NOVA_SCALE[s];}
   G.spin+=dt*(reduce?.04:spin);
-  /* a smaller box draws a share of the dots: 6,000 at 420 px, all 16,000 at 1280 */
-  const share=Math.max(6000,Math.min(NOVA_N,6000+(NOVA_N-6000)*(S-420)/860))/NOVA_N;
+  /* the box's share of the dots changes only once its size has settled (never during a wheel resize), and the dots
+     it adds or drops fade over 0.4 s, so none pops */
+  const want=novaShare(S);
+  if(!G.share){G.share=G.sFrom=want;G.sf=1;}
+  else if(G.sf>=1&&want!==G.share&&NOVA.ease===NOVA.size){G.sFrom=G.share;G.share=want;G.sf=0;}
+  if(G.sf<1){G.sf=Math.min(1,G.sf+dt/.4);if(G.sf>=1)G.sFrom=G.share;}
+  const lo=Math.min(G.share,G.sFrom),hi=Math.max(G.share,G.sFrom),fu=G.sf*G.sf*(3-2*G.sf),fk=G.share>G.sFrom?fu:1-fu;
   let P=G.to.p;
-  if(G.mt<NOVA_MORPH||G.to.wave){novaBases(G,G.base,share);P=G.base;}
+  if(G.mt<NOVA_MORPH||G.to.wave){novaBases(G,G.base,hi);P=G.base;}
   /* the farthest point is 1 (novaShape), 1.04 with the pulse: drawn at most 1.073 k from the middle (the camera's
-     perspective), 0.38 of the box, so the dots and their bloom stay inside it */
-  const c=S/2,k=S*.36*scale,cam=4.2,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(.32),st=Math.sin(.32);
-  const r0=Math.max(.75,S/1000),pa=G.disp*.04,ph=G.t*2.4,R=G.R;
-  const B=[new Path2D(),new Path2D(),new Path2D(),new Path2D()];
+     perspective), with k at most NOVA_K x 0.92: 0.306 of the box, between the chip and the captions */
+  const c=S/2,k=S*NOVA_K*scale,cam=4.2,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(.32),st=Math.sin(.32);
+  const r0=Math.max(.75,S/1000),pa=G.disp*.04,ph=G.t*2.4,R=G.R,ND=NOVA_DEPTH;
+  /* eight depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth */
+  const B=[],FB=[];for(let b=0;b<ND;b++){B.push(new Path2D());FB.push(hi>lo?new Path2D():null);}
   for(let i=0,j=0;i<NOVA_N;i++,j+=3){
-    if(R[i]>=share)continue;
+    const rk=R[i];if(rk>=hi)continue;
     let x=P[j],y=P[j+1],z=P[j+2];
     if(pa){const p=1+pa*(.65+.35*Math.sin(y*2.2+ph));x*=p;y*=p;z*=p;}
     const X=x*cs-z*sn;let Z=x*sn+z*cs;const Y=y*ct-Z*st;Z=y*st+Z*ct;
-    const f=cam/(cam-Z),px=c+X*f*k,py=c-Y*f*k,bk=Z<=-.5?0:Z<0?1:Z<.5?2:3,r=r0*(.7+bk*.22)*f;
-    B[bk].moveTo(px+r,py);B[bk].arc(px,py,r,0,NOVA_TAU);
+    const u=Z<=-1?0:Z>=1?1:(Z+1)/2,f=cam/(cam-Z),px=c+X*f*k,py=c-Y*f*k,r=r0*(.7+.66*u)*f,b=u>=1?ND-1:(u*ND)|0;
+    const T=rk<lo?B[b]:FB[b];T.moveTo(px+r,py);T.arc(px,py,r,0,NOVA_TAU);
   }
   ctx.clearRect(0,0,S,S);
   ctx.globalCompositeOperation='lighter';
-  const back=novaMix(NOVA_GOLD,col,.35),cg=[back,back,NOVA_GOLD,novaMix(NOVA_GOLD,[255,250,220],.25)],ca=[.22,.42,.7,1];
-  for(let b=0;b<4;b++){ctx.fillStyle=novaRgba(cg[b],ca[b]);ctx.fill(B[b]);}
+  const back=novaMix(NOVA_GOLD,col,.35),front=novaMix(NOVA_GOLD,[255,250,220],.25);
+  for(let b=0;b<ND;b++){
+    const u=(b+.5)/ND,a=novaDepthA(u),m=novaDepthC(u),cl=m<=1?novaMix(back,NOVA_GOLD,m):novaMix(NOVA_GOLD,front,m-1);
+    ctx.fillStyle=novaRgba(cl,a);ctx.fill(B[b]);
+    if(FB[b]&&fk>0){ctx.fillStyle=novaRgba(cl,a*fk);ctx.fill(FB[b]);}
+  }
   /* the heart */
   const hr=S*.09*(1+G.disp*.3+(reduce?0:.04*Math.sin(G.t*1.6))),hR=hr*2.4;
   const g=ctx.createRadialGradient(c,c,0,c,c,hR);
@@ -12315,23 +12356,33 @@ function novaRender(dt,reduce){
   if(NOVA.blur){tc.filter=`blur(${(2.5*NOVA.dpr).toFixed(2)}px)`;tc.globalAlpha=.9;tc.drawImage(NOVA.cv,0,0,tv.width,tv.height);tc.filter='none';tc.globalAlpha=1;}
 }
 /* the canvases follow the drawn size at the device pixel ratio: the dots' canvas at full resolution (drawn in CSS
-   px), the bloom's at half */
+   px), the bloom's at half. Both are shown at the dots' canvas's exact device size (a fractional ratio such as 1.25
+   gives a CSS size like 336.8 px), so the browser never resamples the dots */
 function novaFit(){
   const px=Math.round(NOVA.ease),dpr=Math.max(1,devicePixelRatio||1);
   if(px===NOVA.cur&&dpr===NOVA.dpr)return false;
-  NOVA.cur=px;NOVA.dpr=dpr;NOVA.el.style.width=NOVA.el.style.height=px+'px';
-  for(const c of [NOVA.cv,NOVA.tv]){const d=c===NOVA.tv?dpr/2:dpr;c.width=c.height=Math.max(1,Math.round(px*d));c.style.width=c.style.height=px+'px';}
-  NOVA.ctx.setTransform(dpr,0,0,dpr,0,0);
+  const newDpr=dpr!==NOVA.dpr;NOVA.cur=px;NOVA.dpr=dpr;if(newDpr||!NOVA.org)novaOrigin();NOVA.el.style.width=NOVA.el.style.height=px+'px';
+  const dev=Math.max(1,Math.round(px*dpr)),css=dev/dpr+'px';
+  NOVA.cv.width=NOVA.cv.height=dev;NOVA.tv.width=NOVA.tv.height=Math.max(1,Math.round(dev/2));
+  for(const c of [NOVA.cv,NOVA.tv])c.style.width=c.style.height=css;
+  NOVA.ctx.setTransform(dev/px,0,0,dev/px,0,0);
   return true;
+}
+/* the place, on the device pixel grid (so the dots' canvas lands on whole device pixels): NOVA.org is where #nova's
+   containing block starts on the page, read only when the board's size or the pixel ratio changes (novaOrigin) */
+function novaOrigin(){
+  const p=NOVA.el?.offsetParent;if(!p)return;
+  const r=p.getBoundingClientRect();NOVA.org={x:r.left+p.clientLeft,y:r.top+p.clientTop};
 }
 function novaPlace(){
   if(!NOVA.cur)return;
-  const tf=`translate(${(NOVA.x-NOVA.cur/2).toFixed(1)}px,${(NOVA.y-NOVA.cur/2).toFixed(1)}px)`;
+  const d=NOVA.dpr||1,o=NOVA.org||{x:0,y:0},g=(v,b)=>(Math.round((v+b)*d)/d-b).toFixed(3);
+  const tf=`translate(${g(NOVA.x-NOVA.cur/2,o.x)}px,${g(NOVA.y-NOVA.cur/2,o.y)}px)`;
   if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;}
 }
 /* one drawn frame: the demo's script, the states' blend, the level, the size, then the swarm; dt 0 draws in place */
 function novaTick(now,dt){
-  if(dt==null)dt=Math.min(.05,NOVA.last?now-NOVA.last:.016);
+  if(dt==null)dt=Math.max(0,Math.min(.05,NOVA.last?now-NOVA.last:.016));
   NOVA.last=now;NOVA.frames++;
   const D=NOVA.demo;
   if(D&&now>=D.end){
@@ -12352,9 +12403,9 @@ function novaTick(now,dt){
   novaFit();novaPlace();
   novaRender(dt,RM.matches);
 }
-/* at rest: resting, blended in, at its size, not dragged, no demo playing, no morph running (a morph draws at the
-   live 60 fps, the controller's ruling: every effect smooth; at rest unfocused no frame runs, so no morph starts) */
-const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!(NOVA.geo&&NOVA.geo.mt<NOVA_MORPH);
+/* at rest: resting, blended in, at its size, not dragged, no demo playing, no morph or dot fade running (those draw
+   at the live 60 fps, the controller's ruling: every effect smooth; at rest unfocused no frame runs, so no morph starts) */
+const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
 const novaVisible=()=>!!NOVA.el&&!NOVA.el.hidden;
 function novaRun(){
   if(!novaVisible()||document.hidden)return false;
@@ -12384,7 +12435,7 @@ function novaClampAll(){
   const h=NOVA.size/2;
   NOVA.x=clamp(h,NOVA.x??W-h,W-h);NOVA.y=clamp(h,NOVA.y??H-h,H-h);
   if(NOVA.el.hidden)return;
-  novaPlace();
+  novaOrigin();novaPlace();
   /* not drawing (resting while Helm is unfocused): one frame at the new size and place */
   if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}
 }
@@ -12605,7 +12656,8 @@ function novaInit(){
   }catch(e){log.error('nova','could not start',{reason:e?.message??String(e)});}
 }
 addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.addEventListener('visibilitychange',novaSync);
-RM.addEventListener('change',novaSync);
+/* reduced motion turned on: one frame at once, which puts the swarm back on the globe even at rest (no loop then) */
+RM.addEventListener('change',()=>{if(RM.matches&&novaVisible()&&NOVA.geo&&!document.hidden)novaTick(performance.now()/1000,0);novaSync();});
 addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
 
 /* ==================== Drift: a game behind the windows (round 19) ====================

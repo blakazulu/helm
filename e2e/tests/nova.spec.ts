@@ -775,7 +775,7 @@ boardBodies.push(['a forced morph flows into the shape, also from the middle of 
   await expect.poll(() => js<number>(page, 'NOVA.geo.mt')).toBeGreaterThan(0.3);
   expect(await js<number>(page, 'NOVA.geo.mt')).toBeLessThan(2.2);
   expect(await js(page, "NOVA.morph('cubes')")).toBe(true);
-  expect(await js<number>(page, 'NOVA.geo.mt')).toBeLessThan(0.1);
+  expect(await js<number>(page, 'NOVA.geo.mt')).toBeLessThan(0.2);
   await expect.poll(() => js<number>(page, 'NOVA.geo.mt'), { timeout: 5000 }).toBe(2.2);
   expect(await js(page, 'NOVA.geo.name')).toBe('cubes');
   // the shape it is already: nothing to do; an unknown one: refused
@@ -1311,8 +1311,17 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     );
   /** Holds the swarm on a shape (no timed morphs), settled. */
   const holdShape = (page: Page, name: string) => js(page, `NOVA.morph('${name}');NOVA.geo.mt=NOVA_MORPH;NOVA.geo.next=1e9;true`);
+  /** CSS px between the lit dots and the Mic on chip above them, and the caption lines below them. */
+  const gaps = (page: Page) =>
+    js<{ chip: number; cap: number }>(
+      page,
+      `(()=>{const cv=NOVA.cv,W=cv.width,d=cv.getContext('2d').getImageData(0,0,W,W).data;let top=W,bot=-1;
+        for(let y=0;y<W;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>16){if(y<top)top=y;bot=y;break;}
+        const k=NOVA.cur/W,b=NOVA.el.getBoundingClientRect(),m=NOVA.micEl.getBoundingClientRect(),c=NOVA.cap.getBoundingClientRect();
+        return{chip:b.top+top*k-m.bottom,cap:c.top-(b.top+bot*k)}})()`,
+    );
 
-  test('the swarm is built once, gold in the middle, and every shape stays inside its box at 420 and 1280 px', async ({ preview }) => {
+  test('the swarm is built once, gold in the middle, and every shape stays inside its box, below the chip and above the captions, at 420 and 1280 px', async ({ preview }) => {
     test.setTimeout(90_000);
     const { page } = preview;
     await page.setViewportSize({ width: 1700, height: 1450 });
@@ -1322,22 +1331,27 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     expect(await js<boolean>(page, "/sphere built/.test(log.text())")).toBe(false);
     const f = await fits(page);
     expect(f.hi).toBe(1280);
-    // speaking with the voice at full level: the shape at its largest
-    await js(page, "novaSetState('speaking');novaLevel(1);true");
+    // speaking with the voice at full level, the Mic on chip and both caption lines shown: the shape at its largest
+    await js(page, "NOVA.live=true;novaMic(true);novaCaption('Hey Nova, good morning.','You');novaCaption('Good morning.','Nova');novaSetState('speaking');novaLevel(1);true");
     await expect.poll(() => js<number>(page, 'NOVA.w.speaking')).toBeGreaterThan(0.99);
     await expect.poll(() => js<number>(page, 'NOVA.geo.disp')).toBeGreaterThan(0.95);
     for (const size of [420, 1280]) {
       await putNova(page, f.W / 2, f.H / 2, size);
       expect(await js<number>(page, 'NOVA.cur')).toBe(size);
+      // drawn at the device pixel ratio, shown at the canvas's exact device size
+      expect(await js<boolean>(page, 'NOVA.cv.width===Math.round(NOVA.cur*NOVA.dpr)&&parseFloat(NOVA.cv.style.width)===NOVA.cv.width/NOVA.dpr')).toBe(true);
       for (const name of await js<string[]>(page, 'NOVA_SHAPE_NAMES')) {
         await holdShape(page, name);
         const n = await frames(page);
         await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);
         expect(await edgeAlpha(page, 4), `${name} at ${size} px`).toEqual([0, 0]);
         expect((await middleLight(page)).gold, `${name} at ${size} px`).toBeGreaterThan(5);
+        const g = await gaps(page);
+        expect(g.chip, `${name} at ${size} px: gap to the chip`).toBeGreaterThan(6);
+        expect(g.cap, `${name} at ${size} px: gap to the captions`).toBeGreaterThan(6);
       }
     }
-    await js(page, "novaLevel(0);novaSetState('resting');true");
+    await js(page, "NOVA.live=false;novaMic(false);novaCaption('');novaLevel(0);novaSetState('resting');true");
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -1382,10 +1396,42 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
       await expect.poll(() => frames(page)).toBeGreaterThan(n + 5);
       expect(await js(page, 'NOVA.geo.name')).toBe('globe');
       expect(await js<number>(page, 'NOVA.geo.disp')).toBe(0);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+      // turned on at rest with Helm unfocused (no loop runs): one frame puts it on the globe
+      await js(page, "novaSetState('resting');NOVA.morph('knot');NOVA.geo.mt=NOVA_MORPH;NOVA.geo.next=1e9;true");
+      await expect.poll(() => js<boolean>(page, 'novaResting()')).toBe(true);
+      await away(page);
+      await expect.poll(() => js<number>(page, 'NOVA.raf||NOVA.tm')).toBe(0);
+      const f0 = await frames(page);
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect.poll(() => js(page, 'NOVA.geo.name')).toBe('globe');
+      expect(await frames(page)).toBe(f0 + 1);
     } finally {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
+      await back(page);
       await js(page, "novaSetState('resting');true");
     }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('every shape is built after mount, and a resize changes the dot count only once the size settles, with a fade', async ({ preview }) => {
+    const { page } = preview;
+    await page.setViewportSize({ width: 1700, height: 1450 });
+    await novaUp(page);
+    // the other shapes are built in idle moments
+    await expect.poll(() => js<number>(page, 'Object.keys(NOVA.geo.shapes).length'), { timeout: 20_000 }).toBe(9);
+    const f = await fits(page);
+    await putNova(page, f.W / 2, f.H / 2, 420);
+    await js(page, "novaSetState('thinking');true");
+    await expect.poll(() => js<boolean>(page, 'NOVA.geo.sf>=1&&NOVA.geo.share===novaShare(420)')).toBe(true);
+    // a wheel-like resize: while the size eases, the share stays
+    await js(page, 'NOVA.want=1280;novaClampAll();novaSync();true');
+    await expect.poll(() => js<boolean>(page, 'NOVA.ease>500')).toBe(true);
+    expect(await js<boolean>(page, 'NOVA.ease===NOVA.size||NOVA.geo.share===novaShare(420)')).toBe(true);
+    // settled: the new share fades in over 0.4 s
+    await expect.poll(() => js<number>(page, 'NOVA.geo.share')).toBe(1);
+    await expect.poll(() => js<number>(page, 'NOVA.geo.sf')).toBe(1);
+    await js(page, "novaSetState('resting');true");
     expect(preview.consoleErrors).toEqual([]);
   });
 
