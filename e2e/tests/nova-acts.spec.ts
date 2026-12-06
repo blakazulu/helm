@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
@@ -50,6 +51,12 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act.description).not.toContain('term.copy');
   expect(act.description).not.toContain('agent.answer');
   expect(act.description).not.toContain('side.purge');
+  // labels the model can act on, and win.max once (win.fill is the same action)
+  expect(act.description).toContain('\nship.open: Open Ship: commit, push and merge');
+  expect(act.description).toContain('\nside.focus-list: Show the sidebar file list');
+  expect(act.description).toContain('\napp.drift: Start or stop Drift, a game');
+  expect(act.description).toContain('\nwin.max: ');
+  expect(act.description).not.toContain('win.fill');
   // the actions that would end the talk unanswered: hiding Nova, the tour (its Nova step holds Nova)
   expect(act.description).not.toContain('app.nova');
   expect(act.description).not.toContain('app.tour');
@@ -75,8 +82,9 @@ bodies.push(['every KEYS id is runnable by helm_action or in NOVA_SKIP with a re
   expect(noReason).toEqual([]);
   // the actions the plan names are runnable
   for (const id of ['app.settings', 'app.shortcuts', 'app.control', 'app.sidebar', 'app.bigger', 'app.smaller', 'app.size0',
-    'win.fill', 'win.layouts', 'search.names', 'search.content', 'agent.panel', 'agent.next', 'claude.open', 'claude.close', 'win.grid'])
+    'win.max', 'win.layouts', 'search.names', 'search.content', 'agent.panel', 'agent.next', 'claude.open', 'claude.close', 'win.grid'])
     expect(await js<boolean>(page, `novaActable(${JSON.stringify(id)})`), id).toBe(true);
+  expect(await js<boolean>(page, "novaActable('win.fill')")).toBe(false);
   expect(errors).toEqual([]);
 }]);
 
@@ -160,19 +168,27 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   } finally {
     await js(page, `setSize(${size});true`);
   }
+  // a toggle says where it left things
   const folded = await js<boolean>(page, 'SIDE.collapsed');
-  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true });
+  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is shown.' : 'The sidebar is folded.' });
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(!folded);
-  await run(page, 'helm_action', { id: 'app.sidebar' });
+  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is folded.' : 'The sidebar is shown.' });
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(folded);
+  // an action that would do nothing says why: the search bar never opens over Settings
+  await js(page, "openPrefs('settings',true);true");
+  const over = await run(page, 'helm_action', { id: 'search.names' });
+  expect(over.ok).toBeUndefined();
+  expect(over.error).toContain('Settings is open');
+  expect(await js<boolean>(page, 'SP.open')).toBe(false);
+  await js(page, 'closePrefs(true);true');
   expect(await run(page, 'helm_action', { id: 'search.names' })).toEqual({ ok: true });
   expect(await js<string>(page, "SP.open&&SP.mode")).toBe('names');
   expect(await run(page, 'helm_action', { id: 'search.close' })).toEqual({ ok: true });
   expect(await js<boolean>(page, 'SP.open')).toBe(false);
   const panel = await js<boolean>(page, '!!CK.panel');
-  expect(await run(page, 'helm_action', { id: 'agent.panel' })).toEqual({ ok: true });
+  expect(await run(page, 'helm_action', { id: 'agent.panel' })).toEqual({ ok: true, said: panel ? 'The agent panel is closed.' : 'The agent panel is open.' });
   expect(await js<boolean>(page, '!!CK.panel')).toBe(!panel);
-  await run(page, 'helm_action', { id: 'agent.panel' });
+  expect((await run(page, 'helm_action', { id: 'agent.panel' })).said).toBe(panel ? 'The agent panel is open.' : 'The agent panel is closed.');
   // the Claude list's close is fine when it is not open; its open says why it cannot
   expect(await run(page, 'helm_action', { id: 'claude.close' })).toEqual({ ok: true });
   expect(await run(page, 'helm_action', { id: 'claude.open' })).toEqual({ error: 'The Claude list is not open' });
@@ -274,6 +290,74 @@ bodies.push(['a call called off while it waits in the queue never runs', async (
   } finally {
     await js(page, 'novaToolAnswer=window.__ta;delete NOVA_TOOLS.__slow;delete NOVA_TOOLS.__hit;NOVA_CALLS.clear();true');
   }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits end in time', async (page, errors, w) => {
+  await ready(page, w);
+  // novaLeft: at most the wait asked for, never past 27 s from the call's start
+  expect(await js<number>(page, 'novaLeft({t0:performance.now()},5000)')).toBeGreaterThan(4900);
+  const left = await js<number>(page, 'novaLeft({t0:performance.now()-26000},5000)');
+  expect(left).toBeGreaterThan(500);
+  expect(left).toBeLessThanOrEqual(1000);
+  expect(await js<number>(page, 'novaLeft({t0:performance.now()-40000},5000)')).toBe(0);
+  // a call from the session is stamped on arrival (the queue's wait counts)
+  await js(page, `(()=>{window.__ta=novaToolAnswer;novaToolAnswer=()=>{};let go;window.__go=new Promise(r=>{go=r});window.__open=go;
+    NOVA_TOOLS.__slow={decl:{name:'__slow'},run:async()=>{await __go;return{ok:true}}};
+    novaToolCall({id:'b1',name:'__slow',args:{}});return true})()`);
+  try {
+    expect(await js<boolean>(page, "typeof NOVA_CALLS.get('b1').t0==='number'")).toBe(true);
+  } finally {
+    await js(page, "__open();NOVA_TQ.then(()=>{novaToolAnswer=window.__ta;delete NOVA_TOOLS.__slow;NOVA_CALLS.clear()}).then(()=>true)");
+  }
+  // an action that never ends, in a call 26.5 s old: it answers within the budget, not after the 5 s settle
+  await js(page, "window.__grid=HK_RUN['win.grid'];HK_RUN['win.grid']=()=>new Promise(()=>{});true");
+  try {
+    const took = await js<number>(page, "(async()=>{const t=performance.now();await novaRunTool('helm_action',{id:'win.grid'},{cancelled:false,t0:performance.now()-26500});return performance.now()-t})()");
+    expect(took).toBeLessThan(2000);
+  } finally {
+    await js(page, "HK_RUN['win.grid']=window.__grid;true");
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the user\'s turns: a caption of theirs counts once when it starts and once when it ends', async (page, errors, w) => {
+  await ready(page, w);
+  const n0 = await js<number>(page, 'NOVA_HEARD.fresh=true;NOVA_HEARD.n');
+  // pieces of one caption: one when it starts, one when it is done
+  await js(page, 'novaHeard(false);novaHeard(false);novaHeard(false);true');
+  expect(await js<number>(page, 'NOVA_HEARD.n')).toBe(n0 + 1);
+  await js(page, 'novaHeard(true);true');
+  expect(await js<number>(page, 'NOVA_HEARD.n')).toBe(n0 + 2);
+  // the next caption starts a new turn
+  await js(page, 'novaHeard(false);true');
+  expect(await js<number>(page, 'NOVA_HEARD.n')).toBe(n0 + 3);
+  await js(page, 'novaHeard(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['typing into Claude: no Enter when a menu came up meanwhile; Esc clears what Helm thinks is typed', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, "window.__ct=openAgent(rootPath);true");
+  await expect.poll(() => js<boolean>(page, '!!(window.__ct.sess&&window.__ct.term)'), { timeout: 30_000 }).toBe(true);
+  await js(page, `(()=>{const t=window.__ct;window.__wr=[];window.__w0=t.sess.write;t.sess.write=d=>{__wr.push(d)};
+    window.__scr=AGP.screen;AGP.screen=l=>({...__scr(l),ask:{menu:true,kind:'choice',q:'Pick one',opts:[]}});return true})()`);
+  try {
+    await js(page, "novaType(window.__ct,'hello');true");
+    await expect.poll(() => js<string>(page, "$('#toast').textContent"), { timeout: 5_000 }).toContain('did not press Enter');
+    expect(await js<string[]>(page, '__wr')).toEqual(['hello']);
+    expect(await js<boolean>(page, '!!window.__ct.novaTyping')).toBe(false);
+  } finally {
+    await js(page, 'AGP.screen=window.__scr;window.__ct.sess.write=window.__w0;true');
+  }
+  // Esc, Ctrl+U and Ctrl+C clear the line Helm keeps for the input box; an arrow key does not
+  for (const k of ['\x1b', '\x15', '\x03']) {
+    await js(page, `(()=>{const t=window.__ct;t.ckLine='half typed';ckTyped(t,${JSON.stringify(k)});return true})()`);
+    expect(await js<string>(page, 'window.__ct.ckLine'), JSON.stringify(k)).toBe('');
+  }
+  await js(page, "(()=>{const t=window.__ct;t.ckLine='half typed';ckTyped(t,'\\x1b[A');return true})()");
+  expect(await js<string>(page, 'window.__ct.ckLine')).toBe('half typed');
+  await js(page, 'window.__ct.ckLine="";closeTile(window.__ct);delete window.__ct;true');
   expect(errors).toEqual([]);
 }]);
 
@@ -427,8 +511,9 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
       expect((await run(page, 'send_to_claude', { target: 'gamma-two', instructions: 'hi' })).error).toBe('No Claude window is open in gamma-two.');
       expect((await run(page, 'send_to_claude', { target: 'alpha', instructions: '  ' })).error).toBeTruthy();
-      // the log has the tool's line, never what was typed or named
-      expect(await js<boolean>(page, "log.text().includes('gamma')")).toBe(false);
+      // Nova's own log lines have the tool's line, never what was typed or named (other areas log their own way)
+      expect(await js<boolean>(page, "JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes('gamma')")).toBe(false);
+      expect(await js<boolean>(page, "JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes('push')")).toBe(false);
     } finally {
       fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
       fs.rmSync(path.join(sandbox, 'gamma-two'), { recursive: true, force: true });
@@ -467,6 +552,40 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
       await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
       fs.rmSync(delta, { recursive: true, force: true });
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Nova acts: open_claude called off (app)', { tag: ['@app', '@nova', '@cockpit'] }, () => {
+  test('called off while it waits for Claude: the window stays, a note says nothing was typed, and nothing is typed later', async ({ app, sandbox }) => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    await expect.poll(() => js(page, "REAL&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
+    await ready(page, 'app');
+    await js(page, 'makeAgent=window.__realAgent;true');
+    const echo = path.join(sandbox, 'echo');
+    fs.mkdirSync(echo, { recursive: true });
+    const log = path.join(sandbox, '.helm-e2e', 'nova-off.jsonl');
+    const prompts = () => records(log).filter((r) => r.ev === 'prompt').map((r) => r.text);
+    try {
+      // Claude asks to trust the folder, so the call waits inside itself
+      await useFake(page, log, { FAKE_CLAUDE_TRUST: '1' });
+      await js(page, "window.__ctx={cancelled:false};window.__oc=novaRunTool('open_claude',{project:'echo',instructions:'push'},window.__ctx);true");
+      await expect.poll(() => js<string>(page, `${claudeIn(echo)}?.ag?.st`), { timeout: 30_000 }).toBe('waiting');
+      await js(page, 'window.__ctx.cancelled=true;true');
+      expect(await js<Answer>(page, 'window.__oc')).toEqual({ error: 'Called off.' });
+      expect(await js<string>(page, "$('#toast').textContent")).toBe('Claude in echo is open; Nova typed nothing');
+      expect(await js<boolean>(page, `!!${claudeIn(echo)}`)).toBe(true);
+      // the user answers the question later: Nova types nothing
+      await js(page, `${claudeIn(echo)}.term.input('1')`);
+      await expect.poll(() => records(log).some((x) => x.ev === 'pick'), { timeout: 20_000 }).toBe(true);
+      await page.waitForTimeout(1500);
+      expect(prompts()).toEqual([]);
+    } finally {
+      await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
+      await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
+      fs.rmSync(echo, { recursive: true, force: true });
     }
     expect(app.consoleErrors).toEqual([]);
   });
@@ -512,6 +631,8 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
 type Listed = Answer & { items?: string[]; count?: number };
 const runL = (page: Page, name: string, args: unknown) => run(page, name, args) as Promise<Listed>;
 const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+/** The user says something (a caption of theirs starts and ends), as after Nova read a plan. */
+const yes = (page: Page) => js(page, 'novaHeard(false);novaHeard(true);true');
 
 test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@sidebar', '@search'] }, () => {
   test.describe.configure({ mode: 'serial' });
@@ -529,6 +650,30 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
     expect(JSON.stringify(tools).length).toBeLessThan(16_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a git project one level down is found without opening its folder in the sidebar', async ({ app, sandbox }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await ready(page, 'app');
+    const orion = path.join(sandbox, 'team', 'orion');
+    write(path.join(orion, 'todo.txt'), 'x\n');
+    execFileSync('git', ['init', '-q'], { cwd: orion });
+    try {
+      // the sidebar never listed team's folders, so only the name index knows orion is a project
+      expect(await js<boolean>(page, `!!rowFor(${JSON.stringify(orion)})`)).toBe(false);
+      await expect.poll(async () => (await runL(page, 'list_projects', {})).items ?? [], { timeout: 30_000 }).toContain('orion');
+      const st = await runL(page, 'project_status', { project: 'orion' });
+      expect(st.ok).toBe(true);
+      expect(st.said).toMatch(/^orion\b/);
+      expect(st.said).toContain('1 changed file');
+      expect(await run(page, 'open_claude', { project: 'orion' })).toEqual({ ok: true, said: 'Opened Claude in orion.' });
+      expect(await js<boolean>(page, `tiles.some(t=>t.kind==='agent'&&FS.norm(t.cwd)===FS.norm(${JSON.stringify(orion)}))`)).toBe(true);
+    } finally {
+      await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))closeTile(t);true");
+      fs.rmSync(path.join(sandbox, 'team'), { recursive: true, force: true });
+    }
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -567,6 +712,10 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(dirs.ok).toBe(true);
     expect(dirs.items).toContain(path.join('alpha', 'src'));
     expect(dirs.items!.some((s) => s.endsWith('.js'))).toBe(false);
+    // the search bar shows the files in the best folder
+    expect(await js<string>(page, "SP.open&&SP.mode==='names'&&SP.inp.value")).toBe('alpha/src/');
+    await expect.poll(() => js<boolean>(page, "SP.items.some(it=>it.path.endsWith('app.js'))"), { timeout: 15_000 }).toBe(true);
+    await js(page, 'spClose(true);true');
     // nothing by that name
     const none = await runL(page, 'search_files', { query: 'zzqqxx-nothing' });
     expect(none).toEqual({ ok: true, said: 'No file names match that.' });
@@ -660,24 +809,37 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     const other = await runL(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true });
     expect(other.said).toMatch(/^Nothing was moved yet/);
     expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
-    // the plan, then confirmed: moved
+    // the plan, then confirmed before the user said anything: refused, nothing moves, the plan stays
     await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest' });
+    expect(await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ error: 'Ask the user first and wait for their yes.' });
+    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
+    // the user's yes (a caption of theirs after the plan), then confirmed: moved
+    await yes(page);
     const moved = await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true });
     expect(moved).toEqual({ ok: true, said: 'Moved 1 item.' });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(false);
     expect(fs.readFileSync(path.join(box, 'dest', 'a.txt'), 'utf8')).toBe('a\n');
     // a confirmed plan is used once
+    await yes(page);
     expect((await runL(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move', confirmed: true })).said).toMatch(/^Nothing was moved yet/);
     expect(fs.existsSync(path.join(box, 'dest', 'a.txt'))).toBe(true);
 
     // copy: the plan, then confirmed; then again into the same folder, where the name is taken: both kept
     await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
+    await yes(page);
     expect(await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ ok: true, said: 'Copied 1 item.' });
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
     const again = await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
     expect(again.said).toContain('b.txt is already there');
     expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(1);
-    expect((await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).ok).toBe(true);
+    await yes(page);
+    // a toast shown by something else while it runs never becomes the answer: its own result does
+    await js(page, "window.__tt=setInterval(()=>toast('Unrelated note'),5);true");
+    try {
+      expect(await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ ok: true, said: 'Copied 1 item.' });
+    } finally {
+      await js(page, 'clearInterval(window.__tt);true');
+    }
     expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(2);
     expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
 
@@ -686,6 +848,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect((await run(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move' })).error).toContain('already');
     // a called-off confirmed call moves nothing
     await runL(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
+    await yes(page);
     const off = await js<Answer>(page, "novaRunTool('move_items',{items:['nova-move/b.txt'],to:'nova-move/dest',confirmed:true},{cancelled:true})");
     expect(off.ok).toBeUndefined();
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
@@ -702,12 +865,13 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     const dlg = page.locator('.dlg.on');
     const ask = `novaRunTool('delete_items',{items:[${JSON.stringify('nova-del/' + name)}]})`;
 
-    // Cancel: nothing deleted, and the answer says so
+    // Cancel: nothing deleted, and the answer says so (a toast from something else meanwhile is not the answer)
     await js(page, `window.__del=${ask};true`);
     await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
     expect(fs.existsSync(file)).toBe(true);
+    await js(page, "toast('Unrelated note');true");
     await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
-    expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: 'You chose Cancel: nothing was deleted.' });
+    expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: 'You cancelled it. Nothing was deleted.' });
     await expect(page.locator('.dlg')).toHaveCount(0);
     expect(fs.existsSync(file)).toBe(true);
 
@@ -724,10 +888,11 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await expect(page.locator('.dlg')).toHaveCount(0);
     expect(fs.existsSync(file)).toBe(true);
 
-    // Delete: to the Recycle Bin
+    // Delete: to the Recycle Bin (a toast from something else while the question is up is not the answer)
     await js(page, `window.__del=${ask};true`);
     await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
     expect(fs.existsSync(file)).toBe(true);
+    await js(page, "toast('Unrelated note');true");
     await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
     expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: `Moved ${name} to the Recycle Bin.` });
     expect(fs.existsSync(file)).toBe(false);
@@ -766,6 +931,8 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     expect(await js<string>(page, "SP.open&&SP.mode==='names'&&SP.inp.value")).toBe('server.ts');
     await js(page, 'spClose(true);true');
     expect((await runL(page, 'search_files', { query: 'components', kind: 'folder' })).items).toEqual(['nebula-app/src/components']);
+    expect(await js<string>(page, "SP.open&&SP.mode==='names'&&SP.inp.value")).toBe('nebula-app/src/components/');
+    await js(page, 'spClose(true);true');
     const g = await runL(page, 'search_in_files', { text: 'createServer', project: 'nebula' });
     expect(g.ok).toBe(true);
     expect(g.items).toContain('nebula-app/src/server.ts:5: export function createServer() {');
@@ -788,6 +955,9 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     // move: the plan, then confirmed
     expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes' })).said).toContain('Move scripts/notes.md into pixel-notes.');
     expect(await js<boolean>(page, "'scripts/notes.md' in FILES")).toBe(true);
+    expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes', confirmed: true })).error).toBe('Ask the user first and wait for their yes.');
+    expect(await js<boolean>(page, "'scripts/notes.md' in FILES")).toBe(true);
+    await yes(page);
     expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes', confirmed: true })).ok).toBe(true);
     expect(await js<boolean[]>(page, "['scripts/notes.md' in FILES,'pixel-notes/notes.md' in FILES]")).toEqual([false, true]);
     expect((await run(page, 'move_items', { items: ['../x'], to: 'pixel-notes' })).error).toContain('..');

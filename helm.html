@@ -7652,7 +7652,8 @@ async function lockedBy(paths){
 /* a failure message, or "<name> is in use by: ..." when programs hold it open */
 async function failToast(msg,name,paths,pre=''){
   const by=/could not|not deleted|in use|denied/i.test(msg)?await lockedBy(paths):'';
-  toast(pre+(by?name+' is in use by: '+by:msg)+(/could not|not deleted|in use|denied/i.test(msg)?termsNote(paths):''),6000);
+  const s=pre+(by?name+' is in use by: '+by:msg)+(/could not|not deleted|in use|denied/i.test(msg)?termsNote(paths):'');
+  toast(s,6000);return s;
 }
 /* the list element of a listed folder (the root's is #tree), or null when it is not listed */
 function listOf(dir){if(isRoot(dir))return $('#tree');const ul=rowFor(dir)?.parentElement.querySelector(':scope>ul');return ul?.dataset.loaded?ul:null;}
@@ -7736,14 +7737,16 @@ const termsNote=paths=>{const ts=[...new Set(paths.flatMap(termsIn))].map(termNa
   const s=ts.length>1?ts.slice(0,-1).join(', ')+' and '+ts[ts.length-1]:ts[0];return '. '+s[0].toUpperCase()+s.slice(1)+(ts.length>1?' are':' is')+' in this folder';};
 /* Copy (or move, when cut) paths into dir. A name that is already there asks Replace / Keep both / Skip (with
    Apply to all when more clash); Cancel stops it. Used by Paste and by drags inside the sidebar. fixed: what every
-   clash gets without asking (Nova's move and copy: 'keepBoth', said in the plan the user agreed to). */
-async function transferInto(dir,paths,cut,via,fixed){
-  if(!SIDE_FILES())return demoTransfer(dir,paths,cut);
-  return withBusy([intoOp(dir),...paths.map(deepOp),...paths.map(s=>deepOp(inDir(dir,baseName(s))))],()=>transferNow(dir,paths,cut,via,fixed));
+   clash gets without asking (Nova's move and copy: 'keepBoth', said in the plan the user agreed to). out (Nova): gets
+   the text of the result's toast, so Nova says that one and never another toast shown meanwhile. */
+async function transferInto(dir,paths,cut,via,fixed,out){
+  if(!SIDE_FILES())return demoTransfer(dir,paths,cut,out);
+  return withBusy([intoOp(dir),...paths.map(deepOp),...paths.map(s=>deepOp(inDir(dir,baseName(s))))],()=>transferNow(dir,paths,cut,via,fixed,out));
 }
-async function transferNow(dir,paths,cut,via,fixed){
+async function transferNow(dir,paths,cut,via,fixed,out){
+  const say=(m,ms)=>{out?.push(m);toast(m,ms);};
   let clashes;
-  try{clashes=await desktop.helm.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});toast(e.message,4000);return null;}
+  try{clashes=await desktop.helm.transferPlan(dir,paths);}catch(e){log.info('clip',via+' refused',{dest:dir,reason:e.message});say(e.message,4000);return null;}
   /* Apply to all covers the clashes of the same kind only: a Merge picked for folders never becomes a
      Replace for files, nor the other way round */
   const how={},all={},kinds=await Promise.all(clashes.map(name=>{const src=paths.find(s=>baseName(s)===name);
@@ -7766,7 +7769,7 @@ async function transferNow(dir,paths,cut,via,fixed){
   pasting=true;toastHold(verb+' '+itemsText(items.length)+'…');
   let sum;
   try{sum=await desktop.helm.transferRun(dir,items,cut,p=>{if(!p.error&&p.total>1)toastHold(verb+' '+p.done+' of '+p.total+': '+p.current);});}
-  catch(e){log.warn('clip',via+' failed',{dest:dir,reason:e.message});toast('Could not paste: '+e.message,4000);return null;}
+  catch(e){log.warn('clip',via+' failed',{dest:dir,reason:e.message});say('Could not paste: '+e.message,4000);return null;}
   finally{pasting=false;}
   log.info('clip',via+' done',{dest:dir,items:items.length,cut,copied:sum.copied,moved:sum.moved,skipped:sum.skipped,failed:sum.failed.length,ms:Math.round(performance.now()-t0)});
   const said=[];
@@ -7779,8 +7782,8 @@ async function transferNow(dir,paths,cut,via,fixed){
     /* an item that failed because a program holds it: say which program */
     const bad=sum.failed.map(f=>f.slice(0,f.indexOf(':'))),srcs=paths.filter(s=>bad.includes(baseName(s)));
     const by=await lockedBy([...srcs,...bad.map(n=>inDir(dir,n))]);
-    toast((by?msg+'. '+bad[0]+' is in use by: '+by:msg)+(cut?termsNote(srcs):''),6000);
-  } else toast(msg,2600);
+    say((by?msg+'. '+bad[0]+' is in use by: '+by:msg)+(cut?termsNote(srcs):''),6000);
+  } else say(msg,2600);
   /* windows showing a moved file follow it (names kept as they were) */
   if(cut)for(const it of items)if(!sum.failed.some(f=>f.startsWith(baseName(it.src)+':'))&&!clashes.includes(baseName(it.src)))followMove(it.src,inDir(dir,baseName(it.src)));
   await showPasted(dir);
@@ -7789,14 +7792,14 @@ async function transferNow(dir,paths,cut,via,fixed){
   return sum;
 }
 /* the demo moves (or copies) its sample files; a name that is taken is refused */
-async function demoTransfer(dir,paths,cut){
-  const d=drel(dir),pre=d?d+'/':'';
+async function demoTransfer(dir,paths,cut,out){
+  const d=drel(dir),pre=d?d+'/':'',say=m=>{out?.push(m);toast(m);};
   for(const src of paths){const s=drel(src),name=baseName(src);
-    if(demoList(d).some(x=>x.name===name)){toast(name+' is already in '+baseName(dir));return null;}
+    if(demoList(d).some(x=>x.name===name)){say(name+' is already in '+baseName(dir));return null;}
     for(const k of Object.keys(FILES))if(k===s||k.startsWith(s+'/')){const nk=pre+name+k.slice(s.length);
       FILES[nk]=FILES[k];ORIG[nk]=k in ORIG?ORIG[k]:null;if(cut){delete FILES[k];delete ORIG[k];}}
     if(cut)followMove(src,dfull(pre+name));}
-  toast((cut?'Moved ':'Copied ')+itemsText(paths.length));
+  say((cut?'Moved ':'Copied ')+itemsText(paths.length));
   await showPasted(dir);
   if(cut)for(const p of new Set(paths.map(s=>FS.parent(s))))if(p!==dir)await reloadDir(p);
   refreshChanges();
@@ -7828,25 +7831,26 @@ function moveRepos(from,to){
    a file inside them) close; unsaved changes there are asked about next (Shift+Delete says so in its question).
    Each item is marked busy for the whole run, so a clash with a running operation refuses it. */
 async function deleteItem(p,permanent){return deleteItems([p],permanent);}
-async function deleteItems(paths,permanent){
+/* out (Nova): gets the result toast's text, and cancelled:true when the user cancelled a question */
+async function deleteItems(paths,permanent,out){
   paths=topOnly(paths);if(!paths.length)return;
-  return withBusy(paths.map(deepOp),()=>deleteNow(paths,permanent));
+  return withBusy(paths.map(deepOp),()=>deleteNow(paths,permanent,out));
 }
-async function deleteNow(paths,permanent){
+async function deleteNow(paths,permanent,out){
   const n=paths.length,one=n===1,name=baseName(paths[0]),what=one?name:itemsText(n),inAny=q=>paths.some(p=>within(q,p));
   const dirtyViews=()=>[...tiles.filter(t=>t.kind==='file'&&inAny(t.path)).map(t=>[t.path,t.view]),...(peek&&inAny(peek.path)?[[peek.path,peek.v]]:[])].filter(x=>x[1].dirty);
   let dv=dirtyViews();
   if(permanent){
     const r=await askChoice('Delete '+what+' permanently?',(one?'It skips':'They skip')+' the Recycle Bin and cannot be undone.'+(dv.length?' Unsaved changes in '+(one?'it':'them')+' are lost too.':''),[['cancel','Cancel'],['delete','Delete permanently',true]]);
-    if(r!=='delete')return;
+    if(r!=='delete'){if(out)out.cancelled=true;return;}
   } else {
     const r=await askChoice('Move '+what+' to the Recycle Bin?','You can restore '+(one?'it':'them')+' from the Recycle Bin.',[['cancel','Cancel'],['delete','Delete',true]]);
-    if(r!=='delete')return;
+    if(r!=='delete'){if(out)out.cancelled=true;return;}
     dv=dirtyViews();
     if(dv.length){
       const own=dv.length===1&&paths.some(p=>FS.norm(p)===FS.norm(dv[0][0]));
       const r2=await askChoice(own?baseName(dv[0][0])+' has unsaved changes':'Unsaved changes in '+what,(one?'Deleting it loses them.':'Deleting them loses those changes.'),[['cancel','Cancel'],['delete','Delete',true]]);
-      if(r2!=='delete')return;
+      if(r2!=='delete'){if(out)out.cancelled=true;return;}
     }
   }
   const done=[],failed=[];
@@ -7862,8 +7866,8 @@ async function deleteNow(paths,permanent){
   for(const p of done){selDrop(p);moveRepos(p,null);}
   const said=done.length?(permanent?'Deleted ':'Moved ')+(one?name:itemsText(done.length))+(permanent?'':' to the Recycle Bin'):'';
   if(failed.length){const [fp,msg]=failed[0];
-    await failToast(msg,baseName(fp),[fp],(said?said+'. ':'')+(failed.length>1?failed.length+' could not be deleted. ':''));}
-  else toast(said);
+    const f=await failToast(msg,baseName(fp),[fp],(said?said+'. ':'')+(failed.length>1?failed.length+' could not be deleted. ':''));out?.push(f);}
+  else{toast(said);out?.push(said);}
   for(const d of new Set(paths.map(p=>FS.parent(p)))){await reloadDir(d);if(done.length)refreshFor(d);}
 }
 /* "New folder" (or "New folder (2)"...) in dir, then its name is ready to type */
@@ -8940,7 +8944,8 @@ const ckAgents=()=>tiles.filter(t=>t.kind==='agent');
 /* a keep-alive window (every prompt typed there was just "hi", like the Prism keeper) stays out of the counts and notifications */
 const ckKeeper=t=>!!t.ckPrompts&&!t.ckReal;
 function ckTyped(t,d){
-  if(d.startsWith('\x1b'))return;
+  /* Esc on its own clears Claude Code's input box (as Ctrl+U and Ctrl+C below do); other sequences are keys, not text */
+  if(d.startsWith('\x1b')){if(/^\x1b+$/.test(d))t.ckLine='';return;}
   t.ckTypedAt=Date.now();
   t.ckLine??='';
   for(const ch of d){
@@ -12556,7 +12561,7 @@ async function novaOnTalk(){
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
-    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
+    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};NOVA_HEARD.fresh=true;
     novaCapHide();
     log.info('nova','session start',{});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
@@ -12591,6 +12596,7 @@ function novaEvent(id,m){
       /* your words after Nova's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
       if(m.done)NOVA.talks.heard++;
+      if(m.text)novaHeard(!!m.done);
       novaCaption(m.text,'You');break;
     case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
@@ -12730,6 +12736,15 @@ addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
    novaRunTool directly (the demo too, no Gemini). */
 const NOVA_CALLS=new Map();
 const NOVA_APP_ONLY='Only in the Helm app.';
+/* Rust answers a call "too long" 30 s after it sent it: every wait inside a call ends by NOVA_BUDGET from the call's
+   start (ctx.t0, stamped when the call arrives, so the queue counts too), and the call answers itself in time */
+const NOVA_BUDGET=27000;
+const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(ctx?.t0??performance.now()))));
+/* the user's turns, counted from the 'heard' captions: one when a caption of theirs starts or ends. A confirmed move
+   or copy runs only when the user said something after its plan was given (novaTransfer), so Nova never confirms
+   its own plan in the same breath */
+const NOVA_HEARD={n:0,fresh:true};
+function novaHeard(done){if(done||NOVA_HEARD.fresh)NOVA_HEARD.n++;NOVA_HEARD.fresh=!!done;}
 /* the KEYS ids helm_action never runs, with why: keys that act on what has the keys, typing, the mouse, answering
    a question or Claude, and actions that need input (the typed tools do those). Every KEYS id is runnable (it has an
    HK_RUN entry) or here; e2e/tests/nova-acts.spec.ts fails on a new id that is neither */
@@ -12748,7 +12763,7 @@ const NOVA_SKIP=(()=>{
     'side.rename':'needs a new name (the rename_item tool)','side.newdir':'needs a name (the new_folder tool)',
     'side.delete':'the delete_items tool asks you first','side.purge':'Nova never deletes for good',
     'side.term':'needs a folder (the open_claude tool)','side.root':'typing in the folder field','claude.drop':'a mouse drag (the open_claude tool)',
-    'agent.next-term':'the same as agent.next','prev.nav':'needs back or forward','prev.address':'typing in the preview address',
+    'agent.next-term':'the same as agent.next','win.fill':'the same as win.max','prev.nav':'needs back or forward','prev.address':'typing in the preview address',
     'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do'};
   const all=(ids,why)=>{for(const id of ids)o[id]=why;};
   all(['term.copy','term.paste','term.ctrlc','term.undo','term.scroll','term.rclick'],'a key inside a terminal');
@@ -12761,7 +12776,9 @@ const NOVA_SKIP=(()=>{
   return o;})();
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
 const NOVA_LABEL={'win.jump':'Show window n (1 to 9, in the bar\'s order); give n',
-  'win.fill':'Fill the board with the front window, again to restore it','win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
+  'win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
+  'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a game behind the windows',
+  'side.focus-list':'Show the sidebar file list and put the keys in it',
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
   'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app','search.close':'Close the search bar',
   'side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
@@ -12775,7 +12792,7 @@ const NOVA_TOOLS={
       description:"Runs one of Helm's own actions, as its keyboard shortcut does. The actions (id: what it does):\n"+novaActs().map(it=>it.id+': '+(NOVA_LABEL[it.id]||it.d)).join('\n'),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
         n:{type:'integer',description:'Only for win.jump: the window number, 1 to 9'}},required:['id']}}),
-    run:a=>novaAction(a)}};
+    run:(a,ctx)=>novaAction(a,ctx)}};
 /* the catalog for nova_start: one declaration per tool */
 function novaTools(){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl():t.decl);}
 /* a helm_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
@@ -12783,32 +12800,51 @@ function novaTools(){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='fu
    the user answers it. Nothing runs while a question is up */
 const NOVA_ASKED={};
 const NOVA_SETTLE_MS=5000;
-async function novaAction(a){
+/* actions that would do nothing right now, with why (said instead of a silent ok) */
+const NOVA_WHY={
+  'search.names':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
+  'search.content':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
+  'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':''};
+/* toggles say where they left things, so Nova tells the user the new state */
+const NOVA_NOW={
+  'app.sidebar':()=>SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
+  'app.control':()=>CC.el?'The Control center is open.':'The Control center is closed.',
+  'agent.panel':()=>CK.panel?'The agent panel is open.':'The agent panel is closed.',
+  'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',
+  'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
+  'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
+  'win.fold':()=>hkLive(front)?(front.el.classList.contains('min')?'The front window is folded.':'The front window is unfolded.'):'',
+  'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.'};
+async function novaAction(a,ctx){
   const id=typeof a?.id==='string'?a.id.trim():'',it=id?hkItem(id):null;
   if(!it||!HK_RUN[id])return{error:'Helm has no action '+(id?JSON.stringify(id.slice(0,60)):'without an id')};
   if(NOVA_SKIP[id])return{error:'Nova does not run '+id+': '+NOVA_SKIP[id]};
   if(it.app&&!IN_TAURI)return{error:NOVA_APP_ONLY};
   if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};
+  const why=NOVA_WHY[id]?.();if(why)return{error:why};
   let n=1;
   if(id==='win.jump'){n=Number(a.n);if(!Number.isInteger(n)||n<1||n>9)return{error:'Say which window, 1 to 9.'};}
   const tap=[];TOAST_TAPS.add(tap);let r;
-  try{closeMenu(true);r=HK_RUN[id](n);if(r&&typeof r.then==='function')r=await novaSettle(r);}
+  try{closeMenu(true);r=HK_RUN[id](n);if(r&&typeof r.then==='function')r=await novaSettle(r,novaLeft(ctx,NOVA_SETTLE_MS));}
   finally{TOAST_TAPS.delete(tap);}
   if(r===NOVA_ASKED)return{ok:true,said:'Helm asks first: answer the question on screen.'};
   if(r&&typeof r==='object'&&r.error)return{error:String(r.error)};
   if(r&&typeof r==='object'&&r.said)return{ok:true,said:String(r.said)};
   if(tap.length)return{error:tap[tap.length-1]};
-  return{ok:true};
+  const now=NOVA_NOW[id]?.();
+  return now?{ok:true,said:now}:{ok:true};
 }
-/* an action that runs on: its end, or NOVA_ASKED once it asks a question, or nothing after NOVA_SETTLE_MS (it goes on) */
-function novaSettle(p){return new Promise((res,rej)=>{
+/* an action that runs on: its end, or NOVA_ASKED once it asks a question, or nothing after ms (it goes on) */
+function novaSettle(p,ms){return new Promise((res,rej)=>{
   let done=false;const t0=performance.now();
   const end=(f,v)=>{if(done)return;done=true;clearInterval(iv);f(v);};
-  const iv=setInterval(()=>{if(dialogOpen)end(res,NOVA_ASKED);else if(performance.now()-t0>NOVA_SETTLE_MS)end(res,undefined);},50);
+  const iv=setInterval(()=>{if(dialogOpen)end(res,NOVA_ASKED);else if(performance.now()-t0>ms)end(res,undefined);},50);
   p.then(v=>end(res,v),e=>end(rej,e));});}
-/* runs tool name with args: always an answer, never a throw. ctx.cancelled turns true when Rust called it off */
+/* runs tool name with args: always an answer, never a throw. ctx.cancelled turns true when Rust called it off; ctx.t0
+   is when the call came (novaToolCall), else now */
 async function novaRunTool(name,args,ctx={cancelled:false}){
   const t0=performance.now(),tool=Object.hasOwn(NOVA_TOOLS,name)?NOVA_TOOLS[name]:null;
+  if(ctx.t0==null)ctx.t0=t0;
   let r;
   if(!tool)r={error:'Nova has no such tool.'};
   else if(tool.app&&!IN_TAURI)r={error:NOVA_APP_ONLY};
@@ -12830,7 +12866,7 @@ function novaResult(r){
    time (NOVA_TQ), so one call's toast tap never catches another call's toast; a call called off while it waits never runs */
 let NOVA_TQ=Promise.resolve();
 function novaToolCall(m){
-  const ctx={cancelled:false};NOVA_CALLS.set(m.id,ctx);
+  const ctx={cancelled:false,t0:performance.now()};NOVA_CALLS.set(m.id,ctx);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
     let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
@@ -12896,11 +12932,15 @@ function novaPick(name,list){
   return{item:sc[0].c.v,label:sc[0].c.label};
 }
 /* the projects: the root's own folders (no hidden ones) and every git project under the root, by name (two with one
-   name show their last two folders) */
-async function novaProjects(){
+   name show their last two folders). Git projects deeper down come from the name index (IDX.repos, as the search
+   bar's project list has them), so a project in a folder the sidebar never opened is found too */
+async function novaProjects(ctx={cancelled:false}){
   const out=new Map(),rk=FS.norm(rootPath),add=p=>{const k=FS.norm(p);if(k&&k!==rk&&!out.has(k))out.set(k,p);};
   try{for(const e of await FS.list(rootPath))if(e.dir&&!e.name.startsWith('.'))add(e.path);}catch{}
   for(const r of REPOS.values())if(within(r.top,rootPath))add(r.top);
+  if(REAL&&IN_TAURI){await novaIndex(ctx);
+    if(IDX.ready)try{IDX.repos=(await desktop.helm.indexInfo()).repos||IDX.repos;}catch{}}
+  for(const r of IDX.repos)if(within(r,rootPath))add(r);
   const l=[...out.values()].map(p=>({p,n:baseName(p.replace(/[\\/]+$/,''))}));
   return l.map(x=>({names:[x.n],label:l.filter(y=>y.n.toLowerCase()===x.n.toLowerCase()).length>1?pathTail(x.p):x.n,v:x.p}))
     .sort((a,b)=>a.label.localeCompare(b.label));
@@ -12915,8 +12955,8 @@ function novaWinCands(){
 }
 const novaSessName=s=>s.title||String(s.prompt||'').slice(0,80)||'a session';
 const novaSessCand=s=>({names:[s.title,s.prompt].filter(Boolean),label:novaSessName(s)+' ('+ago(s.modifiedMs)+')',v:s});
-async function novaMatch(kind,name,list){
-  const cands=list?list:kind==='project'?await novaProjects():kind==='window'?novaWinCands():[];
+async function novaMatch(kind,name,list,ctx){
+  const cands=list?list:kind==='project'?await novaProjects(ctx):kind==='window'?novaWinCands():[];
   if(!cands.length)return{error:{project:'There are no projects in the sidebar folder.',window:'No Claude window is open.',session:'There are no recent Claude sessions there.'}[kind]||'There is nothing to pick from.'};
   return novaPick(name,cands);
 }
@@ -12959,7 +12999,11 @@ function novaType(t,text){
   const line=text.replace(/\s*\n\s*/g,' ');
   const body=text.includes('\n')||text.length>200?picText(t,text.replace(/\n/g,'\r'),line):line,paste=body.startsWith('\x1b[200~');
   t.novaTyping=true;try{t.sess.write(body);}catch(e){t.novaTyping=false;throw e;}
-  setTimeout(()=>{t.novaTyping=false;if(!tiles.includes(t)||t.state==='dead')return;t.sess.write('\r');ckTyped(t,line+'\r');ckSoon(t,500);},paste?150:80);
+  setTimeout(()=>{t.novaTyping=false;if(!tiles.includes(t)||t.state==='dead')return;
+    /* the screen again right before Enter: a menu that came up meanwhile gets no Enter from Nova (it would pick in it) */
+    let menu=false;try{const p=AGP.screen(ckLines(t));ckApply(t,p);menu=!!(p.ask?.menu||t.ag?.ask?.menu);}catch{}
+    if(menu){toast('Claude in '+ckName(t)+' showed a menu, so Nova did not press Enter. Look at it first',5000,{untapped:true});ckSoon(t,500);return;}
+    t.sess.write('\r');ckTyped(t,line+'\r');ckSoon(t,500);},paste?150:80);
 }
 /* waits (briefly) for Nova's own text before to go in */
 async function novaTypingDone(t){for(let i=0;i<20&&t.novaTyping;i++)await ckSleep(25);}
@@ -12967,15 +13011,18 @@ async function novaTypeWhenReady(t,text,name,ctx){
   /* the user sent a prompt there meanwhile (keys answering a start-up menu are no prompt: ckTyped counts Enter on text) */
   const t0=Date.now(),p0=t.ckPrompts||0,sent=()=>(t.ckPrompts||0)>p0;
   const note=(msg)=>{if(tiles.includes(t))toast(msg,4000,{untapped:true});};
-  while(Date.now()-t0<NOVA_CL_INLINE){
-    if(ctx.cancelled)return{error:'Called off.'};
+  /* called off while it waits: the window stays open, and a note (never a call's answer) says nothing was typed */
+  const off=()=>{note('Claude in '+name+' is open; Nova typed nothing');return{error:'Called off.'};};
+  const inline=novaLeft(ctx,NOVA_CL_INLINE);
+  while(Date.now()-t0<inline){
+    if(ctx.cancelled)return off();
     if(sent())return{error:'You sent Claude in '+name+' a prompt yourself, so nothing was typed.'};
     const r=novaClaudeReady(t);
     if(r.ok){novaType(t,text);return{ok:true,said:'Opened Claude in '+name+' and gave it your instructions.'};}
     if(!r.wait)return{error:r.why+' Nothing was typed.'};
     await ckSleep(400);
   }
-  if(ctx.cancelled)return{error:'Called off.'};
+  if(ctx.cancelled)return off();
   (async()=>{
     while(Date.now()-t0<NOVA_CL_WAIT){
       await ckSleep(500);
@@ -12989,13 +13036,13 @@ async function novaTypeWhenReady(t,text,name,ctx){
   return{ok:true,said:'Opened Claude in '+name+'. It is still starting; your instructions go in once it is ready (up to a minute).'};
 }
 /* the Claude window a spoken target names: a project's name, or "window 2" (its place in the bar, as Ctrl+Shift+2) */
-async function novaWindow(target){
+async function novaWindow(target,ctx){
   const l=novaClaudes();if(!l.length)return{error:'No Claude window is open.'};
   const s=novaStr(target),n=/^(?:claude\s*)?(?:window\s*)?#?(\d{1,2})$/i.exec(s);
   if(n){const t=hkOrder()[+n[1]-1];return l.includes(t)?{item:t,label:ckName(t)}:{error:'Window '+n[1]+' in the bar is not a Claude window.'};}
   if(!s&&l.length===1)return{item:l[0],label:ckName(l[0])};
-  const m=await novaMatch('window',s);if(!m.error||m.choices)return m;
-  const p=await novaMatch('project',s);
+  const m=await novaMatch('window',s,null,ctx);if(!m.error||m.choices)return m;
+  const p=await novaMatch('project',s,null,ctx);
   return p.error?m:{error:'No Claude window is open in '+p.label+'.'};
 }
 const novaRecent=async(top)=>(await claudeRecent()).sessions.filter(s=>(!top||within(s.cwd,top))&&SESSION_ID.test(s.id||'')).sort((x,y)=>y.modifiedMs-x.modifiedMs);
@@ -13003,13 +13050,13 @@ const NOVA_PROJ={type:'string',description:'Project name'};
 Object.assign(NOVA_TOOLS,{
   list_projects:{
     decl:{name:'list_projects',description:"Names the user's projects (the folders in Helm's sidebar)."},
-    run:async()=>{const l=await novaProjects();if(!l.length)return{error:'There are no projects in the sidebar folder.'};
+    run:async(a,ctx)=>{const l=await novaProjects(ctx);if(!l.length)return{error:'There are no projects in the sidebar folder.'};
       return{ok:true,said:novaS(l.length,'project','projects'),items:l.map(c=>c.label),count:l.length};}},
   recent_sessions:{
     decl:{name:'recent_sessions',description:'Recent Claude Code sessions, newest first; only one project\'s if given.',
       parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional)'}}}},
-    run:async a=>{let top=null,where='';
-      if(novaStr(a.project)){const m=await novaMatch('project',a.project);if(m.error)return m;top=m.item;where=' in '+m.label;}
+    run:async(a,ctx)=>{let top=null,where='';
+      if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;top=m.item;where=' in '+m.label;}
       const ss=await novaRecent(top);
       if(!ss.length)return{ok:true,said:'No recent Claude sessions'+where+'.'};
       return{ok:true,said:novaS(ss.length,'recent session','recent sessions')+where,items:ss.map(s=>baseName(repoFor(s.cwd)?.top||s.cwd)+': '+novaSessName(s)+', '+ago(s.modifiedMs)),count:ss.length};}},
@@ -13017,7 +13064,7 @@ Object.assign(NOVA_TOOLS,{
     decl:{name:'open_claude',description:'Opens a new Claude Code window in a project. With instructions, types them into Claude and presses Enter once it is ready.',
       parameters:{type:'object',properties:{project:NOVA_PROJ,instructions:{type:'string',description:'What to ask Claude to do (optional)'}},required:['project']}},
     run:async(a,ctx)=>{
-      const m=await novaMatch('project',a.project);if(m.error)return m;
+      const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;
       if(REAL&&!(await desktop.fs.exists(m.item).catch(()=>false)))return{error:'That folder is gone.'};
       if(ctx.cancelled)return{error:'Called off.'};
       /* the demo's own Claude when no command is given (its scripted run) */
@@ -13028,7 +13075,7 @@ Object.assign(NOVA_TOOLS,{
     decl:{name:'resume_claude',description:"Reopens a past Claude Code session of a project: the newest, or the one 'which' names (its title or words of its first prompt, or 2 for the one before the newest).",
       parameters:{type:'object',properties:{project:NOVA_PROJ,which:{type:'string',description:'Which session (optional; the newest if not given)'}},required:['project']}},
     run:async(a,ctx)=>{
-      const m=await novaMatch('project',a.project);if(m.error)return m;
+      const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;
       const ss=await novaRecent(m.item);if(!ss.length)return{error:'No recent Claude sessions in '+m.label+'.'};
       const w=novaStr(a.which);let s=ss[0];
       if(w&&!/^(?:the\s+)?(?:last|latest|newest|most recent|recent)(?:\s+one)?$|^ה?אחרו(?:ן|נה)$/i.test(w)){
@@ -13047,7 +13094,7 @@ Object.assign(NOVA_TOOLS,{
       parameters:{type:'object',properties:{target:{type:'string',description:'The project of the Claude window, or "window 2"'},instructions:{type:'string',description:'What to tell Claude'}},required:['target','instructions']}},
     run:async(a,ctx)=>{
       const text=novaClean(a.instructions);if(!text)return{error:'Say what to send.'};
-      const w=await novaWindow(a.target);if(w.error)return w;const t=w.item;
+      const w=await novaWindow(a.target,ctx);if(w.error)return w;const t=w.item;
       await novaTypingDone(t);
       if(ctx.cancelled)return{error:'Called off.'};
       const r=novaClaudeReady(t);if(!r.ok)return{error:r.why+' Nothing was typed.'};
@@ -13073,11 +13120,14 @@ Object.assign(NOVA_TOOLS,{
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
    Move and copy: the first call answers the plan (what goes where; a name already there gets a number added, both
-   kept); only a second call with confirmed:true for that same plan, in the same talk and within NOVA_PLAN_MS, runs it
-   (transferInto, as a sidebar drag does). Delete: Helm's own question (deleteItems: the Recycle Bin, never for good),
-   answered only by the user's click; the call waits NOVA_DEL_WAIT for that click (under Rust's 30 s, and the queue
-   behind it), then answers that the question is up; a call called off stops waiting and leaves the question to the
-   user. A long move or copy goes on past NOVA_RUN_WAIT the same way. Rename, New folder and Delete need the Helm app
+   kept); only a second call with confirmed:true for that same plan, in the same talk, within NOVA_PLAN_MS and after
+   the user said something since the plan (NOVA_HEARD), runs it (transferInto, as a sidebar drag does); a confirmed
+   call before the user spoke is refused and the plan kept. Delete: Helm's own question (deleteItems: the Recycle Bin,
+   never for good), answered only by the user's click; the call waits NOVA_DEL_WAIT for that click (cut to the call's
+   budget, novaLeft), then answers that the question is up; a call called off stops waiting and leaves the question to
+   the user. A long move or copy goes on past NOVA_RUN_WAIT the same way. Only toasts shown while the delete or move
+   starts (busy) and its own result (deleteItems' and transferInto's `out`) become the answer, never another toast
+   shown while it waits. Rename, New folder and Delete need the Helm app
    (the sidebar's file actions); the others run in the demo too. Logs: the tool's line only (novaRunTool); the sidebar
    actions these reuse log as they do from the sidebar. */
 const NOVA_PLAN_MS=120000,NOVA_DEL_WAIT=20000,NOVA_RUN_WAIT=20000,NOVA_GREP_MS=15000,NOVA_IDX_WAIT=10000;
@@ -13098,8 +13148,8 @@ function novaWait(p,ms,ctx){return new Promise(res=>{
 async function novaTapped(fn){const tap=[];TOAST_TAPS.add(tap);try{return{r:await fn(),tap};}finally{TOAST_TAPS.delete(tap);}}
 /* the app's name index (built a few seconds after the root is set): started now, waited for briefly */
 async function novaIndex(ctx){
-  if(!REAL)return;idxNow();const t0=Date.now();
-  while(!IDX.ready&&IDX.building&&Date.now()-t0<NOVA_IDX_WAIT&&!ctx.cancelled)await ckSleep(100);
+  if(!REAL)return;idxNow();const t0=Date.now(),ms=novaLeft(ctx,NOVA_IDX_WAIT);
+  while(!IDX.ready&&IDX.building&&Date.now()-t0<ms&&!ctx.cancelled)await ckSleep(100);
 }
 /* a spoken path joined onto the sidebar folder (absolute ones kept), separators made the root's own, "." dropped */
 function novaJoin(s){
@@ -13176,9 +13226,9 @@ async function novaItems(list,ctx,verb){
 /* search in files for Nova: the search bar's own backend (ripgrep in the app), literal and case ignored; at most
    NOVA_GREP_MS, then what it found so far; a call called off cancels it */
 function novaGrep(o,ctx){return new Promise(res=>{
-  const groups=[];let files=0,matches=0,over=false,stop=null;const t0=performance.now();
+  const groups=[];let files=0,matches=0,over=false,stop=null;const t0=performance.now(),ms=novaLeft(ctx,NOVA_GREP_MS);
   const end=(v,cancel)=>{if(over)return;over=true;clearInterval(iv);if(cancel)try{stop?.();}catch{}res(v);};
-  const iv=setInterval(()=>{if(ctx.cancelled)end(novaOff,true);else if(performance.now()-t0>NOVA_GREP_MS)end({groups,files,matches,late:true},true);},100);
+  const iv=setInterval(()=>{if(ctx.cancelled)end(novaOff,true);else if(performance.now()-t0>ms)end({groups,files,matches,late:true},true);},100);
   try{stop=spBackend().content(o,{dead:()=>over,
     batch(fs){for(const f of fs){files++;matches+=f.n;if(groups.length<40)groups.push(f);}},
     done(d){end({groups,files:d.files??files,matches:d.matches??matches,capped:!!d.capped});},
@@ -13214,18 +13264,21 @@ async function novaTransfer(a,ctx,cut){
   const key=verb+'|'+FS.norm(dest)+'|'+go.map(p=>FS.norm(p)).sort().join('|');
   const plan=NOVA_PLAN,ok=a.confirmed===true&&plan&&plan.key===key&&plan.sess===NOVA.sess&&Date.now()-plan.at<NOVA_PLAN_MS;
   if(!ok){
-    NOVA_PLAN={key,sess:NOVA.sess,at:Date.now()};
+    NOVA_PLAN={key,sess:NOVA.sess,at:Date.now(),heard:NOVA_HEARD.n};
     const said=(a.confirmed===true?'Nothing was '+done+' yet: this is the plan. ':'')+(cut?'Move ':'Copy ')+novaNames(go.map(novaRel))+' into '+d.label+'.'+
       (clashes.length?' '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already there: the '+done+' one gets a number added, both are kept.':'')+
       ' Read this to the user; only after their yes, call again with confirmed true.';
     return{ok:true,said,items:go.map(novaRel),count:go.length};}
-  NOVA_PLAN=null;
+  /* the user has not spoken since the plan: no yes yet (the plan stays for it) */
+  if(NOVA_HEARD.n<=plan.heard)return{error:'Ask the user first and wait for their yes.'};
   if(dialogOpen)return{error:novaBusy};
   if(pasting)return{error:'A paste is still running. Try again when it is done.'};
-  const tap=[];TOAST_TAPS.add(tap);let w;
-  try{w=await novaWait(transferInto(dest,go,cut,cut?'nova move':'nova copy',SIDE_FILES()?'keepBoth':undefined),NOVA_RUN_WAIT,ctx);}
-  finally{TOAST_TAPS.delete(tap);}
-  const said=tap[tap.length-1];
+  NOVA_PLAN=null;
+  /* toasts count only while it starts (busy) and its own result (out): never one shown by something else meanwhile */
+  const out=[],tap=[];let p;TOAST_TAPS.add(tap);
+  try{p=transferInto(dest,go,cut,cut?'nova move':'nova copy',SIDE_FILES()?'keepBoth':undefined,out);}finally{TOAST_TAPS.delete(tap);}
+  const w=await novaWait(p,novaLeft(ctx,NOVA_RUN_WAIT),ctx);
+  const said=out[out.length-1]||tap[tap.length-1];
   if(w.late)return{ok:true,said:(cut?'Moving':'Copying')+' goes on; Helm shows when it is done.'};
   if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
   if(!w.v)return{error:said||'Nothing was '+done+'.'};
@@ -13236,7 +13289,7 @@ const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or f
 const NOVA_CONF={type:'boolean',description:'true only on the second call, after the user said yes to the plan'};
 Object.assign(NOVA_TOOLS,{
   search_files:{
-    decl:{name:'search_files',description:"Finds files (or folders) under the sidebar folder by name, fuzzy, and shows the files in Helm's search bar.",
+    decl:{name:'search_files',description:"Finds files (or folders) under the sidebar folder by name, fuzzy, and shows them in Helm's search bar.",
       parameters:{type:'object',properties:{query:{type:'string',description:'The name or part of it'},kind:{type:'string',enum:['file','folder'],description:'file (the default) or folder'}},required:['query']}},
     run:async(a,ctx)=>{
       const q=novaStr(a.query).slice(0,200);if(!q)return{error:'Say what to look for.'};
@@ -13244,7 +13297,9 @@ Object.assign(NOVA_TOOLS,{
         const cs=await novaCands(q,'folder',ctx);if(ctx.cancelled)return novaOff;
         const hit=cs.map(c=>({c,s:novaScore(q,baseName(c.path))})).filter(x=>x.s>=NOVA_GOOD).sort((x,y)=>y.s-x.s||x.c.path.length-y.c.path.length);
         if(!hit.length)return{ok:true,said:'No folder under the sidebar folder is called that.'};
-        return{ok:true,said:novaS(hit.length,'folder matches','folders match'),items:hit.map(x=>novaRel(x.c.path)),count:hit.length};}
+        /* the search bar lists files, so it shows the files in the best folder (its path from the sidebar folder) */
+        novaShowSearch('names',novaRel(hit[0].c.path).replace(/\\/g,'/')+'/');
+        return{ok:true,said:novaS(hit.length,'folder matches','folders match')+'; the search bar shows the files in '+novaRel(hit[0].c.path),items:hit.map(x=>novaRel(x.c.path)),count:hit.length};}
       await novaIndex(ctx);if(ctx.cancelled)return novaOff;
       const be=spBackend(),r=await be.names(q,50,[],()=>!ctx.cancelled);
       if(!r||ctx.cancelled)return novaOff;
@@ -13257,7 +13312,7 @@ Object.assign(NOVA_TOOLS,{
     run:async(a,ctx)=>{
       const q=novaStr(a.text).slice(0,500);if(!q)return{error:'Say what text to look for.'};
       let dir=spRoot(),where='',scope={type:'root'};
-      if(novaStr(a.project)){const m=await novaMatch('project',a.project);if(m.error)return m;dir=m.item;where=' in '+m.label;scope={type:'project',path:m.item};}
+      if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;dir=m.item;where=' in '+m.label;scope={type:'project',path:m.item};}
       const r=await novaGrep({dir,root:spRoot(),query:q,case:false,word:false,regex:false,include:'',exclude:''},ctx);
       if(r.error)return r;
       novaShowSearch('content',q,scope);
@@ -13277,7 +13332,7 @@ Object.assign(NOVA_TOOLS,{
     decl:{name:'project_status',description:"A project's git state: branch, changed files, commits to push or pull.",
       parameters:{type:'object',properties:{project:NOVA_PROJ},required:['project']}},
     run:async(a,ctx)=>{
-      const m=await novaMatch('project',a.project);if(m.error)return m;
+      const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;
       const top=m.item,r=REPOS.get(FS.norm(top)),no={error:m.label+' is not a git project.'};
       let s;
       if(REAL){if(!r&&!(await desktop.fs.exists(top+FS.sep+'.git').catch(()=>false)))return no;
@@ -13333,12 +13388,15 @@ Object.assign(NOVA_TOOLS,{
       if(ctx.cancelled)return novaOff;
       if(dialogOpen)return{error:novaBusy};
       const paths=r.items.map(x=>x.path),what=paths.length===1?novaRel(paths[0]):itemsText(paths.length);
-      const tap=[];TOAST_TAPS.add(tap);let w;
-      try{w=await novaWait(deleteItems(paths,false),NOVA_DEL_WAIT,ctx);}finally{TOAST_TAPS.delete(tap);}
+      /* toasts count only while it starts (busy) and its own result (out) */
+      const out=[],tap=[];let p;TOAST_TAPS.add(tap);
+      try{p=deleteItems(paths,false,out);}finally{TOAST_TAPS.delete(tap);}
+      const w=await novaWait(p,novaLeft(ctx,NOVA_DEL_WAIT),ctx);
       if(w.late)return{ok:true,said:'Helm asks on screen whether to move '+what+' to the Recycle Bin; only a click on Delete there deletes.'};
       if(w.e)return{error:'That did not work: '+(w.e?.message||String(w.e))};
-      const gone=(await Promise.all(paths.map(novaEntry))).filter(x=>!x).length,said=tap[tap.length-1];
-      if(!gone)return said?{error:said}:{ok:true,said:'You chose Cancel: nothing was deleted.'};
+      if(out.cancelled)return{ok:true,said:'You cancelled it. Nothing was deleted.'};
+      const gone=(await Promise.all(paths.map(novaEntry))).filter(x=>!x).length,said=out[out.length-1]||tap[tap.length-1];
+      if(!gone)return{error:said||'Nothing was deleted.'};
       return{ok:true,said:(said||'Moved '+what+' to the Recycle Bin')+'.'};}},
   file_view:{
     decl:{name:'file_view',description:'Switches the open file (the peek, else the file window in front) to its Preview, Edit or Diff view.',
@@ -13348,7 +13406,7 @@ Object.assign(NOVA_TOOLS,{
       if(dialogOpen)return{error:novaBusy};
       const v=peek?peek.v:hkLive(front)&&front.kind==='file'&&!front.mz&&front.view?front.view:null;
       if(!v)return{error:'No file is open in front.'};
-      await novaWait(v.ready,5000,ctx);if(ctx.cancelled)return novaOff;
+      await novaWait(v.ready,novaLeft(ctx,5000),ctx);if(ctx.cancelled)return novaOff;
       if(!(v.tabs?.()||[]).includes(n))return{error:baseName(v.path)+' has no '+n+' view'+(n==='Diff'?': it has no changes since the last commit.':'.')};
       if(v.tab!==n)v.show(n);
       return{ok:true,said:baseName(v.path)+' shows '+n+'.'};}}});

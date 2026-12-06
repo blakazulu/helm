@@ -133,5 +133,6 @@ Kept as history (the first baseline, 2026-11-26, `npm run e2e:perf` on a release
 
 ## Ideas
 
+- Drop file paths from the sidebar file operations' logs (`files` rename, delete and new folder lines, `clip` paste, drag and transfer lines with their `dest`): keep counts, results and times only. Nova's file tools reuse these operations, so until then a move, copy, rename or delete Nova starts logs its paths as the sidebar does.
 - Profile the looping animations (flowing lines, pulsing dots) on the real app before changing anything; while visible, lines that pass under glass windows make the blur recompute each frame, and Reduce effects removes that cost. Every animation must keep its exact look.
 - See `docs/ROADMAP.md` for features.
