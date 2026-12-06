@@ -88,11 +88,15 @@ async fn live_connect(secret: String) -> Result<Link, Fail> {
     let (mut sink, mut stream) = ws.split();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
     let (in_tx, in_rx) = mpsc::channel::<LinkIn>(256);
-    // writer: until the session drops its sender, then a close frame
+    // writer: until the session drops its sender, then a close frame. A write that fails
+    // (a half-open socket) reports the link dropped, so the session reconnects or ends.
+    let dropped = in_tx.clone();
     tokio::spawn(async move {
         while let Some(t) = out_rx.recv().await {
             if sink.send(Message::text(t)).await.is_err() {
-                break;
+                tracing::warn!(area = "nova", "nova link write failed");
+                let _ = dropped.send(LinkIn::Dropped).await;
+                return;
             }
         }
         let _ = sink.close().await;
@@ -162,7 +166,8 @@ fn err_kind(e: &tungstenite::Error) -> &'static str {
 
 /// Sandbox mode's link: no network. A secret starting `bad-` is refused (`Invalid`), `quota-`
 /// is out of quota on every rung (the text rung too, so the ladder walks to `out`); anything
-/// else plays a short scripted exchange after the setup.
+/// else plays a short scripted exchange after the setup (with `nova_session`'s sandbox
+/// microphone, which talks for the first 1.2 s, so `thinking` never shows).
 pub struct SandboxConnect;
 
 impl SandboxConnect {
@@ -199,7 +204,8 @@ impl Connect for SandboxConnect {
                 let tone: Vec<i16> = (0..2_400).map(|i| ((i as f32 * 0.12).sin() * 9_000.0) as i16).collect();
                 let mut script = vec![(0, ServerMsg::SetupComplete), (300, ServerMsg::Heard(SANDBOX_HEARD.into()))];
                 for i in 0..12 {
-                    script.push((if i == 0 { 200 } else { 60 }, ServerMsg::Audio(tone.clone())));
+                    // the reply starts after the user's words had their 800 ms pause (done)
+                    script.push((if i == 0 { 1_000 } else { 60 }, ServerMsg::Audio(tone.clone())));
                     if i == 2 {
                         script.push((0, ServerMsg::Said(SANDBOX_SAID[0].into())));
                     }

@@ -19,8 +19,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use futures_util::FutureExt;
 use serde::Serialize;
 use serde_json::json;
+use std::panic::AssertUnwindSafe;
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
@@ -59,8 +61,13 @@ const LEVEL_STEP: f32 = 0.02;
 const SETUP_WAIT: Duration = Duration::from_secs(15);
 /// Reconnects with the resumption handle in a row before the session is `lost`.
 const RECONNECTS: u32 = 3;
-/// After `end_conversation`, no new audio for this long (and nothing playing) ends it.
-const GOODBYE_GRACE: Duration = Duration::from_millis(300);
+/// After `end_conversation` with no reply audio this long (the goodbye was said before the
+/// call, or nothing comes), the session ends once playback is done.
+const GOODBYE_WAIT: Duration = Duration::from_millis(2_500);
+/// The longest the goodbye waits for its turn to complete before it ends once playback is done.
+const GOODBYE_CAP: Duration = Duration::from_secs(8);
+/// A microphone level older than this (no frames came) counts as silence.
+const MIC_STALE: Duration = Duration::from_millis(150);
 /// The longest a sample runs.
 const SAMPLE_MAX: Duration = Duration::from_secs(15);
 
@@ -135,6 +142,11 @@ impl Nova {
         Ok((id, rx))
     }
 
+    /// The slot, freed when the guard drops (also when a panic unwinds through it).
+    fn slot(self: &Arc<Self>, id: u64) -> Slot {
+        Slot { nova: self.clone(), id }
+    }
+
     fn release(&self, id: u64) {
         let mut run = lock(&self.run);
         if run.as_ref().is_some_and(|r| r.id == id) {
@@ -146,6 +158,18 @@ impl Nova {
         let mut l = lock(&self.ladder);
         l.set_keys(keys);
         l.pick(keys, now)
+    }
+}
+
+/// Frees the session slot by id when dropped, so a panic never leaves Nova busy for the run.
+struct Slot {
+    nova: Arc<Nova>,
+    id: u64,
+}
+
+impl Drop for Slot {
+    fn drop(&mut self) {
+        self.nova.release(self.id);
     }
 }
 
@@ -189,6 +213,7 @@ pub fn prepare(
     sink: Sink,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
     let (id, stop) = nova.claim()?;
+    let slot = nova.slot(id);
     let opened = (|| {
         if env.keys.is_empty() || nova.pick(&env.keys, (env.now)()) == Pick::NoKeys {
             return Err("ENOKEY".to_string());
@@ -218,13 +243,8 @@ pub fn prepare(
         };
         Ok((mic, mic_rx, mic_default))
     })();
-    let (mic, mic_rx, mic_default) = match opened {
-        Ok(o) => o,
-        Err(e) => {
-            nova.release(id);
-            return Err(e);
-        }
-    };
+    // an error (or a panic) drops `slot`, which frees it
+    let (mic, mic_rx, mic_default) = opened?;
     let now = Instant::now();
     let mut s = Session {
         nova: nova.clone(),
@@ -247,29 +267,41 @@ pub fn prepare(
         quiet_from: now,
         last_voice: now,
         last_play: now,
-        last_audio: now,
         heard_at: None,
+        turn_end: None,
         draining: false,
         in_turn: false,
         muted: false,
-        goodbye: false,
+        goodbye_at: None,
+        bye_audio: false,
+        bye_done: false,
+        broken: false,
         sample_sent: false,
         sample_done: false,
         mic_level: 0.0,
+        mic_at: now,
         shown_level: 0.0,
         handle: None,
         turns: 0,
         first_audio: false,
         last_notice: None,
     };
-    let nova = nova.clone();
     Ok(async move {
         if mic_default {
             s.notice("device", MIC_DEFAULT_TEXT.to_string());
         }
-        let reason = s.run().await;
-        s.finish().await;
-        nova.release(id);
+        // a panic in the session still ends it: devices stopped, slot freed, `Ended{failed}`
+        let reason = match AssertUnwindSafe(s.run()).catch_unwind().await {
+            Ok(r) => r,
+            Err(_) => {
+                tracing::error!(area = "nova", "nova session panicked");
+                "failed"
+            }
+        };
+        if AssertUnwindSafe(s.finish()).catch_unwind().await.is_err() {
+            tracing::error!(area = "nova", "nova devices did not stop cleanly");
+        }
+        drop(slot);
         s.emit(NovaEvent::State { s: "resting" });
         s.emit(NovaEvent::Ended { reason });
         tracing::info!(
@@ -401,20 +433,29 @@ struct Session {
     quiet_from: Instant,
     last_voice: Instant,
     last_play: Instant,
-    last_audio: Instant,
     /// The user's words came (and no reply audio yet).
     heard_at: Option<Instant>,
+    /// When the last reply ended (`TurnComplete`, `Interrupted`).
+    turn_end: Option<Instant>,
     /// Turn complete; `listening` once playback ends.
     draining: bool,
     /// Reply audio is coming in.
     in_turn: bool,
     /// The user barged in: the rest of this reply is dropped.
     muted: bool,
-    /// `end_conversation` was called.
-    goodbye: bool,
+    /// When `end_conversation` was called.
+    goodbye_at: Option<Instant>,
+    /// Reply audio came after it.
+    bye_audio: bool,
+    /// ...and its turn completed.
+    bye_done: bool,
+    /// A send on the link failed (its writer is gone): the link counts as dropped.
+    broken: bool,
     sample_sent: bool,
     sample_done: bool,
     mic_level: f32,
+    /// When the last microphone frame came (a level with no frames behind it falls to 0).
+    mic_at: Instant,
     shown_level: f32,
     handle: Option<String>,
     turns: u32,
@@ -429,6 +470,14 @@ impl Session {
         }
         if !(self.sink)(e) {
             self.dead = true;
+        }
+    }
+
+    /// Sends on the link; a failure (the writer is gone) marks the link dropped.
+    fn send(&mut self, link: &Link, text: String) {
+        if link.tx.send(text).is_err() && !self.broken {
+            self.broken = true;
+            tracing::warn!(area = "nova", "nova link send failed");
         }
     }
 
@@ -549,7 +598,7 @@ impl Session {
                 system,
                 resume: self.handle.clone(),
             });
-            let _ = link.tx.send(setup.to_string());
+            self.send(&link, setup.to_string());
             let out = self.pump(&mut link).await;
             // dropping the link closes the socket
             drop(link);
@@ -567,6 +616,15 @@ impl Session {
     /// pick; a drop with a resumption handle reconnects (up to `RECONNECTS` in a row).
     fn failed(&mut self, key: &str, rung: usize, fail: Option<Fail>) -> Step {
         self.live = false;
+        self.broken = false;
+        // a reply cut by the drop never completes: no turn in flight, `listening` once
+        // playback stops, so the state never sticks at `speaking`
+        self.in_turn = false;
+        self.muted = false;
+        self.heard_at = None;
+        if self.state == "speaking" || self.state == "thinking" {
+            self.draining = true;
+        }
         match fail {
             Some(f @ (Fail::Invalid | Fail::Quota | Fail::Model)) => {
                 self.record(key, rung, f);
@@ -603,6 +661,9 @@ impl Session {
         loop {
             if self.dead {
                 return Out::End("stopped");
+            }
+            if self.broken {
+                return Out::Lost(None);
             }
             let live = self.live;
             let ev = tokio::select! {
@@ -656,7 +717,8 @@ impl Session {
                     && !self.sample_sent
                 {
                     self.sample_sent = true;
-                    let _ = link.tx.send(nova_live::text_message(text));
+                    let text = nova_live::text_message(text);
+                    self.send(link, text);
                 }
             }
             ServerMsg::Audio(pcm) => {
@@ -664,22 +726,32 @@ impl Session {
                     return None;
                 }
                 self.spk.push(&pcm);
-                self.last_audio = now;
                 self.last_play = now;
                 self.in_turn = true;
                 self.draining = false;
+                if self.goodbye_at.is_some() {
+                    self.bye_audio = true;
+                }
                 if !self.first_audio {
                     self.first_audio = true;
                     tracing::info!(area = "nova", ms = self.started.elapsed().as_millis() as u64, "nova first audio");
                 }
-                // the reply began: the user's words are done
+                // a reply: not thinking any more (the user's caption ends on its own rule)
                 self.heard_at = None;
-                self.caption(Who::Heard, true);
                 self.set_state("speaking");
             }
             ServerMsg::Heard(t) => {
+                // late pieces (they often come after the reply began) join the same caption
                 self.heard.push(&t, now);
-                self.heard_at = Some(now);
+                // only words of a new turn (the user spoke since the last reply ended) lead to
+                // `thinking`; a late piece of the last turn does not
+                if !self.in_turn
+                    && !self.draining
+                    && self.state != "speaking"
+                    && self.turn_end.is_none_or(|t| self.last_voice > t)
+                {
+                    self.heard_at = Some(now);
+                }
                 self.caption(Who::Heard, false);
             }
             ServerMsg::Said(t) => {
@@ -689,6 +761,7 @@ impl Session {
                 }
             }
             ServerMsg::Interrupted => {
+                self.turn_end = Some(now);
                 self.spk.flush();
                 self.muted = false;
                 self.in_turn = false;
@@ -704,6 +777,10 @@ impl Session {
                 self.in_turn = false;
                 self.heard_at = None;
                 self.turns += 1;
+                self.turn_end = Some(now);
+                if self.goodbye_at.is_some() && self.bye_audio {
+                    self.bye_done = true;
+                }
                 if matches!(self.mode, Mode::Sample { .. }) {
                     self.sample_done = true;
                 }
@@ -720,13 +797,15 @@ impl Session {
                         continue;
                     }
                     let answer = if c.name == "end_conversation" {
-                        self.goodbye = true;
+                        if self.goodbye_at.is_none() {
+                            self.goodbye_at = Some(now);
+                        }
                         json!({ "ok": true })
                     } else {
                         tracing::info!(area = "nova", tool = c.name.as_str(), "nova tool not available");
                         json!({ "error": "Not available yet." })
                     };
-                    let _ = link.tx.send(nova_live::tool_response(&c.id, &c.name, answer));
+                    self.send(link, nova_live::tool_response(&c.id, &c.name, answer));
                 }
             }
             ServerMsg::GoAway { ms } => {
@@ -745,6 +824,7 @@ impl Session {
         let now = Instant::now();
         let lv = nova_audio::level(f);
         self.mic_level = lv;
+        self.mic_at = now;
         if lv >= VOICE_LEVEL {
             self.last_voice = now;
             // the user goes on talking
@@ -759,7 +839,7 @@ impl Session {
         match self.gate.feed(lv, self.spk.playing(), dt) {
             Gate::Hold => {}
             Gate::Send => {
-                let _ = link.tx.send(nova_live::audio_message(f));
+                self.send(link, nova_live::audio_message(f));
             }
             Gate::Barge => {
                 self.spk.flush();
@@ -768,7 +848,7 @@ impl Session {
                 self.draining = false;
                 self.caption(Who::Said, true);
                 self.set_state("listening");
-                let _ = link.tx.send(nova_live::audio_message(f));
+                self.send(link, nova_live::audio_message(f));
             }
         }
     }
@@ -794,10 +874,16 @@ impl Session {
                 return Some("goodbye");
             }
             if now - self.started >= SAMPLE_MAX {
-                return Some("quiet");
+                // never a sound: say so (a sample that played and then hung is fine)
+                return Some(if self.first_audio { "quiet" } else { "silent" });
             }
         }
-        if self.goodbye && !playing && now - self.last_audio >= GOODBYE_GRACE {
+        // the goodbye plays out: its turn completed and drained, or no reply came after the
+        // call (said before it), or the cap
+        if let Some(g) = self.goodbye_at
+            && !playing
+            && (self.bye_done || (!self.bye_audio && now - g >= GOODBYE_WAIT) || now - g >= GOODBYE_CAP)
+        {
             return Some("goodbye");
         }
         if self.live
@@ -812,6 +898,9 @@ impl Session {
         }
         self.caption(Who::Heard, false);
         self.caption(Who::Said, false);
+        if now - self.mic_at > MIC_STALE {
+            self.mic_level = 0.0;
+        }
         let v = match self.state {
             "speaking" => self.spk.level(),
             _ if self.live => self.mic_level,
@@ -870,11 +959,18 @@ pub fn start_talk(nova: &Arc<Nova>, sink: Sink) -> Result<impl Future<Output = &
     let sandbox = crate::e2e::active();
     let env = app_env(sandbox);
     let (mic, spk): (Box<dyn Mic>, Box<dyn Speaker>) = if sandbox {
-        (Box::new(nova_audio::FakeMic::new(Vec::new())), Box::new(nova_audio::FakeSpeaker::draining()))
+        (Box::new(sandbox_mic()), Box::new(nova_audio::FakeSpeaker::draining()))
     } else {
         (Box::new(nova_audio::CpalMic::new()), Box::new(nova_audio::CpalSpeaker::new()))
     };
     prepare(nova, env, Mode::Talk, Some(mic), spk, sink)
+}
+
+/// Sandbox mode's microphone: a quiet voice (level 0.3) for 1.2 s, then nothing.
+fn sandbox_mic() -> nova_audio::FakeMic {
+    let mut m = nova_audio::FakeMic::new(vec![MicEvent::Frame(vec![260; nova_audio::FRAME]); 30]);
+    m.pace = Duration::from_millis(40);
+    m
 }
 
 /// The words of a sample.
@@ -914,6 +1010,7 @@ pub fn start_sample(
 pub fn sample_result(reason: &'static str) -> Result<(), String> {
     match reason {
         "goodbye" | "quiet" | "stopped" => Ok(()),
+        // `silent`: nothing played in 15 s
         other => Err(other.to_string()),
     }
 }
@@ -1113,6 +1210,16 @@ mod tests {
             self.tap.lock().unwrap().as_ref().expect("the mic is open").try_send(e).unwrap();
         }
 
+        /// Whether `Ended` came yet (reads what is waiting, without blocking).
+        fn ended_yet(&mut self) -> bool {
+            while let Ok(e) = self.events.try_recv() {
+                if !matches!(e, NovaEvent::Level { .. }) {
+                    self.seen.push(e);
+                }
+            }
+            self.seen.iter().any(|e| matches!(e, NovaEvent::Ended { .. }))
+        }
+
         fn mic_open(&self) -> bool {
             self.tap.lock().unwrap().is_some()
         }
@@ -1270,6 +1377,184 @@ mod tests {
         r.spk().playing = false;
         assert_eq!(r.end().await, "goodbye");
         assert!(!r.mic_open());
+    }
+
+    fn bye() -> ServerMsg {
+        ServerMsg::ToolCalls(vec![ToolCall { id: "g1".into(), name: "end_conversation".into(), args: json!({}) }])
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn goodbye_said_before_the_call_ends_once_nothing_more_comes() {
+        // Nova said goodbye, then called the tool: it ends once playback is done and no reply
+        // came after the call for GOODBYE_WAIT
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Audio(vec![500; 2_400])).await;
+        c.msg(bye()).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        let t0 = Instant::now();
+        sleep_ms(100).await;
+        r.spk().playing = false;
+        sleep_ms(1_000).await;
+        assert!(!r.ended_yet(), "not cut off right after the call");
+        assert_eq!(r.end().await, "goodbye");
+        let after = t0.elapsed();
+        assert!(after >= GOODBYE_WAIT && after < GOODBYE_WAIT + Duration::from_millis(200), "{after:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn goodbye_said_after_the_call_plays_to_the_end() {
+        // the common order: the call first, the spoken goodbye after the tool response
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(bye()).await;
+        sleep_ms(1_000).await;
+        assert!(!r.ended_yet(), "waits for the goodbye's audio");
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        sleep_ms(500).await;
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(3_000).await;
+        assert!(!r.ended_yet(), "still playing the goodbye");
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "goodbye");
+        assert_eq!(r.spk().pushed.len(), 48_000, "the whole goodbye reached the speaker");
+        // the turn never completes: the cap, once playback is done
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(bye()).await;
+        let t0 = Instant::now();
+        c.msg(ServerMsg::Audio(vec![500; 100])).await;
+        sleep_ms(200).await;
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "goodbye");
+        let after = t0.elapsed();
+        assert!(after >= GOODBYE_CAP && after < GOODBYE_CAP + Duration::from_millis(200), "{after:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn late_heard_joins_the_caption_and_never_flashes_thinking() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("Good".into())).await;
+        c.msg(ServerMsg::Audio(vec![500; 2_400])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        // the rest of the user's words come after the reply began
+        c.msg(ServerMsg::Heard(" morning".into())).await;
+        c.msg(ServerMsg::Said("Hi".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        let e = r.until(|e| matches!(e, NovaEvent::Heard { done: true, .. })).await;
+        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true });
+        r.spk().playing = false;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        // one more late piece after the turn: a caption of its own, done after its pause, no thinking
+        c.msg(ServerMsg::Heard("!".into())).await;
+        sleep_ms(2_000).await;
+        r.nova.stop();
+        r.end().await;
+        assert!(!r.states().contains(&"thinking"), "{:?}", r.states());
+        let heard: Vec<&NovaEvent> = r.seen.iter().filter(|e| matches!(e, NovaEvent::Heard { done: true, .. })).collect();
+        assert_eq!(heard.len(), 2, "{heard:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_send_counts_as_a_drop() {
+        // the socket's writer is gone (half-open): the next send fails, the link counts as
+        // dropped, and the session reconnects with the handle instead of sitting in listening
+        let mut r = rig(vec![]);
+        let (mut c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        c.out.close();
+        r.mic(voice(0.5));
+        let mut c2 = r.conn().await;
+        assert_eq!(c2.sent().await["setup"]["sessionResumption"]["handle"], "h1");
+        r.nova.stop();
+        r.end().await;
+        // without a handle: offline, lost
+        let mut r = rig(vec![]);
+        let (mut c, _) = r.live().await;
+        c.out.close();
+        r.mic(voice(0.5));
+        assert_eq!(r.end().await, "lost");
+        assert_eq!(r.notices()[0].0, "offline");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reconnect_mid_reply_never_sticks_at_speaking() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        c.drop_link().await;
+        let mut c2 = r.conn().await;
+        c2.sent().await;
+        c2.msg(ServerMsg::SetupComplete).await;
+        // the cut reply drains, then listening; new audio is not muted
+        r.spk().playing = false;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        let before = r.spk().pushed.len();
+        c2.msg(ServerMsg::Audio(vec![1; 100])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        assert_eq!(r.spk().pushed.len(), before + 100);
+        r.nova.stop();
+        r.end().await;
+    }
+
+    /// A link that panics when asked to connect.
+    struct PanicConnect;
+    impl Connect for PanicConnect {
+        fn connect(&self, _: String) -> BoxFut<Result<Link, Fail>> {
+            panic!("a bug in the link");
+        }
+    }
+
+    /// A speaker that panics when opened.
+    struct PanicSpeaker;
+    impl Speaker for PanicSpeaker {
+        fn start(&mut self, _: Option<&str>) -> Result<DeviceUse, String> {
+            panic!("a bug in the speaker");
+        }
+        fn push(&self, _: &[i16]) {}
+        fn flush(&self) {}
+        fn playing(&self) -> bool {
+            false
+        }
+        fn level(&self) -> f32 {
+            0.0
+        }
+        fn stop(&mut self) {}
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_panic_frees_the_slot_and_ends_failed() {
+        let nova = Arc::new(Nova::default());
+        // in the session: devices stopped, resting and Ended{failed} last, the slot free
+        let (mut env, _, _) = env_with(&["A"], vec![], NovaPrefs::default());
+        env.connect = Arc::new(PanicConnect);
+        let mic = FakeMic::new(Vec::new());
+        let tap = mic.tap.clone();
+        let spk = FakeSpeaker::new();
+        let st = spk.state.clone();
+        let (etx, mut events) = mpsc::unbounded_channel();
+        let fut = prepare(&nova, env, Mode::Talk, Some(Box::new(mic)), Box::new(spk), Box::new(move |e| etx.send(e).is_ok())).unwrap();
+        assert_eq!(tokio::spawn(fut).await.unwrap(), "failed");
+        let mut all = Vec::new();
+        while let Some(e) = events.recv().await {
+            all.push(e);
+        }
+        assert_eq!(all, vec![NovaEvent::State { s: "resting" }, NovaEvent::Ended { reason: "failed" }]);
+        assert!(!nova.busy());
+        assert!(tap.lock().unwrap().is_none() && !st.lock().unwrap().running);
+        // in `prepare` after the slot was claimed
+        let (env, _, _) = env_with(&["A"], vec![], NovaPrefs::default());
+        let n = nova.clone();
+        let r = std::panic::catch_unwind(AssertUnwindSafe(|| {
+            let _ = prepare(&n, env, Mode::Talk, None, Box::new(PanicSpeaker), Box::new(|_| true));
+        }));
+        assert!(r.is_err());
+        assert!(!nova.busy(), "a panic in prepare frees the slot");
     }
 
     #[tokio::test(start_paused = true)]
@@ -1516,9 +1801,22 @@ mod tests {
         let c = conns.recv().await.unwrap();
         c.msg(ServerMsg::SetupComplete).await;
         let t0 = Instant::now();
-        assert_eq!(task.await.unwrap(), "quiet");
+        assert_eq!(task.await.unwrap(), "silent", "never a sound is an error");
         assert!(t0.elapsed() <= SAMPLE_MAX + Duration::from_millis(100));
+        assert_eq!(sample_result("silent"), Err("silent".into()));
         assert_eq!(sample_result("limit"), Err("limit".into()));
+        // a sample that played, then hung: it played, so Ok
+        let (env, mut conns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+        let mode = Mode::Sample { voice: "puck".into(), system: SAMPLE_SYSTEM.into(), text: "x".into() };
+        let spk = FakeSpeaker::new();
+        let st = spk.state.clone();
+        let task = tokio::spawn(prepare(&nova, env, mode, None, Box::new(spk), Box::new(|_| true)).unwrap());
+        let c = conns.recv().await.unwrap();
+        c.msg(ServerMsg::SetupComplete).await;
+        c.msg(ServerMsg::Audio(vec![500; 100])).await;
+        sleep_ms(100).await;
+        st.lock().unwrap().playing = false;
+        assert_eq!(task.await.unwrap(), "quiet");
     }
 
     #[tokio::test]
@@ -1542,7 +1840,7 @@ mod tests {
                 &nova,
                 env,
                 Mode::Talk,
-                Some(Box::new(FakeMic::new(Vec::new()))),
+                Some(Box::new(sandbox_mic())),
                 Box::new(FakeSpeaker::draining()),
                 Box::new(move |e| etx.send(e).is_ok()),
             )
