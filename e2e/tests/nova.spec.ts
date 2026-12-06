@@ -361,6 +361,8 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
       for (const [err, said] of [
         ['EBUSY', 'Nova is busy talking.'],
         ['silent', 'Google sent no sound. Try again.'],
+        ['limit', "Today's free voice limit is used up."],
+        ['refused', 'Google refused your key. Check it in Settings > Google AI keys.'],
         ['lost', 'Could not play the sample. Try again.'],
       ]) {
         await js(page, `desktop.helm.novaSample=()=>Promise.reject(new Error(${JSON.stringify(err)}));true`);
@@ -374,6 +376,44 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
       await expect(page.locator('.prefs .pf-head h2')).toHaveText('Google AI keys');
     } finally {
       await js(page, "desktop.helm.novaSample=window.__ns;delete window.__ns;NOVA.lang='en';closePrefs(true);true");
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Hear it waits for the words still being saved, so it hears what is on screen', async ({ app }) => {
+    const { page } = app;
+    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';NOVA.lang='en';true");
+    // the save answers slowly; every call is noted in order, the sample with the custom text Rust has by then
+    await js(
+      page,
+      "window.__nps=desktop.helm.novaPrefsSet;window.__ns=desktop.helm.novaSample;window.__order=[];" +
+        "desktop.helm.novaPrefsSet=p=>{__order.push('save');return new Promise(r=>setTimeout(r,800)).then(()=>__nps(p)).then(x=>{__order.push('saved');return x})};" +
+        "desktop.helm.novaSample=(k,v,l)=>desktop.helm.novaPrefsGet().then(p=>{__order.push('sample:'+k+':'+p.custom)});true",
+    );
+    try {
+      await openNova(page);
+      await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
+      await persona(page, 'custom').click();
+      await expect.poll(() => js<string[]>(page, '__order')).toEqual(['save', 'saved']);
+      await js(page, '__order=[];true');
+      const area = page.locator('.prefs [data-nv-custom]');
+      await area.click();
+      await typeText(page, 'Speak softly.');
+      // clicked before the half second is up: the save runs first, then the sample
+      await page.locator('.prefs [data-act=nova-hear]').click();
+      await expect.poll(() => js<string[]>(page, '__order'), { timeout: 5_000 }).toEqual(['save', 'saved', 'sample:hear:Speak softly.']);
+      // clicked while a save is on its way: the sample waits for it
+      await area.click();
+      await typeText(page, ' Slowly.');
+      await js(page, '__order=[];novaPrefsSave();true');
+      await page.locator('.prefs [data-act=nova-hear]').click();
+      await expect.poll(() => js<string[]>(page, '__order'), { timeout: 5_000 }).toEqual(['save', 'saved', 'sample:hear:Speak softly. Slowly.']);
+    } finally {
+      await js(
+        page,
+        "desktop.helm.novaPrefsSet=window.__nps;desktop.helm.novaSample=window.__ns;delete window.__nps;delete window.__ns;" +
+          "closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})",
+      );
     }
     expect(app.consoleErrors).toEqual([]);
   });
@@ -764,7 +804,8 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     const m = await middle(page);
     await page.mouse.click(m.x, m.y);
   };
-  const events = (page: Page) => js<{ t: string; s?: string; text?: string; done?: boolean; kind?: string; reason?: string }[]>(page, '__ev');
+  const events = (page: Page) =>
+    js<{ t: string; s?: string; text?: string; done?: boolean; kind?: string; reason?: string; on?: boolean }[]>(page, '__ev');
   const ended = (page: Page) => js<string | null>(page, "(__ev.find(e=>e.t==='ended')||{}).reason??null");
 
   test('a click starts a session: listening, the scripted exchange as captions, then resting', async ({ app }) => {
@@ -798,6 +839,10 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(heard).toBeGreaterThanOrEqual(0);
     expect(said).toBeGreaterThan(heard);
     expect(ev[ev.length - 1].t).toBe('ended');
+    // the microphone's events bracket the session: open first, closed just before resting
+    expect(ev[0]).toEqual({ t: 'mic', on: true });
+    expect(ev[ev.length - 3]).toEqual({ t: 'mic', on: false });
+    expect(ev.filter((e) => e.t === 'mic')).toHaveLength(2);
     // the captions stay a while after the end, then fade
     await expect(capLine(page, 'say')).toHaveCount(1);
     await expect(page.locator('#nova .nova-cap.on')).toHaveCount(0, { timeout: 10_000 });
@@ -925,6 +970,47 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       }
     } finally {
       await js(page, 'desktop.helm.novaKeys=window.__nk;delete window.__nk;window.__mo?.disconnect();true');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the Mic on chip follows the microphone, not the state', async ({ app }) => {
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    const chip = page.locator('#nova .nova-mic.on');
+    // a session as the page sees it, fed by hand: the microphone opens while it still connects (resting)
+    await js(page, "NOVA.live=true;window.__id=++NOVA.sess;novaEvent(__id,{t:'mic',on:true});true");
+    await expect(chip).toBeVisible();
+    expect(await js(page, 'NOVA.state')).toBe('resting');
+    // listening does not turn it on or off; the microphone closing does
+    await js(page, "novaEvent(__id,{t:'state',s:'listening'});novaEvent(__id,{t:'mic',on:false});true");
+    await expect(chip).toHaveCount(0);
+    expect(await js(page, 'NOVA.live')).toBe(true);
+    await js(page, "novaEvent(__id,{t:'mic',on:true});novaEvent(__id,{t:'ended',reason:'stopped'});true");
+    await expect(chip).toHaveCount(0);
+    expect(await js(page, 'NOVA.live')).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a stop that finds no session clears the page', async ({ app }) => {
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    await js(page, 'window.__nst=desktop.helm.novaStop;true');
+    try {
+      // the page shows a session Rust no longer has (its ended never came): the stop answers false
+      await js(page, "desktop.helm.novaStop=()=>Promise.resolve(false);NOVA.live=true;++NOVA.sess;novaMic(true);novaSetState('listening');novaStop();true");
+      await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
+      expect(await js(page, 'NOVA.state')).toBe('resting');
+      await expect(page.locator('#nova .nova-mic.on')).toHaveCount(0);
+      // a stop that found one waits for its ended event
+      await js(page, "desktop.helm.novaStop=()=>Promise.resolve(true);NOVA.live=true;++NOVA.sess;novaMic(true);novaSetState('listening');novaStop();true");
+      await page.waitForTimeout(300);
+      expect(await js(page, 'NOVA.live')).toBe(true);
+      await js(page, "novaEnded('stopped');true");
+      // the real command answers whether anything ran
+      expect(await js(page, 'window.__nst()')).toBe(false);
+    } finally {
+      await js(page, 'desktop.helm.novaStop=window.__nst;delete window.__nst;true');
     }
     expect(app.consoleErrors).toEqual([]);
   });

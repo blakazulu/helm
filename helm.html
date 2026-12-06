@@ -3475,7 +3475,7 @@ const NOVA_GENDERS=['all','female','male','neutral'];
 const NOVA_PLAY='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>';
 /* prefsState (the app): '' not read yet, 'reading', 'read', 'failed'. Until it is 'read' the studio takes no picks and
    saves nothing, so the saved prefs are never overwritten with the defaults it shows meanwhile */
-Object.assign(NOVA,{prefs:null,prefsState:'',voices:null,voicesBusy:false,g:'all',lang:'en',saveT:0,devs:null,devsBusy:false,playing:''});
+Object.assign(NOVA,{prefs:null,prefsState:'',voices:null,voicesBusy:false,g:'all',lang:'en',saveT:0,saveP:null,devs:null,devsBusy:false,playing:''});
 const novaReady=()=>!IN_TAURI||NOVA.prefsState==='read';
 const novaCap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 /* the prefs as the page keeps them: known persona, humor 0..3, text capped (Rust checks again) */
@@ -3553,11 +3553,15 @@ async function novaSample(kind,voice){
   if(NOVA.playing)return;
   NOVA.playing=kind==='voice'?'voice:'+voice:'hear';novaPaint();
   let outcome='played';
+  /* Hear it uses the saved prefs: a save still waiting (the text area's half second) or on its way goes first */
+  if(kind==='hear')await novaPrefsFlush();
   try{await desktop.helm.novaSample(kind,voice,NOVA.lang);}
   catch(e){const r=novaCode(e);outcome=r;
     if(r==='EBUSY')toast('Nova is busy talking.');
     else if(r==='ENOKEY'){PF.last='novakeys';openPrefs();}
     else if(r==='silent')toast('Google sent no sound. Try again.');
+    else if(r==='limit')toast("Today's free voice limit is used up.");
+    else if(r==='refused')toast('Google refused your key. Check it in Settings > Google AI keys.');
     else toast('Could not play the sample. Try again.');}
   NOVA.playing='';novaPaint();
   log.info('nova','sample',{kind,lang:NOVA.lang,outcome});
@@ -3585,8 +3589,18 @@ async function novaVoicesRead(){
 async function novaPrefsSave(){
   clearTimeout(NOVA.saveT);NOVA.saveT=0;if(!novaReady())return;const p={...novaPrefs()};
   if(!IN_TAURI){store.set(NOVA_PREFS_KEY,p);log.info('nova','prefs saved',{persona:p.persona,voice:p.voice,humor:p.humor});return;}
-  try{await desktop.helm.novaPrefsSet(p);}
-  catch(e){log.warn('nova','prefs not saved',{reason:e?.message??String(e)});toast("Could not save Nova's settings: "+(e?.message||e),5000);}
+  const run=(async()=>{
+    try{await desktop.helm.novaPrefsSet(p);}
+    catch(e){log.warn('nova','prefs not saved',{reason:e?.message??String(e)});toast("Could not save Nova's settings: "+(e?.message||e),5000);}
+  })();
+  /* the save on its way (novaPrefsFlush waits for it) */
+  NOVA.saveP=run;run.finally(()=>{if(NOVA.saveP===run)NOVA.saveP=null;});
+  await run;
+}
+/* the prefs on screen are saved: a save still waiting runs now, one on its way is waited for */
+async function novaPrefsFlush(){
+  if(NOVA.saveT)await novaPrefsSave();
+  else if(NOVA.saveP)await NOVA.saveP;
 }
 function novaSet(ch){if(!novaReady())return;Object.assign(novaPrefs(),ch);novaPaint();novaPrefsSave();}
 /* the user's own text: kept as typed, saved half a second after the last key */
@@ -11364,9 +11378,10 @@ function tauriDesktop(){
       /* Nova's voices ([{id,name,gender,pitch,description}], Google's or the built-in 30) and its voice and personality
          ({voice,persona,humor,custom}, in Helm's settings file; Settings > Nova) */
       novaVoices:()=>call('nova_voices'),novaPrefsGet:()=>call('nova_prefs_get'),novaPrefsSet:prefs=>call('nova_prefs_set',{prefs}),
-      /* Nova's voice (phase 2): a session whose events come over a Channel ({t:'state'|'level'|'heard'|'said'|'notice'|
-         'ended', ...}; ended is always last; errors EBUSY, ENOKEY, ENOMIC), ending it, the audio devices ({inputs,
-         outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en' or 'he') that answers once it has played */
+      /* Nova's voice (phase 2): a session whose events come over a Channel ({t:'mic'|'state'|'level'|'heard'|'said'|
+         'notice'|'ended', ...}; mic on is first, ended always last; errors EBUSY, ENOKEY, ENOMIC), ending it (true when
+         something ran), the audio devices ({inputs, outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en'
+         or 'he') that answers once it has played */
       novaStart:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch});},
       novaStop:()=>call('nova_stop'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
@@ -11968,7 +11983,7 @@ function novaCapFade(){
   clearTimeout(NOVA.capT);
   NOVA.capT=setTimeout(novaCapHide,Math.max(0,NOVA.capAt+NOVA_CAP_MS-performance.now()));
 }
-/* the "Mic on" chip: from the session's first listening until it ended */
+/* the "Mic on" chip: while Rust says the microphone is open (its mic events; ended turns it off too) */
 function novaMic(on){
   on=!!on;if(NOVA.micOn===on)return;NOVA.micOn=on;
   const m=NOVA.micEl;if(m){m.classList.toggle('on',on);m.setAttribute('aria-hidden',String(!on));}
@@ -12023,7 +12038,8 @@ function novaEvent(id,m){
   if(id!==NOVA.sess||!m||!NOVA.live)return;
   switch(m.t){
     case 'level':novaLevel(m.v);break;
-    case 'state':novaSetState(m.s);if(m.s==='listening')novaMic(true);break;
+    case 'mic':novaMic(m.on);break;
+    case 'state':novaSetState(m.s);break;
     case 'heard':
       /* your words after Nova's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
@@ -12031,16 +12047,24 @@ function novaEvent(id,m){
       novaCaption(m.text,'You');break;
     case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
-    case 'ended':
-      NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
-      log.info('nova','session ended',{reason:m.reason,...NOVA.talks});break;
+    case 'ended':novaEnded(m.reason);break;
   }
 }
-/* ends the running session (or a sample): fire and forget; NOVA.live goes false with its ended event */
+/* the session is over: not live, the chip off, resting, the captions fade */
+function novaEnded(reason){
+  NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
+  log.info('nova','session ended',{reason,...NOVA.talks});
+}
+/* ends the running session (or a sample): NOVA.live goes false with its ended event. Rust answers whether anything
+   ran: false while the page still shows a session (not one still starting) means no ended will come, so the page
+   clears itself */
 function novaStop(){
   if(!IN_TAURI||!desktop)return;
   if(NOVA.starting)NOVA.stopWanted=true;
-  desktop.helm.novaStop().catch(()=>{});
+  const id=NOVA.sess;
+  desktop.helm.novaStop().then(ran=>{
+    if(ran===false&&NOVA.live&&!NOVA.starting&&NOVA.sess===id){log.warn('nova','stop found no session',{});novaEnded('gone');}
+  }).catch(()=>{});
 }
 function novaDemo(){
   if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
