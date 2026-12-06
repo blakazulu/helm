@@ -1222,8 +1222,8 @@ test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] 
 
     // a menu (the board's right-click menu)
     await js(page, 'store.set(NOVA_INTRO_KEY,null);true');
-    const b = await js<{ x: number; y: number }>(page, '(()=>{const r=board.getBoundingClientRect();return{x:r.right-20,y:r.bottom-20}})()');
-    await page.mouse.click(b.x, b.y, { button: 'right' });
+    // straight on the board (a window from an earlier test may cover any point of it)
+    await js(page, "(()=>{const r=board.getBoundingClientRect();board.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+40}));return true})()");
     await expect(page.locator('.menu.on')).toBeVisible();
     expect(await js(page, 'novaIntroMaybe(true)')).toBe(false);
     await expect(card(page)).toHaveCount(0);
@@ -1337,7 +1337,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await expect.poll(() => js<number>(page, 'NOVA.geo.disp')).toBeGreaterThan(0.95);
     for (const size of [420, 1280]) {
       await putNova(page, f.W / 2, f.H / 2, size);
-      expect(await js<number>(page, 'NOVA.cur')).toBe(size);
+      // the drawn size follows on the next frame
+      await expect.poll(() => js<number>(page, 'NOVA.cur')).toBe(size);
       // drawn at the device pixel ratio, shown at the canvas's exact device size
       expect(await js<boolean>(page, 'NOVA.cv.width===Math.round(NOVA.cur*NOVA.dpr)&&parseFloat(NOVA.cv.style.width)===NOVA.cv.width/NOVA.dpr')).toBe(true);
       for (const name of await js<string[]>(page, 'NOVA_SHAPE_NAMES')) {
