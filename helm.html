@@ -4965,7 +4965,7 @@ function fvTarget(e){
   if(peek){if(a?.matches?.(HK_FIELD)&&!a.closest('.peek'))return null;return peek.v;}
   const tl=a?.closest?.('section.tile');
   if(tl){const t=tiles.find(x=>x.el===tl);return t?.kind==='file'&&hkLive(t)&&t.view?t.view:null;}
-  if((!a||a===document.body)&&front?.kind==='file'&&hkLive(front)&&!front.mz&&front.view)return front.view;
+  if((!a||a===document.body)&&front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view)return front.view;
   return null;
 }
 /* keys: file.view file.pin file.app */
@@ -6866,8 +6866,8 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
     if(t)groups.push({title:t.label,items:winItems(t,true)});
     const L='#64D2FF';
     groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]]});
-    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
-      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
+    const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
+      ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
     const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
     all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
     groups.push({title:'All windows',items:all});
