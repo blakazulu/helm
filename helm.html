@@ -889,6 +889,9 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-play{width:calc(26px*var(--k));height:calc(26px*var(--k));flex:none;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.09);display:grid;place-items:center;cursor:pointer;transition:transform 100ms ease-out}
 .nv-play:active{transform:scale(.94)}
 .nv-play svg{width:11px;height:11px}
+/* a sample playing (Play or Hear it), until Rust answers */
+.nv-play.on{background:rgba(100,210,255,.24);color:var(--teal)}
+.nv-hear .mini.on{background:rgba(100,210,255,.24);color:var(--teal)}
 .nv-tag{flex:none;margin-top:3px;font-size:calc(10px*var(--k));font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--dim);text-transform:capitalize}
 .nv-tag.female{color:#FF8FB1;background:rgba(255,55,95,.13)}.nv-tag.male{color:#7CC2FF;background:rgba(10,132,255,.14)}.nv-tag.neutral{color:#C9A7FF;background:rgba(191,90,242,.14)}
 .nv-plist{display:flex;flex-direction:column;gap:6px;margin-top:4px}
@@ -1493,10 +1496,30 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 #nova .nova-hint{position:absolute;left:50%;top:6px;transform:translateX(-50%);font:calc(11px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;
   background:rgba(22,22,30,.8);box-shadow:inset 0 0 0 1px var(--hair);border-radius:6px;padding:2px 7px;opacity:0;transition:opacity .2s ease;pointer-events:none}
 #nova .nova-hint.on{opacity:1}
-#nova .nova-cap{position:absolute;left:50%;top:86%;transform:translateX(-50%);width:calc(380px*var(--k));text-align:center;color:var(--dim);
-  font-size:calc(13.5px*var(--k));line-height:1.45;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.8);opacity:0;transition:opacity .3s ease}
+/* round 37 A: while the microphone is open to Google a "Mic on" chip sits on top of Nova; under it two caption lines
+   (your last words, dim with a blue label; Nova's answer, bright with a teal label) and notices as an orange line */
+#nova .nova-mic{position:absolute;left:50%;top:9%;transform:translate(-50%,-4px);display:flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:99px;white-space:nowrap;
+  background:rgba(20,20,28,.82);box-shadow:inset 0 0 0 .5px rgba(255,69,58,.55);font-size:calc(11.5px*var(--k));font-weight:600;color:var(--text);pointer-events:none;
+  opacity:0;transition:opacity .2s ease,transform .2s cubic-bezier(.23,1,.32,1)}
+#nova .nova-mic.on{opacity:1;transform:translate(-50%,0)}
+#nova .nova-mic i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--red)}
+#nova .nova-mic.on i{animation:novaMic 1.6s ease-in-out infinite}
+@keyframes novaMic{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){#nova .nova-mic{transform:translate(-50%,0);transition:opacity .2s ease}#nova .nova-mic.on i{animation:none}}
+#nova .nova-cap{position:absolute;left:50%;top:84%;transform:translateX(-50%);width:calc(400px*var(--k));display:flex;flex-direction:column;gap:5px;text-align:center;
+  line-height:1.45;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.85);opacity:0;transition:opacity .3s ease}
 #nova .nova-cap.on{opacity:1}
-#nova .nova-cap b{color:var(--text);font-weight:500}
+#nova .nova-cap>div{transition:opacity .25s ease}
+#nova .nova-cap>div.off{opacity:0}
+#nova .nova-cap b{font-weight:600;margin-right:5px}
+/* the label keeps its own dir (ltr), so in a right-to-left line its gap is on its left */
+#nova .nova-cap>div:dir(rtl) b{margin-right:0;margin-left:5px}
+#nova .nova-you{color:var(--dim);font-size:calc(13px*var(--k))}
+#nova .nova-you b{color:var(--blue)}
+#nova .nova-say{color:var(--text);font-size:calc(14px*var(--k))}
+#nova .nova-say b{color:var(--teal)}
+#nova .nova-ntc{color:var(--orange);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
+#nova .nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
 
 /* ---- gate / banner / toast ---- */
 .gate{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:50}
@@ -3015,7 +3038,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device'},
  {id:'novakeys',name:'Google AI keys',c:'#BF5AF2',ic:'shield',k:'google ai key keys api free gemini nova credential manager studio'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
@@ -3099,6 +3122,9 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  /* Nova (see "Settings > Nova" below): the studio (voice and personality), and the keys, which live in the Helm app (the demo only says so) */
  novaStudio:()=>novaStudioHTML(),
  novaShow:()=>`<div class="pf-row"><div class="lb">Show Nova on the board</div>${pfSwitch('novaShow','Show Nova on the board',SET.novaShow!==false)}</div>`,
+ /* round 37 A: the microphone and speaker Nova uses (filled by novaPaint once the prefs and devices are read) */
+ novaMic:()=>`<div class="pf-row"><div class="lb">Microphone</div><select data-nv-dev="mic" aria-label="Microphone"${novaReady()?'':' disabled'}>${novaDevOpts('mic')}</select></div>`,
+ novaSpk:()=>`<div class="pf-row"><div class="lb">Speaker</div><select data-nv-dev="speaker" aria-label="Speaker"${novaReady()?'':' disabled'}>${novaDevOpts('speaker')}</select></div>`,
  novaKeys:()=>IN_TAURI?`<div data-out="novaKeys">${novaListHTML()}</div><div class="pf-row nova-add"><div class="lb">Add a key</div><input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini" data-act="nova-save">Save</button></div><div class="nova-msg" data-out="novaMsg" role="status"></div>`
   :`<div class="pf-row top"><div class="lb">In the Helm app<small>Google AI keys are kept in the Helm app, in Windows Credential Manager. This demo has none.</small></div></div>`,
  novaAbout:()=>`<div class="pf-row top"><div class="lb">What Nova is<small>A voice assistant inside Helm: ask it for information, or for work that it hands to a Claude window. Nothing you say goes to Google until you call Nova.</small></div></div>`+
@@ -3131,7 +3157,7 @@ function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
     news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow','novaMic','novaSpk']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -3246,6 +3272,7 @@ function pfInput(e){
     if(q&&first&&first!==PF.cur)pfShow(first,false);
     return;}
   if(t.matches('[data-nv-custom]')){novaCustomInput(t.value);return;}
+  if(t.matches('[data-nv-dev]')){novaSet({[t.dataset.nvDev]:novaDevName(t.value)});return;}
   if(t.dataset.conv!=null){const r=SHIPCONV[+t.dataset.conv];if(!r)return;r[t.dataset.f]=t.type==='checkbox'?t.checked:t.value;convSave();ckPaint();return;}
   const k=t.dataset.set;if(!k)return;
   if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
@@ -3417,12 +3444,13 @@ async function novaRemove(id){
    NOVA.prefs ({voice,persona,humor,custom}) is the one state: in the app Rust keeps it in Helm's settings file
    (nova_prefs_get/set, checked there), in the demo store keeps it (canvas-terminal-nova-prefs). NOVA.voices is
    Google's list of the 30 named Live voices from Rust (its built-in copy without a key, network or in sandbox
-   mode), the demo's NOVA_VOICES otherwise. The stage shows a fixed sample line per persona (phase 1: text only;
-   Play and Hear it say the voice comes in the next update). The user's own text is never logged. */
+   mode), the demo's NOVA_VOICES otherwise. The stage shows a fixed sample line per persona. Play (a voice's line) and
+   Hear it (good morning, with the saved prefs) ask Rust for a sample (nova_sample, in the stage chip's language; the
+   button shows it playing until Rust answers); the demo says the voices are in the app. Microphone and Speaker (round
+   37 A) list nova_devices by name, "Default" first (saved as null). The user's own text and device names are never logged. */
 const NOVA_PREFS_KEY='canvas-terminal-nova-prefs';
-const NOVA_PREFS_DEF={voice:'charon',persona:'plain',humor:1,custom:''};
-const NOVA_CUSTOM_MAX=1000;
-const NOVA_NO_VOICE="Nova's voice comes in the next update.";
+const NOVA_PREFS_DEF={voice:'charon',persona:'plain',humor:1,custom:'',mic:null,speaker:null};
+const NOVA_CUSTOM_MAX=1000,NOVA_DEVICE_MAX=200;
 /* the built-in 30 (as nova.rs's NOVA_VOICES): id, gender, pitch, description */
 const NOVA_VOICES=[['achernar','female','high','Soft, calm, and soothing voice with a higher pitch'],['achird','male','low','Friendly, approachable, and warm voice with a lower-middle pitch'],['algenib','male','low','Gravelly, grounded, and hard-hitting voice with a low pitch'],['algieba','male','low','Smooth, relaxed, and polished voice with a low pitch'],['alnilam','male','low','Firm, direct, and commanding voice with a lower-middle pitch'],['aoede','female','medium','Breezy, light, and relaxed voice with a medium pitch'],['autonoe','female','medium','Bright, positive, and enthusiastic voice with a medium pitch'],['callirrhoe','female','medium','Easy-going, relaxed, and casual voice with a medium pitch'],['charon','male','low','Informative and steady voice with a low pitch'],['despina','female','medium','Smooth, mellow, and polished voice with a medium pitch'],['enceladus','male','low','Breathy, intimate, and soft-spoken voice with a low pitch'],['erinome','female','medium','Clear, articulate, and precise voice with a medium pitch'],['fenrir','male','low','Excitable, high-energy, and passionate voice with a lower-middle pitch'],['gacrux','female','medium','Mature, authoritative, and professional voice with a medium pitch'],['iapetus','male','low','Clear, crisp, and articulate voice with a lower-middle pitch'],['kore','female','medium','Firm, direct, and authoritative voice with a medium pitch'],['laomedeia','female','high','Upbeat, energetic, and positive voice with a higher pitch'],['leda','female','high','Youthful, vibrant, and energetic voice with a higher pitch'],['orus','male','low','Firm, serious, and no-nonsense voice with a lower-middle pitch'],['puck','male','low','Upbeat, energetic, and cheerful voice with a rich, approachable tone'],['pulcherrima','neutral','medium','Forward, confident, and direct voice with a medium pitch'],['rasalgethi','male','medium','Informative and measured voice with a medium pitch'],['sadachbia','male','low','Lively, animated, and engaging voice with a low pitch'],['sadaltager','male','medium','Knowledgeable and steady voice with a medium pitch'],['schedar','male','low','Even, balanced, and steady voice with a lower-middle pitch'],['sulafat','female','medium','Warm, inviting, and comforting voice with a medium pitch'],['umbriel','male','low','Easy-going, laid-back, and casual voice with a lower-middle pitch'],['vindemiatrix','female','medium','Gentle, mild, and calming voice with a medium pitch'],['zephyr','female','high','Bright, positive, and forward-looking voice with a higher pitch'],['zubenelgenubi','male','low','Casual, conversational, and laid-back voice with a lower-middle pitch']]
   .map(([id,gender,pitch,description])=>({id,name:id[0].toUpperCase()+id.slice(1),gender,pitch,description}));
@@ -3447,21 +3475,24 @@ const NOVA_GENDERS=['all','female','male','neutral'];
 const NOVA_PLAY='<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 1.8v8.4L10 6z" fill="currentColor"/></svg>';
 /* prefsState (the app): '' not read yet, 'reading', 'read', 'failed'. Until it is 'read' the studio takes no picks and
    saves nothing, so the saved prefs are never overwritten with the defaults it shows meanwhile */
-Object.assign(NOVA,{prefs:null,prefsState:'',voices:null,voicesBusy:false,g:'all',lang:'en',saveT:0});
+Object.assign(NOVA,{prefs:null,prefsState:'',voices:null,voicesBusy:false,g:'all',lang:'en',saveT:0,devs:null,devsBusy:false,playing:''});
 const novaReady=()=>!IN_TAURI||NOVA.prefsState==='read';
 const novaCap=s=>s?s[0].toUpperCase()+s.slice(1):'';
 /* the prefs as the page keeps them: known persona, humor 0..3, text capped (Rust checks again) */
 function novaCleanPrefs(p){
   const d=NOVA_PREFS_DEF,o=p&&typeof p==='object'?p:{};
   return {voice:typeof o.voice==='string'&&o.voice?o.voice:d.voice,persona:NOVA_PERSONAS.some(x=>x.id===o.persona)?o.persona:d.persona,
-    humor:Number.isInteger(o.humor)?Math.max(0,Math.min(3,o.humor)):d.humor,custom:typeof o.custom==='string'?o.custom.slice(0,NOVA_CUSTOM_MAX):''};
+    humor:Number.isInteger(o.humor)?Math.max(0,Math.min(3,o.humor)):d.humor,custom:typeof o.custom==='string'?o.custom.slice(0,NOVA_CUSTOM_MAX):'',
+    mic:novaDevName(o.mic),speaker:novaDevName(o.speaker)};
 }
+/* a picked device by name (at most 200 characters, as Rust keeps it); null is the Windows default */
+function novaDevName(v){return typeof v==='string'&&v.trim()?[...v].slice(0,NOVA_DEVICE_MAX).join(''):null;}
 const novaPrefs=()=>NOVA.prefs||(NOVA.prefs=novaCleanPrefs(IN_TAURI?null:store.get(NOVA_PREFS_KEY)));
 const novaVoiceList=()=>NOVA.voices||NOVA_VOICES;
 const novaDesc=d=>{const s=String(d||'').trim();return s&&!/[.!?]$/.test(s)?s+'.':s;};
 function novaVoicesHTML(){
   const p=novaPrefs();
-  return novaVoiceList().filter(v=>NOVA.g==='all'||v.gender===NOVA.g).map(v=>`<div class="nv-v${v.id===p.voice?' sel':''}" data-nv-v="${esc(v.id)}"><button class="nv-play" data-act="nova-play" aria-label="Play ${esc(v.name)}" title="${esc(NOVA_NO_VOICE)}">${NOVA_PLAY}</button><button class="pick" aria-pressed="${v.id===p.voice}">${esc(v.name)}<small>${esc(novaDesc(v.description))}</small></button><span class="nv-tag ${esc(v.gender)}">${esc(v.gender)}</span></div>`).join('')
+  return novaVoiceList().filter(v=>NOVA.g==='all'||v.gender===NOVA.g).map(v=>`<div class="nv-v${v.id===p.voice?' sel':''}" data-nv-v="${esc(v.id)}"><button class="nv-play${NOVA.playing==='voice:'+v.id?' on':''}" data-act="nova-play" aria-label="Play ${esc(v.name)}" title="Play ${esc(v.name)}">${NOVA_PLAY}</button><button class="pick" aria-pressed="${v.id===p.voice}">${esc(v.name)}<small>${esc(novaDesc(v.description))}</small></button><span class="nv-tag ${esc(v.gender)}">${esc(v.gender)}</span></div>`).join('')
     ||'<p class="nv-q">No voices of this kind.</p>';
 }
 function novaStudioHTML(){
@@ -3492,11 +3523,49 @@ function novaPaint(){
   if(bb){bb.dir=NOVA.lang==='he'?'rtl':'ltr';bb.innerHTML=`<span class="who">NOVA</span>${esc(per[NOVA.lang])}`;}
   const v=novaVoiceList().find(x=>x.id===p.voice),who=el.querySelector('[data-nv=who]');
   if(who)who.textContent=!ok?(NOVA.prefsState==='failed'?'':"Reading Nova's settings..."):'Voice: '+(v?v.name:novaCap(p.voice))+', '+per.name+', humor: '+NOVA_HUMOR[p.humor].toLowerCase();
+  /* a sample playing: its button shows it */
+  for(const b of el.querySelectorAll('[data-act=nova-play]')){const on=NOVA.playing==='voice:'+b.closest('[data-nv-v]')?.dataset.nvV;b.classList.toggle('on',on);b.setAttribute('aria-busy',String(on));}
+  for(const b of el.querySelectorAll('[data-act=nova-hear]')){const on=NOVA.playing==='hear';b.classList.toggle('on',on);b.setAttribute('aria-busy',String(on));}
+  /* the microphone and speaker: the saved one picked, nothing to change before the prefs are read */
+  for(const s of el.querySelectorAll('[data-nv-dev]')){const h=novaDevOpts(s.dataset.nvDev);if(s._opts!==h){s._opts=h;s.innerHTML=h;}
+    const v=p[s.dataset.nvDev]??'';if(s.value!==v)s.value=v;s.disabled=!ok;}
+}
+/* the options of a device picker: Default (null), the devices Rust listed, and a saved one that is not connected now */
+function novaDevOpts(kind){
+  const list=(kind==='mic'?NOVA.devs?.inputs:NOVA.devs?.outputs)||[],cur=novaPrefs()[kind];
+  const opts=[['','Default'],...list.map(n=>[n,n])];
+  if(cur&&!list.includes(cur))opts.push([cur,NOVA.devs?cur+' (not connected)':cur]);
+  return opts.map(([v,n])=>`<option value="${esc(v)}">${esc(n)}</option>`).join('');
+}
+/* the devices for the pickers (the app: Rust, by name; the demo has none, so Default only) */
+async function novaDevicesRead(){
+  if(!IN_TAURI){NOVA.devs={inputs:[],outputs:[]};novaPaint();return;}
+  if(NOVA.devsBusy)return;NOVA.devsBusy=true;
+  try{const d=await desktop.helm.novaDevices();NOVA.devs={inputs:Array.isArray(d?.inputs)?d.inputs.map(String):[],outputs:Array.isArray(d?.outputs)?d.outputs.map(String):[]};
+    log.info('nova','devices',{inputs:NOVA.devs.inputs.length,outputs:NOVA.devs.outputs.length});}
+  catch(e){log.warn('nova','devices could not be read',{reason:e?.message??String(e)});}
+  NOVA.devsBusy=false;novaPaint();
+}
+/* Play (kind 'voice', a voice's fixed line) and Hear it (kind 'hear', the saved prefs) in the stage's language; the
+   button shows it playing until Rust answers (once it has played, at most 15 s) */
+async function novaSample(kind,voice){
+  if(!IN_TAURI){toast('Hear the voices in the Helm app.');return;}
+  if(NOVA.playing)return;
+  NOVA.playing=kind==='voice'?'voice:'+voice:'hear';novaPaint();
+  let outcome='played';
+  try{await desktop.helm.novaSample(kind,voice,NOVA.lang);}
+  catch(e){const r=String(e?.message??e).split(':')[0].trim();outcome=r;
+    if(r==='EBUSY')toast('Nova is busy talking.');
+    else if(r==='ENOKEY'){PF.last='novakeys';openPrefs();}
+    else if(r==='silent')toast('Google sent no sound. Try again.');
+    else toast('Could not play the sample. Try again.');}
+  NOVA.playing='';novaPaint();
+  log.info('nova','sample',{kind,lang:NOVA.lang,outcome});
 }
 const novaList=()=>{const l=PF.el?.querySelector('[data-nv=list]');if(l)l.innerHTML=novaVoicesHTML();};
 /* opening the section: paints at once from what is known; in the app the saved prefs and the voices are read
    apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
-function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();}
+function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();}
 async function novaPrefsRead(){
   if(!IN_TAURI||NOVA.prefsState==='read'||NOVA.prefsState==='reading')return;
   NOVA.prefsState='reading';novaPaint();
@@ -3524,7 +3593,8 @@ function novaSet(ch){if(!novaReady())return;Object.assign(novaPrefs(),ch);novaPa
 function novaCustomInput(txt){if(!novaReady())return;novaPrefs().custom=txt.slice(0,NOVA_CUSTOM_MAX);clearTimeout(NOVA.saveT);NOVA.saveT=setTimeout(novaPrefsSave,500);}
 /* a click in the studio; true when it was the studio's */
 function novaStudioClick(t){
-  if(t.closest('[data-act=nova-play],[data-act=nova-hear]')){toast(NOVA_NO_VOICE);return true;}
+  const pl=t.closest('[data-act=nova-play]');if(pl){novaSample('voice',pl.closest('[data-nv-v]')?.dataset.nvV||novaPrefs().voice);return true;}
+  if(t.closest('[data-act=nova-hear]')){novaSample('hear',novaPrefs().voice);return true;}
   if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}
   /* no pick before the saved prefs are read (the columns take no clicks then; this stops keys too) */
   if(!novaReady()&&t.closest('[data-nv-v],[data-nv-p],[data-nv-h]'))return true;
@@ -8611,6 +8681,8 @@ function micShow(t,st){
 }
 function micClick(t){
   const m=t.mic;if(!m||t.state==='dead')return;
+  /* Nova and dictation take turns: one microphone at a time */
+  if(NOVA.live){toast('Nova is listening. Click Nova to end it first.');return;}
   if(m.st==='wait'||m.st==='busy')return;
   if(m.st==='idle'){
     if(t.ag?.st==='waiting'){toast('Claude is waiting for an answer. Answer it first',3200);return;}
@@ -11292,6 +11364,11 @@ function tauriDesktop(){
       /* Nova's voices ([{id,name,gender,pitch,description}], Google's or the built-in 30) and its voice and personality
          ({voice,persona,humor,custom}, in Helm's settings file; Settings > Nova) */
       novaVoices:()=>call('nova_voices'),novaPrefsGet:()=>call('nova_prefs_get'),novaPrefsSet:prefs=>call('nova_prefs_set',{prefs}),
+      /* Nova's voice (phase 2): a session whose events come over a Channel ({t:'state'|'level'|'heard'|'said'|'notice'|
+         'ended', ...}; ended is always last; errors EBUSY, ENOKEY, ENOMIC), ending it, the audio devices ({inputs,
+         outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en' or 'he') that answers once it has played */
+      novaStart:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch});},
+      novaStop:()=>call('nova_stop'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
@@ -11329,6 +11406,8 @@ async function offerRestore(saved,home){
 }
 async function startReal(){
   REAL=true;const t0=performance.now();
+  /* a session left running by the page before this one (a reload) ends now */
+  novaStop();
   const home=await desktop.os.homedir();const win=(await desktop.os.platform())==='win32';const sep=win?'\\':'/';
   FS={sep,home,norm:win?p=>p.replace(/\//g,'\\').replace(/\\+$/,'').toLowerCase():p=>p.replace(/\/+$/,''),
     async list(dir){const es=await desktop.fs.readdir(dir);return es.map(e=>({name:e.name,at:e.createdMs||0,dir:e.isDirectory||(e.isSymbolicLink&&!e.name.includes('.')),path:dir.replace(/[\\/]+$/,'')+sep+e.name}));},
@@ -11570,7 +11649,7 @@ async function onbNovaSave(){
   log.info('nova','card key',{outcome});
 }
 /* the tour shows Nova for its step without changing what the user picked (see novaApply) */
-function novaHold(on){NOVA.held=!!on;novaApply();}
+function novaHold(on){NOVA.held=!!on;if(on&&NOVA.live)novaStop();novaApply();}
 const NOVA_INTRO_WAIT=3000,NOVA_INTRO_TRIES=20;
 /* something open that the card must not cover */
 const novaIntroBusy=()=>!!(ONB||dialogOpen||menu||MC.drop||document.querySelector('.prefs,.dlg,.menu,.gpop.on,.cpop.on,.rpeek.on,.spot.on,.cap-win'));
@@ -11605,28 +11684,33 @@ async function novaIntroMaybe(force,tries=0){
    (novaGeo). Reduced motion: no trails, no spin, the colors still change. Under automation (the e2e sandbox, a
    browser under webdriver) it starts hidden until something shows it, as the tour does, unless a place was kept.
    The tour's Nova step shows it while the tour runs (NOVA.held, novaHold) and keeps nothing of that.
-   Logs: shown, hidden, the build time and counts. */
+   Phase 2 (round 37 A): a click talks to Nova (novaOnTalk, a Rust voice session; novaEvent follows its events, the
+   "Mic on" chip shows while the microphone is open to Google, captions in two lines and a notice line). Hiding Nova,
+   turning it off or the tour's hold end the session; a Claude window's dictation and Nova never use the microphone
+   at once. Logs: shown, hidden, the build time, counts, event and notice kinds and end reasons, never what was said. */
 const NOVA_MIN=420,NOVA_MAX=1280,NOVA_KEY='canvas-terminal-nova',NOVA_SIZE=480,NOVA_TRAIL=.16,NOVA_CAP_MS=6000;
 const NOVA_STATES=['resting','listening','thinking','working','speaking'];
 /* the states' colors are Helm's palette (the mockup's COL values are the same) */
 const NOVA_VARS={resting:'--gray',listening:'--blue',thinking:'--purple',working:'--claude',speaking:'--teal'};
 const NOVA_COL={resting:[152,152,157],listening:[10,132,255],thinking:[191,90,242],working:[217,119,87],speaking:[100,210,255]};
 /* the demo's scripted conversation (the mockup's, with Nova's name): state, seconds, caption (plain text) and who
-   says it (a fixed speaker label, shown bold) */
+   says it ('You' or 'Nova', the caption line; none: the notice line; an empty caption leaves the lines as they are) */
 const NOVA_DEMO=[
  {s:'listening',d:2.3,w:'You',c:'Hey Nova, good morning.'},
  {s:'thinking',d:1.2,c:''},
  {s:'speaking',d:5.0,w:'Nova',c:'Good morning. Two Claude sessions finished overnight, and helm has three uncommitted files.'},
- {s:'listening',d:3.0,w:'את/ה',c:'תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
+ {s:'listening',d:3.0,w:'You',c:'תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
  {s:'thinking',d:.9,c:''},
  {s:'working',d:3.6,c:'נשלח ל-Claude ב-helm: "להריץ את הטסטים"'},
- {s:'speaking',d:3.0,w:'נובה',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
+ {s:'speaking',d:3.0,w:'Nova',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
  {s:'listening',d:2.2,w:'You',c:'Switch back to English.'},
  {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'}];
 Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,hint:null,ctx:null,tctx:null,spr:null,sctx:null,geo:null,cols:NOVA_COL,
   x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',state:'resting',
   w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
-  frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,hintT:0,introT:0});
+  frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,capAt:0,hintT:0,introT:0,
+  /* the voice session (phase 2): live from the start until its ended event, sess the running session's number */
+  live:false,starting:false,stopWanted:false,sess:0,micOn:false,micEl:null,saidDone:true,talks:{heard:0,said:0,notices:0}});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* n points spread evenly on a unit sphere (a Fibonacci lattice) */
@@ -11790,8 +11874,11 @@ function novaTick(now,dt){
   NOVA.last=now;NOVA.frames++;
   const D=NOVA.demo;
   if(D&&now>=D.end){
-    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
-    else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;novaCaption(s.c,s.w);}}
+    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCapFade();}
+    else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;
+      /* your new words start a turn: Nova's answer and a notice from the last one go */
+      if(s.w==='You')novaTurn();
+      if(s.c)novaCaption(s.c,s.w);}}
   const w=NOVA.w,k=1-Math.exp(-dt/.18),col=NOVA.col;let sum=0;
   for(const s of NOVA_STATES){w[s]+=((s===NOVA.state?1:0)-w[s])*k;sum+=w[s];}
   col[0]=col[1]=col[2]=0;
@@ -11854,40 +11941,115 @@ function novaWrite(){
   const r=v=>v==null?null:Math.round(v);
   store.set(NOVA_KEY,{x:r(NOVA.x),y:r(NOVA.y),size:Math.round(NOVA.want),shown:SET.novaShow!==false});
 }
-/* a caption under Nova: plain text (phase 2 passes what was heard and said), with an optional speaker label in bold.
-   Both go in as text, never as HTML; dir=auto reads Hebrew right to left. An empty text hides it */
+/* the captions under Nova (round 37 A): who 'You' is your last words (blue label), 'Nova' (or any other label) Nova's
+   answer (teal label), none a notice (the orange line). Text and label go in as text, never as HTML; each line is
+   dir=auto (the label has its own dir, so a Hebrew line reads right to left). An empty text hides that line; an
+   empty text with no who hides them all at once. While a session (or the demo) is live the lines stay; otherwise they
+   fade NOVA_CAP_MS after the last update */
 function novaCaption(text,who){
   const c=NOVA.cap;if(!c)return;
+  if(!text&&!who){novaCapHide();return;}
+  const el=who==='You'?NOVA.capYou:who?NOVA.capSay:NOVA.capNtc;
+  if(!text){el.classList.add('off');return;}
+  const kids=[];
+  if(who){const b=document.createElement('b');b.dir='ltr';b.textContent=who;kids.push(b);}
+  kids.push(String(text));el.replaceChildren(...kids);el.classList.remove('off');c.classList.add('on');
+  NOVA.capAt=performance.now();clearTimeout(NOVA.capT);NOVA.capT=0;
+  if(!NOVA.live&&!NOVA.demo)novaCapFade();
+}
+/* a new turn (your words after Nova's answer): the answer and any notice go */
+function novaTurn(){if(!NOVA.cap)return;NOVA.capSay.classList.add('off');NOVA.capNtc.classList.add('off');}
+function novaCapHide(){
+  clearTimeout(NOVA.capT);NOVA.capT=0;const c=NOVA.cap;if(!c)return;
+  c.classList.remove('on');for(const l of c.children)l.classList.add('off');
+}
+/* the lines fade NOVA_CAP_MS after their last update */
+function novaCapFade(){
   clearTimeout(NOVA.capT);
-  if(!text){c.classList.remove('on');return;}
-  const s=document.createElement('span');s.dir='auto';
-  if(who){const b=document.createElement('b');b.textContent=who+':';s.append(b,' ');}
-  s.append(String(text));c.replaceChildren(s);c.classList.add('on');
-  NOVA.capT=setTimeout(()=>c.classList.remove('on'),NOVA_CAP_MS);
+  NOVA.capT=setTimeout(novaCapHide,Math.max(0,NOVA.capAt+NOVA_CAP_MS-performance.now()));
+}
+/* the "Mic on" chip: from the session's first listening until it ended */
+function novaMic(on){
+  on=!!on;if(NOVA.micOn===on)return;NOVA.micOn=on;
+  const m=NOVA.micEl;if(m){m.classList.toggle('on',on);m.setAttribute('aria-hidden',String(!on));}
 }
 function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();}
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
-/* a click on Nova (phase 2 replaces this with the voice session). The demo plays its scripted conversation (a click
-   while it plays stops it); the app opens Settings > Google AI keys without a key, and says the voice comes later */
+/* a usable key: its secret is there and readable */
+const novaUsable=keys=>Array.isArray(keys)&&keys.some(k=>k&&k.missing===false&&!k.unreadable);
+/* a Rust error's code ("EBUSY", "ENOMIC", the word before a colon) */
+const novaCode=e=>String(e?.message??e).split(':')[0].trim();
+/* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
+   a session is live ends it; else without a usable key Settings > Google AI keys opens; else while a Claude window's
+   dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova */
 async function novaOnTalk(){
   if(!IN_TAURI){novaDemo();return;}
-  let keys=[];
-  try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
-  if(!Array.isArray(keys)||!keys.some(k=>k&&k.missing===false&&!k.unreadable)){PF.last='novakeys';openPrefs();return;}
-  novaCaption(NOVA_NO_VOICE);
+  if(NOVA.live){novaStop();return;}
+  if(NOVA.starting)return;
+  NOVA.starting=true;
+  try{
+    let keys=[];
+    try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
+    if(!novaUsable(keys)){PF.last='novakeys';openPrefs();return;}
+    /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
+    if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
+    const id=++NOVA.sess;
+    NOVA.live=true;NOVA.stopWanted=false;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
+    novaCapHide();
+    log.info('nova','session start',{});
+    try{await desktop.helm.novaStart(m=>novaEvent(id,m));}
+    catch(e){
+      const code=novaCode(e);
+      if(NOVA.sess===id){NOVA.live=false;novaMic(false);}
+      log.info('nova','session not started',{reason:code});
+      if(code==='ENOMIC')novaCaption('No microphone found. Pick one in Settings > Nova.');
+      else if(code==='ENOSPEAKER')novaCaption('No speaker found. Pick one in Settings > Nova.');
+      else if(code==='ENOKEY'){PF.last='novakeys';openPrefs();}
+      else if(code!=='EBUSY')novaCaption('Nova could not start. Try again.');
+      return;}
+    /* clicked again while it was starting: end it now that Rust has it */
+    if(NOVA.stopWanted&&NOVA.sess===id&&NOVA.live)novaStop();
+  }finally{NOVA.starting=false;}
+}
+/* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
+   captions come at most 10 times a second (Rust's limit). The log gets kinds, reasons and counts, never the text */
+function novaEvent(id,m){
+  if(id!==NOVA.sess||!m||!NOVA.live)return;
+  switch(m.t){
+    case 'level':novaLevel(m.v);break;
+    case 'state':novaSetState(m.s);if(m.s==='listening')novaMic(true);break;
+    case 'heard':
+      /* your words after Nova's finished answer start a new turn */
+      if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
+      if(m.done)NOVA.talks.heard++;
+      novaCaption(m.text,'You');break;
+    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
+    case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
+    case 'ended':
+      NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
+      log.info('nova','session ended',{reason:m.reason,...NOVA.talks});break;
+  }
+}
+/* ends the running session (or a sample): fire and forget; NOVA.live goes false with its ended event */
+function novaStop(){
+  if(!IN_TAURI||!desktop)return;
+  if(NOVA.starting)NOVA.stopWanted=true;
+  desktop.helm.novaStop().catch(()=>{});
 }
 function novaDemo(){
   if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
-  else{NOVA.demo={i:-1,end:0};log.info('nova','demo conversation');}
+  else{NOVA.demo={i:-1,end:0};novaCapHide();log.info('nova','demo conversation');}
   novaSync();
 }
 function novaMount(){
   if(NOVA.el)return;
   const el=document.createElement('div');el.id='nova';el.hidden=true;
   el.innerHTML='<canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="nova-hit" aria-hidden="true"></div>'+
-    '<div class="nova-hint" aria-hidden="true"></div><div class="nova-cap" aria-live="polite"></div>';
+    '<div class="nova-hint" aria-hidden="true"></div><div class="nova-mic" aria-hidden="true"><i></i>Mic on</div>'+
+    '<div class="nova-cap" aria-live="polite"><div class="nova-you off" dir="auto"></div><div class="nova-say off" dir="auto"></div><div class="nova-ntc off" dir="auto"></div></div>';
   const [tv,cv]=el.querySelectorAll('canvas');
   Object.assign(NOVA,{el,tv,cv,hit:el.querySelector('.nova-hit'),hint:el.querySelector('.nova-hint'),cap:el.querySelector('.nova-cap'),
+    capYou:el.querySelector('.nova-you'),capSay:el.querySelector('.nova-say'),capNtc:el.querySelector('.nova-ntc'),micEl:el.querySelector('.nova-mic'),
     ctx:cv.getContext('2d'),tctx:tv.getContext('2d'),geo:novaGeo(),mic:novaFakeVoice(),tts:novaFakeVoice()});
   NOVA.spr=document.createElement('canvas');NOVA.spr.width=NOVA.spr.height=64;NOVA.sctx=NOVA.spr.getContext('2d');
   const css=getComputedStyle(document.documentElement);NOVA.cols={};
@@ -11927,6 +12089,8 @@ function novaApply(){
   if(sig!==NOVA.sig){NOVA.sig=sig;NOVA.auto=false;}
   /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova step) shows it too */
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
+  /* hidden, or Nova turned off: the voice session ends */
+  if(!on&&NOVA.live)novaStop();
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
     NOVA.el.hidden=!on;

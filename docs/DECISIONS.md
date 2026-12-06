@@ -274,6 +274,13 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Users who took the tour before Nova get the same card once (the one-time card, without pips, Back or Skip), after start, only in the app, only with no key saved; Later, Escape or a key that works ends it for good.
 - The builder's calls: the tour shows Nova for the step even when it is hidden and puts it back after; the one-time card does not show while Nova is switched off in Settings.
 
+## Nova talking: the mic sign, captions and devices (round 37, 2026-12-06)
+
+- Picked option A, "Chip and two lines" (`mockups/round37/a-chip.html`); Nova's animation itself is unchanged. While the microphone is open to Google (from the session's first listening until it ends) a small **"Mic on" chip with a pulsing red dot** sits centered on top of Nova, fading in and out (reduced motion: opacity only, no pulse).
+- Under Nova **two caption lines**: your last words (dim, label "You" in blue) and Nova's answer (bright, label "Nova" in teal). **Notices** (a model switch, the day's limit, a refused key) are an **orange line** under them with a small dot. The demo's scripted conversation uses the same lines. The captions stay while a session is live and fade 6 s after the last one.
+- Settings > Nova gets **Microphone and Speaker** rows in the card with "Show Nova on the board", "Default" first (the Windows default).
+- The controller's rulings: Nova and a Claude window's dictation never use the microphone at once (a click on the other says so); hiding Nova, turning it off or the tour's Nova step end a session. Play and Hear it in the studio play real samples in the app; the demo says the voices are in the app. The builder's call: a picked device that is not connected still shows in its list, marked "(not connected)".
+
 ## Captain's log, the easter egg (round 26, 2026-12-03)
 
 The user asked for an easter egg on three clicks of Helm's name or icon and picked all of the mockup's ideas together (`mockups/round26/easter-egg-2-all.html`): the icon spins like a ship's wheel, a ship sails along the bottom of the board at the same time as a big terminal types a hello and its checks, and that terminal then grows into a big Captain's log (four counters, Ports of call, Ship's records). The ship and its wake were made richer on request. The first two clicks turn the icon a notch. The app's top bar icon and name left the drag region for it (no maximize on a double-click there); the sidebar header's "Helm" works too, which is the way in the demo. The demo shows sample numbers.
