@@ -46,11 +46,11 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Fold all (Ctrl+Shift+F6) leaves minimized windows as they are.
 - Key tips no longer appear when you press Ctrl while holding a mouse button, and resizing the window moves them once per frame.
 - Nova finds your git projects in folders the sidebar never opened (for example a project inside a folder of your sidebar folder), for opening Claude, project status and the other project tools.
-- Nova moves or copies files only after you said yes to its plan: a confirmed call before you spoke is refused and the plan waits for your answer. Nova is also told its rules up front: bigger jobs go to Claude with your instructions, it asks when a name fits more than one, it never answers Claude's questions, and it only touches files under the sidebar folder.
+- Nova moves or copies files only after you said yes to its plan: a confirmed call before you spoke again (your request itself never counts) is refused and the plan waits for your answer. Nova is also told its rules up front: bigger jobs go to Claude with your instructions, it asks when a name fits more than one, it never answers Claude's questions, and it only touches files under the sidebar folder.
 - Nova always answers in time: a long action (a big move, a search, waiting for Claude or for your click) answers within Helm's 30 seconds and goes on in the background.
 - When you cancel Nova's delete question, Nova says you cancelled it, and a note that pops up from something else while it waits is never taken for its answer.
 - Nova tells you where a toggle left things ("The sidebar is folded", "The agent panel is open"), and why an action did nothing (the search bar does not open over Settings).
-- Nova presses Enter in Claude only if no menu came up after it typed, and when you call off "open Claude with instructions" while Claude is still starting, a note says the window is open and nothing was typed. Esc in a Claude window now counts as clearing what you had typed there.
+- Nova presses Enter in Claude only if no menu came up after it typed, and when you call off "open Claude with instructions" while Claude is still starting, a note says the window is open and nothing was typed. Pressing Esc twice in a Claude window now counts as clearing what you had typed there.
 - A folder search by Nova shows that folder's files in the search bar too.
 - If Helm's list of Nova's actions is ever refused, Nova still starts and can talk.
 

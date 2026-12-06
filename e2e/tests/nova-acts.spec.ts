@@ -23,6 +23,9 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[] };
 const run = (page: Page, name: string, args: unknown) =>
   js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
+/** Heard events as Rust sends them to the page ([text, done, new]: `new` when the user spoke after the last tool answer). */
+const heard = (page: Page, evs: [string, boolean, boolean][]) =>
+  js(page, `for(const [text,done,nw] of ${JSON.stringify(evs)})novaHeard({t:'heard',text,done,new:nw});true`);
 
 async function ready(page: Page, w: World) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
@@ -313,26 +316,29 @@ bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits en
   // an action that never ends, in a call 26.5 s old: it answers within the budget, not after the 5 s settle
   await js(page, "window.__grid=HK_RUN['win.grid'];HK_RUN['win.grid']=()=>new Promise(()=>{});true");
   try {
-    const took = await js<number>(page, "(async()=>{const t=performance.now();await novaRunTool('helm_action',{id:'win.grid'},{cancelled:false,t0:performance.now()-26500});return performance.now()-t})()");
+    const [took, r] = await js<[number, Answer]>(page, "(async()=>{const t=performance.now();const r=await novaRunTool('helm_action',{id:'win.grid'},{cancelled:false,t0:performance.now()-26500});return [performance.now()-t,r]})()");
     expect(took).toBeLessThan(2000);
+    // still running: no state is reported (it would be the one before)
+    expect(r).toEqual({ ok: true, said: 'Helm is still doing it.' });
   } finally {
     await js(page, "HK_RUN['win.grid']=window.__grid;true");
   }
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the user\'s turns: a caption of theirs counts once when it starts and once when it ends', async (page, errors, w) => {
+bodies.push(['the user\'s turns: only a caption Rust marks new counts, once', async (page, errors, w) => {
   await ready(page, w);
-  const n0 = await js<number>(page, 'NOVA_HEARD.fresh=true;NOVA_HEARD.n');
-  // pieces of one caption: one when it starts, one when it is done
-  await js(page, 'novaHeard(false);novaHeard(false);novaHeard(false);true');
-  expect(await js<number>(page, 'NOVA_HEARD.n')).toBe(n0 + 1);
-  await js(page, 'novaHeard(true);true');
-  expect(await js<number>(page, 'NOVA_HEARD.n')).toBe(n0 + 2);
-  // the next caption starts a new turn
-  await js(page, 'novaHeard(false);true');
-  expect(await js<number>(page, 'NOVA_HEARD.n')).toBe(n0 + 3);
-  await js(page, 'novaHeard(true);true');
+  const n0 = await js<number>(page, 'NOVA_HEARD.counted=false;NOVA_HEARD.n');
+  const n = () => js<number>(page, 'NOVA_HEARD.n');
+  // the request's own caption (pieces and done, also late ones) is never new
+  await heard(page, [['Move a', false, false], ['Move a into b', false, false], ['Move a into b', true, false], [' please', false, false], [' please', true, false]]);
+  expect(await n()).toBe(n0);
+  // the user's yes: its first new piece counts, the rest of that caption does not
+  await heard(page, [['Yes', false, true], ['Yes do', false, true], ['Yes do it', true, true]]);
+  expect(await n()).toBe(n0 + 1);
+  // a caption that turns new on a later piece counts then, once
+  await heard(page, [['Wait', false, false], ['Wait, yes', false, true], ['Wait, yes', true, true]]);
+  expect(await n()).toBe(n0 + 2);
   expect(errors).toEqual([]);
 }]);
 
@@ -347,11 +353,21 @@ bodies.push(['typing into Claude: no Enter when a menu came up meanwhile; Esc cl
     await expect.poll(() => js<string>(page, "$('#toast').textContent"), { timeout: 5_000 }).toContain('did not press Enter');
     expect(await js<string[]>(page, '__wr')).toEqual(['hello']);
     expect(await js<boolean>(page, '!!window.__ct.novaTyping')).toBe(false);
+    // the text left in the box counts as typed, so Nova never adds a second text to it
+    expect(await js<string>(page, 'window.__ct.ckLine')).toBe('hello');
   } finally {
     await js(page, 'AGP.screen=window.__scr;window.__ct.sess.write=window.__w0;true');
   }
   // Esc, Ctrl+U and Ctrl+C clear the line Helm keeps for the input box; an arrow key does not
-  for (const k of ['\x1b', '\x15', '\x03']) {
+  // Claude Code clears its box on a second Esc ("Esc again to clear"): one Esc keeps the line, two within a second clear it
+  await js(page, "(()=>{const t=window.__ct;t.ckEscAt=0;t.ckLine='half typed';ckTyped(t,'\\x1b');return true})()");
+  expect(await js<string>(page, 'window.__ct.ckLine')).toBe('half typed');
+  await js(page, "(()=>{ckTyped(window.__ct,'\\x1b');return true})()");
+  expect(await js<string>(page, 'window.__ct.ckLine')).toBe('');
+  await js(page, "(()=>{const t=window.__ct;t.ckEscAt=Date.now()-5000;t.ckLine='half typed';ckTyped(t,'\\x1b');return true})()");
+  expect(await js<string>(page, 'window.__ct.ckLine')).toBe('half typed');
+  // Ctrl+U and Ctrl+C clear it at once
+  for (const k of ['\x15', '\x03']) {
     await js(page, `(()=>{const t=window.__ct;t.ckLine='half typed';ckTyped(t,${JSON.stringify(k)});return true})()`);
     expect(await js<string>(page, 'window.__ct.ckLine'), JSON.stringify(k)).toBe('');
   }
@@ -632,7 +648,7 @@ type Listed = Answer & { items?: string[]; count?: number };
 const runL = (page: Page, name: string, args: unknown) => run(page, name, args) as Promise<Listed>;
 const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
 /** The user says something (a caption of theirs starts and ends), as after Nova read a plan. */
-const yes = (page: Page) => js(page, 'novaHeard(false);novaHeard(true);true');
+const yes = (page: Page) => heard(page, [['Yes', false, true], ['Yes', true, true]]);
 
 test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@sidebar', '@search'] }, () => {
   test.describe.configure({ mode: 'serial' });
@@ -813,7 +829,11 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest' });
     expect(await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ error: 'Ask the user first and wait for their yes.' });
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
-    // the user's yes (a caption of theirs after the plan), then confirmed: moved
+    // the request's own caption ending after the plan (its tail and done, not new) is no yes
+    await heard(page, [['move a.txt into dest', false, false], ['move a.txt into dest', true, false], [' please', false, false]]);
+    expect(await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ error: 'Ask the user first and wait for their yes.' });
+    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
+    // the user's yes (a caption Rust marks new), then confirmed: moved
     await yes(page);
     const moved = await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true });
     expect(moved).toEqual({ ok: true, said: 'Moved 1 item.' });

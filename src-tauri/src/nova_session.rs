@@ -112,8 +112,11 @@ pub enum NovaEvent {
     State { s: &'static str },
     /// The voice level, 0..1 (the user's while listening, Nova's while speaking).
     Level { v: f32 },
-    /// What the user said so far (`done` once the sentence ended).
-    Heard { text: String, done: bool },
+    /// What the user said so far (`done` once the sentence ended). `new`: words the user spoke
+    /// after Nova's last tool answer went to Gemini (some piece of this caption came while the
+    /// microphone had heard their voice since that answer; Nova's own voice never counts), so the
+    /// page knows a confirmed move or copy follows the user's own yes, not their request.
+    Heard { text: String, done: bool, new: bool },
     /// What Nova said so far.
     Said { text: String, done: bool },
     Notice { kind: &'static str, text: String },
@@ -440,6 +443,8 @@ pub fn prepare(
         gate: BargeGate::new(),
         heard: Caption::default(),
         said: Caption::default(),
+        answered_at: None,
+        user_voice: None,
         started: now,
         live: false,
         was_live: false,
@@ -517,6 +522,9 @@ pub fn prepare(
 #[derive(Default)]
 struct Caption {
     text: String,
+    /// Sticky for the caption: one of its pieces came after the user spoke past the last tool
+    /// answer (`Session::voice_after_answer`). Heard captions only.
+    new: bool,
     dirty: bool,
     sent_at: Option<Instant>,
     piece_at: Option<Instant>,
@@ -529,21 +537,22 @@ impl Caption {
         self.piece_at = Some(now);
     }
 
-    /// What to send now, if anything: (text so far, done).
-    fn poll(&mut self, now: Instant, end: bool) -> Option<(String, bool)> {
+    /// What to send now, if anything: (text so far, done, new).
+    fn poll(&mut self, now: Instant, end: bool) -> Option<(String, bool, bool)> {
         if self.text.is_empty() {
             return None;
         }
         let paused = self.piece_at.is_some_and(|p| now - p >= CAPTION_PAUSE);
         if end || paused {
             let text = std::mem::take(&mut self.text);
+            let new = self.new;
             *self = Caption::default();
-            return Some((text, true));
+            return Some((text, true, new));
         }
         if self.dirty && self.sent_at.is_none_or(|s| now - s >= CAPTION_EVERY) {
             self.dirty = false;
             self.sent_at = Some(now);
-            return Some((self.text.clone(), false));
+            return Some((self.text.clone(), false, self.new));
         }
         None
     }
@@ -629,6 +638,10 @@ struct Session {
     gate: BargeGate,
     heard: Caption,
     said: Caption,
+    /// When a tool answer last went to Gemini, and the user's voice was last heard (frames the
+    /// barge gate passed): a heard caption is `new` once a piece comes with voice after an answer.
+    answered_at: Option<Instant>,
+    user_voice: Option<Instant>,
     started: Instant,
     /// The current link answered its setup.
     live: bool,
@@ -731,9 +744,9 @@ impl Session {
             Who::Heard => &mut self.heard,
             Who::Said => &mut self.said,
         };
-        if let Some((text, done)) = c.poll(now, end) {
+        if let Some((text, done, new)) = c.poll(now, end) {
             self.emit(match who {
-                Who::Heard => NovaEvent::Heard { text, done },
+                Who::Heard => NovaEvent::Heard { text, done, new },
                 Who::Said => NovaEvent::Said { text, done },
             });
         }
@@ -947,7 +960,14 @@ impl Session {
             "nova tool"
         );
         self.send(link, nova_live::tool_response(&p.call_id, &p.name, result));
+        self.answered_at = Some(Instant::now());
         self.calls_settled(false);
+    }
+
+    /// The microphone heard the user's voice (frames the barge gate passes, never Nova's own
+    /// playback) after the last tool answer went to Gemini.
+    fn voice_after_answer(&self) -> bool {
+        matches!((self.answered_at, self.user_voice), (Some(a), Some(v)) if v > a)
     }
 
     /// No call left: `working` goes on to `thinking` (the reply comes next) or, after a cancel,
@@ -1118,6 +1138,11 @@ impl Session {
                 self.last_heard = now;
                 // late pieces (they often come after the reply began) join the same caption
                 self.heard.push(&t, now);
+                // the user spoke after the last tool answer: this caption has their new words (a
+                // late piece of the words before it, without new voice, never sets it)
+                if self.voice_after_answer() {
+                    self.heard.new = true;
+                }
                 // only words of a new turn (the user spoke since the last reply ended) lead to
                 // `thinking`; a late piece of the last turn does not
                 if !self.in_turn
@@ -1190,6 +1215,7 @@ impl Session {
                         json!({ "error": "Not available yet." })
                     };
                     self.send(link, nova_live::tool_response(&c.id, &c.name, answer));
+                    self.answered_at = Some(now);
                 }
             }
             ServerMsg::GoAway { ms } => {
@@ -1252,7 +1278,12 @@ impl Session {
             }
             return;
         }
-        match self.gate.feed(lv, playing, dt) {
+        let gate = self.gate.feed(lv, playing, dt);
+        // the user's own voice: what the gate lets through (during playback only a barge-in)
+        if voice && !matches!(gate, Gate::Hold) {
+            self.user_voice = Some(now);
+        }
+        match gate {
             Gate::Hold => {}
             Gate::Send => {
                 if voice {
@@ -2308,6 +2339,77 @@ mod tests {
         assert_eq!(r.end().await, "stopped");
     }
 
+    /// The next `Heard` event as (text, done, new).
+    async fn heard_event(r: &mut Rig) -> (String, bool, bool) {
+        match r.until(|e| matches!(e, NovaEvent::Heard { .. })).await {
+            NovaEvent::Heard { text, done, new } => (text, done, new),
+            _ => unreachable!(),
+        }
+    }
+
+    /// A heard caption is `new` only when the user's voice came after the last tool answer: the
+    /// tail of the request and its `done`, a late piece after the caption closed, and Nova's own
+    /// playback never set it; the user speaking after the answer sets it on the first piece.
+    #[tokio::test(start_paused = true)]
+    async fn a_heard_caption_is_new_only_with_the_users_voice_after_a_tool_answer() {
+        let mut r = rig_tools();
+        let (c, _) = r.live().await;
+        // the request: the user speaks, its first piece comes, then the call; the page answers it
+        r.say();
+        sleep_ms(100).await;
+        c.msg(ServerMsg::Heard("Move a".into())).await;
+        assert_eq!(heard_event(&mut r).await, ("Move a".into(), false, false));
+        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+        let id = tool_event(&mut r).await;
+        assert!(r.nova.tool_result(id, json!({ "ok": true, "said": "The plan." })));
+        r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+        // the request's tail and its done arrive after the answer: not new (no voice since)
+        c.msg(ServerMsg::Heard(" into b".into())).await;
+        assert_eq!(heard_event(&mut r).await, ("Move a into b".into(), false, false));
+        sleep_ms(900).await;
+        assert_eq!(heard_event(&mut r).await, ("Move a into b".into(), true, false));
+        // a late piece after the caption closed, with no new voice: a new caption, still not new
+        c.msg(ServerMsg::Heard(" please".into())).await;
+        assert_eq!(heard_event(&mut r).await, (" please".into(), false, false));
+        sleep_ms(900).await;
+        assert_eq!(heard_event(&mut r).await, (" please".into(), true, false));
+        // Nova reads the plan: its echo on the microphone is held by the barge gate, never voice
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        echo(&r, 0.3).await;
+        c.msg(ServerMsg::Heard("plan".into())).await;
+        assert_eq!(heard_event(&mut r).await, ("plan".into(), false, false));
+        sleep_ms(900).await;
+        assert_eq!(heard_event(&mut r).await, ("plan".into(), true, false));
+        c.msg(ServerMsg::TurnComplete).await;
+        // the reply has played (and the gate's tail after it is over)
+        r.spk().playing = false;
+        sleep_ms(1000).await;
+        // the user says yes after the answer: new on its first piece, at once (no pause needed)
+        r.say();
+        sleep_ms(100).await;
+        c.msg(ServerMsg::Heard("Yes".into())).await;
+        assert_eq!(heard_event(&mut r).await, ("Yes".into(), false, true));
+        // sticky for the caption, done included
+        sleep_ms(900).await;
+        assert_eq!(heard_event(&mut r).await, ("Yes".into(), true, true));
+        r.nova.stop();
+        r.end().await;
+    }
+
+    /// Before any tool answer nothing is new (only a yes to a plan needs it).
+    #[tokio::test(start_paused = true)]
+    async fn no_caption_is_new_before_a_tool_answer() {
+        let mut r = rig_tools();
+        let (c, _) = r.live().await;
+        r.say();
+        sleep_ms(100).await;
+        c.msg(ServerMsg::Heard("Hello".into())).await;
+        assert_eq!(heard_event(&mut r).await, ("Hello".into(), false, false));
+        r.nova.stop();
+        r.end().await;
+    }
+
     #[tokio::test(start_paused = true)]
     async fn an_unanswered_call_gets_the_timeout_answer_once() {
         let mut r = rig_tools();
@@ -2484,7 +2586,7 @@ mod tests {
         c.msg(ServerMsg::Said("Hi".into())).await;
         c.msg(ServerMsg::TurnComplete).await;
         let e = r.until(|e| matches!(e, NovaEvent::Heard { done: true, .. })).await;
-        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true });
+        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true, new: false });
         r.spk().playing = false;
         r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
         // one more late piece after the turn: a caption of its own, done after its pause, no thinking
@@ -2631,7 +2733,7 @@ mod tests {
         assert!(t0.elapsed() >= THINK_AFTER, "{:?}", t0.elapsed());
         // the words are done after a pause of 800 ms
         let e = r.until(|e| matches!(e, NovaEvent::Heard { done: true, .. })).await;
-        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true });
+        assert_eq!(e, NovaEvent::Heard { text: "Good morning".into(), done: true, new: false });
         c.msg(ServerMsg::Audio(vec![500; 100])).await;
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
         r.nova.stop();
@@ -2704,7 +2806,7 @@ mod tests {
         r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
         assert_eq!(
             r.until(|e| matches!(e, NovaEvent::Heard { .. })).await,
-            NovaEvent::Heard { text: "Good morning".into(), done: true }
+            NovaEvent::Heard { text: "Good morning".into(), done: true, new: false }
         );
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
         assert_eq!(
@@ -3112,8 +3214,8 @@ mod tests {
             NovaEvent::Mic { on: true },
             NovaEvent::Notice { kind: "refused", text: "Google refused the key Key a. Using Key b instead.".into() },
             NovaEvent::State { s: "listening" },
-            NovaEvent::Heard { text: "Good morning".into(), done: false },
-            NovaEvent::Heard { text: "Good morning".into(), done: true },
+            NovaEvent::Heard { text: "Good morning".into(), done: false, new: false },
+            NovaEvent::Heard { text: "Good morning".into(), done: true, new: false },
             NovaEvent::State { s: "speaking" },
             NovaEvent::Said { text: "Good morning.".into(), done: false },
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: false },
@@ -3142,7 +3244,7 @@ mod tests {
             NovaEvent::Notice { kind: "text", text: nova_ladder::TEXT_TEXT.into() },
             NovaEvent::State { s: "listening" },
             NovaEvent::State { s: "thinking" },
-            NovaEvent::Heard { text: "Good morning".into(), done: true },
+            NovaEvent::Heard { text: "Good morning".into(), done: true, new: false },
             NovaEvent::State { s: "speaking" },
             NovaEvent::Said { text: "Good morning. Ready when you are.".into(), done: true },
             NovaEvent::State { s: "listening" },

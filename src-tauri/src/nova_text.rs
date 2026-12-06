@@ -800,7 +800,7 @@ impl Turns<'_> {
         tracing::info!(area = "nova", ms, end, "nova text answer");
         if !heard.is_empty() {
             self.last_heard = now;
-            self.c.ui.emit(NovaEvent::Heard { text: heard.clone(), done: true });
+            self.c.ui.emit(NovaEvent::Heard { text: heard.clone(), done: true, new: false });
         }
         // the user said goodbye: the reply plays, then the session ends
         if end {

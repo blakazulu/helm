@@ -8944,8 +8944,11 @@ const ckAgents=()=>tiles.filter(t=>t.kind==='agent');
 /* a keep-alive window (every prompt typed there was just "hi", like the Prism keeper) stays out of the counts and notifications */
 const ckKeeper=t=>!!t.ckPrompts&&!t.ckReal;
 function ckTyped(t,d){
-  /* Esc on its own clears Claude Code's input box (as Ctrl+U and Ctrl+C below do); other sequences are keys, not text */
-  if(d.startsWith('\x1b')){if(/^\x1b+$/.test(d))t.ckLine='';return;}
+  /* a second Esc within a second clears Claude Code's input box ("Esc again to clear"; Ctrl+U and Ctrl+C below clear
+     it at once); other sequences are keys, not text */
+  if(d.startsWith('\x1b')){
+    if(/^\x1b+$/.test(d)){const now=Date.now();if(d.length>1||now-(t.ckEscAt||0)<1000){t.ckLine='';t.ckEscAt=0;}else t.ckEscAt=now;}
+    return;}
   t.ckTypedAt=Date.now();
   t.ckLine??='';
   for(const ch of d){
@@ -12561,7 +12564,7 @@ async function novaOnTalk(){
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
-    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};NOVA_HEARD.fresh=true;
+    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};NOVA_HEARD.counted=false;
     novaCapHide();
     log.info('nova','session start',{});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
@@ -12596,7 +12599,7 @@ function novaEvent(id,m){
       /* your words after Nova's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
       if(m.done)NOVA.talks.heard++;
-      if(m.text)novaHeard(!!m.done);
+      novaHeard(m);
       novaCaption(m.text,'You');break;
     case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
@@ -12740,11 +12743,16 @@ const NOVA_APP_ONLY='Only in the Helm app.';
    start (ctx.t0, stamped when the call arrives, so the queue counts too), and the call answers itself in time */
 const NOVA_BUDGET=27000;
 const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(ctx?.t0??performance.now()))));
-/* the user's turns, counted from the 'heard' captions: one when a caption of theirs starts or ends. A confirmed move
-   or copy runs only when the user said something after its plan was given (novaTransfer), so Nova never confirms
-   its own plan in the same breath */
-const NOVA_HEARD={n:0,fresh:true};
-function novaHeard(done){if(done||NOVA_HEARD.fresh)NOVA_HEARD.n++;NOVA_HEARD.fresh=!!done;}
+/* the user's new turns: Rust marks a heard caption `new` once one of its pieces came while the microphone had heard
+   the user's own voice after Nova's last tool answer (never Nova's playback, never the request's late tail or done).
+   The first such piece of a caption counts one. A confirmed move or copy runs only after one since its plan
+   (novaTransfer), so neither Nova's own call nor the user's request can be its yes */
+const NOVA_HEARD={n:0,counted:false};
+function novaHeard(m){
+  if(!m)return;
+  if(m.new&&m.text&&!NOVA_HEARD.counted){NOVA_HEARD.n++;NOVA_HEARD.counted=true;}
+  if(m.done)NOVA_HEARD.counted=false;
+}
 /* the KEYS ids helm_action never runs, with why: keys that act on what has the keys, typing, the mouse, answering
    a question or Claude, and actions that need input (the typed tools do those). Every KEYS id is runnable (it has an
    HK_RUN entry) or here; e2e/tests/nova-acts.spec.ts fails on a new id that is neither */
@@ -12798,7 +12806,7 @@ function novaTools(){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='fu
 /* a helm_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
    the error Nova says. An action that asks first (closing a Claude window) leaves its question up and says so: only
    the user answers it. Nothing runs while a question is up */
-const NOVA_ASKED={};
+const NOVA_ASKED={},NOVA_GOING={};
 const NOVA_SETTLE_MS=5000;
 /* actions that would do nothing right now, with why (said instead of a silent ok) */
 const NOVA_WHY={
@@ -12828,17 +12836,19 @@ async function novaAction(a,ctx){
   try{closeMenu(true);r=HK_RUN[id](n);if(r&&typeof r.then==='function')r=await novaSettle(r,novaLeft(ctx,NOVA_SETTLE_MS));}
   finally{TOAST_TAPS.delete(tap);}
   if(r===NOVA_ASKED)return{ok:true,said:'Helm asks first: answer the question on screen.'};
+  /* still running when the time was up: no state yet (it would be the one before) */
+  if(r===NOVA_GOING)return tap.length?{error:tap[tap.length-1]}:{ok:true,said:'Helm is still doing it.'};
   if(r&&typeof r==='object'&&r.error)return{error:String(r.error)};
   if(r&&typeof r==='object'&&r.said)return{ok:true,said:String(r.said)};
   if(tap.length)return{error:tap[tap.length-1]};
   const now=NOVA_NOW[id]?.();
   return now?{ok:true,said:now}:{ok:true};
 }
-/* an action that runs on: its end, or NOVA_ASKED once it asks a question, or nothing after ms (it goes on) */
+/* an action that runs on: its end, or NOVA_ASKED once it asks a question, or NOVA_GOING after ms (it goes on) */
 function novaSettle(p,ms){return new Promise((res,rej)=>{
   let done=false;const t0=performance.now();
   const end=(f,v)=>{if(done)return;done=true;clearInterval(iv);f(v);};
-  const iv=setInterval(()=>{if(dialogOpen)end(res,NOVA_ASKED);else if(performance.now()-t0>ms)end(res,undefined);},50);
+  const iv=setInterval(()=>{if(dialogOpen)end(res,NOVA_ASKED);else if(performance.now()-t0>ms)end(res,NOVA_GOING);},50);
   p.then(v=>end(res,v),e=>end(rej,e));});}
 /* runs tool name with args: always an answer, never a throw. ctx.cancelled turns true when Rust called it off; ctx.t0
    is when the call came (novaToolCall), else now */
@@ -13002,7 +13012,8 @@ function novaType(t,text){
   setTimeout(()=>{t.novaTyping=false;if(!tiles.includes(t)||t.state==='dead')return;
     /* the screen again right before Enter: a menu that came up meanwhile gets no Enter from Nova (it would pick in it) */
     let menu=false;try{const p=AGP.screen(ckLines(t));ckApply(t,p);menu=!!(p.ask?.menu||t.ag?.ask?.menu);}catch{}
-    if(menu){toast('Claude in '+ckName(t)+' showed a menu, so Nova did not press Enter. Look at it first',5000,{untapped:true});ckSoon(t,500);return;}
+    /* the text stays in the box: it counts as typed, so Nova never adds to it */
+    if(menu){ckTyped(t,line);if(!(t.ckLine||'').trim())t.ckLine=line.slice(0,64);toast('Claude in '+ckName(t)+' showed a menu, so Nova did not press Enter. Look at it first',5000,{untapped:true});ckSoon(t,500);return;}
     t.sess.write('\r');ckTyped(t,line+'\r');ckSoon(t,500);},paste?150:80);
 }
 /* waits (briefly) for Nova's own text before to go in */
@@ -13121,7 +13132,7 @@ Object.assign(NOVA_TOOLS,{
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
    Move and copy: the first call answers the plan (what goes where; a name already there gets a number added, both
    kept); only a second call with confirmed:true for that same plan, in the same talk, within NOVA_PLAN_MS and after
-   the user said something since the plan (NOVA_HEARD), runs it (transferInto, as a sidebar drag does); a confirmed
+   the user spoke since the plan (NOVA_HEARD, Rust's `new` captions), runs it (transferInto, as a sidebar drag does); a confirmed
    call before the user spoke is refused and the plan kept. Delete: Helm's own question (deleteItems: the Recycle Bin,
    never for good), answered only by the user's click; the call waits NOVA_DEL_WAIT for that click (cut to the call's
    budget, novaLeft), then answers that the question is up; a call called off stops waiting and leaves the question to
