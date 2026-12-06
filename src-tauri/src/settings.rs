@@ -27,6 +27,16 @@ pub struct AppSettings {
     pub hooks_set: u32,
     /// Ask GitHub for a newer Helm at start (update.rs). On by default; Settings > About switches it.
     pub update_check: bool,
+    /// Nova's Google AI keys, in failover order: only an id and a label. The
+    /// secret itself lives in Windows Credential Manager (nova.rs), never here.
+    pub nova_keys: Vec<NovaKey>,
+}
+
+/// One of Nova's keys as listed in the settings file (no secret).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NovaKey {
+    pub id: String,
+    pub label: String,
 }
 
 impl Default for AppSettings {
@@ -36,6 +46,7 @@ impl Default for AppSettings {
             hooks_auto: false,
             hooks_set: 0,
             update_check: true,
+            nova_keys: Vec::new(),
         }
     }
 }
@@ -186,6 +197,19 @@ mod tests {
         // Plain JSON the user could read.
         let text = std::fs::read_to_string(&f).unwrap();
         assert!(text.contains("\"start_admin\": true"), "{text}");
+    }
+
+    #[test]
+    fn nova_keys_default_empty_and_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        assert!(load_from(&f).nova_keys.is_empty());
+        let mut s = load_from(&f);
+        s.nova_keys.push(NovaKey { id: "a1".into(), label: "Main".into() });
+        save_to(&f, &s).unwrap();
+        assert_eq!(load_from(&f).nova_keys, s.nova_keys);
+        assert!(!load_from(&f).start_admin);
     }
 
     #[test]

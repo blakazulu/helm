@@ -25,6 +25,7 @@ use crate::locks;
 use crate::logging::{
     self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_slow, timed_with,
 };
+use crate::nova;
 use crate::os::{self, OsInfo};
 use crate::settings;
 use crate::statusline;
@@ -1639,6 +1640,62 @@ pub async fn update_settings(on: Option<bool>) -> Result<bool, String> {
             }
             kv.num("on", s.update_check);
             Ok(s.update_check)
+        })
+    })
+    .await?
+}
+
+// ---- Nova's Google AI keys (nova.rs) ---------------------------------------------------
+
+/// Nova's keys in failover order (id, label, last four characters, missing). Never a secret.
+#[tauri::command]
+pub async fn nova_keys() -> Result<Vec<nova::KeyInfo>, String> {
+    blocking(move || {
+        timed_with("nova", "keys", OkLevel::Debug, |kv| {
+            let list = nova::keys();
+            kv.num("count", list.len());
+            Ok(list)
+        })
+    })
+    .await?
+}
+
+/// Stores a key (its secret in Credential Manager) and adds it to the end of the list.
+#[tauri::command]
+pub async fn nova_key_add(label: String, key: String) -> Result<nova::KeyInfo, String> {
+    blocking(move || {
+        timed_with("nova", "key added", OkLevel::Info, |kv| {
+            let (info, count) = nova::key_add(&label, &key)?;
+            kv.num("count", count);
+            Ok(info)
+        })
+    })
+    .await?
+}
+
+/// Removes a key: its secret and its place in the list.
+#[tauri::command]
+pub async fn nova_key_remove(id: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("nova", "key removed", OkLevel::Info, |kv| {
+            kv.num("count", nova::key_remove(&id)?);
+            Ok(())
+        })
+    })
+    .await?
+}
+
+/// Tests a stored key against Google (never in sandbox mode); the answer is a reason.
+#[tauri::command]
+pub async fn nova_key_test(id: String) -> Result<nova::TestResult, String> {
+    blocking(move || {
+        timed_slow("nova", "key tested", OkLevel::Info, 12_000, |kv| {
+            let r = nova::key_test(&id)?;
+            kv.str("reason", nova::reason_str(&r));
+            if let Some(s) = r.status {
+                kv.num("status", s);
+            }
+            Ok(r)
         })
     })
     .await?

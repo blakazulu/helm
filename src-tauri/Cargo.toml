@@ -36,6 +36,8 @@ nucleo-matcher = "0.3.1"
 nvml-wrapper = "0.13.0"
 ureq = { version = "3.5.2", default-features = false, features = ["native-tls"] }
 sha2 = "0.11.3"
+# Nova's Google AI keys live in Windows Credential Manager (its Windows store only on Windows; nova.rs).
+keyring = "4.2.0"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).

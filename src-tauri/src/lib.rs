@@ -19,6 +19,7 @@ mod locks;
 mod logging;
 mod machine;
 mod media;
+mod nova;
 mod os;
 mod patch_check;
 mod perf;
@@ -492,6 +493,10 @@ pub fn run() {
             commands::clip_write,
             commands::clip_image_save,
             commands::remote_status,
+            commands::nova_keys,
+            commands::nova_key_add,
+            commands::nova_key_remove,
+            commands::nova_key_test,
             commands::open_web,
             commands::open_link,
             commands::clip_text,

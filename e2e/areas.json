@@ -38,6 +38,7 @@
     "@close": "closing Helm and windows that ask first",
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
+    "@nova": "Nova, the voice assistant: its Google AI keys in Settings > Nova",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
   "smoke": "@smoke",
@@ -65,6 +66,7 @@
     "machine.rs": { "tags": ["@machine"] },
     "main.rs": "full",
     "media.rs": { "tags": ["@media"] },
+    "nova.rs": { "tags": ["@nova", "@settings"] },
     "os.rs": { "tags": ["@boot", "@sidebar"] },
     "patch_check.rs": { "tags": ["@terminal"] },
     "perf.rs": { "tags": ["@boot"] },
