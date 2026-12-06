@@ -468,7 +468,10 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       await openSettings(page, w);
       await page.locator('.prefs [data-navq]').fill('scrollback');
       await expect(heading(page)).toHaveText('Terminal');
-      await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(w === 'app' ? 11 : 9);
+      // every other section is dimmed (counted from the list, so a new section needs no change here)
+      await expect(page.locator('.prefs .pf-it:not(.dim)')).toHaveCount(1);
+      await expect(page.locator('.prefs .pf-it:not(.dim)')).toHaveAttribute('data-sec', 'terminal');
+      await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(await read<number>(page, 'pfSections().length-1'));
       await page.locator('.prefs [data-navq]').fill('');
       await expect(page.locator('.prefs .pf-it.dim')).toHaveCount(0);
       await page.keyboard.press('Escape');

@@ -86,24 +86,30 @@ bodies.push(['holding Ctrl shows every key; letting go hides them', async (page,
   // minimize and fill: D and the Enter arrow
   expect(all.filter((t) => t.k === 'win.minimize' || t.k === 'win.fold').every((t) => t.t === 'D' || t.t === 'H')).toBe(true);
   expect(all.filter((t) => t.k === 'win.max').every((t) => t.t === '↵')).toBe(true);
-  // the bar's window 1: its digit, centered on the button's top edge, so no word of the label is covered
+  // the bar's window 1: its digit, centered on the button's top edge, so no word of the label is covered.
+  // The bar is centered and its status ("All idle", "1 working") changes its width while the demo's Claude starts:
+  // the tips follow the bar's size, so they are read again together with the button until they agree
   const w1 = all.find((t) => t.k === 'win.jump' && t.n === '1');
   expect(w1, 'window 1 in the bar has a tip').toBeTruthy();
   expect(w1!.t).toBe('1');
-  const b1 = await js<{ x: number; top: number }>(
-    page,
-    "(r=>({x:r.left+r.width/2,top:r.top}))([...strip.querySelectorAll('.items button')].find(b=>b.dataset.keyN==='1').getBoundingClientRect())",
-  );
-  expect(Math.abs(w1!.x - b1.x)).toBeLessThan(1);
-  expect(Math.abs(w1!.y - b1.top)).toBeLessThan(1);
+  await expect
+    .poll(() =>
+      js<boolean>(
+        page,
+        "(()=>{const r=[...strip.querySelectorAll('.items button')].find(b=>b.dataset.keyN==='1').getBoundingClientRect()," +
+          "t=[...document.querySelectorAll('#keytips .keytip')].find(e=>e.dataset.k==='win.jump'&&e.dataset.n==='1');" +
+          'return !!t&&Math.abs(parseFloat(t.style.left)-(r.left+r.width/2))<1&&Math.abs(parseFloat(t.style.top)-r.top)<1;})()',
+      ), { timeout: 3_000 })
+    .toBe(true);
   // every tip in the bar sits on its button's top edge (the bar's buttons all carry words)
   const barTops = await js<{ k: string; n: string; top: number }[]>(
     page,
     "[...strip.querySelectorAll('[data-key][data-tl],[data-key][data-tip]')].map(e=>({k:e.dataset.key,n:e.dataset.keyN||'',top:e.getBoundingClientRect().top}))",
   );
+  const now = await tips(page);
   for (const b of barTops) {
-    const t = all.find((x) => x.k === b.k && x.n === b.n && Math.abs(x.y - b.top) < 1);
-    if (all.some((x) => x.k === b.k && x.n === b.n)) expect(t, `${b.k}${b.n} sits on the button's top edge`).toBeTruthy();
+    const t = now.find((x) => x.k === b.k && x.n === b.n && Math.abs(x.y - b.top) < 1);
+    if (now.some((x) => x.k === b.k && x.n === b.n)) expect(t, `${b.k}${b.n} sits on the button's top edge`).toBeTruthy();
   }
   // the sidebar fold (or the rail's Show sidebar): B, green
   const side = all.find((t) => t.k === 'app.sidebar');

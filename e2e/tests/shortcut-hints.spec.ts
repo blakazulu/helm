@@ -84,8 +84,12 @@ bodies.push(['hints show the keys', async (page, errors, w) => {
   expect(other['Close']).toBe('');
   expect(other['Grid']).toBe('Ctrl+Shift+F1');
 
-  // the board's right-click: Claude here
-  await page.locator('#board').click({ button: 'right', position: { x: 5, y: 5 } });
+  // the board's right-click: Claude here. Straight on the board: a new terminal opens 1024 x 768 (WSIZE), so on the
+  // test's 1280 x 800 page it covers nearly all of the board and no point of it is sure to be free
+  await js(
+    page,
+    "(()=>{const r=board.getBoundingClientRect();board.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+40}));return true})()",
+  );
   await expect(page.locator('.menu .mi').first()).toBeVisible();
   const boardRows = await page.locator('.menu .mi').evaluateAll((els) =>
     Object.fromEntries(els.map((e) => [e.querySelector('.nm')!.textContent, e.querySelector('.sub')?.textContent ?? ''])),

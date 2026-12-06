@@ -131,10 +131,13 @@ bodies.push(['the window keys give a file window the scoped keys: Ctrl+Tab to it
   await ready(page);
   await clean(page);
   const fileTab = () => js<string>(page, "tiles.find(t=>t.kind==='file')?.view.tab||''");
-  await js(page, `openFileTile(${q(f.md)})`);
+  // a Markdown file window opens on Edit; asked for Preview, so Alt+2 below has a tab to change
+  await js(page, `openFileTile(${q(f.md)},{tab:'Preview'})`);
   await expect.poll(fileTab).toBe('Preview');
-  // Ctrl+Tab until the file window is in front: the window itself has the keys (not a field inside it)
-  await inTerm(page);
+  // Ctrl+Tab until the file window is in front: the window itself has the keys (not a field inside it). A terminal
+  // comes to the front first (with the keys, as Window n does): the new file window is in front after it opens
+  await js(page, "hkShow(tiles.find(t=>t.term&&t.state!=='dead'))");
+  expect(await js<string>(page, 'front?.kind')).not.toBe('file');
   for (let i = 0; i < 12 && (await js<string>(page, 'front?.kind')) !== 'file'; i++) await page.keyboard.press('Control+Tab');
   expect(await js<string>(page, 'front?.kind')).toBe('file');
   expect(await js<boolean>(page, "document.activeElement===tiles.find(t=>t.kind==='file').el")).toBe(true);

@@ -21,6 +21,11 @@ type Dirs = { git: string; plain: string; mock: string };
 type Body = (page: Page, errors: string[], w: World, d: Dirs) => Promise<void>;
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const bodies: [string, Body][] = [];
+/* WebView2 runs Tauri's start-up scripts in every frame; the mockups preview's pages (helmpreview frames without
+   allow-scripts) refuse them and say so in the console, sometimes after their test ended (the app is shared by the
+   file's tests): the sandbox at work, not an error of Helm's (as in previews.spec.ts) */
+const SANDBOX_NOTE = /^Blocked script execution in 'http:\/\/helmpreview\.localhost\/\w+(?:\/[^']+)?' because the document's frame is sandboxed and the 'allow-scripts' permission is not set\.$/;
+const real = (errors: string[]) => errors.filter((e) => !SANDBOX_NOTE.test(e));
 
 async function ready(page: Page) {
   await expect
@@ -76,7 +81,7 @@ bodies.push(['Fold all: every window folds, again every one unfolds; the bar men
   await js(page, 'jump(__mz,true)');
   await expect.poll(() => js<boolean>(page, '!!__mz.mz')).toBe(false);
   expect(await js(page, "hkSub('win.foldall')")).toBe('Ctrl+Shift+F6');
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['Claude sessions: the key opens the list, again closes it; on the rail when the sidebar is folded', async (page, errors) => {
@@ -106,7 +111,7 @@ bodies.push(['Claude sessions: the key opens the list, again closes it; on the r
   await js(page, "hkSet('claude.list','Ctrl+Shift+F9')");
   expect(await js<string>(page, "document.getElementById('claude-drop').title")).toContain('(Ctrl+Shift+F9)');
   await js(page, "hkSet('claude.list',null)");
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(["git menu: the front window's menu opens; no repository or no window says so", async (page, errors, w, d) => {
@@ -127,7 +132,7 @@ bodies.push(["git menu: the front window's menu opens; no repository or no windo
   await expect.poll(() => toastText(page)).toBe('No git repository in this window');
   expect(await js<boolean>(page, '!!menu')).toBe(false);
   await noFront(page, 'Control+Shift+KeyK');
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(["mockups: the front window's project mockups open in a preview window; none says so", async (page, errors, w, d) => {
@@ -147,7 +152,7 @@ bodies.push(["mockups: the front window's project mockups open in a preview wind
   // the Claude window's mockup button shows the keys
   await js(page, `openAgent(${JSON.stringify(d.mock)})`);
   await expect.poll(() => js<string>(page, "document.querySelector('section.tile .ck-mock')?.title||''")).toBe("Open this project's mockups (Ctrl+Shift+O)");
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['Ship and the dev servers: Ship opens, the cockpit shows its Servers tab', async (page, errors) => {
@@ -165,7 +170,7 @@ bodies.push(['Ship and the dev servers: Ship opens, the cockpit shows its Server
   await expect(page.locator('.ck-pane[data-pane=servers]')).toBeVisible();
   expect(await js(page, "document.activeElement?.dataset?.v")).toBe('servers');
   await js(page, 'ckPanel(false,true)');
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['sidebar list: the keys move into the file list, the folded sidebar unfolds first', async (page, errors) => {
@@ -182,7 +187,7 @@ bodies.push(['sidebar list: the keys move into the file list, the folded sidebar
   await board(page);
   await page.keyboard.press('Control+Shift+KeyE');
   await expect.poll(() => js<string>(page, "document.activeElement?.dataset?.path||''")).toBe(second);
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, another window or the demo say why', async (page, errors, w) => {
@@ -191,7 +196,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
     await board(page);
     await page.keyboard.press('Control+Shift+KeyU');
     await expect.poll(() => toastText(page)).toBe('Talk to Claude needs the Helm app');
-    expect(errors).toEqual([]);
+    expect(real(errors)).toEqual([]);
     return;
   }
   // a stand-in Claude window whose session only notes what is typed (as in mic.spec.ts)
@@ -220,7 +225,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   await page.keyboard.press('Control+Shift+KeyU');
   await expect.poll(() => toastText(page)).toBe('Talk works in a Claude window');
   await noFront(page, 'Control+Shift+KeyU');
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['talk to Nova: shows Nova when hidden, then talks as a click does; off says so', async (page, errors) => {
@@ -247,7 +252,7 @@ bodies.push(['talk to Nova: shows Nova when hidden, then talks as a click does; 
   } finally {
     await js(page, 'SET.nova=true;novaOnTalk=window.__ot;delete window.__ot;novaShow(false);true');
   }
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 bodies.push(['Settings > Keyboard shortcuts lists the nine, each with its default', async (page, errors, w) => {
@@ -275,7 +280,7 @@ bodies.push(['Settings > Keyboard shortcuts lists the nine, each with its defaul
   }
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(errors).toEqual([]);
+  expect(real(errors)).toEqual([]);
 }]);
 
 test.describe('new shortcuts (app)', { tag: ['@app', '@hotkeys', '@windows', '@cockpit'] }, () => {

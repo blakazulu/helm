@@ -40,6 +40,20 @@ async function twoWindows(page: Page) {
   );
 }
 const sizes = (page: Page) => js<number[][]>(page, "tiles.filter(t=>hkLive(t)&&!t.mz&&t.kind!=='watch'&&!t.corner).map(t=>[t.w,t.h])");
+/** Removes a folder a Claude window worked in: its shell and the fake Claude end a moment after ckEnd, and Windows
+ *  refuses to remove a folder that is a live process's current folder (EPERM), so it tries until they are gone. */
+async function rmFree(dir: string) {
+  await expect
+    .poll(async () => {
+      try {
+        await fs.promises.rm(dir, { recursive: true, force: true });
+        return true;
+      } catch {
+        return false;
+      }
+    }, { timeout: 15_000 })
+    .toBe(true);
+}
 
 bodies.push(['the catalog: helm_action lists the runnable actions by id and label, never a skipped one', async (page, errors, w) => {
   await ready(page, w);
@@ -327,12 +341,15 @@ bodies.push(['typing into Claude: no Enter when a menu came up meanwhile; Esc cl
   await ready(page, w);
   await js(page, "window.__ct=openAgent(rootPath);true");
   await expect.poll(() => js<boolean>(page, '!!(window.__ct.sess&&window.__ct.term)'), { timeout: 30_000 }).toBe(true);
+  // the screen shows a menu, read as AGP reads one: waiting with the menu as its question
   await js(page, `(()=>{const t=window.__ct;window.__wr=[];window.__w0=t.sess.write;t.sess.write=d=>{__wr.push(d)};
-    window.__scr=AGP.screen;AGP.screen=l=>({...__scr(l),ask:{menu:true,kind:'choice',q:'Pick one',opts:[]}});return true})()`);
+    window.__scr=AGP.screen;AGP.screen=l=>({...__scr(l),st:'waiting',ask:{menu:true,kind:'choice',q:'Pick one',opts:[]}});return true})()`);
   try {
     await js(page, "novaType(window.__ct,'hello');true");
     await expect.poll(() => js<string>(page, "$('#toast').textContent"), { timeout: 5_000 }).toContain('did not press Enter');
-    expect(await js<string[]>(page, '__wr')).toEqual(['hello']);
+    // Nova wrote the text and no Enter. xterm's own replies to the starting shell (a cursor position report,
+    // ESC[1;1R, for its device status query) go through the same write and are no typing of Nova's
+    expect(await js<string[]>(page, "__wr.filter(d=>!/^\\x1b\\[[\\d;?]*[Rcn]$/.test(d))")).toEqual(['hello']);
     expect(await js<boolean>(page, '!!window.__ct.novaTyping')).toBe(false);
     // the text left in the box counts as typed, so Nova never adds a second text to it
     expect(await js<string>(page, 'window.__ct.ckLine')).toBe('hello');
@@ -548,7 +565,7 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
     } finally {
       await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
       await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
-      fs.rmSync(delta, { recursive: true, force: true });
+      await rmFree(delta);
     }
     expect(app.consoleErrors).toEqual([]);
   });
@@ -582,7 +599,7 @@ test.describe('Nova acts: open_claude called off (app)', { tag: ['@app', '@nova'
     } finally {
       await js(page, "for(const t of tiles.filter(t=>t.kind==='agent'))ckEnd(t);true");
       await js(page, "store.set('canvas-terminal-agent-cmd',null);true");
-      fs.rmSync(echo, { recursive: true, force: true });
+      await rmFree(echo);
     }
     expect(app.consoleErrors).toEqual([]);
   });
