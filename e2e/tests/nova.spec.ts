@@ -640,6 +640,8 @@ boardBodies.push(['a click without a drag talks, a drag does not', async (page, 
 
 boardBodies.push(['draws only when seen: not while hidden, not while Helm is not visible, not while it rests unfocused', async (page, errors) => {
   await novaUp(page);
+  // no timed morph in the middle of the counts below
+  await js(page, 'NOVA.geo.mt=NOVA_MORPH;NOVA.geo.next=1e9;true');
   const f0 = await frames(page);
   await expect.poll(() => frames(page)).toBeGreaterThan(f0 + 5);
   // at rest: about 30 frames a second, never 60
@@ -647,6 +649,10 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   const r0 = await frames(page);
   await page.waitForTimeout(1000);
   expect(await frames(page)).toBeLessThan(r0 + 42);
+  // a running morph is never rest (it draws at the live rate); rest again once it ends
+  await js(page, "NOVA.morph(NOVA.geo.name==='torus'?'helix':'torus');NOVA.geo.next=1e9;true");
+  expect(await js(page, 'novaResting()')).toBe(false);
+  await expect.poll(() => js<boolean>(page, 'novaResting()'), { timeout: 5000 }).toBe(true);
   // hidden: no loop at all
   await js(page, 'novaShow(false)');
   const f1 = await frames(page);
@@ -669,9 +675,12 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   // unfocused while resting: no frames; a state other than resting still draws
   await away(page);
   try {
+    // a timed morph due now never starts: no frame runs
+    await js(page, 'NOVA.geo.next=NOVA.geo.t;true');
     const f4 = await frames(page);
     await page.waitForTimeout(500);
     expect(await frames(page)).toBe(f4);
+    expect(await js<number>(page, 'NOVA.geo.mt')).toBe(2.2);
     await js(page, "novaSetState('thinking')");
     await expect.poll(() => frames(page)).toBeGreaterThan(f4 + 5);
     await js(page, "novaSetState('resting')");
