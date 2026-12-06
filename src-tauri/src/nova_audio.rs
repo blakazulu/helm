@@ -485,6 +485,23 @@ impl Drop for CpalMic {
     }
 }
 
+/// Sends `MicEvent::Lost`, waiting for room in a full channel so it is never dropped.
+/// False when the receiver is gone or `stop` was set first.
+fn deliver_lost(out: &mpsc::Sender<MicEvent>, stop: &AtomicBool) -> bool {
+    loop {
+        match out.try_send(MicEvent::Lost) {
+            Ok(()) => return true,
+            Err(mpsc::error::TrySendError::Closed(_)) => return false,
+            Err(mpsc::error::TrySendError::Full(_)) => {
+                if stop.load(Ordering::Acquire) {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+}
+
 fn mic_thread(
     device: Option<String>,
     out: mpsc::Sender<MicEvent>,
@@ -500,12 +517,12 @@ fn mic_thread(
         let config: cpal::StreamConfig = cfg.into();
         let cap = Capture::new(config.sample_rate, config.channels)?;
         let (tx, rx) = smpsc::sync_channel::<Vec<f32>>(64);
+        // the callback only raises the flag; the mic thread delivers `Lost` (waiting for room)
         let lost = Arc::new(AtomicBool::new(false));
-        let err_out = out.clone();
+        let flag = lost.clone();
         let on_err = move |e: cpal::Error| {
-            if fatal(e.kind()) && !lost.swap(true, Ordering::AcqRel) {
+            if fatal(e.kind()) && !flag.swap(true, Ordering::AcqRel) {
                 tracing::warn!(area = "nova", kind = ?e.kind(), "mic lost");
-                let _ = err_out.try_send(MicEvent::Lost);
             }
         };
         let (rate, channels) = (config.sample_rate, config.channels);
@@ -514,9 +531,9 @@ fn mic_thread(
             .play()
             .map_err(|e| format!("EMIC: the microphone did not start ({:?})", e.kind()))?;
         tracing::info!(area = "nova", rate, channels, "mic started");
-        Ok::<_, String>((stream, cap, rx, used))
+        Ok::<_, String>((stream, cap, rx, used, lost))
     })();
-    let (stream, mut cap, rx, used) = match opened {
+    let (stream, mut cap, rx, used, lost) = match opened {
         Ok(o) => o,
         Err(e) => {
             let _ = ready.send(Err(e));
@@ -528,7 +545,14 @@ fn mic_thread(
     }
     let (mut sent, mut dropped) = (0u64, 0u64);
     let mut frames = Vec::new();
+    let mut lost_sent = false;
     'run: while !stop.load(Ordering::Acquire) {
+        if !lost_sent && lost.load(Ordering::Acquire) {
+            lost_sent = true;
+            if !deliver_lost(&out, &stop) {
+                break;
+            }
+        }
         match rx.recv_timeout(Duration::from_millis(50)) {
             Ok(buf) => {
                 cap.push(&buf, &mut frames);
@@ -1091,6 +1115,31 @@ mod tests {
         spk.stop();
         let s = spk.state.lock().unwrap();
         assert_eq!((s.pushed.as_slice(), s.flushes, s.running), (&[1, 2, 3][..], 1, false));
+    }
+
+    #[test]
+    fn lost_waits_for_room_in_a_full_channel() {
+        // full channel, drained later: Lost arrives after the frame, never dropped
+        let (tx, mut rx) = mpsc::channel(1);
+        tx.try_send(MicEvent::Frame(vec![0; FRAME])).unwrap();
+        let stop = AtomicBool::new(false);
+        let reader = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(60));
+            let a = rx.blocking_recv();
+            let b = rx.blocking_recv();
+            (a, b)
+        });
+        assert!(deliver_lost(&tx, &stop));
+        let (a, b) = reader.join().unwrap();
+        assert_eq!((a, b), (Some(MicEvent::Frame(vec![0; FRAME])), Some(MicEvent::Lost)));
+        // the receiver gone: gives up
+        let (tx, rx) = mpsc::channel::<MicEvent>(1);
+        drop(rx);
+        assert!(!deliver_lost(&tx, &stop));
+        // stopped while full: gives up instead of waiting forever
+        let (tx, _rx) = mpsc::channel(1);
+        tx.try_send(MicEvent::Lost).unwrap();
+        assert!(!deliver_lost(&tx, &AtomicBool::new(true)));
     }
 
     /// Lists this PC's audio devices (counts only in the log). Manual: `cargo test -- --ignored list_devices`.
