@@ -167,6 +167,27 @@ pub fn new_folder(dir: &str) -> Result<String, String> {
     Err("Could not create the folder: too many named New folder".into())
 }
 
+/// Creates the folder `name` in `dir` (Nova's New folder: the name is said, not
+/// typed afterwards) and returns its path. The name is cleaned as Rename does;
+/// a name that is taken is refused, never reused.
+pub fn new_folder_named(dir: &str, name: &str) -> Result<String, String> {
+    let name = clean_name(name)?;
+    if !long_path(dir).is_dir() {
+        return Err(format!("The folder {} is not there", name_of(dir)));
+    }
+    let p = join(dir, &name);
+    if fs::symlink_metadata(long_path(&p)).is_ok() {
+        return Err(format!("{name} is already there"));
+    }
+    match fs::create_dir(long_path(&p)) {
+        Ok(()) => Ok(p),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            Err(format!("{name} is already there"))
+        }
+        Err(e) => Err(say(e, "create the folder")),
+    }
+}
+
 // ---- new file ---------------------------------------------------------------
 
 /// Creates an empty "New file" in `dir` ("New file (2)", "(3)"... when taken)
@@ -453,6 +474,27 @@ mod tests {
         assert_eq!(b, s(&d.path().join("New folder (3)")));
         assert!(Path::new(&b).is_dir());
         assert!(new_folder(&s(&d.path().join("missing"))).is_err());
+    }
+
+    #[test]
+    fn a_named_new_folder_is_made_once_and_never_reuses_a_name() {
+        let d = tempfile::tempdir().unwrap();
+        let root = s(d.path());
+        let a = new_folder_named(&root, "  Reports. ").unwrap();
+        assert_eq!(a, s(&d.path().join("Reports")));
+        assert!(Path::new(&a).is_dir());
+        // taken (any case), a file of that name, a bad name, a missing folder: refused, nothing made
+        assert_eq!(
+            new_folder_named(&root, "reports").unwrap_err(),
+            "reports is already there"
+        );
+        fs::write(d.path().join("x.txt"), "a file").unwrap();
+        assert!(new_folder_named(&root, "x.txt").is_err());
+        assert!(new_folder_named(&root, "a/b").is_err());
+        assert!(new_folder_named(&root, "..").is_err());
+        assert!(new_folder_named(&root, "nul").is_err());
+        assert!(new_folder_named(&s(&d.path().join("missing")), "x").is_err());
+        assert_eq!(fs::read_dir(d.path()).unwrap().count(), 2);
     }
 
     #[test]

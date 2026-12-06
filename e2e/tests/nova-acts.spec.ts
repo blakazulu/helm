@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { REPO } from '../fixtures/paths';
+import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
  * Nova acts (the bridge and helm_action). The page owns the tool catalog (novaTools(), sent with nova_start) and runs
@@ -498,6 +499,300 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
     const { page } = preview;
     await ready(page, 'demo');
     expect(await run(page, 'helm_action', { id: 'file.app' })).toEqual({ error: 'Only in the Helm app.' });
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
+
+/**
+ * Nova acts: search and files. Files only under the sidebar folder: a path outside it or with ".." in it is refused
+ * before anything is looked up; a name that fits two things asks. Move and copy answer the plan first and run only on
+ * a second call with confirmed:true for that same plan. Delete opens Helm's own question and only the user's click
+ * there deletes (to the Recycle Bin).
+ */
+type Listed = Answer & { items?: string[]; count?: number };
+const runL = (page: Page, name: string, args: unknown) => run(page, name, args) as Promise<Listed>;
+const write = (p: string, text: string) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, text); };
+
+test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@sidebar', '@search'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+
+  test('catalog: the file tools with their parameters', async ({ app }) => {
+    const { page } = app;
+    await ready(page, 'app');
+    const tools = await js<{ name: string; description: string; parameters?: any }[]>(page, 'novaTools()');
+    const by = Object.fromEntries(tools.map((t) => [t.name, t]));
+    for (const n of ['search_files', 'search_in_files', 'open_file', 'project_status', 'move_items', 'copy_items', 'rename_item', 'new_folder', 'delete_items', 'file_view'])
+      expect(by[n]?.description, n).toBeTruthy();
+    expect(by.move_items.parameters.required).toEqual(['items', 'to']);
+    expect(by.move_items.parameters.properties.confirmed.type).toBe('boolean');
+    expect(by.delete_items.parameters.properties).not.toHaveProperty('confirmed');
+    expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
+    expect(JSON.stringify(tools).length).toBeLessThan(16_000);
+    expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('project_status, search by name and by kind, search in files, open_file and file_view', async ({ app, sandbox }) => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    await ready(page, 'app');
+    // alpha as the sandbox made it: README.md modified, notes.txt not tracked
+    const st = await runL(page, 'project_status', { project: 'alpha' });
+    expect(st.ok).toBe(true);
+    expect(st.said).toContain('2 changed files');
+    expect(st.count).toBe(2);
+    expect(st.items!.some((s) => s.endsWith(path.join('alpha', 'README.md')))).toBe(true);
+    expect(st.items!.some((s) => s.endsWith(path.join('alpha', 'notes.txt')))).toBe(true);
+    expect((await run(page, 'project_status', { project: 'notes' })).error).toBe('notes is not a git project.');
+    // a name that fits two projects asks, never picks
+    fs.mkdirSync(path.join(sandbox, 'gamma-one'));
+    fs.mkdirSync(path.join(sandbox, 'gamma-two'));
+    try {
+      const amb = await run(page, 'project_status', { project: 'gamma' });
+      expect(amb.ok).toBeUndefined();
+      expect(amb.choices).toEqual(['gamma-one', 'gamma-two']);
+      expect((await run(page, 'search_in_files', { text: 'x', project: 'gamma' })).choices).toEqual(['gamma-one', 'gamma-two']);
+    } finally {
+      fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
+      fs.rmSync(path.join(sandbox, 'gamma-two'), { recursive: true, force: true });
+    }
+
+    // file names: alpha's app.js, and the search bar shows the same search
+    const app_js = path.join('alpha', 'src', 'app.js');
+    await expect.poll(async () => (await runL(page, 'search_files', { query: 'app.js' })).items ?? [], { timeout: 30_000 }).toContain(app_js);
+    expect(await js<string>(page, "SP.open&&SP.mode==='names'&&SP.inp.value")).toBe('app.js');
+    await js(page, 'spClose(true);true');
+    // a folder by kind
+    const dirs = await runL(page, 'search_files', { query: 'src', kind: 'folder' });
+    expect(dirs.ok).toBe(true);
+    expect(dirs.items).toContain(path.join('alpha', 'src'));
+    expect(dirs.items!.some((s) => s.endsWith('.js'))).toBe(false);
+    // nothing by that name
+    const none = await runL(page, 'search_files', { query: 'zzqqxx-nothing' });
+    expect(none).toEqual({ ok: true, said: 'No file names match that.' });
+    await js(page, 'spClose(true);true');
+
+    // text in files: README.md line 3, in alpha only; the bar shows it
+    const g = await runL(page, 'search_in_files', { text: 'A test project', project: 'alpha' });
+    expect(g.ok).toBe(true);
+    expect(g.said).toBe('1 match in 1 file in alpha');
+    expect(g.items).toEqual([path.join('alpha', 'README.md') + ':3: A test project, changed.']);
+    expect(await js<string>(page, "SP.open&&SP.mode==='content'&&SP.st.q")).toBe('A test project');
+    await js(page, 'spClose(true);true');
+    expect((await runL(page, 'search_in_files', { text: 'A test project', project: 'beta' })).said).toBe('No file in beta has that text.');
+    await js(page, 'spClose(true);true');
+    // the log never has the words searched for
+    expect(await js<boolean>(page, "log.text().includes('zzqqxx')||log.text().includes('A test project')")).toBe(false);
+
+    // open_file by path and by name; a folder is not a file
+    const op = await run(page, 'open_file', { path_or_name: 'alpha/README.md' });
+    expect(op).toEqual({ ok: true, said: `Opened ${path.join('alpha', 'README.md')}.` });
+    const readme = path.join(sandbox, 'alpha', 'README.md');
+    const tile = `tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(${JSON.stringify(readme)}))`;
+    await expect.poll(() => js<boolean>(page, `!!${tile}?.view?.tab`)).toBe(true);
+    // file_view switches the front file window's tab
+    expect(await run(page, 'file_view', { tab: 'edit' })).toEqual({ ok: true, said: 'README.md shows Edit.' });
+    expect(await js<string>(page, `${tile}.view.tab`)).toBe('Edit');
+    expect((await run(page, 'file_view', { tab: 'diff' })).ok).toBe(true);
+    expect(await js<string>(page, `${tile}.view.tab`)).toBe('Diff');
+    expect((await run(page, 'file_view', { tab: 'sideways' })).error).toBeTruthy();
+    await js(page, `closeTile(${tile});true`);
+    expect((await run(page, 'open_file', { path_or_name: 'app.js' })).said).toBe(`Opened ${app_js}.`);
+    expect((await run(page, 'open_file', { path_or_name: 'alpha/src' })).error).toContain('is a folder');
+    await js(page, "for(const t of tiles.filter(t=>t.kind==='file'))closeTile(t);true");
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('paths outside the sidebar folder or with ".." are refused, and nothing moves', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page, 'app');
+    const box = path.join(sandbox, 'nova-out');
+    write(path.join(box, 'a.txt'), 'a\n');
+    fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
+    const refused: [string, Record<string, unknown>][] = [
+      ['move_items', { items: ['nova-out/../alpha/README.md'], to: 'nova-out/dest' }],
+      ['move_items', { items: ['nova-out/a.txt'], to: '..' }],
+      ['move_items', { items: ['nova-out/a.txt'], to: 'nova-out/dest/...' }],
+      ['move_items', { items: ['nova-out/a.txt'], to: path.dirname(sandbox) }],
+      ['copy_items', { items: [path.join(path.dirname(sandbox), 'x.txt')], to: 'nova-out/dest' }],
+      ['copy_items', { items: ['C:\\Windows\\win.ini'], to: 'nova-out/dest' }],
+      ['copy_items', { items: ['C:win.ini'], to: 'nova-out/dest' }],
+      ['open_file', { path_or_name: '..\\..\\x.txt' }],
+      ['open_file', { path_or_name: path.join(path.dirname(sandbox), 'x.txt') }],
+      ['delete_items', { items: [sandbox] }],
+      ['delete_items', { items: ['nova-out/a.txt/..'] }],
+      ['rename_item', { item: sandbox, new_name: 'x' }],
+      ['rename_item', { item: 'nova-out/a.txt', new_name: '../b.txt' }],
+      ['new_folder', { parent: '..', name: 'x' }],
+    ];
+    for (const [tool, args] of refused) {
+      const r = await run(page, tool, args);
+      expect(r.ok, tool + ' ' + JSON.stringify(args)).toBeUndefined();
+      expect(r.error, tool + ' ' + JSON.stringify(args)).toBeTruthy();
+    }
+    expect((await run(page, 'move_items', { items: ['nova-out/a.txt'], to: '..' })).error).toContain('..');
+    expect((await run(page, 'move_items', { items: ['nova-out/a.txt'], to: path.dirname(sandbox) })).error).toContain('only inside the sidebar folder');
+    // no question came up and nothing moved
+    expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
+    expect(fs.readdirSync(box).sort()).toEqual(['a.txt', 'dest']);
+    expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
+    expect(fs.existsSync(path.join(sandbox, 'alpha', 'README.md'))).toBe(true);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('move_items and copy_items: the plan first; only a confirmed call for that plan runs', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page, 'app');
+    const box = path.join(sandbox, 'nova-move');
+    write(path.join(box, 'a.txt'), 'a\n');
+    write(path.join(box, 'b.txt'), 'b\n');
+    fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
+    const rel = (...p: string[]) => path.join('nova-move', ...p);
+
+    // the plan: nothing moves
+    const plan = await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest' });
+    expect(plan.ok).toBe(true);
+    expect(plan.said).toContain(`Move ${rel('a.txt')} into ${rel('dest')}.`);
+    expect(plan.said).toContain('confirmed true');
+    expect(plan.items).toEqual([rel('a.txt')]);
+    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
+    // confirmed for another plan than the last one: the plan again, nothing moves
+    const other = await runL(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true });
+    expect(other.said).toMatch(/^Nothing was moved yet/);
+    expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
+    // the plan, then confirmed: moved
+    await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest' });
+    const moved = await runL(page, 'move_items', { items: ['nova-move/a.txt'], to: 'nova-move/dest', confirmed: true });
+    expect(moved).toEqual({ ok: true, said: 'Moved 1 item.' });
+    expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(false);
+    expect(fs.readFileSync(path.join(box, 'dest', 'a.txt'), 'utf8')).toBe('a\n');
+    // a confirmed plan is used once
+    expect((await runL(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move', confirmed: true })).said).toMatch(/^Nothing was moved yet/);
+    expect(fs.existsSync(path.join(box, 'dest', 'a.txt'))).toBe(true);
+
+    // copy: the plan, then confirmed; then again into the same folder, where the name is taken: both kept
+    await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
+    expect(await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).toEqual({ ok: true, said: 'Copied 1 item.' });
+    expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
+    const again = await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
+    expect(again.said).toContain('b.txt is already there');
+    expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(1);
+    expect((await runL(page, 'copy_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest', confirmed: true })).ok).toBe(true);
+    expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(2);
+    expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
+
+    // a folder into itself, and a move to where it is already
+    expect((await run(page, 'move_items', { items: ['nova-move/dest'], to: 'nova-move/dest' })).error).toContain('into itself');
+    expect((await run(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move' })).error).toContain('already');
+    // a called-off confirmed call moves nothing
+    await runL(page, 'move_items', { items: ['nova-move/b.txt'], to: 'nova-move/dest' });
+    const off = await js<Answer>(page, "novaRunTool('move_items',{items:['nova-move/b.txt'],to:'nova-move/dest',confirmed:true},{cancelled:true})");
+    expect(off.ok).toBeUndefined();
+    expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('delete_items opens Helm\'s question; only a click on Delete sends it to the Recycle Bin', async ({ app, sandbox }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await ready(page, 'app');
+    const box = path.join(sandbox, 'nova-del');
+    const name = 'nova-bin-' + Date.now() + '.txt', file = path.join(box, name);
+    write(file, 'bin\n');
+    const dlg = page.locator('.dlg.on');
+    const ask = `novaRunTool('delete_items',{items:[${JSON.stringify('nova-del/' + name)}]})`;
+
+    // Cancel: nothing deleted, and the answer says so
+    await js(page, `window.__del=${ask};true`);
+    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
+    expect(fs.existsSync(file)).toBe(true);
+    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+    expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: 'You chose Cancel: nothing was deleted.' });
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    expect(fs.existsSync(file)).toBe(true);
+
+    // a call called off while the question is up stops waiting; the question stays for the user, who cancels
+    await js(page, `window.__ctx={cancelled:false};window.__del=novaRunTool('delete_items',{items:[${JSON.stringify('nova-del/' + name)}]},window.__ctx);true`);
+    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
+    await js(page, 'window.__ctx.cancelled=true;true');
+    expect((await js<Answer>(page, 'window.__del')).said).toContain('only a click on Delete there deletes');
+    await expect(dlg).toBeVisible();
+    // while the question is up, no other file action runs
+    expect((await run(page, 'rename_item', { item: 'nova-del/' + name, new_name: 'other.txt' })).error).toContain('Answer it first');
+    expect((await run(page, 'delete_items', { items: ['nova-del/' + name] })).error).toContain('Answer it first');
+    await dlg.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    expect(fs.existsSync(file)).toBe(true);
+
+    // Delete: to the Recycle Bin
+    await js(page, `window.__del=${ask};true`);
+    await expect(dlg).toContainText(`Move ${name} to the Recycle Bin?`);
+    expect(fs.existsSync(file)).toBe(true);
+    await dlg.getByRole('button', { name: 'Delete', exact: true }).click();
+    expect(await js<Answer>(page, 'window.__del')).toEqual({ ok: true, said: `Moved ${name} to the Recycle Bin.` });
+    expect(fs.existsSync(file)).toBe(false);
+    expect(takeFromRecycleBin(box, name.replace('.txt', ''))).toBe(1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('new_folder and rename_item: a named folder, never over a taken name', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page, 'app');
+    const box = path.join(sandbox, 'nova-names');
+    fs.mkdirSync(box, { recursive: true });
+    expect(await run(page, 'new_folder', { parent: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true, said: `Made the folder ${path.join('nova-names', 'made-by-nova')}.` });
+    expect(fs.statSync(path.join(box, 'made-by-nova')).isDirectory()).toBe(true);
+    expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'Made-By-Nova' })).error).toContain('already there');
+    expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a/b' })).error).toBeTruthy();
+    expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a:b' })).error).toBeTruthy();
+    expect(fs.readdirSync(box)).toEqual(['made-by-nova']);
+    write(path.join(box, 'taken.txt'), 't\n');
+    expect(await run(page, 'rename_item', { item: 'nova-names/made-by-nova', new_name: 'renamed' })).toEqual({ ok: true, said: `Renamed ${path.join('nova-names', 'made-by-nova')} to renamed.` });
+    expect(fs.readdirSync(box).sort()).toEqual(['renamed', 'taken.txt']);
+    expect((await run(page, 'rename_item', { item: 'nova-names/renamed', new_name: 'taken.txt' })).error).toContain('already there');
+    expect((await run(page, 'rename_item', { item: 'nova-names/renamed', new_name: '..' })).error).toBeTruthy();
+    expect(fs.readdirSync(box).sort()).toEqual(['renamed', 'taken.txt']);
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@sidebar', '@search'] }, () => {
+  test('search, open_file, file_view, project_status and a confirmed move on the fake folder; the app-only tools say so', async ({ preview }) => {
+    const { page } = preview;
+    await ready(page, 'demo');
+    const names = await runL(page, 'search_files', { query: 'server.ts' });
+    expect(names.ok).toBe(true);
+    expect(names.items).toContain('nebula-app/src/server.ts');
+    expect(await js<string>(page, "SP.open&&SP.mode==='names'&&SP.inp.value")).toBe('server.ts');
+    await js(page, 'spClose(true);true');
+    expect((await runL(page, 'search_files', { query: 'components', kind: 'folder' })).items).toEqual(['nebula-app/src/components']);
+    const g = await runL(page, 'search_in_files', { text: 'createServer', project: 'nebula' });
+    expect(g.ok).toBe(true);
+    expect(g.items).toContain('nebula-app/src/server.ts:5: export function createServer() {');
+    await js(page, 'spClose(true);true');
+
+    expect(await run(page, 'open_file', { path_or_name: 'server.ts' })).toEqual({ ok: true, said: 'Opened nebula-app/src/server.ts.' });
+    const tile = "tiles.find(t=>t.kind==='file'&&t.path==='~/Code/nebula-app/src/server.ts')";
+    await expect.poll(() => js<boolean>(page, `!!${tile}?.view?.tab`)).toBe(true);
+    expect((await run(page, 'file_view', { tab: 'diff' })).ok).toBe(true);
+    expect(await js<string>(page, `${tile}.view.tab`)).toBe('Diff');
+    expect(await run(page, 'file_view', { tab: 'preview' })).toEqual({ error: 'server.ts has no Preview view.' });
+    await js(page, `closeTile(${tile});true`);
+    // a name that fits two files asks
+    expect((await run(page, 'open_file', { path_or_name: 'README.md' })).choices?.length).toBeGreaterThan(1);
+
+    const st = await runL(page, 'project_status', { project: 'nebula-app' });
+    expect(st.ok).toBe(true);
+    expect(st.said).toMatch(/^nebula-app, branch main: \d+ changed files?, 2 commits to push\.$/);
+
+    // move: the plan, then confirmed
+    expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes' })).said).toContain('Move scripts/notes.md into pixel-notes.');
+    expect(await js<boolean>(page, "'scripts/notes.md' in FILES")).toBe(true);
+    expect((await runL(page, 'move_items', { items: ['scripts/notes.md'], to: 'pixel-notes', confirmed: true })).ok).toBe(true);
+    expect(await js<boolean[]>(page, "['scripts/notes.md' in FILES,'pixel-notes/notes.md' in FILES]")).toEqual([false, true]);
+    expect((await run(page, 'move_items', { items: ['../x'], to: 'pixel-notes' })).error).toContain('..');
+    for (const tool of ['rename_item', 'new_folder', 'delete_items'])
+      expect(await run(page, tool, { item: 'pixel-notes', items: ['pixel-notes'], name: 'x', new_name: 'x' })).toEqual({ error: 'Only in the Helm app.' });
     expect(preview.consoleErrors).toEqual([]);
   });
 });

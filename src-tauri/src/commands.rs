@@ -680,13 +680,17 @@ pub async fn fs_rename(path: String, name: String) -> Result<String, String> {
     .await?
 }
 
-/// Creates "New folder" (or the next free "New folder (n)") in `dir`.
+/// Creates "New folder" (or the next free "New folder (n)") in `dir`; with
+/// `name` (Nova's New folder), that folder, refused when the name is taken.
 #[tauri::command]
-pub async fn fs_new_folder(dir: String) -> Result<String, String> {
+pub async fn fs_new_folder(dir: String, name: Option<String>) -> Result<String, String> {
     blocking(move || {
         timed_with("files", "new folder", OkLevel::Info, |kv| {
             kv.str("dir", &dir);
-            let p = fileops::new_folder(&dir)?;
+            let p = match &name {
+                Some(n) => fileops::new_folder_named(&dir, n)?,
+                None => fileops::new_folder(&dir)?,
+            };
             kv.str("path", &p);
             Ok(p)
         })

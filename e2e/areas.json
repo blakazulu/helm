@@ -178,6 +178,7 @@
       { "anchor": "/* ==================== Nova on the board (round 34 C)", "tags": ["@nova"] },
       { "anchor": "/* ==================== Nova acts: tools", "tags": ["@nova", "@hotkeys"] },
       { "anchor": "/* ==================== Nova acts: the Claude tools", "tags": ["@nova", "@cockpit"] },
+      { "anchor": "/* ==================== Nova acts: search and files", "tags": ["@nova", "@sidebar", "@search"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
       { "anchor": "/* ==================== Update check: a popup at the bottom left", "tags": ["@update"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }
