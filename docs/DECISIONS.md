@@ -255,6 +255,7 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **One choice for every file window and the peek**, kept in `canvas-terminal-wrap`; changing it in one window changes the others that are open. The line at the top of the view stays there, and the caret, selection and undo are untouched.
 - **The Diff view is as it was** (side by side, each side scrolls sideways): wrapping it would need the two sides' rows kept the same height, which is not trivial.
 - Measured on a 5,000-line file (384 KB, every seventh line long), in the demo: a repaint after typing about 105 ms wrapped against 78 ms unwrapped (such a file repaints 150 ms after the typing pauses), turning wrap on about 230 ms, a new width about 45 ms against 15 ms.
+- Select all and paste over a long file (review, 2026-12-07; measured in the demo, a paste that keeps the first and the last line, the time for the row blocks and with the layout after it): 5,000 lines 15 ms (185 ms with layout), 50,000 lines 150 to 190 ms (1.8 to 2.2 s with layout). Before the fix the changed lines were removed one by one: 54 ms (228 ms) and 4.0 s (5.5 s). A wholly different text was already one step: 11 to 15 ms and about 100 ms.
 
 ## A deleted project leaves the rail (2026-12-07)
 

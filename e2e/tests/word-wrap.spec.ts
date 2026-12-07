@@ -14,6 +14,8 @@ type World = 'app' | 'demo';
 type Body = (page: Page, errors: string[], w: World, dir: string) => Promise<void>;
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const q = (s: string) => JSON.stringify(s);
+/** Two frames of the page. A key is handled where it is pressed, at once, so after them a key that did nothing has done nothing. */
+const frames = (page: Page) => js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))');
 const bodies: [string, Body][] = [];
 
 async function ready(page: Page) {
@@ -170,7 +172,7 @@ bodies.push(['Alt+Z toggles wrap in a file window and a peek, never from a termi
   // a terminal has the keys: Alt+Z is readline's, nothing changes
   await js(page, "tiles.find(t=>t.term&&t.state!=='dead').term.focus()");
   await page.keyboard.press('Alt+KeyZ');
-  await page.waitForTimeout(200);
+  await frames(page);
   expect(await on()).toBe(true);
   // a peek on its Edit tab takes it; on its Markdown preview it does nothing, and there is no button
   await js(page, 'document.activeElement?.blur()');
@@ -179,7 +181,7 @@ bodies.push(['Alt+Z toggles wrap in a file window and a peek, never from a termi
   await js(page, "peek.v.show('Preview')");
   await expect(page.locator('.peek .fv-wrap')).toHaveCount(0);
   await page.keyboard.press('Alt+KeyZ');
-  await page.waitForTimeout(200);
+  await frames(page);
   expect(await on()).toBe(true);
   await js(page, "peek.v.show('Edit')");
   await expect(page.locator('.peek .fv-wrap button')).toHaveAttribute('aria-pressed', 'true');
@@ -234,6 +236,27 @@ bodies.push(['go to a line and the search marks follow wrapped lines; a 5,000-li
   expect(band.inView).toBe(true);
   expect(band.marks).toBe(1);
   expect(new Set(band.sync).size).toBe(1);
+  // a scroll only asks for a frame: after it the layers stand where the text does and the band is on its line again
+  await js(page, `void(${t}.view.el.querySelector('textarea').scrollTop+=57)`);
+  await frames(page);
+  const after = await js<{ sync: number[]; off: number }>(
+    page,
+    `(()=>{const ed=${t}.view.el.querySelector('.ed'),x=ed.querySelector('textarea'),b=ed.querySelector('.ed-cur').getBoundingClientRect(),r=ed.querySelectorAll('.ed-rows>div')[2999].getBoundingClientRect();
+      return {sync:[x.scrollTop,ed.querySelector('.ed-hl').scrollTop,ed.querySelector('.ed-rows').scrollTop,ed.querySelector('.ed-find').scrollTop],off:Math.abs(b.top-r.top)};})()`,
+  );
+  expect(new Set(after.sync).size).toBe(1);
+  expect(after.off).toBeLessThanOrEqual(1);
+  // select all and paste a text that keeps the first and the last line: the changed lines leave in one step
+  const paste = await js<{ ms: number; ok: boolean; n: number }>(
+    page,
+    `(()=>{const v=${t}.view,ed=v.el.querySelector('.ed'),x=ed.querySelector('textarea'),L=x.value.split('\\n'),N=L.map((l,i)=>i&&i<L.length-1?'pasted '+i:l);
+      const t0=performance.now();x.setRangeText(N.join('\\n'),0,x.value.length,'end');v.repaint();const ms=performance.now()-t0,c=ed.querySelectorAll('.ed-rows>div');
+      return {ms,n:c.length,ok:c.length===N.length&&c[0].textContent===N[0]&&c[1].textContent===N[1]&&c[2500].textContent===N[2500]&&c[N.length-1].textContent===N[N.length-1]};})()`,
+  );
+  expect(paste.ok).toBe(true);
+  expect(paste.n).toBe(5000);
+  // generous: about 15 ms here; removing the lines one by one took several times as long, and seconds on a longer file
+  expect(paste.ms).toBeLessThan(400);
   // a wrapped line (2997 is a long one): its band is as tall as its rows
   await js(page, `${t}.view.goto(2997)`);
   const tall = await js<{ h: number; rowH: number; lh: number }>(

@@ -4618,16 +4618,23 @@ function fileView(path,opts={}){
     const mirror=()=>{
       const L=ta.value.split('\n'),old=shown||[],m=Math.min(L.length,old.length);let a=0,b=0;
       while(a<m&&L[a]===old[a])a++;while(b<m-a&&L[L.length-1-b]===old[old.length-1-b])b++;
-      if(!a&&!b)rows.textContent='';else for(let i=old.length-b-1;i>=a;i--)rows.children[i].remove();
+      /* the changed run leaves in one step: rows holds nothing but the line blocks, so a range from child a to child
+         old.length-b is exactly that run. (Removing them one by one through rows.children was a walk of the list for
+         each line: 4 s for a paste over 50,000 lines.) */
+      if(!a&&!b)rows.textContent='';
+      else if(old.length-b>a){const cut=document.createRange();cut.setStart(rows,a);cut.setEnd(rows,old.length-b);cut.deleteContents();}
       const add=document.createDocumentFragment();for(let i=a;i<L.length-b;i++){const d=document.createElement('div');d.textContent=L[i];add.appendChild(d);}
-      rows.insertBefore(add,rows.children[a]||null);shown=L;};
+      rows.insertBefore(add,rows.childNodes[a]||null);shown=L;};
     let raf=0,lines=-1;const paint=v.repaint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';if(wrap){mirror();return;}
       let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
       if(n!==lines){lines=n;gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');}};
     const lh=()=>parseFloat(getComputedStyle(ta).lineHeight)||20,padTop=()=>parseFloat(getComputedStyle(ta).paddingTop)||0;
     /* where line n (from 1) starts and how tall it is: wrapped, its block says; else every line is one row */
-    const lineTop=n=>(wrap&&rows.children[n-1])?rows.children[n-1].offsetTop:padTop()+(n-1)*lh();
-    const lineH=n=>(wrap&&rows.children[n-1])?rows.children[n-1].offsetHeight:lh();
+    /* line n's block, found once (a walk of the list) and kept while the rows are the same and it is still among them */
+    let rowN=0,rowEl=null,rowOf=null;
+    const rowAt=n=>{if(!wrap)return null;if(rowN!==n||rowOf!==shown||!rowEl?.isConnected){rowN=n;rowOf=shown;rowEl=rows.children[n-1]||null;}return rowEl;};
+    const lineTop=n=>{const r=rowAt(n);return r?r.offsetTop:padTop()+(n-1)*lh();};
+    const lineH=n=>{const r=rowAt(n);return r?r.offsetHeight:lh();};
     /* the first line in view (from 1) */
     const topLine=()=>{const y=ta.scrollTop+1;if(!wrap)return Math.floor(y/lh())+1;
       const c=rows.children,at=y+padTop();let lo=0,hi=c.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(c[mid].offsetTop<=at)lo=mid;else hi=mid-1;}return lo+1;};
@@ -4651,7 +4658,8 @@ function fileView(path,opts={}){
     ta.addEventListener('input',()=>{if(v.find){v.find=null;fnd.innerHTML='';}v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);
       /* recolor once per frame; big files (over ~60 KB) wait for a pause in typing instead */
       cancelAnimationFrame(raf);clearTimeout(raf);const go=()=>{paint();updStat();if(wrap&&v.line)place();};raf=ta.value.length>60000?setTimeout(go,150):requestAnimationFrame(go);v.mmEd?.redraw(400);});
-    ta.addEventListener('scroll',()=>{sync();if(v.line)place();});
+    /* a scroll only asks for a frame; the layers follow and the band is placed (its block's place is read) in it */
+    let scq=0;ta.addEventListener('scroll',()=>{if(!scq)scq=requestAnimationFrame(()=>{scq=0;sync();if(v.line)place();});});
     const keep=()=>{v.caret=ta.selectionEnd;};['keyup','mouseup','select','blur'].forEach(ev=>ta.addEventListener(ev,keep));
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
     /* keys: file.tab */
