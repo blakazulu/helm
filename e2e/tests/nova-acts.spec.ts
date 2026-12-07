@@ -77,6 +77,15 @@ async function shellsStarted(page: Page) {
     )
     .toBe(true);
 }
+/** A board with only `n` new terminals, their shells started. Every test that closes a terminal by voice, or reads a
+ *  phrase that names what still runs, starts from here: a close asked for while a shell starts gets Helm's question. */
+async function freshTerms(page: Page, n: number) {
+  await js(page, 'for(const t of [...tiles])closeTile(t);true');
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  await js(page, `for(let i=0;i<${n};i++)newTerm();true`);
+  await expect.poll(() => js<number>(page, 'hkOrder().filter(t=>t.term).length')).toBe(n);
+  await shellsStarted(page);
+}
 /** At least two windows on the board (not minimized), of different sizes. */
 async function twoWindows(page: Page) {
   await js(page, "while(tiles.filter(t=>hkLive(t)&&!t.mz&&t.kind!=='watch').length<2)newTerm();true");
@@ -298,10 +307,7 @@ bodies.push(['spoken approval: only the user\'s own words, said after Nova asked
 
 bodies.push(['generic words and counts approve only 3 or more things; two windows or items are named back', async (page, errors, w) => {
   await ready(page, w);
-  await js(page, "for(const t of [...tiles])closeTile(t);true");
-  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
-  await js(page, 'newTerm();newTerm();true');
-  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(2);
+  await freshTerms(page, 2);
   // two windows: the phrase names them; "2 windows" or "the windows" is no approval
   const two = { id: 'win.close', window: ['1', '2'] };
   const ask = await run(page, 'helm_action', two);
@@ -325,12 +331,8 @@ bodies.push(['generic words and counts approve only 3 or more things; two window
 
 bodies.push(['closing running windows by voice: the phrase names what runs; without that wording a running one gets Helm\'s question', async (page, errors, w) => {
   await ready(page, w);
-  await js(page, "for(const t of [...tiles])closeTile(t);true");
-  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
-  await js(page, 'newTerm();newTerm();newTerm();true');
-  await expect.poll(() => js<number>(page, "hkOrder().filter(t=>t.term).length")).toBe(3);
   // (in the app a shell's first output makes it busy for 1.2 s, which would undo the states set below)
-  await shellsStarted(page);
+  await freshTerms(page, 3);
   // window 2 runs a command (as the shell's busy state says); the others are idle
   const busy = () => js(page, "hkOrder().forEach((t,i)=>{t.state=i===1?'busy':'idle'});true");
   await busy();
@@ -429,10 +431,7 @@ bodies.push(['win.jump by id reaches a watch window, which the bar does not list
 
 bodies.push(['windows by name, number, several or all: minimize, restore, fold and unfold several at once', async (page, errors, w) => {
   await ready(page, w);
-  await js(page, "for(const t of [...tiles])closeTile(t);true");
-  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
-  await js(page, 'newTerm();newTerm();newTerm();true');
-  await expect.poll(() => js<number>(page, "hkOrder().length")).toBe(3);
+  await freshTerms(page, 3);
   const names = await js<string[]>(page, 'hkOrder().map(novaWinName)');
   const mz = () => js<boolean[]>(page, 'hkOrder().map(t=>!!t.mz)');
   const folded = () => js<boolean[]>(page, "hkOrder().map(t=>t.el.classList.contains('min'))");
@@ -473,12 +472,8 @@ bodies.push(['windows by name, number, several or all: minimize, restore, fold a
 
 bodies.push(['window-targeted close and jump: by number or name, the phrase names them; an unsaved file is refused before asking', async (page, errors, w, sandbox) => {
   await ready(page, w);
-  await js(page, "for(const t of [...tiles])closeTile(t);true");
-  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
-  await js(page, 'newTerm();newTerm();true');
-  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(2);
   // a terminal that is still starting counts as running, and a running one gets Helm's question on screen instead
-  await shellsStarted(page);
+  await freshTerms(page, 2);
   // win.jump by window number: at once
   expect(await run(page, 'helm_action', { id: 'win.jump', window: ['1'] })).toEqual({ ok: true });
   expect(await js<boolean>(page, 'front===hkOrder()[0]')).toBe(true);
@@ -502,10 +497,8 @@ bodies.push(['window-targeted close and jump: by number or name, the phrase name
 
 bodies.push(['window ids: list_windows describes each window; ids stay through reorder and other closes; close and minimize by id', async (page, errors, w) => {
   await ready(page, w);
-  await js(page, "for(const t of [...tiles])closeTile(t);true");
-  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
-  await js(page, 'newTerm();newTerm();newTerm();true');
-  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(3);
+  // (a shell that starts between the request and the approved call would get Helm's question instead of closing)
+  await freshTerms(page, 3);
   type Win = { id: string; kind: string; title: string; project?: string; state?: string; bar?: number; front?: boolean; minimized?: boolean; folded?: boolean };
   const list = async () => (await run(page, 'list_windows', {})) as Answer & { items: Win[]; count: number };
   const l0 = await list();
@@ -1015,6 +1008,7 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
     const alpha = path.join(sandbox, 'alpha'), beta = path.join(sandbox, 'beta'), notes = path.join(sandbox, 'notes');
     const logA = path.join(sandbox, '.helm-e2e', 'nova-a.jsonl'), logB = path.join(sandbox, '.helm-e2e', 'nova-b.jsonl');
     const logN = path.join(sandbox, '.helm-e2e', 'nova-n.jsonl');
+    const ctrlA = path.join(sandbox, '.helm-e2e', 'nova-a.ctrl');
     const prompts = (f: string) => records(f).filter((r) => r.ev === 'prompt').map((r) => r.text);
     // what was typed (not Helm's own redraw request or a terminal's reply to a query)
     const keys = (f: string) => records(f).filter((r) => r.ev === 'key' && !/^[\x1b\x0c]/.test(r.data ?? '')).map((r) => r.data).join('');
@@ -1030,12 +1024,16 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       expect((await run(page, 'open_claude', { project: 'zzzz-none' })).error).toBeTruthy();
 
       // open_claude with instructions: typed once Claude sits idle at its input box, then Enter
-      await useFake(page, logA);
+      // (the fake's turn lasts until Helm has read it at work: Helm reads the screen on a few timers, a turn of 1.2 s can
+      // be over before the first of them under load, and a turn Helm never saw working ends idle, not finished)
+      await useFake(page, logA, { FAKE_CLAUDE_CTRL: ctrlA, FAKE_CLAUDE_HOLD: '1' });
       const r = await run(page, 'open_claude', { project: 'alpha', instructions: 'push' });
       expect(r.ok).toBe(true);
       expect(r.said).toContain('alpha');
       await expect.poll(() => prompts(logA), { timeout: 60_000 }).toEqual(['push']);
       expect(keys(logA)).toBe('push\r');
+      await expect.poll(() => js<string>(page, `${claudeIn(alpha)}?.ag?.st`), { timeout: 20_000 }).toBe('working');
+      fs.writeFileSync(ctrlA, 'finish');
       await expect.poll(() => js<string>(page, `${claudeIn(alpha)}?.ag?.st`), { timeout: 20_000 }).toBe('done');
 
       // a window waiting on a question: refused with the reason, nothing typed

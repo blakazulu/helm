@@ -144,23 +144,33 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(await js(page, `${agent(b)}.ag.ask.cmd`)).toBe('rm -rf dist');
     const keysB0 = records(logB).filter((r) => r.ev === 'key').length;
     const stale = await page.locator('section.tile.k-agent .ck-tray.on .ck-opt', { hasText: 'Yes' }).last().elementHandle();
+    // the handle's own evaluate runs in a world the page's CSP can refuse eval in: mark the tray and work in the page
+    await stale!.evaluate((el: HTMLElement) => el.setAttribute('data-stale-tray', '1'));
+    // The click is armed in the page before the fake is told to swap, and runs in the very write that puts the new
+    // command on Helm's terminal: Helm's own next read of the screen (a timer after that write) replaces the old tray,
+    // and waiting out here for the fake's record first let that read win under load.
+    await page.evaluate(
+      ([term, lines]) => {
+        // (the page's CSP refuses eval once this call has returned: the terminal and the reader are made now)
+        const ev = (globalThis as any).eval;
+        const xterm = ev(term);
+        const shown = ev(`()=>${lines}`) as () => string;
+        const el = document.querySelector('[data-stale-tray]') as HTMLElement | null;
+        (globalThis as any).__staleClick = new Promise<string>((done) => {
+          if (!el) return done('no tray');
+          const end = (how: string) => (sub.dispose(), clearTimeout(late), done(how));
+          const sub = xterm.onWriteParsed(() => {
+            if (!el.isConnected) end('gone');
+            else if (shown().includes('rm -rf node_modules')) el.click(), end('clicked');
+          });
+          const late = setTimeout(() => end(el.isConnected ? 'never shown' : 'gone'), 15_000);
+        });
+      },
+      [`${agent(b)}.term`, `ckLines(${agent(b)},40).join(' ')`],
+    );
     fs.writeFileSync(ctrlB, 'swapcmd');
-    await expect.poll(() => records(logB).some((r) => r.ev === 'swapped-cmd'), { timeout: 10_000 }).toBe(true);
-    // the fake has written it; wait until Helm's terminal shows it too (under load the output arrives later)
-    // and click in that same moment, inside the page: Helm's own next read of the screen replaces the old tray
-    expect(
-      // the handle's own evaluate runs in a world the page's CSP can refuse eval in: mark the tray and work in the page
-      (await stale!.evaluate((el: HTMLElement) => el.setAttribute('data-stale-tray', '1')),
-      await page.evaluate(async (lines: string) => {
-        const el = document.querySelector('[data-stale-tray]') as HTMLElement;
-        const end = Date.now() + 10_000;
-        while (el.isConnected && Date.now() < end) {
-          if ((globalThis as any).eval(lines).includes('rm -rf node_modules')) return el.click(), 'clicked';
-          await new Promise((r) => setTimeout(r, 10));
-        }
-        return el.isConnected ? 'never shown' : 'gone';
-      }, `ckLines(${agent(b)},40).join(' ')`)),
-    ).toBe('clicked');
+    expect(await page.evaluate(() => (globalThis as any).__staleClick)).toBe('clicked');
+    expect(records(logB).some((r) => r.ev === 'swapped-cmd')).toBe(true);
     await expect(page.locator('#toast')).toContainText('The question changed');
     await page.waitForTimeout(600);
     expect(records(logB).filter((r) => r.ev === 'key').length).toBe(keysB0);

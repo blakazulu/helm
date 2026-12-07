@@ -315,6 +315,9 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
         [id, dir] as const,
       );
       await page.evaluate((i) => (globalThis as any).eval('tiles').filter((t: any) => t.term)[i].term.focus(), i);
+      // the shell has started (its prompt stands last; Visual Studio's start script takes seconds): a line typed
+      // before that goes to whatever reads the console during the start
+      await expect.poll(async () => (await termText(page, i)).trimEnd(), { timeout: 90_000, message: id + ' prompt' }).toMatch(/>$/);
       // Visual Studio's variables are set (its version prints as digits), and the shell stands in the folder
       await typeText(page, id === 'vscmd' ? 'echo VS-E2E-%VSCMD_VER%- & cd' : "Write-Output ('VS-E2E-'+$env:VSCMD_VER+'-'); (Get-Location).Path");
       await page.keyboard.press('Enter');

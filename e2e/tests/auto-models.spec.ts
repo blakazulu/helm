@@ -23,7 +23,8 @@ test.describe('the models auto-model may use (demo)', { tag: ['@demo', '@cockpit
     const gear = page.locator('.e2e-a .wk-gear');
     const panel = page.locator('.am-p');
     const sw = (m: string) => panel.locator(`[data-am-m=${m}]`);
-    await page.locator('.e2e-a .bar').click();
+    // the window's title: the middle of its bar is its git chip, whose menu takes the focus a frame after it opens
+    await page.locator('.e2e-a .bar > b').click();
     await gear.click();
     await expect(panel).toContainText('Follows Settings');
     await expect(sw('fable')).toHaveAttribute('aria-checked', 'false');
@@ -59,12 +60,14 @@ test.describe('the models auto-model may use (demo)', { tag: ['@demo', '@cockpit
     const { page } = preview;
     const panel = page.locator('.am-p');
     const gear = page.locator('.e2e-b .wk-gear');
-    await page.locator('.e2e-b .bar').click();
-    // from the keyboard: at once, with the focus inside; Escape gives it back
+    await page.locator('.e2e-b .bar > b').click();
+    // from the keyboard: at once, with the focus inside, and it stays there; Escape gives it back
     await gear.focus();
     await page.keyboard.press('Enter');
-    // the focus moves into the panel a frame after it opens
-    await expect.poll(() => js(page, `getComputedStyle(AM.p).opacity+AM.p.contains(document.activeElement)`)).toBe('1true');
+    const held = `AM.p?getComputedStyle(AM.p).opacity+AM.p.contains(document.activeElement):'no panel'`;
+    expect(await js(page, held)).toBe('1true');
+    await js(page, `new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))`);
+    expect(await js(page, held)).toBe('1true');
     for (const m of ['haiku', 'sonnet']) {
       await panel.locator(`[data-am-m=${m}]`).click();
       await expect(panel.locator(`[data-am-m=${m}]`)).toHaveAttribute('aria-checked', 'false');

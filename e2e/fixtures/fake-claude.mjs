@@ -17,6 +17,8 @@
  * FAKE_CLAUDE_CTRL: a file the test writes "swap" into to change the open menu
  * (another question, other options), or "swapcmd" for the same question about another command.
  * FAKE_CLAUDE_FIRST_CMD: the command its first permission dialog asks about.
+ * FAKE_CLAUDE_HOLD=1: a "push" turn works until the test writes "finish" into FAKE_CLAUDE_CTRL (a turn that ends
+ * by the clock can be over before Helm has read the screen once, and then Helm never saw it working).
  * FAKE_CLAUDE_TRUST=1: it starts on Claude Code's "Do you trust the files in this folder?" menu (1 goes on, 2 exits).
  * Usage: node fake-claude.mjs [prompt]
  */
@@ -27,6 +29,7 @@ const LOG = process.env.FAKE_CLAUDE_LOG;
 const HOOKS = process.env.FAKE_CLAUDE_HOOKS;
 const SCENARIO = process.env.FAKE_CLAUDE_SCENARIO || 'full';
 const CTRL = process.env.FAKE_CLAUDE_CTRL;
+const HOLD = process.env.FAKE_CLAUDE_HOLD === '1';
 const record = (o) => {
   if (LOG) fs.appendFileSync(LOG, JSON.stringify({ at: Date.now(), ...o }) + '\n');
 };
@@ -62,6 +65,7 @@ let timer = null;
 let spinT = null;
 let next = null;
 let round = 0;
+let held = null;
 
 const cols = () => process.stdout.columns || 100;
 const rows = () => process.stdout.rows || 30;
@@ -147,7 +151,12 @@ function prompt(text) {
     next = null;
     return f(text);
   }
-  if (text === 'push') return work('Pushing', 1200, () => (say('● Pushed main.', ''), idle()));
+  if (text === 'push') {
+    const pushed = () => (say('● Pushed main.', ''), idle());
+    if (!HOLD) return work('Pushing', 1200, pushed);
+    held = pushed;
+    return work('Pushing', null, () => {});
+  }
   const td = [
     ['Read the spec', false],
     ['Commit the change', false],
@@ -242,6 +251,13 @@ if (CTRL)
       menu = { ...menu, cmd: 'rm -rf node_modules', sel: 0 };
       record({ ev: 'swapped-cmd' });
       draw();
+    }
+    if (c === 'finish' && held && mode === 'working') {
+      const f = held;
+      held = null;
+      clearInterval(spinT);
+      record({ ev: 'finished' });
+      f();
     }
     if (c === 'swap' && mode === 'menu') {
       menu = { q: 'Do you want to run the deploy script?', cmd: 'npm run deploy -- --prod', opts: ['Yes', 'No, and tell Claude what to do differently (esc)'], sel: 0 };
