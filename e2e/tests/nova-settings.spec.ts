@@ -1,4 +1,7 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
+import { REPO } from '../fixtures/paths';
 import { expect, test } from '../fixtures';
 
 /**
@@ -77,8 +80,8 @@ bodies.push(['a pick is a draft: marks, the bar and its list, Discard puts every
   await expect(voice(page, v)).not.toHaveClass(/\bpick\b/);
   await expect(page.locator('.prefs [data-sw=novaCaps]')).toHaveAttribute('aria-checked', 'true');
   await expect(page.locator('.prefs .pf-it[data-sec=nova] .nd')).not.toHaveClass(/\bdraft\b/);
-  // no dashes or emojis on the page
-  expect(await page.locator('.prefs .pf-body').innerText()).not.toMatch(/[–—\u{1F300}-\u{1FAFF}]/u);
+  // no dashes or emojis on the page, the folded groups too (textContent reads hidden text)
+  expect(await js<string>(page, "document.querySelector('.prefs .pf-body').textContent")).not.toMatch(/[–—\u{1F300}-\u{1FAFF}]/u);
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);
@@ -148,6 +151,7 @@ bodies.push(['closing with changes asks: X, Esc, the scrim and the Settings butt
   expect(await js(page, 'novaChanged()')).toEqual([]);
   // the Settings button (togglePrefs) asks too; Apply applies and closes
   await openNova(page);
+  const had = await js<number>(page, 'novaInUse().humor');
   await pick();
   const want = await js<number>(page, 'novaDraft().humor');
   await js(page, 'togglePrefs();true');
@@ -155,6 +159,8 @@ bodies.push(['closing with changes asks: X, Esc, the scrim and the Settings butt
   await dlg(page).locator('[data-act=nv-dlg-apply]').click();
   await expect(page.locator('.prefs')).toHaveCount(0);
   expect(await js(page, 'novaInUse().humor')).toBe(want);
+  // the humor in use goes back, so later tests start from the same place
+  await js(page, `novaSet({humor:${had}});novaPrefsFlush().then(()=>true)`);
   // without changes nothing asks
   await openNova(page);
   await page.locator('.prefs [data-close]').click();
@@ -181,6 +187,42 @@ bodies.push(["Nova's close_panel leaves Settings open while it has changes; the 
   expect(await go).toBe(true);
   expect(await js(page, 'novaChanged()')).toEqual([]);
   await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a close the user did not make keeps the draft: one toast, the next open shows it with the bar, the app closing still asks', async (page, errors) => {
+  await openNova(page);
+  await js(page, 'NOVA.keptSaid=false;window.__tap=[];TOAST_TAPS.add(__tap);true');
+  try {
+    await humor(page, (await js<number>(page, 'novaInUse().humor')) === 0 ? 2 : 0).click();
+    const want = await js<number>(page, 'novaDraft().humor');
+    const inUse = await js<number>(page, 'novaInUse().humor');
+    // the Control center (or Ship, What's new, the tour, a question, Nova's actions) closes Settings: no question
+    await js(page, 'closePrefs(true);true');
+    await expect(page.locator('.prefs')).toHaveCount(0);
+    await expect(dlg(page)).toHaveCount(0);
+    expect(await js(page, 'novaDraft().humor')).toBe(want);
+    expect(await js(page, 'novaInUse().humor')).toBe(inUse);
+    const kept = 'Nova settings have changes not applied. Open Settings to apply them.';
+    expect(await js<string[]>(page, '__tap')).toEqual([kept]);
+    // reopening (from any section) shows Nova with the draft and the Apply bar
+    await js(page, "PF.last='appearance';openPrefs();true");
+    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova');
+    await expect(bar(page)).toHaveClass(/\bon\b/);
+    await expect(humor(page, want)).toHaveAttribute('aria-pressed', 'true');
+    // a second forced close of the same draft: no second toast
+    await js(page, 'closePrefs(true);true');
+    expect(await js<string[]>(page, '__tap')).toEqual([kept]);
+    // the app closing with Settings closed still asks: Settings opens at Nova with the question
+    const go = js<boolean>(page, 'confirmUnsavedAll()');
+    await expect(dlg(page)).toBeVisible();
+    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova');
+    await dlg(page).locator('[data-act=nv-dlg-discard]').click();
+    expect(await go).toBe(true);
+    expect(await js(page, 'novaChanged()')).toEqual([]);
+  } finally {
+    await js(page, 'TOAST_TAPS.delete(__tap);delete window.__tap;novaDiscard();closePrefs(true);true');
+  }
   expect(errors).toEqual([]);
 }]);
 
@@ -212,7 +254,7 @@ bodies.push(['key actions act at once and are not part of Apply; Remove asks in 
   expect((await js<string[]>(page, 'novaChanged()')).length).toBe(1);
   if (w === 'app') await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
   else await js(page, 'NOVA.keys=NOVA_DEMO_KEYS();true');
-  await js(page, 'closePrefs(true);true');
+  await js(page, 'novaDiscard();closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);
 
@@ -237,7 +279,7 @@ bodies.push(['every way to the old Google AI keys section opens Nova with its ke
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
   await page.locator('.prefs [data-navq]').fill('');
   // texts that named the section name Nova now
-  expect(await js<boolean>(page, "document.documentElement.innerHTML.includes('Settings &gt; Google AI keys')")).toBe(false);
+  expect(fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8')).not.toMatch(/Settings &gt; Google AI keys|Settings > Google AI keys/);
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);
@@ -281,6 +323,8 @@ test.describe('Settings > Nova, one page with Apply (app)', { tag: ['@nova', '@s
       await expect(voice(page, 'kore')).toHaveAttribute('data-ps', /loading|playing/);
       await expect(voice(page, 'kore')).not.toHaveAttribute('data-ps', /./, { timeout: 10_000 });
       // a pick warms the draft's sample ahead: its Play is then a hit
+      // (a warm-up of an earlier test may have left 'warmed': this pick's own answer is waited for)
+      await js(page, 'NOVA.lastWarm=null;true');
       await persona(page, await otherPersona(page)).click();
       await expect.poll(() => js(page, 'NOVA.lastWarm'), { timeout: 10_000 }).toBe('warmed');
       await page.locator('.prefs [data-act=nova-hear]').click();

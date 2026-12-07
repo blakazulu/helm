@@ -279,7 +279,9 @@ bodies.push(['with Settings open only what is inside it gets a tip', async (page
   await page.keyboard.press('Control+Comma');
   await expect(page.locator('.prefs')).toBeVisible();
   await page.locator('.prefs .pf-it[data-sec="nova"]').click();
-  // the Show Nova row names Ctrl+Shift+Y
+  // the Show Nova row names Ctrl+Shift+Y (it is in the "On the board" group: a folded row is
+  // not seen, so it gets no tip; the test opens the group)
+  await js(page, "novaFoldGo('board');true");
   await js(page, "PF.el.querySelector('[data-sw=novaShow]').scrollIntoView({block:'center'})");
   await hold(page);
   const all = await tips(page);

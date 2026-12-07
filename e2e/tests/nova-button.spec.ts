@@ -85,17 +85,22 @@ bodies.push(['a hide gathers the dots into NOVA AI on a temporary canvas, rings 
 bodies.push(['the Settings switch flies the same way; the automation gate, the tour hold and turning Nova off do not fly', async (page, errors) => {
   await shown(page);
   try {
-    await js(page, "PF.last='nova';openPrefs();true");
+    // the switch is in the "On the board" group and waits for Apply like every Nova pick
+    await js(page, "NOVA.edit={};PF.last='nova';openPrefs();novaFoldGo('board');true");
     const sw = page.locator('.prefs [data-sw=novaShow]');
+    const apply = page.locator('.prefs [data-act=nova-apply]');
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'false');
-    expect(await js<boolean>(page, '!!NOVA.fly')).toBe(true);
+    expect(await js<boolean>(page, '!NOVA.fly&&novaVisible()'), 'nothing flies before Apply').toBe(true);
+    await apply.click();
+    await expect.poll(() => js<boolean>(page, '!!NOVA.fly'), { timeout: 5_000 }).toBe(true);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
     await sw.click();
-    expect(await js<boolean>(page, '!!NOVA.fly&&novaVisible()')).toBe(true);
+    await apply.click();
+    await expect.poll(() => js<boolean>(page, '!!NOVA.fly&&novaVisible()'), { timeout: 5_000 }).toBe(true);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
   } finally {
-    await js(page, 'closePrefs(true);true');
+    await js(page, 'novaDiscard();closePrefs(true);true');
   }
   // turning Nova off: gone at once
   await js(page, 'SET.nova=false;applySettings(true);true');
@@ -302,7 +307,10 @@ test.describe('NOVA AI and the gather (app)', { tag: ['@app', '@nova'] }, () => 
       expect(await js(page, 'novaChanged()')).toEqual(['humor']);
       expect(await js(page, 'novaDraft().voice')).toBe('leda');
       await expect(page.locator('.prefs [data-nv-v=leda]')).toHaveClass(/\buse\b/);
+      // a close the user did not make with Settings' own close keeps the draft (round 44 A review)
       await js(page, 'closePrefs(true);true');
+      expect(await js(page, 'novaChanged()')).toEqual(['humor']);
+      await js(page, 'novaDiscard();true');
       expect(await js(page, 'novaChanged()')).toEqual([]);
       // live: the save asks for a restyle (no session runs in Rust here, so it answers false)
       await js(page, 'NOVA.live=true;true');

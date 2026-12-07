@@ -19,7 +19,7 @@ const meter = (page: Page) => page.locator('.prefs [data-out=novaUsage]');
 
 async function openNova(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  await js(page, "closePrefs(true);openPrefs();pfShow('nova',false);true");
+  await js(page, "NOVA.edit={};closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('usage');true");
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
 }
 
@@ -55,7 +55,7 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
   test('a new day shows nothing used, the bar for the day, the free limits and Check in AI Studio', async ({ app }) => {
     const { page } = app;
     await openNova(page);
-    await expect(page.locator('.prefs .pf-card-t', { hasText: "Today's Gemini use" })).toHaveCount(1);
+    await expect(page.locator('.prefs [data-nv-fold=usage] .ft', { hasText: "Today's Gemini use" })).toHaveCount(1);
     await expect(meter(page).locator('[data-nu=sum]')).toHaveText('Nothing yet today');
     await expect(meter(page)).toContainText('Counted by Helm on this PC since midnight Pacific time');
     await expect(meter(page)).toContainText(/Resets in \d/);
@@ -185,7 +185,7 @@ test.describe('Nova usage meter (demo)', { tag: ['@nova', '@settings', '@demo'] 
   test('a made-up day: talks on a key, a per-minute limit hit, the bar and the free limits', async ({ preview }) => {
     const { page } = preview;
     await openNova(page);
-    await expect(page.locator('.prefs .pf-card-t', { hasText: "Today's Gemini use" })).toHaveCount(1);
+    await expect(page.locator('.prefs [data-nv-fold=usage] .ft', { hasText: "Today's Gemini use" })).toHaveCount(1);
     await expect(meter(page).locator('[data-nu=sum]')).toContainText(/ in \d+ talks?, [\d.]+K tokens/);
     const key = meter(page).locator('[data-nu-key="1"]');
     await expect(key).toContainText('Personal');

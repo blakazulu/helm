@@ -914,12 +914,14 @@ boardBodies.push(['"Show what you and Nova say" off hides your words and Nova\'s
     await js(page, "NOVA.live=true;novaCaption('Hey Nova','You');novaCaption('Hello','Nova');novaCaption('Heads up');true");
     await expect(capLine(page, 'you')).toBeVisible();
     await expect(capLine(page, 'say')).toBeVisible();
-    // the switch in Settings > Nova, mid-talk
-    await js(page, "PF.last='nova';openPrefs();true");
+    // the switch in Settings > Nova (in the On the board group), mid-talk: it applies with Apply
+    await js(page, "NOVA.edit={};PF.last='nova';openPrefs();novaFoldGo('board');true");
     const sw = page.locator('.prefs [data-sw=novaCaps]');
+    const apply = page.locator('.prefs [data-act=nova-apply]');
     await expect(sw).toHaveAttribute('aria-checked', 'true');
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'false');
+    await apply.click();
     expect(await js(page, "store.get('canvas-terminal-settings').novaCaps")).toBe(false);
     await expect(capLine(page, 'you')).toBeHidden();
     await expect(capLine(page, 'say')).toBeHidden();
@@ -930,9 +932,10 @@ boardBodies.push(['"Show what you and Nova say" off hides your words and Nova\'s
     // on again: the lines show at once
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
+    await apply.click();
     await expect(capLine(page, 'you')).toBeVisible();
   } finally {
-    await js(page, "closePrefs(true);SET.novaCaps=true;applySettings(true);NOVA.live=false;novaCaption('');true");
+    await js(page, "novaDiscard();closePrefs(true);SET.novaCaps=true;applySettings(true);NOVA.live=false;novaCaption('');true");
   }
   expect(errors).toEqual([]);
 }]);
@@ -1254,8 +1257,11 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       // a device applied during a talk is for the next one: no restyle
       await fold(page, 'listen');
       await page.locator('.prefs [data-nv-dev=speaker]').selectOption({ index: 1 });
+      // the bar says she switches only for a voice or a personality
+      await expect(bar.locator('[data-nv-abs]')).not.toHaveText('Nova switches when she finishes speaking.');
       await apply(page).click();
       await expect.poll(() => js(page, 'novaChanged()')).toEqual([]);
+      await expect(bar.locator('[data-nv-abs]')).toHaveText('The microphone and speaker change from the next talk.');
       expect(await js(page, '__restyles')).toBe(2);
       // a change from outside (Nova's own nova_settings) is saved at once and restyles; untouched fields follow it
       await humor(page, 0).click();
@@ -1269,7 +1275,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       // the log names neither a voice nor a persona
       expect(await js<boolean>(page, `log.text().includes(${JSON.stringify(other)})`)).toBe(false);
     } finally {
-      await js(page, "desktop.helm.novaRestyle=window.__nr;delete window.__nr;NOVA.live=false;closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})");
+      await js(page, "desktop.helm.novaRestyle=window.__nr;delete window.__nr;NOVA.live=false;novaDiscard();closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})");
     }
     expect(app.consoleErrors).toEqual([]);
   });
@@ -1392,11 +1398,8 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
     // the user, 2026-12-07: a click on Talk while Nova listens ends her talk, then dictation starts (nothing is typed
     // into Claude before her microphone is let go)
-    await js(page, 'micClick(__mt);true');
-    expect(await js(page, '__mt.typed.length')).toBe(0);
-    expect(await js(page, '__mt.mic.nova')).toBe(true);
-    // a second click while she stops says so
-    await js(page, 'micClick(__mt);true');
+    // a second click while she stops says so (in the same evaluate: it lands before Nova's ended)
+    expect(await js(page, 'micClick(__mt);const r=[__mt.typed.length,__mt.mic.nova];micClick(__mt);r')).toEqual([0, true]);
     await expect(page.locator('#toast')).toHaveText('Nova is stopping. Dictation starts in a moment');
     await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
     await expect.poll(() => js(page, '__mt.mic.st'), { timeout: 3_000 }).toBe('wait');

@@ -39,7 +39,7 @@ async function ready(page: Page) {
 }
 async function openNova(page: Page) {
   await ready(page);
-  await js(page, "closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('listen');true");
+  await js(page, "NOVA.edit={};closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('listen');true");
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
 }
 const wakeOf = (root: string) => JSON.parse(fs.readFileSync(path.join(sandboxData(root), 'settings.json'), 'utf8')).nova_wake;
@@ -107,7 +107,8 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     // no Google AI key yet: nothing listens, and the row says when it will
     expect((await info(page)).state).toBe('nokey');
     await expect(row(page).locator('[data-nw=note]')).toHaveText('Helm listens once a Google AI key is saved.');
-    // a key saved: the listener starts (these files are no models, so it says so)
+    // a key saved: the listener starts (these files are no models, so it says so); the row trusts Rust's state once the wake is on, also for a key
+    // added where the page did not see it (here straight through the command, as another Helm would)
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
     await expect.poll(async () => (await info(page)).state, { timeout: 10_000 }).toBe('error');
     // the row heard it from Rust's state event (nothing here reads the state again)
