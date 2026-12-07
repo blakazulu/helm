@@ -1742,13 +1742,14 @@ pub async fn nova_prefs_get() -> Result<nova::NovaPrefs, String> {
     blocking(nova::prefs_get).await
 }
 
-/// Saves Nova's voice and personality. The log gets the persona, voice and humor, never the user's own text.
+/// Saves Nova's voice and personality. The log names which settings changed, never their values
+/// (no voice, persona or device names, never the user's own text).
 #[tauri::command]
 pub async fn nova_prefs_set(prefs: nova::NovaPrefs) -> Result<nova::NovaPrefs, String> {
     blocking(move || {
         timed_with("nova", "prefs saved", OkLevel::Info, |kv| {
-            let p = nova::prefs_set(prefs)?;
-            kv.str("persona", &p.persona).str("voice", &p.voice).num("humor", p.humor);
+            let (p, changed) = nova::prefs_set(prefs)?;
+            kv.str("changed", &changed.join(","));
             Ok(p)
         })
     })

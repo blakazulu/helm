@@ -42,6 +42,8 @@ pub const TOOL_NAMES: &[&str] = &[
     "delete_items",
     "file_view",
     "nova_settings",
+    "list_windows",
+    "close_panel",
 ];
 
 /// A tool's name for the log: Helm's fixed word, never what the model or the page sent.
@@ -386,6 +388,43 @@ mod tests {
         // the log's word: Helm's own names only
         assert_eq!(tool_word("helm_action"), "helm_action");
         assert_eq!(tool_word("rm_rf_everything"), "other");
+    }
+
+    /// The tool names the page declares (`name:'...'` followed by a description inside the
+    /// `NOVA_TOOLS` part of helm.html), read from the page's source.
+    fn page_tool_names() -> Vec<String> {
+        let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../helm.html")).expect("read helm.html");
+        let start = page.find("const NOVA_TOOLS={").expect("helm.html has NOVA_TOOLS");
+        let end = page[start..].find("==================== Drift").map(|e| start + e).expect("the Nova tools end before Drift");
+        let part = &page[start..end];
+        let mut out = Vec::new();
+        let mut rest = part;
+        while let Some(i) = rest.find("name:'") {
+            let after = &rest[i + 6..];
+            let Some(q) = after.find('\'') else { break };
+            let name = &after[..q];
+            let tail = after[q + 1..].trim_start_matches(',').trim_start();
+            if tail.starts_with("description:") && !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'_') {
+                out.push(name.to_string());
+            }
+            rest = &after[q + 1..];
+        }
+        out
+    }
+
+    /// Every tool the page declares is one of Helm's fixed log words, so no real tool logs as
+    /// `other` (the user's review, 2026-12-07: list_windows and close_panel were missing).
+    #[test]
+    fn every_page_tool_is_a_log_word() {
+        let names = page_tool_names();
+        for want in ["helm_action", "list_windows", "close_panel", "nova_settings", "delete_items"] {
+            assert!(names.iter().any(|n| n == want), "the scan did not find {want}: {names:?}");
+        }
+        let missing: Vec<&String> = names.iter().filter(|n| tool_word(n) == "other").collect();
+        assert!(missing.is_empty(), "add these to TOOL_NAMES: {missing:?}");
+        // and nothing in TOOL_NAMES that the page no longer declares
+        let gone: Vec<&&str> = TOOL_NAMES.iter().filter(|n| !names.iter().any(|m| m == **n)).collect();
+        assert!(gone.is_empty(), "TOOL_NAMES has tools the page no longer declares: {gone:?}");
     }
 
     #[test]

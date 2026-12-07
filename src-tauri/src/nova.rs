@@ -547,14 +547,41 @@ pub fn prefs_get() -> NovaPrefs {
     clean_prefs(settings::load().nova_prefs)
 }
 
-/// Saves Nova's voice and personality (checked first); returns what was saved.
-pub fn prefs_set(p: NovaPrefs) -> Result<NovaPrefs, String> {
+/// Saves Nova's voice and personality (checked first); returns what was saved and the names of
+/// the settings that changed (for the log, which never gets their values).
+pub fn prefs_set(p: NovaPrefs) -> Result<(NovaPrefs, Vec<&'static str>), String> {
     let p = clean_prefs(p);
+    let mut changed = Vec::new();
     settings::update(|s| {
+        changed = prefs_changed(&s.nova_prefs, &p);
         s.nova_prefs = p.clone();
         Ok(())
     })?;
-    Ok(p)
+    Ok((p, changed))
+}
+
+/// The names of the settings that differ between `old` and `new`.
+pub fn prefs_changed(old: &NovaPrefs, new: &NovaPrefs) -> Vec<&'static str> {
+    let mut out = Vec::new();
+    if old.voice != new.voice {
+        out.push("voice");
+    }
+    if old.persona != new.persona {
+        out.push("persona");
+    }
+    if old.humor != new.humor {
+        out.push("humor");
+    }
+    if old.custom != new.custom {
+        out.push("custom");
+    }
+    if old.mic != new.mic {
+        out.push("mic");
+    }
+    if old.speaker != new.speaker {
+        out.push("speaker");
+    }
+    out
 }
 
 /// The humor line at level 0, in every preset.
@@ -587,7 +614,7 @@ pub fn persona_prompt(p: &NovaPrefs) -> String {
     let confirm = match p.persona.as_str() {
         "wise" => "with a smirk, like \"Sorted. Obviously.\"",
         "butler" => "with quiet polish, like \"Very good.\"",
-        "coach" => "with energy, like \"Grid's up!\"",
+        "coach" => "with energy, like \"Done!\"",
         "custom" if own => "in the style described at the end, like \"Done.\"",
         _ => "plainly, like \"Done.\"",
     };
@@ -802,6 +829,19 @@ mod tests {
     fn google_refuses_a_made_up_key() {
         let r = call_google("AQ.not-a-real-key");
         assert_eq!(r.reason, TestReason::Invalid, "{r:?}");
+    }
+
+    /// The prefs log line names what changed, never a value.
+    #[test]
+    fn prefs_changed_names_only_what_changed() {
+        let a = NovaPrefs::default();
+        assert!(prefs_changed(&a, &a).is_empty());
+        let b = NovaPrefs { voice: "kore".into(), humor: 3, custom: "talk like a pirate".into(), ..NovaPrefs::default() };
+        assert_ne!(a.voice, b.voice);
+        assert_ne!(a.humor, b.humor);
+        assert_eq!(prefs_changed(&a, &b), vec!["voice", "humor", "custom"]);
+        let c = NovaPrefs { mic: Some("Desk mic".into()), ..NovaPrefs::default() };
+        assert_eq!(prefs_changed(&a, &c), vec!["mic"]);
     }
 
     #[test]

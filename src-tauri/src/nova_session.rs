@@ -59,7 +59,7 @@ use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When nothing in your tools does what the user asks, say you cannot do that yet.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When nothing in your tools does what the user asks, say you cannot do that yet.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
 pub const TALK_RULE: &str = "Right now you can only talk: you cannot act in Helm. If asked to do something, say that you can only talk right now.";
 /// The system instruction of the `voice` sample.
@@ -2259,6 +2259,7 @@ mod tests {
             "call helm_action once with all of them in window",
             "call list_windows first and act on ids",
             "Never say the phrase as the user's.",
+            "Ask for one approval at a time: when several actions need approval, ask for them one after another.",
         ] {
             assert!(ACT_RULES.contains(want), "ACT_RULES lacks {want:?}");
         }
@@ -3355,6 +3356,129 @@ mod tests {
         let tools = catalog_from(&std::fs::read_to_string(&path).expect("read NOVA_CATALOG"));
         println!("catalog: {} tools, {} bytes", tools.len(), serde_json::to_string(&tools).unwrap().len());
         live_setup_on_every_rung(&key, tools).await;
+    }
+
+    /// A mid-talk restyle (round 43 A) against Google's real Live models: on each Live rung, open a
+    /// session (voice charon, the default prefs' system text), get a resumption handle from one short
+    /// text turn, close the link, then connect again with that handle plus another voice (kore) and
+    /// another system text (the coach persona, humor merciless), as `nova_restyle` does. Prints per
+    /// rung whether the first setup completed, a handle came, the resumed setup completed, and the
+    /// next turn's reply (audio chunks, and whether it recalls the first turn); never the key, a
+    /// handle or any text. Run it with
+    /// `GEMINI_API_KEY=... cargo test --manifest-path src-tauri/Cargo.toml --lib -- nova_session::tests::live_restyle_resume --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_restyle_resume() {
+        let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+        let first = NovaPrefs::default();
+        let other = NovaPrefs { voice: "kore".into(), persona: "coach".into(), humor: 3, ..NovaPrefs::default() };
+        assert_ne!(first.voice, other.voice);
+        assert_ne!(system_text(&first, true), system_text(&other, true));
+        let mut bad = Vec::new();
+        for (i, (rung, name, _)) in LADDER.iter().enumerate() {
+            let Rung::Live(model) = rung else { continue };
+            let outcome = live_restyle_once(&key, model, &first, &other).await;
+            println!("rung {i} {model} ({name}): {outcome}");
+            if !outcome.starts_with("resumed setup complete") {
+                bad.push(i);
+            }
+        }
+        assert!(bad.is_empty(), "rungs where the restyled resume failed: {bad:?}");
+    }
+
+    /// One restyle on one model: what happened, in words with no text or handle in them.
+    async fn live_restyle_once(key: &str, model: &str, first: &NovaPrefs, other: &NovaPrefs) -> String {
+        let mut link = match live_open(key, model, first, None).await {
+            Ok(l) => l,
+            Err(e) => return format!("first setup: {e}"),
+        };
+        let t1 = live_turn(&mut link, "Please say the word hello and nothing else.").await;
+        drop(link);
+        let Some(handle) = t1.handle else {
+            return format!("no resumption handle after the first turn (reply audio chunks {}, done {})", t1.audio, t1.done);
+        };
+        let mut link = match live_open(key, model, other, Some(handle)).await {
+            Ok(l) => l,
+            Err(e) => {
+                // a refused resume: does a fresh setup with the new style work (the engine's fallback)?
+                let fresh = match live_open(key, model, other, None).await {
+                    Ok(_) => "a fresh setup with the new style works",
+                    Err(_) => "a fresh setup with the new style fails too",
+                };
+                return format!("resume with the new voice and system text refused: {e}; {fresh}");
+            }
+        };
+        let t2 = live_turn(&mut link, "Which single word did I ask you to say a moment ago? Say only that word.").await;
+        let recalls = t2.said.to_lowercase().contains("hello");
+        format!(
+            "resumed setup complete; next reply: audio chunks {}, turn done {}, recalls the first turn {}",
+            t2.audio, t2.done, recalls
+        )
+    }
+
+    /// Connects and sends the engine's setup for `prefs` (with `resume`), waiting up to 15 s for
+    /// setupComplete. The error is the failure kind only.
+    async fn live_open(key: &str, model: &str, prefs: &NovaPrefs, resume: Option<String>) -> Result<Link, String> {
+        let mut link = crate::nova_link::LiveConnect.connect(key.to_string()).await.map_err(|f| format!("connect failed: {f:?}"))?;
+        let setup = nova_live::setup_message(&SetupOpts {
+            model: model.to_string(),
+            voice: prefs.voice.clone(),
+            system: system_text(prefs, true),
+            resume,
+            tools: sandbox_tools(),
+        });
+        let _ = link.tx.send(setup.to_string());
+        let answer = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                match link.rx.recv().await {
+                    Some(LinkIn::Msg(ServerMsg::SetupComplete)) => return Ok(()),
+                    Some(LinkIn::Msg(_)) => continue,
+                    Some(other) => return Err(format!("{other:?}")),
+                    None => return Err("closed".to_string()),
+                }
+            }
+        })
+        .await;
+        match answer {
+            Ok(Ok(())) => Ok(link),
+            Ok(Err(e)) => Err(e),
+            Err(_) => Err("no answer in 15 s".to_string()),
+        }
+    }
+
+    struct LiveTurn {
+        handle: Option<String>,
+        audio: usize,
+        said: String,
+        done: bool,
+    }
+
+    /// One text turn: waits up to 30 s for the turn to complete and a resumption handle (up to 5 s
+    /// more for a handle after the turn ends).
+    async fn live_turn(link: &mut Link, text: &str) -> LiveTurn {
+        let _ = link.tx.send(nova_live::text_message(text));
+        let mut t = LiveTurn { handle: None, audio: 0, said: String::new(), done: false };
+        let mut until = tokio::time::Instant::now() + Duration::from_secs(30);
+        loop {
+            let left = until.saturating_duration_since(tokio::time::Instant::now());
+            if left.is_zero() || (t.done && t.handle.is_some()) {
+                break;
+            }
+            match tokio::time::timeout(left, link.rx.recv()).await {
+                Ok(Some(LinkIn::Msg(m))) => match m {
+                    ServerMsg::Resumable(h) => t.handle = Some(h),
+                    ServerMsg::Audio(_) => t.audio += 1,
+                    ServerMsg::Said(s) => t.said.push_str(&s),
+                    ServerMsg::TurnComplete => {
+                        t.done = true;
+                        until = until.min(tokio::time::Instant::now() + Duration::from_secs(5));
+                    }
+                    _ => {}
+                },
+                _ => break,
+            }
+        }
+        t
     }
 
     /// `novaTools()`'s JSON, or that JSON as a quoted string (what a CLI eval prints), checked as
