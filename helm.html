@@ -12952,7 +12952,7 @@ function guardClose(){
       if(ok)ok=await confirmUnsavedAll();}
     catch(err){log.error('window','close prompt failed',{reason:err?.message??String(err)});}
     finally{asking=false;reqs=[];}
-    if(ok){log.info('window','closing',{unsaved:unsaved.length>0});await log.flush();}else{e.preventDefault();log.info('window','close cancelled');}
+    if(ok){log.info('window','closing',{unsaved:unsaved.length>0});await log.flush();}else{e.preventDefault();log.info('window','close cancelled');log.flush();}
   }).catch(err=>log.error('window','close requests unavailable',{reason:err?.message??String(err)}));
   /* a held Alt+F4: only the first press asks to close (Windows may still repeat it; the 1 s rule covers that) */
   addEventListener('keydown',e=>{if(e.repeat&&e.altKey&&e.key==='F4')e.preventDefault();},true);

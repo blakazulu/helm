@@ -1184,7 +1184,9 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await js(page, "window.__ns2=desktop.helm.novaStart;desktop.helm.novaStart=(...a)=>new Promise(r=>setTimeout(r,400)).then(()=>__ns2(...a));true");
     try {
       await click(page);
-      await expect.poll(() => js(page, 'NOVA.starting'), { timeout: 5_000 }).toBe(true);
+      // the stop lands while nova_start runs (NOVA.live is set just before it): a stop while the keys are still read
+      // starts no session at all, so no ended would come
+      await expect.poll(() => js(page, 'NOVA.starting&&NOVA.live'), { timeout: 5_000 }).toBe(true);
       await js(page, 'novaStop();true');
       await expect.poll(() => ended(page), { timeout: 10_000 }).toBe('stopped');
       expect(await js(page, 'NOVA.live')).toBe(false);

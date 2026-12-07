@@ -841,7 +841,9 @@ bodies.push(['the 30 s budget: a call is stamped when it comes, and its waits en
 
 bodies.push(['typing into Claude: no Enter when a menu came up meanwhile; Esc clears what Helm thinks is typed', async (page, errors, w) => {
   await ready(page, w);
-  await js(page, "window.__ct=openAgent(rootPath);true");
+  // the demo's Claude window opened without a command types its sample prompt ("Add rate limiting ...") 500 ms later,
+  // one key at a time through the same write: with a command it types nothing, so only Nova's writes are recorded
+  await js(page, "window.__ct=openAgent(rootPath,REAL?{}:{cmd:'claude'});true");
   await expect.poll(() => js<boolean>(page, '!!(window.__ct.sess&&window.__ct.term)'), { timeout: 30_000 }).toBe(true);
   // the screen shows a menu, read as AGP reads one: waiting with the menu as its question
   await js(page, `(()=>{const t=window.__ct;window.__wr=[];window.__w0=t.sess.write;t.sess.write=d=>{__wr.push(d)};
@@ -1098,7 +1100,13 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       // by its id from list_windows; with no target and several Claude windows: the front one if it is Claude, else
       // the choices (never a guess)
       const wid = await js<string>(page, `${claudeIn(alpha)}.wid`);
-      await expect.poll(() => js<string>(page, `${claudeIn(alpha)}?.ag?.st`), { timeout: 30_000 }).toMatch(/idle|done/);
+      // that push holds too (FAKE_CLAUDE_HOLD): it works until the test says finish. Read as send_to_claude reads it
+      // (the screen again): t.ag.st alone can still be the state from before the push until the cockpit's next read,
+      // which is how this step passed before while Claude was still working
+      const why = `(r=>r.ok?'ok':r.why)(novaClaudeReady(${claudeIn(alpha)}))`;
+      await expect.poll(() => js<string>(page, why), { timeout: 20_000 }).toContain('is working');
+      fs.writeFileSync(ctrlA, 'finish');
+      await expect.poll(() => js<string>(page, why), { timeout: 30_000 }).toBe('ok');
       expect(await run(page, 'send_to_claude', { target: wid, instructions: 'push' })).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
       await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push', 'push']);
       expect((await run(page, 'send_to_claude', { target: 'w999', instructions: 'push' })).error).toContain('No window has the id');
