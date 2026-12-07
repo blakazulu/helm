@@ -260,6 +260,16 @@ pub fn remove(list: &mut Vec<NovaKey>, store: &dyn Secrets, id: &str) -> Result<
     Ok(())
 }
 
+/// Moves key `id` one place up in the failover order (Settings > Nova's up arrow); the first
+/// stays first. `ENOENT` when it is not in the list.
+pub fn move_up(list: &mut [NovaKey], id: &str) -> Result<(), String> {
+    let i = list.iter().position(|k| k.id == id).ok_or("ENOENT: no such key")?;
+    if i > 0 {
+        list.swap(i - 1, i);
+    }
+    Ok(())
+}
+
 /// Tests `key`: in sandbox mode by its prefix, else with `net`.
 pub fn test_key_with(sandbox: bool, key: &str, net: impl FnOnce(&str) -> TestResult) -> TestResult {
     if sandbox {
@@ -694,6 +704,14 @@ pub fn key_remove(id: &str) -> Result<usize, String> {
     let store = store();
     settings::update(|s| {
         remove(&mut s.nova_keys, store.as_ref(), id)?;
+        Ok(s.nova_keys.len())
+    })
+}
+
+/// Moves a key one place up in the failover order; returns how many there are.
+pub fn key_up(id: &str) -> Result<usize, String> {
+    settings::update(|s| {
+        move_up(&mut s.nova_keys, id)?;
         Ok(s.nova_keys.len())
     })
 }
@@ -1162,5 +1180,18 @@ mod tests {
         let own = text.find(words).expect("the user's words are there");
         assert!(no_jokes < held && rules < held && held < own, "{text}");
         assert!(STILL_HOLD.contains("humor level"));
+    }
+
+    #[test]
+    fn a_key_moves_one_place_up_in_the_order() {
+        let k = |id: &str| NovaKey { id: id.into(), label: id.into() };
+        let mut l = vec![k("a"), k("b"), k("c")];
+        move_up(&mut l, "c").unwrap();
+        assert_eq!(l.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["a", "c", "b"]);
+        move_up(&mut l, "c").unwrap();
+        move_up(&mut l, "c").unwrap();
+        assert_eq!(l.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["c", "a", "b"], "the first stays first");
+        assert!(move_up(&mut l, "zz").unwrap_err().starts_with("ENOENT"));
+        assert_eq!(l.len(), 3);
     }
 }

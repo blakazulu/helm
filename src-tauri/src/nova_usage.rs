@@ -326,7 +326,7 @@ pub struct RungUse {
 pub struct KeyUse {
     /// Its place in the failover order (1 is first); `None` for a key removed since.
     pub pos: Option<usize>,
-    /// Its label in Settings > Google AI keys; `None` for a key removed since.
+    /// Its label in Settings > Nova; `None` for a key removed since.
     pub label: Option<String>,
     pub rungs: Vec<RungUse>,
 }

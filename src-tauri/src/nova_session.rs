@@ -585,6 +585,7 @@ impl Nova {
     }
 
     /// A conversation runs (a sample then plays beside it, holding it).
+    #[cfg(test)]
     pub fn talking(&self) -> bool {
         lock(&self.run).as_ref().is_some_and(|r| r.talk)
     }
@@ -705,6 +706,43 @@ impl Nova {
                 tracing::info!(area = "nova", "nova talk goes on after the sample");
             }
         }
+    }
+
+    /// A warm-up's place (`nova_samples`): channels like a claim's, but the slot stays free, so a
+    /// talk or a Play is never refused because of it. The sender stops it.
+    fn loose(&self) -> (Claimed, watch::Sender<bool>) {
+        let (tx, stop) = watch::channel(false);
+        let (_rtx, results) = mpsc::unbounded_channel();
+        let (_stx, restyle) = mpsc::unbounded_channel();
+        let (_htx, hush) = mpsc::unbounded_channel();
+        let (_, hold) = watch::channel(false);
+        (Claimed { id: 0, stop, results, restyle, hush, hold }, tx)
+    }
+
+    /// The rung a sample would use now (`None`: no usable key, or out for today).
+    pub fn rung_now(&self, keys: &[(String, String)], now: i64) -> Option<usize> {
+        match self.pick(keys, now) {
+            Pick::Use { rung, .. } => Some(rung),
+            _ => None,
+        }
+    }
+
+    /// Stops a sample (Play or Hear it pressed again): the one beside a talk, or the one in the
+    /// slot. Never a talk. Answers whether one was playing.
+    pub fn stop_sample(&self) -> bool {
+        let run = lock(&self.run);
+        let mut did = false;
+        if let Some(r) = run.as_ref()
+            && !r.talk
+        {
+            let _ = r.stop.send(true);
+            did = true;
+        }
+        if let Some(s) = lock(&self.side).as_ref() {
+            let _ = s.stop.send(true);
+            did = true;
+        }
+        did
     }
 
     fn pick(&self, keys: &[(String, String)], now: i64) -> Pick {
@@ -877,15 +915,27 @@ pub fn prepare(
     env: Env,
     mode: Mode,
     mic: Option<Box<dyn Mic>>,
+    spk: Box<dyn Speaker>,
+    sink: Sink,
+) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
+    let claimed = nova.claim(matches!(mode, Mode::Talk))?;
+    prepare_in(nova, env, mode, mic, spk, sink, claimed)
+}
+
+fn prepare_in(
+    nova: &Arc<Nova>,
+    env: Env,
+    mode: Mode,
+    mic: Option<Box<dyn Mic>>,
     mut spk: Box<dyn Speaker>,
     sink: Sink,
+    claimed: Claimed,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
     let mut env = env;
     // dropped unasked on any error below: the wake word listener then lets go of what it kept
     let wake_src = env.wake.take();
     let wake = wake_src.is_some();
-    let Claimed { id, stop, results, restyle: restyle_rx, hush: hush_rx, hold: hold_rx } =
-        nova.claim(matches!(mode, Mode::Talk))?;
+    let Claimed { id, stop, results, restyle: restyle_rx, hush: hush_rx, hold: hold_rx } = claimed;
     let slot = nova.slot(id);
     let opened = (|| {
         if env.keys.is_empty() || nova.pick(&env.keys, (env.now)()) == Pick::NoKeys {
@@ -1358,6 +1408,12 @@ impl Session {
     /// counted until `usage_end`. Samples count only their tokens.
     fn usage_begin(&mut self, rung: usize) {
         if !matches!(self.mode, Mode::Talk) {
+            // a sample (Play, Hear it, a warm-up) is one request, counted once
+            if !self.counted {
+                self.counted = true;
+                let (now, model) = ((self.env.now)(), nova_ladder::model_id(rung));
+                self.nova.meter().request(&self.key, model, now);
+            }
             return;
         }
         let (now, model) = ((self.env.now)(), nova_ladder::model_id(rung));
@@ -2471,7 +2527,7 @@ fn usage_logged(done: Result<bool, String>, (rows, talks, tokens): (usize, u32, 
     }
 }
 
-fn unix_now() -> i64 {
+pub fn unix_now() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
@@ -2539,47 +2595,71 @@ pub fn sample_text(kind: &str, lang: &str) -> Option<&'static str> {
 
 /// A sample's run (its output is the end reason).
 pub type SampleRun = std::pin::Pin<Box<dyn Future<Output = &'static str> + Send>>;
-/// How long sandbox mode holds a talk for a sample (it plays no sound).
-const SANDBOX_SAMPLE: Duration = Duration::from_millis(400);
+/// Whether a rung is the text rung (Windows' voice reads Gemini's text): such a sample is never kept.
+pub fn text_rung(rung: usize) -> bool {
+    matches!(nova_ladder::LADDER.get(rung), Some((nova_ladder::Rung::Text(_), ..)))
+}
 
-/// `nova_sample`: `voice` reads a fixed line in the given voice; `hear` says good morning to
-/// Nova with the saved prefs. During a talk the sample plays beside it and holds it (`Nova::claim`);
-/// `EBUSY` only while another sample plays. `None` in sandbox mode with no talk (no sound,
-/// nothing runs); beside a talk sandbox mode holds it for `SANDBOX_SAMPLE`.
-pub fn start_sample(
+/// A sample of the page's draft (Settings > Nova, round 44 A: Play and Hear it use the voice and
+/// personality picked there, applied or not). `kind` `voice` reads the fixed line with no style,
+/// `hear` says good morning in the draft's personality. `warm`: a warm-up (`nova_samples`) that
+/// leaves the slot free and answers its stop sender; otherwise it claims the slot as a sample.
+pub fn start_sample_as(
     nova: &Arc<Nova>,
     kind: &str,
-    voice: &str,
     lang: &str,
-) -> Result<Option<SampleRun>, String> {
+    prefs: NovaPrefs,
+    spk: Box<dyn Speaker>,
+    warm: bool,
+) -> Result<(SampleRun, Option<watch::Sender<bool>>), String> {
     let text = sample_text(kind, lang).ok_or("EINVAL: unknown sample")?;
-    if crate::e2e::active() {
-        // no sound in sandbox mode; beside a talk the hold still runs (as long as a short sample)
-        if !nova.talking() {
-            return if nova.busy() { Err("EBUSY".into()) } else { Ok(None) };
-        }
-        let c = nova.claim(false)?;
-        let slot = nova.slot(c.id);
-        let fut: SampleRun = Box::pin(async move {
-            let mut stop = c.stop;
-            tokio::select! {
-                _ = tokio::time::sleep(SANDBOX_SAMPLE) => {},
-                _ = stopped(&mut stop) => {},
-            }
-            drop(slot);
-            "goodbye"
-        });
-        return Ok(Some(fut));
-    }
-    let env = app_env(false);
+    let mut env = app_env(false);
+    env.prefs = nova::clean_prefs(NovaPrefs { mic: env.prefs.mic.clone(), ..prefs });
     let mode = if kind == "voice" {
-        let voice = nova::clean_prefs(NovaPrefs { voice: voice.to_string(), ..NovaPrefs::default() }).voice;
-        Mode::Sample { voice, system: SAMPLE_SYSTEM.to_string(), text: text.to_string() }
+        Mode::Sample { voice: env.prefs.voice.clone(), system: SAMPLE_SYSTEM.to_string(), text: text.to_string() }
     } else {
         Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs, false), text: text.to_string() }
     };
-    let run = prepare(nova, env, mode, None, Box::new(nova_audio::CpalSpeaker::new()), Box::new(|_| true))?;
-    Ok(Some(Box::pin(run)))
+    let (claimed, stop) = if warm {
+        let (c, s) = nova.loose();
+        (c, Some(s))
+    } else {
+        (nova.claim(false)?, None)
+    };
+    let run = prepare_in(nova, env, mode, None, spk, Box::new(|_| true), claimed)?;
+    Ok((Box::pin(run), stop))
+}
+
+/// Plays a kept sample (no request): it claims the slot as a sample does (beside a talk it holds
+/// it) and ends when it has played, or on a stop.
+pub fn play_kept(
+    nova: &Arc<Nova>,
+    pcm: Arc<Vec<i16>>,
+    mut spk: Box<dyn Speaker>,
+    device: Option<String>,
+) -> Result<SampleRun, String> {
+    let c = nova.claim(false)?;
+    let slot = nova.slot(c.id);
+    spk.start(device.as_deref())?;
+    spk.push(&pcm);
+    spk.end_turn();
+    let len = Duration::from_millis(pcm.len() as u64 * 1000 / nova_audio::SPEAKER_RATE as u64);
+    let mut stop = c.stop;
+    Ok(Box::pin(async move {
+        let end = tokio::time::Instant::now() + len + Duration::from_secs(3);
+        let reason = loop {
+            tokio::select! {
+                _ = stopped(&mut stop) => break "stopped",
+                _ = tokio::time::sleep(Duration::from_millis(40)) => {}
+            }
+            if !spk.playing() || tokio::time::Instant::now() >= end {
+                break "goodbye";
+            }
+        };
+        spk.stop();
+        drop(slot);
+        reason
+    }))
 }
 
 /// A sample's end as the command's answer: finished or stopped is Ok, anything else the reason.
@@ -4958,6 +5038,10 @@ mod tests {
         st.lock().unwrap().playing = false;
         assert_eq!(task.await.unwrap(), "goodbye");
         assert_eq!(sample_result("goodbye"), Ok(()));
+        // a sample is one request in the meter, never a talk
+        let u = usage_of(&nova);
+        assert_eq!(u.len(), 1);
+        assert_eq!((u[0].2 .0, u[0].2 .3), (0, 1), "no talk, one request");
         // no answer: 15 s at most
         let (env, mut conns, _) = env_with(&["A"], vec![], NovaPrefs::default());
         let mode = Mode::Sample { voice: "puck".into(), system: SAMPLE_SYSTEM.into(), text: "x".into() };
@@ -4981,6 +5065,58 @@ mod tests {
         sleep_ms(100).await;
         st.lock().unwrap().playing = false;
         assert_eq!(task.await.unwrap(), "quiet");
+    }
+
+    /// Round 44 A: a kept sample plays from memory with no request and stops on Play pressed again;
+    /// a warm-up never takes the slot (a talk or a Play is never refused for it) and keeps what it
+    /// heard without a sound; stopping a sample never stops a talk.
+    #[tokio::test(start_paused = true)]
+    async fn kept_samples_play_at_once_and_warm_ups_take_no_slot() {
+        let nova = Arc::new(Nova::default());
+        let spk = FakeSpeaker::draining();
+        let st = spk.state.clone();
+        let run = play_kept(&nova, Arc::new(vec![1; 24_000]), Box::new(spk), None).unwrap();
+        assert!(nova.busy());
+        assert_eq!(st.lock().unwrap().pushed.len(), 24_000);
+        let t = tokio::spawn(run);
+        sleep_ms(500).await;
+        assert!(!t.is_finished(), "plays for its second");
+        assert!(nova.stop_sample());
+        assert_eq!(t.await.unwrap(), "stopped");
+        assert!(!nova.busy());
+        let run = play_kept(&nova, Arc::new(vec![1; 2_400]), Box::new(FakeSpeaker::draining()), None).unwrap();
+        assert_eq!(run.await, "goodbye");
+        assert!(usage_of(&nova).is_empty(), "no request");
+        // a warm-up: the slot stays free, nothing sounds, what came is kept
+        let (env, mut conns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+        let (claimed, _stop) = nova.loose();
+        let cap = crate::nova_samples::Capture::new(Box::new(|| {}));
+        let spk = crate::nova_samples::CaptureSpeaker { inner: None, cap: cap.clone() };
+        let mode = Mode::Sample { voice: "puck".into(), system: "x".into(), text: "x".into() };
+        let task = tokio::spawn(prepare_in(&nova, env, mode, None, Box::new(spk), Box::new(|_| true), claimed).unwrap());
+        assert!(!nova.busy(), "a warm-up takes no slot");
+        let mut c = conns.recv().await.unwrap();
+        c.sent().await;
+        c.msg(ServerMsg::SetupComplete).await;
+        c.sent().await;
+        c.msg(ServerMsg::Audio(vec![500; 2_400])).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        assert_eq!(task.await.unwrap(), "goodbye", "ends with its reply: it never sounds");
+        assert!(cap.take().is_some_and(|p| !p.is_empty()));
+        assert_eq!(usage_of(&nova).iter().map(|u| u.2 .3).sum::<u32>(), 1, "a warm-up is one request");
+        // a warm-up is stopped by its sender
+        let (env, _conns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+        let (claimed, stop) = nova.loose();
+        let mode = Mode::Sample { voice: "puck".into(), system: "x".into(), text: "x".into() };
+        let task = tokio::spawn(prepare_in(&nova, env, mode, None, Box::new(FakeSpeaker::new()), Box::new(|_| true), claimed).unwrap());
+        sleep_ms(50).await;
+        let _ = stop.send(true);
+        assert_eq!(task.await.unwrap(), "stopped");
+        // never a talk
+        let mut r = rig(vec![]);
+        let _live = r.live().await;
+        assert!(!r.nova.stop_sample());
+        assert!(r.nova.talking());
     }
 
     /// Play or Hear it during a talk (the user, 2026-12-07: "it said Nova's busy"): the sample plays

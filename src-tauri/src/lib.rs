@@ -23,6 +23,7 @@ mod nova;
 mod nova_audio;
 mod nova_ladder;
 mod nova_link;
+mod nova_samples;
 mod nova_live;
 mod nova_session;
 mod nova_text;
@@ -354,6 +355,8 @@ pub fn run() {
         .manage(std::sync::Arc::new(nova_session::Nova::with_usage(
             e2e::app_data_dir().join(nova_usage::FILE),
         )))
+        // Settings > Nova's samples kept (memory and `<app data>\nova\samples`) and its warm-ups.
+        .manage(std::sync::Arc::new(nova_samples::Samples::at(&e2e::app_data_dir())))
         // "Hey Nova": the wake word listener (nothing runs while its switch is off).
         .manage(std::sync::Arc::new(nova_wake::Wake::default()))
         .manage(std::sync::Arc::new(commands::AgentsWatcher(
@@ -511,6 +514,7 @@ pub fn run() {
             commands::nova_keys,
             commands::nova_key_add,
             commands::nova_key_remove,
+            commands::nova_key_up,
             commands::nova_key_test,
             commands::nova_voices,
             commands::nova_prefs_get,
@@ -522,6 +526,8 @@ pub fn run() {
             commands::nova_restyle,
             commands::nova_devices,
             commands::nova_sample,
+            commands::nova_sample_stop,
+            commands::nova_sample_warm,
             commands::nova_usage,
             commands::nova_wake_watch,
             commands::nova_wake_get,

@@ -26,6 +26,7 @@ use crate::logging::{
     self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_slow, timed_with,
 };
 use crate::nova;
+use crate::nova_samples;
 use crate::nova_session;
 use crate::nova_wake;
 use crate::os::{self, OsInfo};
@@ -1726,6 +1727,19 @@ pub async fn nova_key_remove(
     .await?
 }
 
+/// Moves a key one place up in the failover order (Settings > Nova's up arrow). Acts at once
+/// (not part of Settings' Apply).
+#[tauri::command]
+pub async fn nova_key_up(id: String) -> Result<(), String> {
+    blocking(move || {
+        timed_with("nova", "key moved up", OkLevel::Info, |kv| {
+            kv.num("count", nova::key_up(&id)?);
+            Ok(())
+        })
+    })
+    .await?
+}
+
 /// Tests a stored key against Google (never in sandbox mode); the answer is a reason. A key
 /// that tests Ok is no longer refused by the session's ladder.
 #[tauri::command]
@@ -1809,10 +1823,13 @@ pub async fn nova_prefs_set(
 pub async fn nova_start(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
     listener: tauri::State<'_, Arc<nova_wake::Wake>>,
+    samples: tauri::State<'_, Arc<nova_samples::Samples>>,
     on_event: Channel<nova_session::NovaEvent>,
     tools: Option<serde_json::Value>,
     wake: Option<bool>,
 ) -> Result<(), String> {
+    // a warm-up going on (Settings > Nova) gives way to the talk
+    samples.stop_warm();
     let tools = crate::nova_live::tools_or_talk(tools.unwrap_or(serde_json::Value::Null));
     let (session, listener) = (state.inner().clone(), listener.inner().clone());
     let wake = wake.unwrap_or(false);
@@ -2036,30 +2053,275 @@ pub async fn nova_devices() -> Result<crate::nova_audio::Devices, String> {
     blocking(nova_session::devices).await
 }
 
-/// One short session that speaks and closes: `kind` `voice` (a fixed line in `voice`) or
-/// `hear` (good morning, with the saved prefs), `lang` `en` or `he`. Answers when it has
-/// played (at most 15 s). During a talk it plays beside it and the talk is held until it ends;
-/// `EBUSY` only while another sample plays; sandbox mode answers Ok without sound.
+/// The key of a sample (`nova_samples::key`): `voice` reads a fixed line with no style, so only
+/// `hear` carries the personality, humor and (for "your own") the user's own words.
+fn sample_key(kind: &str, lang: &str, p: &settings::NovaPrefs, model: &str) -> String {
+    let styled = kind == "hear";
+    nova_samples::key(&nova_samples::SampleId {
+        model,
+        voice: &p.voice,
+        lang,
+        words: nova_session::sample_text(kind, lang).unwrap_or(""),
+        persona: if styled { &p.persona } else { "" },
+        humor: if styled { p.humor } else { 0 },
+        custom: if styled && p.persona == "custom" { &p.custom } else { "" },
+    })
+}
+
+/// The prefs a sample plays with: the page's draft (Settings > Nova, round 44 A), else the saved
+/// ones; `voice` reads in the voice given. Blocking (reads Helm's settings file).
+fn sample_prefs(kind: &str, voice: String, draft: Option<settings::NovaPrefs>) -> settings::NovaPrefs {
+    let saved = nova::prefs_get();
+    let mut p = match draft {
+        Some(d) => nova::clean_prefs(settings::NovaPrefs { mic: saved.mic.clone(), ..d }),
+        None => saved,
+    };
+    if kind == "voice" && !voice.is_empty() {
+        p.voice = nova::clean_prefs(settings::NovaPrefs { voice, ..settings::NovaPrefs::default() }).voice;
+    }
+    p
+}
+
+/// A sample's claim, again for up to 1.5 s while the slot is a sample's that is stopping (another
+/// voice's Play stops the first; a warm-up goes first). A talk's `EBUSY` stays.
+async fn sample_claim<T: Send + 'static>(
+    nova: &Arc<nova_session::Nova>,
+    samples: &Arc<nova_samples::Samples>,
+    f: impl FnOnce() -> Result<T, String> + Send + Clone + 'static,
+) -> Result<T, String> {
+    let end = Instant::now() + Duration::from_millis(1500);
+    loop {
+        match blocking(f.clone()).await? {
+            Err(e) if e == "EBUSY" && Instant::now() < end => {
+                samples.stop_warm();
+                nova.stop_sample();
+                tokio::time::sleep(Duration::from_millis(40)).await;
+            }
+            r => return r,
+        }
+    }
+}
+
+/// One short session that speaks and closes (Settings > Nova's Play and Hear it): `kind` `voice`
+/// (a fixed line) or `hear` (good morning in the personality), `lang` `en` or `he`, with the
+/// page's draft `prefs` (the saved ones when absent). A sample that played whole is kept
+/// (`nova_samples`): a replay plays from there at once with no request. `on` gets
+/// `{t:'playing', ms, dur_ms}` when the first audio sounds (`dur_ms` only for a kept one).
+/// Answers `hit` or `miss` when it has played (at most 15 s). During a talk it plays beside it
+/// and holds it; sandbox mode plays a second of silence on a fake speaker (a miss waits 300 ms).
+/// Logs: hit or miss, kind, language, bytes, ms from the press to the first audio; never a voice or words.
 #[tauri::command]
 pub async fn nova_sample(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
+    samples: tauri::State<'_, Arc<nova_samples::Samples>>,
     kind: String,
     voice: String,
     lang: String,
-) -> Result<(), String> {
-    let session = state.inner().clone();
-    let run = blocking(move || {
-        timed_with("nova", "sample", OkLevel::Info, |kv| {
-            // only the known words: the page's strings are never logged as sent
-            kv.str("kind", nova_session::sample_kind_word(&kind))
-                .str("lang", nova_session::sample_lang_word(&lang));
-            nova_session::start_sample(&session, &kind, &voice, &lang)
-        })
+    prefs: Option<settings::NovaPrefs>,
+    on: Channel<serde_json::Value>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let (nova, kept) = (state.inner().clone(), samples.inner().clone());
+    nova_session::sample_text(&kind, &lang).ok_or("EINVAL: unknown sample")?;
+    let lang_w = nova_session::sample_lang_word(&lang);
+    let kind_w = nova_session::sample_kind_word(&kind);
+    let sandbox = e2e::active();
+    let k2 = kind.clone();
+    let (p, keys) = blocking(move || {
+        let p = sample_prefs(&k2, voice, prefs);
+        (p, if sandbox { Vec::new() } else { nova::usable_keys() })
     })
-    .await??;
-    let Some(run) = run else { return Ok(()) };
-    let reason = tauri::async_runtime::spawn(run)
-        .await
-        .map_err(|e| format!("EIO: the sample failed: {e}"))?;
-    nova_session::sample_result(reason)
+    .await?;
+    let send = {
+        let on = on.clone();
+        move |ms: u64, dur: Option<u64>| {
+            let _ = on.send(serde_json::json!({ "t": "playing", "ms": ms, "dur_ms": dur }));
+        }
+    };
+    // the key: sandbox mode has no rung; the text rung (Windows' voice) is never kept
+    let rung = if sandbox { None } else { nova.rung_now(&keys, nova_session::unix_now()) };
+    let key = if sandbox {
+        Some(sample_key(&kind, &lang, &p, "sandbox"))
+    } else {
+        rung.filter(|r| !nova_session::text_rung(*r)).map(|r| sample_key(&kind, &lang, &p, crate::nova_ladder::model_id(r)))
+    };
+    if let Some(k) = &key {
+        // a warm-up of this very sample: it is waited for (it is the request this Play needs)
+        if kept.warming().as_deref() == Some(k.as_str()) {
+            let end = Instant::now() + Duration::from_secs(15);
+            while kept.warming().as_deref() == Some(k.as_str()) && Instant::now() < end {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        } else {
+            kept.stop_warm();
+        }
+        let (c, k3) = (kept.clone(), k.clone());
+        if let Some(pcm) = blocking(move || c.cache.get(&k3)).await? {
+            let dur = pcm.len() as u64 * 1000 / crate::nova_audio::SPEAKER_RATE as u64;
+            let device = p.speaker.clone();
+            let n2 = nova.clone();
+            let run = sample_claim(&nova, &kept, move || {
+                let spk: Box<dyn crate::nova_audio::Speaker> = if sandbox {
+                    Box::new(crate::nova_audio::FakeSpeaker::draining())
+                } else {
+                    Box::new(crate::nova_audio::CpalSpeaker::new())
+                };
+                nova_session::play_kept(&n2, pcm.clone(), spk, device.clone())
+            })
+            .await?;
+            let ms = t0.elapsed().as_millis() as u64;
+            send(ms, Some(dur));
+            tracing::info!(area = "nova", cache = "hit", kind = kind_w, lang = lang_w, bytes = dur * 48, ms, "nova sample");
+            let reason = tauri::async_runtime::spawn(run).await.map_err(|e| format!("EIO: the sample failed: {e}"))?;
+            return nova_session::sample_result(reason).map(|()| "hit".to_string());
+        }
+    }
+    if sandbox {
+        // a miss: as if Google answered in 300 ms with a second of silence
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let (c, k3) = (kept.clone(), key.clone().unwrap_or_default());
+        let bytes = blocking(move || c.cache.put(&k3, vec![0; crate::nova_audio::SPEAKER_RATE as usize])).await?;
+        let pcm = Arc::new(vec![0i16; crate::nova_audio::SPEAKER_RATE as usize]);
+        let n2 = nova.clone();
+        let run = sample_claim(&nova, &kept, move || {
+            nova_session::play_kept(&n2, pcm.clone(), Box::new(crate::nova_audio::FakeSpeaker::draining()), None)
+        })
+        .await?;
+        let ms = t0.elapsed().as_millis() as u64;
+        send(ms, Some(1000));
+        tracing::info!(area = "nova", cache = "miss", kind = kind_w, lang = lang_w, bytes, ms, "nova sample");
+        let reason = tauri::async_runtime::spawn(run).await.map_err(|e| format!("EIO: the sample failed: {e}"))?;
+        return nova_session::sample_result(reason).map(|()| "miss".to_string());
+    }
+    let first_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let cap = {
+        let (send, first_ms) = (send.clone(), first_ms.clone());
+        nova_samples::Capture::new(Box::new(move || {
+            let ms = t0.elapsed().as_millis() as u64;
+            first_ms.store(ms, std::sync::atomic::Ordering::Relaxed);
+            send(ms, None);
+        }))
+    };
+    let (n2, k2, l2, p2, c2) = (nova.clone(), kind.clone(), lang.clone(), p.clone(), cap.clone());
+    let (run, _) = sample_claim(&nova, &kept, move || {
+        let spk = nova_samples::CaptureSpeaker { inner: Some(Box::new(crate::nova_audio::CpalSpeaker::new())), cap: c2.clone() };
+        nova_session::start_sample_as(&n2, &k2, &l2, p2.clone(), Box::new(spk), false)
+    })
+    .await?;
+    let reason = tauri::async_runtime::spawn(run).await.map_err(|e| format!("EIO: the sample failed: {e}"))?;
+    // kept only when it played whole on the rung its key names
+    let mut bytes = 0;
+    if reason == "goodbye"
+        && let Some(k) = key
+        && nova.rung_now(&keys, nova_session::unix_now()) == rung
+        && let Some(pcm) = cap.take()
+    {
+        let c = kept.clone();
+        bytes = blocking(move || c.cache.put(&k, pcm)).await?;
+    }
+    let ms = first_ms.load(std::sync::atomic::Ordering::Relaxed);
+    tracing::info!(area = "nova", cache = "miss", kind = kind_w, lang = lang_w, bytes, ms, total_ms = t0.elapsed().as_millis() as u64, "nova sample");
+    nova_session::sample_result(reason).map(|()| "miss".to_string())
+}
+
+/// Stops the sample playing (Play or Hear it pressed again): never a talk.
+#[tauri::command]
+pub fn nova_sample_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
+    state.stop_sample()
+}
+
+/// Fetches the draft's sample ahead (Settings > Nova: a voice, personality or humor picked), so
+/// its Play sounds at once: `WARM_WAIT` after the last pick, one at a time (a newer pick stops
+/// the one going on), at most `WARM_PER_MIN` a minute, never during a talk or a sample, never
+/// without a key, never on the text rung, nothing when it is kept already. It never sounds and
+/// counts as one request in the usage meter. Answers a word: `warmed`, `kept`, `busy`, `nokey`,
+/// `text`, `superseded`, `limit`, `stopped` or the end reason.
+#[tauri::command]
+pub async fn nova_sample_warm(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    samples: tauri::State<'_, Arc<nova_samples::Samples>>,
+    prefs: settings::NovaPrefs,
+    lang: String,
+) -> Result<String, String> {
+    let (nova, kept) = (state.inner().clone(), samples.inner().clone());
+    nova_session::sample_text("hear", &lang).ok_or("EINVAL: unknown sample")?;
+    if nova.busy() {
+        return Ok("busy".into());
+    }
+    let sandbox = e2e::active();
+    let (p, keys) = blocking(move || (sample_prefs("hear", String::new(), Some(prefs)), nova::usable_keys())).await?;
+    if keys.is_empty() {
+        return Ok("nokey".into());
+    }
+    let model = if sandbox {
+        "sandbox"
+    } else {
+        match nova.rung_now(&keys, nova_session::unix_now()) {
+            None => return Ok("nokey".into()),
+            Some(r) if nova_session::text_rung(r) => return Ok("text".into()),
+            Some(r) => crate::nova_ladder::model_id(r),
+        }
+    };
+    let key = sample_key("hear", &lang, &p, model);
+    {
+        let (c, k) = (kept.clone(), key.clone());
+        if blocking(move || c.kept(&k)).await? {
+            return Ok("kept".into());
+        }
+    }
+    let seq = nova_samples::lock(&kept.gate).pick(&key);
+    tokio::time::sleep(nova_samples::WARM_WAIT).await;
+    if let Err(w) = nova_samples::lock(&kept.gate).may_start(seq, Instant::now()) {
+        return Ok(w.into());
+    }
+    if nova.busy() {
+        return Ok("busy".into());
+    }
+    let t0 = Instant::now();
+    let cap = nova_samples::Capture::new(Box::new(|| {}));
+    let reason: &'static str = if sandbox {
+        let (tx, mut rx) = tokio::sync::watch::channel(false);
+        nova_samples::lock(&kept.gate).running = Some((key.clone(), tx));
+        tokio::select! {
+            _ = tokio::time::sleep(Duration::from_millis(300)) => {
+                cap.pcm.lock().unwrap_or_else(|p| p.into_inner()).extend(std::iter::repeat_n(0i16, crate::nova_audio::SPEAKER_RATE as usize));
+                "goodbye"
+            }
+            _ = rx.wait_for(|v| *v) => "stopped",
+        }
+    } else {
+        let (n2, p2, l2, c2) = (nova.clone(), p.clone(), lang.clone(), cap.clone());
+        let started = blocking(move || {
+            let spk = nova_samples::CaptureSpeaker { inner: None, cap: c2 };
+            nova_session::start_sample_as(&n2, "hear", &l2, p2, Box::new(spk), true)
+        })
+        .await?;
+        let (run, stop) = match started {
+            Ok(r) => r,
+            Err(e) => {
+                tracing::info!(area = "nova", reason = e.as_str(), "nova sample warm failed");
+                return Ok("failed".into());
+            }
+        };
+        if let Some(stop) = stop {
+            nova_samples::lock(&kept.gate).running = Some((key.clone(), stop));
+        }
+        tauri::async_runtime::spawn(run).await.map_err(|e| format!("EIO: the warm-up failed: {e}"))?
+    };
+    let mut bytes = 0;
+    if reason == "goodbye"
+        && let Some(pcm) = cap.take()
+    {
+        let (c, k) = (kept.clone(), key.clone());
+        bytes = blocking(move || c.cache.put(&k, pcm)).await?;
+    }
+    {
+        let mut g = nova_samples::lock(&kept.gate);
+        if g.running.as_ref().is_some_and(|(k, _)| *k == key) {
+            g.running = None;
+        }
+    }
+    let ms = t0.elapsed().as_millis() as u64;
+    tracing::info!(area = "nova", cache = "warm", lang = nova_session::sample_lang_word(&lang), bytes, ms, end = reason, "nova sample");
+    Ok(if reason == "goodbye" && bytes > 0 { "warmed".into() } else { reason.into() })
 }
