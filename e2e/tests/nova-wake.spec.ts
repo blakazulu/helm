@@ -28,13 +28,18 @@ const tool = (page: Page, args: unknown) => js<Answer>(page, `novaRunTool('nova_
 const FILES = ['melspectrogram.onnx', 'embedding_model.onnx', 'hey_nova.onnx'];
 const row = (page: Page) => page.locator('.prefs [data-nw=row]');
 const sw = (page: Page) => row(page).locator('[data-sw=novaWake]');
+/** The switch changes Settings' draft (round 44 A): Apply sets it. */
+async function flip(page: Page) {
+  await sw(page).click();
+  await page.locator('.prefs [data-act=nova-apply]').click();
+}
 
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
 }
 async function openNova(page: Page) {
   await ready(page);
-  await js(page, "closePrefs(true);openPrefs();pfShow('nova',false);true");
+  await js(page, "closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('listen');true");
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
 }
 const wakeOf = (root: string) => JSON.parse(fs.readFileSync(path.join(sandboxData(root), 'settings.json'), 'utf8')).nova_wake;
@@ -60,7 +65,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await expect(row(page).locator('[data-nw=miss]')).toHaveText('Wake word model not installed');
     // it can be turned off, and that is the user's choice, saved
     await expect(sw(page)).toBeEnabled();
-    await sw(page).click();
+    await flip(page);
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => wakeOf(sandbox)).toMatchObject({ on: false, chosen: true });
     expect(await info(page)).toMatchObject({ on: false, state: 'off' });
@@ -96,12 +101,12 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await expect(sw(page)).toBeEnabled();
     await expect(row(page).getByRole('button', { name: 'Open folder' })).toBeHidden();
     // on: saved in Helm's settings file with the default numbers; these files are no models, and the row says so
-    await sw(page).click();
+    await flip(page);
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => wakeOf(sandbox)).toEqual({ on: true, chosen: true, threshold: 50, patience: 3, refractory_ms: 2000 });
     // no Google AI key yet: nothing listens, and the row says when it will
     expect((await info(page)).state).toBe('nokey');
-    await expect(row(page).locator('[data-nw=note]')).toHaveText('Helm listens once a Google AI key is saved in Settings > Google AI keys.');
+    await expect(row(page).locator('[data-nw=note]')).toHaveText('Helm listens once a Google AI key is saved.');
     // a key saved: the listener starts (these files are no models, so it says so)
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
     await expect.poll(async () => (await info(page)).state, { timeout: 10_000 }).toBe('error');
@@ -110,7 +115,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await expect(row(page).locator('[data-nw=note]')).toHaveText("The wake word model could not be loaded. Check the files in Helm's wake folder.", { timeout: 10_000 });
     await expect(row(page).getByRole('button', { name: 'Open folder' })).toBeVisible();
     // off again: the same switch element all along (it keeps its motion), nothing runs
-    await sw(page).click();
+    await flip(page);
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(async () => (await info(page)).state).toBe('off');
     await expect.poll(() => js(page, 'NWK.state')).toBe('off');

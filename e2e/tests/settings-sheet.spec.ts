@@ -209,8 +209,8 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       const names = await page.locator('.prefs .pf-it').allTextContents();
       expect(names).toEqual(
         w === 'app'
-          ? ['Appearance', 'Terminal', 'Search', 'Shells', 'Administrator', 'Agents', 'Ship', 'Nova', 'Google AI keys', 'Logs', 'About', "What's new", 'Keyboard shortcuts']
-          : ['Appearance', 'Terminal', 'Search', 'Shells', 'Agents', 'Ship', 'Nova', 'Google AI keys', 'Logs', 'About', 'Keyboard shortcuts'],
+          ? ['Appearance', 'Terminal', 'Search', 'Shells', 'Administrator', 'Agents', 'Ship', 'Nova', 'Logs', 'About', "What's new", 'Keyboard shortcuts']
+          : ['Appearance', 'Terminal', 'Search', 'Shells', 'Agents', 'Ship', 'Nova', 'Logs', 'About', 'Keyboard shortcuts'],
       );
       for (const n of names) {
         await page.locator('.prefs .pf-it', { hasText: n }).click();

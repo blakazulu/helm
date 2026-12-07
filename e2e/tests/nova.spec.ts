@@ -4,8 +4,9 @@ import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
 
 /**
- * Settings > Nova (the studio, round 35 C: Nova's switch, voice and personality) and Settings > Google AI keys
- * (the user's keys). In the app a key goes from its password
+ * Settings > Nova (round 44 A: one page; Nova's switch, the strip, voice and personality side by side, and the folded
+ * groups Listening, On the board, Google AI keys and Today's Gemini use). Picks go into a draft until Apply
+ * (nova-settings.spec.ts covers the draft, the bar, the close question and Play). In the app a key goes from its password
  * field to Rust (nova.rs) on Save, the field is emptied at once and the page only ever shows the key's label and
  * last four characters. Sandbox mode keeps the secrets in a file under the sandbox and tests them by prefix
  * ("ok-..." works, "quota-..." is out of today's free limit, anything else is refused), with no network.
@@ -21,21 +22,29 @@ import { expect, test, typeText } from '../fixtures';
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 const rows = (page: Page) => page.locator('.prefs [data-nova-id]');
-const msg = (page: Page) => page.locator('.prefs [data-out=novaMsg]');
+// the keys group's own add row and message (with no key the strip has a second one)
+const keysFold = (page: Page) => page.locator('.prefs [data-nv-fold=keys]');
+const msg = (page: Page) => keysFold(page).locator('[data-out=novaMsg]');
+const apply = (page: Page) => page.locator('.prefs [data-act=nova-apply]');
 
 async function openNova(page: Page) {
-  await js(page, "closePrefs(true);openPrefs();pfShow('nova',false);true");
+  await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('nova',false);true");
   await expect(page.locator('.prefs.on')).toBeVisible();
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
 }
 
+/** Opens a lower group of the Nova page (listen, board, keys, usage). */
+const fold = (page: Page, id: string) => js(page, `novaFoldGo(${JSON.stringify(id)});true`);
+
+/** Settings > Nova with its keys group open, as every way to the keys opens it (novaKeysOpen). */
 async function openKeys(page: Page) {
-  await js(page, "closePrefs(true);openPrefs();pfShow('novakeys',false);true");
+  await js(page, "closePrefs(true);NOVA.edit={};novaKeysOpen();true");
   await expect(page.locator('.prefs.on')).toBeVisible();
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Google AI keys');
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+  await expect(keysFold(page)).toHaveClass(/\bopen\b/);
 }
 
-/** Removes every key through the bridge (no dialog), then opens Settings > Google AI keys on an empty list. */
+/** Removes every key through the bridge (no dialog), then opens Settings > Nova's keys on an empty list. */
 async function fresh(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
@@ -44,15 +53,16 @@ async function fresh(page: Page) {
 }
 
 async function addKey(page: Page, label: string, key: string) {
+  const add = keysFold(page).locator('[data-nova-add]');
   if (label) {
-    await page.locator('.prefs [data-nova=label]').click();
+    await add.locator('[data-nova=label]').click();
     await typeText(page, label);
   }
-  await page.locator('.prefs [data-nova=key]').click();
+  await add.locator('[data-nova=key]').click();
   await typeText(page, key);
-  await page.locator('.prefs [data-act=nova-save]').click();
+  await add.locator('[data-act=nova-save]').click();
   // the field is emptied at once, whatever happens next
-  await expect(page.locator('.prefs [data-nova=key]')).toHaveValue('');
+  await expect(add.locator('[data-nova=key]')).toHaveValue('');
 }
 
 const row = (page: Page, label: string) => rows(page).filter({ hasText: label });
@@ -71,12 +81,13 @@ async function studioShows(page: Page) {
   await expect(page.locator('.prefs [data-nv-p]')).toHaveCount(5);
   await expect(page.locator('.prefs [data-nv-p]')).toContainText(['Straight', 'Wisecracker', 'Butler AI', 'Coach', 'Your own']);
   await expect(page.locator('.prefs [data-nv-h]')).toHaveText(['None', 'A little', 'Plenty', 'Merciless']);
-  // the sample line, and Hebrew reads right to left
-  await expect(page.locator('.prefs [data-nv=bubble]')).toContainText('Good morning');
+  // the try-out phrase: English or Hebrew (right to left)
+  await expect(page.locator('.prefs [data-nv-l=en]')).toHaveText('"Good morning"');
+  await expect(page.locator('.prefs [data-nv-l=he]')).toHaveAttribute('dir', 'rtl');
   await page.locator('.prefs [data-nv-l=he]').click();
-  await expect(page.locator('.prefs [data-nv=bubble]')).toHaveAttribute('dir', 'rtl');
+  await expect(page.locator('.prefs [data-nv-l=he]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('.prefs [data-nv-l=en]').click();
-  await expect(page.locator('.prefs [data-nv=bubble]')).toHaveAttribute('dir', 'ltr');
+  await expect(page.locator('.prefs [data-nv-l=en]')).toHaveAttribute('aria-pressed', 'true');
   // the Female filter shows only female voices; All shows them all again
   await filter(page, 'female').click();
   const n = await voices(page).count();
@@ -85,12 +96,16 @@ async function studioShows(page: Page) {
   for (const t of await page.locator('.prefs [data-nv-v] .nv-tag').allTextContents()) expect(t.toLowerCase()).toBe('female');
   await filter(page, 'all').click();
   await expect(voices(page)).toHaveCount(30);
-  // round 37 A: the microphone and speaker pickers sit in the card with "Show Nova on the board"
-  const card = page.locator('.prefs .pf-card').filter({ has: page.locator('[data-sw=novaShow]') });
-  await expect(card.locator('[data-nv-dev=mic]')).toHaveCount(1);
-  await expect(card.locator('[data-nv-dev=speaker]')).toHaveCount(1);
-  await expect(card.locator('.pf-row .lb')).toContainText(['Show Nova on the board', 'Show what you and Nova say', 'Microphone', 'Speaker']);
-  await expect(card.locator('[data-sw=novaCaps]')).toHaveAttribute('aria-checked', 'true');
+  // round 44 A: the wake switch and the device pickers in Listening, Show and Captions in On the board
+  const listen = page.locator('.prefs [data-nv-fold=listen]');
+  await expect(listen.locator('[data-nv-dev=mic]')).toHaveCount(1);
+  await expect(listen.locator('[data-nv-dev=speaker]')).toHaveCount(1);
+  await expect(listen.locator('[data-sw=novaWake]')).toHaveCount(1);
+  const board = page.locator('.prefs [data-nv-fold=board]');
+  await expect(board.locator('.pf-row .lb')).toContainText(['Show Nova on the board', 'Show what you and Nova say']);
+  await expect(board.locator('[data-sw=novaCaps]')).toHaveAttribute('aria-checked', 'true');
+  // the four lower groups, one line each
+  await expect(page.locator('.prefs .nv-low [data-nv-fh] .ft')).toHaveText(['Listening', 'On the board', 'Google AI keys', "Today's Gemini use"]);
   await expect(page.locator('.prefs [data-nv-dev=mic] option').first()).toHaveText('Default');
   // the voice no longer "comes in the next update"
   expect(await js<boolean>(page, "document.body.innerText.includes('next update')")).toBe(false);
@@ -114,17 +129,18 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     await row(page, 'Main').locator('[data-act=nova-test]').click();
     await expect(row(page, 'Main').locator('[data-nova-st]')).toHaveText('Works');
 
-    // Remove asks first; Cancel keeps the key
+    // Remove asks first, in the key's own row (round 44 A); Cancel keeps the key
     await row(page, 'Main').locator('[data-act=nova-rm]').click();
-    await expect(page.locator('.dlg')).toBeVisible();
-    await expect(page.locator('.dlg h3')).toHaveText('Remove this key?');
-    await page.locator('.dlg button', { hasText: 'Cancel' }).click();
-    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Google AI keys');
+    await expect(row(page, 'Main')).toHaveClass(/\bconfirm\b/);
+    await expect(row(page, 'Main')).toContainText('Remove "Main"?');
+    await expect(page.locator('.dlg')).toHaveCount(0);
+    await row(page, 'Main').locator('[data-act=nova-rm-no]').click();
+    await expect(row(page, 'Main')).not.toHaveClass(/\bconfirm\b/);
     await expect(rows(page)).toHaveCount(1);
-    // ...Remove removes it, and Settings > Google AI keys comes back with an empty list
+    // ...Remove removes it at once (no Apply), and the list is empty
     await row(page, 'Main').locator('[data-act=nova-rm]').click();
-    await page.locator('.dlg button', { hasText: 'Remove' }).click();
-    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Google AI keys');
+    await row(page, 'Main').locator('[data-act=nova-rm-yes]').click();
+    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova');
     await expect(rows(page)).toHaveCount(0);
     await expect(page.locator('.prefs .nova-none')).toBeVisible();
     expect(await js<unknown[]>(page, 'desktop.helm.novaKeys()')).toEqual([]);
@@ -212,18 +228,21 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
   test('the switches are saved with the settings', async ({ app }) => {
     const { page } = app;
     await openNova(page);
-    // Nova's on/off switch sits in the head; Show on the board below the studio
+    // Nova's on/off switch sits in the head; Show on the board in its group
     await expect(page.locator('.prefs .pf-head [data-sw=nova]')).toHaveAttribute('aria-checked', 'true');
-    await expect(page.locator('.prefs [data-sw=novaShow]')).toHaveAttribute('aria-checked', 'true');
-    // the keys are not here: they have their own section
-    await expect(page.locator('.prefs [data-nova=key]')).toHaveCount(0);
+    await fold(page, 'board');
     const sw = page.locator('.prefs [data-sw=novaShow]');
+    await expect(sw).toHaveAttribute('aria-checked', 'true');
+    // the switch changes the draft; Apply saves it with the settings
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'false');
-    expect(await js(page, "store.get('canvas-terminal-settings').novaShow")).toBe(false);
+    expect(await js(page, 'SET.novaShow')).toBe(true);
+    await apply(page).click();
+    await expect.poll(() => js(page, "store.get('canvas-terminal-settings').novaShow")).toBe(false);
     await sw.click();
     await expect(sw).toHaveAttribute('aria-checked', 'true');
-    expect(await js(page, 'SET.novaShow')).toBe(true);
+    await apply(page).click();
+    await expect.poll(() => js(page, 'SET.novaShow')).toBe(true);
     await js(page, 'closePrefs(true);true');
   });
 
@@ -241,12 +260,13 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
   test('a voice, persona, humor and own words survive reopening Settings', async ({ app }) => {
     const { page } = app;
     await openNova(page);
+    await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
     await voice(page, 'kore').locator('.pick').click();
-    await expect(voice(page, 'kore')).toHaveClass(/\bsel\b/);
+    await expect(voice(page, 'kore')).toHaveClass(/\bpick\b/);
     await persona(page, 'butler').click();
     await expect(persona(page, 'butler')).toHaveAttribute('aria-pressed', 'true');
     await humor(page, 2).click();
-    await expect(page.locator('.prefs [data-nv=who]')).toHaveText('Voice: Kore, Butler AI, humor: plenty');
+    await expect(page.locator('.prefs [data-nv=who]')).toHaveText('Kore, Butler AI, humor plenty (not applied yet)');
     // "Your own" shows the text area; other presets hide it
     const area = page.locator('.prefs [data-nv-custom]');
     await expect(area).toBeHidden();
@@ -254,13 +274,15 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     await expect(area).toBeVisible();
     await area.click();
     await typeText(page, 'Talk like a pirate.');
-    await expect.poll(() => js<string>(page, 'desktop.helm.novaPrefsGet().then(p=>p.custom)')).toBe('Talk like a pirate.');
-    expect(await js(page, 'desktop.helm.novaPrefsGet()')).toEqual({ voice: 'kore', persona: 'custom', humor: 2, custom: 'Talk like a pirate.', mic: null, speaker: null });
+    // nothing is saved before Apply
+    expect(await js(page, 'desktop.helm.novaPrefsGet().then(p=>p.voice)')).not.toBe('kore');
+    await apply(page).click();
+    await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet()')).toEqual({ voice: 'kore', persona: 'custom', humor: 2, custom: 'Talk like a pirate.', mic: null, speaker: null });
 
     // reopened, with the page's copy forgotten: everything comes back from Helm's settings file
     await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';true");
     await openNova(page);
-    await expect(voice(page, 'kore')).toHaveClass(/\bsel\b/);
+    await expect(voice(page, 'kore')).toHaveClass(/\buse\b/);
     await expect(persona(page, 'custom')).toHaveAttribute('aria-pressed', 'true');
     await expect(humor(page, 2)).toHaveAttribute('aria-pressed', 'true');
     await expect(area).toHaveValue('Talk like a pirate.');
@@ -279,28 +301,30 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     await expect(page.locator('.prefs [data-nv=err]')).toBeVisible();
     await expect(page.locator('.prefs [data-nv=cols]')).toHaveClass(/\bwait\b/);
     await expect(page.locator('.prefs [data-nv-custom]')).toBeDisabled();
-    await expect(page.locator('.prefs .nv-v.sel')).toHaveCount(0);
-    // a click that still reaches the studio (the keyboard) changes nothing
+    await expect(page.locator('.prefs .nv-v.use, .prefs .nv-v.pick')).toHaveCount(0);
+    // a click that still reaches the studio (the keyboard) changes nothing, not even the draft
     await voice(page, 'zephyr').locator('.pick').dispatchEvent('click');
     await persona(page, 'wise').dispatchEvent('click');
     await humor(page, 0).dispatchEvent('click');
-    await expect(page.locator('.prefs .nv-v.sel')).toHaveCount(0);
+    await expect(page.locator('.prefs .nv-v.use, .prefs .nv-v.pick')).toHaveCount(0);
+    expect(await js(page, 'novaChanged()')).toEqual([]);
     await js(page, 'desktop.helm.novaPrefsGet=window.__npg;true');
     expect(await js(page, 'desktop.helm.novaPrefsGet()')).toEqual(saved);
     // Try again reads them, and the studio shows them
     await page.locator('.prefs [data-act=nova-reread]').click();
     await expect(page.locator('.prefs [data-nv=err]')).toBeHidden();
-    await expect(voice(page, 'kore')).toHaveClass(/\bsel\b/);
+    await expect(voice(page, 'kore')).toHaveClass(/\buse\b/);
     await expect(persona(page, 'coach')).toHaveAttribute('aria-pressed', 'true');
     await expect(humor(page, 3)).toHaveAttribute('aria-pressed', 'true');
     await expect(page.locator('.prefs [data-nv-custom]')).toHaveValue('Mine.');
     await js(page, "closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})");
   });
 
-  test('the microphone and speaker pickers list the devices, Default first, and keep the pick', async ({ app }) => {
+  test('the microphone and speaker pickers list the devices, Default first, and keep the pick once applied', async ({ app }) => {
     const { page } = app;
     await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';true");
     await openNova(page);
+    await fold(page, 'listen');
     const mic = page.locator('.prefs [data-nv-dev=mic]');
     const spk = page.locator('.prefs [data-nv-dev=speaker]');
     // sandbox mode: one made-up device each
@@ -308,23 +332,30 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     await expect(spk.locator('option')).toHaveText(['Default', 'Sandbox Speakers']);
     await expect(mic).toBeEnabled();
     await expect(mic).toHaveValue('');
+    // a pick goes into the draft; Apply saves both
     await mic.selectOption('Sandbox Microphone');
-    await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>p.mic)')).toBe('Sandbox Microphone');
     await spk.selectOption('Sandbox Speakers');
-    await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>p.speaker)')).toBe('Sandbox Speakers');
-    // a pick elsewhere in the studio keeps the devices (the page keeps them in its prefs)
+    expect(await js(page, 'novaChanged()')).toEqual(['mic', 'speaker']);
+    expect(await js(page, 'desktop.helm.novaPrefsGet().then(p=>p.mic)')).toBeNull();
+    await apply(page).click();
+    await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>[p.mic,p.speaker])')).toEqual(['Sandbox Microphone', 'Sandbox Speakers']);
+    // a pick elsewhere in the studio keeps the devices
     await humor(page, 0).click();
+    await apply(page).click();
     await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>[p.humor,p.mic,p.speaker])')).toEqual([0, 'Sandbox Microphone', 'Sandbox Speakers']);
     // reopened from Helm's settings file: still picked
     await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';true");
     await openNova(page);
+    await fold(page, 'listen');
     await expect(mic).toHaveValue('Sandbox Microphone');
     // Default is saved as null
     await mic.selectOption('');
+    await apply(page).click();
     await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>p.mic)')).toBeNull();
     // a picked device that is not connected now still shows, as such
     await js(page, "desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:'',mic:'Gone Mic',speaker:null}).then(()=>{closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';return true})");
     await openNova(page);
+    await fold(page, 'listen');
     await expect(mic).toHaveValue('Gone Mic');
     await expect(mic.locator('option:checked')).toHaveText('Gone Mic (not connected)');
     // the log never gets a device name
@@ -333,140 +364,131 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('Play and Hear it ask Rust for a sample', async ({ app }) => {
+  test('Play and Hear it ask Rust for the draft sample; what Rust refuses says so', async ({ app }) => {
     const { page } = app;
     await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';NOVA.lang='en';true");
-    // the shim records each call and holds it a moment, so the playing state can be seen
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
+    // the shim records each call (kind, voice, lang, the prefs it plays) and holds it a moment, so loading can be seen
     await js(
       page,
-      "window.__ns=desktop.helm.novaSample;window.__samples=[];desktop.helm.novaSample=(k,v,l)=>{__samples.push([k,v,l]);return new Promise(r=>setTimeout(r,600)).then(()=>__ns(k,v,l))};true",
+      "window.__ns=desktop.helm.novaSample;window.__samples=[];desktop.helm.novaSample=(k,v,l,p,on)=>{__samples.push([k,v,l,p&&p.persona]);return new Promise(r=>setTimeout(r,600)).then(()=>__ns(k,v,l,p,on))};true",
     );
     try {
       await openNova(page);
       await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
-      const play = voice(page, 'kore').locator('[data-act=nova-play]');
+      const row = voice(page, 'kore');
+      const play = row.locator('[data-act=nova-play]');
+      await expect(play).toBeEnabled();
+      // a persona picked and not applied: the sample plays it
+      await persona(page, 'coach').click();
       await play.click();
-      await expect(play).toHaveClass(/\bon\b/);
-      await expect(play).not.toHaveClass(/\bon\b/);
-      expect(await js(page, '__samples')).toEqual([['voice', 'kore', 'en']]);
-      // Hear it: the saved voice, in the language of the stage's chip
-      const saved = await js<string>(page, 'novaPrefs().voice');
+      await expect(row).toHaveAttribute('data-ps', 'loading');
+      await expect(row).not.toHaveAttribute('data-ps', /./, { timeout: 10_000 });
+      expect(await js(page, '__samples')).toEqual([['hear', 'kore', 'en', 'coach']]);
+      // Hear it: the draft's voice, in the language of the try-out chip
+      const saved = await js<string>(page, 'novaDraft().voice');
       await page.locator('.prefs [data-nv-l=he]').click();
       const hear = page.locator('.prefs [data-act=nova-hear]');
       await hear.click();
-      await expect(hear).toHaveClass(/\bon\b/);
-      await expect(hear).not.toHaveClass(/\bon\b/);
-      expect(await js(page, '__samples')).toEqual([['voice', 'kore', 'en'], ['hear', saved, 'he']]);
-      expect(await js<boolean>(page, "document.body.innerText.includes('next update')")).toBe(false);
+      await expect(hear).toHaveAttribute('data-ps', /loading|playing/);
+      await expect(hear).not.toHaveAttribute('data-ps', /./, { timeout: 10_000 });
+      expect((await js<unknown[]>(page, '__samples'))[1]).toEqual(['hear', saved, 'he', 'coach']);
       // what Rust answers back, as a toast
       for (const [err, said] of [
-        // only another sample still playing (a talk waits for a sample: Rust holds it)
+        // only another sample that would not stop (a talk waits for a sample: Rust holds it)
         ['EBUSY', 'Another sample is still playing.'],
         ['silent', 'Google sent no sound. Try again.'],
         ['limit', "Today's free voice limit is used up."],
-        ['refused', 'Google refused your key. Check it in Settings > Google AI keys.'],
+        ['refused', 'Google refused your key. Check it in Settings > Nova.'],
         ['lost', 'Could not play the sample. Try again.'],
       ]) {
         await js(page, `desktop.helm.novaSample=()=>Promise.reject(new Error(${JSON.stringify(err)}));true`);
         await play.click();
         await expect(page.locator('.prefs .toast')).toHaveText(said);
-        await expect(play).not.toHaveClass(/\bon\b/);
+        await expect(row).not.toHaveAttribute('data-ps', /./);
       }
-      // no key: Settings > Google AI keys
+      // no key after all: Settings > Nova's keys group opens
       await js(page, "desktop.helm.novaSample=()=>Promise.reject(new Error('ENOKEY'));true");
       await play.click();
-      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Google AI keys');
+      await expect(keysFold(page)).toHaveClass(/\bopen\b/);
+      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
     } finally {
       await js(page, "desktop.helm.novaSample=window.__ns;delete window.__ns;NOVA.lang='en';closePrefs(true);true");
+      await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
     }
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('Hear it waits for the words still being saved, so it hears what is on screen', async ({ app }) => {
+  test('without a key the picks still work, and Play and Hear it are off with a hint', async ({ app }) => {
     const { page } = app;
-    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';NOVA.lang='en';true");
-    // the save answers slowly; every call is noted in order, the sample with the custom text Rust has by then
-    await js(
-      page,
-      "window.__nps=desktop.helm.novaPrefsSet;window.__ns=desktop.helm.novaSample;window.__order=[];" +
-        "desktop.helm.novaPrefsSet=p=>{__order.push('save');return new Promise(r=>setTimeout(r,800)).then(()=>__nps(p)).then(x=>{__order.push('saved');return x})};" +
-        "desktop.helm.novaSample=(k,v,l)=>desktop.helm.novaPrefsGet().then(p=>{__order.push('sample:'+k+':'+p.custom)});true",
-    );
-    try {
-      await openNova(page);
-      await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
-      await persona(page, 'custom').click();
-      await expect.poll(() => js<string[]>(page, '__order')).toEqual(['save', 'saved']);
-      await js(page, '__order=[];true');
-      const area = page.locator('.prefs [data-nv-custom]');
-      await area.click();
-      await typeText(page, 'Speak softly.');
-      // clicked before the half second is up: the save runs first, then the sample
-      await page.locator('.prefs [data-act=nova-hear]').click();
-      await expect.poll(() => js<string[]>(page, '__order'), { timeout: 5_000 }).toEqual(['save', 'saved', 'sample:hear:Speak softly.']);
-      // clicked while a save is on its way: the sample waits for it
-      await area.click();
-      await typeText(page, ' Slowly.');
-      await js(page, '__order=[];novaPrefsSave();true');
-      await page.locator('.prefs [data-act=nova-hear]').click();
-      await expect.poll(() => js<string[]>(page, '__order'), { timeout: 5_000 }).toEqual(['save', 'saved', 'sample:hear:Speak softly. Slowly.']);
-    } finally {
-      await js(
-        page,
-        "desktop.helm.novaPrefsSet=window.__nps;desktop.helm.novaSample=window.__ns;delete window.__nps;delete window.__ns;" +
-          "closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})",
-      );
-    }
+    await fresh(page);
+    await expect(page.locator('.prefs [data-nv-st=need]')).toBeVisible();
+    const play = voice(page, 'kore').locator('[data-act=nova-play]');
+    await expect(play).toBeDisabled();
+    await expect(play).toHaveAttribute('title', 'Samples need a Google AI key');
+    await expect(page.locator('.prefs [data-act=nova-hear]')).toBeDisabled();
+    await voice(page, 'kore').locator('.pick').click();
+    expect(await js(page, 'novaChanged()')).toEqual(['voice']);
+    await page.locator('.prefs [data-act=nova-discard]').click();
+    expect(await js(page, 'novaChanged()')).toEqual([]);
+    await js(page, 'closePrefs(true);true');
     expect(app.consoleErrors).toEqual([]);
   });
 });
 
 test.describe('Settings > Nova in the demo', { tag: ['@nova', '@demo'] }, () => {
-  test('the studio shows with the built-in voices, and a pick is kept', async ({ preview }) => {
+  test('the studio shows with the built-in voices, and an applied pick is kept', async ({ preview }) => {
     const { page } = preview;
     await openNova(page);
     await expect(page.locator('.prefs [data-sw=nova]')).toHaveAttribute('aria-checked', 'true');
     await expect(page.locator('.prefs [data-sw=novaShow]')).toHaveAttribute('aria-checked', 'true');
     await studioShows(page);
     await voice(page, 'zephyr').locator('.pick').click();
-    // no Apply button: "Saved." beside the column that changed, then it fades
-    await expect(page.locator('.prefs [data-nv-saved=voice]')).toHaveText('Saved.');
-    await expect(page.locator('.prefs [data-nv-saved=voice]')).toHaveClass(/\bon\b/);
     await persona(page, 'wise').click();
-    await expect(page.locator('.prefs [data-nv-saved=persona]')).toHaveClass(/\bon\b/);
-    await expect(page.locator('.prefs [data-nv-saved=voice]')).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
-    expect(await js(page, "store.get('canvas-terminal-nova-prefs')")).toMatchObject({ voice: 'zephyr', persona: 'wise' });
+    // a pick waits for Apply: marked, in the bar, not saved
+    await expect(voice(page, 'zephyr').locator('[data-nv-mk]')).toHaveText('Not applied yet');
+    await expect(page.locator('.prefs .nv-ab')).toHaveClass(/\bon\b/);
+    expect(await js(page, "store.get('canvas-terminal-nova-prefs')")).toBeNull();
+    await apply(page).click();
+    await expect.poll(() => js(page, "store.get('canvas-terminal-nova-prefs')")).toMatchObject({ voice: 'zephyr', persona: 'wise' });
+    await expect(voice(page, 'zephyr').locator('[data-nv-mk]')).toHaveText('In use');
     await js(page, "closePrefs(true);store.set('canvas-terminal-nova-prefs',null);NOVA.prefs=null;true");
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Play says the voices are in the app', async ({ preview }) => {
+  test('Play shows loading, then playing, and says once that the demo plays nothing', async ({ preview }) => {
     const { page } = preview;
+    await js(page, 'NOVA.demoHeard=false;NOVA.kept=new Set();true');
     await openNova(page);
-    await voice(page, 'kore').locator('[data-act=nova-play]').click();
-    await expect(page.locator('.prefs .toast')).toHaveText('Hear the voices in the Helm app.');
-    await page.locator('.prefs [data-act=nova-hear]').click();
-    await expect(page.locator('.prefs .toast')).toHaveText('Hear the voices in the Helm app.');
+    const row = voice(page, 'kore');
+    await row.locator('[data-act=nova-play]').click();
+    await expect(page.locator('.prefs .toast')).toHaveText('Hear the voices in the Helm app. This demo plays nothing.');
+    await expect(row).toHaveAttribute('data-ps', 'playing', { timeout: 5_000 });
+    // a second press stops it
+    await row.locator('[data-act=nova-play]').click();
+    await expect(row).not.toHaveAttribute('data-ps', /./);
     // no devices in the demo: Default only
+    await fold(page, 'listen');
     await expect(page.locator('.prefs [data-nv-dev=mic] option')).toHaveText(['Default']);
     await expect(page.locator('.prefs [data-nv-dev=speaker] option')).toHaveText(['Default']);
     await js(page, 'closePrefs(true);true');
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('says the keys are kept in the Helm app', async ({ preview }) => {
+  test('the keys group says where keys are kept, and the search finds them under Nova', async ({ preview }) => {
     const { page } = preview;
     await openKeys(page);
-    await expect(page.locator('.prefs .pf-body')).toContainText('kept in the Helm app');
-    await expect(page.locator('.prefs [data-nova=key]')).toHaveCount(0);
-    await expect(page.locator('.prefs .pf-body')).toContainText('Google may use what you say and what Nova finds');
-    await expect(page.locator('.prefs a.mini', { hasText: 'Open AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
-    // the left search finds the section
-    await js(page, "closePrefs(true);PF.last='appearance';true");
-    await page.locator('#set-btn').click();
-    await expect(page.locator('.prefs .pf-head h2')).toHaveText('Appearance');
-    await page.locator('.prefs [data-navq]').fill('gemini');
-    await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+    await expect(keysFold(page)).toContainText('Kept in the Helm app, in Windows Credential Manager');
+    await expect(keysFold(page)).toContainText('Google may use what you say and what Nova finds');
+    await expect(keysFold(page).locator('a.mini', { hasText: 'Open AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/apikey');
+    // the left search finds the section, by Gemini and by key
+    for (const q of ['gemini', 'google ai key']) {
+      await js(page, "closePrefs(true);PF.last='appearance';true");
+      await page.locator('#set-btn').click();
+      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Appearance');
+      await page.locator('.prefs [data-navq]').fill(q);
+      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+    }
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await expect(page.locator('.prefs')).toHaveCount(0);
@@ -1069,7 +1091,7 @@ boardBodies.push(['a forced morph flows into the shape, also from the middle of 
 test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
   test.afterEach(async ({ app }) => novaDown(app.page));
   for (const [name, body] of boardBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
-  test('a click opens Google AI keys without a key, and starts no session', async ({ app }) => {
+  test("a click opens Settings > Nova's keys without a key, and starts no session", async ({ app }) => {
     const { page } = app;
     await novaUp(page);
     await noKeys(page);
@@ -1077,7 +1099,8 @@ test.describe('Nova on the board (app)', { tag: ['@nova', '@app'] }, () => {
     await putNova(page, f.W / 2, f.H / 2, f.lo);
     const m = await middle(page);
     await page.mouse.click(m.x, m.y);
-    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Google AI keys');
+    await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova');
+    await expect(keysFold(page)).toHaveClass(/\bopen\b/);
     expect(await js(page, 'NOVA.live')).toBe(false);
     await js(page, 'closePrefs(true);true');
     expect(app.consoleErrors).toEqual([]);
@@ -1189,77 +1212,64 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a voice or style picked during a talk says Saved, then that Nova switches, then Now in use', async ({ app }) => {
+  test('during a talk picks wait for Apply, and Apply sends one restyle for everything that changed', async ({ app }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
-    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';window.__nr=desktop.helm.novaRestyle;window.__restyles=0;window.__seqs=[];desktop.helm.novaRestyle=s=>{__restyles++;__seqs.push(s);return Promise.resolve(true)};true");
+    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';window.__nr=desktop.helm.novaRestyle;window.__restyles=0;desktop.helm.novaRestyle=s=>{__restyles++;return Promise.resolve(true)};true");
     try {
       await openNova(page);
       await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
-      // no talk: "Saved." beside the Voice column, gone after about 2 s
+      const bar = page.locator('.prefs .nv-ab');
+      // no talk: Apply saves, nothing to restyle
       const other = await js<string>(page, "novaVoiceList().find(v=>v.id!==novaPrefs().voice).id");
       await voice(page, other).locator('.pick').click();
-      const note = page.locator('.prefs [data-nv-saved=voice]');
-      await expect(note).toHaveText('Saved.');
-      await expect(note).toHaveClass(/\bon\b/);
-      await expect(note).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
+      await apply(page).click();
+      await expect(bar).toHaveClass(/\bdone\b/);
+      await expect(bar.locator('[data-nv-abt]')).toHaveText('Applied');
+      await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>p.voice)')).toBe(other);
       expect(await js(page, '__restyles')).toBe(0);
-      // a talk (fed by hand): the switch waits for Nova, then Rust says it is in use
-      await js(page, "NOVA.live=true;window.__id=++NOVA.sess;true");
+      // a talk (fed by hand): picks change nothing until Apply, the bar says when she switches
+      await js(page, "NOVA.live=true;window.__id=++NOVA.sess;novaPaint();true");
+      await expect(page.locator('.prefs [data-nv-st=talk]')).toBeVisible();
       await persona(page, 'coach').click();
-      const pn = page.locator('.prefs [data-nv-saved=persona]');
-      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
-      await expect.poll(() => js(page, '__restyles')).toBe(1);
-      // it stays up until Rust answers (its fade is only a last resort, far off), not the 2 s of a plain "Saved."
-      expect(await js<number>(page, "document.querySelector('.prefs [data-nv-saved=persona]')._until-performance.now()")).toBeGreaterThan(20_000);
-      const s1 = await js<number>(page, '__seqs[0]');
-      // a later save waits for its own answer: the first one's restyled leaves it waiting
       await humor(page, 3).click();
-      await expect.poll(() => js(page, '__restyles')).toBe(2);
-      await js(page, `novaEvent(__id,{t:'restyled',seq:${s1},changed:true});true`);
-      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
-      await js(page, `novaEvent(__id,{t:'restyled',seq:${s1 + 1},changed:true});true`);
-      await expect(pn).toHaveText('Now in use.');
-      await expect(pn).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
-      // a pick changed back before it applied: Rust says nothing had to change, plain "Saved."
-      await persona(page, 'plain').click();
-      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
-      await js(page, "novaEvent(__id,{t:'restyled',seq:__seqs[__seqs.length-1],changed:false});true");
-      await expect(pn).toHaveText('Saved.');
-      await expect(pn).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
-      // your own words: saved as you type, sent to the talk only when you are done (leaving the box, Ctrl+Enter,
-      // closing Settings), never per pause
+      await expect(bar.locator('[data-nv-abt]')).toHaveText('2 changes not applied');
+      await expect(bar.locator('[data-nv-abs]')).toHaveText('Nova switches when she finishes speaking.');
+      expect(await js(page, '__restyles')).toBe(0);
+      // Apply: one save, one restyle for both
+      await apply(page).click();
+      await expect.poll(() => js(page, '__restyles')).toBe(1);
+      await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>[p.persona,p.humor])')).toEqual(['coach', 3]);
+      expect(await js(page, 'novaChanged()')).toEqual([]);
+      // your own words: typed into the draft, Ctrl+Enter applies them with one restyle
       await persona(page, 'custom').click();
-      const n0 = await js<number>(page, '__restyles');
       await page.locator('.prefs [data-nv-custom]').focus();
-      for (const words of ['Talk like a pirate', 'Talk like a pirate, briefly']) {
+      for (const words of ['Talk like a pirate', 'Talk like a pirate, briefly'])
         await js(page, `(()=>{const t=document.querySelector('.prefs [data-nv-custom]');t.value=${JSON.stringify(words)};t.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
-        await expect.poll(() => js<boolean>(page, '!NOVA.saveT&&!NOVA.saveP')).toBe(true);
-      }
-      expect(await js<number>(page, '__restyles')).toBe(n0);
+      expect(await js(page, '__restyles')).toBe(1);
       await page.keyboard.press('Control+Enter');
-      await expect.poll(() => js<number>(page, '__restyles')).toBe(n0 + 1);
-      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
-      // leaving the box with nothing new sends nothing more
-      await js(page, "document.querySelector('.prefs [data-nv-custom]').blur();true");
-      await expect.poll(() => js<boolean>(page, '!NOVA.saveT&&!NOVA.saveP')).toBe(true);
-      expect(await js<number>(page, '__restyles')).toBe(n0 + 1);
-      await persona(page, 'coach').click();
-      // a device picked during a talk is for the next one
+      await expect.poll(() => js<number>(page, '__restyles')).toBe(2);
+      await expect.poll(() => js(page, 'desktop.helm.novaPrefsGet().then(p=>[p.persona,p.custom])')).toEqual(['custom', 'Talk like a pirate, briefly']);
+      // a device applied during a talk is for the next one: no restyle
+      await fold(page, 'listen');
       await page.locator('.prefs [data-nv-dev=speaker]').selectOption({ index: 1 });
-      await expect(page.locator('.prefs [data-nv-saved=speaker]')).toHaveText('Saved. Used from the next talk.');
-      await page.locator('.prefs [data-nv-dev=speaker]').selectOption({ index: 0 });
-      // the talk ends before the switch: simply saved
-      await voice(page, await js<string>(page, 'novaPrefs().voice')).locator('.pick').click();
-      await persona(page, 'plain').click();
-      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
+      await apply(page).click();
+      await expect.poll(() => js(page, 'novaChanged()')).toEqual([]);
+      expect(await js(page, '__restyles')).toBe(2);
+      // a change from outside (Nova's own nova_settings) is saved at once and restyles; untouched fields follow it
+      await humor(page, 0).click();
+      await js(page, "novaSet({persona:'butler'});true");
+      await expect.poll(() => js<number>(page, '__restyles')).toBe(3);
+      await expect(persona(page, 'butler')).toHaveAttribute('aria-pressed', 'true');
+      expect(await js(page, 'novaChanged()')).toEqual(['humor']);
+      // the talk ends: the strip says so
       await js(page, "novaEvent(__id,{t:'ended',reason:'stopped'});true");
-      await expect(pn).toHaveText('Saved.');
+      await expect(page.locator('.prefs [data-nv-st=talk]')).toHaveCount(0);
       // the log names neither a voice nor a persona
       expect(await js<boolean>(page, `log.text().includes(${JSON.stringify(other)})`)).toBe(false);
     } finally {
-      await js(page, "desktop.helm.novaRestyle=window.__nr;delete window.__nr;closePrefs(true);true");
+      await js(page, "desktop.helm.novaRestyle=window.__nr;delete window.__nr;NOVA.live=false;closePrefs(true);desktop.helm.novaPrefsSet({voice:'charon',persona:'plain',humor:1,custom:''}).then(()=>{NOVA.prefs=null;NOVA.prefsState='';return true})");
     }
     expect(app.consoleErrors).toEqual([]);
   });

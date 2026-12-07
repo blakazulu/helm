@@ -188,9 +188,9 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
       expect(await js<boolean>(page, "/ok-1234|bad-1/.test(document.body.innerHTML+JSON.stringify(localStorage))")).toBe(false);
       await page.keyboard.press('Escape');
       await expect(tour(page)).toHaveCount(0);
-      // the key is in Settings > Google AI keys
-      await js(page, "closePrefs(true);openPrefs();pfShow('novakeys',false);true");
-      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Google AI keys');
+      // the key is in Settings > Nova's keys group
+      await js(page, 'closePrefs(true);novaKeysOpen();true');
+      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
       await expect(page.locator('.prefs [data-nova-id]').filter({ hasText: '1234' })).toHaveCount(1);
       await expect(page.locator('.prefs [data-nova-id]')).toHaveCount(1);
       await js(page, 'closePrefs(true);true');

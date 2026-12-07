@@ -294,6 +294,16 @@ test.describe('NOVA AI and the gather (app)', { tag: ['@app', '@nova'] }, () => 
       await run(page, 'nova_settings', { voice: before === 'kore' ? 'Puck' : 'Kore' });
       await js(page, 'novaPrefsFlush().then(()=>true)');
       expect(await js<number>(page, '__rs')).toBe(0);
+      // Settings > Nova open with a draft (round 44 A): Nova's own change is in use at once, the user's touched field stays
+      // in the draft, the untouched voice follows
+      await js(page, "openPrefs();pfShow('nova',false);novaEdit('humor',novaPrefs().humor===3?0:3);true");
+      await run(page, 'nova_settings', { voice: 'Leda' });
+      await js(page, 'novaPrefsFlush().then(()=>true)');
+      expect(await js(page, 'novaChanged()')).toEqual(['humor']);
+      expect(await js(page, 'novaDraft().voice')).toBe('leda');
+      await expect(page.locator('.prefs [data-nv-v=leda]')).toHaveClass(/\buse\b/);
+      await js(page, 'closePrefs(true);true');
+      expect(await js(page, 'novaChanged()')).toEqual([]);
       // live: the save asks for a restyle (no session runs in Rust here, so it answers false)
       await js(page, 'NOVA.live=true;true');
       const r = await run(page, 'nova_settings', { voice: 'Charon' });
