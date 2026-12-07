@@ -234,6 +234,7 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     expect(await js(page, 'SET.novaCaps')).toBe(false);
     expect(await js<boolean>(page, "NOVA.cap.classList.contains('nocap')")).toBe(true);
     await page.mouse.click(hit.x, hit.y, { button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
     expect((await menuItems(page))[2]).toMatchObject({ sub: '', checked: 'false' });
     // Start a talk is a click on NOVA AI from the menu
     await item(page, 'Start a talk').click();
@@ -248,6 +249,7 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
     await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
     await page.locator('#nova-ai').click({ button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
     expect((await menuItems(page))[1].nm).toBe('Show Nova');
     await item(page, 'Show Nova').click();
     expect(await js<boolean>(page, 'novaVisible()')).toBe(true);
@@ -263,6 +265,7 @@ bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide 
     // (only the label is read: no talk runs)
     await js(page, 'NOVA.live=true;true');
     await page.locator('#nova-ai').click({ button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
     expect((await menuItems(page))[0].nm).toBe('End the talk');
     // Nova settings opens Settings > Nova
     await item(page, 'Nova settings').click();

@@ -611,6 +611,8 @@ boardBodies.push(['the ball goes into every corner, NOVA_EDGE px in; the box han
     for (const [cx, cy] of [[1, 0], [0, 0], [0, 1], [1, 1]]) {
       // asked for a place far outside: kept with the ball inside, at the corner's margin
       await putNova(page, cx ? 99999 : -99999, cy ? 99999 : -99999, size);
+      // the box takes its new size in the next drawn frame: the hit area is read once it has it
+      await expect.poll(() => js<number>(page, 'NOVA.cur')).toBe(size);
       const b = await ball(page);
       expect(await ballInside(page), `${size} px at ${cx},${cy}`).toBe(true);
       expect(Math.abs((cx ? b.W - b.x : b.x) - (b.r + b.e)), `${size} px at ${cx},${cy}`).toBeLessThan(1);

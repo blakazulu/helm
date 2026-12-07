@@ -13624,7 +13624,8 @@ async function novaOnTalk(wake,via){
   if(NOVA.starting)return;
   log.info('nova','talk toggle',{via,to:'start'});
   /* a stop asked for from here until nova_start answers (a second click, hiding Nova, the tour) is kept in stopWanted */
-  NOVA.starting=true;NOVA.stopWanted=false;
+  /* the tap counts from here, not from when the keys were read: a double click's second click lands while it starts */
+  NOVA.starting=true;NOVA.stopWanted=false;NOVA.tapAt=now;
   try{
     let keys=[];
     try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
@@ -13652,7 +13653,8 @@ async function novaOnTalk(wake,via){
       return;}
     /* stopped while it was starting (or Nova went away meanwhile): end it now that Rust has it */
     if((NOVA.stopWanted||!novaCanTalk())&&NOVA.sess===id&&NOVA.live)novaStop();
-  }finally{NOVA.starting=false;}
+  /* a stop wanted for a start that made no talk is spent: it never counts against a later talk's microphone */
+  }finally{NOVA.starting=false;if(!NOVA.live)NOVA.stopWanted=false;}
 }
 /* one event of session id (older sessions' late events are dropped). Levels only set NOVA.lvIn (no DOM work);
    captions come at most 10 times a second (Rust's limit). The log gets kinds, reasons and counts, never the text */
@@ -13685,7 +13687,7 @@ function novaEvent(id,m){
 function novaEnded(reason){
   /* calls still running are off: Rust answers none of them any more */
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
-  NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
+  NOVA.live=false;NOVA.stopWanted=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   /* a voice or style still waiting to switch is simply saved: the next talk starts with it */
   novaSavedSettle(null,false);
   log.info('nova','session ended',{reason,...NOVA.talks});
