@@ -184,6 +184,8 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     // pairing: the code goes to adb pair and is never kept
     await cc.locator('.pf-head [data-mx=pair-toggle]').click();
     const form = cc.locator('form[data-form=pair]');
+    // the form gives its first field the focus 200 ms after it opens: a field filled before that loses its text to it
+    await expect(form.locator('[name=name]')).toBeFocused();
     await form.locator('[name=name]').fill('Galaxy S23');
     await form.locator('[name=ip]').fill('192.168.1.57');
     await form.locator('[name=pport]').fill('42817');
@@ -248,6 +250,8 @@ test.describe('machine strip, Control center and dock windows (app)', { tag: ['@
     await cc.locator('.pf-it[data-sec=watches]').click();
     await cc.locator('.pf-head [data-mx=wt-form]').click();
     const f = cc.locator('form[data-form=watch]');
+    // the form gives its first field the focus 200 ms after it opens: a field filled before that loses its text to it
+    await expect(f.locator('[name=name]')).toBeFocused();
     await f.locator('[name=name]').fill('state file');
     await f.locator('[name=cmd]').fill('type state.txt');
     await f.locator('[name=cwd]').fill(path.join(root, 'notes'));

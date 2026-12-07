@@ -155,6 +155,8 @@ bodies.push(['the arrow tab shows only while the pointer rests on the middle of 
 
   // outside the strip: too far right, too high, too low
   for (const [x, yy] of [[40, y], [5, Math.round(y * 0.4)], [5, Math.round(y * 1.6)]]) {
+    // by way of x=40, so the pointer never crosses the middle of the edge on its way (a slow crossing is a rest there)
+    await page.mouse.move(40, yy, { steps: 2 });
     await page.mouse.move(x, yy, { steps: 3 });
     expect(await tabQuiet(page), `${x},${yy}`).toBe(true);
   }
