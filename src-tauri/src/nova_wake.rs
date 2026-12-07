@@ -128,10 +128,17 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 pub fn clean(w: NovaWake) -> NovaWake {
     NovaWake {
         on: w.on,
+        chosen: w.chosen,
         threshold: w.threshold.clamp(5, 99),
         patience: w.patience.clamp(1, 10),
         refractory_ms: w.refractory_ms.clamp(500, 10_000),
     }
+}
+
+/// Whether the listener runs: the switch on (on until the user chose), the three model files
+/// there, and a Google AI key saved (a wake could start no talk without one).
+pub fn wants(w: &NovaWake, installed: bool, keyless: bool) -> bool {
+    w.is_on() && installed && !keyless
 }
 
 /// The settings as the detector uses them.
@@ -714,6 +721,8 @@ const ST_NOMIC: u8 = 4;
 const ST_ERROR: u8 = 5;
 /// Another Helm on this PC is the listening one.
 const ST_OTHER: u8 = 6;
+/// On, the files there, but no Google AI key saved: nothing listens until one is.
+const ST_NOKEY: u8 = 7;
 
 fn state_word(s: u8) -> &'static str {
     match s {
@@ -723,6 +732,7 @@ fn state_word(s: u8) -> &'static str {
         ST_NOMIC => "nomic",
         ST_ERROR => "error",
         ST_OTHER => "other",
+        ST_NOKEY => "nokey",
         _ => "off",
     }
 }
@@ -730,13 +740,13 @@ fn state_word(s: u8) -> &'static str {
 /// What Settings > Nova shows of the wake word.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct WakeInfo {
-    /// The switch.
+    /// The switch as it counts (`NovaWake::is_on`: on until the user chose).
     pub on: bool,
     /// The three model files are there.
     pub installed: bool,
     /// The ones that are not, by file name.
     pub missing: Vec<&'static str>,
-    /// `off`, `nomodel` (on, files missing), `starting`, `listening`, `paused` (a talk, the
+    /// `off`, `nomodel` (on, files missing), `nokey` (on, files there, no Google AI key saved), `starting`, `listening`, `paused` (a talk, the
     /// page's hold, the quiet time after a wake), `nomic`, `error` (the models did not load),
     /// `other` (another Helm on this PC is the listening one).
     pub state: &'static str,
@@ -1133,7 +1143,8 @@ impl Wake {
 
     /// The switch, the files and the listener's state.
     pub fn info(&self) -> WakeInfo {
-        let on = settings::load().nova_wake.on;
+        let s = settings::load();
+        let on = s.nova_wake.is_on();
         let missing = missing_now();
         let installed = missing.is_empty();
         let running = self.shared.alive.load(Ordering::Acquire);
@@ -1142,6 +1153,8 @@ impl Wake {
             "off"
         } else if !installed {
             "nomodel"
+        } else if s.nova_keys.is_empty() {
+            "nokey"
         } else if running || st == ST_ERROR {
             state_word(st)
         } else {
@@ -1157,13 +1170,15 @@ impl Wake {
         }
     }
 
-    /// Saves the switch. Turning it on without the model files is refused (`ENOMODEL`).
+    /// Saves the switch as the user's choice (it stays so across restarts). Turning it on
+    /// without the model files is refused (`ENOMODEL`).
     pub fn set(&self, on: bool, busy: Busy) -> Result<WakeInfo, String> {
         if on && !missing_now().is_empty() {
             return Err("ENOMODEL".into());
         }
         settings::update(|s| {
             s.nova_wake.on = on;
+            s.nova_wake.chosen = true;
             Ok(())
         })?;
         Ok(self.apply(busy, false))
@@ -1179,11 +1194,15 @@ impl Wake {
         *lock(&self.shared.waker) = None;
     }
 
-    /// Starts or stops the listener by the settings file and the model files; `restart` starts
-    /// a running one again (the microphone changed).
+    /// Starts or stops the listener by the settings file (the switch, a Google AI key saved) and
+    /// the model files; `restart` starts a running one again (the microphone changed). Called
+    /// again when a key is added or removed.
     pub fn apply(&self, busy: Busy, restart: bool) -> WakeInfo {
-        let w = clean(settings::load().nova_wake);
-        let want = w.on && missing_now().is_empty();
+        let s = settings::load();
+        let w = clean(s.nova_wake);
+        let installed = missing_now().is_empty();
+        let keyless = s.nova_keys.is_empty();
+        let want = wants(&w, installed, keyless);
         let mut run = lock(&self.run);
         let alive = run.as_ref().is_some_and(|r| !r.thread.is_finished());
         if alive && want && !restart {
@@ -1211,7 +1230,7 @@ impl Wake {
                 }
             }
         } else {
-            self.shared.set_state(ST_OFF);
+            self.shared.set_state(if w.is_on() && installed && keyless { ST_NOKEY } else { ST_OFF });
         }
         drop(run);
         self.info()
@@ -1405,14 +1424,27 @@ mod tests {
     }
 
     #[test]
+    fn it_listens_when_on_with_the_files_and_a_key() {
+        let fresh = NovaWake::default();
+        assert!(wants(&fresh, true, false), "on until the user chooses");
+        assert!(!wants(&fresh, false, false), "no model files: nothing listens");
+        assert!(!wants(&fresh, true, true), "no key: nothing listens");
+        // the old default saved before the user could choose: on
+        assert!(wants(&NovaWake { on: false, ..NovaWake::default() }, true, false));
+        // an off the user chose stays off; an on they chose is on
+        assert!(!wants(&NovaWake { on: false, chosen: true, ..NovaWake::default() }, true, false));
+        assert!(wants(&NovaWake { on: true, chosen: true, ..NovaWake::default() }, true, false));
+    }
+
+    #[test]
     fn settings_stay_within_their_limits() {
         let d = NovaWake::default();
-        assert!(!d.on, "off by default");
+        assert!(d.is_on() && !d.chosen, "on until the user chooses");
         assert_eq!((d.threshold, d.patience, d.refractory_ms), (50, 3, 2000));
         assert_eq!(clean(d.clone()), d);
-        let wild = clean(NovaWake { on: true, threshold: 0, patience: 0, refractory_ms: 0 });
+        let wild = clean(NovaWake { on: true, chosen: true, threshold: 0, patience: 0, refractory_ms: 0 });
         assert_eq!((wild.threshold, wild.patience, wild.refractory_ms), (5, 1, 500));
-        let wild = clean(NovaWake { on: true, threshold: 255, patience: 200, refractory_ms: u32::MAX });
+        let wild = clean(NovaWake { on: true, chosen: true, threshold: 255, patience: 200, refractory_ms: u32::MAX });
         assert_eq!((wild.threshold, wild.patience, wild.refractory_ms), (99, 10, 10_000));
         let c = Cfg::of(&d);
         assert_eq!(c, cfg(0.5, 3, 2000));

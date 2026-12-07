@@ -7,8 +7,9 @@ import { logFiles, sandboxData, sandboxLogs } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
- * "Hey Nova", the wake word (Settings > Nova, "Wake on Hey Nova"; Rust nova_wake.rs). Off by default. The app listens
- * only while the switch is on, on this PC (the microphone in shared mode, three small models), and a wake starts the
+ * "Hey Nova", the wake word (Settings > Nova, "Wake on Hey Nova"; Rust nova_wake.rs). On until the user chooses (the
+ * user, 2026-12-07; an old saved off the user never chose counts as on). The app listens only while the switch is on,
+ * the model files are there and a Google AI key is saved, on this PC (the microphone in shared mode, three small models), and a wake starts the
  * same talk as a click on Nova. The models are not part of Helm: it looks for melspectrogram.onnx,
  * embedding_model.onnx and hey_nova.onnx in <data>\wake and says "Wake word model not installed" with Open folder
  * when one is missing. Sandbox mode never opens a microphone: its listener hears only what nova_wake_feed feeds it,
@@ -45,7 +46,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await js(app.page, 'closePrefs(true);desktop.helm.novaWakeSet(false).then(()=>true,()=>true)');
   });
 
-  test('off by default; without the model files it says so, opens the folder, and cannot be turned on', async ({ app, sandbox }) => {
+  test('on by default; without the model files it says so, opens the folder, nothing listens, and it cannot be turned on again once off', async ({ app, sandbox }) => {
     const { page } = app;
     await openNova(page);
     // the row: what it does, and that the microphone stays open and nothing leaves the PC
@@ -53,10 +54,16 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await expect(row(page)).toContainText('The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard.');
     // and that it is not exact
     await expect(row(page)).toContainText('Words that sound like it can start a talk too.');
-    await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
-    // Rust: off, nothing runs, all three files missing
-    expect(await info(page)).toEqual({ on: false, installed: false, missing: FILES, state: 'off', wakes: 0, chunks: 0 });
+    // on, as the user never chose; nothing runs without the files (sandbox mode never opens a microphone anyway)
+    await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
+    expect(await info(page)).toEqual({ on: true, installed: false, missing: FILES, state: 'nomodel', wakes: 0, chunks: 0 });
     await expect(row(page).locator('[data-nw=miss]')).toHaveText('Wake word model not installed');
+    // it can be turned off, and that is the user's choice, saved
+    await expect(sw(page)).toBeEnabled();
+    await sw(page).click();
+    await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(() => wakeOf(sandbox)).toMatchObject({ on: false, chosen: true });
+    expect(await info(page)).toMatchObject({ on: false, state: 'off' });
     await expect(sw(page)).toBeDisabled();
     // Open folder makes Helm's wake folder (sandbox mode opens no Explorer window)
     const dir = path.join(sandboxData(sandbox), 'wake');
@@ -67,7 +74,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     expect(await js<string>(page, 'desktop.helm.novaWakeSet(true).then(()=>"on",e=>novaCode(e))')).toBe('ENOMODEL');
     expect((await tool(page, { wake: true })).error).toMatch(/model is not installed/);
     expect((await info(page)).on).toBe(false);
-    expect(fs.existsSync(path.join(sandboxData(sandbox), 'settings.json')) ? wakeOf(sandbox)?.on ?? false : false).toBe(false);
+    expect(wakeOf(sandbox).on).toBe(false);
     // no dashes or emojis in the row
     expect(await row(page).innerText()).not.toMatch(/[\u2013\u2014\u{1F300}-\u{1FAFF}]/u);
     expect(app.consoleErrors).toEqual([]);
@@ -91,7 +98,12 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     // on: saved in Helm's settings file with the default numbers; these files are no models, and the row says so
     await sw(page).click();
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => wakeOf(sandbox)).toEqual({ on: true, threshold: 50, patience: 3, refractory_ms: 2000 });
+    await expect.poll(() => wakeOf(sandbox)).toEqual({ on: true, chosen: true, threshold: 50, patience: 3, refractory_ms: 2000 });
+    // no Google AI key yet: nothing listens, and the row says when it will
+    expect((await info(page)).state).toBe('nokey');
+    await expect(row(page).locator('[data-nw=note]')).toHaveText('Helm listens once a Google AI key is saved in Settings > Google AI keys.');
+    // a key saved: the listener starts (these files are no models, so it says so)
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
     await expect.poll(async () => (await info(page)).state, { timeout: 10_000 }).toBe('error');
     // the row heard it from Rust's state event (nothing here reads the state again)
     await expect.poll(() => js(page, 'NWK.state'), { timeout: 10_000 }).toBe('error');
@@ -108,6 +120,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     const lines = (await js<string>(page, 'log.text()')).split('\n').filter((l) => /wake/.test(l));
     expect(lines.length).toBeGreaterThan(0);
     expect(lines.join('\n')).not.toContain('.helm-e2e');
+    await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -157,15 +170,16 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     if (root) await removeSandbox(root);
   });
 
-  test('the phrase starts the talk a click starts, Nova stays hidden, and the listener pauses while it runs', async () => {
+  test('on by default: it listens once a key is saved, the phrase starts the talk a click starts, Nova stays hidden, and the listener pauses while it runs', async () => {
     const { page } = app;
-    expect(await info(page)).toEqual({ on: false, installed: true, missing: [], state: 'off', wakes: 0, chunks: 0 });
+    // on, as the user never chose, but no key yet: nothing listens
+    expect(await info(page)).toEqual({ on: true, installed: true, missing: [], state: 'nokey', wakes: 0, chunks: 0 });
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
-    // by voice: Nova's own settings tool turns it on
-    const on = await tool(page, { wake: true });
-    expect(on.said, JSON.stringify(on)).toBe('Wake word on.');
-    expect(wakeOf(root).on).toBe(true);
+    // a key saved starts it, and the user's choice is still open (nothing written as chosen)
     await expect.poll(state, { timeout: 10_000 }).toBe('listening');
+    expect(fs.existsSync(path.join(sandboxData(root), 'settings.json')) ? wakeOf(root)?.chosen ?? false : false).toBe(false);
+    // by voice it is already on
+    expect((await tool(page, { wake: true })).said).toBe('Already so.');
     expect((await tool(page, {})).said).toMatch(/, wake word on\.$/);
     // quiet sound is not the phrase: all of it was scored (1.2 s is 15 pieces of 80 ms) and nothing woke
     const quiet = await scored();
@@ -243,17 +257,23 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     // of what was fed while it was held not one piece was scored
     expect(await info(page)).toMatchObject({ wakes, chunks: held });
     await js(page, 'closePrefs(true);true');
-    // no key: the wake is heard, a toast says why nothing starts, Settings stays closed
+    // no key: nothing listens (a wake could start no talk), nothing is scored, and a key brings it back
     await noKeys();
+    await expect.poll(state).toBe('nokey');
+    const keyless = await scored();
     await feed(1200, 0.9);
-    await expect(page.locator('#toast')).toHaveText('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Google AI keys.', { timeout: 10_000 });
-    expect((await info(page)).wakes).toBe(wakes + 1);
-    expect(await js<boolean>(page, '!PF.el&&!NOVA.live')).toBe(true);
-    // a click right after that wake is a talk like any other: the page did not say "wake", so Rust plays no chime
-    // and hands nothing over, however short ago the phrase was
-    const [chimes, handovers, ends] = [rust(CHIME).length, rust(HANDED).length, rust(ENDED).length];
+    expect(await info(page)).toMatchObject({ wakes, chunks: keyless });
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
-    await js(page, 'novaOnTalk();true');
+    await expect.poll(state, { timeout: 10_000 }).toBe('listening');
+    // a wake talk, then a click soon after it is a talk like any other: the page did not say "wake", so Rust plays no
+    // chime and hands nothing over
+    await feed(1200, 0.9);
+    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 10_000 }).toBe(true);
+    await js(page, 'novaStop();true');
+    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
+    await expect.poll(state, { timeout: 10_000 }).toBe('listening');
+    const [chimes, handovers, ends] = [rust(CHIME).length, rust(HANDED).length, rust(ENDED).length];
+    await js(page, 'NOVA.tapAt=-1e9;novaOnTalk();true');
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 10_000 }).toBe(true);
     await js(page, 'novaStop();true');
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
@@ -265,7 +285,7 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     // off by voice
     expect((await tool(page, { wake: false })).said).toBe('Wake word off.');
     await expect.poll(state).toBe('off');
-    expect(wakeOf(root).on).toBe(false);
+    expect(wakeOf(root)).toMatchObject({ on: false, chosen: true });
     expect((await tool(page, { wake: 'off' })).said).toBe('Already so.');
     expect(app.consoleErrors).toEqual([]);
   });

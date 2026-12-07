@@ -42,8 +42,13 @@ pub struct AppSettings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NovaWake {
-    /// Listen for "Hey Nova" while Helm runs. Off by default.
+    /// Listen for "Hey Nova" while Helm runs. Counts only once the user chose (`chosen`): until
+    /// then it is on (the user, 2026-12-07; `is_on`).
     pub on: bool,
+    /// The user turned the switch on or off (Settings > Nova, Nova's `nova_settings`). A file
+    /// from before this field has none, so a saved `on: false` the user never chose counts as
+    /// never chosen, and the wake word is on.
+    pub chosen: bool,
     /// The score, in percent (5 to 99), an 80 ms frame needs to count.
     pub threshold: u8,
     /// How many frames in a row must reach it (1 to 10).
@@ -56,7 +61,14 @@ impl Default for NovaWake {
     /// The numbers the model's evaluation picked (2026-12-07): 0.5 for three frames in a row,
     /// about one false wake in two hours of other audio.
     fn default() -> Self {
-        NovaWake { on: false, threshold: 50, patience: 3, refractory_ms: 2000 }
+        NovaWake { on: true, chosen: false, threshold: 50, patience: 3, refractory_ms: 2000 }
+    }
+}
+
+impl NovaWake {
+    /// The switch as it counts: what the user chose, on until they chose.
+    pub fn is_on(&self) -> bool {
+        !self.chosen || self.on
     }
 }
 
@@ -380,23 +392,40 @@ mod tests {
     }
 
     #[test]
-    fn the_wake_word_is_off_by_default_and_keeps_its_numbers() {
-        assert_eq!(AppSettings::default().nova_wake, NovaWake { on: false, threshold: 50, patience: 3, refractory_ms: 2000 });
+    fn the_wake_word_is_on_until_the_user_chooses_and_keeps_its_numbers() {
+        assert_eq!(
+            AppSettings::default().nova_wake,
+            NovaWake { on: true, chosen: false, threshold: 50, patience: 3, refractory_ms: 2000 }
+        );
+        assert!(AppSettings::default().nova_wake.is_on());
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("settings.json");
         // an old file without it, and one that names only the switch
         std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
-        assert!(!load_from(&f).nova_wake.on);
+        assert!(load_from(&f).nova_wake.is_on());
         std::fs::write(&f, r#"{ "nova_wake": { "on": true } }"#).unwrap();
         assert_eq!(load_from(&f).nova_wake, NovaWake { on: true, ..NovaWake::default() });
-        // numbers the user wrote stay when the switch changes
+        // a saved off from before the user could choose (the old default): on
+        std::fs::write(&f, r#"{ "nova_wake": { "on": false, "threshold": 50, "patience": 3, "refractory_ms": 2000 } }"#).unwrap();
+        assert!(load_from(&f).nova_wake.is_on());
+        // an off the user chose stays off across a reload, and numbers the user wrote stay
         std::fs::write(&f, r#"{ "nova_wake": { "on": true, "threshold": 80, "patience": 2 } }"#).unwrap();
         update_at(&f, |s| {
             s.nova_wake.on = false;
+            s.nova_wake.chosen = true;
             Ok(())
         })
         .unwrap();
-        assert_eq!(load_from(&f).nova_wake, NovaWake { on: false, threshold: 80, patience: 2, refractory_ms: 2000 });
+        let w = load_from(&f).nova_wake;
+        assert_eq!(w, NovaWake { on: false, chosen: true, threshold: 80, patience: 2, refractory_ms: 2000 });
+        assert!(!w.is_on());
+        // and an on the user chose is on
+        update_at(&f, |s| {
+            s.nova_wake.on = true;
+            Ok(())
+        })
+        .unwrap();
+        assert!(load_from(&f).nova_wake.is_on());
     }
 
     #[test]

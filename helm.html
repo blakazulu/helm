@@ -4010,8 +4010,9 @@ function novaStudioClick(t){
 
 /* ---- Settings > Nova, "Wake on Hey Nova" (the wake word) ----
    The Helm app listens for the phrase in Rust (nova_wake.rs: the microphone in shared mode, three small models run on
-   this PC, nothing sent anywhere) only while this switch is on. It is off by default and kept in Helm's settings file
-   (nova_wake.on; the threshold and the patience live there too, with no control yet). The models are not part of Helm:
+   this PC, nothing sent anywhere) only while this switch is on, the model files are there and a Google AI key is saved ("nokey" otherwise). It is on
+   until the user chooses (the user, 2026-12-07; nova_wake.on with nova_wake.chosen, Rust's is_on) and kept in Helm's
+   settings file (the threshold and the patience live there too, with no control yet). The models are not part of Helm:
    Rust looks for melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in <app data>\wake and says which are
    missing; then the row says "Wake word model not installed" with Open folder, and the switch cannot be turned on.
    NWK is what Rust said last ({on, installed, missing, state}); it is read when Helm starts, when the section opens
@@ -4034,6 +4035,7 @@ const novaWakeFolderShown=()=>novaWakeMiss()||(NWK.on&&NWK.state==='error');
 const novaWakeLocked=()=>!NWK.known||NWK.busy||(novaWakeMiss()&&!NWK.on);
 function novaWakeNotes(){
   if(novaWakeMiss())return '<small class="nu-hit" data-nw="miss">Wake word model not installed</small><small>Put melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in Helm\'s wake folder, then come back here.</small>';
+  if(NWK.on&&NWK.state==='nokey')return '<small data-nw="note">Helm listens once a Google AI key is saved in Settings > Google AI keys.</small>';
   if(NWK.on&&NWK.state==='nomic')return '<small class="nu-hit" data-nw="note">No microphone found. Helm tries again every few seconds.</small>';
   if(NWK.on&&NWK.state==='error')return '<small class="nu-hit" data-nw="note">The wake word model could not be loaded. Check the files in Helm\'s wake folder.</small>';
   if(NWK.on&&NWK.state==='other')return '<small data-nw="note">Another Helm window is listening.</small>';

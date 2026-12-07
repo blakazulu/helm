@@ -1684,27 +1684,44 @@ pub async fn nova_keys() -> Result<Vec<nova::KeyInfo>, String> {
     .await?
 }
 
-/// Stores a key (its secret in Credential Manager) and adds it to the end of the list.
+/// Stores a key (its secret in Credential Manager) and adds it to the end of the list. The wake
+/// word listens only with a key saved, so it is applied again (the first key starts it).
 #[tauri::command]
-pub async fn nova_key_add(label: String, key: String) -> Result<nova::KeyInfo, String> {
+pub async fn nova_key_add(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    label: String,
+    key: String,
+) -> Result<nova::KeyInfo, String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
     blocking(move || {
-        timed_with("nova", "key added", OkLevel::Info, |kv| {
+        let r = timed_with("nova", "key added", OkLevel::Info, |kv| {
             let (info, count) = nova::key_add(&label, &key)?;
             kv.num("count", count);
             Ok(info)
-        })
+        });
+        wake.apply(wake_busy(&session), false);
+        r
     })
     .await?
 }
 
-/// Removes a key: its secret and its place in the list.
+/// Removes a key: its secret and its place in the list. The last key gone ends the wake word's
+/// listener.
 #[tauri::command]
-pub async fn nova_key_remove(id: String) -> Result<(), String> {
+pub async fn nova_key_remove(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    id: String,
+) -> Result<(), String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
     blocking(move || {
-        timed_with("nova", "key removed", OkLevel::Info, |kv| {
+        let r = timed_with("nova", "key removed", OkLevel::Info, |kv| {
             kv.num("count", nova::key_remove(&id)?);
             Ok(())
-        })
+        });
+        wake.apply(wake_busy(&session), false);
+        r
     })
     .await?
 }
