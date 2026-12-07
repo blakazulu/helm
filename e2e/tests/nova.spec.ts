@@ -494,6 +494,8 @@ async function novaUp(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
+  // a show the user asks for flies out of NOVA AI (round 43 A): wait for it to land
+  await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
 }
 /** Puts Nova at a size and a center (board coordinates), as kept. */
 const putNova = (page: Page, x: number, y: number, size: number) => js(page, `NOVA.want=${size};NOVA.x=${x};NOVA.y=${y};novaClampAll();NOVA.ease=NOVA.size;true`);
@@ -656,14 +658,16 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   await js(page, "NOVA.morph(NOVA.geo.name==='torus'?'helix':'torus');NOVA.geo.next=1e9;true");
   expect(await js(page, 'novaResting()')).toBe(false);
   await expect.poll(() => js<boolean>(page, 'novaResting()'), { timeout: 5000 }).toBe(true);
-  // hidden: no loop at all
+  // hidden: no loop at all, once the flight into NOVA AI has landed
   await js(page, 'novaShow(false)');
+  await expect.poll(() => js<boolean>(page, '!NOVA.fly&&!document.querySelector(".nova-fly")'), { timeout: 5_000 }).toBe(true);
   const f1 = await frames(page);
   await page.waitForTimeout(500);
   expect(await frames(page)).toBe(f1);
   expect(await js(page, 'NOVA.raf||NOVA.tm')).toBe(0);
   await js(page, 'novaShow(true)');
   await expect.poll(() => frames(page)).toBeGreaterThan(f1 + 2);
+  await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
   // Helm not visible (minimized)
   await js(page, "Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));true");
   try {
@@ -725,8 +729,8 @@ boardBodies.push(['captions are plain text in two lines and a notice line, never
   await expect(capLine(page, 'you')).toHaveCount(1);
   await js(page, "novaCaption('');true");
   await expect(page.locator('#nova .nova-cap.on')).toHaveCount(0);
-  // the mic chip is off outside a session
-  await expect(page.locator('.nova-mic.on')).toHaveCount(0);
+  // NOVA AI is off outside a talk
+  await expect(page.locator('#nova-ai.on')).toHaveCount(0);
   expect(errors).toEqual([]);
 }]);
 
@@ -778,48 +782,57 @@ boardBodies.push(['"Show what you and Nova say" off hides your words and Nova\'s
   expect(errors).toEqual([]);
 }]);
 
-boardBodies.push(['the Mic on chip sits in the middle of the top bar (the demo: the top middle of the page) and never takes the mouse', async (page, errors, w) => {
+boardBodies.push(['NOVA AI sits in the middle of the top bar (the demo: the top middle of the page), red only while the mic is on, and never turns the swarm red', async (page, errors, w) => {
   await novaUp(page);
+  const btn = page.locator('#nova-ai');
+  await expect(btn).toBeVisible();
+  await expect(btn).toHaveText('NOVA AI');
+  // the old chip is gone, and the button is not inside Nova
+  await expect(page.locator('.nova-mic')).toHaveCount(0);
+  await expect(page.locator('#nova #nova-ai')).toHaveCount(0);
+  // a real button: the talk key, its tooltip and key tip, pressed state
+  await expect(btn).toHaveAttribute('data-key', 'nova.talk');
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  expect(await btn.evaluate((e) => getComputedStyle(e).pointerEvents)).not.toBe('none');
+  expect(await js<string>(page, "NOVA.btn.dataset.tip||NOVA.btn.dataset.tl||''")).toMatch(/Talk to Nova/);
+  expect(await js<boolean>(page, "/Ctrl\\+Shift\\+Q/.test(NOVA.btn.dataset.kbd||NOVA.btn.dataset.tl||NOVA.btn.title||'')")).toBe(true);
+  const red = () => js<boolean>(page, "getComputedStyle(NOVA.btn).boxShadow.includes('rgba(255, 59, 48')");
   try {
-    await js(page, 'novaMic(true);true');
-    const chip = page.locator('.nova-mic.on');
-    await expect(chip).toBeVisible();
-    await expect(chip).toHaveText('Mic on');
-    // not inside Nova any more
-    await expect(page.locator('#nova .nova-mic')).toHaveCount(0);
-    expect(await chip.evaluate((e) => getComputedStyle(e).pointerEvents)).toBe('none');
-    const g = await js<{ cx: number; cy: number; vw: number; top: number; bot: number; inBar: boolean }>(
+    // the microphone open to Google: red, pressed; the swarm keeps its colors
+    await js(page, "NOVA.__f=getComputedStyle(NOVA.el).filter;novaMic(true);true");
+    await expect(page.locator('#nova-ai.on')).toBeVisible();
+    await expect(btn).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(red).toBe(true);
+    expect(await js(page, 'getComputedStyle(NOVA.el).filter===NOVA.__f&&!NOVA.el.classList.contains("on")')).toBe(true);
+    const g = await js<{ cx: number; cy: number; vw: number; inBar: boolean }>(
       page,
-      "(()=>{const r=NOVA.micEl.getBoundingClientRect(),b=document.getElementById('topbar')?.getBoundingClientRect();return{cx:r.left+r.width/2,cy:r.top+r.height/2,vw:innerWidth,top:b?b.top:0,bot:b?b.bottom:0,inBar:NOVA.micEl.parentNode.id==='topbar'}})()",
+      "(()=>{const r=NOVA.btn.getBoundingClientRect();return{cx:r.left+r.width/2,cy:r.top+r.height/2,vw:innerWidth,inBar:NOVA.btn.parentNode.id==='topbar'}})()",
     );
     // centered over the whole window
     expect(Math.abs(g.cx - g.vw / 2)).toBeLessThan(1.5);
     if (w === 'app') {
       expect(g.inBar).toBe(true);
-      // vertically centered in the bar, after the slide-in
       await expect
-        .poll(() => js<number>(page, "(()=>{const r=NOVA.micEl.getBoundingClientRect(),b=document.getElementById('topbar').getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-(b.top+b.bottom)/2)})()"))
+        .poll(() => js<number>(page, "(()=>{const r=NOVA.btn.getBoundingClientRect(),b=document.getElementById('topbar').getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-(b.top+b.bottom)/2)})()"))
         .toBeLessThan(1.5);
-      // the bar under the chip is the bar (so it still drags the window)
-      expect(await js(page, `document.elementFromPoint(${g.cx},${g.cy})?.closest('#topbar')?.id`)).toBe('topbar');
       // never over the bar's buttons; too little room drops the label, the dot stays
       const clear = () =>
         js<boolean>(
           page,
-          "(()=>{const m=NOVA.micEl.getBoundingClientRect();return [...document.getElementById('topbar').children].filter(c=>c!==NOVA.micEl).every(c=>{const r=c.getBoundingClientRect();return !r.width||r.right<=m.left||r.left>=m.right})})()",
+          "(()=>{const m=NOVA.btn.getBoundingClientRect();return [...document.getElementById('topbar').children].filter(c=>c!==NOVA.btn).every(c=>{const r=c.getBoundingClientRect();return !r.width||r.right<=m.left||r.left>=m.right})})()",
         );
       expect(await clear()).toBe(true);
-      // the window buttons reach to 30 px right of the middle (as on a narrow window at a large text size)
-      await js(page, "document.querySelector('#topbar .tb-ctl').style.width=(innerWidth/2-30)+'px';novaMicFit();true");
+      await js(page, "document.querySelector('#topbar .tb-ctl').style.width=(innerWidth/2-30)+'px';novaBtnFit();true");
       try {
-        expect(await js<boolean>(page, "NOVA.micEl.classList.contains('short')")).toBe(true);
-        await expect(chip).toBeVisible();
-        expect(await js<string>(page, "getComputedStyle(NOVA.micEl.querySelector('span')).display")).toBe('none');
+        expect(await js<boolean>(page, "NOVA.btn.classList.contains('short')")).toBe(true);
+        await expect(btn).toBeVisible();
+        expect(await js<string>(page, "getComputedStyle(NOVA.btn.querySelector('span')).display")).toBe('none');
+        expect(await js<string>(page, "getComputedStyle(NOVA.btn.querySelector('i')).display")).not.toBe('none');
         expect(await clear()).toBe(true);
       } finally {
-        await js(page, "document.querySelector('#topbar .tb-ctl').style.width='';novaMicFit();true");
+        await js(page, "document.querySelector('#topbar .tb-ctl').style.width='';novaBtnFit();true");
       }
-      expect(await js<boolean>(page, "NOVA.micEl.classList.contains('short')")).toBe(false);
+      expect(await js<boolean>(page, "NOVA.btn.classList.contains('short')")).toBe(false);
     } else {
       expect(g.inBar).toBe(false);
       expect(g.cy).toBeLessThan(40);
@@ -827,7 +840,16 @@ boardBodies.push(['the Mic on chip sits in the middle of the top bar (the demo: 
   } finally {
     await js(page, 'novaMic(false);true');
   }
-  await expect(page.locator('.nova-mic.on')).toHaveCount(0);
+  await expect(page.locator('#nova-ai.on')).toHaveCount(0);
+  await expect(btn).toHaveAttribute('aria-pressed', 'false');
+  // Nova turned off: no button; on again: back
+  await js(page, 'SET.nova=false;applySettings(true);true');
+  try {
+    await expect(btn).toBeHidden();
+  } finally {
+    await js(page, 'SET.nova=true;applySettings(true);true');
+  }
+  await expect(btn).toBeVisible();
   expect(errors).toEqual([]);
 }]);
 
@@ -893,7 +915,7 @@ const noKeys = (page: Page) => js(page, 'desktop.helm.novaKeys().then(l=>Promise
 
 /*
  * Nova talks (phase 2, round 37 A): a click on Nova starts a Rust voice session; its events (state, level, heard, said,
- * notice, ended) drive the sphere, the "Mic on" chip and the caption lines. Sandbox mode runs a scripted session with no
+ * notice, ended) drive the sphere, the NOVA AI button and the caption lines. Sandbox mode runs a scripted session with no
  * microphone, speaker or network: listening, Heard "Good morning", speaking, Said "Good morning. Ready when you are.",
  * listening, then the quiet end 2 s later. A key secret starting "quota-" is out of quota on every rung (the notices walk
  * the ladder, the session ends "limit"), "bad-" is refused (the next key is used). The spy records every event but levels.
@@ -931,19 +953,19 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await click(page);
     await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
     expect(await js(page, 'NOVA.live')).toBe(true);
-    // the microphone is open to Google: the chip says so
-    await expect(page.locator('.nova-mic.on')).toBeVisible();
-    await expect(page.locator('.nova-mic')).toHaveText('Mic on');
+    // the microphone is open to Google: NOVA AI is red and pressed
+    await expect(page.locator('#nova-ai.on')).toBeVisible();
+    await expect(page.locator('#nova-ai')).toHaveAttribute('aria-pressed', 'true');
     // your words, then Nova's answer
     await expect(capLine(page, 'you')).toContainText('Good morning', { timeout: 15_000 });
     await expect(capLine(page, 'you').locator('b')).toHaveText('You');
     await expect(capLine(page, 'say')).toContainText('Good morning. Ready when you are.', { timeout: 15_000 });
     await expect(capLine(page, 'say').locator('b')).toHaveText('Nova');
-    // the quiet end: resting, not live, the chip gone
+    // the quiet end: resting, not live, NOVA AI grey again
     await expect.poll(() => ended(page), { timeout: 20_000 }).toBe('quiet');
     expect(await js(page, 'NOVA.live')).toBe(false);
     expect(await js(page, 'NOVA.state')).toBe('resting');
-    await expect(page.locator('.nova-mic.on')).toHaveCount(0);
+    await expect(page.locator('#nova-ai.on')).toHaveCount(0);
     // the order Rust sent: listening and speaking states, the heard words before the answer, ended last
     const ev = await events(page);
     const states = ev.filter((e) => e.t === 'state').map((e) => e.s);
@@ -977,7 +999,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
     expect(await js(page, 'NOVA.live')).toBe(false);
     expect(await js(page, 'NOVA.state')).toBe('resting');
-    await expect(page.locator('.nova-mic.on')).toHaveCount(0);
+    await expect(page.locator('#nova-ai.on')).toHaveCount(0);
     // nothing more arrives: no answer from the stopped session
     const n = (await events(page)).length;
     await page.waitForTimeout(3000);
@@ -1041,28 +1063,28 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
     const wrote = await js<number>(page, "(()=>{let n=0;const w=__mt.sess.write;__mt.sess.write=(...a)=>{n++;return w.apply(__mt.sess,a)};micClick(__mt);__mt.sess.write=w;return n})()");
     expect(wrote).toBe(0);
-    await expect(page.locator('#toast')).toHaveText('Nova is listening. Click Nova to end it first.');
+    await expect(page.locator('#toast')).toHaveText('Nova is listening. Click NOVA AI to end it first.');
     expect(await js(page, '__mt.mic.st')).toBe('idle');
     await click(page);
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('hiding Nova while the click is still reading the keys starts no session', async ({ app }) => {
+  test('turning Nova off while the click is still reading the keys starts no session', async ({ app }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
-    // the key list answers slowly, so the hide lands while novaOnTalk waits on it; the chip is watched the whole time
+    // the key list answers slowly, so the switch lands while novaOnTalk waits on it; NOVA AI is watched the whole time
     await js(
       page,
       "window.__nk=desktop.helm.novaKeys;desktop.helm.novaKeys=()=>new Promise(r=>setTimeout(r,800)).then(()=>__nk());" +
-        "window.__micOn=0;window.__mo=new MutationObserver(()=>{if(NOVA.micEl.classList.contains('on'))__micOn++});__mo.observe(NOVA.micEl,{attributes:true});true",
+        "window.__micOn=0;window.__mo=new MutationObserver(()=>{if(NOVA.btn.classList.contains('on'))__micOn++});__mo.observe(NOVA.btn,{attributes:true});true",
     );
     try {
       await click(page);
       expect(await js(page, 'NOVA.starting')).toBe(true);
-      await js(page, 'document.activeElement?.blur?.()');
-      await page.keyboard.press('Control+Shift+KeyY');
+      // (hiding Nova no longer stops a talk: round 43 A; turning it off does)
+      await js(page, 'SET.nova=false;applySettings(true);true');
       await expect(page.locator('#nova')).toBeHidden();
       await expect.poll(() => js(page, 'NOVA.starting'), { timeout: 5_000 }).toBe(false);
       // give a session that started anyway the time to show itself
@@ -1071,6 +1093,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       expect(await events(page)).toEqual([]);
       expect(await js(page, '__micOn')).toBe(0);
       // the tour's hold during the key read: no session either
+      await js(page, 'SET.nova=true;applySettings(true);true');
       await novaUp(page);
       await click(page);
       expect(await js(page, 'NOVA.starting')).toBe(true);
@@ -1090,10 +1113,10 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('the Mic on chip follows the microphone, not the state', async ({ app }) => {
+  test('NOVA AI turns red with the microphone, not the state', async ({ app }) => {
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
-    const chip = page.locator('.nova-mic.on');
+    const chip = page.locator('#nova-ai.on');
     // a session as the page sees it, fed by hand: the microphone opens while it still connects (resting)
     await js(page, "NOVA.live=true;window.__id=++NOVA.sess;novaEvent(__id,{t:'mic',on:true});true");
     await expect(chip).toBeVisible();
@@ -1117,7 +1140,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       await js(page, "desktop.helm.novaStop=()=>Promise.resolve(false);NOVA.live=true;++NOVA.sess;novaMic(true);novaSetState('listening');novaStop();true");
       await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
       expect(await js(page, 'NOVA.state')).toBe('resting');
-      await expect(page.locator('.nova-mic.on')).toHaveCount(0);
+      await expect(page.locator('#nova-ai.on')).toHaveCount(0);
       // a stop that found one waits for its ended event
       await js(page, "desktop.helm.novaStop=()=>Promise.resolve(true);NOVA.live=true;++NOVA.sess;novaMic(true);novaSetState('listening');novaStop();true");
       await page.waitForTimeout(300);
@@ -1131,8 +1154,8 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('hiding Nova ends the session', async ({ app }) => {
-    test.setTimeout(60_000);
+  test('hiding Nova keeps the talk, its captions move under NOVA AI, and NOVA AI starts and ends a talk; the tour and turning Nova off end it', async ({ app }) => {
+    test.setTimeout(90_000);
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
     await click(page);
@@ -1140,8 +1163,38 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await js(page, 'document.activeElement?.blur?.()');
     await page.keyboard.press('Control+Shift+KeyY');
     await expect(page.locator('#nova')).toBeHidden();
-    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
-    expect(await ended(page)).toBe('stopped');
+    // the dots fly into the button; the talk goes on
+    expect(await js(page, '!!NOVA.fly')).toBe(true);
+    await expect.poll(() => js<boolean>(page, '!NOVA.fly&&!document.querySelector(".nova-fly")'), { timeout: 5_000 }).toBe(true);
+    await page.waitForTimeout(1000);
+    expect(await js(page, 'NOVA.live')).toBe(true);
+    expect(await ended(page)).toBe(null);
+    await expect(page.locator('#nova-ai.on')).toBeVisible();
+    // the captions show under the button
+    await expect(page.locator('.nova-capdock .nova-cap')).toHaveCount(1);
+    await expect(page.locator('.nova-capdock .nova-cap.on .nova-you:not(.off)')).toContainText('Good morning', { timeout: 15_000 });
+    // a click on NOVA AI ends it, Nova stays hidden
+    await page.locator('#nova-ai').click();
+    await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
+    await expect(page.locator('#nova-ai.on')).toHaveCount(0);
+    expect(await js(page, 'novaVisible()')).toBe(false);
+    // and starts one, still hidden
+    await js(page, 'window.__ev=[];true');
+    await page.locator('#nova-ai').click();
+    await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
+    expect(await js(page, 'novaVisible()')).toBe(false);
+    // shown again: the captions go back under Nova
+    await js(page, 'novaShow(true);true');
+    await expect(page.locator('#nova .nova-cap')).toHaveCount(1);
+    await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
+    // Nova turned off ends it
+    await js(page, 'SET.nova=false;applySettings(true);true');
+    try {
+      await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
+      expect(await ended(page)).toBe('stopped');
+    } finally {
+      await js(page, 'SET.nova=true;applySettings(true);true');
+    }
     // the tour's hold ends one too
     await novaUp(page);
     await js(page, 'window.__ev=[];true');
@@ -1396,7 +1449,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     );
   /** Holds the swarm on a shape (no timed morphs), settled. */
   const holdShape = (page: Page, name: string) => js(page, `NOVA.morph('${name}');NOVA.geo.mt=NOVA_MORPH;NOVA.geo.next=1e9;true`);
-  /** CSS px between the lit dots and the caption lines below them (the Mic on chip is in the top bar now). */
+  /** CSS px between the lit dots and the caption lines below them (the NOVA AI button is in the top bar). */
   const gaps = (page: Page) =>
     js<{ cap: number }>(
       page,
@@ -1546,8 +1599,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await expect.poll(() => js(page, 'NOVA.state'), { timeout: 10_000 }).toBe('working');
     // what Nova hands to Claude shows in the notice line
     await expect(capLine(page, 'ntc')).toContainText('נשלח ל-Claude');
-    // the demo has no microphone: no chip
-    await expect(page.locator('.nova-mic.on')).toHaveCount(0);
+    // the demo's talk lights NOVA AI as a real one does
+    await expect(page.locator('#nova-ai.on')).toBeVisible();
     // at the end it rests again
     await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 30_000 }).toBe('resting:false');
     // a click while it plays stops it

@@ -216,7 +216,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   // Nova has the microphone: refused
   await js(page, 'NOVA.live=true');
   await page.keyboard.press('Control+Shift+KeyU');
-  await expect.poll(() => toastText(page)).toBe('Nova is listening. Click Nova to end it first.');
+  await expect.poll(() => toastText(page)).toBe('Nova is listening. Click NOVA AI to end it first.');
   await expect(mic).toHaveAttribute('data-st', 'idle');
   await js(page, 'NOVA.live=false');
   // a terminal in front
@@ -228,7 +228,7 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   expect(real(errors)).toEqual([]);
 }]);
 
-bodies.push(['talk to Nova: shows Nova when hidden, then talks as a click does; off says so', async (page, errors) => {
+bodies.push(['talk to Nova: talks as a click on NOVA AI does, and a hidden Nova stays hidden; off says so', async (page, errors) => {
   await ready(page);
   await js(page, 'window.__talk=0;window.__ot=novaOnTalk;novaOnTalk=()=>{window.__talk++}');
   try {
@@ -236,11 +236,17 @@ bodies.push(['talk to Nova: shows Nova when hidden, then talks as a click does; 
     expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
     await js(page, "tiles.find(t=>t.term&&t.state!=='dead').term.focus()");
     await page.keyboard.press('Control+Shift+KeyQ');
-    await expect.poll(() => js<boolean>(page, 'novaVisible()')).toBe(true);
-    expect(await js<number>(page, 'window.__talk')).toBe(1);
-    // shown already: only talks
-    await page.keyboard.press('Control+Shift+KeyQ');
+    await expect.poll(() => js<number>(page, 'window.__talk')).toBe(1);
+    // round 43 A: the key no longer shows Nova; a hidden Nova talks
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+    // a click on NOVA AI is the same
+    await page.locator('#nova-ai').click();
     await expect.poll(() => js<number>(page, 'window.__talk')).toBe(2);
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+    // shown: the key only talks
+    await js(page, 'novaShow(true)');
+    await page.keyboard.press('Control+Shift+KeyQ');
+    await expect.poll(() => js<number>(page, 'window.__talk')).toBe(3);
     // the sphere says both keys
     expect(await js<string>(page, 'NOVA.hit.title')).toBe('Nova: click or Ctrl+Shift+Q to talk, drag to move, scroll to resize. Ctrl+Shift+Y shows or hides it');
     // Nova turned off
@@ -248,7 +254,7 @@ bodies.push(['talk to Nova: shows Nova when hidden, then talks as a click does; 
     await board(page);
     await page.keyboard.press('Control+Shift+KeyQ');
     await expect.poll(() => toastText(page)).toBe('Nova is off. Turn it on in Settings > Nova');
-    expect(await js<number>(page, 'window.__talk')).toBe(2);
+    expect(await js<number>(page, 'window.__talk')).toBe(3);
   } finally {
     await js(page, 'SET.nova=true;novaOnTalk=window.__ot;delete window.__ot;novaShow(false);true');
   }

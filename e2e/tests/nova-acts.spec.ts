@@ -102,8 +102,8 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act.description).toContain('\napp.drift: Start or stop Drift, a game');
   expect(act.description).toContain('\nwin.max: ');
   expect(act.description).not.toContain('win.fill');
-  // hiding Nova would end the talk unanswered; the tour waits for the talk's end (its Nova step holds Nova)
-  expect(act.description).not.toContain('app.nova');
+  // Nova shows and hides itself (round 43 A: a hidden Nova talks on); the tour waits for the talk's end (its Nova step holds Nova)
+  expect(act.description).toContain('\napp.nova: ');
   expect(act.description).toContain('\napp.tour: Start the welcome tour (it starts once this talk ends)');
   // the app-only actions only where they run
   if (w === 'app') expect(act.description).toContain('\nfile.app: ');

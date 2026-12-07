@@ -1,0 +1,275 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+
+/**
+ * Round 43 A (mockups/round43/a-gather.html): hiding Nova gathers its dots into the NOVA AI button in the top bar
+ * (quadratic curves, staggered, shrinking, about 1.25 s, a gold ring on the button as the last ones land); showing is
+ * the reverse. The flight draws on a temporary .nova-fly canvas that exists only while it runs (NOVA.fly), and nothing
+ * runs once it lands. Reduced motion: the same overlay, a fade only, no ring. Hiding keeps a talk going (its captions
+ * move to .nova-capdock under the button). The start, the automation gate, the tour's hold and turning Nova off change
+ * at once, with no flight. nova_settings (Nova's own tool) reads and changes its voice, personality, humor, captions,
+ * shown or hidden and size, at once and with no approval.
+ */
+
+type World = 'app' | 'demo';
+type Body = (page: Page, errors: string[], w: World) => Promise<void>;
+const bodies: [string, Body][] = [];
+const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
+type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; needs_approval?: boolean };
+const run = (page: Page, name: string, args: unknown) =>
+  js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
+const landed = (page: Page) => js<boolean>(page, '!NOVA.fly&&!document.querySelector(".nova-fly")');
+
+async function shown(page: Page) {
+  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
+  await expect(page.locator('#nova')).toBeVisible();
+  await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+}
+async function putBack(page: Page) {
+  if (page.isClosed()) return;
+  await js(
+    page,
+    "if(NOVA.demo)novaDemo();SET.nova=true;SET.novaCaps=true;NOVA.want=NOVA_SIZE;" +
+      "NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.auto=true;novaApply();novaFlyEnd();true",
+  );
+  await expect(page.locator('#nova')).toBeHidden();
+}
+
+bodies.push(['a hide gathers the dots into NOVA AI on a temporary canvas, rings the button, then nothing runs; a show is the reverse', async (page, errors) => {
+  await shown(page);
+  await js(
+    page,
+    "window.__land=0;window.__mo=new MutationObserver(()=>{if(NOVA.btn.classList.contains('land'))__land++});__mo.observe(NOVA.btn,{attributes:true,attributeFilter:['class']});true",
+  );
+  try {
+    await js(page, 'novaShow(false);true');
+    // hidden at once (the key's state), the flight on its own canvas over the board, under the top bar
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+    expect(await js<boolean>(page, '!!NOVA.fly&&NOVA.fly.goal===0')).toBe(true);
+    const cv = await js<{ n: number; z: string; pe: string; inBody: boolean }>(
+      page,
+      "(()=>{const c=document.querySelectorAll('.nova-fly');const s=c[0]&&getComputedStyle(c[0]);return{n:c.length,z:s?.zIndex,pe:s?.pointerEvents,inBody:c[0]?.parentNode===document.body}})()",
+    );
+    expect(cv).toEqual({ n: 1, z: '23', pe: 'none', inBody: true });
+    // about 1.25 s, then the canvas is gone and the loop stops
+    const t0 = Date.now();
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    expect(Date.now() - t0).toBeGreaterThan(700);
+    await expect.poll(() => js<number>(page, '__land')).toBeGreaterThan(0);
+    await expect.poll(() => js(page, 'NOVA.raf||NOVA.tm')).toBe(0);
+    const f = await js<number>(page, 'NOVA.frames');
+    await page.waitForTimeout(400);
+    expect(await js<number>(page, 'NOVA.frames')).toBe(f);
+    // the log names the flight, never what is on screen
+    expect(await js<boolean>(page, '/flight/.test(log.text())')).toBe(true);
+    // showing flies out of the button: Nova is there at once, its own canvases wait for the dots
+    await js(page, 'novaShow(true);true');
+    expect(await js<boolean>(page, "novaVisible()&&!!NOVA.fly&&NOVA.fly.goal===1&&NOVA.el.classList.contains('fly')")).toBe(true);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    expect(await js<boolean>(page, "NOVA.el.classList.contains('fly')")).toBe(false);
+    // reversed mid-flight: the same flight turns back, one canvas only
+    await js(page, 'novaShow(false);true');
+    await page.waitForTimeout(300);
+    await js(page, 'novaShow(true);true');
+    expect(await js<number>(page, "document.querySelectorAll('.nova-fly').length")).toBe(1);
+    expect(await js<number>(page, 'NOVA.fly.goal')).toBe(1);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(true);
+  } finally {
+    await js(page, 'window.__mo?.disconnect();true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the Settings switch flies the same way; the automation gate, the tour hold and turning Nova off do not fly', async (page, errors) => {
+  await shown(page);
+  try {
+    await js(page, "PF.last='nova';openPrefs();true");
+    const sw = page.locator('.prefs [data-sw=novaShow]');
+    await sw.click();
+    await expect(sw).toHaveAttribute('aria-checked', 'false');
+    expect(await js<boolean>(page, '!!NOVA.fly')).toBe(true);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    await sw.click();
+    expect(await js<boolean>(page, '!!NOVA.fly&&novaVisible()')).toBe(true);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+  } finally {
+    await js(page, 'closePrefs(true);true');
+  }
+  // turning Nova off: gone at once
+  await js(page, 'SET.nova=false;applySettings(true);true');
+  try {
+    expect(await js<boolean>(page, "!NOVA.fly&&NOVA.el.hidden&&NOVA.btn.hidden")).toBe(true);
+  } finally {
+    await js(page, 'SET.nova=true;applySettings(true);true');
+  }
+  await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+  // the tour's hold shows and hides at once
+  await js(page, 'novaShow(false);novaFlyEnd();true');
+  await js(page, 'novaHold(true);true');
+  try {
+    expect(await js<boolean>(page, 'novaVisible()&&!NOVA.fly')).toBe(true);
+  } finally {
+    await js(page, 'novaHold(false);true');
+  }
+  expect(await js<boolean>(page, '!novaVisible()&&!NOVA.fly')).toBe(true);
+  // the automation gate: at once
+  await shown(page);
+  await putBack(page);
+  expect(await js<boolean>(page, '!NOVA.fly')).toBe(true);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Helm going out of view ends a flight at once', async (page, errors) => {
+  await shown(page);
+  await js(page, 'novaShow(false);true');
+  expect(await js<boolean>(page, '!!NOVA.fly')).toBe(true);
+  await js(page, "Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));true");
+  try {
+    expect(await landed(page)).toBe(true);
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+  } finally {
+    await js(page, "delete document.hidden;document.dispatchEvent(new Event('visibilitychange'));true");
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['nova_settings answers the settings and changes only what was asked, at once, with no approval', async (page, errors, w) => {
+  await shown(page);
+  const before = await js<{ voice: string; persona: string; humor: number }>(page, '({...novaPrefs()})');
+  try {
+    // the catalog has it, with the voices and their genders; never a key
+    const decl = await js<{ description: string; parameters: { properties: Record<string, unknown> } }>(
+      page,
+      "novaTools().find(t=>t.name==='nova_settings')",
+    );
+    expect(decl.description).toMatch(/female: .*Kore/);
+    expect(Object.keys(decl.parameters.properties).sort()).toEqual(['captions', 'humor', 'persona', 'shown', 'size', 'voice']);
+    expect(JSON.stringify(decl)).not.toMatch(/api.?key/i);
+    // no arguments: what it is now
+    const now = await run(page, 'nova_settings', {});
+    expect(now.ok).toBe(true);
+    expect(now.said).toMatch(/^Voice \w+ \((female|male|neutral)\), personality \w+, humor [a-z ]+, captions on, Nova shown, size \d+ px\.$/);
+    // several at once
+    const r = await run(page, 'nova_settings', { voice: 'Kore', persona: 'coach', humor: 'plenty', captions: false, size: 'smallest' });
+    expect(r.needs_approval).toBeUndefined();
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.said).toMatch(/^Voice Kore, /);
+    expect(r.said).toContain('personality Coach');
+    expect(r.said).toContain('captions off');
+    expect(r.said).toContain('size 420 px');
+    const p = await js<{ voice: string; persona: string; humor: number }>(page, 'novaPrefs()');
+    expect([p.voice, p.persona, p.humor]).toEqual(['kore', 'coach', 2]);
+    expect(await js(page, 'SET.novaCaps')).toBe(false);
+    expect(await js<boolean>(page, "NOVA.cap.classList.contains('nocap')")).toBe(true);
+    expect(await js(page, 'Math.round(NOVA.want)')).toBe(420);
+    // the same again: nothing changes
+    expect((await run(page, 'nova_settings', { voice: 'kore', captions: 'off' })).said).toBe('Already so.');
+    // bad words are refused and change nothing
+    expect((await run(page, 'nova_settings', { voice: 'Bobby', captions: true })).error).toMatch(/no voice called/);
+    expect(await js(page, 'SET.novaCaps')).toBe(false);
+    expect((await run(page, 'nova_settings', { persona: 'pirate' })).error).toMatch(/straight, wisecracker/);
+    expect((await run(page, 'nova_settings', { size: 'huge' })).error).toMatch(/bigger, smaller/);
+    // hiding itself: the dots fly, the talk would go on
+    const h = await run(page, 'nova_settings', { shown: false });
+    expect(h.said).toBe('Hidden.');
+    expect(await js<boolean>(page, '!novaVisible()&&!!NOVA.fly')).toBe(true);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    expect((await run(page, 'nova_settings', { shown: true, captions: true, size: 'default' })).ok).toBe(true);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    expect(await js<boolean>(page, 'novaVisible()&&SET.novaCaps===true&&Math.round(NOVA.want)===NOVA_SIZE')).toBe(true);
+    // helm_action can show and hide Nova too now
+    expect(await js<boolean>(page, "!NOVA_SKIP['app.nova']&&novaActable('app.nova')")).toBe(true);
+    // the log has the settings' names, never a voice or a personality
+    const txt = await js<string>(page, 'log.text()');
+    const lines = txt.split('\n').filter((l) => /settings/.test(l) && /changed/.test(l));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(/kore|coach|plenty/i.test(lines.join('\n'))).toBe(false);
+    if (w === 'app') {
+      // saved where Settings saves them: Rust has the pick
+      await expect.poll(() => js<string>(page, 'NOVA.prefsState'), { timeout: 5_000 }).toBe('read');
+    }
+  } finally {
+    await js(page, `novaSet(${JSON.stringify({ voice: before.voice, persona: before.persona, humor: before.humor })});SET.novaCaps=true;applySettings(true);true`);
+    if (w === 'app') await js(page, 'novaPrefsFlush().then(()=>true)');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+test.describe('NOVA AI and the gather (app)', { tag: ['@app', '@nova'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  test.afterEach(async ({ app }) => putBack(app.page));
+  for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+
+  test('a running talk hears a new voice from its next reply: the page asks Rust to restyle it', async ({ app }) => {
+    const { page } = app;
+    await shown(page);
+    await expect.poll(() => js<string>(page, '(novaPrefsRead(),NOVA.prefsState)'), { timeout: 5_000 }).toBe('read');
+    const before = await js<string>(page, 'novaPrefs().voice');
+    await js(page, "window.__rs=0;window.__nr=desktop.helm.novaRestyle;desktop.helm.novaRestyle=()=>{__rs++;return __nr()};true");
+    try {
+      // not live: saved, nothing to restyle
+      await run(page, 'nova_settings', { voice: before === 'kore' ? 'Puck' : 'Kore' });
+      await js(page, 'novaPrefsFlush().then(()=>true)');
+      expect(await js<number>(page, '__rs')).toBe(0);
+      // live: the save asks for a restyle (no session runs in Rust here, so it answers false)
+      await js(page, 'NOVA.live=true;true');
+      const r = await run(page, 'nova_settings', { voice: 'Charon' });
+      expect(r.said).toContain('from your next reply');
+      await js(page, 'novaPrefsFlush().then(()=>true)');
+      await expect.poll(() => js<number>(page, '__rs')).toBe(1);
+      expect(await js<boolean>(page, '__nr()')).toBe(false);
+    } finally {
+      await js(page, `NOVA.live=false;desktop.helm.novaRestyle=window.__nr;novaSet({voice:${JSON.stringify(before)}});novaPrefsFlush().then(()=>true)`);
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('NOVA AI and the gather (demo)', { tag: ['@demo', '@nova'] }, () => {
+  test.afterEach(async ({ preview }) => putBack(preview.page));
+  for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+
+  test('a click on NOVA AI plays the demo talk with Nova hidden, its captions under the button, and stops it', async ({ preview }) => {
+    const { page } = preview;
+    await shown(page);
+    await js(page, 'novaShow(false);true');
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    await page.locator('#nova-ai').click();
+    await expect(page.locator('#nova-ai.on')).toBeVisible();
+    await expect(page.locator('#nova-ai')).toHaveAttribute('aria-pressed', 'true');
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+    // the script steps with Nova hidden (the loop runs, nothing is drawn) and the words show under the button
+    await expect(page.locator('.nova-capdock .nova-cap.on .nova-you:not(.off)')).toContainText('Hey Nova', { timeout: 10_000 });
+    // the swarm never turns red: there is none on screen, and shown again it keeps its colors
+    await js(page, 'novaShow(true);true');
+    await expect(page.locator('#nova .nova-cap')).toHaveCount(1);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    expect(await js<boolean>(page, "!NOVA.el.classList.contains('on')&&getComputedStyle(NOVA.el).filter==='none'")).toBe(true);
+    await page.locator('#nova-ai').click();
+    await expect(page.locator('#nova-ai.on')).toHaveCount(0);
+    expect(await js<boolean>(page, '!NOVA.demo')).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('reduced motion: the hide and show fade in place, no ring', async ({ preview }) => {
+    const { page } = preview;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await shown(page);
+      await js(page, "window.__land=0;window.__mo=new MutationObserver(()=>{if(NOVA.btn.classList.contains('land'))__land++});__mo.observe(NOVA.btn,{attributes:true,attributeFilter:['class']});true");
+      await js(page, 'novaShow(false);true');
+      expect(await js<boolean>(page, '!!NOVA.fly')).toBe(true);
+      await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+      expect(await js<number>(page, '__land')).toBe(0);
+      // the mic dot does not pulse
+      await js(page, 'novaMic(true);true');
+      expect(await js<string>(page, "getComputedStyle(NOVA.btn.querySelector('i')).animationName")).toBe('none');
+      await js(page, 'novaMic(false);window.__mo.disconnect();true');
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
