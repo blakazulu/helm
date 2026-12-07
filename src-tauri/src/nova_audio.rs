@@ -567,8 +567,8 @@ pub fn choose(names: &[String], default: Option<&str>, picked: Option<&str>) -> 
 // ---- resampling -----------------------------------------------------------------------------
 
 /// Mono samples from one rate to another, in any lengths (rubato's FFT resampler in fixed
-/// 10 ms chunks; the rest waits for the next call).
-struct Rate {
+/// 10 ms chunks; the rest waits for the next call). The wake listener (`nova_wake`) uses it too.
+pub(crate) struct Rate {
     fft: Option<Fft<f32>>,
     chunk: usize,
     pending: Vec<f32>,
@@ -576,7 +576,7 @@ struct Rate {
 }
 
 impl Rate {
-    fn new(from: u32, to: u32) -> Result<Rate, String> {
+    pub(crate) fn new(from: u32, to: u32) -> Result<Rate, String> {
         if from == 0 || to == 0 {
             return Err("EAUDIO: a sample rate of 0".into());
         }
@@ -591,7 +591,7 @@ impl Rate {
         Ok(Rate { fft: Some(fft), chunk, pending: Vec::with_capacity(chunk * 2), out })
     }
 
-    fn push(&mut self, mono: &[f32], dst: &mut Vec<f32>) {
+    pub(crate) fn push(&mut self, mono: &[f32], dst: &mut Vec<f32>) {
         let Some(fft) = self.fft.as_mut() else {
             dst.extend_from_slice(mono);
             return;
@@ -702,7 +702,7 @@ impl Playback {
 // ---- cpal -----------------------------------------------------------------------------------
 
 /// A stream error that ends the device (the others are glitches or a followed default).
-fn fatal(kind: cpal::ErrorKind) -> bool {
+pub(crate) fn fatal(kind: cpal::ErrorKind) -> bool {
     !matches!(kind, cpal::ErrorKind::DeviceChanged | cpal::ErrorKind::Xrun | cpal::ErrorKind::RealtimeDenied)
 }
 
@@ -732,7 +732,7 @@ pub fn devices() -> Devices {
 }
 
 /// The device to open for `picked`, through `choose`.
-fn find(input: bool, picked: Option<&str>) -> Result<(cpal::Device, DeviceUse), String> {
+pub(crate) fn find(input: bool, picked: Option<&str>) -> Result<(cpal::Device, DeviceUse), String> {
     let none = if input { "ENOMIC" } else { "ENOSPEAKER" };
     let host = cpal::default_host();
     let list: Vec<cpal::Device> = if input {

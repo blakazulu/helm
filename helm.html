@@ -3308,7 +3308,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes wake word hey nova hands free background listening'},
  {id:'novakeys',name:'Google AI keys',c:'#BF5AF2',ic:'shield',k:'google ai key keys api free gemini nova credential manager studio'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
@@ -3397,6 +3397,8 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  /* round 37 A: the microphone and speaker Nova uses (filled by novaPaint once the prefs and devices are read) */
  novaMic:()=>`<div class="pf-row"><div class="lb">Microphone</div><select data-nv-dev="mic" aria-label="Microphone"${novaReady()?'':' disabled'}>${novaDevOpts('mic')}</select></div>`,
  novaSpk:()=>`<div class="pf-row"><div class="lb">Speaker</div><select data-nv-dev="speaker" aria-label="Speaker"${novaReady()?'':' disabled'}>${novaDevOpts('speaker')}</select></div>`,
+ /* the wake word's switch (kept in step by novaWakePaint; see "Settings > Nova, Wake on Hey Nova") */
+ novaWake:()=>novaWakeHTML(),
  /* today's Gemini use (filled by novaUsagePaint once read; see "Settings > Nova, today's Gemini use") */
  novaUsage:()=>`<div data-out="novaUsage">${novaUsageHTML()}</div>`,
  novaKeys:()=>IN_TAURI?`<div data-out="novaKeys">${novaListHTML()}</div><div class="pf-row nova-add"><div class="lb">Add a key</div><input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini" data-act="nova-save">Save</button></div><div class="nova-msg" data-out="novaMsg" role="status"></div>`
@@ -3431,7 +3433,7 @@ function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
     news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow','novaCaps','novaMic','novaSpk']],["Today's Gemini use",['novaUsage']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow','novaCaps','novaMic','novaSpk','novaWake']],["Today's Gemini use",['novaUsage']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -3450,7 +3452,7 @@ function pfSync(){
   const el=PF.el;if(!el)return;
   for(const c of el.querySelectorAll('[data-set]')){const v=String(SET[c.dataset.set]);if(c.value!==v)c.value=v;}
   for(const o of el.querySelectorAll('[data-out=size]'))o.textContent=SET.size+'px';
-  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,nova:SET.nova!==false,novaShow:SET.novaShow!==false,novaCaps:SET.novaCaps!==false,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
+  const on={lite:!!SET.lite,detailedLogs:!!SET.detailedLogs,shiftSearch:!!SET.shiftSearch,notify:SET.notify!==false,notifyText:!!SET.notifyText,claudeRow:SET.claudeRow!==false,nova:SET.nova!==false,novaShow:SET.novaShow!==false,novaCaps:SET.novaCaps!==false,novaWake:NWK.on,startAdmin:ADMIN.start,updateStart:UPS.on,keytips:!KT.off};
   for(const b of el.querySelectorAll('[data-sw]'))b.setAttribute('aria-checked',String(!!on[b.dataset.sw]));
   for(const n of el.querySelectorAll('[data-out=adminNote]'))n.textContent=adminNote();
   for(const b of el.querySelectorAll('[data-act=restart]'))b.hidden=!adminMismatch();
@@ -3569,6 +3571,7 @@ function pfClick(e){
     else if(k==='notifyText'){SET.notifyText=!SET.notifyText;applySettings(true);}
     else if(k==='claudeRow'){SET.claudeRow=SET.claudeRow===false;applySettings(true);}
     else if(k==='nova'||k==='novaShow'||k==='novaCaps'){SET[k]=SET[k]===false;applySettings(true);}
+    else if(k==='novaWake')novaWakeSet(!NWK.on);
     else if(k==='keytips'){KT.off=!KT.off;store.set(KT_KEY,KT.off?'0':'1');if(KT.off)keyTipsHide(true);pfSync();}
     else if(k==='updateStart'){const on=!UPS.on;UPS.on=on;pfSync();
       desktop.helm.updateSettings(on).catch(err=>{UPS.on=!on;pfSync();toast('Could not save the setting: '+(err.message||err));});}
@@ -3595,6 +3598,7 @@ function pfClick(e){
   else if(a==='nova-rm')novaRemove(t.closest('[data-act]').dataset.id);
   else if(a==='nova-studio')desktop.helm.openLink(NOVA_AISTUDIO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='nova-usage-studio')desktop.helm.openLink(NOVA_AISTUDIO_USAGE).catch(e=>toast('Could not open: '+e.message));
+  else if(a==='nova-wake-folder')desktop.helm.novaWakeFolder().catch(e=>toast('Could not open the folder: '+(e?.message||e)));
   else if(a==='conv-add'||a==='conv-rm'||a==='conv-reset'){
     if(a==='conv-add')SHIPCONV.push({p:'',br:'main',before:'',twice:false});
     else if(a==='conv-rm')SHIPCONV.splice(+t.closest('[data-act]').dataset.i,1);
@@ -3858,7 +3862,7 @@ async function novaSample(kind,voice){
 const novaList=()=>{const l=PF.el?.querySelector('[data-nv=list]');if(l)l.innerHTML=novaVoicesHTML();};
 /* opening the section: paints at once from what is known; in the app the saved prefs and the voices are read
    apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
-function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();}
+function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();novaWakeRead();}
 async function novaPrefsRead(){
   if(!IN_TAURI||NOVA.prefsState==='read'||NOVA.prefsState==='reading')return;
   NOVA.prefsState='reading';novaPaint();
@@ -3911,6 +3915,91 @@ function novaStudioClick(t){
   const p=t.closest('[data-nv-p]');if(p){if(p.dataset.nvP!==novaPrefs().persona){novaSet({persona:p.dataset.nvP});if(p.dataset.nvP==='custom')PF.el?.querySelector('[data-nv-custom]')?.focus({preventScroll:true});}return true;}
   const h=t.closest('[data-nv-h]');if(h){if(+h.dataset.nvH!==novaPrefs().humor)novaSet({humor:+h.dataset.nvH});return true;}
   return false;
+}
+
+/* ---- Settings > Nova, "Wake on Hey Nova" (the wake word) ----
+   The Helm app listens for the phrase in Rust (nova_wake.rs: the microphone in shared mode, three small models run on
+   this PC, nothing sent anywhere) only while this switch is on. It is off by default and kept in Helm's settings file
+   (nova_wake.on; the threshold and the patience live there too, with no control yet). The models are not part of Helm:
+   Rust looks for melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in <app data>\wake and says which are
+   missing; then the row says "Wake word model not installed" with Open folder, and the switch cannot be turned on.
+   NWK is what Rust said last ({on, installed, missing, state}); it is read when Helm starts, when the section opens
+   and when Helm gets the focus while the section shows (the files may have been put there meanwhile).
+   A wake (novaWakeHeard) starts the same talk as a click on Nova, never ends one, and changes nothing else: Nova stays
+   shown or hidden as it was. Rust closes the microphone while a talk runs and for two seconds after a wake; the page
+   tells it to hold (novaWakeHold) while Nova is switched off, the tour holds Nova or Claude's dictation records.
+   The demo has no microphone: the row shows there with its switch off and disabled. The log gets states only. */
+const NWK={known:false,on:false,installed:false,missing:[],state:'off',busy:false,held:null};
+const NWK_LABEL='Wake on Hey Nova';
+const novaWakeMiss=()=>NWK.known&&!NWK.installed;
+/* the folder button shows while files are missing or would not load */
+const novaWakeFolderShown=()=>novaWakeMiss()||(NWK.on&&NWK.state==='error');
+/* the switch takes no click before Rust answered, while a change is on its way, or to turn on without the model */
+const novaWakeLocked=()=>!NWK.known||NWK.busy||(novaWakeMiss()&&!NWK.on);
+function novaWakeNotes(){
+  if(novaWakeMiss())return '<small class="nu-hit" data-nw="miss">Wake word model not installed</small><small>Put melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in Helm\'s wake folder, then come back here.</small>';
+  if(NWK.on&&NWK.state==='nomic')return '<small class="nu-hit" data-nw="note">No microphone found. Helm tries again every few seconds.</small>';
+  if(NWK.on&&NWK.state==='error')return '<small class="nu-hit" data-nw="note">The wake word model could not be loaded. Check the files in Helm\'s wake folder.</small>';
+  return '';
+}
+function novaWakeHTML(){
+  if(!IN_TAURI)return `<div class="pf-row top" data-nw="row"><div class="lb">${NWK_LABEL}<small>In the Helm app, saying "Hey Nova" starts a talk without a click. This demo has no microphone.</small></div>${pfSwitch('novaWake',NWK_LABEL,false,true)}</div>`;
+  return `<div class="pf-row top" data-nw="row"><div class="lb">${NWK_LABEL}<small>Say "Hey Nova" to start a talk without a click. The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard.</small><span data-nw="notes">${novaWakeNotes()}</span></div>`+
+    `<button class="mini" data-act="nova-wake-folder"${novaWakeFolderShown()?'':' hidden'}>Open folder</button>${pfSwitch('novaWake',NWK_LABEL,NWK.on,novaWakeLocked())}</div>`;
+}
+/* the open row follows NWK in place (the switch keeps its motion) */
+function novaWakePaint(){
+  const row=IN_TAURI&&PF.el?.querySelector('[data-nw=row]');if(!row)return;
+  const n=row.querySelector('[data-nw=notes]'),h=novaWakeNotes();if(n&&n._h!==h){n._h=h;n.innerHTML=h;}
+  const f=row.querySelector('[data-act=nova-wake-folder]');if(f)f.hidden=!novaWakeFolderShown();
+  const sw=row.querySelector('[data-sw=novaWake]');if(sw){sw.setAttribute('aria-checked',String(NWK.on));sw.disabled=novaWakeLocked();}
+}
+function novaWakeTake(i){
+  if(!i||typeof i!=='object')return;
+  Object.assign(NWK,{known:true,on:!!i.on,installed:!!i.installed,missing:Array.isArray(i.missing)?i.missing.map(String):[],state:String(i.state||'off')});
+  novaWakePaint();
+}
+async function novaWakeRead(){
+  if(!IN_TAURI||!desktop)return;
+  try{novaWakeTake(await desktop.helm.novaWakeGet());}
+  catch(e){log.warn('nova','wake state could not be read',{reason:novaCode(e)});}
+}
+/* the switch (Settings, Nova's own nova_settings): Rust saves it and starts or ends the listener. True when it is as asked */
+async function novaWakeSet(on){
+  on=!!on;if(!IN_TAURI||!desktop||NWK.busy)return false;
+  const was=NWK.on;NWK.busy=true;NWK.on=on;novaWakePaint();
+  let ok=true;
+  try{const i=await desktop.helm.novaWakeSet(on);NWK.busy=false;novaWakeTake(i);log.info('nova','wake switch',{on:NWK.on,state:NWK.state});
+    /* the listener starts on its own thread: whether it found the microphone and loaded the models is read a moment later */
+    if(NWK.on)setTimeout(novaWakeRead,1500);}
+  catch(e){ok=false;NWK.busy=false;NWK.on=was;const c=novaCode(e);log.warn('nova','wake switch not saved',{reason:c});
+    if(c==='ENOMODEL'){toast('Wake word model not installed');novaWakeRead();}
+    else toast('Could not save the setting: '+(e?.message||e),5000);}
+  novaWakePaint();return ok&&NWK.on===on;
+}
+/* tells Rust when the listener must not hear: Nova switched off, the tour holding Nova, Claude's dictation recording
+   (one microphone at a time). Only a change is sent */
+function novaWakeHold(){
+  if(!IN_TAURI||!desktop)return;
+  const on=SET.nova===false||!!NOVA.held||tiles.some(t=>t.mic&&t.mic.st!=='idle');
+  if(on===NWK.held)return;NWK.held=on;
+  desktop.helm.novaWakeHold(on).catch(e=>{NWK.held=null;log.warn('nova','wake hold not sent',{reason:novaCode(e)});});
+}
+/* the phrase was heard (Rust's wake event): a talk starts as from a click. Never while one runs or starts (a wake
+   never ends a talk), while Nova is off or held by the tour, or while Claude's dictation records */
+function novaWakeHeard(){
+  const why=NOVA.live||NOVA.starting?'talking':!novaCanTalk()?'off':tiles.some(t=>t.mic&&t.mic.st!=='idle')?'dictation':'';
+  log.info('nova','wake heard',why?{start:false,why}:{start:true});
+  if(!why)novaOnTalk(true);
+}
+/* from novaInit (the app): the hold first, then the page's channel for wakes, which also starts the listener when its
+   switch is on */
+async function novaWakeInit(){
+  if(!IN_TAURI||!desktop)return;
+  novaWakeHold();
+  try{novaWakeTake(await desktop.helm.novaWakeWatch(m=>{if(m?.t==='wake')novaWakeHeard();}));
+    log.info('nova','wake ready',{on:NWK.on,installed:NWK.installed,state:NWK.state});}
+  catch(e){log.warn('nova','wake could not start',{reason:novaCode(e)});}
 }
 
 /* ---- Settings > Nova, today's Gemini use (the usage meter) ----
@@ -9311,13 +9400,15 @@ function micMount(t){
   const m=t.mic,row=t.slEl;if(!m||!row||m.b.parentNode===row.firstChild)return;
   row.firstChild.prepend(m.b);row.classList.add('has-mic');
 }
-function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.b.remove();t.mic=null;t.slEl?.classList.remove('has-mic');}
+function micRemove(t){if(!t.mic)return;clearTimeout(t.mic.timer);t.mic.b.remove();t.mic=null;t.slEl?.classList.remove('has-mic');novaWakeHold();}
 function micShow(t,st){
   const m=t.mic;if(st==='rec'&&m.st!=='rec')m.since=Date.now();m.st=st;m.b.dataset.st=st;
   const s=Math.floor((Date.now()-m.since)/1000),time=st==='rec'?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'';
   m.b.querySelector('.mic-t').textContent={idle:'Talk',wait:'Starting',rec:time+' Send',busy:'Writing'}[st];
   const say={idle:'Talk to Claude',wait:'Starting the microphone',rec:'Recording. Click to send, Esc cancels',busy:'Writing down what you said'}[st];
   m.b.dataset.key='win.talk';m.b.dataset.tl=say;hkHint(m.b);m.b.setAttribute('aria-label',say);m.b.setAttribute('aria-pressed',String(st==='rec'));
+  /* dictation has the microphone: the wake word listener holds meanwhile */
+  novaWakeHold();
 }
 function micClick(t){
   const m=t.mic;if(!m||t.state==='dead')return;
@@ -12018,6 +12109,11 @@ function tauriDesktop(){
       novaStart:(onEvent,tools)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null});},
       novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:()=>call('nova_restyle'),
       novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
+      /* "Hey Nova" (nova_wake.rs): the page's channel for wakes ({t:'wake'}; the call also starts the listener when its
+         switch is on) and the state ({on, installed, missing, state, wakes}), the switch (ENOMODEL without the model
+         files), the page's hold (dictation, Nova off, the tour) and opening the folder of the model files */
+      novaWakeWatch:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_wake_watch',{onEvent:ch});},
+      novaWakeGet:()=>call('nova_wake_get'),novaWakeSet:on=>call('nova_wake_set',{on}),novaWakeHold:on=>call('nova_wake_hold',{on}),novaWakeFolder:()=>call('nova_wake_folder'),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
@@ -12876,8 +12972,11 @@ const novaCanTalk=()=>SET.nova!==false&&!NOVA.held;
 const novaCode=e=>String(e?.message??e).split(':')[0].trim();
 /* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
    a session is live ends it (Esc while she speaks only stops her voice, novaHush); else without a usable key Settings > Google AI keys opens; else while a Claude window's
-   dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova */
-async function novaOnTalk(){
+   dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova.
+   wake (true only from novaWakeHeard, the phrase "Hey Nova"): the same talk, but without a usable key it only says
+   so (Settings never opens by itself) */
+async function novaOnTalk(wake){
+  wake=wake===true;
   if(!IN_TAURI){novaDemo();return;}
   if(NOVA.live){novaStop();return;}
   if(NOVA.starting)return;
@@ -12888,13 +12987,13 @@ async function novaOnTalk(){
     try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
     /* turned off, held by the tour or stopped while the keys were read: no session */
     if(NOVA.stopWanted||!novaCanTalk())return;
-    if(!novaUsable(keys)){PF.last='novakeys';openPrefs();return;}
+    if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Google AI keys.',5000);else{PF.last='novakeys';openPrefs();}return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
     novaCapHide();
-    log.info('nova','session start',{});
+    log.info('nova','session start',{wake});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
     try{await desktop.helm.novaStart(m=>novaEvent(id,m),novaTools());}
     catch(e){
@@ -12904,7 +13003,7 @@ async function novaOnTalk(){
       if(code==='ENOMIC')novaCaption('No microphone found. Pick one in Settings > Nova.');
       else if(code==='EMIC')novaCaption('Windows did not let Nova use the microphone. Check the microphone privacy settings.');
       else if(code==='ENOSPEAKER')novaCaption('No speaker found. Pick one in Settings > Nova.');
-      else if(code==='ENOKEY'){PF.last='novakeys';openPrefs();}
+      else if(code==='ENOKEY'){if(!wake){PF.last='novakeys';openPrefs();}}
       else if(code!=='EBUSY')novaCaption('Nova could not start. Try again.');
       return;}
     /* stopped while it was starting (or Nova went away meanwhile): end it now that Rust has it */
@@ -13049,6 +13148,8 @@ function novaApply(){
     /* Settings > Nova "Show what you and Nova say": applies at once, also mid-talk */
     NOVA.cap.classList.toggle('nocap',SET.novaCaps===false);}
   novaSync();
+  /* Nova switched off or held by the tour: the wake word listener holds too */
+  novaWakeHold();
 }
 /* shows or hides Nova and keeps Settings' switch in step; the dots fly into the NOVA AI button or out of it */
 function novaShow(on){
@@ -13076,11 +13177,14 @@ function novaInit(){
     NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.ready=true;
     novaBtnMount();
     novaApply();
+    novaWakeInit();
   }catch(e){log.error('nova','could not start',{reason:e?.message??String(e)});}
   /* from now on a change of shown flies */
   NOVA.inited=true;
 }
 addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.addEventListener('visibilitychange',novaSync);
+/* back in Helm with Settings > Nova open: the wake word's model files may have been put in their folder meanwhile */
+addEventListener('focus',()=>{if(PF.el&&PF.cur==='nova')novaWakeRead();});
 /* reduced motion turned on: one frame at once, which puts the swarm back on the globe even at rest (no loop then) */
 RM.addEventListener('change',()=>{if(RM.matches&&novaVisible()&&NOVA.geo&&!document.hidden)novaTick(performance.now()/1000,0);novaSync();});
 addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
@@ -14267,8 +14371,9 @@ Object.assign(NOVA_TOOLS,{
    once, with no approval: it is reversible and the user asked by voice. Keys are never read or changed here. The
    voice, personality and humor are saved as Settings' picks are (novaSet); while a talk runs, the save asks Rust to
    restyle it (novaPrefsSave, nova_restyle), which reconnects with the session's resumption handle once Nova's reply
-   is done, so the change is heard from the next reply. There is no wake word and the model ladder is not a setting
-   yet, so neither is here. The log gets the settings' names and on or off, never a voice or a personality. */
+   is done, so the change is heard from the next reply. The wake word ("Wake on Hey Nova") is switched on and off here
+   too (the app only: novaWakeSet; turning it on needs the model files). The model ladder is not a setting yet, so it
+   is not here. The log gets the settings' names and on or off, never a voice or a personality. */
 const NOVA_PERSONA_W={plain:['straight','plain','normal','default','serious'],wise:['wisecracker','wise','funny','sarcastic','joker'],
   butler:['butler','butler ai','formal'],coach:['coach','upbeat','encouraging','cheerful'],custom:['your own','own','custom','my own','mine']};
 const NOVA_HUMOR_W={none:0,'no jokes':0,'a little':1,little:1,some:1,plenty:2,lots:2,merciless:3};
@@ -14278,7 +14383,7 @@ const novaBool=v=>v===true||v===false?v:/^(?:true|on|yes|show|shown)$/i.test(Str
 function novaSettingsSay(){
   const p=novaPrefs(),v=novaVoiceList().find(x=>x.id===p.voice),per=NOVA_PERSONAS.find(x=>x.id===p.persona)||NOVA_PERSONAS[0];
   return 'Voice '+(v?v.name+' ('+v.gender+')':novaCap(p.voice))+', personality '+per.name+', humor '+NOVA_HUMOR[p.humor].toLowerCase()+
-    ', captions '+(SET.novaCaps!==false?'on':'off')+', Nova '+(novaVisible()?'shown':'hidden')+', size '+Math.round(NOVA.want)+' px.';
+    ', captions '+(SET.novaCaps!==false?'on':'off')+', Nova '+(novaVisible()?'shown':'hidden')+', size '+Math.round(NOVA.want)+' px'+(IN_TAURI&&NWK.known?', wake word '+(NWK.on?'on':'off'):'')+'.';
 }
 /* the saved prefs are known (the app reads them from Helm's settings file the first time) */
 async function novaPrefsKnown(ctx){
@@ -14298,14 +14403,16 @@ Object.assign(NOVA_TOOLS,{
           humor:{type:'string',enum:['none','a little','plenty','merciless']},
           captions:{type:'boolean',description:'Show what the user and you say on screen'},
           shown:{type:'boolean',description:'Show (true) or hide (false) yourself on the board; hidden, the talk goes on'},
-          size:{type:'string',description:'bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'}}}};},
+          size:{type:'string',description:'bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'},
+          wake:{type:'boolean',description:'The wake word: listen in the background for "Hey Nova", which starts a talk without a click'}}}};},
     run:async(a,ctx)=>{
       const has=k=>a[k]!=null&&a[k]!=='',did=[],names=[],out={};
-      if(!['voice','persona','humor','captions','shown','size'].some(has)){
+      if(!['voice','persona','humor','captions','shown','size','wake'].some(has)){
         if(!await novaPrefsKnown(ctx))return{error:"Could not read Nova's settings."};
+        if(IN_TAURI&&!NWK.known)await novaWakeRead();
         return{ok:true,said:novaSettingsSay()};}
       /* everything is checked before anything changes */
-      const ch={};let caps=null,shown=null,size=null;
+      const ch={};let caps=null,shown=null,size=null,wake=null;
       if(has('voice')||has('persona')||has('humor')){
         if(!await novaPrefsKnown(ctx))return ctx.cancelled?novaOff:{error:"Could not read Nova's settings, so the voice and personality cannot change now."};
         const p=novaPrefs();
@@ -14329,7 +14436,15 @@ Object.assign(NOVA_TOOLS,{
         size=f!=null?(f===0?NOVA_SIZE:f<10?NOVA.want*f:f):isFinite(n)?n:null;
         if(size==null)return{error:'Say bigger, smaller, default, or a size in pixels from 420 to 1280.'};
         size=Math.round(clamp(NOVA_MIN,size,NOVA_MAX));names.push('size');}
+      if(has('wake')){wake=novaBool(a.wake);if(wake==null)return{error:'Say wake word on or off.'};
+        if(!IN_TAURI)return{error:'The wake word works in the Helm app. This demo has no microphone.'};
+        if(!NWK.known)await novaWakeRead();
+        if(!NWK.known)return{error:'Could not read the wake word setting.'};
+        if(wake&&!NWK.installed)return{error:'The wake word model is not installed. Settings > Nova shows the folder it goes in.'};
+        names.push('wake');out.wake=wake?'on':'off';}
       if(ctx.cancelled)return novaOff;
+      /* the one change that can fail goes first, so a failure changes nothing */
+      if(wake!=null&&wake!==NWK.on){if(!await novaWakeSet(wake))return{error:'Could not change the wake word setting.'};did.push('wake word '+(wake?'on':'off'));}
       if(Object.keys(ch).length){novaSet(ch);await novaPrefsFlush();}
       if(caps!=null&&(SET.novaCaps!==false)!==caps){SET.novaCaps=caps;store.set('canvas-terminal-settings',SET);pfSync();novaApply();did.push('captions '+(caps?'on':'off'));}
       if(size!=null&&size!==Math.round(NOVA.want)){NOVA.want=size;novaClampAll();novaPlaceSave();novaSync();did.push('size '+size+' px');}

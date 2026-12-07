@@ -8,7 +8,7 @@ import { expect, test } from '../fixtures';
  * runs once it lands. Reduced motion: the same overlay, a fade only, no ring. Hiding keeps a talk going (its captions
  * move to .nova-capdock under the button). The start, the automation gate, the tour's hold and turning Nova off change
  * at once, with no flight. nova_settings (Nova's own tool) reads and changes its voice, personality, humor, captions,
- * shown or hidden and size, at once and with no approval.
+ * shown or hidden and size, at once and with no approval (the wake word too: e2e/tests/nova-wake.spec.ts).
  */
 
 type World = 'app' | 'demo';
@@ -145,12 +145,12 @@ bodies.push(['nova_settings answers the settings and changes only what was asked
       "novaTools().find(t=>t.name==='nova_settings')",
     );
     expect(decl.description).toMatch(/female: .*Kore/);
-    expect(Object.keys(decl.parameters.properties).sort()).toEqual(['captions', 'humor', 'persona', 'shown', 'size', 'voice']);
+    expect(Object.keys(decl.parameters.properties).sort()).toEqual(['captions', 'humor', 'persona', 'shown', 'size', 'voice', 'wake']);
     expect(JSON.stringify(decl)).not.toMatch(/api.?key/i);
     // no arguments: what it is now
     const now = await run(page, 'nova_settings', {});
     expect(now.ok).toBe(true);
-    expect(now.said).toMatch(/^Voice \w+ \((female|male|neutral)\), personality \w+, humor [a-z ]+, captions on, Nova shown, size \d+ px\.$/);
+    expect(now.said).toMatch(/^Voice \w+ \((female|male|neutral)\), personality \w+, humor [a-z ]+, captions on, Nova shown, size \d+ px(, wake word (on|off))?\.$/);
     // several at once
     const r = await run(page, 'nova_settings', { voice: 'Kore', persona: 'coach', humor: 'plenty', captions: false, size: 'smallest' });
     expect(r.needs_approval).toBeUndefined();

@@ -27,6 +27,7 @@ mod nova_live;
 mod nova_session;
 mod nova_text;
 mod nova_usage;
+mod nova_wake;
 mod os;
 mod patch_check;
 mod perf;
@@ -353,6 +354,8 @@ pub fn run() {
         .manage(std::sync::Arc::new(nova_session::Nova::with_usage(
             e2e::app_data_dir().join(nova_usage::FILE),
         )))
+        // "Hey Nova": the wake word listener (nothing runs while its switch is off).
+        .manage(std::sync::Arc::new(nova_wake::Wake::default()))
         .manage(std::sync::Arc::new(commands::AgentsWatcher(
             watch::Watcher::new(&[]),
         )))
@@ -519,6 +522,12 @@ pub fn run() {
             commands::nova_devices,
             commands::nova_sample,
             commands::nova_usage,
+            commands::nova_wake_watch,
+            commands::nova_wake_get,
+            commands::nova_wake_set,
+            commands::nova_wake_hold,
+            commands::nova_wake_folder,
+            commands::nova_wake_feed,
             commands::open_web,
             commands::open_link,
             commands::clip_text,
@@ -601,6 +610,10 @@ pub fn run() {
                 // one going on) are written now.
                 if let Some(nova) = app.try_state::<std::sync::Arc<nova_session::Nova>>() {
                     nova.usage_flush();
+                }
+                // the wake word listener lets go of the microphone
+                if let Some(wake) = app.try_state::<std::sync::Arc<nova_wake::Wake>>() {
+                    wake.stop();
                 }
                 // Update on next close: the installer was downloaded and checked earlier.
                 if let Some(file) = app.try_state::<update::UpdateState>().and_then(|s| s.take_scheduled_file()) {

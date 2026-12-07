@@ -33,6 +33,31 @@ pub struct AppSettings {
     pub nova_keys: Vec<NovaKey>,
     /// Nova's voice and personality (Settings > Nova); nova.rs checks them.
     pub nova_prefs: NovaPrefs,
+    /// "Hey Nova" (Settings > Nova's switch; nova_wake.rs checks the numbers).
+    pub nova_wake: NovaWake,
+}
+
+/// The wake word. A missing field means its default. Only `on` has a control in Settings; the
+/// numbers are changed here, in the file, and count from the listener's next start.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NovaWake {
+    /// Listen for "Hey Nova" while Helm runs. Off by default.
+    pub on: bool,
+    /// The score, in percent (5 to 99), an 80 ms frame needs to count.
+    pub threshold: u8,
+    /// How many frames in a row must reach it (1 to 10).
+    pub patience: u8,
+    /// No second wake within this long, in milliseconds (500 to 10000).
+    pub refractory_ms: u32,
+}
+
+impl Default for NovaWake {
+    /// The numbers the model's evaluation picked (2026-12-07): 0.5 for three frames in a row,
+    /// about one false wake in two hours of other audio.
+    fn default() -> Self {
+        NovaWake { on: false, threshold: 50, patience: 3, refractory_ms: 2000 }
+    }
 }
 
 /// Nova's voice and personality. A missing field means its default.
@@ -82,6 +107,7 @@ impl Default for AppSettings {
             update_check: true,
             nova_keys: Vec::new(),
             nova_prefs: NovaPrefs::default(),
+            nova_wake: NovaWake::default(),
         }
     }
 }
@@ -351,6 +377,26 @@ mod tests {
         });
         assert!(e.is_err());
         assert!(load_from(&f).start_admin);
+    }
+
+    #[test]
+    fn the_wake_word_is_off_by_default_and_keeps_its_numbers() {
+        assert_eq!(AppSettings::default().nova_wake, NovaWake { on: false, threshold: 50, patience: 3, refractory_ms: 2000 });
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        // an old file without it, and one that names only the switch
+        std::fs::write(&f, r#"{ "start_admin": false }"#).unwrap();
+        assert!(!load_from(&f).nova_wake.on);
+        std::fs::write(&f, r#"{ "nova_wake": { "on": true } }"#).unwrap();
+        assert_eq!(load_from(&f).nova_wake, NovaWake { on: true, ..NovaWake::default() });
+        // numbers the user wrote stay when the switch changes
+        std::fs::write(&f, r#"{ "nova_wake": { "on": true, "threshold": 80, "patience": 2 } }"#).unwrap();
+        update_at(&f, |s| {
+            s.nova_wake.on = false;
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(load_from(&f).nova_wake, NovaWake { on: false, threshold: 80, patience: 2, refractory_ms: 2000 });
     }
 
     #[test]

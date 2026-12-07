@@ -48,6 +48,9 @@ cpal = "0.18.2"
 rubato = "5.1.0"
 # Nova's echo canceller (nova_audio.rs, `Echo`): WebRTC's AEC3, a pure Rust port (BSD-3-Clause).
 sonora = "0.3.0"
+# Nova's wake word (nova_wake.rs): openWakeWord's three small ONNX models run in pure Rust (no DLL,
+# nothing downloaded at build time). The models themselves are not in the repo or the installer.
+tract-onnx = "0.23.11"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).
@@ -114,6 +117,15 @@ opt-level = 3
 [profile.dev.package.globset]
 opt-level = 3
 [profile.dev.package.bstr]
+opt-level = 3
+# The wake word's models run in debug and test builds about as fast as in a release (nova_wake.rs).
+[profile.dev.package.tract-core]
+opt-level = 3
+[profile.dev.package.tract-linalg]
+opt-level = 3
+[profile.dev.package.tract-data]
+opt-level = 3
+[profile.dev.package.ndarray]
 opt-level = 3
 
 

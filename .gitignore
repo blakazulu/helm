@@ -10,6 +10,8 @@ src-tauri/vendor/tauri/mobile/android/.gradle/
 site/demo/
 tools/nova-check/target/
 tools/nova-check/out/
+# The wake word models for Nova's tests (never in the repo: hey_nova.onnx is non-commercial)
+src-tauri/tests/fixtures/wake/models/
 
 # Design mockups (local only, reference for the current round)
 mockups/

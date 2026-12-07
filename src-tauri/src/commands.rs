@@ -27,6 +27,7 @@ use crate::logging::{
 };
 use crate::nova;
 use crate::nova_session;
+use crate::nova_wake;
 use crate::os::{self, OsInfo};
 use crate::settings;
 use crate::statusline;
@@ -1745,11 +1746,20 @@ pub async fn nova_prefs_get() -> Result<nova::NovaPrefs, String> {
 /// Saves Nova's voice and personality. The log names which settings changed, never their values
 /// (no voice, persona or device names, never the user's own text).
 #[tauri::command]
-pub async fn nova_prefs_set(prefs: nova::NovaPrefs) -> Result<nova::NovaPrefs, String> {
+pub async fn nova_prefs_set(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    prefs: nova::NovaPrefs,
+) -> Result<nova::NovaPrefs, String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
     blocking(move || {
         timed_with("nova", "prefs saved", OkLevel::Info, |kv| {
             let (p, changed) = nova::prefs_set(prefs)?;
             kv.str("changed", &changed.join(","));
+            // the wake word listener hears with the same microphone: a new one is opened now
+            if changed.contains(&"mic") {
+                wake.apply(wake_busy(&session), true);
+            }
             Ok(p)
         })
     })
@@ -1843,6 +1853,96 @@ pub async fn nova_usage(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Res
         })
     })
     .await?
+}
+
+// ---- "Hey Nova", the wake word (nova_wake.rs) ---------------------------------------------
+
+/// A talk or a sample runs: it owns the microphone, so the wake word listener lets go of it.
+fn wake_busy(session: &Arc<nova_session::Nova>) -> nova_wake::Busy {
+    let s = session.clone();
+    Arc::new(move || s.busy())
+}
+
+/// The page is ready for wakes: `on_event` gets `{t:'wake'}` each time the phrase is heard (a new
+/// channel replaces the old), and the listener starts when its switch is on and the model files
+/// are there. Answers the switch, the files and the state.
+#[tauri::command]
+pub async fn nova_wake_watch(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    on_event: Channel<nova_wake::WakeEvent>,
+) -> Result<nova_wake::WakeInfo, String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
+    blocking(move || {
+        timed_with("nova", "wake watch", OkLevel::Info, |kv| {
+            wake.watch(Box::new(move |e| on_event.send(e).is_ok()));
+            let i = wake.apply(wake_busy(&session), false);
+            kv.num("on", i.on).num("missing", i.missing.len()).str("state", i.state);
+            Ok(i)
+        })
+    })
+    .await?
+}
+
+/// The wake word's switch, whether its three model files are in `<app data>\wake` (and which
+/// are not) and the listener's state.
+#[tauri::command]
+pub async fn nova_wake_get(wake: tauri::State<'_, Arc<nova_wake::Wake>>) -> Result<nova_wake::WakeInfo, String> {
+    let wake = wake.inner().clone();
+    blocking(move || wake.info()).await
+}
+
+/// Turns the wake word on or off (Settings > Nova's switch, Nova's own `nova_settings`): saved
+/// in Helm's settings file, and the listener starts or ends at once. `ENOMODEL` when turned on
+/// without the model files.
+#[tauri::command]
+pub async fn nova_wake_set(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    on: bool,
+) -> Result<nova_wake::WakeInfo, String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
+    blocking(move || {
+        timed_with("nova", "wake set", OkLevel::Info, |kv| {
+            let i = wake.set(on, wake_busy(&session))?;
+            kv.num("on", i.on).num("missing", i.missing.len()).str("state", i.state);
+            Ok(i)
+        })
+    })
+    .await?
+}
+
+/// The page says the listener must not hear now (Claude's dictation records, Nova is switched
+/// off, the tour holds Nova) or may again. Logs only a change.
+#[tauri::command]
+pub fn nova_wake_hold(wake: tauri::State<'_, Arc<nova_wake::Wake>>, on: bool) {
+    if wake.hold(on) {
+        tracing::info!(area = "nova", on, "nova wake hold");
+    }
+}
+
+/// Opens the folder Helm looks in for the wake word's model files (made when it is not there).
+#[tauri::command]
+pub async fn nova_wake_folder() -> Result<(), String> {
+    blocking(move || {
+        timed_with("nova", "wake folder", OkLevel::Info, |_| {
+            let dir = nova_wake::dir();
+            std::fs::create_dir_all(&dir).map_err(|e| format!("EIO: could not create the folder ({e})"))?;
+            // sandbox mode never opens an Explorer window
+            if crate::e2e::active() {
+                return Ok(());
+            }
+            os::open_path(&dir.to_string_lossy())
+        })
+    })
+    .await?
+}
+
+/// Tests only (sandbox mode; `EPERM` otherwise): `ms` of sound at `level` (0 to 1) for the wake
+/// word listener, which never opens a microphone there.
+#[tauri::command]
+pub fn nova_wake_feed(wake: tauri::State<'_, Arc<nova_wake::Wake>>, ms: u32, level: f32) -> Result<(), String> {
+    wake.feed(ms, level)
 }
 
 /// The audio devices for Settings > Nova (names; the log gets counts only).

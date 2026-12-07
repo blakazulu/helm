@@ -110,6 +110,16 @@ pub fn active() -> bool {
     sandbox().is_some()
 }
 
+/// Tests only: `1` lets the wake word listener run without its model files, a loud
+/// `nova_wake_feed` standing in for the phrase (`nova_wake::LevelScorer`). Honored in sandbox
+/// mode alone.
+pub const ENV_WAKE: &str = "HELM_E2E_WAKE";
+
+/// True when the tests ask for the stand-in wake word (sandbox mode only).
+pub fn fake_wake() -> bool {
+    active() && std::env::var_os(ENV_WAKE).is_some_and(|v| v == "1")
+}
+
 /// `%LOCALAPPDATA%\Helm` (temp folder if LOCALAPPDATA is not set), or the
 /// sandbox's data folder.
 fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>) -> PathBuf {
