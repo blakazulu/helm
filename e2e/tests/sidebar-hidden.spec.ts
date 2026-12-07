@@ -8,7 +8,12 @@ import { expect, test } from '../fixtures';
  * middle 40% of the height) fades in a small arrow tab; a click on it brings the sidebar back. The strip is no element,
  * so it covers nothing, and a held button never shows the tab. Ctrl+B on a hidden sidebar brings it back as it was; the
  * Claude list opens from the sidebar shown as a peek; the file-list keys bring the sidebar back open. The state is kept
- * (canvas-terminal-side: hidden). Both worlds.
+ * (canvas-terminal-side: hidden). Show in sidebar and a Ctrl+click on a folder link bring a hidden sidebar back first, and
+ * so does a step of the welcome tour that points into it; the tab never answers a pointer that is on a window at the
+ * board's left edge; a fold that swings under the rail's width looks as it always did. Both worlds.
+ *
+ * "Nothing shows" is read from the tab's own state: it only ever shows from its rest timer (stab.pending) and only ever
+ * goes from its leave timer (stab.leaving), so no timer means nothing is about to happen.
  */
 
 type World = 'app' | 'demo';
@@ -50,6 +55,8 @@ const geo = (page: Page) =>
   );
 const tab = (page: Page) => page.locator('#side-tab');
 const tabOn = (page: Page) => js<boolean>(page, "document.querySelector('#side-tab').classList.contains('on')");
+/** The tab is not showing and nothing is waiting to show it. */
+const tabQuiet = (page: Page) => js<boolean>(page, "!stab.on&&!stab.pending&&!document.querySelector('#side-tab').classList.contains('on')");
 /** The middle of the window's height, where the arrow tab lives. */
 const mid = (page: Page) => js<number>(page, 'Math.round(innerHeight/2)');
 const menuNames = (page: Page) => page.locator('.menu.on .mi .nm').allTextContents();
@@ -137,8 +144,7 @@ bodies.push(['the arrow tab shows only while the pointer rests on the middle of 
   // with the sidebar showing there is no tab, wherever the pointer rests
   await page.mouse.move(400, y, { steps: 2 });
   await page.mouse.move(5, y, { steps: 3 });
-  await page.waitForTimeout(450);
-  expect(await tabOn(page)).toBe(false);
+  expect(await tabQuiet(page)).toBe(true);
 
   await page.mouse.move(400, y, { steps: 2 });
   await js(page, 'void setHidden(true)');
@@ -150,14 +156,12 @@ bodies.push(['the arrow tab shows only while the pointer rests on the middle of 
   // outside the strip: too far right, too high, too low
   for (const [x, yy] of [[40, y], [5, Math.round(y * 0.4)], [5, Math.round(y * 1.6)]]) {
     await page.mouse.move(x, yy, { steps: 3 });
-    await page.waitForTimeout(450);
-    expect(await tabOn(page), `${x},${yy}`).toBe(false);
+    expect(await tabQuiet(page), `${x},${yy}`).toBe(true);
   }
   // with a button held (a window being moved or resized) it stays away
   await page.mouse.move(400, y, { steps: 2 });
   await page.evaluate((yy) => document.dispatchEvent(new PointerEvent('pointermove', { clientX: 5, clientY: yy, buttons: 1, bubbles: true })), y);
-  await page.waitForTimeout(450);
-  expect(await tabOn(page)).toBe(false);
+  expect(await tabQuiet(page)).toBe(true);
   await page.evaluate((yy) => document.dispatchEvent(new PointerEvent('pointermove', { clientX: 400, clientY: yy, buttons: 0, bubbles: true })), y);
 
   // resting in the strip: the tab fades in on the edge, a small glass button with an arrow
@@ -174,8 +178,7 @@ bodies.push(['the arrow tab shows only while the pointer rests on the middle of 
   expect(await js<string>(page, "getComputedStyle(document.querySelector('#side-tab')).transitionDuration")).toContain('0.15s');
   // it stays while the pointer is on it, and goes a moment after the pointer left
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 3 });
-  await page.waitForTimeout(400);
-  expect(await tabOn(page)).toBe(true);
+  expect(await js<boolean>(page, 'stab.on&&!stab.leaving')).toBe(true);
   await page.mouse.move(400, y, { steps: 3 });
   await expect.poll(() => tabOn(page)).toBe(false);
 
@@ -254,7 +257,8 @@ bodies.push(['while hidden: the Claude list opens from a peek, the file-list key
   expect(await js<boolean>(page, 'SIDE.hidden')).toBe(true);
   // the list was placed where the button rests, not where the growing peek had it: placing it again later changes nothing
   const placed = await js<string>(page, 'cpEl.style.left+" "+cpEl.style.bottom');
-  await page.waitForTimeout(700);
+  // (once the peek has finished growing: no transition of its own is running any more)
+  await expect.poll(() => js<number>(page, 'rpeekEl.getAnimations().length'), { timeout: 5_000 }).toBe(0);
   expect(await js<string>(page, '(cpPlace(cpAnchor),cpEl.style.left+" "+cpEl.style.bottom)')).toBe(placed);
   await page.mouse.move(700, 300, { steps: 2 });
   await page.keyboard.press('Escape');
@@ -319,6 +323,97 @@ bodies.push(['reduced motion: the sidebar is gone and back at once, and the tab 
   expect(await js<boolean>(page, 'sideBusy()')).toBe(false);
   expect((await geo(page)).sideVis).toBe('visible');
   await page.emulateMedia({ reducedMotion: null });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Show in sidebar and a Ctrl+click on a folder link bring a hidden sidebar back, open, with the row shown', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const dir = await js<string>(page, "document.querySelector('#tree .row.dir').dataset.path");
+  // hidden from the rail: it comes back open, since a row cannot be seen on the rail
+  for (const how of ['sideShow', 'linkDefault'] as const) {
+    await js(page, 'void setCollapsed(true)');
+    await settled(page);
+    await js(page, 'void setHidden(true)');
+    await settled(page);
+    expect((await geo(page)).sideVis).toBe('hidden');
+    await js(page, how === 'sideShow' ? `void sideShow(${JSON.stringify(dir)})` : `void linkDefault(${JSON.stringify(dir)},'dir')`);
+    expect(await js<boolean[]>(page, '[SIDE.hidden,SIDE.collapsed]'), how).toEqual([false, false]);
+    await settled(page);
+    const back = await geo(page);
+    expect(back.sideVis, how).toBe('visible');
+    expect(back.sideW, how).toBeGreaterThan(200);
+    await expect(page.locator(`#tree .row.sel`), how).toHaveAttribute('data-path', dir);
+  }
+  // the follow of the focused window never brings it back by itself
+  await js(page, 'void setHidden(true)');
+  await settled(page);
+  await js(page, `(async()=>{await sideReveal(${JSON.stringify(dir)});return 1})()`);
+  expect(await js<boolean>(page, 'SIDE.hidden')).toBe(true);
+  await reset(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a tour step that points into a hidden sidebar brings it back and points at the button', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await js(page, 'void setHidden(true)');
+  await settled(page);
+  try {
+    await js(page, 'void onbStart(true)');
+    await expect(page.locator('.onb')).toHaveCount(1);
+    // the first step (the board) leaves the sidebar hidden
+    expect(await js<boolean>(page, 'SIDE.hidden')).toBe(true);
+    // the + button's step: the sidebar is back, and the hole is on the button once it has arrived
+    await js(page, 'void onbGo(1)');
+    expect(await js<boolean>(page, 'SIDE.hidden')).toBe(false);
+    await settled(page);
+    await expect
+      .poll(() =>
+        js<number[]>(page, "(()=>{const h=document.querySelector('.onb-hole').getBoundingClientRect(),b=document.querySelector('#new-btn').getBoundingClientRect();return [Math.round(h.left-(b.left-6)),Math.round(h.top-(b.top-6)),+document.querySelector('.onb-hole').classList.contains('none')]})()"),
+      )
+      .toEqual([0, 0, 0]);
+    // folded to the rail the open sidebar's + keeps its box, out of sight: it is no target, the card stands in the middle
+    await js(page, 'void setCollapsed(true)');
+    await settled(page);
+    await expect.poll(() => js<boolean>(page, "document.querySelector('.onb-hole').classList.contains('none')")).toBe(true);
+  } finally {
+    await js(page, "void(ONB&&onbEnd('skipped'))");
+    await expect(page.locator('.onb')).toHaveCount(0);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the arrow tab leaves a window at the left edge its resize edge, and a fold under the rail\'s width does not fade', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  // a fold or an edge release that swings under the rail's width: the sidebar is as solid as ever
+  expect(await js<string[]>(page, "(()=>{const was=SW.x;SW.x=railW()-9;sideRender();const o=[sideEl.style.opacity,String(side.vis)];SW.x=was;sideRender();return o})()")).toEqual(['', '1']);
+  // on its way to hidden it fades with its width, and the flag is down again at rest
+  await js(page, 'void setHidden(true)');
+  expect(await js<boolean>(page, 'side.fade')).toBe(true);
+  await settled(page);
+  expect(await js<string>(page, "String(side.fade)+' '+sideEl.style.opacity")).toBe('false 0');
+
+  // a window at the board's left edge, across the middle of the height
+  const y = await mid(page);
+  await js(page, "(()=>{const t=tiles.find(t=>t.kind==='term'&&!away(t));t.x=0;t.y=Math.max(0,innerHeight/2-board.getBoundingClientRect().top-80);t.off=0;place(t);front=t;return 1})()");
+  const edge = await js<{ x: number; cls: string } | null>(
+    page,
+    `(()=>{for(let x=14;x>=0;x--){const e=document.elementFromPoint(x,${y});if(e?.closest('.tile'))return {x,cls:e.className};}return null})()`,
+  );
+  expect(edge, 'the window reaches into the strip').not.toBeNull();
+  // the pointer on the window or its resize edge: the window's, the tab stays away
+  await page.mouse.move(300, y, { steps: 2 });
+  await page.mouse.move(edge!.x, y, { steps: 4 });
+  expect(await tabQuiet(page)).toBe(true);
+  // left of the window, on the window's own padding: the strip's, the tab comes
+  await page.mouse.move(1, y, { steps: 3 });
+  await expect.poll(() => tabOn(page)).toBe(true);
+  await page.mouse.move(400, y, { steps: 3 });
+  await expect.poll(() => tabOn(page)).toBe(false);
+  await reset(page);
   expect(errors).toEqual([]);
 }]);
 

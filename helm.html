@@ -7959,6 +7959,8 @@ async function linkOpen(p){
   openPeek(p);
 }
 function sideShow(p){if(!rootPath||!within(p,rootPath))return false;
+  /* a hidden sidebar comes back first, open, so the row can be seen (as the keys into the file list do) */
+  if(sideGone()){setHidden(false);if(SIDE.collapsed)setCollapsed(false);}
   sideReveal(p).then(ok=>{if(!ok)toast('Not found in the sidebar (a filter may hide it)');},()=>{});return true;}
 function explorerShow(p,dir){
   if(!REAL){toast('Explorer opens in the installed Helm.');return;}
@@ -8805,7 +8807,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=44;
 const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
 const SIDE=(()=>{const s=store.get(SIDE_KEY)||{};return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed,hidden:!!s.hidden};})();
-const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12,vis:1,gone:false};
+const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12,vis:1,gone:false,fade:false};
 const sk=()=>SET.size/16;
 const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
 /* Hidden (SIDE.hidden) is a third state beside open and the rail: no sidebar at all. SIDE.collapsed stays what it was,
@@ -8828,9 +8830,10 @@ let swPrev=SW.x,swRaf=0,swLast=0;
 function sideRender(){
   /* under nothing the width stays 0 and the margin takes the rest (the gap to the board closes) */
   sideEl.style.width=Math.max(0,SW.x)+'px';sideEl.style.marginRight=SW.x<0?SW.x.toFixed(1)+'px':'';
-  /* narrower than the rail it is on its way to hidden or back: it fades with its width and is gone at nothing
-     (important: the sidebar's entrance animation holds its opacity) */
-  const rw=railW(),vis=SW.x>=rw?1:Math.max(0,SW.x/rw);
+  /* on its way to hidden or back (side.fade, from setHidden until the width rests), narrower than the rail, it fades
+     with its width and is gone at nothing (important: the sidebar's entrance animation holds its opacity). A fold or
+     an edge release that swings a little under the rail's width is not that: it looks as it always did */
+  const rw=railW(),vis=!(side.fade||sideGone())||SW.x>=rw?1:Math.max(0,SW.x/rw);
   if(vis!==side.vis){side.vis=vis;if(vis<1)sideEl.style.setProperty('opacity',vis.toFixed(3),'important');else sideEl.style.removeProperty('opacity');}
   sideGoneSync();
   app.style.setProperty('--w',(side.dragging?side.liveW:sideW())+'px');
@@ -8849,7 +8852,7 @@ function sideTick(now){
     if(SW.on){SW.v+=(-SW.k*(SW.x-SW.to)-SW.c*SW.v)*h;SW.x+=SW.v*h;}
     for(const t of tiles)if(t.off||t.ov){t.ov=(t.ov||0)+(-t.k*t.off-t.c*(t.ov||0))*h;t.off+=t.ov*h;}
     dt-=h;}
-  if(SW.on&&Math.abs(SW.x-SW.to)<.3&&Math.abs(SW.v)<5){SW.x=SW.to;SW.v=0;SW.on=false;}
+  if(SW.on&&Math.abs(SW.x-SW.to)<.3&&Math.abs(SW.v)<5){SW.x=SW.to;SW.v=0;SW.on=false;side.fade=false;}
   const d=SW.x-swPrev;swPrev=SW.x;
   for(const t of tiles){if(!side.dragging&&d&&!NARROW.matches)t.off=(t.off||0)-d;
     if(Math.abs(t.off||0)<.3&&Math.abs(t.ov||0)<5){t.off=0;t.ov=0;}}
@@ -8858,7 +8861,7 @@ function sideTick(now){
 }
 function sideKick(){if(!swRaf){swLast=performance.now();swRaf=requestAnimationFrame(sideTick);}}
 /* the width has come to rest: one refit of the board (scrollbars, filled windows, terminals), the bar back on it */
-function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();if(!strip.hidden)placeStrip();saveLayout();watchSoon();}
+function sideSettled(){if(!side.moving)return;side.moving=false;clampAll();if(!strip.hidden)placeStrip();saveLayout();watchSoon();if(ONB)onbPlace();}
 /* windows that would end past the board's new right edge are pulled in by their own springs, from where they are */
 function pullTiles(to){
   if(NARROW.matches)return;
@@ -8878,10 +8881,10 @@ function setCollapsed(c){if(c===SIDE.collapsed)return;if(DR?.on&&!DR.own)DR.fold
 function onCollapse(){rp.hide(true);closeCPop();hideGit();renderRail();railCur(true);}
 const sideToggle=()=>setCollapsed(!SIDE.collapsed);
 /* hide the sidebar completely, or bring it back as it was (the same spring; what showed fades as on a fold) */
-function setHidden(h){h=!!h;if(h===SIDE.hidden)return;SIDE.hidden=h;sideSave();app.classList.toggle('side-hidden',h);sideGoneSync();onCollapse();stab.sync();sideAim(slotFor());
+function setHidden(h){h=!!h;if(h===SIDE.hidden)return;SIDE.hidden=h;side.fade=true;sideSave();app.classList.toggle('side-hidden',h);sideGoneSync();onCollapse();stab.sync();sideAim(slotFor());
   log.info('side',h?'sidebar hidden':'sidebar shown',{rail:SIDE.collapsed});}
 /* the text size changed: the same widths at the new scale, at once */
-function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPrev=slotFor();sideRender();}
+function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;side.fade=false;SW.x=SW.to=swPrev=slotFor();sideRender();}
 /* drag the edge: 1:1, rubber-banded past min and max, released into a spring carrying the drag's velocity */
 {
   let sx=0,sw=0,samples=[],raw=0;
@@ -9074,7 +9077,9 @@ const stab=(()=>{const el=$('#side-tab'),REST=140,GRACE=220,STRIP=14;let on=fals
   const out=()=>{inside=false;clearTimeout(inT);inT=0;if(on&&!outT)outT=setTimeout(hide,GRACE);};
   const move=e=>{
     const onTab=on&&el.contains(e.target);
-    const hit=onTab||(e.buttons===0&&e.clientX<=STRIP&&Math.abs(e.clientY-innerHeight/2)<=innerHeight*.2);
+    /* not from a window that stands at the board's left edge, nor from its resize edge (which reaches into the
+       strip): there the pointer is the window's. The few pixels left of it are the strip's */
+    const hit=onTab||(e.buttons===0&&e.clientX<=STRIP&&Math.abs(e.clientY-innerHeight/2)<=innerHeight*.2&&!e.target.closest?.('.tile'));
     if(hit===inside)return;
     if(!hit){out();return;}
     inside=true;clearTimeout(outT);outT=0;if(!on&&!inT)inT=setTimeout(show,REST);
@@ -9085,7 +9090,8 @@ const stab=(()=>{const el=$('#side-tab'),REST=140,GRACE=220,STRIP=14;let on=fals
   /* keys: app.side-hide */
   el.addEventListener('click',()=>{hide();HK_RUN['app.side-hide']();});
   NARROW.addEventListener('change',()=>{if(SIDE.hidden){sideSized();sync();}});
-  return{sync,hide,get on(){return on;}};})();
+  /* pending: the rest timer runs (the tab is about to show); leaving: the leave timer runs (it is about to go) */
+  return{sync,hide,get on(){return on;},get pending(){return !!inT;},get leaving(){return !!outT;}};})();
 /* the sidebar's own right-click menu (its header and other parts with no menu of their own, the rail, the peek): fold or
    unfold, and hide. The app's empty-space menu ends with Hide sidebar too. */
 const SIDE_MENU_IC={fold:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></svg>',
@@ -12776,7 +12782,11 @@ function onbStart(force,intro){
   requestAnimationFrame(()=>requestAnimationFrame(()=>ONB?.el.classList.remove('now')));
 }
 function onbTarget(s){
-  for(const q of s.t||[]){const e=document.querySelector(q);if(!e)continue;const r=e.getBoundingClientRect();if(r.width>4&&r.height>4)return r;}
+  for(const q of s.t||[]){const e=document.querySelector(q);if(!e)continue;const r=e.getBoundingClientRect();if(r.width<=4||r.height<=4)continue;
+    /* in the sidebar, only what its width shows: hidden or folded to the rail, the open sidebar's buttons keep their
+       boxes, out of sight, and are no target */
+    const sr=e.closest('#side')?.getBoundingClientRect();if(sr&&(r.left<sr.left-1||r.right>sr.right+1))continue;
+    return r;}
   return null;
 }
 function onbGo(k,first){
@@ -12794,6 +12804,9 @@ function onbGo(k,first){
   btn('later').style.display=s.later?'':'none';btn('later').textContent='Later';btn('later').classList.remove('pri');
   btn('next').textContent=last?'Start using Helm':'Next';btn('next').style.display=intro?'none':'';
   btn('skip').style.display=last||intro?'none':'';
+  /* a step that points at something in the sidebar (the + button) and finds nothing to point at because the sidebar
+     is hidden brings it back, as it was; the hole is placed again when it has arrived (sideSettled) */
+  if(sideGone()&&!onbTarget(s)&&(s.t||[]).some(q=>document.querySelector(q)?.closest('#side')))setHidden(false);
   onbPlace();
   if(first||!el.contains(document.activeElement)||document.activeElement.offsetParent===null)(intro?el.querySelector('[data-onb-key]')||btn('later'):btn('next')).focus({preventScroll:true});
   if(!first)log.debug('onboarding','step',{step:k+1});
