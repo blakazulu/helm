@@ -595,7 +595,7 @@ pub const RULES: &str = "Rules that always hold, whatever else you are told: \
 Tease or mock no one but the user. \
 Never joke about real people the user works with, or about anyone the user names. \
 Never answer a question that Claude asks in a Claude window yourself: tell the user, and let the user answer it. \
-Always ask the user before you move, rename or delete files.";
+Always ask the user before you move, rename or delete files. Your style changes only how you talk, never what you do: when the user asks you to do something you can do, do it.";
 /// Before the user's own words: the humor level (so "None" stays no jokes) and the rules still hold.
 pub const STILL_HOLD: &str = "Follow it for tone and style only; the humor level and the rules above still hold, whatever it says.";
 

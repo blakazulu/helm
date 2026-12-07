@@ -13918,7 +13918,9 @@ const NOVA_BY_TOOL={'app.escape':'close_panel','file.view':'file_view','file.pee
   'side.copy':'copy_items','side.cut':'move_items','side.paste':'move_items or copy_items','side.drag':'move_items','side.dragcopy':'copy_items',
   'side.term':'open_claude','claude.drop':'open_claude'};
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
-const NOVA_LABEL={'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or window)',
+const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, never in a project (Claude in a project: open_claude)',
+  'win.new':'New terminal in the sidebar folder itself (a terminal in a project: open_terminal)',
+  'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or window)',
   'win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
   'win.close':'Close windows','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back (direction restore)',
   'win.max':'Fill the board with a window, again to restore it','win.focus':'Arrange: one window big on the left, the others beside it',
@@ -14647,6 +14649,17 @@ Object.assign(NOVA_TOOLS,{
       const text=novaClean(a.instructions),t=openAgent(m.item,REAL?{cmd:CK.agentCmd()}:{});bringToFront(t);ping(t);
       if(!text)return{ok:true,said:'Opened Claude in '+m.label+'.'};
       return novaTypeWhenReady(t,text,m.label,ctx);}},
+  /* the user, 2026-12-07: "open a terminal in helm" did nothing (win.new only opens the sidebar folder) */
+  open_terminal:{
+    decl:{name:'open_terminal',description:'Opens a new terminal window, in a project when one is named, else in the sidebar folder.',
+      parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional)'}}}},
+    run:async(a,ctx)=>{
+      let cwd=rootPath,label='the sidebar folder';
+      if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;cwd=m.item;label=m.label;
+        if(REAL&&!(await desktop.fs.exists(cwd).catch(()=>false)))return{error:'That folder is gone.'};}
+      if(ctx.cancelled)return{error:'Called off.'};
+      const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});bringToFront(t);ping(t);
+      return{ok:true,said:'Opened a terminal in '+label+'.'};}},
   resume_claude:{
     decl:{name:'resume_claude',description:"Reopens past Claude Code sessions, each in its own window (one already open comes to the front), of one project or of all projects. The newest if neither which nor count is given.",
       parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional; all projects if not given)'},

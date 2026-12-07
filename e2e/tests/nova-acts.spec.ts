@@ -745,6 +745,19 @@ bodies.push(['novaMatch: fuzzy names, Hebrew spoken names, two good matches ask'
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['open_terminal opens a terminal in the project named, else in the sidebar folder', async (page, errors, w) => {
+  await ready(page, w);
+  const proj = w === 'app' ? 'alpha' : 'orbit-api';
+  const n0 = await js<number>(page, "tiles.filter(t=>t.kind==='term').length");
+  // the project's folder is found first (the app lists it from the disk)
+  await expect.poll(async () => (await js<Answer>(page, `novaRunTool('open_terminal',{project:${JSON.stringify(proj)}})`)).ok, { timeout: 15_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, `tiles.some(t=>t.kind==='term'&&baseName(t.cwd||'')===${JSON.stringify(proj)})`)).toBe(true);
+  expect((await run(page, 'open_terminal', {})).said).toBe('Opened a terminal in the sidebar folder.');
+  expect(await js<number>(page, "tiles.filter(t=>t.kind==='term').length")).toBeGreaterThanOrEqual(n0 + 2);
+  expect((await run(page, 'open_terminal', { project: 'zzzz-none' })).error).toBeTruthy();
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['list_projects names the sidebar folder\'s projects', async (page, errors, w) => {
   await ready(page, w);
   const want = w === 'app' ? ['alpha', 'beta', 'notes'] : ['nebula-app', 'orbit-api', 'pixel-notes'];

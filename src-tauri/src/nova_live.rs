@@ -28,6 +28,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "list_projects",
     "recent_sessions",
     "open_claude",
+    "open_terminal",
     "resume_claude",
     "send_to_claude",
     "claude_status",
@@ -160,7 +161,7 @@ pub fn setup_message(o: &SetupOpts) -> Value {
     };
     let mut decls = vec![json!({
         "name": "end_conversation",
-        "description": "Ends this talk when the user says goodbye, that they are done, or to stop listening."
+        "description": "Ends this talk. Only when the user says goodbye, says they are done talking, or asks you to stop listening; never because a task or an action is done (a talk the wake phrase started also as its rule says)."
     })];
     decls.extend(o.tools.iter().cloned());
     json!({
