@@ -128,6 +128,24 @@ html:not(.tauri) #follow-btn{display:none}
 .side-edge:hover::before{background:rgba(255,255,255,.32);transition-delay:100ms}
 .app.resizing .side-edge::before{background:rgba(255,255,255,.7)}
 .collapsed .side-edge{display:none}
+/* hidden: no sidebar and no rail, the board has the whole width. JS springs the width to nothing, as it does for the rail
+   (below the rail's width the sidebar also fades, sideRender), and what showed in it fades the way it does on a fold.
+   Under 720 px the sidebar slides over the board, so there is nothing to hide */
+@media (min-width:721px){
+  .side-hidden .side>.full,.side-hidden .rail{opacity:0;visibility:hidden;pointer-events:none;transition:opacity 120ms ease-out,visibility 0s 120ms}
+  .side-hidden .side{pointer-events:none}
+  .side-hidden .side-edge{display:none}
+}
+/* the arrow tab of a hidden sidebar: on the window's left edge, only while the pointer rests there (stab) */
+.side-tab{position:absolute;left:0;top:50%;z-index:45;width:calc(18px*var(--s));height:calc(48px*var(--s));margin-top:calc(-24px*var(--s));padding:0;border:0;border-radius:0 9px 9px 0;
+  display:grid;place-items:center;cursor:pointer;color:var(--dim);background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 8px 24px rgba(0,0,0,.4);
+  opacity:0;visibility:hidden;pointer-events:none;translate:-6px 0;transition:opacity 150ms ease-out,translate 150ms ease-out,visibility 0s 150ms,background 120ms ease-out,color 120ms ease-out}
+.side-tab.on{opacity:1;visibility:visible;pointer-events:auto;translate:0 0;transition:opacity 150ms ease-out,translate 150ms ease-out,visibility 0s,background 120ms ease-out,color 120ms ease-out}
+.side-tab:hover{color:var(--text);background:rgba(62,62,72,.92)}
+.side-tab svg{width:calc(12px*var(--s));height:calc(12px*var(--s));transition:transform 100ms ease-out}
+.side-tab:active svg{transform:scale(.88)}
+@media (prefers-reduced-motion:reduce){.side-tab,.side-tab.on{translate:0 0}}
 .app.resizing,.app.resizing *{cursor:col-resize!important;user-select:none!important}
 /* rail peek: the whole sidebar as glass over the board (no layout change) */
 .rpeek{position:absolute;top:12px;bottom:12px;left:12px;width:var(--w,250px);z-index:40;border-radius:16px;overflow:hidden;
@@ -1766,7 +1784,7 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 .lite .side{background:rgba(26,26,33,.92)}
 .lite .tile{background:rgba(34,34,42,.95)}
 .lite .tile.k-agent{background:color-mix(in srgb,rgba(34,34,42,.95) 88%,var(--claude))}
-.lite .peek,.lite .menu,.lite .dlg,.lite .prefs,.lite .tip,.lite .gate .card,.lite .rpeek,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
+.lite .peek,.lite .menu,.lite .dlg,.lite .prefs,.lite .tip,.lite .gate .card,.lite .rpeek,.lite .side-tab,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
 .lite .strip,.lite .banner,.lite .toast{background:rgba(32,32,40,.95)}
 .lite .rzl{background:rgba(40,40,48,.97)}
 
@@ -2479,6 +2497,7 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
    </div>
   </aside>
   <div class="side-edge" id="side-edge" title="Drag to resize, double-click to reset" aria-hidden="true"></div>
+  <button class="side-tab" id="side-tab" tabindex="-1" data-key="app.side-hide" data-tl="Show sidebar" title="Show sidebar (Ctrl+Shift+B)" aria-label="Show sidebar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
   <main class="surface" id="surface">
     <button class="icon-btn menu-btn" id="menu-btn" aria-label="Show files">≡</button>
     <div class="board" id="board"><svg class="links" id="links"></svg><div class="ghost" id="ghost"></div></div>
@@ -2840,7 +2859,8 @@ const KEYS=[
   {id:'app.settings',k:['Ctrl',','],d:'Open Settings',s:'Anywhere, terminals included, except inside an HTML preview'},
   {id:'app.shortcuts',k:['Ctrl','/'],d:'Show keyboard shortcuts',s:'Not inside a terminal, where it is undo for the shell, or inside an HTML preview'},
   {id:'app.control',k:['Ctrl','Shift','M'],d:'Open or close the Control center',s:'Machine, Android, scheduled jobs and watches. Works from a terminal too'},
-  {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
+  {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys. A hidden sidebar comes back as it was'},
+  {id:'app.side-hide',def:'Ctrl+Shift+KeyB',d:'Hide the sidebar completely and bring it back',s:'No rail either, so the board takes the whole width. The arrow at the middle of the left edge brings it back too. Works from a terminal too'},
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
   {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
@@ -8014,7 +8034,7 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
   if(!row){if(!SIDE_FILES())return;e.preventDefault();selectRow(null);
     const m=openMenu(x,y,{title:'Open in '+baseName(rootPath),before:[['✻','Open with Claude',CLAUDE,()=>openAgent(rootPath)]],
       open:sh=>createTerm({cwd:rootPath,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
-      after:[['↗','Show in File Explorer','#64D2FF',()=>explorerShow(rootPath,true)],'-',...rootMenuItems()]});
+      after:[['↗','Show in File Explorer','#64D2FF',()=>explorerShow(rootPath,true)],'-',...rootMenuItems(),'-',sideHideItem()]});
     armPaste(m);return;}
   e.preventDefault();
   const p=row.dataset.path,dir=row.classList.contains('dir'),cwd=dir?p:FS.parent(p);
@@ -8529,7 +8549,9 @@ const HK_RUN={
   'win.foldall':()=>hkFoldAll(),
   /* keys: claude.list */
   'claude.list':()=>{if(cpAnchor){closeCPop();return;}if(NARROW.matches)$('#app').classList.add('show-side');
-    openCPop(SIDE.collapsed&&!NARROW.matches?$('#rail-claude'):$('#claude-drop'));},
+    /* a hidden sidebar: the list opens from the sidebar shown as a peek over the board, which stays while the list does */
+    if(sideGone())rp.show();
+    openCPop(SIDE.collapsed&&!NARROW.matches&&!sideGone()?$('#rail-claude'):$('#claude-drop'));},
   /* keys: win.git */
   'win.git':()=>hkOn(t=>{if(!t.wg||!wgRepo(t)?.branch){toast('No git repository in this window');return;}if(t.mz)jump(t,true);wgMenu(t);}),
   /* keys: win.mockups */
@@ -8552,7 +8574,13 @@ const HK_RUN={
   'app.settings':()=>openPrefs('settings',true),
   'app.shortcuts':()=>openPrefs('keys',true),
   'app.control':()=>{if(CC.el)ccClose(true);else ccOpen(null,true);},
-  'app.sidebar':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();if(rp.on){rp.hide(true);setCollapsed(false);}else sideToggle();},
+  /* a peek becomes the open sidebar; a hidden sidebar comes back as it was left; otherwise fold or unfold */
+  'app.sidebar':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
+    if(rp.on){rp.hide(true);setHidden(false);setCollapsed(false);}else if(sideGone())setHidden(false);else sideToggle();},
+  /* keys: app.side-hide */
+  'app.side-hide':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
+    if(NARROW.matches){$('#app').classList.toggle('show-side');return;}
+    setHidden(!SIDE.hidden);},
   'app.bigger':()=>hkSize(SET.size+1),'app.smaller':()=>hkSize(SET.size-1),'app.size0':()=>hkSize(SET_DEFAULT.size),
   /* the welcome tour from the start; while it is open, its next step */
   'app.tour':()=>{if(ONB){if(!ONB.intro)onbGo(ONB.i+1);return;}closePrefs(true);onbStart(true);},
@@ -8567,7 +8595,7 @@ const HK_RUN={
   'search.names':()=>spOpen('names',{now:true}),
   'search.content':()=>spOpen('content',{now:true}),
   'search.close':()=>{spClose(true);},
-  'side.edge':()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed;SIDE.collapsed=false;app.classList.remove('collapsed');sideSave();if(was)onCollapse();sideAim(sideW());},
+  'side.edge':()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed||SIDE.hidden;SIDE.collapsed=SIDE.hidden=false;app.classList.remove('collapsed','side-hidden');sideGoneSync();sideSave();if(was)onCollapse();stab.sync();sideAim(sideW());},
   'claude.open':()=>{if(!cpAnchor){toast('The Claude list is not open');return;}const r=cpRows()[cpAct];if(!r){toast('Nothing is highlighted in the Claude list');return;}cpChoose(r);},
   'claude.close':()=>{closeCPop();},
   'agent.panel':()=>ckPanel(undefined,true),
@@ -8598,7 +8626,7 @@ async function hkMockups(t){
 }
 /* the keys go into the sidebar's file list: the selected row (else the first one), the sidebar unfolded first */
 function hkSideList(){
-  if(NARROW.matches)$('#app').classList.add('show-side');else if(SIDE.collapsed)setCollapsed(false);
+  if(NARROW.matches)$('#app').classList.add('show-side');else{if(SIDE.hidden)setHidden(false);if(SIDE.collapsed)setCollapsed(false);}
   const rs=visRows();if(!rs.length){$('#tree').focus({preventScroll:true});return;}
   const r=(selPath&&rs.find(x=>FS.norm(x.dataset.path)===FS.norm(selPath)))||rs[0];
   r.focus({preventScroll:true});r.scrollIntoView({block:'nearest'});if(!SEL.size)selectRow(r.dataset.path);
@@ -8682,15 +8710,20 @@ new ResizeObserver(()=>{if(!sideBusy()&&board.offsetWidth+'x'+board.offsetHeight
 const RM=matchMedia('(prefers-reduced-motion: reduce)');
 const SIDE_KEY='canvas-terminal-side',SIDE_MIN=220,SIDE_MAX=420,SIDE_DEF=250,RAIL_W=44;
 const sideEl=$('#side'),sideFull=$('#side-full'),railEl=$('#rail'),edgeEl=$('#side-edge'),rpeekEl=$('#rpeek'),gpEl=$('#gpop'),cpEl=$('#cpop'),cpInput=cpEl.querySelector('input');
-const SIDE=(()=>{const s=store.get(SIDE_KEY)||{};return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed};})();
-const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12};
+const SIDE=(()=>{const s=store.get(SIDE_KEY)||{};return{w:clamp(SIDE_MIN,Number(s.w)||SIDE_DEF,SIDE_MAX),collapsed:!!s.collapsed,hidden:!!s.hidden};})();
+const side={dragging:false,moving:false,liveW:0,fromRail:false,pad:12,vis:1,gone:false};
 const sk=()=>SET.size/16;
 const sideW=()=>Math.round(SIDE.w*sk()),railW=()=>Math.round(RAIL_W*sk());
-const slotFor=()=>SIDE.collapsed?railW():sideW();
+/* Hidden (SIDE.hidden) is a third state beside open and the rail: no sidebar at all. SIDE.collapsed stays what it was,
+   so the sidebar comes back as it was left. The slot then closes past nothing by the gap beside it, so the board starts
+   where the sidebar did. Not under 720 px, where the sidebar slides over the board anyway. */
+const sideGone=()=>SIDE.hidden&&!NARROW.matches;
+const sideGap=()=>parseFloat(getComputedStyle(app).columnGap)||12;
+const slotFor=()=>sideGone()?-sideGap():SIDE.collapsed?railW():sideW();
 /* Drift's own fold is never saved, so a Helm closed with the game on starts with the sidebar as the user left it;
    an unfold from anywhere while Drift runs (Ctrl+B, the edge) makes the sidebar the user's again */
 const sideSave=()=>{if(DR?.on&&DR.folded&&!DR.own&&!SIDE.collapsed)DR.folded=false;
-  store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed&&!(DR?.on&&DR.folded)});};
+  store.set(SIDE_KEY,{w:Math.round(SIDE.w*10)/10,collapsed:SIDE.collapsed&&!(DR?.on&&DR.folded),hidden:SIDE.hidden});};
 const sideBusy=()=>side.moving||side.dragging;
 /* under 720 px the sidebar slides over the board (CSS), so the board's edge never moves */
 const NARROW=matchMedia('(max-width:720px)');
@@ -8699,13 +8732,22 @@ const tuneTiles=bouncy=>tiles.forEach((t,i)=>tune(t,.40+Math.min(i,3)*.07,bouncy
 const SW={x:slotFor(),v:0,to:0,on:false};tune(SW,.42,1);
 let swPrev=SW.x,swRaf=0,swLast=0;
 function sideRender(){
-  sideEl.style.width=SW.x+'px';
+  /* under nothing the width stays 0 and the margin takes the rest (the gap to the board closes) */
+  sideEl.style.width=Math.max(0,SW.x)+'px';sideEl.style.marginRight=SW.x<0?SW.x.toFixed(1)+'px':'';
+  /* narrower than the rail it is on its way to hidden or back: it fades with its width and is gone at nothing
+     (important: the sidebar's entrance animation holds its opacity) */
+  const rw=railW(),vis=SW.x>=rw?1:Math.max(0,SW.x/rw);
+  if(vis!==side.vis){side.vis=vis;if(vis<1)sideEl.style.setProperty('opacity',vis.toFixed(3),'important');else sideEl.style.removeProperty('opacity');}
+  sideGoneSync();
   app.style.setProperty('--w',(side.dragging?side.liveW:sideW())+'px');
   app.style.setProperty('--rail',railW()+'px');
   edgeEl.style.transform=`translateX(${(side.pad+SW.x-2).toFixed(1)}px)`;
   let moved=false;for(const t of tiles)if(t.off||t.placedOff){t.placedOff=!!t.off;place(t);moved=true;}
   if(moved)drawLinks();
 }
+/* gone (not drawn, out of the keys' way) only while it is hidden and has closed; on its way back it is there at once,
+   so the keys can go into it before the spring has moved */
+function sideGoneSync(){const gone=!side.vis&&sideGone();if(gone!==side.gone){side.gone=gone;sideEl.style.visibility=gone?'hidden':'';}}
 function sideTick(now){
   swRaf=0;let dt=Math.min(.064,(now-swLast)/1000);swLast=now;
   for(const t of tiles)if(t.k==null)tune(t,.4,1);
@@ -8741,6 +8783,9 @@ function sideAim(to,v0){
 function setCollapsed(c){if(c===SIDE.collapsed)return;if(DR?.on&&!DR.own)DR.folded=false;SIDE.collapsed=c;sideSave();app.classList.toggle('collapsed',c);onCollapse();sideAim(slotFor());}
 function onCollapse(){rp.hide(true);closeCPop();hideGit();renderRail();railCur(true);}
 const sideToggle=()=>setCollapsed(!SIDE.collapsed);
+/* hide the sidebar completely, or bring it back as it was (the same spring; what showed fades as on a fold) */
+function setHidden(h){h=!!h;if(h===SIDE.hidden)return;SIDE.hidden=h;sideSave();app.classList.toggle('side-hidden',h);sideGoneSync();onCollapse();stab.sync();sideAim(slotFor());
+  log.info('side',h?'sidebar hidden':'sidebar shown',{rail:SIDE.collapsed});}
 /* the text size changed: the same widths at the new scale, at once */
 function sideSized(){if(side.dragging)return;SW.on=false;SW.v=0;SW.x=SW.to=swPrev=slotFor();sideRender();}
 /* drag the edge: 1:1, rubber-banded past min and max, released into a spring carrying the drag's velocity */
@@ -8889,7 +8934,7 @@ const rp=(()=>{let hideT=0,backT=0;const p={on:false};
   /* a field being typed in (or anything reached with the keyboard) inside the peek keeps it open too */
   const typing=()=>{const a=document.activeElement;return !!a&&rpeekEl.contains(a)&&(a.matches('input,textarea,select')||a.matches(':focus-visible'));};
   p.hold=()=>!!cpAnchor||(!!gA&&rpeekEl.contains(gA))||!!menu||dialogOpen||!!renaming||peekDrag||typing();
-  p.show=focus=>{clearTimeout(hideT);clearTimeout(backT);
+  p.show=focus=>{clearTimeout(hideT);clearTimeout(backT);stab.hide();
     if(sideFull.parentElement!==rpeekEl)moveSideFull(rpeekEl);
     if(!p.on){p.on=true;rpeekEl.classList.add('on');if(gA&&!rpeekEl.contains(gA))hideGit();watchSoon();}
     if(focus)focusProject(focus);};
@@ -8911,12 +8956,12 @@ function focusProject(top){
   if(r.top<tr.top||r.bottom>tr.bottom)tree.scrollTop+=r.top-tr.top-tr.height/3;
 }
 /* a project from a popover: the peek (rail) or its row (open sidebar) */
-function openProject(top){if(SIDE.collapsed)rp.show(top);else focusProject(top);}
+function openProject(top){if(SIDE.collapsed||sideGone())rp.show(top);else focusProject(top);}
 railEl.addEventListener('click',e=>{const c=e.target.closest('.chip');if(c){hideGit();rp.show(c.dataset.top);}});
 /* the peek opens under the pointer; a pointer that leaves the rail without ever crossing the peek lets it go too */
 railEl.addEventListener('pointerleave',e=>{if(rp.on&&!rpeekEl.contains(e.relatedTarget))rp.release();});
 $('#rail-show').addEventListener('click',()=>{closeCPop();hideGit();setCollapsed(false);});
-sideBtn.addEventListener('click',()=>{closeCPop();hideGit();if(sideFull.parentElement===rpeekEl){rp.hide(true);setCollapsed(false);}else sideToggle();});
+sideBtn.addEventListener('click',()=>{closeCPop();hideGit();if(sideFull.parentElement===rpeekEl){rp.hide(true);setHidden(false);setCollapsed(false);}else sideToggle();});
 /* a drag out of the peek keeps it open until the drop */
 rpeekEl.addEventListener('dragstart',()=>{peekDrag=true;});
 document.addEventListener('dragend',()=>{if(peekDrag){peekDrag=false;rp.release();}});
@@ -8924,6 +8969,41 @@ document.addEventListener('drop',()=>{if(peekDrag){peekDrag=false;setTimeout(()=
 /* a press anywhere else closes the peek (after a menu from it, say) */
 document.addEventListener('pointerdown',e=>{if(!rp.on)return;const t=e.target;
   if(rpeekEl.contains(t)||railEl.contains(t)||gpEl.contains(t)||cpEl.contains(t)||menu?.contains(t)||subMenu?.contains(t)||t.closest?.('.dlg,.dlg-scrim'))return;rp.hide();},true);
+
+/* ---- the arrow tab of a hidden sidebar. It fades in on the window's left edge while the pointer rests there (a strip
+   14 px wide over the middle 40% of the height) and a click brings the sidebar back as it was. The strip is no element,
+   so nothing covers a window's edge there, and a held button (a window being moved or resized) or a dragged file never
+   shows the tab. The pointer listener exists only while the sidebar is hidden, and it only compares numbers until the
+   pointer enters or leaves the strip. ---- */
+const stab=(()=>{const el=$('#side-tab'),REST=140,GRACE=220,STRIP=14;let on=false,inside=false,armed=false,inT=0,outT=0;
+  const show=()=>{inT=0;if(!inside||!sideGone()||rp.on||dialogOpen)return;on=true;el.classList.add('on');};
+  const hide=()=>{clearTimeout(inT);clearTimeout(outT);inT=outT=0;inside=false;if(on){on=false;el.classList.remove('on');}};
+  const out=()=>{inside=false;clearTimeout(inT);inT=0;if(on&&!outT)outT=setTimeout(hide,GRACE);};
+  const move=e=>{
+    const onTab=on&&el.contains(e.target);
+    const hit=onTab||(e.buttons===0&&e.clientX<=STRIP&&Math.abs(e.clientY-innerHeight/2)<=innerHeight*.2);
+    if(hit===inside)return;
+    if(!hit){out();return;}
+    inside=true;clearTimeout(outT);outT=0;if(!on&&!inT)inT=setTimeout(show,REST);
+  };
+  const sync=()=>{const want=sideGone();if(!want)hide();if(want===armed)return;armed=want;
+    const f=want?'addEventListener':'removeEventListener';
+    document[f]('pointermove',move,{passive:true});document.documentElement[f]('pointerleave',out);document[f]('dragstart',hide,true);};
+  /* keys: app.side-hide */
+  el.addEventListener('click',()=>{hide();HK_RUN['app.side-hide']();});
+  NARROW.addEventListener('change',()=>{if(SIDE.hidden){sideSized();sync();}});
+  return{sync,hide,get on(){return on;}};})();
+/* the sidebar's own right-click menu (its header and other parts with no menu of their own, the rail, the peek): fold or
+   unfold, and hide. The app's empty-space menu ends with Hide sidebar too. */
+const SIDE_MENU_IC={fold:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M9.5 4.5v15"/></svg>',
+  hide:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M13.5 9l-3 3 3 3"/></svg>'};
+const sideHideItem=()=>[SIDE_MENU_IC.hide,'Hide sidebar','#98989D',()=>HK_RUN['app.side-hide'](),hkSub('app.side-hide')];
+function sideMenu(x,y){
+  const peek=rp.on,fold=[SIDE_MENU_IC.fold,peek?'Keep the sidebar open':SIDE.collapsed?'Show sidebar':'Collapse to rail','#98989D',()=>HK_RUN['app.sidebar'](),hkSub('app.sidebar')];
+  openMenu(x,y,{title:'Sidebar',noShells:true,groups:[{items:sideGone()?[fold]:[fold,sideHideItem()]}]});
+}
+for(const el of [sideEl,rpeekEl])el.addEventListener('contextmenu',e=>{
+  if(e.defaultPrevented||e.target.closest('input,textarea,.row'))return;e.preventDefault();sideMenu(e.clientX,e.clientY);});
 
 /* ---- git changes popover: right of the sidebar (or the rail, or the peek), its nub pointing at the project.
    A chip shows it after 120 ms, a project row after 300 ms; moving to another project slides it there. ---- */
@@ -9160,8 +9240,16 @@ function cpFilter(keep){
   /* after a fold the active row stays the same row when it is still shown */
   if(keep!==true)cpSetAct(0);else{const i=was?cpRows().indexOf(was):-1;cpSetAct(i>=0?i:0);}
 }
+/* where an anchor inside the peek will be once the peek has grown in (it scales from its left middle): a list opened
+   with the peek (Ctrl+Shift+L while the sidebar is hidden) lands where it belongs at once */
+function restRect(a){
+  const r=a.getBoundingClientRect();if(!rpeekEl.contains(a)||!rpeekEl.offsetWidth)return r;
+  const p=rpeekEl.getBoundingClientRect(),s=p.width/rpeekEl.offsetWidth;if(!(s>0)||Math.abs(s-1)<.002)return r;
+  const cy=p.top+p.height/2,fx=v=>p.left+(v-p.left)/s,fy=v=>cy+(v-cy)/s;
+  return{left:fx(r.left),right:fx(r.right),top:fy(r.top),bottom:fy(r.bottom)};
+}
 function cpPlace(a){
-  const ar=a.getBoundingClientRect(),rr=app.getBoundingClientRect(),W=cpEl.offsetWidth,onRail=a.id==='rail-claude';
+  const ar=restRect(a),rr=app.getBoundingClientRect(),W=cpEl.offsetWidth,onRail=a.id==='rail-claude';
   let left,bottom,maxH;
   if(onRail){left=ar.right-rr.left+10;bottom=rr.bottom-ar.bottom-6;maxH=ar.bottom-rr.top-24;}
   else{left=ar.left-rr.left;bottom=rr.bottom-ar.top+8;maxH=ar.top-rr.top-28;}
@@ -9228,8 +9316,8 @@ function sideKey(e){
 /* Escape: the Claude popover, then the git popover (the peek after any file peek) */
 /* keys: claude.close */
 function sideEscape(){if(cpAnchor){closeCPop();return true;}if(gA){hideGit();return true;}return false;}
-app.classList.toggle('collapsed',SIDE.collapsed);
-sideRender();
+app.classList.toggle('collapsed',SIDE.collapsed);app.classList.toggle('side-hidden',SIDE.hidden);
+sideRender();stab.sync();
 
 /* ==================== agent cockpit ====================
    Round 7 (mockups/round7-cockpit.html), all three variants combined on one state model (t.ag on each window) and one
@@ -13455,6 +13543,7 @@ const NOVA_LABEL={'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or w
   'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a game behind the windows',
   'app.tour':'Start the welcome tour (it starts once this talk ends)','app.sections':'Next or previous section of the open Settings or Control center',
   'side.focus-list':'Show the sidebar file list and put the keys in it',
+  'app.side-hide':'Hide the sidebar completely (no rail either), or bring a hidden sidebar back as it was',
   'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
   'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
@@ -13875,10 +13964,12 @@ const NOVA_WHY={
   'search.names':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
   'search.content':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
   'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
+  'app.side-hide':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
   'app.nova':()=>ONB?'The welcome tour is open and shows Nova until it ends.':''};
 /* toggles say where they left things, so Nova tells the user the new state */
 const NOVA_NOW={
-  'app.sidebar':()=>SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
+  'app.sidebar':()=>sideGone()?'The sidebar is hidden.':SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
+  'app.side-hide':()=>sideGone()?'The sidebar is hidden.':SIDE.collapsed?'The sidebar is back, folded to the rail.':'The sidebar is back.',
   'app.control':()=>CC.el?'The Control center is open.':'The Control center is closed.',
   'agent.panel':()=>CK.panel?'The agent panel is open.':'The agent panel is closed.',
   'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',

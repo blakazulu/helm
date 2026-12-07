@@ -213,6 +213,18 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
 - Only Claude windows count, not a `claude` typed into a plain terminal.
 
+## The sidebar can be hidden completely (2026-12-07)
+
+- **The user's words:** hide the sidebar fully, not only fold it to the rail; when it is hidden, an arrow appears at the middle of the left edge when the mouse is near it, and a click on it shows the sidebar again.
+- **Three states:** open, the rail, hidden. Hidden means no sidebar and no rail, and the board takes the whole width. Hiding keeps what the sidebar was (open or the rail), and coming back returns to exactly that. The windows keep their places on the board and follow its edge the way they do when the sidebar folds; the motion is the same spring, and below the rail's width the sidebar fades as it closes.
+- **How to hide:** **Ctrl+Shift+B** (changeable, works from a terminal too), and **Hide sidebar** in the right-click menu of the sidebar (its header and other parts without a menu of their own, and the app's empty-space menu), of the rail and of the peek. Helm's top bar has no sidebar button, so there is no menu there.
+- **How to bring it back:** the arrow tab, Ctrl+Shift+B, or Ctrl+B. **Ctrl+B on a hidden sidebar brings it back as it was** (it does not also fold or unfold it); the next Ctrl+B folds or unfolds as always.
+- **The arrow tab:** a small glass tab on the window's left edge, at the middle. It fades in (150 ms ease-out, with a 6 px slide; reduced motion: the fade only) once the pointer has rested 140 ms in a strip 14 px wide over the middle 40% of the height, and goes 220 ms after the pointer left. The strip is not an element, so it never covers a window's edge; while a mouse button is held (a window being moved or resized) and while a file is dragged the tab never shows, so drops at the left edge work.
+- **While hidden:** the Claude list (Ctrl+Shift+L) opens from the sidebar shown as a peek over the board, which closes with the list, and the sidebar stays hidden; a project picked in a popover opens in that peek too. The keys into the file list (Ctrl+Shift+E) and a reset of the sidebar's width (Nova can ask for one) bring the sidebar back open. The peek's own button (Keep the sidebar open) and Ctrl+B in a peek make it the open sidebar. Drift leaves a hidden sidebar hidden.
+- **Remembered** across restarts (`canvas-terminal-side`, `hidden`). Under 720 px, where the sidebar slides over the board anyway, hidden does nothing and Ctrl+Shift+B slides the sidebar in and out.
+- **Nova:** `app.side-hide` is one of its actions ("hide the sidebar", "bring the sidebar back"); it says where it left the sidebar.
+- **Ctrl+Shift+B was free in Helm.** A shortcut the user had put on it themselves is reset, with Helm's usual one-time note.
+
 ## The menus list the shells that are installed (2026-12-07)
 
 - **The user's words:** the right-click menus (a folder, the sidebar, the empty board), the + button and Settings > Shells' default list show only the shells this computer has, found again by Helm, not a fixed list.

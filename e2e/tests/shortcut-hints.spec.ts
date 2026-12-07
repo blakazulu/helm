@@ -176,10 +176,10 @@ bodies.push(['hints follow a rebind', async (page, errors) => {
   // the Needs you tab follows agent.inbox
   await openKeys(page);
   await row(page, 'agent.inbox').locator('.hk-k').click();
-  await page.keyboard.press('Control+Shift+KeyB');
+  await page.keyboard.press('Control+Shift+KeyI');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+B)');
+  expect(await js(page, "document.querySelector('#ck-panel [data-v=need]').title")).toBe('Needs you (Ctrl+Shift+I)');
 
   // another change: New terminal (the sentence template) and Window 1 to 9 (the digit)
   await openKeys(page);
