@@ -12,11 +12,14 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * own actions by its KEYS id, through the same HK_RUN entry the keys use (or NOVA_RUN, for the keys that act on what
  * has the keys), on the windows it names; a toast the action shows meanwhile (no window in front) is the error Nova
  * says. Every KEYS id is runnable, the same as another (NOVA_SAME), done by a typed tool (NOVA_BY_TOOL) or in
- * NOVA_SKIP with a reason. Actions that close, change or remove something need the user's spoken approval: the first
- * call answers needs_approval with the phrase, and the same call again runs only once a 'heard' caption approved it
- * (the tests feed the caption through novaHeard, as Rust's 'heard' event does). In the app, a session with a key
- * starting "ok-tool-" plays the sandbox's tool exchange: Gemini calls helm_action win.grid, the page answers that it
- * needs the user's approval, the answer goes back through nova_tool_result, and Nova says "Done.".
+ * NOVA_SKIP with a reason. Closing a window or panel, delete, move, copy, rename, paste into a terminal, Ctrl+C in a
+ * terminal and saving a file need the user's spoken approval (the controller's ruling, 2026-12-07); everything else
+ * runs at once. The first call answers needs_approval with the phrase, and the same call again runs only once a
+ * 'heard' caption approved it: one that started after Nova finished speaking, and she spoke after the request (most
+ * tests feed the caption through novaHeard with that timing set up; one drives the 'state' and 'heard' events through
+ * novaEvent). One approval at a time. In the app, a session with a key starting "ok-tool-" plays the sandbox's tool
+ * exchange: Gemini calls helm_action win.grid, which runs at once, the answer goes back through nova_tool_result, and
+ * Nova says "Done.".
  */
 
 type World = 'app' | 'demo';
@@ -26,9 +29,12 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; needs_approval?: boolean; phrase?: string };
 const run = (page: Page, name: string, args: unknown) =>
   js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
-/** The user's words as Rust's 'heard' event brings them, said while Nova is quiet (or, with talking, while she speaks). */
+/** The user's words as Rust's 'heard' event brings them, said once Nova asked for them: she finished speaking after the
+ *  request and has been quiet a second (or, with talking, while she still speaks). A request made in the last 1.5 s
+ *  is moved back that far so her speaking fits between it and the words; an older one (an expired test) stays. */
 const heard = (page: Page, text: string, talking = false) =>
-  js(page, `(()=>{NAP.talking=${talking};NAP.talkEnd=${talking ? 'performance.now()' : '-1e9'};NAP.cap=null;novaHeard(${JSON.stringify(text)},true);NAP.talking=false;return true})()`);
+  js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
+    NAP.talking=${talking};NAP.talkEnd=${talking ? 'now' : '(a?a.at+500:now-1000)'};NAP.cap=null;novaHeard(${JSON.stringify(text)},true);NAP.talking=false;return true})()`);
 /** A call that needs approval: it asks for the phrase, the user says it, the same call runs. */
 async function approved(page: Page, name: string, args: unknown, phrase?: string) {
   const ask = await run(page, name, args);
@@ -115,8 +121,17 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   // close_panel closes what Esc closes, by name
   const cp = tools.find((t) => t.name === 'close_panel')!;
   expect(cp.parameters.properties.what.enum).toEqual(expect.arrayContaining(['settings', 'ship', 'control_center', 'search', 'peek']));
-  // compact: the whole catalog stays far under Rust's 32 KB cap
-  expect(JSON.stringify(tools).length).toBeLessThan(16_000);
+  // compact: the whole catalog stays far under Rust's 32 KB cap. Measured as the app sends it (its app-only actions
+  // too, also in the demo): 13,286 characters on 2026-12-07
+  const appTools = await js<{ name: string }[]>(page, 'novaTools(true)');
+  expect(JSON.stringify(appTools).length).toBeLessThan(16_000);
+  expect(JSON.stringify(appTools).length).toBeGreaterThanOrEqual(JSON.stringify(tools).length);
+  if (w === 'app') expect(JSON.stringify(appTools)).toBe(JSON.stringify(tools));
+  // every tool the page declares is one of Rust's fixed log words (nova_live::TOOL_NAMES), so none logs as "other"
+  const rs = fs.readFileSync(path.join(REPO, 'src-tauri', 'src', 'nova_live.rs'), 'utf8');
+  const list = /pub const TOOL_NAMES: &\[&str\] = &\[([\s\S]*?)\];/.exec(rs)![1];
+  const logWords = [...list.matchAll(/"([a-z_]+)"/g)].map((m) => m[1]);
+  expect(appTools.map((t) => t.name).filter((n) => !logWords.includes(n)), 'add these to TOOL_NAMES in nova_live.rs').toEqual([]);
   // no dashes Helm's UI text never uses
   expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
   expect(errors).toEqual([]);
@@ -142,79 +157,228 @@ bodies.push(['every KEYS id is runnable by helm_action, the same as another, don
     'app.sections', 'agent.tabs', 'prev.nav', 'app.tour'])
     expect(await js<boolean>(page, `novaActable(${JSON.stringify(id)})`), id).toBe(true);
   expect(await js<boolean>(page, "novaActable('win.fill')")).toBe(false);
-  // the approval table: closing, changing and arranging ask; opening, showing and moving the focus do not
-  const asks = (id: string) => js<boolean>(page, `(()=>{const a=NOVA_ACTS[${JSON.stringify(id)}]?.approve;return typeof a==='function'?'fn':!!a})()`);
-  for (const id of ['win.close', 'win.fold', 'win.max', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.foldall', 'term.paste', 'term.ctrlc', 'file.save', 'side.edge', 'claude.open'])
+  // the approval table (the controller's ruling, 2026-12-07): closing a window or panel, paste and Ctrl+C in a terminal
+  // and saving a file ask; arranging, folding, filling, minimizing, opening, showing and the sidebar's width run at once
+  const asks = (id: string) => js<boolean | string>(page, `(()=>{const a=NOVA_ACTS[${JSON.stringify(id)}]?.approve;return typeof a==='function'?'fn':!!a})()`);
+  for (const id of ['win.close', 'term.paste', 'term.ctrlc', 'file.save'])
     expect(await asks(id), id).toBe(true);
-  for (const id of ['win.jump', 'win.git', 'term.copy', 'term.scroll', 'file.zoom', 'search.mode', 'agent.tabs', 'app.settings', 'win.next'])
+  // closing a panel asks, opening it does not (the toggles)
+  for (const id of ['app.control', 'search.close', 'claude.list', 'claude.close', 'agent.panel', 'file.inspector'])
+    expect(await asks(id), id).toBe('fn');
+  for (const id of ['win.fold', 'win.max', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.foldall', 'win.minimize', 'side.edge',
+    'claude.open', 'app.sidebar', 'app.drift', 'win.jump', 'win.git', 'term.copy', 'term.scroll', 'file.zoom', 'search.mode', 'agent.tabs', 'app.settings', 'win.next'])
     expect(await asks(id), id).toBe(false);
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['helm_action win.grid arranges the windows in a grid once the user approves it', async (page, errors, w) => {
+bodies.push(['helm_action win.grid arranges the windows in a grid at once (arranging needs no approval)', async (page, errors, w) => {
   await ready(page, w);
   await twoWindows(page);
   expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
-  const ask = await run(page, 'helm_action', { id: 'win.grid' });
-  expect(ask).toEqual({ needs_approval: true, phrase: 'I approve arranging the windows in a grid',
-    said: 'Ask the user to say exactly: "I approve arranging the windows in a grid". Do not say the phrase as if it were theirs; ask them to say it.' });
-  // nothing ran
-  expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
-  // called again without the user's words: refused, the request stays
-  expect(await run(page, 'helm_action', { id: 'win.grid' })).toEqual({ error: 'I did not hear the approval. Ask the user to say: "I approve arranging the windows in a grid".' });
-  expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
-  await heard(page, 'I approve arranging the windows in a grid');
+  // a success says nothing more: Nova confirms it in a word or two ("Done.")
   expect(await run(page, 'helm_action', { id: 'win.grid' })).toEqual({ ok: true });
   // one cell size for every window: the grid's
   expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBe(1);
-  // the approval is used up: the next grid asks again
-  expect((await run(page, 'helm_action', { id: 'win.grid' })).needs_approval).toBe(true);
-  // the log never has the phrase
-  expect(await js<boolean>(page, "log.text().includes('I approve')")).toBe(false);
-  await js(page, 'NAP.apr=null;true');
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  // the other layouts, filling the board and the sidebar's width run at once too
+  for (const id of ['win.cascade', 'win.cols', 'win.rows', 'win.focus', 'side.edge'])
+    expect((await run(page, 'helm_action', { id })).needs_approval, id).toBeUndefined();
+  expect(await run(page, 'helm_action', { id: 'win.max' })).toEqual({ ok: true, said: 'The front window fills the board.' });
+  expect(await run(page, 'helm_action', { id: 'win.max' })).toEqual({ ok: true, said: 'The front window is back to its own size.' });
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['spoken approval: only the user\'s own words, said while Nova is quiet, approve; a no takes it back', async (page, errors, w) => {
+bodies.push(['spoken approval: only the user\'s own words, said after Nova asked and while she is quiet, approve; a no takes it back; one at a time', async (page, errors, w) => {
   await ready(page, w);
   await twoWindows(page);
-  const grid = { id: 'win.grid' };
-  const ask = async () => expect((await run(page, 'helm_action', grid)).needs_approval).toBe(true);
-  const refusedNow = async (why: string) => expect((await run(page, 'helm_action', grid)).error, why).toContain('I did not hear the approval');
+  const st = { what: 'settings' };
+  const open = () => js(page, "if(!PF.el)openPrefs('settings',true);true");
+  await open();
+  const ask = async () => expect((await run(page, 'close_panel', st)).needs_approval).toBe(true);
+  const refusedNow = async (why: string) => expect((await run(page, 'close_panel', st)).error, why).toContain('I did not hear the approval');
   // a negation before the approval
   await ask();
-  await heard(page, "I don't approve arranging the windows in a grid");
+  await heard(page, "I don't approve closing settings");
   await refusedNow('negated');
-  await heard(page, 'I do not approve the grid');
+  await heard(page, 'I do not approve closing the settings');
   await refusedNow('negated');
   // "approve" alone, or the subject of another action, is not this approval
   await heard(page, 'I approve');
   await refusedNow('no subject');
-  await heard(page, 'I approve closing settings');
+  await heard(page, 'I approve closing the search bar');
   await refusedNow('another subject');
   // said while Nova speaks (her own voice, or within 800 ms of it): not the user's approval
-  await heard(page, 'I approve arranging the windows in a grid', true);
+  await heard(page, 'I approve closing settings', true);
   await refusedNow('while Nova speaks');
-  // a later no takes it back
-  await heard(page, 'I approve the grid');
+  // a caption that started before Nova finished asking (she has not spoken since the request): not an approval
+  await js(page, "(()=>{const a=NAP.apr;a.at=performance.now()-3000;NAP.talking=false;NAP.talkEnd=a.at-1000;NAP.cap=null;novaHeard('I approve closing settings',true);return true})()");
+  await refusedNow('before Nova asked');
+  // a later no takes it back, and so does "no" on its own
+  await heard(page, 'I approve closing settings');
   await heard(page, 'no wait, cancel');
   await refusedNow('taken back');
+  await heard(page, 'I approve closing settings');
+  await heard(page, 'no');
+  await refusedNow('a plain no');
+  // "no problem" after the approval is no refusal; "approved" and "approval" count
+  await heard(page, 'I approve closing settings, no problem');
+  expect(await run(page, 'close_panel', st)).toEqual({ ok: true });
+  await open();
+  await ask();
+  await heard(page, 'Approved, close the settings');
+  expect(await run(page, 'close_panel', st)).toEqual({ ok: true });
+  await open();
+  // Hebrew "אל" alone is "to", never a refusal; "אל תעשה" is
+  await ask();
+  await heard(page, 'אני מאשר לסגור את ההגדרות');
+  await heard(page, 'תעביר אל הצד');
+  expect(await run(page, 'close_panel', st)).toEqual({ ok: true });
+  await open();
+  await ask();
+  await heard(page, 'אני מאשר לסגור את ההגדרות');
+  await heard(page, 'אל תעשה את זה');
+  await refusedNow('אל תעשה');
+  await js(page, 'NAP.apr=null;true');
   // a caption from before the request never counts
-  await js(page, "NAP.cap={at:performance.now()-60000,clean:true};novaHeard('I approve the grid',true);true");
+  await ask();
+  await js(page, "NAP.cap={at:performance.now()-60000,clean:true,after:performance.now()-61000};novaHeard('I approve closing settings',true);true");
   await refusedNow('from before the request');
   // too late: past 2 minutes the request is gone and the next call asks again
   await js(page, 'NAP.apr.at-=121000;true');
-  await heard(page, 'I approve the grid');
+  await heard(page, 'I approve closing settings');
   await ask();
-  // Hebrew, in other words: approved
-  await heard(page, 'אני מאשר לסדר את החלונות ברשת');
-  expect(await run(page, 'helm_action', grid)).toEqual({ ok: true });
-  // a call for something else replaces the request: an approval for the old one no longer runs it
-  await ask();
-  expect((await run(page, 'helm_action', { id: 'win.cascade' })).phrase).toBe('I approve cascading the windows');
-  await heard(page, 'I approve arranging the windows in a grid');
-  expect((await run(page, 'helm_action', grid)).needs_approval).toBe(true);
+  // one approval at a time: a second action that needs one is answered, and never replaces the first
+  expect(await run(page, 'helm_action', { id: 'win.close', window: ['1'] })).toEqual({ error: 'One approval at a time: ask for the first one.' });
+  expect(await js<string>(page, 'NAP.apr.phrase')).toBe('I approve closing settings');
+  // actions that need no approval still run meanwhile
+  const size = await js<number>(page, 'SET.size');
+  expect(await run(page, 'helm_action', { id: 'app.bigger' })).toMatchObject({ ok: true });
+  await js(page, `setSize(${size});true`);
+  // once the user refuses the first, the second may ask; an approval for the first then no longer runs it
+  await heard(page, 'no');
+  expect((await run(page, 'helm_action', { id: 'win.close', window: ['1'] })).phrase).toMatch(/^I approve closing the .* window/);
+  await heard(page, 'I approve closing settings');
+  expect(await run(page, 'close_panel', st)).toEqual({ error: 'One approval at a time: ask for the first one.' });
+  expect(await js<boolean>(page, '!!PF.el')).toBe(true);
+  await js(page, 'NAP.apr=null;closePrefs(true);true');
+  // the log never has the phrase
+  expect(await js<boolean>(page, "log.text().includes('I approve')")).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['generic words and counts approve only 3 or more things; two windows or items are named back', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, "for(const t of [...tiles])closeTile(t);true");
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  await js(page, 'newTerm();newTerm();true');
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(2);
+  // two windows: the phrase names them; "2 windows" or "the windows" is no approval
+  const two = { id: 'win.close', window: ['1', '2'] };
+  const ask = await run(page, 'helm_action', two);
+  expect(ask.needs_approval).toBe(true);
+  expect(ask.phrase).not.toMatch(/\b2 windows\b/);
+  await heard(page, 'I approve closing 2 windows');
+  expect((await run(page, 'helm_action', two)).error).toContain('I did not hear the approval');
+  await heard(page, 'I approve closing the windows');
+  expect((await run(page, 'helm_action', two)).error).toContain('I did not hear the approval');
+  expect(await js<number>(page, 'hkOrder().length')).toBe(2);
   await js(page, 'NAP.apr=null;true');
+  // three: the count and "windows" are enough
+  await js(page, 'newTerm();true');
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(3);
+  const three = { id: 'win.close', window: ['1', '2', '3'] };
+  expect((await run(page, 'helm_action', three)).phrase).toMatch(/^I approve closing 3 windows/);
+  expect(await js<boolean>(page, "NAP.apr.words.includes('3')&&NAP.apr.words.includes('windows')")).toBe(true);
+  await js(page, 'NAP.apr=null;true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['closing running windows by voice: the phrase names what runs; without that wording a running one gets Helm\'s question', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, "for(const t of [...tiles])closeTile(t);true");
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  await js(page, 'newTerm();newTerm();newTerm();true');
+  await expect.poll(() => js<number>(page, "hkOrder().filter(t=>t.term).length")).toBe(3);
+  // window 2 runs a command (as the shell's busy state says); the others are idle
+  const busy = () => js(page, "hkOrder().forEach((t,i)=>{t.state=i===1?'busy':'idle'});true");
+  await busy();
+  const all = { id: 'win.close', window: ['all'] };
+  const ask = await run(page, 'helm_action', all);
+  expect(ask.phrase).toBe('I approve closing all windows, 1 still running');
+  // approved without "running": the idle ones close, the running one gets the question on screen
+  await busy();
+  await heard(page, 'I approve closing all windows');
+  expect(await run(page, 'helm_action', all)).toEqual({ ok: true, said: 'Helm asks first: answer the question on screen.' });
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(1);
+  expect(await js<boolean>(page, 'dialogOpen')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(false);
+  expect(await js<number>(page, 'hkOrder().length')).toBe(1);
+  // the phrase with its wording: the running one closes with no question
+  await js(page, "hkOrder()[0].state='busy';true");
+  const one = { id: 'win.close', window: ['1'] };
+  const p = await run(page, 'helm_action', one);
+  expect(p.phrase).toMatch(/^I approve closing the .* window, still running$/);
+  await js(page, "hkOrder()[0].state='busy';true");
+  await heard(page, p.phrase!);
+  expect(await run(page, 'helm_action', one)).toEqual({ ok: true });
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(0);
+  expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
+  await js(page, 'newTerm();true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['term.paste never goes into a Claude window; Ctrl+C reaches Claude only while it works and asks nothing', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, 'window.__ag=openAgent(rootPath);true');
+  await expect.poll(() => js<boolean>(page, '!!(window.__ag.sess&&window.__ag.term)'), { timeout: 30_000 }).toBe(true);
+  const id = await js<string>(page, 'window.__ag.wid');
+  await js(page, 'window.__scr=AGP.screen;true');
+  try {
+    expect(await run(page, 'helm_action', { id: 'term.paste', window: [id] }))
+      .toEqual({ error: 'Nova never pastes into a Claude window. To give Claude text, use send_to_claude.' });
+    // the cockpit's model, read from the screen now: idle, or waiting on a question, refuses
+    await js(page, "AGP.screen=l=>({...__scr(l),st:'idle',ask:null});true");
+    expect((await run(page, 'helm_action', { id: 'term.ctrlc', window: [id] })).error).toContain('is not working, so there is nothing to stop');
+    await js(page, "AGP.screen=l=>({...__scr(l),st:'waiting',ask:{menu:true,kind:'choice',q:'Pick one',opts:[]}});true");
+    expect((await run(page, 'helm_action', { id: 'term.ctrlc', window: [id] })).error).toContain('is asking you something');
+    expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+    // working: asks for the approval, and checks again before it sends (a question that came meanwhile stops it)
+    await js(page, "AGP.screen=l=>({...__scr(l),st:'working',ask:null});true");
+    const ask = await run(page, 'helm_action', { id: 'term.ctrlc', window: [id] });
+    expect(ask.phrase).toMatch(/^I approve stopping Claude in the .* window$/);
+    await heard(page, ask.phrase!);
+    await js(page, "AGP.screen=l=>({...__scr(l),st:'waiting',ask:{menu:true,kind:'choice',q:'Pick one',opts:[]}});true");
+    expect((await run(page, 'helm_action', { id: 'term.ctrlc', window: [id] })).error).toContain('is asking you something');
+  } finally {
+    await js(page, 'AGP.screen=window.__scr;NAP.apr=null;closeTile(window.__ag);delete window.__ag;true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['win.jump by id reaches a watch window, which the bar does not list; a missing bar number says so', async (page, errors, w) => {
+  await ready(page, w);
+  await js(page, `(()=>{const x={id:'wnova1',name:'nova watch',cmd:'echo hi',cwd:'',every:5};WT.list.push(x);
+    WT.st[x.id]={out:null,prev:null,since:0,fresh:false,checking:false,err:false,nextAt:Date.now()+600000,showDiff:false,roll:false,demo:0};
+    window.__wt=wtTile(x);window.__wx=x;return true})()`);
+  try {
+    if (!(await js<boolean>(page, "hkOrder().some(t=>t.kind!=='watch')"))) await js(page, 'newTerm();true');
+    await expect.poll(() => js<boolean>(page, "hkOrder().some(t=>t.kind!=='watch')")).toBe(true);
+    // the watch window keeps its own window id
+    const id = await js<string>(page, 'window.__wt.wid');
+    expect(id).toMatch(/^w\d+$/);
+    const list = (await run(page, 'list_windows', {})) as Answer & { items: { id: string; kind: string; bar?: number }[] };
+    expect(list.items.find((x) => x.id === id)).toMatchObject({ kind: 'watch' });
+    expect(list.items.find((x) => x.id === id)!.bar).toBeUndefined();
+    await js(page, 'bringToFront(hkOrder()[0]);true');
+    expect(await run(page, 'helm_action', { id: 'win.jump', window: [id] })).toEqual({ ok: true });
+    expect(await js<boolean>(page, 'front===window.__wt')).toBe(true);
+    // by number, also while the watch is in front
+    expect(await run(page, 'helm_action', { id: 'win.jump', n: 9 })).toEqual({ error: 'There is no window 9 in the bar.' });
+    expect(await run(page, 'helm_action', { id: 'win.jump', n: 1 })).toEqual({ ok: true });
+  } finally {
+    await js(page, 'closeTile(window.__wt);WT.list=WT.list.filter(x=>x!==window.__wx);delete WT.st[window.__wx.id];delete window.__wt;delete window.__wx;true');
+  }
   expect(errors).toEqual([]);
 }]);
 
@@ -227,29 +391,29 @@ bodies.push(['windows by name, number, several or all: minimize, restore, fold a
   const names = await js<string[]>(page, 'hkOrder().map(novaWinName)');
   const mz = () => js<boolean[]>(page, 'hkOrder().map(t=>!!t.mz)');
   const folded = () => js<boolean[]>(page, "hkOrder().map(t=>t.el.classList.contains('min'))");
-  // two windows by their bar numbers: one phrase for the set
-  const mini = await approved(page, 'helm_action', { id: 'win.minimize', window: ['1', '2'] });
-  expect(mini.ok).toBe(true);
+  // two windows by their bar numbers, at once (minimizing needs no approval)
+  const mini = await run(page, 'helm_action', { id: 'win.minimize', window: ['1', '2'] });
   // a success says nothing more: Nova only confirms it in a word or two
   expect(mini).toEqual({ ok: true });
   expect(await mz()).toEqual([true, true, false]);
   // restore: at once, every minimized window when none is named
   expect(await run(page, 'helm_action', { id: 'win.minimize', direction: 'restore' })).toEqual({ ok: true });
   expect(await mz()).toEqual([false, false, false]);
-  // all of them, folded with one approval
-  expect(await approved(page, 'helm_action', { id: 'win.fold', window: ['all'] }, 'I approve folding all windows')).toEqual({ ok: true });
+  // all of them, folded at once
+  expect(await run(page, 'helm_action', { id: 'win.fold', window: ['all'] })).toEqual({ ok: true });
   expect(await folded()).toEqual([true, true, true]);
   // the same call again unfolds them (the direction follows what they are); one named direction
-  expect(await approved(page, 'helm_action', { id: 'win.fold', window: ['all'] }, 'I approve unfolding all windows')).toEqual({ ok: true });
+  expect(await run(page, 'helm_action', { id: 'win.fold', window: ['all'] })).toEqual({ ok: true });
   expect(await folded()).toEqual([false, false, false]);
-  expect((await approved(page, 'helm_action', { id: 'win.fold', window: '1, 3', direction: 'fold' })).ok).toBe(true);
+  expect((await run(page, 'helm_action', { id: 'win.fold', window: '1, 3', direction: 'fold' })).ok).toBe(true);
   expect(await folded()).toEqual([true, false, true]);
   expect((await run(page, 'helm_action', { id: 'win.fold', window: ['1'], direction: 'fold' })).said).toBe('Those windows are folded already.');
-  expect(await approved(page, 'helm_action', { id: 'win.foldall', direction: 'unfold' }, 'I approve unfolding all windows')).toEqual({ ok: true });
+  expect(await run(page, 'helm_action', { id: 'win.foldall', direction: 'unfold' })).toEqual({ ok: true });
   expect(await folded()).toEqual([false, false, false]);
-  // by name: the phrase names it
-  const one = await run(page, 'helm_action', { id: 'win.minimize', window: [names[2] + ' window'] });
-  if (names.filter((n) => n === names[2]).length === 1) expect(one.phrase).toBe(`I approve minimizing the ${names[2]} window`);
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  // by name: closing asks, and the phrase names it
+  const one = await run(page, 'helm_action', { id: 'win.close', window: [names[2] + ' window'] });
+  if (names.filter((n) => n === names[2]).length === 1) expect(one.phrase).toMatch(new RegExp(`^I approve closing the ${names[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} window`));
   else expect(one.choices ?? one.phrase).toBeTruthy();
   await js(page, 'NAP.apr=null;true');
   // wrong targets: answered, nothing runs
@@ -329,8 +493,8 @@ bodies.push(['window ids: list_windows describes each window; ids stay through r
   await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(3);
   const fresh = await js<string>(page, `hkOrder().find(t=>!${JSON.stringify(ids)}.includes(t.wid)).wid`);
   expect(ids).not.toContain(fresh);
-  // minimize a list of ids with one approval; list_windows shows it
-  expect((await approved(page, 'helm_action', { id: 'win.minimize', window: [ids[1], ids[2]] })).ok).toBe(true);
+  // minimize a list of ids at once; list_windows shows it
+  expect(await run(page, 'helm_action', { id: 'win.minimize', window: [ids[1], ids[2]] })).toEqual({ ok: true });
   expect(await js<boolean[]>(page, `[${JSON.stringify(ids[1])},${JSON.stringify(ids[2])},${JSON.stringify(fresh)}].map(id=>!!tiles.find(t=>t.wid===id).mz)`)).toEqual([true, true, false]);
   expect((await list()).items.filter((x) => x.minimized).map((x) => x.id).sort()).toEqual([ids[1], ids[2]].sort());
   // ids win over names, and work for one-window actions too
@@ -423,14 +587,19 @@ bodies.push(['a toast is the error: win.close with no window in front', async (p
 bodies.push(['while Helm asks a question on screen nothing runs, approved or not: Nova never answers it', async (page, errors, w) => {
   await ready(page, w);
   await twoWindows(page);
-  // an approval asked for before the question came up
-  expect((await run(page, 'helm_action', { id: 'win.grid' })).needs_approval).toBe(true);
-  await heard(page, 'I approve the grid');
+  // an approval asked for (and given) before the question came up
+  const n0 = await js<number>(page, 'hkOrder().length');
+  const close = { id: 'win.close', window: ['1'] };
+  const ask = await run(page, 'helm_action', close);
+  expect(ask.needs_approval).toBe(true);
+  await heard(page, ask.phrase!);
   await js(page, "window.__q=askChoice('A question','Its body',[['a','First'],['b','Second',true]]);true");
   await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(true);
+  expect((await run(page, 'helm_action', close)).error).toContain('Answer it first');
   expect((await run(page, 'helm_action', { id: 'win.grid' })).error).toContain('Answer it first');
   expect((await run(page, 'helm_action', { id: 'app.settings' })).error).toContain('Answer it first');
   expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
+  expect(await js<number>(page, 'hkOrder().length')).toBe(n0);
   await page.keyboard.press('Escape');
   await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(false);
   await js(page, 'NAP.apr=null;true');
@@ -452,11 +621,10 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   }
   // a toggle says where it left things
   const folded = await js<boolean>(page, 'SIDE.collapsed');
-  // folding it asks first, showing it does not
-  if (!folded) expect((await run(page, 'helm_action', { id: 'app.sidebar' })).phrase).toBe('I approve folding the sidebar');
-  expect(await act(page, { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is shown.' : 'The sidebar is folded.' });
+  // folding it and showing it both run at once
+  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is shown.' : 'The sidebar is folded.' });
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(!folded);
-  expect(await act(page, { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is folded.' : 'The sidebar is shown.' });
+  expect(await run(page, 'helm_action', { id: 'app.sidebar' })).toEqual({ ok: true, said: folded ? 'The sidebar is folded.' : 'The sidebar is shown.' });
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(folded);
   // an action that would do nothing says why: the search bar never opens over Settings
   await js(page, "openPrefs('settings',true);true");
@@ -476,9 +644,12 @@ bodies.push(['input-free actions run as from their keys: Settings, the text size
   // the Claude list's close is fine when it is not open; its open says why it cannot
   expect(await run(page, 'helm_action', { id: 'claude.close' })).toEqual({ ok: true });
   expect(await run(page, 'helm_action', { id: 'claude.open' })).toEqual({ error: 'The Claude list is not open' });
-  // the bar's menu opens without a pointer
+  // the bar's menu opens without a pointer, and close_panel closes an open menu at once (no approval)
   expect(await run(page, 'helm_action', { id: 'win.layouts' })).toEqual({ ok: true });
   expect(await js<boolean>(page, '!!menu')).toBe(true);
+  expect(await run(page, 'close_panel', { what: 'menu' })).toEqual({ ok: true });
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  await expect.poll(() => js<boolean>(page, '!menu')).toBe(true);
   await js(page, 'closeMenu(true);true');
   expect(errors).toEqual([]);
 }]);
@@ -495,7 +666,7 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   expect(by.resume_claude.parameters.properties.count.type).toBe('integer');
   expect(by.send_to_claude.parameters.required).toEqual(['target', 'instructions']);
   expect(by.list_projects.parameters).toBeUndefined();
-  expect(JSON.stringify(tools).length).toBeLessThan(16_000);
+  expect(JSON.stringify(await js(page, 'novaTools(true)')).length).toBeLessThan(16_000);
   expect(errors).toEqual([]);
 }]);
 
@@ -682,16 +853,15 @@ test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
       expect(call.name).toBe('helm_action');
       expect(call.args).toEqual({ id: 'win.grid' });
       expect(ev.filter((e) => e.t === 'state').map((e) => e.s)).toContain('working');
-      // the page answered that the grid needs the user's spoken approval: nothing ran, and "Arrange the windows in a
-      // grid" (the heard caption) is no approval
-      expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBeGreaterThan(1);
+      // arranging needs no approval (the controller's ruling, 2026-12-07): the grid ran at once, one cell size for every
+      // window, and no approval was asked for
+      expect(new Set((await sizes(page)).map((s) => s.join('x'))).size).toBe(1);
       expect(ev.some((e) => e.t === 'heard')).toBe(true);
       // the answer reached the fake Gemini (no error in it): it said "Done."
       expect(ev.some((e) => e.t === 'said' && e.done && e.text === 'Done.')).toBe(true);
       expect(ev.some((e) => e.t === 'toolcancel')).toBe(false);
-      // the log has the tool's word, never its arguments or the phrase
+      // the log has the tool's word, never its arguments
       expect(await js<boolean>(page, "log.text().includes('win.grid')||log.text().includes('I approve')")).toBe(false);
-      // the talk ended: the request went with it
       expect(await js<boolean>(page, 'NAP.apr===null')).toBe(true);
     } finally {
       await js(page, 'if(window.__ne){novaEvent=window.__ne;delete window.__ne;}if(NOVA.live)novaStop();true');
@@ -699,6 +869,70 @@ test.describe('Nova acts (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
       await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
       await js(page, "NOVA.auto=true;novaApply();store.set(NOVA_KEY,null);true");
     }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('spoken approval through the session\'s own events: state and caption pieces via novaEvent, also a caption after the call', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await ready(page, 'app');
+    // a session as the page sees it, fed by hand through novaEvent (no helper sets NAP); the answers are caught
+    await js(page, "window.__ans=[];window.__ta=novaToolAnswer;novaToolAnswer=(id,r)=>{__ans.push([id,r])};NOVA.live=true;window.__id=++NOVA.sess;true");
+    const ev = (m: Record<string, unknown>) => js(page, `novaEvent(__id,${JSON.stringify(m)});true`);
+    const call = (id: string) => ev({ t: 'tool', id, name: 'close_panel', args: { what: 'settings' } });
+    const answer = (id: string) => expect.poll(() => js<[string, Answer][]>(page, `__ans.filter(a=>a[0]===${JSON.stringify(id)})`), { timeout: 10_000 }).toHaveLength(1)
+      .then(() => js<Answer>(page, `__ans.find(a=>a[0]===${JSON.stringify(id)})[1]`));
+    /* Nova asks (speaks after the request), then goes quiet for longer than the 800 ms rule */
+    const novaAsks = async () => {
+      await ev({ t: 'state', s: 'speaking' });
+      await ev({ t: 'said', text: 'Say: I approve closing settings.', done: true });
+      await ev({ t: 'state', s: 'listening' });
+      await page.waitForTimeout(1000);
+    };
+    try {
+      await js(page, "openPrefs('settings',true);true");
+      await ev({ t: 'state', s: 'listening' });
+      // the first call asks for the phrase
+      await call('c1');
+      expect((await answer('c1')).needs_approval).toBe(true);
+      // the user says it before Nova asked for it (she has not spoken since the request): no approval
+      await ev({ t: 'heard', text: 'I approve closing settings', done: true });
+      await call('c2');
+      expect((await answer('c2')).error).toContain('I did not hear the approval');
+      expect(await js<boolean>(page, '!!PF.el')).toBe(true);
+      // Nova asks; words said while she still speaks are no approval
+      await ev({ t: 'state', s: 'speaking' });
+      await ev({ t: 'heard', text: 'I approve', done: false });
+      await ev({ t: 'heard', text: 'I approve closing settings', done: true });
+      await ev({ t: 'state', s: 'listening' });
+      await page.waitForTimeout(1000);
+      await call('c3');
+      expect((await answer('c3')).error).toContain('I did not hear the approval');
+      // Nova asks again, then the user says it in pieces once she is quiet: the call runs
+      await novaAsks();
+      await ev({ t: 'heard', text: 'I approve', done: false });
+      await ev({ t: 'heard', text: 'I approve closing', done: false });
+      await ev({ t: 'heard', text: 'I approve closing settings', done: true });
+      await call('c4');
+      expect(await answer('c4')).toEqual({ ok: true });
+      expect(await js<boolean>(page, '!!PF.el')).toBe(false);
+      // a caption that comes after the call (the transcript lags): the call waits for it, up to 3 s
+      await js(page, "openPrefs('settings',true);true");
+      await call('c5');
+      expect((await answer('c5')).needs_approval).toBe(true);
+      await novaAsks();
+      await call('c6');
+      await page.waitForTimeout(500);
+      await ev({ t: 'heard', text: 'I approve closing', done: false });
+      await ev({ t: 'heard', text: 'I approve closing settings, no problem', done: true });
+      expect(await answer('c6')).toEqual({ ok: true });
+      expect(await js<boolean>(page, '!!PF.el')).toBe(false);
+      // the log never has a phrase or a caption
+      expect(await js<boolean>(page, "log.text().includes('I approve')")).toBe(false);
+    } finally {
+      await js(page, "novaEvent(__id,{t:'ended',reason:'stopped'});novaToolAnswer=window.__ta;delete window.__ta;closePrefs(true);true");
+    }
+    expect(await js<boolean>(page, 'NOVA.live||!!NAP.apr')).toBe(false);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -897,17 +1131,15 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
     expect(rs.items[0]).toMatch(/^1\. nebula-app: /);
     expect(rs.items[1]).toMatch(/^2\. nebula-app: /);
     const resumed = (id: string) => js<number>(page, `tiles.filter(t=>t.kind==='agent'&&t.state!=='dead'&&t.agentCmd==='claude --resume ${id}').length`);
-    // resuming asks for the user's spoken approval first; nothing opens before it
-    const ask = await run(page, 'resume_claude', { project: 'nebula-app' });
-    expect(ask.phrase).toBe('I approve resuming Paste into the sidebar root');
+    // resuming runs at once (opening needs no approval), with a short answer
     expect(await resumed('a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f')).toBe(0);
-    await heard(page, ask.phrase!);
-    expect(await run(page, 'resume_claude', { project: 'nebula-app' })).toEqual({ ok: true, said: 'Resumed Paste into the sidebar root in nebula-app.' });
+    expect(await run(page, 'resume_claude', { project: 'nebula-app' })).toEqual({ ok: true, said: 'Resumed Paste into the sidebar root.' });
     expect(await resumed('a3f9c2e1-5b7d-4c1a-9e3f-1d2b3c4d5e6f')).toBe(1);
-    // one already open only comes to the front, with no approval
+    expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+    // one already open only comes to the front
     expect(await run(page, 'resume_claude', { project: 'nebula-app' })).toEqual({ ok: true, said: 'That session is already open; it is in front now.' });
     // by words of the session's title
-    expect((await approved(page, 'resume_claude', { project: 'nebula-app', which: 'activity bar' })).said).toBe('Resumed Activity bar in nebula-app.');
+    expect((await run(page, 'resume_claude', { project: 'nebula-app', which: 'activity bar' })).said).toBe('Resumed Activity bar.');
     expect((await run(page, 'resume_claude', { project: 'nebula-app', which: '9' })).error).toBe('nebula-app has 3 recent sessions.');
     expect(preview.consoleErrors).toEqual([]);
   });
@@ -920,17 +1152,15 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
     await expect.poll(open).toBe(0);
     const all = (await run(page, 'recent_sessions', {})) as Answer & { items: string[] };
     expect(all.items.length).toBeGreaterThanOrEqual(4);
-    // the newest 4 across all projects, with one approval
-    const four = await approved(page, 'resume_claude', { count: 4 }, 'I approve resuming 4 sessions');
-    expect(four.ok).toBe(true);
-    expect(four.said).toMatch(/^Resumed 4 sessions: /);
+    // the newest 4 across all projects, at once, with a short answer
+    expect(await run(page, 'resume_claude', { count: 4 })).toEqual({ ok: true, said: 'Resumed 4 sessions.' });
     expect(await open()).toBe(4);
     // a list of numbers, one of them already open: only the new one opens, and the answer says so
-    const two = await approved(page, 'resume_claude', { which: ['1', '5'] });
+    const two = await run(page, 'resume_claude', { which: ['1', '5'] });
     expect(two.ok).toBe(true);
-    expect(two.said).toContain('already open');
+    expect(two.said).toMatch(/^Resumed .*\. One was already open\.$/);
     expect(await open()).toBe(5);
-    // all of them open already: no approval, nothing opens
+    // all of them open already: nothing opens
     expect(await run(page, 'resume_claude', { which: ['2', '3'] })).toEqual({ ok: true, said: 'Those sessions are already open.' });
     // limits
     expect((await run(page, 'resume_claude', { count: 9 })).error).toBe('Nova resumes at most 8 sessions at once.');
@@ -972,10 +1202,12 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
       expect(by[n]?.description, n).toBeTruthy();
     expect(by.move_items.parameters.required).toEqual(['items', 'to']);
     expect(by.move_items.parameters.properties).not.toHaveProperty('confirmed');
-    for (const n of ['move_items', 'copy_items', 'rename_item', 'delete_items', 'resume_claude', 'close_panel']) expect(by[n].description, n).toContain('spoken approval');
+    for (const n of ['move_items', 'copy_items', 'rename_item', 'delete_items', 'close_panel']) expect(by[n].description, n).toContain('spoken approval');
+    expect(by.resume_claude.description).not.toContain('approval');
     expect(by.delete_items.description).toContain('Recycle Bin (never deletes for good)');
     expect(by.search_in_files.parameters.properties.folder.type).toBe('string');
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
+    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07
     expect(JSON.stringify(tools).length).toBeLessThan(16_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
     expect(app.consoleErrors).toEqual([]);
