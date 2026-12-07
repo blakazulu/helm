@@ -1211,11 +1211,11 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('Esc and a click on Nova or NOVA AI while she speaks stop her voice and the talk goes on', async ({ app }) => {
+  test('Esc while she speaks stops her voice and the talk goes on; a click on Nova or NOVA AI still ends the talk', async ({ app }) => {
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
-    await js(page, 'window.__nh=desktop.helm.novaHush;window.__nst=desktop.helm.novaStop;window.__hush=0;window.__stop=0;' +
-      'desktop.helm.novaHush=()=>{window.__hush++;return Promise.resolve(true)};desktop.helm.novaStop=()=>{window.__stop++;return Promise.resolve(true)};true');
+    await js(page, 'window.__nh=desktop.helm.novaHush;window.__nst=desktop.helm.novaStop;window.__hush=0;window.__stop=0;window.__cut=true;' +
+      'desktop.helm.novaHush=()=>{window.__hush++;return Promise.resolve(window.__cut)};desktop.helm.novaStop=()=>{window.__stop++;return Promise.resolve(true)};true');
     try {
       // a session as the page sees it, fed by hand: Nova speaks, Settings is open over the board
       await js(page, "NOVA.live=true;window.__id=++NOVA.sess;novaEvent(__id,{t:'mic',on:true});novaEvent(__id,{t:'state',s:'speaking'});openPrefs();true");
@@ -1224,6 +1224,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       await page.keyboard.press('Escape');
       await expect.poll(() => js(page, 'window.__hush')).toBe(1);
       expect(await js(page, 'window.__stop')).toBe(0);
+      await page.waitForTimeout(200);
       await expect(page.locator('.prefs')).toBeVisible();
       expect(await js(page, 'NOVA.live')).toBe(true);
       // Rust says listening: the next Esc is Settings' own again
@@ -1231,22 +1232,23 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       await page.keyboard.press('Escape');
       await expect(page.locator('.prefs')).toHaveCount(0);
       expect(await js(page, 'window.__hush')).toBe(1);
-      // a click on NOVA AI while she speaks stops her voice; while she listens it ends the talk
-      await js(page, "novaEvent(__id,{t:'state',s:'speaking'});true");
-      await page.locator('#nova-ai').click();
+      // the page still shows speaking but Rust had nothing left to cut: the Esc goes on to Settings
+      await js(page, "window.__cut=false;novaEvent(__id,{t:'state',s:'speaking'});openPrefs();true");
+      await expect(page.locator('.prefs')).toBeVisible();
+      await page.keyboard.press('Escape');
       await expect.poll(() => js(page, 'window.__hush')).toBe(2);
-      expect(await js(page, 'window.__stop')).toBe(0);
-      // the same for a click on Nova (and the nova.talk key, which is that click)
-      await js(page, "novaEvent(__id,{t:'state',s:'speaking'});novaOnTalk();true");
-      await expect.poll(() => js(page, 'window.__hush')).toBe(3);
-      await js(page, "novaEvent(__id,{t:'state',s:'listening'});true");
+      await expect(page.locator('.prefs')).toHaveCount(0);
+      expect(await js(page, 'NOVA.live')).toBe(true);
+      // a click on NOVA AI while she speaks ends the talk (round 43 A), as does a click on Nova (novaOnTalk)
       await page.locator('#nova-ai').click();
       await expect.poll(() => js(page, 'window.__stop')).toBe(1);
-      expect(await js(page, 'window.__hush')).toBe(3);
+      expect(await js(page, 'window.__hush')).toBe(2);
+      await js(page, 'novaOnTalk();true');
+      await expect.poll(() => js(page, 'window.__stop')).toBe(2);
       // no talk: Esc is not Nova's
       await js(page, "novaEvent(__id,{t:'ended',reason:'stopped'});true");
       await page.keyboard.press('Escape');
-      expect(await js(page, 'window.__hush')).toBe(3);
+      expect(await js(page, 'window.__hush')).toBe(2);
       // the key is in the shortcuts list
       expect(await js(page, "!!hkItem('nova.hush')")).toBe(true);
     } finally {

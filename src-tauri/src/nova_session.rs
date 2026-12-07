@@ -47,7 +47,7 @@ use futures_util::FutureExt;
 use serde::Serialize;
 use serde_json::json;
 use std::panic::AssertUnwindSafe;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
 use crate::nova::{self, NovaPrefs};
@@ -185,19 +185,23 @@ pub(crate) fn log_barge(raw: f32, clean: f32, echo: f32, aec: bool) {
 
 /// Words that only tell Nova to stop talking (`stop_only`), English and Hebrew.
 const STOP_WORDS: &[&str] = &[
-    "stop", "enough", "quiet", "wait", "hush", "shush", "shh", "silence", "pause", "shut", "עצור", "עצרי", "עצרו", "די", "מספיק",
+    "stop", "enough", "quiet", "wait", "hush", "shush", "shh", "silence", "shut", "עצור", "עצרי", "עצרו", "די", "מספיק",
     "שקט", "רגע", "חכה", "חכי", "תפסיק", "תפסיקי", "הפסק", "הפסיקי", "שתקי", "תשתקי",
 ];
-/// Words that may come with them: Nova's name, please, "be quiet", "stop talking", "that's
-/// enough", "shut up", "די כבר".
+/// Words that may come with them: Nova's name, please, "be quiet", "stop talking", "shut up",
+/// "די כבר". Never "is", "that", "it": "is that enough", "wait, is that it" are questions.
 const STOP_FILL: &[&str] = &[
-    "nova", "please", "ok", "okay", "hey", "now", "be", "talking", "that's", "thats", "that", "is", "up", "it", "נובה",
-    "בבקשה", "היי", "אוקיי", "כבר", "לדבר", "עכשיו", "זה",
+    "nova", "please", "ok", "okay", "hey", "now", "just", "be", "talking", "up", "נובה", "בבקשה", "היי", "אוקיי",
+    "כבר", "לדבר", "עכשיו",
 ];
 
 /// The user's words say only "stop" (or "enough", "quiet", "wait", "עצור", "די", "שקט", ...), maybe
-/// with Nova's name or "please": Nova stays quiet. Case and punctuation do not count.
+/// with Nova's name or "please": Nova stays quiet. Case and punctuation do not count, but a
+/// question ("enough?") is never only a stop word.
 pub fn stop_only(text: &str) -> bool {
+    if text.contains('?') {
+        return false;
+    }
     let lower = text.to_lowercase();
     let words: Vec<&str> = lower
         .split(|c: char| !(c.is_alphanumeric() || c == '\''))
@@ -209,8 +213,14 @@ pub fn stop_only(text: &str) -> bool {
         && words.iter().all(|w| STOP_WORDS.contains(w) || STOP_FILL.contains(w))
 }
 
+/// A hush's answer: whether there was a voice to cut.
+pub(crate) type Hush = oneshot::Sender<bool>;
+/// A late "stop" (its transcript came after the reply began) still cuts the reply this long after
+/// its first sound.
+const LATE_STOP: Duration = Duration::from_millis(1_500);
+
 /// The next hush (`Nova::hush`); never while there is no channel.
-pub(crate) async fn hush_next(rx: &mut Option<mpsc::UnboundedReceiver<()>>) -> Option<()> {
+pub(crate) async fn hush_next(rx: &mut Option<mpsc::UnboundedReceiver<Hush>>) -> Option<Hush> {
     match rx {
         Some(r) => r.recv().await,
         None => std::future::pending().await,
@@ -308,8 +318,8 @@ struct Running {
     results: mpsc::UnboundedSender<(String, serde_json::Value)>,
     /// Voices and styles saved while it runs (`nova_restyle`).
     restyle: mpsc::UnboundedSender<NovaPrefs>,
-    /// Esc or a click while Nova speaks (`nova_hush`).
-    hush: mpsc::UnboundedSender<()>,
+    /// Esc while Nova speaks (`nova_hush`).
+    hush: mpsc::UnboundedSender<Hush>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -356,13 +366,16 @@ impl Nova {
         }
     }
 
-    /// Esc or a click while Nova speaks: her voice stops at once and the rest of that reply is
-    /// dropped; the talk goes on. False when no session runs.
-    pub fn hush(&self) -> bool {
-        match lock(&self.run).as_ref() {
-            Some(r) => r.hush.send(()).is_ok(),
+    /// Esc while Nova speaks: her voice stops at once and the rest of that reply is dropped; the
+    /// talk goes on. Answers whether there was a voice to cut (false when no session runs, nothing
+    /// played, or the session did not answer within a second).
+    pub async fn hush(&self) -> bool {
+        let (tx, rx) = oneshot::channel();
+        let sent = match lock(&self.run).as_ref() {
+            Some(r) => r.hush.send(tx).is_ok(),
             None => false,
-        }
+        };
+        sent && matches!(tokio::time::timeout(Duration::from_secs(1), rx).await, Ok(Ok(true)))
     }
 
     /// The last talk's echo canceller, when it was on the same devices.
@@ -414,7 +427,7 @@ impl Nova {
 
 type ResultRx = mpsc::UnboundedReceiver<(String, serde_json::Value)>;
 type RestyleRx = mpsc::UnboundedReceiver<NovaPrefs>;
-type HushRx = mpsc::UnboundedReceiver<()>;
+type HushRx = mpsc::UnboundedReceiver<Hush>;
 
 /// A tool call the page runs: Gemini's id and name (for the answer) and when it went out.
 struct Pending {
@@ -543,6 +556,7 @@ pub fn prepare(
         held: VecDeque::new(),
         utter: String::new(),
         hushed: false,
+        reply_at: None,
         heard: Caption::default(),
         said: Caption::default(),
         started: now,
@@ -683,7 +697,7 @@ enum Ev {
     Mic(Option<MicEvent>),
     Result(Option<(String, serde_json::Value)>),
     Restyle(Option<NovaPrefs>),
-    Hush(Option<()>),
+    Hush(Option<Hush>),
     Tick,
     SetupLate,
 }
@@ -744,15 +758,18 @@ struct Session {
     /// The echo canceller and the barge gate, and the devices' key the canceller is kept under.
     ear: Ear,
     echo_key: String,
-    /// Esc or a click while Nova speaks (`Nova::hush`); `None` once closed.
+    /// Esc while Nova speaks (`Nova::hush`); `None` once closed.
     hush_rx: Option<HushRx>,
     /// The cleaned microphone held back while Nova speaks (the last `PREROLL`): a barge sends it
     /// first, so the words that cut her short reach Gemini from their start.
     held: VecDeque<Vec<i16>>,
-    /// What the user said since Nova's last reply began (`stop_only`).
+    /// What the user said for the turn Nova answers or will answer (`stop_only`): late pieces
+    /// that come after the reply began join it; cleared when a turn ends, a barge or a hush.
     utter: String,
     /// This reply answers only a stop word: it is dropped (Nova stays quiet).
     hushed: bool,
+    /// The first sound of the reply playing now (a late stop word still cuts it, `LATE_STOP`).
+    reply_at: Option<Instant>,
     heard: Caption,
     said: Caption,
     started: Instant,
@@ -1025,6 +1042,9 @@ impl Session {
         // playback stops, so the state never sticks at `speaking`
         self.in_turn = false;
         self.muted = false;
+        self.hushed = false;
+        self.utter.clear();
+        self.reply_at = None;
         self.heard_at = None;
         if self.ui.state == "speaking" || self.ui.state == "thinking" {
             self.draining = true;
@@ -1189,7 +1209,10 @@ impl Session {
                 Ev::Result(None) => self.results_open = false,
                 Ev::Restyle(Some(p)) => self.on_restyle(p),
                 Ev::Restyle(None) => self.restyle_open = false,
-                Ev::Hush(Some(())) => self.cut(),
+                Ev::Hush(Some(tx)) => {
+                    let cut = self.cut();
+                    let _ = tx.send(cut);
+                }
                 Ev::Hush(None) => self.hush_rx = None,
                 Ev::Tick => {
                     self.calls_timeout(link);
@@ -1254,10 +1277,9 @@ impl Session {
                 // a reply to only "stop" (or "enough", "די", ...): Nova stays quiet, the rest of
                 // the reply is dropped until its turn ends
                 if !self.in_turn {
-                    let stop = stop_only(&self.utter);
-                    self.utter.clear();
-                    if stop {
-                        tracing::info!(area = "nova", "nova stop words");
+                    self.reply_at = Some(now);
+                    if stop_only(&self.utter) {
+                        tracing::info!(area = "nova", late = false, "nova stop words");
                         self.hushed = true;
                         self.heard_at = None;
                         if self.ui.state == "thinking" {
@@ -1292,11 +1314,25 @@ impl Session {
             }
             ServerMsg::Heard(t) => {
                 self.last_heard = now;
-                // the words of the user's turn (not a late piece of the last one, heard while Nova
-                // already answers it)
-                if !self.in_turn || self.muted {
-                    self.utter.push_str(&t);
-                    self.utter.push(' ');
+                // the words of the user's turn; a late piece (it often comes after the reply began)
+                // joins them, and a reply to only "stop" is cut while it has just begun
+                self.utter.push_str(&t);
+                self.utter.push(' ');
+                if self.in_turn
+                    && !self.muted
+                    && !self.hushed
+                    && self.reply_at.is_some_and(|a| now.duration_since(a) <= LATE_STOP)
+                    && stop_only(&self.utter)
+                {
+                    tracing::info!(area = "nova", late = true, "nova stop words");
+                    self.spk.flush();
+                    self.peak.settle(false);
+                    self.hushed = true;
+                    self.draining = false;
+                    if self.ui.state == "speaking" {
+                        self.caption(Who::Said, true);
+                        self.set_state("listening");
+                    }
                 }
                 // late pieces (they often come after the reply began) join the same caption
                 self.heard.push(&t, now);
@@ -1322,6 +1358,7 @@ impl Session {
                 self.spk.flush();
                 self.muted = false;
                 self.hushed = false;
+                self.reply_at = None;
                 self.in_turn = false;
                 self.draining = false;
                 self.caption(Who::Said, true);
@@ -1334,6 +1371,7 @@ impl Session {
                 self.muted = false;
                 self.hushed = false;
                 self.utter.clear();
+                self.reply_at = None;
                 self.in_turn = false;
                 self.heard_at = None;
                 self.turns += 1;
@@ -1465,8 +1503,10 @@ impl Session {
                 self.peak.settle(false);
                 self.voiced = true;
                 self.spk.flush();
-                // the rest of a reply still coming is dropped until Gemini says it stopped
+                // the rest of a reply still coming is dropped until Gemini says it stopped; the
+                // barging words start a new turn
                 self.muted = self.in_turn;
+                self.utter.clear();
                 self.draining = false;
                 self.caption(Who::Said, true);
                 self.set_state("listening");
@@ -1479,23 +1519,25 @@ impl Session {
         }
     }
 
-    /// Esc or a click while Nova speaks (`Nova::hush`): her voice stops at once and the rest of
-    /// the reply is dropped until Gemini ends it; the talk goes on. Nothing playing: nothing to do.
-    fn cut(&mut self) {
+    /// Esc while Nova speaks (`Nova::hush`): her voice stops at once and the rest of the reply
+    /// is dropped until Gemini ends it; the talk goes on. Nothing playing: nothing to do (false).
+    fn cut(&mut self) -> bool {
         if !self.spk.playing() && !(self.in_turn && self.ui.state == "speaking") {
-            return;
+            return false;
         }
         tracing::info!(area = "nova", "nova cut");
         self.peak.settle(false);
         self.spk.flush();
         self.muted = self.in_turn;
         self.held.clear();
+        self.utter.clear();
         if self.ui.state == "speaking" {
             self.caption(Who::Said, true);
             self.set_state("listening");
         }
         // a goodbye cut short still ends the talk (the tick sees nothing playing)
         self.draining = false;
+        true
     }
 
     /// A voice or style saved mid-talk: kept until a quiet moment (`restyle_due`). One that is
@@ -2487,14 +2529,13 @@ mod tests {
     async fn hush_cuts_her_voice_and_the_talk_goes_on() {
         let mut r = rig(vec![]);
         let (c, _) = r.live().await;
-        // nothing playing: a hush does nothing
-        assert!(r.nova.hush());
-        sleep_ms(50).await;
+        // nothing playing: a hush does nothing and says so (the page lets the Esc through)
+        assert!(!r.nova.hush().await);
         assert_eq!(r.spk().flushes, 0);
         c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
         r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
-        // Esc or a click while she speaks: her voice stops at once, listening
-        assert!(r.nova.hush());
+        // Esc while she speaks: her voice stops at once, listening
+        assert!(r.nova.hush().await);
         r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
         assert_eq!(r.spk().flushes, 1);
         // the rest of that reply is dropped until Gemini ends it; the next one plays
@@ -2512,7 +2553,7 @@ mod tests {
         r.nova.stop();
         r.end().await;
         // no session: nothing to hush
-        assert!(!r.nova.hush());
+        assert!(!r.nova.hush().await);
     }
 
     #[tokio::test(start_paused = true)]
@@ -2550,14 +2591,55 @@ mod tests {
         r.end().await;
     }
 
+    #[tokio::test(start_paused = true)]
+    async fn a_late_stop_transcript_still_cuts_the_reply() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        // "stop": the reply's first sound comes before the user's transcript
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        sleep_ms(300).await;
+        c.msg(ServerMsg::Heard("Nova, ".into())).await;
+        c.msg(ServerMsg::Heard("stop.".into())).await;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        assert_eq!(r.spk().flushes, 1, "her voice is cut");
+        let before = r.spk().pushed.len();
+        c.msg(ServerMsg::Audio(vec![3; 100])).await;
+        c.msg(ServerMsg::Said("Okay, stopping.".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(200).await;
+        assert_eq!(r.spk().pushed.len(), before, "the rest of that reply is dropped");
+        assert!(!r.seen.iter().any(|e| matches!(e, NovaEvent::Said { text, .. } if text.contains("stopping"))));
+        assert!(!r.ended_yet());
+        // a late "stop" long after the reply began is not this reply's question: it plays on
+        c.msg(ServerMsg::Heard("what time is it".into())).await;
+        c.msg(ServerMsg::Audio(vec![4; 24_000])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        sleep_ms(1_600).await;
+        c.msg(ServerMsg::Heard("stop".into())).await;
+        sleep_ms(50).await;
+        assert_eq!(r.spk().flushes, 1);
+        // "stop" after a real question in the same turn is no stop either
+        c.msg(ServerMsg::TurnComplete).await;
+        c.msg(ServerMsg::Heard("how do I stop".into())).await;
+        c.msg(ServerMsg::Audio(vec![5; 24_000])).await;
+        sleep_ms(100).await;
+        c.msg(ServerMsg::Heard(" the server".into())).await;
+        sleep_ms(50).await;
+        assert_eq!(r.spk().flushes, 1);
+        r.nova.stop();
+        r.end().await;
+    }
+
     #[test]
     fn stop_words() {
-        for t in ["stop", "Stop.", "Nova, stop!", "stop please", "STOP", "enough", "that's enough", "be quiet", "quiet",
-            "wait", "stop talking", "shut up", "עצור", "עצרי", "די", "די כבר", "נובה, די", "מספיק", "שקט", "רגע"] {
+        for t in ["stop", "Stop.", "Nova, stop!", "stop please", "STOP", "enough", "ok enough", "be quiet", "quiet",
+            "wait", "stop talking", "shut up", "just stop", "עצור", "עצרי", "די", "די כבר", "נובה, די", "מספיק", "שקט", "רגע"] {
             assert!(stop_only(t), "{t}");
         }
         for t in ["", "nova", "please", "stop the server", "stop, open settings", "wait for the build", "enough tabs",
-            "what time is it", "די לחכות", "תעצור את השרת", "I approve closing settings"] {
+            "what time is it", "די לחכות", "תעצור את השרת", "I approve closing settings", "is that enough?",
+            "is that enough", "wait, is that it?", "is it quiet", "enough?", "pause", "stop?", "זה מספיק?"] {
             assert!(!stop_only(t), "{t}");
         }
     }

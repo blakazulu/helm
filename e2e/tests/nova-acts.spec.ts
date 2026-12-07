@@ -224,6 +224,12 @@ bodies.push(['spoken approval: only the user\'s own words, said after Nova asked
   await heard(page, 'I approve closing settings');
   await heard(page, 'no');
   await refusedNow('a plain no');
+  // telling Nova to stop takes it back too ("stop", "enough", "די", "מספיק")
+  for (const stop of ['stop', 'Nova, enough', 'די', 'מספיק']) {
+    await heard(page, 'I approve closing settings');
+    await heard(page, stop);
+    await refusedNow(stop);
+  }
   // "no problem" after the approval is no refusal; "approved" and "approval" count
   await heard(page, 'I approve closing settings, no problem');
   expect(await run(page, 'close_panel', st)).toEqual({ ok: true });

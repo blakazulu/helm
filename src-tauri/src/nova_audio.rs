@@ -204,6 +204,12 @@ impl BargeGate {
         Self::default()
     }
 
+    /// A voice over the bar is on its way to a barge (some of it in the window, or the raw run):
+    /// the echo canceller's mode is not changed under it (`Ear`).
+    pub fn voicing(&self) -> bool {
+        if self.aec { self.window.iter().any(|w| w.1) } else { self.loud_ms > 0 }
+    }
+
     /// Hears the cleaned microphone (`true`) or the raw one. A change forgets the echo it learned
     /// (the other signal has another level) and learns again for `LEARN_MS`.
     pub fn set_aec(&mut self, on: bool) {
@@ -472,8 +478,21 @@ impl Ear {
         let echo = self.echo.get_or_insert_with(Echo::new);
         echo.far(rate, far);
         echo.near(f);
+        let erle = echo.erle();
+        self.ready(erle, playing, dt_ms);
+        Sound { raw, level: level(f), playing }
+    }
+
+    /// The canceller's readiness from its ERLE while playing; it turns the gate's AEC mode on
+    /// and off. Frozen while the gate hears a voice on its way to a barge (`voicing`): the
+    /// user's own words over Nova's (double talk) lower the ERLE for a moment, and the gate must
+    /// not change its rule in the middle of them.
+    fn ready(&mut self, erle: Option<f64>, playing: bool, dt_ms: u32) {
+        if self.gate.voicing() {
+            return;
+        }
         if playing {
-            match echo.erle() {
+            match erle {
                 Some(db) if db >= AEC_READY_DB => self.ready_ms = self.ready_ms.saturating_add(dt_ms),
                 Some(db) if db >= AEC_LOST_DB => {}
                 _ => self.ready_ms = 0,
@@ -481,10 +500,9 @@ impl Ear {
         }
         let on = self.ready_ms >= AEC_READY_MS;
         if on != self.gate.aec() {
-            tracing::info!(area = "nova", on, erle = echo.erle().map(|d| d.round() as i64).unwrap_or(0), "nova echo canceller");
+            tracing::info!(area = "nova", on, erle = erle.map(|d| d.round() as i64).unwrap_or(0), "nova echo canceller");
             self.gate.set_aec(on);
         }
-        Sound { raw, level: level(f), playing }
     }
 
     /// The barge gate on a cleaned frame: the cleaned level once the canceller works, else the raw.
@@ -1164,7 +1182,13 @@ fn speaker_thread(
         let config: cpal::StreamConfig = cfg.into();
         *lock(&shared.play) = Some(Playback::new(config.sample_rate)?);
         lock(&shared.queue).clear();
-        lock(&shared.played).clear();
+        // room for the second the callback keeps and one more callback's worth, made here so the
+        // audio callback never allocates
+        {
+            let mut played = lock(&shared.played);
+            played.clear();
+            played.reserve(config.sample_rate as usize * 2);
+        }
         shared.rate.store(config.sample_rate, Ordering::Release);
         shared.pushed.store(0, Ordering::Relaxed);
         shared.lost.store(false, Ordering::Release);
@@ -1579,6 +1603,38 @@ mod tests {
 
     fn barges(h: &[Heard]) -> Vec<usize> {
         h.iter().enumerate().filter(|(_, x)| x.gate == Gate::Barge).map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn the_canceller_mode_holds_while_a_voice_builds_up() {
+        let mut ear = Ear::new(None);
+        // proven: AEC mode
+        ear.ready(Some(20.0), true, AEC_READY_MS);
+        assert!(ear.aec());
+        // past the learning time, then a voice over the bar starts while the ERLE drops (double talk)
+        for _ in 0..(LEARN_MS / 40 + 1) {
+            ear.gate.feed(0.05, true, 40);
+        }
+        assert_eq!(ear.gate.feed(0.6, true, 40), Gate::Hold);
+        assert!(ear.gate.voicing());
+        ear.ready(Some(0.0), true, 40);
+        assert!(ear.aec(), "no flip in the middle of a barge");
+        // the voice goes on to its barge under the same rule
+        let mut g = Gate::Hold;
+        for _ in 0..4 {
+            g = ear.gate.feed(0.6, true, 40);
+            if g == Gate::Barge {
+                break;
+            }
+        }
+        assert_eq!(g, Gate::Barge);
+        // once the window is quiet a lost canceller turns the mode off
+        for _ in 0..(BARGE_WINDOW_MS / 40 + 1) {
+            ear.gate.feed(0.0, true, 40);
+        }
+        assert!(!ear.gate.voicing());
+        ear.ready(Some(0.0), true, 40);
+        assert!(!ear.aec());
     }
 
     #[test]

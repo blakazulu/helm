@@ -502,8 +502,8 @@ pub struct TextCtx<'a> {
     pub floor: &'a mut NoiseFloor,
     /// The session's echo canceller and barge gate.
     pub ear: &'a mut Ear,
-    /// Esc or a click while Nova speaks (`Nova::hush`): her voice stops, the talk goes on.
-    pub hush: &'a mut Option<mpsc::UnboundedReceiver<()>>,
+    /// Esc while Nova speaks (`Nova::hush`): her voice stops, the talk goes on.
+    pub hush: &'a mut Option<mpsc::UnboundedReceiver<nova_session::Hush>>,
 }
 
 /// How the text rung ended.
@@ -518,7 +518,7 @@ pub enum TextEnd {
 enum Ev {
     Stop,
     Mic(Option<MicEvent>),
-    Hush(Option<()>),
+    Hush(Option<nova_session::Hush>),
     Tick,
     Asked(Result<String, Fail>),
     Spoke(Result<Vec<i16>, String>),
@@ -643,8 +643,9 @@ impl Turns<'_> {
                     self.on_frame(&mut f);
                     None
                 }
-                Ev::Hush(Some(())) => {
-                    self.cut();
+                Ev::Hush(Some(tx)) => {
+                    let cut = self.cut();
+                    let _ = tx.send(cut);
                     None
                 }
                 Ev::Hush(None) => {
@@ -677,15 +678,16 @@ impl Turns<'_> {
         }
     }
 
-    /// Esc or a click while Nova speaks: her voice stops; the next tick goes on as when a reply
+    /// Esc while Nova speaks: her voice stops; the next tick goes on as when a reply
     /// ends (`listening`, or the end after a goodbye).
-    fn cut(&mut self) {
+    fn cut(&mut self) -> bool {
         if !self.c.spk.playing() {
-            return;
+            return false;
         }
         tracing::info!(area = "nova", "nova cut");
         self.peak.settle(false);
         self.c.spk.flush();
+        true
     }
 
     fn on_frame(&mut self, f: &mut [i16]) {
