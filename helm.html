@@ -3975,12 +3975,17 @@ function novaStudioClick(t){
    Rust looks for melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in <app data>\wake and says which are
    missing; then the row says "Wake word model not installed" with Open folder, and the switch cannot be turned on.
    NWK is what Rust said last ({on, installed, missing, state}); it is read when Helm starts, when the section opens
-   and when Helm gets the focus while the section shows (the files may have been put there meanwhile).
-   A wake (novaWakeHeard) starts the same talk as a click on Nova, never ends one, and changes nothing else: Nova stays
-   shown or hidden as it was. Rust closes the microphone while a talk runs and for two seconds after a wake; the page
-   tells it to hold (novaWakeHold) while Nova is switched off, the tour holds Nova or Claude's dictation records.
+   and when Helm gets the focus while the section shows (the files may have been put there meanwhile). Rust also tells
+   every change of the listener's state on the wake channel ({t:'state',s}: off, starting, listening, paused, nomic,
+   error, other), so the open row follows at once; a state told while an answer was on its way wins over that answer
+   (NWK.seq). "other": another Helm on this PC is the one that listens.
+   A wake (novaWakeHeard; Rust brought Helm's window to the front) starts the talk a click on Nova starts, marked as a
+   wake talk (novaStart's third argument: Rust plays a chime, hands over what was said since the phrase and ends the
+   talk soon when nobody speaks to Nova; a click never passes it). It never ends a talk, and Nova stays shown or hidden
+   as it was. Rust closes the microphone while a talk runs and for two seconds after a wake; the page tells it to hold
+   (novaWakeHold) while Nova is switched off, the tour holds Nova or Claude's dictation records.
    The demo has no microphone: the row shows there with its switch off and disabled. The log gets states only. */
-const NWK={known:false,on:false,installed:false,missing:[],state:'off',busy:false,held:null};
+const NWK={known:false,on:false,installed:false,missing:[],state:'off',busy:false,held:null,seq:0};
 const NWK_LABEL='Wake on Hey Nova';
 const novaWakeMiss=()=>NWK.known&&!NWK.installed;
 /* the folder button shows while files are missing or would not load */
@@ -3991,11 +3996,12 @@ function novaWakeNotes(){
   if(novaWakeMiss())return '<small class="nu-hit" data-nw="miss">Wake word model not installed</small><small>Put melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in Helm\'s wake folder, then come back here.</small>';
   if(NWK.on&&NWK.state==='nomic')return '<small class="nu-hit" data-nw="note">No microphone found. Helm tries again every few seconds.</small>';
   if(NWK.on&&NWK.state==='error')return '<small class="nu-hit" data-nw="note">The wake word model could not be loaded. Check the files in Helm\'s wake folder.</small>';
+  if(NWK.on&&NWK.state==='other')return '<small data-nw="note">Another Helm window is listening.</small>';
   return '';
 }
 function novaWakeHTML(){
   if(!IN_TAURI)return `<div class="pf-row top" data-nw="row"><div class="lb">${NWK_LABEL}<small>In the Helm app, saying "Hey Nova" starts a talk without a click. This demo has no microphone.</small></div>${pfSwitch('novaWake',NWK_LABEL,false,true)}</div>`;
-  return `<div class="pf-row top" data-nw="row"><div class="lb">${NWK_LABEL}<small>Say "Hey Nova" to start a talk without a click. The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard.</small><span data-nw="notes">${novaWakeNotes()}</span></div>`+
+  return `<div class="pf-row top" data-nw="row"><div class="lb">${NWK_LABEL}<small>Say "Hey Nova" to start a talk without a click. The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard. Words that sound like it can start a talk too.</small><span data-nw="notes">${novaWakeNotes()}</span></div>`+
     `<button class="mini" data-act="nova-wake-folder"${novaWakeFolderShown()?'':' hidden'}>Open folder</button>${pfSwitch('novaWake',NWK_LABEL,NWK.on,novaWakeLocked())}</div>`;
 }
 /* the open row follows NWK in place (the switch keeps its motion) */
@@ -4005,24 +4011,31 @@ function novaWakePaint(){
   const f=row.querySelector('[data-act=nova-wake-folder]');if(f)f.hidden=!novaWakeFolderShown();
   const sw=row.querySelector('[data-sw=novaWake]');if(sw){sw.setAttribute('aria-checked',String(NWK.on));sw.disabled=novaWakeLocked();}
 }
-function novaWakeTake(i){
+/* an answer of Rust. seq: NWK.seq when it was asked for; a state Rust told meanwhile is the newer one and stays */
+function novaWakeTake(i,seq){
   if(!i||typeof i!=='object')return;
-  Object.assign(NWK,{known:true,on:!!i.on,installed:!!i.installed,missing:Array.isArray(i.missing)?i.missing.map(String):[],state:String(i.state||'off')});
+  const state=seq!==undefined&&seq!==NWK.seq?NWK.state:String(i.state||'off');
+  Object.assign(NWK,{known:true,on:!!i.on,installed:!!i.installed,missing:Array.isArray(i.missing)?i.missing.map(String):[],state});
+  novaWakePaint();
+}
+/* Rust's state event: the listener's state changed (it found the microphone, loaded no model, another Helm listens...) */
+function novaWakeState(s){
+  NWK.seq++;NWK.state=String(s||'off');
   novaWakePaint();
 }
 async function novaWakeRead(){
   if(!IN_TAURI||!desktop)return;
-  try{novaWakeTake(await desktop.helm.novaWakeGet());}
+  const seq=NWK.seq;
+  try{novaWakeTake(await desktop.helm.novaWakeGet(),seq);}
   catch(e){log.warn('nova','wake state could not be read',{reason:novaCode(e)});}
 }
 /* the switch (Settings, Nova's own nova_settings): Rust saves it and starts or ends the listener. True when it is as asked */
 async function novaWakeSet(on){
   on=!!on;if(!IN_TAURI||!desktop||NWK.busy)return false;
-  const was=NWK.on;NWK.busy=true;NWK.on=on;novaWakePaint();
+  const was=NWK.on,seq=NWK.seq;NWK.busy=true;NWK.on=on;novaWakePaint();
   let ok=true;
-  try{const i=await desktop.helm.novaWakeSet(on);NWK.busy=false;novaWakeTake(i);log.info('nova','wake switch',{on:NWK.on,state:NWK.state});
-    /* the listener starts on its own thread: whether it found the microphone and loaded the models is read a moment later */
-    if(NWK.on)setTimeout(novaWakeRead,1500);}
+  /* the listener starts on its own thread: whether it found the microphone and loaded the models comes as state events */
+  try{const i=await desktop.helm.novaWakeSet(on);NWK.busy=false;novaWakeTake(i,seq);log.info('nova','wake switch',{on:NWK.on,state:NWK.state});}
   catch(e){ok=false;NWK.busy=false;NWK.on=was;const c=novaCode(e);log.warn('nova','wake switch not saved',{reason:c});
     if(c==='ENOMODEL'){toast('Wake word model not installed');novaWakeRead();}
     else toast('Could not save the setting: '+(e?.message||e),5000);}
@@ -4036,19 +4049,29 @@ function novaWakeHold(){
   if(on===NWK.held)return;NWK.held=on;
   desktop.helm.novaWakeHold(on).catch(e=>{NWK.held=null;log.warn('nova','wake hold not sent',{reason:novaCode(e)});});
 }
-/* the phrase was heard (Rust's wake event): a talk starts as from a click. Never while one runs or starts (a wake
-   never ends a talk), while Nova is off or held by the tour, or while Claude's dictation records */
+/* Claude's dictation has the microphone: Helm's own Talk button knows it (t.mic.st), and dictation started with
+   Claude's own key shows only on the Claude window's screen, which is read here (micScreen), once per wake */
+function novaWakeDictating(){
+  return tiles.some(t=>{
+    if(t.mic&&t.mic.st!=='idle')return true;
+    if(t.kind!=='agent'||!t.term||t.state==='dead')return false;
+    try{return micScreen(t)==='rec';}catch(e){return false;}
+  });
+}
+/* the phrase was heard (Rust's wake event): a talk starts as from a click, marked as a wake talk. Never while one runs
+   or starts (a wake never ends a talk), while Nova is off or held by the tour, or while Claude's dictation records */
 function novaWakeHeard(){
-  const why=NOVA.live||NOVA.starting?'talking':!novaCanTalk()?'off':tiles.some(t=>t.mic&&t.mic.st!=='idle')?'dictation':'';
+  const why=NOVA.live||NOVA.starting?'talking':!novaCanTalk()?'off':novaWakeDictating()?'dictation':'';
   log.info('nova','wake heard',why?{start:false,why}:{start:true});
   if(!why)novaOnTalk(true);
 }
-/* from novaInit (the app): the hold first, then the page's channel for wakes, which also starts the listener when its
-   switch is on */
+/* from novaInit (the app): the hold first, then the page's channel for wakes and state changes, which also starts the
+   listener when its switch is on */
 async function novaWakeInit(){
   if(!IN_TAURI||!desktop)return;
   novaWakeHold();
-  try{novaWakeTake(await desktop.helm.novaWakeWatch(m=>{if(m?.t==='wake')novaWakeHeard();}));
+  const seq=NWK.seq;
+  try{novaWakeTake(await desktop.helm.novaWakeWatch(m=>{if(m?.t==='wake')novaWakeHeard();else if(m?.t==='state')novaWakeState(m.s);}),seq);
     log.info('nova','wake ready',{on:NWK.on,installed:NWK.installed,state:NWK.state});}
   catch(e){log.warn('nova','wake could not start',{reason:novaCode(e)});}
 }
@@ -12497,7 +12520,7 @@ function tauriDesktop(){
          'notice'|'ended', ...}; mic on is first, ended always last; errors EBUSY, ENOKEY, ENOMIC), ending it (true when
          something ran), the audio devices ({inputs, outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en'
          or 'he') that answers once it has played */
-      novaStart:(onEvent,tools)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null});},
+      novaStart:(onEvent,tools,wake)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null,wake:wake===true});},
       novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:()=>call('nova_restyle'),
       novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       /* "Hey Nova" (nova_wake.rs): the page's channel for wakes ({t:'wake'}; the call also starts the listener when its
@@ -13388,7 +13411,8 @@ async function novaOnTalk(wake){
     novaCapHide();
     log.info('nova','session start',{wake});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */
-    try{await desktop.helm.novaStart(m=>novaEvent(id,m),novaTools());}
+    /* wake: the phrase started it, never a click (Rust then plays the chime and ends the talk soon when nobody speaks to Nova) */
+    try{await desktop.helm.novaStart(m=>novaEvent(id,m),novaTools(),wake);}
     catch(e){
       const code=novaCode(e);
       if(NOVA.sess===id){NOVA.live=false;novaMic(false);}

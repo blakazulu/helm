@@ -541,7 +541,8 @@ pub type EarlySrc = Box<dyn FnOnce() -> Vec<i16> + Send + Sync>;
 
 /// The microphone of a talk the wake word started: frames pass through as they come, and when
 /// the first one comes, what the listener heard since the phrase goes ahead of it, as frames
-/// of the same size. Both microphones heard the moment of that first frame, so a frame's
+/// of the same size marked `Handed` (the session sends those as they are, `on_handed`). Both
+/// microphones heard the moment of that first frame, so a frame's
 /// length comes off the end of what is handed over; a rest shorter than a frame comes off
 /// its start. Ends when either side closes.
 async fn bridge(mut rx: mpsc::Receiver<MicEvent>, tx: mpsc::Sender<MicEvent>, take: EarlySrc) {
@@ -552,8 +553,10 @@ async fn bridge(mut rx: mpsc::Receiver<MicEvent>, tx: mpsc::Sender<MicEvent>, ta
         {
             let handed = take();
             let keep = handed.len().saturating_sub(nova_audio::FRAME);
-            for f in handed[keep % nova_audio::FRAME..keep].as_chunks::<{ nova_audio::FRAME }>().0 {
-                if tx.send(MicEvent::Frame(f.to_vec())).await.is_err() {
+            let frames = handed[keep % nova_audio::FRAME..keep].as_chunks::<{ nova_audio::FRAME }>().0;
+            tracing::info!(area = "nova", frames = frames.len(), "nova wake talk takes what was said since the phrase");
+            for f in frames {
+                if tx.send(MicEvent::Handed(f.to_vec())).await.is_err() {
                     return;
                 }
             }
@@ -733,7 +736,8 @@ pub fn prepare(
             // the microphone is live from here: the user hears it
             s.spk.push(&chime());
             s.spk.end_turn();
-            tracing::info!(area = "nova", "nova wake talk");
+            let chime_ms = (chime().len() * 1000 / nova_audio::SPEAKER_RATE as usize) as u64;
+            tracing::info!(area = "nova", chime_ms, "nova wake talk");
             // what was said since the phrase comes in ahead of the microphone's first frame
             if let (Some(rx), Some(take)) = (s.mic_rx.take(), wake_src) {
                 let (tx, bridged) = mpsc::channel(64);
@@ -1404,6 +1408,7 @@ impl Session {
                     return Out::End("mic");
                 }
                 Ev::Mic(Some(MicEvent::Frame(mut f))) => self.on_frame(&mut f, link),
+                Ev::Mic(Some(MicEvent::Handed(f))) => self.on_handed(&f, link),
                 Ev::Result(Some((id, result))) => self.on_result(id, result, link),
                 Ev::Result(None) => self.results_open = false,
                 Ev::Restyle(Some(p)) => self.on_restyle(p),
@@ -1647,6 +1652,33 @@ impl Session {
         None
     }
 
+    /// Words said while the first connect is made or a restyle reconnects: the last `EARLY_MAX`
+    /// are kept and sent once the setup is answered.
+    fn keep_early(&mut self, f: &[i16]) {
+        let cap = (nova_audio::MIC_RATE as u128 * EARLY_MAX.as_millis() / 1000) as usize;
+        self.early_len += f.len();
+        self.early.push_back(f.to_vec());
+        while self.early_len > cap {
+            match self.early.pop_front() {
+                Some(old) => self.early_len -= old.len(),
+                None => break,
+            }
+        }
+    }
+
+    /// A frame the wake word listener heard between the phrase and this talk's own microphone
+    /// (`bridge`): the user's words, so it goes up as it is. It passes the gate that holds the
+    /// microphone back while the chime still plays, and it feeds neither the noise floor nor
+    /// the echo measure (it is older than their moment). Before the setup is answered it waits
+    /// with the early words.
+    fn on_handed(&mut self, f: &[i16], link: &Link) {
+        if self.live {
+            self.send(link, nova_live::audio_message(f));
+        } else if (!self.was_live || self.restyling) && matches!(self.mode, Mode::Talk) {
+            self.keep_early(f);
+        }
+    }
+
     fn on_frame(&mut self, f: &mut [i16], link: &Link) {
         let now = Instant::now();
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
@@ -1671,15 +1703,7 @@ impl Session {
             // (the last `EARLY_MAX`) and sent once the setup is answered; after a drop they are
             // not (the turn is gone)
             if (!self.was_live || self.restyling) && matches!(self.mode, Mode::Talk) {
-                let cap = (nova_audio::MIC_RATE as u128 * EARLY_MAX.as_millis() / 1000) as usize;
-                self.early_len += f.len();
-                self.early.push_back(f.to_vec());
-                while self.early_len > cap {
-                    match self.early.pop_front() {
-                        Some(old) => self.early_len -= old.len(),
-                        None => break,
-                    }
-                }
+                self.keep_early(f);
                 if voice {
                     self.voiced = true;
                 }
@@ -3715,6 +3739,32 @@ mod tests {
             sent.push((first_sample(&m), i16::from_le_bytes([b[b.len() - 2], b[b.len() - 1]])));
         }
         assert_eq!(sent, vec![(11, 22), (22, 33), (44, 44), (45, 45)]);
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn what_was_handed_over_is_sent_while_the_chime_still_plays() {
+        // a fast microphone on a fast link: the talk is live and the chime still sounds when the
+        // microphone brings its first frame. The words from the listener go up all the same; the
+        // microphone's own frame is held like any other while the speaker plays
+        let f = nova_audio::FRAME;
+        let handed: Vec<i16> = (0..f * 14).map(|i| if (i / 18) % 2 == 0 { 29_000 } else { -29_000 }).collect();
+        let mut r = rig_wake(handed);
+        let (mut c, _) = r.live().await;
+        assert!(r.spk().playing, "the chime plays");
+        r.mic(MicEvent::Frame(vec![260; f]));
+        sleep_ms(40).await;
+        let mut sent = Vec::new();
+        while let Ok(t) = c.out.try_recv() {
+            let m: Value = serde_json::from_str(&t).unwrap();
+            if m["realtimeInput"]["audio"]["data"].is_string() {
+                sent.push(first_sample(&m).abs());
+            }
+        }
+        assert_eq!(sent, vec![29_000; 13], "13 frames of the 14 handed over (one is the overlap), not the microphone's own");
+        // nothing was cut: the chime is still the speaker's
+        assert_eq!(r.spk().pushed, chime());
         r.nova.stop();
         r.end().await;
     }

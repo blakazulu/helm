@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { launchApp, type HelmApp } from '../fixtures/app';
-import { sandboxData } from '../fixtures/paths';
+import { logFiles, sandboxData, sandboxLogs } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
@@ -14,10 +14,13 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
  * when one is missing. Sandbox mode never opens a microphone: its listener hears only what nova_wake_feed feeds it,
  * and with HELM_E2E_WAKE=1 a loud feed stands in for the phrase (no models needed). The demo has no microphone: the
  * switch shows there, off and disabled.
+ * Nothing here waits a fixed time: `chunks` (the 80 ms pieces the listener scored) says when a feed was heard, and that
+ * a feed was not. A wake talk is checked through Rust's log (counts and timings only): the chime that went to the
+ * sandbox speaker, the frames handed over from the listener, and what the scripted link was sent.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
-type Info = { on: boolean; installed: boolean; missing: string[]; state: string; wakes: number };
+type Info = { on: boolean; installed: boolean; missing: string[]; state: string; wakes: number; chunks: number };
 type Answer = { ok?: boolean; said?: string; error?: string };
 const info = (page: Page) => js<Info>(page, 'desktop.helm.novaWakeGet()');
 const tool = (page: Page, args: unknown) => js<Answer>(page, `novaRunTool('nova_settings',${JSON.stringify(args)})`);
@@ -48,9 +51,11 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     // the row: what it does, and that the microphone stays open and nothing leaves the PC
     await expect(row(page)).toContainText('Wake on Hey Nova');
     await expect(row(page)).toContainText('The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard.');
+    // and that it is not exact
+    await expect(row(page)).toContainText('Words that sound like it can start a talk too.');
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
     // Rust: off, nothing runs, all three files missing
-    expect(await info(page)).toEqual({ on: false, installed: false, missing: FILES, state: 'off', wakes: 0 });
+    expect(await info(page)).toEqual({ on: false, installed: false, missing: FILES, state: 'off', wakes: 0, chunks: 0 });
     await expect(row(page).locator('[data-nw=miss]')).toHaveText('Wake word model not installed');
     await expect(sw(page)).toBeDisabled();
     // Open folder makes Helm's wake folder (sandbox mode opens no Explorer window)
@@ -88,12 +93,16 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
     await expect.poll(() => wakeOf(sandbox)).toEqual({ on: true, threshold: 50, patience: 3, refractory_ms: 2000 });
     await expect.poll(async () => (await info(page)).state, { timeout: 10_000 }).toBe('error');
+    // the row heard it from Rust's state event (nothing here reads the state again)
+    await expect.poll(() => js(page, 'NWK.state'), { timeout: 10_000 }).toBe('error');
     await expect(row(page).locator('[data-nw=note]')).toHaveText("The wake word model could not be loaded. Check the files in Helm's wake folder.", { timeout: 10_000 });
     await expect(row(page).getByRole('button', { name: 'Open folder' })).toBeVisible();
     // off again: the same switch element all along (it keeps its motion), nothing runs
     await sw(page).click();
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(async () => (await info(page)).state).toBe('off');
+    await expect.poll(() => js(page, 'NWK.state')).toBe('off');
+    await expect(row(page).locator('[data-nw=note]')).toHaveCount(0);
     expect(wakeOf(sandbox).on).toBe(false);
     // the log names states only, never a path of the folder
     const lines = (await js<string>(page, 'log.text()')).split('\n').filter((l) => /wake/.test(l));
@@ -105,9 +114,11 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
   test('the test feed is refused outside sandbox mode only: here it is taken, and nothing wakes while the switch is off', async ({ app }) => {
     const { page } = app;
     await ready(page);
+    const before = await info(page);
+    expect(before).toMatchObject({ on: false, state: 'off', wakes: 0 });
     expect(await js<string>(page, "window.__TAURI__.core.invoke('nova_wake_feed',{ms:1000,level:0.9}).then(()=>'ok',e=>String(e))")).toBe('ok');
-    await page.waitForTimeout(400);
-    expect(await info(page)).toMatchObject({ on: false, state: 'off', wakes: 0 });
+    // no listener runs while the switch is off, so nobody scores the feed: not one piece more
+    expect(await info(page)).toEqual(before);
     expect(await js(page, 'NOVA.live')).toBe(false);
   });
 });
@@ -120,6 +131,18 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
   const feed = (ms: number, level: number) =>
     js(app.page, `window.__TAURI__.core.invoke('nova_wake_feed',{ms:${ms},level:${level}}).then(()=>true)`);
   const state = async () => (await info(app.page)).state;
+  /** The 80 ms pieces the listener scored so far. */
+  const scored = async () => (await info(app.page)).chunks;
+  /** The lines of Rust's log that match. */
+  const rust = (re: RegExp) =>
+    logFiles(sandboxLogs(root))
+      .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
+      .filter((l) => re.test(l));
+  const num = (line: string, key: string) => Number(new RegExp(`\\b${key}=(\\d+)`).exec(line)?.[1] ?? NaN);
+  const CHIME = /nova wake talk chime_ms=/;
+  const HANDED = /nova wake talk takes what was said since the phrase/;
+  const LINK = /nova sandbox link closed/;
+  const ENDED = /nova session end/;
   const noKeys = () => js(app.page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
 
   test.beforeAll(async () => {
@@ -135,7 +158,7 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
 
   test('the phrase starts the talk a click starts, Nova stays hidden, and the listener pauses while it runs', async () => {
     const { page } = app;
-    expect(await info(page)).toEqual({ on: false, installed: true, missing: [], state: 'off', wakes: 0 });
+    expect(await info(page)).toEqual({ on: false, installed: true, missing: [], state: 'off', wakes: 0, chunks: 0 });
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
     // by voice: Nova's own settings tool turns it on
     const on = await tool(page, { wake: true });
@@ -143,11 +166,13 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     expect(wakeOf(root).on).toBe(true);
     await expect.poll(state, { timeout: 10_000 }).toBe('listening');
     expect((await tool(page, {})).said).toMatch(/, wake word on\.$/);
-    // quiet sound is not the phrase
+    // quiet sound is not the phrase: all of it was scored (1.2 s is 15 pieces of 80 ms) and nothing woke
+    const quiet = await scored();
     await feed(1200, 0.1);
-    await page.waitForTimeout(500);
+    await expect.poll(scored).toBeGreaterThanOrEqual(quiet + 15);
     expect(await info(page)).toMatchObject({ state: 'listening', wakes: 0 });
     expect(await js(page, 'NOVA.live')).toBe(false);
+    expect(rust(CHIME)).toEqual([]);
     // the phrase: one wake, a talk starts, the NOVA AI button lights, Nova stays hidden as it was
     const hidden = await js<boolean>(page, '!novaVisible()');
     await feed(1200, 0.9);
@@ -155,20 +180,41 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     await expect(page.locator('#nova-ai.on')).toBeVisible();
     expect(await js<boolean>(page, '!novaVisible()')).toBe(hidden);
     expect(await info(page)).toMatchObject({ state: 'paused', wakes: 1 });
+    // a wake talk (the page said so to Rust): its chime went to the speaker, a short one
+    await expect.poll(() => rust(CHIME).length, { timeout: 10_000 }).toBe(1);
+    const chime = num(rust(CHIME)[0], 'chime_ms');
+    expect(chime).toBeGreaterThanOrEqual(150);
+    expect(chime).toBeLessThanOrEqual(250);
+    // and what the listener heard after the phrase (the rest of the feed) was handed to the talk when its own
+    // microphone brought its first frame
+    await expect.poll(() => rust(HANDED).length, { timeout: 10_000 }).toBe(1);
+    const handed = num(rust(HANDED)[0], 'frames');
+    expect(handed).toBeGreaterThan(0);
     // while the talk runs nothing is heard: no second wake, and the talk is not ended by one
+    const atWake = await scored();
     await feed(1200, 0.9);
-    await page.waitForTimeout(500);
     expect((await info(page)).wakes).toBe(1);
     expect(await js(page, 'NOVA.live')).toBe(true);
-    // the sandbox talk ends by itself; the listener listens again and wakes again
+    // the sandbox talk ends by itself; the listener listens again, and of what was fed meanwhile not one piece
+    // was scored (the microphone opens empty)
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 30_000 }).toBe(false);
     await expect.poll(state, { timeout: 10_000 }).toBe('listening');
+    expect(await info(page)).toMatchObject({ wakes: 1, chunks: atWake });
+    // the scripted link got every handed frame: only they are loud (the sandbox microphone is quiet), and they
+    // went up although the chime was still playing
+    await expect.poll(() => rust(LINK).length, { timeout: 10_000 }).toBe(1);
+    expect(num(rust(LINK)[0], 'loud')).toBe(handed);
+    expect(num(rust(LINK)[0], 'audio')).toBeGreaterThanOrEqual(handed);
+    // and it wakes again
     await feed(1200, 0.9);
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 10_000 }).toBe(true);
     expect((await info(page)).wakes).toBe(2);
     await js(page, 'novaStop();true');
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
-    // Rust's log: wakes with a rounded score, never audio
+    await expect.poll(() => rust(CHIME).length, { timeout: 10_000 }).toBe(2);
+    // Rust's log: one line per wake with its score, never a path of the sandbox
+    expect(rust(/nova wake score=\d/).length).toBe(2);
+    expect(rust(/wake/).join('\n')).not.toContain('.helm-e2e');
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -176,20 +222,43 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     const { page } = app;
     await expect.poll(state, { timeout: 10_000 }).toBe('listening');
     const wakes = (await info(page)).wakes;
-    // Nova off: the microphone is let go, nothing wakes
+    // the open row follows Rust's state events at once: another Helm listening is said in plain words
+    await openNova(page);
+    await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
+    await js(page, "novaWakeState('other');true");
+    await expect(row(page).locator('[data-nw=note]')).toHaveText('Another Helm window is listening.');
+    await js(page, "novaWakeState('listening');true");
+    await expect(row(page).locator('[data-nw=note]')).toHaveCount(0);
+    // Nova off: the microphone is let go (the row's state follows by itself), nothing wakes
     await js(page, 'SET.nova=false;applySettings(true);true');
     await expect.poll(state).toBe('paused');
+    await expect.poll(() => js(page, 'NWK.state')).toBe('paused');
+    const held = await scored();
     await feed(1200, 0.9);
-    await page.waitForTimeout(500);
     expect((await info(page)).wakes).toBe(wakes);
     await js(page, 'SET.nova=true;applySettings(true);true');
     await expect.poll(state).toBe('listening');
+    await expect.poll(() => js(page, 'NWK.state')).toBe('listening');
+    // of what was fed while it was held not one piece was scored
+    expect(await info(page)).toMatchObject({ wakes, chunks: held });
+    await js(page, 'closePrefs(true);true');
     // no key: the wake is heard, a toast says why nothing starts, Settings stays closed
     await noKeys();
     await feed(1200, 0.9);
     await expect(page.locator('#toast')).toHaveText('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Google AI keys.', { timeout: 10_000 });
     expect((await info(page)).wakes).toBe(wakes + 1);
     expect(await js<boolean>(page, '!PF.el&&!NOVA.live')).toBe(true);
+    // a click right after that wake is a talk like any other: the page did not say "wake", so Rust plays no chime
+    // and hands nothing over, however short ago the phrase was
+    const [chimes, handovers, ends] = [rust(CHIME).length, rust(HANDED).length, rust(ENDED).length];
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
+    await js(page, 'novaOnTalk();true');
+    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 10_000 }).toBe(true);
+    await js(page, 'novaStop();true');
+    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
+    // the log is written in order: once this talk's end is there, a chime of it would be too
+    await expect.poll(() => rust(ENDED).length, { timeout: 10_000 }).toBe(ends + 1);
+    expect([rust(CHIME).length, rust(HANDED).length]).toEqual([chimes, handovers]);
     // the quiet time after a wake ends on its own
     await expect.poll(state, { timeout: 10_000 }).toBe('listening');
     // off by voice

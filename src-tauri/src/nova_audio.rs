@@ -65,6 +65,10 @@ const START_WAIT: Duration = Duration::from_secs(10);
 pub enum MicEvent {
     /// 640 samples at 16 kHz, mono.
     Frame(Vec<i16>),
+    /// A frame this microphone did not hear itself: what the wake word listener heard between
+    /// the phrase and this talk's first frame (`nova_session::bridge`). The user's words, so the
+    /// talk sends it as it is.
+    Handed(Vec<i16>),
     /// The device stopped working (unplugged, taken away); sent once.
     Lost,
 }

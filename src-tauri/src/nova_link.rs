@@ -196,6 +196,29 @@ pub const SANDBOX_TOOL_FAILED: &str = "That did not work.";
 /// The tokens each scripted reply reports (`usageMetadata`, as the recorded English reply).
 pub const SANDBOX_TOKENS: u64 = 229;
 
+/// What the scripted link was sent, as counts for the log (the tests read them): the audio
+/// frames, and those of them with a peak over half of full scale. The sandbox microphone is
+/// quiet, so a loud frame is one a wake talk handed over from the test feed.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct SandboxGot {
+    audio: u32,
+    loud: u32,
+}
+
+impl SandboxGot {
+    fn take(&mut self, frame: &str) {
+        use base64::Engine;
+        let Ok(v) = serde_json::from_str::<serde_json::Value>(frame) else { return };
+        let Some(d) = v.pointer("/realtimeInput/audio/data").and_then(|d| d.as_str()) else { return };
+        let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(d) else { return };
+        self.audio += 1;
+        let peak = bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b).unsigned_abs()).max().unwrap_or(0);
+        if peak > 16_384 {
+            self.loud += 1;
+        }
+    }
+}
+
 /// The tool exchange's answer: whether the toolResponse for `SANDBOX_TOOL_ID` came, and if it
 /// was ok. Other frames (the microphone's audio) are skipped.
 async fn sandbox_tool_answer(out_rx: &mut mpsc::UnboundedReceiver<String>) -> Option<bool> {
@@ -285,10 +308,33 @@ impl Connect for SandboxConnect {
                         return;
                     }
                 }
-                // open until the session closes it
-                while out_rx.recv().await.is_some() {}
+                // open until the session closes it; what it was sent meanwhile is counted
+                let mut got = SandboxGot::default();
+                while let Some(t) = out_rx.recv().await {
+                    got.take(&t);
+                }
+                tracing::info!(area = "nova", audio = got.audio, loud = got.loud, "nova sandbox link closed");
             });
             Ok(Link { tx: out_tx, rx: in_rx })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_scripted_link_counts_the_audio_it_was_sent() {
+        let mut got = SandboxGot::default();
+        got.take(&nova_live::audio_message(&[260; 640]));
+        got.take(&nova_live::audio_message(&[29_000, -29_000, 0, 5]));
+        got.take(&nova_live::audio_message(&[-16_385]));
+        got.take(&nova_live::audio_message(&[16_384]));
+        // neither audio nor a frame at all
+        got.take(&nova_live::text_message("hi"));
+        got.take("{\"setup\":{}}");
+        got.take("no json");
+        assert_eq!(got, SandboxGot { audio: 4, loud: 2 });
     }
 }

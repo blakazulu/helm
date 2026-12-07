@@ -41,7 +41,7 @@
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::panic::AssertUnwindSafe;
-use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -696,6 +696,9 @@ impl Ears for FeedEars {
 pub enum WakeEvent {
     /// The phrase was heard: the page starts a talk as a click does.
     Wake,
+    /// The listener's state changed (the words of `WakeInfo::state` but `nomodel`), so
+    /// Settings > Nova shows it at once.
+    State { s: &'static str },
 }
 
 /// The page's channel; false once it is gone.
@@ -739,6 +742,8 @@ pub struct WakeInfo {
     pub state: &'static str,
     /// Wakes since Helm started.
     pub wakes: u32,
+    /// The 80 ms pieces scored since Helm started (a count; the tests wait on it).
+    pub chunks: u64,
 }
 
 /// A wake brings Helm's window to the front before the page hears of it.
@@ -769,6 +774,8 @@ struct Shared {
     hold: AtomicBool,
     state: AtomicU8,
     wakes: AtomicU32,
+    /// The 80 ms pieces scored.
+    chunks: AtomicU64,
     /// The listener's thread runs.
     alive: AtomicBool,
     sink: Mutex<Option<Sink>>,
@@ -782,8 +789,23 @@ struct Shared {
 }
 
 impl Shared {
+    /// The listener's state; a change is told to the page. True when it changed.
     fn set_state(&self, s: u8) -> bool {
-        self.state.swap(s, Ordering::AcqRel) != s
+        let changed = self.state.swap(s, Ordering::AcqRel) != s;
+        if changed {
+            self.tell(WakeEvent::State { s: state_word(s) });
+        }
+        changed
+    }
+
+    /// Tells the page; a page that is gone is forgotten. True when it was told.
+    fn tell(&self, e: WakeEvent) -> bool {
+        let mut sink = lock(&self.sink);
+        let told = sink.as_mut().is_some_and(|s| s(e));
+        if !told {
+            *sink = None;
+        }
+        told
     }
 
     /// Wakes the thread so it looks at once (a hold, a stop, a hand-over).
@@ -800,11 +822,7 @@ impl Shared {
         if let Some(front) = lock(&self.front).as_ref() {
             front();
         }
-        let mut sink = lock(&self.sink);
-        let told = sink.as_mut().is_some_and(|s| s(WakeEvent::Wake));
-        if !told {
-            *sink = None;
-        }
+        let told = self.tell(WakeEvent::Wake);
         tracing::info!(area = "nova", score = round2(score), wakes, told, "nova wake");
     }
 
@@ -936,6 +954,7 @@ impl Default for Wake {
                 hold: AtomicBool::new(false),
                 state: AtomicU8::new(ST_OFF),
                 wakes: AtomicU32::new(0),
+                chunks: AtomicU64::new(0),
                 alive: AtomicBool::new(false),
                 sink: Mutex::new(None),
                 front: Mutex::new(None),
@@ -1128,7 +1147,14 @@ impl Wake {
         } else {
             "off"
         };
-        WakeInfo { on, installed, missing, state, wakes: self.shared.wakes.load(Ordering::Acquire) }
+        WakeInfo {
+            on,
+            installed,
+            missing,
+            state,
+            wakes: self.shared.wakes.load(Ordering::Acquire),
+            chunks: self.shared.chunks.load(Ordering::Acquire),
+        }
     }
 
     /// Saves the switch. Turning it on without the model files is refused (`ENOMODEL`).
@@ -1314,7 +1340,10 @@ fn listen(
             }
             continue;
         }
-        match core.hear(&buf, scorer, Instant::now()) {
+        let before = core.stats.chunks;
+        let heard = core.hear(&buf, scorer, Instant::now());
+        shared.chunks.fetch_add(core.stats.chunks - before, Ordering::AcqRel);
+        match heard {
             Ok(Some(score)) => {
                 // the microphone stays open for the moment the page takes to start the talk:
                 // what is said right after the phrase goes to that talk
@@ -1547,8 +1576,9 @@ mod tests {
         let fired = Arc::new(AtomicU32::new(0));
         let f = fired.clone();
         wake.watch(Box::new(move |e| {
-            assert_eq!(e, WakeEvent::Wake);
-            f.fetch_add(1, Ordering::AcqRel);
+            if e == WakeEvent::Wake {
+                f.fetch_add(1, Ordering::AcqRel);
+            }
             true
         }));
         let talk = Arc::new(AtomicBool::new(true));
@@ -1632,8 +1662,13 @@ mod tests {
         let order = Arc::new(Mutex::new(Vec::new()));
         let (o1, o2) = (order.clone(), order.clone());
         wake.on_wake(Box::new(move || lock(&o1).push("front")));
-        wake.watch(Box::new(move |_| {
-            lock(&o2).push("event");
+        let states = Arc::new(Mutex::new(Vec::new()));
+        let seen = states.clone();
+        wake.watch(Box::new(move |e| {
+            match e {
+                WakeEvent::Wake => lock(&o2).push("event"),
+                WakeEvent::State { s } => lock(&seen).push(s),
+            }
             true
         }));
         let (opens, closes) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
@@ -1656,6 +1691,10 @@ mod tests {
         phrase(1234.0);
         until("the wake", || state(ST_PAUSED));
         assert_eq!(*lock(&order), vec!["front", "event"]);
+        // the page hears every change of the state, in order, and the pieces scored are counted
+        until("both states told", || lock(&states).len() == 2);
+        assert_eq!(*lock(&states), vec!["listening", "paused"]);
+        assert_eq!(shared.chunks.load(Ordering::Acquire), u64::from(WARM) + 2);
         // said right after the phrase: kept, never scored
         lock(&shared.feed).extend(std::iter::repeat_n(500.0, 3200));
         until("the tail took it", || lock(&shared.tail).samples.len() == 4200);
@@ -2025,8 +2064,9 @@ mod tests {
         let fired: Arc<Mutex<Vec<Duration>>> = Arc::default();
         let (f, t0) = (fired.clone(), Instant::now());
         wake.watch(Box::new(move |e| {
-            assert_eq!(e, WakeEvent::Wake);
-            lock(&f).push(t0.elapsed());
+            if e == WakeEvent::Wake {
+                lock(&f).push(t0.elapsed());
+            }
             true
         }));
         let stop = AtomicBool::new(false);

@@ -1776,21 +1776,26 @@ pub async fn nova_prefs_set(
 #[tauri::command]
 pub async fn nova_start(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
-    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+    listener: tauri::State<'_, Arc<nova_wake::Wake>>,
     on_event: Channel<nova_session::NovaEvent>,
     tools: Option<serde_json::Value>,
+    wake: Option<bool>,
 ) -> Result<(), String> {
     let tools = crate::nova_live::tools_or_talk(tools.unwrap_or(serde_json::Value::Null));
-    let (session, wake) = (state.inner().clone(), wake.inner().clone());
+    let (session, listener) = (state.inner().clone(), listener.inner().clone());
+    let wake = wake.unwrap_or(false);
     let run = blocking(move || {
         timed_with("nova", "start", OkLevel::Info, |kv| {
-            // Rust's own word on what started this talk: the wake word, when the phrase was heard a
-            // moment ago and no talk took that wake yet (the page says nothing about it). Such a
-            // talk plays a chime, gets what was said since the phrase, and ends soon when nobody
-            // speaks to Nova (nova_session's notes)
-            let claim = wake.claim();
-            kv.num("tools", tools.len() as u64).num("wake", claim.is_some());
-            let early = claim.map(|c| Box::new(move || c.take()) as nova_session::EarlySrc);
+            // `wake`: the page starts this talk because the phrase was heard (never for a click, so
+            // a click soon after a wake is a talk like any other). Such a talk plays a chime, ends
+            // soon when nobody speaks to Nova, and gets what was said since the phrase when the
+            // listener still has that wake to hand over (nova_session's notes)
+            let early = wake.then(|| {
+                let claim = listener.claim();
+                kv.num("handover", claim.is_some());
+                Box::new(move || claim.map(|c| c.take()).unwrap_or_default()) as nova_session::EarlySrc
+            });
+            kv.num("tools", tools.len() as u64).num("wake", wake);
             nova_session::start_talk(&session, tools, Box::new(move |e| on_event.send(e).is_ok()), early)
         })
     })

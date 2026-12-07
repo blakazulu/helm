@@ -641,7 +641,7 @@ impl Turns<'_> {
                     self.c.ui.notice("device", nova_session::MIC_LOST_TEXT.to_string());
                     Some(TextEnd::End("mic"))
                 }
-                Ev::Mic(Some(MicEvent::Frame(mut f))) => {
+                Ev::Mic(Some(MicEvent::Frame(mut f) | MicEvent::Handed(mut f))) => {
                     self.on_frame(&mut f);
                     None
                 }
