@@ -42,6 +42,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "delete_items",
     "file_view",
     "nova_settings",
+    "nova_usage",
     "list_windows",
     "close_panel",
 ];
@@ -128,6 +129,9 @@ pub enum ServerMsg {
     ToolCancel(Vec<String>),
     GoAway { ms: u64 },
     Resumable(String),
+    /// The tokens Gemini counted for a reply (`usageMetadata.totalTokenCount`; it comes with the
+    /// turn's end, one count per reply, not a running total).
+    Usage(u64),
     Other,
 }
 
@@ -202,6 +206,9 @@ fn parse_duration_ms(s: &str) -> u64 {
 pub fn parse_server(frame: &[u8]) -> Result<Vec<ServerMsg>, String> {
     let v: Value = serde_json::from_slice(frame).map_err(|e| format!("not JSON: {e}"))?;
     let mut out = Vec::new();
+    if let Some(n) = usage_tokens(&v) {
+        out.push(ServerMsg::Usage(n));
+    }
     if v.get("setupComplete").is_some() {
         out.push(ServerMsg::SetupComplete);
     }
@@ -266,6 +273,15 @@ pub fn parse_server(frame: &[u8]) -> Result<Vec<ServerMsg>, String> {
         }
     }
     Ok(out)
+}
+
+/// The tokens of a message's `usageMetadata` (Live frames and `generateContent` answers share the
+/// field): `totalTokenCount`, else prompt plus response; `None` without one or at 0.
+pub fn usage_tokens(v: &Value) -> Option<u64> {
+    let u = v.get("usageMetadata")?;
+    let n = |k: &str| u.get(k).and_then(Value::as_u64);
+    let total = n("totalTokenCount").unwrap_or_else(|| n("promptTokenCount").unwrap_or(0) + n("responseTokenCount").unwrap_or(0));
+    (total > 0).then_some(total)
 }
 
 /// What a WebSocket close means. 1007 and 1008 carry the reason text, so look at it first.
@@ -475,6 +491,22 @@ mod tests {
         let calls = m.iter().find_map(|x| if let ServerMsg::ToolCalls(c) = x { Some(c) } else { None }).unwrap();
         assert_eq!(calls[0].name, "list_projects");
         assert!(!calls[0].id.is_empty());
+    }
+
+    #[test]
+    fn reads_the_tokens_of_each_reply() {
+        // recorded: the count comes with turnComplete, one per reply (147, then 297: not a running total)
+        let m = frames(TOOL);
+        let counts: Vec<u64> = m.iter().filter_map(|x| if let ServerMsg::Usage(n) = x { Some(*n) } else { None }).collect();
+        assert_eq!(counts, vec![147, 297]);
+        let p = |s: &str| parse_server(s.as_bytes()).unwrap();
+        assert_eq!(
+            p(r#"{"serverContent":{"turnComplete":true},"usageMetadata":{"promptTokenCount":10,"responseTokenCount":5}}"#),
+            vec![ServerMsg::Usage(15), ServerMsg::TurnComplete]
+        );
+        assert_eq!(p(r#"{"serverContent":{"turnComplete":true},"usageMetadata":{}}"#), vec![ServerMsg::TurnComplete]);
+        assert_eq!(usage_tokens(&json!({"usageMetadata": {"totalTokenCount": 229}})), Some(229));
+        assert_eq!(usage_tokens(&json!({"candidates": []})), None);
     }
 
     #[test]

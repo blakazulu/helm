@@ -1823,6 +1823,28 @@ pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
     stopped
 }
 
+/// Today's Gemini use (Settings > Nova, Nova's `nova_usage` tool): what Helm counted since
+/// midnight Pacific per key (its place and label, never the key) and rung, with the free limits
+/// kept in code. Logs counts only.
+#[tauri::command]
+pub async fn nova_usage(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<crate::nova_usage::Report, String> {
+    let session = state.inner().clone();
+    blocking(move || {
+        timed_with("nova", "usage", OkLevel::Debug, |kv| {
+            let keys: Vec<(String, String)> =
+                crate::settings::load().nova_keys.into_iter().map(|k| (k.id, k.label)).collect();
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let r = session.usage_report(&keys, now);
+            kv.num("keys", r.keys.len()).num("talks", r.talks).num("tokens", r.tokens);
+            Ok(r)
+        })
+    })
+    .await?
+}
+
 /// The audio devices for Settings > Nova (names; the log gets counts only).
 #[tauri::command]
 pub async fn nova_devices() -> Result<crate::nova_audio::Devices, String> {

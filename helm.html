@@ -856,6 +856,12 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-row .lb .nova-st:empty,.nova-msg:empty{display:none}
 .pf-row .lb .nova-st.ok{color:var(--green)}.pf-row .lb .nova-st.bad{color:var(--orange)}
 .nova-msg{padding:0 0 calc(9px*var(--k));font-size:calc(11px*var(--k));color:var(--dim)}
+/* Settings > Nova, today's Gemini use: Google's day as a thin bar, filled up to now, orange marks where a limit was hit */
+.nu-bar{position:relative;height:calc(5px*var(--k));border-radius:999px;background:rgba(255,255,255,.07);margin:calc(7px*var(--k)) 0 calc(3px*var(--k));overflow:hidden}
+.nu-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,rgba(255,200,60,.28),rgba(255,200,60,.7))}
+.nu-bar>b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--orange)}
+.nu-k{margin-left:6px;font-size:calc(10.5px*var(--k));color:var(--faint)}
+.pf-row .lb small.nu-hit{color:var(--orange)}
 /* Settings > Nova, the studio (round 35 C): the Nova switch in the head, a stage (glow, sample line), Voice and Personality columns */
 .pf-hsw{display:flex;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
 .nv-stage{display:flex;gap:16px;align-items:center;padding:14px;border-radius:14px;margin-top:2px;background:linear-gradient(120deg,rgba(255,200,60,.09),rgba(255,145,0,.05));box-shadow:inset 0 0 0 .5px rgba(255,200,60,.22)}
@@ -3302,7 +3308,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes'},
  {id:'novakeys',name:'Google AI keys',c:'#BF5AF2',ic:'shield',k:'google ai key keys api free gemini nova credential manager studio'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
@@ -3391,6 +3397,8 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  /* round 37 A: the microphone and speaker Nova uses (filled by novaPaint once the prefs and devices are read) */
  novaMic:()=>`<div class="pf-row"><div class="lb">Microphone</div><select data-nv-dev="mic" aria-label="Microphone"${novaReady()?'':' disabled'}>${novaDevOpts('mic')}</select></div>`,
  novaSpk:()=>`<div class="pf-row"><div class="lb">Speaker</div><select data-nv-dev="speaker" aria-label="Speaker"${novaReady()?'':' disabled'}>${novaDevOpts('speaker')}</select></div>`,
+ /* today's Gemini use (filled by novaUsagePaint once read; see "Settings > Nova, today's Gemini use") */
+ novaUsage:()=>`<div data-out="novaUsage">${novaUsageHTML()}</div>`,
  novaKeys:()=>IN_TAURI?`<div data-out="novaKeys">${novaListHTML()}</div><div class="pf-row nova-add"><div class="lb">Add a key</div><input data-nova="label" placeholder="Label (optional)" aria-label="Key label" maxlength="60" spellcheck="false" autocomplete="off"><input type="password" data-nova="key" placeholder="Paste your key" aria-label="Google AI key" spellcheck="false" autocomplete="off"><button class="mini" data-act="nova-save">Save</button></div><div class="nova-msg" data-out="novaMsg" role="status"></div>`
   :`<div class="pf-row top"><div class="lb">In the Helm app<small>Google AI keys are kept in the Helm app, in Windows Credential Manager. This demo has none.</small></div></div>`,
  novaAbout:()=>`<div class="pf-row top"><div class="lb">What Nova is<small>A voice assistant inside Helm: ask it for information, or for work that it hands to a Claude window. Nothing you say goes to Google until you call Nova.</small></div></div>`+
@@ -3423,7 +3431,7 @@ function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
     news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow','novaCaps','novaMic','novaSpk']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow','novaCaps','novaMic','novaSpk']],["Today's Gemini use",['novaUsage']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -3586,6 +3594,7 @@ function pfClick(e){
   else if(a==='nova-test')novaTest(t.closest('[data-act]').dataset.id);
   else if(a==='nova-rm')novaRemove(t.closest('[data-act]').dataset.id);
   else if(a==='nova-studio')desktop.helm.openLink(NOVA_AISTUDIO).catch(e=>toast('Could not open: '+e.message));
+  else if(a==='nova-usage-studio')desktop.helm.openLink(NOVA_AISTUDIO_USAGE).catch(e=>toast('Could not open: '+e.message));
   else if(a==='conv-add'||a==='conv-rm'||a==='conv-reset'){
     if(a==='conv-add')SHIPCONV.push({p:'',br:'main',before:'',twice:false});
     else if(a==='conv-rm')SHIPCONV.splice(+t.closest('[data-act]').dataset.i,1);
@@ -3849,7 +3858,7 @@ async function novaSample(kind,voice){
 const novaList=()=>{const l=PF.el?.querySelector('[data-nv=list]');if(l)l.innerHTML=novaVoicesHTML();};
 /* opening the section: paints at once from what is known; in the app the saved prefs and the voices are read
    apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
-function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();}
+function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();}
 async function novaPrefsRead(){
   if(!IN_TAURI||NOVA.prefsState==='read'||NOVA.prefsState==='reading')return;
   NOVA.prefsState='reading';novaPaint();
@@ -3902,6 +3911,99 @@ function novaStudioClick(t){
   const p=t.closest('[data-nv-p]');if(p){if(p.dataset.nvP!==novaPrefs().persona){novaSet({persona:p.dataset.nvP});if(p.dataset.nvP==='custom')PF.el?.querySelector('[data-nv-custom]')?.focus({preventScroll:true});}return true;}
   const h=t.closest('[data-nv-h]');if(h){if(+h.dataset.nvH!==novaPrefs().humor)novaSet({humor:+h.dataset.nvH});return true;}
   return false;
+}
+
+/* ---- Settings > Nova, today's Gemini use (the usage meter) ----
+   Google has no API that says how much free use is left, so this shows what Helm itself used today: the app's Rust
+   counts it (nova_usage.rs: talks, minutes on the link, the tokens Gemini reports, the text rung's requests and the
+   free limits hit, per key and model rung) and answers nova_usage with a report {day, day_start, reset_at, now, talks,
+   secs, tokens, keys:[{pos, label, rungs:[{model, name, talks, secs, tokens, requests, hits, hit_at}]}],
+   limits:[{model, name, day_cap, day_requests, minute_tokens}]}; the demo makes one up (novaUsageDemo). "Today" is
+   Google's day, midnight to midnight Pacific time: the bar is that day, filled up to now, with an orange mark where a
+   limit was hit. The free limits are approximate numbers kept in code (nova_ladder::FREE), "unknown" when not known.
+   Read when the section opens and when a talk ends while it is open. Keys show by label and place, never the key. */
+const NOVA_AISTUDIO_USAGE='https://aistudio.google.com/usage';
+/* the demo's copy of nova_ladder::FREE (the app reads Rust's) */
+const NOVA_FREE_DEMO=[['gemini-4-live','Gemini 4 Live','none',null,65000],['gemini-3.8-live','Gemini 3.8 Live','none',null,65000],
+  ['gemini-2.5-flash-native-audio-preview-12-2025','Gemini 2.5 native audio','none',null,1000000],['gemini-3.5-flash-lite','Gemini 3.5 Flash Lite','requests',500,null]]
+  .map(([model,name,day_cap,day_requests,minute_tokens])=>({model,name,day_cap,day_requests,minute_tokens}));
+/* a believable day in the demo: an hour of talks on the first key, one per-minute limit an hour and a half ago */
+function novaUsageDemo(){
+  const now=Math.floor(Date.now()/1000);
+  /* the Pacific clock now: seconds since its midnight (the demo is not exact on the two switch days) */
+  const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'}).formatToParts(new Date(now*1000)).map(x=>[x.type,x.value]));
+  const since=(+p.hour)*3600+(+p.minute)*60+(+p.second),start=now-since,f=Math.min(1,since/86400);
+  const r4={model:'gemini-4-live',name:'Gemini 4 Live',talks:Math.max(1,Math.round(9*f)),secs:Math.round(2580*f)+40,tokens:Math.round(118000*f)+2300,requests:0,hits:since>7200?1:0,hit_at:since>7200?now-5400:null};
+  const r38={model:'gemini-3.8-live',name:'Gemini 3.8 Live',talks:0,secs:r4.hits?75:0,tokens:r4.hits?3100:0,requests:0,hits:0,hit_at:null};
+  const rungs=[r4,...(r4.hits?[r38]:[])];
+  return {day:'',day_start:start,reset_at:start+86400,now,talks:r4.talks,secs:r4.secs+r38.secs,tokens:r4.tokens+r38.tokens,
+    keys:[{pos:1,label:'Personal',rungs}],limits:NOVA_FREE_DEMO};
+}
+/* reads today's use (the app: Rust; the demo: made up) and paints it */
+async function novaUsageRead(){
+  if(!IN_TAURI){NOVA.usage=novaUsageDemo();novaUsagePaint();return NOVA.usage;}
+  try{NOVA.usage=await desktop.helm.novaUsage();NOVA.usageErr=false;}
+  catch(e){NOVA.usageErr=true;log.warn('nova','usage could not be read',{reason:novaCode(e)});}
+  novaUsagePaint();return NOVA.usage;
+}
+function novaUsagePaint(){const b=PF.el?.querySelector('[data-out=novaUsage]');if(b)b.innerHTML=novaUsageHTML();}
+/* 52800 -> "52.8K", 65000 -> "65K", 1000000 -> "1M" */
+const novaTok=n=>n>=1e6?+(n/1e6).toFixed(1)+'M':n>=1e3?+(n/1e3).toFixed(1)+'K':String(n);
+/* seconds as minutes: "under a minute", "19 min", "1 h 5 min" (spoken: "minutes", "hours") */
+function novaMins(s,spoken){
+  const m=Math.round(s/60);if(m<1)return s>0?'under a minute':(spoken?'no minutes':'0 min');
+  const h=Math.floor(m/60),r=m%60,mw=n=>spoken?n+(n===1?' minute':' minutes'):n+' min',hw=n=>spoken?n+(n===1?' hour':' hours'):n+' h';
+  return h?hw(h)+(r?' '+mw(r):''):mw(m);
+}
+const novaTalks=n=>n+(n===1?' talk':' talks');
+const novaClock=t=>new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+const novaLimitOf=(r,model)=>(r.limits||[]).find(l=>l.model===model);
+/* the free limit a rung hit: per minute on a Live rung (no daily cap), the day's on the text rung */
+const novaHitWord=(r,model)=>novaLimitOf(r,model)?.day_cap==='requests'?'daily':'per-minute';
+/* one rung's line: "Gemini 4 Live: 19 min, 6 talks, 52.8K tokens" (the text rung: its requests of the day's cap) */
+function novaRungLine(r,x){
+  const l=novaLimitOf(r,x.model),parts=[];
+  if(x.secs||x.talks)parts.push(novaMins(x.secs));
+  if(x.talks)parts.push(novaTalks(x.talks));
+  if(x.requests)parts.push(x.requests+(x.requests===1?' request':' requests')+(l?.day_requests?' of about '+l.day_requests:''));
+  parts.push(novaTok(x.tokens)+' tokens');
+  return x.name+': '+parts.join(', ');
+}
+/* a rung's free limits: "no daily cap, about 65K tokens a minute"; what is not known says unknown */
+const novaLimitLine=l=>l.name+': '+(l.day_cap==='none'?'no daily cap':l.day_cap==='requests'&&l.day_requests?'about '+l.day_requests+' requests a day':'daily cap unknown')+', '+(l.minute_tokens?'about '+novaTok(l.minute_tokens)+' tokens a minute':'tokens a minute unknown');
+function novaUsageHTML(){
+  const r=NOVA.usage;
+  if(!r)return `<div class="pf-row"><div class="lb"><small>${NOVA.usageErr?"Could not read today's use.":'Loading...'}</small></div></div>`;
+  const len=Math.max(1,r.reset_at-r.day_start),at=t=>Math.max(0,Math.min(100,(t-r.day_start)/len*100)).toFixed(2)+'%';
+  const hits=r.keys.flatMap(k=>k.rungs.filter(x=>x.hit_at!=null));
+  const sum=r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+', '+novaTok(r.tokens)+' tokens':'Nothing yet today';
+  const studio=IN_TAURI?'<button class="mini" data-act="nova-usage-studio">Check in AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO_USAGE}" target="_blank" rel="noopener">Check in AI Studio</a>`;
+  let h=`<div class="pf-row top nu-top"><div class="lb"><span data-nu="sum">${esc(sum)}</span>`+
+    `<div class="nu-bar" role="img" aria-label="Google's day, midnight to midnight Pacific time: ${esc(at(r.now))} gone${hits.length?', '+hits.length+(hits.length===1?' limit':' limits')+' hit':''}"><i style="width:${at(r.now)}"></i>${hits.map(x=>`<b style="left:${at(x.hit_at)}" title="${esc(x.name)} hit its free ${novaHitWord(r,x.model)} limit at ${esc(novaClock(x.hit_at))}"></b>`).join('')}</div>`+
+    `<small>Counted by Helm on this PC since midnight Pacific time (Google's day). Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small></div>${studio}</div>`;
+  for(const k of r.keys){
+    const name=k.label!=null?esc(k.label)+` <span class="nu-k">key ${k.pos}</span>`:'A removed key';
+    h+=`<div class="pf-row top" data-nu-key="${k.pos??0}"><div class="lb">${name}${k.rungs.map(x=>`<small>${esc(novaRungLine(r,x))}</small>`).join('')}`+
+      k.rungs.filter(x=>x.hit_at!=null).map(x=>`<small class="nu-hit">${esc(x.name)} hit its free ${novaHitWord(r,x.model)} limit at ${esc(novaClock(x.hit_at))}${x.hits>1?' ('+x.hits+' times today)':''}</small>`).join('')+'</div></div>';
+  }
+  h+=`<div class="pf-row top"><div class="lb">Free limits, approximate${(r.limits||[]).map(l=>`<small>${esc(novaLimitLine(l))}</small>`).join('')}`+
+    `<small>Google has no way to ask how much free use is left. These numbers are what AI Studio showed and may change; AI Studio shows your key's real use.</small></div></div>`;
+  return h;
+}
+/* what Nova says for "how much Gemini have I used today?" (the nova_usage tool): the day in short (said, at most 400
+   characters as novaResult keeps it) and the details as items: one per key and model, then the free limits */
+function novaUsageSay(r){
+  const hits=r.keys.reduce((n,k)=>n+k.rungs.filter(x=>x.hit_at!=null).length,0);
+  const said=(r.talks||r.tokens?'Today, since midnight Pacific time: '+novaTalks(r.talks)+', '+novaMins(r.secs,true)+', '+novaTok(r.tokens)+' tokens.':'Nothing used yet today (since midnight Pacific time).')+
+    (hits?' A free limit was hit today; the items say when.':' No free limit hit today.')+
+    ' Google cannot say how much is left; AI Studio shows the real numbers. It resets in '+novaMins(Math.max(0,r.reset_at-r.now),true)+'.';
+  const items=[];
+  for(const k of r.keys){
+    const who=k.label!=null?k.label+' (key '+k.pos+')':'A removed key';
+    for(const x of k.rungs)items.push(who+', '+novaRungLine(r,x)+(x.hit_at!=null?', hit its free '+novaHitWord(r,x.model)+' limit at '+novaClock(x.hit_at):''));
+  }
+  for(const l of r.limits||[])items.push('Free limit, approximate: '+novaLimitLine(l));
+  return {said,items};
 }
 
 /* ==================== shells ==================== */
@@ -11901,7 +12003,7 @@ function tauriDesktop(){
          or 'he') that answers once it has played */
       novaStart:(onEvent,tools)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null});},
       novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:()=>call('nova_restyle'),
-      novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
+      novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
@@ -12825,6 +12927,8 @@ function novaEnded(reason){
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
   NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   log.info('nova','session ended',{reason,...NOVA.talks});
+  /* Settings > Nova open: today's use shows this talk (Rust counted it before it sent ended) */
+  if(PF.el&&PF.cur==='nova')novaUsageRead();
   /* an approval belongs to its talk; the tour asked for in it starts now that Nova is quiet */
   const tour=NAP.tourAfter;Object.assign(NAP,{apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false});
   if(tour)setTimeout(()=>{if(!dialogOpen&&!ONB)HK_RUN['app.tour']();},400);
@@ -14219,7 +14323,18 @@ Object.assign(NOVA_TOOLS,{
       log.info('nova','settings',{changed:names.join(','),...out});
       if(!did.length)return{ok:true,said:'Already so.'};
       const later=(ch.voice||ch.persona||ch.humor!=null)&&IN_TAURI&&NOVA.live?' The new voice or style is heard from your next reply.':'';
-      return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}}});
+      return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}},
+  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova (novaUsageRead,
+     novaUsageSay). Never a key: keys by label and place */
+  nova_usage:{
+    decl:{name:'nova_usage',
+      description:"Says how much Gemini Helm used today (since midnight Pacific time, Google's day): talks, minutes and tokens per key and model, any free limit hit today, and Google's free limits (approximate). Google has no way to ask how much is left. Read only, runs at once."},
+    run:async(a,ctx)=>{
+      const r=await novaUsageRead();
+      if(ctx.cancelled)return novaOff;
+      if(!r||(IN_TAURI&&NOVA.usageErr))return{error:"Could not read today's use."};
+      const s=novaUsageSay(r);
+      return{ok:true,said:s.said,items:s.items,cap:30};}}});
 
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:

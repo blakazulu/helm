@@ -75,7 +75,7 @@ Where Nova is today (2026-12-07): a Gemini Live voice assistant on the board, in
 
 - **Local mode.** Speech to text and the voice on the PC (Whisper and VoiceStudio), Gemini only for the thinking, or fully offline with a local model for simple commands. **L**.
 - **Paid key with a monthly cap.** Off by default, for users who hit the free limits (already in the spec). **M**.
-- **Usage meter.** How much of the day's free Gemini use is left, in Nova's settings. **S**.
+- **Usage meter.** How much of the day's free Gemini use is left, in Nova's settings. **S**. Built 2026-12-07: Google has no API for what is left, so Settings > Nova shows what Helm used today (and Nova says it when asked).
 
 ## Beyond the PC
 

@@ -193,6 +193,8 @@ pub const SANDBOX_TOOL_HEARD: &str = "Arrange the windows in a grid";
 pub const SANDBOX_TOOL_ID: &str = "sbx-1";
 pub const SANDBOX_TOOL_SAID: &str = "Done.";
 pub const SANDBOX_TOOL_FAILED: &str = "That did not work.";
+/// The tokens each scripted reply reports (`usageMetadata`, as the recorded English reply).
+pub const SANDBOX_TOKENS: u64 = 229;
 
 /// The tool exchange's answer: whether the toolResponse for `SANDBOX_TOOL_ID` came, and if it
 /// was ok. Other frames (the microphone's audio) are skipped.
@@ -250,6 +252,7 @@ impl Connect for SandboxConnect {
                         let said = if ok { SANDBOX_TOOL_SAID } else { SANDBOX_TOOL_FAILED };
                         let mut reply: Vec<ServerMsg> = (0..6).map(|_| ServerMsg::Audio(tone.clone())).collect();
                         reply.insert(1, ServerMsg::Said(said.into()));
+                        reply.push(ServerMsg::Usage(SANDBOX_TOKENS));
                         reply.push(ServerMsg::TurnComplete);
                         for m in reply {
                             sleep(60).await;
@@ -272,6 +275,7 @@ impl Connect for SandboxConnect {
                         script.push((0, ServerMsg::Said(SANDBOX_SAID[1].into())));
                     }
                 }
+                script.push((0, ServerMsg::Usage(SANDBOX_TOKENS)));
                 script.push((0, ServerMsg::TurnComplete));
                 for (wait, m) in script {
                     if wait > 0 {

@@ -29,6 +29,33 @@ pub const LADDER: [(Rung, &str, bool); 4] = [
     ),
 ];
 
+/// A rung's model id (`gemini-4-live`); "" past the ladder.
+pub fn model_id(rung: usize) -> &'static str {
+    match LADDER.get(rung).map(|r| r.0) {
+        Some(Rung::Live(m) | Rung::Text(m)) => m,
+        None => "",
+    }
+}
+
+/// How many requests a day the free tier allows on a rung.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DayCap {
+    /// No daily cap (AI Studio shows "unlimited").
+    None,
+    Requests(u32),
+}
+
+/// Google's free-tier limits per rung, in `LADDER`'s order: (requests a day, tokens a minute,
+/// `None` when not known: the meter says "unknown", never a guess). Approximate: what AI Studio's limits page showed for a free key on
+/// 2026-12-06 (the phase 1 spike); Google has no API that says them or what is left, and changes
+/// them. The usage meter shows them next to what Helm counted, labelled approximate.
+pub const FREE: [(DayCap, Option<u32>); 4] = [
+    (DayCap::None, Some(65_000)),
+    (DayCap::None, Some(65_000)),
+    (DayCap::None, Some(1_000_000)),
+    (DayCap::Requests(500), None),
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pick {
     Use { key_id: String, rung: usize },
@@ -119,6 +146,36 @@ pub fn pacific_day(unix_secs: i64) -> (i32, u32, u32) {
         8
     };
     civil_from_days((unix_secs - offset * 3600).div_euclid(86_400))
+}
+
+/// The unix second of the next midnight in US Pacific time after `unix_secs` (Google's daily
+/// reset). Midnight is 07:00 UTC in daylight time and 08:00 UTC in standard time; the switches
+/// happen at 02:00 local, never at midnight, so the day before a switch is 23 or 25 hours long.
+pub fn next_pacific_midnight(unix_secs: i64) -> i64 {
+    let (y, m, d) = pacific_day(unix_secs);
+    midnight_of(days_from_civil(y, m, d) + 1)
+}
+
+/// The unix second the Pacific day of `unix_secs` began (its midnight).
+pub fn pacific_day_start(unix_secs: i64) -> i64 {
+    let (y, m, d) = pacific_day(unix_secs);
+    midnight_of(days_from_civil(y, m, d))
+}
+
+/// Midnight Pacific of a day (days since 1970-01-01): 07:00 UTC when it is in daylight time, else 08:00.
+fn midnight_of(days: i64) -> i64 {
+    let day = civil_from_days(days);
+    let pdt = days * 86_400 + 7 * 3600;
+    if pacific_day(pdt) == day && pacific_day(pdt - 1) != day {
+        pdt
+    } else {
+        pdt + 3600
+    }
+}
+
+/// A Pacific day as "YYYY-MM-DD".
+pub fn day_text((y, m, d): (i32, u32, u32)) -> String {
+    format!("{y:04}-{m:02}-{d:02}")
 }
 
 impl Ladder {
@@ -479,6 +536,48 @@ mod tests {
         assert_eq!(pacific_day(utc(2027, 3, 14, 8, 0)), (2027, 3, 14));
         assert_eq!(pacific_day(utc(2027, 11, 7, 6, 59)), (2027, 11, 6));
         assert_eq!(pacific_day(utc(2027, 11, 7, 7, 0)), (2027, 11, 7));
+    }
+
+    #[test]
+    fn the_next_pacific_midnight_across_both_switches() {
+        // winter: midnight PST is 08:00 UTC
+        assert_eq!(next_pacific_midnight(utc(2026, 12, 7, 7, 30)), utc(2026, 12, 7, 8, 0));
+        assert_eq!(next_pacific_midnight(utc(2026, 12, 7, 8, 0)), utc(2026, 12, 8, 8, 0));
+        // summer: midnight PDT is 07:00 UTC
+        assert_eq!(next_pacific_midnight(utc(2026, 7, 4, 12, 0)), utc(2026, 7, 5, 7, 0));
+        // March 8, 2026 springs forward at 02:00: its midnight was PST, the next one is PDT (a 23 hour day)
+        assert_eq!(next_pacific_midnight(utc(2026, 3, 7, 20, 0)), utc(2026, 3, 8, 8, 0));
+        assert_eq!(next_pacific_midnight(utc(2026, 3, 8, 8, 0)), utc(2026, 3, 9, 7, 0));
+        assert_eq!(next_pacific_midnight(utc(2026, 3, 9, 7, 0)) - utc(2026, 3, 9, 7, 0), 24 * 3600);
+        // November 1, 2026 falls back at 02:00: its midnight was PDT, the next one is PST (a 25 hour day)
+        assert_eq!(next_pacific_midnight(utc(2026, 10, 31, 20, 0)), utc(2026, 11, 1, 7, 0));
+        assert_eq!(next_pacific_midnight(utc(2026, 11, 1, 7, 0)), utc(2026, 11, 2, 8, 0));
+        // the reset is always the first second of the next Pacific day
+        for t in [utc(2026, 3, 8, 9, 59), utc(2026, 11, 1, 8, 30), utc(2027, 3, 14, 6, 0), utc(2027, 11, 7, 12, 0)] {
+            let r = next_pacific_midnight(t);
+            assert!(r > t);
+            assert_ne!(pacific_day(r - 1), pacific_day(r));
+            assert_eq!(pacific_day(r - 1), pacific_day(t));
+        }
+        assert_eq!(day_text(pacific_day(utc(2026, 3, 8, 8, 0))), "2026-03-08");
+        // and when today began: the 23 and 25 hour days end where the next one starts
+        assert_eq!(pacific_day_start(utc(2026, 3, 8, 20, 0)), utc(2026, 3, 8, 8, 0));
+        assert_eq!(pacific_day_start(utc(2026, 3, 9, 6, 59)), utc(2026, 3, 8, 8, 0));
+        assert_eq!(pacific_day_start(utc(2026, 3, 9, 7, 0)), utc(2026, 3, 9, 7, 0));
+        assert_eq!(pacific_day_start(utc(2026, 11, 2, 7, 59)), utc(2026, 11, 1, 7, 0));
+        assert_eq!(pacific_day_start(utc(2026, 12, 7, 8, 0)), utc(2026, 12, 7, 8, 0));
+    }
+
+    #[test]
+    fn the_free_limits_follow_the_ladder() {
+        assert_eq!(FREE.len(), LADDER.len());
+        // the Live rungs have no daily cap on the free tier, the text rung has one
+        for (i, (r, _, _)) in LADDER.iter().enumerate() {
+            assert_eq!(matches!(r, Rung::Text(_)), matches!(FREE[i].0, DayCap::Requests(_)));
+        }
+        assert_eq!(model_id(0), "gemini-4-live");
+        assert_eq!(model_id(3), "gemini-3.5-flash-lite");
+        assert_eq!(model_id(9), "");
     }
 
     #[test]

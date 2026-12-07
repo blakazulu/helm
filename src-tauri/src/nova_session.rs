@@ -57,6 +57,7 @@ use crate::nova_ladder::{self, LADDER, Ladder, Notice, Pick, Rung};
 use crate::nova_link::{Connect, Link, LinkIn};
 use crate::nova_live::{self, Fail, ServerMsg, SetupOpts};
 use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
+use crate::nova_usage::{self, Meter, SavePlan};
 
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
@@ -309,6 +310,8 @@ pub struct Nova {
     /// The echo canceller of the last talk, for the next one on the same devices (it knows the
     /// room): the devices' key (never logged) and the canceller.
     echo: Mutex<Option<(String, Echo)>>,
+    /// Today's Gemini use (`nova_usage`): counted by the sessions, read by Settings > Nova.
+    usage: Mutex<Meter>,
 }
 
 struct Running {
@@ -327,6 +330,47 @@ fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 }
 
 impl Nova {
+    /// The app's Nova: its usage meter kept in `path` (`nova_usage::FILE` in Helm's data folder).
+    pub fn with_usage(path: std::path::PathBuf) -> Nova {
+        Nova { usage: Mutex::new(Meter::at(path)), ..Nova::default() }
+    }
+
+    /// Today's Gemini use, the keys named as Helm's settings list them now (`keys`: id, label).
+    pub fn usage_report(&self, keys: &[(String, String)], now: i64) -> nova_usage::Report {
+        let rows = lock(&self.usage).today(now, Instant::now());
+        nova_usage::report(&rows, keys, now)
+    }
+
+    /// The meter, for the sessions (and the text rung) to count into.
+    pub(crate) fn meter(&self) -> std::sync::MutexGuard<'_, Meter> {
+        lock(&self.usage)
+    }
+
+    /// Writes the usage file when it changed (at the end of a talk): at once, or once
+    /// `SAVE_EVERY` after the last write (one trailing write), on the blocking pool.
+    fn usage_save(self: &Arc<Self>) {
+        let (plan, (rows, talks, tokens)) = {
+            let mut m = lock(&self.usage);
+            (m.save_plan(Instant::now()), m.sums())
+        };
+        match plan {
+            SavePlan::Nothing => {}
+            SavePlan::Now(path, text) => {
+                tokio::task::spawn_blocking(move || match nova_usage::write(&path, &text) {
+                    Ok(()) => tracing::info!(area = "nova", rows, talks, tokens, "nova usage saved"),
+                    Err(e) => tracing::warn!(area = "nova", reason = e.as_str(), "nova usage not saved"),
+                });
+            }
+            SavePlan::Later(wait) => {
+                let me = self.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(wait).await;
+                    me.usage_save();
+                });
+            }
+        }
+    }
+
     /// Asks the running session (or sample) to end. False when nothing runs.
     pub fn stop(&self) -> bool {
         match lock(&self.run).as_ref() {
@@ -595,6 +639,8 @@ pub fn prepare(
         backoff: None,
         resuming: false,
         fresh_tried: false,
+        key: String::new(),
+        counted: false,
     };
     let has_mic = s.mic.is_some();
     Ok(async move {
@@ -615,6 +661,9 @@ pub fn prepare(
         if AssertUnwindSafe(s.finish()).catch_unwind().await.is_err() {
             tracing::error!(area = "nova", "nova devices did not stop cleanly");
         }
+        // the counts of this talk go to the usage file (throttled)
+        s.usage_end();
+        s.nova.usage_save();
         drop(slot);
         if has_mic {
             s.emit(NovaEvent::Mic { on: false });
@@ -832,6 +881,9 @@ struct Session {
     resuming: bool,
     /// A refused resume already had its one try without the handle.
     fresh_tried: bool,
+    /// The key in use (its id) and whether this talk was counted (`nova_usage`).
+    key: String,
+    counted: bool,
 }
 
 impl Session {
@@ -865,6 +917,9 @@ impl Session {
 
     fn record(&mut self, key: &str, rung: usize, fail: Fail) {
         tracing::warn!(area = "nova", rung, fail = ?fail, "nova failure");
+        if fail == Fail::Quota {
+            self.nova.meter().hit(key, nova_ladder::model_id(rung), (self.env.now)());
+        }
         let n = lock(&self.nova.ladder).record(key, rung, fail, (self.env.now)());
         if let Some(n) = n {
             self.notice_of(n);
@@ -883,6 +938,26 @@ impl Session {
                 Who::Said => NovaEvent::Said { text, done },
             });
         }
+    }
+
+    /// A talk is live on the current key and a rung: the first one counts the talk; its time is
+    /// counted until `usage_end`. Samples count only their tokens.
+    fn usage_begin(&mut self, rung: usize) {
+        if !matches!(self.mode, Mode::Talk) {
+            return;
+        }
+        let (now, model) = ((self.env.now)(), nova_ladder::model_id(rung));
+        let mut m = self.nova.meter();
+        if !self.counted {
+            self.counted = true;
+            m.talk(&self.key, model, now);
+        }
+        m.begin(&self.key, model, now, Instant::now());
+    }
+
+    /// The live link ended: its time is counted.
+    fn usage_end(&mut self) {
+        self.nova.meter().end((self.env.now)(), Instant::now());
     }
 
     /// Connects (and reconnects) until the session ends; returns the end reason.
@@ -904,6 +979,7 @@ impl Session {
                     }
                 }
             };
+            self.key = key.clone();
             if first {
                 first = false;
                 let talk = matches!(self.mode, Mode::Talk);
@@ -919,6 +995,7 @@ impl Session {
                 // the last rung: a text model and Windows' voice (`nova_text`)
                 Some(Rung::Text(m)) if matches!(self.mode, Mode::Talk) => {
                     self.notice_once("text", nova_ladder::TEXT_TEXT);
+                    self.usage_begin(rung);
                     let ctx = TextCtx {
                         key_id: &key,
                         rung,
@@ -926,6 +1003,7 @@ impl Session {
                         secret,
                         system: nova_text::system_text(&self.env.prefs),
                         ladder: &self.nova.ladder,
+                        usage: &self.nova.usage,
                         now: self.env.now,
                         ui: &mut self.ui,
                         mic: &mut self.mic_rx,
@@ -939,7 +1017,9 @@ impl Session {
                         ear: &mut self.ear,
                         hush: &mut self.hush_rx,
                     };
-                    match nova_text::run(ctx).await {
+                    let run = nova_text::run(ctx).await;
+                    self.usage_end();
+                    match run {
                         TextEnd::End(r) => return r,
                         // the key was refused: a fresh pick (the next key, from the top)
                         TextEnd::Repick => {
@@ -1001,6 +1081,7 @@ impl Session {
             let out = self.pump(&mut link).await;
             // dropping the link closes the socket
             drop(link);
+            self.usage_end();
             match out {
                 Out::End(r) => return r,
                 Out::Restyle => {
@@ -1246,6 +1327,7 @@ impl Session {
                 );
                 self.live = true;
                 self.was_live = true;
+                self.usage_begin(self.rung);
                 self.restyling = false;
                 self.retries = 0;
                 self.fresh_tried = false;
@@ -1422,6 +1504,11 @@ impl Session {
                 }
             }
             ServerMsg::Resumable(h) => self.handle = Some(h),
+            // a reply's tokens (samples too: they use the same free tier)
+            ServerMsg::Usage(n) => {
+                let now = (self.env.now)();
+                self.nova.meter().tokens(&self.key, nova_ladder::model_id(self.rung), n, now);
+            }
             ServerMsg::ToolCancel(ids) => {
                 let off: Vec<String> =
                     self.pending.iter().filter(|(_, p)| ids.contains(&p.call_id)).map(|(id, _)| id.clone()).collect();
@@ -3185,6 +3272,80 @@ mod tests {
         let mut r = rig_with(r.nova.clone(), &["A", "B"], vec![], NovaPrefs::default());
         assert_eq!(r.end().await, "limit");
         assert_eq!(r.notices(), vec![("out", nova_ladder::OUT_TEXT.to_string())]);
+    }
+
+    /// A row of the meter as the report has it: key label, model, (talks, secs, tokens, requests, hits).
+    type UseRow = (String, String, (u32, u64, u64, u32, u32));
+
+    /// Today's rows of the meter as the report has them.
+    fn usage_of(nova: &Nova) -> Vec<UseRow> {
+        let keys = vec![("A".to_string(), "Key A".to_string()), ("B".to_string(), "Key B".to_string())];
+        let r = nova.usage_report(&keys, NOON);
+        r.keys
+            .iter()
+            .flat_map(|k| {
+                k.rungs.iter().map(move |x| (k.label.clone().unwrap_or_default(), x.model.clone(), (x.talks, x.secs, x.tokens, x.requests, x.hits)))
+            })
+            .collect()
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_meter_counts_a_talk_its_time_its_tokens_and_a_quota_failover() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        // the tokens Gemini reports with each reply
+        c.msg(ServerMsg::Usage(147)).await;
+        c.msg(ServerMsg::Usage(297)).await;
+        sleep_ms(5_000).await;
+        // a talk going on counts its time so far
+        let now = usage_of(&r.nova);
+        assert_eq!(now, vec![("Key A".into(), "gemini-4-live".into(), (1, 5, 444, 0, 0))]);
+        // the free per-minute limit: the hit is kept with its time, the talk goes on one rung down
+        let _ = c.tx.send(LinkIn::Closed(Fail::Quota)).await;
+        let mut c2 = r.conn().await;
+        assert_eq!(c2.sent().await["setup"]["model"], "models/gemini-3.8-live");
+        c2.msg(ServerMsg::SetupComplete).await;
+        sleep_ms(2_000).await;
+        c2.msg(ServerMsg::Usage(50)).await;
+        sleep_ms(100).await;
+        r.nova.stop();
+        r.end().await;
+        let u = usage_of(&r.nova);
+        // one talk (counted where it started), the time per rung, the hit on the rung that ran out
+        assert_eq!(u[0], ("Key A".into(), "gemini-4-live".into(), (1, 5, 444, 0, 1)));
+        assert_eq!(u[1], ("Key A".into(), "gemini-3.8-live".into(), (0, 2, 50, 0, 0)));
+        let rep = r.nova.usage_report(&[("A".into(), "Key A".into())], NOON);
+        assert_eq!(rep.keys[0].rungs[0].hit_at, Some(NOON));
+        assert_eq!((rep.talks, rep.tokens), (1, 494));
+        // the next talk counts again
+        let mut r = rig_with(r.nova.clone(), &["A", "B"], vec![], NovaPrefs::default());
+        r.live().await;
+        r.nova.stop();
+        r.end().await;
+        // (on Gemini 3.8 Live: 4 Live sits out its minute)
+        assert_eq!(r.nova.usage_report(&[], NOON).talks, 2);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn the_meter_counts_the_text_rung_requests_tokens_and_its_daily_limit() {
+        let mut body: Value = serde_json::from_str(&nova_text::answer_body("Hi", "Hi there.")).unwrap();
+        body["usageMetadata"] = json!({ "promptTokenCount": 300, "responseTokenCount": 21, "totalTokenCount": 321 });
+        let mut r = text_rig(vec![Ok(body.to_string()), Err(Fail::Quota)], TestVoice::default()).await;
+        r.say();
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        r.spk().playing = false;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        // the next words: the daily limit is hit
+        r.say();
+        r.until(|e| matches!(e, NovaEvent::Notice { kind: "out", .. })).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "limit");
+        let u = usage_of(&r.nova);
+        assert_eq!(u.len(), 1, "{u:?}");
+        let (key, model, (talks, _, tokens, requests, hits)) = &u[0];
+        assert_eq!((key.as_str(), model.as_str()), ("Key A", "gemini-3.5-flash-lite"));
+        assert_eq!((*talks, *tokens, *requests, *hits), (1, 321, 2, 1));
     }
 
     #[tokio::test(start_paused = true)]
