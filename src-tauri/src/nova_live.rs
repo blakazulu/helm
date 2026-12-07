@@ -41,6 +41,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "new_folder",
     "delete_items",
     "file_view",
+    "nova_settings",
 ];
 
 /// A tool's name for the log: Helm's fixed word, never what the model or the page sent.

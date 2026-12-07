@@ -1789,6 +1789,20 @@ pub fn nova_tool_result(state: tauri::State<'_, Arc<nova_session::Nova>>, id: St
     state.tool_result(id, result)
 }
 
+/// The voice and style just saved (Settings > Nova, or Nova's own `nova_settings`) for the running
+/// conversation: read from Helm's settings file (never from the page) and handed to the session,
+/// which reconnects with them after Nova's reply. False when no session runs. Logs only that.
+#[tauri::command]
+pub async fn nova_restyle(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<bool, String> {
+    let session = state.inner().clone();
+    blocking(move || {
+        let sent = session.restyle(nova::prefs_get());
+        tracing::info!(area = "nova", running = sent, "nova restyle sent");
+        sent
+    })
+    .await
+}
+
 /// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers
 /// whether one was running: false tells the page no `ended` will come, so it clears itself.
 #[tauri::command]

@@ -24,6 +24,14 @@
 //! are never answered (not on the resumed link either), and a late answer is dropped. Any other
 //! name is answered "Not available yet." at once.
 //!
+//! Restyle (round 43 A): a voice or style the page saved mid-talk (`Nova::restyle`, `nova_restyle`)
+//! waits for a quiet moment after Nova's reply (listening, nothing playing or pending, the user
+//! not talking; or `RESTYLE_WAIT` with no reply), then the link is closed and the session
+//! connects again at once on the same key and rung with its resumption handle and the new
+//! voice and system text, so the next reply has them. Without a handle it connects fresh (the
+//! conversation so far is not carried over); a refused resume gets its one fresh try. The text
+//! rung keeps its style until the next session.
+//!
 //! Logs: states of the session, rung, counts, timings, levels and failure kinds only; tool names
 //! only as Helm's fixed words (`nova_live::tool_word`); never transcripts, prompts, arguments,
 //! results, device names or keys.
@@ -88,6 +96,10 @@ pub(crate) const LEVEL_STEP: f32 = 0.02;
 const SETUP_WAIT: Duration = Duration::from_secs(15);
 /// Reconnects with the resumption handle in a row before the session is `lost`.
 const RECONNECTS: u32 = 3;
+/// A restyle waits for the user to be quiet this long (never cuts their words).
+const RESTYLE_HUSH: Duration = Duration::from_millis(700);
+/// A restyle with no reply after it (a change in Settings, not by voice) goes this long after.
+const RESTYLE_WAIT: Duration = Duration::from_secs(6);
 /// After `end_conversation` with no reply audio this long (the goodbye was said before the
 /// call, or nothing comes), the session ends once playback is done.
 const GOODBYE_WAIT: Duration = Duration::from_millis(2_500);
@@ -252,6 +264,8 @@ struct Running {
     stop: watch::Sender<bool>,
     /// The page's answers to tool calls (`nova_tool_result`): (Helm's call id, result).
     results: mpsc::UnboundedSender<(String, serde_json::Value)>,
+    /// Voices and styles saved while it runs (`nova_restyle`).
+    restyle: mpsc::UnboundedSender<NovaPrefs>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -289,7 +303,16 @@ impl Nova {
         }
     }
 
-    fn claim(&self) -> Result<(u64, watch::Receiver<bool>, ResultRx), String> {
+    /// The saved voice and style for the running conversation: it reconnects with them after
+    /// Nova's reply (see the module's Restyle). False when nothing runs.
+    pub fn restyle(&self, prefs: NovaPrefs) -> bool {
+        match lock(&self.run).as_ref() {
+            Some(r) => r.restyle.send(prefs).is_ok(),
+            None => false,
+        }
+    }
+
+    fn claim(&self) -> Result<(u64, watch::Receiver<bool>, ResultRx, RestyleRx), String> {
         let mut run = lock(&self.run);
         if run.is_some() {
             return Err("EBUSY".into());
@@ -297,8 +320,9 @@ impl Nova {
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
         let (tx, rx) = watch::channel(false);
         let (rtx, rrx) = mpsc::unbounded_channel();
-        *run = Some(Running { id, stop: tx, results: rtx });
-        Ok((id, rx, rrx))
+        let (stx, srx) = mpsc::unbounded_channel();
+        *run = Some(Running { id, stop: tx, results: rtx, restyle: stx });
+        Ok((id, rx, rrx, srx))
     }
 
     /// The slot, freed when the guard drops (also when a panic unwinds through it).
@@ -321,6 +345,7 @@ impl Nova {
 }
 
 type ResultRx = mpsc::UnboundedReceiver<(String, serde_json::Value)>;
+type RestyleRx = mpsc::UnboundedReceiver<NovaPrefs>;
 
 /// A tool call the page runs: Gemini's id and name (for the answer) and when it went out.
 struct Pending {
@@ -388,7 +413,7 @@ pub fn prepare(
     mut spk: Box<dyn Speaker>,
     sink: Sink,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
-    let (id, stop, results) = nova.claim()?;
+    let (id, stop, results, restyle_rx) = nova.claim()?;
     let slot = nova.slot(id);
     let opened = (|| {
         if env.keys.is_empty() || nova.pick(&env.keys, (env.now)()) == Pick::NoKeys {
@@ -427,6 +452,9 @@ pub fn prepare(
         nova: nova.clone(),
         results,
         results_open: true,
+        restyle_rx,
+        restyle_open: true,
+        restyle: None,
         declared,
         pending: HashMap::new(),
         tools_bytes: serde_json::to_string(&env.tools).map(|s| s.len()).unwrap_or(0),
@@ -560,6 +588,8 @@ enum Out {
     End(&'static str),
     /// Closed or dropped (`None`: no close reason, a setup that never came back, a goAway).
     Lost(Option<Fail>),
+    /// Closed by Helm for a new voice or style: connect again at once with the handle.
+    Restyle,
 }
 
 /// What comes after a failure.
@@ -574,6 +604,7 @@ enum Ev {
     Link(Option<LinkIn>),
     Mic(Option<MicEvent>),
     Result(Option<(String, serde_json::Value)>),
+    Restyle(Option<NovaPrefs>),
     Tick,
     SetupLate,
 }
@@ -612,6 +643,11 @@ struct Session {
     /// The page's answers to tool calls (`Nova::tool_result`).
     results: ResultRx,
     results_open: bool,
+    /// Voices and styles saved mid-talk (`Nova::restyle`), and the one waiting to apply (with
+    /// when it was asked for).
+    restyle_rx: RestyleRx,
+    restyle_open: bool,
+    restyle: Option<(NovaPrefs, Instant)>,
     /// The names of the page's tools: only these calls go to the page.
     declared: HashSet<String>,
     /// Tool calls the page runs, by Helm's call id. Cleared (never answered) when the link
@@ -855,6 +891,18 @@ impl Session {
             drop(link);
             match out {
                 Out::End(r) => return r,
+                Out::Restyle => {
+                    if let Some((p, _)) = self.restyle.take() {
+                        let e = &mut self.env.prefs;
+                        e.voice = p.voice;
+                        e.persona = p.persona;
+                        e.humor = p.humor;
+                        e.custom = p.custom;
+                    }
+                    self.live = false;
+                    tracing::info!(area = "nova", rung, resumable = self.handle.is_some(), "nova restyle");
+                    target = Some((key, rung));
+                }
                 Out::Lost(f) => match self.failed(&key, rung, f) {
                     Step::Again(t) => target = t,
                     Step::End(r) => return r,
@@ -1008,11 +1056,13 @@ impl Session {
             }
             let live = self.live;
             let results_open = self.results_open;
+            let restyle_open = self.restyle_open;
             let ev = tokio::select! {
                 _ = stopped(&mut self.stop) => Ev::Stop,
                 m = link.rx.recv() => Ev::Link(m),
                 m = mic_next(&mut self.mic_rx) => Ev::Mic(m),
                 r = self.results.recv(), if results_open => Ev::Result(r),
+                p = self.restyle_rx.recv(), if restyle_open => Ev::Restyle(p),
                 _ = tick.tick() => Ev::Tick,
                 _ = tokio::time::sleep_until(setup_by), if !live => Ev::SetupLate,
             };
@@ -1034,10 +1084,15 @@ impl Session {
                 Ev::Mic(Some(MicEvent::Frame(f))) => self.on_frame(&f, link),
                 Ev::Result(Some((id, result))) => self.on_result(id, result, link),
                 Ev::Result(None) => self.results_open = false,
+                Ev::Restyle(Some(p)) => self.on_restyle(p),
+                Ev::Restyle(None) => self.restyle_open = false,
                 Ev::Tick => {
                     self.calls_timeout(link);
                     if let Some(r) = self.on_tick() {
                         return Out::End(r);
+                    }
+                    if self.restyle_due(Instant::now()) {
+                        return Out::Restyle;
                     }
                 }
                 Ev::SetupLate => {
@@ -1273,6 +1328,41 @@ impl Session {
                 self.send(link, nova_live::audio_message(f));
             }
         }
+    }
+
+    /// A voice or style saved mid-talk: kept until a quiet moment (`restyle_due`). One that is
+    /// the style in use drops a waiting one (the user changed it back); a later one replaces it.
+    fn on_restyle(&mut self, p: NovaPrefs) {
+        if !matches!(self.mode, Mode::Talk) {
+            return;
+        }
+        let acts = !self.env.tools.is_empty();
+        let now_used = &self.env.prefs;
+        if p.voice == now_used.voice && system_text(&p, acts) == system_text(now_used, acts) {
+            if self.restyle.take().is_some() {
+                tracing::info!(area = "nova", "nova restyle dropped");
+            }
+            return;
+        }
+        tracing::info!(area = "nova", voice = p.voice != now_used.voice, "nova restyle asked");
+        self.restyle = Some((p, Instant::now()));
+    }
+
+    /// The waiting restyle may go now: the link is live and quiet (listening, nothing playing,
+    /// no reply coming, no call pending, no goodbye, the user silent for `RESTYLE_HUSH`), and a
+    /// reply ended since it was asked for (Nova said it changed) or `RESTYLE_WAIT` passed.
+    fn restyle_due(&self, now: Instant) -> bool {
+        let Some((_, at)) = &self.restyle else { return false };
+        self.live
+            && self.ui.state == "listening"
+            && !self.spk.playing()
+            && !self.in_turn
+            && !self.draining
+            && self.pending.is_empty()
+            && self.heard_at.is_none()
+            && self.goodbye_at.is_none()
+            && now - self.last_voice >= RESTYLE_HUSH
+            && (self.turn_end.is_some_and(|t| t >= *at) || now - *at >= RESTYLE_WAIT)
     }
 
     /// Every `TICK`: devices, playback drained, goodbye, thinking, quiet, captions, the level.
@@ -3014,6 +3104,84 @@ mod tests {
         assert_eq!(sys, system_text(&prefs, false));
         assert!(system_text(&prefs, true).ends_with(ACT_RULES));
         assert_eq!(setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "Kore");
+        r.nova.stop();
+        r.end().await;
+    }
+
+    fn voice_of(setup: &Value) -> &Value {
+        &setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"]
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_restyle_reconnects_with_resume_after_the_reply() {
+        let mut r = rig(vec![]);
+        let (c, setup) = r.live().await;
+        assert_eq!(voice_of(&setup), "Charon");
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        let kore = NovaPrefs { voice: "kore".into(), persona: "coach".into(), ..NovaPrefs::default() };
+        assert!(r.nova.restyle(kore.clone()));
+        // it waits for Nova's reply (she says it changed): nothing before it
+        sleep_ms(3_000).await;
+        assert!(r.conns.try_recv().is_err(), "no reconnect before the reply");
+        c.msg(ServerMsg::TurnComplete).await;
+        let t0 = Instant::now();
+        let mut c2 = r.conn().await;
+        assert!(t0.elapsed() < Duration::from_millis(200), "at once, no backoff: {:?}", t0.elapsed());
+        let s2 = c2.sent().await;
+        assert_eq!(s2["setup"]["sessionResumption"]["handle"], "h1");
+        assert_eq!(voice_of(&s2), "Kore");
+        assert_eq!(s2["setup"]["systemInstruction"]["parts"][0]["text"], system_text(&kore, false));
+        c2.msg(ServerMsg::SetupComplete).await;
+        // the talk goes on: no notice, no end
+        sleep_ms(200).await;
+        assert!(r.notices().is_empty(), "{:?}", r.notices());
+        assert!(!r.ended_yet());
+        assert!(r.states().iter().all(|s| *s != "resting"), "{:?}", r.states());
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_restyle_with_no_reply_waits_and_the_style_in_use_does_nothing() {
+        assert!(!Nova::default().restyle(NovaPrefs::default()), "nothing runs");
+        let mut r = rig(vec![]);
+        let (_c, _) = r.live().await;
+        // the style in use: nothing to do
+        assert!(r.nova.restyle(NovaPrefs::default()));
+        // changed and changed back before it applied: dropped
+        assert!(r.nova.restyle(NovaPrefs { voice: "kore".into(), ..NovaPrefs::default() }));
+        assert!(r.nova.restyle(NovaPrefs::default()));
+        sleep_ms(8_000).await;
+        assert!(r.conns.try_recv().is_err(), "no reconnect for the style in use");
+        // a new voice and no reply after it (a change in Settings): after RESTYLE_WAIT, fresh (no handle yet)
+        let t0 = Instant::now();
+        assert!(r.nova.restyle(NovaPrefs { voice: "puck".into(), ..NovaPrefs::default() }));
+        let mut c2 = r.conn().await;
+        let waited = t0.elapsed();
+        assert!(waited >= RESTYLE_WAIT && waited < RESTYLE_WAIT + Duration::from_millis(100), "{waited:?}");
+        let s2 = c2.sent().await;
+        assert_eq!(s2["setup"]["sessionResumption"], json!({}));
+        assert_eq!(voice_of(&s2), "Puck");
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_restyle_waits_while_the_user_talks() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        assert!(r.nova.restyle(NovaPrefs { voice: "kore".into(), ..NovaPrefs::default() }));
+        c.msg(ServerMsg::TurnComplete).await;
+        // the user talks right after the reply: it waits until they have been quiet RESTYLE_HUSH
+        for _ in 0..20 {
+            r.mic(voice(0.6));
+            sleep_ms(40).await;
+            assert!(r.conns.try_recv().is_err(), "never while the user talks");
+        }
+        let mut c2 = r.conn().await;
+        assert_eq!(c2.sent().await["setup"]["sessionResumption"]["handle"], "h1");
         r.nova.stop();
         r.end().await;
     }

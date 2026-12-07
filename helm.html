@@ -1493,38 +1493,55 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 #nova canvas{position:absolute;left:0;top:0;display:block;pointer-events:none}
 #nova .nova-hit{position:absolute;left:20%;top:20%;width:60%;height:60%;border-radius:50%;pointer-events:auto;cursor:grab;touch-action:none}
 #nova.drag .nova-hit{cursor:grabbing}
-/* round 37 A, moved by the user on 2026-12-07: while the microphone is open to Google a "Mic on" chip sits in the
-   middle of the app's top bar (centered over the whole window; the demo, which has no top bar, gets it at the top
-   middle of the page). It never takes the mouse, so the bar still drags the window through it. Too little room
-   between the bar's buttons: the label goes (.short), the red dot stays (novaMicFit). Under Nova two caption lines
-   (your last words, dim with a blue label; Nova's answer, bright with a teal label) and notices as an orange line */
-.nova-mic{position:fixed;left:50%;top:calc(17px*var(--k));z-index:91;transform:translate(-50%,calc(-50% - 4px));display:flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;border-radius:99px;white-space:nowrap;
-  background:rgba(20,20,28,.82);box-shadow:inset 0 0 0 .5px rgba(255,69,58,.55);font-size:calc(11.5px*var(--k));font-weight:600;color:var(--text);pointer-events:none;
-  opacity:0;transition:opacity .2s ease,transform .2s cubic-bezier(.23,1,.32,1)}
-.tauri .topbar .nova-mic{position:absolute;top:50%}
-.nova-mic.on{opacity:1;transform:translate(-50%,-50%)}
-.nova-mic.short{gap:0;padding:5px}
-.nova-mic.short span{display:none}
-.nova-mic i{flex:none;width:7px;height:7px;border-radius:50%;background:var(--red)}
-.nova-mic.on i{animation:novaMic 1.6s ease-in-out infinite}
-@keyframes novaMic{50%{opacity:.35}}
-@media (prefers-reduced-motion:reduce){.nova-mic{transform:translate(-50%,-50%);transition:opacity .2s ease}.nova-mic.on i{animation:none}}
+/* round 43 A (the user, 2026-12-07; it replaces round 37's "Mic on" chip): the NOVA AI button in the middle of the
+   app's top bar (centered over the whole window; the demo, which has no top bar, gets it at the top middle of the
+   page). Grey while the microphone is off, red while it is on (a red glow and a pulsing red dot); only the button
+   turns red, never Nova's swarm. A click talks (novaBtnClick). Too little room between the bar's buttons: the label
+   goes (.short), the dot stays (novaBtnFit). .land: the short gold ring as the last dots of a hide land in it */
+#nova-ai{position:fixed;left:50%;top:calc(17px*var(--k));z-index:91;transform:translate(-50%,-50%);display:flex;align-items:center;gap:calc(7px*var(--k));
+  height:calc(22px*var(--k));padding:0 calc(11px*var(--k));border-radius:calc(11px*var(--k));border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
+  color:rgba(235,235,245,.72);font:600 calc(10.5px*var(--k)) var(--ui);letter-spacing:.16em;white-space:nowrap;cursor:default;
+  transition:background .2s cubic-bezier(.23,1,.32,1),border-color .2s cubic-bezier(.23,1,.32,1),color .2s cubic-bezier(.23,1,.32,1),box-shadow .2s cubic-bezier(.23,1,.32,1)}
+.tauri .topbar #nova-ai{position:absolute;top:50%}
+#nova-ai[hidden]{display:none}
+#nova-ai i{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(235,235,245,.45);transition:background .2s,box-shadow .2s}
+@media (hover:hover) and (pointer:fine){#nova-ai:hover{color:#fff;border-color:rgba(255,255,255,.3)}}
+#nova-ai:active{transform:translate(-50%,-50%) scale(.97)}
+#nova-ai:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+#nova-ai.on{color:#fff;background:rgba(255,59,48,.22);border-color:rgba(255,80,70,.75);box-shadow:0 0 14px rgba(255,59,48,.45),inset 0 0 8px rgba(255,59,48,.25)}
+#nova-ai.on i{background:#ff3b30;box-shadow:0 0 8px #ff3b30;animation:novaAiMic 1.4s ease-in-out infinite}
+@keyframes novaAiMic{50%{box-shadow:0 0 2px #ff3b30;opacity:.55}}
+#nova-ai.land{animation:novaLand .6s cubic-bezier(.23,1,.32,1)}
+@keyframes novaLand{0%{box-shadow:0 0 0 0 rgba(255,200,60,.7)}100%{box-shadow:0 0 0 12px rgba(255,200,60,0)}}
+#nova-ai.short{gap:0;padding:0 calc(7px*var(--k))}
+#nova-ai.short span{display:none}
+@media (prefers-reduced-motion:reduce){#nova-ai.on i{animation:none}#nova-ai.land{animation:none}}
+/* the hide and show flight (round 43 A "gather"): a canvas over the board, under the top bar and the button, only
+   while the dots fly; Nova's own canvases wait hidden while it shows (.fly) */
+.nova-fly{position:fixed;z-index:23;pointer-events:none;display:block}
+#nova.fly canvas{visibility:hidden}
+#nova canvas:first-child{transition:opacity .3s ease}
+#nova.fly canvas:first-child{opacity:0}
+/* Under Nova two caption lines (your last words, dim with a blue label; Nova's answer, bright with a gold label) and
+   notices as an orange line. While Nova is hidden and a talk goes on they sit under the NOVA AI button (.nova-capdock) */
+.nova-capdock{position:fixed;left:50%;top:calc(42px*var(--k));z-index:89;transform:translateX(-50%);pointer-events:none}
 /* Settings > Nova "Show what you and Nova say" off: your words and Nova's answer never show (notices still do) */
-#nova.nocap .nova-you,#nova.nocap .nova-say{display:none}
-#nova .nova-cap{position:absolute;left:50%;top:84%;transform:translateX(-50%);width:calc(400px*var(--k));display:flex;flex-direction:column;gap:5px;text-align:center;
+.nova-cap.nocap .nova-you,.nova-cap.nocap .nova-say{display:none}
+.nova-cap{width:calc(400px*var(--k));display:flex;flex-direction:column;gap:5px;text-align:center;
   line-height:1.45;pointer-events:none;text-shadow:0 1px 8px rgba(0,0,0,.85);opacity:0;transition:opacity .3s ease}
-#nova .nova-cap.on{opacity:1}
-#nova .nova-cap>div{transition:opacity .25s ease}
-#nova .nova-cap>div.off{opacity:0}
-#nova .nova-cap b{font-weight:600;margin-right:5px}
+#nova .nova-cap{position:absolute;left:50%;top:84%;transform:translateX(-50%)}
+.nova-cap.on{opacity:1}
+.nova-cap>div{transition:opacity .25s ease}
+.nova-cap>div.off{opacity:0}
+.nova-cap b{font-weight:600;margin-right:5px}
 /* the label keeps its own dir (ltr), so in a right-to-left line its gap is on its left */
-#nova .nova-cap>div:dir(rtl) b{margin-right:0;margin-left:5px}
-#nova .nova-you{color:var(--dim);font-size:calc(13px*var(--k))}
-#nova .nova-you b{color:var(--blue)}
-#nova .nova-say{color:var(--text);font-size:calc(14px*var(--k))}
-#nova .nova-say b{color:#ffc83c}
-#nova .nova-ntc{color:var(--orange);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
-#nova .nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
+.nova-cap>div:dir(rtl) b{margin-right:0;margin-left:5px}
+.nova-you{color:var(--dim);font-size:calc(13px*var(--k))}
+.nova-you b{color:var(--blue)}
+.nova-say{color:var(--text);font-size:calc(14px*var(--k))}
+.nova-say b{color:#ffc83c}
+.nova-ntc{color:var(--orange);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
+.nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
 
 /* ---- gate / banner / toast ---- */
 .gate{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:50}
@@ -2804,7 +2821,7 @@ const KEYS=[
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
-  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on Nova; shows Nova first when it is hidden. Works from a terminal too'},
+  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
@@ -3842,7 +3859,9 @@ async function novaPrefsSave(){
   clearTimeout(NOVA.saveT);NOVA.saveT=0;if(!novaReady())return;const p={...novaPrefs()};
   if(!IN_TAURI){store.set(NOVA_PREFS_KEY,p);log.info('nova','prefs saved',{persona:p.persona,voice:p.voice,humor:p.humor});return;}
   const run=(async()=>{
-    try{await desktop.helm.novaPrefsSet(p);}
+    try{await desktop.helm.novaPrefsSet(p);
+      /* a talk running hears the new voice or style from its next reply (Rust reconnects it with resume; round 43 A) */
+      if(NOVA.live)desktop.helm.novaRestyle().catch(e=>log.warn('nova','restyle not sent',{reason:novaCode(e)}));}
     catch(e){log.warn('nova','prefs not saved',{reason:e?.message??String(e)});toast("Could not save Nova's settings: "+(e?.message||e),5000);}
   })();
   /* the save on its way (novaPrefsFlush waits for it) */
@@ -9174,7 +9193,7 @@ function micShow(t,st){
 function micClick(t){
   const m=t.mic;if(!m||t.state==='dead')return;
   /* Nova and dictation take turns: one microphone at a time */
-  if(NOVA.live){toast('Nova is listening. Click Nova to end it first.');return;}
+  if(NOVA.live){toast('Nova is listening. Click NOVA AI to end it first.');return;}
   if(m.st==='wait'||m.st==='busy')return;
   if(m.st==='idle'){
     if(t.ag?.st==='waiting'){toast('Claude is waiting for an answer. Answer it first',3200);return;}
@@ -11656,7 +11675,9 @@ function buildTopbar(){
   bar.innerHTML=`<span class="tb-brand" id="tb-brand" data-tauri-drag-region="false"><canvas class="tb-icon" id="tb-icon" aria-hidden="true"></canvas><span class="tb-name">Helm</span></span><span class="tb-adm" id="tb-admin" hidden>ADMIN</span><span class="tb-sep" aria-hidden="true"></span>`+
     `<button class="tb-btn" id="tb-set" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false" data-key="app.settings" data-tip="Settings" data-kbd="Ctrl+,">${PF_IC.gear}</button>`+
     `<button class="tb-btn" id="tb-keys" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false" data-key="app.shortcuts" data-tip="Keyboard shortcuts" data-kbd="Ctrl+/">${PF_IC.keys}</button>`+
-    `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-key="app.control" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button><div class="tb-ctl">`+
+    `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-key="app.control" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>`+
+    /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova is off) */
+    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="Ctrl+Shift+Q"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-ctl">`+
     `<button id="tb-min" tabindex="-1" title="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
     `<button id="tb-max" tabindex="-1" title="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
     `<button id="tb-close" class="x" tabindex="-1" title="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
@@ -11676,7 +11697,7 @@ function buildTopbar(){
   /* their tooltip with the key: after 500 ms the first time, at once while moving from one to the other, and at once on keyboard focus */
   const tip=document.createElement('div');tip.className='tip';tip.setAttribute('aria-hidden','true');document.body.appendChild(tip);
   let tt=0,warm=-1e9;
-  for(const b of bar.querySelectorAll('.tb-btn')){
+  for(const b of bar.querySelectorAll('.tb-btn,#nova-ai')){
     const show=()=>{const r=b.getBoundingClientRect();tip.innerHTML=esc(b.dataset.tip)+b.dataset.kbd.split('+').map(k=>'<kbd>'+esc(k)+'</kbd>').join('');
       tip.style.left=r.left+'px';tip.style.top=(r.bottom+6)+'px';tip.classList.add('on');};
     b.addEventListener('pointerenter',()=>{clearTimeout(tt);if(performance.now()-warm<400)show();else tt=setTimeout(show,500);});
@@ -11865,7 +11886,7 @@ function tauriDesktop(){
          something ran), the audio devices ({inputs, outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en'
          or 'he') that answers once it has played */
       novaStart:(onEvent,tools)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null});},
-      novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),
+      novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:()=>call('nova_restyle'),
       novaStop:()=>call('nova_stop'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
@@ -12185,10 +12206,11 @@ async function novaIntroMaybe(force,tries=0){
    (novaShape). Reduced motion: no morphs (the globe), a slow spin, no pulse; the colors still change. Under automation (the e2e sandbox, a
    browser under webdriver) it starts hidden until something shows it, as the tour does, unless a place was kept.
    The tour's Nova step shows it while the tour runs (NOVA.held, novaHold) and keeps nothing of that.
-   Phase 2 (round 37 A): a click talks to Nova (novaOnTalk, a Rust voice session; novaEvent follows its events, the
-   "Mic on" chip shows in the middle of the top bar while the microphone is open to Google, captions in two lines
-   (SET.novaCaps off hides them) and a notice line). Hiding Nova,
-   turning it off or the tour's hold end the session; a Claude window's dictation and Nova never use the microphone
+   Phase 2 (round 37 A): a click talks to Nova (novaOnTalk, a Rust voice session; novaEvent follows its events,
+   captions in two lines (SET.novaCaps off hides them) and a notice line). Round 43 A: the NOVA AI button in the
+   middle of the top bar talks too and is red while the microphone is open to Google (novaBtn*); hiding and showing
+   fly the dots into the button and out of it (novaFly*); a hidden Nova keeps talking, its captions under the button.
+   Turning Nova off or the tour's hold end the session; a Claude window's dictation and Nova never use the microphone
    at once. Logs: shown, hidden, the build time, counts, event and notice kinds and end reasons, never what was said. */
 const NOVA_MIN=420,NOVA_MAX=1280,NOVA_KEY='canvas-terminal-nova',NOVA_SIZE=480,NOVA_CAP_MS=6000;
 const NOVA_STATES=['resting','listening','thinking','working','speaking'];
@@ -12213,7 +12235,9 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
   w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),hot:NOVA_HOT.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
   frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,capAt:0,introT:0,
   /* the voice session (phase 2): live from the start until its ended event, sess the running session's number */
-  live:false,starting:false,stopWanted:false,sess:0,micOn:false,micEl:null,micRO:null,saidDone:true,talks:{heard:0,said:0,notices:0}});
+  live:false,starting:false,stopWanted:false,sess:0,micOn:false,btn:null,btnRO:null,btnOn:false,saidDone:true,talks:{heard:0,said:0,notices:0},
+  /* round 43 A: the hide and show flight (novaFly), the captions' place while hidden, whether a change of shown may fly */
+  fly:null,capDock:null,inited:false});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* a made-up voice level (syllables and pauses) for the demo's listening and speaking */
@@ -12380,9 +12404,11 @@ function novaMorphHook(name){
    so nothing jumps after a pause. The voice level is eased once more (attack 140 ms, release 380 ms) and becomes one
    slow breathing wave across the whole shape (4%), never per-dot noise. A dot's size grows smoothly from back to front;
    its brightness and color come from sixteen depth buckets (one Path2D each), the back ones tinted by the state. The heart glows in the state's colors. The
-   bloom: the drawn frame, copied once at half resolution through one blur, onto the canvas under the dots */
-function novaRender(dt,reduce){
-  const G=NOVA.geo,ctx=NOVA.ctx,S=NOVA.cur,w=NOVA.w,col=NOVA.col,hot=NOVA.hot;
+   bloom: the drawn frame, copied once at half resolution through one blur, onto the canvas under the dots.
+   F (round 43 A, a hide or show in flight, novaFly): the same swarm drawn on the flight's canvas in page coordinates,
+   each dot on its way between its place and the NOVA AI button, no bloom */
+function novaRender(dt,reduce,F){
+  const G=NOVA.geo,ctx=F?F.ctx:NOVA.ctx,S=NOVA.cur,w=NOVA.w,col=NOVA.col,hot=NOVA.hot;
   G.t+=dt;
   if(reduce){
     /* no morphs: the globe, at once */
@@ -12410,30 +12436,48 @@ function novaRender(dt,reduce){
      perspective), with k at most NOVA_K x 0.92: 0.306 of the box, above the captions */
   const c=S/2,k=S*NOVA_K*scale,cam=4.2,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(.32),st=Math.sin(.32);
   const r0=Math.max(.75,S/1000),pa=G.disp*.04,ph=G.t*2.4,R=G.R,ND=NOVA_DEPTH;
-  /* sixteen depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth */
-  const B=[],FB=[];for(let b=0;b<ND;b++){B.push(new Path2D());FB.push(hi>lo?new Path2D():null);}
+  /* sixteen depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth. In
+     flight each depth has NOVA_FLY_A alpha steps instead (a dot dims as it nears the button), the fading dots with the rest */
+  const B=[],FB=[],NA=F?NOVA_FLY_A:1;for(let b=0;b<ND*NA;b++){B.push(new Path2D());FB.push(!F&&hi>lo?new Path2D():null);}
+  /* the flight (the mockup's gather): v 1 shown, 0 in the button; each dot's own progress after its delay (up to
+     NOVA_FLY_LAG), eased in-out, along a quadratic curve through a jittered point above the middle of its way */
+  const fv=F?F.v:1,fly=F&&fv<1&&!reduce,ox=F?F.ox:0,oy=F?F.oy:0,bx=F?F.bx:0,by=F?F.by:0,J=G.J,DL=NOVA_FLY_LAG/NOVA_DELAY,DK=1/(1-NOVA_FLY_LAG);
   for(let i=0,j=0;i<NOVA_N;i++,j+=3){
     const rk=R[i];if(rk>=hi)continue;
     let x=P[j],y=P[j+1],z=P[j+2];
     if(pa){const p=1+pa*(.65+.35*Math.sin(y*2.2+ph));x*=p;y*=p;z*=p;}
     const X=x*cs-z*sn;let Z=x*sn+z*cs;const Y=y*ct-Z*st;Z=y*st+Z*ct;
-    const u=Z<=-1?0:Z>=1?1:(Z+1)/2,f=cam/(cam-Z),px=c+X*f*k,py=c-Y*f*k,r=r0*(.7+.66*u)*f,b=u>=1?ND-1:(u*ND)|0;
+    const u=Z<=-1?0:Z>=1?1:(Z+1)/2,f=cam/(cam-Z),b=u>=1?ND-1:(u*ND)|0;
+    let px=c+X*f*k,py=c-Y*f*k,r=r0*(.7+.66*u)*f;
+    if(F){
+      px+=ox;py+=oy;let q=NA-1;
+      if(fly){
+        const kk=(fv-G.D[i]*DL)*DK,e=kk<=0?0:kk>=1?1:kk<.5?4*kk*kk*kk:1-(2-2*kk)**3/2,v=1-e,w2=e*e,m2=2*e*v,u2=v*v,i2=i*2;
+        const mx=(px+bx)/2+J[i2]*60,my=(py+by)/2-80+J[i2+1]*40;
+        px=w2*px+m2*mx+u2*bx;py=w2*py+m2*my+u2*by;r*=.35+.65*e;
+        const fa=.25+e*1.2;if(fa<1)q=Math.min(NA-1,((fa-.25)/.75*NA)|0);}
+      const T=B[b*NA+q];T.moveTo(px+r,py);T.arc(px,py,r,0,NOVA_TAU);continue;}
     const T=rk<lo?B[b]:FB[b];T.moveTo(px+r,py);T.arc(px,py,r,0,NOVA_TAU);
   }
-  ctx.clearRect(0,0,S,S);
+  if(F){ctx.clearRect(F.L,F.T,F.W,F.H);if(reduce)ctx.globalAlpha=fv;}
+  else ctx.clearRect(0,0,S,S);
   ctx.globalCompositeOperation='lighter';
   const back=novaMix(NOVA_GOLD,col,.35),front=novaMix(NOVA_GOLD,[255,250,220],.25);
   for(let b=0;b<ND;b++){
     const u=(b+.5)/ND,a=novaDepthA(u),m=novaDepthC(u),cl=m<=1?novaMix(back,NOVA_GOLD,m):novaMix(NOVA_GOLD,front,m-1);
+    if(F){for(let q=0;q<NA;q++){ctx.fillStyle=novaRgba(cl,a*(.25+.75*(q+1)/NA));ctx.fill(B[b*NA+q]);}continue;}
     ctx.fillStyle=novaRgba(cl,a);ctx.fill(B[b]);
     if(FB[b]&&fk>0){ctx.fillStyle=novaRgba(cl,a*fk);ctx.fill(FB[b]);}
   }
-  /* the heart */
-  const hr=S*.09*(1+G.disp*.3+(reduce?0:.04*Math.sin(G.t*1.6))),hR=hr*2.4;
-  const g=ctx.createRadialGradient(c,c,0,c,c,hR);
+  /* the heart; in flight it travels to the button with the dots, half its size there, fading (the mockup's) */
+  let hx=c,hy=c,hs=1;
+  if(F){hx+=ox;hy+=oy;if(!reduce){const t=1-(fv<.5?4*fv*fv*fv:1-(2-2*fv)**3/2);hx+=(bx-hx)*t;hy+=(by-hy)*t;hs=.5+.5*fv;}ctx.globalAlpha=fv;}
+  const hr=S*.09*hs*(1+G.disp*.3+(reduce?0:.04*Math.sin(G.t*1.6))),hR=hr*2.4;
+  const g=ctx.createRadialGradient(hx,hy,0,hx,hy,hR);
   g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.18,novaRgba(hot,.8));g.addColorStop(.5,novaRgba(col,.22));g.addColorStop(1,novaRgba(col,0));
-  ctx.fillStyle=g;ctx.fillRect(c-hR,c-hR,hR*2,hR*2);
+  ctx.fillStyle=g;ctx.fillRect(hx-hR,hy-hR,hR*2,hR*2);
   ctx.globalCompositeOperation='source-over';
+  if(F){ctx.globalAlpha=1;return;}
   /* the bloom (5 CSS px of blur) */
   const tv=NOVA.tv,tc=NOVA.tctx;
   tc.clearRect(0,0,tv.width,tv.height);
@@ -12470,7 +12514,7 @@ function novaTick(now,dt){
   NOVA.last=now;NOVA.frames++;
   const D=NOVA.demo;
   if(D&&now>=D.end){
-    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCapFade();}
+    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCapFade();novaBtnPaint();}
     else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;
       /* your new words start a turn: Nova's answer and a notice from the last one go */
       if(s.w==='You')novaTurn();
@@ -12484,14 +12528,29 @@ function novaTick(now,dt){
   const src=NOVA.demo?(st==='listening'?m:st==='speaking'?v:0):(st==='listening'||st==='speaking'?NOVA.lvIn:0);
   NOVA.level+=(src-NOVA.level)*(1-Math.exp(-dt/.04));
   NOVA.ease+=(NOVA.size-NOVA.ease)*(1-Math.exp(-dt/.07));if(Math.abs(NOVA.size-NOVA.ease)<.5)NOVA.ease=NOVA.size;
+  /* hidden and not in flight (the demo's talk stepping): nothing to draw */
+  if(!NOVA.fly&&!novaVisible())return;
   novaFit();novaPlace();
+  /* a hide or show in flight: v moves toward its goal over NOVA_FLY_S; the frame that lands draws in Nova's own box */
+  const F=NOVA.fly;
+  if(F){
+    F.v=F.goal>F.v?Math.min(F.goal,F.v+dt/NOVA_FLY_S):Math.max(F.goal,F.v-dt/NOVA_FLY_S);
+    /* the button's short gold ring as the last dots land (the mockup: at 85% of the way) */
+    if(!F.goal&&!F.landed&&F.v<=.15){F.landed=true;novaBtnLand();}
+    if(F.v!==F.goal){novaRender(dt,RM.matches,F);return;}
+    novaFlyEnd();if(!novaVisible())return;
+  }
   novaRender(dt,RM.matches);
 }
 /* at rest: resting, blended in, at its size, not dragged, no demo playing, no morph or dot fade running (those draw
    at the live 60 fps, the controller's ruling: every effect smooth; at rest unfocused no frame runs, so no morph starts) */
-const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
+const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!NOVA.fly&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
 const novaVisible=()=>!!NOVA.el&&!NOVA.el.hidden;
 function novaRun(){
+  /* a flight draws at 60 until it lands, also while Nova is hidden (it is on its way into the button) */
+  if(NOVA.fly)return !document.hidden;
+  /* the demo's scripted talk goes on while Nova is hidden (its captions under the button): it steps, nothing is drawn */
+  if(NOVA.demo&&NOVA.el?.hidden)return !document.hidden;
   if(!novaVisible()||document.hidden)return false;
   return !(novaResting()&&(mxAway()||RM.matches));
 }
@@ -12506,6 +12565,8 @@ function novaFrame(ts){
   else NOVA.raf=requestAnimationFrame(novaFrame);
 }
 function novaSync(){
+  /* Helm went out of sight mid-flight: it lands at once */
+  if(NOVA.fly&&document.hidden)novaFlyEnd();
   novaPrebuild(NOVA.geo);
   if(novaRun()){if(!NOVA.raf&&!NOVA.tm){NOVA.last=0;NOVA.lastTs=0;NOVA.raf=requestAnimationFrame(novaFrame);}}
   else{cancelAnimationFrame(NOVA.raf);clearTimeout(NOVA.tm);NOVA.raf=NOVA.tm=0;}
@@ -12560,22 +12621,53 @@ function novaCapFade(){
   clearTimeout(NOVA.capT);
   NOVA.capT=setTimeout(novaCapHide,Math.max(0,NOVA.capAt+NOVA_CAP_MS-performance.now()));
 }
-/* the "Mic on" chip in the middle of the top bar: while Rust says the microphone is open (its mic events; ended turns
-   it off too). While it shows, the bar's size is watched (window width, text size) and novaMicFit runs again */
+/* ---- the NOVA AI button (round 43 A, mockups/round43/a-gather.html; it replaces round 37's "Mic on" chip) ----
+   In the middle of the app's top bar (built there by buildTopbar; the demo gets it at the top middle of the page),
+   hidden while Nova is off. A click is a talk: it starts one when none runs and ends the one that runs (novaBtnClick,
+   as Ctrl+Shift+Q; Nova may stay hidden). Red (.on, aria-pressed) while the microphone is open to Google (Rust's mic
+   events; the demo: while its scripted talk plays), grey otherwise. Only the button turns red: the swarm keeps its
+   state colors. The bar's size is watched (window width, text size): with too little room its label goes */
+function novaBtnMount(){
+  if(NOVA.btn)return NOVA.btn;
+  let b=document.getElementById('nova-ai');
+  if(!b){b=document.createElement('button');b.id='nova-ai';b.setAttribute('aria-pressed','false');b.setAttribute('aria-label','NOVA AI: talk to Nova');
+    b.dataset.key='nova.talk';b.dataset.tl='Talk to Nova';b.innerHTML='<i aria-hidden="true"></i><span>NOVA AI</span>';
+    /* a click leaves the keyboard focus where it was (the terminal), as the top bar's buttons do */
+    b.addEventListener('mousedown',e=>e.preventDefault());document.body.appendChild(b);hkHint(b);}
+  NOVA.btn=b;b.onclick=novaBtnClick;
+  const bar=document.getElementById('topbar');
+  if(bar&&b.parentNode===bar){NOVA.btnRO=new ResizeObserver(()=>novaBtnFit());NOVA.btnRO.observe(bar);}
+  novaBtnPaint();
+  return b;
+}
+/* red while the microphone is open (the demo: its scripted talk); one write, only on a change */
+function novaBtnPaint(){
+  const b=NOVA.btn;if(!b)return;
+  const off=SET.nova===false;if(b.hidden!==off){b.hidden=off;if(!off)novaBtnFit();}
+  const on=!!NOVA.micOn||!!NOVA.demo;if(on===NOVA.btnOn)return;NOVA.btnOn=on;
+  b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
+}
+/* the short gold ring as the last dots of a hide land in the button (restarted when one is still showing) */
+function novaBtnLand(){
+  const b=NOVA.btn;if(!b||RM.matches)return;
+  b.classList.remove('land');void b.offsetWidth;b.classList.add('land');
+  b.addEventListener('animationend',()=>b.classList.remove('land'),{once:true});
+}
+function novaBtnClick(){
+  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  if(ONB)return;
+  novaMount();novaOnTalk();
+}
+/* the microphone open to Google (Rust's mic events; ended turns it off too): the button shows it */
 function novaMic(on){
   on=!!on;if(NOVA.micOn===on)return;NOVA.micOn=on;
-  const m=NOVA.micEl;if(!m)return;
-  if(on)novaMicFit();
-  m.classList.toggle('on',on);m.setAttribute('aria-hidden',String(!on));
-  const bar=document.getElementById('topbar');if(!bar)return;
-  if(on){NOVA.micRO??=new ResizeObserver(()=>novaMicFit());NOVA.micRO.observe(bar);}
-  else NOVA.micRO?.disconnect();
+  novaBtnPaint();
 }
-/* the chip keeps 8 px from the bar's own buttons on both sides: with less room its label goes and the red dot stays
-   (the window's narrowest width at the largest text size still leaves room for the dot). Reads first, then one write */
-function novaMicFit(){
-  const m=NOVA.micEl,bar=document.getElementById('topbar');if(!m||!NOVA.micOn)return;
-  if(!bar||m.parentNode!==bar){m.classList.remove('short');return;}
+/* the button keeps 8 px from the bar's own buttons on both sides: with less room its label goes and the dot stays
+   (the window's narrowest width at the largest text size still leaves room for the dot). One class write at most */
+function novaBtnFit(){
+  const m=NOVA.btn,bar=document.getElementById('topbar');if(!m)return;
+  if(!bar||m.parentNode!==bar||m.hidden){m.classList.remove('short');return;}
   const was=m.classList.contains('short');if(was)m.classList.remove('short');
   const br=bar.getBoundingClientRect(),cx=br.left+br.width/2,half=m.getBoundingClientRect().width/2;
   let lo=br.left,hi=br.right;
@@ -12585,12 +12677,63 @@ function novaMicFit(){
   const short=cx-half<lo+8||cx+half>hi-8;
   if(short)m.classList.add('short');
 }
+/* where the dots fly to: the button's middle on the page (read once a flight; null when it is not shown) */
+function novaBtnPt(){
+  const b=NOVA.btn;if(!b||b.hidden)return null;
+  const r=b.getBoundingClientRect();return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null;
+}
+/* ---- hide and show (round 43 A "gather", mockups/round43/r43.js): Nova's dots stream up into the NOVA AI button
+   along soft curves, shrinking, staggered, and the button takes a short gold ring as the last ones land; showing is
+   the reverse, out of the button into the shape. The swarm is drawn as it is (its shape, state, spin and morph go
+   on) on a canvas over the flight's area (.nova-fly: the box, the button and the curves' room, at most the window),
+   made for the flight and removed when it lands; Nova's own canvases wait hidden meanwhile. NOVA.fly: v (1 shown,
+   0 in the button), goal, the canvas, its rect (L, T, W, H, page px), the box's corner (ox, oy) and the button (bx,
+   by). A new hide or show mid-flight turns it round from where it is. It runs in the swarm's own loop at 60 fps and
+   nothing runs once it lands. Reduced motion: a fade in place. Helm out of sight, Nova turned off or the tour's hold:
+   it lands at once. */
+const NOVA_FLY_S=1.25,NOVA_FLY_LAG=.32,NOVA_FLY_A=6,NOVA_FLY_PAD=140;
+function novaFlyStart(show){
+  const G=NOVA.geo,F0=NOVA.fly;
+  if(F0){F0.goal=show?1:0;F0.landed=false;novaSync();return true;}
+  if(!NOVA.el||!G||document.hidden)return false;
+  const b=novaBtnPt();if(!b)return false;
+  NOVA.ease=NOVA.size;novaFit();
+  if(!NOVA.org)novaOrigin();
+  const S=NOVA.cur,o=NOVA.org||{x:0,y:0};if(!S)return false;
+  /* each dot's jitter for its curve, made once (the morph's delays are the stagger) */
+  if(!G.J){let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;G.J=new Float32Array(NOVA_N*2);for(let i=0;i<G.J.length;i++)G.J[i]=rnd()*2-1;}
+  const ox=o.x+NOVA.x-S/2,oy=o.y+NOVA.y-S/2,P=NOVA_FLY_PAD;
+  const L=Math.max(0,Math.floor(Math.min(ox,b.x)-P)),T=Math.max(0,Math.floor(Math.min(oy,b.y)-P));
+  const W=Math.min(innerWidth,Math.ceil(Math.max(ox+S,b.x)+P))-L,H=Math.min(innerHeight,Math.ceil(Math.max(oy+S,b.y)+P))-T;
+  if(W<=0||H<=0)return false;
+  const d=Math.max(1,devicePixelRatio||1),cv=document.createElement('canvas');cv.className='nova-fly';cv.setAttribute('aria-hidden','true');
+  cv.width=Math.round(W*d);cv.height=Math.round(H*d);Object.assign(cv.style,{left:L+'px',top:T+'px',width:W+'px',height:H+'px'});
+  const ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,-L*d,-T*d);
+  document.body.appendChild(cv);
+  NOVA.fly={v:show?0:1,goal:show?1:0,cv,ctx,L,T,W,H,ox,oy,bx:b.x,by:b.y,landed:false};
+  NOVA.el.classList.add('fly');
+  log.info('nova','flight',{to:show?'shown':'hidden',dots:Math.round(novaShare(S)*NOVA_N)});
+  novaSync();
+  return true;
+}
+/* the flight is over (landed, or cut short): its canvas goes and Nova's own canvases show again. The loop stops by
+   itself when nothing is left to draw (novaFrame checks novaRun), so this never starts or stops a frame */
+function novaFlyEnd(){
+  const F=NOVA.fly;if(!F)return;
+  NOVA.fly=null;F.cv.remove();NOVA.el?.classList.remove('fly');
+}
+/* the captions' place: under Nova while it shows, under the NOVA AI button while it is hidden (a talk goes on) */
+function novaCapHome(){
+  const c=NOVA.cap;if(!c)return;
+  const home=novaVisible()?NOVA.el:NOVA.capDock;
+  if(c.parentNode!==home)home.appendChild(c);
+}
 function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();}
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
 /* a usable key: its secret is there and readable */
 const novaUsable=keys=>Array.isArray(keys)&&keys.some(k=>k&&k.missing===false&&!k.unreadable);
-/* a session may run: Nova shown, switched on and not held by the tour */
-const novaCanTalk=()=>novaVisible()&&SET.nova!==false&&!NOVA.held;
+/* a session may run: Nova switched on and not held by the tour (shown or hidden: a hidden Nova talks, round 43 A) */
+const novaCanTalk=()=>SET.nova!==false&&!NOVA.held;
 /* a Rust error's code ("EBUSY", "ENOMIC", the word before a colon) */
 const novaCode=e=>String(e?.message??e).split(':')[0].trim();
 /* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
@@ -12605,7 +12748,7 @@ async function novaOnTalk(){
   try{
     let keys=[];
     try{keys=await desktop.helm.novaKeys();}catch(e){log.warn('nova','keys could not be read',{reason:e?.message??String(e)});}
-    /* hidden, turned off, held by the tour or stopped while the keys were read: no session */
+    /* turned off, held by the tour or stopped while the keys were read: no session */
     if(NOVA.stopWanted||!novaCanTalk())return;
     if(!novaUsable(keys)){PF.last='novakeys';openPrefs();return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
@@ -12654,7 +12797,7 @@ function novaEvent(id,m){
     case 'ended':novaEnded(m.reason);break;
   }
 }
-/* the session is over: not live, the chip off, resting, the captions fade */
+/* the session is over: not live, the button grey, resting, the captions fade */
 function novaEnded(reason){
   /* calls still running are off: Rust answers none of them any more */
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
@@ -12678,22 +12821,20 @@ function novaStop(){
 function novaDemo(){
   if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
   else{NOVA.demo={i:-1,end:0};novaCapHide();log.info('nova','demo conversation');}
-  novaSync();
+  novaBtnPaint();novaSync();
 }
 function novaMount(){
   if(NOVA.el)return;
   const el=document.createElement('div');el.id='nova';el.hidden=true;
   el.innerHTML='<canvas aria-hidden="true"></canvas><canvas aria-hidden="true"></canvas><div class="nova-hit" aria-hidden="true"></div>'+
     '<div class="nova-cap" aria-live="polite"><div class="nova-you off" dir="auto"></div><div class="nova-say off" dir="auto"></div><div class="nova-ntc off" dir="auto"></div></div>';
-  el.classList.toggle('nocap',SET.novaCaps===false);
-  /* the "Mic on" chip lives in the top bar (the demo: the page), not in #nova */
-  const mic=document.createElement('div');mic.className='nova-mic';mic.setAttribute('aria-hidden','true');mic.innerHTML='<i></i><span>Mic on</span>';
-  (document.getElementById('topbar')||document.body).appendChild(mic);
+  el.querySelector('.nova-cap').classList.toggle('nocap',SET.novaCaps===false);
+  /* the captions' place while Nova is hidden and a talk goes on: under the NOVA AI button (novaCapHome) */
+  const dock=document.createElement('div');dock.className='nova-capdock';document.body.appendChild(dock);
   const [tv,cv]=el.querySelectorAll('canvas');
-  Object.assign(NOVA,{el,tv,cv,hit:el.querySelector('.nova-hit'),cap:el.querySelector('.nova-cap'),
-    capYou:el.querySelector('.nova-you'),capSay:el.querySelector('.nova-say'),capNtc:el.querySelector('.nova-ntc'),micEl:mic,
+  Object.assign(NOVA,{el,tv,cv,hit:el.querySelector('.nova-hit'),cap:el.querySelector('.nova-cap'),capDock:dock,
+    capYou:el.querySelector('.nova-you'),capSay:el.querySelector('.nova-say'),capNtc:el.querySelector('.nova-ntc'),
     ctx:cv.getContext('2d'),tctx:tv.getContext('2d'),geo:novaGeo(),mic:novaFakeVoice(),tts:novaFakeVoice()});
-  if(NOVA.micOn){NOVA.micOn=false;novaMic(true);}
   /* no canvas filter: no bloom (the dots stay as they are) */
   NOVA.blur='filter' in NOVA.tctx;
   const hit=NOVA.hit;
@@ -12721,7 +12862,7 @@ function novaMount(){
     const from=Math.abs(NOVA.want-NOVA.size)<1?NOVA.want:NOVA.size;
     NOVA.want=clamp(NOVA_MIN,from*Math.exp(-e.deltaY*.0012),NOVA_MAX);novaClampAll();
     novaPlaceSave();novaSync();},{passive:false});
-  board.after(el);
+  board.after(el);novaCapHome();
 }
 /* shows or hides Nova by SET.nova and SET.novaShow (from applySettings, novaShow, novaInit) */
 function novaApply(){
@@ -12730,23 +12871,29 @@ function novaApply(){
   if(sig!==NOVA.sig){NOVA.sig=sig;NOVA.auto=false;}
   /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova step) shows it too */
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
-  /* hidden, or Nova turned off: the voice session ends */
-  if(!on&&(NOVA.live||NOVA.starting))novaStop();
+  /* Nova turned off: the voice session (and the demo's talk) ends. Hidden, it talks on (round 43 A) */
+  if(SET.nova===false){if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}}
+  novaBtnPaint();
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
+    /* a change the user asked for (the key, the Settings switch, Nova's own tool) flies into the button or out of
+       it; the start, the automation gate, the tour's hold and turning Nova off change at once */
+    const fly=NOVA.inited&&SET.nova!==false&&!NOVA.auto&&own===on&&!NOVA.byHold&&!NOVA.held;
     NOVA.el.hidden=!on;
-    if(on){novaClampAll(true);NOVA.ease=NOVA.size;}
-    else{if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';}NOVA.drag=null;NOVA.el.classList.remove('drag');novaCaption('');}
+    if(on){if(fly)NOVA.el.classList.add('fly');novaClampAll(true);NOVA.ease=NOVA.size;}
+    else{NOVA.drag=null;NOVA.el.classList.remove('drag');if(!NOVA.live&&!NOVA.demo)novaCaption('');}
+    if(!fly||!novaFlyStart(on))novaFlyEnd();
+    novaCapHome();
     log.info('nova',on?'shown':'hidden');
     /* shown only for the tour, or hidden again after it: nothing the user picked changed, so nothing is kept */
     if(!NOVA.byHold&&own===on)novaPlaceSave();
   }
   if(NOVA.el){NOVA.byHold=!NOVA.el.hidden&&!own;
     /* Settings > Nova "Show what you and Nova say": applies at once, also mid-talk */
-    NOVA.el.classList.toggle('nocap',SET.novaCaps===false);}
+    NOVA.cap.classList.toggle('nocap',SET.novaCaps===false);}
   novaSync();
 }
-/* shows or hides Nova and keeps Settings' switch in step (no motion, as from the keyboard) */
+/* shows or hides Nova and keeps Settings' switch in step; the dots fly into the NOVA AI button or out of it */
 function novaShow(on){
   on=!!on;NOVA.auto=false;
   if((SET.novaShow!==false)!==on){SET.novaShow=on;store.set('canvas-terminal-settings',SET);pfSync();}
@@ -12758,14 +12905,9 @@ function novaKey(){
   if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
   novaShow(!novaVisible());
 }
-/* Talk to Nova from the keyboard: a click on Nova (the demo's scripted talk too), shown first when it is hidden. The
-   same turns as a click: a live session ends, Claude's dictation keeps the microphone (novaOnTalk refuses) */
-function novaTalkKey(){
-  if(ONB)return;
-  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
-  if(!novaVisible())novaShow(true);
-  novaOnTalk();
-}
+/* Talk to Nova from the keyboard: a click on NOVA AI (the demo's scripted talk too); a hidden Nova stays hidden and
+   talks (round 43 A). The same turns as a click: a live session ends, Claude's dictation keeps the microphone */
+function novaTalkKey(){novaBtnClick();}
 /* from boot, once the world is up: the kept place and size, then shown or not */
 function novaInit(){
   try{
@@ -12775,8 +12917,11 @@ function novaInit(){
       if(num(r.x)&&num(r.y)){NOVA.x=r.x;NOVA.y=r.y;}}
     NOVA.auto=(!!E2E_ROOT||!!navigator.webdriver)&&!r;
     NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.ready=true;
+    novaBtnMount();
     novaApply();
   }catch(e){log.error('nova','could not start',{reason:e?.message??String(e)});}
+  /* from now on a change of shown flies */
+  NOVA.inited=true;
 }
 addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.addEventListener('visibilitychange',novaSync);
 /* reduced motion turned on: one frame at once, which puts the swarm back on the globe even at rest (no loop then) */
@@ -12804,7 +12949,6 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
    done by a typed tool (NOVA_BY_TOOL), or skipped with why (NOVA_SKIP: pure key and mouse mechanics, answering a
    question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
 const NOVA_SKIP={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
-  'app.nova':'Nova cannot hide itself mid-talk; say goodbye instead',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
   'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',
   'app.reload':'reload is turned off','win.talk':"Claude's dictation needs the microphone Nova is using",
@@ -13190,7 +13334,8 @@ const NOVA_SETTLE_MS=5000;
 const NOVA_WHY={
   'search.names':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
   'search.content':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
-  'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':''};
+  'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
+  'app.nova':()=>ONB?'The welcome tour is open and shows Nova until it ends.':''};
 /* toggles say where they left things, so Nova tells the user the new state */
 const NOVA_NOW={
   'app.sidebar':()=>SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
@@ -13198,6 +13343,8 @@ const NOVA_NOW={
   'agent.panel':()=>CK.panel?'The agent panel is open.':'The agent panel is closed.',
   'claude.list':()=>cpAnchor?'The Claude list is open.':'The Claude list is closed.',
   'app.drift':()=>DR.on?'Drift is on.':'Drift is off.',
+  /* round 43 A: hiding keeps the talk going (the captions move under the NOVA AI button) */
+  'app.nova':()=>novaVisible()?'Nova is shown.':'Nova is hidden. The talk goes on.',
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.'};
 async function novaAction(a,ctx){
@@ -13892,6 +14039,86 @@ Object.assign(NOVA_TOOLS,{
       if(dialogOpen)return{error:novaBusy};
       P.close();
       return{ok:true};}}});
+
+/* ---- Nova's own settings (round 43 A; the user: "nova should be able to change it's settings - like changing voices,
+   tone, showing/hiding the text etc.") ----
+   nova_settings answers the settings (no arguments) or changes only what the call names: the voice (a name from
+   Settings > Nova's list, which the description gives with each voice's gender), the personality and its humor, the
+   captions, shown or hidden (the dots fly as from the key; a hidden Nova talks on) and the size. Everything runs at
+   once, with no approval: it is reversible and the user asked by voice. Keys are never read or changed here. The
+   voice, personality and humor are saved as Settings' picks are (novaSet); while a talk runs, the save asks Rust to
+   restyle it (novaPrefsSave, nova_restyle), which reconnects with the session's resumption handle once Nova's reply
+   is done, so the change is heard from the next reply. There is no wake word and the model ladder is not a setting
+   yet, so neither is here. The log gets the settings' names and on or off, never a voice or a personality. */
+const NOVA_PERSONA_W={plain:['straight','plain','normal','default','serious'],wise:['wisecracker','wise','funny','sarcastic','joker'],
+  butler:['butler','butler ai','formal'],coach:['coach','upbeat','encouraging','cheerful'],custom:['your own','own','custom','my own','mine']};
+const NOVA_HUMOR_W={none:0,'no jokes':0,'a little':1,little:1,some:1,plenty:2,lots:2,merciless:3};
+const NOVA_SIZE_W={bigger:1.25,larger:1.25,smaller:.8,default:0,biggest:NOVA_MAX,largest:NOVA_MAX,smallest:NOVA_MIN};
+/* a yes or no the model may send as a word */
+const novaBool=v=>v===true||v===false?v:/^(?:true|on|yes|show|shown)$/i.test(String(v??'').trim())?true:/^(?:false|off|no|hide|hidden)$/i.test(String(v??'').trim())?false:null;
+function novaSettingsSay(){
+  const p=novaPrefs(),v=novaVoiceList().find(x=>x.id===p.voice),per=NOVA_PERSONAS.find(x=>x.id===p.persona)||NOVA_PERSONAS[0];
+  return 'Voice '+(v?v.name+' ('+v.gender+')':novaCap(p.voice))+', personality '+per.name+', humor '+NOVA_HUMOR[p.humor].toLowerCase()+
+    ', captions '+(SET.novaCaps!==false?'on':'off')+', Nova '+(novaVisible()?'shown':'hidden')+', size '+Math.round(NOVA.want)+' px.';
+}
+/* the saved prefs are known (the app reads them from Helm's settings file the first time) */
+async function novaPrefsKnown(ctx){
+  if(!IN_TAURI)return true;
+  if(NOVA.prefsState!=='read'&&NOVA.prefsState!=='reading')novaPrefsRead();
+  const end=performance.now()+novaLeft(ctx,5000);
+  while(NOVA.prefsState==='reading'&&!ctx.cancelled&&performance.now()<end)await ckSleep(50);
+  return NOVA.prefsState==='read';
+}
+Object.assign(NOVA_TOOLS,{
+  nova_settings:{
+    decl:()=>{const g=k=>novaVoiceList().filter(v=>v.gender===k).map(v=>v.name).join(', ');
+      return{name:'nova_settings',
+        description:"Reads or changes your own settings (you are Nova). Without arguments it answers them all. Change only what the user asked for; it runs at once. A voice, personality or humor change is heard from your next reply. Voices, female: "+g('female')+"; male: "+g('male')+"; neutral: "+g('neutral')+'.',
+        parameters:{type:'object',properties:{voice:{type:'string',description:'A voice name from the list'},
+          persona:{type:'string',enum:['straight','wisecracker','butler','coach','your own'],description:'How you talk'},
+          humor:{type:'string',enum:['none','a little','plenty','merciless']},
+          captions:{type:'boolean',description:'Show what the user and you say on screen'},
+          shown:{type:'boolean',description:'Show (true) or hide (false) yourself on the board; hidden, the talk goes on'},
+          size:{type:'string',description:'bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'}}}};},
+    run:async(a,ctx)=>{
+      const has=k=>a[k]!=null&&a[k]!=='',did=[],names=[],out={};
+      if(!['voice','persona','humor','captions','shown','size'].some(has)){
+        if(!await novaPrefsKnown(ctx))return{error:"Could not read Nova's settings."};
+        return{ok:true,said:novaSettingsSay()};}
+      /* everything is checked before anything changes */
+      const ch={};let caps=null,shown=null,size=null;
+      if(has('voice')||has('persona')||has('humor')){
+        if(!await novaPrefsKnown(ctx))return ctx.cancelled?novaOff:{error:"Could not read Nova's settings, so the voice and personality cannot change now."};
+        const p=novaPrefs();
+        if(has('voice')){
+          const r=novaPick(novaStr(String(a.voice)),novaVoiceList().map(v=>({names:[v.name,v.id],label:v.name,v:v.id})));
+          if(r.error)return r.choices?{error:'More than one voice fits. Which one?',choices:r.choices}:{error:'There is no voice called '+JSON.stringify(String(a.voice).slice(0,40))+'. The voices are in this tool\'s description.'};
+          if(r.item!==p.voice){ch.voice=r.item;did.push('voice '+r.label);}names.push('voice');}
+        if(has('persona')){
+          const w=novaStr(String(a.persona)).toLowerCase(),id=Object.keys(NOVA_PERSONA_W).find(k=>NOVA_PERSONA_W[k].includes(w));
+          if(!id)return{error:'Say straight, wisecracker, butler, coach or your own.'};
+          if(id==='custom'&&!p.custom.trim())return{error:'Your own personality has no description yet. Write one in Settings > Nova first.'};
+          if(id!==p.persona){ch.persona=id;did.push('personality '+NOVA_PERSONAS.find(x=>x.id===id).name);}names.push('persona');}
+        if(has('humor')){
+          const w=a.humor,n=Number.isInteger(w)?w:NOVA_HUMOR_W[novaStr(String(w)).toLowerCase()];
+          if(!(n>=0&&n<=3))return{error:'Say none, a little, plenty or merciless.'};
+          if(n!==p.humor){ch.humor=n;did.push('humor '+NOVA_HUMOR[n].toLowerCase());}names.push('humor');}}
+      if(has('captions')){caps=novaBool(a.captions);if(caps==null)return{error:'Say captions on or off.'};names.push('captions');out.captions=caps?'on':'off';}
+      if(has('shown')){shown=novaBool(a.shown);if(shown==null)return{error:'Say show or hide.'};
+        if(ONB)return{error:'The welcome tour is open and shows Nova until it ends.'};names.push('shown');out.shown=shown?'on':'off';}
+      if(has('size')){const w=novaStr(String(a.size)).toLowerCase(),n=parseFloat(w),f=NOVA_SIZE_W[w];
+        size=f!=null?(f===0?NOVA_SIZE:f<10?NOVA.want*f:f):isFinite(n)?n:null;
+        if(size==null)return{error:'Say bigger, smaller, default, or a size in pixels from 420 to 1280.'};
+        size=Math.round(clamp(NOVA_MIN,size,NOVA_MAX));names.push('size');}
+      if(ctx.cancelled)return novaOff;
+      if(Object.keys(ch).length){novaSet(ch);await novaPrefsFlush();}
+      if(caps!=null&&(SET.novaCaps!==false)!==caps){SET.novaCaps=caps;store.set('canvas-terminal-settings',SET);pfSync();novaApply();did.push('captions '+(caps?'on':'off'));}
+      if(size!=null&&size!==Math.round(NOVA.want)){NOVA.want=size;novaClampAll();novaPlaceSave();novaSync();did.push('size '+size+' px');}
+      if(shown!=null&&shown!==novaVisible()){novaShow(shown);did.push(shown?'shown':'hidden');}
+      log.info('nova','settings',{changed:names.join(','),...out});
+      if(!did.length)return{ok:true,said:'Already so.'};
+      const later=(ch.voice||ch.persona||ch.humor!=null)&&IN_TAURI&&NOVA.live?' The new voice or style is heard from your next reply.':'';
+      return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}}});
 
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:

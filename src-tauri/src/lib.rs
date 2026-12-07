@@ -511,6 +511,7 @@ pub fn run() {
             commands::nova_start,
             commands::nova_stop,
             commands::nova_tool_result,
+            commands::nova_restyle,
             commands::nova_devices,
             commands::nova_sample,
             commands::open_web,

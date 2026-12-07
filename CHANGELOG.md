@@ -25,13 +25,16 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Nine new shortcuts, all changeable in Settings > Keyboard shortcuts and working from inside a terminal too: Ctrl+Shift+F6 folds all windows (again unfolds them), Ctrl+Shift+L opens the recent Claude sessions, Ctrl+Shift+K the front window's git menu, Ctrl+Shift+O this project's mockups, Ctrl+Shift+S Ship, Ctrl+Shift+P the dev servers, Ctrl+Shift+E moves the keys into the sidebar file list, Ctrl+Shift+U talks to Claude in the front window (the app), and Ctrl+Shift+Q talks to Nova. The buttons that do the same show the keys in their tooltips.
 - Fixed keys that act only in one place: in a peek or file window Alt+1, Alt+2 and Alt+3 pick the Preview, Edit or Diff tab, Ctrl+Enter pins a peek as a window and Ctrl+O opens the file in its app (the app); in the preview window F5 reloads its page and Alt+Left and Alt+Right go back and forward; Up and Down move through the sections of Settings and the Control center; Left and Right move through the cockpit's tabs. The buttons they match show the keys. A terminal always keeps its own keys.
 - Hold Ctrl for half a second to see every button's shortcut key: each visible button with a shortcut shows its key on a small keycap (blue for Ctrl+Shift, green for Ctrl), and the bar shows what the colors mean. Let go, press another key or click and they disappear. Settings > Appearance can turn it off.
+- Nova can change its own settings when you ask: its voice, personality and humor, the captions on or off, showing or hiding itself, and its size ("use the Kore voice", "hide yourself", "make yourself bigger"). It runs at once and says what changed; a new voice or style is heard from Nova's next reply, and the talk goes on. It never touches your keys.
 - Pinning a peek with unsaved edits now carries the edits into the window (an already open window of that file takes them too) instead of asking whether to save.
 
 ### Changed
 
 - Resizing Nova no longer shows its size in pixels.
 - Settings > Nova has a new switch, "Show what you and Nova say", to turn the captions under Nova on or off (on by default). It applies at once, also during a talk.
-- The red "Mic on" sign now sits in the middle of the top bar instead of above Nova. On a narrow window it shrinks to its red dot.
+- The "Mic on" sign is now the NOVA AI button in the middle of the top bar: click it (or press Ctrl+Shift+Q) to talk to Nova or end the talk, without showing Nova. It turns red while the microphone is open. On a narrow window it shrinks to its dot.
+- Hiding and showing Nova is animated: its dots stream into the NOVA AI button and back out. With reduced motion it fades.
+- Hiding Nova no longer ends a talk: the talk goes on and the captions show under the NOVA AI button. Ctrl+Shift+Q no longer shows a hidden Nova.
 - Nova has a new look: a swarm of gold points that flows from shape to shape, with a heart that changes color with what Nova is doing.
 - Ctrl+Shift+S now opens Ship everywhere, the editor included; Ctrl+S still saves.
 - Double-clicking empty space on the board opens a Claude window there (in the sidebar folder) instead of a terminal.
