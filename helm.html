@@ -13419,7 +13419,7 @@ function novaBtnMount(){
     b.dataset.key='nova.talk';b.dataset.tl='Talk to Nova';b.innerHTML='<i aria-hidden="true"></i><span>NOVA AI</span>';
     /* a click leaves the keyboard focus where it was (the terminal), as the top bar's buttons do */
     b.addEventListener('mousedown',e=>e.preventDefault());document.body.appendChild(b);hkHint(b);}
-  NOVA.btn=b;b.onclick=novaBtnClick;
+  NOVA.btn=b;b.onclick=novaBtnClick;b.oncontextmenu=e=>novaMenuAt(e,b,'btn');
   const bar=document.getElementById('topbar');
   /* the bar and its other parts: a window or text size change, the pills' counts, ADMIN shown or hidden */
   if(bar&&b.parentNode===bar){NOVA.btnRO=new ResizeObserver(()=>novaBtnFit());NOVA.btnRO.observe(bar);for(const c of bar.children)if(c!==b)NOVA.btnRO.observe(c);}
@@ -13682,6 +13682,8 @@ function novaMount(){
     const h=NOVA.size/2;NOVA.x=clamp(h,d.cx+dx,board.clientWidth-h);NOVA.y=clamp(h,d.cy+dy,board.clientHeight-h);novaPlace();});
   const end=talk=>{const d=NOVA.drag;if(!d)return;NOVA.drag=null;el.classList.remove('drag');
     if(d.moved)novaPlaceSave();else if(talk)novaOnTalk(false,'nova');novaSync();};
+  /* a right-click opens Nova's menu (before 2026-12-07 it did nothing) */
+  hit.addEventListener('contextmenu',e=>novaMenuAt(e,hit,'nova'));
   hit.addEventListener('pointerup',()=>end(true));
   hit.addEventListener('pointercancel',()=>end(false));hit.addEventListener('lostpointercapture',()=>end(false));
   /* the wheel over Nova sizes it, and never scrolls the board or a terminal under it */
@@ -13730,6 +13732,32 @@ function novaShow(on){
   on=!!on;NOVA.auto=false;
   if((SET.novaShow!==false)!==on){SET.novaShow=on;store.set('canvas-terminal-settings',SET);pfSync();}
   novaApply();
+}
+/* Nova's menu (the user, 2026-12-07): a right-click on Nova (from 'nova') or on NOVA AI (from 'btn'), or the menu key
+   or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, hide or show Nova, the captions
+   and the wake word as checked items (the wake word only once its model is installed), and Settings > Nova. The key
+   hints are nova.talk's and app.nova's; the menu adds no key of its own. The keys move through it as in every menu */
+function novaMenu(x,y,from){
+  if(ONB||SET.nova===false)return;
+  const live=NOVA.live||NOVA.starting||!!NOVA.demo,shown=novaVisible(),C='#BF5AF2',G='#98989D';
+  const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,()=>novaBtnClick('menu'),hkSub('nova.talk')],
+    ['◐',from==='btn'&&!shown?'Show Nova':'Hide Nova',G,()=>novaKey(),hkSub('app.nova')]];
+  const checks=[['❝','Show what you and Nova say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
+    log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
+  if(IN_TAURI&&NWK.known&&NWK.installed)checks.push(['◉',NWK_LABEL,NWK.on,()=>novaWakeSet(!NWK.on)]);
+  const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},
+    {items:[['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]}]});
+  m.dataset.from='nova-'+from;
+  /* the checked items say so to a screen reader too */
+  const on=new Map(checks.map(([,l,v])=>[l,v]));
+  for(const b of m.querySelectorAll('.mi')){const l=b.querySelector('.nm')?.textContent;if(on.has(l)){b.setAttribute('role','menuitemcheckbox');b.setAttribute('aria-checked',String(on.get(l)));}}
+  return m;
+}
+/* the menu from the keyboard (the menu key, Shift+F10) opens under the button, not at the screen's corner */
+function novaMenuAt(e,el,from){
+  e.preventDefault();e.stopPropagation();
+  let x=e.clientX,y=e.clientY;if(!x&&!y){const r=el.getBoundingClientRect();x=r.left+r.width/2;y=r.bottom+4;}
+  novaMenu(x,y,from);
 }
 function novaKey(){
   /* the tour and the one-time card hold Nova on screen and put it back after: the switch waits until they end */

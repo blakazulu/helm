@@ -197,6 +197,84 @@ bodies.push(['nova_settings answers the settings and changes only what was asked
   expect(errors).toEqual([]);
 }]);
 
+/** The open menu's items: label, key hint or check mark, and the checked state a screen reader hears. */
+const menuItems = (page: Page) =>
+  js<{ nm: string; sub: string; role: string; checked: string | null }[]>(
+    page,
+    "[...document.querySelectorAll('.menu.on .mi')].map(b=>({nm:b.querySelector('.nm').textContent,sub:b.querySelector('.sub')?.textContent??'',role:b.getAttribute('role'),checked:b.getAttribute('aria-checked')}))",
+  );
+const item = (page: Page, nm: string) => page.locator('.menu.on .mi').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${nm}$`) }) });
+
+bodies.push(["a right-click on Nova or on NOVA AI opens Nova's menu: talk, hide or show, captions, wake word, settings", async (page, errors) => {
+  await shown(page);
+  // the demo's talk stands in for a talk; in the app no talk starts here (the item is checked by its label only)
+  await js(page, 'window.__ob=novaBtnClick;window.__talks=[];novaBtnClick=v=>{__talks.push(v)};true');
+  try {
+    // on Nova (only its round middle takes the mouse)
+    const hit = await js<{ x: number; y: number }>(page, '(()=>{const r=NOVA.hit.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()');
+    await page.mouse.click(hit.x, hit.y, { button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js(page, 'menu.dataset.from')).toBe('nova-nova');
+    // nothing else happened: no drag, no talk
+    expect(await js(page, '__talks')).toEqual([]);
+    const its = await menuItems(page);
+    const keyOf = (id: string) => js<string>(page, `hkSub(${JSON.stringify(id)})`);
+    expect(its[0]).toMatchObject({ nm: 'Start a talk', sub: await keyOf('nova.talk') });
+    expect(its[1]).toMatchObject({ nm: 'Hide Nova', sub: await keyOf('app.nova') });
+    expect(its[2]).toMatchObject({ nm: 'Show what you and Nova say', sub: '✓', role: 'menuitemcheckbox', checked: 'true' });
+    // the wake word shows only in the app with its model installed (the sandbox and the demo have none)
+    const wake = await js<boolean>(page, 'IN_TAURI&&NWK.known&&NWK.installed');
+    expect(its.some((i) => i.nm === 'Wake on Hey Nova')).toBe(wake);
+    expect(its[its.length - 1].nm).toBe('Nova settings');
+    // the keyboard: the first item has the focus, as in every menu
+    expect(await js(page, "document.activeElement?.querySelector('.nm')?.textContent")).toBe('Start a talk');
+    // the captions item toggles the setting and the menu closes
+    await item(page, 'Show what you and Nova say').click();
+    await expect(page.locator('.menu.on')).toHaveCount(0);
+    expect(await js(page, 'SET.novaCaps')).toBe(false);
+    expect(await js<boolean>(page, "NOVA.cap.classList.contains('nocap')")).toBe(true);
+    await page.mouse.click(hit.x, hit.y, { button: 'right' });
+    expect((await menuItems(page))[2]).toMatchObject({ sub: '', checked: 'false' });
+    // Start a talk is a click on NOVA AI from the menu
+    await item(page, 'Start a talk').click();
+    expect(await js(page, '__talks')).toEqual(['menu']);
+    // on NOVA AI: the same menu
+    await page.locator('#nova-ai').click({ button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js(page, 'menu.dataset.from')).toBe('nova-btn');
+    expect((await menuItems(page)).map((i) => i.nm).slice(0, 3)).toEqual(['Start a talk', 'Hide Nova', 'Show what you and Nova say']);
+    // Hide Nova hides her; on NOVA AI the item then reads Show Nova, and brings her back
+    await item(page, 'Hide Nova').click();
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    await page.locator('#nova-ai').click({ button: 'right' });
+    expect((await menuItems(page))[1].nm).toBe('Show Nova');
+    await item(page, 'Show Nova').click();
+    expect(await js<boolean>(page, 'novaVisible()')).toBe(true);
+    await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
+    // the menu key on the focused NOVA AI opens it under the button
+    await js(page, "NOVA.btn.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:0,clientY:0}));true");
+    await expect(page.locator('.menu.on')).toBeVisible();
+    const placed = await js<boolean>(page, "(()=>{const m=document.querySelector('.menu.on').getBoundingClientRect(),b=NOVA.btn.getBoundingClientRect();return m.top>=b.bottom-1})()");
+    expect(placed).toBe(true);
+    // a talk running: the first item ends it
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu.on')).toHaveCount(0);
+    // (only the label is read: no talk runs)
+    await js(page, 'NOVA.live=true;true');
+    await page.locator('#nova-ai').click({ button: 'right' });
+    expect((await menuItems(page))[0].nm).toBe('End the talk');
+    // Nova settings opens Settings > Nova
+    await item(page, 'Nova settings').click();
+    await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+    // no dashes or emojis in it
+    expect(its.map((i) => i.nm).join(' ')).not.toMatch(/[–—\u{1F300}-\u{1FAFF}]/u);
+  } finally {
+    await js(page, "novaBtnClick=window.__ob;delete window.__ob;NOVA.live=false;closeMenu(true);closePrefs(true);SET.novaCaps=true;applySettings(true);true");
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe('NOVA AI and the gather (app)', { tag: ['@app', '@nova'] }, () => {
   test.describe.configure({ mode: 'serial' });
   test.afterEach(async ({ app }) => putBack(app.page));
