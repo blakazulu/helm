@@ -2,7 +2,7 @@
 
 Features and bigger capabilities Nova could get, grouped by area. Each idea says what it is, what it would take, and anything to watch for. Size: **S** a day or less, **M** a few days, **L** a week or more.
 
-Where Nova is today (2026-12-07): a Gemini Live voice assistant on the board, in Hebrew and English. It runs almost every Helm shortcut by voice (windows by id, name or number, several at once), opens, resumes and briefs Claude Code sessions, searches files and folders, moves, copies, renames and deletes with a spoken approval ("I approve ..."), changes its own voice, tone, captions and size, and hides into the NOVA AI button.
+Where Nova is today (2026-12-07): a Gemini Live voice assistant on the board, in Hebrew and English. It runs almost every Helm shortcut by voice (windows by id, name or number, several at once), opens, resumes and briefs Claude Code sessions, searches files and folders, moves, copies, renames and deletes with a spoken approval ("I approve ..."), changes its own voice, tone, captions and size, and hides into the NOVA AI button. The "Hey Nova" listener is built (a switch in Settings > Nova, off by default); its model is not part of Helm yet.
 
 Items marked **Done** are built; the rest are open.
 
@@ -12,11 +12,11 @@ Items marked **Done** are built; the rest are open.
 2. **Undo that**: makes every action safer to ask for.
 3. **Routines** ("start my day"): one sentence instead of ten.
 4. **What's this error?** (screen awareness): the question people ask most in a terminal.
-5. **"Hey Nova" wake word**: talk without reaching for the mouse.
+5. **"Hey Nova" wake word**: talk without reaching for the mouse. Listener built (2026-12-07), see below.
 
 ## Already planned (in the Nova spec)
 
-- **"Hey Nova" wake word.** Talk without a click. Takes: an openWakeWord model trained on "Hey Nova", run locally; the user's recordings as a test set. **L**. The trained model is non-commercial (its training data), fine for personal use.
+- **"Hey Nova" wake word.** **Listener built (2026-12-07), live trial and model hosting pending:** Settings > Nova has "Wake on Hey Nova" (off by default), and the listener works with the trained `hey_nova.onnx` on recordings (same scores as Python openWakeWord, about 0.2% of the machine). Still open: the user's own trial with a real voice through the app, and how the model reaches other users (it is not in the repo or the installer; Helm reads it from `%LOCALAPPDATA%\Helm\wake\`). Talk without a click. Takes: an openWakeWord model trained on "Hey Nova", run locally; the user's recordings as a test set. **L**. The trained model is non-commercial (its training data), fine for personal use.
 - **Morning greeting.** "Good morning" gets a short spoken summary: sessions that finished or wait, projects with uncommitted changes, failed watches. **M**.
 - **GitHub.** "Any new issues on helm?", "did the release build pass?". Takes: `gh` through a fixed list of read-only commands. **M**.
 - **Web answers.** General questions and current facts through Google Search grounding on a Gemini 2.5 model (free there, about 1,500 a day). **M**.
