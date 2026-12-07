@@ -7959,7 +7959,7 @@ function termLinks(t,term,host){
     down=h&&ev.button===0&&ev.detail<2&&!ev.ctrlKey&&!ev.metaKey&&!ev.shiftKey&&!ev.altKey?{x:ev.clientX,y:ev.clientY,h}:null;},true);
   host.addEventListener('click',ev=>{const d=down;down=null;
     if(!d||ev.button!==0||Math.hypot(ev.clientX-d.x,ev.clientY-d.y)>4||term.hasSelection())return;
-    wait=setTimeout(()=>{if(tiles.includes(t)&&!dialogOpen&&!term.hasSelection())linkMenu(d.x,d.y,t,d.h.path,d.h.kind);},220);},true);
+    wait=setTimeout(()=>{if(tiles.includes(t)&&!dialogOpen&&!SP.open&&!term.hasSelection())linkMenu(d.x,d.y,t,d.h.path,d.h.kind);},220);},true);
 }
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
