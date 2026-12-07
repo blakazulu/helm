@@ -63,7 +63,8 @@ test.describe('the models auto-model may use (demo)', { tag: ['@demo', '@cockpit
     // from the keyboard: at once, with the focus inside; Escape gives it back
     await gear.focus();
     await page.keyboard.press('Enter');
-    expect(await js(page, `getComputedStyle(AM.p).opacity+AM.p.contains(document.activeElement)`)).toBe('1true');
+    // the focus moves into the panel a frame after it opens
+    await expect.poll(() => js(page, `getComputedStyle(AM.p).opacity+AM.p.contains(document.activeElement)`)).toBe('1true');
     for (const m of ['haiku', 'sonnet']) {
       await panel.locator(`[data-am-m=${m}]`).click();
       await expect(panel.locator(`[data-am-m=${m}]`)).toHaveAttribute('aria-checked', 'false');
