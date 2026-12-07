@@ -29,8 +29,10 @@
 //! not talking; or `RESTYLE_WAIT` with no reply), then the link is closed and the session
 //! connects again at once on the same key and rung with its resumption handle and the new
 //! voice and system text, so the next reply has them. Without a handle it connects fresh (the
-//! conversation so far is not carried over); a refused resume gets its one fresh try. The text
-//! rung keeps its style until the next session.
+//! conversation so far is not carried over); a refused resume gets its one fresh try. Words the
+//! user says while it reconnects are kept as on the first connect (the last `EARLY_MAX`, sent
+//! after the setup is answered); a drop of that reconnect throws them away. The text rung keeps
+//! its style until the next session.
 //!
 //! Logs: states of the session, rung, counts, timings, levels and failure kinds only; tool names
 //! only as Helm's fixed words (`nova_live::tool_word`); never transcripts, prompts, arguments,
@@ -495,6 +497,7 @@ pub fn prepare(
         floor: NoiseFloor::new(),
         early: VecDeque::new(),
         early_len: 0,
+        restyling: false,
         last_heard: now,
         connect_at: now,
         rung: 0,
@@ -704,10 +707,13 @@ struct Session {
     first_audio: bool,
     /// The microphone's noise floor (what counts as a voice).
     floor: NoiseFloor,
-    /// Microphone frames before the first setup was answered (at most `EARLY_MAX`), and their
-    /// samples in all.
+    /// Microphone frames before the first setup was answered, or while a restyle reconnects (at
+    /// most `EARLY_MAX`), and their samples in all.
     early: VecDeque<Vec<i16>>,
     early_len: usize,
+    /// A restyle closed the link and its reconnect has not answered its setup yet: the user's
+    /// words are kept as on the first connect (a drop of that reconnect ends it).
+    restyling: bool,
     /// The last `Heard` piece.
     last_heard: Instant,
     /// When the current connect began, and its rung (the `nova setup` log).
@@ -900,6 +906,7 @@ impl Session {
                         e.custom = p.custom;
                     }
                     self.live = false;
+                    self.restyling = true;
                     tracing::info!(area = "nova", rung, resumable = self.handle.is_some(), "nova restyle");
                     target = Some((key, rung));
                 }
@@ -916,6 +923,12 @@ impl Session {
     fn failed(&mut self, key: &str, rung: usize, fail: Option<Fail>) -> Step {
         self.live = false;
         self.broken = false;
+        // words kept through a restyle's reconnect belong to a turn the drop ended
+        if self.restyling {
+            self.restyling = false;
+            self.early.clear();
+            self.early_len = 0;
+        }
         // the calls of the dropped link are never answered (a resumed session is not sent an
         // answer for a call of the old socket): the page stops them, later answers are dropped
         self.drop_calls("link");
@@ -1118,6 +1131,7 @@ impl Session {
                 );
                 self.live = true;
                 self.was_live = true;
+                self.restyling = false;
                 self.retries = 0;
                 self.fresh_tried = false;
                 self.quiet_from = now;
@@ -1289,9 +1303,10 @@ impl Session {
         let playing = self.spk.playing();
         self.peak.see(lv, playing);
         if !self.live {
-            // words said while the first connect is made are kept (the last `EARLY_MAX`) and
-            // sent once the setup is answered; after a drop they are not (the turn is gone)
-            if !self.was_live && matches!(self.mode, Mode::Talk) {
+            // words said while the first connect is made, or while a restyle reconnects, are kept
+            // (the last `EARLY_MAX`) and sent once the setup is answered; after a drop they are
+            // not (the turn is gone)
+            if (!self.was_live || self.restyling) && matches!(self.mode, Mode::Talk) {
                 let cap = (nova_audio::MIC_RATE as u128 * EARLY_MAX.as_millis() / 1000) as usize;
                 self.early_len += f.len();
                 self.early.push_back(f.to_vec());
@@ -3141,6 +3156,55 @@ mod tests {
         assert!(r.states().iter().all(|s| *s != "resting"), "{:?}", r.states());
         r.nova.stop();
         assert_eq!(r.end().await, "stopped");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn words_said_while_a_restyle_reconnects_are_sent_after_its_setup() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        assert!(r.nova.restyle(NovaPrefs { voice: "kore".into(), ..NovaPrefs::default() }));
+        c.msg(ServerMsg::TurnComplete).await;
+        let mut c2 = r.conn().await;
+        c2.sent().await;
+        // the user speaks while the new link waits for its setup: nothing goes out yet
+        for i in 0..10i16 {
+            r.mic(MicEvent::Frame(vec![2_000 + i; nova_audio::FRAME]));
+            sleep_ms(40).await;
+        }
+        assert!(c2.out.try_recv().is_err(), "nothing is sent before the setup is answered");
+        c2.msg(ServerMsg::SetupComplete).await;
+        sleep_ms(50).await;
+        // right after it: every word, oldest first
+        let mut sent = Vec::new();
+        while let Ok(t) = c2.out.try_recv() {
+            sent.push(first_sample(&serde_json::from_str(&t).unwrap()));
+        }
+        assert_eq!(sent, (0..10).map(|i| 2_000 + i).collect::<Vec<i16>>());
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+        // a drop of the restyle's reconnect throws its words away (the turn is gone)
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(50).await;
+        assert!(r.nova.restyle(NovaPrefs { voice: "kore".into(), ..NovaPrefs::default() }));
+        c.msg(ServerMsg::TurnComplete).await;
+        let mut c2 = r.conn().await;
+        c2.sent().await;
+        r.mic(MicEvent::Frame(vec![3_000; nova_audio::FRAME]));
+        sleep_ms(40).await;
+        c2.drop_link().await;
+        let mut c3 = r.conn().await;
+        c3.sent().await;
+        r.mic(voice(0.5));
+        sleep_ms(40).await;
+        c3.msg(ServerMsg::SetupComplete).await;
+        sleep_ms(100).await;
+        assert!(c3.out.try_recv().is_err(), "nothing kept across a drop");
+        r.nova.stop();
+        r.end().await;
     }
 
     #[tokio::test(start_paused = true)]

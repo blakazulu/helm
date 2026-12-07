@@ -669,6 +669,21 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   await js(page, 'novaShow(true)');
   await expect.poll(() => frames(page)).toBeGreaterThan(f1 + 2);
   await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
+  // Nova turned off in the middle of a hide: the flight lands at once (the button it flies into goes), no loop
+  if (!(await js<boolean>(page, 'RM.matches'))) {
+    await js(page, 'novaShow(false)');
+    expect(await js<boolean>(page, '!!NOVA.fly')).toBe(true);
+    try {
+      await js(page, 'SET.nova=false;applySettings(true);true');
+      expect(await js<boolean>(page, '!NOVA.fly&&!document.querySelector(".nova-fly")')).toBe(true);
+      const f3 = await frames(page);
+      await page.waitForTimeout(300);
+      expect(await frames(page)).toBe(f3);
+    } finally {
+      await js(page, 'SET.nova=true;applySettings(true);novaShow(true);true');
+    }
+    await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
+  }
   // Helm not visible (minimized)
   await js(page, "Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'));true");
   try {
@@ -798,6 +813,15 @@ boardBodies.push(['NOVA AI sits in the middle of the top bar (the demo: the top 
   expect(await js<string>(page, "NOVA.btn.dataset.tip||NOVA.btn.dataset.tl||''")).toMatch(/Talk to Nova/);
   // its tooltip names the talk key (the app: the top bar's tip reads data-kbd; the demo: the title)
   const tipKeys = () => js<string>(page, "NOVA.btn.hasAttribute('data-tip')?NOVA.btn.dataset.kbd:NOVA.btn.title");
+  expect(await tipKeys()).toContain('Ctrl+Shift+Q');
+  // ...the keys now: a changed Talk to Nova shortcut shows its new keys there
+  await js(page, "hkSet('nova.talk','Ctrl+Shift+KeyJ');true");
+  try {
+    expect(await tipKeys()).toContain('Ctrl+Shift+J');
+    expect(await tipKeys()).not.toContain('Ctrl+Shift+Q');
+  } finally {
+    await js(page, "hkSet('nova.talk',null);true");
+  }
   expect(await tipKeys()).toContain('Ctrl+Shift+Q');
   const red = () => js<boolean>(page, "getComputedStyle(NOVA.btn).boxShadow.includes('rgba(255, 59, 48')");
   try {

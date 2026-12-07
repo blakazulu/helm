@@ -35,6 +35,10 @@ const run = (page: Page, name: string, args: unknown) =>
 const heard = (page: Page, text: string, talking = false) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=${talking};NAP.talkEnd=${talking ? 'now' : '(a?a.at+500:now-1000)'};NAP.cap=null;novaHeard(${JSON.stringify(text)},true);NAP.talking=false;return true})()`);
+/** The answer to a second call that needs approval while one is pending: settle the pending one first. */
+const oneAtATime = async (page: Page) => ({
+  error: `One approval at a time: ask the user to finish the first one (say "${await js<string>(page, 'NAP.apr.phrase')}") or cancel it, then ask for this one.`,
+});
 /** A call that needs approval: it asks for the phrase, the user says it, the same call runs. */
 async function approved(page: Page, name: string, args: unknown, phrase?: string) {
   const ask = await run(page, name, args);
@@ -234,6 +238,11 @@ bodies.push(['spoken approval: only the user\'s own words, said after Nova asked
   await heard(page, 'תעביר אל הצד');
   expect(await run(page, 'close_panel', st)).toEqual({ ok: true });
   await open();
+  // ...also just before the approve word ("תעביר את X אל docs, מאשר" approves)
+  await ask();
+  await heard(page, 'לסגור אל ההגדרות, מאשר');
+  expect(await run(page, 'close_panel', st)).toEqual({ ok: true });
+  await open();
   await ask();
   await heard(page, 'אני מאשר לסגור את ההגדרות');
   await heard(page, 'אל תעשה את זה');
@@ -248,7 +257,8 @@ bodies.push(['spoken approval: only the user\'s own words, said after Nova asked
   await heard(page, 'I approve closing settings');
   await ask();
   // one approval at a time: a second action that needs one is answered, and never replaces the first
-  expect(await run(page, 'helm_action', { id: 'win.close', window: ['1'] })).toEqual({ error: 'One approval at a time: ask for the first one.' });
+  expect(await run(page, 'helm_action', { id: 'win.close', window: ['1'] })).toEqual(await oneAtATime(page));
+  expect((await oneAtATime(page)).error).toContain('(say "I approve closing settings") or cancel it');
   expect(await js<string>(page, 'NAP.apr.phrase')).toBe('I approve closing settings');
   // actions that need no approval still run meanwhile
   const size = await js<number>(page, 'SET.size');
@@ -258,7 +268,7 @@ bodies.push(['spoken approval: only the user\'s own words, said after Nova asked
   await heard(page, 'no');
   expect((await run(page, 'helm_action', { id: 'win.close', window: ['1'] })).phrase).toMatch(/^I approve closing the .* window/);
   await heard(page, 'I approve closing settings');
-  expect(await run(page, 'close_panel', st)).toEqual({ error: 'One approval at a time: ask for the first one.' });
+  expect(await run(page, 'close_panel', st)).toEqual(await oneAtATime(page));
   expect(await js<boolean>(page, '!!PF.el')).toBe(true);
   await js(page, 'NAP.apr=null;closePrefs(true);true');
   // the log never has the phrase
@@ -336,7 +346,20 @@ bodies.push(['closing running windows by voice: the phrase names what runs; with
   expect(await run(page, 'helm_action', one)).toEqual({ ok: true });
   await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(0);
   expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
-  await js(page, 'newTerm();true');
+  // an idle Claude window is "still open", not running; said back with "open" it closes with no question
+  await js(page, 'window.__ic=openAgent(rootPath);true');
+  await expect.poll(() => js<boolean>(page, '!!(window.__ic.sess&&window.__ic.term)'), { timeout: 30_000 }).toBe(true);
+  const idle = () => js(page, "window.__ic.ag&&(window.__ic.ag.st='idle');true");
+  const cl = { id: 'win.close', window: ['1'] };
+  await idle();
+  const q = await run(page, 'helm_action', cl);
+  expect(q.phrase).toMatch(/^I approve closing the .* window, still open$/);
+  await idle();
+  await heard(page, q.phrase!);
+  expect(await run(page, 'helm_action', cl)).toEqual({ ok: true });
+  await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(0);
+  expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
+  await js(page, 'delete window.__ic;newTerm();true');
   expect(errors).toEqual([]);
 }]);
 
@@ -542,7 +565,7 @@ bodies.push(['newly reachable keys: terminal scroll and copy, the search bar\'s 
   // closing the search bar asks first; close_panel closes it by name
   expect((await run(page, 'helm_action', { id: 'search.close' })).phrase).toBe('I approve closing the search bar');
   // one approval at a time: another call that needs one is refused while that one is pending, so it lapses here
-  expect((await run(page, 'close_panel', { what: 'search' })).error).toBe('One approval at a time: ask for the first one.');
+  expect(await run(page, 'close_panel', { what: 'search' })).toEqual(await oneAtATime(page));
   await js(page, 'NAP.apr=null;true');
   expect(await approved(page, 'close_panel', { what: 'search' }, 'I approve closing the search bar')).toEqual({ ok: true });
   expect(await js<boolean>(page, 'SP.open')).toBe(false);

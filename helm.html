@@ -11679,8 +11679,9 @@ function buildTopbar(){
     `<button class="tb-btn" id="tb-set" aria-label="Settings" aria-keyshortcuts="Control+Comma" aria-haspopup="dialog" aria-expanded="false" data-key="app.settings" data-tip="Settings" data-kbd="Ctrl+,">${PF_IC.gear}</button>`+
     `<button class="tb-btn" id="tb-keys" aria-label="Keyboard shortcuts" aria-keyshortcuts="Control+Slash" aria-haspopup="dialog" aria-expanded="false" data-key="app.shortcuts" data-tip="Keyboard shortcuts" data-kbd="Ctrl+/">${PF_IC.keys}</button>`+
     `<button class="tb-btn ccbtn" id="tb-cc" aria-label="Control center" aria-keyshortcuts="Control+Shift+M" aria-haspopup="dialog" aria-expanded="false" data-key="app.control" data-tip="Control center" data-kbd="Ctrl+Shift+M"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="M12 13l4-4.5"/><circle cx="12" cy="13" r="1.2" fill="currentColor"/></svg><span class="cc-badge"></span></button>`+
-    /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova is off) */
-    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="Ctrl+Shift+Q"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-ctl">`+
+    /* round 43 A: NOVA AI in the middle (novaBtnMount binds it; hidden while Nova is off); its tip shows nova.talk's
+       keys now (hkHint keeps them current after a change) */
+    `<button id="nova-ai" aria-pressed="false" aria-label="NOVA AI: talk to Nova" data-key="nova.talk" data-tip="Talk to Nova" data-kbd="${esc(hkSub('nova.talk'))}"><i aria-hidden="true"></i><span>NOVA AI</span></button><div class="tb-ctl">`+
     `<button id="tb-min" tabindex="-1" title="Minimize" aria-label="Minimize">${FRAME_ICONS.min}</button>`+
     `<button id="tb-max" tabindex="-1" title="Maximize" aria-label="Maximize">${FRAME_ICONS.max}</button>`+
     `<button id="tb-close" class="x" tabindex="-1" title="Close" aria-label="Close">${FRAME_ICONS.close}</button></div>`;
@@ -12882,8 +12883,9 @@ function novaApply(){
   if(sig!==NOVA.sig){NOVA.sig=sig;NOVA.auto=false;}
   /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova step) shows it too */
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
-  /* Nova turned off: the voice session (and the demo's talk) ends. Hidden, it talks on (round 43 A) */
-  if(SET.nova===false){if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}}
+  /* Nova turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
+     Hidden, it talks on (round 43 A) */
+  if(SET.nova===false){if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}novaFlyEnd();}
   novaBtnPaint();
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
@@ -13026,10 +13028,11 @@ const NOVA_ACTS={
   'win.close':{approve:true,verb:'closing',win:'many',
     prep:x=>{const d=x.ts.find(t=>t.kind==='file'&&t.view?.dirty);if(d)return{error:baseName(d.path)+' has unsaved changes. Save it first (file.save), or close it yourself.'};},
     tail:x=>{const r=x.ts.filter(t=>stillRunning(t,true));if(!r.length)return '';
-      if(x.ts.length===1)return ', still running';
-      if(r.length===x.ts.length)return ', '+(x.ts.length===2?'both':'all')+' still running';
-      const n=r.map(novaWinName);return x.ts.length===2&&n[0]&&n[0]!==novaWinName(x.ts.find(t=>t!==r[0]))?', '+n[0]+' still running':', '+r.length+' still running';},
-    data:x=>({run:x.ts.filter(t=>stillRunning(t,true)).map(t=>t.wid)}),also:x=>x.ts.some(t=>stillRunning(t,true))?NOVA_RUNNING:null},
+      const ws=[...new Set(r.map(novaRunWord))],w=ws.length>1?'running or open':ws[0];
+      if(x.ts.length===1)return ', still '+w;
+      if(r.length===x.ts.length)return ', '+(x.ts.length===2?'both':'all')+' still '+w;
+      const n=r.map(novaWinName);return x.ts.length===2&&n[0]&&n[0]!==novaWinName(x.ts.find(t=>t!==r[0]))?', '+n[0]+' still '+w:', '+r.length+' still '+w;},
+    data:x=>({run:x.ts.filter(t=>stillRunning(t,true)).map(t=>t.wid)}),also:x=>x.ts.some(t=>stillRunning(t,true))?[...NOVA_RUNNING,...NOVA_OPEN]:null},
   'win.fold':{win:'many',dir:['fold','unfold'],free:true,
     prep:x=>{x.ts=x.ts.filter(t=>!t.mz);if(!x.ts.length)return{error:'Those windows are minimized. Bring them back first.'};
       x.dir??=x.ts.some(t=>!t.el.classList.contains('min'))?'fold':'unfold';
@@ -13117,8 +13120,12 @@ function novaClaudeStop(t){
   if(a.st==='working'&&!a.ask)return null;
   return{error:a.st==='waiting'||a.ask?'Claude in '+ckName(t)+' is asking you something. Answer it there; Nova never stops it then.':'Claude in '+ckName(t)+' is not working, so there is nothing to stop.'};
 }
-/* the words that tell an approval also covers windows still running */
+/* the words that tell an approval also covers windows still running, or Claude windows still open */
 const NOVA_RUNNING=['running','רץ','רצים','רצה','רצות','פועל','פועלים','פועלת','פועלות','עובד','עובדים','עובדת'];
+const NOVA_OPEN=['open','פתוח','פתוחה','פתוחים','פתוחות'];
+/* a phrase's word for a window that asks before it closes: a command or a working Claude "running", an idle
+   Claude window (its session ends with it) "open" */
+const novaRunWord=t=>t.kind==='agent'&&t.ag?.st!=='working'?'open':'running';
 /* the open file view (the peek, else the front file window) and its preview of kind need */
 const novaFV=()=>peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
 const NOVA_NEED={pdf:[['pdf'],'a PDF'],image:[['image'],'a picture'],zoom:[['image','pdf'],'a picture or a PDF'],media:[['video','audio'],'a video or audio file']};
@@ -13286,7 +13293,8 @@ function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl===
 const NAP={apr:null,cap:null,talking:false,talkEnd:-1e9,tourAfter:false};
 const NOVA_APPROVE_MS=120000,NOVA_QUIET_MS=800,NOVA_HEAR_LAG=3000;
 const NOVA_YES=/^(?:approve|approved|approves|approving|approval|[ושה]?(?:מאשר|מאשרת|מאשרים|מאשרות|אישור|מאושר))$/;
-const NOVA_NEG=new Set(['not','no','never','dont','לא','אל','איני','אינני','בלי']);
+/* a negation just before the approve word; never "אל" ("to": "תעביר את X אל docs, מאשר" approves) */
+const NOVA_NEG=new Set(['not','no','never','dont','לא','איני','אינני','בלי']);
 /* a refusal: "no" only as an answer on its own or at the start ("no", "no thanks", "לא"), never in "no problem";
    cancel words anywhere; "אל" only in "אל תעשה" (alone it is also "to") */
 const NOVA_NO=new Set(['no','not','nope','לא']);
@@ -13367,7 +13375,8 @@ async function novaApprove(ctx,o){
     if(ctx.cancelled)return{error:'Called off.'};
     if(a.ok&&NAP.apr===a){NAP.apr=null;o.granted={data:a.data,also:!!a.alsoOk};return null;}
     return{error:'I did not hear the approval. Ask the user to say: "'+a.phrase+'".'};}
-  if(live&&!a.no)return{error:'One approval at a time: ask for the first one.'};
+  /* Gemini is told to settle the pending one with the user first: approved (its phrase) or cancelled */
+  if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.'};
   const phrase=('I approve '+o.act).slice(0,160);
   NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,data:o.data,also:o.also||null,at:performance.now(),ok:false,no:false,by:null,alsoOk:false};
   return{needs_approval:true,phrase,said:'Ask the user to say exactly: "'+phrase+'". Do not say the phrase as if it were theirs; ask them to say it.'+(o.note||'')};
