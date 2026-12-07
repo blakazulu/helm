@@ -2822,7 +2822,8 @@ const KEYS=[
   {id:'app.sidebar',k:['Ctrl','B'],d:'Fold the sidebar to the rail and back',s:'Not while a terminal, the editor or a text field has the keys'},
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
-  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
+  {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. While she speaks it stops her voice and the talk goes on. Works from a terminal too'},
+  {id:'nova.hush',k:['Esc'],d:'Stop Nova talking',s:'While Nova speaks: her voice stops at once and the talk goes on. Works from a terminal too; the next Esc does what Esc does there',app:true},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
   {id:'app.size0',k:['Ctrl','0'],d:'Default text size (16px)'},
@@ -3246,6 +3247,13 @@ addEventListener('keydown',e=>{
     return;}
   ktStop();},true);
 addEventListener('keyup',e=>{if(e.key==='Control')ktStop();},true);
+/* keys: nova.hush
+   Esc while Nova speaks (the app's voice talk) stops her voice at once and the talk goes on (novaHush). It comes before
+   every other Esc (a terminal, a menu, a peek, a question keep theirs for the next one), and never while Settings
+   records a shortcut. A held Esc stops her once. */
+addEventListener('keydown',e=>{
+  if(e.key!=='Escape'||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||e.isComposing||PF.rec||!novaSpeaking())return;
+  e.preventDefault();e.stopPropagation();if(!e.repeat)novaHush();},true);
 addEventListener('pointerdown',e=>{KT.down=!!e.buttons;ktStop();},true);
 /* the buttons still held after this one is let go. A release outside the window, or after a drag (a native drag
    cancels the pointer and ends with no pointerup), is noticed on the next move with no button down */
@@ -11891,7 +11899,7 @@ function tauriDesktop(){
          or 'he') that answers once it has played */
       novaStart:(onEvent,tools)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null});},
       novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:()=>call('nova_restyle'),
-      novaStop:()=>call('nova_stop'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
+      novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
@@ -12749,11 +12757,12 @@ const novaCanTalk=()=>SET.nova!==false&&!NOVA.held;
 /* a Rust error's code ("EBUSY", "ENOMIC", the word before a colon) */
 const novaCode=e=>String(e?.message??e).split(':')[0].trim();
 /* a click on Nova. The demo plays its scripted conversation (a click while it plays stops it). The app: a click while
-   a session is live ends it; else without a usable key Settings > Google AI keys opens; else while a Claude window's
+   Nova speaks stops her voice (novaHush, the talk goes on); a click while a session is live and she is quiet ends it; else without a usable key Settings > Google AI keys opens; else while a Claude window's
    dictation uses the microphone it says so; else a session starts (nova_start) and its events drive Nova */
 async function novaOnTalk(){
   if(!IN_TAURI){novaDemo();return;}
-  if(NOVA.live){novaStop();return;}
+  /* while she speaks a click stops her voice and the talk goes on; otherwise it ends the talk */
+  if(NOVA.live){if(novaSpeaking())novaHush();else novaStop();return;}
   if(NOVA.starting)return;
   /* a stop asked for from here until nova_start answers (a second click, hiding Nova, the tour) is kept in stopWanted */
   NOVA.starting=true;NOVA.stopWanted=false;
@@ -12829,6 +12838,15 @@ function novaStop(){
   desktop.helm.novaStop().then(ran=>{
     if(ran===false&&NOVA.live&&!NOVA.starting&&NOVA.sess===id){log.warn('nova','stop found no session',{});novaEnded('gone');}
   }).catch(()=>{});
+}
+/* the app's voice talk is live and Nova speaks (Rust's speaking state) */
+const novaSpeaking=()=>IN_TAURI&&!!NOVA.live&&NOVA.state==='speaking';
+/* Esc, or a click on Nova or NOVA AI, while she speaks: Rust stops her voice and drops the rest of that reply (nova_hush);
+   the talk goes on and Rust's listening state follows */
+function novaHush(){
+  if(!IN_TAURI||!desktop)return;
+  log.info('nova','hush',{});
+  desktop.helm.novaHush().catch(()=>{});
 }
 function novaDemo(){
   if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
@@ -12962,6 +12980,7 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
    done by a typed tool (NOVA_BY_TOOL), or skipped with why (NOVA_SKIP: pure key and mouse mechanics, answering a
    question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
 const NOVA_SKIP={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
+  'nova.hush':'only you stop her voice: Esc or a click while she speaks; saying stop does the same',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
   'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',
   'app.reload':'reload is turned off','win.talk':"Claude's dictation needs the microphone Nova is using",

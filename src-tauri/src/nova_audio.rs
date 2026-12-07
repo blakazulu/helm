@@ -1,10 +1,12 @@
 //! Nova's microphone and speaker. Rust owns both: the microphone is captured through cpal
 //! (WASAPI on Windows), mixed down to mono and resampled to 16 kHz in 640-sample (40 ms)
 //! frames for Gemini Live; Gemini's 24 kHz replies are resampled to the speaker's rate and
-//! played on every channel. `BargeGate` keeps the speaker's echo out of the microphone and
-//! lets a real voice cut a reply short.
+//! played on every channel. `Echo` (WebRTC's AEC3, pure Rust) takes Nova's own voice out of the
+//! microphone with what the speaker played as its reference; `BargeGate` keeps the rest of the
+//! echo away from Gemini and lets a real voice cut a reply short; `Ear` puts the two together.
 //!
-//! The pure parts (`level`, `BargeGate`, `choose`, `Capture`, `Playback`) carry the tests; the
+//! The pure parts (`level`, `Echo`, `BargeGate`, `Ear`, `choose`, `Capture`, `Playback`) carry the
+//! tests (the echo canceller's on synthetic speech through a simulated room); the
 //! cpal parts are thin and need hardware, so no test opens a real device. Every cpal stream
 //! lives on its own thread (cpal streams are not `Send` on every host) and only between
 //! `start` and `stop`. Device names never go to the log: counts, rates and failure kinds only.
@@ -40,6 +42,13 @@ pub const ECHO_MARGIN: f32 = 0.15;
 pub const LEARN_MS: u32 = 300;
 /// After that, the echo estimate falls this much a second toward the quieter levels it hears.
 pub const ECHO_DECAY: f32 = 0.1;
+/// With the echo canceller on: the bar a barge needs at least (the learned residual echo plus
+/// `ECHO_MARGIN` may raise it)...
+pub const BARGE_LEVEL_AEC: f32 = 0.3;
+/// ...for this long in all within the last `BARGE_WINDOW_MS`, the latest frame over it (speech
+/// dips between sounds, and the canceller takes some of a voice that talks over Nova).
+pub const BARGE_MS_AEC: u32 = 160;
+pub const BARGE_WINDOW_MS: u32 = 240;
 /// A barge needs the voice for at least this share of its time.
 const BARGE_SHARE: f32 = 0.8;
 /// The microphone stays held this long after playback ends (the room's echo dies down).
@@ -96,6 +105,11 @@ pub trait Speaker: Send {
     /// The device stopped working (unplugged, taken away) since `start`.
     fn lost(&self) -> bool {
         false
+    }
+    /// What the device played since the last call (mono, -1..1, silence included), appended to
+    /// `out`; returns its rate. 0: this speaker gives no reference (no echo canceller).
+    fn played(&self, _out: &mut Vec<f32>) -> u32 {
+        0
     }
 }
 
@@ -156,8 +170,10 @@ pub enum Gate {
 /// barge bar pull the estimate down by at most `ECHO_DECAY` a second (a decaying peak). While
 /// playing, a level of at least `max(BARGE_LEVEL, echo + ECHO_MARGIN)` for `BARGE_MS`, with the
 /// voice in at least `BARGE_SHARE` of that time (short dips allowed): `Barge` once, then `Send`
-/// (no tail: the user is talking) until a new reply plays.
-#[derive(Debug, Clone, Default)]
+/// (no tail: the user is talking) until a new reply plays. On the microphone the echo canceller
+/// cleaned (`set_aec`, `Ear`) the bar is `max(BARGE_LEVEL_AEC, echo + ECHO_MARGIN)` and the voice
+/// needs `BARGE_MS_AEC` over it within the last `BARGE_WINDOW_MS`.
+#[derive(Debug, Clone)]
 pub struct BargeGate {
     /// The voice's run while playing: its length, and how much of it was over the bar.
     run_ms: u32,
@@ -170,11 +186,39 @@ pub struct BargeGate {
     echo: f32,
     /// What is left of this playback's learning time.
     learn_ms: u32,
+    /// It hears the microphone the echo canceller cleaned (`set_aec`): `BARGE_LEVEL_AEC` for
+    /// `BARGE_MS_AEC` instead of `BARGE_LEVEL` for `BARGE_MS`.
+    aec: bool,
+    /// With `aec`: the last `BARGE_WINDOW_MS` of frames while playing (length, over the bar).
+    window: VecDeque<(u32, bool)>,
+}
+
+impl Default for BargeGate {
+    fn default() -> Self {
+        BargeGate { run_ms: 0, loud_ms: 0, tail_ms: 0, barged: false, echo: 0.0, learn_ms: 0, aec: false, window: VecDeque::new() }
+    }
 }
 
 impl BargeGate {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Hears the cleaned microphone (`true`) or the raw one. A change forgets the echo it learned
+    /// (the other signal has another level) and learns again for `LEARN_MS`.
+    pub fn set_aec(&mut self, on: bool) {
+        if self.aec != on {
+            self.aec = on;
+            self.echo = 0.0;
+            self.learn_ms = LEARN_MS;
+            self.run_ms = 0;
+            self.loud_ms = 0;
+            self.window.clear();
+        }
+    }
+
+    pub fn aec(&self) -> bool {
+        self.aec
     }
 
     /// The echo the gate learned (a level; for the log).
@@ -187,6 +231,7 @@ impl BargeGate {
         if !playing {
             self.run_ms = 0;
             self.loud_ms = 0;
+            self.window.clear();
             if self.barged {
                 self.barged = false;
                 self.tail_ms = 0;
@@ -208,7 +253,11 @@ impl BargeGate {
         if self.learn_ms > 0 {
             self.learn_ms = self.learn_ms.saturating_sub(dt_ms);
             self.echo = self.echo.max(mic_level);
+            self.window.clear();
             return Gate::Hold;
+        }
+        if self.aec {
+            return self.feed_aec(mic_level, dt_ms);
         }
         let bar = BARGE_LEVEL.max(self.echo + ECHO_MARGIN);
         if mic_level >= bar {
@@ -231,6 +280,217 @@ impl BargeGate {
             return Gate::Barge;
         }
         Gate::Hold
+    }
+
+    /// The cleaned microphone while playing, past the learning: the voice over the bar for
+    /// `BARGE_MS_AEC` within the last `BARGE_WINDOW_MS`, the latest frame among them.
+    fn feed_aec(&mut self, mic_level: f32, dt_ms: u32) -> Gate {
+        let bar = BARGE_LEVEL_AEC.max(self.echo + ECHO_MARGIN);
+        let loud = mic_level >= bar;
+        if !loud {
+            // a decaying peak that rises slowly: the user's own dips between sounds are no echo
+            let step = ECHO_DECAY * dt_ms as f32 / 1000.0;
+            self.echo = if mic_level > self.echo { (self.echo + step).min(mic_level) } else { mic_level.max(self.echo - step) };
+        }
+        self.window.push_back((dt_ms, loud));
+        let mut span: u32 = self.window.iter().map(|w| w.0).sum();
+        while span > BARGE_WINDOW_MS {
+            match self.window.pop_front() {
+                Some((d, _)) => span -= d,
+                None => break,
+            }
+        }
+        let voiced: u32 = self.window.iter().filter(|w| w.1).map(|w| w.0).sum();
+        if loud && voiced >= BARGE_MS_AEC {
+            self.window.clear();
+            self.barged = true;
+            return Gate::Barge;
+        }
+        Gate::Hold
+    }
+}
+
+// ---- echo cancellation ----------------------------------------------------------------------
+
+/// 10 ms at 16 kHz: the echo canceller's chunk.
+const AEC_CHUNK: usize = (MIC_RATE / 100) as usize;
+/// The most of the speaker's reference kept waiting (1 s); older is dropped.
+const FAR_MAX: usize = MIC_RATE as usize;
+
+/// Takes Nova's own voice out of the microphone: WebRTC's echo canceller (AEC3, `sonora`, pure
+/// Rust) with what the speaker played as its reference. `far` gets the played samples (the
+/// speaker's callback hands them over, at the device's rate, silence included); `near` cleans a
+/// microphone frame in place, after the reference played so far went in, so the reference always
+/// leads its echo. The canceller finds the delay between them itself (up to about half a second).
+pub struct Echo {
+    apm: sonora::AudioProcessing,
+    /// The reference's device rate and its resampler to 16 kHz.
+    rate: u32,
+    rs: Option<Rate>,
+    far: Vec<f32>,
+    res: Vec<f32>,
+    buf_in: Vec<f32>,
+    buf_out: Vec<f32>,
+}
+
+impl Default for Echo {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Echo {
+    pub fn new() -> Echo {
+        let cfg = sonora::Config {
+            echo_canceller: Some(sonora::config::EchoCanceller::default()),
+            ..Default::default()
+        };
+        let sc = sonora::StreamConfig::new(MIC_RATE, 1);
+        let apm = sonora::AudioProcessing::builder().config(cfg).capture_config(sc).render_config(sc).build();
+        Echo {
+            apm,
+            rate: 0,
+            rs: None,
+            far: Vec::with_capacity(FAR_MAX),
+            res: Vec::new(),
+            buf_in: vec![0.0; AEC_CHUNK],
+            buf_out: vec![0.0; AEC_CHUNK],
+        }
+    }
+
+    /// What the speaker played since the last call, mono at `rate` (-1..1).
+    pub fn far(&mut self, rate: u32, played: &[f32]) {
+        if played.is_empty() || rate == 0 {
+            return;
+        }
+        if rate != self.rate {
+            self.rate = rate;
+            self.rs = Rate::new(rate, MIC_RATE).ok();
+            self.far.clear();
+        }
+        self.res.clear();
+        match self.rs.as_mut() {
+            Some(r) => r.push(played, &mut self.res),
+            None => return,
+        }
+        self.far.extend_from_slice(&self.res);
+        if self.far.len() > FAR_MAX {
+            let extra = self.far.len() - FAR_MAX;
+            self.far.drain(..extra);
+        }
+    }
+
+    /// Cleans one microphone frame (16 kHz mono, whole 10 ms chunks) in place.
+    pub fn near(&mut self, frame: &mut [i16]) {
+        // the reference first, in whole chunks (the rest waits for the next frame)
+        let whole = self.far.len() / AEC_CHUNK * AEC_CHUNK;
+        for c in self.far[..whole].as_chunks::<AEC_CHUNK>().0 {
+            let _ = self.apm.process_render_f32(&[&c[..]], &mut [&mut self.buf_out[..]]);
+        }
+        self.far.drain(..whole);
+        for c in frame.as_chunks_mut::<AEC_CHUNK>().0 {
+            for (d, &s) in self.buf_in.iter_mut().zip(c.iter()) {
+                *d = f32::from(s) / 32768.0;
+            }
+            if self.apm.process_capture_f32(&[&self.buf_in[..]], &mut [&mut self.buf_out[..]]).is_ok() {
+                for (d, &s) in c.iter_mut().zip(self.buf_out.iter()) {
+                    *d = (s * 32768.0).round().clamp(-32768.0, 32767.0) as i16;
+                }
+            }
+        }
+    }
+
+    /// How much the canceller takes off the echo now, in dB (for the log), when it knows.
+    pub fn erle(&self) -> Option<f64> {
+        self.apm.statistics().echo_return_loss_enhancement
+    }
+}
+
+/// The echo canceller counts as working once it took at least this much off the echo (its own
+/// estimate, which double talk does not fool)...
+pub const AEC_READY_DB: f64 = 10.0;
+/// ...for this long of playback in a row (each talk proves it again, also with a canceller kept
+/// from the last talk); under `AEC_LOST_DB` while playing it starts over.
+pub const AEC_READY_MS: u32 = 1_000;
+pub const AEC_LOST_DB: f64 = 6.0;
+
+/// One microphone frame as the session hears it (`Ear::clean`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Sound {
+    /// The level of the frame as it came from the microphone.
+    pub raw: f32,
+    /// Its level after the echo canceller (the same as `raw` without one).
+    pub level: f32,
+    /// The speaker plays.
+    pub playing: bool,
+}
+
+/// The microphone's way into a session: the echo canceller (when the speaker hands over what it
+/// played), then the barge gate. Until the canceller works (`AEC_READY_DB` for `AEC_READY_MS`)
+/// the gate hears the raw level with the strict bar, as without a canceller, so Nova never cuts
+/// herself short while it learns the room; then it hears the cleaned level with the low bar.
+pub struct Ear {
+    pub gate: BargeGate,
+    echo: Option<Echo>,
+    played: Vec<f32>,
+    ready_ms: u32,
+}
+
+impl Ear {
+    /// `echo`: a canceller kept from the last talk (it knows the room), or `None` for a new one.
+    pub fn new(echo: Option<Echo>) -> Ear {
+        Ear { gate: BargeGate::new(), echo, played: Vec::new(), ready_ms: 0 }
+    }
+
+    /// The canceller, to keep for the next talk.
+    pub fn take_echo(&mut self) -> Option<Echo> {
+        self.echo.take()
+    }
+
+    /// The gate hears the cleaned microphone.
+    pub fn aec(&self) -> bool {
+        self.gate.aec()
+    }
+
+    /// Cleans `f` in place with what the speaker played (when it hands that over).
+    pub fn clean(&mut self, f: &mut [i16], spk: &dyn Speaker, dt_ms: u32) -> Sound {
+        let mut played = std::mem::take(&mut self.played);
+        played.clear();
+        let rate = spk.played(&mut played);
+        let s = self.clean_with(f, &played, rate, spk.playing(), dt_ms);
+        self.played = played;
+        s
+    }
+
+    /// `clean` with the speaker's reference given (`far` at `rate`; a `rate` of 0 means the
+    /// speaker gives none: fakes, sandbox mode).
+    pub fn clean_with(&mut self, f: &mut [i16], far: &[f32], rate: u32, playing: bool, dt_ms: u32) -> Sound {
+        let raw = level(f);
+        if rate == 0 {
+            return Sound { raw, level: raw, playing };
+        }
+        let echo = self.echo.get_or_insert_with(Echo::new);
+        echo.far(rate, far);
+        echo.near(f);
+        if playing {
+            match echo.erle() {
+                Some(db) if db >= AEC_READY_DB => self.ready_ms = self.ready_ms.saturating_add(dt_ms),
+                Some(db) if db >= AEC_LOST_DB => {}
+                _ => self.ready_ms = 0,
+            }
+        }
+        let on = self.ready_ms >= AEC_READY_MS;
+        if on != self.gate.aec() {
+            tracing::info!(area = "nova", on, erle = echo.erle().map(|d| d.round() as i64).unwrap_or(0), "nova echo canceller");
+            self.gate.set_aec(on);
+        }
+        Sound { raw, level: level(f), playing }
+    }
+
+    /// The barge gate on a cleaned frame: the cleaned level once the canceller works, else the raw.
+    pub fn gate(&mut self, s: Sound, dt_ms: u32) -> Gate {
+        let lv = if self.gate.aec() { s.level } else { s.raw };
+        self.gate.feed(lv, s.playing, dt_ms)
     }
 }
 
@@ -687,6 +947,10 @@ struct SpkShared {
     pushed: AtomicU64,
     /// The output stream died since `start`.
     lost: AtomicBool,
+    /// What the callback played (the echo canceller's reference; at most a second), and the
+    /// device's rate.
+    played: Mutex<VecDeque<f32>>,
+    rate: AtomicU32,
 }
 
 /// The speaker through cpal.
@@ -706,6 +970,8 @@ impl Default for CpalSpeaker {
                 sounding: AtomicBool::new(false),
                 pushed: AtomicU64::new(0),
                 lost: AtomicBool::new(false),
+                played: Mutex::new(VecDeque::new()),
+                rate: AtomicU32::new(0),
             }),
             stop: Arc::new(AtomicBool::new(false)),
             thread: None,
@@ -741,10 +1007,13 @@ fn build_output(
         E: FnMut(cpal::Error) + Send + 'static,
     {
         let ch = (cfg.channels as usize).max(1);
+        let keep = (cfg.sample_rate as usize).max(1);
         dev.build_output_stream::<T, _, _>(
             cfg,
             move |data: &mut [T], _: &_| {
                 let mut q = lock(&shared.queue);
+                // the echo canceller's reference: every sample played, silence too
+                let mut played = lock(&shared.played);
                 let (mut sum, mut n, mut any) = (0f32, 0usize, false);
                 for frame in data.chunks_mut(ch) {
                     let v = match q.pop_front() {
@@ -756,11 +1025,17 @@ fn build_output(
                     };
                     sum += v * v;
                     n += 1;
+                    played.push_back(v);
                     let s = T::from_sample(v);
                     for x in frame {
                         *x = s;
                     }
                 }
+                if played.len() > keep {
+                    let extra = played.len() - keep;
+                    played.drain(..extra);
+                }
+                drop(played);
                 drop(q);
                 let lv = if n == 0 { 0.0 } else { level_of_rms((sum / n as f32).sqrt()) };
                 shared.level.store(lv.to_bits(), Ordering::Relaxed);
@@ -858,6 +1133,14 @@ impl Speaker for CpalSpeaker {
     fn lost(&self) -> bool {
         self.shared.lost.load(Ordering::Acquire)
     }
+
+    fn played(&self, out: &mut Vec<f32>) -> u32 {
+        let rate = self.shared.rate.load(Ordering::Acquire);
+        if rate != 0 {
+            out.extend(lock(&self.shared.played).drain(..));
+        }
+        rate
+    }
 }
 
 impl Drop for CpalSpeaker {
@@ -881,6 +1164,8 @@ fn speaker_thread(
         let config: cpal::StreamConfig = cfg.into();
         *lock(&shared.play) = Some(Playback::new(config.sample_rate)?);
         lock(&shared.queue).clear();
+        lock(&shared.played).clear();
+        shared.rate.store(config.sample_rate, Ordering::Release);
         shared.pushed.store(0, Ordering::Relaxed);
         shared.lost.store(false, Ordering::Release);
         let flag = shared.clone();
@@ -900,6 +1185,8 @@ fn speaker_thread(
     let clear = |shared: &SpkShared| {
         *lock(&shared.play) = None;
         lock(&shared.queue).clear();
+        lock(&shared.played).clear();
+        shared.rate.store(0, Ordering::Release);
         shared.level.store(0, Ordering::Relaxed);
         shared.sounding.store(false, Ordering::Release);
     };
@@ -1132,6 +1419,283 @@ mod tests {
 
     fn square(amp: i16, n: usize) -> Vec<i16> {
         (0..n).map(|i| if (i / 20) % 2 == 0 { amp } else { -amp }).collect()
+    }
+
+    // ---- synthetic speech and echo (the echo canceller's tests) ----
+
+    /// A small deterministic noise source.
+    struct Lcg(u64);
+    impl Lcg {
+        fn next(&mut self) -> f32 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((self.0 >> 40) as f32 / (1u64 << 24) as f32) * 2.0 - 1.0
+        }
+    }
+
+    /// Something like speech at 16 kHz: a voiced buzz (pitch between `lo` and `hi` Hz) through two
+    /// moving formants, some breath noise, in syllables of about 200 ms with short pauses, scaled to
+    /// a peak level near `peak` (`level`, per 40 ms frame).
+    fn speech(seed: u64, ms: u32, lo: f32, hi: f32, peak: f32) -> Vec<f32> {
+        let n = (MIC_RATE * ms / 1000) as usize;
+        let sr = MIC_RATE as f32;
+        let mut rng = Lcg(seed);
+        let (mut ph, mut out) = (0f32, Vec::with_capacity(n));
+        let (mut f1, mut f2, mut syl_left, mut syl_len, mut gap) = (500f32, 1500f32, 0usize, 1usize, false);
+        for i in 0..n {
+            if syl_left == 0 {
+                gap = !gap && rng.next() > 0.55;
+                syl_len = if gap { (sr * (0.06 + 0.08 * rng.next().abs())) as usize } else { (sr * (0.14 + 0.12 * rng.next().abs())) as usize };
+                syl_left = syl_len;
+                f1 = 350.0 + 400.0 * rng.next().abs();
+                f2 = 1100.0 + 1300.0 * rng.next().abs();
+            }
+            syl_left -= 1;
+            let t = i as f32 / sr;
+            let f0 = lo + (hi - lo) * (0.5 + 0.5 * (2.0 * std::f32::consts::PI * 0.9 * t + seed as f32).sin());
+            ph += 2.0 * std::f32::consts::PI * f0 / sr;
+            let mut v = 0.0;
+            for k in 1..=24 {
+                let fk = f0 * k as f32;
+                if fk > 7_000.0 {
+                    break;
+                }
+                let w = 1.0 / (1.0 + ((fk - f1) / 120.0).powi(2)) + 0.6 / (1.0 + ((fk - f2) / 200.0).powi(2)) + 0.03;
+                v += w * (ph * k as f32).sin();
+            }
+            v += 0.15 * rng.next();
+            let x = 1.0 - (syl_left as f32 / syl_len as f32);
+            let env = if gap { 0.0 } else { (std::f32::consts::PI * x).sin().max(0.0).powf(0.6) };
+            out.push(v * env);
+        }
+        // scale so the loudest 40 ms frame sits at `peak`
+        let loud = out.chunks(FRAME).map(|c| (c.iter().map(|s| s * s).sum::<f32>() / c.len() as f32).sqrt()).fold(0f32, f32::max);
+        let want = 10f32.powf((peak * 60.0 - 60.0) / 20.0);
+        let g = if loud > 0.0 { want / loud } else { 0.0 };
+        out.iter_mut().for_each(|s| *s *= g);
+        out
+    }
+
+    /// The room: the speaker's signal delayed by `delay` samples, through a few reflections and a
+    /// short decaying tail, times `gain`.
+    fn room(far: &[f32], delay: usize, gain: f32) -> Vec<f32> {
+        let mut ir = vec![0f32; delay + 1_200];
+        for &(at, g) in &[(0usize, 1.0f32), (23, -0.45), (61, 0.3), (140, -0.2), (311, 0.12), (530, -0.07)] {
+            ir[delay + at] += g * gain;
+        }
+        let mut rng = Lcg(99);
+        for k in 0..1_100 {
+            ir[delay + 80 + k] += gain * 0.04 * rng.next() * (-(k as f32) / 250.0).exp();
+        }
+        let taps: Vec<(usize, f32)> = ir.iter().enumerate().filter(|(_, h)| **h != 0.0).map(|(k, &h)| (k, h)).collect();
+        (0..far.len()).map(|i| taps.iter().filter(|(k, _)| *k <= i).map(|(k, h)| h * far[i - k]).sum()).collect()
+    }
+
+    fn to_i16(x: &[f32]) -> Vec<i16> {
+        x.iter().map(|s| (s * 32768.0).round().clamp(-32768.0, 32767.0) as i16).collect()
+    }
+
+    /// Peak level (`level`) of the loudest 40 ms frame.
+    fn peak(x: &[f32]) -> f32 {
+        x.chunks(FRAME).map(|c| level(&to_i16(c))).fold(0f32, f32::max)
+    }
+
+    /// A scene: Nova's voice (`far`, 16 kHz) plays for `play_ms` through the room (`delay`
+    /// samples, `gain`) into the microphone, with the user's `voice` added at `at_ms` and a little
+    /// noise. The speaker's callback hands over what it played in bursts (two frames, then none),
+    /// at `rate` (16 or 48 kHz; 0 = no reference, the old gate). Returns every frame as the session
+    /// heard it, and the ear.
+    /// One frame of a scene: its levels and what the gate said.
+    #[derive(Debug, Clone, Copy)]
+    struct Heard {
+        raw: f32,
+        level: f32,
+        playing: bool,
+        gate: Gate,
+    }
+
+    struct Scene<'a> {
+        far: &'a [f32],
+        gain: f32,
+        delay: usize,
+        voice: Option<(&'a [f32], u32)>,
+        play_ms: u32,
+        rate: u32,
+        ear: Ear,
+    }
+
+    impl Scene<'_> {
+        fn run(&mut self) -> Vec<Heard> {
+            let ear = &mut self.ear;
+            let mut mic = room(self.far, self.delay, self.gain);
+            if let Some((v, at)) = self.voice {
+                let at = (at * 16) as usize;
+                for (i, s) in v.iter().enumerate() {
+                    if let Some(m) = mic.get_mut(at + i) {
+                        *m += s;
+                    }
+                }
+            }
+            let mut rng = Lcg(5);
+            mic.iter_mut().for_each(|s| *s += 0.0005 * rng.next());
+            let play_until = (self.play_ms * 16) as usize;
+            // the reference at the device's rate
+            let far: Vec<f32> = if self.rate == 48_000 {
+                let mut up = Rate::new(MIC_RATE, 48_000).unwrap();
+                let mut o = Vec::new();
+                up.push(&self.far[..play_until.min(self.far.len())], &mut o);
+                o
+            } else {
+                self.far[..play_until.min(self.far.len())].to_vec()
+            };
+            let k = if self.rate == 48_000 { 3 } else { 1 };
+            let mut out = Vec::new();
+            for f in 0..mic.len() / FRAME {
+                let r = f * FRAME..(f + 1) * FRAME;
+                let mut played = Vec::new();
+                if f % 2 == 0 {
+                    // what played meanwhile; silence once Nova stopped
+                    for i in r.start * k..((f + 2) * FRAME) * k {
+                        played.push(far.get(i).copied().unwrap_or(0.0));
+                    }
+                }
+                let mut fr = to_i16(&mic[r.clone()]);
+                let playing = r.start < play_until;
+                let s = ear.clean_with(&mut fr, &played, self.rate, playing, 40);
+                out.push(Heard { raw: s.raw, level: s.level, playing, gate: ear.gate(s, 40) });
+            }
+            out
+        }
+    }
+
+    fn scene<'a>(far: &'a [f32], gain: f32, voice: Option<(&'a [f32], u32)>, rate: u32) -> Scene<'a> {
+        Scene { far, gain, delay: 1_100, voice, play_ms: (far.len() / 16) as u32, rate, ear: Ear::new(None) }
+    }
+
+    /// The frame the user's voice starts in: its first 40 ms at a level of 0.3 or more.
+    fn onset(voice: &[f32], at_ms: u32) -> usize {
+        let first = voice.chunks(FRAME).position(|c| level(&to_i16(c)) >= 0.3).unwrap();
+        (at_ms / 40) as usize + first
+    }
+
+    fn barges(h: &[Heard]) -> Vec<usize> {
+        h.iter().enumerate().filter(|(_, x)| x.gate == Gate::Barge).map(|(i, _)| i).collect()
+    }
+
+    #[test]
+    fn raw_gate_never_hears_a_normal_voice_over_a_loud_echo() {
+        // the bug (2026-12-07 log): Nova's echo peaks at 0.7 and more in the microphone, so the
+        // raw gate's bar is 0.85 and up; a normal "stop" (0.6) never gets through
+        let far = speech(1, 12_000, 170.0, 240.0, 0.83);
+        let stop = speech(7, 600, 100.0, 140.0, 0.6);
+        let echo = peak(&room(&far, 1_100, 0.5));
+        assert!((0.7..0.8).contains(&echo), "{echo}");
+        let h = scene(&far, 0.5, Some((&stop, 9_000)), 0).run();
+        assert!(barges(&h).is_empty());
+    }
+
+    #[test]
+    fn echo_canceller_never_lets_nova_cut_herself_short() {
+        let far = speech(1, 20_000, 170.0, 240.0, 0.83);
+        // loud and louder echo, a 16 kHz and a 48 kHz speaker, a longer room delay
+        for (gain, rate, delay) in [(0.5, 16_000, 1_100), (0.8, 16_000, 1_100), (0.5, 48_000, 1_100), (0.6, 48_000, 2_400)] {
+            let mut sc = scene(&far, gain, None, rate);
+            sc.delay = delay;
+            let h = sc.run();
+            assert!(barges(&h).is_empty(), "gain {gain}, rate {rate}: barged at {:?}", barges(&h));
+            // it learned the room: the gate hears the cleaned microphone, where the echo is low
+            assert!(sc.ear.aec(), "gain {gain}, rate {rate}: never ready");
+            let tail = &h[h.len() - 100..];
+            let loud = tail.iter().map(|x| x.level).fold(0f32, f32::max);
+            let raw = tail.iter().map(|x| x.raw).fold(0f32, f32::max);
+            assert!(raw > 0.65 && loud < 0.25, "gain {gain}, rate {rate}: raw {raw}, cleaned {loud}");
+        }
+    }
+
+    #[test]
+    fn a_spoken_stop_cuts_nova_within_300_ms() {
+        let far = speech(1, 14_000, 170.0, 240.0, 0.83);
+        for (seed, lo, hi, lv) in [(7, 100.0, 140.0, 0.6), (11, 190.0, 260.0, 0.6), (13, 110.0, 150.0, 0.55)] {
+            let stop = speech(seed, 600, lo, hi, lv);
+            for rate in [16_000, 48_000] {
+                let mut sc = scene(&far, 0.5, Some((&stop, 10_000)), rate);
+                let h = sc.run();
+                let b = barges(&h);
+                let o = onset(&stop, 10_000);
+                assert_eq!(b.len(), 1, "voice {seed} at {rate}: {b:?}");
+                let ms = (b[0] + 1 - o) as u32 * 40;
+                assert!(b[0] >= o && ms <= 320, "voice {seed} at {rate}: {ms} ms after it began");
+            }
+        }
+    }
+
+    #[test]
+    fn until_the_canceller_works_the_strict_gate_rules() {
+        // the first seconds of a talk: the raw level and the strict bar, as before
+        let far = speech(1, 6_000, 170.0, 240.0, 0.83);
+        let stop = speech(7, 600, 100.0, 140.0, 0.6);
+        let mut sc = scene(&far, 0.5, Some((&stop, 300)), 16_000);
+        let h = sc.run();
+        assert!(barges(&h).is_empty());
+        assert!(!h[10].playing || h[10].gate == Gate::Hold);
+        // a canceller kept from the last talk proves itself again, in AEC_READY_MS of playback
+        let mut kept = sc.ear.take_echo();
+        assert!(kept.is_some());
+        let mut ear = Ear::new(kept.take());
+        assert!(!ear.aec());
+        let mut ready_at = None;
+        for f in 0..100 {
+            let r = f * FRAME..(f + 1) * FRAME;
+            let mut fr = to_i16(&room(&far[..(f + 1) * FRAME], 1_100, 0.5)[r.clone()]);
+            let s = ear.clean_with(&mut fr, &far[r], 16_000, true, 40);
+            if ear.aec() && ready_at.is_none() {
+                ready_at = Some(f);
+            }
+            assert_ne!(ear.gate(s, 40), Gate::Barge);
+        }
+        let at = ready_at.expect("ready again") as u32 * 40;
+        assert!((AEC_READY_MS - 40..=AEC_READY_MS + 400).contains(&at), "{at} ms");
+    }
+
+    /// Real speech (Windows' voices, 16 kHz mono WAV files in `NOVA_WAVS`: `nova.wav` for Nova,
+    /// `stop.wav` and `nova_stop.wav` for the user). Manual:
+    /// `NOVA_WAVS=<folder> cargo test -- --ignored wav_stop`.
+    #[test]
+    #[ignore]
+    fn wav_stop() {
+        let dir = std::path::PathBuf::from(std::env::var("NOVA_WAVS").expect("NOVA_WAVS"));
+        let read = |name: &str| -> Vec<f32> {
+            let b = std::fs::read(dir.join(name)).unwrap();
+            let at = b.windows(4).position(|w| w == b"data").unwrap() + 8;
+            b[at..].as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c) as f32 / 32768.0).collect()
+        };
+        let far = read("nova.wav");
+        let g = 10f32.powf((0.83 - peak(&far)) * 3.0);
+        let far: Vec<f32> = far.iter().map(|s| s * g).collect();
+        for gain in [0.5, 0.7] {
+            let h = scene(&far, gain, None, 48_000).run();
+            let raw = h.iter().map(|x| x.raw).fold(0f32, f32::max);
+            println!("echo only, gain {gain}: raw peak {raw:.2}, barges {:?}", barges(&h));
+            assert!(barges(&h).is_empty());
+        }
+        for name in ["stop.wav", "nova_stop.wav"] {
+            let v = read(name);
+            for lv in [0.6f32, 0.5] {
+                let g = 10f32.powf((lv - peak(&v)) * 3.0);
+                let v: Vec<f32> = v.iter().map(|s| s * g).collect();
+                for at in [6_000u32, 12_000] {
+                    let h = scene(&far, 0.5, Some((&v, at)), 48_000).run();
+                    let o = onset(&v, at);
+                    let b = barges(&h);
+                    let ms = b.first().map(|&x| (x + 1).saturating_sub(o) * 40);
+                    println!("{name} at {lv} from {at} ms: barge {ms:?} ms after it began, cleaned {:?}", h[o..o + 10].iter().map(|x| (x.level * 100.0).round() / 100.0).collect::<Vec<_>>());
+                    assert!(b.len() <= 1 && b.first().is_none_or(|&x| x >= o), "{name} {lv} {at}");
+                    // a normal voice (0.6) always cuts her short, within about 300 ms of its first sound
+                    if lv >= 0.6 {
+                        assert!(ms.is_some_and(|m| m <= 360), "{name} {lv} {at}: {ms:?}");
+                    }
+                }
+            }
+        }
     }
 
     #[test]

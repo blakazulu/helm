@@ -46,6 +46,8 @@ futures-util = { version = "0.3.34", default-features = false, features = ["sink
 # Nova's microphone and speaker (nova_audio.rs): WASAPI through cpal, sample rates through rubato.
 cpal = "0.18.2"
 rubato = "5.1.0"
+# Nova's echo canceller (nova_audio.rs, `Echo`): WebRTC's AEC3, a pure Rust port (BSD-3-Clause).
+sonora = "0.3.0"
 
 [target.'cfg(windows)'.dependencies]
 # The same version wry uses, so its WebView2 types are Helm's (browser keys off, lib.rs).

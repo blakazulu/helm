@@ -51,7 +51,7 @@ use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
 
 use crate::nova::{self, NovaPrefs};
-use crate::nova_audio::{self, BargeGate, DeviceUse, Gate, Mic, MicEvent, NoiseFloor, Speaker};
+use crate::nova_audio::{self, DeviceUse, Ear, Echo, Gate, Mic, MicEvent, NoiseFloor, Speaker};
 use std::collections::{HashMap, HashSet, VecDeque};
 use crate::nova_ladder::{self, LADDER, Ladder, Notice, Pick, Rung};
 use crate::nova_link::{Connect, Link, LinkIn};
@@ -59,7 +59,7 @@ use crate::nova_live::{self, Fail, ServerMsg, SetupOpts};
 use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 
 /// Appended to the persona's paragraph in every phase 2 session.
-pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says goodbye or asks you to stop, say a short goodbye and call end_conversation.";
+pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
 pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When nothing in your tools does what the user asks, say you cannot do that yet.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
@@ -109,6 +109,8 @@ const GOODBYE_WAIT: Duration = Duration::from_millis(2_500);
 const GOODBYE_CAP: Duration = Duration::from_secs(8);
 /// A microphone level older than this (no frames came) counts as silence.
 pub(crate) const MIC_STALE: Duration = Duration::from_millis(150);
+/// The cleaned microphone kept while Nova speaks, sent before a barge's own frame.
+const PREROLL: Duration = Duration::from_millis(320);
 /// The longest a sample runs.
 const SAMPLE_MAX: Duration = Duration::from_secs(15);
 /// A tool call the page has not answered in this long gets `TOOL_SLOW_TEXT` as its answer.
@@ -146,26 +148,26 @@ pub enum NovaEvent {
     Ended { reason: &'static str },
 }
 
-/// The loudest microphone level while a reply plays: logged (`nova playback mic peak`) once
-/// playback stops, so the echo gate can be tuned from the log.
+/// The loudest microphone level while a reply plays, as it came in and after the echo canceller:
+/// logged (`nova playback mic peak`) once playback stops, so the echo gate can be tuned from the log.
 #[derive(Default)]
 pub(crate) struct PlayPeak {
-    peak: Option<f32>,
+    peak: Option<(f32, f32)>,
 }
 
 impl PlayPeak {
-    /// One microphone frame's level, and whether the speaker plays.
-    pub(crate) fn see(&mut self, level: f32, playing: bool) {
+    /// One microphone frame's level (raw and cleaned), and whether the speaker plays.
+    pub(crate) fn see(&mut self, raw: f32, clean: f32, playing: bool) {
         if playing {
-            let p = self.peak.get_or_insert(0.0);
-            *p = p.max(level);
+            let p = self.peak.get_or_insert((0.0, 0.0));
+            *p = (p.0.max(raw), p.1.max(clean));
         }
     }
 
     /// Playback stopped (or was cut): the peak of that playback goes to the log.
     pub(crate) fn settle(&mut self, playing: bool) {
-        if !playing && let Some(p) = self.peak.take() {
-            tracing::info!(area = "nova", level = round2(p), "nova playback mic peak");
+        if !playing && let Some((p, c)) = self.peak.take() {
+            tracing::info!(area = "nova", level = round2(p), clean = round2(c), "nova playback mic peak");
         }
     }
 }
@@ -175,9 +177,44 @@ fn round2(v: f32) -> f64 {
     (f64::from(v) * 100.0).round() / 100.0
 }
 
-/// A barge: the microphone's level and the echo the gate had learned.
-pub(crate) fn log_barge(level: f32, echo: f32) {
-    tracing::info!(area = "nova", level = round2(level), echo = round2(echo), "nova barge");
+/// A barge: the microphone's level (raw and cleaned), the echo the gate had learned and whether
+/// it heard the cleaned microphone.
+pub(crate) fn log_barge(raw: f32, clean: f32, echo: f32, aec: bool) {
+    tracing::info!(area = "nova", level = round2(raw), clean = round2(clean), echo = round2(echo), aec, "nova barge");
+}
+
+/// Words that only tell Nova to stop talking (`stop_only`), English and Hebrew.
+const STOP_WORDS: &[&str] = &[
+    "stop", "enough", "quiet", "wait", "hush", "shush", "shh", "silence", "pause", "shut", "עצור", "עצרי", "עצרו", "די", "מספיק",
+    "שקט", "רגע", "חכה", "חכי", "תפסיק", "תפסיקי", "הפסק", "הפסיקי", "שתקי", "תשתקי",
+];
+/// Words that may come with them: Nova's name, please, "be quiet", "stop talking", "that's
+/// enough", "shut up", "די כבר".
+const STOP_FILL: &[&str] = &[
+    "nova", "please", "ok", "okay", "hey", "now", "be", "talking", "that's", "thats", "that", "is", "up", "it", "נובה",
+    "בבקשה", "היי", "אוקיי", "כבר", "לדבר", "עכשיו", "זה",
+];
+
+/// The user's words say only "stop" (or "enough", "quiet", "wait", "עצור", "די", "שקט", ...), maybe
+/// with Nova's name or "please": Nova stays quiet. Case and punctuation do not count.
+pub fn stop_only(text: &str) -> bool {
+    let lower = text.to_lowercase();
+    let words: Vec<&str> = lower
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|w| w.trim_matches('\''))
+        .filter(|w| !w.is_empty())
+        .collect();
+    !words.is_empty()
+        && words.iter().any(|w| STOP_WORDS.contains(w))
+        && words.iter().all(|w| STOP_WORDS.contains(w) || STOP_FILL.contains(w))
+}
+
+/// The next hush (`Nova::hush`); never while there is no channel.
+pub(crate) async fn hush_next(rx: &mut Option<mpsc::UnboundedReceiver<()>>) -> Option<()> {
+    match rx {
+        Some(r) => r.recv().await,
+        None => std::future::pending().await,
+    }
 }
 
 /// The first sound of a reply: ms since the user's last voice frame.
@@ -259,6 +296,9 @@ pub struct Nova {
     next: AtomicU64,
     /// Helm's ids for the page's tool calls, unique for the run.
     calls: AtomicU64,
+    /// The echo canceller of the last talk, for the next one on the same devices (it knows the
+    /// room): the devices' key (never logged) and the canceller.
+    echo: Mutex<Option<(String, Echo)>>,
 }
 
 struct Running {
@@ -268,6 +308,8 @@ struct Running {
     results: mpsc::UnboundedSender<(String, serde_json::Value)>,
     /// Voices and styles saved while it runs (`nova_restyle`).
     restyle: mpsc::UnboundedSender<NovaPrefs>,
+    /// Esc or a click while Nova speaks (`nova_hush`).
+    hush: mpsc::UnboundedSender<()>,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -314,7 +356,30 @@ impl Nova {
         }
     }
 
-    fn claim(&self) -> Result<(u64, watch::Receiver<bool>, ResultRx, RestyleRx), String> {
+    /// Esc or a click while Nova speaks: her voice stops at once and the rest of that reply is
+    /// dropped; the talk goes on. False when no session runs.
+    pub fn hush(&self) -> bool {
+        match lock(&self.run).as_ref() {
+            Some(r) => r.hush.send(()).is_ok(),
+            None => false,
+        }
+    }
+
+    /// The last talk's echo canceller, when it was on the same devices.
+    fn echo_take(&self, key: &str) -> Option<Echo> {
+        match lock(&self.echo).take() {
+            Some((k, e)) if k == key => Some(e),
+            _ => None,
+        }
+    }
+
+    fn echo_keep(&self, key: String, echo: Option<Echo>) {
+        if let Some(e) = echo {
+            *lock(&self.echo) = Some((key, e));
+        }
+    }
+
+    fn claim(&self) -> Result<(u64, watch::Receiver<bool>, ResultRx, RestyleRx, HushRx), String> {
         let mut run = lock(&self.run);
         if run.is_some() {
             return Err("EBUSY".into());
@@ -323,8 +388,9 @@ impl Nova {
         let (tx, rx) = watch::channel(false);
         let (rtx, rrx) = mpsc::unbounded_channel();
         let (stx, srx) = mpsc::unbounded_channel();
-        *run = Some(Running { id, stop: tx, results: rtx, restyle: stx });
-        Ok((id, rx, rrx, srx))
+        let (htx, hrx) = mpsc::unbounded_channel();
+        *run = Some(Running { id, stop: tx, results: rtx, restyle: stx, hush: htx });
+        Ok((id, rx, rrx, srx, hrx))
     }
 
     /// The slot, freed when the guard drops (also when a panic unwinds through it).
@@ -348,6 +414,7 @@ impl Nova {
 
 type ResultRx = mpsc::UnboundedReceiver<(String, serde_json::Value)>;
 type RestyleRx = mpsc::UnboundedReceiver<NovaPrefs>;
+type HushRx = mpsc::UnboundedReceiver<()>;
 
 /// A tool call the page runs: Gemini's id and name (for the answer) and when it went out.
 struct Pending {
@@ -415,7 +482,7 @@ pub fn prepare(
     mut spk: Box<dyn Speaker>,
     sink: Sink,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
-    let (id, stop, results, restyle_rx) = nova.claim()?;
+    let (id, stop, results, restyle_rx, hush_rx) = nova.claim()?;
     let slot = nova.slot(id);
     let opened = (|| {
         if env.keys.is_empty() || nova.pick(&env.keys, (env.now)()) == Pick::NoKeys {
@@ -449,6 +516,9 @@ pub fn prepare(
     // an error (or a panic) drops `slot`, which frees it
     let (mic, mic_rx, mic_default) = opened?;
     let now = Instant::now();
+    // the devices the canceller learned (a talk on others starts a new one)
+    let echo_key = format!("{:?}|{:?}", env.prefs.mic, env.prefs.speaker);
+    let ear = Ear::new(nova.echo_take(&echo_key));
     let declared = env.tools.iter().filter_map(|t| t.get("name").and_then(|n| n.as_str()).map(String::from)).collect();
     let mut s = Session {
         nova: nova.clone(),
@@ -467,7 +537,12 @@ pub fn prepare(
         mic_rx,
         spk,
         stop,
-        gate: BargeGate::new(),
+        ear,
+        echo_key,
+        hush_rx: Some(hush_rx),
+        held: VecDeque::new(),
+        utter: String::new(),
+        hushed: false,
         heard: Caption::default(),
         said: Caption::default(),
         started: now,
@@ -608,6 +683,7 @@ enum Ev {
     Mic(Option<MicEvent>),
     Result(Option<(String, serde_json::Value)>),
     Restyle(Option<NovaPrefs>),
+    Hush(Option<()>),
     Tick,
     SetupLate,
 }
@@ -665,7 +741,18 @@ struct Session {
     mic_rx: Option<mpsc::Receiver<MicEvent>>,
     spk: Box<dyn Speaker>,
     stop: watch::Receiver<bool>,
-    gate: BargeGate,
+    /// The echo canceller and the barge gate, and the devices' key the canceller is kept under.
+    ear: Ear,
+    echo_key: String,
+    /// Esc or a click while Nova speaks (`Nova::hush`); `None` once closed.
+    hush_rx: Option<HushRx>,
+    /// The cleaned microphone held back while Nova speaks (the last `PREROLL`): a barge sends it
+    /// first, so the words that cut her short reach Gemini from their start.
+    held: VecDeque<Vec<i16>>,
+    /// What the user said since Nova's last reply began (`stop_only`).
+    utter: String,
+    /// This reply answers only a stop word: it is dropped (Nova stays quiet).
+    hushed: bool,
     heard: Caption,
     said: Caption,
     started: Instant,
@@ -832,6 +919,8 @@ impl Session {
                         quiet: self.env.quiet,
                         turns: &mut self.turns,
                         floor: &mut self.floor,
+                        ear: &mut self.ear,
+                        hush: &mut self.hush_rx,
                     };
                     match nova_text::run(ctx).await {
                         TextEnd::End(r) => return r,
@@ -1076,6 +1165,7 @@ impl Session {
                 m = mic_next(&mut self.mic_rx) => Ev::Mic(m),
                 r = self.results.recv(), if results_open => Ev::Result(r),
                 p = self.restyle_rx.recv(), if restyle_open => Ev::Restyle(p),
+                h = hush_next(&mut self.hush_rx) => Ev::Hush(h),
                 _ = tick.tick() => Ev::Tick,
                 _ = tokio::time::sleep_until(setup_by), if !live => Ev::SetupLate,
             };
@@ -1094,11 +1184,13 @@ impl Session {
                     self.notice("device", MIC_LOST_TEXT.to_string());
                     return Out::End("mic");
                 }
-                Ev::Mic(Some(MicEvent::Frame(f))) => self.on_frame(&f, link),
+                Ev::Mic(Some(MicEvent::Frame(mut f))) => self.on_frame(&mut f, link),
                 Ev::Result(Some((id, result))) => self.on_result(id, result, link),
                 Ev::Result(None) => self.results_open = false,
                 Ev::Restyle(Some(p)) => self.on_restyle(p),
                 Ev::Restyle(None) => self.restyle_open = false,
+                Ev::Hush(Some(())) => self.cut(),
+                Ev::Hush(None) => self.hush_rx = None,
                 Ev::Tick => {
                     self.calls_timeout(link);
                     if let Some(r) = self.on_tick() {
@@ -1156,8 +1248,23 @@ impl Session {
                 }
             }
             ServerMsg::Audio(pcm) => {
-                if self.muted {
+                if self.muted || self.hushed {
                     return None;
+                }
+                // a reply to only "stop" (or "enough", "די", ...): Nova stays quiet, the rest of
+                // the reply is dropped until its turn ends
+                if !self.in_turn {
+                    let stop = stop_only(&self.utter);
+                    self.utter.clear();
+                    if stop {
+                        tracing::info!(area = "nova", "nova stop words");
+                        self.hushed = true;
+                        self.heard_at = None;
+                        if self.ui.state == "thinking" {
+                            self.set_state("listening");
+                        }
+                        return None;
+                    }
                 }
                 // the first sound of a reply to the user's words: how long after their last voice
                 if !self.in_turn && self.voiced {
@@ -1185,6 +1292,12 @@ impl Session {
             }
             ServerMsg::Heard(t) => {
                 self.last_heard = now;
+                // the words of the user's turn (not a late piece of the last one, heard while Nova
+                // already answers it)
+                if !self.in_turn || self.muted {
+                    self.utter.push_str(&t);
+                    self.utter.push(' ');
+                }
                 // late pieces (they often come after the reply began) join the same caption
                 self.heard.push(&t, now);
                 // only words of a new turn (the user spoke since the last reply ended) lead to
@@ -1199,7 +1312,7 @@ impl Session {
                 self.caption(Who::Heard, false);
             }
             ServerMsg::Said(t) => {
-                if !self.muted {
+                if !self.muted && !self.hushed {
                     self.said.push(&t, now);
                     self.caption(Who::Said, false);
                 }
@@ -1208,6 +1321,7 @@ impl Session {
                 self.turn_end = Some(now);
                 self.spk.flush();
                 self.muted = false;
+                self.hushed = false;
                 self.in_turn = false;
                 self.draining = false;
                 self.caption(Who::Said, true);
@@ -1218,6 +1332,8 @@ impl Session {
                 self.caption(Who::Said, true);
                 self.spk.end_turn();
                 self.muted = false;
+                self.hushed = false;
+                self.utter.clear();
                 self.in_turn = false;
                 self.heard_at = None;
                 self.turns += 1;
@@ -1285,10 +1401,12 @@ impl Session {
         None
     }
 
-    fn on_frame(&mut self, f: &[i16], link: &Link) {
+    fn on_frame(&mut self, f: &mut [i16], link: &Link) {
         let now = Instant::now();
-        let lv = nova_audio::level(f);
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
+        // Nova's own voice taken out (once the canceller has the speaker's reference)
+        let snd = self.ear.clean(f, &*self.spk, dt);
+        let lv = snd.level;
         self.mic_level = lv;
         self.mic_at = now;
         self.floor.feed(lv, dt);
@@ -1300,8 +1418,8 @@ impl Session {
                 self.set_state("listening");
             }
         }
-        let playing = self.spk.playing();
-        self.peak.see(lv, playing);
+        let playing = snd.playing;
+        self.peak.see(snd.raw, lv, playing);
         if !self.live {
             // words said while the first connect is made, or while a restyle reconnects, are kept
             // (the last `EARLY_MAX`) and sent once the setup is answered; after a drop they are
@@ -1322,16 +1440,28 @@ impl Session {
             }
             return;
         }
-        match self.gate.feed(lv, playing, dt) {
-            Gate::Hold => {}
+        match self.ear.gate(snd, dt) {
+            Gate::Hold => {
+                // only the cleaned microphone is kept: the raw one is Nova's own voice
+                if playing && self.ear.aec() {
+                    self.held.push_back(f.to_vec());
+                    let cap = (PREROLL.as_millis() as usize * nova_audio::MIC_RATE as usize / 1000).div_ceil(f.len().max(1));
+                    while self.held.len() > cap {
+                        self.held.pop_front();
+                    }
+                } else {
+                    self.held.clear();
+                }
+            }
             Gate::Send => {
+                self.held.clear();
                 if voice {
                     self.voiced = true;
                 }
                 self.send(link, nova_live::audio_message(f));
             }
             Gate::Barge => {
-                log_barge(lv, self.gate.echo());
+                log_barge(snd.raw, lv, self.ear.gate.echo(), self.ear.aec());
                 self.peak.settle(false);
                 self.voiced = true;
                 self.spk.flush();
@@ -1340,9 +1470,32 @@ impl Session {
                 self.draining = false;
                 self.caption(Who::Said, true);
                 self.set_state("listening");
+                // the words from their start: what was held while the gate made sure, then this
+                for h in std::mem::take(&mut self.held) {
+                    self.send(link, nova_live::audio_message(&h));
+                }
                 self.send(link, nova_live::audio_message(f));
             }
         }
+    }
+
+    /// Esc or a click while Nova speaks (`Nova::hush`): her voice stops at once and the rest of
+    /// the reply is dropped until Gemini ends it; the talk goes on. Nothing playing: nothing to do.
+    fn cut(&mut self) {
+        if !self.spk.playing() && !(self.in_turn && self.ui.state == "speaking") {
+            return;
+        }
+        tracing::info!(area = "nova", "nova cut");
+        self.peak.settle(false);
+        self.spk.flush();
+        self.muted = self.in_turn;
+        self.held.clear();
+        if self.ui.state == "speaking" {
+            self.caption(Who::Said, true);
+            self.set_state("listening");
+        }
+        // a goodbye cut short still ends the talk (the tick sees nothing playing)
+        self.draining = false;
     }
 
     /// A voice or style saved mid-talk: kept until a quiet moment (`restyle_due`). One that is
@@ -1451,6 +1604,8 @@ impl Session {
     }
 
     async fn finish(&mut self) {
+        // the canceller knows the room: the next talk on these devices starts with it
+        self.nova.echo_keep(std::mem::take(&mut self.echo_key), self.ear.take_echo());
         let mic = self.mic.take();
         let mut spk: Box<dyn Speaker> = std::mem::replace(&mut self.spk, Box::new(NoSpeaker));
         spk.flush();
@@ -2326,6 +2481,85 @@ mod tests {
         assert_eq!(r.spk().pushed.len(), before + 100);
         r.nova.stop();
         r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn hush_cuts_her_voice_and_the_talk_goes_on() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        // nothing playing: a hush does nothing
+        assert!(r.nova.hush());
+        sleep_ms(50).await;
+        assert_eq!(r.spk().flushes, 0);
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        // Esc or a click while she speaks: her voice stops at once, listening
+        assert!(r.nova.hush());
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        assert_eq!(r.spk().flushes, 1);
+        // the rest of that reply is dropped until Gemini ends it; the next one plays
+        let before = r.spk().pushed.len();
+        c.msg(ServerMsg::Audio(vec![1; 100])).await;
+        c.msg(ServerMsg::Said("and more".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        c.msg(ServerMsg::Audio(vec![2; 100])).await;
+        sleep_ms(100).await;
+        assert_eq!(r.spk().pushed.len(), before + 100);
+        // the talk goes on: no end, the microphone still open
+        assert!(!r.ended_yet());
+        assert!(r.mic_open());
+        assert!(!r.seen.iter().any(|e| matches!(e, NovaEvent::Said { text, .. } if text.contains("and more"))));
+        r.nova.stop();
+        r.end().await;
+        // no session: nothing to hush
+        assert!(!r.nova.hush());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_reply_to_only_stop_is_not_spoken() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        // "Nova, stop." while she talks (Gemini heard it, stopped her and answers it)
+        c.msg(ServerMsg::Audio(vec![500; 2_400])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        let before = r.spk().pushed.len();
+        c.msg(ServerMsg::Interrupted).await;
+        c.msg(ServerMsg::Heard("Nova, ".into())).await;
+        c.msg(ServerMsg::Heard("stop.".into())).await;
+        c.msg(ServerMsg::Audio(vec![3; 100])).await;
+        c.msg(ServerMsg::Said("Okay, stopping.".into())).await;
+        c.msg(ServerMsg::Audio(vec![3; 100])).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(1_000).await;
+        assert_eq!(r.spk().pushed.len(), before, "the reply to a stop word is never played");
+        assert!(!r.ended_yet());
+        assert!(!r.seen.iter().any(|e| matches!(e, NovaEvent::Said { text, .. } if text.contains("stopping"))));
+        assert_eq!(r.states().last(), Some(&"listening"), "{:?}", r.states());
+        // the next words are a real question: its reply plays
+        c.msg(ServerMsg::Heard("what time is it".into())).await;
+        c.msg(ServerMsg::Audio(vec![4; 100])).await;
+        sleep_ms(50).await;
+        assert_eq!(r.spk().pushed.len(), before + 100);
+        // "stop, open settings" is not only a stop word
+        c.msg(ServerMsg::TurnComplete).await;
+        c.msg(ServerMsg::Heard("stop, open settings".into())).await;
+        c.msg(ServerMsg::Audio(vec![5; 100])).await;
+        sleep_ms(50).await;
+        assert_eq!(r.spk().pushed.len(), before + 200);
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[test]
+    fn stop_words() {
+        for t in ["stop", "Stop.", "Nova, stop!", "stop please", "STOP", "enough", "that's enough", "be quiet", "quiet",
+            "wait", "stop talking", "shut up", "עצור", "עצרי", "די", "די כבר", "נובה, די", "מספיק", "שקט", "רגע"] {
+            assert!(stop_only(t), "{t}");
+        }
+        for t in ["", "nova", "please", "stop the server", "stop, open settings", "wait for the build", "enough tabs",
+            "what time is it", "די לחכות", "תעצור את השרת", "I approve closing settings"] {
+            assert!(!stop_only(t), "{t}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

@@ -27,14 +27,14 @@ use tokio::task::JoinHandle;
 use tokio::time::Instant;
 
 use crate::nova::{self, NovaPrefs};
-use crate::nova_audio::{self, BargeGate, Gate, MicEvent, NoiseFloor, Speaker};
+use crate::nova_audio::{self, Ear, Gate, MicEvent, NoiseFloor, Speaker};
 use crate::nova_ladder::Ladder;
 use crate::nova_link::{self, BoxFut};
 use crate::nova_live::{self, Fail};
 use crate::nova_session::{self, NovaEvent, Ui};
 
 /// Appended to the session's system instruction on the text rung.
-pub const JSON_RULE: &str = "Reply as JSON: \"heard\" is what the user said, word for word, in their language; \"reply\" is your spoken answer in plain sentences without markdown. \"end\" is true only when the user said goodbye or asked you to stop.";
+pub const JSON_RULE: &str = "Reply as JSON: \"heard\" is what the user said, word for word, in their language; \"reply\" is your spoken answer in plain sentences without markdown. \"end\" is true only when the user said goodbye or asked to end the talk.";
 /// The phase 2 rules' goodbye sentence names the Live tool; this rung has no tools.
 const LIVE_GOODBYE: &str = " and call end_conversation.";
 /// `Voice::speak`'s error when the text is Hebrew and Windows has no Hebrew voice.
@@ -500,6 +500,10 @@ pub struct TextCtx<'a> {
     pub turns: &'a mut u32,
     /// The session's noise floor (what a voice is; logged at the end).
     pub floor: &'a mut NoiseFloor,
+    /// The session's echo canceller and barge gate.
+    pub ear: &'a mut Ear,
+    /// Esc or a click while Nova speaks (`Nova::hush`): her voice stops, the talk goes on.
+    pub hush: &'a mut Option<mpsc::UnboundedReceiver<()>>,
 }
 
 /// How the text rung ended.
@@ -514,6 +518,7 @@ pub enum TextEnd {
 enum Ev {
     Stop,
     Mic(Option<MicEvent>),
+    Hush(Option<()>),
     Tick,
     Asked(Result<String, Fail>),
     Spoke(Result<Vec<i16>, String>),
@@ -553,7 +558,6 @@ struct Turns<'a> {
     words: Vec<i16>,
     /// (heard, reply) of this run, the last `HISTORY`.
     history: Vec<(String, String)>,
-    gate: BargeGate,
     asking: Asking,
     saying: Saying,
     /// The end once the last words played (`limit` after the out notice, `goodbye` after an
@@ -585,7 +589,6 @@ pub async fn run(ctx: TextCtx<'_>) -> TextEnd {
         ring: VecDeque::new(),
         words: Vec::new(),
         history: Vec::new(),
-        gate: BargeGate::new(),
         asking: None,
         saying: None,
         ending: None,
@@ -620,6 +623,7 @@ impl Turns<'_> {
             let ev = tokio::select! {
                 _ = nova_session::stopped(&mut *self.c.stop) => Ev::Stop,
                 m = nova_session::mic_next(&mut *self.c.mic) => Ev::Mic(m),
+                h = nova_session::hush_next(&mut *self.c.hush) => Ev::Hush(h),
                 _ = tick.tick() => Ev::Tick,
                 r = asked(&mut self.asking) => Ev::Asked(r),
                 r = spoken(&mut self.saying) => Ev::Spoke(r),
@@ -635,8 +639,16 @@ impl Turns<'_> {
                     self.c.ui.notice("device", nova_session::MIC_LOST_TEXT.to_string());
                     Some(TextEnd::End("mic"))
                 }
-                Ev::Mic(Some(MicEvent::Frame(f))) => {
-                    self.on_frame(&f);
+                Ev::Mic(Some(MicEvent::Frame(mut f))) => {
+                    self.on_frame(&mut f);
+                    None
+                }
+                Ev::Hush(Some(())) => {
+                    self.cut();
+                    None
+                }
+                Ev::Hush(None) => {
+                    *self.c.hush = None;
                     None
                 }
                 Ev::Tick => self.on_tick(),
@@ -665,18 +677,31 @@ impl Turns<'_> {
         }
     }
 
-    fn on_frame(&mut self, f: &[i16]) {
+    /// Esc or a click while Nova speaks: her voice stops; the next tick goes on as when a reply
+    /// ends (`listening`, or the end after a goodbye).
+    fn cut(&mut self) {
+        if !self.c.spk.playing() {
+            return;
+        }
+        tracing::info!(area = "nova", "nova cut");
+        self.peak.settle(false);
+        self.c.spk.flush();
+    }
+
+    fn on_frame(&mut self, f: &mut [i16]) {
         let now = Instant::now();
-        let lv = nova_audio::level(f);
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
+        // Nova's own voice taken out (once the canceller has the speaker's reference)
+        let snd = self.c.ear.clean(f, &**self.c.spk, dt);
+        let lv = snd.level;
         self.mic_level = lv;
         self.mic_at = now;
         self.c.floor.feed(lv, dt);
         if self.c.floor.is_voice(lv, nova_session::VOICE_LEVEL) {
             self.last_voice = now;
         }
-        let playing = self.c.spk.playing();
-        self.peak.see(lv, playing);
+        let playing = snd.playing;
+        self.peak.see(snd.raw, lv, playing);
         if self.busy() {
             return;
         }
@@ -684,11 +709,11 @@ impl Turns<'_> {
         if !was {
             self.keep(f);
         }
-        match self.gate.feed(lv, playing, dt) {
+        match self.c.ear.gate(snd, dt) {
             // Nova's own voice from the speakers
             Gate::Hold => return,
             Gate::Barge => {
-                nova_session::log_barge(lv, self.gate.echo());
+                nova_session::log_barge(snd.raw, lv, self.c.ear.gate.echo(), self.c.ear.aec());
                 self.peak.settle(false);
                 self.c.spk.flush();
                 self.draining = false;
@@ -798,6 +823,13 @@ impl Turns<'_> {
             }
         };
         tracing::info!(area = "nova", ms, end, "nova text answer");
+        // only "stop" (or "enough", "quiet", "די", ...): Nova says nothing and waits
+        let reply = if !end && nova_session::stop_only(&heard) {
+            tracing::info!(area = "nova", "nova stop words");
+            String::new()
+        } else {
+            reply
+        };
         if !heard.is_empty() {
             self.last_heard = now;
             self.c.ui.emit(NovaEvent::Heard { text: heard.clone(), done: true });
@@ -1088,10 +1120,12 @@ mod tests {
         // the Live rules call end_conversation; this rung has no tools, it answers "end"
         assert!(nova_session::PHASE2_RULES.contains("end_conversation"));
         assert!(!s.contains("end_conversation"), "{s}");
-        assert!(s.contains("When the user says goodbye or asks you to stop, say a short goodbye."), "{s}");
+        assert!(s.contains("When the user says goodbye or asks to end the talk, say a short goodbye."), "{s}");
+        // "stop" alone only stops her talking
+        assert!(s.contains("stop talking: say nothing at all and wait"), "{s}");
         // no tools on this rung: Nova says it can only talk, and never names helm_action
         assert!(s.contains(nova_session::TALK_RULE), "{s}");
         assert!(!s.contains("helm_action"), "{s}");
-        assert!(JSON_RULE.ends_with(" \"end\" is true only when the user said goodbye or asked you to stop."), "{JSON_RULE}");
+        assert!(JSON_RULE.ends_with(" \"end\" is true only when the user said goodbye or asked to end the talk."), "{JSON_RULE}");
     }
 }

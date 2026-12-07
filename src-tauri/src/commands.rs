@@ -1804,6 +1804,15 @@ pub async fn nova_restyle(state: tauri::State<'_, Arc<nova_session::Nova>>) -> R
     .await
 }
 
+/// Esc, or a click on Nova or NOVA AI, while Nova speaks: her voice stops at once and the rest of
+/// that reply is dropped; the talk goes on. False when no session runs. Logs only that.
+#[tauri::command]
+pub fn nova_hush(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
+    let sent = state.hush();
+    tracing::info!(area = "nova", running = sent, "nova hush");
+    sent
+}
+
 /// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers
 /// whether one was running: false tells the page no `ended` will come, so it clears itself.
 #[tauri::command]
