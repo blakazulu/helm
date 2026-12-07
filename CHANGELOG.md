@@ -53,6 +53,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Nova goes all the way into the corners and to the edges of the board: her place is kept by the glowing ball, not by the square around it, so she can sit in the top right corner, and a big Nova can still be moved sideways instead of being stuck in the middle. Her captions stay on the board too: at the bottom edge they show above her.
 - Wake on Hey Nova is now on by default, also on installs that had it off without anyone turning it off. It listens once the wake word model files are in place and a Google AI key is saved; until then Settings > Nova says what is missing and nothing listens. Turning it off in Settings > Nova (or asking Nova) keeps it off.
 - A new voice or personality picked during a talk with Nova is now really used: Nova switches once she finishes speaking and says one short line in the new voice, and the talk goes on with what was just said. Before, she kept the old voice until Helm was restarted. A talk that starts after a change always used the new voice, and still does.
 - Play and Hear it in Settings > Nova work during a talk: the talk waits while the sample plays (Nova does not hear or answer over it) and goes on after. Before, they said Nova was busy.

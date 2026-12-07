@@ -477,7 +477,8 @@ test.describe('Settings > Nova in the demo', { tag: ['@nova', '@demo'] }, () => 
 /*
  * Nova on the board (round 34 C, drawn as round 42 A's swarm): #nova over the board. Under automation it starts hidden (as the tour
  * does) until something shows it, so every test here shows it first. NOVA.x / NOVA.y are its center in the board's
- * visible area, NOVA.size its size (420 to 1280, never more than the board), NOVA.frames counts drawn frames.
+ * visible area, NOVA.size its size (420 to 1280, never so big that the ball, novaBall, would not fit the board; the box
+ * may hang over the board's edge, the ball never: novaKeep), NOVA.frames counts drawn frames.
  */
 type World = 'app' | 'demo';
 type Body = (page: Page, errors: string[], w: World) => Promise<void>;
@@ -490,10 +491,18 @@ const middle = (page: Page) =>
   js<{ x: number; y: number }>(page, '(()=>{const r=NOVA.hit.getBoundingClientRect();return{x:r.left+r.width/2,y:r.top+r.height/2}})()');
 /** The board's size and the sizes Nova may take on it. */
 const fits = (page: Page) =>
-  js<{ W: number; H: number; lo: number; hi: number }>(
+  js<{ W: number; H: number; lo: number; hi: number }>(page, '(()=>{const W=board.clientWidth,H=board.clientHeight;return{W,H,...novaSizes(W,H)}})()');
+/** Where the ball is: its middle and visible radius in the board (novaBall), and the margin it keeps (novaEdge). */
+const ball = (page: Page) =>
+  js<{ x: number; y: number; r: number; e: number; W: number; H: number }>(
     page,
-    '(()=>{const W=board.clientWidth,H=board.clientHeight,lo=Math.min(NOVA_MIN,W,H);return{W,H,lo,hi:Math.max(lo,Math.min(NOVA_MAX,W,H))}})()',
+    '({x:NOVA.x,y:NOVA.y,r:novaBall(NOVA.size),e:novaEdge(),W:board.clientWidth,H:board.clientHeight})',
   );
+/** The ball is inside the board with its margin (half a pixel for rounding). */
+const ballInside = async (page: Page) => {
+  const b = await ball(page);
+  return b.x - b.r >= b.e - 0.5 && b.y - b.r >= b.e - 0.5 && b.x + b.r <= b.W - b.e + 0.5 && b.y + b.r <= b.H - b.e + 0.5;
+};
 
 /** The world is up, nothing over the board, Nova shown and resting, no stray spy. */
 async function novaUp(page: Page) {
@@ -592,6 +601,106 @@ boardBodies.push(['the wheel over it resizes it within 420 and 1280 (or what the
   expect(await js<number>(page, '__nt.term.buffer.active.viewportY')).toBe(40);
   // the size is kept
   await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.size')).toBe(f.lo);
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['the ball goes into every corner, NOVA_EDGE px in; the box hangs over the edge, clipped by the surface', async (page, errors) => {
+  await novaUp(page);
+  const f = await fits(page);
+  for (const size of [f.lo, Math.min(700, f.hi)]) {
+    for (const [cx, cy] of [[1, 0], [0, 0], [0, 1], [1, 1]]) {
+      // asked for a place far outside: kept with the ball inside, at the corner's margin
+      await putNova(page, cx ? 99999 : -99999, cy ? 99999 : -99999, size);
+      const b = await ball(page);
+      expect(await ballInside(page), `${size} px at ${cx},${cy}`).toBe(true);
+      expect(Math.abs((cx ? b.W - b.x : b.x) - (b.r + b.e)), `${size} px at ${cx},${cy}`).toBeLessThan(1);
+      expect(Math.abs((cy ? b.H - b.y : b.y) - (b.r + b.e)), `${size} px at ${cx},${cy}`).toBeLessThan(1);
+      // the box itself is over the edge (the ball is about 61% of it), and only its round middle takes the mouse
+      expect(b.x - size / 2 < 0 || b.x + size / 2 > b.W).toBe(true);
+      const hit = await js<boolean>(page, "(()=>{const h=NOVA.hit.getBoundingClientRect(),s=board.getBoundingClientRect();return h.left>=s.left&&h.top>=s.top&&h.right<=s.right+0.5&&h.bottom<=s.bottom+0.5})()");
+      expect(hit).toBe(true);
+    }
+  }
+  // the surface clips what hangs over: nothing of Nova paints over the sidebar or the top bar
+  expect(await js<string>(page, 'getComputedStyle(surface).overflow')).toMatch(/clip|hidden/);
+  expect(await js<boolean>(page, 'NOVA.el.parentNode===surface')).toBe(true);
+  // a drag into the top right corner stops there
+  await putNova(page, f.W / 2, f.H / 2, f.lo);
+  const m = await middle(page);
+  await page.mouse.move(m.x, m.y);
+  await page.mouse.down();
+  await page.mouse.move(m.x + f.W, m.y - f.H, { steps: 8 });
+  await page.mouse.up();
+  const b = await ball(page);
+  expect(await ballInside(page)).toBe(true);
+  expect(b.W - b.x - (b.r + b.e)).toBeLessThan(1);
+  expect(b.y - (b.r + b.e)).toBeLessThan(1);
+  // and the place is kept as it was dropped
+  await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.x')).toBe(Math.round(b.x));
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['at a size near the board\'s height it still moves sideways, and a saved place outside is pulled in on load', async (page, errors) => {
+  await novaUp(page);
+  const f = await fits(page);
+  // the largest size the board allows: the ball fits the board's smaller side
+  await putNova(page, f.W / 2, f.H / 2, f.hi);
+  expect(await js<number>(page, 'NOVA.size')).toBe(f.hi);
+  expect(await ballInside(page)).toBe(true);
+  // the ball is far smaller than its box, so on a board wider than tall it still goes from side to side
+  if (f.W > f.H) {
+    await putNova(page, -99999, f.H / 2, f.hi);
+    const left = (await ball(page)).x;
+    await putNova(page, 99999, f.H / 2, f.hi);
+    const right = (await ball(page)).x;
+    expect(right - left).toBeGreaterThan(Math.min(200, f.W - f.H));
+    expect(await ballInside(page)).toBe(true);
+  }
+  // a size near the board's height (the old limit was the box: here it can sit at the side)
+  const near = Math.min(f.hi, Math.round(f.H * 0.95));
+  await putNova(page, 99999, f.H / 2, near);
+  const b = await ball(page);
+  expect(b.x).toBeGreaterThan(f.W - near / 2);
+  // a saved place outside the board (a bigger screen before) comes back with the ball inside
+  await js(page, `store.set(NOVA_KEY,{x:${f.W + 500},y:-300,size:${f.lo},shown:true});NOVA.x=${f.W + 500};NOVA.y=-300;NOVA.want=${f.lo};novaClampAll(true);true`);
+  expect(await ballInside(page)).toBe(true);
+  expect(errors).toEqual([]);
+}]);
+
+boardBodies.push(['the captions stay inside the board: above Nova at the bottom edge, shifted in at a side', async (page, errors) => {
+  await novaUp(page);
+  const f = await fits(page);
+  await js(page, "novaCaption('Hey Nova, good morning.','You');novaCaption('Good morning. Ready when you are.','Nova');true");
+  const cap = () =>
+    js<{ top: number; bottom: number; left: number; right: number; ballTop: number; ballBottom: number; e: number }>(
+      page,
+      "(()=>{const c=NOVA.cap.getBoundingClientRect(),s=board.getBoundingClientRect(),r=novaBall(NOVA.size);return{top:c.top-s.top,bottom:c.bottom-s.top,left:c.left-s.left,right:c.right-s.left,ballTop:NOVA.y-r,ballBottom:NOVA.y+r,e:novaEdge()}})()",
+    );
+  try {
+    // in the middle: under the ball, as always
+    await putNova(page, f.W / 2, f.H / 2, f.lo);
+    let c = await cap();
+    expect(c.top).toBeGreaterThan(c.ballBottom - 2);
+    // at the bottom edge: above the ball, inside the board
+    await putNova(page, f.W / 2, 99999, f.lo);
+    c = await cap();
+    expect(c.bottom).toBeLessThanOrEqual(f.H - c.e + 0.5);
+    expect(c.top).toBeGreaterThanOrEqual(c.e - 0.5);
+    expect(c.bottom).toBeLessThanOrEqual(c.ballTop + 2);
+    // in the bottom left and right corners: shifted in from the side too
+    for (const x of [-99999, 99999]) {
+      await putNova(page, x, 99999, f.lo);
+      c = await cap();
+      expect(c.left).toBeGreaterThanOrEqual(c.e - 0.5);
+      expect(c.right).toBeLessThanOrEqual(f.W - c.e + 0.5);
+      expect(c.bottom).toBeLessThanOrEqual(f.H - c.e + 0.5);
+    }
+    // a drag moves them with Nova (no motion of their own: they are placed at once)
+    await putNova(page, f.W / 2, f.H / 2, f.lo);
+    expect(await js<string>(page, 'getComputedStyle(NOVA.cap).transitionProperty')).not.toMatch(/top|left|all/);
+  } finally {
+    await js(page, "novaCaption('');true");
+  }
   expect(errors).toEqual([]);
 }]);
 
@@ -1631,18 +1740,17 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await novaUp(page);
     const f = await fits(page);
     await putNova(page, f.W - 240, f.H - 240, 480);
-    const inside = () =>
-      js<boolean>(page, "(()=>{const n=NOVA.el.getBoundingClientRect(),b=board.getBoundingClientRect();return n.left>=b.left-0.5&&n.top>=b.top-0.5&&n.right<=b.left+board.clientWidth+0.5&&n.bottom<=b.top+board.clientHeight+0.5})()");
+    // the ball stays inside (its box may hang over the edge)
+    const inside = () => ballInside(page);
     await page.setViewportSize({ width: 900, height: 640 });
     await expect.poll(inside).toBe(true);
     const g = await fits(page);
     expect(await js<number>(page, 'NOVA.size')).toBe(Math.min(480, g.hi));
-    // a board smaller than 420: Nova takes the board's smaller side
+    // a small board: the size whose ball fits it (the box is bigger than the board then)
     await page.setViewportSize({ width: 820, height: 380 });
     await expect.poll(inside).toBe(true);
     const h = await fits(page);
-    expect(h.lo).toBeLessThan(420);
-    await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(Math.min(h.W, h.H));
+    await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(Math.min(480, h.hi));
     // a bigger board again: the size picked comes back
     await page.setViewportSize({ width: 1280, height: 800 });
     await expect.poll(() => js<number>(page, 'NOVA.size')).toBe(480);
@@ -1661,6 +1769,14 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
       `(()=>{const ring=(cv,px)=>{const W=cv.width,d=cv.getContext('2d').getImageData(0,0,W,W).data;let m=0;
         for(let y=0;y<W;y++)for(let x=0;x<W;x++){if(x>=px&&y>=px&&x<W-px&&y<W-px)continue;m=Math.max(m,d[(y*W+x)*4+3]);}return m;};
         return [ring(NOVA.cv,Math.ceil(${css}*NOVA.dpr)),ring(NOVA.tv,Math.ceil(${css}*NOVA.dpr/2))]})()`,
+    );
+  /** The farthest lit pixel of the dots' canvas from the middle, in CSS px, and novaBall for the size drawn. */
+  const drawnReach = (page: Page) =>
+    js<{ px: number; ball: number }>(
+      page,
+      `(()=>{const cv=NOVA.cv,W=cv.width,d=cv.getContext('2d').getImageData(0,0,W,W).data,c=W/2;let m=0;
+        for(let y=0;y<W;y++)for(let x=0;x<W;x++)if(d[(y*W+x)*4+3]>8)m=Math.max(m,Math.hypot(x+.5-c,y+.5-c));
+        return{px:m/NOVA.dpr,ball:novaBall(NOVA.cur)}})()`,
     );
   /** Bright gold pixels (and the hue of the light) in a ring 5 to 15% of the box from the middle. */
   const middleLight = (page: Page) =>
@@ -1698,6 +1814,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await js(page, "NOVA.live=true;novaCaption('Hey Nova, good morning.','You');novaCaption('Good morning.','Nova');novaSetState('speaking');novaLevel(1);true");
     await expect.poll(() => js<number>(page, 'NOVA.w.speaking')).toBeGreaterThan(0.99);
     await expect.poll(() => js<number>(page, 'NOVA.geo.disp')).toBeGreaterThan(0.95);
+    // how close the shapes come to novaBall (it is measured from the geometry, so some shape nearly reaches it)
+    let reach = 0;
     for (const size of [420, 1280]) {
       await putNova(page, f.W / 2, f.H / 2, size);
       // the drawn size follows on the next frame
@@ -1709,11 +1827,16 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
         const n = await frames(page);
         await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);
         expect(await edgeAlpha(page, 4), `${name} at ${size} px`).toEqual([0, 0]);
+        // the farthest dot drawn, at full level, is within the ball's radius the place is kept by (novaBall)
+        const far = await drawnReach(page);
+        expect(far.px, `${name} at ${size} px: drawn ${far.px} of ${far.ball}`).toBeLessThanOrEqual(far.ball);
+        reach = Math.max(reach, far.px / far.ball);
         expect((await middleLight(page)).gold, `${name} at ${size} px`).toBeGreaterThan(5);
         const g = await gaps(page);
         expect(g.cap, `${name} at ${size} px: gap to the captions`).toBeGreaterThan(6);
       }
     }
+    expect(reach).toBeGreaterThan(0.85);
     await js(page, "NOVA.live=false;novaCaption('');novaLevel(0);novaSetState('resting');true");
     expect(preview.consoleErrors).toEqual([]);
   });

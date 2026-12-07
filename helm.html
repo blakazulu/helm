@@ -12983,7 +12983,8 @@ async function novaIntroMaybe(force,tries=0){
    visible area (not scrolled with the board): NOVA.x / NOVA.y are its center, NOVA.size its size (NOVA.want is the
    size the user picked, NOVA.size that size fitted to the board), kept in canvas-terminal-nova 300 ms after the last
    change; SET.novaShow (Settings > Nova, Ctrl+Shift+Y) shows it and SET.nova turns Nova off. Drag it (a press moves
-   4 px before it drags), wheel over it to resize (420 to 1280, never more than the board), a click without a drag
+   4 px before it drags), wheel over it to resize (420 to 1280, never so big that the ball would not fit the board: novaSizes; the place keeps the
+   ball inside the board and may put the box over its edge: novaKeep), a click without a drag
    calls novaOnTalk. Only the round middle (.nova-hit) takes the mouse, so the windows around the sphere stay usable.
    Cost: no frame at all while it is hidden, while Helm is not visible, or while it rests and Helm is unfocused
    (mxAway) or reduced motion is on; 30 fps at rest, at most 60 otherwise; each shape is built once, on first use
@@ -13098,6 +13099,33 @@ const NOVA_SPIN={resting:.12,listening:.25,thinking:.6,working:.9,speaking:.5};
 const NOVA_SCALE={resting:.86,listening:.9,thinking:.89,working:.91,speaking:.92};
 const NOVA_K=.31;
 const NOVA_GOLD=[255,200,60];
+/* The ball's reach (the user, 2026-12-07: "why cant i move it to the top right? and if i make it bigger - its basically
+   stuck in the middle"): the place is kept by the ball, not by its box. A shape's farthest point is 1 (novaShape), 1.04
+   at a full voice level (NOVA_PULSE), seen through the camera (NOVA_CAM) at most 1.04 x cam / sqrt(cam^2 - 1.04^2) =
+   1.073 of that, times NOVA_K and the largest state scale: 0.306 of the box from the middle. The front dot's radius
+   (r0 x 1.36 x that perspective) and the bloom's blur (2.5 px) come on top (novaBall). The box, its glow and its
+   corners may hang over the board's edge: #surface clips them (overflow:clip), so nothing paints over the sidebar or
+   the top bar, and the bar of windows sits above Nova. novaKeep keeps the ball NOVA_EDGE px (at the default text size)
+   inside the board; novaSizes keeps a size whose ball fits it */
+const NOVA_CAM=4.2,NOVA_PULSE=.04,NOVA_EDGE=8;
+const NOVA_PERSP=(1+NOVA_PULSE)*NOVA_CAM/Math.sqrt(NOVA_CAM**2-(1+NOVA_PULSE)**2);
+const NOVA_REACH=NOVA_K*Math.max(...Object.values(NOVA_SCALE))*NOVA_PERSP;
+/* the ball's visible radius in a box of S px */
+const novaBall=S=>S*NOVA_REACH+Math.max(.75,S/1000)*1.36*NOVA_PERSP+2.5;
+const novaEdge=()=>NOVA_EDGE*(SET.size||13)/13;
+/* the sizes Nova may take on a board of W x H: up to the largest whose ball (and its margin) fits the board's smaller
+   side, never over NOVA_MAX; never under NOVA_MIN unless even that ball would not fit */
+function novaSizes(W,H){
+  const L=Math.min(W,H)/2-novaEdge()-2.5,fit=Math.max(1,Math.floor(Math.min(L/(NOVA_REACH+.00136*NOVA_PERSP),(L-.75*1.36*NOVA_PERSP)/NOVA_REACH)));
+  const lo=Math.min(NOVA_MIN,fit);return{lo,hi:Math.max(lo,Math.min(NOVA_MAX,fit))};
+}
+/* a center (x, y) moved so the ball of a box of S px stays inside a board of W x H, NOVA_EDGE px in; a board too small
+   for it gets it in its middle. Used by novaClampAll (showing, the board's resize, a saved place on load, the wheel,
+   nova_settings' size, the tour's hold) and the drag */
+function novaKeep(x,y,S,W,H){
+  const m=novaBall(S)+novaEdge();
+  return{x:W<2*m?W/2:clamp(m,x,W-m),y:H<2*m?H/2:clamp(m,y,H-m)};
+}
 /* a shape, built on first use and kept: resampled to NOVA_N dots, ordered by their angle around the vertical axis
    then height (so a morph travels coherently), and scaled so its farthest point (the sheet with its highest ripple)
    is 1 from the middle, which is what lets every shape fit Nova's box (novaRender) */
@@ -13218,8 +13246,8 @@ function novaRender(dt,reduce,F){
   if(G.mt<NOVA_MORPH||G.to.wave){novaBases(G,G.base,hi);P=G.base;}
   /* the farthest point is 1 (novaShape), 1.04 with the pulse: drawn at most 1.073 k from the middle (the camera's
      perspective), with k at most NOVA_K x 0.92: 0.306 of the box, above the captions */
-  const c=S/2,k=S*NOVA_K*scale,cam=4.2,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(.32),st=Math.sin(.32);
-  const r0=Math.max(.75,S/1000),pa=G.disp*.04,ph=G.t*2.4,R=G.R,ND=NOVA_DEPTH;
+  const c=S/2,k=S*NOVA_K*scale,cam=NOVA_CAM,cs=Math.cos(G.spin),sn=Math.sin(G.spin),ct=Math.cos(.32),st=Math.sin(.32);
+  const r0=Math.max(.75,S/1000),pa=G.disp*NOVA_PULSE,ph=G.t*2.4,R=G.R,ND=NOVA_DEPTH;
   /* sixteen depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth. In
      flight each depth has NOVA_FLY_A alpha steps instead (a dot dims as it nears the button), the fading dots with the rest */
   const B=[],FB=[],NA=F?NOVA_FLY_A:1;for(let b=0;b<ND*NA;b++){B.push(new Path2D());FB.push(!F&&hi>lo?new Path2D():null);}
@@ -13290,7 +13318,7 @@ function novaPlace(){
   if(!NOVA.cur)return;
   const d=NOVA.dpr||1,o=NOVA.org||{x:0,y:0},g=(v,b)=>(Math.round((v+b)*d)/d-b).toFixed(3);
   const tf=`translate(${g(NOVA.x-NOVA.cur/2,o.x)}px,${g(NOVA.y-NOVA.cur/2,o.y)}px)`;
-  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;}
+  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;novaCapFit();}
 }
 /* one drawn frame: the demo's script, the states' blend, the level, the size, then the swarm; dt 0 draws in place */
 function novaTick(now,dt){
@@ -13355,19 +13383,20 @@ function novaSync(){
   if(novaRun()){if(!NOVA.raf&&!NOVA.tm){NOVA.last=0;NOVA.lastTs=0;NOVA.raf=requestAnimationFrame(novaFrame);}}
   else{cancelAnimationFrame(NOVA.raf);clearTimeout(NOVA.tm);NOVA.raf=NOVA.tm=0;}
 }
-/* the size the board allows (never below what fits: a board under 420 px gives its smaller side), and the place
-   kept inside the board; from clampAll (the board's resize, the sidebar at rest), the wheel and showing it. moved:
-   the board may have moved on the page (clampAll, showing), so the pixel-grid origin is read again; never per wheel tick */
+/* the size the board allows (novaSizes: the ball fits the board) and the ball kept inside the board (novaKeep; the
+   box may hang over the edge); from clampAll (the board's resize, the sidebar at rest), the wheel, showing it and
+   nova_settings' size. moved: the board may have moved on the page (clampAll, showing), so the pixel-grid origin is
+   read again; never per wheel tick */
 function novaClampAll(moved){
   if(!NOVA.el)return;
   const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
-  const lo=Math.min(NOVA_MIN,W,H),hi=Math.max(lo,Math.min(NOVA_MAX,W,H));
+  const {lo,hi}=novaSizes(W,H);
   NOVA.size=Math.round(clamp(lo,NOVA.want,hi));
-  const h=NOVA.size/2;
-  NOVA.x=clamp(h,NOVA.x??W-h,W-h);NOVA.y=clamp(h,NOVA.y??H-h,H-h);
+  /* no place yet: the bottom right corner */
+  const p=novaKeep(NOVA.x??W,NOVA.y??H,NOVA.size,W,H);NOVA.x=p.x;NOVA.y=p.y;
   if(NOVA.el.hidden)return;
   if(moved||!NOVA.org)novaOrigin();
-  novaPlace();
+  novaPlace();novaCapFit(true);
   /* not drawing (resting while Helm is unfocused): one frame at the new size and place */
   if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}
 }
@@ -13392,7 +13421,24 @@ function novaCaption(text,who){
   if(who){const b=document.createElement('b');b.dir='ltr';b.textContent=who;kids.push(b);}
   kids.push(String(text));el.replaceChildren(...kids);el.classList.remove('off');c.classList.add('on');
   NOVA.capAt=performance.now();clearTimeout(NOVA.capT);NOVA.capT=0;
+  novaCapFit(true);
   if(!NOVA.live&&!NOVA.demo)novaCapFade();
+}
+/* The captions under Nova stay inside the board (2026-12-07; the ball may now sit at the board's edge with its box
+   over it): under the ball as before (84% down the box) when they fit, else above it, else as low as fits; sideways
+   shifted in. Placed at once, no motion of their own (their fade stays). measure: the text changed, so their size is
+   read again (once per caption update, at most 10 a second); a move or resize uses the size kept (NOVA.capWH) */
+function novaCapFit(measure){
+  const c=NOVA.cap;if(!c||!NOVA.el||c.parentNode!==NOVA.el)return;
+  if(measure||!NOVA.capWH)NOVA.capWH={w:c.offsetWidth,h:c.offsetHeight};
+  const S=NOVA.cur||NOVA.size,W=board.clientWidth,H=board.clientHeight,e=novaEdge(),{w,h}=NOVA.capWH;
+  if(!S||!W||!H)return;
+  const below=NOVA.y+S*.34,above=NOVA.y-S*.34-h;
+  const top=below+h<=H-e?below:above>=e?above:Math.max(e,H-e-h);
+  const cx=W<w+2*e?W/2:clamp(e+w/2,NOVA.x,W-e-w/2);
+  const pos=(cx-NOVA.x+S/2).toFixed(1)+'px|'+(top-NOVA.y+S/2).toFixed(1)+'px';
+  if(pos===NOVA.capPos)return;NOVA.capPos=pos;
+  const [l,t]=pos.split('|');c.style.left=l;c.style.top=t;
 }
 /* a new turn (your words after Nova's answer): the answer and any notice go */
 function novaTurn(){if(!NOVA.cap)return;NOVA.capSay.classList.add('off');NOVA.capNtc.classList.add('off');}
@@ -13520,7 +13566,9 @@ function novaFlyEnd(){
 function novaCapHome(){
   const c=NOVA.cap;if(!c)return;
   const home=novaVisible()?NOVA.el:NOVA.capDock;
-  if(c.parentNode!==home)home.appendChild(c);
+  if(c.parentNode!==home){home.appendChild(c);
+    /* under NOVA AI the dock's own CSS places them; back in Nova they are fitted to the board again */
+    c.style.left=c.style.top='';NOVA.capPos='';if(home===NOVA.el)novaCapFit(true);}
 }
 function novaSetState(s){if(!NOVA_STATES.includes(s))return;NOVA.state=s;novaSync();}
 function novaLevel(v){NOVA.lvIn=clamp(0,+v||0,1);}
@@ -13679,7 +13727,7 @@ function novaMount(){
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
     if(!d.moved&&Math.hypot(dx,dy)>4){d.moved=true;el.classList.add('drag');}
     if(!d.moved)return;
-    const h=NOVA.size/2;NOVA.x=clamp(h,d.cx+dx,board.clientWidth-h);NOVA.y=clamp(h,d.cy+dy,board.clientHeight-h);novaPlace();});
+    const p=novaKeep(d.cx+dx,d.cy+dy,NOVA.size,board.clientWidth,board.clientHeight);NOVA.x=p.x;NOVA.y=p.y;novaPlace();});
   const end=talk=>{const d=NOVA.drag;if(!d)return;NOVA.drag=null;el.classList.remove('drag');
     if(d.moved)novaPlaceSave();else if(talk)novaOnTalk(false,'nova');novaSync();};
   /* a right-click opens Nova's menu (before 2026-12-07 it did nothing) */
