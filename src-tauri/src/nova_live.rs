@@ -160,7 +160,7 @@ pub fn setup_message(o: &SetupOpts) -> Value {
     };
     let mut decls = vec![json!({
         "name": "end_conversation",
-        "description": "Ends the voice conversation when the user is done talking."
+        "description": "Ends this talk when the user says goodbye, that they are done, or to stop listening."
     })];
     decls.extend(o.tools.iter().cloned());
     json!({

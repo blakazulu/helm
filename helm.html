@@ -13687,6 +13687,8 @@ function novaEvent(id,m){
 function novaEnded(reason){
   /* calls still running are off: Rust answers none of them any more */
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
+  /* an approval Nova waited for goes with the talk (also after a goodbye, reason bye) */
+  NAP.apr=null;NAP.cap=null;
   NOVA.live=false;NOVA.stopWanted=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   /* a voice or style still waiting to switch is simply saved: the next talk starts with it */
   novaSavedSettle(null,false);
@@ -14185,7 +14187,7 @@ const NOVA_TOOLS={
     run:(a,ctx)=>novaAction(a,ctx)},
   /* the user, 2026-12-07: "each open window should get an id and description"; at once, no approval */
   list_windows:{
-    decl:{name:'list_windows',description:"Lists the open windows, each with its id (for helm_action's window), kind, title, project, state (a Claude window: working, waiting, idle or done; a terminal: running or idle), place in the bar, and whether it is in front, minimized or folded."},
+    decl:{name:'list_windows',description:"Lists the open windows, each with its id (for helm_action's window; a claude window's id is also send_to_claude's target), kind, title, project, state (a Claude window: working, waiting, idle or done; a terminal: running or idle), place in the bar, and whether it is in front, minimized or folded."},
     run:()=>{const order=hkOrder(),ts=tiles.filter(t=>hkLive(t));
       if(!ts.length)return{ok:true,said:'No windows are open.',count:0};
       const items=ts.map(novaWinInfo).sort((x,y)=>(x.bar??99)-(y.bar??99));
@@ -14600,12 +14602,19 @@ async function novaTypeWhenReady(t,text,name,ctx){
   })().catch(()=>{});
   return{ok:true,said:'Opened Claude in '+name+'. It is still starting; your instructions go in once it is ready (up to a minute).'};
 }
-/* the Claude window a spoken target names: a project's name, or "window 2" (its place in the bar, as Ctrl+Shift+2) */
+/* the Claude window a spoken target names: its id from list_windows ("w3"), a project's name, or "window 2" (its
+   place in the bar, as Ctrl+Shift+2). No target: the only Claude window, else the front window when it is a Claude
+   one, else the choices (never a guess) */
 async function novaWindow(target,ctx){
   const l=novaClaudes();if(!l.length)return{error:'No Claude window is open.'};
   const s=novaStr(target),n=/^(?:claude\s*)?(?:window\s*)?#?(\d{1,2})$/i.exec(s);
+  if(/^w\d+$/i.test(s)){const t=tiles.find(o=>o.wid===s.toLowerCase()&&hkLive(o));
+    if(!t)return{error:'No window has the id '+s.toLowerCase()+' now. Call list_windows for the open ones.'};
+    return l.includes(t)?{item:t,label:ckName(t)}:{error:'Window '+s.toLowerCase()+' is not a Claude window.'};}
   if(n){const t=hkOrder()[+n[1]-1];return l.includes(t)?{item:t,label:ckName(t)}:{error:'Window '+n[1]+' in the bar is not a Claude window.'};}
-  if(!s&&l.length===1)return{item:l[0],label:ckName(l[0])};
+  if(!s){if(l.length===1)return{item:l[0],label:ckName(l[0])};
+    if(l.includes(front))return{item:front,label:ckName(front)};
+    return{error:'More than one Claude window is open. Which one?',choices:novaWinCands().map(c=>c.label)};}
   const m=await novaMatch('window',s,null,ctx);if(!m.error||m.choices)return m;
   const p=await novaMatch('project',s,null,ctx);
   return p.error?m:{error:'No Claude window is open in '+p.label+'.'};
@@ -14628,7 +14637,7 @@ Object.assign(NOVA_TOOLS,{
       if(!ss.length)return{ok:true,said:'No recent Claude sessions'+where+'.'};
       return{ok:true,said:novaS(ss.length,'recent session','recent sessions')+where,items:ss.map((s,i)=>(i+1)+'. '+novaSessProj(s)+': '+novaSessName(s)+', '+ago(s.modifiedMs)),count:ss.length};}},
   open_claude:{
-    decl:{name:'open_claude',description:'Opens a new Claude Code window in a project. With instructions, types them into Claude and presses Enter once it is ready.',
+    decl:{name:'open_claude',description:'Opens a NEW Claude Code window in a project; with instructions, types them into Claude and presses Enter once it is ready. For a Claude window that is already open, use send_to_claude.',
       parameters:{type:'object',properties:{project:NOVA_PROJ,instructions:{type:'string',description:'What to ask Claude to do (optional)'}},required:['project']}},
     run:async(a,ctx)=>{
       const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;
@@ -14681,8 +14690,8 @@ Object.assign(NOVA_TOOLS,{
       const already=!open.length?'':' '+(open.length===1?'One was':open.length+' were')+' already open.';
       return{ok:true,said:(go.length===1?'Resumed '+novaSessName(go[0].s).slice(0,60)+'.':'Resumed '+go.length+' sessions.')+already};}},
   send_to_claude:{
-    decl:{name:'send_to_claude',description:'Types instructions into an open Claude window and presses Enter, only when Claude is idle at its input box; never answers its questions.',
-      parameters:{type:'object',properties:{target:{type:'string',description:'The project of the Claude window, or "window 2"'},instructions:{type:'string',description:'What to tell Claude'}},required:['target','instructions']}},
+    decl:{name:'send_to_claude',description:'When the user says to write, type, tell, ask or send something to Claude: types it into a Claude window that is already open (also one open_claude just opened) and presses Enter. Only when Claude is idle at its input box; never answers its questions.',
+      parameters:{type:'object',properties:{target:{type:'string',description:'Which Claude window (optional): its project, its id from list_windows ("w3") or "window 2". Leave out for the front or only one'},instructions:{type:'string',description:'What to tell Claude, in the user\'s words'}},required:['instructions']}},
     run:async(a,ctx)=>{
       const text=novaClean(a.instructions);if(!text)return{error:'Say what to send.'};
       const w=await novaWindow(a.target,ctx);if(w.error)return w;const t=w.item;

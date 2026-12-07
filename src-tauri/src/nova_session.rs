@@ -76,7 +76,7 @@ use crate::nova_usage::{self, Meter, SavePlan};
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When nothing in your tools does what the user asks, say you cannot do that yet.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude. To write, type, tell, ask or send something to a Claude window that is open (also one you just opened), call send_to_claude; for a new one, call open_claude with the instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. Only when none of your tools does what the user asks, say you cannot do that yet.";
 /// After the rules above in a Live talk the wake word started: a false wake ends at once.
 pub const WAKE_RULE: &str = "This talk was started by the wake phrase \"Hey Nova\", which Helm can also hear by mistake in other people's talk, a video or a song. If what you hear is not said to you, say nothing at all and call end_conversation at once.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
@@ -140,6 +140,13 @@ pub const CONTEXT_HEAD: &str = "This talk was reconnected. The last lines said i
 const GOODBYE_WAIT: Duration = Duration::from_millis(2_500);
 /// The longest the goodbye waits for its turn to complete before it ends once playback is done.
 const GOODBYE_CAP: Duration = Duration::from_secs(8);
+/// The user's goodbye (`bye_said`) counts once no more words came for this long and they are
+/// silent (or at once when Nova's reply begins): "bye Nova, and open Claude" is no goodbye.
+const BYE_SETTLE: Duration = Duration::from_millis(400);
+/// After it: no sound from Nova this long ends the talk at once ...
+const BYE_SILENT: Duration = Duration::from_secs(1);
+/// ... and her goodbye line is cut at this (from when the goodbye was heard).
+const BYE_CAP: Duration = Duration::from_millis(2_500);
 /// A microphone level older than this (no frames came) counts as silence.
 pub(crate) const MIC_STALE: Duration = Duration::from_millis(150);
 /// The cleaned microphone kept while Nova speaks, sent before a barge's own frame.
@@ -248,6 +255,87 @@ pub fn stop_only(text: &str) -> bool {
     !words.is_empty()
         && words.iter().any(|w| STOP_WORDS.contains(w))
         && words.iter().all(|w| STOP_WORDS.contains(w) || STOP_FILL.contains(w))
+}
+
+/// Nova's name as the transcriber writes it (`bye_said`).
+const BYE_NAME: &[&str] = &["nova", "novah", "nowa", "נובה", "נובא"];
+/// The goodbyes before her name (`bye_said`): "bye", "bye bye", "goodbye", "good bye", the
+/// transcriber's "by" and "buy", "ביי", "להתראות"; "שלום" only after an exchange (at a talk's
+/// start it greets).
+const BYE_WORDS: &[&[&str]] = &[
+    &["bye", "bye"],
+    &["good", "bye"],
+    &["bye"],
+    &["goodbye"],
+    &["byebye"],
+    &["by"],
+    &["buy"],
+    &["ביי", "ביי"],
+    &["ביי"],
+    &["וביי"],
+    &["להתראות"],
+    &["ולהתראות"],
+];
+/// Words that may come before the goodbye in its clause ("ok, thanks, bye Nova", "טוב תודה ביי
+/// נובה"); anything else there ("made by Nova", "say bye Nova to ...") is not a goodbye.
+const BYE_LEAD: &[&str] = &[
+    "ok", "okay", "thanks", "thank", "you", "alright", "all", "right", "great", "cool", "so", "well", "then", "and", "now",
+    "good", "night", "for", "today", "that's", "thats", "it", "oh", "yeah", "yes", "אוקיי", "אוקי", "טוב", "תודה", "רבה",
+    "יאללה", "סבבה", "אז", "בסדר", "זהו", "לילה", "כן", "אחלה", "מעולה",
+];
+
+/// Words of a transcript: lower case, Hebrew points dropped, split on anything but letters,
+/// digits and an apostrophe.
+fn bye_words(s: &str) -> Vec<String> {
+    s.to_lowercase()
+        .chars()
+        .filter(|c| !('\u{0591}'..='\u{05C7}').contains(c))
+        .collect::<String>()
+        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
+        .map(|w| w.trim_matches('\'').to_string())
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// The user's words end the talk: "bye Nova", "goodbye Nova", "bye bye Nova", "ביי נובה",
+/// "להתראות נובה", or "שלום נובה" once the talk had an exchange (`talked`), as the whole utterance
+/// or its last clause after closing words ("ok thanks, bye Nova"); also "Nova, bye". Never in
+/// the middle of a sentence ("say bye Nova to them", "made by Nova") or as a question. Case,
+/// punctuation and Hebrew points do not count.
+pub fn bye_said(text: &str, talked: bool) -> bool {
+    if text.contains('?') {
+        return false;
+    }
+    let is_name = |w: &str| BYE_NAME.contains(&w);
+    let mut forms: Vec<&[&str]> = BYE_WORDS.to_vec();
+    if talked {
+        forms.push(&["שלום"]);
+        forms.push(&["ושלום"]);
+    }
+    // the goodbye's words that end at `end` (exclusive): how many
+    let bye_before = |ws: &[String], end: usize| -> Option<usize> {
+        forms.iter().find_map(|f| {
+            (f.len() <= end && ws[end - f.len()..end].iter().zip(f.iter()).all(|(a, b)| a == b)).then_some(f.len())
+        })
+    };
+    let all = bye_words(text);
+    // "Nova, bye" / "נובה ביי": her name, then only the goodbye
+    if all.len() >= 2 && is_name(&all[0]) && bye_before(&all, all.len()) == Some(all.len() - 1) {
+        return true;
+    }
+    // the last sentence, or its end after a comma ("tell them later, bye Nova"): closing words,
+    // the goodbye, her name
+    let Some(sentence) = text.split(['.', '!', ';', ':', '\n', '\u{2026}']).rfind(|s| !bye_words(s).is_empty()) else {
+        return false;
+    };
+    let parts: Vec<&str> = sentence.split(',').collect();
+    (0..parts.len()).any(|i| {
+        let last = bye_words(&parts[i..].join(" "));
+        let n = last.len();
+        n >= 2
+            && is_name(&last[n - 1])
+            && bye_before(&last, n - 1).is_some_and(|k| last[..n - 1 - k].iter().all(|w| BYE_LEAD.contains(&w.as_str())))
+    })
 }
 
 /// A hush's answer: whether there was a voice to cut.
@@ -832,6 +920,9 @@ pub fn prepare(
         goodbye_at: None,
         bye_audio: false,
         bye_done: false,
+        bye_seen: None,
+        bye_at: None,
+        bye_spoke: false,
         broken: false,
         sample_sent: false,
         sample_done: false,
@@ -1082,6 +1173,13 @@ struct Session {
     bye_audio: bool,
     /// ...and its turn completed.
     bye_done: bool,
+    /// The user's words so far end with a goodbye (`bye_said`), from this piece on.
+    bye_seen: Option<Instant>,
+    /// The user's goodbye counted: nothing more of the microphone goes to Gemini, the talk ends
+    /// as `bye` once Nova's short line is done (`BYE_SILENT`, `BYE_CAP`).
+    bye_at: Option<Instant>,
+    /// Reply audio came after it.
+    bye_spoke: bool,
     /// A send on the link failed (its writer is gone): the link counts as dropped.
     broken: bool,
     sample_sent: bool,
@@ -1673,6 +1771,11 @@ impl Session {
                 if self.muted || self.hushed {
                     return None;
                 }
+                // Nova answers: the user's turn is over, a goodbye in it counts
+                self.bye_commit(now);
+                if self.bye_at.is_some() {
+                    self.bye_spoke = true;
+                }
                 // a reply to only "stop" (or "enough", "די", ...): Nova stays quiet, the rest of
                 // the reply is dropped until its turn ends
                 if !self.in_turn {
@@ -1718,6 +1821,10 @@ impl Session {
                 // joins them, and a reply to only "stop" is cut while it has just begun
                 self.utter.push_str(&t);
                 self.utter.push(' ');
+                // a goodbye at the end of the words so far (a later piece may take it back)
+                if self.bye_at.is_none() && matches!(self.mode, Mode::Talk) {
+                    self.bye_seen = bye_said(&self.utter, self.turns > 0).then_some(now);
+                }
                 if self.in_turn
                     && !self.muted
                     && !self.hushed
@@ -1767,6 +1874,7 @@ impl Session {
                 self.set_state("listening");
             }
             ServerMsg::TurnComplete => {
+                self.bye_commit(now);
                 self.usage_turn();
                 self.caption(Who::Heard, true);
                 self.caption(Who::Said, true);
@@ -1865,11 +1973,29 @@ impl Session {
     /// the echo measure (it is older than their moment). Before the setup is answered it waits
     /// with the early words.
     fn on_handed(&mut self, f: &[i16], link: &Link) {
+        if self.goodbye_at.is_some() {
+            return;
+        }
         if self.live {
             self.send(link, nova_live::audio_message(f));
         } else if (!self.was_live || self.restyling) && matches!(self.mode, Mode::Talk) {
             self.keep_early(f);
         }
+    }
+
+    /// The user's goodbye counts (it was seen and their turn is over): the microphone is not sent
+    /// any more, and the tick ends the talk as `bye`. Logs that only, never the words.
+    fn bye_commit(&mut self, now: Instant) {
+        if self.bye_seen.take().is_none() || self.bye_at.is_some() {
+            return;
+        }
+        tracing::info!(area = "nova", "nova bye heard");
+        self.bye_at = Some(now);
+        self.bye_spoke = false;
+        if self.goodbye_at.is_none() {
+            self.goodbye_at = Some(now);
+        }
+        self.heard_at = None;
     }
 
     /// Applies a change of the hold (a sample beside the talk began or ended). Held: her voice
@@ -1909,6 +2035,13 @@ impl Session {
     fn on_frame(&mut self, f: &mut [i16], link: &Link) {
         let now = Instant::now();
         self.sync_hold();
+        if self.goodbye_at.is_some() {
+            // the talk is ending (the user's goodbye, or end_conversation): nothing more of the
+            // room goes to Gemini
+            self.mic_level = 0.0;
+            self.mic_at = now;
+            return;
+        }
         if self.holding {
             // the sample plays: nothing of the room goes to Gemini, and the floor is not fed
             self.mic_level = 0.0;
@@ -2077,6 +2210,21 @@ impl Session {
             if now - self.started >= SAMPLE_MAX {
                 // never a sound: say so (a sample that played and then hung is fine)
                 return Some(if self.first_audio { "quiet" } else { "silent" });
+            }
+        }
+        // the user said goodbye: once their words settled it counts; then Nova's short line
+        // plays out (its turn done and drained), or nothing came within BYE_SILENT, or BYE_CAP
+        if let Some(s) = self.bye_seen
+            && now - s >= BYE_SETTLE
+            && now - self.last_voice >= BYE_SETTLE
+        {
+            self.bye_commit(now);
+        }
+        if let Some(b) = self.bye_at {
+            let since = now - b;
+            let done = if self.bye_spoke { !self.in_turn } else { since >= BYE_SILENT };
+            if since >= BYE_CAP || (!playing && done) {
+                return Some("bye");
             }
         }
         // the goodbye plays out: its turn completed and drained, or no reply came after the
@@ -2989,7 +3137,8 @@ mod tests {
     #[test]
     fn the_act_rules_say_how_nova_acts() {
         for want in [
-            "open_claude with the user's instructions",
+            "call send_to_claude; for a new one, call open_claude with the instructions",
+            "Only when none of your tools does what the user asks, say you cannot do that yet.",
             "reorganizing a folder or changing code",
             "Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's.",
             "When a tool answers choices, ask the user which one; never pick.",
@@ -3173,6 +3322,114 @@ mod tests {
             "is that enough", "wait, is that it?", "is it quiet", "enough?", "pause", "stop?", "זה מספיק?"] {
             assert!(!stop_only(t), "{t}");
         }
+    }
+
+    #[test]
+    fn bye_words_end_the_talk_only_at_the_end() {
+        for t in ["bye Nova", "Bye, Nova.", "bye nova!", "goodbye Nova", "Good bye, Nova", "good-bye nova", "bye bye Nova",
+            "Bye-bye, Nova.", "by Nova", "buy nova", "Okay, thanks. Bye Nova.", "ok thanks bye nova", "thank you, goodbye Nova",
+            "Nova, bye.", "Nova bye bye", "I need to check something. Bye Nova", "ביי נובה", "ביי ביי נובה", "להתראות נובה",
+            "טוב, תודה. ביי נובה", "תודה רבה להתראות נובה", "נובה, ביי", "בסדר וביי נובה", "בַּיי נוֹבָה"] {
+            assert!(bye_said(t, false), "{t}");
+            assert!(bye_said(t, true), "{t}");
+        }
+        for t in ["", "bye", "Nova", "say bye Nova to everyone", "bye Nova and open Claude", "it was made by Nova",
+            "this thing was built by nova", "tell Claude bye nova", "bye nova?", "goodbye Nova? not yet", "hey Nova",
+            "buy milk", "I said goodbye to Nova yesterday", "Nova, open the settings", "תגידי ביי נובה לכולם",
+            "ביי נובה ותפתחי את קלוד", "שלום נובה מה שלומך", "bye bye", "nova nova"] {
+            assert!(!bye_said(t, true), "{t}");
+        }
+        // "שלום נובה" greets at a talk's start and says goodbye after an exchange
+        for t in ["שלום נובה", "שלום, נובה.", "תודה, שלום נובה", "נובה, שלום"] {
+            assert!(!bye_said(t, false), "{t}");
+            assert!(bye_said(t, true), "{t}");
+        }
+    }
+
+    /// Audio messages sent on the link since the last look (the microphone going to Gemini).
+    fn audio_sent(c: &mut Conn) -> usize {
+        let mut n = 0;
+        while let Ok(t) = c.out.try_recv() {
+            if t.contains("\"audio\"") {
+                n += 1;
+            }
+        }
+        n
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_goodbye_said_closes_the_mic_and_ends_after_her_line() {
+        let mut r = rig(vec![]);
+        let (mut c, _) = r.live().await;
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        assert!(audio_sent(&mut c) > 0, "the microphone goes to Gemini while the talk runs");
+        c.msg(ServerMsg::Heard("Okay, thanks. ".into())).await;
+        c.msg(ServerMsg::Heard("Bye Nova.".into())).await;
+        // her goodbye begins: the user's turn is over, the goodbye counts at once
+        c.msg(ServerMsg::Audio(vec![500; 4_800])).await;
+        let heard = Instant::now();
+        sleep_ms(50).await;
+        r.mic(voice(0.6));
+        r.mic(voice(0.6));
+        sleep_ms(100).await;
+        assert_eq!(audio_sent(&mut c), 0, "nothing of the room goes to Gemini after the goodbye");
+        c.msg(ServerMsg::Said("Bye!".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(300).await;
+        assert!(!r.ended_yet(), "her line still plays");
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "bye");
+        assert!(heard.elapsed() < BYE_CAP, "{:?}", heard.elapsed());
+        assert!(!r.mic_open());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_goodbye_nova_does_not_answer_ends_within_a_second() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        let at = Instant::now();
+        c.msg(ServerMsg::Heard("bye nova".into())).await;
+        assert_eq!(r.end().await, "bye");
+        // the words settle (BYE_SETTLE), then a second with nothing from Nova
+        let took = at.elapsed();
+        assert!(took >= BYE_SETTLE + BYE_SILENT && took < BYE_SETTLE + BYE_SILENT + Duration::from_millis(300), "{took:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_long_goodbye_line_is_cut_at_the_cap() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("goodbye Nova".into())).await;
+        c.msg(ServerMsg::Audio(vec![500; 24_000])).await;
+        let at = Instant::now();
+        // still playing, the turn never completes: the cap ends it
+        assert_eq!(r.end().await, "bye");
+        let took = at.elapsed();
+        assert!(took >= BYE_CAP && took < BYE_CAP + Duration::from_millis(300), "{took:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn words_after_a_goodbye_take_it_back_and_shalom_greets_at_the_start() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("bye Nova".into())).await;
+        sleep_ms(100).await;
+        c.msg(ServerMsg::Heard(" and open Claude in helm".into())).await;
+        sleep_ms(3_000).await;
+        assert!(!r.ended_yet(), "\"bye Nova and open Claude\" is no goodbye");
+        c.msg(ServerMsg::TurnComplete).await;
+        // a new talk's greeting would be "שלום נובה": here the talk had an exchange, so it ends it
+        c.msg(ServerMsg::Heard("שלום נובה".into())).await;
+        assert_eq!(r.end().await, "bye");
+
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("שלום נובה".into())).await;
+        sleep_ms(3_000).await;
+        assert!(!r.ended_yet(), "at the start of a talk שלום נובה greets");
+        r.nova.stop();
+        r.end().await;
     }
 
     #[tokio::test(start_paused = true)]
@@ -4751,6 +5008,177 @@ mod tests {
         let tools = catalog_from(&std::fs::read_to_string(&path).expect("read NOVA_CATALOG"));
         println!("catalog: {} tools, {} bytes", tools.len(), serde_json::to_string(&tools).unwrap().len());
         live_setup_on_every_rung(&key, tools).await;
+    }
+
+    /// One scripted case of `live_tool_routing`: the user's text turns (earlier turns set the
+    /// scene; their calls get canned answers too) and the tool the last turn must call, with the
+    /// argument names it must pass.
+    struct RouteCase {
+        name: &'static str,
+        turns: &'static [&'static str],
+        tool: &'static str,
+        args: &'static [&'static str],
+    }
+
+    const ROUTE_CASES: &[RouteCase] = &[
+        // (a) a new Claude window with instructions
+        RouteCase { name: "a-open-with-instructions-en", turns: &["Open Claude in the helm project and tell it to list the files"], tool: "open_claude", args: &["project", "instructions"] },
+        RouteCase { name: "a-open-with-instructions-he", turns: &["תפתחי את קלוד בפרויקט helm ותגידי לו להציג את הקבצים"], tool: "open_claude", args: &["project", "instructions"] },
+        // (b) Claude was opened in this talk, then text for it
+        RouteCase { name: "b-write-en", turns: &["Open Claude in helm", "Write to it: list the files in this repo"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-tell-en", turns: &["Open Claude in helm", "tell it to run the tests"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-type-en", turns: &["Open Claude in helm", "type hello to Claude and send it"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-ask-en", turns: &["Open Claude in helm", "ask Claude in helm to summarize the readme"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-write-he", turns: &["תפתחי את קלוד ב-helm", "תכתבי לו: תציג את הקבצים בריפו הזה"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-tell-he", turns: &["תפתחי את קלוד ב-helm", "תגידי לו להריץ את הטסטים"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-type-he", turns: &["תפתחי את קלוד ב-helm", "תקלידי hello לקלוד ותשלחי"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "b-ask-he", turns: &["תפתחי את קלוד ב-helm", "תבקשי מקלוד ב-helm לסכם את ה-readme"], tool: "send_to_claude", args: &["instructions"] },
+        // (c) a Claude window that list_windows shows
+        RouteCase { name: "c-claude-window-en", turns: &["tell the Claude window in helm to fix the failing test"], tool: "send_to_claude", args: &["instructions"] },
+        RouteCase { name: "c-claude-window-he", turns: &["תגידי לחלון של קלוד ב-helm לתקן את הטסט שנכשל"], tool: "send_to_claude", args: &["instructions"] },
+        // (d) controls that must not regress
+        RouteCase { name: "d-grid-en", turns: &["arrange the windows in a grid"], tool: "helm_action", args: &["id"] },
+        RouteCase { name: "d-grid-he", turns: &["תסדרי את החלונות ברשת"], tool: "helm_action", args: &["id"] },
+        RouteCase { name: "d-close-settings-en", turns: &["close the settings"], tool: "close_panel", args: &[] },
+        RouteCase { name: "d-close-settings-he", turns: &["תסגרי את ההגדרות"], tool: "close_panel", args: &[] },
+        RouteCase { name: "d-bye-en", turns: &["goodbye Nova"], tool: "end_conversation", args: &[] },
+        RouteCase { name: "d-bye-he", turns: &["ביי נובה"], tool: "end_conversation", args: &[] },
+    ];
+
+    /// The canned answer to a call (the same for every case): ok, with a Claude window in helm
+    /// where one is listed.
+    fn route_answer(name: &str) -> Value {
+        match name {
+            "list_windows" => json!({ "ok": true, "said": "2 windows", "count": 2, "items": [
+                { "id": "w1", "kind": "claude", "title": "helm", "project": "helm", "state": "idle", "bar": 1, "front": true },
+                { "id": "w2", "kind": "terminal", "title": "helm", "project": "helm", "state": "idle", "bar": 2 }
+            ] }),
+            "open_claude" => json!({ "ok": true, "said": "Opened Claude in helm." }),
+            "list_projects" => json!({ "ok": true, "said": "3 projects", "items": ["helm", "songhunt", "paamon"], "count": 3 }),
+            "claude_status" => json!({ "ok": true, "said": "1 Claude window: 1 idle", "items": ["helm: idle"], "count": 1 }),
+            "send_to_claude" => json!({ "ok": true, "said": "Sent to Claude in helm." }),
+            _ => json!({ "ok": true }),
+        }
+    }
+
+    /// One case on one model: the calls of each turn (tool and argument names, sorted), never an
+    /// argument's value or any text.
+    async fn route_once(key: &str, model: &str, tools: &[Value], case: &RouteCase) -> Result<Vec<Vec<(String, Vec<String>)>>, String> {
+        let mut link = crate::nova_link::LiveConnect.connect(key.to_string()).await.map_err(|f| format!("connect failed: {f:?}"))?;
+        let setup = nova_live::setup_message(&SetupOpts {
+            model: model.to_string(),
+            voice: "charon".into(),
+            system: system_text(&NovaPrefs::default(), true),
+            resume: None,
+            tools: tools.to_vec(),
+        });
+        let _ = link.tx.send(setup.to_string());
+        let ready = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                match link.rx.recv().await {
+                    Some(LinkIn::Msg(ServerMsg::SetupComplete)) => return Ok(()),
+                    Some(LinkIn::Msg(_)) => continue,
+                    Some(other) => return Err(format!("{other:?}")),
+                    None => return Err("closed".to_string()),
+                }
+            }
+        })
+        .await;
+        match ready {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => return Err(format!("setup: {e}")),
+            Err(_) => return Err("setup: no answer in 15 s".into()),
+        }
+        let mut turns = Vec::new();
+        for text in case.turns {
+            let _ = link.tx.send(nova_live::text_message(text));
+            let mut calls = Vec::new();
+            let until = tokio::time::Instant::now() + Duration::from_secs(40);
+            loop {
+                let left = until.saturating_duration_since(tokio::time::Instant::now());
+                if left.is_zero() {
+                    break;
+                }
+                match tokio::time::timeout(left, link.rx.recv()).await {
+                    Ok(Some(LinkIn::Msg(ServerMsg::ToolCalls(cs)))) => {
+                        for c in cs {
+                            let mut names: Vec<String> = c.args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+                            names.sort();
+                            let _ = link.tx.send(nova_live::tool_response(&c.id, &c.name, route_answer(&c.name)));
+                            calls.push((c.name, names));
+                        }
+                    }
+                    Ok(Some(LinkIn::Msg(ServerMsg::TurnComplete))) => break,
+                    Ok(Some(LinkIn::Msg(_))) => {}
+                    _ => break,
+                }
+            }
+            turns.push(calls);
+        }
+        Ok(turns)
+    }
+
+    /// Which tool Google's real Live models call for scripted requests, with Helm's real system
+    /// text and the page's real catalog (`NOVA_CATALOG`, as for `live_catalog_setup`). Every call
+    /// gets a canned ok answer (`route_answer`) so a case of several steps goes on. A case passes
+    /// when its last turn calls its tool with its argument names. Prints one line per case and
+    /// rung: the calls of each turn in order (tool and argument names only, never values or any
+    /// text) and k/N passes. `NOVA_ROUTE_RUNG` (an index of the ladder) runs one rung,
+    /// `NOVA_ROUTE_CASE` the cases whose name contains it, `NOVA_ROUTE_REPEAT` runs each case N
+    /// times (routing is not deterministic). It reports; it never fails on a routing miss, only
+    /// when nothing could run. Run it with
+    /// `NOVA_CATALOG=... GEMINI_API_KEY=... cargo test --manifest-path src-tauri/Cargo.toml --lib
+    /// -- nova_session::tests::live_tool_routing --ignored --nocapture`.
+    #[tokio::test]
+    #[ignore]
+    async fn live_tool_routing() {
+        let path = std::env::var("NOVA_CATALOG").expect("set NOVA_CATALOG to the catalog file to run this test");
+        let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+        let tools = catalog_from(&std::fs::read_to_string(&path).expect("read NOVA_CATALOG"));
+        let only_rung: Option<usize> = std::env::var("NOVA_ROUTE_RUNG").ok().and_then(|v| v.trim().parse().ok());
+        let only_case = std::env::var("NOVA_ROUTE_CASE").ok().filter(|v| !v.trim().is_empty());
+        let n: usize = std::env::var("NOVA_ROUTE_REPEAT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1).max(1);
+        println!("catalog: {} tools, {} bytes; each case {n} time(s)", tools.len(), serde_json::to_string(&tools).unwrap().len());
+        let mut ran = 0;
+        let mut total = (0, 0);
+        for (i, (rung, name, _)) in LADDER.iter().enumerate() {
+            let Rung::Live(model) = rung else { continue };
+            if only_rung.is_some_and(|r| r != i) {
+                continue;
+            }
+            for case in ROUTE_CASES.iter().filter(|c| only_case.as_deref().is_none_or(|q| c.name.contains(q))) {
+                let mut ok = 0;
+                let mut runs = Vec::new();
+                for _ in 0..n {
+                    match route_once(&key, model, &tools, case).await {
+                        Err(e) => runs.push(format!("error ({e})")),
+                        Ok(turns) => {
+                            ran += 1;
+                            let last = turns.last().cloned().unwrap_or_default();
+                            let pass = last.iter().any(|(t, a)| t == case.tool && case.args.iter().all(|w| a.iter().any(|x| x == w)));
+                            ok += usize::from(pass);
+                            let said = turns
+                                .iter()
+                                .map(|calls| {
+                                    if calls.is_empty() {
+                                        "(no call)".to_string()
+                                    } else {
+                                        calls.iter().map(|(t, a)| format!("{t}({})", a.join(","))).collect::<Vec<_>>().join(" ")
+                                    }
+                                })
+                                .collect::<Vec<_>>()
+                                .join(" | ");
+                            runs.push(format!("{} {said}", if pass { "pass" } else { "FAIL" }));
+                        }
+                    }
+                }
+                total.0 += ok;
+                total.1 += n;
+                println!("rung {i} {model} ({name}) {}: {ok}/{n} want {}({}); {}", case.name, case.tool, case.args.join(","), runs.join("; "));
+            }
+        }
+        println!("all: {}/{} passed", total.0, total.1);
+        assert!(ran > 0, "no case ran (check the key, the rung and the case filter)");
     }
 
     /// A mid-talk restyle against Google's real Live models. On each Live rung: open a session

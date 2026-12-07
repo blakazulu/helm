@@ -1575,6 +1575,24 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     }
     expect(app.consoleErrors).toEqual([]);
   });
+
+  // Rust matches the goodbye ("bye Nova", "ביי נובה", ...) on the user's words (nova_session::bye_said, its unit tests)
+  // and ends the talk as bye; the page treats it as any end and drops an approval Nova was waiting for
+  test('a talk ended by a goodbye (reason bye) ends like any talk and takes back a waiting approval', async ({ app }) => {
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    await js(page, "NOVA.live=true;window.__id=++NOVA.sess;NAP.apr={tool:'close_panel',key:'close_panel|settings',phrase:'I approve closing settings',words:['settings'],at:performance.now(),sess:NOVA.sess};true");
+    await js(page, "novaEvent(__id,{t:'heard',text:'Bye Nova.',done:true});true");
+    await js(page, "novaEvent(__id,{t:'said',text:'Bye!',done:true});true");
+    await js(page, "novaEvent(__id,{t:'ended',reason:'bye'});true");
+    expect(await js<boolean>(page, 'NOVA.live')).toBe(false);
+    expect(await js<boolean>(page, 'NAP.apr===null')).toBe(true);
+    expect(await ended(page)).toBe('bye');
+    await expect.poll(() => js<boolean>(page, "log.text().includes('session ended')&&/reason=\"?bye/.test(log.text())")).toBe(true);
+    // the log never carries what was said
+    expect(await js<boolean>(page, "log.text().includes('Bye Nova')")).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
 });
 
 /*

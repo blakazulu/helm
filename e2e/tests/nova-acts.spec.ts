@@ -707,7 +707,10 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   expect(by.resume_claude.parameters.required).toBeUndefined();
   expect(by.resume_claude.parameters.properties.which.type).toBe('array');
   expect(by.resume_claude.parameters.properties.count.type).toBe('integer');
-  expect(by.send_to_claude.parameters.required).toEqual(['target', 'instructions']);
+  // the target is optional (the front or only Claude window); the tools say which one is for an open window
+  expect(by.send_to_claude.parameters.required).toEqual(['instructions']);
+  expect(by.send_to_claude.description).toMatch(/already open/);
+  expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();
   expect(JSON.stringify(await js(page, 'novaTools(true)')).length).toBeLessThan(16_000);
   expect(errors).toEqual([]);
@@ -1079,6 +1082,17 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       const sent = await run(page, 'send_to_claude', { target: 'אלפא', instructions: 'push' });
       expect(sent).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
       await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push']);
+      // by its id from list_windows; with no target and several Claude windows: the front one if it is Claude, else
+      // the choices (never a guess)
+      const wid = await js<string>(page, `${claudeIn(alpha)}.wid`);
+      await expect.poll(() => js<string>(page, `${claudeIn(alpha)}?.ag?.st`), { timeout: 30_000 }).toMatch(/idle|done/);
+      expect(await run(page, 'send_to_claude', { target: wid, instructions: 'push' })).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
+      await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push', 'push']);
+      expect((await run(page, 'send_to_claude', { target: 'w999', instructions: 'push' })).error).toContain('No window has the id');
+      await js(page, "front=tiles.find(t=>t.kind!=='agent'&&hkLive(t))||null;true");
+      const pick = await run(page, 'send_to_claude', { instructions: 'push' });
+      expect(pick.error).toContain('Which one');
+      expect((pick as Answer & { choices: string[] }).choices.length).toBeGreaterThan(1);
       // a project without a Claude window, and nothing to send
       fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
       expect((await run(page, 'send_to_claude', { target: 'gamma-two', instructions: 'hi' })).error).toBe('No Claude window is open in gamma-two.');

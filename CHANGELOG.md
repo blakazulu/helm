@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- Say "bye Nova" (or "goodbye Nova", "ביי נובה", "להתראות נובה") to end a talk: the microphone stops at once, Nova says a short goodbye and the talk ends within a few seconds; "Hey Nova" listens again right after.
 - Right-click Nova, or the NOVA AI button, for Nova's menu: start or end a talk, hide or show Nova, show what you and Nova say, Wake on Hey Nova (once its model is installed) and Nova settings. On the button, the menu key or Shift+F10 opens it too.
 - Full screen: F11 gives Helm the whole screen, from anywhere, a terminal included. The top bar slides away and comes back while the pointer rests at the top edge of the screen; during a talk with Nova it stays, so the red NOVA AI button is always in sight. F11 again, or the top bar's restore button, leaves full screen and the window is as it was before, maximized or not; Esc does not leave it. A short note says how to leave, Full screen is also at the end of the board's right-click menu, and Nova can do it ("go full screen"). In the demo it is the browser's full screen.
 
@@ -53,6 +54,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Asking Nova to write, tell or send something to a Claude window that is already open ("tell it to run the tests") works again: she types it into that Claude window, also one she just opened, instead of saying she cannot. She also finds a Claude window by the id she reads from the window list, and with several Claude windows open and none named she uses the front one or asks which.
 - Nova goes all the way into the corners and to the edges of the board: her place is kept by the glowing ball, not by the square around it, so she can sit in the top right corner, and a big Nova can still be moved sideways instead of being stuck in the middle. Her captions stay on the board too: at the bottom edge they show above her.
 - Wake on Hey Nova is now on by default, also on installs that had it off without anyone turning it off. It listens once the wake word model files are in place and a Google AI key is saved; until then Settings > Nova says what is missing and nothing listens. Turning it off in Settings > Nova (or asking Nova) keeps it off.
 - A new voice or personality picked during a talk with Nova is now really used: Nova switches once she finishes speaking (with a new voice she says one short line in it), and the talk goes on with what was just said. Your own words for her personality switch her when you are done with them: when you leave the box, press Ctrl+Enter or close Settings. Before, she kept the old voice until Helm was restarted. A talk that starts after a change always used the new voice, and still does.
