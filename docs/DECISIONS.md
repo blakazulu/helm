@@ -213,6 +213,16 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
 - Only Claude windows count, not a `claude` typed into a plain terminal.
 
+## The menus list the shells that are installed (2026-12-07)
+
+- **The user's words:** the right-click menus (a folder, the sidebar, the empty board), the + button and Settings > Shells' default list show only the shells this computer has, found again by Helm, not a fixed list.
+- **What Helm looks for:** PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, MSYS2 (`C:\msys64`), Cygwin (`C:\cygwin64`, `C:\cygwin`), Nushell (`where nu`), **every WSL distro as its own entry** ("WSL (Ubuntu-24.04)"; Docker Desktop's own distros are skipped; WSL showed only the first distro before), and the **Developer PowerShell and Developer Command Prompt** of the newest Visual Studio (found with Visual Studio's `vswhere`). Command Prompt is listed even when nothing answers, so Helm can always open a terminal.
+- **When:** at every start, each time Settings > Shells opens, and from its **Detect again** button (a toast says how many were found). The last list is kept, so on the next start the menus are right at once and the look runs behind the start; only the very first start waits for it.
+- **A default that was uninstalled:** the saved choice is kept (it comes back if the shell is installed again), new terminals use the first shell found, and Settings > Shells says so in orange under Look for shells again ("Nushell is no longer installed, so new terminals use PowerShell 7."). No toast, no dialog. A default saved as "WSL" from before means the first distro.
+- **Look:** the same rows as before, each kind with its glyph and color (MSYS2 and Cygwin `$`, Nushell `nu`, the Developer shells `VS`). A menu that would be taller than the window scrolls inside itself.
+- **The demo keeps its sample list** of four shells and has no Detect again.
+- No Rust was added: the questions go through the existing `exec` and file checks, and nothing about the shells found is logged except how many and how long it took.
+
 ## Word wrap in file windows (2026-12-07)
 
 - **Text and code files wrap to the window's width, on by default, with a button on top to turn it off** (the user: "when i open files - i want the files to fit inside the window width. file windows (unlike csv or tables) - should have a button on top to toggle wrap on or off"). The button sits in the file's bar next to the tabs (an icon button in a group, like the Inspector's), only on the Edit view: tables (CSV, Excel), pictures, PDF, Word, binary files and the Markdown preview have a layout of their own and no button. **Alt+Z** (as in VS Code) does the same where the editor shows, never from a terminal; Nova reaches it through `helm_action` (`file.wrap`).

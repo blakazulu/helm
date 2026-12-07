@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- The shell menus list what is installed: besides PowerShell 7, Windows PowerShell, Command Prompt and Git Bash, Helm now finds Nushell, MSYS2, Cygwin, every WSL distro as its own entry (WSL listed only the first one before), and the Developer PowerShell and Developer Command Prompt of Visual Studio. It looks at every start and when Settings > Shells opens, and that page has a Detect again button for a shell you just installed. If the default shell you picked was uninstalled, new terminals use the first shell found and Settings > Shells says so.
 - Word wrap in file windows: long lines in a text or code file now wrap to the window's width, and every line keeps its number beside its first row. A new Word wrap button at the top of the file (or Alt+Z) turns it off and on for all open files at once, and Helm remembers the choice. Tables, pictures, PDFs, Word files and the Markdown preview are unchanged.
 - Right-click a folder in the sidebar (or empty sidebar space) and pick New file: an empty "New file" appears with its name ready to type, extension and all.
 - Settings > Google AI keys: add your own Google AI keys for Nova, test them, and see what Nova sends to Google. Each key is tested when you save it, and a key Google refuses is not kept.

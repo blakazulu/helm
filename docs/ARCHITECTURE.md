@@ -166,7 +166,10 @@ Paths are compared with `FS.norm` (Windows: backslashes, lower case, no trailing
 
 ## Shells, admin, scripts
 
-- `detectShells(win)` runs `where pwsh`, `where powershell`, `%ComSpec%`, `wsl --list --quiet` and checks Git Bash paths. Each shell has `file` and `args(cwd)`; the working folder is passed as arguments too (pwsh `-WorkingDirectory`, cmd `/k cd /d`, Git Bash `CHERE_INVOKING` + `cd`).
+- `detectShells()` (the app) asks through `exec` and `fs.exists`: `where pwsh`, `where powershell`, `%ComSpec%`, `where nu`, `wsl --list --quiet` (UTF-16; every plain distro name that is not `docker-desktop*`, at most 12), the known paths of Git Bash, MSYS2 and Cygwin, and `vswhere -latest` for Visual Studio (its `DevShell.dll` gives Developer PowerShell, its `VsDevCmd.bat` Developer Command Prompt). It returns plain data, `{id, file}` plus `distro` (WSL, id `wsl:<distro>`) or `inst` (the Visual Studio folder).
+- `SHELL_KINDS` is the table of kinds: name, glyph and `args(data, cwd)`. `shellMake(data)` checks the data (a known kind, a distro name of plain characters, a Visual Studio folder cmd can read as one word) and makes the shell the menus use (`id`, `name`, `g`, `file`, `args(cwd)`, `data`). The working folder is passed as arguments too (pwsh `-WorkingDirectory`, cmd `/k cd /d`, the bashes `CHERE_INVOKING` + `cd`, WSL `-d <distro> --cd`). Developer Command Prompt is `cmd /k call <VsDevCmd.bat> -no_logo`: `call` comes first because `cmd /k` drops the quotes of a line that starts with one and has brackets in it (`Program Files (x86)`).
+- `shellsSet(found, keep)` makes that the one list (`SHELLS`) every menu and Settings > Shells read, keeps it in `canvas-terminal-shells` and repaints Settings > Shells when it changed (`pfShells`). `shellsDetect()` (one run at a time) is called at start, from `pfShow('shells')` and from Detect again. At start the kept list is used at once and the look runs behind the start; with no kept list the start waits for it. The demo never calls it and keeps its sample list.
+- `shellBase(id)` is the kind (`wsl:Debian` is `wsl`): colors (`SHELL_C`), quoting (`shellKind`; Nushell has its own rule in `quoteFor`) and the status row's `SL_SHELLS` go by it. `shellFind(id)` reads the old `wsl` id as the first distro; `defaultShell()` falls back to the first shell when the saved one is not in the list, and `shellLost()` / `shellNote()` give Settings its note.
 - Admin: Start as administrator elevates Helm itself at launch (`admin.rs`); the page reads the result (`ADMIN.mode` `elevated` or `none`).
 - `fileRunners()` builds the file right-click run items: `package.json` scripts with the folder's package manager (lockfile detection), or a direct run command per extension.
 
@@ -364,7 +367,8 @@ The `canvas-terminal-` prefix is from the app's first name and is kept so nothin
 | `canvas-terminal-root` | Sidebar folder (real mode) |
 | `canvas-terminal-layout` | Terminal windows: folder, shell, position, size, links (real mode) |
 | `canvas-terminal-session-places` | Each Claude session's last place: `[id, x, y, w, h, 1 when it filled the board]`, the 200 used last, newest at the end |
-| `canvas-terminal-shell` | Default shell id |
+| `canvas-terminal-shell` | Default shell id (`wsl:<distro>` for a WSL distro) |
+| `canvas-terminal-shells` | The shells found last time (the app): `[{id, file, distro?, inst?}]`, the menus' list at once on the next start |
 | `canvas-terminal-admin` | Run as administrator on/off |
 | `canvas-terminal-settings` | Fonts, size, terminal history, Reduce effects, Detailed logs |
 | `canvas-terminal-strip` | Bar position and size |

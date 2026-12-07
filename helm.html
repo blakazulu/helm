@@ -721,7 +721,9 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 /* ---- shell picker ---- */
 .app{position:relative}
 .menu{position:absolute;z-index:80;width:max-content;min-width:calc(290px*var(--k));max-width:min(calc(420px*var(--k)),calc(100% - 16px));padding:6px;border-radius:14px;background:rgba(40,40,48,.88);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
-  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.5);transform-origin:top right;opacity:0;scale:.96;transition:opacity 140ms ease-out,scale 220ms var(--spring)}
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.5);transform-origin:top right;opacity:0;scale:.96;transition:opacity 140ms ease-out,scale 220ms var(--spring);
+  /* a long list (many shells on a small window) scrolls inside the menu and never runs off the window */
+  max-height:calc(100% - 16px);overflow-y:auto;overscroll-behavior:contain}
 .menu.on{opacity:1;scale:1}
 .menu .hd{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 10px 4px;font-size:calc(11px*var(--k));font-weight:600;color:var(--faint)}
 .menu .mi{display:flex;align-items:center;gap:10px;width:100%;height:calc(32px*var(--k));padding:0 6px 0 10px;border:0;border-radius:8px;background:none;text-align:left;cursor:pointer;color:var(--text);transition:background 100ms ease-out}
@@ -940,6 +942,8 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .pf-shell:hover .def,.pf-shell .def:focus-visible{opacity:1}
 .pf-shell .def:hover{color:var(--text);background:rgba(255,255,255,.12)}
 .pf-shell .def.on{opacity:1;color:var(--blue);background:rgba(10,132,255,.16);cursor:default}
+.pf-shells+.pf-row{box-shadow:inset 0 .5px 0 var(--hair)}
+.pf-row .lb small.warn{color:var(--orange)}
 .pf-about{display:flex;align-items:center;gap:14px;padding:calc(10px*var(--k)) 0}
 .pf-about img{width:calc(56px*var(--k));height:calc(56px*var(--k))}
 .pf-about b{font-size:calc(15px*var(--k))}
@@ -3378,7 +3382,8 @@ const PF_ROW={
  code:()=>`<div class="pf-row"><div class="lb">Code font<small>Terminals, the editor and diffs</small></div><select data-set="code" aria-label="Code font">${pfOpts(CODE_FONTS,SET.code)}</select></div>`,
  history:()=>`<div class="pf-row"><div class="lb">Terminal history<small>Lines each terminal keeps to scroll back</small></div><select data-set="history" aria-label="Terminal history">${pfOpts(HISTORY_OPTS.map(n=>({id:n,name:n.toLocaleString('en-US')+' lines'})),SET.history)}</select></div>`,
  shells:()=>{const def=defaultShell().id;
-  return `<div class="pf-shells">${SHELLS.map(sh=>`<div class="pf-shell" style="--c:${SHELL_C[sh.id]||'#98989D'}"><span class="g">${esc(sh.g)}</span><span class="nm">${esc(sh.name)}</span>${sh.file?`<span class="pt" title="${esc(sh.file)}">${esc(sh.file)}</span>`:''}<button class="def${sh.id===def?' on':''}" data-shell="${esc(sh.id)}" aria-pressed="${sh.id===def}" aria-label="Make ${esc(sh.name)} the default shell">${sh.id===def?'Default':'Set default'}</button></div>`).join('')}</div>`;},
+  return `<div class="pf-shells">${SHELLS.map(sh=>`<div class="pf-shell" style="--c:${shellColor(sh)}"><span class="g">${esc(sh.g)}</span><span class="nm">${esc(sh.name)}</span>${sh.file?`<span class="pt" title="${esc(sh.file)}">${esc(sh.file)}</span>`:''}<button class="def${sh.id===def?' on':''}" data-shell="${esc(sh.id)}" aria-pressed="${sh.id===def}" aria-label="Make ${esc(sh.name)} the default shell">${sh.id===def?'Default':'Set default'}</button></div>`).join('')}</div>`;},
+ shellsFind:()=>`<div class="pf-row"><div class="lb">Look for shells again<small data-out="shellNote"${shellLost()?' class="warn"':''}>${esc(shellNote())}</small></div><button class="mini" data-act="shells-detect">Detect again</button></div>`,
  startAdmin:()=>`<div class="pf-row top"><div class="lb">Start as administrator<small data-out="adminNote">${esc(adminNote())}</small><button class="mini pri restart" data-act="restart"${adminMismatch()?'':' hidden'}>Restart now</button></div>${pfSwitch('startAdmin','Start Helm as administrator',ADMIN.start)}</div>`,
  shiftSearch:()=>`<div class="pf-row top"><div class="lb">Shift twice works inside a terminal or editor<small>Off: in a terminal, the editor or a text field, Shift goes to them and the file search stays closed</small></div>${pfSwitch('shiftSearch','Shift twice works inside a terminal or editor',SET.shiftSearch)}</div>`,
  index:()=>`<div class="pf-row top"><div class="lb">Index<small data-out="index">${esc(spIndexText())}</small></div></div>`,
@@ -3443,7 +3448,7 @@ async function hooksUninstall(){
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
-    shells:[[REAL?'Shells found on this computer':'Shells',['shells']]],
+    shells:[[REAL?'Shells found on this computer':'Shells',REAL?['shells','shellsFind']:['shells']]],
     news:[['Versions',['news']]],
     admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaStudio']],['',['novaShow','novaCaps','novaMic','novaSpk','novaWake']],["Today's Gemini use",['novaUsage']]],novakeys:[['Your keys',['novaKeys']],['About Nova',['novaAbout']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
@@ -3492,6 +3497,8 @@ function pfShow(id,anim){
   if(id==='keys'){const i=ks.querySelector('input');i.value='';}
   if(id==='news')pfNews();
   if(id==='agents'){pfHooks();amRead();}
+  /* a shell installed since Helm started shows up here (pfShells repaints the list when it changed) */
+  if(id==='shells')shellsDetect();
   if(id==='nova')novaStudioLoad();
   if(id==='novakeys')pfNovaKeys();
   pfButtons();
@@ -3593,8 +3600,11 @@ function pfClick(e){
       ADMIN.saving=ADMIN.saving.then(()=>desktop.helm.setStartAdmin(on)).catch(err=>{ADMIN.start=!on;pfSync();toast('Could not save the setting: '+(err.message||err));});}
     return;}
   const sh=t.closest('[data-shell]');
-  if(sh){const s=SHELLS.find(x=>x.id===sh.dataset.shell);if(s&&s.id!==defaultShell().id){store.set('canvas-terminal-shell',s.id);pfSync();toast(s.name+' is now the default');}return;}
+  if(sh){const s=SHELLS.find(x=>x.id===sh.dataset.shell);if(s&&s.id!==defaultShell().id){store.set('canvas-terminal-shell',s.id);pfSync();pfShells();toast(s.name+' is now the default');}return;}
   const a=t.closest('[data-act]')?.dataset.act;
+  if(a==='shells-detect'){const b=t.closest('[data-act]');if(b.disabled)return;b.disabled=true;b.textContent='Looking…';
+    shellsDetect().then(()=>{const now=PF.el?.querySelector('[data-act=shells-detect]');if(now){now.disabled=false;now.textContent='Detect again';}
+      pfShells();toast(SHELLS.length+(SHELLS.length===1?' shell found':' shells found'));});return;}
   if(a==='logs')window.__TAURI__.core.invoke('log_open_folder').catch(()=>toast('Could not open the logs folder'));
   else if(a==='copylog')navigator.clipboard?.writeText(log.text()).then(()=>toast('Log copied')).catch(()=>toast('Copy was blocked'));
   else if(a==='updatenow')upCheckNow();
@@ -4122,14 +4132,20 @@ function novaUsageSay(r){
 }
 
 /* ==================== shells ==================== */
-const SHELL_C={pwsh:'#0A84FF',powershell:'#5E5CE6',cmd:'#98989D',gitbash:'#FF9F0A',wsl:'#30D158',login:'#64D2FF',zsh:'#64D2FF',bash:'#FF9F0A',fish:'#30D158'};
+const SHELL_C={pwsh:'#0A84FF',powershell:'#5E5CE6',cmd:'#98989D',gitbash:'#FF9F0A',wsl:'#30D158',nu:'#4EC9B0',msys2:'#BF5AF2',cygwin:'#64D2FF',vsps:'#DA8FFF',vscmd:'#DA8FFF',login:'#64D2FF',zsh:'#64D2FF',bash:'#FF9F0A',fish:'#30D158'};
+/* a shell's kind is its id up to a colon: each WSL distro is its own shell, "wsl:Ubuntu" */
+const shellBase=id=>String(id||'').split(':')[0];
+const shellColor=sh=>SHELL_C[shellBase(sh?.id)]||'#98989D';
+/* the demo's list; the app replaces it with the shells found on this computer (detectShells, shellsSet) */
 let SHELLS=[{id:'pwsh',name:'PowerShell 7',g:'PS'},{id:'powershell',name:'Windows PowerShell',g:'PS'},{id:'cmd',name:'Command Prompt',g:'C:'},{id:'gitbash',name:'Git Bash',g:'$'}];
 /* Start as administrator (the Helm app): app is what Rust reported (elevated, start_admin, launched_admin, declined,
    deelevate_failed), start the setting now, launched its value when this Helm started. Restart now shows while the
    setting and the running Helm differ. mode: 'elevated' or 'none' in the app, 'demo' in the demo. */
 const ADMIN={mode:'demo',app:null,start:true,launched:true,saving:Promise.resolve()};
-const defaultShell=()=>{const id=store.get('canvas-terminal-shell')||'pwsh';return SHELLS.find(s=>s.id===id)||SHELLS[0];};
-const shellById=id=>SHELLS.find(s=>s.id===id)||defaultShell();
+/* "wsl" (kept from before each distro had its own entry) is the first distro */
+const shellFind=id=>SHELLS.find(s=>s.id===id)||(id==='wsl'?SHELLS.find(s=>shellBase(s.id)==='wsl'):null)||null;
+const defaultShell=()=>shellFind(store.get('canvas-terminal-shell')||'pwsh')||SHELLS[0];
+const shellById=id=>shellFind(id)||defaultShell();
 const isElevated=()=>ADMIN.mode==='elevated';
 const adminMismatch=()=>ADMIN.start!==(ADMIN.mode==='elevated');
 function adminNote(){const el=ADMIN.mode==='elevated';
@@ -4138,21 +4154,98 @@ function adminNote(){const el=ADMIN.mode==='elevated';
   return el?'Helm is still running as administrator. Restart Helm to run without admin.'
     :'Helm is running without admin. Restart Helm to ask Windows for admin approval.';}
 const toPosix=p=>p.replace(/^([A-Za-z]):/,(m,d)=>'/'+d.toLowerCase()).replace(/\\/g,'/');
-/* the Helm app (Windows) decided admin at launch (Start as administrator), so this only finds the shells */
+/* The kinds of shell Helm knows: the name and glyph the menus show, and how each starts in a folder (the pty gets the
+   folder as its working directory too). A found shell is plain data, {id, file} plus the distro (WSL) or the Visual
+   Studio folder (the Developer shells), so the last list can be kept (canvas-terminal-shells) and the menus are right
+   at once on the next start; shellMake gives it its name and arguments. */
+const shQ=s=>String(s).replace(/'/g,"''"),shBash=dir=>['-c',`export CHERE_INVOKING=1; cd '${dir.replace(/'/g,"'\\''")}' && exec bash -l -i`];
+const SHELL_KINDS={
+  pwsh:{name:'PowerShell 7',g:'PS',args:(d,cwd)=>['-NoLogo','-WorkingDirectory',cwd]},
+  powershell:{name:'Windows PowerShell',g:'PS',args:(d,cwd)=>['-NoLogo','-NoExit','-Command',`Set-Location -LiteralPath '${shQ(cwd)}'`]},
+  cmd:{name:'Command Prompt',g:'C:',args:(d,cwd)=>['/k','cd','/d',cwd]},
+  gitbash:{name:'Git Bash',g:'$',args:(d,cwd)=>shBash(toPosix(cwd))},
+  /* MSYS2 reads /c/... like Git Bash; Cygwin takes the Windows path with forward slashes */
+  msys2:{name:'MSYS2',g:'$',args:(d,cwd)=>shBash(toPosix(cwd))},
+  cygwin:{name:'Cygwin',g:'$',args:(d,cwd)=>shBash(cwd.replace(/\\/g,'/'))},
+  nu:{name:'Nushell',g:'nu',args:()=>[]},
+  wsl:{name:d=>'WSL ('+d.distro+')',g:'~$',args:(d,cwd)=>['-d',d.distro,'--cd',cwd]},
+  /* Developer PowerShell for Visual Studio: what its own shortcut runs, kept in the folder Helm opens it in */
+  vsps:{name:'Developer PowerShell',g:'VS',args:(d,cwd)=>['-NoLogo','-NoExit','-Command',
+    `Import-Module '${shQ(d.inst)}\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll'; Enter-VsDevShell -VsInstallPath '${shQ(d.inst)}' -SkipAutomaticLocation -DevCmdArguments '-no_logo'; Set-Location -LiteralPath '${shQ(cwd)}'`]},
+  /* Developer Command Prompt: "call" comes first on purpose. cmd /k drops the quotes around a line that starts with
+     one and has brackets in it ("C:\Program Files (x86)\..."); a line that starts with a word is read as it is.
+     The script leaves the folder alone, and the pty starts in it */
+  vscmd:{name:'Developer Command Prompt',g:'VS',args:d=>['/k','call',d.inst+'\\Common7\\Tools\\VsDevCmd.bat','-no_logo']}};
+const SHELL_DISTRO=/^[\w.-]{1,80}$/;
+/* a Visual Studio folder cmd reads as one word between quotes: letters, digits, space . : \ ( ) - _ */
+const SHELL_INST=/^[A-Za-z]:\\[\w .:\\()-]{1,300}$/;
+function shellMake(d){
+  const kind=shellBase(d?.id),K=SHELL_KINDS[kind];
+  if(!K||typeof d.file!=='string'||!d.file||d.file.length>400)return null;
+  if(kind==='wsl'?(!SHELL_DISTRO.test(d.distro||'')||d.id!=='wsl:'+d.distro):d.id!==kind)return null;
+  if((kind==='vsps'||kind==='vscmd')&&!SHELL_INST.test(d.inst||''))return null;
+  const data={id:d.id,file:d.file,...(d.distro?{distro:d.distro}:{}),...(d.inst?{inst:d.inst}:{})};
+  return {id:d.id,name:typeof K.name==='function'?K.name(data):K.name,g:K.g,file:d.file,args:cwd=>K.args(data,cwd),data};
+}
+/* a shell's name from its id alone (a default that is no longer installed) */
+const shellName=id=>{const k=shellBase(id),K=SHELL_KINDS[k];return !K?'':typeof K.name==='function'?K.name({distro:String(id).slice(k.length+1)}):K.name;};
+/* The shells on this computer, as plain data: PowerShell 7, Windows PowerShell, Command Prompt, Git Bash, MSYS2, Cygwin,
+   Nushell, every WSL distro (not Docker Desktop's own), and the Developer PowerShell and Developer Command Prompt of the
+   newest Visual Studio (vswhere). Nothing here is logged. */
 async function detectShells(){
   const ex=c=>desktop.childProcess.exec(c,{timeout:6000}).then(r=>r.code===0?r.stdout:'').catch(()=>'');
-  const first=s=>(s||'').split(/\r?\n/).map(x=>x.trim()).find(Boolean);
-  const [pw,ps,cs,wl]=await Promise.all([ex('where pwsh'),ex('where powershell'),ex('echo %ComSpec%'),ex('wsl.exe --list --quiet')]);
-  const list=[];
-  if(first(pw))list.push({id:'pwsh',name:'PowerShell 7',g:'PS',file:first(pw),args:cwd=>['-NoLogo','-WorkingDirectory',cwd]});
-  list.push({id:'powershell',name:'Windows PowerShell',g:'PS',file:first(ps)||'powershell.exe',args:cwd=>['-NoLogo','-NoExit','-Command',`Set-Location -LiteralPath '${cwd.replace(/'/g,"''")}'`]});
-  list.push({id:'cmd',name:'Command Prompt',g:'C:',file:first(cs)||'cmd.exe',args:cwd=>['/k','cd','/d',cwd]});
-  for(const p of ['C:\\Program Files\\Git\\bin\\bash.exe','C:\\Program Files (x86)\\Git\\bin\\bash.exe'])
-    if(await desktop.fs.exists(p).catch(()=>false)){list.push({id:'gitbash',name:'Git Bash',g:'$',file:p,args:cwd=>['-c',`export CHERE_INVOKING=1; cd '${toPosix(cwd).replace(/'/g,"'\\''")}' && exec bash -l -i`]});break;}
-  const distro=first((wl||'').replace(/\u0000/g,''));
-  if(distro)list.push({id:'wsl',name:'WSL ('+distro+')',g:'~$',file:'wsl.exe',args:cwd=>['--cd',cwd]});
-  ADMIN.mode=ADMIN.app?.elevated?'elevated':'none';
+  const first=s=>(s||'').split(/\r?\n/).map(x=>x.trim()).find(Boolean)||'';
+  const has=p=>desktop.fs.exists(p).catch(()=>false),firstOf=async ps=>{for(const p of ps)if(await has(p))return p;return '';};
+  const [pw,ps,cs,wl,nu,vs,git,msys,cyg]=await Promise.all([ex('where pwsh'),ex('where powershell'),ex('echo %ComSpec%'),ex('wsl.exe --list --quiet'),ex('where nu'),
+    ex('"%ProgramFiles(x86)%\\Microsoft Visual Studio\\Installer\\vswhere.exe" -latest -products * -property installationPath'),
+    firstOf(['C:\\Program Files\\Git\\bin\\bash.exe','C:\\Program Files (x86)\\Git\\bin\\bash.exe']),firstOf(['C:\\msys64\\usr\\bin\\bash.exe']),
+    firstOf(['C:\\cygwin64\\bin\\bash.exe','C:\\cygwin\\bin\\bash.exe'])]);
+  const list=[],add=(id,file,more)=>{if(file)list.push({id,file,...more});};
+  add('pwsh',first(pw));add('powershell',first(ps));
+  /* %ComSpec% comes back as it is when it is not set */
+  const cmd=/\.exe$/i.test(first(cs))?first(cs):'';add('cmd',cmd);
+  add('gitbash',git);add('msys2',msys);add('cygwin',cyg);add('nu',first(nu));
+  /* wsl.exe prints UTF-16; anything that is not a plain distro name (its help text when WSL is not set up) is skipped */
+  for(const name of (wl||'').replace(/\u0000/g,'').split(/\r?\n/).map(x=>x.trim()).filter(x=>SHELL_DISTRO.test(x)&&!/^docker-desktop/i.test(x)).slice(0,12))
+    add('wsl:'+name,'wsl.exe',{distro:name});
+  const inst=first(vs);
+  if(SHELL_INST.test(inst)){
+    const [dll,bat]=await Promise.all([has(inst+'\\Common7\\Tools\\Microsoft.VisualStudio.DevShell.dll'),has(inst+'\\Common7\\Tools\\VsDevCmd.bat')]);
+    if(dll&&first(ps))add('vsps',first(ps),{inst});
+    if(bat&&cmd)add('vscmd',cmd,{inst});
+  }
+  /* Helm can always open a terminal: Command Prompt is there even when nothing answered */
+  if(!list.length)add('cmd','cmd.exe');
   return list;
+}
+/* What was found becomes the list every menu and Settings > Shells show. Helm looks at every start, when Settings > Shells
+   opens and from its Detect again button, so a shell installed later appears; the list is kept for the next start. */
+const SHELLS_KEY='canvas-terminal-shells';
+const shellsKey=l=>l.map(s=>s.id+'\n'+s.file+'\n'+(s.data?.inst||'')).join('\n\n');
+function shellsSet(found,keep){
+  const list=(Array.isArray(found)?found:[]).slice(0,40).map(shellMake).filter(Boolean),ids=new Set();
+  const next=list.filter(s=>!ids.has(s.id)&&ids.add(s.id));if(!next.length)return false;
+  const changed=shellsKey(next)!==shellsKey(SHELLS);SHELLS=next;
+  if(keep)store.set(SHELLS_KEY,next.map(s=>s.data));
+  if(changed)pfShells();
+  return changed;
+}
+/* the saved default when it is not among the shells found ('' otherwise): Settings says so, and new terminals use the first */
+const shellLost=()=>{const id=store.get('canvas-terminal-shell');return REAL&&id&&!shellFind(id)?(shellName(id)||'The default shell you picked'):'';};
+const shellNote=()=>{const lost=shellLost();return lost?lost+' is no longer installed, so new terminals use '+SHELLS[0].name+'.':'Helm looks for shells when it starts and when this page opens.';};
+let shellsBusy=null;
+function shellsDetect(){
+  if(!REAL)return Promise.resolve(false);
+  return shellsBusy||(shellsBusy=(async()=>{const t0=performance.now();
+    try{const changed=shellsSet(await detectShells(),true);log.info('shell','shells detected',{count:SHELLS.length,changed,ms:Math.round(performance.now()-t0)});return changed;}
+    catch(e){log.warn('shell','shell detection failed',{reason:e?.name||'Error'});return false;}
+    finally{shellsBusy=null;}})());
+}
+/* Settings > Shells while it shows: the list and its note */
+function pfShells(){
+  if(!PF.el||PF.cur!=='shells')return;
+  const box=PF.el.querySelector('.pf-shells');if(box)box.outerHTML=PF_ROW.shells();
+  for(const n of PF.el.querySelectorAll('[data-out=shellNote]')){n.textContent=shellNote();n.classList.toggle('warn',!!shellLost());}
 }
 
 /* ==================== shared state ==================== */
@@ -6000,13 +6093,15 @@ const TERM_THEME={background:'rgba(0,0,0,0)',foreground:'#EBEBF5',cursor:'#0A84F
    quotes, a quote (also its curly forms) doubled. cmd: double quotes, and each % outside them behind ^ so
    no %variable% expands. bash, zsh, WSL: single quotes, ' as '\''. fish also escapes \ in single quotes.
    A control character (a newline would press Enter) cannot be typed safely anywhere: null. */
-const shellKind=id=>({pwsh:'ps',powershell:'ps',cmd:'cmd',gitbash:'sh',wsl:'sh',login:'sh',zsh:'sh',bash:'sh',fish:'fish'})[id]||(FS.sep==='\\'?'ps':'sh');
+const shellKind=id=>({pwsh:'ps',powershell:'ps',vsps:'ps',cmd:'cmd',vscmd:'cmd',gitbash:'sh',msys2:'sh',cygwin:'sh',wsl:'sh',nu:'nu',login:'sh',zsh:'sh',bash:'sh',fish:'fish'})[shellBase(id)]||(FS.sep==='\\'?'ps':'sh');
 function quoteFor(kind,p){
   p=String(p);if(/[\x00-\x1f\x7f]/.test(p)||(kind==='cmd'&&p.includes('"')))return null;
   if(/^[\w.:\\/][\w.:\\/-]*$/.test(p))return p;
   if(kind==='cmd')return '"'+p.replace(/%/g,'"^%"')+'"';
   if(kind==='sh')return "'"+p.replace(/'/g,"'\\''")+"'";
   if(kind==='fish')return "'"+p.replace(/[\\']/g,'\\$&')+"'";
+  /* Nushell: single quotes take everything as it is but a single quote; double quotes read \ as an escape */
+  if(kind==='nu')return p.includes("'")?'"'+p.replace(/[\\"]/g,'\\$&')+'"':"'"+p+"'";
   return "'"+p.replace(/['\u2018\u2019\u201A\u201B]/g,'$&$&')+"'";
 }
 /* quoted paths for a terminal window's shell, joined by spaces; null (and a note) when one cannot be typed safely */
@@ -6401,7 +6496,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(agent)t.agentCmd=agentCmd||'claude';
   const sess=agent?makeAgent(cwd,term.cols,term.rows,sh,t.agentCmd,resumed,env):makeSession(cwd,term.cols,term.rows,sh,env);t.sess=sess;
   t.elevated=sess.elevated??isElevated();
-  const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[sh.id]||'';
+  const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[shellBase(sh.id)]||'';
   t.el.querySelector('.bar b').after(tag);
   if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.title='Running as administrator';tag.after(a);}
   wgChip(t);capWin(t);
@@ -7846,7 +7941,7 @@ function renderMenu(m,ctx){
   if(ctx.groups)ctx.groups.forEach((gr,i)=>{if(i)m.insertAdjacentHTML('beforeend','<hr>');hd(gr.title);gr.items.forEach(x=>item(...x));});
   if(ctx.noShells)return;
   /* the default shell is marked; Settings > Shells changes it (the administrator switch is in Settings too) */
-  for(const sh of SHELLS){const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',SHELL_C[sh.id]||'#98989D');
+  for(const sh of SHELLS){const b=document.createElement('button');b.className='mi';b.setAttribute('role','menuitem');b.style.setProperty('--c',shellColor(sh));
     b.innerHTML='<span class="g"></span><span class="nm"></span>';b.querySelector('.g').textContent=sh.g;b.querySelector('.nm').textContent=sh.name;
     if(sh.id===def.id)b.insertAdjacentHTML('beforeend','<span class="def on" title="New terminals use this shell. Change it in Settings, under Shells">Default</span>');
     b.onclick=()=>{closeMenu();ctx.open(sh);};
@@ -9486,11 +9581,11 @@ async function ckHooksStart(){
    own status line unseen, and prints nothing. The hook watcher sees the file. t.sl is the window's newest reading; the
    limits are the account's, so every row shows the newest reading of any window. Git comes from what Helm already knows. */
 const SL={path:'',lim:null,timer:0};
-const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash']);
+const SL_SHELLS=new Set(['pwsh','powershell','cmd','gitbash','vsps','vscmd']);
 /* the line typed to start Claude. Only a plain `claude ...` with no --settings of its own, in a shell that takes a
    Windows path, and only a path every one of them reads as it is between double quotes */
 function slCmd(cmd,sh){
-  if(SET.claudeRow===false||!SL.path||!SL_SHELLS.has(sh?.id)||!/^claude(?:\.exe|\.cmd)?(?=\s|$)/i.test(cmd)||/\s--settings\b/.test(cmd))return cmd;
+  if(SET.claudeRow===false||!SL.path||!SL_SHELLS.has(shellBase(sh?.id))||!/^claude(?:\.exe|\.cmd)?(?=\s|$)/i.test(cmd)||/\s--settings\b/.test(cmd))return cmd;
   const p=SL.path.replace(/\\/g,'/');if(!/^[\p{L}\p{N} _.:/()~-]+$/u.test(p))return cmd;
   return cmd.replace(/^\S+/,m=>`${m} --settings "${p}"`);
 }
@@ -12301,7 +12396,9 @@ async function startReal(){
     parent:p=>{const i=Math.max(p.lastIndexOf('\\'),p.lastIndexOf('/'));return i>0?(win&&i===2?p.slice(0,3):p.slice(0,i)):p;}};
   if(IN_TAURI)desktop.helm.scrollbarsAlways?.().then(on=>{if(!on)return;QSB.off=true;document.documentElement.classList.add('bars-always');
     for(const b of [...QSB.bars.values()])qsbDrop(b);tiles.forEach(termBarsAlways);log.info('scroll','always show scrollbars');}).catch(()=>{});
-  SHELLS=await detectShells();
+  /* the shells found last time are the list at once, and Helm looks again behind the start; the first start waits */
+  ADMIN.mode=ADMIN.app?.elevated?'elevated':'none';
+  if(shellsSet(store.get(SHELLS_KEY),false)||SHELLS[0]?.file)shellsDetect();else await shellsDetect();
   /* hook state files (the Helm app): the folder goes to every shell as HELM_AGENT_DIR, so start it first */
   await ckHooksStart();
   makeSession=(cwd,cols,rows,sh,env)=>{
