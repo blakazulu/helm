@@ -32,7 +32,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 - Resizing Nova no longer shows its size in pixels.
 - Settings > Nova has a new switch, "Show what you and Nova say", to turn the captions under Nova on or off (on by default). It applies at once, also during a talk.
-- The "Mic on" sign is now the NOVA AI button in the middle of the top bar: click it (or press Ctrl+Shift+Q) to talk to Nova or end the talk, without showing Nova. It turns red while the microphone is open. On a narrow window it shrinks to its dot.
+- The "Mic on" sign is now the NOVA AI button in the middle of the top bar: click it (or press Ctrl+Shift+Q) to talk to Nova or end the talk, without showing Nova. It turns red while the microphone is open. It never covers the bar's other buttons: when the middle is taken it moves into the free space between them, and with too little room there it shrinks to its dot.
 - Hiding and showing Nova is animated: its dots stream into the NOVA AI button and back out. With reduced motion it fades.
 - Hiding Nova no longer ends a talk: the talk goes on and the captions show under the NOVA AI button. Ctrl+Shift+Q no longer shows a hidden Nova.
 - Nova has a new look: a swarm of gold points that flows from shape to shape, with a heart that changes color with what Nova is doing.

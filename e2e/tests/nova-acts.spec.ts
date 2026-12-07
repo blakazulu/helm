@@ -299,6 +299,18 @@ bodies.push(['closing running windows by voice: the phrase names what runs; with
   await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
   await js(page, 'newTerm();newTerm();newTerm();true');
   await expect.poll(() => js<number>(page, "hkOrder().filter(t=>t.term).length")).toBe(3);
+  /* the shells have started: each shows its prompt and has been quiet since (in the app a shell's first output makes
+     it busy for 1.2 s, which would undo the states set below) */
+  await expect
+    .poll(
+      () =>
+        js<boolean>(
+          page,
+          "hkOrder().every(t=>{const b=t.term.buffer.active;let s='';for(let i=0;i<b.length;i++)s+=b.getLine(i)?.translateToString(true)||'';return /[>❯]/.test(s)&&t.state==='idle'})",
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
   // window 2 runs a command (as the shell's busy state says); the others are idle
   const busy = () => js(page, "hkOrder().forEach((t,i)=>{t.state=i===1?'busy':'idle'});true");
   await busy();
@@ -529,6 +541,9 @@ bodies.push(['newly reachable keys: terminal scroll and copy, the search bar\'s 
   expect((await run(page, 'helm_action', { id: 'search.toggles', option: 'bold' })).error).toBe('Say case, word or regex.');
   // closing the search bar asks first; close_panel closes it by name
   expect((await run(page, 'helm_action', { id: 'search.close' })).phrase).toBe('I approve closing the search bar');
+  // one approval at a time: another call that needs one is refused while that one is pending, so it lapses here
+  expect((await run(page, 'close_panel', { what: 'search' })).error).toBe('One approval at a time: ask for the first one.');
+  await js(page, 'NAP.apr=null;true');
   expect(await approved(page, 'close_panel', { what: 'search' }, 'I approve closing the search bar')).toEqual({ ok: true });
   expect(await js<boolean>(page, 'SP.open')).toBe(false);
   // Settings: its sections, then "I approve closing settings"

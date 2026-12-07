@@ -1496,8 +1496,9 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 /* round 43 A (the user, 2026-12-07; it replaces round 37's "Mic on" chip): the NOVA AI button in the middle of the
    app's top bar (centered over the whole window; the demo, which has no top bar, gets it at the top middle of the
    page). Grey while the microphone is off, red while it is on (a red glow and a pulsing red dot); only the button
-   turns red, never Nova's swarm. A click talks (novaBtnClick). Too little room between the bar's buttons: the label
-   goes (.short), the dot stays (novaBtnFit). .land: the short gold ring as the last dots of a hide land in it */
+   turns red, never Nova's swarm. A click talks (novaBtnClick). No room in the middle: it moves into the free gap
+   between the bar's buttons (an inline left); too little room there too: the label goes (.short), the dot stays
+   (novaBtnFit). .land: the short gold ring as the last dots of a hide land in it */
 #nova-ai{position:fixed;left:50%;top:calc(17px*var(--k));z-index:91;transform:translate(-50%,-50%);display:flex;align-items:center;gap:calc(7px*var(--k));
   height:calc(22px*var(--k));padding:0 calc(11px*var(--k));border-radius:calc(11px*var(--k));border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);
   color:rgba(235,235,245,.72);font:600 calc(10.5px*var(--k)) var(--ui);letter-spacing:.16em;white-space:nowrap;cursor:default;
@@ -12628,7 +12629,8 @@ function novaCapFade(){
    hidden while Nova is off. A click is a talk: it starts one when none runs and ends the one that runs (novaBtnClick,
    as Ctrl+Shift+Q; Nova may stay hidden). Red (.on, aria-pressed) while the microphone is open to Google (Rust's mic
    events; the demo: while its scripted talk plays), grey otherwise. Only the button turns red: the swarm keeps its
-   state colors. The bar's size is watched (window width, text size): with too little room its label goes */
+   state colors. The bar and its parts are watched (window width, text size, the pills): without room in the middle
+   it moves into the free gap, and with too little room there its label goes (novaBtnFit) */
 function novaBtnMount(){
   if(NOVA.btn)return NOVA.btn;
   let b=document.getElementById('nova-ai');
@@ -12638,7 +12640,8 @@ function novaBtnMount(){
     b.addEventListener('mousedown',e=>e.preventDefault());document.body.appendChild(b);hkHint(b);}
   NOVA.btn=b;b.onclick=novaBtnClick;
   const bar=document.getElementById('topbar');
-  if(bar&&b.parentNode===bar){NOVA.btnRO=new ResizeObserver(()=>novaBtnFit());NOVA.btnRO.observe(bar);}
+  /* the bar and its other parts: a window or text size change, the pills' counts, ADMIN shown or hidden */
+  if(bar&&b.parentNode===bar){NOVA.btnRO=new ResizeObserver(()=>novaBtnFit());NOVA.btnRO.observe(bar);for(const c of bar.children)if(c!==b)NOVA.btnRO.observe(c);}
   novaBtnPaint();
   return b;
 }
@@ -12665,19 +12668,25 @@ function novaMic(on){
   on=!!on;if(NOVA.micOn===on)return;NOVA.micOn=on;
   novaBtnPaint();
 }
-/* the button keeps 8 px from the bar's own buttons on both sides: with less room its label goes and the dot stays
-   (the window's narrowest width at the largest text size still leaves room for the dot). One class write at most */
+/* the button keeps 8 px from the bar's own buttons on both sides (those before it in the bar are on its left, those
+   after it on its right). It stays in the middle of the window while it fits there; else it moves to the middle of
+   the free gap between them, and with too little room even there its label goes and the dot stays. Runs on a change
+   of the bar's size or of any of its parts (the pills' counts, ADMIN), never per frame */
 function novaBtnFit(){
   const m=NOVA.btn,bar=document.getElementById('topbar');if(!m)return;
-  if(!bar||m.parentNode!==bar||m.hidden){m.classList.remove('short');return;}
-  const was=m.classList.contains('short');if(was)m.classList.remove('short');
-  const br=bar.getBoundingClientRect(),cx=br.left+br.width/2,half=m.getBoundingClientRect().width/2;
-  let lo=br.left,hi=br.right;
+  m.classList.remove('short');m.style.left='';
+  if(!bar||m.parentNode!==bar||m.hidden)return;
+  const br=bar.getBoundingClientRect(),cx=br.left+br.width/2,full=m.getBoundingClientRect().width;
+  let lo=br.left,hi=br.right,before=true;
   for(const c of bar.children){
-    if(c===m)continue;const r=c.getBoundingClientRect();if(!r.width)continue;
-    if(r.left+r.width/2<cx)lo=Math.max(lo,r.right);else hi=Math.min(hi,r.left);}
-  const short=cx-half<lo+8||cx+half>hi-8;
+    if(c===m){before=false;continue;}const r=c.getBoundingClientRect();if(!r.width)continue;
+    if(before)lo=Math.max(lo,r.right);else hi=Math.min(hi,r.left);}
+  lo+=8;hi-=8;
+  if(cx-full/2>=lo&&cx+full/2<=hi)return;
+  const short=hi-lo<full;
   if(short)m.classList.add('short');
+  const w=short?m.getBoundingClientRect().width:full;
+  m.style.left=Math.round(Math.max(w/2,(lo+hi)/2-br.left))+'px';
 }
 /* where the dots fly to: the button's middle on the page (read once a flight; null when it is not shown) */
 function novaBtnPt(){

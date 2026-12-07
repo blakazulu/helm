@@ -491,7 +491,8 @@ const fits = (page: Page) =>
 
 /** The world is up, nothing over the board, Nova shown and resting, no stray spy. */
 async function novaUp(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+  // the app's Nova starts after startReal (novaInit): a show before that is undone by its automation gate
+  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   // a show the user asks for flies out of NOVA AI (round 43 A): wait for it to land
@@ -795,7 +796,9 @@ boardBodies.push(['NOVA AI sits in the middle of the top bar (the demo: the top 
   await expect(btn).toHaveAttribute('aria-pressed', 'false');
   expect(await btn.evaluate((e) => getComputedStyle(e).pointerEvents)).not.toBe('none');
   expect(await js<string>(page, "NOVA.btn.dataset.tip||NOVA.btn.dataset.tl||''")).toMatch(/Talk to Nova/);
-  expect(await js<boolean>(page, "/Ctrl\\+Shift\\+Q/.test(NOVA.btn.dataset.kbd||NOVA.btn.dataset.tl||NOVA.btn.title||'')")).toBe(true);
+  // its tooltip names the talk key (the app: the top bar's tip reads data-kbd; the demo: the title)
+  const tipKeys = () => js<string>(page, "NOVA.btn.hasAttribute('data-tip')?NOVA.btn.dataset.kbd:NOVA.btn.title");
+  expect(await tipKeys()).toContain('Ctrl+Shift+Q');
   const red = () => js<boolean>(page, "getComputedStyle(NOVA.btn).boxShadow.includes('rgba(255, 59, 48')");
   try {
     // the microphone open to Google: red, pressed; the swarm keeps its colors
@@ -808,32 +811,62 @@ boardBodies.push(['NOVA AI sits in the middle of the top bar (the demo: the top 
       page,
       "(()=>{const r=NOVA.btn.getBoundingClientRect();return{cx:r.left+r.width/2,cy:r.top+r.height/2,vw:innerWidth,inBar:NOVA.btn.parentNode.id==='topbar'}})()",
     );
-    // centered over the whole window
-    expect(Math.abs(g.cx - g.vw / 2)).toBeLessThan(1.5);
     if (w === 'app') {
       expect(g.inBar).toBe(true);
       await expect
         .poll(() => js<number>(page, "(()=>{const r=NOVA.btn.getBoundingClientRect(),b=document.getElementById('topbar').getBoundingClientRect();return Math.abs((r.top+r.bottom)/2-(b.top+b.bottom)/2)})()"))
         .toBeLessThan(1.5);
-      // never over the bar's buttons; too little room drops the label, the dot stays
-      const clear = () =>
-        js<boolean>(
+      /* where it is: its middle, the free gap between the bar's buttons before it and after it (8 px kept on each
+         side), whether it is short, and whether it is clear of every other part of the bar */
+      type Spot = { cx: number; lo: number; hi: number; w: number; short: boolean; clear: boolean };
+      const spot = () =>
+        js<Spot>(
           page,
-          "(()=>{const m=NOVA.btn.getBoundingClientRect();return [...document.getElementById('topbar').children].filter(c=>c!==NOVA.btn).every(c=>{const r=c.getBoundingClientRect();return !r.width||r.right<=m.left||r.left>=m.right})})()",
+          "(()=>{const bar=document.getElementById('topbar'),m=NOVA.btn.getBoundingClientRect();let lo=0,hi=innerWidth,before=true;" +
+            "for(const c of bar.children){if(c===NOVA.btn){before=false;continue;}const r=c.getBoundingClientRect();if(!r.width)continue;if(before)lo=Math.max(lo,r.right);else hi=Math.min(hi,r.left);}" +
+            "const clear=[...bar.children].filter(c=>c!==NOVA.btn).every(c=>{const r=c.getBoundingClientRect();return !r.width||r.right<=m.left||r.left>=m.right});" +
+            "return{cx:m.left+m.width/2,lo:lo+8,hi:hi-8,w:m.width,short:NOVA.btn.classList.contains('short'),clear}})()",
         );
-      expect(await clear()).toBe(true);
-      await js(page, "document.querySelector('#topbar .tb-ctl').style.width=(innerWidth/2-30)+'px';novaBtnFit();true");
+      /* the full label's width, measured once */
+      const full = await js<number>(page, "(()=>{const s=NOVA.btn.classList.contains('short');NOVA.btn.classList.remove('short');const w=NOVA.btn.getBoundingClientRect().width;if(s)NOVA.btn.classList.add('short');return w})()");
+      // as the window is: centered over the whole window when it fits there, else in the middle of the free gap
+      let s = await spot();
+      expect(s.clear).toBe(true);
+      expect(s.short).toBe(false);
+      if (g.vw / 2 - full / 2 >= s.lo && g.vw / 2 + full / 2 <= s.hi) expect(Math.abs(s.cx - g.vw / 2)).toBeLessThan(1.5);
+      else expect(Math.abs(s.cx - (s.lo + s.hi) / 2)).toBeLessThan(1.5);
+      const ctl = (px: string) => js(page, `document.querySelector('#topbar .tb-ctl').style.width=${px};novaBtnFit();true`);
       try {
-        expect(await js<boolean>(page, "NOVA.btn.classList.contains('short')")).toBe(true);
+        // the window buttons take more room: room for the label only off the middle, so it moves into the gap
+        await ctl(`(innerWidth-${JSON.stringify(Math.ceil(s.lo + full + 40))})+'px'`);
+        s = await spot();
+        expect(s.short).toBe(false);
+        expect(s.clear).toBe(true);
+        expect(s.cx - s.w / 2).toBeGreaterThanOrEqual(s.lo - 0.5);
+        expect(s.cx + s.w / 2).toBeLessThanOrEqual(s.hi + 0.5);
+        // less room still: the label goes, the dot stays, in the gap and clear of both sides
+        await ctl(`(innerWidth-${JSON.stringify(Math.ceil(s.lo + 40))})+'px'`);
+        s = await spot();
+        expect(s.short).toBe(true);
         await expect(btn).toBeVisible();
         expect(await js<string>(page, "getComputedStyle(NOVA.btn.querySelector('span')).display")).toBe('none');
         expect(await js<string>(page, "getComputedStyle(NOVA.btn.querySelector('i')).display")).not.toBe('none');
-        expect(await clear()).toBe(true);
+        expect(s.clear).toBe(true);
+        expect(Math.abs(s.cx - (s.lo + s.hi) / 2)).toBeLessThan(1.5);
       } finally {
-        await js(page, "document.querySelector('#topbar .tb-ctl').style.width='';novaBtnFit();true");
+        await ctl("''");
       }
       expect(await js<boolean>(page, "NOVA.btn.classList.contains('short')")).toBe(false);
+      // the pills growing (a count, ADMIN) refit it by themselves (their size is watched)
+      await js(page, "(()=>{const p=document.getElementById('ck-pills');p.style.minWidth=(p.offsetWidth+200)+'px';return true})()");
+      try {
+        await expect.poll(async () => (await spot()).clear).toBe(true);
+      } finally {
+        await js(page, "document.getElementById('ck-pills').style.minWidth='';true");
+      }
     } else {
+      // the demo: centered over the whole page, at its top
+      expect(Math.abs(g.cx - g.vw / 2)).toBeLessThan(1.5);
       expect(g.inBar).toBe(false);
       expect(g.cy).toBeLessThan(40);
     }
