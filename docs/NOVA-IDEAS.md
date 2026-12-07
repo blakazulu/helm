@@ -4,6 +4,8 @@ Features and bigger capabilities Nova could get, grouped by area. Each idea says
 
 Where Nova is today (2026-12-07): a Gemini Live voice assistant on the board, in Hebrew and English. It runs almost every Helm shortcut by voice (windows by id, name or number, several at once), opens, resumes and briefs Claude Code sessions, searches files and folders, moves, copies, renames and deletes with a spoken approval ("I approve ..."), changes its own voice, tone, captions and size, and hides into the NOVA AI button.
 
+Items marked **Done** are built; the rest are open.
+
 ## Recommended next
 
 1. **Tell me when it's done** (Claude and terminals, below): the most useful thing a voice can do while you work elsewhere.
@@ -75,7 +77,7 @@ Where Nova is today (2026-12-07): a Gemini Live voice assistant on the board, in
 
 - **Local mode.** Speech to text and the voice on the PC (Whisper and VoiceStudio), Gemini only for the thinking, or fully offline with a local model for simple commands. **L**.
 - **Paid key with a monthly cap.** Off by default, for users who hit the free limits (already in the spec). **M**.
-- **Usage meter.** How much of the day's free Gemini use is left, in Nova's settings. **S**. Built 2026-12-07: Google has no API for what is left, so Settings > Nova shows what Helm used today (and Nova says it when asked).
+- **Done (2026-12-07): Usage meter.** How much of the day's free Gemini use is left, in Nova's settings. Google has no API for what is left, so Settings > Nova shows what Helm used today (and Nova says it when asked).
 
 ## Beyond the PC
 
