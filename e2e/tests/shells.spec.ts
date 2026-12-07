@@ -45,8 +45,11 @@ async function detectAgain(page: Page) {
   await expect(b).toHaveText('Detect again');
   await expect(b).toBeEnabled();
 }
-/** Helm's "where nu" answers with a path (Nushell is installed), with nothing (it is not), or as this computer does. */
-const nushell = (page: Page, how: 'there' | 'gone' | 'real') =>
+/**
+ * Helm's "where nu" answers with a path (Nushell is installed), with nothing (it is not), runs out of time, cannot
+ * start, or answers as this computer does.
+ */
+const nushell = (page: Page, how: 'there' | 'gone' | 'timeout' | 'fails' | 'real') =>
   page.evaluate((how) => {
     const g = globalThis as any;
     const cp = g.eval('desktop').childProcess;
@@ -55,8 +58,69 @@ const nushell = (page: Page, how: 'there' | 'gone' | 'real') =>
       how === 'real'
         ? cp.__real
         : (c: string, o: unknown) =>
-            c === 'where nu' ? Promise.resolve(how === 'there' ? { code: 0, stdout: 'C:\\e2e-not-here\\nu.exe\r\n', stderr: '' } : { code: 1, stdout: '', stderr: '' }) : cp.__real(c, o);
+            c !== 'where nu'
+              ? cp.__real(c, o)
+              : how === 'fails'
+                ? Promise.reject(new Error('the command could not start'))
+                : Promise.resolve(
+                    how === 'there'
+                      ? { code: 0, stdout: 'C:\\e2e-not-here\\nu.exe\r\n', stderr: '' }
+                      : how === 'timeout'
+                        ? { code: null, signal: 'SIGTERM', stdout: '', stderr: '' }
+                        : { code: 1, stdout: '', stderr: '' },
+                  );
   }, how);
+
+/**
+ * Folder names that would run something if a shell ever read them as part of a command: cmd's "&", PowerShell's quote
+ * and its curly forms, "%", "^", ";", "$(" and a backtick. (Windows allows no double quote in a name.)
+ */
+const HOSTILE = [
+  'a&mkdir pwned&b',
+  "q' ; mkdir pwned ; '",
+  'c\u2019 ; mkdir pwned ; \u2018d',
+  '%ComSpec% ^e ;f $(mkdir pwned) `mkdir pwned`',
+  'plain folder',
+];
+/** Every kind of shell Helm knows, with sample data, and what its start line and variables are for a folder. */
+const startLines = (page: Page, cwd: string) =>
+  page.evaluate((cwd) => {
+    const g = globalThis as any;
+    const inst = 'C:\\Program Files (x86)\\Microsoft Visual Studio\\18\\BuildTools';
+    return Object.keys(g.eval('SHELL_KINDS')).map((kind: string) => {
+      const sh = g.eval('shellMake')({ id: kind === 'wsl' ? 'wsl:Ubuntu-24.04' : kind, file: 'C:\\x\\shell.exe', distro: kind === 'wsl' ? 'Ubuntu-24.04' : undefined, inst: /^vs/.test(kind) ? inst : undefined });
+      return { kind, args: sh.args(cwd) as string[], env: (sh.env(cwd) || {}) as Record<string, string> };
+    });
+  }, cwd);
+/** No start line holds the folder as part of a command: it is absent, or an argument of its own that a program takes as a value. */
+function checkStartLines(lines: Awaited<ReturnType<typeof startLines>>, cwd: string, name: string) {
+  expect(lines.map((l) => l.kind).sort()).toEqual(['cmd', 'cygwin', 'gitbash', 'msys2', 'nu', 'powershell', 'pwsh', 'vscmd', 'vsps', 'wsl']);
+  for (const { kind, args, env } of lines) {
+    const why = `${kind} in ${JSON.stringify(name)}`;
+    args.forEach((a, i) => {
+      if (a === cwd) expect(['-WorkingDirectory', '--cd'], why).toContain(args[i - 1]);
+      else {
+        expect(a, why).not.toContain(name);
+        expect(a, why).not.toContain('pwned');
+      }
+    });
+    // the only variables: bash is told to stay, and Visual Studio's script is told the folder, as a value
+    for (const [k, v] of Object.entries(env)) {
+      expect(['CHERE_INVOKING', 'VSCMD_START_DIR'], why).toContain(k);
+      expect(v, why).toBe(k === 'CHERE_INVOKING' ? '1' : cwd);
+    }
+    expect(Object.keys(env), why).toEqual(kind === 'vscmd' ? ['VSCMD_START_DIR'] : ['gitbash', 'msys2', 'cygwin'].includes(kind) ? ['CHERE_INVOKING'] : []);
+  }
+  const of = (k: string) => lines.find((l) => l.kind === k)!.args;
+  // the two that used to hold a "cd" or a Set-Location with the folder in it
+  expect(of('cmd')).toEqual([]);
+  expect(of('powershell')).toEqual(['-NoLogo']);
+  expect(of('gitbash')).toEqual(['-l', '-i']);
+  expect(of('pwsh')).toEqual(['-NoLogo', '-WorkingDirectory', cwd]);
+  expect(of('wsl')).toEqual(['-d', 'Ubuntu-24.04', '--cd', cwd]);
+  expect(of('vsps').join(' ')).not.toMatch(/Set-Location/);
+  expect(of('vscmd').join(' ')).not.toMatch(/\bcd\b/);
+}
 
 /** The whole text of the i-th terminal. */
 const termText = (page: Page, i: number) =>
@@ -264,7 +328,91 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
   });
 });
 
+test.describe('a folder name never runs a command (app)', { tag: ['@app', '@terminal'] }, () => {
+  test('no kind of shell has the folder in a command, whatever the folder is called', async ({ app, sandbox }) => {
+    await ready(app.page);
+    for (const name of HOSTILE) checkStartLines(await startLines(app.page, path.join(sandbox, name)), path.join(sandbox, name), name);
+  });
+
+  test('terminals opened in folders with hostile names start there and run nothing', async ({ app, sandbox }) => {
+    test.setTimeout(240_000);
+    const { page } = app;
+    await ready(page);
+    const found = await ids(page);
+    // the shells that start without a distro or Visual Studio; each opens in each folder
+    const kinds = ['cmd', 'powershell', 'pwsh', 'gitbash'].filter((k) => found.includes(k));
+    expect(kinds).toContain('cmd');
+    for (const [n, name] of HOSTILE.entries()) {
+      const dir = path.join(sandbox, `HELMDIR${n} ${name}`);
+      fs.mkdirSync(dir);
+      for (const id of kinds) {
+        const i: number = await page.evaluate(
+          ([id, cwd]) => {
+            const g = globalThis as any;
+            g.eval('createTerm')({ cwd, x: 20, y: 40, w: 1100, h: 420, shell: g.eval('shellById')(id) });
+            return g.eval('tiles').filter((t: any) => t.term).length - 1;
+          },
+          [id, dir] as const,
+        );
+        // the prompt names the folder: the shell stands in it
+        await expect.poll(() => termText(page, i), { timeout: 60_000, message: `${id} in ${name}` }).toContain(`HELMDIR${n}`);
+        expect(await read<string>(page, `tiles.filter(t=>t.term)[${i}].state`), `${id} in ${name}`).not.toBe('dead');
+        // closed and gone before the next one opens, so the index of the next is its own
+        await read(page, `void closeTile(tiles.filter(t=>t.term)[${i}])`);
+        await expect.poll(() => read<number>(page, 'tiles.filter(t=>t.term).length')).toBe(i);
+      }
+      // nothing in the name ran: no "pwned" folder anywhere a shell could have made one
+      for (const where of [dir, sandbox, path.dirname(sandbox)]) expect(fs.existsSync(path.join(where, 'pwned')), `${name}: ${where}`).toBe(false);
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a look that got no answer keeps a shell; only a clean "not found" removes it', async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page);
+    test.skip((await ids(page)).includes('nu'), 'Nushell is installed here');
+    const detect = () => read<boolean>(page, '(async()=>{await shellsDetect();return true})()');
+    try {
+      await nushell(page, 'there');
+      await detect();
+      expect(await ids(page)).toContain('nu');
+      const before = await ids(page);
+      // the command ran out of time, then could not start at all: nothing changes
+      for (const how of ['timeout', 'fails'] as const) {
+        await nushell(page, how);
+        await detect();
+        expect(await ids(page), how).toEqual(before);
+        expect(await read<string[]>(page, 'store.get(SHELLS_KEY).map(s=>s.id)'), how).toEqual(before);
+      }
+      // a file check that nobody can answer keeps Git Bash (or leaves it out as it was)
+      await read(page, "(()=>{window.__st=desktop.fs.state;desktop.fs.state=p=>/bash\\.exe$/i.test(p)?Promise.resolve({state:'unknown',fixed:false}):window.__st(p);return 1})()");
+      await detect();
+      expect(await ids(page)).toEqual(before);
+      await read(page, 'void(desktop.fs.state=window.__st)');
+      // the log counts the kinds it kept, and names nothing
+      const lines = () =>
+        logFiles(sandboxLogs(sandbox))
+          .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
+          .filter((l) => l.includes('shells detected'));
+      await expect.poll(() => lines().some((l) => /kept=1\b/.test(l)), { timeout: 10_000 }).toBe(true);
+      // a clean "not found": it leaves
+      await nushell(page, 'gone');
+      await detect();
+      expect(await ids(page)).not.toContain('nu');
+    } finally {
+      await nushell(page, 'real');
+      await read(page, 'void(window.__st&&(desktop.fs.state=window.__st))');
+      await detect();
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
 test.describe('the shells in the demo', { tag: ['@demo', '@terminal', '@settings'] }, () => {
+  test('no kind of shell has the folder in a command, whatever the folder is called', async ({ preview }) => {
+    for (const name of HOSTILE) checkStartLines(await startLines(preview.page, 'C:\\Code\\' + name), 'C:\\Code\\' + name, name);
+  });
+
   test('the demo keeps its sample list, with no Detect again', async ({ preview }) => {
     const page = preview.page;
     await expect.poll(() => read<boolean>(page, "tiles.some(t=>t.kind==='term')"), { timeout: 30_000 }).toBe(true);

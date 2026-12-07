@@ -246,6 +246,8 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **Look:** the same rows as before, each kind with its glyph and color (MSYS2 and Cygwin `$`, Nushell `nu`, the Developer shells `VS`). A menu that would be taller than the window scrolls inside itself.
 - **The demo keeps its sample list** of four shells and has no Detect again.
 - No Rust was added: the questions go through the existing `exec` and file checks, and nothing about the shells found is logged except how many and how long it took.
+- **A folder's name never runs a command** (review, 2026-12-07; a security fix, for the old shells too). Command Prompt started as `cmd /k cd /d <folder>` and Windows PowerShell with a `Set-Location '<folder>'` line, so a folder named `a&calc`, or one with a curly quote in it, could run what its name said when a terminal opened there. Now no start line holds the folder: every shell starts in it because its terminal starts there, bash is told to stay through `CHERE_INVOKING`, and Visual Studio's script gets the folder through `VSCMD_START_DIR` (which also keeps the Developer Command Prompt out of `%USERPROFILE%\source`). The page may set only those two variables besides Helm's own.
+- **A look that got no answer removes nothing** (review, 2026-12-07): a `where` that failed or ran out of time, or a drive that did not answer, keeps the shells of that kind as they were; only a clean "not found" removes one.
 
 ## Word wrap in file windows (2026-12-07)
 

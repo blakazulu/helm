@@ -143,22 +143,30 @@ pub struct SpawnOptions {
     pub cols: u16,
     pub rows: u16,
     /// Variables added for the shell: only names that start with `HELM_`
-    /// (which terminal and agent this is, for Claude Code hooks).
+    /// (which terminal and agent this is, for Claude Code hooks) and the two
+    /// in `SHELL_ENV`.
     pub env: Vec<(String, String)>,
     /// Wait for the page's acknowledgements (`Pty::ack`); the app always does.
     pub flow_control: bool,
 }
 
+/// How a shell is told which folder to start in, so that the folder is never
+/// part of a command line (a folder named `a&calc` must not run anything):
+/// bash stays in the pty's folder (Git Bash, MSYS2, Cygwin), and Visual
+/// Studio's VsDevCmd.bat ends in the folder named here.
+const SHELL_ENV: [&str; 2] = ["CHERE_INVOKING", "VSCMD_START_DIR"];
+
 /// True for a variable the page may set on a shell: `HELM_` plus capitals,
-/// digits and underscores.
+/// digits and underscores, or one of `SHELL_ENV`.
 pub fn env_allowed(name: &str) -> bool {
-    name.len() <= 64
-        && name.strip_prefix("HELM_").is_some_and(|rest| {
-            !rest.is_empty()
-                && rest
-                    .bytes()
-                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
-        })
+    SHELL_ENV.contains(&name)
+        || name.len() <= 64
+            && name.strip_prefix("HELM_").is_some_and(|rest| {
+                !rest.is_empty()
+                    && rest
+                        .bytes()
+                        .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+            })
 }
 
 enum Input {
@@ -1012,8 +1020,20 @@ mod tests {
     fn only_helm_variables_reach_a_shell() {
         assert!(env_allowed("HELM_AGENT_ID"));
         assert!(env_allowed("HELM_AGENT_DIR"));
+        // the two a shell needs to start in its folder without a command
+        assert!(env_allowed("CHERE_INVOKING"));
+        assert!(env_allowed("VSCMD_START_DIR"));
         for bad in [
-            "PATH", "HELM_", "helm_x", "HELM_a", "HELM_X-Y", "COMSPEC", "",
+            "PATH",
+            "HELM_",
+            "helm_x",
+            "HELM_a",
+            "HELM_X-Y",
+            "COMSPEC",
+            "",
+            "chere_invoking",
+            "VSCMD_START_DIR ",
+            "VSCMD_ARG_HOST_ARCH",
         ] {
             assert!(!env_allowed(bad), "{bad}");
         }
