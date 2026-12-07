@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
@@ -166,7 +167,142 @@ test.describe('wrapped paths in terminal output', { tag: ['@demo', '@terminal'] 
   });
 });
 
+test.describe('paths with spaces in terminal output', { tag: ['@demo', '@terminal'] }, () => {
+  test('a path with spaces is one link: plain, with " - ", with brackets, quoted, before a period, wrapped, relative', async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('nebula-app')`);
+    const sep = await js<string>(page, 'FS.sep');
+    const sheet = `${top}${sep}Hotjar recordings Oct-Nov 2026 - by area.xlsx`;
+    const plan = `${top}${sep}my notes${sep}plan (final) b.md`;
+    const copy = `${top}${sep}Copy (2)`;
+    await js(page, `Promise.all([FS.write(${JSON.stringify(sheet)},'x'),FS.write(${JSON.stringify(plan)},'y'),FS.write(${JSON.stringify(copy + sep + 'a.txt')},'z')])`);
+    const idx = await js<number>(page, `(()=>{const t=createTerm({cwd:${JSON.stringify(top)},x:60,y:70,w:900,h:420,link:front,type:null});return tiles.indexOf(t);})()`);
+    const cols = await js<number>(page, `tiles[${idx}].term.cols`);
+    /** Writes the lines on a clear screen; the links on screen row y (1-based) and how many paths that looked up. */
+    const links = async (lines: string[], y: number) => {
+      const ESC = String.fromCharCode(27);
+      const NL = String.fromCharCode(13, 10);
+      const out = `${ESC}[2J${ESC}[3J${ESC}[H${lines.join(NL)}${NL}`;
+      return js<{ texts: string[]; checks: number }>(
+        page,
+        `new Promise(done=>{const t=tiles[${idx}],term=t.term;term.write(${JSON.stringify(out)},()=>{
+          let p,checks=0;const real=term.registerLinkProvider;term.registerLinkProvider=x=>{p=x;};termLinks({cwd:t.cwd},term,document.createElement('div'));term.registerLinkProvider=real;
+          const kind=pathKind;globalThis.pathKind=q=>{checks++;return kind(q);};
+          p.provideLinks(${y},ls=>{globalThis.pathKind=kind;done({texts:(ls||[]).map(l=>l.text),checks});});});})`,
+      );
+    };
+    const texts = async (lines: string[], y = 1) => (await links(lines, y)).texts;
+    // the user's case: a path with spaces and " - " in a line of output
+    expect(await texts([`saved ${sheet} ok`])).toEqual([sheet]);
+    // a period at the end of the line is not part of it
+    expect(await texts([`saved ${sheet}.`])).toEqual([sheet]);
+    // brackets inside the name stay, a bracket around the sentence goes
+    expect(await texts([`see ${plan} now`])).toEqual([plan]);
+    expect(await texts([`(see ${plan})`])).toEqual([plan]);
+    // a folder whose name ends in a bracket
+    expect(await texts([`in ${copy} and more`])).toEqual([copy]);
+    // quoted: taken whole, with one lookup
+    const quoted = await links([`open "${plan}" now`], 1);
+    expect(quoted.texts).toEqual([plan]);
+    expect(quoted.checks).toBe(1);
+    // relative to the terminal's folder
+    expect(await texts(['open ./my notes/plan (final) b.md, then'])).toEqual(['./my notes/plan (final) b.md']);
+    expect(await texts(['open my notes/plan (final) b.md'])).toEqual([]);
+    expect(await texts(['open src/index.ts and the rest'])).toEqual(['src/index.ts']);
+    // a path that exists as it stands is never made longer
+    const whole = await links([`built ${top}${sep}src${sep}index.ts done and more words`], 1);
+    expect(whole.texts).toEqual([`${top}${sep}src${sep}index.ts`]);
+    expect(whole.checks).toBe(1);
+    // wrapped by the terminal: one link on both rows
+    const soft = ['y'.repeat(cols - 30) + ' ' + sheet];
+    expect(await texts(soft, 1)).toEqual([sheet]);
+    expect(await texts(soft, 2)).toEqual([sheet]);
+    // wrapped by a program at a space (the space is gone, the rest is indented)
+    const cut = sheet.indexOf(' Oct');
+    const hard = ['  ' + 'x'.repeat(cols - 5 - cut) + ' : ' + sheet.slice(0, cut), '  ' + sheet.slice(cut + 1) + ' done'];
+    expect(await texts(hard, 1)).toEqual([sheet]);
+    expect(await texts(hard, 2)).toEqual([sheet]);
+    // only a path that exists is a link
+    expect(await texts([`missing ${top}${sep}nope${sep}none here it is`])).toEqual([]);
+  });
+
+  test('prose with slashes costs a capped number of lookups', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('nebula-app')`);
+    const prose = 'this and/or that either/or neither/nor some C:/nope/x words go on and on and on for a long while here and there and everywhere and/or more of it';
+    const got = await page.evaluate((a) => (globalThis as any).pathsIn(a.prose, a.top) as [number, number, string, [number, string][]][], { prose, top });
+    const cap = await js<{ line: number; call: number; words: number }>(page, '({line:TL_MORE,call:TL_CALL,words:TL_WORDS})');
+    expect(cap).toEqual({ line: 12, call: 24, words: 8 });
+    // the longer forms: at most TL_MORE a line, the rooted word first, at most TL_WORDS for one word
+    expect(got.reduce((n, c) => n + c[3].length, 0)).toBeLessThanOrEqual(cap.line);
+    const rooted = got.find((c) => c[2].startsWith('C:'))!;
+    expect(rooted[3].length).toBe(cap.words);
+    for (const c of got) expect(c[3].map((m) => m[0])).toEqual([...c[3].map((m) => m[0])].sort((a, b) => b - a));
+    // a quoted path and one with a line number get none
+    const fixed = await page.evaluate((a) => (globalThis as any).pathsIn(a.text, a.top) as [number, number, string, unknown[]][], { text: 'see "src/a b.ts" and src/index.ts:42:7 for more words', top });
+    expect(fixed.map((c) => c[3].length)).toEqual([0, 0]);
+    // a hover over a full row of it, joined with its neighbours: never more than the words plus TL_CALL lookups
+    const idx = await js<number>(page, `(()=>{const t=createTerm({cwd:${JSON.stringify(top)},x:60,y:70,w:900,h:420,link:front,type:null});return tiles.indexOf(t);})()`);
+    const cols = await js<number>(page, `tiles[${idx}].term.cols`);
+    const row = (prose + ' ' + prose).slice(0, cols - 2).trimEnd();
+    const ESC = String.fromCharCode(27);
+    const NL = String.fromCharCode(13, 10);
+    const out = `${ESC}[2J${ESC}[3J${ESC}[H${[row, row, row].join(NL)}${NL}`;
+    const seen = await js<{ checks: number; links: number; words: number }>(
+      page,
+      `new Promise(done=>{const t=tiles[${idx}],term=t.term;term.write(${JSON.stringify(out)},()=>{
+        let p,checks=0;const real=term.registerLinkProvider;term.registerLinkProvider=x=>{p=x;};termLinks({cwd:t.cwd},term,document.createElement('div'));term.registerLinkProvider=real;
+        const kind=pathKind;globalThis.pathKind=q=>{checks++;return kind(q);};
+        p.provideLinks(2,ls=>{globalThis.pathKind=kind;done({checks,links:(ls||[]).length,words:pathsIn(${JSON.stringify(row)},t.cwd).length});});});})`,
+    );
+    expect(seen.links).toBe(0);
+    // the row is read three times (its own line, and joined with its neighbours both ways): each word once per reading at most,
+    // and never more than TL_CALL longer forms over all of them
+    expect(seen.checks).toBeLessThanOrEqual(seen.words * 7 + cap.call);
+    expect(seen.checks).toBeGreaterThan(0);
+  });
+});
+
 test.describe('paths in terminal output (app)', { tag: ['@app', '@terminal'] }, () => {
+  test('a real Windows path with spaces is one link: a click on any word of it gives the menu, Open peeks at the file', async ({ app, sandbox }) => {
+    const { page } = app;
+    const file = path.join(sandbox, 'notes', 'Hotjar recordings Oct-Nov 2026 - by area.txt');
+    fs.writeFileSync(file, 'by area\n');
+    await expect.poll(() => js<number>(page, 'tiles.filter(t=>t.term).length'), { timeout: 20_000 }).toBeGreaterThan(0);
+    const t = `tiles.find(t=>t.term)`;
+    await expect.poll(() => js<string>(page, `ckLines(${t},20).join(' ')`), { timeout: 20_000 }).toContain('>');
+    await page.locator('section.tile .term').first().click();
+    await typeText(page, `echo "wrote ${file}."`);
+    await page.keyboard.press('Enter');
+    const row = `(()=>{const b=${t}.term.buffer.active;for(let i=b.length-1;i>=0;i--)if(b.getLine(i).translateToString(true).startsWith('wrote '))return i;return -1;})()`;
+    await expect.poll(() => js<number>(page, row), { timeout: 15_000 }).toBeGreaterThan(-1);
+    /** The middle of the output's character at index i (it may have wrapped onto the next rows). */
+    const at = (i: number) =>
+      js<{ x: number; y: number }>(
+        page,
+        `(()=>{const term=${t}.term,sc=term.element.querySelector('.xterm-screen').getBoundingClientRect(),i=${i};
+          return {x:sc.left+(i%term.cols+.5)*sc.width/term.cols,y:sc.top+(${row}+Math.floor(i/term.cols)-term.buffer.active.viewportY+.5)*sc.height/term.rows};})()`,
+      );
+    // the first word, and one after the spaces: both are the whole file
+    for (const i of [8, 'wrote '.length + file.length - 4]) {
+      const spot = await at(i);
+      await page.mouse.move(spot.x - 4, spot.y);
+      await page.mouse.move(spot.x, spot.y);
+      await expect.poll(() => js(page, `${t}.hoverLink?.path`), { timeout: 5000 }).toBe(file);
+    }
+    const spot = await at('wrote '.length + file.length - 4);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page.locator('.menu .mi', { hasText: 'Show in Explorer' })).toBeVisible();
+    await page.locator('.menu .mi', { hasText: 'Open' }).first().click();
+    await expect(page.locator('.peek')).toContainText('by area.txt');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.peek')).toHaveCount(0);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a click on a real Windows path gives the menu, a right-click does not (it pastes); Open peeks at the file', async ({ app, sandbox }) => {
     const { page } = app;
     const file = path.join(sandbox, 'notes', 'todo.md');

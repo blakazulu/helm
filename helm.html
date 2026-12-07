@@ -7561,18 +7561,44 @@ async function pathKind(p){
     else{const name=baseName(p),es=await FS.list(FS.parent(p));const e=es.find(x=>x.name===name);kind=e?(e.dir?'dir':'file'):null;}}catch{kind=null;}
   if(TL_SEEN.size>400)TL_SEEN.clear();TL_SEEN.set(k,{kind,at:Date.now()});return kind;
 }
-/* candidates in one logical line: [start index, length, path] */
+/* A path with spaces in it ("C:\Work\Hotjar recordings - by area.xlsx") reads as several words. A word that starts a path
+   also gets longer forms, across single spaces: at most TL_WORDS words each and TL_MORE forms a line (rooted ones first), and
+   a hover tests at most TL_CALL of them, only for a word that does not exist as it stands. So prose with a slash in it costs
+   a handful of checks, and still only a path that exists becomes a link. */
+const TL_WORDS=8,TL_MORE=12,TL_CALL=24;
+/* where a longer form ends: trailing punctuation goes, a closing bracket only when nothing in the path opened it */
+function tlEnd(s){
+  const open=(a,b)=>s.split(a).length>=s.split(b).length;
+  for(;;){const c=s[s.length-1];if(!c)break;
+    if('.,;:'.includes(c)||(c===')'&&!open('(',')'))||(c===']'&&!open('[',']')))s=s.slice(0,-1);else break;}
+  return s.replace(/:\d+(?::\d+)?$/,'');
+}
+/* candidates in one logical line: [start index, length, path, longer forms as [length, path], longest first] */
 function pathsIn(text,cwd){
-  const out=[],re=/"[^"\n]+"|'[^'\n]+'|[^\s"'`<>|*?]+/g;let m;
-  while((m=re.exec(text))){let tok=m[0],at=m.index;
-    if(/^["']/.test(tok)){tok=tok.slice(1,-1);at+=1;}
-    if(tok.length<3||tok.length>400||/^-|:\/\//.test(tok))continue;
-    tok=tok.replace(/[.,;:)\]]+$/,'').replace(/\(\d+(?:,\d+)?\)$/,'').replace(/:\d+(?::\d+)?$/,'');
-    if(!TL_START.test(tok))continue;
-    let abs=tok;
+  const out=[],grow=[],re=/"[^"\n]+"|'[^'\n]+'|[^\s"'`<>|*?]+/g;let m;
+  const full=tok=>{let abs=tok;
     if(tok[0]==='~')abs=(REAL&&FS.home?FS.home:'~')+tok.slice(1);
-    else if(!/^[A-Za-z]:/.test(tok)&&!tok.startsWith('/')){if(!cwd)continue;abs=cwd+FS.sep+tok.replace(/^[.][\\/]/,'');}
-    out.push([at,tok.length,abs.replace(/[\\/]+/g,FS.sep)]);}
+    else if(!/^[A-Za-z]:/.test(tok)&&!tok.startsWith('/')){if(!cwd)return null;abs=cwd+FS.sep+tok.replace(/^[.][\\/]/,'');}
+    return abs.replace(/[\\/]+/g,FS.sep);};
+  while((m=re.exec(text))){let tok=m[0],at=m.index;const bare=!/^["']/.test(tok);
+    if(!bare){tok=tok.slice(1,-1);at+=1;}
+    if(tok.length<3||tok.length>400||/^-|:\/\//.test(tok))continue;
+    tok=tok.replace(/[.,;:)\]]+$/,'').replace(/\(\d+(?:,\d+)?\)$/,'');const lined=/:\d+(?::\d+)?$/.test(tok);
+    tok=tok.replace(/:\d+(?::\d+)?$/,'');
+    if(!TL_START.test(tok))continue;
+    const abs=full(tok);if(abs==null)continue;
+    const c=[at,tok.length,abs,[]];out.push(c);
+    /* a quoted path is whole as it is, and a line number ends a path */
+    if(bare&&!lined)grow.push({c,end:re.lastIndex,rooted:/^(?:[A-Za-z]:|~)/.test(tok)});}
+  let left=TL_MORE;const word=/ ([^\s"'`<>|*?]+)/y;
+  for(const g of [...grow.filter(g=>g.rooted),...grow.filter(g=>!g.rooted)]){const c=g.c;let end=g.end;
+    for(let n=0;n<TL_WORDS&&left>0;n++){word.lastIndex=end;const w=word.exec(text);
+      /* another rooted path or an address starts something new */
+      if(!w||/^(?:[A-Za-z]:[\\/]|~[\\/])|:\/\//.test(w[1]))break;end=word.lastIndex;
+      const s=tlEnd(text.slice(c[0],end));if(s.length>400)break;
+      /* a word of punctuation only (" - ") ends no name */
+      if(!/[\p{L}\p{N}]/u.test(w[1])||s.length<=c[1]||(c[3][0]&&c[3][0][0]===s.length))continue;
+      c[3].unshift([s.length,full(s)]);left--;}}
   return out;
 }
 /* The text around buffer row y (0-based) as logical lines. A row the terminal wrapped continues its line. A program such as
@@ -7585,35 +7611,48 @@ function softLine(buf,y){
   return {s,e:n,text};
 }
 function runsOn(a,b,cols){const last=a.text.length-(a.e-a.s)*cols;return last>=cols-TL_EDGE&&/\S$/.test(a.text)&&/^ {0,12}\S/.test(b.text);}
-/* the joined lines through row y, or null when nothing joins: text, and where each of its characters is on screen */
-function joinedLine(buf,own,cols){
+/* the joined lines through row y, or null when nothing joins: text (gap: what goes between two lines), and where each of
+   its characters is on screen */
+function joinedLine(buf,own,cols,gap=''){
   const parts=[own];
   for(let i=0;i<TL_JOIN&&parts[0].s>0;i++){const p=softLine(buf,parts[0].s-1);if(!runsOn(p,parts[0],cols))break;parts.unshift(p);}
   for(let i=0;i<TL_JOIN;i++){const a=parts[parts.length-1];if(!buf.getLine(a.e+1))break;const b=softLine(buf,a.e+1);if(!runsOn(a,b,cols))break;parts.push(b);}
   if(parts.length<2)return null;
-  let text='';const segs=parts.map((p,i)=>{const skip=i?p.text.length-p.text.trimStart().length:0,at=text.length;text+=p.text.slice(skip);return {at,skip,s:p.s};});
+  let text='';const segs=parts.map((p,i)=>{const skip=i?p.text.length-p.text.trimStart().length:0;if(i)text+=gap;const at=text.length;text+=p.text.slice(skip);return {at,skip,s:p.s};});
   return {text,segs,at:i=>{let g=segs[0];for(const x of segs)if(x.at<=i)g=x;const k=i-g.at+g.skip;return {x:k%cols+1,y:g.s+Math.floor(k/cols)+1};}};
 }
 function termLinks(t,term,host){
   term.registerLinkProvider({provideLinks(y,cb){
     const buf=term.buffer.active,cols=term.cols,own=softLine(buf,y-1),found=[];
-    const add=(line,at,crosses)=>{if(line.text.length>800||!/[\\/]/.test(line.text))return;
-      for(const [i,len,path] of pathsIn(line.text,t.cwd)){
-        if(crosses&&!line.segs.some(g=>g.at>i&&g.at<i+len))continue;
-        const a=at(i),b=at(i+len-1);if(y<a.y||y>b.y)continue;
-        found.push({a,b,path,text:line.text.substr(i,len)});}};
-    /* joined ones first: the whole path wins over the half of it on one row */
-    const joined=joinedLine(buf,own,cols);if(joined)add(joined,joined.at,true);
-    add(own,i=>({x:i%cols+1,y:own.s+Math.floor(i/cols)+1}),false);
+    /* pri: which line a candidate came from; the hovered row's own line gets the checks for longer forms first */
+    const add=(line,at,crosses,pri)=>{if(line.text.length>800||!/[\\/]/.test(line.text))return;
+      for(const [i,len,path,more] of pathsIn(line.text,t.cwd)){
+        /* on this row, and for a joined line across a join (else the row's own line has it) */
+        const span=(len,path)=>{if(crosses&&!line.segs.some(g=>g.at>i&&g.at<i+len))return null;
+          const a=at(i),b=at(i+len-1);return y<a.y||y>b.y?null:{a,b,path,text:line.text.substr(i,len)};};
+        const f={path,span:span(len,path),more:more.map(([l,p])=>span(l,p)).filter(Boolean),rooted:/^(?:[A-Za-z]:|~)/.test(line.text.substr(i,2)),pri};
+        if(f.span||f.more.length)found.push(f);}};
+    /* joined ones first: the whole path wins over the half of it on one row. A program that wraps at a space drops that
+       space, so a joined line is read both ways: as it stands and with the space back */
+    const joined=joinedLine(buf,own,cols);if(joined)add(joined,joined.at,true,2);
+    const spaced=joined&&joinedLine(buf,own,cols,' ');if(spaced)add(spaced,spaced.at,true,1);
+    add(own,i=>({x:i%cols+1,y:own.s+Math.floor(i/cols)+1}),false,0);
     if(!found.length)return cb(undefined);
-    Promise.all(found.map(async f=>{
-      const kind=await pathKind(f.path);if(!kind)return null;const path=f.path;
-      return {range:{start:f.a,end:f.b},text:f.text,decorations:{underline:true,pointerCursor:true},
+    (async()=>{
+      const base=await Promise.all(found.map(f=>pathKind(f.path)));
+      /* longer forms only for a word that does not exist as it stands: rooted ones first, then the row's own line */
+      let left=TL_CALL;const tests=[];
+      for(const f of found.filter((f,i)=>!base[i]).sort((a,b)=>b.rooted-a.rooted||a.pri-b.pri)){
+        f.more=f.more.slice(0,left);left-=f.more.length;for(const m of f.more)tests.push(pathKind(m.path).then(k=>{m.kind=k;}));}
+      await Promise.all(tests);
+      const n=p=>(p.y-1)*cols+p.x,kept=[];
+      found.forEach((f,i)=>{f.hit=base[i]?(f.span&&{...f.span,kind:base[i]}):f.more.find(m=>m.kind);});
+      for(const l of [...found.filter(f=>f.rooted),...found.filter(f=>!f.rooted)].map(f=>f.hit))
+        if(l&&!kept.some(k=>n(l.a)<=n(k.b)&&n(l.b)>=n(k.a)))kept.push(l);
+      return kept.map(({a,b,path,text,kind})=>({range:{start:a,end:b},text,decorations:{underline:true,pointerCursor:true},
         hover:()=>{t.hoverLink={path,kind};},leave:()=>{if(t.hoverLink?.path===path)t.hoverLink=null;},
-        activate:(ev)=>{if(ev.button!==0||!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}};
-    })).then(ls=>{const n=p=>(p.y-1)*cols+p.x,kept=[];
-      for(const l of ls)if(l&&!kept.some(k=>n(l.range.start)<=n(k.range.end)&&n(l.range.end)>=n(k.range.start)))kept.push(l);
-      cb(kept);},()=>cb(undefined));}});
+        activate:(ev)=>{if(ev.button!==0||!(ev.ctrlKey||ev.metaKey))return;linkDefault(path,kind);}}));
+    })().then(cb,()=>cb(undefined));}});
   /* The menu comes from a plain click only: a drag selects text, Shift+click extends a selection and a double-click selects
      the word (so the click waits a beat for a second one, as the sidebar's file rows do). Listened for on the way down, since
      a program that takes the mouse has xterm stop the event. */

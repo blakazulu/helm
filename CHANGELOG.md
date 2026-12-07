@@ -47,6 +47,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- A path with spaces in terminal output (like `C:\Work\Hotjar recordings Oct-Nov 2026 - by area.xlsx`) is now one link: a click on any word of it opens its menu and Ctrl+click opens it, also when it wraps onto the next row. Before, only the part up to the first space was tested, so nothing happened.
 - Saying "stop" while Nova talks now stops her. Nova now takes her own voice out of your microphone (echo cancellation), so a normal "stop", "Nova, stop", "עצור" or "די" cuts her off within about a third of a second, even with loud speakers, and she never cuts herself off. The first time in a session it needs a few seconds of Nova talking to learn the room; until then, and with a very quiet voice over loud speakers, press Esc. When all you say is "stop", "enough", "quiet", "wait", "עצור", "די", "מספיק" or "שקט", Nova says nothing and waits (a question like "is that enough?" still gets an answer); "goodbye" still ends the talk. "Stop", "enough", "די" or "מספיק" while Nova waits for your approval takes the request back.
 - Esc while Nova speaks stops her voice at once and the talk goes on. The next Esc does what Esc does there. A click on Nova or NOVA AI still ends the talk.
 - Nova refers to itself as a man with a man's voice and as a woman with a woman's voice (in Hebrew too), and not at all with a neutral voice.
