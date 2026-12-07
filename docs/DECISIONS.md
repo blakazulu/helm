@@ -213,6 +213,13 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
 - Only Claude windows count, not a `claude` typed into a plain terminal.
 
+## Word wrap in file windows (2026-12-07)
+
+- **Text and code files wrap to the window's width, on by default, with a button on top to turn it off** (the user: "when i open files - i want the files to fit inside the window width. file windows (unlike csv or tables) - should have a button on top to toggle wrap on or off"). The button sits in the file's bar next to the tabs (an icon button in a group, like the Inspector's), only on the Edit view: tables (CSV, Excel), pictures, PDF, Word, binary files and the Markdown preview have a layout of their own and no button. **Alt+Z** (as in VS Code) does the same where the editor shows, never from a terminal; Nova reaches it through `helm_action` (`file.wrap`).
+- **One choice for every file window and the peek**, kept in `canvas-terminal-wrap`; changing it in one window changes the others that are open. The line at the top of the view stays there, and the caret, selection and undo are untouched.
+- **The Diff view is as it was** (side by side, each side scrolls sideways): wrapping it would need the two sides' rows kept the same height, which is not trivial.
+- Measured on a 5,000-line file (384 KB, every seventh line long), in the demo: a repaint after typing about 105 ms wrapped against 78 ms unwrapped (such a file repaints 150 ms after the typing pauses), turning wrap on about 230 ms, a new width about 45 ms against 15 ms.
+
 ## A deleted project leaves the rail (2026-12-07)
 
 - **A project whose folder is gone leaves the rail by itself** (the user deleted a project's folder outside Helm and its chip, with its last changed files, branch and CI line, stayed until a restart). Cause: only active projects (a visible row, a window, the root's own) get a git status, and a deleted one has neither a row nor a window, so nothing looked at it again. Now Helm asks whether the folder is still there (one `exists` call) when the sidebar's listing loses a folder's row, when the file watcher reports a path at or above a project, and, as the safety net, when the rail renders or the changes popover opens for a project nothing has looked at for a minute (one project a render, each at most once a minute; no timer of its own). A project that is gone is dropped with the projects inside it, as a delete inside Helm does.

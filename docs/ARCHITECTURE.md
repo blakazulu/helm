@@ -123,6 +123,7 @@ No Windows title bar (`decorations: false`, `transparent`, Mica). The page draws
 `fileView(path, opts)` is shared by the peek overlay and pinned windows. It loads through `FS.load` (text, image as data URL, binary, too large), and shows:
 
 - **Edit:** a transparent `<textarea>` over a highlighted `<pre>` (`hl()`, regex highlighters for C-like, hash-comment and Markdown files) with a line gutter. Tab inserts two spaces, `Ctrl+S` saves (CRLF files stay CRLF). `v.caret` remembers the cursor for `insertText`.
+- **Word wrap** (`WRAP`, `canvas-terminal-wrap`, on unless turned off; `setWrap` calls every view's `wrapSync`; the button `.fv-wrap` is put into `.fv-tools` by the Edit tab only; Alt+Z is `file.wrap` in `fvKey`). `.ed.wrap` gives the textarea, `.ed-hl` and `.ed-find` the same `white-space:pre-wrap; overflow-wrap:anywhere` (and `scrollbar-gutter:stable`, so a native bar takes the same room in each), so they wrap alike and the caret sits on the coloured text. The line numbers are laid out with the lines: `.ed-rows` (inside `.ed-main`, reaching 44 px left over the gutter, the same text width as the textarea) holds one block per line with the line's text unseen and its number from a CSS counter, so numbers stay beside lines of any height and nothing is measured in script; `.gut` keeps its width, hidden. `mirror()` (from `paint`) replaces only the blocks of lines that changed. `lineTop` / `lineH` read a line's block for the search band, `goLine` and the minimap (`mmText`'s `rowsOf`); `v.edWrap` switches and keeps the top line; a ResizeObserver places the band again once a frame. Unwrapped, the editor is as before (one text node of numbers in `.gut`, no blocks). Tests: `e2e/tests/word-wrap.spec.ts`.
 - **Preview:** `mdHtml()` for Markdown, or the image.
 - **Diff:** `diffLines()` (trimmed LCS, long unchanged runs folded) turned into side-by-side rows by `sideRows()`.
 
@@ -369,6 +370,7 @@ The `canvas-terminal-` prefix is from the app's first name and is kept so nothin
 | `canvas-terminal-strip` | Bar position and size |
 | `canvas-terminal-preview` | Preview window: strip shown, strip tab, device, rotated, reload on save |
 | `canvas-terminal-side` | Sidebar width (base px at 16px text) and whether it is folded to the rail |
+| `canvas-terminal-wrap` | Word wrap in the editor of file windows and the peek: `{on}` (on unless turned off) |
 | `canvas-terminal-ship` | Ship's push conventions (Settings > Ship) |
 | `canvas-terminal-recent-files` | Spotlight's recent files (the last 20 peeked or pinned, with the time) |
 | `canvas-terminal-watches` | Watches: name, command, folder, every N minutes, paused (never their output) |

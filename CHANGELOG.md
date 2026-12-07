@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- Word wrap in file windows: long lines in a text or code file now wrap to the window's width, and every line keeps its number beside its first row. A new Word wrap button at the top of the file (or Alt+Z) turns it off and on for all open files at once, and Helm remembers the choice. Tables, pictures, PDFs, Word files and the Markdown preview are unchanged.
 - Right-click a folder in the sidebar (or empty sidebar space) and pick New file: an empty "New file" appears with its name ready to type, extension and all.
 - Settings > Google AI keys: add your own Google AI keys for Nova, test them, and see what Nova sends to Google. Each key is tested when you save it, and a key Google refuses is not kept.
 - Settings > Nova: pick Nova's voice from 30 Google voices (female, male or neutral, each with a description) and its personality: Straight, Wisecracker, Butler AI, Coach or your own description, with a humor level.

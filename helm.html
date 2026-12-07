@@ -374,6 +374,17 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .ed textarea{background:transparent;color:transparent;caret-color:var(--blue);resize:none;outline:0;overflow:auto}
 .ed textarea[readonly]{caret-color:transparent}
 .ed textarea::selection{background:rgba(10,132,255,.4);color:transparent}
+/* word wrap (Alt+Z, the button in the file's bar; on by default): the text layers wrap alike, so the caret sits on the
+   coloured text. The line numbers are laid out with the lines: .ed-rows holds one block per line (the same text,
+   unseen) with its number in the gutter, so a number stays beside its line whatever its height, with nothing measured.
+   A native scrollbar (Windows' Always show scrollbars) takes the same room in every layer. */
+.ed.wrap .ed-hl,.ed.wrap .ed-find,.ed.wrap textarea,.ed-rows{white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-gutter:stable}
+.ed.wrap textarea{overflow-x:hidden}
+.ed.wrap .gut{visibility:hidden}
+.ed-rows{display:none;position:absolute;top:0;bottom:0;right:0;left:-44px;margin:0;padding:10px 14px 10px 50px;overflow:hidden;pointer-events:none;user-select:none;color:transparent;tab-size:4;letter-spacing:0;counter-reset:ln}
+.ed.wrap .ed-rows{display:block}
+.ed-rows>div{position:relative;min-height:1lh;counter-increment:ln}
+.ed-rows>div::before{content:counter(ln);position:absolute;left:-50px;top:0;width:36px;text-align:right;color:var(--faint);white-space:pre}
 .t0{color:#8E8E93;font-style:italic}.t1{color:#30D158}.t2{color:#FF9F0A}.t3{color:#FF6AC1}.t4{color:#64D2FF}
 .m0{color:#BF5AF2;font-weight:700}.m1{color:#64D2FF}.m2{color:#fff;font-weight:700}
 .md{padding:16px 22px;overflow:auto;height:100%;font-size:calc(13px*var(--k));line-height:1.6}
@@ -2879,6 +2890,7 @@ const KEYS=[
   {id:'file.next',k:['Enter','|','Shift','Enter'],d:'In a PDF search: next or previous match'},
   {id:'file.clear',k:['Esc'],d:'In a preview\'s search or filter field: clear it'},
   {id:'file.view',k:['Alt','1','|','2','|','3'],x:['Alt+Digit2','Alt+Digit3'],d:'Preview, Edit or Diff tab',s:'In a peek or a file window; a tab the file does not have does nothing. Not inside a terminal'},
+  {id:'file.wrap',k:['Alt','Z'],d:'Word wrap on or off',s:'In the editor of a peek or a file window; one choice for all files. Not inside a terminal'},
   {id:'file.pin',k:['Ctrl','Enter'],d:'Pin the peek as a window',s:'In a peek, from the sidebar or from search (its Pin to board button). In the search results, see Search'},
   {id:'file.app',k:['Ctrl','O'],d:'Open the file in its app',s:'In a peek or a file window. Not inside a terminal',app:true},
   {id:'file.peek',k:[KM('Click')],d:'On a file: peek it'},
@@ -4314,6 +4326,14 @@ function fileView(path,opts={}){
   const seg=el.querySelector('.seg'),body=el.querySelector('.fv-body'),stat=el.querySelector('.fv-stat'),saveBtn=el.querySelector('.fv-save');
   const tools=el.querySelector('.fv-tools'),inspWrap=el.querySelector('.fv-insp'),inspBtn=inspWrap.firstChild;
   const cur=()=>v.draft??v.text;
+  /* word wrap: the editor's button (the Edit tab only: tables, pictures, documents and the Markdown preview have their own
+     layout); one choice for every file (WRAP), so every open editor follows it */
+  const wrapBox=document.createElement('span');wrapBox.className='tg fv-wrap';
+  wrapBox.innerHTML=`<button class="ib"${hkAttrs('file.wrap','Word wrap')} aria-label="Word wrap" aria-pressed="${WRAP.on}">${pic('wrap')}</button>`;
+  wrapBox.firstChild.onclick=()=>setWrap(!WRAP.on);
+  v.wrapSync=()=>{wrapBox.firstChild.setAttribute('aria-pressed',String(WRAP.on));v.edWrap?.();};
+  /* Alt+Z and Nova: only where the editor shows */
+  v.wrapKey=()=>{if(v.tab!=='Edit'||!body.querySelector('.ed'))return false;setWrap(!WRAP.on);return true;};
   /* kind "doc": a file shown only as a preview (PDF, Word, Excel, the head of a large CSV) */
   const tabs=()=>v.kind==='doc'?['Preview']:v.kind!=='text'?[]:[...(md||pk?['Preview']:[]),'Edit',...(v.orig!=null&&chgOf(path)?['Diff']:[])];
   const setDirty=d=>{v.dirty=d;saveBtn.disabled=!d;v.onDirty(d);updStat();};
@@ -4381,7 +4401,7 @@ function fileView(path,opts={}){
     const sc=pv.type==='pdf'||pv.type==='doc'?pv.el:pv.type==='sheet'?pv.el.querySelector('.grid'):null;
     if(sc)mmAdd({box:sc,sc,draw:pv.type==='pdf'?MM_PDF:pv.type==='doc'?MM_DOC:MM_SHEET});}
   function show(n){
-    const ts=tabs();if(!ts.includes(n))n=ts[0];v.tab=n;renderSeg();pvClose();body.innerHTML='';
+    const ts=tabs();if(!ts.includes(n))n=ts[0];v.tab=n;renderSeg();pvClose();v.edWrap=null;v.edRO?.disconnect();v.edRO=null;body.innerHTML='';
     if(v.kind==='error')body.appendChild(message('Cannot open this file. '+v.err,true));
     else if(v.kind==='binary')body.appendChild(message('This is a binary file, so there is nothing to preview here.',true));
     else if(v.kind==='large')body.appendChild(bigView());
@@ -4394,27 +4414,54 @@ function fileView(path,opts={}){
       let html=`<div class="sbs-h"><span>${REAL?'Last commit':'Before'}${v.orig===''?' (new file)':''}</span><span>Now${v.dirty?' (unsaved)':''}</span></div>`;
       for(const r of sideRows(diffLines(a,cur().split('\n'))))html+=r[0]==='gap'?`<div class="sr gap">${r[1]} unchanged lines</div>`:`<div class="sr">${cell(r[0])}${cell(r[1])}</div>`;
       w.innerHTML=html;body.appendChild(w);mmAdd({box:w,sc:w,draw:MM_DIFF});}
-    else{const ed=editor();body.appendChild(ed);const ta=ed.querySelector('textarea');v.mmEd=mmAdd({box:ed.querySelector('.ed-main'),sc:ta,draw:mmText(()=>ta.value,ta),watch:false});}
+    else{const ed=editor();body.appendChild(ed);tools.replaceChildren(wrapBox);const ta=ed.querySelector('textarea'),rows=ed.querySelector('.ed-rows');
+      v.mmEd=mmAdd({box:ed.querySelector('.ed-main'),sc:ta,draw:mmText(()=>ta.value,ta,()=>ed.classList.contains('wrap')?rows.children:null),watch:false});}
     updStat();}
   function editor(){
     const w=document.createElement('div');w.className='ed';
-    w.innerHTML='<div class="gut"></div><div class="ed-main"><div class="ed-cur" hidden></div><pre class="ed-find" aria-hidden="true"></pre><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
-    const ta=w.querySelector('textarea'),pre=w.querySelector('.ed-hl'),gut=w.querySelector('.gut'),band=w.querySelector('.ed-cur'),fnd=w.querySelector('.ed-find');ta.value=cur();ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(path));ta.readOnly=!!v.lossy;
+    w.innerHTML='<div class="gut"></div><div class="ed-main"><div class="ed-rows" aria-hidden="true"></div><div class="ed-cur" hidden></div><pre class="ed-find" aria-hidden="true"></pre><pre class="ed-hl"></pre><textarea spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea></div>';
+    const ta=w.querySelector('textarea'),pre=w.querySelector('.ed-hl'),gut=w.querySelector('.gut'),band=w.querySelector('.ed-cur'),fnd=w.querySelector('.ed-find'),rows=w.querySelector('.ed-rows');ta.value=cur();ta.setAttribute('aria-label',(v.lossy?'Read-only: ':'Edit ')+baseName(path));ta.readOnly=!!v.lossy;
     /* line numbers are one text node, rebuilt only when the line count changes */
-    let raf=0,lines=-1;const paint=v.repaint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
+    /* wrapped: .ed-rows gets a block per line instead. Only the lines that changed are replaced (typing changes one),
+       so a long file is not built again on every key */
+    let wrap=false,shown=null;
+    const mirror=()=>{
+      const L=ta.value.split('\n'),old=shown||[],m=Math.min(L.length,old.length);let a=0,b=0;
+      while(a<m&&L[a]===old[a])a++;while(b<m-a&&L[L.length-1-b]===old[old.length-1-b])b++;
+      if(!a&&!b)rows.textContent='';else for(let i=old.length-b-1;i>=a;i--)rows.children[i].remove();
+      const add=document.createDocumentFragment();for(let i=a;i<L.length-b;i++){const d=document.createElement('div');d.textContent=L[i];add.appendChild(d);}
+      rows.insertBefore(add,rows.children[a]||null);shown=L;};
+    let raf=0,lines=-1;const paint=v.repaint=()=>{pre.innerHTML=hl(ta.value,ext)+'\n';if(wrap){mirror();return;}
+      let n=1;for(let i=ta.value.indexOf('\n');i!==-1;i=ta.value.indexOf('\n',i+1))n++;
       if(n!==lines){lines=n;gut.textContent=Array.from({length:n},(_,i)=>i+1).join('\n');}};
-    paint();
-    /* opened from a search match: a band on that line and every match marked (until the first edit) */
     const lh=()=>parseFloat(getComputedStyle(ta).lineHeight)||20,padTop=()=>parseFloat(getComputedStyle(ta).paddingTop)||0;
-    const place=()=>{if(!v.line){band.hidden=true;return;}band.hidden=false;const h=lh();band.style.height=h+'px';band.style.transform=`translateY(${padTop()+(v.line-1)*h-ta.scrollTop}px)`;};
-    v.goLine=(n,flash)=>{v.line=n;const h=lh();ta.scrollTop=Math.max(0,padTop()+(n-1)*h-ta.clientHeight/2+h/2);pre.scrollTop=fnd.scrollTop=gut.scrollTop=ta.scrollTop;place();
+    /* where line n (from 1) starts and how tall it is: wrapped, its block says; else every line is one row */
+    const lineTop=n=>(wrap&&rows.children[n-1])?rows.children[n-1].offsetTop:padTop()+(n-1)*lh();
+    const lineH=n=>(wrap&&rows.children[n-1])?rows.children[n-1].offsetHeight:lh();
+    /* the first line in view (from 1) */
+    const topLine=()=>{const y=ta.scrollTop+1;if(!wrap)return Math.floor(y/lh())+1;
+      const c=rows.children,at=y+padTop();let lo=0,hi=c.length-1;while(lo<hi){const mid=(lo+hi+1)>>1;if(c[mid].offsetTop<=at)lo=mid;else hi=mid-1;}return lo+1;};
+    const sync=()=>{pre.scrollTop=fnd.scrollTop=gut.scrollTop=rows.scrollTop=ta.scrollTop;pre.scrollLeft=fnd.scrollLeft=ta.scrollLeft;};
+    /* opened from a search match: a band on that line and every match marked (until the first edit) */
+    const place=()=>{if(!v.line){band.hidden=true;return;}band.hidden=false;band.style.height=lineH(v.line)+'px';band.style.transform=`translateY(${lineTop(v.line)-ta.scrollTop}px)`;};
+    /* word wrap on or off: the line at the top of the view stays there */
+    v.edWrap=first=>{const on=WRAP.on;if(on===wrap&&first!==true)return;
+      const at=first===true||!w.isConnected?0:topLine();
+      wrap=on;w.classList.toggle('wrap',on);ta.wrap=on?'soft':'off';
+      if(on)gut.textContent='';else{rows.textContent='';shown=null;}
+      lines=-1;paint();
+      if(at){ta.scrollTop=Math.max(0,lineTop(at)-padTop());sync();place();v.mmEd?.redraw(0);}};
+    v.edWrap(true);
+    /* a wrapped line's height follows the width: the band is placed again, once a frame */
+    let rzq=0;v.edRO=new ResizeObserver(()=>{if(!rzq)rzq=requestAnimationFrame(()=>{rzq=0;if(wrap&&v.line&&w.isConnected)place();});});v.edRO.observe(ta);
+    v.goLine=(n,flash)=>{v.line=n;const h=lineH(n);ta.scrollTop=Math.max(0,lineTop(n)-ta.clientHeight/2+h/2);sync();place();
       if(flash&&!pvRM()){band.classList.remove('flash');void band.offsetWidth;band.classList.add('flash');}};
     v.marks=()=>{fnd.innerHTML=v.find?findHTML(ta.value,v.find):'';fnd.scrollTop=ta.scrollTop;fnd.scrollLeft=ta.scrollLeft;};
     v.marks();if(v.line)requestAnimationFrame(()=>v.goLine(v.line,true));
     ta.addEventListener('input',()=>{if(v.find){v.find=null;fnd.innerHTML='';}v.draft=ta.value;if(v.dirty!==(ta.value!==v.text))setDirty(ta.value!==v.text);
       /* recolor once per frame; big files (over ~60 KB) wait for a pause in typing instead */
-      cancelAnimationFrame(raf);clearTimeout(raf);const go=()=>{paint();updStat();};raf=ta.value.length>60000?setTimeout(go,150):requestAnimationFrame(go);v.mmEd?.redraw(400);});
-    ta.addEventListener('scroll',()=>{pre.scrollTop=fnd.scrollTop=ta.scrollTop;pre.scrollLeft=fnd.scrollLeft=ta.scrollLeft;gut.scrollTop=ta.scrollTop;if(v.line)place();});
+      cancelAnimationFrame(raf);clearTimeout(raf);const go=()=>{paint();updStat();if(wrap&&v.line)place();};raf=ta.value.length>60000?setTimeout(go,150):requestAnimationFrame(go);v.mmEd?.redraw(400);});
+    ta.addEventListener('scroll',()=>{sync();if(v.line)place();});
     const keep=()=>{v.caret=ta.selectionEnd;};['keyup','mouseup','select','blur'].forEach(ev=>ta.addEventListener(ev,keep));
     if(v.caret!=null){const c=Math.min(v.caret,ta.value.length);requestAnimationFrame(()=>{ta.focus();ta.setSelectionRange(c,c);});}
     /* keys: file.tab */
@@ -4450,7 +4497,7 @@ function fileView(path,opts={}){
       if(v.orig!==was.orig&&v.tab==='Diff')show('Diff');
       updStat();return;}
     show(v.tab);};
-  v.destroy=()=>{views.delete(v);pvClose();IW.stop();v.media?.close();v.media=null;};
+  v.destroy=()=>{views.delete(v);pvClose();v.edRO?.disconnect();v.edRO=null;IW.stop();v.media?.close();v.media=null;};
   saveBtn.addEventListener('click',v.save);
   /* keys: file.save */
   el.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.altKey&&(e.code==='KeyS'||e.key.toLowerCase()==='s')){e.preventDefault();e.stopPropagation();v.save();}});
@@ -4496,6 +4543,9 @@ const PV_HEAD=16*1048576;
 /* the demo's media are data URLs, at most this big */
 const PV_B64=48*1048576;
 const INSP_KEY='canvas-terminal-inspector',INSP={open:store.get(INSP_KEY)?.open!==false};
+/* word wrap in the editor: on unless turned off, one choice for every file window and the peek */
+const WRAP_KEY='canvas-terminal-wrap',WRAP={on:store.get(WRAP_KEY)?.on!==false};
+function setWrap(on){WRAP.on=!!on;store.set(WRAP_KEY,{on:WRAP.on});views.forEach(x=>x.wrapSync?.());}
 const NF=new Intl.NumberFormat('en-US',{maximumFractionDigits:6}),nf=n=>NF.format(n);
 const fmtSize=b=>b<1024?b+' B':b<1048576?Math.round(b/1024)+' KB':b<1073741824?(b/1048576).toFixed(b<10485760?1:0)+' MB':(b/1073741824).toFixed(2)+' GB';
 /* reduced motion and forced colors, read once and kept current (wheel and pointer handlers ask on every event) */
@@ -4506,7 +4556,8 @@ const pvBeh=()=>pvRM()?'auto':'smooth';
 const pvDiv=(cls,html)=>{const d=document.createElement('div');if(cls)d.className=cls;if(html!=null)d.innerHTML=html;return d;};
 const pvEmitter=()=>{const fns=new Set();return{on(f){fns.add(f);return()=>fns.delete(f);},emit(...a){fns.forEach(f=>f(...a));}};};
 const PIC={u:'<path d="M6 14.5l6-6 6 6"/>',d:'<path d="M6 9.5l6 6 6-6"/>',minus:'<path d="M6 12h12"/>',plus:'<path d="M12 6v12M6 12h12"/>',
-  panel:'<rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 8.5h1.5M17 11h1.5"/>',sortUp:'<path d="M12 19V5M6 11l6-6 6 6"/>'};
+  panel:'<rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 8.5h1.5M17 11h1.5"/>',
+  wrap:'<path d="M4 6h16M4 12h12.5a3 3 0 0 1 0 6H12"/><path d="M14.5 15.5 12 18l2.5 2.5"/><path d="M4 18h4"/>',sortUp:'<path d="M12 19V5M6 11l6-6 6 6"/>'};
 const pic=n=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PIC[n]}</svg>`;
 /* Helm's spring that keeps its velocity: retargeting starts from the current value and speed */
 function sval(x,onUpdate,{response=.4,damping=1,eps=.3}={}){
@@ -5238,12 +5289,15 @@ function fvTarget(e){
   if((!a||a===document.body)&&front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view)return front.view;
   return null;
 }
-/* keys: file.view file.pin file.app */
+/* keys: file.view file.wrap file.pin file.app */
 function fvKey(e){
   if(e.metaKey||e.isComposing||e.shiftKey||(!e.ctrlKey&&!e.altKey))return false;
   const c=hkOfEvent(e),m=/^Alt\+Digit([123])$/.exec(c);
-  if(!m&&c!=='Ctrl+Enter'&&c!=='Ctrl+KeyO')return false;
+  if(!m&&c!=='Ctrl+Enter'&&c!=='Ctrl+KeyO'&&c!=='Alt+KeyZ')return false;
   const v=fvTarget(e);if(!v)return false;
+  /* Alt+Z: word wrap, where the editor shows (any other view keeps the key) */
+  if(c==='Alt+KeyZ'){if(v.tab!=='Edit'||!v.el.querySelector('.ed'))return false;
+    e.preventDefault();e.stopPropagation();if(!e.repeat)v.wrapKey();return true;}
   if(m){
     e.preventDefault();e.stopPropagation();
     const n=['Preview','Edit','Diff'][+m[1]-1];if(e.repeat||!v.tabs?.().includes(n))return true;
@@ -5468,12 +5522,15 @@ function minimap({box,sc,draw,watch=true}){
 }
 /* what the minimap draws: text (the editor), blocks of a page (Markdown, Word, diff, PDF), table rows (sheets) */
 const MM_TEXT='rgba(230,230,238,.5)',MM_DIM='rgba(142,142,147,.55)';
-const mmText=(getText,ta)=>(x,{W,sy})=>{
-  const cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight)||20,top=parseFloat(cs.paddingTop)||0,cw=Math.min(1.1,(W-6)/90);
+/* rowsOf: the blocks of a wrapped editor's lines (or null): a line is then drawn where it is, as many rows as it takes */
+const mmText=(getText,ta,rowsOf)=>(x,{W,sy})=>{
+  const cs=getComputedStyle(ta),lh=parseFloat(cs.lineHeight)||20,top=parseFloat(cs.paddingTop)||0,cw=Math.min(1.1,(W-6)/90),R=rowsOf?.();
   /* past 40,000 lines every k-th line is drawn, so the whole file is still covered */
   const lines=getText().split('\n'),n=lines.length,step=Math.ceil(n/40000),h=Math.max(1,lh*sy*.62*Math.min(step,3));
-  for(let i=0;i<n;i+=step){const l=lines[i],y=(top+i*lh)*sy;if(!l)continue;const t=l.trimStart();
+  for(let i=0;i<n;i+=step){const l=lines[i],e=R?.[i],y=(e?e.offsetTop:top+i*lh)*sy;if(!l)continue;const t=l.trimStart();
     x.fillStyle=/^(\/\/|#|\/\*|\*|<!--|--)/.test(t)?MM_DIM:MM_TEXT;
+    /* the rows a wrapped line runs on to: full ones, then what is left */
+    if(e){const rc=Math.round(e.offsetHeight/lh);for(let k=1;k<rc&&k<200;k++)x.fillRect(4,y+k*lh*sy,k<rc-1?W-8:Math.max(.6,(W-8)*.45),h);}
     if(n>6000){const a=l.length-t.length;x.fillRect(4+a*cw,y,Math.max(.6,Math.min(W-6,(t.trimEnd().length)*cw)),h);continue;}
     let c=0,s=-1;for(let k=0;k<=l.length;k++){const ch=l[k];const sp=ch===undefined||ch===' '||ch==='\t';
       if(!sp&&s<0)s=c;if(sp&&s>=0){const x0=4+s*cw;if(x0<W)x.fillRect(x0,y,Math.max(.6,(c-s)*cw),h);s=-1;}c+=ch==='\t'?4:1;}}};
@@ -8409,6 +8466,7 @@ const HK_RUN={
   'file.save':()=>hkFile(async v=>{if(!v.dirty)return{said:'No unsaved changes in '+baseName(v.path)};
     if(await v.save())return{said:'Saved '+baseName(v.path)};if(v.lossy)return{error:'Helm cannot save this file without changing it'};}),
   'file.inspector':()=>hkFile(v=>{if(!v.pv){toast('No preview with an Inspector in front');return;}setInsp(!INSP.open,null);}),
+  'file.wrap':()=>hkFile(v=>{if(!v.wrapKey())toast('Word wrap is for the Edit view of a text file');}),
   'file.pin':()=>{const b=peek?.v.el.querySelector('.fv-pin');if(!b){toast('No peek open');return;}b.click();},
   'file.app':()=>hkFile(v=>v.openApp()),
   'search.names':()=>spOpen('names',{now:true}),
@@ -13305,6 +13363,7 @@ const NOVA_LABEL={'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or w
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
   'file.find':'Search the open PDF','file.next':'Next or previous match of the PDF search','file.page':'Go to page n of the open PDF',
   'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app',
+  'file.wrap':'Word wrap on or off in the open file\'s editor (the Edit view)',
   'file.zoom':'Zoom the open picture or PDF in or out','file.zoomfit':'Fit the open picture to its window','file.zoom1':'Show the open picture at its actual size',
   'file.pan':'Move around the zoomed picture','file.play':'Play or pause the open video or audio','file.seek':'5 seconds back or forward in the open video or audio',
   'file.ends':'To the start or end of the open video or audio','file.frame':'One frame back or forward in the open video',
@@ -13730,7 +13789,8 @@ const NOVA_NOW={
   /* round 43 A: hiding keeps the talk going (the captions move under the NOVA AI button) */
   'app.nova':()=>novaVisible()?'Nova is shown.':'Nova is hidden. The talk goes on.',
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
-  'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.'};
+  'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.',
+  'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.'};
 async function novaAction(a,ctx){
   let id=typeof a?.id==='string'?a.id.trim():'';
   if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];
