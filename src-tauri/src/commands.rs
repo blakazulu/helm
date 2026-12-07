@@ -107,6 +107,21 @@ pub async fn helm_exists(path: String) -> Result<bool, String> {
     .await?
 }
 
+/// Whether a path is there, gone, or cannot be asked about, and whether it
+/// is on a fixed disk. The log gets the answer, never the path.
+#[tauri::command]
+pub async fn helm_path_state(path: String) -> Result<fsops::PathState, String> {
+    blocking(move || {
+        timed_with("fs", "path_state", OkLevel::Debug, |kv| {
+            let st = fsops::path_state(&path);
+            kv.str("state", &format!("{:?}", st.state).to_lowercase())
+                .num("fixed", st.fixed);
+            Ok(st)
+        })
+    })
+    .await?
+}
+
 #[tauri::command]
 pub async fn helm_read_file(path: String, encoding: String) -> Result<String, String> {
     blocking(move || {

@@ -10,7 +10,9 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
  * projects (a visible row, a window, the root's own) get a git status, so one without a row or a window was never looked
  * at again and kept its chip, with its last changes, until a restart. Now a listing that lost the folder's row, a watcher
  * event at or above its top, and the rail or the changes popover showing a project nothing has looked at for a minute each
- * ask once whether the folder is still there.
+ * ask once whether the folder is still there. "Gone" is only what Rust is sure of: a drive or share that does not answer
+ * (a network drive that dropped) keeps the project, a drive that is not a fixed disk has to say "gone" twice, a minute
+ * apart, and a folder Helm itself is moving is left to the move.
  *
  * The tests share one app and one sandbox and run in order.
  */
@@ -23,6 +25,13 @@ const chips = (page: Page) => page.locator('#rail-chips .chip');
 const open = (page: Page, dir: string) => read(page, `void rowFor(${JSON.stringify(dir)})._open()`);
 const close = (page: Page, dir: string) => read(page, `void rowFor(${JSON.stringify(dir)})._close()`);
 const known = (page: Page, top: string) => read<boolean>(page, `REPOS.has(FS.norm(${JSON.stringify(top)}))`);
+/** Two frames of the page, then the rail's pass over stale projects has ended (it asks about one project a frame). */
+const swept = async (page: Page) => {
+  await read(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(1))))');
+  await expect.poll(() => read<boolean>(page, 'repoSweeping'), { timeout: 5_000 }).toBe(false);
+};
+/** The project's record, made a minute old for the rail (or fresh), as an expression. */
+const repo = (top: string) => `REPOS.get(FS.norm(${JSON.stringify(top)}))`;
 
 /** git without the user's or the system's config, like the sandbox fixture. */
 const git = (dir: string, ...args: string[]) =>
@@ -95,11 +104,11 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
     expect(await read<boolean>(page, `activeRepos().some(r=>FS.norm(r.top)===FS.norm(${JSON.stringify(gamma)}))`)).toBe(false);
     away.push(moveAway(gamma));
     // a chip looked at a moment ago is not asked about: no exists call on every render
-    const asks = `(window.__asks??=(()=>{const a=[],real=desktop.fs.exists;desktop.fs.exists=p=>{a.push(p);return real(p);};return a;})())`;
+    const asks = `(window.__asks??=(()=>{const a=[],real=desktop.fs.state;desktop.fs.state=p=>{a.push(p);return real(p);};return a;})())`;
     await read(page, asks);
     await read(page, `(r=>{r.at=Date.now();r.seen=0;})(REPOS.get(FS.norm(${JSON.stringify(gamma)})))`);
     await read(page, 'renderRail();renderRail();renderRail()');
-    await page.waitForTimeout(400);
+    await swept(page);
     const asked = () => read<string[]>(page, `${asks}.filter(p=>p===${JSON.stringify(gamma)})`);
     expect(await asked()).toEqual([]);
     await expect(chips(page)).toHaveText(['GA']);
@@ -142,6 +151,83 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
         .filter((l) => l.includes('project folder gone'));
     await expect.poll(() => gone().length, { timeout: 10_000 }).toBeGreaterThan(0);
     for (const l of gone()) expect(l).not.toMatch(/alpha|gamma|delta/);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Rust tells gone from cannot tell, and says whether the disk is a fixed one', async ({ app, sandbox }) => {
+    const { page } = app;
+    const state = (p: string) => read<{ state: string; fixed: boolean }>(page, `desktop.fs.state(${JSON.stringify(p)})`);
+    expect((await state(path.join(sandbox, 'beta'))).state).toBe('there');
+    expect((await state(path.join(sandbox, 'no-such-folder', 'x'))).state).toBe('gone');
+    // a drive letter nothing is mounted on: nobody can tell
+    const free = 'ZYXWVUTSRQPONMLKJIHGFED'.split('').find((l) => !fs.existsSync(`${l}:\\`));
+    if (free) expect(await state(`${free}:\\helm-nope\\x`)).toEqual({ state: 'unknown', fixed: false });
+    expect((await state('nope\\relative')).state).toBe('unknown');
+  });
+
+  test('a drive that does not answer keeps the project, and a drive that can come and go has to say gone twice', async ({ app, sandbox }) => {
+    const { page } = app;
+    const beta = path.join(sandbox, 'beta');
+    expect(await known(page, beta)).toBe(true);
+    // Rust's answer for beta is played; every other path gets the real one
+    const play = (answer: string) =>
+      read(page, `(()=>{window.__state??=desktop.fs.state;window.__betaAsks=0;desktop.fs.state=p=>FS.norm(p)===FS.norm(${JSON.stringify(beta)})?(window.__betaAsks++,Promise.resolve(${answer})):window.__state(p);return 1})()`);
+    const ask = async () => {
+      await read(page, `(r=>{r.at=Date.now()-61000;r.seen=0;})(${repo(beta)});renderRail()`);
+      await swept(page);
+      await expect.poll(() => read<number>(page, 'window.__betaAsks')).toBeGreaterThan(0);
+      await expect.poll(() => read<boolean>(page, `!!${repo(beta)}?.asking`)).toBe(false);
+    };
+    try {
+      await play("{state:'unknown',fixed:false}");
+      await ask();
+      expect(await known(page, beta)).toBe(true);
+      await play('Promise.reject(new Error("no answer"))');
+      await ask();
+      expect(await known(page, beta)).toBe(true);
+      // gone, on a drive that is no fixed disk: the first time only counts
+      await play("{state:'gone',fixed:false}");
+      await ask();
+      expect(await known(page, beta)).toBe(true);
+      expect(await read<boolean>(page, `${repo(beta)}.miss.top>0`)).toBe(true);
+      // again at once: still within the minute
+      await play("{state:'gone',fixed:false}");
+      await ask();
+      expect(await known(page, beta)).toBe(true);
+      // the folder answers in between: the count starts over
+      await play("{state:'there',fixed:false}");
+      await ask();
+      expect(await read<number>(page, `${repo(beta)}.miss.top`)).toBe(0);
+      // Helm itself is moving the folder above it: left to the move, whatever Rust says
+      await play("{state:'gone',fixed:true}");
+      expect(await read<boolean>(page, `(async()=>{const op=deepOp(${JSON.stringify(sandbox)});busyOps.push(op);try{return await repoGone(${repo(beta)})}finally{busyOps.splice(busyOps.indexOf(op),1)}})()`)).toBe(false);
+      expect(await known(page, beta)).toBe(true);
+      // gone twice, a minute apart: now it leaves the rail
+      await play("{state:'gone',fixed:false}");
+      await ask();
+      expect(await known(page, beta)).toBe(true);
+      await read(page, `void(${repo(beta)}.miss.top=Date.now()-61000)`);
+      await ask();
+      expect(await known(page, beta)).toBe(false);
+    } finally {
+      await read(page, 'void(window.__state&&(desktop.fs.state=window.__state))');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('several projects that went are all found in one pass of the rail', async ({ app, sandbox }) => {
+    const { page } = app;
+    const group = path.join(sandbox, 'group');
+    const tops = ['eta', 'theta', 'iota'].map((n) => path.join(group, n));
+    for (const t of tops) project(t);
+    await open(page, group);
+    for (const t of tops) await expect(row(page, t).locator('.badge')).toHaveText('1', { timeout: 15_000 });
+    await close(page, group);
+    for (const t of tops) await expect.poll(() => read<boolean>(page, `watched.has(FS.norm(${JSON.stringify(t)}))`), { timeout: 5_000 }).toBe(false);
+    for (const t of tops) away.push(moveAway(t));
+    await read(page, `(${JSON.stringify(tops)}).forEach(t=>{const r=REPOS.get(FS.norm(t));r.at=Date.now()-61000;r.seen=0;});renderRail()`);
+    await swept(page);
+    for (const t of tops) await expect.poll(() => known(page, t), { timeout: 5_000 }).toBe(false);
     expect(app.consoleErrors).toEqual([]);
   });
 });

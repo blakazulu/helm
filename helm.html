@@ -4336,10 +4336,10 @@ async function refreshRepo(r){
   }catch{
     /* the project's folder is gone (deleted or moved outside Helm): stop checking it, or every check would fail and log
        for as long as a window there stays open; the sidebar finds it again if it comes back */
-    if(REAL&&REPOS.get(FS.norm(r.top))===r&&!(await desktop.fs.exists(r.top).catch(()=>true))){r.again=false;log.info('git','project folder gone, no longer checked');moveRepos(r.top,null);}
+    if(REAL&&REPOS.get(FS.norm(r.top))===r&&!repoMoving(r)&&await repoLost(r,r.top,'top')&&!repoMoving(r)){r.again=false;log.info('git','project folder gone, no longer checked');moveRepos(r.top,null);}
     /* the folder is there but its .git is gone (git deinit, a re-clone under way): the same, or every change in it
        (one a second while files are deleted) runs a status that fails; findRepos adds it again once it has a .git */
-    else if(REAL&&REPOS.get(FS.norm(r.top))===r&&!(await desktop.fs.exists(r.top+FS.sep+'.git').catch(()=>true))){r.again=false;log.info('git','project is no longer a git project, no longer checked');
+    else if(REAL&&REPOS.get(FS.norm(r.top))===r&&!repoMoving(r)&&await repoLost(r,r.top+FS.sep+'.git','git')&&REPOS.get(FS.norm(r.top))===r&&!repoMoving(r)){r.again=false;log.info('git','project is no longer a git project, no longer checked');
       /* only this one: a project inside it keeps its own .git */
       REPOS.delete(FS.norm(r.top));rebuildChg();updateBadges();watchSoon();}
   }finally{r.busy=false;if(r.again){r.again=false;refreshRepo(r);}}
@@ -4370,12 +4370,38 @@ async function refreshChanges(force){
    on a timer of its own): a listing that lost a folder's row (patchDir), a watcher event at or above a top (watchHit), and
    the rail or the changes popover showing a project nothing has looked at for a minute (renderRail, showGit). */
 const REPO_STALE=60000,repoStale=r=>Date.now()-Math.max(r.at||0,r.seen||0)>REPO_STALE;
+/* Is path p of project r (its top, k 'top'; its .git, k 'git') gone for good? Rust answers there, gone or unknown: a
+   drive or share that does not answer (a network drive that dropped, a removable drive that is out) is unknown, and so
+   is a question Windows refused. Only "gone" counts, and on anything but a fixed disk only the second "gone", at least
+   REPO_MISS after the first (r.miss): a project is never dropped because nobody could tell. */
+const REPO_MISS=60000;
+async function repoLost(r,p,k){
+  const s=await desktop.fs.state(p).catch(()=>null),m=r.miss||(r.miss={});
+  if(s?.state==='there'){m[k]=0;return false;}
+  if(s?.state!=='gone')return false;
+  if(s.fixed)return true;
+  if(!m[k]){m[k]=Date.now();return false;}
+  return Date.now()-m[k]>=REPO_MISS;
+}
+/* Helm itself is moving, renaming or deleting the project's folder or one above it (busyOps): the old place is empty
+   before followMove has taken the project to the new one, so nothing drops it meanwhile */
+const repoMoving=r=>busyOps.some(b=>b.deep&&within(r.top,b.path));
 async function repoGone(r){
-  if(!REAL||r.asking||REPOS.get(FS.norm(r.top))!==r)return false;r.asking=true;r.seen=Date.now();
+  if(!REAL||r.asking||REPOS.get(FS.norm(r.top))!==r||repoMoving(r))return false;r.asking=true;r.seen=Date.now();
   try{
-    if(await desktop.fs.exists(r.top).catch(()=>true)||REPOS.get(FS.norm(r.top))!==r)return false;
+    if(!(await repoLost(r,r.top,'top'))||REPOS.get(FS.norm(r.top))!==r||repoMoving(r))return false;
     log.info('git','project folder gone, dropped');moveRepos(r.top,null);return true;
   }finally{r.asking=false;}
+}
+/* The safety net for projects that went without a trace: every project nothing has looked at for a minute is asked
+   about in one pass, one a frame (each is one call to Rust), and each at most once a minute. One pass at a time. */
+let repoSweeping=false;
+function repoSweep(){
+  if(!REAL||repoSweeping)return;
+  const list=[...REPOS.values()].filter(repoStale);if(!list.length)return;
+  repoSweeping=true;let i=0;
+  const step=()=>{if(i>=list.length){repoSweeping=false;return;}repoGone(list[i++]);requestAnimationFrame(step);};
+  requestAnimationFrame(step);
 }
 /* the projects at or under p; gap: not one asked about within that many ms (the watcher reports in bursts) */
 function reposGoneUnder(p,gap){if(!REAL)return;for(const r of [...REPOS.values()])if(within(r.top,p)&&!(gap&&Date.now()-(r.seen||0)<gap))repoGone(r);}
@@ -8936,9 +8962,8 @@ function renderRail(){
     const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();
     rmMarks(b,r);}
   for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}
-  /* the safety net for a project that went without a trace: one chip a render, the one looked at longest ago, and
-     each at most once a minute */
-  if(REAL){let old=null;for(const r of repos)if(repoStale(r)&&(!old||Math.max(r.at||0,r.seen||0)<Math.max(old.at||0,old.seen||0)))old=r;if(old)repoGone(old);}
+  /* the safety net for projects that went without a trace (repoSweep) */
+  repoSweep();
   projPaint();
   railCur(true);
   if(gA&&gA.isConnected&&gpEl.classList.contains('on'))showGit(gA,true);else if(gA&&!gA.isConnected)hideGit();
@@ -12467,7 +12492,7 @@ function tauriDesktop(){
     live.add(p);return p;
   }
   return{
-    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),kind:path=>call('helm_path_kind',{path}),exists:path=>call('helm_exists',{path}),
+    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),kind:path=>call('helm_path_kind',{path}),exists:path=>call('helm_exists',{path}),state:path=>call('helm_path_state',{path}),
       readFile:(path,encoding='utf8')=>call('helm_read_file',{path,encoding}),writeFile:(path,data)=>call('helm_write_file',{path,data})},
     /* cmd.exe itself not starting comes back as code and signal both null (reason in stderr):
        that rejects, like a failed exec in the Claude API; a non-zero code or a timeout resolves */

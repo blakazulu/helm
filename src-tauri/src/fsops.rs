@@ -133,6 +133,81 @@ pub fn exists(path: &str) -> bool {
     long_path(path).try_exists().unwrap_or(false)
 }
 
+/// Whether a path is there, as far as Helm can tell. `exists` answers false
+/// for a path it could not ask about; this keeps the difference, for callers
+/// that forget something when it is gone (a project leaves the rail).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Presence {
+    There,
+    /// Its drive or share answers and the path is not on it.
+    Gone,
+    /// Nobody can tell: the drive or share does not answer (a network drive
+    /// that dropped, a removable drive that is out), or Windows refused.
+    Unknown,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PathState {
+    pub state: Presence,
+    /// On a fixed disk. Anything else (network, removable, a share) can come
+    /// and go, so one "gone" from it is not the last word.
+    pub fixed: bool,
+}
+
+/// `found` is the question about the path, `root` the same question about
+/// its drive or share (asked only when the path was not found; `None` when
+/// the path names no drive or share). Windows reports a path on a drive that
+/// is away as "not found" too, so only a root that answers makes it `Gone`.
+pub fn presence(found: io::Result<bool>, root: Option<io::Result<bool>>) -> Presence {
+    match (found, root) {
+        (Ok(true), _) => Presence::There,
+        (Ok(false), Some(Ok(true))) => Presence::Gone,
+        _ => Presence::Unknown,
+    }
+}
+
+/// The drive or share a path is on, with its separator: `C:\`, `\\server\share\`.
+fn root_of(path: &str) -> Option<PathBuf> {
+    let mut parts = Path::new(path).components();
+    match (parts.next()?, parts.next()?) {
+        (Component::Prefix(pre), Component::RootDir) => {
+            let mut root = PathBuf::from(pre.as_os_str());
+            root.push(std::path::MAIN_SEPARATOR_STR);
+            Some(root)
+        }
+        _ => None,
+    }
+}
+
+#[cfg(windows)]
+fn on_fixed_disk(root: &Path) -> bool {
+    use windows::Win32::Storage::FileSystem::GetDriveTypeW;
+    use windows::core::HSTRING;
+    /// `DRIVE_FIXED` of winbase.h.
+    const FIXED: u32 = 3;
+    // SAFETY: the string is a valid, terminated wide string for the call.
+    unsafe { GetDriveTypeW(&HSTRING::from(root.as_os_str())) == FIXED }
+}
+
+#[cfg(not(windows))]
+fn on_fixed_disk(_root: &Path) -> bool {
+    true
+}
+
+pub fn path_state(path: &str) -> PathState {
+    let root = root_of(path);
+    let found = long_path(path).try_exists();
+    let asked = match (&found, &root) {
+        (Ok(false), Some(r)) => Some(r.try_exists()),
+        _ => None,
+    };
+    PathState {
+        state: presence(found, asked),
+        fixed: root.as_deref().is_some_and(on_fixed_disk),
+    }
+}
+
 /// `encoding` is "utf8" (invalid bytes become U+FFFD) or "base64".
 pub fn read_file(path: &str, encoding: &str) -> Result<String, String> {
     let bytes = fs::read(long_path(path)).map_err(|e| err(e, "open", path))?;
@@ -346,6 +421,38 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         assert!(exists(&p(dir.path())));
         assert!(!exists(&p(&dir.path().join("nope"))));
+    }
+
+    #[test]
+    fn presence_is_gone_only_when_the_drive_answers() {
+        let fail = || Err(io::Error::from(io::ErrorKind::PermissionDenied));
+        assert_eq!(presence(Ok(true), None), Presence::There);
+        assert_eq!(presence(Ok(false), Some(Ok(true))), Presence::Gone);
+        // the drive or share is away: Windows says "not found" for the path too
+        assert_eq!(presence(Ok(false), Some(Ok(false))), Presence::Unknown);
+        assert_eq!(presence(Ok(false), Some(fail())), Presence::Unknown);
+        // a path that names no drive, and a question Windows refused
+        assert_eq!(presence(Ok(false), None), Presence::Unknown);
+        assert_eq!(presence(fail(), None), Presence::Unknown);
+        assert_eq!(presence(fail(), Some(Ok(true))), Presence::Unknown);
+    }
+
+    #[test]
+    fn path_state_of_real_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(path_state(&p(dir.path())).state, Presence::There);
+        assert_eq!(path_state(&p(&dir.path().join("nope"))).state, Presence::Gone);
+        assert_eq!(path_state(r"nope\relative").state, Presence::Unknown);
+        assert!(!path_state(r"nope\relative").fixed);
+        assert_eq!(root_of(r"C:\a\b"), Some(PathBuf::from(r"C:\")));
+        assert_eq!(root_of(r"\\server\share\a"), Some(PathBuf::from(r"\\server\share\")));
+        assert_eq!(root_of(r"a\b"), None);
+        // a drive letter nothing is mounted on: nobody can tell, and it is no fixed disk
+        if let Some(free) = ('D'..='Z').map(|c| format!(r"{c}:\")).find(|r| !Path::new(r).exists()) {
+            let st = path_state(&format!(r"{free}helm-nope\x"));
+            assert_eq!(st.state, Presence::Unknown);
+            assert!(!st.fixed);
+        }
     }
 
     #[test]

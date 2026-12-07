@@ -470,6 +470,7 @@ pub fn run() {
             commands::helm_stat,
             commands::helm_path_kind,
             commands::helm_exists,
+            commands::helm_path_state,
             commands::helm_read_file,
             commands::helm_read_text,
             commands::helm_read_bytes,
