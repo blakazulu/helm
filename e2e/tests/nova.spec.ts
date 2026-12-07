@@ -1364,7 +1364,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('dictation and Nova take turns', async ({ app }) => {
+  test('dictation and Nova take turns: a click on Nova waits for dictation, a click on Talk ends Nova and then dictates', async ({ app }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
@@ -1376,17 +1376,29 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await page.waitForTimeout(500);
     expect(await js(page, 'NOVA.live')).toBe(false);
     expect(await events(page)).toEqual([]);
-    // dictation idle again: Nova starts, and while it listens the mic button only says so
-    await js(page, "__mt.mic.st='idle';true");
+    // dictation idle again: Nova starts
+    await js(page, "__mt.mic.st='idle';__mt.mic.b.innerHTML=MIC_SVG+'<span class=\"mic-t\"></span>';__mt.typed=[];__mt.__w=__mt.sess.write;__mt.sess.write=s=>{__mt.typed.push(s)};true");
     await click(page);
     await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
-    const wrote = await js<number>(page, "(()=>{let n=0;const w=__mt.sess.write;__mt.sess.write=(...a)=>{n++;return w.apply(__mt.sess,a)};micClick(__mt);__mt.sess.write=w;return n})()");
-    expect(wrote).toBe(0);
-    await expect(page.locator('#toast')).toHaveText('Nova is listening. Click NOVA AI to end it first.');
-    expect(await js(page, '__mt.mic.st')).toBe('idle');
+    // the user, 2026-12-07: a click on Talk while Nova listens ends her talk, then dictation starts (nothing is typed
+    // into Claude before her microphone is let go)
+    await js(page, 'micClick(__mt);true');
+    expect(await js(page, '__mt.typed.length')).toBe(0);
+    expect(await js(page, '__mt.mic.nova')).toBe(true);
+    // a second click while she stops says so
+    await js(page, 'micClick(__mt);true');
+    await expect(page.locator('#toast')).toHaveText('Nova is stopping. Dictation starts in a moment');
+    await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
+    await expect.poll(() => js(page, '__mt.mic.st'), { timeout: 3_000 }).toBe('wait');
+    expect(await js(page, 'NOVA.live')).toBe(false);
+    expect(await js(page, '__mt.typed')).toEqual([' ']);
+    // and Nova refuses again while it records
+    await js(page, "clearTimeout(__mt.mic.timer);__mt.mic.st='rec';true");
     await pastTap(page);
     await click(page);
-    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
+    await expect(page.locator('#toast')).toHaveText("Claude's dictation is recording. Stop it first, then click Nova.");
+    expect(await js(page, 'NOVA.live')).toBe(false);
+    await js(page, "__mt.sess.write=__mt.__w;__mt.mic.st='idle';true");
     expect(app.consoleErrors).toEqual([]);
   });
 

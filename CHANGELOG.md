@@ -40,6 +40,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
+- A click on Talk in a Claude window while Nova is talking (or starting) now ends Nova's talk and starts your dictation right after, instead of asking you to end Nova first.
 - Resizing Nova no longer shows its size in pixels.
 - Settings > Nova has a new switch, "Show what you and Nova say", to turn the captions under Nova on or off (on by default). It applies at once, also during a talk.
 - The "Mic on" sign is now the NOVA AI button in the middle of the top bar: click it (or press Ctrl+Shift+Q) to talk to Nova or end the talk, without showing Nova. It turns red while the microphone is open. It never covers the bar's other buttons: when the middle is taken it moves into the free space between them, and with too little room there it shrinks to its dot.
@@ -55,6 +56,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- A click on Talk in a Claude window no longer sometimes does nothing: a click it cannot take always says why, the button no longer stays on "Writing" while Claude itself is processing, and a click released at the button's edge counts.
 - Nova acts more reliably when asked: she is told plainly to use her tools before ever saying she cannot, her personality never stops her from acting, and in a talk started with "Hey Nova" the rule about not answering other people's talk applies only to the first thing she hears. She no longer ends a talk just because a task is done.
 - Talking over Nova can no longer leave her silent for the rest of the talk: when Google never says that her interrupted answer stopped, her next answer still plays.
 - Asking Nova to write, tell or send something to a Claude window that is already open ("tell it to run the tests") works again: she types it into that Claude window, also one she just opened, instead of saying she cannot. She also finds a Claude window by the id she reads from the window list, and with several Claude windows open and none named she uses the front one or asks which.

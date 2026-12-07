@@ -213,12 +213,14 @@ bodies.push(['talk to Claude: dictation in the front Claude window; Nova live, a
   expect(await js<string[]>(page, '__mic.typed')).toEqual([' ']);
   // nothing starts on screen: the space is taken back
   await expect(mic).toHaveAttribute('data-st', 'idle', { timeout: 8000 });
-  // Nova has the microphone: refused
+  // Nova has the microphone: her talk ends, then dictation starts (the user, 2026-12-07; here no session runs in
+  // Rust, so the stop finds none and the page clears itself)
   await js(page, 'NOVA.live=true');
   await page.keyboard.press('Control+Shift+KeyU');
-  await expect.poll(() => toastText(page)).toBe('Nova is listening. Click NOVA AI to end it first.');
-  await expect(mic).toHaveAttribute('data-st', 'idle');
-  await js(page, 'NOVA.live=false');
+  await expect(mic).toHaveAttribute('data-st', 'wait', { timeout: 3000 });
+  expect(await js<boolean>(page, 'NOVA.live')).toBe(false);
+  expect(await js<string[]>(page, '__mic.typed.filter(s=>s===" ")')).toEqual([' ', ' ']);
+  await expect(mic).toHaveAttribute('data-st', 'idle', { timeout: 8000 });
   // a terminal in front
   await js(page, "(()=>{const t=tiles.find(t=>t.kind==='term'&&t.state!=='dead');if(t)bringToFront(t);else newTerm();})()");
   await expect.poll(() => js<string>(page, 'front?.kind')).toBe('term');

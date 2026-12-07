@@ -9858,7 +9858,12 @@ function slCmd(cmd,sh){
    stops it. What the window shows is read from the screen, only while the button is in use. It comes with the status row
    (the sign that Claude runs with Helm's settings) and goes when Claude ends. */
 const MIC_SVG='<span class="dot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></span>';
-const MIC_REC=/\bREC\b[^\n]{0,6}tap to send|listening\u2026[^\n]{0,6}tap to send/i,MIC_BUSY=/Transcribing\u2026|processing\u2026/i,MIC_WAIT=4000;
+/* MIC_BUSY: dictation writing down what was said. Claude's own spinner ("Processing... (12s, esc to interrupt)") is
+   not it: that kept the button on Writing, refusing clicks, for up to 30 s (the user, 2026-12-07) */
+const MIC_REC=/\bREC\b[^\n]{0,6}tap to send|listening\u2026[^\n]{0,6}tap to send/i,MIC_BUSY=/(?:Transcribing|processing)\u2026(?!\s*\()/i,MIC_WAIT=4000;
+/* a click on Talk while Nova's talk is live or starting ends it, and dictation starts once her microphone is let go
+   (the user, 2026-12-07), at most this long after the click */
+const MIC_NOVA_MS=2000;
 function micScreen(t){
   /* the last lines with text: a new session draws at the top of a tall window, not on its last rows */
   const b=t.term.buffer.active,out=[];
@@ -9869,9 +9874,18 @@ function micAdd(t){
   /* the app only: the demo has no microphone behind it */
   if(!IN_TAURI||t.mic||!t.term||t.kind!=='agent')return;
   const b=document.createElement('button');b.type='button';b.className='mic';b.innerHTML=MIC_SVG+'<span class="mic-t"></span>';
-  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();});
-  b.addEventListener('click',e=>{e.stopPropagation();micClick(t);});
-  t.mic={b,st:'idle',timer:0,since:0,asked:0};micShow(t,'idle');micMount(t);
+  /* the press is the button's from pointerdown to pointerup (pointer capture), and the release acts: the browser's
+     click needs the release on the button too, and the button shrinks while pressed (:active), so a release at its
+     edge made no click and the click did nothing at all (the user, 2026-12-07) */
+  b.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(e.button)return;
+    const m=t.mic;if(!m)return;m.down=e.pointerId;try{b.setPointerCapture(e.pointerId);}catch{}});
+  b.addEventListener('pointerup',e=>{e.stopPropagation();const m=t.mic;if(!m||m.down!==e.pointerId)return;m.down=null;
+    const r=b.getBoundingClientRect(),near=e.clientX>=r.left-12&&e.clientX<=r.right+12&&e.clientY>=r.top-12&&e.clientY<=r.bottom+12;
+    if(near){m.upAt=performance.now();micClick(t);}else log.info('agents','mic press left',{});});
+  b.addEventListener('pointercancel',()=>{const m=t.mic;if(m&&m.down!=null){m.down=null;log.info('agents','mic press cancelled',{});}});
+  /* the keyboard's click (Enter or Space on the button: detail 0); a mouse's click was handled at the release */
+  b.addEventListener('click',e=>{e.stopPropagation();if(e.detail===0&&performance.now()-(t.mic?.upAt??-1e9)>400)micClick(t);});
+  t.mic={b,st:'idle',timer:0,since:0,asked:0,down:null,upAt:-1e9,nova:false};micShow(t,'idle');micMount(t);
 }
 /* the button is the first thing in the status row; it waits detached until the row is drawn (slPaint calls this too) */
 function micMount(t){
@@ -9888,16 +9902,34 @@ function micShow(t,st){
   /* dictation has the microphone: the wake word listener holds meanwhile */
   novaWakeHold();
 }
+/* a click on Talk that does nothing always says why: a toast, and a reason code in the log (never text) */
+function micRefuse(reason,msg,ms){log.info('agents','mic refused',{reason});toast(msg,ms);}
 function micClick(t){
-  const m=t.mic;if(!m||t.state==='dead')return;
-  /* Nova and dictation take turns: one microphone at a time */
-  if(NOVA.live){toast('Nova is listening. Click NOVA AI to end it first.');return;}
-  if(m.st==='wait'||m.st==='busy')return;
+  const m=t.mic;if(!m||t.state==='dead'){micRefuse('ended','Talk is not ready in this window');return;}
+  /* one microphone at a time: a click here ends Nova's talk and dictation starts after it (the user, 2026-12-07) */
+  if(m.nova){micRefuse('nova-stopping','Nova is stopping. Dictation starts in a moment');return;}
+  if(IN_TAURI&&(NOVA.live||NOVA.starting)){micAfterNova(t);return;}
+  if(m.st==='wait'){micRefuse('starting','The microphone is still starting');return;}
+  if(m.st==='busy'){micRefuse('writing','Claude is still writing down what you said');return;}
   if(m.st==='idle'){
-    if(t.ag?.st==='waiting'){toast('Claude is waiting for an answer. Answer it first',3200);return;}
+    if(t.ag?.st==='waiting'){micRefuse('waiting','Claude is waiting for an answer. Answer it first',3200);return;}
     m.asked=Date.now();micShow(t,'wait');log.info('agents','mic start',{});
   }else{m.since=Date.now();micShow(t,'busy');log.info('agents','mic send',{});}
   t.sess.write(' ');t.term.focus();micWatch(t);
+}
+/* Nova's talk ends (her voice stops at once) and dictation starts when Rust has let her microphone go (her ended
+   event), or says why not after MIC_NOVA_MS */
+function micAfterNova(t){
+  const m=t.mic,t0=performance.now();m.nova=true;log.info('agents','mic ends nova',{starting:!!NOVA.starting});
+  if(novaSpeaking())novaHush();
+  novaStop();
+  const step=()=>{
+    if(t.mic!==m||!tiles.includes(t))return;
+    if(t.state==='dead'){m.nova=false;return;}
+    if(!NOVA.live&&!NOVA.starting){m.nova=false;log.info('agents','mic after nova',{ms:Math.round(performance.now()-t0)});micClick(t);return;}
+    if(performance.now()-t0>MIC_NOVA_MS){m.nova=false;micRefuse('nova','Nova did not stop in time. Click Talk again',4000);return;}
+    setTimeout(step,50);};
+  setTimeout(step,50);
 }
 function micWatch(t){
   const m=t.mic;clearTimeout(m.timer);
