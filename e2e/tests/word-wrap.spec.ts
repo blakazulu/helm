@@ -67,6 +67,10 @@ bodies.push(['long lines wrap by default; the layers wrap alike and every line k
   // the textarea, the coloured text and the numbered rows are the same height: the caret sits on the text
   expect(on.heights[1]).toBe(on.heights[0]);
   expect(on.heights[2]).toBe(on.heights[0]);
+  // an empty line is as tall as a line of text, to the fraction of a pixel: a small difference adds up over a file
+  // with many empty lines, and the numbers would move off their lines
+  const tall = await js<number[]>(page, `[...${t}.view.el.querySelectorAll('.ed-rows>div')].map(d=>d.getBoundingClientRect().height)`);
+  expect([tall[3], tall[6]]).toEqual([tall[0], tall[0]]);
   // the number sits in the gutter, beside the first row of its line
   const num = await js<{ content: string; left: number; top: number; rowTop: number; gut: number }>(
     page,
@@ -106,6 +110,7 @@ bodies.push(['the button turns wrap off and on for every open file, keeps the pl
   const ta = await open(page, a);
   const tb = await open(page, b, 520, 360);
   const btn = page.locator('section.tile .fv-wrap button');
+  const btnOf = (name: string) => page.locator(`section.tile[aria-label="${name}"] .fv-wrap button`);
   await expect(btn).toHaveCount(2);
   await expect(btn.first()).toHaveAttribute('aria-pressed', 'true');
   await expect(btn.first()).toHaveAttribute('title', 'Word wrap (Alt+Z)');
@@ -115,7 +120,9 @@ bodies.push(['the button turns wrap off and on for every open file, keeps the pl
   expect(await js<string>(page, `${ta}.view.el.querySelector('.fv-wrap').className+'|'+${ta}.view.el.querySelector('.fv-wrap button').className`)).toBe('tg fv-wrap|ib');
   // line 201 at the top, a selection in the text
   await js(page, `(()=>{const ed=${ta}.view.el.querySelector('.ed'),x=ed.querySelector('textarea');x.focus();x.setSelectionRange(40,60);x.scrollTop=ed.querySelectorAll('.ed-rows>div')[200].offsetTop-10;return 1})()`);
-  await page.locator(`section.tile .fv-wrap button`).first().click();
+  // the second window lies over the first one's bar: the first comes to the front for its click
+  await js(page, `(()=>{bringToFront(${ta});return 1})()`);
+  await btnOf('wrap-b.ts').click();
   // both windows follow
   await expect.poll(async () => [(await layers(page, ta)).wrap, (await layers(page, tb)).wrap]).toEqual([false, false]);
   await expect(btn.first()).toHaveAttribute('aria-pressed', 'false');
@@ -132,10 +139,12 @@ bodies.push(['the button turns wrap off and on for every open file, keeps the pl
   expect(await js<{ on: boolean }>(page, "store.get('canvas-terminal-wrap')")).toEqual({ on: false });
   // a file opened now starts unwrapped, and a peek too
   await js(page, `(()=>{closeTile(${tb});return 1})()`);
+  // a closing window is still a window until its fade ends: the file is opened again once it is gone
+  await expect.poll(() => js<boolean>(page, `!${tb}`)).toBe(true);
   const tb2 = await open(page, b, 520, 360);
   expect((await layers(page, tb2)).wrap).toBe(false);
-  // on again: the same line stays at the top
-  await page.locator(`section.tile .fv-wrap button`).first().click();
+  // on again, from the other window's button (the new window is in front): the same line stays at the top
+  await btnOf('wrap-c.ts').click();
   await expect.poll(async () => [(await layers(page, ta)).wrap, (await layers(page, tb2)).wrap]).toEqual([true, true]);
   const topWrapped = await js<number>(
     page,
@@ -246,6 +255,14 @@ bodies.push(['go to a line and the search marks follow wrapped lines; a 5,000-li
   );
   expect(new Set(after.sync).size).toBe(1);
   expect(after.off).toBeLessThanOrEqual(1);
+  // a wrapped line (2997 is a long one): its band is as tall as its rows
+  await js(page, `${t}.view.goto(2997)`);
+  const tall = await js<{ h: number; rowH: number; lh: number }>(
+    page,
+    `(()=>{const ed=${t}.view.el.querySelector('.ed');return {h:ed.querySelector('.ed-cur').offsetHeight,rowH:ed.querySelectorAll('.ed-rows>div')[2996].offsetHeight,lh:parseFloat(getComputedStyle(ed.querySelector('textarea')).lineHeight)};})()`,
+  );
+  expect(tall.h).toBe(tall.rowH);
+  expect(tall.rowH).toBeGreaterThan(tall.lh * 1.5);
   // select all and paste a text that keeps the first and the last line: the changed lines leave in one step
   const paste = await js<{ ms: number; ok: boolean; n: number }>(
     page,
@@ -257,14 +274,6 @@ bodies.push(['go to a line and the search marks follow wrapped lines; a 5,000-li
   expect(paste.n).toBe(5000);
   // generous: about 15 ms here; removing the lines one by one took several times as long, and seconds on a longer file
   expect(paste.ms).toBeLessThan(400);
-  // a wrapped line (2997 is a long one): its band is as tall as its rows
-  await js(page, `${t}.view.goto(2997)`);
-  const tall = await js<{ h: number; rowH: number; lh: number }>(
-    page,
-    `(()=>{const ed=${t}.view.el.querySelector('.ed');return {h:ed.querySelector('.ed-cur').offsetHeight,rowH:ed.querySelectorAll('.ed-rows>div')[2996].offsetHeight,lh:parseFloat(getComputedStyle(ed.querySelector('textarea')).lineHeight)};})()`,
-  );
-  expect(tall.h).toBe(tall.rowH);
-  expect(tall.rowH).toBeGreaterThan(tall.lh * 1.5);
   // typing in it changes one block, not all 5,000 (well inside a budget no slow machine misses)
   const cost = await js<{ ms: number; kept: boolean; rows: number }>(
     page,

@@ -401,7 +401,10 @@ svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 
 .ed.wrap .gut{visibility:hidden}
 .ed-rows{display:none;position:absolute;top:0;bottom:0;right:0;left:-44px;margin:0;padding:10px 14px 10px 50px;overflow:hidden;pointer-events:none;user-select:none;color:transparent;tab-size:4;letter-spacing:0;counter-reset:ln}
 .ed.wrap .ed-rows{display:block}
-.ed-rows>div{position:relative;min-height:1lh;counter-increment:ln}
+/* an empty line holds a space, so it is a row of text like the textarea's own empty line (a min-height of 1lh is
+   rounded another way than a row of text, and the numbers of a file with many empty lines moved off their lines) */
+.ed-rows>div{position:relative;counter-increment:ln}
+.ed-rows>div:empty::after{content:' '}
 .ed-rows>div::before{content:counter(ln);position:absolute;left:-50px;top:0;width:36px;text-align:right;color:var(--faint);white-space:pre}
 .t0{color:#8E8E93;font-style:italic}.t1{color:#30D158}.t2{color:#FF9F0A}.t3{color:#FF6AC1}.t4{color:#64D2FF}
 .m0{color:#BF5AF2;font-weight:700}.m1{color:#64D2FF}.m2{color:#fff;font-weight:700}
