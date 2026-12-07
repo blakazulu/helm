@@ -259,7 +259,10 @@ bodies.push(['while hidden: the Claude list opens from a peek, the file-list key
   const placed = await js<string>(page, 'cpEl.style.left+" "+cpEl.style.bottom');
   // (once the peek has finished growing: no transition of its own is running any more)
   await expect.poll(() => js<number>(page, 'rpeekEl.getAnimations().length'), { timeout: 5_000 }).toBe(0);
-  expect(await js<string>(page, '(cpPlace(cpAnchor),cpEl.style.left+" "+cpEl.style.bottom)')).toBe(placed);
+  // compared as numbers: the same place can print as 90.625px or 90.6249px
+  const again = await js<string>(page, '(cpPlace(cpAnchor),cpEl.style.left+" "+cpEl.style.bottom)');
+  const px = (v: string) => v.split(' ').map(parseFloat);
+  px(again).forEach((n, i) => expect(Math.abs(n - px(placed)[i])).toBeLessThan(0.01));
   await page.mouse.move(700, 300, { steps: 2 });
   await page.keyboard.press('Escape');
   await expect(page.locator('#cpop')).not.toHaveClass(/\bon\b/);

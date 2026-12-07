@@ -211,7 +211,10 @@ bodies.push(['Shift twice stays with a terminal unless Settings > Search allows 
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
   await shiftTwice(page);
   await expect(bar(page)).toHaveClass(/\bon\b/);
+  // the bar's field has the focus before Esc: an Esc sent a frame early goes to the terminal and the bar stays
+  await expect(input(page)).toBeFocused();
   await page.keyboard.press('Escape');
+  await expect(bar(page)).not.toHaveClass(/\bon\b/);
   // the focus goes back to the terminal
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
   await read(page, 'SET.shiftSearch=false;applySettings(true)');
