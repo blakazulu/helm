@@ -213,6 +213,18 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
 - Only Claude windows count, not a `claude` typed into a plain terminal.
 
+## Full screen (2026-12-07)
+
+- **The user's words:** F11 toggles full screen in the app; the top bar hides and comes back at the top edge; Esc does not leave full screen.
+- **The key is F11 and it is fixed** (not changeable in Settings): a changeable F key stays the shell's inside a terminal, and full screen has to work from there. Helm takes F11 everywhere, so a program inside a terminal never gets it. While a shortcut is being recorded in Settings the key belongs to the recorder, which refuses it as taken.
+- **The app:** the window itself goes full screen (over the taskbar). The top bar slides away and the board, sidebar and windows take its height. It comes back, over the board (nothing moves under it), once the pointer has rested 140 ms within 6 px of the top edge, stays while the pointer is on it, while the Machine dropdown is open or while the keyboard focus is inside it, and goes 320 ms after the pointer left. A pointer that only passes the edge, or reaches it with a button held (a drag), shows nothing. The slide is 180 ms ease-out with a 150 ms fade; reduced motion: the fade only.
+- **Leaving:** F11, the top bar's restore button (it reads "Leave full screen (F11)" there), Leave full screen in the board's right-click menu, or Nova. **Esc never leaves full screen**; it keeps closing menus and sheets as always. The window is then as it was before: maximized if it was, else at its old place and size. Helm closed in full screen opens next time as it was before F11.
+- **In full screen the top bar does not drag or maximize the window** (a double-click there does nothing); minimize and close work.
+- **The note:** "Press F11 to leave full screen", once on each entry (the usual toast).
+- **Also:** Full screen / Leave full screen at the end of the board's right-click menu (with the key), one row in Settings > Keyboard shortcuts, and an action Nova can run.
+- **The demo:** the browser's full screen of the page, from F11 or the menu item. Esc is kept for Helm where the browser allows that (Chromium's keyboard lock); elsewhere the browser's own Esc leaves full screen and Helm follows.
+- **One permission added** to the app: `core:window:allow-set-fullscreen`. No change to the window's configuration.
+
 ## The sidebar can be hidden completely (2026-12-07)
 
 - **The user's words:** hide the sidebar fully, not only fold it to the rail; when it is hidden, an arrow appears at the middle of the left edge when the mouse is near it, and a click on it shows the sidebar again.

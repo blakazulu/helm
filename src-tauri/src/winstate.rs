@@ -3,7 +3,8 @@
 //! `<app data dir>\window.json` holds the window's normal place and size,
 //! whether it was maximized, and the screen it was on. It is written half a
 //! second after the last move or resize (so a crash or Restart now keeps it)
-//! and on a close request; a minimized window changes nothing. With no file
+//! and on a close request; a minimized or full screen window changes nothing
+//! (Helm closed in full screen opens as it was before F11). With no file
 //! Helm opens maximized. A place that cannot be reached any more (a screen
 //! that is gone or smaller) is moved onto a screen that is there.
 //!
@@ -206,9 +207,12 @@ pub fn restore<R: tauri::Runtime>(win: &tauri::WebviewWindow<R>) {
     READY.store(true, Ordering::Release);
 }
 
-/// The window as it is now; `None` while it is minimized or hidden.
+/// The window as it is now; `None` while it is minimized, hidden or in full
+/// screen (F11): a full screen window has the whole screen as its place, and
+/// that must never become the normal place or change `maximized`. Leaving
+/// full screen moves the window back, which saves it as it then is.
 fn read<R: tauri::Runtime>(win: &tauri::Window<R>, last: Option<&Saved>) -> Option<Saved> {
-    if win.is_minimized().ok()? || !win.is_visible().ok()? {
+    if win.is_minimized().ok()? || !win.is_visible().ok()? || win.is_fullscreen().ok()? {
         return None;
     }
     let maximized = win.is_maximized().ok()?;

@@ -1797,6 +1797,14 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
 .tauri:not(.lite) .app{--app-ground:rgba(11,11,20,.6)}
 .tauri .topbar{position:fixed;left:0;right:0;top:0;z-index:90;height:calc(34px*var(--k));display:flex;align-items:center;gap:calc(8px*var(--k));padding-left:calc(12px*var(--k));
   background:rgba(22,22,32,.5);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 -.5px 0 rgba(255,255,255,.08);user-select:none;cursor:default}
+/* full screen (F11): the strip slides away so Helm has the whole screen, and comes back, over the board, while the pointer
+   rests at the very top edge (fullBar). Only the app has the strip; in the demo the page goes full screen as it is */
+.tauri.fscr body{padding-top:0}
+.tauri.fscr .topbar{translate:0 -100%;opacity:0;visibility:hidden;pointer-events:none;box-shadow:inset 0 -.5px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.4);
+  transition:translate 180ms ease-out,opacity 150ms ease-out,visibility 0s 180ms}
+.tauri.fscr.fscr-bar .topbar{translate:0 0;opacity:1;visibility:visible;pointer-events:auto;transition:translate 180ms ease-out,opacity 150ms ease-out,visibility 0s}
+.tauri.fscr.lite .topbar{background:rgba(22,22,32,.97)}
+@media (prefers-reduced-motion:reduce){.tauri.fscr .topbar{translate:0 0}}
 .tauri .topbar .tb-name{font-weight:600;font-size:calc(12px*var(--k));color:rgba(255,255,255,.9)}
 .tauri .topbar .tb-adm{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.05em;color:#FFD60A;background:rgba(255,214,10,.15);padding:calc(2px*var(--k)) calc(7px*var(--k));border-radius:999px}
 .tauri .topbar .tb-adm[hidden]{display:none}
@@ -2874,6 +2882,7 @@ const KEYS=[
   {id:'app.dialog',k:['Enter'],d:'Answer a question with its highlighted button',s:'Esc cancels. A held key never answers the next question'},
   {id:'app.submenu',k:['→'],d:'Open the sub-menu of the highlighted menu item',s:'In an open menu, on an item with a sub-menu (Switch branch, Merge into). Esc closes the sub-menu'},
   {id:'app.tour',k:['←','|','→'],d:'Previous or next step of the welcome tour',s:'While the tour is open. Esc ends it'},
+  {id:'app.fullscreen',k:['F11'],d:'Full screen on or off',s:'Anywhere, terminals included (a program inside a terminal never gets F11). The top bar comes back while the pointer rests at the top edge. Esc does not leave full screen'},
   {id:'app.keytips',k:['Ctrl'],d:'Hold to show every button\'s key',s:'Hold Ctrl alone for half a second; let go and they hide. Settings > Appearance turns it off'},
   {id:'app.reload',k:['F5','|','Ctrl','R'],x:['Ctrl+Shift+KeyR','Ctrl+F5','Shift+F5'],d:'Reload is turned off',s:'So no shell or unsaved edit is lost. In a terminal, Ctrl+R still goes to the shell',app:true}]},
  {area:'Windows',c:'#BF5AF2',items:[
@@ -8000,7 +8009,8 @@ board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg&&!(
   const bx=pt.x,by=pt.y;
   openMenu(e.clientX,e.clientY,{title:'New window here, in '+baseName(rootPath),
     before:[['✻','Claude here',CLAUDE,()=>openAgent(rootPath,{x:bx-20,y:by-17}),hkSub('win.claude')]],
-    open:sh=>createTerm({cwd:rootPath,x:bx-20,y:by-17,link:nearestTile(bx,by),shell:sh})});});
+    open:sh=>createTerm({cwd:rootPath,x:bx-20,y:by-17,link:nearestTile(bx,by),shell:sh}),
+    after:[fullMenuItem()]});});
 /* right-click on a sidebar row: open things in that folder (or the file's folder) */
 /* what a file can run: package.json scripts (with the folder's package manager), or the file itself */
 async function fileRunners(p){
@@ -8577,6 +8587,7 @@ const HK_RUN={
   /* a peek becomes the open sidebar; a hidden sidebar comes back as it was left; otherwise fold or unfold */
   'app.sidebar':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
     if(rp.on){rp.hide(true);setHidden(false);setCollapsed(false);}else if(sideGone())setHidden(false);else sideToggle();},
+  'app.fullscreen':()=>fullSet(),
   /* keys: app.side-hide */
   'app.side-hide':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
     if(NARROW.matches){$('#app').classList.toggle('show-side');return;}
@@ -8676,6 +8687,7 @@ function shipKey(e){
   return false;
 }
 document.addEventListener('keydown',e=>{
+  if(fullKey(e))return;
   if(dialogOpen)return;
   if(prefsKey(e))return;
   if(ccKey(e))return;
@@ -12190,6 +12202,79 @@ const FRAME_ICONS={min:'<svg viewBox="0 0 11 11" aria-hidden="true"><path d="M1 
   max:'<svg viewBox="0 0 11 11" aria-hidden="true"><rect x="1.5" y="1.5" width="8" height="8" rx="1.5"/></svg>',
   restore:'<svg viewBox="0 0 11 11" aria-hidden="true"><rect x="1.5" y="3.5" width="6" height="6" rx="1.2"/><path d="M3.5 3.5V2.7c0-.7.5-1.2 1.2-1.2h3.6c.7 0 1.2.5 1.2 1.2v3.6c0 .7-.5 1.2-1.2 1.2h-.8"/></svg>',
   close:'<svg viewBox="0 0 11 11" aria-hidden="true"><path d="M1.5 1.5l8 8M9.5 1.5l-8 8"/></svg>'};
+/* ---- full screen (F11, the board's right-click menu, the strip's restore button, Nova). The app: the window itself goes
+   full screen (Tauri's setFullscreen), so Esc never leaves it; Windows puts the window back as it was, maximized or not,
+   on the way out, and winstate.rs saves nothing in between. The top strip slides away and comes back, over the board,
+   while the pointer rests at the very top edge. The demo: the browser's full screen of the page, with Esc kept for Helm
+   where the browser can do that (keyboard lock). ---- */
+const FULL={on:false,busy:false,bar:false,inside:false,y:1e9,inT:0,outT:0};
+const FULL_TOP=6,FULL_REST=140,FULL_GRACE=320;
+const FULL_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const fullMenuItem=()=>[FULL_IC,FULL.on?'Leave full screen':'Full screen','#98989D',()=>HK_RUN['app.fullscreen'](),hkSub('app.fullscreen')];
+/* the strip stays while something of its own is open (the Machine dropdown) or the keys are in it */
+const fullHold=()=>!!MC.drop||!!$('#topbar')?.matches(':focus-within');
+function fullBar(show){
+  FULL.inT=FULL.outT=0;
+  if(show&&!FULL.on)return;
+  if(!show&&FULL.on&&fullHold()){FULL.outT=setTimeout(fullBar,FULL_GRACE,false);return;}
+  if(show===FULL.bar)return;FULL.bar=show;document.documentElement.classList.toggle('fscr-bar',show);
+}
+function fullAt(hit){
+  if(hit===FULL.inside)return;FULL.inside=hit;
+  if(hit){clearTimeout(FULL.outT);FULL.outT=0;if(!FULL.bar&&!FULL.inT)FULL.inT=setTimeout(fullBar,FULL_REST,true);}
+  else{clearTimeout(FULL.inT);FULL.inT=0;if(FULL.bar&&!FULL.outT)FULL.outT=setTimeout(fullBar,FULL_GRACE,false);}
+}
+/* only while the app is in full screen; it compares numbers until the pointer reaches or leaves the top edge or the strip */
+function fullMove(e){
+  FULL.y=e.clientY;
+  fullAt((e.clientY<=FULL_TOP&&e.buttons===0)||(FULL.bar&&!!e.target.closest?.('#topbar,.mdrop,.tip')));
+}
+/* The pointer left the page. Through the top it is still at the top edge: the window's own resize strip lies over the
+   first few pixels there, so the page never sees a pointer in them */
+function fullLeave(e){fullAt(e.buttons===0&&(e.clientY<=FULL_TOP||(FULL.y<=40&&e.clientX>0&&e.clientX<innerWidth)));}
+function fullApply(on){
+  on=!!on;if(on===FULL.on)return;FULL.on=on;
+  const root=document.documentElement,bar=$('#topbar');
+  clearTimeout(FULL.inT);clearTimeout(FULL.outT);FULL.inT=FULL.outT=0;FULL.inside=FULL.bar=false;FULL.y=1e9;
+  root.classList.remove('fscr-bar');root.classList.toggle('fscr',on);
+  if(bar){
+    /* the strip never drags or maximizes a full screen window (Tauri reads the attribute at each press) */
+    if(on)bar.removeAttribute('data-tauri-drag-region');else bar.setAttribute('data-tauri-drag-region','deep');
+    const f=on?'addEventListener':'removeEventListener';
+    document[f]('pointermove',fullMove,{passive:true});root[f]('mouseleave',fullLeave);
+    FRAME.maxSync?.();
+  }
+  if(!IN_TAURI){try{if(on)navigator.keyboard?.lock?.(['Escape'])?.catch?.(()=>{});else navigator.keyboard?.unlock?.();}catch{}}
+  if(on)toast('Press F11 to leave full screen',3200);
+  log.info('window',on?'full screen on':'full screen off');
+}
+/* want: true or false, or nothing to switch. One change at a time; the promise ends when the window has changed */
+async function fullSet(want){
+  if(FULL.busy)return;FULL.busy=true;
+  try{
+    if(IN_TAURI){
+      const win=window.__TAURI__.window.getCurrentWindow(),now=await win.isFullscreen();
+      if(want==null)want=!now;
+      if(want!==now)await win.setFullscreen(want);
+      fullApply(want);
+    }else{
+      const root=document.documentElement,now=document.fullscreenElement===root;
+      if(want==null)want=!now;
+      if(want!==now)await(want?root.requestFullscreen():document.exitFullscreen());
+      fullApply(document.fullscreenElement===root);
+    }
+  }catch(e){log.warn('window','full screen failed',{reason:e?.name||'Error'});toast('Full screen is not available here');}
+  finally{FULL.busy=false;}
+}
+/* the demo: the browser can leave full screen by itself (its own Esc, a tab switch) */
+document.addEventListener('fullscreenchange',()=>{if(!IN_TAURI)fullApply(document.fullscreenElement===document.documentElement);});
+/* keys: app.fullscreen
+   F11, anywhere: terminals, fields and open sheets included, so a program inside a terminal never gets F11. Not while a
+   shortcut is being recorded in Settings, where the key belongs to the recorder (which refuses it as taken). */
+function fullKey(e){
+  if(e.key!=='F11'||e.ctrlKey||e.altKey||e.shiftKey||e.metaKey||(PF.el&&PF.rec))return false;
+  e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN['app.fullscreen']();return true;
+}
 function buildTopbar(){
   const bar=document.createElement('div');bar.className='topbar';bar.id='topbar';
   /* "deep": the whole strip drags the window except the buttons (Tauri skips clickable elements) */
@@ -12210,7 +12295,8 @@ function buildTopbar(){
   /* like Windows' own caption buttons, a click leaves the keyboard focus where it was (the terminal) */
   for(const b of bar.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());
   bar.querySelector('#tb-min').onclick=act('minimize',()=>win.minimize());
-  bar.querySelector('#tb-max').onclick=act('maximize',()=>win.toggleMaximize());
+  /* in full screen the button leaves it (the window then is as it was before, maximized or not) */
+  bar.querySelector('#tb-max').onclick=act('maximize',()=>FULL.on?fullSet(false):win.toggleMaximize());
   bar.querySelector('#tb-close').onclick=act('close',()=>win.close());
   bar.querySelector('#tb-set').onclick=()=>togglePrefs('settings');
   bar.querySelector('#tb-keys').onclick=()=>togglePrefs('keys');
@@ -12231,9 +12317,12 @@ function buildTopbar(){
   }
   /* maximize or restore icon, kept in step with the window (button, double-click, Win+Up, snapping) */
   const mx=bar.querySelector('#tb-max');
-  const sync=()=>win.isMaximized().then(m=>{if(mx.dataset.max===String(m))return;mx.dataset.max=String(m);
-    mx.innerHTML=m?FRAME_ICONS.restore:FRAME_ICONS.max;mx.title=m?'Restore':'Maximize';mx.setAttribute('aria-label',mx.title);}).catch(()=>{});
-  let t=0;sync();win.onResized(()=>{clearTimeout(t);t=setTimeout(sync,60);}).catch(e=>log.warn('window','resize events unavailable',{reason:e?.message??String(e)}));
+  const sync=()=>win.isMaximized().then(m=>{const st=FULL.on?'full':String(m);if(mx.dataset.max===st)return;mx.dataset.max=st;
+    mx.innerHTML=FULL.on||m?FRAME_ICONS.restore:FRAME_ICONS.max;mx.title=FULL.on?'Leave full screen (F11)':m?'Restore':'Maximize';mx.setAttribute('aria-label',mx.title);}).catch(()=>{});
+  FRAME.maxSync=sync;
+  /* the window is asked, so the page follows a full screen it did not start itself (the page loaded again in it) */
+  const fsync=()=>win.isFullscreen().then(f=>{if(!FULL.busy)fullApply(f);}).catch(()=>{});
+  let t=0;sync();fsync();win.onResized(()=>{clearTimeout(t);t=setTimeout(()=>{sync();fsync();},60);}).catch(e=>log.warn('window','resize events unavailable',{reason:e?.message??String(e)}));
 }
 /* the ADMIN badge in the strip: Helm itself runs elevated (Start as administrator) */
 function frameAdmin(){const b=$('#tb-admin');if(b)b.hidden=ADMIN.mode!=='elevated';}
@@ -13544,6 +13633,7 @@ const NOVA_LABEL={'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or w
   'app.tour':'Start the welcome tour (it starts once this talk ends)','app.sections':'Next or previous section of the open Settings or Control center',
   'side.focus-list':'Show the sidebar file list and put the keys in it',
   'app.side-hide':'Hide the sidebar completely (no rail either), or bring a hidden sidebar back as it was',
+  'app.fullscreen':'Full screen on or off (Helm takes the whole screen; its top bar comes back at the top edge)',
   'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
   'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
@@ -13978,7 +14068,8 @@ const NOVA_NOW={
   'app.nova':()=>novaVisible()?'Nova is shown.':'Nova is hidden. The talk goes on.',
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.',
-  'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.'};
+  'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.',
+  'app.fullscreen':()=>FULL.on?'Helm is in full screen. F11 leaves it.':'Helm is not in full screen.'};
 async function novaAction(a,ctx){
   let id=typeof a?.id==='string'?a.id.trim():'';
   if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];

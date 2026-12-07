@@ -173,6 +173,7 @@
       { "anchor": "/* ==================== start ====================", "tags": ["@boot"] },
       { "anchor": "/* ==================== Tauri host ====================", "tags": ["@boot"] },
       { "anchor": "/* ---- Helm app window frame:", "tags": ["@frame"] },
+      { "anchor": "/* ---- full screen (F11", "tags": ["@frame", "@hotkeys"] },
       { "anchor": "function guardClose(", "tags": ["@close"] },
       { "anchor": "function tauriDesktop(", "tags": ["@boot", "@terminal"], "stress": true },
       { "anchor": "/* start of the app: asks whether to bring back", "tags": ["@boot"] },
