@@ -5,7 +5,8 @@ import { expect, test } from '../fixtures';
  * Full screen (F11). The app: Helm's window itself goes full screen (Tauri's setFullscreen, read back here through the
  * window's own isFullscreen and isMaximized), from anywhere, a terminal included; the top bar slides away and comes
  * back, over the board, while the pointer rests at the very top edge; Esc does not leave; F11 or the top bar's restore
- * button leaves, and the window is then as it was before, maximized or not. A short note says how to leave. The demo:
+ * button leaves, and the window is then as it was before, maximized or not. A short note says how to leave. During a
+ * talk with Nova the top bar stays (its NOVA AI button is the only sign that the microphone is on). The demo:
  * the browser's full screen of the page. Both: "Full screen" at the end of the board's right-click menu, one fixed row
  * in the KEYS table, and an action Nova can run.
  *
@@ -124,9 +125,9 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       // Esc closes things in Helm and never leaves full screen
       await page.keyboard.press('Escape');
       await page.keyboard.press('Escape');
-      await page.waitForTimeout(400);
+      // a key is handled where it is pressed: no change of the window was started, and the window says so too
+      expect(await js<boolean>(page, 'FULL.on&&!FULL.busy')).toBe(true);
       expect(await win(page, 'isFullscreen')).toBe(true);
-      expect(await js<boolean>(page, 'FULL.on')).toBe(true);
 
       // F11 again: back, the window as it was
       await page.keyboard.press('F11');
@@ -166,8 +167,8 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       mv(200);
       mv(3, 1);
     });
-    await page.waitForTimeout(450);
-    expect((await bar(page)).on).toBe(false);
+    // nothing is waiting to show it (the bar only ever comes from the rest timer)
+    expect(await js<boolean>(page, '!FULL.bar&&!FULL.inT&&!FULL.inside')).toBe(true);
     await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 300, buttons: 0, bubbles: true })));
 
     // resting at the top edge: the bar slides in over the board
@@ -178,24 +179,29 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     // it stays while the pointer is on it, and goes a moment after the pointer left it
     const set = (await page.locator('#tb-set').boundingBox())!;
     await page.mouse.move(set.x + set.width / 2, set.y + set.height / 2, { steps: 3 });
-    await page.waitForTimeout(600);
-    expect((await bar(page)).on).toBe(true);
+    // nothing is waiting to hide it (the bar only ever goes from the leave timer)
+    expect(await js<boolean>(page, 'FULL.bar&&FULL.inside&&!FULL.outT')).toBe(true);
     await page.mouse.move(600, 300, { steps: 3 });
     await expect.poll(async () => (await bar(page)).on).toBe(false);
     await expect.poll(async () => (await bar(page)).vis).toBe('hidden');
 
-    // out through the top of the page (the window's own resize strip lies over the first pixels): the top edge too
-    await page.evaluate(() => {
-      document.dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 9, buttons: 0, bubbles: true }));
-      document.documentElement.dispatchEvent(new MouseEvent('mouseleave', { clientX: 600, clientY: -1, buttons: 0 }));
-    });
+    // out of the page into the window's own first pixels (its resize strip can lie over them): the top edge too
+    const leave = (y: number) =>
+      page.evaluate((y) => {
+        document.dispatchEvent(new PointerEvent('pointermove', { clientX: 600, clientY: 9, buttons: 0, bubbles: true }));
+        document.documentElement.dispatchEvent(new MouseEvent('mouseleave', { clientX: 600, clientY: y < 0 ? y : y > 100 ? innerHeight + 2 : y, buttons: 0 }));
+      }, y);
+    await leave(2);
     await expect.poll(async () => (await bar(page)).on).toBe(true);
-    // out through the bottom is not
+    // from there the page hears nothing more: the bar goes by itself (FULL_AWAY, 2.5 s)
+    expect(await js<boolean>(page, 'FULL.awayT>0')).toBe(true);
+    await expect.poll(async () => (await bar(page)).on, { timeout: 8_000 }).toBe(false);
+    // out above the window (a screen above this one) and out through the bottom are no rest at the top edge
+    for (const y of [-4, 1000]) {
+      await leave(y);
+      expect(await js<boolean>(page, '!FULL.bar&&!FULL.inT&&!FULL.inside&&!FULL.awayT'), String(y)).toBe(true);
+    }
     await page.mouse.move(600, 300, { steps: 3 });
-    await expect.poll(async () => (await bar(page)).on).toBe(false);
-    await page.evaluate(() => document.documentElement.dispatchEvent(new MouseEvent('mouseleave', { clientX: 600, clientY: innerHeight + 2, buttons: 0 })));
-    await page.waitForTimeout(450);
-    expect((await bar(page)).on).toBe(false);
 
     // the restore button of the bar leaves full screen
     await page.mouse.move(600, 2, { steps: 4 });
@@ -204,6 +210,66 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     await expect.poll(() => win(page, 'isFullscreen')).toBe(false);
     await expect.poll(() => js<boolean>(page, 'FULL.on')).toBe(false);
     expect(await rootClass(page)).not.toMatch(/\bfscr/);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('during a talk with Nova the top bar stays, so the red NOVA AI button is never out of sight', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    await plain(page, 'app');
+    await js(page, '(async()=>{await fullSet(true);return 1})()');
+    await expect.poll(() => win(page, 'isFullscreen')).toBe(true);
+    await page.mouse.move(600, 300, { steps: 2 });
+    expect((await bar(page)).on).toBe(false);
+    // a talk goes live (no microphone opens in a test: the page's own state is set as a talk sets it)
+    const talk = (live: boolean, mic: boolean) => js(page, `(()=>{NOVA.live=${live};novaMic(${mic});return 1})()`);
+    try {
+      await talk(true, false);
+      expect((await bar(page)).on).toBe(true);
+      await expect.poll(async () => (await bar(page)).top).toBe(0);
+      expect((await bar(page)).vis).toBe('visible');
+      // the microphone is on: the button is red, and the pointer coming and going changes nothing
+      await talk(true, true);
+      if (await js<boolean>(page, '!!NOVA.btn&&!NOVA.btn.hidden')) await expect(page.locator('#nova-ai')).toHaveClass(/\bon\b/);
+      await page.mouse.move(600, 2, { steps: 3 });
+      await page.mouse.move(600, 300, { steps: 3 });
+      expect(await js<boolean>(page, 'FULL.bar&&!FULL.outT')).toBe(true);
+      // the talk ends: the bar goes a moment later
+      await talk(false, false);
+      expect(await js<boolean>(page, 'FULL.outT>0')).toBe(true);
+      await expect.poll(async () => (await bar(page)).on).toBe(false);
+      // full screen entered during a talk: the bar is there from the start
+      await plain(page, 'app');
+      await talk(true, true);
+      await js(page, '(async()=>{await fullSet(true);return 1})()');
+      await expect.poll(() => js<boolean>(page, 'FULL.on')).toBe(true);
+      expect((await bar(page)).on).toBe(true);
+    } finally {
+      await talk(false, false);
+      await plain(page, 'app');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('in full screen Settings takes the whole height', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    await plain(page, 'app');
+    const sheet = () =>
+      js<{ scrim: number; off: number }>(
+        page,
+        "(()=>{const s=document.querySelector('.pf-scrim').getBoundingClientRect(),p=document.querySelector('.prefs').getBoundingClientRect();return {scrim:Math.round(s.top),off:Math.round(p.top+p.height/2-innerHeight/2)}})()",
+      );
+    await js(page, "void openPrefs('appearance',true)");
+    const before = await sheet();
+    expect(before.scrim).toBeGreaterThan(0);
+    await js(page, 'void closePrefs(true)');
+    await js(page, '(async()=>{await fullSet(true);return 1})()');
+    await expect.poll(() => win(page, 'isFullscreen')).toBe(true);
+    await js(page, "void openPrefs('appearance',true)");
+    expect(await sheet()).toEqual({ scrim: 0, off: 0 });
+    await js(page, 'void closePrefs(true)');
+    await plain(page, 'app');
     expect(app.consoleErrors).toEqual([]);
   });
 

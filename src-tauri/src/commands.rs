@@ -1909,7 +1909,9 @@ fn wake_front(window: &tauri::WebviewWindow) {
         if !w.is_visible().unwrap_or(true) {
             let _ = w.show();
         }
-        if !w.is_maximized().unwrap_or(false) {
+        // a full screen window (F11) already has the whole screen, and
+        // maximizing it would change what leaving full screen goes back to
+        if !w.is_fullscreen().unwrap_or(false) && !w.is_maximized().unwrap_or(false) {
             let _ = w.maximize();
         }
         let _ = w.set_focus();

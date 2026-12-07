@@ -1804,6 +1804,12 @@ input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;backgro
   transition:translate 180ms ease-out,opacity 150ms ease-out,visibility 0s 180ms}
 .tauri.fscr.fscr-bar .topbar{translate:0 0;opacity:1;visibility:visible;pointer-events:auto;transition:translate 180ms ease-out,opacity 150ms ease-out,visibility 0s}
 .tauri.fscr.lite .topbar{background:rgba(22,22,32,.97)}
+/* Settings, the Control center and the other sheets take the whole height: nothing is kept free for the strip. Their
+   dim layer starts under the strip only while it shows, so the strip can still be used then */
+.tauri.fscr:not(.fscr-bar) .pf-scrim{top:0}
+.tauri.fscr .prefs{top:50%;height:min(var(--pfh,768px),calc(100% - 60px))}
+.tauri.fscr .prefs.ccs{height:min(740px,calc(100% - 100px))}
+.tauri.fscr .mdrop{max-height:calc(100vh - 24px)}
 @media (prefers-reduced-motion:reduce){.tauri.fscr .topbar{translate:0 0}}
 .tauri .topbar .tb-name{font-weight:600;font-size:calc(12px*var(--k));color:rgba(255,255,255,.9)}
 .tauri .topbar .tb-adm{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.05em;color:#FFD60A;background:rgba(255,214,10,.15);padding:calc(2px*var(--k)) calc(7px*var(--k));border-radius:999px}
@@ -12282,17 +12288,28 @@ const FRAME_ICONS={min:'<svg viewBox="0 0 11 11" aria-hidden="true"><path d="M1 
    on the way out, and winstate.rs saves nothing in between. The top strip slides away and comes back, over the board,
    while the pointer rests at the very top edge. The demo: the browser's full screen of the page, with Esc kept for Helm
    where the browser can do that (keyboard lock). ---- */
-const FULL={on:false,busy:false,bar:false,inside:false,y:1e9,inT:0,outT:0};
-const FULL_TOP=6,FULL_REST=140,FULL_GRACE=320;
+const FULL={on:false,busy:false,bar:false,inside:false,inT:0,outT:0,awayT:0};
+const FULL_TOP=6,FULL_REST=140,FULL_GRACE=320,FULL_AWAY=2500;
 const FULL_IC='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
 const fullMenuItem=()=>[FULL_IC,FULL.on?'Leave full screen':'Full screen','#98989D',()=>HK_RUN['app.fullscreen'](),hkSub('app.fullscreen')];
-/* the strip stays while something of its own is open (the Machine dropdown) or the keys are in it */
-const fullHold=()=>!!MC.drop||!!$('#topbar')?.matches(':focus-within');
+/* The strip stays while something of its own is open (the Machine dropdown), while the keys are in it, and for the
+   whole of a talk with Nova: the NOVA AI button in it is the only sign that the microphone is on, so it is never
+   out of sight while it is red (or about to be). */
+const fullTalking=()=>!!NOVA.live||!!NOVA.micOn;
+const fullHold=()=>!!MC.drop||!!$('#topbar')?.matches(':focus-within')||fullTalking();
 function fullBar(show){
-  FULL.inT=FULL.outT=0;
+  clearTimeout(FULL.inT);clearTimeout(FULL.outT);FULL.inT=FULL.outT=0;
   if(show&&!FULL.on)return;
-  if(!show&&FULL.on&&fullHold()){FULL.outT=setTimeout(fullBar,FULL_GRACE,false);return;}
+  /* held: looked at again in a moment; not during a talk, whose end says so itself (fullTalk) */
+  if(!show&&FULL.on&&fullHold()){if(!fullTalking())FULL.outT=setTimeout(fullBar,FULL_GRACE,false);return;}
   if(show===FULL.bar)return;FULL.bar=show;document.documentElement.classList.toggle('fscr-bar',show);
+}
+/* a talk began or ended (novaOnTalk, novaMic): in full screen the strip comes at once and stays, with its own slide,
+   and goes a moment after the talk unless the pointer is on it */
+function fullTalk(){
+  if(!FULL.on||!$('#topbar'))return;
+  if(fullTalking())fullBar(true);
+  else if(FULL.bar&&!FULL.inside&&!FULL.outT)FULL.outT=setTimeout(fullBar,FULL_GRACE,false);
 }
 function fullAt(hit){
   if(hit===FULL.inside)return;FULL.inside=hit;
@@ -12301,16 +12318,22 @@ function fullAt(hit){
 }
 /* only while the app is in full screen; it compares numbers until the pointer reaches or leaves the top edge or the strip */
 function fullMove(e){
-  FULL.y=e.clientY;
+  if(FULL.awayT){clearTimeout(FULL.awayT);FULL.awayT=0;}
   fullAt((e.clientY<=FULL_TOP&&e.buttons===0)||(FULL.bar&&!!e.target.closest?.('#topbar,.mdrop,.tip')));
 }
-/* The pointer left the page. Through the top it is still at the top edge: the window's own resize strip lies over the
-   first few pixels there, so the page never sees a pointer in them */
-function fullLeave(e){fullAt(e.buttons===0&&(e.clientY<=FULL_TOP||(FULL.y<=40&&e.clientX>0&&e.clientX<innerWidth)));}
+/* The pointer left the page. Still inside the window, within its first pixels, it rests at the top edge: the window's
+   own resize strip can lie over them, and the page never sees a pointer there. Above the window (a screen above this
+   one) it has gone, and that is no rest at the top edge. From outside the page nothing more is heard, so a strip shown
+   this way goes by itself after FULL_AWAY unless the pointer came down onto it. */
+function fullLeave(e){
+  const top=e.buttons===0&&e.clientY>=0&&e.clientY<=FULL_TOP&&e.clientX>=0&&e.clientX<innerWidth;
+  clearTimeout(FULL.awayT);FULL.awayT=top?setTimeout(()=>{FULL.awayT=0;fullAt(false);},FULL_AWAY):0;
+  fullAt(top);
+}
 function fullApply(on){
   on=!!on;if(on===FULL.on)return;FULL.on=on;
   const root=document.documentElement,bar=$('#topbar');
-  clearTimeout(FULL.inT);clearTimeout(FULL.outT);FULL.inT=FULL.outT=0;FULL.inside=FULL.bar=false;FULL.y=1e9;
+  clearTimeout(FULL.inT);clearTimeout(FULL.outT);clearTimeout(FULL.awayT);FULL.inT=FULL.outT=FULL.awayT=0;FULL.inside=FULL.bar=false;
   root.classList.remove('fscr-bar');root.classList.toggle('fscr',on);
   if(bar){
     /* the strip never drags or maximizes a full screen window (Tauri reads the attribute at each press) */
@@ -12318,6 +12341,8 @@ function fullApply(on){
     const f=on?'addEventListener':'removeEventListener';
     document[f]('pointermove',fullMove,{passive:true});root[f]('mouseleave',fullLeave);
     FRAME.maxSync?.();
+    /* entered during a talk: the strip is there from the start */
+    if(on)fullTalk();
   }
   if(!IN_TAURI){try{if(on)navigator.keyboard?.lock?.(['Escape'])?.catch?.(()=>{});else navigator.keyboard?.unlock?.();}catch{}}
   if(on)toast('Press F11 to leave full screen',3200);
@@ -13357,8 +13382,9 @@ function novaBtnClick(){
 }
 /* the microphone open to Google (Rust's mic events; ended turns it off too): the button shows it */
 function novaMic(on){
-  on=!!on;if(NOVA.micOn===on)return;NOVA.micOn=on;
-  novaBtnPaint();
+  on=!!on;if(NOVA.micOn!==on){NOVA.micOn=on;novaBtnPaint();}
+  /* in full screen the strip, with this button, stays for the talk (also when only NOVA.live changed) */
+  fullTalk();
 }
 /* the button keeps 8 px from the bar's own buttons on both sides (those before it in the bar are on its left, those
    after it on its right). It stays in the middle of the window while it fits there; else it moves to the middle of
@@ -13460,7 +13486,7 @@ async function novaOnTalk(wake){
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
-    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};
+    NOVA.live=true;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
     novaCapHide();
     log.info('nova','session start',{wake});
     /* the tool catalog goes with the start: Nova acts through it (Rust checks it and declares it in the setup) */

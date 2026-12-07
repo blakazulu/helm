@@ -224,6 +224,8 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - **Also:** Full screen / Leave full screen at the end of the board's right-click menu (with the key), one row in Settings > Keyboard shortcuts, and an action Nova can run.
 - **The demo:** the browser's full screen of the page, from F11 or the menu item. Esc is kept for Helm where the browser allows that (Chromium's keyboard lock); elsewhere the browser's own Esc leaves full screen and Helm follows.
 - **One permission added** to the app: `core:window:allow-set-fullscreen`. No change to the window's configuration.
+- **During a talk with Nova the top bar stays** (review, 2026-12-07): the red NOVA AI button in it is the only sign that the microphone is on, so in full screen the bar comes as a talk starts (its own slide, no new animation) and stays until the talk has ended, whatever the pointer does. The button was not moved out of the bar: it stays where it always is, with Nova's captions under it.
+- **Also after review:** Settings and the Control center use the whole height in full screen; a wake ("Hey Nova") does not maximize a full screen window; a pointer that leaves upward to a screen above Helm's is not resting at the top edge; and a bar that came because the pointer went into the window's own top pixels (from where Helm hears nothing more) goes by itself after 2.5 s unless the pointer came down onto it.
 
 ## The sidebar can be hidden completely (2026-12-07)
 
