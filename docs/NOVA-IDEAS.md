@@ -78,6 +78,7 @@ Items marked **Done** are built; the rest are open.
 - **Local mode.** Speech to text and the voice on the PC (Whisper and VoiceStudio), Gemini only for the thinking, or fully offline with a local model for simple commands. **L**.
 - **Paid key with a monthly cap.** Off by default, for users who hit the free limits (already in the spec). **M**.
 - **Done (2026-12-07): Usage meter.** How much of the day's free Gemini use is left, in Nova's settings. Google has no API for what is left, so Settings > Nova shows what Helm used today (and Nova says it when asked).
+- **Done (2026-12-07): Samples without the wait.** Settings > Nova keeps every sample that played whole on the PC and fetches the picked voice's sample ahead, so Play sounds at once; each fetch counts as a request in the meter (round 44 A).
 
 ## Beyond the PC
 
