@@ -213,6 +213,10 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 - Open twice (Helm still allows it): the second window opens like any new one, and only the first keeps the place, until it closes or its Claude ends. After `/clear`, the old session keeps its last place and the new one starts with the window's.
 - Only Claude windows count, not a `claude` typed into a plain terminal.
 
+## A deleted project leaves the rail (2026-12-07)
+
+- **A project whose folder is gone leaves the rail by itself** (the user deleted a project's folder outside Helm and its chip, with its last changed files, branch and CI line, stayed until a restart). Cause: only active projects (a visible row, a window, the root's own) get a git status, and a deleted one has neither a row nor a window, so nothing looked at it again. Now Helm asks whether the folder is still there (one `exists` call) when the sidebar's listing loses a folder's row, when the file watcher reports a path at or above a project, and, as the safety net, when the rail renders or the changes popover opens for a project nothing has looked at for a minute (one project a render, each at most once a minute; no timer of its own). A project that is gone is dropped with the projects inside it, as a delete inside Helm does.
+
 ## Paths in terminal output
 
 - **A left click on a path opens its full menu; right-click does not** (2026-11-30, the user; it was right-click before). Only a plain click: a drag, a double-click and Shift+click stay the terminal's own text selection, so the menu waits 220 ms for a second click. **Ctrl+click** opens directly. Programs and scripts still ask before they run.

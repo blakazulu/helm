@@ -4207,9 +4207,24 @@ async function refreshChanges(force){
     let every=busy?4000:focused?15000:Infinity;if(watched.has(FS.norm(r.top)))every=Math.max(every,50000);return force?now-(r.at||0)>2500:now-(r.at||0)>=every;});
   for(const r of due.slice(0,6))await refreshRepo(r);
 }
+/* A project whose folder is gone (deleted, moved or renamed outside Helm) leaves REPOS, and with it the rail. refreshRepo
+   only ever looks at an active project, and one without a row or a window is not active: it would keep its chip, with its
+   last changes, until a restart. So each of these asks once whether a project's top is still there (one exists call, nothing
+   on a timer of its own): a listing that lost a folder's row (patchDir), a watcher event at or above a top (watchHit), and
+   the rail or the changes popover showing a project nothing has looked at for a minute (renderRail, showGit). */
+const REPO_STALE=60000,repoStale=r=>Date.now()-Math.max(r.at||0,r.seen||0)>REPO_STALE;
+async function repoGone(r){
+  if(!REAL||r.asking||REPOS.get(FS.norm(r.top))!==r)return false;r.asking=true;r.seen=Date.now();
+  try{
+    if(await desktop.fs.exists(r.top).catch(()=>true)||REPOS.get(FS.norm(r.top))!==r)return false;
+    log.info('git','project folder gone, dropped');moveRepos(r.top,null);return true;
+  }finally{r.asking=false;}
+}
+/* the projects at or under p; gap: not one asked about within that many ms (the watcher reports in bursts) */
+function reposGoneUnder(p,gap){if(!REAL)return;for(const r of [...REPOS.values()])if(within(r.top,p)&&!(gap&&Date.now()-(r.seen||0)<gap))repoGone(r);}
 const soon=new Map();
 function refreshSoon(p){if(!REAL)return;const r=repoFor(p);if(!r)return;clearTimeout(soon.get(r));soon.set(r,setTimeout(()=>{soon.delete(r);refreshRepo(r);},400));}
-window.addEventListener('focus',()=>{if(REAL)refreshChanges(true);});
+window.addEventListener('focus',()=>{if(REAL){refreshChanges(true);railSoon();}});
 document.addEventListener('visibilitychange',()=>{if(REAL&&!document.hidden)refreshChanges(true);});
 const refreshFor=async p=>{if(!REAL)return refreshChanges();const r=repoFor(p);if(r)await refreshRepo(r);};
 /* ---- the file watcher (Helm app only) ----
@@ -4236,7 +4251,7 @@ function syncWatch(){
     e=>settle(()=>{log.warn('git','file watcher failed',{projects:tops.length,reason:e?.message??String(e)});
       watchOk=false;watchKey=null;watched=new Set();watchFailed=new Set();}));
 }
-function watchHit(p){syncSoon();svChanged(p);mockWritten(p);const r=repoFor(p);if(!r||watchWait.has(r))return;
+function watchHit(p){syncSoon();svChanged(p);mockWritten(p);reposGoneUnder(p,1000);const r=repoFor(p);if(!r||watchWait.has(r))return;
   watchWait.set(r,setTimeout(()=>{watchWait.delete(r);refreshFor(p);},Math.max(0,(r.at||0)+1000-Date.now())));}
 function diffChg(prev,next){const g=new Set();
   for(const [k,o] of next){const p=prev.get(k);if(!p||p.st!==o.st||(o.mtime&&p.mtime!==o.mtime))g.add(o.path||k);}
@@ -7335,7 +7350,9 @@ function patchDir(ul,entries){
   const want=entries.slice(0,400),have=new Map();
   for(const li of [...ul.children]){const r=li.querySelector(':scope>.row');if(!r){li.remove();continue;}have.set(entryKey(baseName(r.dataset.path),r.classList.contains('dir')),li);}
   const keep=new Set(want.map(en=>entryKey(en.name,en.dir)));
-  for(const [k,li] of have)if(!keep.has(k)){li.remove();have.delete(k);selDrop(li.querySelector(':scope>.row').dataset.path);}
+  /* a folder that went may have been a project, or held some: they leave the rail once their folder is really gone */
+  for(const [k,li] of have)if(!keep.has(k)){li.remove();have.delete(k);const row=li.querySelector(':scope>.row');selDrop(row.dataset.path);
+    if(row.classList.contains('dir'))reposGoneUnder(row.dataset.path);}
   const added=[];let prev=null;
   for(const en of want){let li=have.get(entryKey(en.name,en.dir));if(!li){li=entryLi(en);added.push(en);}
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
@@ -8686,6 +8703,9 @@ function renderRail(){
     const dot=b.querySelector('.dot');if(c&&!dot)b.insertAdjacentHTML('beforeend','<span class="dot" aria-hidden="true"></span>');else if(!c&&dot)dot.remove();
     rmMarks(b,r);}
   for(const [k,b] of railChips)if(!want.has(k)){b.remove();railChips.delete(k);}
+  /* the safety net for a project that went without a trace: one chip a render, the one looked at longest ago, and
+     each at most once a minute */
+  if(REAL){let old=null;for(const r of repos)if(repoStale(r)&&(!old||Math.max(r.at||0,r.seen||0)<Math.max(old.at||0,old.seen||0)))old=r;if(old)repoGone(old);}
   projPaint();
   railCur(true);
   if(gA&&gA.isConnected&&gpEl.classList.contains('on'))showGit(gA,true);else if(gA&&!gA.isConnected)hideGit();
@@ -8794,6 +8814,8 @@ function placeGit(a,fresh){
 }
 function showGit(a,refresh){
   const r=REPOS.get(FS.norm(anchorTop(a)));if(!r){hideGit();return;}
+  /* a project nothing looked at for a minute: is it still there? If not it leaves REPOS, and the popover closes with it */
+  if(!refresh&&repoStale(r))repoGone(r);
   gPending=null;const fresh=!gA&&!refresh;if(gA!==a){gA?.classList.remove('gh');gA=a;a.classList.add('gh');}
   gpEl.dataset.top=r.top;gpEl.innerHTML=gitHTML(r);placeGit(a,fresh);gpEl.classList.add('on');
   if(gpEl.querySelector('.g-clean'))lastCommit(r).then(c=>{const cl=gpEl.querySelector('.g-clean');if(!c||!cl||gpEl.dataset.top!==r.top)return;
