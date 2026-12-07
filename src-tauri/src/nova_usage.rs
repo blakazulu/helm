@@ -8,9 +8,10 @@
 //!
 //! The counts live in memory (`Meter`, one per run, in `nova_session::Nova`) and on disk in
 //! `<app data>\nova-usage.json`, a small JSON written at the end of a talk, at most once every
-//! `SAVE_EVERY` (a talk that ends sooner after the last write gets one trailing write). Never per
-//! audio frame. Nothing said, no caption, prompt or key is ever stored; the log gets counts and
-//! rung names only.
+//! `SAVE_EVERY` (a talk that ends sooner after the last write gets one trailing write), and once
+//! more when Helm closes (`Meter::flush`). Never per audio frame. Each write reads the file again
+//! and adds this run's counts to it, since two Helm runs may count at once. Nothing said, no
+//! caption, prompt or key is ever stored; the log gets counts and rung names only.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -23,7 +24,7 @@ use crate::nova_ladder::{self, DayCap, LADDER, Rung};
 /// The file's name in Helm's data folder.
 pub const FILE: &str = "nova-usage.json";
 /// The fewest seconds between two writes of the file.
-pub const SAVE_EVERY: Duration = Duration::from_secs(10);
+pub const SAVE_EVERY: Duration = Duration::from_secs(1);
 
 /// One key on one rung, today.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -37,13 +38,27 @@ pub struct Row {
     pub talks: u32,
     /// Time on the link, in milliseconds.
     pub ms: u64,
-    /// Tokens Gemini reported.
+    /// Tokens Gemini reported (each reply's report, which counts the talk so far).
     pub tokens: u64,
     /// Calls to the text rung's model (it has a daily cap of requests).
     pub requests: u32,
     /// Times the free limit was hit (a quota failure) and the last time, in unix seconds.
     pub hits: u32,
     pub hit_at: Option<i64>,
+}
+
+impl Row {
+    /// Adds what `now` has over `was` (the same key and rung, counted since `was`).
+    fn add_since(&mut self, now: &Row, was: Option<&Row>) {
+        let z = Row::default();
+        let was = was.unwrap_or(&z);
+        self.talks = self.talks.saturating_add(now.talks.saturating_sub(was.talks));
+        self.ms = self.ms.saturating_add(now.ms.saturating_sub(was.ms));
+        self.tokens = self.tokens.saturating_add(now.tokens.saturating_sub(was.tokens));
+        self.requests = self.requests.saturating_add(now.requests.saturating_sub(was.requests));
+        self.hits = self.hits.saturating_add(now.hits.saturating_sub(was.hits));
+        self.hit_at = self.hit_at.max(now.hit_at);
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -59,20 +74,25 @@ struct Saved {
 pub enum SavePlan {
     /// Nothing changed, there is no file, or a trailing write is already on its way.
     Nothing,
-    /// Write this text to this file now.
-    Now(PathBuf, String),
+    /// Write now (`Meter::save`, off the async threads).
+    Now,
     /// Too soon after the last write: write once this much later.
     Later(Duration),
 }
 
-/// Today's counts. Pure: the time comes in as parameters (`now` unix seconds, `at` a monotonic
-/// instant), the file is read lazily and written by the caller (`save_plan`, `write`).
+/// Today's counts. Pure but for the file: the time comes in as parameters (`now` unix seconds,
+/// `at` a monotonic instant).
+///
+/// Helm is not single-instance, so two runs may count into one file. Each keeps `base`, the
+/// file's rows as it last read or wrote them, and `rows`, base plus its own counts since; reading
+/// the file again (`sync`) puts this run's counts (rows minus base) on top of what is there now,
+/// so neither run's counts are lost or counted twice.
 #[derive(Default)]
 pub struct Meter {
     path: Option<PathBuf>,
-    loaded: bool,
     day: String,
     rows: Vec<Row>,
+    base: Vec<Row>,
     /// A talk on a key and rung now: (key, model, since). Its time is added when it ends; the
     /// report counts it so far.
     open: Option<(String, String, Instant)>,
@@ -81,43 +101,62 @@ pub struct Meter {
     queued: bool,
 }
 
+/// What the file holds for `day`: its rows, none (no file, another day, a broken file: it is
+/// written over), or `Err` when it could not be read now (a write then waits: never over counts
+/// another run wrote) or holds a later day.
+fn read_day(path: &Path, day: &str) -> Result<Vec<Row>, ()> {
+    match std::fs::read_to_string(path) {
+        Ok(text) => match serde_json::from_str::<Saved>(&text) {
+            Ok(s) if s.day == day => Ok(s.rows),
+            // another run already counts a later day: these counts are of a day gone
+            Ok(s) if s.day.as_str() > day => Err(()),
+            Ok(_) => Ok(Vec::new()),
+            Err(_) => {
+                tracing::warn!(area = "nova", "nova usage file not read, starting from zero");
+                Ok(Vec::new())
+            }
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(_) => Err(()),
+    }
+}
+
 impl Meter {
-    /// A meter kept in `path` (read on first use).
+    /// A meter kept in `path` (read on every report and before every write).
     pub fn at(path: PathBuf) -> Meter {
         Meter { path: Some(path), ..Meter::default() }
     }
 
-    fn load(&mut self) {
-        if self.loaded {
-            return;
-        }
-        self.loaded = true;
-        let Some(p) = &self.path else { return };
-        match std::fs::read_to_string(p) {
-            Ok(text) => match serde_json::from_str::<Saved>(&text) {
-                Ok(s) => {
-                    self.day = s.day;
-                    self.rows = s.rows;
-                }
-                // a broken file is only counts: start again (it is written over at the next save)
-                Err(_) => tracing::warn!(area = "nova", "nova usage file not read, starting from zero"),
-            },
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-            Err(_) => tracing::warn!(area = "nova", "nova usage file not read, starting from zero"),
+    /// A new Pacific day: the counts start again.
+    fn roll(&mut self, now: i64) {
+        let day = nova_ladder::day_text(nova_ladder::pacific_day(now));
+        if self.day != day {
+            self.rows.clear();
+            self.base.clear();
+            self.day = day;
         }
     }
 
-    /// A new Pacific day: the counts start again.
-    fn roll(&mut self, now: i64) {
-        self.load();
-        let day = nova_ladder::day_text(nova_ladder::pacific_day(now));
-        if self.day != day {
-            if !self.rows.is_empty() {
-                self.dirty = true;
+    /// Reads the file again and puts this run's counts on top of it. False when it could not be
+    /// read (the counts stay as they were).
+    fn sync(&mut self) -> bool {
+        let Some(p) = &self.path else { return true };
+        let Ok(disk) = read_day(p, &self.day) else { return false };
+        let mut merged = disk.clone();
+        for r in &self.rows {
+            let was = self.base.iter().find(|b| b.key == r.key && b.model == r.model);
+            match merged.iter_mut().find(|m| m.key == r.key && m.model == r.model) {
+                Some(m) => m.add_since(r, was),
+                None => {
+                    let mut m = Row { key: r.key.clone(), model: r.model.clone(), ..Row::default() };
+                    m.add_since(r, was);
+                    merged.push(m);
+                }
             }
-            self.rows.clear();
-            self.day = day;
         }
+        self.rows = merged;
+        self.base = disk;
+        true
     }
 
     fn row(&mut self, key: &str, model: &str, now: i64) -> &mut Row {
@@ -170,9 +209,13 @@ impl Meter {
         }
     }
 
-    /// Today's rows, a talk going on counted so far.
-    pub fn today(&mut self, now: i64, at: Instant) -> Vec<Row> {
+    /// Today's rows (with what other runs of Helm wrote), a talk going on counted so far. `Err`
+    /// when the file could not be read now.
+    pub fn today(&mut self, now: i64, at: Instant) -> Result<Vec<Row>, String> {
         self.roll(now);
+        if !self.sync() {
+            return Err("EIO: the usage file could not be read".into());
+        }
         let mut rows = self.rows.clone();
         if let Some((k, m, since)) = &self.open {
             let ms = at.saturating_duration_since(*since).as_millis() as u64;
@@ -181,13 +224,13 @@ impl Meter {
                 None => rows.push(Row { key: k.clone(), model: m.clone(), ms, ..Row::default() }),
             }
         }
-        rows
+        Ok(rows)
     }
 
-    /// Whether to write the file now (and what), later, or not at all. `Now` counts as written.
+    /// Whether to write the file now, later, or not at all. `Now` counts as written (a failed
+    /// `save` marks the counts changed again).
     pub fn save_plan(&mut self, at: Instant) -> SavePlan {
-        let Some(path) = self.path.clone() else { return SavePlan::Nothing };
-        if !self.dirty {
+        if self.path.is_none() || !self.dirty {
             return SavePlan::Nothing;
         }
         if let Some(t) = self.saved_at {
@@ -203,11 +246,38 @@ impl Meter {
         self.dirty = false;
         self.queued = false;
         self.saved_at = Some(at);
-        let s = Saved { day: self.day.clone(), rows: self.rows.clone() };
-        match serde_json::to_string_pretty(&s) {
-            Ok(text) => SavePlan::Now(path, text + "\n"),
-            Err(_) => SavePlan::Nothing,
+        SavePlan::Now
+    }
+
+    /// Reads the file again, puts this run's counts on top and writes it (blocking: call it off
+    /// the async threads). On a failure the counts stay changed, for the next write.
+    pub fn save(&mut self) -> Result<(), String> {
+        let Some(path) = self.path.clone() else { return Ok(()) };
+        let done = (|| {
+            if !self.sync() {
+                return Err("EIO: the usage file could not be read".to_string());
+            }
+            let s = Saved { day: self.day.clone(), rows: self.rows.clone() };
+            let text = serde_json::to_string_pretty(&s).map_err(|e| format!("EIO: {e}"))?;
+            write(&path, &(text + "\n"))?;
+            self.base = self.rows.clone();
+            Ok(())
+        })();
+        if done.is_err() {
+            self.dirty = true;
         }
+        done
+    }
+
+    /// Helm is closing: a talk going on is counted to now and anything not written yet is written
+    /// at once (no throttle). True when it wrote.
+    pub fn flush(&mut self, now: i64, at: Instant) -> Result<bool, String> {
+        self.end(now, at);
+        if self.path.is_none() || !self.dirty {
+            return Ok(false);
+        }
+        self.dirty = false;
+        self.save().map(|()| true)
     }
 
     /// Counts for the log: (rows, talks, tokens).
@@ -390,14 +460,14 @@ mod tests {
         m.begin("a", M38, now, t0 + Duration::from_secs(62));
         m.tokens("a", M38, 100, now);
         // a talk going on counts so far
-        let rows = m.today(now, t0 + Duration::from_secs(92));
+        let rows = m.today(now, t0 + Duration::from_secs(92)).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0], Row { key: "a".into(), model: M4.into(), talks: 1, ms: 61_500, tokens: 444, requests: 0, hits: 1, hit_at: Some(now) });
         assert_eq!((rows[1].ms, rows[1].tokens, rows[1].talks), (30_000, 100, 0));
         m.end(now, t0 + Duration::from_secs(122));
         m.request("b", TEXT, now);
         m.request("b", TEXT, now);
-        let rows = m.today(now, t0 + Duration::from_secs(200));
+        let rows = m.today(now, t0 + Duration::from_secs(200)).unwrap();
         assert_eq!(rows[1].ms, 60_000, "an ended span is counted once");
         assert_eq!(rows[2].requests, 2);
         // the report: keys in failover order with their labels, rungs in the ladder's order
@@ -428,29 +498,33 @@ mod tests {
         // winter: 23:59 PST is 07:59 UTC, midnight 08:00 UTC
         let mut m = Meter::default();
         m.tokens("a", M4, 10, utc(2026, 12, 7, 7, 59));
-        assert_eq!(m.today(utc(2026, 12, 7, 7, 59), t).len(), 1);
-        assert!(m.today(utc(2026, 12, 7, 8, 0), t).is_empty());
+        assert_eq!(m.today(utc(2026, 12, 7, 7, 59), t).unwrap().len(), 1);
+        assert!(m.today(utc(2026, 12, 7, 8, 0), t).unwrap().is_empty());
         // summer: midnight PDT is 07:00 UTC
         let mut m = Meter::default();
         m.tokens("a", M4, 10, utc(2026, 7, 4, 6, 59));
-        assert_eq!(m.today(utc(2026, 7, 4, 6, 59), t).len(), 1);
-        assert!(m.today(utc(2026, 7, 4, 7, 0), t).is_empty());
+        assert_eq!(m.today(utc(2026, 7, 4, 6, 59), t).unwrap().len(), 1);
+        assert!(m.today(utc(2026, 7, 4, 7, 0), t).unwrap().is_empty());
         // the spring switch (March 8, 2026): the day began at 08:00 UTC (PST), the next at 07:00 UTC (PDT)
         let mut m = Meter::default();
         m.tokens("a", M4, 10, utc(2026, 3, 8, 8, 0));
-        assert_eq!(m.today(utc(2026, 3, 9, 6, 59), t).len(), 1, "23 hours later it is still March 8");
-        assert!(m.today(utc(2026, 3, 9, 7, 0), t).is_empty());
+        assert_eq!(m.today(utc(2026, 3, 9, 6, 59), t).unwrap().len(), 1, "23 hours later it is still March 8");
+        assert!(m.today(utc(2026, 3, 9, 7, 0), t).unwrap().is_empty());
         // the fall switch (November 1, 2026): began at 07:00 UTC (PDT), the next at 08:00 UTC (PST)
         let mut m = Meter::default();
         m.tokens("a", M4, 10, utc(2026, 11, 1, 7, 0));
-        assert_eq!(m.today(utc(2026, 11, 2, 7, 59), t).len(), 1, "25 hours later it is still November 1");
-        assert!(m.today(utc(2026, 11, 2, 8, 0), t).is_empty());
+        assert_eq!(m.today(utc(2026, 11, 2, 7, 59), t).unwrap().len(), 1, "25 hours later it is still November 1");
+        assert!(m.today(utc(2026, 11, 2, 8, 0), t).unwrap().is_empty());
         // a talk across midnight: its time goes to the day it ends
         let mut m = Meter::default();
         m.begin("a", M4, utc(2026, 12, 7, 7, 59), t);
         m.end(utc(2026, 12, 7, 8, 1), t + Duration::from_secs(120));
-        let rows = m.today(utc(2026, 12, 7, 8, 1), t + Duration::from_secs(120));
+        let rows = m.today(utc(2026, 12, 7, 8, 1), t + Duration::from_secs(120)).unwrap();
         assert_eq!(rows[0].ms, 120_000);
+    }
+
+    fn on_disk(f: &Path) -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(f).unwrap()).unwrap()
     }
 
     #[test]
@@ -464,10 +538,10 @@ mod tests {
         m.talk("a", M4, now);
         m.tokens("a", M4, 229, now);
         m.hit("a", M4, now);
-        let SavePlan::Now(p, text) = m.save_plan(t) else { panic!("the first save writes at once") };
-        write(&p, &text).unwrap();
+        assert_eq!(m.save_plan(t), SavePlan::Now, "the first save writes at once");
+        m.save().unwrap();
         // never a key, a caption or anything said: only ids, model ids and counts
-        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        let v = on_disk(&f);
         assert_eq!(v["day"], "2026-12-07");
         assert_eq!(v["rows"][0]["key"], "a");
         assert_eq!(v["rows"][0]["tokens"], 229);
@@ -475,26 +549,87 @@ mod tests {
         assert_eq!(fields.len(), 8, "{fields:?}");
         // read back by a new run
         let mut m2 = Meter::at(f.clone());
-        let rows = m2.today(now + 60, t);
+        let rows = m2.today(now + 60, t).unwrap();
         assert_eq!((rows[0].talks, rows[0].tokens, rows[0].hits), (1, 229, 1));
         // a change soon after: one trailing write, not a second now
         m.tokens("a", M4, 1, now);
-        assert_eq!(m.save_plan(t + Duration::from_secs(3)), SavePlan::Later(Duration::from_secs(7)));
+        assert_eq!(m.save_plan(t + Duration::from_millis(300)), SavePlan::Later(Duration::from_millis(700)));
         m.tokens("a", M4, 1, now);
-        assert_eq!(m.save_plan(t + Duration::from_secs(4)), SavePlan::Nothing, "one trailing write is enough");
-        let SavePlan::Now(_, text) = m.save_plan(t + Duration::from_secs(10)) else { panic!("the trailing write") };
-        assert!(text.contains("\"tokens\": 231"));
+        assert_eq!(m.save_plan(t + Duration::from_millis(400)), SavePlan::Nothing, "one trailing write is enough");
+        assert_eq!(m.save_plan(t + Duration::from_secs(1)), SavePlan::Now, "the trailing write");
+        m.save().unwrap();
+        assert_eq!(on_disk(&f)["rows"][0]["tokens"], 231);
         assert_eq!(m.save_plan(t + Duration::from_secs(30)), SavePlan::Nothing, "nothing new");
+        // a talk that ends more than a second after the last write is written at once
+        m.tokens("a", M4, 1, now);
+        assert_eq!(m.save_plan(t + Duration::from_millis(2100)), SavePlan::Now);
         // a file of another day starts from zero, and a broken file too
         let mut m3 = Meter::at(f.clone());
-        assert!(m3.today(utc(2026, 12, 8, 9, 0), t).is_empty());
+        assert!(m3.today(utc(2026, 12, 8, 9, 0), t).unwrap().is_empty());
         std::fs::write(&f, "{ not json").unwrap();
         let mut m4 = Meter::at(f.clone());
-        assert!(m4.today(now, t).is_empty());
+        assert!(m4.today(now, t).unwrap().is_empty());
         // a meter without a file never writes
         let mut m5 = Meter::default();
         m5.talk("a", M4, now);
         assert_eq!(m5.save_plan(t), SavePlan::Nothing);
+    }
+
+    #[test]
+    fn two_runs_counting_into_one_file_add_up() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join(FILE);
+        let now = utc(2026, 12, 7, 18, 0);
+        let t = Instant::now();
+        let (mut a, mut b) = (Meter::at(f.clone()), Meter::at(f.clone()));
+        a.talk("k", M4, now);
+        a.tokens("k", M4, 100, now);
+        a.save().unwrap();
+        // the other run started before that write: its counts go on top, nothing is lost
+        b.talk("k", M4, now);
+        b.tokens("k", M4, 40, now);
+        b.hit("k", M38, now + 5);
+        b.save().unwrap();
+        a.tokens("k", M4, 10, now);
+        a.save().unwrap();
+        let rows = Meter::at(f.clone()).today(now, t).unwrap();
+        assert_eq!((rows[0].talks, rows[0].tokens), (2, 150), "{rows:?}");
+        assert_eq!((rows[1].model.as_str(), rows[1].hits, rows[1].hit_at), (M38, 1, Some(now + 5)));
+        // a report sees the other run's counts; writing again counts nothing twice
+        assert_eq!(b.today(now, t).unwrap()[0].tokens, 150);
+        b.save().unwrap();
+        a.save().unwrap();
+        assert_eq!(on_disk(&f)["rows"][0]["tokens"], 150);
+        assert_eq!(on_disk(&f)["rows"][0]["talks"], 2);
+    }
+
+    #[test]
+    fn a_failed_write_keeps_the_counts_for_the_next_and_closing_writes_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join(FILE);
+        let now = utc(2026, 12, 7, 18, 0);
+        let t = Instant::now();
+        let mut m = Meter::at(f.clone());
+        m.tokens("k", M4, 7, now);
+        assert_eq!(m.save_plan(t), SavePlan::Now);
+        // the file cannot be read (a folder in its place): no write, the counts stay changed
+        std::fs::create_dir(&f).unwrap();
+        assert!(m.save().is_err());
+        std::fs::remove_dir(&f).unwrap();
+        assert_eq!(m.save_plan(t + Duration::from_secs(2)), SavePlan::Now, "changed again after the failure");
+        m.save().unwrap();
+        // closing: a talk going on is counted to now and written, with no throttle
+        m.talk("k", M4, now);
+        m.begin("k", M4, now, t + Duration::from_secs(2));
+        assert_eq!(m.flush(now, t + Duration::from_millis(2500)), Ok(true));
+        let v = on_disk(&f);
+        assert_eq!((v["rows"][0]["talks"].as_u64(), v["rows"][0]["ms"].as_u64()), (Some(1), Some(500)));
+        assert_eq!(m.flush(now, t + Duration::from_secs(3)), Ok(false), "nothing new to write");
+        // a file of a later day (another run went on): never written over with a day gone
+        std::fs::write(&f, r#"{"day":"2026-12-08","rows":[]}"#).unwrap();
+        m.tokens("k", M4, 1, now);
+        assert!(m.save().is_err());
+        assert_eq!(on_disk(&f)["day"], "2026-12-08");
     }
 
     #[test]
@@ -503,7 +638,7 @@ mod tests {
         let mut m = Meter::default();
         m.hit("k1", M38, now);
         m.hit("k1", M38, now + 90);
-        let rows = m.today(now + 100, Instant::now());
+        let rows = m.today(now + 100, Instant::now()).unwrap();
         assert_eq!((rows[0].hits, rows[0].hit_at, rows[0].talks), (2, Some(now + 90), 0));
         assert_eq!(rung_name(M38), "Gemini 3.8 Live");
         assert_eq!(rung_name("gemini-9-old"), "gemini-9-old");

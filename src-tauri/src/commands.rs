@@ -1837,7 +1837,7 @@ pub async fn nova_usage(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Res
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_secs() as i64)
                 .unwrap_or(0);
-            let r = session.usage_report(&keys, now);
+            let r = session.usage_report(&keys, now)?;
             kv.num("keys", r.keys.len()).num("talks", r.talks).num("tokens", r.tokens);
             Ok(r)
         })

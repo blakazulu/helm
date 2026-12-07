@@ -596,8 +596,13 @@ pub fn run() {
                     uptime_s = started.elapsed().as_secs(),
                     "Helm closing"
                 );
-                // Update on next close: the installer was downloaded and checked earlier.
                 use tauri::Manager;
+                // Nova's usage counts not written yet (a talk that ended in the last second, or
+                // one going on) are written now.
+                if let Some(nova) = app.try_state::<std::sync::Arc<nova_session::Nova>>() {
+                    nova.usage_flush();
+                }
+                // Update on next close: the installer was downloaded and checked earlier.
                 if let Some(file) = app.try_state::<update::UpdateState>().and_then(|s| s.take_scheduled_file()) {
                     let started = update::start_installer(&file, update::InstallMode::OnClose);
                     tracing::info!(area = "update", ok = started.is_ok(), "installer started at close");

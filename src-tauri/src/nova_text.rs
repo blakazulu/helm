@@ -793,7 +793,6 @@ impl Turns<'_> {
         let ms = words.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE);
         tracing::info!(area = "nova", ms, "nova text words");
         self.c.ui.set_state("thinking");
-        self.c.usage.lock().unwrap_or_else(|p| p.into_inner()).request(self.c.key_id, self.c.model, (self.c.now)());
         let body = request_body(&self.c.system, &self.history, &wav(&words, nova_audio::MIC_RATE));
         self.asking = Some((self.c.text.generate(self.c.secret.clone(), self.c.model, body), Instant::now()));
     }
@@ -819,8 +818,14 @@ impl Turns<'_> {
             Ok(b) => b,
             Err(f) => return self.failed(f, ms),
         };
-        if let Some(n) = serde_json::from_str::<Value>(&body).ok().as_ref().and_then(nova_live::usage_tokens) {
-            self.c.usage.lock().unwrap_or_else(|p| p.into_inner()).tokens(self.c.key_id, self.c.model, n, (self.c.now)());
+        // a request counts once answered (a quota failure counts in `failed`): its daily cap
+        // counts requests Google served or refused for the limit, not ones that never got there
+        {
+            let mut m = self.c.usage.lock().unwrap_or_else(|p| p.into_inner());
+            m.request(self.c.key_id, self.c.model, (self.c.now)());
+            if let Some(n) = serde_json::from_str::<Value>(&body).ok().as_ref().and_then(nova_live::usage_tokens) {
+                m.tokens(self.c.key_id, self.c.model, n, (self.c.now)());
+            }
         }
         let (heard, reply, end) = match parse_reply(&body) {
             Ok(x) => x,
@@ -868,7 +873,9 @@ impl Turns<'_> {
     fn failed(&mut self, f: Fail, ms: u64) -> Option<TextEnd> {
         tracing::warn!(area = "nova", rung = self.c.rung, fail = ?f, ms, "nova failure");
         if f == Fail::Quota {
-            self.c.usage.lock().unwrap_or_else(|p| p.into_inner()).hit(self.c.key_id, self.c.model, (self.c.now)());
+            let mut m = self.c.usage.lock().unwrap_or_else(|p| p.into_inner());
+            m.request(self.c.key_id, self.c.model, (self.c.now)());
+            m.hit(self.c.key_id, self.c.model, (self.c.now)());
         }
         let n = self.c.ladder.lock().unwrap_or_else(|p| p.into_inner()).record(self.c.key_id, self.c.rung, f, (self.c.now)());
         let out = n.as_ref().filter(|n| n.kind == "out").map(|n| n.text.clone());

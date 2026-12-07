@@ -336,9 +336,9 @@ impl Nova {
     }
 
     /// Today's Gemini use, the keys named as Helm's settings list them now (`keys`: id, label).
-    pub fn usage_report(&self, keys: &[(String, String)], now: i64) -> nova_usage::Report {
-        let rows = lock(&self.usage).today(now, Instant::now());
-        nova_usage::report(&rows, keys, now)
+    pub fn usage_report(&self, keys: &[(String, String)], now: i64) -> Result<nova_usage::Report, String> {
+        let rows = lock(&self.usage).today(now, Instant::now())?;
+        Ok(nova_usage::report(&rows, keys, now))
     }
 
     /// The meter, for the sessions (and the text rung) to count into.
@@ -349,16 +349,14 @@ impl Nova {
     /// Writes the usage file when it changed (at the end of a talk): at once, or once
     /// `SAVE_EVERY` after the last write (one trailing write), on the blocking pool.
     fn usage_save(self: &Arc<Self>) {
-        let (plan, (rows, talks, tokens)) = {
-            let mut m = lock(&self.usage);
-            (m.save_plan(Instant::now()), m.sums())
-        };
-        match plan {
+        match lock(&self.usage).save_plan(Instant::now()) {
             SavePlan::Nothing => {}
-            SavePlan::Now(path, text) => {
-                tokio::task::spawn_blocking(move || match nova_usage::write(&path, &text) {
-                    Ok(()) => tracing::info!(area = "nova", rows, talks, tokens, "nova usage saved"),
-                    Err(e) => tracing::warn!(area = "nova", reason = e.as_str(), "nova usage not saved"),
+            SavePlan::Now => {
+                let me = self.clone();
+                tokio::task::spawn_blocking(move || {
+                    let mut m = lock(&me.usage);
+                    let done = m.save();
+                    usage_logged(done.map(|()| true), m.sums());
                 });
             }
             SavePlan::Later(wait) => {
@@ -369,6 +367,13 @@ impl Nova {
                 });
             }
         }
+    }
+
+    /// Helm is closing: the counts not written yet (a talk going on, to now) are written at once.
+    pub fn usage_flush(&self) {
+        let mut m = lock(&self.usage);
+        let done = m.flush(unix_now(), Instant::now());
+        usage_logged(done, m.sums());
     }
 
     /// Asks the running session (or sample) to end. False when nothing runs.
@@ -641,6 +646,7 @@ pub fn prepare(
         fresh_tried: false,
         key: String::new(),
         counted: false,
+        turn_tokens: 0,
     };
     let has_mic = s.mic.is_some();
     Ok(async move {
@@ -884,6 +890,9 @@ struct Session {
     /// The key in use (its id) and whether this talk was counted (`nova_usage`).
     key: String,
     counted: bool,
+    /// The tokens of the reply going on: its last `usageMetadata`, added once at its
+    /// `turnComplete` (or when the link ends), so several reports in one reply count once.
+    turn_tokens: u64,
 }
 
 impl Session {
@@ -955,9 +964,18 @@ impl Session {
         m.begin(&self.key, model, now, Instant::now());
     }
 
-    /// The live link ended: its time is counted.
+    /// The live link ended: its time is counted, and a reply cut short its tokens.
     fn usage_end(&mut self) {
+        self.usage_turn();
         self.nova.meter().end((self.env.now)(), Instant::now());
+    }
+
+    /// A reply ended: its tokens (its last report) are counted, once.
+    fn usage_turn(&mut self) {
+        let n = std::mem::take(&mut self.turn_tokens);
+        if n > 0 {
+            self.nova.meter().tokens(&self.key, nova_ladder::model_id(self.rung), n, (self.env.now)());
+        }
     }
 
     /// Connects (and reconnects) until the session ends; returns the end reason.
@@ -1447,6 +1465,7 @@ impl Session {
                 self.set_state("listening");
             }
             ServerMsg::TurnComplete => {
+                self.usage_turn();
                 self.caption(Who::Heard, true);
                 self.caption(Who::Said, true);
                 self.spk.end_turn();
@@ -1504,11 +1523,9 @@ impl Session {
                 }
             }
             ServerMsg::Resumable(h) => self.handle = Some(h),
-            // a reply's tokens (samples too: they use the same free tier)
-            ServerMsg::Usage(n) => {
-                let now = (self.env.now)();
-                self.nova.meter().tokens(&self.key, nova_ladder::model_id(self.rung), n, now);
-            }
+            // a reply's tokens (samples too: they use the same free tier): only its last report
+            // counts, at its end (`usage_turn`)
+            ServerMsg::Usage(n) => self.turn_tokens = n,
             ServerMsg::ToolCancel(ids) => {
                 let off: Vec<String> =
                     self.pending.iter().filter(|(_, p)| ids.contains(&p.call_id)).map(|(id, _)| id.clone()).collect();
@@ -1751,6 +1768,15 @@ impl Session {
 }
 
 // ---- the commands' work (commands.rs wraps these) -------------------------------------------
+
+/// Logs a usage write: counts only.
+fn usage_logged(done: Result<bool, String>, (rows, talks, tokens): (usize, u32, u64)) {
+    match done {
+        Ok(true) => tracing::info!(area = "nova", rows, talks, tokens, "nova usage saved"),
+        Ok(false) => {}
+        Err(e) => tracing::warn!(area = "nova", reason = e.as_str(), "nova usage not saved"),
+    }
+}
 
 fn unix_now() -> i64 {
     std::time::SystemTime::now()
@@ -3280,7 +3306,7 @@ mod tests {
     /// Today's rows of the meter as the report has them.
     fn usage_of(nova: &Nova) -> Vec<UseRow> {
         let keys = vec![("A".to_string(), "Key A".to_string()), ("B".to_string(), "Key B".to_string())];
-        let r = nova.usage_report(&keys, NOON);
+        let r = nova.usage_report(&keys, NOON).unwrap();
         r.keys
             .iter()
             .flat_map(|k| {
@@ -3293,10 +3319,16 @@ mod tests {
     async fn the_meter_counts_a_talk_its_time_its_tokens_and_a_quota_failover() {
         let mut r = rig(vec![]);
         let (c, _) = r.live().await;
-        // the tokens Gemini reports with each reply
+        // the tokens Gemini reports with each reply: a reply with several reports counts its last
+        // one, once, at its end
+        c.msg(ServerMsg::Usage(100)).await;
         c.msg(ServerMsg::Usage(147)).await;
+        c.msg(ServerMsg::TurnComplete).await;
         c.msg(ServerMsg::Usage(297)).await;
-        sleep_ms(5_000).await;
+        sleep_ms(100).await;
+        assert_eq!(usage_of(&r.nova)[0].2 .2, 147, "a reply going on is not counted yet");
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(4_900).await;
         // a talk going on counts its time so far
         let now = usage_of(&r.nova);
         assert_eq!(now, vec![("Key A".into(), "gemini-4-live".into(), (1, 5, 444, 0, 0))]);
@@ -3306,6 +3338,7 @@ mod tests {
         assert_eq!(c2.sent().await["setup"]["model"], "models/gemini-3.8-live");
         c2.msg(ServerMsg::SetupComplete).await;
         sleep_ms(2_000).await;
+        // a reply cut short (the talk ends before its turnComplete) still counts its report
         c2.msg(ServerMsg::Usage(50)).await;
         sleep_ms(100).await;
         r.nova.stop();
@@ -3314,7 +3347,7 @@ mod tests {
         // one talk (counted where it started), the time per rung, the hit on the rung that ran out
         assert_eq!(u[0], ("Key A".into(), "gemini-4-live".into(), (1, 5, 444, 0, 1)));
         assert_eq!(u[1], ("Key A".into(), "gemini-3.8-live".into(), (0, 2, 50, 0, 0)));
-        let rep = r.nova.usage_report(&[("A".into(), "Key A".into())], NOON);
+        let rep = r.nova.usage_report(&[("A".into(), "Key A".into())], NOON).unwrap();
         assert_eq!(rep.keys[0].rungs[0].hit_at, Some(NOON));
         assert_eq!((rep.talks, rep.tokens), (1, 494));
         // the next talk counts again
@@ -3323,7 +3356,7 @@ mod tests {
         r.nova.stop();
         r.end().await;
         // (on Gemini 3.8 Live: 4 Live sits out its minute)
-        assert_eq!(r.nova.usage_report(&[], NOON).talks, 2);
+        assert_eq!(r.nova.usage_report(&[], NOON).unwrap().talks, 2);
     }
 
     #[tokio::test(start_paused = true)]

@@ -3464,7 +3464,7 @@ function pfButtons(){
   for(const id of ['tb-keys','keys-btn'])document.getElementById(id)?.setAttribute('aria-expanded',String(k));
 }
 function pfShow(id,anim){
-  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id);PF.cur=id;if(id!=='keys')PF.last=id;PF.rec=PF.msg=null;
+  const el=PF.el,sec=PF_SECTIONS.find(s=>s.id===id);PF.cur=id;novaUsageStop();if(id!=='keys')PF.last=id;PF.rec=PF.msg=null;
   for(const b of el.querySelectorAll('.pf-it'))b.setAttribute('aria-current',String(b.dataset.sec===id));
   el.querySelector('.pf-head h2').textContent=sec.name;
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
@@ -3523,7 +3523,7 @@ function openPrefs(which,now){
    out is kept in PF.closing for its 220 ms, so opening again in that time turns it back (see openPrefs) */
 function closePrefs(now){
   if(!PF.el)return false;
-  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);
+  const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);novaUsageStop();
   $('#app').inert=false;
   if(now){el.remove();sc.remove();}
   else{el.classList.add('out');el.classList.remove('on');sc.classList.remove('on');
@@ -3921,7 +3921,9 @@ function novaStudioClick(t){
    limits:[{model, name, day_cap, day_requests, minute_tokens}]}; the demo makes one up (novaUsageDemo). "Today" is
    Google's day, midnight to midnight Pacific time: the bar is that day, filled up to now, with an orange mark where a
    limit was hit. The free limits are approximate numbers kept in code (nova_ladder::FREE), "unknown" when not known.
-   Read when the section opens and when a talk ends while it is open. Keys show by label and place, never the key. */
+   Read when the section opens, when a talk ends while it is open and once a minute while it shows (novaUsageArm). Keys
+   show by label and place here, by place only in Nova's answer; never the key. Tokens are what Gemini reported: each
+   reply's report counts the talk so far, so a long talk adds up fast. */
 const NOVA_AISTUDIO_USAGE='https://aistudio.google.com/usage';
 /* the demo's copy of nova_ladder::FREE (the app reads Rust's) */
 const NOVA_FREE_DEMO=[['gemini-4-live','Gemini 4 Live','none',null,65000],['gemini-3.8-live','Gemini 3.8 Live','none',null,65000],
@@ -3946,7 +3948,17 @@ async function novaUsageRead(){
   catch(e){NOVA.usageErr=true;log.warn('nova','usage could not be read',{reason:novaCode(e)});}
   novaUsagePaint();return NOVA.usage;
 }
-function novaUsagePaint(){const b=PF.el?.querySelector('[data-out=novaUsage]');if(b)b.innerHTML=novaUsageHTML();}
+function novaUsagePaint(){const b=PF.el?.querySelector('[data-out=novaUsage]');if(!b)return;b.innerHTML=novaUsageHTML();novaUsageArm();}
+/* while the meter shows, it is read again once a minute (the bar, "Resets in" and a talk going on move on): one timer,
+   armed by novaUsagePaint, stopped when the section changes or Settings closes (novaUsageStop); no read while Helm
+   is hidden */
+function novaUsageStop(){clearTimeout(NOVA.usageT);NOVA.usageT=0;}
+function novaUsageArm(){
+  if(NOVA.usageT)return;
+  NOVA.usageT=setTimeout(()=>{NOVA.usageT=0;
+    if(!PF.el||PF.cur!=='nova'||!PF.el.querySelector('[data-out=novaUsage]'))return;
+    if(document.hidden)novaUsageArm();else novaUsageRead();},60000);
+}
 /* 52800 -> "52.8K", 65000 -> "65K", 1000000 -> "1M" */
 const novaTok=n=>n>=1e6?+(n/1e6).toFixed(1)+'M':n>=1e3?+(n/1e3).toFixed(1)+'K':String(n);
 /* seconds as minutes: "under a minute", "19 min", "1 h 5 min" (spoken: "minutes", "hours") */
@@ -3973,14 +3985,15 @@ function novaRungLine(r,x){
 const novaLimitLine=l=>l.name+': '+(l.day_cap==='none'?'no daily cap':l.day_cap==='requests'&&l.day_requests?'about '+l.day_requests+' requests a day':'daily cap unknown')+', '+(l.minute_tokens?'about '+novaTok(l.minute_tokens)+' tokens a minute':'tokens a minute unknown');
 function novaUsageHTML(){
   const r=NOVA.usage;
-  if(!r)return `<div class="pf-row"><div class="lb"><small>${NOVA.usageErr?"Could not read today's use.":'Loading...'}</small></div></div>`;
+  /* a failed read shows that, never the last numbers as if they were now */
+  if(!r||(IN_TAURI&&NOVA.usageErr))return `<div class="pf-row"><div class="lb"><small>${NOVA.usageErr?"Could not read today's use.":'Loading...'}</small></div></div>`;
   const len=Math.max(1,r.reset_at-r.day_start),at=t=>Math.max(0,Math.min(100,(t-r.day_start)/len*100)).toFixed(2)+'%';
   const hits=r.keys.flatMap(k=>k.rungs.filter(x=>x.hit_at!=null));
-  const sum=r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+', '+novaTok(r.tokens)+' tokens':'Nothing yet today';
+  const sum=r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+', '+novaTok(r.tokens)+' tokens Gemini reported':'Nothing yet today';
   const studio=IN_TAURI?'<button class="mini" data-act="nova-usage-studio">Check in AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO_USAGE}" target="_blank" rel="noopener">Check in AI Studio</a>`;
   let h=`<div class="pf-row top nu-top"><div class="lb"><span data-nu="sum">${esc(sum)}</span>`+
     `<div class="nu-bar" role="img" aria-label="Google's day, midnight to midnight Pacific time: ${esc(at(r.now))} gone${hits.length?', '+hits.length+(hits.length===1?' limit':' limits')+' hit':''}"><i style="width:${at(r.now)}"></i>${hits.map(x=>`<b style="left:${at(x.hit_at)}" title="${esc(x.name)} hit its free ${novaHitWord(r,x.model)} limit at ${esc(novaClock(x.hit_at))}"></b>`).join('')}</div>`+
-    `<small>Counted by Helm on this PC since midnight Pacific time (Google's day). Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small></div>${studio}</div>`;
+    `<small>Counted by Helm on this PC since midnight Pacific time (Google's day). Tokens are what Gemini reported: each reply counts the talk so far. Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small></div>${studio}</div>`;
   for(const k of r.keys){
     const name=k.label!=null?esc(k.label)+` <span class="nu-k">key ${k.pos}</span>`:'A removed key';
     h+=`<div class="pf-row top" data-nu-key="${k.pos??0}"><div class="lb">${name}${k.rungs.map(x=>`<small>${esc(novaRungLine(r,x))}</small>`).join('')}`+
@@ -3994,12 +4007,13 @@ function novaUsageHTML(){
    characters as novaResult keeps it) and the details as items: one per key and model, then the free limits */
 function novaUsageSay(r){
   const hits=r.keys.reduce((n,k)=>n+k.rungs.filter(x=>x.hit_at!=null).length,0);
-  const said=(r.talks||r.tokens?'Today, since midnight Pacific time: '+novaTalks(r.talks)+', '+novaMins(r.secs,true)+', '+novaTok(r.tokens)+' tokens.':'Nothing used yet today (since midnight Pacific time).')+
+  const said=(r.talks||r.tokens?'Today, since midnight Pacific time: '+novaTalks(r.talks)+', '+novaMins(r.secs,true)+', '+novaTok(r.tokens)+' tokens Gemini reported (each reply counts the talk so far).':'Nothing used yet today (since midnight Pacific time).')+
     (hits?' A free limit was hit today; the items say when.':' No free limit hit today.')+
     ' Google cannot say how much is left; AI Studio shows the real numbers. It resets in '+novaMins(Math.max(0,r.reset_at-r.now),true)+'.';
   const items=[];
   for(const k of r.keys){
-    const who=k.label!=null?k.label+' (key '+k.pos+')':'A removed key';
+    /* by place only: a key's label is the user's own words */
+    const who=k.pos!=null?'Key '+k.pos:'A removed key';
     for(const x of k.rungs)items.push(who+', '+novaRungLine(r,x)+(x.hit_at!=null?', hit its free '+novaHitWord(r,x.model)+' limit at '+novaClock(x.hit_at):''));
   }
   for(const l of r.limits||[])items.push('Free limit, approximate: '+novaLimitLine(l));
@@ -14325,7 +14339,7 @@ Object.assign(NOVA_TOOLS,{
       const later=(ch.voice||ch.persona||ch.humor!=null)&&IN_TAURI&&NOVA.live?' The new voice or style is heard from your next reply.':'';
       return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}},
   /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova (novaUsageRead,
-     novaUsageSay). Never a key: keys by label and place */
+     novaUsageSay). Never a key or its label: keys by place ("Key 1") */
   nova_usage:{
     decl:{name:'nova_usage',
       description:"Says how much Gemini Helm used today (since midnight Pacific time, Google's day): talks, minutes and tokens per key and model, any free limit hit today, and Google's free limits (approximate). Google has no way to ask how much is left. Read only, runs at once."},

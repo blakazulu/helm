@@ -93,7 +93,9 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
     expect(r.keys[0].rungs[0]).toMatchObject({ model: 'gemini-4-live', name: 'Gemini 4 Live', talks: 1, tokens: 229, hits: 0 });
     // the meter: the day's sum and the key by its label and place
     await openNova(page);
-    await expect(meter(page).locator('[data-nu=sum]')).toContainText('1 talk, 229 tokens');
+    // one reply, one report of its tokens (counted once, at its turnComplete)
+    await expect(meter(page).locator('[data-nu=sum]')).toContainText('1 talk, 229 tokens Gemini reported');
+    await expect(meter(page)).toContainText('each reply counts the talk so far');
     const key = meter(page).locator('[data-nu-key="1"]');
     await expect(key).toContainText('Main');
     await expect(key).toContainText('key 1');
@@ -114,6 +116,13 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
     expect(Object.keys(saved.rows[0]).sort()).toEqual(['hit_at', 'hits', 'key', 'model', 'ms', 'requests', 'talks', 'tokens']);
     // the log has counts and rung names, never a key, a label or a caption
     expect(await js<boolean>(page, "log.text().includes('ok-1234')||log.text().includes('Ready when you are')")).toBe(false);
+    // a read that fails shows that, never the last numbers as if they were now
+    await js(page, "window.__nuRead=desktop.helm.novaUsage;desktop.helm.novaUsage=()=>Promise.reject('EIO: test');true");
+    await js(page, 'novaUsageRead().then(()=>true)');
+    await expect(meter(page)).toContainText("Could not read today's use.");
+    await expect(meter(page).locator('[data-nu=sum]')).toHaveCount(0);
+    await js(page, 'desktop.helm.novaUsage=window.__nuRead;novaUsageRead().then(()=>true)');
+    await expect(meter(page).locator('[data-nu=sum]')).toContainText('2 talks, 458 tokens');
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -160,8 +169,10 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
     expect(a.said).toMatch(/^Today, since midnight Pacific time: \d+ talks?, /);
     expect(a.said).toContain('Google cannot say how much is left');
     expect(a.said).toMatch(/resets in \d/);
-    // the details: one item per key and model (the earlier talks of this file), then the free limits
-    expect(a.items!.some((i) => /^Main \(key 1\)|^A removed key/.test(i) || i.startsWith('Spare'))).toBe(true);
+    // the details: one item per key and model (the earlier talks of this file), then the free limits; keys by place,
+    // never by the user's own label
+    expect(a.items!.some((i) => /^(Key \d+|A removed key), /.test(i))).toBe(true);
+    expect(JSON.stringify(a)).not.toMatch(/Main|Spare/);
     expect(a.items).toContain('Free limit, approximate: Gemini 4 Live: no daily cap, about 65K tokens a minute');
     expect(a.items).toContain('Free limit, approximate: Gemini 3.5 Flash Lite: about 500 requests a day, tokens a minute unknown');
     expect(JSON.stringify(a)).not.toContain('ok-5678');
@@ -191,7 +202,14 @@ test.describe('Nova usage meter (demo)', { tag: ['@nova', '@settings', '@demo'] 
     expect(await js<string>(page, "PF_SECTIONS.find(s=>s.id==='nova').k")).toContain('usage');
     // no dashes but a hyphen in what it says
     expect(await meter(page).innerText()).not.toMatch(new RegExp('[\\u2013\\u2014]'));
+    // while it shows, one timer reads it again once a minute; it stops when the section changes or Settings closes
+    expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(true);
+    await js(page, "pfShow('appearance',false);true");
+    expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(false);
+    await js(page, "pfShow('nova',false);true");
+    await expect.poll(() => js<boolean>(page, '!!NOVA.usageT')).toBe(true);
     await js(page, 'closePrefs(true);true');
+    expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(false);
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -201,7 +219,10 @@ test.describe('Nova usage meter (demo)', { tag: ['@nova', '@settings', '@demo'] 
     const a = await usageTool(page);
     expect(a.ok).toBe(true);
     expect(a.said).toMatch(/^Today, since midnight Pacific time: \d+ talks?, /);
-    expect(a.items!.some((i) => i.startsWith('Personal (key 1), Gemini 4 Live: '))).toBe(true);
+    expect(a.said).toContain('tokens Gemini reported (each reply counts the talk so far)');
+    expect(a.said.length).toBeLessThanOrEqual(400);
+    expect(a.items!.some((i) => i.startsWith('Key 1, Gemini 4 Live: '))).toBe(true);
+    expect(JSON.stringify(a)).not.toContain('Personal');
     expect(a.items).toContain('Free limit, approximate: Gemini 4 Live: no daily cap, about 65K tokens a minute');
     expect(preview.consoleErrors).toEqual([]);
   });
