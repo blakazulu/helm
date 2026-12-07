@@ -139,7 +139,8 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
       .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
       .filter((l) => re.test(l));
   const num = (line: string, key: string) => Number(new RegExp(`\\b${key}=(\\d+)`).exec(line)?.[1] ?? NaN);
-  const CHIME = /nova wake talk chime_ms=/;
+  // (a log line is the message, two spaces, then its fields)
+  const CHIME = /nova wake talk {2}chime_ms=/;
   const HANDED = /nova wake talk takes what was said since the phrase/;
   const LINK = /nova sandbox link closed/;
   const ENDED = /nova session end/;
@@ -213,7 +214,7 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
     await expect.poll(() => rust(CHIME).length, { timeout: 10_000 }).toBe(2);
     // Rust's log: one line per wake with its score, never a path of the sandbox
-    expect(rust(/nova wake score=\d/).length).toBe(2);
+    expect(rust(/nova wake {2}score=\d/).length).toBe(2);
     expect(rust(/wake/).join('\n')).not.toContain('.helm-e2e');
     expect(app.consoleErrors).toEqual([]);
   });

@@ -313,15 +313,20 @@ bodies.push(['reduced motion: the sidebar is gone and back at once, and the tab 
   await ready(page);
   await reset(page);
   await js(page, 'void setHidden(true)');
-  // no spring: it is at rest in the same turn
+  // no spring: the width is at its end in the same turn. What is drawn follows within the 1 ms that the page's
+  // reduced-motion rule gives every style change, so the drawn state is read once it is there
   expect(await js<boolean>(page, 'sideBusy()')).toBe(false);
+  expect(await js<boolean>(page, 'SW.x===slotFor()&&SW.to===SW.x&&SW.v===0&&!SW.on')).toBe(true);
+  await expect.poll(async () => (await geo(page)).sideVis).toBe('hidden');
   const gone = await geo(page);
-  expect(gone.sideVis).toBe('hidden');
+  expect(gone.sideW).toBe(0);
   expect(gone.surfL).toBe(gone.pad);
   expect(await js<string>(page, "getComputedStyle(document.querySelector('#side-tab')).translate")).toMatch(/^(none|0px( 0px)?)$/);
   await js(page, 'void setHidden(false)');
   expect(await js<boolean>(page, 'sideBusy()')).toBe(false);
-  expect((await geo(page)).sideVis).toBe('visible');
+  expect(await js<boolean>(page, 'SW.x===slotFor()&&SW.to===SW.x&&SW.v===0&&!SW.on')).toBe(true);
+  await expect.poll(async () => (await geo(page)).sideVis).toBe('visible');
+  await expect.poll(async () => (await geo(page)).sideW).toBeGreaterThan(200);
   await page.emulateMedia({ reducedMotion: null });
   expect(errors).toEqual([]);
 }]);

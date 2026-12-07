@@ -412,7 +412,7 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   expect(await caps(page, 'win.new')).toBe('Ctrl+Shift+W');
   expect(await js(page, "document.getElementById('new-btn').title")).toContain('Ctrl+Shift+W opens the default');
   // the search finds the new keys
-  await page.locator('.prefs [data-keyq]').fill('ctrl+shift+b');
+  await page.locator('.prefs [data-keyq]').fill('ctrl+shift+i');
   expect(await page.locator('.prefs .hk').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.key))).toEqual(['win.claude']);
   await page.locator('.prefs [data-keyq]').fill('');
   await page.keyboard.press('Escape');

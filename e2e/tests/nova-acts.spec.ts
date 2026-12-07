@@ -63,6 +63,20 @@ async function ready(page: Page, w: World) {
     await js(page, 'if(!makeAgent.plain)window.__realAgent=makeAgent;makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env);makeAgent.plain=true;true');
   await js(page, 'closePrefs(true);closeMenu(true);spClose(true);true');
 }
+/** The shells have started: each terminal shows its prompt and has been quiet since. Until then a new terminal in the
+ *  app is busy with its own start, and closing a busy terminal asks Helm's "still running" question on screen. */
+async function shellsStarted(page: Page) {
+  await expect
+    .poll(
+      () =>
+        js<boolean>(
+          page,
+          "hkOrder().filter(t=>t.term).every(t=>{const b=t.term.buffer.active;let s='';for(let i=0;i<b.length;i++)s+=b.getLine(i)?.translateToString(true)||'';return /[>❯]/.test(s)&&t.state==='idle'})",
+        ),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
+}
 /** At least two windows on the board (not minimized), of different sizes. */
 async function twoWindows(page: Page) {
   await js(page, "while(tiles.filter(t=>hkLive(t)&&!t.mz&&t.kind!=='watch').length<2)newTerm();true");
@@ -315,18 +329,8 @@ bodies.push(['closing running windows by voice: the phrase names what runs; with
   await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
   await js(page, 'newTerm();newTerm();newTerm();true');
   await expect.poll(() => js<number>(page, "hkOrder().filter(t=>t.term).length")).toBe(3);
-  /* the shells have started: each shows its prompt and has been quiet since (in the app a shell's first output makes
-     it busy for 1.2 s, which would undo the states set below) */
-  await expect
-    .poll(
-      () =>
-        js<boolean>(
-          page,
-          "hkOrder().every(t=>{const b=t.term.buffer.active;let s='';for(let i=0;i<b.length;i++)s+=b.getLine(i)?.translateToString(true)||'';return /[>❯]/.test(s)&&t.state==='idle'})",
-        ),
-      { timeout: 20_000 },
-    )
-    .toBe(true);
+  // (in the app a shell's first output makes it busy for 1.2 s, which would undo the states set below)
+  await shellsStarted(page);
   // window 2 runs a command (as the shell's busy state says); the others are idle
   const busy = () => js(page, "hkOrder().forEach((t,i)=>{t.state=i===1?'busy':'idle'});true");
   await busy();
@@ -473,6 +477,8 @@ bodies.push(['window-targeted close and jump: by number or name, the phrase name
   await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
   await js(page, 'newTerm();newTerm();true');
   await expect.poll(() => js<number>(page, 'hkOrder().length')).toBe(2);
+  // a terminal that is still starting counts as running, and a running one gets Helm's question on screen instead
+  await shellsStarted(page);
   // win.jump by window number: at once
   expect(await run(page, 'helm_action', { id: 'win.jump', window: ['1'] })).toEqual({ ok: true });
   expect(await js<boolean>(page, 'front===hkOrder()[0]')).toBe(true);

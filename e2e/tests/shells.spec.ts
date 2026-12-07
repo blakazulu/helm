@@ -389,12 +389,17 @@ test.describe('a folder name never runs a command (app)', { tag: ['@app', '@term
       await detect();
       expect(await ids(page)).toEqual(before);
       await read(page, 'void(desktop.fs.state=window.__st)');
-      // the log counts the kinds it kept, and names nothing
+      // the look counts the kinds it kept (Nushell's question still cannot start), and that count is what goes into
+      // the log. The count is read from the look itself: the looks above ran within two seconds of each other, and
+      // the log writes the same message again that soon only as "(repeated N times)"
+      expect(await read<number>(page, '(async()=>(await detectShells(SHELLS.map(s=>s.data))).kept)()')).toBe(1);
+      // the log has counts only, and names nothing
       const lines = () =>
         logFiles(sandboxLogs(sandbox))
           .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
           .filter((l) => l.includes('shells detected'));
-      await expect.poll(() => lines().some((l) => /kept=1\b/.test(l)), { timeout: 10_000 }).toBe(true);
+      await expect.poll(() => lines().length, { timeout: 10_000 }).toBeGreaterThan(0);
+      for (const l of lines()) expect(l).toMatch(/ INFO {2}shell {2}shells detected( {2}count=\d+ changed=(true|false) kept=\d+ ms=\d+| \(repeated \d+ times\))\s*$/);
       // a clean "not found": it leaves
       await nushell(page, 'gone');
       await detect();

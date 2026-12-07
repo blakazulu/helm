@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, smallWindows, test } from '../fixtures';
 
 /*
  * Full screen (F11). The app: Helm's window itself goes full screen (Tauri's setFullscreen, read back here through the
@@ -59,6 +59,8 @@ const bar = (page: Page) =>
 async function menuAndKeys(page: Page, errors: string[], w: World) {
   await ready(page);
   await plain(page, w);
+  // room on the board for a right-click beside the windows (the app's first terminal fills the test window's board)
+  await smallWindows(page);
   // the end of the board's right-click menu: Full screen, with its key; in full screen it reads Leave full screen
   let spot = await emptyBoardSpot(page);
   await page.mouse.click(spot.x, spot.y, { button: 'right' });
@@ -115,9 +117,10 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       expect(await js<string[]>(page, 'window.__f11')).toEqual([]);
       expect(await rootClass(page)).toMatch(/\bfscr\b/);
       await expect.poll(() => toastText(page)).toBe('Press F11 to leave full screen');
-      // Helm has the whole screen: no top bar, nothing kept free for it
+      // Helm has the whole screen: no top bar (it is gone once its slide away has ended), nothing kept free for it
+      await expect.poll(async () => (await bar(page)).vis).toBe('hidden');
       const b = await bar(page);
-      expect(b.vis).toBe('hidden');
+      expect(b.on).toBe(false);
       expect(b.drag).toBeNull();
       expect(await js<string>(page, 'getComputedStyle(document.body).paddingTop')).toBe('0px');
       await expect.poll(() => js<boolean>(page, 'Math.abs(innerWidth-screen.width)<=2&&Math.abs(innerHeight-screen.height)<=2'), { message: round }).toBe(true);
@@ -133,7 +136,8 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       await page.keyboard.press('F11');
       await expect.poll(() => win(page, 'isFullscreen'), { message: round }).toBe(false);
       await expect.poll(() => js<boolean>(page, 'FULL.on')).toBe(false);
-      expect(await js<string[]>(page, 'window.__f11')).toEqual([]);
+      // the shell got the two Esc presses, as a terminal always does, and nothing of either F11
+      expect(await js<string[]>(page, 'window.__f11')).toEqual(['\x1b', '\x1b']);
       await js(page, 'void window.__f11off?.()');
       expect(await rootClass(page)).not.toMatch(/\bfscr\b/);
       await expect.poll(() => win(page, 'isMaximized'), { message: round }).toBe(maxBefore);
@@ -233,7 +237,9 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
       if (await js<boolean>(page, '!!NOVA.btn&&!NOVA.btn.hidden')) await expect(page.locator('#nova-ai')).toHaveClass(/\bon\b/);
       await page.mouse.move(600, 2, { steps: 3 });
       await page.mouse.move(600, 300, { steps: 3 });
-      expect(await js<boolean>(page, 'FULL.bar&&!FULL.outT')).toBe(true);
+      // (the pointer leaving starts the bar's leave timer as always; when it ends it finds the talk and lets the bar be)
+      await expect.poll(() => js<boolean>(page, '!FULL.outT')).toBe(true);
+      expect(await bar(page)).toMatchObject({ on: true, vis: 'visible', top: 0 });
       // the talk ends: the bar goes a moment later
       await talk(false, false);
       expect(await js<boolean>(page, 'FULL.outT>0')).toBe(true);

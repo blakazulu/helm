@@ -130,12 +130,21 @@ async function checkMinimap(page: Page, f: Files) {
   await page.mouse.move(w.x + w.width / 2, w.y + w.height / 2 - 40, { steps: 5 });
   await page.mouse.up();
   await expect.poll(() => ta.evaluate((t) => t.scrollTop)).toBeLessThan(at - 400);
-  // wide content: the horizontal overlay bar
+  // wide content, wrapped (word wrap is on by default): it stays inside the window, so there is nothing to scroll sideways
+  await ta.evaluate((t) => (t.scrollTop = 0));
+  expect(await g(page, 'WRAP.on')).toBe(true);
+  expect(await ta.evaluate((t) => t.scrollWidth - t.clientWidth)).toBe(0);
+  expect((await bar(page, 'section.tile.k-file:last-of-type textarea'))?.cls ?? '').not.toMatch(/\bxv\b/);
+  // word wrap off: the text is as wide as its longest line, and the horizontal overlay bar shows while it scrolls
+  await g(page, 'void setWrap(false)');
+  await expect.poll(() => ta.evaluate((t) => t.scrollWidth - t.clientWidth)).toBeGreaterThan(100);
   await ta.evaluate((t) => (t.scrollTop = 0));
   await page.mouse.move(er.x + 100, er.y + 60);
   await page.mouse.wheel(400, 0);
   await expect.poll(() => ta.evaluate((t) => t.scrollLeft)).toBeGreaterThan(100);
   await expect.poll(async () => (await bar(page, 'section.tile.k-file:last-of-type textarea'))?.cls ?? '').toMatch(/\bxv\b.*\bon\b|\bon\b.*\bxv\b/);
+  await g(page, 'void setWrap(true)');
+  await expect.poll(() => ta.evaluate((t) => t.scrollWidth - t.clientWidth)).toBe(0);
   // a short file has no minimap
   await g(page, `openFileTile(${JSON.stringify(f.short)},{x:600,y:300})`);
   await expect(page.locator('section.tile.k-file', { has: page.locator('textarea') })).toHaveCount(2);
@@ -309,7 +318,7 @@ async function checkTerminalBar(page: Page) {
 
 const CHECKS: [string, (p: Page, f: Files) => Promise<void>][] = [
   ['scrollbars are hidden at rest, show while scrolling, widen at the edge, drag, and fade', checkQuiet],
-  ['long content gets a slim minimap that scrolls on click and drag; wide content a horizontal bar', checkMinimap],
+  ['long content gets a slim minimap that scrolls on click and drag; wide content wraps, and with word wrap off gets a horizontal bar', checkMinimap],
   ['the wheel scrolls the window under the pointer, never another window, the board or the page', checkWheelTarget],
   ['past an end the wheel pulls the content and it springs back; reduced motion: no pull', checkRubber],
   ['the terminal bar shows when you scroll it or at its edge, never for output or a hover', (p) => checkTerminalBar(p)],
