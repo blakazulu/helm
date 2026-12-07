@@ -42,8 +42,9 @@
 ; by the page). Helm keeps its log and its own settings file in
 ; %LOCALAPPDATA%\Helm (the install folder), so when that box is ticked, and
 ; only then (never during an update), remove those two as well, plus Helm's backups of
-; Claude Code's settings and the hook state files. Nothing else is touched;
-; unticked, everything stays.
+; Claude Code's settings, the hook state files and the wake word's model files
+; (%LOCALAPPDATA%\Helm\wake, which the user put there; an update, and an uninstall
+; with the box unticked, keep them). Nothing else is touched; unticked, everything stays.
 !macro NSIS_HOOK_POSTUNINSTALL
   ; downloaded installers of the update check (also when the data box is not ticked; never during an update)
   ${If} $UpdateMode <> 1
@@ -61,6 +62,8 @@
     ; copies of Claude Code's settings and the hook state files
     RMDir /r "$LOCALAPPDATA\Helm\backups"
     RMDir /r "$LOCALAPPDATA\Helm\agents"
+    ; the "Hey Nova" model files
+    RMDir /r "$LOCALAPPDATA\Helm\wake"
     ; Only if it is now empty (the uninstaller has already removed Helm's files).
     RMDir "$LOCALAPPDATA\Helm"
   ${EndIf}

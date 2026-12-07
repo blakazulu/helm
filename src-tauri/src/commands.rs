@@ -1776,15 +1776,22 @@ pub async fn nova_prefs_set(
 #[tauri::command]
 pub async fn nova_start(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
     on_event: Channel<nova_session::NovaEvent>,
     tools: Option<serde_json::Value>,
 ) -> Result<(), String> {
     let tools = crate::nova_live::tools_or_talk(tools.unwrap_or(serde_json::Value::Null));
-    let session = state.inner().clone();
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
     let run = blocking(move || {
         timed_with("nova", "start", OkLevel::Info, |kv| {
-            kv.num("tools", tools.len() as u64);
-            nova_session::start_talk(&session, tools, Box::new(move |e| on_event.send(e).is_ok()))
+            // Rust's own word on what started this talk: the wake word, when the phrase was heard a
+            // moment ago and no talk took that wake yet (the page says nothing about it). Such a
+            // talk plays a chime, gets what was said since the phrase, and ends soon when nobody
+            // speaks to Nova (nova_session's notes)
+            let claim = wake.claim();
+            kv.num("tools", tools.len() as u64).num("wake", claim.is_some());
+            let early = claim.map(|c| Box::new(move || c.take()) as nova_session::EarlySrc);
+            nova_session::start_talk(&session, tools, Box::new(move |e| on_event.send(e).is_ok()), early)
         })
     })
     .await??;
@@ -1863,11 +1870,48 @@ fn wake_busy(session: &Arc<nova_session::Nova>) -> nova_wake::Busy {
     Arc::new(move || s.busy())
 }
 
+/// On a wake Helm's window comes to the front and maximizes (the user's decision, the Nova spec
+/// of 2026-12-06), before the page hears of the wake: restored when minimized, maximized, then
+/// focused the way Tauri does it (when Windows refuses the foreground to a background program,
+/// tao taps Alt and asks again). If Helm still is not in front a moment later, its taskbar
+/// button flashes; Nova answers by voice either way. Never in sandbox mode (a test window never
+/// takes the focus). The calls run off the listener's thread; Tauri hands them to the main one.
+fn wake_front(window: &tauri::WebviewWindow) {
+    if crate::e2e::active() {
+        return;
+    }
+    let w = window.clone();
+    let spawned = std::thread::Builder::new().name("nova-wake-front".into()).spawn(move || {
+        let minimized = w.is_minimized().unwrap_or(false);
+        if minimized {
+            let _ = w.unminimize();
+        }
+        if !w.is_visible().unwrap_or(true) {
+            let _ = w.show();
+        }
+        if !w.is_maximized().unwrap_or(false) {
+            let _ = w.maximize();
+        }
+        let _ = w.set_focus();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let front = w.is_focused().unwrap_or(false);
+        if !front {
+            let _ = w.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        }
+        tracing::info!(area = "nova", front, minimized, "nova wake window to the front");
+    });
+    if spawned.is_err() {
+        tracing::warn!(area = "nova", "nova wake window not brought to the front");
+    }
+}
+
 /// The page is ready for wakes: `on_event` gets `{t:'wake'}` each time the phrase is heard (a new
 /// channel replaces the old), and the listener starts when its switch is on and the model files
-/// are there. Answers the switch, the files and the state.
+/// are there. A wake first brings this window to the front (`wake_front`). Answers the switch,
+/// the files and the state.
 #[tauri::command]
 pub async fn nova_wake_watch(
+    window: tauri::WebviewWindow,
     state: tauri::State<'_, Arc<nova_session::Nova>>,
     wake: tauri::State<'_, Arc<nova_wake::Wake>>,
     on_event: Channel<nova_wake::WakeEvent>,
@@ -1875,6 +1919,7 @@ pub async fn nova_wake_watch(
     let (session, wake) = (state.inner().clone(), wake.inner().clone());
     blocking(move || {
         timed_with("nova", "wake watch", OkLevel::Info, |kv| {
+            wake.on_wake(Box::new(move || wake_front(&window)));
             wake.watch(Box::new(move |e| on_event.send(e).is_ok()));
             let i = wake.apply(wake_busy(&session), false);
             kv.num("on", i.on).num("missing", i.missing.len()).str("state", i.state);

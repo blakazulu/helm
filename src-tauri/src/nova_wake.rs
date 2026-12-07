@@ -18,7 +18,18 @@
 //! holds it (Claude's dictation records, Nova is switched off, the tour) and for
 //! `refractory_ms` after a wake, and starts clean when it opens it again. The audio callback
 //! only mixes to mono into a fixed ring (no lock, no allocation); the thread does the rest, at
-//! a priority below normal.
+//! normal priority (it takes about 2 ms of every 80: below normal, a busy PC could starve it
+//! until the ring overran and the phrase was missed).
+//!
+//! After a wake the microphone stays open for a moment more (`Tail`): what is said right after
+//! the phrase is kept, unscored, and handed to the talk the page starts (`Wake::claim`,
+//! `Claim::take` when the talk's own microphone brings its first frame), so "Hey Nova, what
+//! time is it" loses nothing while that microphone opens. Unclaimed, it is dropped after
+//! `TAIL_UNCLAIMED`.
+//!
+//! Helm is not single-instance: the listener holds a named mutex (`LEASE_NAME`), so one Helm
+//! on the PC listens; another waits (`other`), tries again every `LEASE_RETRY` and takes over
+//! when the owner stops or exits.
 //!
 //! The pure parts carry the tests: `Pipeline` (against the real models when they are in
 //! `tests/fixtures/wake/models`, a folder git ignores; without them those tests skip and say
@@ -29,8 +40,9 @@
 
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
+use std::panic::AssertUnwindSafe;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -80,6 +92,26 @@ const IDLE_POLL: Duration = Duration::from_millis(200);
 const RETRY: Duration = Duration::from_secs(5);
 /// The ring between the audio callback and the thread: this long at the device's rate.
 const RING_SECS: usize = 2;
+/// An open microphone that brought nothing this long is opened again (a live capture stream
+/// brings silence too, so nothing at all is a dead stream).
+const STALL: Duration = Duration::from_secs(3);
+/// How often the thread takes what the microphone brought after a wake (the hand-over).
+const TAIL_POLL: Duration = Duration::from_millis(20);
+/// After a wake the microphone stays open this long for a talk to claim what is said.
+const TAIL_UNCLAIMED: Duration = Duration::from_secs(2);
+/// A claimed hand-over that the talk never took ends after this.
+const TAIL_CLAIMED: Duration = Duration::from_secs(5);
+/// The most that is handed over: the last 3 s (the talk's early audio holds as much).
+const TAIL_MAX: usize = MIC_RATE as usize * 3;
+/// A talk that starts within this of a wake is that wake's talk.
+const CLAIM_WAIT: Duration = Duration::from_secs(5);
+/// How long the talk waits for the listener's last samples (the listener answers within its
+/// next step, `TAIL_POLL`; this is the limit when it does not).
+const TAKE_WAIT: Duration = Duration::from_millis(100);
+/// The mutex of the one listening Helm on this PC (per Windows session).
+const LEASE_NAME: &str = "Local\\Helm.NovaWake";
+/// A Helm that is not the listening one tries again this often.
+const LEASE_RETRY: Duration = Duration::from_secs(3);
 
 /// A score for the log, to two places.
 fn round2(v: f32) -> f64 {
@@ -147,7 +179,8 @@ pub trait Scorer {
     fn reset(&mut self);
 }
 
-type Plan = Arc<TypedRunnableModel>;
+/// A loaded model with its run state, kept from chunk to chunk (nothing is built per chunk).
+type Plan = TypedSimpleState;
 
 /// A short reason for the log and the page: the file's name and the first line of what went
 /// wrong (never a path).
@@ -157,21 +190,28 @@ fn model_err(name: &str, e: impl std::fmt::Display) -> String {
     format!("EWAKE: {name}: {line}")
 }
 
-fn plan(dir: &Path, name: &str, shape: &[usize]) -> Result<Plan, String> {
-    tract_onnx::onnx()
-        .model_for_path(dir.join(name))
-        .and_then(|m| m.with_input_fact(0, f32::fact(shape).into()))
+/// The model in `dir\name` as tract reads it. Helm opens the file itself and hands tract the
+/// bytes, so no path ever reaches an error text (and through it the log).
+fn read_model(dir: &Path, name: &str) -> Result<InferenceModel, String> {
+    let bytes = std::fs::read(dir.join(name)).map_err(|e| model_err(name, format!("could not be read ({:?})", e.kind())))?;
+    tract_onnx::onnx().model_for_read(&mut &bytes[..]).map_err(|e| model_err(name, e))
+}
+
+fn plan(model: InferenceModel, name: &str, shape: &[usize]) -> Result<Plan, String> {
+    model
+        .with_input_fact(0, f32::fact(shape).into())
         .and_then(|m| m.into_optimized())
         .and_then(|m| m.into_runnable())
+        .and_then(|p| p.spawn())
         .map_err(|e| model_err(name, e))
 }
 
-/// How many embeddings the classifier in `file` looks at (its input is `[1, n, 96]`).
-fn word_frames(file: &Path) -> usize {
-    tract_onnx::onnx()
-        .model_for_path(file)
+/// How many embeddings a classifier looks at (its input is `[1, n, 96]`).
+fn word_frames(model: &InferenceModel) -> usize {
+    model
+        .input_fact(0)
         .ok()
-        .and_then(|m| m.input_fact(0).ok().and_then(|f| f.shape.concretize()))
+        .and_then(|f| f.shape.concretize())
         .and_then(|dims| dims.get(1).and_then(|d| d.to_usize().ok()))
         .filter(|n| (1..=FEATS_MAX).contains(n))
         .unwrap_or(FEATS)
@@ -206,11 +246,14 @@ pub struct Pipeline {
 impl Pipeline {
     /// Loads the three models from `dir`, the classifier from `word` there.
     pub fn load_word(dir: &Path, word: &str) -> Result<Pipeline, String> {
-        let n = word_frames(&dir.join(word));
+        let mel = plan(read_model(dir, MEL_FILE)?, MEL_FILE, &[1, LOOKBACK + CHUNK])?;
+        let emb = plan(read_model(dir, EMB_FILE)?, EMB_FILE, &[1, MEL_WIN, MEL_BINS, 1])?;
+        let model = read_model(dir, word)?;
+        let n = word_frames(&model);
         let mut p = Pipeline {
-            mel: plan(dir, MEL_FILE, &[1, LOOKBACK + CHUNK])?,
-            emb: plan(dir, EMB_FILE, &[1, MEL_WIN, MEL_BINS, 1])?,
-            word: plan(dir, word, &[1, n, EMB])?,
+            mel,
+            emb,
+            word: plan(model, word, &[1, n, EMB])?,
             n,
             look: vec![0.0; LOOKBACK],
             audio: vec![0.0; LOOKBACK + CHUNK],
@@ -401,7 +444,8 @@ impl Core {
     }
 
     /// Samples as they come (16 kHz, 16-bit scale); every whole chunk is scored. `Some(score)`
-    /// on a wake: the rest of what was heard is dropped and the quiet time starts at `now`.
+    /// on a wake: the quiet time starts at `now`, and what was heard after the waking chunk is
+    /// never scored (`rest` has it, for the talk that starts).
     pub fn hear(&mut self, samples: &[f32], scorer: &mut dyn Scorer, now: Instant) -> Result<Option<f32>, String> {
         self.acc.extend_from_slice(samples);
         let mut at = 0;
@@ -415,13 +459,19 @@ impl Core {
             at += CHUNK;
             if self.det.see(score) {
                 self.stats.wakes += 1;
-                self.acc.clear();
+                self.acc.drain(..at);
                 self.quiet_until = Some(now + self.cfg.refractory);
                 return Ok(Some(score));
             }
         }
         self.acc.drain(..at);
         Ok(None)
+    }
+
+    /// What was heard and not scored (after a wake: the samples that came with the waking
+    /// chunk), taken out.
+    pub fn rest(&mut self) -> std::vec::Drain<'_, f32> {
+        self.acc.drain(..)
     }
 }
 
@@ -434,8 +484,12 @@ pub trait Ears {
     /// Closes it; nothing keeps running.
     fn close(&mut self);
     /// Adds what was heard since the last call to `out` (16 kHz, 16-bit scale). An error: the
-    /// device is gone.
+    /// device is gone (`ESTALL`: it is there and brings nothing, so it is opened again at once).
     fn read(&mut self, out: &mut Vec<f32>) -> Result<(), String>;
+    /// Samples lost to overruns since the listener started (the thread came too late).
+    fn lost_samples(&self) -> u64 {
+        0
+    }
 }
 
 /// Mono samples from the audio callback to the listener thread: a fixed ring, one writer and
@@ -545,6 +599,19 @@ struct MicOpen {
     tail: usize,
     rate: nova_audio::Rate,
     lost: Arc<AtomicBool>,
+    /// When the device last brought samples.
+    fed: Instant,
+}
+
+/// What the ring got since the last call, resampled to 16 kHz and in 16-bit scale (as the
+/// models take it), added to `out`. Returns the samples lost to an overrun.
+fn pull(ring: &Ring, tail: &mut usize, rate: &mut nova_audio::Rate, raw: &mut Vec<f32>, res: &mut Vec<f32>, out: &mut Vec<f32>) -> usize {
+    raw.clear();
+    let lost = ring.read(tail, raw);
+    res.clear();
+    rate.push(raw, res);
+    out.extend(res.iter().map(|s| (s * 32767.0).round().clamp(-32768.0, 32767.0)));
+    lost
 }
 
 impl MicEars {
@@ -573,7 +640,7 @@ impl Ears for MicEars {
         // room for a poll's worth and more, so reading never grows them
         self.raw.reserve(rate as usize);
         self.res.reserve(MIC_RATE as usize);
-        self.open = Some(MicOpen { _stream: stream, ring, tail: 0, rate: resampler, lost });
+        self.open = Some(MicOpen { _stream: stream, ring, tail: 0, rate: resampler, lost, fed: Instant::now() });
         tracing::info!(area = "nova", rate, channels, "nova wake mic open");
         Ok(())
     }
@@ -587,13 +654,17 @@ impl Ears for MicEars {
         if o.lost.load(Ordering::Acquire) {
             return Err("EMIC: the microphone went away".into());
         }
-        self.raw.clear();
-        self.lost_samples += o.ring.read(&mut o.tail, &mut self.raw) as u64;
-        self.res.clear();
-        o.rate.push(&self.raw, &mut self.res);
-        // the models take 16-bit values
-        out.extend(self.res.iter().map(|s| (s * 32767.0).round().clamp(-32768.0, 32767.0)));
+        self.lost_samples += pull(&o.ring, &mut o.tail, &mut o.rate, &mut self.raw, &mut self.res, out) as u64;
+        if !self.raw.is_empty() {
+            o.fed = Instant::now();
+        } else if o.fed.elapsed() >= STALL {
+            return Err("ESTALL: the microphone brings nothing".into());
+        }
         Ok(())
+    }
+
+    fn lost_samples(&self) -> u64 {
+        self.lost_samples
     }
 }
 
@@ -638,6 +709,8 @@ const ST_LISTENING: u8 = 2;
 const ST_PAUSED: u8 = 3;
 const ST_NOMIC: u8 = 4;
 const ST_ERROR: u8 = 5;
+/// Another Helm on this PC is the listening one.
+const ST_OTHER: u8 = 6;
 
 fn state_word(s: u8) -> &'static str {
     match s {
@@ -646,6 +719,7 @@ fn state_word(s: u8) -> &'static str {
         ST_PAUSED => "paused",
         ST_NOMIC => "nomic",
         ST_ERROR => "error",
+        ST_OTHER => "other",
         _ => "off",
     }
 }
@@ -660,10 +734,33 @@ pub struct WakeInfo {
     /// The ones that are not, by file name.
     pub missing: Vec<&'static str>,
     /// `off`, `nomodel` (on, files missing), `starting`, `listening`, `paused` (a talk, the
-    /// page's hold, the quiet time after a wake), `nomic`, `error` (the models did not load).
+    /// page's hold, the quiet time after a wake), `nomic`, `error` (the models did not load),
+    /// `other` (another Helm on this PC is the listening one).
     pub state: &'static str,
     /// Wakes since Helm started.
     pub wakes: u32,
+}
+
+/// A wake brings Helm's window to the front before the page hears of it.
+pub type Front = Box<dyn Fn() + Send + Sync>;
+
+/// The microphone after a wake, for the talk the wake starts.
+#[derive(Default)]
+struct Tail {
+    /// When the phrase was heard, until a talk claims it (`Wake::claim`).
+    woke: Option<Instant>,
+    /// Which wake this is (a late claim of an older one changes nothing).
+    turn: u64,
+    /// The listener still takes what is said.
+    capturing: bool,
+    /// A talk claimed it (`nova_start` came).
+    claimed: bool,
+    /// The talk's own microphone is open: it wants what there is.
+    want: bool,
+    /// The talk did not start after all.
+    release: bool,
+    /// What was said since the phrase (16 kHz), the last `TAIL_MAX` of it.
+    samples: VecDeque<i16>,
 }
 
 /// What the listener thread and the commands share.
@@ -672,7 +769,14 @@ struct Shared {
     hold: AtomicBool,
     state: AtomicU8,
     wakes: AtomicU32,
+    /// The listener's thread runs.
+    alive: AtomicBool,
     sink: Mutex<Option<Sink>>,
+    front: Mutex<Option<Front>>,
+    /// The listener's thread, to wake it at once (never held while it is joined).
+    waker: Mutex<Option<std::thread::Thread>>,
+    tail: Mutex<Tail>,
+    tail_cv: Condvar,
     /// Sandbox mode's audio (`nova_wake_feed`).
     feed: Arc<Mutex<VecDeque<f32>>>,
 }
@@ -682,15 +786,135 @@ impl Shared {
         self.state.swap(s, Ordering::AcqRel) != s
     }
 
-    /// A wake: counted, logged (the score rounded) and told to the page.
+    /// Wakes the thread so it looks at once (a hold, a stop, a hand-over).
+    fn nudge(&self) {
+        if let Some(t) = lock(&self.waker).as_ref() {
+            t.unpark();
+        }
+    }
+
+    /// A wake: counted, the window brought to the front, the page told, logged (the score
+    /// rounded).
     fn fire(&self, score: f32) {
         let wakes = self.wakes.fetch_add(1, Ordering::AcqRel) + 1;
+        if let Some(front) = lock(&self.front).as_ref() {
+            front();
+        }
         let mut sink = lock(&self.sink);
         let told = sink.as_mut().is_some_and(|s| s(WakeEvent::Wake));
         if !told {
             *sink = None;
         }
         tracing::info!(area = "nova", score = round2(score), wakes, told, "nova wake");
+    }
+
+    /// A wake at `now`: what is said from here on is kept for the talk; `rest` came with the
+    /// waking chunk.
+    fn tail_begin(&self, now: Instant, rest: impl Iterator<Item = f32>) {
+        let mut t = lock(&self.tail);
+        t.woke = Some(now);
+        t.turn += 1;
+        (t.capturing, t.claimed, t.want, t.release) = (true, false, false, false);
+        t.samples.clear();
+        t.samples.extend(rest.map(|s| s as i16));
+    }
+
+    /// The listener's step after a wake: `heard` joins what is kept. False once the capture is
+    /// over: the talk took it, nobody claimed it in `TAIL_UNCLAIMED`, the talk did not start,
+    /// or the page holds.
+    fn tail_feed(&self, heard: &[f32], now: Instant, hold: bool) -> bool {
+        let mut t = lock(&self.tail);
+        if !t.capturing {
+            return false;
+        }
+        let age = t.woke.map_or(Duration::ZERO, |w| now.saturating_duration_since(w));
+        if t.release || hold || (!t.claimed && age >= TAIL_UNCLAIMED) || age >= TAIL_CLAIMED {
+            t.capturing = false;
+            t.samples.clear();
+            self.tail_cv.notify_all();
+            return false;
+        }
+        t.samples.extend(heard.iter().map(|s| *s as i16));
+        let over = t.samples.len().saturating_sub(TAIL_MAX);
+        t.samples.drain(..over);
+        if t.want {
+            t.capturing = false;
+            self.tail_cv.notify_all();
+            return false;
+        }
+        true
+    }
+
+    /// The capture is over and nothing of it is kept (the listener stops, the device is gone).
+    fn tail_end(&self) {
+        let mut t = lock(&self.tail);
+        if t.capturing {
+            t.capturing = false;
+            t.samples.clear();
+        }
+        self.tail_cv.notify_all();
+    }
+}
+
+/// A talk that starts right after a wake (`Wake::claim`): it is that wake's talk, and it gets
+/// what was said since the phrase. Dropped untaken (the talk did not start), the listener lets
+/// go of the microphone and of what it kept.
+pub struct Claim {
+    shared: Arc<Shared>,
+    turn: u64,
+    woke: Instant,
+    taken: bool,
+}
+
+impl Claim {
+    /// What was said since the phrase (16 kHz mono), up to now. Call it when the talk's own
+    /// microphone brings its first frame (a device that opens can take half a second to bring
+    /// sound): the listener gives its last samples and closes its own.
+    pub fn take(mut self) -> Vec<i16> {
+        self.taken = true;
+        let sh = &self.shared;
+        let mut t = lock(&sh.tail);
+        if t.turn != self.turn {
+            return Vec::new();
+        }
+        if t.capturing {
+            t.want = true;
+            sh.nudge();
+            let end = Instant::now() + TAKE_WAIT;
+            while t.capturing {
+                let left = end.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    // the listener did not answer: it lets go on its next step
+                    t.release = true;
+                    break;
+                }
+                t = sh.tail_cv.wait_timeout(t, left).unwrap_or_else(|p| p.into_inner()).0;
+            }
+        }
+        let samples: Vec<i16> = t.samples.drain(..).collect();
+        drop(t);
+        tracing::info!(
+            area = "nova",
+            since_wake_ms = self.woke.elapsed().as_millis() as u64,
+            handed_ms = (samples.len() * 1000 / MIC_RATE as usize) as u64,
+            "nova wake handed over"
+        );
+        samples
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        if self.taken {
+            return;
+        }
+        let mut t = lock(&self.shared.tail);
+        if t.turn == self.turn {
+            t.release = true;
+            t.samples.clear();
+        }
+        drop(t);
+        self.shared.nudge();
     }
 }
 
@@ -712,7 +936,12 @@ impl Default for Wake {
                 hold: AtomicBool::new(false),
                 state: AtomicU8::new(ST_OFF),
                 wakes: AtomicU32::new(0),
+                alive: AtomicBool::new(false),
                 sink: Mutex::new(None),
+                front: Mutex::new(None),
+                waker: Mutex::new(None),
+                tail: Mutex::new(Tail::default()),
+                tail_cv: Condvar::new(),
                 feed: Arc::new(Mutex::new(VecDeque::new())),
             }),
             run: Mutex::new(None),
@@ -725,26 +954,162 @@ fn missing_now() -> Vec<&'static str> {
     if e2e::fake_wake() { Vec::new() } else { missing_in(&dir()) }
 }
 
+/// The one listening Helm on this PC: a named mutex, held by the listener's thread for as long
+/// as it runs. Windows hands it on when the thread lets go, and when its process dies.
+struct Lease(windows::Win32::Foundation::HANDLE);
+
+impl Lease {
+    /// `Ok(Some)`: this thread holds it now. `Ok(None)`: another Helm (or thread) does. An
+    /// error: Windows gave no mutex at all.
+    fn take(name: &str) -> Result<Option<Lease>, String> {
+        use windows::Win32::Foundation::{CloseHandle, E_ACCESSDENIED, WAIT_ABANDONED, WAIT_OBJECT_0};
+        use windows::Win32::System::Threading::{CreateMutexW, WaitForSingleObject};
+        let wide: Vec<u16> = name.encode_utf16().chain([0]).collect();
+        // SAFETY: `wide` is a NUL-terminated UTF-16 string that outlives the call.
+        let h = match unsafe { CreateMutexW(None, false, windows::core::PCWSTR(wide.as_ptr())) } {
+            Ok(h) => h,
+            // made by a Helm with other rights (one of the two runs as administrator): it listens
+            Err(e) if e.code() == E_ACCESSDENIED => return Ok(None),
+            Err(e) => return Err(format!("EWAKE: no mutex ({:#x})", e.code().0)),
+        };
+        // SAFETY: `h` is the valid handle just made; a zero wait never blocks.
+        let got = unsafe { WaitForSingleObject(h, 0) };
+        if got == WAIT_OBJECT_0 || got == WAIT_ABANDONED {
+            return Ok(Some(Lease(h)));
+        }
+        // SAFETY: `h` is ours and used nowhere else.
+        let _ = unsafe { CloseHandle(h) };
+        Ok(None)
+    }
+}
+
+impl Drop for Lease {
+    fn drop(&mut self) {
+        use windows::Win32::Foundation::CloseHandle;
+        use windows::Win32::System::Threading::ReleaseMutex;
+        // SAFETY: the handle is ours, and the thread that took the mutex is the one dropping it
+        // (a `Lease` never leaves its thread: `HANDLE` is not `Send`).
+        unsafe {
+            let _ = ReleaseMutex(self.0);
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+/// Waits until this Helm is the listening one. `None` when `stop` came first; `Some(None)`
+/// when Windows gave no mutex (the listener then runs without one).
+fn lease(shared: &Shared, stop: &AtomicBool, name: &str) -> Option<Option<Lease>> {
+    let mut waited = false;
+    loop {
+        if stop.load(Ordering::Acquire) {
+            return None;
+        }
+        match Lease::take(name) {
+            Ok(Some(l)) => {
+                if waited {
+                    tracing::info!(area = "nova", "nova wake takes over: the other Helm stopped listening");
+                }
+                return Some(Some(l));
+            }
+            Ok(None) => {
+                if shared.set_state(ST_OTHER) {
+                    tracing::info!(area = "nova", "nova wake waits: another Helm listens");
+                }
+                waited = true;
+                std::thread::park_timeout(LEASE_RETRY);
+            }
+            Err(e) => {
+                tracing::warn!(area = "nova", reason = e.as_str(), "nova wake listens without its mutex");
+                return Some(None);
+            }
+        }
+    }
+}
+
+/// Runs the listener thread's body. A panic in it (the models, the device) ends the listener
+/// with `error`, never Helm; either way nothing is kept and the thread counts as gone.
+fn guarded(shared: &Shared, body: impl FnOnce()) {
+    if std::panic::catch_unwind(AssertUnwindSafe(body)).is_err() {
+        shared.set_state(ST_ERROR);
+        tracing::error!(area = "nova", "nova wake listener panicked");
+    }
+    shared.tail_end();
+    shared.alive.store(false, Ordering::Release);
+}
+
+/// The listener thread's whole life: the mutex, the models, the loop.
+fn thread_body(shared: &Shared, stop: &AtomicBool, busy: &(dyn Fn() -> bool + Send + Sync), cfg: Cfg) {
+    let sandbox = e2e::active();
+    // sandbox mode runs many Helms side by side: each hears only its own feed
+    let _lease = if sandbox {
+        None
+    } else {
+        match lease(shared, stop, LEASE_NAME) {
+            Some(l) => l,
+            None => return,
+        }
+    };
+    shared.set_state(ST_STARTING);
+    let mut ears: Box<dyn Ears> = if sandbox {
+        Box::new(FeedEars { feed: shared.feed.clone() })
+    } else {
+        Box::new(MicEars::new(crate::nova::prefs_get().mic))
+    };
+    let t = Instant::now();
+    let scorer: Result<Box<dyn Scorer>, String> = if e2e::fake_wake() {
+        Ok(Box::new(LevelScorer))
+    } else {
+        Pipeline::load(&dir()).map(|p| Box::new(p) as Box<dyn Scorer>)
+    };
+    match scorer {
+        Ok(mut scorer) => {
+            tracing::info!(
+                area = "nova",
+                ms = t.elapsed().as_millis() as u64,
+                threshold = round2(cfg.threshold),
+                patience = cfg.patience,
+                "nova wake models loaded"
+            );
+            listen(shared, stop, busy, cfg, ears.as_mut(), scorer.as_mut());
+        }
+        Err(e) => {
+            shared.set_state(ST_ERROR);
+            tracing::warn!(area = "nova", reason = e.as_str(), "nova wake models did not load");
+        }
+    }
+}
+
 impl Wake {
     /// The page's channel for wakes (a new one replaces the old).
     pub fn watch(&self, sink: Sink) {
         *lock(&self.shared.sink) = Some(sink);
     }
 
+    /// What brings Helm's window to the front on a wake (before the page hears of it).
+    pub fn on_wake(&self, front: Front) {
+        *lock(&self.shared.front) = Some(front);
+    }
+
     /// The page says not now (true) or go on (false). Answers whether that changed anything.
+    /// Never waits for the listener (the page's hold comes on Helm's main thread).
     pub fn hold(&self, on: bool) -> bool {
         let changed = self.shared.hold.swap(on, Ordering::AcqRel) != on;
         if changed {
-            self.nudge();
+            self.shared.nudge();
         }
         changed
     }
 
-    /// Wakes the thread so it looks at once (a hold, a stop).
-    fn nudge(&self) {
-        if let Some(r) = lock(&self.run).as_ref() {
-            r.thread.thread().unpark();
+    /// A talk starts: when the phrase was heard a moment ago (`CLAIM_WAIT`) and no talk took
+    /// that wake yet, it is the wake's talk.
+    pub fn claim(&self) -> Option<Claim> {
+        let mut t = lock(&self.shared.tail);
+        let woke = t.woke.take()?;
+        if woke.elapsed() > CLAIM_WAIT {
+            return None;
         }
+        t.claimed = true;
+        Some(Claim { shared: self.shared.clone(), turn: t.turn, woke, taken: false })
     }
 
     /// The switch, the files and the listener's state.
@@ -752,7 +1117,7 @@ impl Wake {
         let on = settings::load().nova_wake.on;
         let missing = missing_now();
         let installed = missing.is_empty();
-        let running = lock(&self.run).as_ref().is_some_and(|r| !r.thread.is_finished());
+        let running = self.shared.alive.load(Ordering::Acquire);
         let st = self.shared.state.load(Ordering::Acquire);
         let state = if !on {
             "off"
@@ -778,6 +1143,16 @@ impl Wake {
         Ok(self.apply(busy, false))
     }
 
+    /// Ends the running listener and waits for it (the caller holds `run`).
+    fn end(&self, run: &mut Option<Running>) {
+        if let Some(r) = run.take() {
+            r.stop.store(true, Ordering::Release);
+            r.thread.thread().unpark();
+            let _ = r.thread.join();
+        }
+        *lock(&self.shared.waker) = None;
+    }
+
     /// Starts or stops the listener by the settings file and the model files; `restart` starts
     /// a running one again (the microphone changed).
     pub fn apply(&self, busy: Busy, restart: bool) -> WakeInfo {
@@ -789,49 +1164,22 @@ impl Wake {
             drop(run);
             return self.info();
         }
-        if let Some(r) = run.take() {
-            r.stop.store(true, Ordering::Release);
-            r.thread.thread().unpark();
-            let _ = r.thread.join();
-        }
+        self.end(&mut run);
         if want {
             self.shared.set_state(ST_STARTING);
+            self.shared.alive.store(true, Ordering::Release);
             let stop = Arc::new(AtomicBool::new(false));
             let (shared, flag, cfg) = (self.shared.clone(), stop.clone(), Cfg::of(&w));
-            let spawned = std::thread::Builder::new().name("nova-wake".into()).spawn(move || {
-                let sandbox = e2e::active();
-                let mut ears: Box<dyn Ears> = if sandbox {
-                    Box::new(FeedEars { feed: shared.feed.clone() })
-                } else {
-                    Box::new(MicEars::new(crate::nova::prefs_get().mic))
-                };
-                let t = Instant::now();
-                let scorer: Result<Box<dyn Scorer>, String> = if e2e::fake_wake() {
-                    Ok(Box::new(LevelScorer))
-                } else {
-                    Pipeline::load(&dir()).map(|p| Box::new(p) as Box<dyn Scorer>)
-                };
-                match scorer {
-                    Ok(mut scorer) => {
-                        tracing::info!(
-                            area = "nova",
-                            ms = t.elapsed().as_millis() as u64,
-                            threshold = round2(cfg.threshold),
-                            patience = cfg.patience,
-                            "nova wake models loaded"
-                        );
-                        below_normal();
-                        listen(&shared, &flag, &*busy, cfg, ears.as_mut(), scorer.as_mut());
-                    }
-                    Err(e) => {
-                        shared.set_state(ST_ERROR);
-                        tracing::warn!(area = "nova", reason = e.as_str(), "nova wake models did not load");
-                    }
-                }
-            });
+            let spawned = std::thread::Builder::new()
+                .name("nova-wake".into())
+                .spawn(move || guarded(&shared, || thread_body(&shared, &flag, &*busy, cfg)));
             match spawned {
-                Ok(thread) => *run = Some(Running { stop, thread }),
+                Ok(thread) => {
+                    *lock(&self.shared.waker) = Some(thread.thread().clone());
+                    *run = Some(Running { stop, thread });
+                }
                 Err(e) => {
+                    self.shared.alive.store(false, Ordering::Release);
                     self.shared.set_state(ST_ERROR);
                     tracing::warn!(area = "nova", reason = e.to_string().as_str(), "nova wake thread did not start");
                 }
@@ -845,11 +1193,7 @@ impl Wake {
 
     /// Helm is closing: the listener ends.
     pub fn stop(&self) {
-        if let Some(r) = lock(&self.run).take() {
-            r.stop.store(true, Ordering::Release);
-            r.thread.thread().unpark();
-            let _ = r.thread.join();
-        }
+        self.end(&mut lock(&self.run));
         self.shared.set_state(ST_OFF);
     }
 
@@ -864,21 +1208,14 @@ impl Wake {
         // a square wave: its peak is the level in every chunk
         q.extend((0..n).map(|i| if (i / 18) % 2 == 0 { amp } else { -amp }));
         drop(q);
-        self.nudge();
+        self.shared.nudge();
         Ok(())
     }
 }
 
-/// The listener's thread runs below normal priority: it never competes with the terminals.
-fn below_normal() {
-    use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-    // SAFETY: the pseudo handle of the calling thread is always valid.
-    let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
-}
-
 /// The listener's loop: opens the microphone while it may listen, scores what it hears, fires
-/// on a wake, and closes it while something blocks it. Ends when `stop` is set or the models
-/// fail; answers what it did.
+/// on a wake and keeps what is said after it for the talk (`Tail`), and closes the microphone
+/// while something blocks it. Ends when `stop` is set or the models fail; answers what it did.
 fn listen(
     shared: &Shared,
     stop: &AtomicBool,
@@ -889,26 +1226,48 @@ fn listen(
 ) -> Stats {
     let mut core = Core::new(cfg);
     let mut open = false;
+    // after a wake: the microphone stays open, unscored, for the talk the wake starts
+    let mut tail = false;
     let mut retry_at: Option<Instant> = None;
     let mut buf: Vec<f32> = Vec::with_capacity(MIC_RATE as usize);
     let mut logged = Stats::default();
-    // the counts since the last such line: chunks, the highest score, the models' time per chunk
-    let mut report = |core: &mut Core, stopped: bool| {
+    let mut lost_logged = 0u64;
+    // the counts since the last such line: chunks, the highest score, the models' time per
+    // chunk, and the samples lost to overruns (a count)
+    let mut report = |core: &mut Core, lost_now: u64, stopped: bool| {
         let s = core.stats;
         let chunks = s.chunks - logged.chunks;
         let chunk_us = if chunks == 0 { 0 } else { ((s.spent - logged.spent).as_micros() / u128::from(chunks)) as u64 };
-        let (wakes, peak) = (s.wakes, round2(s.peak));
+        let (wakes, peak, lost) = (s.wakes, round2(s.peak), lost_now - lost_logged);
         if stopped {
-            tracing::info!(area = "nova", chunks, wakes, peak, chunk_us, "nova wake stopped");
+            tracing::info!(area = "nova", chunks, wakes, peak, chunk_us, lost, "nova wake stopped");
         } else {
-            tracing::info!(area = "nova", chunks, wakes, peak, chunk_us, "nova wake paused");
+            tracing::info!(area = "nova", chunks, wakes, peak, chunk_us, lost, "nova wake paused");
         }
         core.stats.peak = 0.0;
         logged = core.stats;
+        lost_logged = lost_now;
     };
     while !stop.load(Ordering::Acquire) {
         let now = Instant::now();
-        let blocked = shared.hold.load(Ordering::Acquire) || busy();
+        let hold = shared.hold.load(Ordering::Acquire);
+        if tail {
+            std::thread::park_timeout(TAIL_POLL);
+            buf.clear();
+            let read = ears.read(&mut buf);
+            if read.is_ok() && shared.tail_feed(&buf, Instant::now(), hold) {
+                continue;
+            }
+            shared.tail_end();
+            ears.close();
+            (open, tail) = (false, false);
+            if let Err(e) = read {
+                retry_at = Some(Instant::now() + RETRY);
+                tracing::warn!(area = "nova", reason = e.as_str(), "nova wake lost the microphone");
+            }
+            continue;
+        }
+        let blocked = hold || busy();
         let may = core.may_listen(now, blocked);
         let want = may && retry_at.is_none_or(|t| now >= t);
         if want && !open {
@@ -932,7 +1291,7 @@ fn listen(
             ears.close();
             open = false;
             shared.set_state(ST_PAUSED);
-            report(&mut core, false);
+            report(&mut core, ears.lost_samples(), false);
         } else if !may {
             shared.set_state(ST_PAUSED);
         }
@@ -945,19 +1304,25 @@ fn listen(
         if let Err(e) = ears.read(&mut buf) {
             ears.close();
             open = false;
-            retry_at = Some(Instant::now() + RETRY);
-            shared.set_state(ST_NOMIC);
-            tracing::warn!(area = "nova", reason = e.as_str(), "nova wake lost the microphone");
+            if e.starts_with("ESTALL") {
+                // the device is there and brings nothing: opened again at once
+                tracing::warn!(area = "nova", "nova wake microphone brings nothing, opening it again");
+            } else {
+                retry_at = Some(Instant::now() + RETRY);
+                shared.set_state(ST_NOMIC);
+                tracing::warn!(area = "nova", reason = e.as_str(), "nova wake lost the microphone");
+            }
             continue;
         }
         match core.hear(&buf, scorer, Instant::now()) {
             Ok(Some(score)) => {
-                // the talk the page starts now owns the microphone
-                ears.close();
-                open = false;
+                // the microphone stays open for the moment the page takes to start the talk:
+                // what is said right after the phrase goes to that talk
+                shared.tail_begin(Instant::now(), core.rest());
+                tail = true;
                 shared.fire(score);
                 shared.set_state(ST_PAUSED);
-                report(&mut core, false);
+                report(&mut core, ears.lost_samples(), false);
             }
             Ok(None) => {}
             Err(e) => {
@@ -967,13 +1332,14 @@ fn listen(
             }
         }
     }
+    shared.tail_end();
     if open {
         ears.close();
     }
     if shared.state.load(Ordering::Acquire) != ST_ERROR {
         shared.set_state(ST_OFF);
     }
-    report(&mut core, true);
+    report(&mut core, ears.lost_samples(), true);
     core.stats
 }
 
@@ -1052,8 +1418,23 @@ mod tests {
             std::fs::write(dir.path().join(f), b"not a model").unwrap();
         }
         let e = Pipeline::load(dir.path()).err().expect("not models");
-        assert!(e.starts_with("EWAKE: "), "{e}");
-        assert!(!e.contains(&*dir.path().to_string_lossy()), "the reason names the file, never its path: {e}");
+        assert!(e.starts_with("EWAKE: melspectrogram.onnx: "), "{e}");
+        let no_path = |e: &str| {
+            let d = dir.path().to_string_lossy();
+            let folder = dir.path().file_name().unwrap().to_string_lossy();
+            assert!(!e.contains(&*d) && !e.contains(&*folder) && !e.contains('\\') && !e.contains('/'), "the reason names the file, never its path: {e}");
+        };
+        no_path(&e);
+        // a file that cannot be opened (a folder of its name): the kind of failure, no path
+        std::fs::remove_file(dir.path().join(MEL_FILE)).unwrap();
+        std::fs::create_dir(dir.path().join(MEL_FILE)).unwrap();
+        let e = Pipeline::load(dir.path()).err().expect("not a file");
+        assert!(e.starts_with("EWAKE: melspectrogram.onnx: could not be read ("), "{e}");
+        no_path(&e);
+        // and one that is not there
+        std::fs::remove_dir(dir.path().join(MEL_FILE)).unwrap();
+        let e = Pipeline::load(dir.path()).err().expect("gone");
+        assert_eq!(e, "EWAKE: melspectrogram.onnx: could not be read (NotFound)");
     }
 
     #[test]
@@ -1120,6 +1501,9 @@ mod tests {
         let woke = core.hear(&vec![0.0; CHUNK * (WARM as usize + 6)], &mut s, t0).unwrap();
         assert_eq!(woke, Some(0.95));
         assert_eq!(s.seen, u32::from(WARM) + 3, "nothing is scored after the wake");
+        // what came after the waking chunk is kept for the talk, once
+        assert_eq!(core.rest().count(), CHUNK * 3);
+        assert_eq!(core.rest().count(), 0);
         assert_eq!((core.stats.wakes, core.stats.peak), (1, 0.95));
         // no listening for the quiet time, then again
         assert!(!core.may_listen(t0, false));
@@ -1208,6 +1592,186 @@ mod tests {
         assert_eq!((opens, closes), (3, 3), "opened after the talk, the wake and the hold; closed each time");
         assert_eq!(shared.state.load(Ordering::Acquire), ST_OFF);
         assert_eq!(shared.wakes.load(Ordering::Acquire), 1);
+    }
+
+    /// Ears a test feeds; counts how often they were opened and closed.
+    struct Fed {
+        feed: Arc<Mutex<VecDeque<f32>>>,
+        opens: Arc<AtomicU32>,
+        closes: Arc<AtomicU32>,
+    }
+
+    impl Ears for Fed {
+        fn open(&mut self) -> Result<(), String> {
+            self.opens.fetch_add(1, Ordering::AcqRel);
+            Ok(())
+        }
+        fn close(&mut self) {
+            self.closes.fetch_add(1, Ordering::AcqRel);
+        }
+        fn read(&mut self, out: &mut Vec<f32>) -> Result<(), String> {
+            out.extend(lock(&self.feed).drain(..));
+            Ok(())
+        }
+    }
+
+    fn until(what: &str, ok: impl Fn() -> bool) {
+        let end = Instant::now() + Duration::from_secs(5);
+        while !ok() {
+            assert!(Instant::now() < end, "{what} never came");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    #[test]
+    fn what_is_said_after_the_phrase_goes_to_the_talk_that_claims_the_wake() {
+        let wake = Wake::default();
+        let shared = wake.shared.clone();
+        wake.watch(Box::new(|_| true));
+        // the window comes to the front before the page hears of the wake
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let (o1, o2) = (order.clone(), order.clone());
+        wake.on_wake(Box::new(move || lock(&o1).push("front")));
+        wake.watch(Box::new(move |_| {
+            lock(&o2).push("event");
+            true
+        }));
+        let (opens, closes) = (Arc::new(AtomicU32::new(0)), Arc::new(AtomicU32::new(0)));
+        let stop = Arc::new(AtomicBool::new(false));
+        let (sh, st, op, cl) = (shared.clone(), stop.clone(), opens.clone(), closes.clone());
+        let th = std::thread::spawn(move || {
+            let mut ears = Fed { feed: sh.feed.clone(), opens: op, closes: cl };
+            *lock(&sh.waker) = Some(std::thread::current());
+            listen(&sh, &st, &|| false, cfg(0.5, 2, 500), &mut ears, &mut LevelScorer)
+        });
+        let state = |s: u8| shared.state.load(Ordering::Acquire) == s;
+        // the phrase (loud), and 1000 samples that came with its last chunk
+        let phrase = |rest: f32| {
+            let mut q = lock(&shared.feed);
+            q.extend(std::iter::repeat_n(30_000.0, CHUNK * (WARM as usize + 2)));
+            q.extend(std::iter::repeat_n(rest, 1000));
+        };
+        until("listening", || state(ST_LISTENING));
+        assert!(wake.claim().is_none(), "no wake, nothing to claim");
+        phrase(1234.0);
+        until("the wake", || state(ST_PAUSED));
+        assert_eq!(*lock(&order), vec!["front", "event"]);
+        // said right after the phrase: kept, never scored
+        lock(&shared.feed).extend(std::iter::repeat_n(500.0, 3200));
+        until("the tail took it", || lock(&shared.tail).samples.len() == 4200);
+        assert_eq!(closes.load(Ordering::Acquire), 0, "the microphone stays open for the talk");
+        // the talk starts: it is the wake's talk, once
+        let claim = wake.claim().expect("the wake's talk");
+        assert!(wake.claim().is_none(), "one talk per wake");
+        lock(&shared.feed).extend(std::iter::repeat_n(700.0, 800));
+        let got = claim.take();
+        let mut want = vec![1234i16; 1000];
+        want.extend(std::iter::repeat_n(500, 3200));
+        want.extend(std::iter::repeat_n(700, 800));
+        assert_eq!(got.len(), want.len());
+        assert!(got == want, "everything since the phrase, in order, up to the take");
+        // handed over: the listener let go of the microphone at once and keeps nothing
+        until("the microphone closed", || closes.load(Ordering::Acquire) == 1);
+        assert!(lock(&shared.tail).samples.is_empty());
+        let stats_wakes = shared.wakes.load(Ordering::Acquire);
+        assert_eq!(stats_wakes, 1, "what was said after the phrase is never scored");
+        // a second wake whose talk does not start (the claim is dropped): let go at once
+        until("listening again", || state(ST_LISTENING));
+        phrase(900.0);
+        until("the second wake", || state(ST_PAUSED));
+        let t = Instant::now();
+        drop(wake.claim().expect("claimed"));
+        until("the microphone closed again", || closes.load(Ordering::Acquire) == 2);
+        assert!(t.elapsed() < Duration::from_millis(1500), "not only after the unclaimed time: {:?}", t.elapsed());
+        assert!(lock(&shared.tail).samples.is_empty());
+        // a third wake nobody claims: the microphone closes on its own, and a late talk is no wake talk
+        until("listening a third time", || state(ST_LISTENING));
+        phrase(900.0);
+        until("the third wake", || state(ST_PAUSED));
+        let t = Instant::now();
+        until("the microphone closed on its own", || closes.load(Ordering::Acquire) == 3);
+        assert!(t.elapsed() >= TAIL_UNCLAIMED - Duration::from_millis(300), "{:?}", t.elapsed());
+        assert!(lock(&shared.tail).samples.is_empty());
+        lock(&shared.tail).woke = Instant::now().checked_sub(CLAIM_WAIT + Duration::from_secs(1));
+        assert!(wake.claim().is_none(), "a talk long after the wake is not its talk");
+        stop.store(true, Ordering::Release);
+        th.thread().unpark();
+        let stats = th.join().unwrap();
+        assert_eq!(stats.wakes, 3);
+    }
+
+    #[test]
+    fn the_page_s_hold_drops_what_was_kept_after_a_wake() {
+        let shared = Wake::default().shared;
+        let t0 = Instant::now();
+        shared.tail_begin(t0, [1.0f32, 2.0].into_iter());
+        assert!(shared.tail_feed(&[3.0], t0, false));
+        assert_eq!(lock(&shared.tail).samples.iter().copied().collect::<Vec<_>>(), vec![1, 2, 3]);
+        // only the last three seconds are kept
+        assert!(shared.tail_feed(&vec![9.0; TAIL_MAX], t0, false));
+        assert_eq!(lock(&shared.tail).samples.len(), TAIL_MAX);
+        assert_eq!(lock(&shared.tail).samples.front(), Some(&9));
+        // Claude's dictation starts, Nova is switched off: nothing is kept
+        assert!(!shared.tail_feed(&[4.0], t0, true));
+        assert!(lock(&shared.tail).samples.is_empty());
+        assert!(!shared.tail_feed(&[5.0], t0, false), "over stays over");
+        // a claimed one the talk never takes ends too
+        shared.tail_begin(t0, std::iter::empty());
+        lock(&shared.tail).claimed = true;
+        assert!(shared.tail_feed(&[1.0], t0 + TAIL_UNCLAIMED, false), "claimed: it waits for the talk's microphone");
+        assert!(!shared.tail_feed(&[1.0], t0 + TAIL_CLAIMED, false));
+    }
+
+    #[test]
+    fn one_helm_listens_and_another_takes_over_when_it_stops() {
+        let name = format!("Local\\Helm.NovaWake.test.{}", std::process::id());
+        let mine = Lease::take(&name).unwrap().expect("nobody holds it");
+        // another thread stands for another Helm (Windows lets a thread take its own mutex twice)
+        let n = name.clone();
+        assert!(std::thread::spawn(move || Lease::take(&n).unwrap().is_none()).join().unwrap(), "held: the other does not listen");
+        // the other waits, says so, and takes over as soon as this one lets go
+        let shared = Wake::default().shared;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (sh, st, n) = (shared.clone(), stop.clone(), name.clone());
+        let other = std::thread::spawn(move || lease(&sh, &st, &n).map(|l| l.is_some()));
+        until("the other waits", || shared.state.load(Ordering::Acquire) == ST_OTHER);
+        drop(mine);
+        other.thread().unpark();
+        assert_eq!(other.join().unwrap(), Some(true), "took over");
+        // a waiting Helm whose switch goes off stops waiting
+        let mine = Lease::take(&name).unwrap().expect("free again: the other's thread ended");
+        let (sh, st, n) = (shared.clone(), stop.clone(), name.clone());
+        shared.set_state(ST_STARTING);
+        let other = std::thread::spawn(move || lease(&sh, &st, &n).map(|l| l.is_some()));
+        until("the other waits again", || shared.state.load(Ordering::Acquire) == ST_OTHER);
+        stop.store(true, Ordering::Release);
+        other.thread().unpark();
+        assert_eq!(other.join().unwrap(), None);
+        drop(mine);
+        // a Helm that died holding it (its thread never let go): the next one takes it
+        let n = name.clone();
+        std::thread::spawn(move || std::mem::forget(Lease::take(&n).unwrap().expect("free")))
+            .join()
+            .unwrap();
+        assert!(Lease::take(&name).unwrap().is_some(), "an abandoned mutex is taken over");
+    }
+
+    #[test]
+    fn a_panic_in_the_listener_ends_it_and_never_helm() {
+        let shared = Wake::default().shared;
+        shared.alive.store(true, Ordering::Release);
+        shared.set_state(ST_LISTENING);
+        shared.tail_begin(Instant::now(), [1.0f32].into_iter());
+        guarded(&shared, || panic!("a model went wrong"));
+        assert_eq!(state_word(shared.state.load(Ordering::Acquire)), "error");
+        assert!(!shared.alive.load(Ordering::Acquire));
+        assert!(!lock(&shared.tail).capturing && lock(&shared.tail).samples.is_empty());
+        // a body that ends by itself leaves its own state
+        shared.alive.store(true, Ordering::Release);
+        shared.set_state(ST_OFF);
+        guarded(&shared, || {});
+        assert_eq!(state_word(shared.state.load(Ordering::Acquire)), "off");
+        assert!(!shared.alive.load(Ordering::Acquire));
     }
 
     #[test]
@@ -1483,6 +2047,83 @@ mod tests {
         assert!(stats.top > 0.9, "the highest score was {}", stats.top);
     }
 
+    /// The microphone's whole path on the real model: the phrase as a 48 kHz stereo 16-bit
+    /// device brings it (10 ms at a time into the ring), taken every 60 ms, resampled to 16 kHz
+    /// and scored. It wakes once, and nothing is lost on the way.
+    #[test]
+    fn the_phrase_wakes_through_the_48_khz_ring_and_the_resampler() {
+        let Some(dir) = models(WORD_FILE) else { return };
+        let mut p = Pipeline::load(&dir).expect("the models load");
+        let mut said = vec![0.0; MIC_RATE as usize / 2];
+        said.extend(wav("hey-nova-1.wav"));
+        said.extend(vec![0.0; MIC_RATE as usize]);
+        // what the device hears: 48 kHz, -1..1
+        let unit: Vec<f32> = said.iter().map(|s| s / 32768.0).collect();
+        let mut hi = Vec::new();
+        nova_audio::Rate::new(MIC_RATE, 48_000).unwrap().push(&unit, &mut hi);
+        assert!(hi.len() > unit.len() * 3 - 4800, "{} from {}", hi.len(), unit.len());
+        let ring = Ring::new(48_000 * RING_SECS);
+        let mut rate = nova_audio::Rate::new(48_000, MIC_RATE).unwrap();
+        let (mut tail, mut raw, mut res, mut out) = (0usize, Vec::new(), Vec::new(), Vec::new());
+        let mut core = Core::new(Cfg::of(&NovaWake::default()));
+        core.fresh(&mut p);
+        let (mut wakes, mut lost, mut heard, t) = (0, 0, 0, Instant::now());
+        for (i, block) in hi.chunks(480).enumerate() {
+            let stereo: Vec<i16> = block.iter().flat_map(|s| [(s * 32767.0) as i16; 2]).collect();
+            ring.write::<i16>(&stereo, 2);
+            if i % 6 == 5 {
+                out.clear();
+                lost += pull(&ring, &mut tail, &mut rate, &mut raw, &mut res, &mut out);
+                heard += out.len();
+                if core.hear(&out, &mut p, t).unwrap().is_some() {
+                    wakes += 1;
+                    core.fresh(&mut p);
+                }
+            }
+        }
+        assert_eq!(lost, 0);
+        assert!(heard > said.len() - CHUNK * 2, "{heard} of {} samples came through", said.len());
+        assert_eq!(wakes, 1, "the highest score was {}", core.stats.top);
+        assert!(core.stats.top > 0.9, "{}", core.stats.top);
+    }
+
+    /// What a wake's talk has to bridge on this PC: how long the talk's speaker and microphone
+    /// take to open and to bring the first frame (the page's part, from the wake event to
+    /// `nova_start`, comes on top; the app's log has the whole of it as `since_wake_ms`).
+    /// Before the hand-over all of it was lost; now the listener keeps hearing until the talk's
+    /// microphone brings its first frame. Opens the default devices, plays nothing, keeps nothing: by hand
+    /// only (`-- --ignored --nocapture --test-threads=1`).
+    #[test]
+    #[ignore]
+    fn the_gap_a_wake_talk_bridges() {
+        use nova_audio::{Mic, Speaker};
+        let t = Instant::now();
+        let mut spk = nova_audio::CpalSpeaker::new();
+        if let Err(e) = spk.start(None) {
+            eprintln!("SKIPPED: no speaker ({e})");
+            return;
+        }
+        let spk_ms = t.elapsed().as_millis();
+        let (tx, mut rx) = tokio::sync::mpsc::channel(64);
+        let mut mic = nova_audio::CpalMic::new();
+        if let Err(e) = mic.start(None, tx) {
+            spk.stop();
+            eprintln!("SKIPPED: no microphone ({e})");
+            return;
+        }
+        let open_ms = t.elapsed().as_millis();
+        let first = rx.blocking_recv().is_some();
+        let frame_ms = t.elapsed().as_millis();
+        mic.stop();
+        spk.stop();
+        assert!(first, "the microphone brought a frame");
+        println!(
+            "wake gap: speaker open {spk_ms} ms, microphone open at {open_ms} ms, its first 40 ms frame at {frame_ms} ms; \
+             before the hand-over everything said until then was lost (plus the listener's poll, up to {} ms), now nothing",
+            POLL.as_millis()
+        );
+    }
+
     /// This process's CPU time so far (all its threads).
     fn cpu_time() -> Duration {
         use windows::Win32::Foundation::FILETIME;
@@ -1543,7 +2184,6 @@ mod tests {
         let secs = 30;
         let (stats, wall, cpu, state) = std::thread::scope(|s| {
             let th = s.spawn(|| {
-                below_normal();
                 let mut ears = MicEars::new(None);
                 listen(&wake.shared, &stop, &|| false, Cfg::of(&NovaWake::default()), &mut ears, &mut p)
             });

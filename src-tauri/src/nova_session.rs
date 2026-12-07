@@ -34,6 +34,13 @@
 //! after the setup is answered); a drop of that reconnect throws them away. The text rung keeps
 //! its style until the next session.
 //!
+//! A talk the wake word started (`Env::wake`, from `nova_wake::Claim`): a soft chime plays first
+//! (`chime`, through the talk's own speaker, so the echo canceller knows it), what was said
+//! since the phrase comes in ahead of the microphone's first frame (`bridge`: the listener
+//! keeps hearing until the talk's own microphone brings sound), the system text tells Nova to end the
+//! talk when nobody speaks to her (`WAKE_RULE`), and a talk in which Google heard no words
+//! within `WAKE_WAIT` of going live ends `quiet` (a false wake never streams the room for long).
+//!
 //! Logs: states of the session, rung, counts, timings, levels and failure kinds only; tool names
 //! only as Helm's fixed words (`nova_live::tool_word`); never transcripts, prompts, arguments,
 //! results, device names or keys.
@@ -63,6 +70,8 @@ use crate::nova_usage::{self, Meter, SavePlan};
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
 pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude: call open_claude with the user's instructions. Some actions need the user's spoken approval: when a tool answers needs_approval, ask the user to say the phrase exactly, wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When nothing in your tools does what the user asks, say you cannot do that yet.";
+/// After the rules above in a Live talk the wake word started: a false wake ends at once.
+pub const WAKE_RULE: &str = "This talk was started by the wake phrase \"Hey Nova\", which Helm can also hear by mistake in other people's talk, a video or a song. If what you hear is not said to you, say nothing at all and call end_conversation at once.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
 pub const TALK_RULE: &str = "Right now you can only talk: you cannot act in Helm. If asked to do something, say that you can only talk right now.";
 /// The system instruction of the `voice` sample.
@@ -81,6 +90,13 @@ pub const QUIET: Duration = Duration::from_secs(20);
 pub(crate) const HEARD_CAP: Duration = Duration::from_secs(600);
 /// The microphone kept before the first setup is answered (oldest dropped), sent right after.
 const EARLY_MAX: Duration = Duration::from_secs(3);
+/// A talk the wake word started in which Google heard no words this long after it went live
+/// ends `quiet`...
+pub const WAKE_WAIT: Duration = Duration::from_secs(8);
+/// ...unless a voice sounded this recently (the user is in the middle of a sentence)...
+const WAKE_VOICE: Duration = Duration::from_millis(1_500);
+/// ...and at the latest after this, however loud the room is.
+pub const WAKE_CAP: Duration = Duration::from_secs(15);
 /// The waits before the reconnects in a row (`RECONNECTS` of them).
 const BACKOFF: [Duration; 3] = [Duration::from_millis(500), Duration::from_secs(1), Duration::from_secs(2)];
 /// The same in sandbox mode.
@@ -497,6 +513,57 @@ impl Drop for Slot {
     }
 }
 
+/// The cue of a talk the wake word started: two soft rising notes, 190 ms, made here (no file).
+/// 24 kHz mono for `Speaker::push`. It tells the user the microphone is live.
+pub fn chime() -> Vec<i16> {
+    const RATE: f32 = nova_audio::SPEAKER_RATE as f32;
+    // (Hz, seconds): A5 then E6
+    let notes = [(880.0f32, 0.08f32), (1318.5, 0.11)];
+    let mut out = Vec::new();
+    for (hz, secs) in notes {
+        let n = (RATE * secs) as usize;
+        // 8 ms in, the rest a slow fade: no click at either end
+        let rise = (RATE * 0.008) as usize;
+        for i in 0..n {
+            let env = if i < rise { i as f32 / rise as f32 } else { 1.0 - (i - rise) as f32 / (n - rise) as f32 };
+            let s = (std::f32::consts::TAU * hz * i as f32 / RATE).sin();
+            // about a sixth of full scale: heard, never startling
+            out.push((s * env * env.sqrt() * 5_200.0) as i16);
+        }
+    }
+    out
+}
+
+/// What was said since the wake phrase (16 kHz mono; `nova_wake::Claim::take`), asked for when
+/// the talk's own microphone brings its first frame. Dropped unasked when the talk does not
+/// start, or ends before that.
+pub type EarlySrc = Box<dyn FnOnce() -> Vec<i16> + Send + Sync>;
+
+/// The microphone of a talk the wake word started: frames pass through as they come, and when
+/// the first one comes, what the listener heard since the phrase goes ahead of it, as frames
+/// of the same size. Both microphones heard the moment of that first frame, so a frame's
+/// length comes off the end of what is handed over; a rest shorter than a frame comes off
+/// its start. Ends when either side closes.
+async fn bridge(mut rx: mpsc::Receiver<MicEvent>, tx: mpsc::Sender<MicEvent>, take: EarlySrc) {
+    let mut take = Some(take);
+    while let Some(e) = rx.recv().await {
+        if matches!(e, MicEvent::Frame(_))
+            && let Some(take) = take.take()
+        {
+            let handed = take();
+            let keep = handed.len().saturating_sub(nova_audio::FRAME);
+            for f in handed[keep % nova_audio::FRAME..keep].as_chunks::<{ nova_audio::FRAME }>().0 {
+                if tx.send(MicEvent::Frame(f.to_vec())).await.is_err() {
+                    return;
+                }
+            }
+        }
+        if tx.send(e).await.is_err() {
+            return;
+        }
+    }
+}
+
 /// A conversation, or a sample (one short reply that speaks and closes; no microphone, no events).
 pub enum Mode {
     Talk,
@@ -524,6 +591,8 @@ pub struct Env {
     /// The page's tool declarations (`nova_live::tool_list`); a conversation's Live setups
     /// declare them, a sample and the text rung never do.
     pub tools: Vec<serde_json::Value>,
+    /// The wake word started this talk (taken by `prepare`).
+    pub wake: Option<EarlySrc>,
 }
 
 /// The persona's paragraph, then the phase 2 rules, then what Nova can do: act through its
@@ -544,6 +613,10 @@ pub fn prepare(
     mut spk: Box<dyn Speaker>,
     sink: Sink,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
+    let mut env = env;
+    // dropped unasked on any error below: the wake word listener then lets go of what it kept
+    let wake_src = env.wake.take();
+    let wake = wake_src.is_some();
     let (id, stop, results, restyle_rx, hush_rx) = nova.claim()?;
     let slot = nova.slot(id);
     let opened = (|| {
@@ -647,11 +720,26 @@ pub fn prepare(
         key: String::new(),
         counted: false,
         turn_tokens: 0,
+        wake,
+        addressed: false,
+        wake_from: now,
     };
     let has_mic = s.mic.is_some();
     Ok(async move {
         if has_mic {
             s.emit(NovaEvent::Mic { on: true });
+        }
+        if s.wake {
+            // the microphone is live from here: the user hears it
+            s.spk.push(&chime());
+            s.spk.end_turn();
+            tracing::info!(area = "nova", "nova wake talk");
+            // what was said since the phrase comes in ahead of the microphone's first frame
+            if let (Some(rx), Some(take)) = (s.mic_rx.take(), wake_src) {
+                let (tx, bridged) = mpsc::channel(64);
+                s.mic_rx = Some(bridged);
+                tokio::spawn(bridge(rx, tx, take));
+            }
         }
         if mic_default {
             s.notice("device", MIC_DEFAULT_TEXT.to_string());
@@ -893,9 +981,16 @@ struct Session {
     /// The tokens of the reply going on: its last `usageMetadata`, added once at its
     /// `turnComplete` (or when the link ends), so several reports in one reply count once.
     turn_tokens: u64,
+    /// The wake word started this talk.
+    wake: bool,
+    /// Google heard words in it (a wake's talk with none ends after `WAKE_WAIT`).
+    addressed: bool,
+    /// When a wake's talk went live first (`WAKE_WAIT` counts from here).
+    wake_from: Instant,
 }
 
 impl Session {
+
     fn emit(&mut self, e: NovaEvent) {
         self.ui.emit(e);
     }
@@ -1084,7 +1179,12 @@ impl Session {
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
                     let acts = !self.env.tools.is_empty();
-                    (self.env.prefs.voice.clone(), system_text(&self.env.prefs, acts), self.env.tools.clone())
+                    let mut system = system_text(&self.env.prefs, acts);
+                    if self.wake {
+                        system.push(' ');
+                        system.push_str(WAKE_RULE);
+                    }
+                    (self.env.prefs.voice.clone(), system, self.env.tools.clone())
                 }
                 Mode::Sample { voice, system, .. } => (voice.clone(), system.clone(), Vec::new()),
             };
@@ -1343,6 +1443,9 @@ impl Session {
                     tools_bytes = self.tools_bytes,
                     "nova setup"
                 );
+                if !self.was_live {
+                    self.wake_from = now;
+                }
                 self.live = true;
                 self.was_live = true;
                 self.usage_begin(self.rung);
@@ -1414,6 +1517,7 @@ impl Session {
             }
             ServerMsg::Heard(t) => {
                 self.last_heard = now;
+                self.addressed = true;
                 // the words of the user's turn; a late piece (it often comes after the reply began)
                 // joins them, and a reply to only "stop" is cut while it has just begun
                 self.utter.push_str(&t);
@@ -1720,6 +1824,21 @@ impl Session {
         {
             self.set_state("thinking");
         }
+        // a talk the wake word started in which Google heard no words: over after `WAKE_WAIT`
+        // (not in the middle of the user's sentence), at the latest after `WAKE_CAP`
+        if talk
+            && self.wake
+            && !self.addressed
+            && self.live
+            && !playing
+            && !self.in_turn
+            && self.pending.is_empty()
+            && self.goodbye_at.is_none()
+            && ((now - self.wake_from >= WAKE_WAIT && now - self.last_voice >= WAKE_VOICE) || now - self.wake_from >= WAKE_CAP)
+        {
+            tracing::info!(area = "nova", ms = (now - self.wake_from).as_millis() as u64, "nova wake talk ends: no words heard");
+            return Some("quiet");
+        }
         // quiet: no voice (over the noise floor), no heard piece and no playback for `quiet`;
         // or no heard piece at all for `HEARD_CAP` (a loud room Google hears no words in)
         // never while the page runs a tool call (it has `TOOL_WAIT` to answer)
@@ -1801,19 +1920,23 @@ fn app_env(sandbox: bool) -> Env {
         quiet: if sandbox { SANDBOX_QUIET } else { QUIET },
         now: unix_now,
         tools: Vec::new(),
+        wake: None,
     }
 }
 
 /// `nova_start`: a conversation with the saved prefs and the page's tools (`nova_live::tool_list`;
-/// sandbox mode: fakes and the scripted link).
+/// sandbox mode: fakes and the scripted link). `wake`: the wake word started it (what was said
+/// since the phrase; see the module's notes).
 pub fn start_talk(
     nova: &Arc<Nova>,
     tools: Vec<serde_json::Value>,
     sink: Sink,
+    wake: Option<EarlySrc>,
 ) -> Result<impl Future<Output = &'static str> + Send + use<>, String> {
     let sandbox = crate::e2e::active();
     let mut env = app_env(sandbox);
     env.tools = tools;
+    env.wake = wake;
     let (mic, spk): (Box<dyn Mic>, Box<dyn Speaker>) = if sandbox {
         (Box::new(sandbox_mic()), Box::new(nova_audio::FakeSpeaker::draining()))
     } else {
@@ -2031,6 +2154,7 @@ mod tests {
             quiet: QUIET,
             now: || NOON,
             tools: Vec::new(),
+            wake: None,
         };
         (env, crx, setups)
     }
@@ -2937,6 +3061,7 @@ mod tests {
             quiet: SANDBOX_QUIET,
             now: || NOON,
             tools: sandbox_tools(),
+            wake: None,
         };
         let (etx, mut rx) = mpsc::unbounded_channel();
         let fut = prepare(&nova, env, Mode::Talk, Some(Box::new(sandbox_mic())), Box::new(FakeSpeaker::draining()), Box::new(move |e| etx.send(e).is_ok()))
@@ -3536,6 +3661,155 @@ mod tests {
         assert_eq!(r.notices()[0].0, "failed");
     }
 
+    // ---- a talk the wake word started -----------------------------------------------------
+
+    /// A talk the wake word started, with `handed` said since the phrase.
+    fn rig_wake(handed: Vec<i16>) -> Rig {
+        let (mut env, conns, setups) = env_with(&["A", "B"], vec![], NovaPrefs::default());
+        env.wake = Some(Box::new(move || handed));
+        start_rig(Arc::new(Nova::default()), env, conns, setups, TestText::default(), TestVoice::default())
+    }
+
+    #[test]
+    fn the_chime_is_short_soft_and_ends_in_silence() {
+        let c = chime();
+        let ms = c.len() * 1000 / nova_audio::SPEAKER_RATE as usize;
+        assert!((150..=250).contains(&ms), "{ms} ms");
+        let peak = c.iter().map(|s| s.unsigned_abs()).max().unwrap();
+        assert!((2_000..=6_000).contains(&peak), "a sixth of full scale at most: {peak}");
+        // no click: it starts and ends at nothing
+        assert!(c[0].abs() < 50 && c[c.len() - 1].abs() < 50, "{} {}", c[0], c[c.len() - 1]);
+        assert_eq!(c, chime(), "the same every time");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wake_talk_chimes_sends_what_was_said_since_the_phrase_and_tells_nova() {
+        // three frames and a bit, heard by the listener between the phrase and the first frame of
+        // the talk's own microphone
+        let f = nova_audio::FRAME;
+        let handed: Vec<i16> = (0..f * 3 + 100).map(|i| [11, 22, 33, 55][i / f]).collect();
+        let mut r = rig_wake(handed);
+        let mut c = r.conn().await;
+        let setup = c.sent().await;
+        // Nova is told how the talk started, after everything else
+        let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
+        assert_eq!(sys, format!("{} {}", system_text(&NovaPrefs::default(), false), WAKE_RULE));
+        // the chime is the first thing on the speaker, as a whole turn
+        assert_eq!(r.spk().pushed, chime());
+        assert_eq!(r.spk().turn_ends, 1);
+        r.spk().playing = false;
+        // the microphone's first frame: what was handed over goes ahead of it, in whole frames; the
+        // last frame's length of it is the moment both microphones heard, so it comes off the end
+        // (and the 100 samples that fill no frame off the start)
+        r.mic(MicEvent::Frame(vec![44; f]));
+        r.mic(MicEvent::Frame(vec![45; f]));
+        sleep_ms(40).await;
+        assert!(c.out.try_recv().is_err(), "nothing is sent before the setup is answered");
+        c.msg(ServerMsg::SetupComplete).await;
+        r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+        let mut sent = Vec::new();
+        while let Ok(t) = c.out.try_recv() {
+            let m: Value = serde_json::from_str(&t).unwrap();
+            let b = base64::engine::general_purpose::STANDARD.decode(m["realtimeInput"]["audio"]["data"].as_str().expect("audio")).unwrap();
+            assert_eq!(b.len(), f * 2, "whole frames only");
+            sent.push((first_sample(&m), i16::from_le_bytes([b[b.len() - 2], b[b.len() - 1]])));
+        }
+        assert_eq!(sent, vec![(11, 22), (22, 33), (44, 44), (45, 45)]);
+        r.nova.stop();
+        r.end().await;
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wake_talk_with_no_words_ends_quiet_after_eight_seconds() {
+        let mut r = rig_wake(Vec::new());
+        let (_c, _) = r.live().await;
+        r.spk().playing = false;
+        let t0 = Instant::now();
+        assert_eq!(r.end().await, "quiet");
+        let after = t0.elapsed();
+        assert!(after >= WAKE_WAIT - Duration::from_millis(100) && after < WAKE_WAIT + Duration::from_millis(200), "{after:?}");
+        // a talk a click started waits the usual 20 s
+        let mut r = rig(vec![]);
+        let (_c, _) = r.live().await;
+        let t0 = Instant::now();
+        assert_eq!(r.end().await, "quiet");
+        assert!(t0.elapsed() >= QUIET - Duration::from_millis(100), "{:?}", t0.elapsed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn words_keep_a_wake_talk_and_a_sentence_at_the_limit_is_not_cut() {
+        // Google heard words: the talk is a talk, with the usual quiet end
+        let mut r = rig_wake(Vec::new());
+        let (c, _) = r.live().await;
+        r.spk().playing = false;
+        let t0 = Instant::now();
+        sleep_ms(3_000).await;
+        c.msg(ServerMsg::Heard("what time is it".into())).await;
+        assert_eq!(r.end().await, "quiet");
+        assert!(t0.elapsed() >= QUIET, "{:?}", t0.elapsed());
+        // a voice just before the limit, no words from Google yet: it ends 1.5 s after the voice
+        let mut r = rig_wake(Vec::new());
+        let (_c, _) = r.live().await;
+        r.spk().playing = false;
+        let t0 = Instant::now();
+        sleep_ms(7_000).await;
+        for _ in 0..10 {
+            r.mic(voice(0.6));
+            sleep_ms(40).await;
+        }
+        assert_eq!(r.end().await, "quiet");
+        let after = t0.elapsed();
+        assert!(after >= Duration::from_millis(8_700) && after < Duration::from_millis(9_300), "{after:?}");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_loud_room_ends_a_wake_talk_at_the_cap() {
+        let mut r = rig_wake(Vec::new());
+        let (_c, _) = r.live().await;
+        r.spk().playing = false;
+        let t0 = Instant::now();
+        // a voice every second: the floor never takes it for the room
+        let tap = r.tap.clone();
+        let talker = tokio::spawn(async move {
+            loop {
+                let tx = tap.lock().unwrap().clone();
+                let Some(tx) = tx else { break };
+                for _ in 0..5 {
+                    let _ = tx.try_send(voice(0.7));
+                    sleep_ms(40).await;
+                }
+                sleep_ms(800).await;
+            }
+        });
+        assert_eq!(r.end().await, "quiet");
+        let after = t0.elapsed();
+        assert!(after >= WAKE_WAIT && after < WAKE_CAP + Duration::from_millis(200), "{after:?}");
+        talker.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_wake_talk_that_does_not_start_lets_go_of_what_was_kept() {
+        use std::sync::atomic::AtomicBool;
+        struct Gone(Arc<AtomicBool>);
+        impl Drop for Gone {
+            fn drop(&mut self) {
+                self.0.store(true, Ordering::Release);
+            }
+        }
+        let (gone, asked) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)));
+        let (mut env, _conns, _setups) = env_with(&[], vec![], NovaPrefs::default());
+        let (g, a) = (Gone(gone.clone()), asked.clone());
+        env.wake = Some(Box::new(move || {
+            let _g = &g;
+            a.store(true, Ordering::Release);
+            Vec::new()
+        }));
+        let nova = Arc::new(Nova::default());
+        let e = prepare(&nova, env, Mode::Talk, Some(Box::new(FakeMic::new(Vec::new()))), Box::new(FakeSpeaker::new()), Box::new(|_| true)).err();
+        assert_eq!(e.as_deref(), Some("ENOKEY"));
+        assert!(gone.load(Ordering::Acquire) && !asked.load(Ordering::Acquire), "dropped, never asked");
+    }
+
     #[tokio::test(start_paused = true)]
     async fn mic_lost_ends_with_notice() {
         let mut r = rig(vec![]);
@@ -3828,6 +4102,7 @@ mod tests {
                 quiet: SANDBOX_QUIET,
                 now: || NOON,
                 tools: sandbox_tools(),
+                wake: None,
             };
             let (etx, events) = mpsc::unbounded_channel();
             let fut = prepare(
