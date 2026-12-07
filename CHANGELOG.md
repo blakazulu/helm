@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- Right-click Nova, or the NOVA AI button, for Nova's menu: start or end a talk, hide or show Nova, show what you and Nova say, Wake on Hey Nova (once its model is installed) and Nova settings. On the button, the menu key or Shift+F10 opens it too.
 - Full screen: F11 gives Helm the whole screen, from anywhere, a terminal included. The top bar slides away and comes back while the pointer rests at the top edge of the screen; during a talk with Nova it stays, so the red NOVA AI button is always in sight. F11 again, or the top bar's restore button, leaves full screen and the window is as it was before, maximized or not; Esc does not leave it. A short note says how to leave, Full screen is also at the end of the board's right-click menu, and Nova can do it ("go full screen"). In the demo it is the browser's full screen.
 
 - The sidebar can be hidden completely: Ctrl+Shift+B (changeable in Settings > Keyboard shortcuts), or Hide sidebar in the right-click menu of the sidebar and of the rail, takes the sidebar and the rail away so the board has the whole width. Rest the pointer at the middle of the window's left edge and a small arrow appears; a click on it, Ctrl+Shift+B or Ctrl+B brings the sidebar back the way it was, open or as the rail. Helm remembers it across restarts, and Nova can do it too ("hide the sidebar"). Show in sidebar, and a Ctrl+click on a folder link in a terminal, bring a hidden sidebar back first.
