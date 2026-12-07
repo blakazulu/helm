@@ -28,7 +28,7 @@ const OFFER = {
 
 /** Replaces the bridge calls the popup makes with ones the test controls, and sets what is "running". */
 async function fake(page: Page, counts = { working: 0, terms: 0 }) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   await js(
     page,
     `window.__up={calls:[],dl:null};
@@ -347,7 +347,7 @@ test.describe('the update check and Settings > About', { tag: ['@app', '@update'
 
   /** Counts the check calls the page makes and answers with `answer`; the switch starts as `on`. */
   async function bridge(page: Page, answer: unknown, on = true) {
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     await js(
       page,
       `window.__ck={manual:[],sets:[]};UP.started=false;

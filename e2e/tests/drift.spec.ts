@@ -22,7 +22,7 @@ const bodies: [string, Body][] = [];
 /** Drift off, a live terminal (a new one when an earlier test closed them all; the app is shared by the file's
  *  tests), no Claude window (the demo's scripted Claude would pause the game) and the sidebar at rest. */
 async function ready(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   await js(page, "drStop();for(const t of tiles.filter(t=>t.kind==='agent'))closeTile(t);if(!tiles.some(t=>t.kind==='term'&&t.state!=='dead'))newTerm();true");
   await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
   await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(0);

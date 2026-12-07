@@ -21,7 +21,7 @@ const run = (page: Page, name: string, args: unknown) =>
 const landed = (page: Page) => js<boolean>(page, '!NOVA.fly&&!document.querySelector(".nova-fly")');
 
 async function shown(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);

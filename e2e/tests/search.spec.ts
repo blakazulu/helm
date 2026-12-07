@@ -3,6 +3,13 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
 
+/** Gives the first terminal the keys with a real click on a blank spot (its bottom row, right of the middle): the middle
+ *  can be a path link in the demo's output, whose menu would take the focus. */
+async function clickTerm(page: Page, sel = 'section.tile .xterm') {
+  const box = (await page.locator(sel).first().boundingBox())!;
+  await page.locator(sel).first().click({ position: { x: Math.round(box.width * 0.62), y: Math.round(box.height - 6) } });
+}
+
 /**
  * Spotlight search (round 9, variant 1): one centered bar for file names (Shift twice) and search in
  * files (Ctrl+Shift+F). In the app it runs on Rust (the file name index under the sidebar root, kept
@@ -192,7 +199,7 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
 }]);
 
 bodies.push(['Shift twice stays with a terminal unless Settings > Search allows it', async (page, errors, w) => {
-  await page.locator('section.tile .xterm').first().click();
+  await clickTerm(page);
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
   await shiftTwice(page);
   await page.waitForTimeout(150);
@@ -207,7 +214,7 @@ bodies.push(['Shift twice stays with a terminal unless Settings > Search allows 
   await expect(sw).toHaveAttribute('aria-checked', 'true');
   await page.keyboard.press('Escape');
   await expect(page.locator('.prefs')).toHaveCount(0);
-  await page.locator('section.tile .xterm').first().click();
+  await clickTerm(page);
   await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
   await shiftTwice(page);
   await expect(bar(page)).toHaveClass(/\bon\b/);
@@ -248,7 +255,7 @@ bodies.push(['Ctrl+Shift+F opens search in files; Tab, "/" and "#" switch; Backs
     await page.keyboard.press('Escape');
   }
   // works from a terminal too
-  await page.locator('section.tile .xterm').first().click();
+  await clickTerm(page);
   await page.keyboard.press('Control+Shift+KeyF');
   await expect(bar(page)).toHaveAttribute('data-mode', 'content');
   await page.keyboard.press('Escape');

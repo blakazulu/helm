@@ -153,13 +153,13 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
   });
   test('the Nova step spotlights Nova and puts it back after the tour', async ({ app }) => {
     const { page } = app;
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     await novaStep(page);
     expect(app.consoleErrors).toEqual([]);
   });
   test('the Nova step takes a key: one that works says so and is in Settings, a refused one says why and is not kept', async ({ app }) => {
     const { page } = app;
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     const noKeys = () => js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
     await noKeys();
     try {

@@ -26,7 +26,7 @@ const bodies: [string, Body][] = [];
 /** Waits for a live terminal; in the app, Claude windows then run a plain shell instead of Claude Code. */
 async function ready(page: Page, w: World) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
   if (w === 'app') await js(page, 'makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env)');
 }

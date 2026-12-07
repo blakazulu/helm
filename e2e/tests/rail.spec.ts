@@ -7,6 +7,13 @@ import { expect, logFiles, sandboxLogs, smallWindows, test, typeText } from '../
 import { launchApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
+/** Gives the first terminal the keys with a real click on a blank spot (its bottom row, right of the middle): the middle
+ *  can be a path link in the demo's output, whose menu would take the focus. */
+async function clickTerm(page: Page, sel = 'section.tile .xterm') {
+  const box = (await page.locator(sel).first().boundingBox())!;
+  await page.locator(sel).first().click({ position: { x: Math.round(box.width * 0.62), y: Math.round(box.height - 6) } });
+}
+
 /**
  * The sidebar's rail of projects (round 4, variant 1): drag the edge to resize
  * (220 to 420 px, rubber-banded past them, double-click for 250, remembered),
@@ -119,7 +126,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     // a terminal has the keys: Ctrl+B is the shell's
-    await page.locator('section.tile .xterm-screen').first().click();
+    await clickTerm(page, 'section.tile .xterm-screen');
     await page.keyboard.press('Control+b');
     await page.waitForTimeout(400);
     expect(await collapsed(page)).toBe(false);
@@ -466,7 +473,7 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
   test('Ctrl+B folds only when a terminal does not have the keys', async ({ app }) => {
     const { page } = app;
     await expect(page.locator('section.tile .xterm')).toHaveCount(1, { timeout: 20_000 });
-    await page.locator('section.tile .xterm-screen').first().click();
+    await clickTerm(page, 'section.tile .xterm-screen');
     await page.keyboard.press('Control+b');
     await page.waitForTimeout(400);
     expect(await collapsed(page)).toBe(false);

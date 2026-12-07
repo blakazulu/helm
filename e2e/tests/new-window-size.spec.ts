@@ -16,7 +16,7 @@ const bodies: [string, Body][] = [];
 
 async function ready(page: Page, w: World) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
   // Claude windows run a plain shell in the app
   if (w === 'app') await js(page, 'makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env)');

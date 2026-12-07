@@ -32,7 +32,7 @@ const still = async (page: Page, step: string) => {
 
 async function ready(page: Page, w: World) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
   await js(page, SAMPLER);
 }

@@ -287,13 +287,13 @@ bodies.push(['every way to the old Google AI keys section opens Nova with its ke
 test.describe('Settings > Nova, one page with Apply (app)', { tag: ['@nova', '@settings', '@app'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => {
-    await expect.poll(() => js<boolean>(app.page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(app.page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     await body(app.page, app.consoleErrors, 'app');
   });
 
   test('Play: loading at once, then playing, then idle; a replay is kept and makes no request; a pick warms its sample', async ({ app }) => {
     const { page } = app;
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     await js(page, "desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>desktop.helm.novaKeyAdd('Main','ok-1234')).then(()=>true)");
     await js(page, "NOVA.lang='en';true");
     try {

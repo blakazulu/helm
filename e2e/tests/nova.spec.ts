@@ -46,7 +46,7 @@ async function openKeys(page: Page) {
 
 /** Removes every key through the bridge (no dialog), then opens Settings > Nova's keys on an empty list. */
 async function fresh(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
   await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
   await openKeys(page);
   await expect(page.locator('.prefs .nova-none')).toBeVisible();
@@ -248,7 +248,7 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
 
   test('the studio shows every voice with its description, and the Female filter', async ({ app }) => {
     const { page } = app;
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     await openNova(page);
     await studioShows(page);
     // sandbox mode: the built-in list, straight from Rust
@@ -529,7 +529,7 @@ const ballInside = async (page: Page) => {
 /** The world is up, nothing over the board, Nova shown and resting, no stray spy. */
 async function novaUp(page: Page) {
   // the app's Nova starts after startReal (novaInit): a show before that is undone by its automation gate
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   // a show the user asks for flies out of NOVA AI (round 43 A): wait for it to land
@@ -576,7 +576,7 @@ boardBodies.push(['shows and hides with Ctrl+Shift+Y (also from a terminal), wit
   expect(await js(page, "!!document.activeElement.closest('.xterm')")).toBe(true);
   // kept after a reload
   await page.reload({ waitUntil: 'load' });
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await expect(page.locator('#nova')).toBeHidden();
   await js(page, 'document.activeElement?.blur?.()');
   await page.keyboard.press('Control+Shift+KeyY');
@@ -584,7 +584,7 @@ boardBodies.push(['shows and hides with Ctrl+Shift+Y (also from a terminal), wit
   expect(await js(page, 'SET.novaShow')).toBe(true);
   await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.shown')).toBe(true);
   await page.reload({ waitUntil: 'load' });
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await expect(page.locator('#nova')).toBeVisible();
   // Nova turned off in Settings hides it, and the key only says so
   await js(page, 'SET.nova=false;applySettings(true);true');
@@ -748,7 +748,7 @@ boardBodies.push(['a drag moves it and the place is kept', async (page, errors) 
   expect(Math.round(m2.y - m.y)).toBe(120);
   await expect.poll(() => js(page, 'store.get(NOVA_KEY)?.x')).toBe(Math.round(b.x));
   await page.reload({ waitUntil: 'load' });
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await expect(page.locator('#nova')).toBeVisible();
   const c = await nova(page);
   expect([Math.round(c.x), Math.round(c.y), c.size]).toEqual([Math.round(b.x), Math.round(b.y), b.size]);
@@ -1639,7 +1639,7 @@ test.describe('the one-time Nova card', { tag: ['@nova', '@onboarding', '@app'] 
   });
   const card = (page: Page) => page.locator('.onb.intro');
   const ready = async (page: Page) => {
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
     await js(page, "closePrefs(true);clearTimeout(NOVA.introT);NOVA.introT=0;if(ONB)onbEnd('skipped');store.set(ONB_KEY,1);ONB_OLD=true;store.set(NOVA_INTRO_KEY,null);true");
     await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
   };

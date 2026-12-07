@@ -22,7 +22,7 @@ const bodies: [string, Body][] = [];
 /** A live terminal and two windows at least, so the bar has buttons. */
 async function ready(page: Page) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
   for (let i = 0; i < 4 && (await js<number>(page, 'hkOrder().length')) < 2; i++) await js(page, 'newTerm()');
   await expect.poll(() => js<number>(page, 'hkOrder().length')).toBeGreaterThanOrEqual(2);

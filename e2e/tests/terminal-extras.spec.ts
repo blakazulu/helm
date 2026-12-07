@@ -80,7 +80,7 @@ test.describe('terminal extras (demo)', { tag: ['@demo', '@terminal', '@sidebar'
 test.describe('terminal web links (app)', { tag: ['@app', '@terminal'] }, () => {
   test('open_link takes http and https only', async ({ app }) => {
     const { page } = app;
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     expect(await js(page, "desktop.helm.openLink('https://example.com/x').then(()=>'ok',e=>String(e))")).toBe('ok');
     expect(await js(page, "desktop.helm.openLink('file:///C:/Windows/notepad.exe').then(()=>'ok',e=>String(e))")).toContain('only opens http');
     expect(app.consoleErrors).toEqual([]);

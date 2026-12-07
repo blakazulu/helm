@@ -57,7 +57,7 @@ async function act(page: Page, args: Record<string, unknown>) {
 }
 
 async function ready(page: Page, w: World) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
   // Claude windows run a plain shell in the app (the real one is kept for the Claude tools' tests)
   if (w === 'app')
     await js(page, 'if(!makeAgent.plain)window.__realAgent=makeAgent;makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env);makeAgent.plain=true;true');

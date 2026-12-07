@@ -5,6 +5,13 @@ import type { Page } from '@playwright/test';
 import { REPO } from '../fixtures/paths';
 import { expect, test } from '../fixtures';
 
+/** Gives the first terminal the keys with a real click on a blank spot (its bottom row, right of the middle): the middle
+ *  can be a path link in the demo's output, whose menu would take the focus. */
+async function clickTerm(page: Page, sel = 'section.tile .xterm') {
+  const box = (await page.locator(sel).first().boundingBox())!;
+  await page.locator(sel).first().click({ position: { x: Math.round(box.width * 0.62), y: Math.round(box.height - 6) } });
+}
+
 /**
  * The top bar and the Settings sheet (round 6, variant 2 "System Settings sheet").
  * App: the top bar reads Fleet icon, "Helm", ADMIN (only when elevated), then
@@ -240,7 +247,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await closed(page);
 
       // Ctrl+, from a terminal: the sheet opens at once, and Escape gives the terminal its focus back
-      await page.locator('section.tile .xterm').first().click();
+      await clickTerm(page);
       await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('.xterm'))).toBe(true);
       await page.keyboard.press('Control+Comma');
       await expect(sheet(page)).toHaveClass(/\bon\b/);
@@ -277,7 +284,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
       await expect(heading(page)).toHaveText('Keyboard shortcuts');
       await page.keyboard.press('Escape');
       await closed(page);
-      await page.locator('section.tile .xterm').first().click();
+      await clickTerm(page);
       // the keys on the Hebrew layout: the key's position counts, not its letter
       await page.evaluate(() =>
         document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ת', code: 'Comma', ctrlKey: true, bubbles: true, cancelable: true })),

@@ -20,7 +20,7 @@ const bodies: [string, Body][] = [];
 
 async function ready(page: Page) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
 }
 /** Closes every peek and file window and turns wrap back on, so a test starts clean. */

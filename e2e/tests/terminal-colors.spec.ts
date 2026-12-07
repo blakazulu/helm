@@ -39,7 +39,7 @@ const PROBES: [string, string, string | null][] = [
 
 async function ready(page: Page, w: World): Promise<number> {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
   const i = await js<number>(page, 'tiles.indexOf(newTerm())');
   await expect.poll(() => js<boolean>(page, `!!tiles[${i}].gpu`), { timeout: 10_000 }).toBe(true);

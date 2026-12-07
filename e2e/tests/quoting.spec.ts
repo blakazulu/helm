@@ -112,7 +112,8 @@ test.describe('quoting paths for a real shell', { tag: ['@app', '@terminal'] }, 
     test(`${sh.id}: dropped paths with spaces, ; $ \` ' % & arrive whole and run nothing`, async ({ app, sandbox }) => {
       test.setTimeout(120_000);
       const { page } = app;
-      await expect.poll(() => page.evaluate(() => typeof (globalThis as any).eval('SHELLS')[0]?.file), { timeout: 20_000 }).not.toBe('undefined');
+      // the real world is in (startReal swapped in the real shell maker); the shells list alone comes earlier
+      await expect.poll(() => page.evaluate(() => (globalThis as any).eval('REAL_READY&&typeof SHELLS[0]?.file')), { timeout: 20_000 }).toBe('string');
       const ids: string[] = await page.evaluate(() => (globalThis as any).eval('SHELLS').map((s: any) => s.id));
       test.skip(!ids.includes(sh.id), `${sh.id} is not installed`);
       // Every file holds one line, so a path that arrives whole prints it once.

@@ -24,7 +24,8 @@ const names = (page: Page) => read<string[]>(page, 'SHELLS.map(s=>s.name)');
 const menuNames = (page: Page) => page.locator('.menu.on .mi .nm').allTextContents();
 
 async function ready(page: Page) {
-  await expect.poll(() => read<string>(page, 'typeof SHELLS[0]?.file'), { timeout: 30_000 }).toBe('string');
+  // the real world is in (startReal swapped in the real shell maker), not only the kept list
+  await expect.poll(() => read<string>(page, 'REAL_READY&&typeof SHELLS[0]?.file'), { timeout: 30_000 }).toBe('string');
   // the look at start has finished (it runs behind the start when a kept list was there)
   await expect.poll(() => read<boolean>(page, 'shellsBusy===null&&Array.isArray(store.get(SHELLS_KEY))'), { timeout: 30_000 }).toBe(true);
 }
@@ -327,6 +328,40 @@ test.describe('the shells found on this computer (app)', { tag: ['@app', '@termi
         id === 'vscmd' ? 'Developer Command Prompt' : 'Developer PowerShell',
       );
     }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a terminal opened before Helm finished starting gets the real shell in the real folder, never a demo shell', async ({ app, sandbox }) => {
+    test.setTimeout(90_000);
+    const { page } = app;
+    await ready(page);
+    // the moment right after the page's script ran, before startReal has the real makers (the user's + or a key then)
+    // (the page's CSP forbids eval in the page's own world, so the init script names the page's globals directly)
+    await page.addInitScript(() =>
+      addEventListener('DOMContentLoaded', () => {
+        const g = globalThis as any;
+        // @ts-expect-error the page's own top-level bindings
+        g.__earlyReady = REAL_READY;
+        // @ts-expect-error the page's own top-level bindings
+        g.__early = createTerm({ cwd: rootPath, x: 60, y: 90, w: 760, h: 320, shell: SHELLS[0] });
+      }),
+    );
+    await page.reload({ waitUntil: 'load' });
+    expect(await read<boolean>(page, 'window.__earlyReady')).toBe(false);
+    await expect.poll(() => read<boolean>(page, 'REAL_READY'), { timeout: 30_000 }).toBe(true);
+    // the real pty (it has a pid) in the sandbox root, not the demo's fake shell
+    await expect.poll(() => read<number | undefined>(page, 'window.__early.sess.pid'), { timeout: 30_000 }).toBeGreaterThan(0);
+    const text = () => read<string>(page, "(()=>{const b=window.__early.term.buffer.active,o=[];for(let y=0;y<b.length;y++)o.push(b.getLine(y)?.translateToString(true)??'');return o.join('\\n')})()");
+    await read(page, "window.__early.sess.write('echo EARLY-REAL\\r');true");
+    await expect.poll(text, { timeout: 30_000 }).toMatch(/^EARLY-REAL\s*$/m);
+    expect(await text()).not.toMatch(/Demo|not in the demo/);
+    // its prompt stands in the sandbox folder (the real root), not the demo's ~/Code
+    expect(await text()).toContain(path.basename(sandbox));
+    expect(await read<boolean>(page, "log.text().includes('opened before start, started now')")).toBe(true);
+    // gone from tiles (closeTile removes it on a timer) before the next test counts terminals
+    await read(page, 'closeTile(window.__early);true');
+    await expect.poll(() => read<boolean>(page, 'tiles.includes(window.__early)')).toBe(false);
+    await read(page, 'delete window.__early;true');
     expect(app.consoleErrors).toEqual([]);
   });
 });

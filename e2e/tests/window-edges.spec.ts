@@ -16,7 +16,7 @@ const bodies: [string, Body][] = [];
 
 async function ready(page: Page, w: World) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
   // Claude windows run a plain shell in the app
   if (w === 'app') await js(page, 'makeAgent=(c,co,r,sh,cmd,res,env)=>makeSession(c,co,r,sh,env)');
@@ -264,7 +264,9 @@ bodies.push(['a waiting agent minimized still counts in Needs you, shows on its 
   await page.waitForTimeout(1500);
   await page.locator('section.tile').nth(a).locator('.l-min').click();
   await expect.poll(() => js(page, `getComputedStyle(tiles[${a}].el).display`)).toBe('none');
-  await js(page, `(t=>{ckOf(t).st='waiting';ckDot(t);ckPaint();})(tiles[${a}])`);
+  // a screen read of this plain shell (its prompt can still redraw on a busy/idle edge under load) would put back
+  // the state read from the screen: it is held off for this window while the test sets waiting by hand
+  await js(page, `(t=>{window.__ca=ckApply;ckApply=(x,p)=>x===t?undefined:__ca(x,p);ckOf(t).st='waiting';ckDot(t);ckPaint();})(tiles[${a}])`);
   expect(await js(page, `ckWaiting().includes(tiles[${a}])`)).toBe(true);
   const cls = await js<string>(page, `[...strip.querySelectorAll('.items button')].find(b=>b._tile===tiles[${a}]).className`);
   expect(cls).toMatch(/\bwaiting\b/);
@@ -272,7 +274,7 @@ bodies.push(['a waiting agent minimized still counts in Needs you, shows on its 
   await js(page, 'document.activeElement?.blur()');
   await page.keyboard.press('Control+Shift+KeyJ');
   expect(await js(page, `!tiles[${a}].mz&&getComputedStyle(tiles[${a}].el).display!=='none'&&front===tiles[${a}]`)).toBe(true);
-  await js(page, `(t=>{t.ag.st='working';ckDot(t);ckPaint();})(tiles[${a}])`);
+  await js(page, `(t=>{ckApply=window.__ca;delete window.__ca;t.ag.st='working';ckDot(t);ckPaint();})(tiles[${a}])`);
   expect(errors).toEqual([]);
 }]);
 

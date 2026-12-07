@@ -25,7 +25,7 @@ const KEYS: [string, string, string][] = [
 ];
 
 async function body(page: Page, errors: string[], w: 'app' | 'demo') {
-  await expect.poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 }).toBe(true);
   // the terminal records what it would send instead of sending it (without xterm's own replies to the shell's
   // queries: the cursor position, device attributes, focus in and out)
   await js(page, `(t=>{hkShow(t);t.term.clearSelection();t.term.focus();window.__w=[];if(!t.__write)t.__write=t.sess.write;t.sess.write=d=>window.__w.push(d);})(${T})`);

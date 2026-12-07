@@ -18,7 +18,7 @@ const LONG = (SEG + '\\').repeat(5).slice(0, 400) + 'run.cmd';
 const NOSPACE = 'x'.repeat(380) + '.exe';
 
 async function ready(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&tiles.some(t=>t.kind===\'term\'&&t.state!==\'dead\')'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&tiles.some(t=>t.kind===\'term\'&&t.state!==\'dead\')'), { timeout: 30_000 }).toBe(true);
 }
 
 /** The open dialog contains its title, text and every button; then Cancel (or Keep it) closes it. */

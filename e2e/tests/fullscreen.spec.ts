@@ -23,7 +23,7 @@ const isFull = (page: Page, w: World) => (w === 'app' ? win(page, 'isFullscreen'
 
 async function ready(page: Page) {
   await expect
-    .poll(() => js<boolean>(page, "REAL===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
+    .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
 }
 /** Leaves full screen and closes any menu, so a test starts and ends in a plain window. */

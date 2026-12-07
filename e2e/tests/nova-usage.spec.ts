@@ -18,7 +18,7 @@ const usageTool = (page: Page) => js<Answer>(page, "novaRunTool('nova_usage',{})
 const meter = (page: Page) => page.locator('.prefs [data-out=novaUsage]');
 
 async function openNova(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
   await js(page, "NOVA.edit={};closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('usage');true");
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
 }
@@ -157,7 +157,7 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
 
   test('Nova answers "how much Gemini have I used today?" with nova_usage: at once, no approval, no key', async ({ app }) => {
     const { page } = app;
-    await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
     await noKeys(page);
     await addKey(page, 'Main', 'ok-5678');
     // the tool is in the catalog, and its log word is Helm's own

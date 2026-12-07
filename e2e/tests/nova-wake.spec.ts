@@ -35,7 +35,7 @@ async function flip(page: Page) {
 }
 
 async function ready(page: Page) {
-  await expect.poll(() => js<boolean>(page, 'REAL===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
 }
 async function openNova(page: Page) {
   await ready(page);
