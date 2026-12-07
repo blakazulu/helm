@@ -2020,7 +2020,8 @@ pub async fn nova_devices() -> Result<crate::nova_audio::Devices, String> {
 
 /// One short session that speaks and closes: `kind` `voice` (a fixed line in `voice`) or
 /// `hear` (good morning, with the saved prefs), `lang` `en` or `he`. Answers when it has
-/// played (at most 15 s); `EBUSY` while anything runs; sandbox mode answers Ok without sound.
+/// played (at most 15 s). During a talk it plays beside it and the talk is held until it ends;
+/// `EBUSY` only while another sample plays; sandbox mode answers Ok without sound.
 #[tauri::command]
 pub async fn nova_sample(
     state: tauri::State<'_, Arc<nova_session::Nova>>,

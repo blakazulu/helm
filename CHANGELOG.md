@@ -52,6 +52,11 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- A new voice or personality picked during a talk with Nova is now really used: Nova switches once she finishes speaking and says one short line in the new voice, and the talk goes on with what was just said. Before, she kept the old voice until Helm was restarted. A talk that starts after a change always used the new voice, and still does.
+- Play and Hear it in Settings > Nova work during a talk: the talk waits while the sample plays (Nova does not hear or answer over it) and goes on after. Before, they said Nova was busy.
+- Settings > Nova says that a change was saved: "Saved." shows for a moment beside the voice, personality, microphone or speaker you changed. During a talk a new voice or personality says "Saved. Nova switches when she finishes speaking.", then "Now in use.".
+- A double click on NOVA AI (or on Nova) no longer starts a talk and ends it half a second later: a second click within 0.6 s of the start is ignored. NOVA AI is never red for a talk that is ending.
+- Wake on Hey Nova is now the first row under the studio in Settings > Nova, instead of the last one below the microphone and speaker.
 - A click on a path in a terminal no longer opens that path's menu over the search bar when the bar was opened right after the click. The menu took the Esc, so the bar stayed open.
 - A project whose folder was deleted, moved or renamed outside Helm no longer stays on the collapsed sidebar's rail with its old changes, branch and CI line. Its chip goes within a few seconds, and its changes popover closes if it was open. A project on a network or removable drive that is briefly unavailable stays, and so does a project inside a folder Helm itself is moving.
 - A path with spaces in terminal output (like `C:\Work\Hotjar recordings Oct-Nov 2026 - by area.xlsx`) is now one link: a click on any word of it opens its menu and Ctrl+click opens it, also when it wraps onto the next row, and also when its name has several parts joined by dashes. Before, only the part up to the first space was tested, so nothing happened.

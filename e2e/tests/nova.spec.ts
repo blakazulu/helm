@@ -360,7 +360,8 @@ test.describe('Settings > Nova', { tag: ['@nova', '@settings', '@app'] }, () => 
       expect(await js<boolean>(page, "document.body.innerText.includes('next update')")).toBe(false);
       // what Rust answers back, as a toast
       for (const [err, said] of [
-        ['EBUSY', 'Nova is busy talking.'],
+        // only another sample still playing (a talk waits for a sample: Rust holds it)
+        ['EBUSY', 'Another sample is still playing.'],
         ['silent', 'Google sent no sound. Try again.'],
         ['limit', "Today's free voice limit is used up."],
         ['refused', 'Google refused your key. Check it in Settings > Google AI keys.'],
@@ -428,7 +429,12 @@ test.describe('Settings > Nova in the demo', { tag: ['@nova', '@demo'] }, () => 
     await expect(page.locator('.prefs [data-sw=novaShow]')).toHaveAttribute('aria-checked', 'true');
     await studioShows(page);
     await voice(page, 'zephyr').locator('.pick').click();
+    // no Apply button: "Saved." beside the column that changed, then it fades
+    await expect(page.locator('.prefs [data-nv-saved=voice]')).toHaveText('Saved.');
+    await expect(page.locator('.prefs [data-nv-saved=voice]')).toHaveClass(/\bon\b/);
     await persona(page, 'wise').click();
+    await expect(page.locator('.prefs [data-nv-saved=persona]')).toHaveClass(/\bon\b/);
+    await expect(page.locator('.prefs [data-nv-saved=voice]')).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
     expect(await js(page, "store.get('canvas-terminal-nova-prefs')")).toMatchObject({ voice: 'zephyr', persona: 'wise' });
     await js(page, "closePrefs(true);store.set('canvas-terminal-nova-prefs',null);NOVA.prefs=null;true");
     expect(preview.consoleErrors).toEqual([]);
@@ -1002,6 +1008,120 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
   const events = (page: Page) =>
     js<{ t: string; s?: string; text?: string; done?: boolean; kind?: string; reason?: string; on?: boolean }[]>(page, '__ev');
   const ended = (page: Page) => js<string | null>(page, "(__ev.find(e=>e.t==='ended')||{}).reason??null");
+  /** A toggle within NOVA_TAP_MS of a start is ignored (a double click): wait until that is past. */
+  const pastTap = (page: Page) => expect.poll(() => js<boolean>(page, 'performance.now()-(NOVA.tapAt??-1e9)>NOVA_TAP_MS'), { timeout: 5_000 }).toBe(true);
+
+  test('a second toggle within 600 ms of the start is ignored (a double click never ends the talk it started)', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    await js(page, "window.__stops=0;window.__nst2=desktop.helm.novaStop;desktop.helm.novaStop=()=>{__stops++;return __nst2()};true");
+    try {
+      // a double click on NOVA AI: one talk, still live
+      await page.locator('#nova-ai').dblclick();
+      await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(true);
+      await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
+      expect(await js(page, '__stops')).toBe(0);
+      expect(await ended(page)).toBe(null);
+      await expect(page.locator('#nova-ai.on')).toBeVisible();
+      expect(await js<boolean>(page, "log.text().includes('second toggle ignored')")).toBe(true);
+      // after it a click ends the talk, as always
+      await pastTap(page);
+      await page.locator('#nova-ai').click();
+      await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
+      expect(await js(page, '__stops')).toBe(1);
+      await expect(page.locator('#nova-ai.on')).toHaveCount(0);
+      // each toggle logs where it came from (button, key, nova, wake)
+      expect(await js<boolean>(page, "log.text().includes('talk toggle')")).toBe(true);
+    } finally {
+      await js(page, 'desktop.helm.novaStop=window.__nst2;delete window.__nst2;true');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a stop asked for while the talk starts never leaves NOVA AI red', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    // nova_start answers slowly: the stop lands while it starts
+    await js(page, "window.__ns2=desktop.helm.novaStart;desktop.helm.novaStart=(...a)=>new Promise(r=>setTimeout(r,400)).then(()=>__ns2(...a));true");
+    try {
+      await click(page);
+      await expect.poll(() => js(page, 'NOVA.starting'), { timeout: 5_000 }).toBe(true);
+      await js(page, 'novaStop();true');
+      await expect.poll(() => ended(page), { timeout: 10_000 }).toBe('stopped');
+      expect(await js(page, 'NOVA.live')).toBe(false);
+      await expect(page.locator('#nova-ai.on')).toHaveCount(0);
+      // and Rust has nothing running
+      expect(await js(page, 'desktop.helm.novaStop()')).toBe(false);
+    } finally {
+      await js(page, 'desktop.helm.novaStart=window.__ns2;delete window.__ns2;true');
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Play during a talk plays: the talk waits for the sample and goes on (never "busy")', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    await click(page);
+    await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
+    // Rust holds the talk while the sample plays (sandbox mode: no sound, a short hold) and answers Ok
+    expect(await js(page, "desktop.helm.novaSample('voice','kore','en').then(()=>'ok',e=>String(e?.message??e))")).toBe('ok');
+    expect(await js(page, "desktop.helm.novaSample('hear','kore','en').then(()=>'ok',e=>String(e?.message??e))")).toBe('ok');
+    // the talk goes on
+    expect(await js(page, 'NOVA.live')).toBe(true);
+    expect(await ended(page)).toBe(null);
+    await pastTap(page);
+    await click(page);
+    await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a voice or style picked during a talk says Saved, then that Nova switches, then Now in use', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await talkReady(page, [['Main', 'ok-1234']]);
+    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';window.__nr=desktop.helm.novaRestyle;window.__restyles=0;desktop.helm.novaRestyle=()=>{__restyles++;return Promise.resolve(true)};true");
+    try {
+      await openNova(page);
+      await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
+      // no talk: "Saved." beside the Voice column, gone after about 2 s
+      const other = await js<string>(page, "novaVoiceList().find(v=>v.id!==novaPrefs().voice).id");
+      await voice(page, other).locator('.pick').click();
+      const note = page.locator('.prefs [data-nv-saved=voice]');
+      await expect(note).toHaveText('Saved.');
+      await expect(note).toHaveClass(/\bon\b/);
+      await expect(note).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
+      expect(await js(page, '__restyles')).toBe(0);
+      // a talk (fed by hand): the switch waits for Nova, then Rust says it is in use
+      await js(page, "NOVA.live=true;window.__id=++NOVA.sess;true");
+      await persona(page, 'coach').click();
+      const pn = page.locator('.prefs [data-nv-saved=persona]');
+      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
+      await expect.poll(() => js(page, '__restyles')).toBe(1);
+      await page.waitForTimeout(2500);
+      await expect(pn).toHaveClass(/\bon\b/);
+      await js(page, "novaEvent(__id,{t:'restyled'});true");
+      await expect(pn).toHaveText('Now in use.');
+      await expect(pn).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
+      // a device picked during a talk is for the next one
+      await page.locator('.prefs [data-nv-dev=speaker]').selectOption({ index: 1 });
+      await expect(page.locator('.prefs [data-nv-saved=speaker]')).toHaveText('Saved. Used from the next talk.');
+      await page.locator('.prefs [data-nv-dev=speaker]').selectOption({ index: 0 });
+      // the talk ends before the switch: simply saved
+      await voice(page, await js<string>(page, 'novaPrefs().voice')).locator('.pick').click();
+      await persona(page, 'plain').click();
+      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
+      await js(page, "novaEvent(__id,{t:'ended',reason:'stopped'});true");
+      await expect(pn).toHaveText('Saved.');
+      // the log names neither a voice nor a persona
+      expect(await js<boolean>(page, `log.text().includes(${JSON.stringify(other)})`)).toBe(false);
+    } finally {
+      await js(page, "desktop.helm.novaRestyle=window.__nr;delete window.__nr;closePrefs(true);true");
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
 
   test('a click starts a session: listening, the scripted exchange as captions, then resting', async ({ app }) => {
     test.setTimeout(60_000);
@@ -1052,6 +1172,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     await talkReady(page, [['Main', 'ok-1234']]);
     await click(page);
     await expect.poll(() => js(page, 'NOVA.state'), { timeout: 15_000 }).toBe('listening');
+    await pastTap(page);
     await click(page);
     await expect.poll(() => ended(page), { timeout: 5_000 }).toBe('stopped');
     expect(await js(page, 'NOVA.live')).toBe(false);
@@ -1122,6 +1243,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     expect(wrote).toBe(0);
     await expect(page.locator('#toast')).toHaveText('Nova is listening. Click NOVA AI to end it first.');
     expect(await js(page, '__mt.mic.st')).toBe('idle');
+    await pastTap(page);
     await click(page);
     await expect.poll(() => js(page, 'NOVA.live'), { timeout: 5_000 }).toBe(false);
     expect(app.consoleErrors).toEqual([]);
