@@ -1191,7 +1191,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
     test.setTimeout(60_000);
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
-    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';window.__nr=desktop.helm.novaRestyle;window.__restyles=0;desktop.helm.novaRestyle=()=>{__restyles++;return Promise.resolve(true)};true");
+    await js(page, "closePrefs(true);NOVA.prefs=null;NOVA.prefsState='';window.__nr=desktop.helm.novaRestyle;window.__restyles=0;window.__seqs=[];desktop.helm.novaRestyle=s=>{__restyles++;__seqs.push(s);return Promise.resolve(true)};true");
     try {
       await openNova(page);
       await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
@@ -1209,11 +1209,41 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
       const pn = page.locator('.prefs [data-nv-saved=persona]');
       await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
       await expect.poll(() => js(page, '__restyles')).toBe(1);
-      await page.waitForTimeout(2500);
-      await expect(pn).toHaveClass(/\bon\b/);
-      await js(page, "novaEvent(__id,{t:'restyled'});true");
+      // it stays up until Rust answers (its fade is only a last resort, far off), not the 2 s of a plain "Saved."
+      expect(await js<number>(page, "document.querySelector('.prefs [data-nv-saved=persona]')._until-performance.now()")).toBeGreaterThan(20_000);
+      const s1 = await js<number>(page, '__seqs[0]');
+      // a later save waits for its own answer: the first one's restyled leaves it waiting
+      await humor(page, 3).click();
+      await expect.poll(() => js(page, '__restyles')).toBe(2);
+      await js(page, `novaEvent(__id,{t:'restyled',seq:${s1},changed:true});true`);
+      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
+      await js(page, `novaEvent(__id,{t:'restyled',seq:${s1 + 1},changed:true});true`);
       await expect(pn).toHaveText('Now in use.');
       await expect(pn).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
+      // a pick changed back before it applied: Rust says nothing had to change, plain "Saved."
+      await persona(page, 'plain').click();
+      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
+      await js(page, "novaEvent(__id,{t:'restyled',seq:__seqs[__seqs.length-1],changed:false});true");
+      await expect(pn).toHaveText('Saved.');
+      await expect(pn).not.toHaveClass(/\bon\b/, { timeout: 5_000 });
+      // your own words: saved as you type, sent to the talk only when you are done (leaving the box, Ctrl+Enter,
+      // closing Settings), never per pause
+      await persona(page, 'custom').click();
+      const n0 = await js<number>(page, '__restyles');
+      await page.locator('.prefs [data-nv-custom]').focus();
+      for (const words of ['Talk like a pirate', 'Talk like a pirate, briefly']) {
+        await js(page, `(()=>{const t=document.querySelector('.prefs [data-nv-custom]');t.value=${JSON.stringify(words)};t.dispatchEvent(new Event('input',{bubbles:true}));return true})()`);
+        await expect.poll(() => js<boolean>(page, '!NOVA.saveT&&!NOVA.saveP')).toBe(true);
+      }
+      expect(await js<number>(page, '__restyles')).toBe(n0);
+      await page.keyboard.press('Control+Enter');
+      await expect.poll(() => js<number>(page, '__restyles')).toBe(n0 + 1);
+      await expect(pn).toHaveText('Saved. Nova switches when she finishes speaking.');
+      // leaving the box with nothing new sends nothing more
+      await js(page, "document.querySelector('.prefs [data-nv-custom]').blur();true");
+      await expect.poll(() => js<boolean>(page, '!NOVA.saveT&&!NOVA.saveP')).toBe(true);
+      expect(await js<number>(page, '__restyles')).toBe(n0 + 1);
+      await persona(page, 'coach').click();
       // a device picked during a talk is for the next one
       await page.locator('.prefs [data-nv-dev=speaker]').selectOption({ index: 1 });
       await expect(page.locator('.prefs [data-nv-saved=speaker]')).toHaveText('Saved. Used from the next talk.');

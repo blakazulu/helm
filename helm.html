@@ -2885,6 +2885,7 @@ const KEYS=[
   {id:'app.drift',def:'Ctrl+Shift+KeyG',d:'Start or stop Drift',s:'A game behind the windows. Mouse only; it pauses when Claude needs you. Works from a terminal too'},
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
   {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
+  {id:'nova.custom',k:['Ctrl','Enter'],d:'Use your own words for Nova now',s:'In Settings > Nova, in the box for your own words during a talk (Enter is a new line there). Leaving the box or closing Settings does the same',app:true},
   {id:'nova.hush',k:['Esc'],d:'Stop Nova talking',s:'While Nova speaks: her voice stops at once and the talk goes on (a click on NOVA AI ends the talk). Works from a terminal too; the next Esc does what Esc does there',app:true},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
@@ -3573,6 +3574,10 @@ function openPrefs(which,now){
   scrim.addEventListener('click',()=>closePrefs());
   el.addEventListener('click',pfClick);
   el.addEventListener('input',pfInput);
+  /* your own words for Nova reach a running talk once you are done with them (novaCustomDone) */
+  el.addEventListener('focusout',e=>{if(e.target.matches?.('[data-nv-custom]'))novaCustomDone();});
+  /* keys: nova.custom */
+  el.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.target.matches?.('[data-nv-custom]')){e.preventDefault();novaCustomDone();}});
   document.body.append(scrim,el);
   /* the app behind it takes no clicks, focus or keys while it is open (the app's top bar stays usable) */
   $('#app').inert=true;
@@ -3586,6 +3591,7 @@ function openPrefs(which,now){
    out is kept in PF.closing for its 220 ms, so opening again in that time turns it back (see openPrefs) */
 function closePrefs(now){
   if(!PF.el)return false;
+  if(NOVA.customDue||NOVA.saveT)novaCustomDone();
   const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);novaUsageStop();
   $('#app').inert=false;
   if(now){el.remove();sc.remove();}
@@ -3944,7 +3950,9 @@ async function novaVoicesRead(){
   NOVA.voicesBusy=false;
 }
 /* saves NOVA.prefs (the app: Rust; the demo: store); the log never gets the user's own text */
-async function novaPrefsSave(group){
+/* quiet: the user's own words while they type them: saved, and sent to a running talk only once they are done
+   (novaCustomDone), never per pause (the review, 2026-12-07: each one reconnected the talk) */
+async function novaPrefsSave(group,quiet){
   clearTimeout(NOVA.saveT);NOVA.saveT=0;if(!novaReady())return;const p={...novaPrefs()};
   /* the log names which settings changed, never their values */
   if(!IN_TAURI){const old=store.get(NOVA_PREFS_KEY)||{};store.set(NOVA_PREFS_KEY,p);
@@ -3953,10 +3961,12 @@ async function novaPrefsSave(group){
   const run=(async()=>{
     try{await desktop.helm.novaPrefsSet(p);
       /* a talk running hears the new voice or style once Nova finished speaking: Rust connects it again, fresh, with
-         the new setup and the talk's last lines, and she says one short line in it (its restyled event) */
-      const restyle=NOVA.live&&(group==='voice'||group==='persona');
-      if(NOVA.live)desktop.helm.novaRestyle().catch(e=>log.warn('nova','restyle not sent',{reason:novaCode(e)}));
-      novaSavedNote(group,restyle,NOVA.live&&(group==='mic'||group==='speaker')?'Saved. Used from the next talk.':'');}
+         the new setup and the talk's last lines (she says one short line when the voice changed), and its restyled
+         event names the last save it carries */
+      const style=group==='voice'||group==='persona';
+      if(NOVA.live&&style&&quiet){NOVA.customDue=true;novaSavedNote(group,false);}
+      else if(NOVA.live&&style)novaSavedNote(group,true,'',novaRestyleSend());
+      else novaSavedNote(group,false,NOVA.live&&(group==='mic'||group==='speaker')?'Saved. Used from the next talk.':'');}
     catch(e){log.warn('nova','prefs not saved',{reason:e?.message??String(e)});toast("Could not save Nova's settings: "+(e?.message||e),5000);}
   })();
   /* the save on its way (novaPrefsFlush waits for it) */
@@ -3968,30 +3978,46 @@ async function novaPrefsFlush(){
   if(NOVA.saveT)await novaPrefsSave();
   else if(NOVA.saveP)await NOVA.saveP;
 }
+/* asks Rust to restyle the running talk with what is saved; the number comes back in its restyled event */
+function novaRestyleSend(){
+  const seq=NOVA.svSeq=(NOVA.svSeq||0)+1;
+  desktop.helm.novaRestyle(seq).catch(e=>log.warn('nova','restyle not sent',{reason:novaCode(e)}));
+  return seq;
+}
+/* the user is done with their own words (the box lost the focus, Ctrl+Enter, Settings closes): saved now, and a
+   talk running switches to them */
+async function novaCustomDone(){
+  if(NOVA.saveT)await novaPrefsSave('persona',true);else if(NOVA.saveP)await NOVA.saveP;
+  if(!NOVA.customDue)return;
+  NOVA.customDue=false;
+  if(IN_TAURI&&NOVA.live)novaSavedNote('persona',true,'',novaRestyleSend());
+}
 /* which "Saved." note a change shows: the Voice column, the Personality column (preset, humor, own words), a device row */
 const NOVA_SAVED_GROUP={voice:'voice',persona:'persona',humor:'persona',custom:'persona',mic:'mic',speaker:'speaker'};
 function novaSet(ch){if(!novaReady())return;Object.assign(novaPrefs(),ch);novaPaint();novaPrefsSave(NOVA_SAVED_GROUP[Object.keys(ch)[0]]);}
 /* the user's own text: kept as typed, saved half a second after the last key */
-function novaCustomInput(txt){if(!novaReady())return;novaPrefs().custom=txt.slice(0,NOVA_CUSTOM_MAX);clearTimeout(NOVA.saveT);NOVA.saveT=setTimeout(()=>novaPrefsSave('persona'),500);}
+function novaCustomInput(txt){if(!novaReady())return;novaPrefs().custom=txt.slice(0,NOVA_CUSTOM_MAX);NOVA.customDue=true;clearTimeout(NOVA.saveT);NOVA.saveT=setTimeout(()=>novaPrefsSave('persona',true),500);}
 /* There is no Apply button: a pick is saved at once and says so beside its control, "Saved." for about 2 s (an
    opacity fade). A voice or style picked during a talk says "Saved. Nova switches when she finishes speaking." until
-   Rust's restyled event says the new one is in use ("Now in use.", then the fade); the talk ending, or no switch within
-   NOVA_SAVED_WAIT (Rust had nothing to change), fades it too. NOVA.svWait: the groups waiting for the switch */
+   Rust's restyled event for that save (its number, seq) says it is in use ("Now in use.") or that nothing had to
+   change ("Saved."), then the fade; the talk ending settles it as "Saved.", and NOVA_SAVED_WAIT is only a last resort.
+   NOVA.svWait: group -> the save number it waits for */
 const NOVA_SAVED_MS=2000,NOVA_SAVED_WAIT=30000;
-function novaSavedNote(group,live,text){
+function novaSavedNote(group,live,text,seq){
   if(!group)return;
+  NOVA.svWait=NOVA.svWait||new Map();
+  if(live)NOVA.svWait.set(group,seq);else NOVA.svWait.delete(group);
   const el=PF.el?.querySelector(`[data-nv-saved="${group}"]`);
-  NOVA.svWait=NOVA.svWait||new Set();
-  if(live)NOVA.svWait.add(group);else if(!text)NOVA.svWait.delete(group);
   if(!el)return;
   clearTimeout(el._t);
   el.textContent=text||(live?'Saved. Nova switches when she finishes speaking.':'Saved.');el.classList.add('on');
-  el._t=setTimeout(()=>{el.classList.remove('on');NOVA.svWait?.delete(group);},live?NOVA_SAVED_WAIT:NOVA_SAVED_MS);
+  const ms=live?NOVA_SAVED_WAIT:NOVA_SAVED_MS;el._until=performance.now()+ms;
+  el._t=setTimeout(()=>{el.classList.remove('on');if(live&&NOVA.svWait?.get(group)===seq)NOVA.svWait.delete(group);},ms);
 }
-/* the voice or style switched mid-talk (Rust's restyled) or the talk ended: the waiting notes settle */
-function novaSavedSettle(inUse){
-  const w=[...(NOVA.svWait||[])];NOVA.svWait=new Set();
-  for(const g of w)novaSavedNote(g,false,inUse?'Now in use.':'Saved.');
+/* Rust's restyled (seq: the last save it carries; changed: in use now, or nothing had to change) settles the notes
+   of that save and the ones before it; a later save keeps waiting. seq null: the talk ended, every note settles */
+function novaSavedSettle(seq,inUse){
+  for(const [g,s] of [...(NOVA.svWait||new Map())])if(seq==null||s<=seq)novaSavedNote(g,false,inUse?'Now in use.':'Saved.');
 }
 /* a click in the studio; true when it was the studio's */
 function novaStudioClick(t){
@@ -12655,7 +12681,7 @@ function tauriDesktop(){
          something ran), the audio devices ({inputs, outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en'
          or 'he') that answers once it has played */
       novaStart:(onEvent,tools,wake)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null,wake:wake===true});},
-      novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:()=>call('nova_restyle'),
+      novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:seq=>call('nova_restyle',{seq}),
       novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang)=>call('nova_sample',{kind,voice,lang}),
       /* "Hey Nova" (nova_wake.rs): the page's channel for wakes ({t:'wake'}; the call also starts the listener when its
          switch is on) and the state ({on, installed, missing, state, wakes}), the switch (ENOMODEL without the model
@@ -13591,7 +13617,8 @@ const NOVA_TAP_MS=600;
 async function novaOnTalk(wake,via){
   wake=wake===true;via=wake?'wake':via||'button';
   const now=performance.now();
-  if(!wake&&now-(NOVA.tapAt??-1e9)<NOVA_TAP_MS){log.info('nova','second toggle ignored',{via,ms:Math.round(now-NOVA.tapAt)});return;}
+  /* only while that talk is starting or live: a start that failed at once never blocks the next click */
+  if(!wake&&(NOVA.live||NOVA.starting)&&now-(NOVA.tapAt??-1e9)<NOVA_TAP_MS){log.info('nova','second toggle ignored',{via,ms:Math.round(now-NOVA.tapAt)});return;}
   if(!IN_TAURI){if(!NOVA.demo)NOVA.tapAt=now;novaDemo();return;}
   if(NOVA.live){log.info('nova','talk toggle',{via,to:'end'});novaStop();return;}
   if(NOVA.starting)return;
@@ -13650,7 +13677,7 @@ function novaEvent(id,m){
     case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
     /* a voice or style saved mid-talk is in use now (Nova says one line in it) */
-    case 'restyled':novaSavedSettle(true);log.info('nova','restyled');break;
+    case 'restyled':novaSavedSettle(+m.seq||0,m.changed!==false);log.info('nova','restyled',{changed:m.changed!==false});break;
     case 'ended':novaEnded(m.reason);break;
   }
 }
@@ -13660,7 +13687,7 @@ function novaEnded(reason){
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
   NOVA.live=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   /* a voice or style still waiting to switch is simply saved: the next talk starts with it */
-  novaSavedSettle(false);
+  novaSavedSettle(null,false);
   log.info('nova','session ended',{reason,...NOVA.talks});
   /* Settings > Nova open: today's use shows this talk (Rust counted it before it sent ended) */
   if(PF.el&&PF.cur==='nova')novaUsageRead();
@@ -13770,7 +13797,9 @@ function novaApply(){
   }
   if(NOVA.el){NOVA.byHold=!NOVA.el.hidden&&!own;
     /* Settings > Nova "Show what you and Nova say": applies at once, also mid-talk */
-    NOVA.cap.classList.toggle('nocap',SET.novaCaps===false);}
+    NOVA.cap.classList.toggle('nocap',SET.novaCaps===false);
+    /* the captions switched or the text size changed: their size is read again */
+    if(!NOVA.el.hidden)novaCapFit(true);}
   novaSync();
   /* Nova switched off or held by the tour: the wake word listener holds too */
   novaWakeHold();
@@ -13788,7 +13817,10 @@ function novaShow(on){
 function novaMenu(x,y,from){
   if(ONB||SET.nova===false)return;
   const live=NOVA.live||NOVA.starting||!!NOVA.demo,shown=novaVisible(),C='#BF5AF2',G='#98989D';
-  const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,()=>novaBtnClick('menu'),hkSub('nova.talk')],
+  /* the item does what its label said, by the state at the click: a talk that ended meanwhile is not started again
+     from "End the talk", nor a second one from "Start a talk" */
+  const talk=()=>{if((NOVA.live||NOVA.starting||!!NOVA.demo)===live)novaBtnClick('menu');else log.info('nova','menu talk item out of date');};
+  const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,talk,hkSub('nova.talk')],
     ['◐',from==='btn'&&!shown?'Show Nova':'Hide Nova',G,()=>novaKey(),hkSub('app.nova')]];
   const checks=[['❝','Show what you and Nova say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
     log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
@@ -13860,6 +13892,7 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
    done by a typed tool (NOVA_BY_TOOL), or skipped with why (NOVA_SKIP: pure key and mouse mechanics, answering a
    question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
 const NOVA_SKIP={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
+  'nova.custom':'a key in the box for your own words in Settings; Nova changes her style with nova_settings',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
   'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',

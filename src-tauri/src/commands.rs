@@ -1848,10 +1848,11 @@ pub fn nova_tool_result(state: tauri::State<'_, Arc<nova_session::Nova>>, id: St
 /// conversation: read from Helm's settings file (never from the page) and handed to the session,
 /// which reconnects with them after Nova's reply. False when no session runs. Logs only that.
 #[tauri::command]
-pub async fn nova_restyle(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<bool, String> {
+pub async fn nova_restyle(state: tauri::State<'_, Arc<nova_session::Nova>>, seq: Option<u64>) -> Result<bool, String> {
     let session = state.inner().clone();
+    // `seq`: the page's number for this save, sent back in the `restyled` event
     blocking(move || {
-        let sent = session.restyle(nova::prefs_get());
+        let sent = session.restyle_as(nova::prefs_get(), seq.unwrap_or(0));
         tracing::info!(area = "nova", running = sent, "nova restyle sent");
         sent
     })

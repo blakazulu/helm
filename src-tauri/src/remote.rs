@@ -1339,7 +1339,7 @@ mod tests {
         let p = Poller::default();
         let first = p.status(
             &run,
-            &[top.clone()],
+            std::slice::from_ref(&top),
             false,
             0,
             None,

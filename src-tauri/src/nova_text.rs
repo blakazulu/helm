@@ -506,6 +506,9 @@ pub struct TextCtx<'a> {
     pub ear: &'a mut Ear,
     /// Esc while Nova speaks (`Nova::hush`): her voice stops, the talk goes on.
     pub hush: &'a mut Option<mpsc::UnboundedReceiver<nova_session::Hush>>,
+    /// A sample plays beside the talk (`Nova::claim`): while it is true the microphone is not
+    /// heard, her voice is cut, and the quiet end waits.
+    pub hold: watch::Receiver<bool>,
 }
 
 /// How the text rung ended.
@@ -680,6 +683,20 @@ impl Turns<'_> {
         }
     }
 
+    /// A sample plays beside the talk: nothing is heard, her voice is cut (a reply still
+    /// coming is cut as it plays), and the quiet spell counts from the end of the hold.
+    fn held(&mut self, now: Instant) -> bool {
+        if !*self.c.hold.borrow() {
+            return false;
+        }
+        if self.c.spk.playing() {
+            self.cut();
+        }
+        self.quiet_from = now;
+        self.last_heard = now;
+        true
+    }
+
     /// Esc while Nova speaks: her voice stops; the next tick goes on as when a reply
     /// ends (`listening`, or the end after a goodbye).
     fn cut(&mut self) -> bool {
@@ -694,6 +711,11 @@ impl Turns<'_> {
 
     fn on_frame(&mut self, f: &mut [i16]) {
         let now = Instant::now();
+        if self.held(now) {
+            self.mic_level = 0.0;
+            self.mic_at = now;
+            return;
+        }
         let dt = (f.len() as u64 * 1000 / u64::from(nova_audio::MIC_RATE)) as u32;
         // Nova's own voice taken out (once the canceller has the speaker's reference)
         let snd = self.c.ear.clean(f, &**self.c.spk, dt);
@@ -748,6 +770,9 @@ impl Turns<'_> {
         if self.c.spk.lost() {
             self.c.ui.notice("device", nova_session::SPEAKER_LOST_TEXT.to_string());
             return Some(TextEnd::End("speaker"));
+        }
+        if self.held(now) {
+            return None;
         }
         let playing = self.c.spk.playing();
         if playing {
