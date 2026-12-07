@@ -13,7 +13,7 @@ Helm is one file, `helm.html`: a `<title>`, one `<style>`, three xterm scripts f
 | Interface | Demo | Real |
 | --- | --- | --- |
 | `FS.list / load / orig / write / parent / norm / sep / home` | `demoFS` over `FILES` / `ORIG` (sample `~/Code` with nebula-app, orbit-api, pixel-notes, scripts) | desktop fs; `orig` via `git show HEAD:path` |
-| `makeSession(cwd, cols, rows, shell)` | `demoSession`: fake shell (ls, cd, cat, git status, npm run) | `desktop.pty.spawn` of the chosen shell, wrapped by `withActivity` |
+| `makeSession(cwd, cols, rows, shell)` | `demoSession`: fake shell (ls, cd, cat, git status, npm run) | `desktop.pty.spawn` of the chosen shell, wrapped by `withActivity`; before `startReal` has it, a waiting session that starts that shell in the real root once it does (`realUp`) |
 | `makeAgent(...)` | `demoAgent`: scripted Claude that edits a sample file | a shell session that types `claude` after the first output |
 | changes | `demoChanges()` from `FILES` vs `ORIG` | `git status --porcelain=v1 -uall` per project |
 

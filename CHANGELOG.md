@@ -56,6 +56,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- A terminal opened in the first second after Helm starts (the + button, a key, a dropped folder, Nova) now starts a real shell in your folder once Helm is ready. Before, it could start a demo shell that ran nothing ("not in the demo").
 - A click on Talk in a Claude window no longer sometimes does nothing: a click it cannot take always says why, the button no longer stays on "Writing" while Claude itself is processing, and a click released at the button's edge counts.
 - Nova acts more reliably when asked: she is told plainly to use her tools before ever saying she cannot, her personality never stops her from acting, and in a talk started with "Hey Nova" the rule about not answering other people's talk applies only to the first thing she hears. She no longer ends a talk just because a task is done.
 - Talking over Nova can no longer leave her silent for the rest of the talk: when Google never says that her interrupted answer stopped, her next answer still plays.

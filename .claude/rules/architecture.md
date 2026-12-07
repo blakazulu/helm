@@ -10,7 +10,7 @@ All page code is the one inline script in `helm.html`. The full walkthrough, the
 
 ## Two worlds behind one interface
 
-- `FS` and `makeSession` / `makeAgent` start as demo implementations (`demoFS`, `demoSession`, `demoAgent` over the in-memory `FILES` / `ORIG` maps) and are swapped for real ones in `startReal()` (Tauri only).
+- `FS` and `makeSession` / `makeAgent` start as demo implementations (`demoFS`, `demoSession`, `demoAgent` over the in-memory `FILES` / `ORIG` maps) and are swapped for real ones in `startReal()` (Tauri only). In the app they start as waiting makers instead (`realUp`, `REAL_READY`): a terminal opened before `startReal` has the real makers and root gets a session that starts the real shell in the real folder then, never a demo shell. Tests wait on `REAL_READY`, not `REAL` or `SHELLS`.
 - UI code only talks to `FS.list/load/orig/write/parent/norm` and session objects with `onData/onState/onExit/onError/write/resize/kill`.
 - `IN_TAURI` (`window.__TAURI__`, `<html class="tauri">`) picks the real world; `desktop` is `tauriDesktop()`, each call an `invoke` of a Rust command. Anywhere else `boot()` starts the demo with its banner.
 - On Windows the real `FS.norm` trims trailing separators: compare against `FS.sep`, never `FS.norm(FS.sep)` (that is `""`).
