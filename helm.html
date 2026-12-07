@@ -2997,6 +2997,7 @@ const KEYS=[
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
   {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
   {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
+  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova, in a key field. Save and test does the same',app:true},
   {id:'nova.hush',k:['Esc'],d:'Stop Nova talking',s:'While Nova speaks: her voice stops at once and the talk goes on (a click on NOVA AI ends the talk). Works from a terminal too; the next Esc does what Esc does there',app:true},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},
@@ -3652,6 +3653,8 @@ function openPrefs(which,now){
   if(dialogOpen)return;
   /* the old Google AI keys section is Nova's keys group now (round 44 A) */
   if(PF.last==='novakeys'){PF.last='nova';NOVA.fold='keys';}
+  /* a Nova draft kept from a forced close: Settings opens at Nova, with the Apply bar */
+  if(which!=='keys'&&novaChanged().length)PF.last='nova';
   const id=which==='keys'?'keys':PF.last;
   if(PF.el){pfShow(id,!now);if(id==='keys')PF.el.querySelector('[data-keyq]').focus({preventScroll:true});return;}
   wnClose();closeMenu(true);closeCPop();hideGit();ccClose(true);mdClose(true);amClose(true);
@@ -3677,7 +3680,7 @@ function openPrefs(which,now){
   el.addEventListener('click',pfClick);
   el.addEventListener('input',pfInput);
   el.addEventListener('change',pfChange);
-  /* keys: nova.custom
+  /* keys: nova.custom nova.keysave
      Ctrl+Enter in the box for your own words applies Nova's changes; Enter in a key field saves and tests the key */
   el.addEventListener('keydown',e=>{
     if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.target.matches?.('[data-nv-custom]')){e.preventDefault();novaApplyDraft();return;}
@@ -3695,8 +3698,12 @@ function openPrefs(which,now){
    out is kept in PF.closing for its 220 ms, so opening again in that time turns it back (see openPrefs) */
 function closePrefs(now){
   if(!PF.el)return false;
-  /* the draft goes with the sheet (pfTryClose asked first where it should); a question still open is answered Discard */
-  NOVA.ask?.done('discard');NOVA.edit={};NOVA.confirm='';NOVA.kmsg='';NOVA.done=false;clearTimeout(NOVA.doneT);novaPlayStop();
+  /* Nova's draft is never dropped or applied here (round 44 A review): Settings' own close asked first (pfTryClose) and
+     emptied it on Discard; a close the user did not make with Settings' own close (the Control center, Ship, What's new,
+     the tour, a question, an update, Nova's actions) keeps it in memory: one toast per kept draft, and the next open
+     shows it with the Apply bar. A question still open is answered Keep editing */
+  NOVA.ask?.done('keep');const kept=novaChanged().length>0;
+  NOVA.confirm='';NOVA.kmsg='';NOVA.done=false;clearTimeout(NOVA.doneT);novaPlayStop();
   const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);novaUsageStop();
   $('#app').inert=false;
   if(now){el.remove();sc.remove();}
@@ -3704,6 +3711,7 @@ function closePrefs(now){
     PF.closing={el,sc,back,t:setTimeout(()=>{if(PF.closing?.el===el)PF.closing=null;el.remove();sc.remove();},220)};}
   pfButtons();
   if(back?.isConnected&&back!==document.body)back.focus({preventScroll:true});
+  if(kept&&!NOVA.keptSaid){NOVA.keptSaid=true;log.info('nova','draft kept',{changes:novaChanged().length});toast('Nova settings have changes not applied. Open Settings to apply them.',5000);}
   return true;
 }
 /* the buttons toggle: a second click on the one that opened the sheet closes it */
@@ -3973,8 +3981,8 @@ function novaKeysOpen(){
    once in every field the user did not touch, and a touched field keeps its draft value. Apply (novaApplyDraft) saves the
    prefs once, sets the switches and, during a talk, asks Rust for one restyle (a voice change speaks her line, a style-only
    change is quiet). The bar shows while the draft differs. Leaving the section keeps the draft (a purple dot by Nova in the
-   side list); closing Settings with changes asks Apply, Discard or Keep editing (pfTryClose, novaAsk), and closePrefs
-   drops the draft. The "Nova on" switch in the head, key actions and Detect act at once. NOVA.prefs ({voice,persona,humor,
+   side list); closing Settings with changes asks Apply, Discard or Keep editing (pfTryClose, novaAsk); a close by anything else
+   keeps the draft (closePrefs: one toast, shown again on the next open). The "Nova on" switch in the head, key actions and Detect act at once. NOVA.prefs ({voice,persona,humor,
    custom,mic,speaker}): in the app Rust keeps it in Helm's settings file (nova_prefs_get/set, checked there), in the demo
    store keeps it (canvas-terminal-nova-prefs). NOVA.voices is Google's list of the 30 named Live voices from Rust (its
    built-in copy without a key, network or in sandbox mode), the demo's NOVA_VOICES otherwise. Play and Hear it play the
@@ -4047,12 +4055,12 @@ const novaValText=(k,v)=>k==='voice'?novaVName(v):k==='persona'?novaPName(v):k==
 function novaEdit(k,v){
   if(!Object.hasOwn(NOVA_F,k))return;
   if(v===novaInUse()[k])delete NOVA.edit[k];else NOVA.edit[k]=v;
-  NOVA.done=false;clearTimeout(NOVA.doneT);
+  NOVA.done=false;NOVA.keptSaid=false;clearTimeout(NOVA.doneT);
   if(k==='voice'||k==='persona'||k==='humor')novaWarm();
   novaPaint();novaNavDot();
 }
 /* Discard: the draft goes, everything shows what is in use */
-function novaDiscard(){NOVA.edit={};novaPlayStop();const ta=PF.el?.querySelector('[data-nv-custom]');if(ta)ta.value=novaPrefs().custom;novaPaint();novaNavDot();log.info('nova','draft discarded');}
+function novaDiscard(){NOVA.edit={};NOVA.keptSaid=false;novaPlayStop();const ta=PF.el?.querySelector('[data-nv-custom]');if(ta)ta.value=novaPrefs().custom;novaPaint();novaNavDot();log.info('nova','draft discarded');}
 /* Apply: the prefs saved once, the switches set, and during a talk one restyle (Rust: she switches when she finishes
    speaking, with one line when the voice changed). True when everything that changed is in use (a field that could not be
    applied stays in the draft) */
@@ -4060,16 +4068,19 @@ function novaApplyDraft(){
   if(NOVA.applying)return NOVA.applying;
   const run=(async()=>{
     const ch=novaChanged();if(!ch.length)return true;
-    const d=novaDraft(),pk=ch.filter(k=>Object.hasOwn(NOVA_PREFS_DEF,k));let ok=true;
-    if(pk.length){
-      if(!novaReady()){toast("Nova's settings are not read yet. Try again in a moment.");return false;}
-      const was={...novaPrefs()};Object.assign(novaPrefs(),Object.fromEntries(pk.map(k=>[k,d[k]])));
-      if(!await novaPrefsSave()){Object.assign(novaPrefs(),was);ok=false;}}
-    if(ok&&ch.includes('wake')&&!await novaWakeSet(d.wake))ok=false;
-    if(ok&&(ch.includes('show')||ch.includes('caps'))){if(ch.includes('show'))SET.novaShow=d.show;if(ch.includes('caps'))SET.novaCaps=d.caps;applySettings(true);}
-    const style=ok&&pk.some(k=>NOVA_STYLE.includes(k));
-    if(style&&IN_TAURI&&NOVA.live)novaRestyleSend();
+    const d=novaDraft(),pk=ch.filter(k=>Object.hasOwn(NOVA_PREFS_DEF,k));
+    if(pk.length&&!novaReady()){toast("Nova's settings are not read yet. Try again in a moment.");return false;}
+    /* each part on its own: a part that fails stays in the draft and is named, the others are in use (and a running talk
+       still switches to saved style fields) */
+    let saved=false;
+    if(pk.length){const was={...novaPrefs()};Object.assign(novaPrefs(),Object.fromEntries(pk.map(k=>[k,d[k]])));
+      saved=await novaPrefsSave();if(!saved)Object.assign(novaPrefs(),was);}
+    if(saved&&pk.some(k=>NOVA_STYLE.includes(k))&&IN_TAURI&&NOVA.live)novaRestyleSend();
+    if(ch.includes('wake'))await novaWakeSet(d.wake);
+    if(ch.includes('show')||ch.includes('caps')){if(ch.includes('show'))SET.novaShow=d.show;if(ch.includes('caps'))SET.novaCaps=d.caps;applySettings(true);}
     const left=novaChanged();for(const k of ch)if(!left.includes(k))delete NOVA.edit[k];
+    NOVA.doneCh=ch.filter(k=>!left.includes(k));
+    if(left.length)toast('Could not apply: '+left.map(k=>NOVA_F[k][0]).join(', ')+'. It stays in your changes.',5000);
     log.info('nova','applied',{changed:ch.filter(k=>!left.includes(k)).join(','),left:left.length,live:!!NOVA.live});
     if(!left.length){NOVA.done=true;clearTimeout(NOVA.doneT);NOVA.doneT=setTimeout(()=>{NOVA.done=false;novaPaint();},1600);}
     novaPaint();novaNavDot();novaStripPaint(true);
@@ -4101,15 +4112,19 @@ async function pfTryClose(now){
   const r=await novaAsk();
   if(r==='keep'||!PF.el)return false;
   if(r==='apply'&&!await novaApplyDraft())return false;
+  if(r==='discard')novaDiscard();
   return closePrefs(now);
 }
 /* the app closing (confirmUnsavedAll): the same question; false keeps Helm open */
 async function novaUnappliedOk(){
-  if(!PF.el||!novaChanged().length)return true;
+  if(!novaChanged().length)return true;
+  /* a draft kept from a forced close: Settings opens at Nova so the question shows over it */
+  if(!PF.el){PF.last='nova';openPrefs(undefined,true);if(!PF.el)return true;}
+  else if(PF.cur!=='nova')pfShow('nova',false);
   const r=await novaAsk();
   if(r==='keep')return false;
   if(r==='apply')return await novaApplyDraft();
-  NOVA.edit={};return true;
+  novaDiscard();return true;
 }
 /* ---- painting: everything follows the draft in place (the list keeps its scroll, the text area its caret) ---- */
 function novaVoicesHTML(){
@@ -4203,10 +4218,12 @@ function novaPaint(){
 function novaBarPaint(ch){
   const ab=PF.el?.querySelector('.nv-ab');if(!ab)return;
   ch=ch||novaChanged();const talk=IN_TAURI&&(NOVA.live||NOVA.starting),t=ab.querySelector('[data-nv-abt]'),s=ab.querySelector('[data-nv-abs]');
-  if(NOVA.done&&!ch.length){ab.classList.add('on','done');t.textContent='Applied';s.textContent=talk?'Nova switches when she finishes speaking.':'Nova uses these from her next reply.';return;}
+  if(NOVA.done&&!ch.length){const dc=NOVA.doneCh||[],style=dc.some(k=>NOVA_STYLE.includes(k)),dev=dc.includes('mic')||dc.includes('speaker');
+    ab.classList.add('on','done');t.textContent='Applied';
+    s.textContent=style?(talk?'Nova switches when she finishes speaking.':'Nova uses these from her next reply.'):talk&&dev?'The microphone and speaker change from the next talk.':'In use now.';return;}
   NOVA.done=false;ab.classList.remove('done');ab.classList.toggle('on',ch.length>0);ab.setAttribute('aria-hidden',String(!ch.length));
   if(ch.length){const d=novaDraft();t.textContent=ch.length+(ch.length===1?' change':' changes')+' not applied';
-    s.textContent=talk?'Nova switches when she finishes speaking.':ch.map(k=>NOVA_F[k][0]+' '+novaValText(k,d[k])).join(', ');}
+    s.textContent=talk&&ch.some(k=>NOVA_STYLE.includes(k))?'Nova switches when she finishes speaking.':ch.map(k=>NOVA_F[k][0]+' '+novaValText(k,d[k])).join(', ');}
 }
 /* the side list's dot by Nova: purple while the draft has changes (also from another section), orange while there is no key */
 function novaNavDot(){
@@ -4293,7 +4310,9 @@ async function novaPlay(key){
   catch(e){const r=novaCode(e);outcome=r;
     /* during a talk a sample plays and the talk waits for it (Rust holds it); EBUSY is only another sample that would not stop */
     if(NOVA.play.tok===tok){
-      if(r==='EBUSY')toast('Another sample is still playing.');
+      /* stopped: a newer Play, the stop or a talk starting took over (nothing to say) */
+      if(r==='stopped'){}
+      else if(r==='EBUSY')toast('Another sample is still playing.');
       else if(r==='ENOKEY')novaKeysOpen();
       else if(r==='silent')toast('Google sent no sound. Try again.');
       else if(r==='limit')toast("Today's free voice limit is used up.");
@@ -4408,7 +4427,9 @@ const novaWakeFolderShown=()=>novaWakeMiss()||(NWK.on&&NWK.state==='error');
 const novaWakeLocked=()=>!NWK.known||NWK.busy||(novaWakeMiss()&&!novaDraft().wake);
 function novaWakeNotes(){
   if(novaWakeMiss())return '<small class="nu-hit" data-nw="miss">Wake word model not installed</small><small>Put melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in Helm\'s wake folder, then come back here.</small>';
-  if((NWK.on&&NWK.state==='nokey')||(novaDraft().wake&&Array.isArray(NOVA.keys)&&!NOVA.keys.length))return '<small data-nw="note">Helm listens once a Google AI key is saved.</small>';
+  /* Rust's state wins once the listener is on (a key added in another Helm counts); the page's key list only speaks for a
+     draft that turns it on */
+  if((NWK.on&&NWK.state==='nokey')||(!NWK.on&&novaDraft().wake&&Array.isArray(NOVA.keys)&&!NOVA.keys.length))return '<small data-nw="note">Helm listens once a Google AI key is saved.</small>';
   if(NWK.on&&NWK.state==='nomic')return '<small class="nu-hit" data-nw="note">No microphone found. Helm tries again every few seconds.</small>';
   if(NWK.on&&NWK.state==='error')return '<small class="nu-hit" data-nw="note">The wake word model could not be loaded. Check the files in Helm\'s wake folder.</small>';
   if(NWK.on&&NWK.state==='other')return '<small data-nw="note">Another Helm window is listening.</small>';
@@ -12922,7 +12943,7 @@ function guardClose(){
       if(reqs.length>=3){log.warn('window','closing without waiting for the prompt',{requests:reqs.length,unsaved:unsaved.length,files:unsaved.join('; ')||null});await log.flush();return;}
       e.preventDefault();front();return;}
     /* the log is written in batches: what is queued goes out before the window does */
-    if(!unsaved.length&&!pasting&&!(PF.el&&novaChanged().length)){log.info('window','closing');await log.flush();return;}
+    if(!unsaved.length&&!pasting&&!novaChanged().length){log.info('window','closing');await log.flush();return;}
     asking=true;let ok=true;
     try{await front();
       /* a paste still running would stop partway: say so first (Wait keeps Helm open) */
@@ -14283,6 +14304,7 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
    question or Claude, and what Nova must not do). e2e/tests/nova-acts.spec.ts fails on an id that is none of them */
 const NOVA_SKIP={'nova.talk':'Nova is already talking; saying goodbye ends the talk',
   'nova.custom':'a key in the box for your own words in Settings (it applies the draft); Nova changes her style with nova_settings',
+  'nova.keysave':'a key in the field the user pastes a key into; Nova never handles key secrets',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
   'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',

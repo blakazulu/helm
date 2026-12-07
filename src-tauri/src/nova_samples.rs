@@ -172,7 +172,10 @@ impl Cache {
         if std::fs::create_dir_all(dir).is_err() {
             return 0;
         }
-        let tmp = f.with_extension("tmp");
+        // a temp name of its own: two puts of one key (a Play and a warm-up) never share a file
+        static PUTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = PUTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let tmp = dir.join(format!("{key}.{}-{n}.tmp", std::process::id()));
         if std::fs::write(&tmp, &bytes).is_err() || std::fs::rename(&tmp, &f).is_err() {
             let _ = std::fs::remove_file(&tmp);
             return 0;
@@ -188,16 +191,19 @@ impl Cache {
         let mut files = Vec::new();
         for e in rd.flatten() {
             let p = e.path();
-            let Some(stem) = p.file_stem().and_then(|s| s.to_str()).map(str::to_string) else { continue };
-            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+            let Some(name) = p.file_name().and_then(|s| s.to_str()).map(str::to_string) else { continue };
+            let stem = name.split('.').next().unwrap_or("").to_string();
             if !key_ok(&stem) {
                 continue;
             }
-            if ext == "tmp" {
-                let _ = std::fs::remove_file(&p);
+            if name.ends_with(".tmp") {
+                // another put may be writing it now: only a temp file left for a minute is stray
+                if stale_tmp(e.metadata().ok().and_then(|m| m.modified().ok()), SystemTime::now()) {
+                    let _ = std::fs::remove_file(&p);
+                }
                 continue;
             }
-            if ext != EXT {
+            if name != format!("{stem}.{EXT}") {
                 continue;
             }
             let Ok(md) = e.metadata() else { continue };
@@ -213,6 +219,11 @@ impl Cache {
             m.retain(|(x, _)| *x != k);
         }
     }
+}
+
+/// A temp file of a put is stray once it is a minute old (or its time cannot be read).
+pub fn stale_tmp(modified: Option<SystemTime>, now: SystemTime) -> bool {
+    modified.is_none_or(|m| now.duration_since(m).is_ok_and(|d| d >= Duration::from_secs(60)))
 }
 
 /// When warm-ups may run: one at a time, the newest pick wins, at most `WARM_PER_MIN` a minute.
@@ -239,10 +250,15 @@ impl WarmGate {
         self.seq
     }
 
-    /// After the wait: whether pick `seq` may start now (`now` for the minute's limit). Counts it.
-    pub fn may_start(&mut self, seq: u64, now: Instant) -> Result<(), &'static str> {
+    /// After the wait: whether pick `seq` of `key` may start now (`now` for the minute's limit).
+    /// Counts it and makes it the running one at once (`stop` stops it), under the same lock, so a
+    /// pick or a talk starting right after always finds it. Never two of one sample at a time.
+    pub fn may_start(&mut self, seq: u64, key: &str, stop: tokio::sync::watch::Sender<bool>, now: Instant) -> Result<(), &'static str> {
         if seq != self.seq {
             return Err("superseded");
+        }
+        if self.running.as_ref().is_some_and(|(k, _)| k == key) {
+            return Err("busy");
         }
         while self.started.front().is_some_and(|t| now.duration_since(*t) >= Duration::from_secs(60)) {
             self.started.pop_front();
@@ -251,7 +267,18 @@ impl WarmGate {
             return Err("limit");
         }
         self.started.push_back(now);
+        // another sample's warm-up was told to stop by the pick; this one is the warm-up now
+        if let Some((_, old)) = self.running.replace((key.to_string(), stop)) {
+            let _ = old.send(true);
+        }
         Ok(())
+    }
+
+    /// The warm-up of `key` is over: it is no longer the running one (a newer one stays).
+    pub fn done(&mut self, key: &str) {
+        if self.running.as_ref().is_some_and(|(k, _)| k == key) {
+            self.running = None;
+        }
     }
 }
 
@@ -259,12 +286,15 @@ impl WarmGate {
 pub struct Samples {
     pub cache: Cache,
     pub gate: Mutex<WarmGate>,
+    /// The newest Play's number: every Play, a stop and a talk starting raise it, so an older Play
+    /// (also one still waiting on a warm-up) gives up and never stops a newer one.
+    plays: std::sync::atomic::AtomicU64,
 }
 
 impl Samples {
     /// Under Helm's data folder (`e2e::app_data_dir`, so sandbox mode keeps them in the sandbox).
     pub fn at(data: &Path) -> Samples {
-        Samples { cache: Cache::at(data.join(DIR)), gate: Mutex::new(WarmGate::default()) }
+        Samples { cache: Cache::at(data.join(DIR)), gate: Mutex::new(WarmGate::default()), plays: Default::default() }
     }
 
     /// Stops a warm-up going on (a talk starts, or a Play of another sample). Answers its key.
@@ -274,6 +304,21 @@ impl Samples {
             let _ = stop.send(true);
             k.clone()
         })
+    }
+
+    /// A new Play: its number (older Plays are superseded from now on).
+    pub fn play_begin(&self) -> u64 {
+        self.plays.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    }
+
+    /// Every Play so far is superseded (the stop button, a talk starting).
+    pub fn plays_off(&self) {
+        self.plays.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Whether Play `n` is still the newest.
+    pub fn play_current(&self, n: u64) -> bool {
+        self.plays.load(std::sync::atomic::Ordering::SeqCst) == n
     }
 
     /// The key of the warm-up going on.
@@ -470,27 +515,81 @@ mod tests {
     fn warm_ups_wait_for_the_last_pick_cancel_the_older_and_keep_to_six_a_minute() {
         let mut g = WarmGate::default();
         let t0 = Instant::now();
+        let stop = || tokio::sync::watch::channel(false);
         let a = g.pick("a");
         let b = g.pick("b");
-        assert_eq!(g.may_start(a, t0), Err("superseded"));
-        assert_eq!(g.may_start(b, t0), Ok(()));
-        // a warm-up going on of another sample is stopped by the next pick; of the same one, not
-        let (tx, rx) = tokio::sync::watch::channel(false);
-        g.running = Some(("b".into(), tx));
-        g.pick("b");
-        assert!(!*rx.borrow());
-        g.pick("c");
+        assert_eq!(g.may_start(a, "a", stop().0, t0), Err("superseded"));
+        // b starts and is the running one at once (a pick right after finds it)
+        let (tx, rx) = stop();
+        assert_eq!(g.may_start(b, "b", tx, t0), Ok(()));
+        assert_eq!(g.running.as_ref().map(|(k, _)| k.as_str()), Some("b"));
+        // the same sample again while it runs: never two at once
+        let b2 = g.pick("b");
+        assert!(!*rx.borrow(), "a pick of the same sample does not stop it");
+        assert_eq!(g.may_start(b2, "b", stop().0, t0), Err("busy"));
+        // another sample's pick stops it, and the new one replaces it
+        let c = g.pick("c");
         assert!(*rx.borrow());
+        let (tc, rc) = stop();
+        assert_eq!(g.may_start(c, "c", tc, t0), Ok(()));
+        // the old one ending does not clear the new one
+        g.done("b");
+        assert_eq!(g.running.as_ref().map(|(k, _)| k.as_str()), Some("c"));
+        assert!(!*rc.borrow());
+        g.done("c");
+        assert!(g.running.is_none());
         // the minute's limit
         let mut g = WarmGate::default();
         for i in 0..WARM_PER_MIN {
-            let n = g.pick(&format!("k{i}"));
-            assert_eq!(g.may_start(n, t0 + Duration::from_secs(i as u64)), Ok(()));
+            let k = format!("k{i}");
+            let n = g.pick(&k);
+            assert_eq!(g.may_start(n, &k, stop().0, t0 + Duration::from_secs(i as u64)), Ok(()));
+            g.done(&k);
         }
         let n = g.pick("more");
-        assert_eq!(g.may_start(n, t0 + Duration::from_secs(10)), Err("limit"));
+        assert_eq!(g.may_start(n, "more", stop().0, t0 + Duration::from_secs(10)), Err("limit"));
         let n = g.pick("more");
-        assert_eq!(g.may_start(n, t0 + Duration::from_secs(61)), Ok(()), "a minute after the first");
+        assert_eq!(g.may_start(n, "more", stop().0, t0 + Duration::from_secs(61)), Ok(()), "a minute after the first");
+    }
+
+    #[test]
+    fn a_newer_play_or_a_stop_supersedes_every_older_play() {
+        let d = tempfile::tempdir().unwrap();
+        let s = Samples::at(d.path());
+        let a = s.play_begin();
+        assert!(s.play_current(a));
+        let b = s.play_begin();
+        assert!(!s.play_current(a), "a newer Play supersedes the older");
+        assert!(s.play_current(b));
+        s.plays_off();
+        assert!(!s.play_current(b), "the stop button (or a talk starting) supersedes every Play");
+        let c = s.play_begin();
+        assert!(s.play_current(c));
+    }
+
+    #[test]
+    fn puts_write_their_own_temp_files_and_only_old_temp_files_are_stray() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path().join("s");
+        let c = Cache::at(dir.clone());
+        let k = key(&id("v", ""));
+        // a put of the same key going on elsewhere: its fresh temp file stays, an old one goes
+        std::fs::create_dir_all(&dir).unwrap();
+        let fresh = dir.join(format!("{k}.1-1.tmp"));
+        let old = dir.join(format!("{k}.1-2.tmp"));
+        std::fs::write(&fresh, [0u8; 4]).unwrap();
+        std::fs::write(&old, [0u8; 4]).unwrap();
+        let h = std::fs::OpenOptions::new().write(true).open(&old).unwrap();
+        h.set_modified(SystemTime::now() - Duration::from_secs(120)).unwrap();
+        drop(h);
+        assert!(c.put(&k, vec![1; 10]) > 0);
+        assert!(fresh.exists(), "another put's temp file is left alone");
+        assert!(!old.exists(), "a temp file left for a minute is stray");
+        assert_eq!(c.get(&k).as_deref(), Some(&vec![1i16; 10]));
+        let now = SystemTime::now();
+        assert!(stale_tmp(None, now));
+        assert!(!stale_tmp(Some(now), now));
+        assert!(stale_tmp(Some(now - Duration::from_secs(61)), now));
     }
 
     #[test]

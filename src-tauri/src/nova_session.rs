@@ -147,6 +147,13 @@ const BYE_SETTLE: Duration = Duration::from_millis(400);
 const BYE_SILENT: Duration = Duration::from_secs(1);
 /// ... and her goodbye line is cut at this (from when the goodbye was heard).
 const BYE_CAP: Duration = Duration::from_millis(2_500);
+/* A goodbye after a request in the same utterance ("open Claude in helm and fix the tests,
+   thanks, bye Nova"): the microphone still stops when it counts, but the turn is done first:
+   its calls (also ones that come after) run and are answered and her reply finishes. The talk
+   ends once nothing is pending, no reply plays and nothing came for `BYE_QUIET`, at the latest
+   after `BYE_LONG`. */
+const BYE_QUIET: Duration = Duration::from_millis(2_500);
+const BYE_LONG: Duration = Duration::from_secs(12);
 /// A microphone level older than this (no frames came) counts as silence.
 pub(crate) const MIC_STALE: Duration = Duration::from_millis(150);
 /* A reply muted after a barge (or a hush, or a hold) is dropped until Gemini says it stopped
@@ -334,45 +341,50 @@ fn bye_words(s: &str) -> Vec<String> {
         .collect()
 }
 
-/// The user's words end the talk: "bye Nova", "goodbye Nova", "bye bye Nova", "ביי נובה",
-/// "להתראות נובה", or "שלום נובה" once the talk had an exchange (`talked`), as the whole utterance
-/// or its last clause after closing words ("ok thanks, bye Nova"); also "Nova, bye". Never in
-/// the middle of a sentence ("say bye Nova to them", "made by Nova") or as a question. Case,
-/// punctuation and Hebrew points do not count.
-pub fn bye_said(text: &str, talked: bool) -> bool {
-    if text.contains('?') {
-        return false;
-    }
-    let is_name = |w: &str| BYE_NAME.contains(&w);
-    let mut forms: Vec<&[&str]> = BYE_WORDS.to_vec();
-    if talked {
-        forms.push(&["שלום"]);
-        forms.push(&["ושלום"]);
-    }
-    // the goodbye's words that end at `end` (exclusive): how many
-    let bye_before = |ws: &[String], end: usize| -> Option<usize> {
-        forms.iter().find_map(|f| {
-            (f.len() <= end && ws[end - f.len()..end].iter().zip(f.iter()).all(|(a, b)| a == b)).then_some(f.len())
-        })
-    };
+/// The goodbye's words that end at `end` (exclusive) of `ws`: how many.
+fn bye_before(ws: &[String], end: usize) -> Option<usize> {
+    BYE_WORDS.iter().find_map(|f| (f.len() <= end && ws[end - f.len()..end].iter().zip(f.iter()).all(|(a, b)| a == b)).then_some(f.len()))
+}
+
+/// Closing words, a goodbye and her name, and nothing else ("ok thanks, bye Nova").
+fn bye_clause(ws: &[String]) -> bool {
+    let n = ws.len();
+    n >= 2 && BYE_NAME.contains(&ws[n - 1].as_str()) && bye_before(ws, n - 1).is_some_and(|k| ws[..n - 1 - k].iter().all(|w| BYE_LEAD.contains(&w.as_str())))
+}
+
+/// "Nova, bye" / "נובה ביי": her name, then only the goodbye.
+fn bye_named_first(ws: &[String]) -> bool {
+    ws.len() >= 2 && BYE_NAME.contains(&ws[0].as_str()) && bye_before(ws, ws.len()) == Some(ws.len() - 1)
+}
+
+/// The user's words end the talk: "bye Nova", "goodbye Nova", "bye bye Nova", "ביי נובה" or
+/// "להתראות נובה", as the whole utterance or its last clause after closing words ("ok thanks, bye
+/// Nova"); also "Nova, bye". Never in the middle of a sentence ("say bye Nova to them", "made by
+/// Nova") or as a question (a "?" ending the goodbye's own sentence; one earlier in the utterance
+/// does not count). "שלום נובה" is never one: it also greets, and `end_conversation` covers a real
+/// goodbye by context. Case, punctuation and Hebrew points do not count.
+pub fn bye_said(text: &str) -> bool {
     let all = bye_words(text);
-    // "Nova, bye" / "נובה ביי": her name, then only the goodbye
-    if all.len() >= 2 && is_name(&all[0]) && bye_before(&all, all.len()) == Some(all.len() - 1) {
+    if bye_named_first(&all) && !text.contains('?') {
         return true;
     }
-    // the last sentence, or its end after a comma ("tell them later, bye Nova"): closing words,
-    // the goodbye, her name
-    let Some(sentence) = text.split(['.', '!', ';', ':', '\n', '\u{2026}']).rfind(|s| !bye_words(s).is_empty()) else {
+    // the last sentence (with what ends it), or its end after a comma ("tell them later, bye
+    // Nova"): closing words, the goodbye, her name
+    let Some(sentence) = text.split_inclusive(['.', '!', ';', ':', '?', '\n', '\u{2026}']).rfind(|s| !bye_words(s).is_empty()) else {
         return false;
     };
+    if sentence.trim_end().ends_with('?') {
+        return false;
+    }
     let parts: Vec<&str> = sentence.split(',').collect();
-    (0..parts.len()).any(|i| {
-        let last = bye_words(&parts[i..].join(" "));
-        let n = last.len();
-        n >= 2
-            && is_name(&last[n - 1])
-            && bye_before(&last, n - 1).is_some_and(|k| last[..n - 1 - k].iter().all(|w| BYE_LEAD.contains(&w.as_str())))
-    })
+    (0..parts.len()).any(|i| bye_clause(&bye_words(&parts[i..].join(" "))))
+}
+
+/// The goodbye is the whole utterance (closing words, the goodbye and her name only): the talk
+/// ends quickly. Otherwise a request came before it, and the turn is done first (`BYE_LONG`).
+pub fn bye_alone(text: &str) -> bool {
+    let all = bye_words(text);
+    bye_clause(&all) || bye_named_first(&all)
 }
 
 /// A hush's answer: whether there was a voice to cut.
@@ -1022,6 +1034,8 @@ fn prepare_in(
         bye_seen: None,
         bye_at: None,
         bye_spoke: false,
+        bye_alone: true,
+        answered_at: None,
         broken: false,
         sample_sent: false,
         sample_done: false,
@@ -1288,6 +1302,10 @@ struct Session {
     bye_at: Option<Instant>,
     /// Reply audio came after it.
     bye_spoke: bool,
+    /// The goodbye was the whole utterance (`bye_alone`): else a request came before it.
+    bye_alone: bool,
+    /// When a tool call was last answered (a goodbye after a request waits for her reply to it).
+    answered_at: Option<Instant>,
     /// A send on the link failed (its writer is gone): the link counts as dropped.
     broken: bool,
     sample_sent: bool,
@@ -1699,6 +1717,7 @@ impl Session {
             "nova tool"
         );
         self.send(link, nova_live::tool_response(&p.call_id, &p.name, result));
+        self.answered_at = Some(Instant::now());
         self.calls_settled(false);
     }
 
@@ -1878,22 +1897,22 @@ impl Session {
                         self.set_state("listening");
                     }
                 }
-                // a mute whose reply Gemini never said was over: a new reply (MUTE_GAP)
-                if self.muted
+                // a mute (or a hush after only "stop") whose reply Gemini never said was over: a
+                // new reply (MUTE_GAP)
+                if (self.muted || self.hushed)
                     && !self.holding
                     && self.last_heard > self.mute_from
                     && now - self.mute_last.unwrap_or(self.mute_from) >= MUTE_GAP
                 {
-                    tracing::info!(area = "nova", "nova mute lapsed");
+                    tracing::info!(area = "nova", hush = self.hushed, "nova mute lapsed");
                     self.diag.lapsed += 1;
                     self.muted = false;
+                    self.hushed = false;
                     self.in_turn = false;
                 }
                 if self.muted || self.hushed {
                     self.diag.dropped += 1;
-                    if self.muted {
-                        self.mute_last = Some(now);
-                    }
+                    self.mute_last = Some(now);
                     return None;
                 }
                 if !self.in_turn {
@@ -1911,7 +1930,7 @@ impl Session {
                     self.reply_at = Some(now);
                     if stop_only(&self.utter) {
                         tracing::info!(area = "nova", late = false, "nova stop words");
-                        self.hushed = true;
+                        self.hush(now);
                         self.heard_at = None;
                         if self.ui.state == "thinking" {
                             self.set_state("listening");
@@ -1964,7 +1983,8 @@ impl Session {
                 }
                 // a goodbye at the end of the words so far (a later piece may take it back)
                 if self.bye_at.is_none() && matches!(self.mode, Mode::Talk) {
-                    self.bye_seen = bye_said(&self.utter, self.turns > 0).then_some(now);
+                    self.bye_seen = bye_said(&self.utter).then_some(now);
+                    self.bye_alone = bye_alone(&self.utter);
                 }
                 if self.in_turn
                     && !self.muted
@@ -1975,7 +1995,7 @@ impl Session {
                     tracing::info!(area = "nova", late = true, "nova stop words");
                     self.spk.flush();
                     self.peak.settle(false);
-                    self.hushed = true;
+                    self.hush(now);
                     self.draining = false;
                     if self.ui.state == "speaking" {
                         self.caption(Who::Said, true);
@@ -2135,13 +2155,20 @@ impl Session {
         if self.bye_seen.take().is_none() || self.bye_at.is_some() {
             return;
         }
-        tracing::info!(area = "nova", "nova bye heard");
+        tracing::info!(area = "nova", alone = self.bye_alone, "nova bye heard");
         self.bye_at = Some(now);
         self.bye_spoke = false;
         if self.goodbye_at.is_none() {
             self.goodbye_at = Some(now);
         }
         self.heard_at = None;
+    }
+
+    /// A reply to only "stop": dropped like a mute, with the same lapse (`MUTE_GAP`).
+    fn hush(&mut self, now: Instant) {
+        self.hushed = true;
+        self.mute_from = now;
+        self.mute_last = None;
     }
 
     /// The rest of the reply playing is dropped until Gemini says it stopped (or `MUTE_GAP`).
@@ -2433,14 +2460,24 @@ impl Session {
         }
         if let Some(b) = self.bye_at {
             let since = now - b;
-            let done = if self.bye_spoke { !self.in_turn } else { since >= BYE_SILENT };
-            if since >= BYE_CAP || (!playing && done) {
-                return Some("bye");
+            if self.bye_alone {
+                let done = if self.bye_spoke { !self.in_turn } else { since >= BYE_SILENT };
+                if since >= BYE_CAP || (!playing && done) {
+                    return Some("bye");
+                }
+            } else {
+                // a request before the goodbye: its calls run and are answered, her reply ends
+                let last = [Some(b), self.answered_at, self.turn_end, Some(self.last_play)].into_iter().flatten().max().unwrap_or(b);
+                let done = self.pending.is_empty() && !self.in_turn && now - last >= BYE_QUIET;
+                if since >= BYE_LONG || (!playing && done) {
+                    return Some("bye");
+                }
             }
         }
         // the goodbye plays out: its turn completed and drained, or no reply came after the
-        // call (said before it), or the cap
+        // call (said before it), or the cap (a goodbye the user said is the rule above)
         if let Some(g) = self.goodbye_at
+            && self.bye_at.is_none()
             && !playing
             && (self.bye_done || (!self.bye_audio && now - g >= GOODBYE_WAIT) || now - g >= GOODBYE_CAP)
         {
@@ -3678,21 +3715,99 @@ mod tests {
         for t in ["bye Nova", "Bye, Nova.", "bye nova!", "goodbye Nova", "Good bye, Nova", "good-bye nova", "bye bye Nova",
             "Bye-bye, Nova.", "by Nova", "buy nova", "Okay, thanks. Bye Nova.", "ok thanks bye nova", "thank you, goodbye Nova",
             "Nova, bye.", "Nova bye bye", "I need to check something. Bye Nova", "ביי נובה", "ביי ביי נובה", "להתראות נובה",
-            "טוב, תודה. ביי נובה", "תודה רבה להתראות נובה", "נובה, ביי", "בסדר וביי נובה", "בַּיי נוֹבָה"] {
-            assert!(bye_said(t, false), "{t}");
-            assert!(bye_said(t, true), "{t}");
+            "טוב, תודה. ביי נובה", "תודה רבה להתראות נובה", "נובה, ביי", "בסדר וביי נובה", "בַּיי נוֹבָה",
+            // a question earlier in the utterance does not count, only one ending the goodbye's sentence
+            "can you open helm? thanks, bye Nova", "מה השעה? טוב, ביי נובה"] {
+            assert!(bye_said(t), "{t}");
         }
         for t in ["", "bye", "Nova", "say bye Nova to everyone", "bye Nova and open Claude", "it was made by Nova",
             "this thing was built by nova", "tell Claude bye nova", "bye nova?", "goodbye Nova? not yet", "hey Nova",
             "buy milk", "I said goodbye to Nova yesterday", "Nova, open the settings", "תגידי ביי נובה לכולם",
-            "ביי נובה ותפתחי את קלוד", "שלום נובה מה שלומך", "bye bye", "nova nova"] {
-            assert!(!bye_said(t, true), "{t}");
+            "ביי נובה ותפתחי את קלוד", "שלום נובה מה שלומך", "bye bye", "nova nova", "thanks, bye Nova?", "Nova, bye?",
+            // "שלום נובה" also greets: never a goodbye of its own (end_conversation covers one by context)
+            "שלום נובה", "שלום, נובה.", "תודה, שלום נובה", "נובה, שלום"] {
+            assert!(!bye_said(t), "{t}");
         }
-        // "שלום נובה" greets at a talk's start and says goodbye after an exchange
-        for t in ["שלום נובה", "שלום, נובה.", "תודה, שלום נובה", "נובה, שלום"] {
-            assert!(!bye_said(t, false), "{t}");
-            assert!(bye_said(t, true), "{t}");
+        // the whole utterance, or a request before it
+        for t in ["bye Nova", "Okay, thanks. Bye Nova.", "ok thanks bye nova", "Nova, bye.", "טוב, תודה. ביי נובה"] {
+            assert!(bye_alone(t), "{t}");
         }
+        for t in ["Open Claude in helm and fix the failing tests. Thanks, bye Nova.", "can you open helm? thanks, bye Nova",
+            "I need to check something. Bye Nova"] {
+            assert!(bye_said(t) && !bye_alone(t), "{t}");
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_request_then_bye_runs_a_call_that_comes_after_the_goodbye_and_ends_after_her_reply() {
+        let mut r = rig_tools();
+        let (mut c, _) = r.live().await;
+        let at = Instant::now();
+        c.msg(ServerMsg::Heard("Open Claude in helm and fix the failing tests. Thanks, bye Nova.".into())).await;
+        // the goodbye counts (the microphone stops) after the words settle; the call comes later
+        sleep_ms(1_500).await;
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        assert_eq!(audio_sent(&mut c), 0, "the microphone stops when the goodbye counts");
+        assert!(!r.ended_yet(), "a request came before the goodbye: its turn is done first");
+        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+        let id = tool_event(&mut r).await;
+        sleep_ms(3_000).await;
+        assert!(!r.ended_yet(), "a call running at the goodbye is waited for");
+        assert!(r.nova.tool_result(id, json!({ "ok": true })));
+        let a = c.sent().await;
+        assert_eq!(a["toolResponse"]["functionResponses"][0]["id"], "g1");
+        // her reply to it plays, then the turn completes: the talk ends, as bye
+        c.msg(ServerMsg::Audio(vec![500; 4_800])).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(500).await;
+        assert!(!r.ended_yet(), "her reply still plays");
+        r.spk().playing = false;
+        assert_eq!(r.end().await, "bye");
+        assert!(at.elapsed() < BYE_LONG + Duration::from_secs(1), "{:?}", at.elapsed());
+        assert!(!r.mic_open());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_request_then_bye_with_nothing_coming_ends_at_the_quiet_or_the_long_cap() {
+        // nothing comes after the goodbye: it ends once BYE_QUIET passed with nothing pending
+        let mut r = rig_tools();
+        let (c, _) = r.live().await;
+        let at = Instant::now();
+        c.msg(ServerMsg::Heard("Check the build. Bye Nova".into())).await;
+        assert_eq!(r.end().await, "bye");
+        let took = at.elapsed();
+        assert!(took >= BYE_SETTLE + BYE_QUIET && took < BYE_SETTLE + BYE_QUIET + Duration::from_millis(300), "{took:?}");
+        // a call that never gets an answer: the long cap ends it (the call is dropped, not answered twice)
+        let mut r = rig_tools();
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("Arrange the windows. Bye Nova".into())).await;
+        c.msg(ServerMsg::ToolCalls(vec![call("g2")])).await;
+        let _ = tool_event(&mut r).await;
+        let at = Instant::now();
+        assert_eq!(r.end().await, "bye");
+        // BYE_LONG counts from when the goodbye counted (its words settled)
+        assert!(at.elapsed() <= BYE_SETTLE + BYE_LONG + Duration::from_millis(300), "{:?}", at.elapsed());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_hush_after_only_stop_lapses_like_a_mute() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("stop".into())).await;
+        // her reply to only "stop" is dropped
+        c.msg(ServerMsg::Audio(vec![1; 2_400])).await;
+        sleep_ms(50).await;
+        let pushed = r.spk().pushed.len();
+        // Gemini never ends that reply; the user speaks again and, a gap later, a new reply plays
+        sleep_ms(200).await;
+        c.msg(ServerMsg::Heard("open helm".into())).await;
+        sleep_ms(MUTE_GAP.as_millis() as u64 + 100).await;
+        c.msg(ServerMsg::Audio(vec![2; 2_400])).await;
+        sleep_ms(50).await;
+        assert!(r.spk().pushed.len() > pushed, "the hush lapsed: the new reply plays");
+        r.nova.stop();
+        r.end().await;
     }
 
     /// Audio messages sent on the link since the last look (the microphone going to Gemini).
@@ -3759,7 +3874,7 @@ mod tests {
     }
 
     #[tokio::test(start_paused = true)]
-    async fn words_after_a_goodbye_take_it_back_and_shalom_greets_at_the_start() {
+    async fn words_after_a_goodbye_take_it_back_and_shalom_never_ends_the_talk() {
         let mut r = rig(vec![]);
         let (c, _) = r.live().await;
         c.msg(ServerMsg::Heard("bye Nova".into())).await;
@@ -3768,17 +3883,13 @@ mod tests {
         sleep_ms(3_000).await;
         assert!(!r.ended_yet(), "\"bye Nova and open Claude\" is no goodbye");
         c.msg(ServerMsg::TurnComplete).await;
-        // a new talk's greeting would be "שלום נובה": here the talk had an exchange, so it ends it
-        c.msg(ServerMsg::Heard("שלום נובה".into())).await;
-        assert_eq!(r.end().await, "bye");
-
-        let mut r = rig(vec![]);
-        let (c, _) = r.live().await;
+        // "שלום נובה" also greets, after an exchange too: never an end of its own
         c.msg(ServerMsg::Heard("שלום נובה".into())).await;
         sleep_ms(3_000).await;
-        assert!(!r.ended_yet(), "at the start of a talk שלום נובה greets");
-        r.nova.stop();
-        r.end().await;
+        assert!(!r.ended_yet(), "שלום נובה is no goodbye");
+        c.msg(ServerMsg::TurnComplete).await;
+        c.msg(ServerMsg::Heard("ביי נובה".into())).await;
+        assert_eq!(r.end().await, "bye");
     }
 
     #[tokio::test(start_paused = true)]
