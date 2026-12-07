@@ -234,8 +234,8 @@ test.describe('paths with spaces in terminal output', { tag: ['@demo', '@termina
     const top = await js<string>(page, `dfull('nebula-app')`);
     const prose = 'this and/or that either/or neither/nor some C:/nope/x words go on and on and on for a long while here and there and everywhere and/or more of it';
     const got = await page.evaluate((a) => (globalThis as any).pathsIn(a.prose, a.top) as [number, number, string, [number, string][]][], { prose, top });
-    const cap = await js<{ line: number; call: number; words: number }>(page, '({line:TL_MORE,call:TL_CALL,words:TL_WORDS})');
-    expect(cap).toEqual({ line: 12, call: 24, words: 8 });
+    const cap = await js<{ line: number; call: number; words: number; base: number }>(page, '({line:TL_MORE,call:TL_CALL,words:TL_WORDS,base:TL_BASE})');
+    expect(cap).toEqual({ line: 12, call: 24, words: 8, base: 24 });
     // the longer forms: at most TL_MORE a line, the rooted word first, at most TL_WORDS for one word
     expect(got.reduce((n, c) => n + c[3].length, 0)).toBeLessThanOrEqual(cap.line);
     const rooted = got.find((c) => c[2].startsWith('C:'))!;
@@ -263,6 +263,36 @@ test.describe('paths with spaces in terminal output', { tag: ['@demo', '@termina
     // and never more than TL_CALL longer forms over all of them
     expect(seen.checks).toBeLessThanOrEqual(seen.words * 7 + cap.call);
     expect(seen.checks).toBeGreaterThan(0);
+
+    // a word of punctuation only (" - ") is not one of the TL_WORDS words: eight names joined by dashes are all tried
+    const dashed = await page.evaluate((top) => (globalThis as any).pathsIn('C:/nope/a - b - c - d - e - f - g - h - i tail more', top) as [number, number, string, [number, string][]][], top);
+    expect(dashed[0][3].map((m) => m[1].split(' ').pop()).join('')).toBe('ihgfedcb');
+    // ... and a run of nothing but dashes ends by itself
+    const run = await page.evaluate((top) => (globalThis as any).pathsIn('C:/nope/a ' + '- '.repeat(40) + 'b', top) as [number, number, string, unknown[]][], top);
+    expect(run[0][3].length).toBe(0);
+
+    // one word is asked about once, also while its answer is still on its way (the demo asks by listing the folder)
+    const once = await js<{ lists: number; kinds: (string | null)[]; later: number }>(
+      page,
+      `(async()=>{let lists=0;const real=FS.list;FS.list=p=>{lists++;return real(p);};
+        try{const p=${JSON.stringify(top)}+'/src/never-there-'+Date.now()+'.ts';const kinds=await Promise.all([pathKind(p),pathKind(p),pathKind(p)]);const n=lists;await pathKind(p);return {lists:n,kinds,later:lists};}
+        finally{FS.list=real;}})()`,
+    );
+    expect(once).toEqual({ lists: 1, kinds: [null, null, null], later: 1 });
+
+    // a line of sixty different words: at most TL_BASE are asked about as they stand, plus at most TL_CALL longer forms
+    const many = Array.from({ length: 60 }, (_, i) => 'd' + String(i).padStart(2, '0') + '/x').join(' ');
+    const crowd = await js<{ lists: number; links: number; words: number }>(
+      page,
+      `new Promise(done=>{const t=tiles[${idx}],term=t.term;term.write(${JSON.stringify(`${ESC}[2J${ESC}[3J${ESC}[H${many}${NL}`)},()=>{
+        let p,lists=0;const reg=term.registerLinkProvider;term.registerLinkProvider=x=>{p=x;};termLinks({cwd:t.cwd},term,document.createElement('div'));term.registerLinkProvider=reg;
+        const real=FS.list;FS.list=q=>{lists++;return real(q);};TL_SEEN.clear();
+        p.provideLinks(1,ls=>{FS.list=real;done({lists,links:(ls||[]).length,words:pathsIn(${JSON.stringify(many)},t.cwd).length});});});})`,
+    );
+    expect(crowd.words).toBe(60);
+    expect(crowd.links).toBe(0);
+    expect(crowd.lists).toBeGreaterThan(0);
+    expect(crowd.lists).toBeLessThanOrEqual(cap.base + cap.call);
   });
 });
 

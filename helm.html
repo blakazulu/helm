@@ -7833,19 +7833,25 @@ function picClick(t,e){
    few seconds. Paths are never logged. Executables ask before they run. ---- */
 const TL_EXEC=/\.(exe|msi|msix|appx|bat|cmd|com|scr|ps1|vbs|wsf|lnk|reg|jar)$/i,TL_SEEN=new Map();
 const TL_START=/^(?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|[\w.@+\-]+[\\/])/;
-async function pathKind(p){
-  const k=FS.norm(p),hit=TL_SEEN.get(k);if(hit&&Date.now()-hit.at<4000)return hit.kind;
-  let kind=null;
-  /* pathKind, not stat: the word comes from the screen, and a stat that finds nothing logs its path */
-  try{if(REAL)kind=await desktop.fs.kind(p);
-    else{const name=baseName(p),es=await FS.list(FS.parent(p));const e=es.find(x=>x.name===name);kind=e?(e.dir?'dir':'file'):null;}}catch{kind=null;}
-  if(TL_SEEN.size>400)TL_SEEN.clear();TL_SEEN.set(k,{kind,at:Date.now()});return kind;
+/* always a promise. The entry is in TL_SEEN before the question goes out (ask: the question on its way), so a word that
+   is on the line several times, or is read again while the answer is on its way, is asked about once */
+function pathKind(p){
+  const k=FS.norm(p),hit=TL_SEEN.get(k);if(hit&&Date.now()-hit.at<4000)return hit.ask||Promise.resolve(hit.kind);
+  if(TL_SEEN.size>400)TL_SEEN.clear();
+  const e={kind:null,at:Date.now(),ask:null};TL_SEEN.set(k,e);
+  e.ask=(async()=>{let kind=null;
+    /* pathKind, not stat: the word comes from the screen, and a stat that finds nothing logs its path */
+    try{if(REAL)kind=await desktop.fs.kind(p);
+      else{const name=baseName(p),es=await FS.list(FS.parent(p));const x=es.find(x=>x.name===name);kind=x?(x.dir?'dir':'file'):null;}}catch{kind=null;}
+    e.kind=kind;e.at=Date.now();e.ask=null;return kind;})();
+  return e.ask;
 }
 /* A path with spaces in it ("C:\Work\Hotjar recordings - by area.xlsx") reads as several words. A word that starts a path
-   also gets longer forms, across single spaces: at most TL_WORDS words each and TL_MORE forms a line (rooted ones first), and
-   a hover tests at most TL_CALL of them, only for a word that does not exist as it stands. So prose with a slash in it costs
-   a handful of checks, and still only a path that exists becomes a link. */
-const TL_WORDS=8,TL_MORE=12,TL_CALL=24;
+   also gets longer forms, across single spaces: at most TL_WORDS words each (a word of punctuation only, " - ", is not one
+   of them) and TL_MORE forms a line (rooted ones first), and a hover asks about at most TL_BASE different words as they
+   stand and tests at most TL_CALL longer forms, only for a word that does not exist as it stands. So prose with a slash in
+   it costs a handful of checks, and still only a path that exists becomes a link. */
+const TL_WORDS=8,TL_MORE=12,TL_CALL=24,TL_BASE=24;
 /* where a longer form ends: trailing punctuation goes, a closing bracket only when nothing in the path opened it */
 function tlEnd(s){
   const open=(a,b)=>s.split(a).length>=s.split(b).length;
@@ -7872,12 +7878,14 @@ function pathsIn(text,cwd){
     if(bare&&!lined)grow.push({c,end:re.lastIndex,rooted:/^(?:[A-Za-z]:|~)/.test(tok)});}
   let left=TL_MORE;const word=/ ([^\s"'`<>|*?]+)/y;
   for(const g of [...grow.filter(g=>g.rooted),...grow.filter(g=>!g.rooted)]){const c=g.c;let end=g.end;
-    for(let n=0;n<TL_WORDS&&left>0;n++){word.lastIndex=end;const w=word.exec(text);
+    /* n counts the words with a letter or a digit in them; k every word read, so a run of dashes ends too */
+    for(let n=0,k=0;n<TL_WORDS&&k<TL_WORDS*3&&left>0;k++){word.lastIndex=end;const w=word.exec(text);
       /* another rooted path or an address starts something new */
       if(!w||/^(?:[A-Za-z]:[\\/]|~[\\/])|:\/\//.test(w[1]))break;end=word.lastIndex;
       const s=tlEnd(text.slice(c[0],end));if(s.length>400)break;
-      /* a word of punctuation only (" - ") ends no name */
-      if(!/[\p{L}\p{N}]/u.test(w[1])||s.length<=c[1]||(c[3][0]&&c[3][0][0]===s.length))continue;
+      /* a word of punctuation only (" - ") ends no name, and is not one of the TL_WORDS words */
+      if(!/[\p{L}\p{N}]/u.test(w[1]))continue;
+      n++;if(s.length<=c[1]||(c[3][0]&&c[3][0][0]===s.length))continue;
       c[3].unshift([s.length,full(s)]);left--;}}
   return out;
 }
@@ -7919,7 +7927,14 @@ function termLinks(t,term,host){
     add(own,i=>({x:i%cols+1,y:own.s+Math.floor(i/cols)+1}),false,0);
     if(!found.length)return cb(undefined);
     (async()=>{
-      const base=await Promise.all(found.map(f=>pathKind(f.path)));
+      /* as they stand: at most TL_BASE different words a hover, the row's own line first, then rooted ones; a word
+         past that is no link this time and gets no longer forms */
+      const base=new Array(found.length).fill(null),asked=new Set(),first=[];
+      for(const i of found.map((f,i)=>i).sort((a,b)=>found[a].pri-found[b].pri||found[b].rooted-found[a].rooted)){
+        const k=FS.norm(found[i].path);
+        if(!asked.has(k)){if(asked.size>=TL_BASE){found[i].more=[];continue;}asked.add(k);}
+        first.push(pathKind(found[i].path).then(kind=>{base[i]=kind;}));}
+      await Promise.all(first);
       /* longer forms only for a word that does not exist as it stands: rooted ones first, then the row's own line */
       let left=TL_CALL;const tests=[];
       for(const f of found.filter((f,i)=>!base[i]).sort((a,b)=>b.rooted-a.rooted||a.pri-b.pri)){
