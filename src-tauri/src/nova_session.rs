@@ -517,8 +517,20 @@ pub fn says_cant(said: &str) -> bool {
         "לא מסוגלת", "לא מסוגל", "לא אפשרי", "אי אפשר",
     ];
     let s: String = said.to_lowercase().chars().filter(|c| !('\u{0591}'..='\u{05C7}').contains(c)).map(|c| if c == '\u{2019}' { '\'' } else { c }).collect();
-    CANT.iter().any(|c| s.contains(c))
+    // a figure of speech is no refusal: "I can't say the same", "can't wait", "לא יכול להגיד"
+    CANT.iter().any(|c| {
+        s.match_indices(c).any(|(i, _)| {
+            let next = s[i + c.len()..].split(|ch: char| !ch.is_alphanumeric() && ch != '\'').find(|w| !w.is_empty());
+            !next.is_some_and(|w| NOT_CANT.contains(&w))
+        })
+    })
 }
+
+/// Words after "can't" or "לא יכול" that make it a figure of speech, not a refusal (`says_cant`).
+const NOT_CANT: &[&str] = &[
+    "say", "tell", "wait", "believe", "help", "stop", "imagine", "blame", "complain", "argue", "promise", "stand",
+    "decide", "להגיד", "לומר", "לחכות", "להאמין", "להתלונן", "לדמיין", "להבטיח", "לסבול", "להחליט",
+];
 
 /// The guard's memory of the user turn going on (see `NUDGE_TEXT`). The engine and `nova_eval`
 /// feed it: `words` when the user's words of a new turn come, `call` for any tool call, `audio`
@@ -4077,7 +4089,8 @@ mod tests {
             "סליחה, אני לא יכולה לעשות את זה", "אין לי אפשרות לפתוח טרמינל", "זה לא אפשרי כרגע"] {
             assert!(says_cant(t), "{t}");
         }
-        for t in ["Done.", "Opened it.", "סגרתי.", "I can open it for you", "בוצע"] {
+        for t in ["Done.", "Opened it.", "סגרתי.", "I can open it for you", "בוצע", "I can't wait to see that.",
+            "Wish I can't say the same about you.", "אני מצוין. חבל שאני לא יכול להגיד את אותו הדבר עליך."] {
             assert!(!says_cant(t), "{t}");
         }
     }
