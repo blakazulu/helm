@@ -4,6 +4,7 @@ mod android;
 mod automodel;
 mod claude;
 mod clip;
+mod clone;
 mod closing;
 mod commands;
 mod e2e;
@@ -348,6 +349,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(media::Media::default()))
         .manage(std::sync::Arc::new(search::Names::default()))
         .manage(std::sync::Arc::new(grep::Greps::default()))
+        .manage(std::sync::Arc::new(clone::Clones::default()))
         .manage(std::sync::Arc::new(machine::Machine::default()))
         .manage(std::sync::Arc::new(android::Adb::default()))
         .manage(std::sync::Arc::new(jobs::Tasks::default()))
@@ -547,6 +549,9 @@ pub fn run() {
             commands::fs_new_file,
             commands::fs_lockers,
             commands::git_run,
+            commands::clone_parse,
+            commands::clone_start,
+            commands::clone_cancel,
             commands::agents_info,
             commands::agents_states,
             commands::agents_status,
@@ -617,6 +622,10 @@ pub fn run() {
                 // one going on) are written now.
                 if let Some(nova) = app.try_state::<std::sync::Arc<nova_session::Nova>>() {
                     nova.usage_flush();
+                }
+                // clones still running end and their half folders go
+                if let Some(c) = app.try_state::<std::sync::Arc<clone::Clones>>() {
+                    c.end_all();
                 }
                 // the wake word listener lets go of the microphone
                 if let Some(wake) = app.try_state::<std::sync::Arc<nova_wake::Wake>>() {

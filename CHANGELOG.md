@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- Clone from GitHub: right-click a folder and choose "Clone from GitHub here...", press Ctrl+Shift+I on a sidebar folder, or paste a repo (owner/repo, a GitHub link or a whole `gh repo clone ...` line) anywhere outside a terminal. The clone shows as a row under the folder with an animated progress bar, and a card with Cancel and "Do it in background". In the background it becomes a button in the bottom bar with a spinning ring and the percentage; click it to see every running clone. When it finishes, Helm asks whether to open Claude there, open a terminal, or do nothing. It uses your GitHub login (`gh`), so private repos work.
 - Ask Nova to "open a terminal in helm" (or any project): a terminal opens in that project's folder.
 - Say "bye Nova" (or "goodbye Nova", "ביי נובה", "להתראות נובה") to end a talk: the microphone stops at once, Nova says a short goodbye and the talk ends within a few seconds; a request said just before the goodbye ("open Claude in helm, thanks, bye Nova") is still carried out first; "Hey Nova" listens again right after.
 - Right-click Nova, or the NOVA AI button, for Nova's menu: start or end a talk, hide or show Nova, show what you and Nova say, Wake on Hey Nova (once its model is installed) and Nova settings. On the button, the menu key or Shift+F10 opens it too.

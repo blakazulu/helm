@@ -470,3 +470,10 @@ The mockup files named below (`mockups/roundN-*.html`) were deleted on 2026-11-2
 ## Captain's log, the easter egg (round 26, 2026-12-03)
 
 The user asked for an easter egg on three clicks of Helm's name or icon and picked all of the mockup's ideas together (`mockups/round26/easter-egg-2-all.html`): the icon spins like a ship's wheel, a ship sails along the bottom of the board at the same time as a big terminal types a hello and its checks, and that terminal then grows into a big Captain's log (four counters, Ports of call, Ship's records). The ship and its wake were made richer on request. The first two clicks turn the icon a notch. The app's top bar icon and name left the drag region for it (no maximize on a double-click there); the sidebar header's "Helm" works too, which is the way in the demo. The demo shows sample numbers.
+
+## Clone from GitHub (rounds 45 and 46, 2026-12-08)
+
+- The user's way today: open a terminal in the folder and type `gh repo clone owner/repo`. Helm does it from the sidebar.
+- **Picked: round 45 C** (`mockups/round45/c-inline.html`): a row under the folder takes the repo, fills like a progress bar, then a card asks Open Claude here / Open terminal / Do nothing. **Round 46 B** (`mockups/round46/b-strip.html`): while it downloads the card has "Do it in background"; minimized it is a button in the bottom bar (ring and percentage), and its status card lists every running clone.
+- Starts: the folder's right-click menu, Ctrl+Shift+I (`side.clone`, tree only, like New folder; Ctrl+Shift+G is Drift), and a paste of a repo outside a terminal and fields (a question first). It reads `owner/repo`, GitHub links and whole `gh repo clone` lines.
+- The builder's calls: `gh` first (the user's login, private repos), `git clone` as the fallback; no header button (the menu, the key and paste cover it); the paste offer is a question dialog (toasts have no buttons); the demo has the menu and paste, not the key; closing Helm with a clone running asks first.

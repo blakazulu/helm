@@ -775,6 +775,40 @@ pub async fn git_run(
     .await?
 }
 
+// ---- clone from GitHub -----------------------------------------------------------
+//
+// Logged: ids, percentages, exit codes and times. Never the repo, a URL or a path.
+
+/// Reads what was typed or pasted: `owner/repo`, a GitHub URL or a clone command line.
+#[tauri::command]
+pub fn clone_parse(text: String) -> Option<crate::clone::Spec> {
+    crate::clone::parse_spec(&text)
+}
+
+/// Starts a clone into `dest` and returns the new folder's path at once; progress
+/// and the end stream over `on_event`. Refuses a folder that already exists.
+#[tauri::command]
+pub async fn clone_start(
+    state: tauri::State<'_, Arc<crate::clone::Clones>>,
+    id: String,
+    text: String,
+    dest: String,
+    on_event: Channel<crate::clone::CloneEvent>,
+) -> Result<String, String> {
+    let clones = state.inner().clone();
+    blocking(move || {
+        clones.start(id, &text, &dest, move |e| {
+            let _ = on_event.send(e);
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+pub fn clone_cancel(state: tauri::State<'_, Arc<crate::clone::Clones>>, id: String) {
+    state.cancel(&id);
+}
+
 /// Where hook state files go, for the shells' `HELM_AGENT_DIR`.
 #[derive(serde::Serialize)]
 pub struct AgentsInfo {
