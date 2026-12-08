@@ -291,13 +291,22 @@ test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['
           finally{novaClaudeReady=s.r;novaType=s.ty;novaClaudeStarted=s.st;novaTypingDone=s.td}})()`,
       );
     const s0 = await js<number>(page, 'NOVA.fxShim');
+    // the shimmer element lives about 510 ms (NOVA_SHIM_MS + 60), shorter than a poll's later steps, so note where
+    // each one is added as it happens instead of looking for it afterwards
+    await js(
+      page,
+      `window.__shimAt=[];window.__shimMo?.disconnect();window.__shimMo=new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)
+        if(n.classList?.contains('nova-shim'))__shimAt.push(tiles.find(t=>t.el===m.target)?.wid??null)});
+        __shimMo.observe(document.body,{childList:true,subtree:true});true`,
+    );
     const ok = await send(true);
     expect(ok.a).toMatchObject({ ok: true });
     expect(ok.a.said).toContain('started');
     expect(ok.kind).toBe('send');
     expect(ok.wid).toBe(ok.claude);
     await expect.poll(() => js<number>(page, 'NOVA.fxShim'), { timeout: 3000 }).toBe(s0 + 1);
-    expect(await js<boolean>(page, `!!tiles.find(t=>t.wid==='${ok.claude}').el.querySelector(':scope>.nova-shim')`)).toBe(true);
+    // on the Claude window's own frame (a direct child of its tile)
+    expect(await js(page, '__shimAt')).toEqual([ok.claude]);
     await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'send', from: 'nova', wins: 1, ask: false, rm: false, cut: false });
     // not seen to start (unverified): the thread, no shimmer
@@ -307,6 +316,7 @@ test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['
     await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
     await page.waitForTimeout(300);
     expect(await js<number>(page, 'NOVA.fxShim')).toBe(s0 + 1);
+    expect(await js(page, '__shimMo.disconnect();__shimAt')).toEqual([ok.claude]);
     await expect.poll(() => js<number>(page, "document.querySelectorAll('.nova-shim').length"), { timeout: 2000 }).toBe(0);
     expect(preview.consoleErrors).toEqual([]);
   });
@@ -572,6 +582,11 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
     const row = `rowFor(inDir(inDir(rootPath,'nova-mv'),${JSON.stringify(name)}))`;
     await expect.poll(() => js<boolean>(page, `!!${row}?.getClientRects().length&&!!rowFor(inDir(inDir(rootPath,'nova-mv'),'dest'))`), { timeout: 10_000 }).toBe(true);
     const n0 = await js<number>(page, 'NOVA.fxN');
+    // the log's flood guard counts the same level+area+message within 2 s instead of writing it, so an 'effect' line
+    // left by the test before (this file's app is shared) would swallow this move's own line: start once it is older
+    await expect
+      .poll(() => js<number>(page, "Date.now()-Math.max(0,...log.entries().filter(e=>e.area==='nova'&&e.msg.startsWith('effect')).map(e=>e.t))"), { timeout: 5000 })
+      .toBeGreaterThan(2100);
     const r = await js<{ a: Answer; kind: string | null }>(
       page,
       `(async()=>{const a=await novaRunTool('move_items',${JSON.stringify({ items: ['nova-mv/' + name], to: 'nova-mv/dest' })});return{a,kind:NOVA.fx?.kind??null}})()`,

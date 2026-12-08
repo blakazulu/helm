@@ -217,6 +217,10 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     await win.locator('[data-wvt=mockups]').click();
     await expect(win.locator('.wv-mh code')).toHaveText('mockups');
     await expect(win.locator('.sv-mk')).toHaveCount(3);
+    // thumbnails load as they scroll into view (an IntersectionObserver on the list); since round 59 A pins Send to
+    // Claude under the list, the list is shorter and the third may start below its fold: scroll it in, then all three
+    await expect(win.locator('.sv-mk iframe').first()).toBeAttached();
+    await win.locator('.sv-mk', { hasText: 'v3-floating' }).scrollIntoViewIfNeeded();
     await expect(win.locator('.sv-mk iframe')).toHaveCount(3);
     await win.locator('.sv-mk', { hasText: 'v2-compact' }).click();
     await expect.poll(() => js(page, `svPreviews()[0].pv.mock?.endsWith('v2-compact.html')`)).toBe(true);

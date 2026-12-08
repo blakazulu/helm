@@ -132,8 +132,10 @@ bodies.push(['type into the sidebar search filters the folders', async (page, er
   await expect.poll(() => js<boolean>(page, "!$('#tsearch').hidden")).toBe(true);
   expect(await see(page, 'sidebar')).toMatch(/\[b\d+ field Find a project folder = ""\]/);
   expect(await use(page, { action: 'type', name: 'Find a project folder', text: want.slice(0, 4) })).toEqual({ ok: true });
-  await expect.poll(shown).toContain(want);
-  expect(await shown()).not.toContain(other);
+  // the filter lists the folders first (in the app a Rust call), so the other folder goes a moment later; the wanted
+  // one was shown before the search too, so it is the other's going that says the filter is on
+  await expect.poll(shown).not.toContain(other);
+  expect(await shown()).toContain(want);
   expect(await see(page, 'sidebar')).toContain(`field Find a project folder = "${want.slice(0, 4)}"`);
   await js(page, 'treeSearch(false);true');
   expect(errors).toEqual([]);

@@ -1931,9 +1931,11 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     const settle = async (s: string, mic: boolean, level = 0) => {
       await js(page, `novaMic(${mic});novaSetState('${s}');novaLevel(${level});true`);
       await expect.poll(() => js<number>(page, `NOVA.w.${s}`), { timeout: 3000 }).toBeGreaterThan(0.99);
-      await expect.poll(() => js<number>(page, 'Math.abs(NOVA.glow-NOVA.glowT)'), { timeout: 3000 }).toBeLessThan(0.005);
+      // a frame first: NOVA.glowT is worked out in the frame, so right after the change it still holds the old target
+      // and the glow would read as settled before its 200 ms ease even started
       const n = await frames(page);
       await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);
+      await expect.poll(() => js<number>(page, 'Math.abs(NOVA.glow-NOVA.glowT)'), { timeout: 3000 }).toBeLessThan(0.005);
       return js<number>(page, 'NOVA.glow');
     };
     try {
