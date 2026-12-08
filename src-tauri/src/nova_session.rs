@@ -236,6 +236,9 @@ pub enum NovaEvent {
     /// ones in use: `changed`, a fresh connect with them answered (or the talk went on to the text
     /// rung with them); not `changed`, nothing had to change (the user changed it back).
     Restyled { seq: u64, changed: bool },
+    /// The missed-action guard sent its nudge for the user turn that just ended (`nudge_maybe`):
+    /// the page's "What Nova did" marks that turn. No text: the list lives in the page's memory.
+    Nudged,
     /// Always the last event: `stopped`, `goodbye`, `quiet`, `lost`, `mic`, `speaker`,
     /// `limit`, `refused`, `failed`.
     Ended { reason: &'static str },
@@ -2477,6 +2480,7 @@ impl Session {
             self.diag.nudged += 1;
             tracing::info!(area = "nova", why, "nova nudge");
             self.send(link, nova_live::text_message(NUDGE_TEXT));
+            self.emit(NovaEvent::Nudged);
         }
     }
 
@@ -4145,6 +4149,11 @@ mod tests {
         assert_eq!(w.turn_end("open a terminal", true, false), Some("command"));
     }
 
+    #[test]
+    fn the_nudged_event_reaches_the_page_as_its_tag_only() {
+        assert_eq!(serde_json::to_value(NovaEvent::Nudged).unwrap(), json!({ "t": "nudged" }));
+    }
+
     /// The realtime text turns sent so far (the nudge), never the audio.
     fn texts_sent(c: &mut Conn) -> Vec<String> {
         let mut out = Vec::new();
@@ -4167,6 +4176,8 @@ mod tests {
         c.msg(ServerMsg::TurnComplete).await;
         sleep_ms(100).await;
         assert_eq!(texts_sent(&mut c), vec![NUDGE_TEXT.to_string()]);
+        // the page hears of it ("What Nova did" marks the turn), with no text
+        r.until(|e| *e == NovaEvent::Nudged).await;
         // her answer to the nudge has no call either: never a second nudge
         c.msg(ServerMsg::Audio(vec![500; 480])).await;
         c.msg(ServerMsg::Said("I really can't.".into())).await;
@@ -4203,6 +4214,7 @@ mod tests {
         assert!(texts_sent(&mut c).is_empty(), "never during an approval wait");
         r.nova.stop();
         assert_eq!(r.end().await, "stopped");
+        assert_eq!(r.seen.iter().filter(|e| **e == NovaEvent::Nudged).count(), 1, "one Nudged event for the one nudge");
     }
 
     #[test]
