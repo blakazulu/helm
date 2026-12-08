@@ -1743,6 +1743,96 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .nova-ntc{color:var(--orange);font-size:calc(12.5px*var(--k));display:flex;gap:6px;justify-content:center;align-items:baseline}
 .nova-ntc:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
 
+/* ---- What Nova did (round 47 A, mockups/round47/a-beside.html): a glass panel that slides out of Nova and stays
+   beside her (on her left, else her right, never off the board; while she is hidden it drops from NOVA AI), one card
+   per turn like a conversation. In #surface over the windows, the bar of windows and the demo's banner, under
+   menus, toasts and Settings.
+   The side (.right, .top), the place and the gold seam's spot (--ny, --nx) come from ndPlace ---- */
+.nd{position:absolute;z-index:41;outline:none;display:flex;flex-direction:column;border-radius:16px;background:rgba(32,32,40,.84);
+  backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 30px 80px rgba(0,0,0,.55);
+  transition:opacity 220ms var(--out),transform 320ms var(--out);
+  --ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15);--ask:#ffb340;--ask-bg:rgba(255,159,10,.15);--nudge:#a9a7ff;--nudge-bg:rgba(94,92,230,.2)}
+html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,40)}
+.nd.pre{opacity:0;transform:translateX(18px) scale(.97)}
+.nd.right.pre{transform:translateX(-18px) scale(.97)}
+.nd.top.pre{transform:translateY(-12px) scale(.97)}
+/* a soft gold seam on the side that faces Nova (or NOVA AI) */
+.nd::after{content:"";position:absolute;right:-1px;top:var(--ny,70%);width:2px;height:90px;translate:0 -50%;border-radius:2px;background:linear-gradient(transparent,rgba(255,200,60,.75),transparent);pointer-events:none}
+.nd.right::after{right:auto;left:-1px}
+.nd.top::after{top:-1px;left:var(--nx,50%);right:auto;width:90px;height:2px;translate:-50% 0;background:linear-gradient(90deg,transparent,rgba(255,200,60,.75),transparent)}
+.nd-h{display:flex;align-items:center;gap:10px;padding:14px 14px 8px 18px;flex:none}
+.nd-h h2{margin:0;font-size:calc(15px*var(--k));font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+.nd-h .x{margin-left:auto;width:calc(24px*var(--k));height:calc(24px*var(--k));border-radius:7px;border:0;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer}
+.nd-h .x svg{width:12px;height:12px}
+@media (hover:hover) and (pointer:fine){.nd-h .x:hover{background:rgba(255,255,255,.08);color:var(--text)}}
+.nd-sw{display:flex;align-items:center;gap:10px;padding:0 18px 10px;flex:none;flex-wrap:wrap}
+.nd-sum{font-size:calc(11px*var(--k));color:var(--faint);white-space:nowrap}
+.nd-sum b{color:var(--bad);font-weight:600}.nd-sum i{font-style:normal;color:var(--ask);font-weight:600}
+.nd-b{flex:1;min-height:0;overflow:auto;padding:4px 12px 12px;box-shadow:inset 0 .5px 0 var(--hair);overscroll-behavior:contain}
+.nd-seg{display:inline-flex;gap:2px;padding:2px;border-radius:9px;background:rgba(0,0,0,.25)}
+.nd-seg button{display:inline-flex;align-items:center;gap:6px;height:calc(22px*var(--k));padding:0 10px;border:0;border-radius:7px;background:none;font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);cursor:pointer;white-space:nowrap;transition:background 140ms ease,color 140ms ease}
+.nd-seg button[aria-selected=true]{background:rgba(255,255,255,.13);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.nd-seg .n{font-weight:500;color:var(--faint)}
+.nd .live{width:6px;height:6px;border-radius:50%;background:#ff3b30;box-shadow:0 0 6px #ff3b30;animation:novaAiMic 1.4s ease-in-out infinite;flex:none}
+.nd-turn{position:relative;padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);margin-top:8px}
+.nd-turn .tm{display:flex;align-items:center;gap:8px;margin-bottom:5px}
+.nd-turn .tm time{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint)}
+.nd-you,.nd-say{min-width:0;overflow-wrap:anywhere}
+.nd-you{font-size:calc(13px*var(--k))}
+.nd-you .q{color:var(--text)}
+.nd-you .q::before,.nd-you .q::after{content:'"';color:var(--faint)}
+.nd-say{margin-top:6px;font-size:calc(12px*var(--k));color:var(--dim)}
+.nd-you b,.nd-say b{font-size:calc(10px*var(--k));font-weight:700;letter-spacing:.04em;margin-right:6px}
+.nd-you b{color:var(--blue)}.nd-say b{color:#ffc83c}
+/* the label keeps its own dir (ltr), so in a right-to-left line its gap is on its left */
+.nd-you:dir(rtl)>b,.nd-say:dir(rtl)>b{margin-right:0;margin-left:6px}
+.nd-tools{display:flex;flex-direction:column;gap:4px;margin-top:7px}
+.nd-tool{display:grid;grid-template-columns:auto 1fr auto;align-items:center;column-gap:9px;row-gap:3px;padding:6px 8px;border-radius:9px;background:rgba(0,0,0,.2)}
+.nd-tool .ic{width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;display:grid;place-items:center;background:rgba(255,255,255,.07);color:var(--dim)}
+.nd-tool .ic svg{width:10px;height:10px}
+.nd-tool.ok .ic{background:var(--ok-bg);color:var(--ok)}.nd-tool.fail .ic{background:var(--bad-bg);color:var(--bad)}.nd-tool.ask .ic{background:var(--ask-bg);color:var(--ask)}
+.nd-tool .nm{font-size:calc(12px*var(--k));font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nd-tool .nm span{font-weight:400;color:var(--dim)}
+.nd-tool .rs{grid-column:3}
+.nd-tool .ex{grid-column:2/4;display:flex;align-items:center;gap:8px;justify-content:space-between;min-width:0}
+.nd-tool.fail{box-shadow:inset 2px 0 0 rgba(255,69,58,.6)}
+.nd .rs{display:inline-flex;align-items:center;gap:5px;padding:0 7px;border-radius:6px;font-size:calc(10.5px*var(--k));font-weight:600;line-height:1.75;white-space:nowrap;flex:none;background:rgba(255,255,255,.07);color:var(--dim)}
+.nd .rs svg{width:9px;height:9px}
+.nd .rs.ok{background:var(--ok-bg);color:var(--ok)}
+.nd .rs.fail{background:var(--bad-bg);color:var(--bad)}
+.nd .rs.ask{background:var(--ask-bg);color:var(--ask)}
+.nd .rs.nudge{background:var(--nudge-bg);color:var(--nudge)}
+.nd .why{color:var(--bad);font-size:calc(11px*var(--k));min-width:0;overflow-wrap:anywhere}
+.nd .why.ask{color:var(--ask)}
+.nd .why.ok{color:var(--dim)}
+/* the future Undo ("Undo that", on the roadmap): visible, never active yet */
+.nd .undo{display:inline-flex;align-items:center;gap:5px;height:calc(20px*var(--k));padding:0 8px;border-radius:6px;border:1px dashed rgba(255,255,255,.22);background:none;color:var(--faint);font-size:calc(10.5px*var(--k));font-weight:600;cursor:not-allowed;white-space:nowrap;flex:none}
+.nd .undo svg{width:10px;height:10px}
+.nd .undo em{font-style:normal;font-weight:500;opacity:.8}
+.nd-no{margin-top:6px;font-size:calc(11px*var(--k));color:var(--faint)}
+.nd-ev{display:flex;align-items:center;gap:10px;margin:12px 4px 4px;font-size:calc(11px*var(--k));color:var(--faint)}
+.nd-ev::before,.nd-ev::after{content:"";flex:1;height:.5px;background:var(--hair)}
+.nd-ev time{font-family:var(--mono);font-size:calc(10.5px*var(--k))}
+.nd-f{display:flex;align-items:center;gap:8px;padding:10px 14px 12px 18px;box-shadow:inset 0 .5px 0 var(--hair);flex:none;flex-wrap:wrap}
+.nd-f .mem{flex:1 1 200px;display:flex;align-items:center;gap:7px;font-size:calc(11px*var(--k));color:var(--faint);min-width:0}
+.nd-f .mem svg{width:12px;height:12px;flex:none}
+.nd-f .acts{display:flex;gap:6px;margin-left:auto}
+.nd-f .confirm{display:none;align-items:center;gap:8px;font-size:calc(11.5px*var(--k));color:var(--dim)}
+.nd-f .confirm.on{display:flex}
+.nd .mini{display:inline-flex;align-items:center;gap:6px;transition:transform 120ms var(--out),background 120ms ease}
+.nd .mini svg{width:12px;height:12px;flex:none}
+.nd .mini .lbl{transition:filter 180ms ease,opacity 180ms ease}
+.nd .mini.swap .lbl{filter:blur(2px);opacity:.4}
+.nd .mini.done{color:var(--ok)}
+.nd .mini.nd-line{background:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.nd-empty{display:grid;place-items:center;text-align:center;padding:40px 20px;color:var(--faint);font-size:calc(12px*var(--k))}
+.nd-empty b{display:block;color:var(--dim);font-size:calc(13px*var(--k));margin-bottom:4px}
+.nd :is(button,[tabindex]):focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.nd-turn.new,.nd-ev.new{animation:ndIn 360ms var(--out) both}
+@keyframes ndIn{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.nd.pre,.nd.right.pre,.nd.top.pre{transform:none}.nd-turn.new,.nd-ev.new{animation:none}.nd .live{animation:none}}
+
 /* ---- gate / banner / toast ---- */
 .gate{position:absolute;inset:0;display:grid;place-items:center;padding:16px;z-index:50}
 .gate .card{max-width:420px;padding:24px;border-radius:18px;background:rgba(36,36,44,.8);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 1px 0 var(--edge),0 30px 70px rgba(0,0,0,.5);display:grid;gap:12px;animation:materialize 360ms var(--spring) both}
@@ -13726,14 +13816,15 @@ const NOVA_STATES=['resting','listening','thinking','working','speaking'];
 const NOVA_COL={resting:[255,190,26],listening:[0,229,255],thinking:[255,145,0],working:[124,77,255],speaking:[255,190,26]};
 const NOVA_HOT={resting:[255,234,128],listening:[128,255,255],thinking:[255,192,128],working:[212,160,255],speaking:[255,234,128]};
 /* the demo's scripted conversation (the mockup's, with Nova's name): state, seconds, caption (plain text) and who
-   says it ('You' or 'Nova', the caption line; none: the notice line; an empty caption leaves the lines as they are) */
+   says it ('You' or 'Nova', the caption line; none: the notice line; an empty caption leaves the lines as they are);
+   tool: a call What Nova did shows for that step (ndDemo), with its answer r (done when none) */
 const NOVA_DEMO=[
  {s:'listening',d:2.3,w:'You',c:'Hey Nova, good morning.'},
  {s:'thinking',d:1.2,c:''},
  {s:'speaking',d:5.0,w:'Nova',c:'Good morning. Two Claude sessions finished overnight, and helm has three uncommitted files.'},
  {s:'listening',d:3.0,w:'You',c:'תפתח את הסשן של helm ותגיד לו להריץ את הטסטים.'},
  {s:'thinking',d:.9,c:''},
- {s:'working',d:3.6,c:'נשלח ל-Claude ב-helm: "להריץ את הטסטים"'},
+ {s:'working',d:3.6,c:'נשלח ל-Claude ב-helm: "להריץ את הטסטים"',tool:{name:'send_to_claude',args:{target:'helm'}}},
  {s:'speaking',d:3.0,w:'Nova',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
  {s:'listening',d:2.2,w:'You',c:'Switch back to English.'},
  {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'}];
@@ -14040,7 +14131,7 @@ function novaPlace(){
   if(!NOVA.cur)return;
   const d=NOVA.dpr||1,o=NOVA.org||{x:0,y:0},g=(v,b)=>(Math.round((v+b)*d)/d-b).toFixed(3);
   const tf=`translate(${g(NOVA.x-NOVA.cur/2,o.x)}px,${g(NOVA.y-NOVA.cur/2,o.y)}px)`;
-  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;novaCapFit();}
+  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;novaCapFit();ndPlaceSoon();}
 }
 /* one drawn frame: the demo's script, the states' blend, the level, the size, then the swarm; dt 0 draws in place */
 function novaTick(now,dt){
@@ -14048,11 +14139,13 @@ function novaTick(now,dt){
   NOVA.last=now;NOVA.frames++;
   const D=NOVA.demo;
   if(D&&now>=D.end){
-    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCapFade();novaBtnPaint();}
+    if(++D.i>=NOVA_DEMO.length){NOVA.demo=null;NOVA.state='resting';novaCapFade();novaBtnPaint();ndEnd('demo');}
     else{const s=NOVA_DEMO[D.i];D.end=now+s.d;NOVA.state=s.s;
       /* your new words start a turn: Nova's answer and a notice from the last one go */
       if(s.w==='You')novaTurn();
-      if(s.c)novaCaption(s.c,s.w);}}
+      if(s.c)novaCaption(s.c,s.w);
+      /* What Nova did fills from the script too */
+      ndDemo(s);}}
   const w=NOVA.w,k=1-Math.exp(-dt/.18),col=NOVA.col,hot=NOVA.hot;let sum=0;
   for(const s of NOVA_STATES){w[s]+=((s===NOVA.state?1:0)-w[s])*k;sum+=w[s];}
   col[0]=col[1]=col[2]=hot[0]=hot[1]=hot[2]=0;
@@ -14110,6 +14203,8 @@ function novaSync(){
    nova_settings' size. moved: the board may have moved on the page (clampAll, showing), so the pixel-grid origin is
    read again; never per wheel tick */
 function novaClampAll(moved){
+  /* the board changed: What Nova did, when open, keeps its place inside it */
+  ndPlaceSoon();
   if(!NOVA.el)return;
   const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
   const {lo,hi}=novaSizes(W,H);
@@ -14362,20 +14457,26 @@ function novaEvent(id,m){
   if(id!==NOVA.sess||!m||!NOVA.live)return;
   switch(m.t){
     case 'tool':novaToolCall(m);break;
-    case 'toolcancel':for(const i of m.ids||[]){const c=NOVA_CALLS.get(i);if(c){c.cancelled=true;NOVA_CALLS.delete(i);}}break;
+    case 'toolcancel':for(const i of m.ids||[]){const c=NOVA_CALLS.get(i);if(c){c.cancelled=true;NOVA_CALLS.delete(i);}ndToolDone(i,null);}break;
     case 'level':novaLevel(m.v);break;
     /* a stop asked for while it started: the button never turns red for a talk that is ending */
     case 'mic':novaMic(m.on&&!NOVA.stopWanted);break;
     case 'state':novaSpoke(m.s);novaSetState(m.s);break;
     case 'heard':
+      /* What Nova did (memory only): the same turn rule, read before it changes */
+      ndHeard(m.text,!!m.done,!!(NOVA.saidDone&&NOVA.talks.said));
       /* your words after Nova's finished answer start a new turn */
       if(NOVA.saidDone&&NOVA.talks.said){novaTurn();NOVA.saidDone=false;}
       if(m.done)NOVA.talks.heard++;
       /* a spoken approval Nova waits for (never shown or logged as such) */
       novaHeard(m.text,!!m.done);
       novaCaption(m.text,'You');break;
-    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;novaCaption(m.text,'Nova');break;
-    case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});break;
+    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
+    case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});
+      /* Helm out of focus paused the talk's microphone, and it listens again: a line in What Nova did */
+      if(m.kind==='paused'||m.kind==='resumed')ndPause(m.kind==='paused');break;
+    /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova did marks it) */
+    case 'nudged':ndNudged();break;
     /* a voice or style saved mid-talk is in use now (Nova says one line in it) */
     case 'restyled':log.info('nova','restyled',{changed:m.changed!==false});break;
     case 'ended':novaEnded(m.reason);break;
@@ -14388,6 +14489,8 @@ function novaEnded(reason){
   /* an approval Nova waited for goes with the talk (also after a goodbye, reason bye) */
   NAP.apr=null;NAP.cap=null;
   NOVA.live=false;NOVA.stopWanted=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
+  /* What Nova did: the talk's last line (its calls still running are called off) */
+  ndEnd(reason);
   /* Settings > Nova open: its strip and bar no longer say a talk runs */
   if(PF.el&&PF.cur==='nova')novaPaint();
   log.info('nova','session ended',{reason,...NOVA.talks});
@@ -14425,8 +14528,8 @@ function novaEscOn(tg){
   el.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',keyCode:27,which:27,bubbles:true,cancelable:true,composed:true}));
 }
 function novaDemo(){
-  if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}
-  else{NOVA.demo={i:-1,end:0};novaCapHide();log.info('nova','demo conversation');}
+  if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}
+  else{NOVA.demo={i:-1,end:0};ND.demoN++;novaCapHide();log.info('nova','demo conversation');}
   novaBtnPaint();novaSync();
 }
 function novaMount(){
@@ -14481,7 +14584,7 @@ function novaApply(){
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
   /* Nova turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
      Hidden, it talks on (round 43 A) */
-  if(SET.nova===false){if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');}novaFlyEnd();}
+  if(SET.nova===false){if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
   novaBtnPaint();
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
@@ -14493,6 +14596,8 @@ function novaApply(){
     else{NOVA.drag=null;NOVA.el.classList.remove('drag');if(!NOVA.live&&!NOVA.demo)novaCaption('');}
     if(!fly||!novaFlyStart(on))novaFlyEnd();
     novaCapHome();
+    /* What Nova did, when open, goes beside her or under NOVA AI */
+    ndPlaceSoon();
     log.info('nova',on?'shown':'hidden');
     /* shown only for the tour, or hidden again after it: nothing the user picked changed, so nothing is kept */
     if(!NOVA.byHold&&own===on)novaPlaceSave();
@@ -14527,8 +14632,9 @@ function novaMenu(x,y,from){
   const checks=[['❝','Show what you and Nova say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
     log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
   if(IN_TAURI&&NWK.known&&NWK.installed)checks.push(['◉',NWK_LABEL,NWK.on,()=>novaWakeSet(!NWK.on)]);
+  /* What Nova did (round 47 A): the activity list beside her, its hint this talk's turns */
   const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},
-    {items:[['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]}]});
+    {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]}]});
   m.dataset.from='nova-'+from;
   /* the checked items say so to a screen reader too */
   const on=new Map(checks.map(([,l,v])=>[l,v]));
@@ -14572,6 +14678,329 @@ addEventListener('focus',()=>{if(PF.el&&PF.cur==='nova')novaWakeRead();});
 /* reduced motion turned on: one frame at once, which puts the swarm back on the globe even at rest (no loop then) */
 RM.addEventListener('change',()=>{if(RM.matches&&novaVisible()&&NOVA.geo&&!document.hidden)novaTick(performance.now()/1000,0);novaSync();});
 addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
+
+/* ==================== What Nova did: the activity list (round 47 A) ====================
+   The user, 2026-12-08: picked round 47 A (mockups/round47/a-beside.html). "What Nova did" in Nova's right-click menu
+   (on Nova and on NOVA AI) opens a glass panel that slides out beside Nova (ndPlace: on her left, else her right,
+   never off the board; while Nova is hidden it drops from the NOVA AI button, under its captions). Per user turn:
+   what she heard, her reply (short), each tool call in plain words (ndWords) with its result (done, needs your
+   approval with the phrase, failed with the answer's error) and the marks "Nudged to act" (Rust's missed-action
+   guard, the 'nudged' event) and "Mic paused" (the 'paused' and 'resumed' notices of Helm out of focus). This talk
+   and the last one; Copy puts the shown talk on the clipboard as plain text for a bug report; Clear asks first; Undo
+   shows on a move, copy, rename or delete that worked, dashed and "later" (it comes with "Undo that").
+   MEMORY ONLY (ND): never written to disk, localStorage, settings or the log, gone when Helm closes; at most two
+   talks of ND_TURNS turns each. Events only change ND and mark the row they touched; the open panel patches the
+   marked rows once a frame (ndPaint), never per audio chunk. The demo fills it from its scripted talk (ndDemo).
+   Logs: opened, copied, cleared, with counts only; never what was heard or said, labels, arguments or errors. */
+const ND_TURNS=60,ND_TOOLS=12,ND_HEARD=400,ND_SAID=300,ND_WHY=200,ND_GAP=14;
+/* a var (as DR): novaClampAll and novaPlace may run before this block does */
+var ND={talks:[],seq:0,demoN:0,el:null,cur:0,raf:0,praf:0,dirty:new Set(),full:false,pos:'',head:''};
+const ND_IC={
+  ok:'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.3 4.1 7.4 8 2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  fail:'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 2.6l4.8 4.8M7.4 2.6 2.6 7.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  ask:'<svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="3.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5 3v2.2l1.3.9" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+  run:'<svg viewBox="0 0 10 10" aria-hidden="true"><circle cx="5" cy="5" r="1.6" fill="currentColor"/></svg>',
+  nudge:'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5h5M5 2.5 7.5 5 5 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  pause:'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3.4 2.5v5M6.6 2.5v5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
+  undo:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2.5 1.8 4.7 4 6.9M2 4.7h5a3 3 0 0 1 0 6H5.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  copy:'<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="3.8" y="3.8" width="6.4" height="6.4" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 2.4V2.2A1 1 0 0 0 7 1.4H2.4a1 1 0 0 0-1 1V7a1 1 0 0 0 1 1h.2" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  clear:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 3.2h8M4.6 3.2V2h2.8v1.2M3.2 3.2l.5 6.8h4.6l.5-6.8" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  mem:'<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.2" width="8" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 5.2V3.8a2 2 0 0 1 4 0v1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
+  x:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'};
+const ND_RS={ok:'Done',fail:'Failed',ask:'Needs your approval',run:'Running'};
+/* the tools whose success "Undo that" will reverse (shown now as a dashed, inactive "Undo later") */
+const ND_UNDO=new Set(['move_items','copy_items','rename_item','delete_items']);
+/* why a talk ended, in plain words (Rust's end reasons; 'demo' is the demo's script running out) */
+const ND_END={bye:'You said goodbye',goodbye:'You said goodbye',stopped:'You ended it',quiet:'Nobody spoke for a while',lost:'The connection dropped',
+  limit:"Today's free use ran out",refused:'Google refused the key',mic:'The microphone stopped',speaker:'The speaker stopped',failed:'Nova could not go on',demo:'The demo talk ended'};
+const ndKey=()=>IN_TAURI?'a'+NOVA.sess:'d'+ND.demoN;
+const ndClock=(ms,sec)=>{const d=new Date(ms),p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())+(sec?':'+p(d.getSeconds()):'');};
+const ndCut=(s,n)=>{s=String(s??'').replace(/\s+/g,' ').trim();return s.length>n?s.slice(0,n-1).trimEnd()+'…':s;};
+const ndJoin=(a,b)=>[a,b].filter(Boolean).join(' ');
+const ndDur=ms=>{const s=Math.max(1,Math.round(ms/1000)),m=Math.floor(s/60);return m?`${m} min ${s%60} s`:`${s} s`;};
+const ndTurns=T=>T?T.items.filter(x=>!x.ev):[];
+/* the talk of the running session (key): a new key starts one, and the one before becomes the last talk */
+function ndTalk(key){
+  let T=ND.talks[0];
+  if(T&&T.key===key)return T;
+  if(T&&T.live)ndEndOf(T,'');
+  T={key,start:Date.now(),end:null,live:true,items:[]};
+  ND.talks.unshift(T);ND.talks.length=Math.min(ND.talks.length,2);ND.cur=0;ndFull();
+  return T;
+}
+function ndLastTurn(T){for(let i=T.items.length-1;i>=0;i--)if(!T.items[i].ev)return T.items[i];return null;}
+function ndNewTurn(T){
+  const u={id:++ND.seq,t:Date.now(),hd:'',hp:'',hdone:false,sd:'',sp:'',tools:[],nudge:false};T.items.push(u);
+  /* the oldest turns go (with the lines before them) */
+  let n=ndTurns(T).length;
+  while(n>ND_TURNS){const i=T.items.findIndex(x=>!x.ev);T.items.splice(0,i+1);n--;ndFull();}
+  return u;
+}
+/* what the user said: pieces of one sentence replace each other, a finished sentence stays and the next adds to it.
+   turnEnd: the page's own turn rule (words after Nova's finished answer, novaEvent); a turn also ends when its words
+   were finished and something came since (a reply or a call), or a line (a mic pause) came after it */
+function ndHeard(text,done,turnEnd){
+  text=String(text??'');if(!text.trim()&&!done)return;
+  const T=ndTalk(ndKey());let u=ndLastTurn(T);const last=T.items[T.items.length-1];
+  if(!u||turnEnd||(last!==u&&(u.hd||u.hp))||(u.hdone&&(u.sd||u.sp||u.tools.length)))u=ndNewTurn(T);
+  if(text.trim())u.hp=ndCut(text,ND_HEARD);
+  if(done){u.hd=ndCut(ndJoin(u.hd,u.hp),ND_HEARD);u.hp='';}
+  u.hdone=!!done;ndMark(T,u);
+}
+/* what Nova said: one reply's pieces replace each other; a second reply in the turn (after a nudge) adds to it. An
+   empty piece (a cut reply) only ends the one going */
+function ndSaid(text,done){
+  text=String(text??'');
+  const T=ndTalk(ndKey()),u=ndLastTurn(T)||ndNewTurn(T);
+  if(text.trim())u.sp=text;
+  if(done){if(u.sp)u.sd=ndCut(ndJoin(u.sd,u.sp),ND_SAID);u.sp='';}
+  ndMark(T,u);
+}
+/* a tool call arrived (Rust's id), and its answer (null: called off) */
+function ndTool(m){
+  const T=ndTalk(ndKey()),u=ndLastTurn(T)||ndNewTurn(T);if(u.tools.length>=ND_TOOLS)return;
+  const w=ndWords(String(m?.name??''),m?.args);
+  u.tools.push({call:String(m?.id??''),id:String(m?.name??''),label:w.label,arg:w.arg,st:'run',why:'',undo:false});ndMark(T,u);
+}
+function ndToolDone(call,r){
+  call=String(call);
+  for(const T of ND.talks)for(const u of T.items){
+    if(u.ev)continue;const x=u.tools.find(y=>y.call===call&&y.st==='run');if(!x)continue;
+    if(!r||typeof r!=='object'){x.st='fail';x.why='Called off';}
+    else if(r.needs_approval){x.st='ask';x.why=r.phrase?`Waiting for you to say "${ndCut(r.phrase,ND_WHY)}"`:'Waiting for your approval';}
+    else if(r.error!=null){x.st='fail';x.why=ndCut(r.error,ND_WHY)||'It did not work';}
+    else{x.st='ok';const a=ndAsked(T,x);if(a){a.used=true;x.why='Approved by you';x.undo=ND_UNDO.has(x.id);}}
+    ndMark(T,u);return;
+  }
+}
+/* the request this success answered: the latest approval asked for the same action, not used yet */
+function ndAsked(T,x){
+  for(let i=T.items.length-1;i>=0;i--){const u=T.items[i];if(u.ev)continue;
+    for(let j=u.tools.length-1;j>=0;j--){const y=u.tools[j];if(y!==x&&y.id===x.id&&y.label===x.label&&y.st==='ask'&&!y.used)return y;}}
+  return null;
+}
+/* Rust's missed-action guard reminded Nova once to act on this turn */
+function ndNudged(){const T=ndTalk(ndKey()),u=ndLastTurn(T);if(u){u.nudge=true;ndMark(T,u);}}
+/* the talk's microphone paused while Helm was not in front, and listening again (the line gets the paused time) */
+function ndPause(on){
+  const T=ndTalk(ndKey());
+  if(on){const it={id:++ND.seq,ev:'pause',t:Date.now(),text:'Mic paused',why:'Helm was not in front',open:true};T.items.push(it);ndMark(T,it);return;}
+  for(let i=T.items.length-1;i>=0;i--){const it=T.items[i];if(it.ev==='pause'&&it.open){it.open=false;it.text='Mic paused for '+ndDur(Date.now()-it.t);ndMark(T,it);return;}}
+}
+/* the talk ended (reason: Rust's word, or the demo's) */
+function ndEnd(reason){const T=ND.talks[0];if(T&&T.live&&T.key===ndKey())ndEndOf(T,reason);}
+function ndEndOf(T,reason){
+  for(const u of T.items)if(!u.ev)for(const x of u.tools)if(x.st==='run'){x.st='fail';x.why='Called off: the talk ended';}
+  for(const it of T.items)if(it.ev==='pause'&&it.open){it.open=false;it.text='Mic paused for '+ndDur(Date.now()-it.t);}
+  T.live=false;T.end=Date.now();
+  if(reason)T.items.push({id:++ND.seq,ev:'end',t:T.end,text:'Talk ended',why:ND_END[reason]||'It stopped'});
+  ndFull();
+}
+/* the demo's scripted talk (NOVA_DEMO, novaTick): your lines start a turn, Nova's are her reply, a step's tool is a
+   call with its answer */
+function ndDemo(s){
+  if(s.w==='You')ndHeard(s.c,true,true);
+  else if(s.w==='Nova')ndSaid(s.c,true);
+  if(s.tool){const id='demo-'+(++ND.seq);ndTool({id,name:s.tool.name,args:s.tool.args});ndToolDone(id,s.tool.r||{ok:true});}
+}
+/* a tool call in plain words: a label and what it acted on */
+const ndItems=v=>{const l=(Array.isArray(v)?v:v!=null?[v]:[]).map(x=>baseName(String(x)));return l.length>3?l.length+' items':l.join(', ');};
+function ndWords(name,a){
+  a=a&&typeof a==='object'&&!Array.isArray(a)?a:{};const s=v=>v==null?'':ndCut(v,80);
+  switch(name){
+    case 'helm_action':{const it=KEYS.flatMap(g=>g.items).find(x=>x.id===a.id);const w=Array.isArray(a.window)?a.window.join(', '):'';
+      return{label:it?it.d:'Helm action',arg:s(w||(a.n!=null?a.n:a.direction||a.option||''))};}
+    case 'list_windows':return{label:'List the windows',arg:''};
+    case 'list_projects':return{label:'List the projects',arg:''};
+    case 'recent_sessions':return{label:'Recent Claude sessions',arg:s(a.project)};
+    case 'open_claude':return{label:'Open Claude',arg:s(a.project)+(a.instructions?', with a request':'')};
+    case 'open_terminal':return{label:'Open terminal',arg:s(a.project)};
+    case 'resume_claude':return{label:'Resume Claude',arg:s([a.project,Array.isArray(a.which)?a.which.join(', '):'',a.count?a.count+' newest':''].filter(Boolean).join(', '))};
+    case 'send_to_claude':return{label:'Send to Claude',arg:s(a.target)};
+    case 'claude_status':return{label:'Claude status',arg:''};
+    case 'search_files':return{label:a.kind==='folder'?'Find folders':'Find files',arg:s(a.query)};
+    case 'search_in_files':return{label:'Search in files',arg:s(a.text)};
+    case 'open_file':return{label:'Open file',arg:s(a.path_or_name)};
+    case 'project_status':return{label:'Project status',arg:s(a.project)};
+    case 'move_items':return{label:'Move to '+(a.to?baseName(String(a.to)):'a folder'),arg:ndItems(a.items)};
+    case 'copy_items':return{label:'Copy to '+(a.to?baseName(String(a.to)):'a folder'),arg:ndItems(a.items)};
+    case 'rename_item':return{label:'Rename',arg:s(a.item!=null&&a.new_name!=null?baseName(String(a.item))+' to '+a.new_name:a.item)};
+    case 'new_folder':return{label:'New folder',arg:s(a.name)};
+    case 'delete_items':return{label:'Delete to Recycle Bin',arg:ndItems(a.items)};
+    case 'file_view':return{label:'Switch the file view',arg:s(a.tab)};
+    case 'close_panel':return{label:'Close',arg:s(NOVA_PANELS[a.what]?.name||a.what)};
+    case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova':"Read Nova's settings",arg:k.join(', ')};}
+    case 'nova_usage':return{label:"Today's Gemini use",arg:''};
+  }
+  return{label:ndCut(String(name||'tool').replace(/_/g,' '),60),arg:''};
+}
+/* ---- the panel ---- */
+const ND_NUDGE=`<span class="rs nudge" title="She answered without acting; Helm reminded her once to call the tool">${ND_IC.nudge}Nudged to act</span>`;
+const ND_UNDO_BTN=`<button class="undo" aria-disabled="true" tabindex="-1" title="Undo comes with &quot;Undo that&quot; (on the roadmap). Shown here so you can see where it goes">${ND_IC.undo}Undo <em>later</em></button>`;
+const ndChip=(st,txt)=>`<span class="rs ${st}">${ND_IC[st]||''}${esc(txt??ND_RS[st])}</span>`;
+function ndRow(i,anim){
+  const cls=anim?' new':'';
+  if(i.ev)return `<div class="nd-ev${cls}" data-nd="${i.id}">${i.ev==='pause'?ndChip('pause',i.text):`<span>${esc(i.text)}</span>`}<span>${esc(i.why)}</span><time>${ndClock(i.t,true)}</time></div>`;
+  const heard=ndJoin(i.hd,i.hp),said=ndCut(ndJoin(i.sd,i.sp),ND_SAID);
+  const tools=i.tools.map(x=>`<div class="nd-tool ${x.st}"><span class="ic">${ND_IC[x.st]}</span><span class="nm" dir="auto">${esc(x.label)}${x.arg?`<span>: ${esc(x.arg)}</span>`:''}</span>${ndChip(x.st)}`+
+    ((x.why||x.undo)?`<span class="ex"><span class="why ${x.st==='fail'?'':x.st}" dir="auto">${esc(x.why||'')}</span>${x.undo?ND_UNDO_BTN:''}</span>`:'')+'</div>').join('');
+  return `<article class="nd-turn${cls}" data-nd="${i.id}"><div class="tm"><time>${ndClock(i.t,true)}</time>${i.nudge?ND_NUDGE:''}</div>`+
+    (heard?`<div class="nd-you" dir="auto"><b dir="ltr">YOU</b><span class="q">${esc(heard)}</span></div>`:'')+
+    (tools?`<div class="nd-tools">${tools}</div>`:'<div class="nd-no">No action, just talk</div>')+
+    (said?`<div class="nd-say" dir="auto"><b dir="ltr">NOVA</b>${esc(said)}</div>`:'')+'</article>';
+}
+/* the menu item's hint: this talk's turns */
+function ndSub(){const n=ndTurns(ND.talks[0]).length;return n?n+(n===1?' turn':' turns'):'';}
+function ndOpen(){
+  if(ND.el){ND.el.focus({preventScroll:true});return;}
+  const host=document.getElementById('surface');if(!host)return;
+  const p=document.createElement('aside');p.className='nd pre';p.tabIndex=-1;p.setAttribute('role','dialog');p.setAttribute('aria-label','What Nova did');
+  p.innerHTML=`<div class="nd-h"><h2>What Nova did</h2><button class="x" aria-label="Close" title="Close (Esc)" data-nd-a="x">${ND_IC.x}</button></div>`+
+    '<div class="nd-sw"><div class="nd-seg" role="tablist" aria-label="Talk"></div><span class="nd-sum"></span></div>'+
+    '<div class="nd-b" tabindex="0" aria-label="Turns"></div>'+
+    `<div class="nd-f"><span class="mem">${ND_IC.mem}Kept in memory only: never written to disk or the log, and gone when Helm closes.</span>`+
+    '<span class="confirm">Clear both talks? <button class="mini warn" data-nd-a="yes">Clear</button><button class="mini" data-nd-a="no">Keep</button></span>'+
+    `<span class="acts"><button class="mini" data-nd-a="copy">${ND_IC.copy}<span class="lbl">Copy this talk</span></button><button class="mini nd-line" data-nd-a="clear">${ND_IC.clear}<span class="lbl">Clear</span></button></span></div>`;
+  p.addEventListener('click',ndClick);
+  /* keys: app.escape */
+  p.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();e.stopPropagation();ndClose();}});
+  host.appendChild(p);ND.el=p;ND.cur=0;ND.pos='';ND.head='';
+  ndPlace();ndDraw(true);
+  /* slides out of Nova (or drops from NOVA AI): the mockup's 220 ms fade and 320 ms move, strong ease-out */
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ND.el===p)p.classList.remove('pre');}));
+  /* the keys come with it (Esc closes it), without a focus ring on the panel itself */
+  p.focus({preventScroll:true});
+  log.info('nova','activity opened',{turns:ndTurns(ND.talks[0]).length,talks:ND.talks.length,beside:novaVisible()?'nova':'button'});
+}
+function ndClose(){
+  const p=ND.el;if(!p)return;
+  ND.el=null;cancelAnimationFrame(ND.raf);cancelAnimationFrame(ND.praf);ND.raf=ND.praf=0;ND.dirty.clear();ND.full=false;
+  if(p.contains(document.activeElement))document.activeElement.blur();
+  p.style.pointerEvents='none';p.classList.add('pre');setTimeout(()=>p.remove(),340);
+}
+/* the place, beside the ball on the side with room (its left first, as the mockup), the seam at Nova's height; a
+   board too narrow for either side gets it on the roomier side over Nova. Hidden Nova: under NOVA AI, below the
+   room its captions take there. Always inside the board, ND_GAP px in. Writes only on a change */
+function ndPlace(){
+  const p=ND.el;if(!p)return;
+  const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
+  const k=(SET.size||16)/13,e=ND_GAP,want=Math.round(440*k),least=Math.min(want,Math.round(300*k));
+  let side,L,T,w,h,seam;
+  if(novaVisible()&&NOVA.x!=null){
+    const r=novaBall(NOVA.cur||NOVA.size)*1.12,lw=NOVA.x-r-e,rw=W-(NOVA.x+r)-e;
+    T=e;h=H-2*e;
+    if(lw>=least){side='left';w=Math.min(want,lw);L=NOVA.x-r-w;}
+    else if(rw>=least){side='right';w=Math.min(want,rw);L=NOVA.x+r;}
+    else{side=lw>=rw?'left':'right';w=Math.min(want,W-2*e);L=side==='left'?e:W-e-w;}
+    seam=Math.round(clamp(40,NOVA.y-T,Math.max(40,h-40)));
+  }else{
+    side='top';const s=board.getBoundingClientRect(),b=NOVA.btn&&!NOVA.btn.hidden?NOVA.btn.getBoundingClientRect():null;
+    const bx=b&&b.width?b.left+b.width/2-s.left:W/2;
+    /* the captions under the button (.nova-capdock, 42 px down) take about three lines */
+    T=Math.round(42*k+66*k+8-s.top);if(T<e||H-T-e<200*k)T=e;
+    h=Math.min(H-T-e,Math.round(560*k));w=Math.min(want,W-2*e);
+    L=clamp(e,bx-w/2,Math.max(e,W-e-w));seam=Math.round(clamp(40,bx-L,Math.max(40,w-40)));
+  }
+  w=Math.max(0,Math.min(w,W-2*e));L=Math.round(clamp(e,L,Math.max(e,W-e-w)));
+  const pos=[side,L,T,Math.round(w),Math.round(h),seam].join('|');if(pos===ND.pos)return;ND.pos=pos;
+  Object.assign(p.style,{left:L+'px',top:T+'px',width:Math.round(w)+'px',height:Math.round(h)+'px',
+    transformOrigin:side==='top'?`${seam}px 0`:side==='left'?`right ${seam}px`:`left ${seam}px`});
+  p.style.setProperty(side==='top'?'--nx':'--ny',seam+'px');
+  p.classList.toggle('right',side==='right');p.classList.toggle('top',side==='top');
+}
+/* once a frame at most: Nova moved or was sized, shown or hidden, the board changed */
+function ndPlaceSoon(){if(ND?.el&&!ND.praf)ND.praf=requestAnimationFrame(()=>{ND.praf=0;ndPlace();});}
+addEventListener('resize',ndPlaceSoon);
+/* a row changed: the open panel patches it in the next frame (only the shown talk's rows) */
+function ndMark(T,it){if(!ND.el||ND.talks[ND.cur]!==T)return;ND.dirty.add(it.id);ndSoon();}
+function ndFull(){if(!ND.el)return;ND.full=true;ndSoon();}
+function ndSoon(){if(ND.el&&!ND.raf)ND.raf=requestAnimationFrame(ndPaint);}
+function ndPaint(){
+  ND.raf=0;const p=ND.el;if(!p)return;
+  if(ND.full){ndDraw(false);return;}
+  const T=ND.talks[ND.cur],list=p.querySelector('.nd-b');if(!T){ndDraw(false);return;}
+  if(list.querySelector('.nd-empty'))list.textContent='';
+  /* new rows keep the list at its end when it was there */
+  const stick=list.scrollTop+list.clientHeight>=list.scrollHeight-24;
+  for(const i of T.items){
+    if(!ND.dirty.has(i.id))continue;
+    const old=list.querySelector(`[data-nd="${i.id}"]`);
+    if(old)old.outerHTML=ndRow(i,false);else list.insertAdjacentHTML('beforeend',ndRow(i,true));
+  }
+  ND.dirty.clear();ndHead();
+  if(stick&&ND.cur===0)list.scrollTop=list.scrollHeight;
+}
+/* the whole shown talk (on open with the rows' entrance, a switch, a new talk, Clear) */
+function ndDraw(anim){
+  const p=ND.el;if(!p)return;
+  ND.dirty.clear();ND.full=false;if(ND.cur>=ND.talks.length)ND.cur=0;
+  const T=ND.talks[ND.cur],list=p.querySelector('.nd-b');
+  ndHead();
+  if(!T||!T.items.length){list.innerHTML='<div class="nd-empty"><div><b>Nothing here yet</b>What Nova hears and does in a talk shows here.</div></div>';return;}
+  list.innerHTML=T.items.map(i=>ndRow(i,anim)).join('');
+  if(anim){const rows=list.children;for(let x=0;x<rows.length;x++)rows[x].style.animationDelay=Math.min(x,6)*35+'ms';}
+  list.scrollTop=ND.cur===0?list.scrollHeight:0;
+}
+/* the talk switch and the summary; written only when they change */
+function ndHead(){
+  const p=ND.el;if(!p)return;
+  const T=ND.talks[ND.cur],turns=ndTurns(T),tl=turns.flatMap(u=>u.tools),fail=tl.filter(x=>x.st==='fail').length,ask=tl.filter(x=>x.st==='ask').length;
+  const seg=ND.talks.map((t,i)=>`<button role="tab" aria-selected="${i===ND.cur}" data-nd-t="${i}">${t.live?'<span class="live" title="Still on"></span>':''}${i?'Last talk':'This talk'} <span class="n">${ndClock(t.start)}</span></button>`).join('');
+  const sum=T&&T.items.length?`${turns.length} turn${turns.length===1?'':'s'}${fail?`, <b>${fail} failed</b>`:''}${ask?`, <i>${ask} asked approval</i>`:''}`:'';
+  const empty=!T||!T.items.length,sig=seg+'|'+sum+'|'+empty;if(sig===ND.head)return;ND.head=sig;
+  p.querySelector('.nd-seg').innerHTML=seg;p.querySelector('.nd-sum').innerHTML=sum;
+  const acts=p.querySelector('.acts');if(!p.querySelector('.confirm.on'))acts.style.display=empty?'none':'';
+}
+function ndClick(e){
+  const tb=e.target.closest('[data-nd-t]');
+  if(tb){ND.cur=+tb.dataset.ndT;ndConfirm(false);ndDraw(false);return;}
+  const b=e.target.closest('[data-nd-a]'),a=b?.dataset.ndA;
+  if(a==='x')ndClose();
+  else if(a==='copy')ndCopy(b);
+  else if(a==='clear')ndConfirm(true);
+  else if(a==='no')ndConfirm(false);
+  else if(a==='yes'){ndConfirm(false);ndClear();}
+}
+/* Clear asks first, in the panel's foot */
+function ndConfirm(on){
+  const p=ND.el;if(!p)return;
+  p.querySelector('.confirm').classList.toggle('on',on);
+  const T=ND.talks[ND.cur];p.querySelector('.acts').style.display=on||!T||!T.items.length?'none':'';
+  if(on)p.querySelector('[data-nd-a=no]').focus({preventScroll:true});
+}
+/* both talks go; a talk still on keeps going, empty */
+function ndClear(){
+  const n=ND.talks.length;
+  ND.talks=ND.talks.filter(t=>t.live);for(const t of ND.talks)t.items=[];
+  ND.cur=0;ND.head='';ndDraw(false);
+  log.info('nova','activity cleared',{talks:n});
+}
+/* plain text for a bug report: heard, each tool with its result (and the tool's id, for the developer), said */
+function ndText(T,i){
+  const L=[`Nova, ${i?'last talk':'this talk'} (started ${ndClock(T.start)}${T.live?', still on':', ended '+ndClock(T.end||Date.now())})`],pad='          ';
+  for(const x of T.items){
+    if(x.ev){L.push(`${ndClock(x.t,true)}  [${x.text}: ${x.why}]`);continue;}
+    const heard=ndJoin(x.hd,x.hp),said=ndJoin(x.sd,x.sp);
+    L.push(`${ndClock(x.t,true)}  Heard: "${heard}"`);
+    for(const y of x.tools)L.push(`${pad}${y.label}${y.arg?': '+y.arg:''} (${y.id}) - ${ND_RS[y.st].toLowerCase()}${y.why?': '+y.why:''}`);
+    if(!x.tools.length)L.push(pad+'(no action)');
+    if(x.nudge)L.push(pad+'[nudged to act]');
+    if(said)L.push(`${pad}Said: "${said}"`);
+  }
+  return L.join('\n');
+}
+/* Copy: the label blurs into "Copied" and back (a crossfade with a 2px blur, about 1.4 s; the mockup's) */
+function ndCopy(btn){
+  const T=ND.talks[ND.cur];if(!T)return;
+  const done=()=>{
+    const l=btn.querySelector('.lbl'),was='Copy this talk';
+    btn.classList.add('swap');
+    setTimeout(()=>{l.textContent='Copied';btn.classList.remove('swap');btn.classList.add('done');},120);
+    clearTimeout(btn._t);btn._t=setTimeout(()=>{btn.classList.add('swap');setTimeout(()=>{l.textContent=was;btn.classList.remove('swap','done');},120);},1500);};
+  (navigator.clipboard?navigator.clipboard.writeText(ndText(T,ND.cur)):Promise.reject(new Error('no clipboard')))
+    .then(done,()=>toast('Copy was blocked'));
+  log.info('nova','activity copied',{turns:ndTurns(T).length});
+}
 
 /* ==================== Nova acts: tools (helm_action runs Helm's own actions) ====================
    Rust (nova_session.rs) sends each tool call Gemini makes as a 'tool' event with Helm's own id; novaToolCall runs it
@@ -15134,10 +15563,13 @@ function novaResult(r){
 let NOVA_TQ=Promise.resolve();
 function novaToolCall(m){
   const ctx={cancelled:false,t0:performance.now()};NOVA_CALLS.set(m.id,ctx);
+  /* What Nova did (memory only): the call in plain words, then its result */
+  ndTool(m);
   NOVA_TQ=NOVA_TQ.then(async()=>{
     if(ctx.cancelled)return;
     let r;try{r=await novaRunTool(m.name,m.args,ctx);}catch{r={error:'That did not work.'};}
     if(ctx.cancelled)return;
+    ndToolDone(m.id,r);
     NOVA_CALLS.delete(m.id);novaToolAnswer(m.id,r);
   }).catch(()=>{});
   return NOVA_TQ;
