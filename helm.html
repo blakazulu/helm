@@ -14392,21 +14392,25 @@ const NOVA_GOLD=[255,200,60];
    stuck in the middle"): the place is kept by the ball, not by its box. A shape's farthest point is 1 (novaShape), 1.04
    at a full voice level (NOVA_PULSE), seen through the camera (NOVA_CAM) at most 1.04 x cam / sqrt(cam^2 - 1.04^2) =
    1.073 of that, times NOVA_K and the largest state scale: 0.306 of the box from the middle; while she speaks a dot may
-   jitter up to NOVA_JIT x the box on each axis (round 50 A), so up to 0.007 more. The front dot's radius
+   jitter up to NOVA_JIT x the box on each axis, never over NOVA_JIT_PX (round 50 A; the user, 2026-12-08: 2 px at every
+   size), so up to 2.83 px more (novaJit). The front dot's radius
    (r0 x 1.36 x that perspective) and the bloom's blur (2.5 px) come on top (novaBall). The box, its glow and its
    corners may hang over the board's edge: #surface clips them (overflow:clip), so nothing paints over the sidebar or
    the top bar, and the bar of windows sits above Nova. novaKeep keeps the ball NOVA_EDGE px (at the default text size)
    inside the board; novaSizes keeps a size whose ball fits it */
-const NOVA_CAM=4.2,NOVA_PULSE=.04,NOVA_EDGE=8,NOVA_JIT=.005;
+const NOVA_CAM=4.2,NOVA_PULSE=.04,NOVA_EDGE=8,NOVA_JIT=.005,NOVA_JIT_PX=2;
 const NOVA_PERSP=(1+NOVA_PULSE)*NOVA_CAM/Math.sqrt(NOVA_CAM**2-(1+NOVA_PULSE)**2);
-const NOVA_REACH=NOVA_K*Math.max(...Object.values(NOVA_SCALE))*NOVA_PERSP+NOVA_JIT*Math.SQRT2;
+const NOVA_REACH=NOVA_K*Math.max(...Object.values(NOVA_SCALE))*NOVA_PERSP;
+/* the jitter's largest move on each axis in a box of S px: NOVA_JIT x S, at most NOVA_JIT_PX (2 px from 400 px up) */
+const novaJit=S=>Math.min(S*NOVA_JIT,NOVA_JIT_PX);
 /* the ball's visible radius in a box of S px */
-const novaBall=S=>S*NOVA_REACH+Math.max(.75,S/1000)*1.36*NOVA_PERSP+2.5;
+const novaBall=S=>S*NOVA_REACH+Math.max(.75,S/1000)*1.36*NOVA_PERSP+novaJit(S)*Math.SQRT2+2.5;
 const novaEdge=()=>NOVA_EDGE*(SET.size||13)/13;
 /* the sizes Nova may take on a board of W x H: up to the largest whose ball (and its margin) fits the board's smaller
    side, never over NOVA_MAX; never under NOVA_MIN unless even that ball would not fit */
 function novaSizes(W,H){
-  const L=Math.min(W,H)/2-novaEdge()-2.5,fit=Math.max(1,Math.floor(Math.min(L/(NOVA_REACH+.00136*NOVA_PERSP),(L-.75*1.36*NOVA_PERSP)/NOVA_REACH)));
+  /* the jitter's reach is its 2 px cap (every size from 400 px up; under that it only keeps a little more room) */
+  const L=Math.min(W,H)/2-novaEdge()-2.5-NOVA_JIT_PX*Math.SQRT2,fit=Math.max(1,Math.floor(Math.min(L/(NOVA_REACH+.00136*NOVA_PERSP),(L-.75*1.36*NOVA_PERSP)/NOVA_REACH)));
   const lo=Math.min(NOVA_MIN,fit);return{lo,hi:Math.max(lo,Math.min(NOVA_MAX,fit))};
 }
 /* a center (x, y) moved so the ball of a box of S px stays inside a board of W x H, NOVA_EDGE px in; a board too small
@@ -14481,8 +14485,8 @@ const NOVA_DEPTH=16;
 /* Round 50 A (the user, 2026-12-08): the inner glow follows the microphone. Mic off none; the microphone on (listening,
    thinking, working in a talk; the demo's scripted talk) a small soft glow; speaking brighter, lifted by her voice
    (voice x the slow level). It eases to its level over about 200 ms. The heart is smaller and softer than round 42 A's
-   (its white core at most 0.6 alpha, was 0.95). While she speaks every dot jitters by up to NOVA_JIT x the size (2 px
-   at 420 px; NOVA_REACH counts it) with her live voice level: still between words, strongest on loud syllables. Reduced motion: no jitter,
+   (its white core at most 0.6 alpha, was 0.95). While she speaks every dot jitters by up to NOVA_JIT x the size, at
+   most 2 px at any size (novaJit; novaBall counts it) with her live voice level: still between words, strongest on loud syllables. Reduced motion: no jitter,
    no voice lift; the glow still fades between its levels. NOVA_JT random numbers serve the jitter */
 const NOVA_GLOW={listen:.28,speak:.5,voice:.3},NOVA_JT=4096;
 /* every dot's place before the voice pulse (the morph and the sheet's ripple), for the dots whose rank is under
@@ -14544,7 +14548,7 @@ function novaRender(dt,reduce,F){
   NOVA.glow+=(NOVA.glowT-NOVA.glow)*(1-Math.exp(-dt/.2));
   /* the jitter (round 50 A): only while she speaks, never with reduced motion, with the live level; a new start in the
      random table each drawn frame */
-  const jA=reduce?0:ws*NOVA.level*S*NOVA_JIT,JT=G.JT;NOVA.jit=jA;
+  const jA=reduce?0:ws*NOVA.level*novaJit(S),JT=G.JT;NOVA.jit=jA;
   if(dt>0)G.fr=(G.fr+7)&(NOVA_JT-1);
   const fr=G.fr;
   /* the box's share of the dots changes only once its size has settled (never during a wheel resize), and the dots

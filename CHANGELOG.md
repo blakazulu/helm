@@ -54,7 +54,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
-- Nova's orb looks calmer and reacts to the microphone: the light in her middle is smaller and softer, off while the microphone is off, a soft glow while she listens and brighter while she speaks, rising with her voice. While she speaks, her dots tremble lightly with every syllable and are still between words. The double helix is gone from her shapes. With reduced motion on there is no trembling, only the glow fading in and out.
+- Nova's orb looks calmer and reacts to the microphone: the light in her middle is smaller and softer, off while the microphone is off, a soft glow while she listens and brighter while she speaks, rising with her voice. While she speaks, her dots tremble lightly with every syllable (by at most 2 pixels, however big she is) and are still between words. The double helix is gone from her shapes. With reduced motion on there is no trembling, only the glow fading in and out.
 - Nova now closes windows, terminals, previews and panels, and moves, copies, renames and saves files, without asking you to approve; deleting, pasting into a terminal and stopping a command still ask.
 - A click on Talk in a Claude window while Nova is talking (or starting) now ends Nova's talk and starts your dictation right after, instead of asking you to end Nova first.
 - Resizing Nova no longer shows its size in pixels.

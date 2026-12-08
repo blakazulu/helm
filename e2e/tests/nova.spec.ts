@@ -1982,7 +1982,17 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
       // speaking at full voice: up to 2 px at 420 px (S x NOVA_JIT), never more
       await js(page, "novaSetState('speaking');novaLevel(1);true");
       await expect.poll(() => js<number>(page, 'NOVA.jit'), { timeout: 3000 }).toBeGreaterThan(1.9);
-      expect(await js<number>(page, 'NOVA.jit')).toBeLessThanOrEqual(420 * 0.005 + 1e-9);
+      expect(await js<number>(page, 'NOVA.jit')).toBeLessThanOrEqual(2 + 1e-9);
+      // the user, 2026-12-08: 2 px at every size (a bigger orb no longer trembles more), and the ball counts only that
+      if (f.hi >= 600) {
+        await putNova(page, f.W / 2, f.H / 2, f.hi);
+        await expect.poll(() => js<number>(page, 'NOVA.cur'), { timeout: 3000 }).toBe(f.hi);
+        await expect.poll(() => js<number>(page, 'NOVA.jit'), { timeout: 3000 }).toBeGreaterThan(1.9);
+        expect(await js<number>(page, 'NOVA.jit')).toBeLessThanOrEqual(2 + 1e-9);
+        await putNova(page, f.W / 2, f.H / 2, 420);
+      }
+      expect(await js<number>(page, 'novaJit(1280)')).toBe(2);
+      expect(await js<number>(page, 'novaBall(1280)-novaBall(1279)')).toBeCloseTo(await js<number>(page, 'NOVA_REACH+1.36*NOVA_PERSP/1000'), 6);
       // between words: still
       await js(page, 'novaLevel(0);true');
       await expect.poll(() => js<number>(page, 'NOVA.jit'), { timeout: 3000 }).toBeLessThan(0.01);
