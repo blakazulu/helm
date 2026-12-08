@@ -395,7 +395,7 @@ pub fn bye_alone(text: &str) -> bool {
     bye_clause(&all) || bye_named_first(&all)
 }
 
-/* The missed-action guard (2026-12-08, docs/NOVA-IDEAS.md "Now" 1): a user turn that ends
+/* The missed-action guard (2026-12-08, docs/NOVA-ROADMAP.md "Now" 1): a user turn that ends
    (`turnComplete`) with no tool call, whose words sound like a request to act in Helm or whose
    reply says Nova cannot, gets ONE quiet text turn (`NUDGE_TEXT`) telling the model to call the
    tool now, or to say nothing when no action was asked for. Judged in memory only: the words are

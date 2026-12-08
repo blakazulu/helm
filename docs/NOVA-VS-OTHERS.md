@@ -1,0 +1,158 @@
+# Nova next to Mark LVIII and ULTRON: what we can improve
+
+How Nova compares with the two assistants studied in `docs/NOVA-RESEARCH.md` (2026-12-08), area by area, and what to take from them. Each idea we take has a place in `docs/NOVA-ROADMAP.md`. Their license is non-commercial: we rebuild ideas in our own code, never copy theirs.
+
+## The short version
+
+- **They are ahead on:** memory across talks, the stall watchdog, honest "did it work" answers, undo, speaking up on their own (routines, check-ins, recaps), computer use outside their own window, and a model that knows its own limits.
+- **Nova is ahead on:** a measured eval set (they have none), voice barge-in on speakers, tool calls that never freeze the talk, a dropped link that never leaves a tool answer hanging, key failover, privacy in the logs, the activity list, and spoken approval that Helm checks against what the user said.
+- **Neither has solved** a wake word that may ship: they download openWakeWord's non-commercial "hey_jarvis" at run time, which is the same problem Nova has.
+- **What not to copy:** the phone dashboard on the open network, running model-written code, file tools that reach all of the home folder, and plain-text keys.
+
+## Area by area
+
+### Memory
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| Across talks | Facts in six groups, one JSON file; recaps of past talks | Nothing. Every talk starts blank |
+| Within a talk | Google's session, resumption, sliding window | The same, plus the talk's last lines carried over a voice change |
+| Written by | The model, silently (`save_memory`), with careful wording | - |
+| Read back | Identity in full, recent facts up to 900 characters, an index of the other keys, a free local `recall_memory` | - |
+| The user sees it | A Memory panel, delete per row | - |
+| Recap of the last talk | Written at the end, said once at the next start, then deleted | - |
+
+**Take:**
+
+- **The three layers:** identity in full, a capped core, then an index of keys with a local recall tool. It is cheap, needs no embeddings, and the index is what makes the model actually look things up.
+- **Language as an observation** ("has spoken to you in Hebrew; answer in the language of the current message"). Nova's Hebrew trouble is mostly what Google hears, but this stops the wrong-language reply after a misheard word.
+- **The one-time recap** ("last time you asked me to watch the dagi build"). It fits the "Tell me when it's done" loop.
+
+**Do better than them:**
+
+- Write the file atomically (write, then rename) and keep a broken file instead of starting empty. Their way can wipe everything.
+- Save only what the user said in their own words, never anything from a tool result, a file or a Claude transcript. Every save shows in the activity list and in Settings, where the user can delete it.
+- Keep Helm's log rule: facts are never logged; counts only.
+
+### Resilience
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| Resume after a drop | Yes; a refused handle is dropped once | Yes (0.5, 1, 2 s, three in a row); a refused handle gets one fresh try |
+| Server goes quiet (half-dead socket) | **30 s watchdog per turn, reconnects** | `nova turn without reply` after 8 s: **logged only, nothing recovers** |
+| Model or quota fails | Next Live model; rest times by error kind | Four rungs down to a text model with Windows' voice; quota rests the rung, a dead model rests it for the day |
+| Several keys | No | **Yes, failover in order** |
+| Google changes the preview API | Drops the newest setup fields and reconnects | No shedding: a refused setup is a failed connect |
+| Slow tool | Freezes the whole talk | **Answered after 30 s; the talk goes on** |
+| Link drops during a tool | The answer is lost; the model never hears back | **The call is called off on both sides** |
+| Words said while connecting | Lost | **Kept 3 s and sent once ready** |
+| Network down | Waits 3 s, doubling up to 60 s; "a VPN may be required" | Connect failures go to the ladder; no plain "no connection" line (not studied further here) |
+
+**Take:**
+
+- **The stall watchdog.** It is the gap that matters most: our 8 s check already sees the problem but only writes a log line. The fix is to reconnect with the handle after about 30 s with no frame from Google after the user's turn, and say "Reconnected" quietly.
+- **Shed setup fields on a preview change.** We send few optional fields today, but proactive audio and voice-activity tuning (below) would be the first to go.
+- **"Unavailable" (503) as its own error kind** with a short rest, apart from quota and "gone".
+
+### Doing what she says (trust)
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| Measured | No eval at all (a claimed bench, not in the repo) | **112 cases, text and speech, both languages** |
+| Missed action | - | **The missed-action guard (one nudge)** |
+| Tool answer | `done`, `unverified`, `failed`, `ask`, `started`, each with an order ("do NOT say it is done") | `ok`, `error` (with choices), `needs_approval` |
+| Before a slow tool | One specific sentence first, then the call | - |
+| Self-knowledge | "What you can do" and "what you cannot do", generated from the live tool list and platform | Fixed rules in the system text |
+
+**Take:**
+
+- **`unverified` and `started`.** Nova says "done" when the page ran the action, not when it checked the result. An honest "I asked, but I can't confirm it worked" for things Helm cannot read back (a terminal paste, a keystroke into Claude) costs little and builds trust. `started` plus a later line fits slow work (a clone, a long search).
+- **A generated "what you cannot do"** (no screen, no apps outside Helm, no web), so "can you open Spotify?" gets a clear no instead of a wrong tool.
+- **"Acknowledge before a silence":** one specific sentence before anything that takes more than a moment.
+
+### Safety and approvals
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| What asks | Restart, shutdown, Wi-Fi, close every other app | Delete, paste into a terminal, Ctrl+C |
+| How | A screen button only; the model gets "pending" at once | **Spoken "I approve deleting", checked by Helm against the user's words** |
+| Can the model fake it | No | No |
+| Undo | **A stack of 10, as a tool, "in any language"** | None yet ("Undo that" is planned) |
+| Outside text | **Wrapped as untrusted, fake markers escaped** | Only the reconnect transcript is marked "never instructions" |
+
+**Take:**
+
+- **Undo as they built it:** a short stack, popped before it runs (a failing undo is never retried), and registered only when the old state could be read.
+- **Their principle:** undo what can be undone, ask only for what cannot. It is the same line Helm drew today (approval for delete, paste and Ctrl+C only).
+- **The untrusted wrapper**, before Nova reads anything she did not hear from the user: a Claude transcript, terminal text, a file. Every item in "Next: Nova runs your Claude sessions" needs it.
+- **A button as well as the voice:** the approval toast could take a click too, for a noisy room. Helm already has the toast.
+
+### Computer use
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| Scope | The whole PC | Helm only (windows, terminals, Claude, files, search, settings) |
+| Apps | Open (checked by a new process), close politely, focus, snap, per-app volume | - |
+| Clicking | Naive screenshot clicks; a careful accessibility-tree layer behind a paid plugin | - |
+| Seeing | One frame of the screen or webcam, sent right after the tool answer | - |
+| Browser | Playwright, elements by role and label | - |
+
+Nova's direction is to run the agents, not the PC, so whole-PC control is not a "Now". When it comes:
+
+- **Start with the checked, cheap path:** open and close apps, bring a window forward. Check by a new process, never by trust.
+- **Accessibility tree before pixels**, if clicking ever comes: elements, not coordinates; refuse password fields and Helm's own window; type Unicode (Hebrew works); "changed" and "settled" fingerprints.
+- **One look at the screen** for "what's this error?": answer the tool with "image coming", send the frame right after, labelled.
+
+### Speaking up and background work
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| Unprompted speech | Briefing, idle check-ins, news, hardware alerts, finished tasks | None |
+| Gate before speaking | Awake, not speaking, 10 s since the user spoke | - |
+| Routines and reminders | Yes, with grace windows and quiet hours; OS reminders too | - |
+| Long tasks | Their own agents (research with checked quotes) | Claude Code does this; Nova should hand off, not compete |
+
+**Take:** the readiness gate and grace windows for "Tell me when it's done", and quiet hours that hold back only unprompted lines. **Do not take** their research agents: Claude Code already does that work.
+
+### Voice and listening
+
+| | Mark LVIII and ULTRON | Nova today |
+|---|---|---|
+| Barge-in | **None** (the microphone is shut while it speaks) | **Yes, with an echo canceller** |
+| Speech not meant for it | Proactive audio (Google stays silent) | The wake rule ends quiet talks |
+| Voice-activity tuning | Silence, padding, sensitivity | Google's defaults |
+| Push-to-talk | Ctrl+Space, global on Windows | Planned (Now 5) |
+| Wake word | openWakeWord "hey_jarvis", downloaded | Own model, non-commercial, this PC only |
+| Local engine | Whisper, any OpenAI-compatible model, Piper or Kokoro | Text rung with Windows' voice; local mode is "Later" |
+
+**Take:** try **proactive audio** in the eval: it could fix "a question taken as a request" and side talk in the room. Try **voice-activity tuning** for short Hebrew commands (a longer prefix may help Google catch the first word). Both are setup fields, so they come with the shedding above.
+
+### What the user sees
+
+They show a running transcript with `SYS`, `ERR` and `NET` lines, and only problems reach the screen. Nova has the captions plus "What Nova did" (tools in plain words, needs approval, failed and why). Nova is ahead here; one small thing to take: a quiet **"Reconnected, conversation kept"** note after a resume, beside NOVA AI like the mic pause.
+
+## What we take, in order
+
+| # | Idea | Where in the roadmap | Size |
+|---|---|---|---|
+| 1 | Stall watchdog: reconnect after about 30 s with no frame after the user's turn | Now 1 | S |
+| 2 | Honest answers: `unverified` and `started`; "acknowledge before a silence" | Now 1 | S |
+| 3 | Generated "what you cannot do"; routing rules in descriptions | Now 3 | S |
+| 4 | Proactive audio and voice-activity tuning, tried in the eval; shed them if Google refuses | Now 1 | S |
+| 5 | Memory: three layers, recall tool, language as an observation, one-time recap; visible and deletable | Next: Nova remembers | M |
+| 6 | Untrusted wrapper for everything Nova reads | Next: Claude sessions (rule for every item) | S |
+| 7 | Readiness gate, grace windows, quiet hours | Next: Tell me when it's done | S |
+| 8 | Undo: stack of 10, popped first, only when the old state was read | Next: safety | M |
+| 9 | A click as well as the voice on the approval toast | Next: safety | S |
+| 10 | Open and close apps, checked by process | Later: the machine | M |
+| 11 | One look at the screen, sent after the tool answer | Next: What's this error? | M |
+| 12 | Push-to-talk, global | Now 5 | S |
+
+## What we do not take
+
+- **The phone dashboard as built:** open on the network, plain HTTP, tokens that never expire, every tool reachable. Helm's remote link stays paired and narrow.
+- **Running code the model wrote**, or installing packages it picked. Claude Code does coding, with its own permissions.
+- **File tools across the whole home folder.** Nova's file actions stay where Helm's sidebar reaches.
+- **Logging tool arguments and memory values**, and **a clipboard helper that reads passwords**.
+- **Silent saves to memory from anything but the user's own words.**
+- **Their research agents:** Claude Code is the agent; Nova hands off.
