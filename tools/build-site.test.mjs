@@ -21,8 +21,8 @@ test('checkSource accepts the real helm.html', () => {
 });
 
 test('checkSource names everything that is missing', () => {
-  const html = NEEDS.join('\n').replace('function closeTile(t){', 'function shutTile(t){');
-  assert.throws(() => checkSource(html), { message: 'helm.html no longer has: function closeTile(t){' });
+  const html = NEEDS.join('\n').replace('function closeTile(t,nova){', 'function shutTile(t){');
+  assert.throws(() => checkSource(html), { message: 'helm.html no longer has: function closeTile(t,nova){' });
 });
 
 test('wrap puts before, Helm and the scene in that order, and hides the page from search engines', () => {
@@ -53,7 +53,7 @@ test('a missing name fails the build and keeps the last output', async (t) => {
   const out = join(dir, 'demo');
   mkdirSync(badRoot);
   mkdirSync(out);
-  writeFileSync(join(badRoot, 'helm.html'), NEEDS.filter((n) => n !== 'function closeTile(t){').join('\n'));
+  writeFileSync(join(badRoot, 'helm.html'), NEEDS.filter((n) => n !== 'function closeTile(t,nova){').join('\n'));
   writeFileSync(join(out, 'index.html'), 'last good');
   await assert.rejects(build({ root: badRoot, out }), /no longer has: function closeTile/);
   assert.equal(readFileSync(join(out, 'index.html'), 'utf8'), 'last good');

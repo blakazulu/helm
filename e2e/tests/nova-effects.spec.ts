@@ -17,6 +17,12 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * whose choices are windows threads to each, numbered (.nova-num); send_to_claude plays the send, and the title bar's
  * working shimmer (.nova-shim, NOVA.fxShim) only when Helm saw Claude start. NOVA.fx {kind:'thread'|'send', from, ask,
  * rm, ps}; NOVA.point(ids, ask) is the demo/sandbox-only hook.
+ *
+ * The close into Nova (round 54 A, mockups/round54/a-dots.html): when Nova closes windows (helm_action win.close, a
+ * close light use_helm presses) each breaks into gold dots that fly into her (hidden: into NOVA AI), 70 ms apart, while
+ * the window itself closes at once. NOVA.fx {kind:'close', from:'nova'|'button', ws:[{n, at}], used, dur}; NOVA.bright
+ * how much she brightens as they land. Reduced motion: no run, the window only fades (NOVA.fxLast {from:'window', rm}).
+ * The user's own close is Helm's as before. Both worlds close through the real tools, so no hook is needed.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -333,6 +339,170 @@ test.describe('Nova effects: the pointing thread and the send (demo)', { tag: ['
     await js(page, 'novaShow(true);true');
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'thread', from: 'button', wins: 1, ask: false, rm: false, cut: true });
     expect(await threadGone(page)).toEqual([false, null, 0]);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
+
+/** n new terminals in the root, laid side by side, idle (so closing them asks nothing); their window ids. */
+const newTerms = async (page: Page, n: number) => {
+  const wids = await js<string[]>(
+    page,
+    `Array.from({length:${n}},(_,i)=>createTerm({cwd:rootPath,x:30+i*90,y:30+i*40,w:520,h:300}).wid)`,
+  );
+  await expect
+    .poll(() => js<boolean>(page, `${JSON.stringify(wids)}.every(w=>{const t=tiles.find(x=>x.wid===w);return hkLive(t)&&t.state==='idle'})`), { timeout: 30_000 })
+    .toBe(true);
+  return wids;
+};
+/** The close run now as plain data: each window's start (s), the dots in use, its length and its canvas. */
+const closeNow = (page: Page) =>
+  js<{ kind: string; from: string; ws: number[]; used: number; dur: number; canvas: string | null } | null>(
+    page,
+    "(E=>E&&{kind:E.kind,from:E.from,ws:E.ws.map(w=>Math.round(w.at*100)/100),used:E.used,dur:E.dur,canvas:document.querySelector('canvas.nova-close')?.className??null})(NOVA.fx)",
+  );
+/** None of these windows can be used any more (closing or gone). */
+const allGone = (page: Page, wids: string[]) => js<boolean>(page, `${JSON.stringify(wids)}.every(w=>!tiles.some(t=>t.wid===w&&hkLive(t)))`);
+const inTiles = (page: Page, wids: string[]) => js<number>(page, `tiles.filter(t=>${JSON.stringify(wids)}.includes(t.wid)).length`);
+/** No close left: no run, nothing waiting, no canvas, Nova at her own brightness. */
+const closeGone = (page: Page) => js(page, "[!!NOVA.fx,NOVA.fxW,document.querySelectorAll('canvas.nova-close').length,NOVA.bright]");
+
+test.describe('Nova effects: the close into Nova (app)', { tag: ['@app', '@nova', '@windows'] }, () => {
+  test('helm_action closes a terminal: it is gone at once and its dots fly into Nova', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await novaReady(page, true);
+    const [wid] = await newTerms(page, 1);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    expect(await run(page, 'helm_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
+    expect(await allGone(page, [wid])).toBe(true);
+    expect(await closeNow(page)).toMatchObject({ kind: 'close', from: 'nova', ws: [0], used: 380, canvas: 'nova-close' });
+    await expect.poll(() => inTiles(page, [wid]), { timeout: 1000 }).toBe(0);
+    await expect.poll(() => js<number>(page, 'NOVA.fxN'), { timeout: 5000 }).toBe(n0 + 1);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'nova', wins: 1, rm: false, cut: false });
+    expect(await closeGone(page)).toEqual([false, null, 0, 0]);
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nova', '@windows'] }, () => {
+  test('Nova closes a window: gone at once, its dots fly into her and she brightens, then all of it goes', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const [wid] = await newTerms(page, 1);
+    const before = await place(page);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    expect(await run(page, 'helm_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
+    // the window closes at once (the effect never holds it up); the dots come from where it was
+    expect(await allGone(page, [wid])).toBe(true);
+    expect(await closeNow(page)).toMatchObject({ kind: 'close', from: 'nova', ws: [0], used: 380, canvas: 'nova-close' });
+    await expect.poll(() => inTiles(page, [wid]), { timeout: 1000 }).toBe(0);
+    // she brightens a little as they land, and eases back once they are in
+    await expect.poll(() => js<number>(page, 'NOVA.bright'), { timeout: 2000 }).toBeGreaterThan(0.3);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'nova', wins: 1, rm: false, cut: false });
+    expect(await js<number>(page, 'NOVA.fxN')).toBe(n0 + 1);
+    expect(await closeGone(page)).toEqual([false, null, 0, 0]);
+    expect(await place(page)).toEqual(before);
+    expect(await js<boolean>(page, "log.entries().some(e=>e.area==='nova'&&e.msg==='effect'&&e.data?.kind==='close')")).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('closing several (close all): they start 70 ms apart within about 1.2 s and share the dot budget', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const wids = await newTerms(page, 5);
+    expect(await run(page, 'helm_action', { id: 'win.close', window: wids })).toEqual({ ok: true });
+    expect(await allGone(page, wids)).toBe(true);
+    const E = await closeNow(page);
+    expect(E).toMatchObject({ kind: 'close', from: 'nova', ws: [0, 0.07, 0.14, 0.21, 0.28], used: 1520 });
+    expect(E!.dur).toBeLessThanOrEqual(1.2);
+    await expect.poll(() => inTiles(page, wids), { timeout: 1000 }).toBe(0);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 5000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'nova', wins: 5, rm: false, cut: false });
+    expect(await closeGone(page)).toEqual([false, null, 0, 0]);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("use_helm pressing a window's close light closes it into Nova", async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const [wid] = await newTerms(page, 1);
+    expect(await run(page, 'use_helm', { action: 'press', name: 'Close', where: wid })).toEqual({ ok: true });
+    expect(await allGone(page, [wid])).toBe(true);
+    await expect.poll(() => js<string | null>(page, "NOVA.fx?.kind??NOVA.fxLast?.kind??null"), { timeout: 1000 }).toBe('close');
+    expect(await js<number>(page, 'NOVA.pressing')).toBe(0);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'nova', wins: 1, rm: false, cut: false });
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("the user's own close: Helm's close as before, no dots and no fade of Nova's", async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const [wid] = await newTerms(page, 1);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    const r = await js<{ closing: boolean; script: number }>(
+      page,
+      `(t=>{t.el.querySelector('.l-close').click();return{closing:t.el.classList.contains('closing'),
+        script:t.el.getAnimations().filter(a=>!(a instanceof CSSAnimation)&&!(a instanceof CSSTransition)).length}})(tiles.find(t=>t.wid==='${wid}'))`,
+    );
+    expect(r).toEqual({ closing: true, script: 0 });
+    await js(page, 'new Promise(r=>setTimeout(r,50))');
+    expect(await closeGone(page)).toEqual([false, null, 0, 0]);
+    expect(await js<number>(page, 'NOVA.fxN')).toBe(n0);
+    await expect.poll(() => inTiles(page, [wid]), { timeout: 1000 }).toBe(0);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('reduced motion: the window only fades out (about 200 ms), no dots, Nova unchanged', async ({ preview }) => {
+    const { page } = preview;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await novaReady(page, true);
+      const [wid] = await newTerms(page, 1);
+      const before = await place(page);
+      const n0 = await js<number>(page, 'NOVA.fxN');
+      // the window's fade: one script animation of opacity, 190 ms
+      await js(page, `(window.__nt=tiles.find(t=>t.wid==='${wid}'),true)`);
+      expect(await run(page, 'helm_action', { id: 'win.close', window: [wid] })).toEqual({ ok: true });
+      expect(await allGone(page, [wid])).toBe(true);
+      expect(
+        await js(
+          page,
+          "__nt.el.getAnimations().filter(a=>!(a instanceof CSSAnimation)&&!(a instanceof CSSTransition)).map(a=>({d:a.effect.getTiming().duration,p:Object.keys(a.effect.getKeyframes()[1]).filter(k=>!['offset','easing','composite','computedOffset'].includes(k))}))",
+        ),
+      ).toEqual([{ d: 190, p: ['opacity'] }]);
+      expect(await closeGone(page)).toEqual([false, null, 0, 0]);
+      expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'window', wins: 1, rm: true, cut: false });
+      expect(await js<number>(page, 'NOVA.fxN')).toBe(n0 + 1);
+      await expect.poll(() => inTiles(page, [wid]), { timeout: 1000 }).toBe(0);
+      expect(await js<number>(page, 'NOVA.bright')).toBe(0);
+      expect(await place(page)).toEqual(before);
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Nova hidden: the dots fly into NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, false);
+    const [a, b] = await newTerms(page, 2);
+    expect(await run(page, 'helm_action', { id: 'win.close', window: [a] })).toEqual({ ok: true });
+    expect(await allGone(page, [a])).toBe(true);
+    expect(await closeNow(page)).toMatchObject({ kind: 'close', from: 'button', ws: [0], used: 380, canvas: 'nova-close top' });
+    // they land on the button's middle
+    expect(await js<number>(page, '(b=>Math.hypot(NOVA.fx.N.x-b.x,NOVA.fx.N.y-b.y))(novaBtnPt())')).toBeLessThan(1);
+    expect(await js<boolean>(page, 'NOVA.el.hidden')).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'button', wins: 1, rm: false, cut: false });
+    expect(await closeGone(page)).toEqual([false, null, 0, 0]);
+    // a show while one plays ends it at once
+    expect(await run(page, 'helm_action', { id: 'win.close', window: [b] })).toEqual({ ok: true });
+    expect(await js<string | null>(page, 'NOVA.fx?.kind??null')).toBe('close');
+    await js(page, 'novaShow(true);true');
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'close', from: 'button', wins: 1, rm: false, cut: true });
+    expect(await closeGone(page)).toEqual([false, null, 0, 0]);
     expect(preview.consoleErrors).toEqual([]);
   });
 });

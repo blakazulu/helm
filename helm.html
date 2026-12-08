@@ -1843,6 +1843,10 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
    bar (.nova-shim: a band moved by transform, clipped to the bar) */
 .nova-thread{position:fixed;z-index:24;pointer-events:none;display:block}
 .nova-thread.top{z-index:93}
+/* the close into Nova (round 54 A): one canvas over the board (and NOVA AI when she is hidden: .top, over the top bar)
+   with the dots of the windows she closed */
+.nova-close{position:fixed;z-index:24;pointer-events:none;display:block}
+.nova-close.top{z-index:93}
 .tile.nova-hl::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:30;opacity:0;
   box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.9),inset 0 0 26px rgba(255,200,60,.28);transition:opacity var(--nhl,300ms) cubic-bezier(.23,1,.32,1)}
 .tile.nova-hl.nova-on::before{opacity:1}
@@ -7282,7 +7286,10 @@ function stripHint(b,t,order=hkOrder()){
   else{delete b.dataset.key;delete b.dataset.keyN;b.title=b.dataset.tl;}
 }
 const stripTitle=t=>t.kind==='agent'?'':t.kind==='preview'?t.label+' ('+(t.pv?.mock?'mockups':svHostPort(t.pv?.url||'')||'no server')+'). Right-click for more.':t.kind==='dock'?t.label+' (Control center window). Right-click for more.':'Terminal in '+t.cwd+': '+(t.state==='busy'?'working':t.state==='dead'?'ended':'idle')+'. Right-click for more.';
-function closeTile(t){
+/* nova: Nova closes it (round 54 A, novaClose: its rect is read now, its dots fly into her, the close never waits);
+   a press Nova makes through use_helm (NOVA.pressing) counts as hers */
+function closeTile(t,nova){
+  if(nova||NOVA.pressing)novaClose(t);
   t.stop.forEach(s=>s());if(t.mzA){t.mzA.onfinish=null;t.mzA.cancel();t.mzA=null;}t.onClose();t.el.classList.add('closing');
   if(t.aid&&IN_TAURI)desktop?.helm?.agentsForget?.(t.aid).catch(()=>{});if(CK.hc===t)ckCardHide(true);
   setTimeout(()=>{t.el.remove();qsbForget(t.el);const i=tiles.indexOf(t);if(i>=0)tiles.splice(i,1);tiles.forEach(o=>{if(o.link===t)o.link=t.link;});if(front===t)front=null;drawLinks();fitBoardSoon();renderStrip();saveLayout();ckPaint();ckTickSync();},190);
@@ -8276,10 +8283,12 @@ async function restartApp(){
    (key) any Claude window that has not ended asks, and so does a terminal running a command; a click on a
    terminal's close light closes it as before. Enter answers Close only after the dialog's guard, Esc cancels. */
 const stillRunning=(t,key)=>t.state!=='dead'&&(t.kind==='agent'?key||t.ag?.st==='working':key&&t.kind==='term'&&t.state==='busy');
-async function requestClose(t,key){
+async function requestClose(t,key,nova){
+  /* Nova's close (round 54 A) stays hers through the question, which only the user answers */
+  nova=!!(nova||NOVA.pressing);
   if(t.kind==='file'&&t.view?.dirty){const r=await askSave(baseName(t.path));if(r==='cancel')return;if(r==='save'&&!(await t.view.save()))return;}
   else if(stillRunning(t,key)){const r=await askChoice('Close '+t.label+'?','It is still running.',[['cancel','Cancel'],['close','Close',true]]);if(r!=='close'||!tiles.includes(t))return;}
-  closeTile(t);
+  closeTile(t,nova);
 }
 
 /* ==================== drops ==================== */
@@ -9253,7 +9262,7 @@ async function deleteNow(paths,permanent,out,approved){
   if(n>1)log.info('files','delete done',{items:n,deleted:done.length,failed:failed.length});
   /* the windows and the peek too, even a peek that opened while the delete ran (a click's peek comes a moment later) */
   const gone=q=>done.some(p=>within(q,p));
-  tiles.filter(t=>t.kind==='file'&&gone(t.path)).forEach(closeTile);if(peek&&gone(peek.path))await closePeek(true);
+  tiles.filter(t=>t.kind==='file'&&gone(t.path)).forEach(t=>closeTile(t));if(peek&&gone(peek.path))await closePeek(true);
   for(const p of done){selDrop(p);moveRepos(p,null);}
   const said=done.length?(permanent?'Deleted ':'Moved ')+(one?name:itemsText(done.length))+(permanent?'':' to the Recycle Bin'):'';
   if(failed.length){const [fp,msg]=failed[0];
@@ -14354,7 +14363,10 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
      pointing threads and sends waiting (fxW), how many working shimmers played (fxShim); point and send are
      demo/sandbox-only test hooks */
   bh:0,fx:null,fxQ:null,fxN:0,fxLast:null,hole:(...a)=>novaHoleHook(...a),
-  fxW:null,fxShim:0,point:(...a)=>novaPointHook(...a),send:(...a)=>novaSendHook(...a)});
+  fxW:null,fxShim:0,point:(...a)=>novaPointHook(...a),send:(...a)=>novaSendHook(...a),
+  /* round 54 A: the close into Nova: how much she brightens as the dots arrive (bright, 0 to 1), the windows closed in
+     this task and not yet started (clP), whether their start is queued (clT), reduced-motion fades in this task (clRm) */
+  bright:0,clP:null,clT:false,clRm:0});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* a made-up voice level (syllables and pauses) for the demo's listening and speaking */
@@ -14641,9 +14653,12 @@ function novaRender(dt,reduce,F){
   else ctx.clearRect(0,0,S,S);
   ctx.globalCompositeOperation='lighter';
   const back=novaMix(NOVA_GOLD,col,.35),front=novaMix(NOVA_GOLD,[255,250,220],.25);
+  /* round 54 A: a little brighter and paler while the dots of a closed window arrive (the mockup's NV.bright) */
+  const br=F?0:NOVA.bright*.5;
   for(let b=0;b<ND;b++){
-    const u=(b+.5)/ND,a=novaDepthA(u),m=novaDepthC(u);let cl=m<=1?novaMix(back,NOVA_GOLD,m):novaMix(NOVA_GOLD,front,m-1);
+    const u=(b+.5)/ND,m=novaDepthC(u);let a=novaDepthA(u),cl=m<=1?novaMix(back,NOVA_GOLD,m):novaMix(NOVA_GOLD,front,m-1);
     if(F){for(let q=0;q<NA;q++){ctx.fillStyle=novaRgba(cl,a*(.25+.75*(q+1)/NA));ctx.fill(B[b*NA+q]);}continue;}
+    if(br){a=Math.min(1,a*(1+.9*br));cl=novaMix(cl,[255,248,225],.3*br);}
     if(bh)cl=novaMix(cl,[255,214,110],.5*bh);
     ctx.fillStyle=novaRgba(cl,a);ctx.fill(B[b]);
     if(FB[b]&&fk>0){ctx.fillStyle=novaRgba(cl,a*fk);ctx.fill(FB[b]);}
@@ -14652,7 +14667,7 @@ function novaRender(dt,reduce,F){
   }
   /* the heart (round 50 A: small and soft, as bright as NOVA.glow, none at 0); in flight it travels to the button
      with the dots, half its size there, fading (the mockup's) */
-  const gl=NOVA.glow*(1-bh);
+  const gl=(NOVA.glow+(F?0:NOVA.bright)*.45)*(1-bh);
   if(gl>.005){
     let hx=c,hy=c,hs=1;
     if(F){hx+=ox;hy+=oy;if(!reduce){const t=1-(fv<.5?4*fv*fv*fv:1-(2-2*fv)**3/2);hx+=(bx-hx)*t;hy+=(by-hy)*t;hs=.5+.5*fv;}ctx.globalAlpha=fv;}
@@ -15274,10 +15289,15 @@ function novaShim(J){
 function novaFxAdd(J){
   if(SET.nova===false||!NOVA.ready||document.hidden)return null;
   if(!NOVA.el)novaMount();
+  /* round 54 A: windows closed while a close plays join it (70 ms after the last), or the close that waits */
+  if(J.kind==='close'){
+    if(NOVA.fx?.kind==='close'){novaCloseMore(NOVA.fx,J.ws);return NOVA.fx.job;}
+    const w=NOVA.fxW?.find(x=>x.kind==='close');if(w){w.ws.push(...J.ws);return w;}}
   /* one at a time: it waits (a reduced-motion fade of rows never holds anything up) */
   if(NOVA.fx&&NOVA.fx.kind!=='fade'){const W=NOVA.fxW||(NOVA.fxW=[]);W.push(J);if(W.length>NOVA_TH_WAITS)W.shift().dead=true;return J;}
-  return novaThreadStart(J)?J:null;
+  return novaFxStart(J)?J:null;
 }
+const novaFxStart=J=>J.kind==='close'?novaCloseStart(J):novaThreadStart(J);
 /* where a thread to window t ends: {end (the rect it ends at), glow (the rect that glows), btn (its bar button)} or null */
 function novaAim(t,send,br){
   if(!hkLive(t))return null;
@@ -15398,14 +15418,151 @@ function novaFxNext(cut){
   if(cut){NOVA.fxW=null;if(W)for(const J of W)J.dead=true;if(Q)novaHoleTake(Q,false);return;}
   if(Q)novaHoleStart(Q);
   if(NOVA.fx&&NOVA.fx.kind!=='fade')return;
-  while(NOVA.fxW?.length)if(novaThreadStart(NOVA.fxW.shift()))break;
+  while(NOVA.fxW?.length)if(novaFxStart(NOVA.fxW.shift()))break;
   if(!NOVA.fxW?.length)NOVA.fxW=null;
 }
 /* the run now, whatever its kind: one frame; ended at once */
-function novaFxStep(dt){if(NOVA.fx?.kind==='hole')novaHoleStep(dt);else novaThreadStep(dt);}
+function novaFxStep(dt){const k=NOVA.fx?.kind;if(k==='hole')novaHoleStep(dt);else if(k==='close')novaCloseStep(dt);else novaThreadStep(dt);}
 function novaFxEnd(cut){
   const k=NOVA.fx?.kind;
-  if(k==='hole')novaHoleEnd(cut);else if(k==='thread'||k==='send')novaThreadEnd(cut);else if(cut&&(NOVA.fxW||NOVA.fxQ))novaFxNext(true);
+  if(k==='hole')novaHoleEnd(cut);else if(k==='thread'||k==='send')novaThreadEnd(cut);else if(k==='close')novaCloseEnd(cut);
+  else if(cut&&(NOVA.fxW||NOVA.fxQ))novaFxNext(true);
+}
+/* ---- the close into Nova (round 54 A, mockups/round54/a-dots.html + fx.js; the user, 2026-12-08) ----
+   When Nova closes windows (helm_action win.close, close all included, a window whose question the user answers
+   Close, and a close light or menu Close that use_helm presses), each window breaks into gold dots that fly in gentle
+   arcs into her heart, shrinking as they land; she brightens a little as they arrive (NOVA.bright, novaRender) and
+   eases back. About 780 ms a window; several start 70 ms apart (closer with many, so a close-all ends within about
+   1.2 s). The close never waits: closeTile reads the window's rect (clipped to the board; a minimized window's bar
+   button) and closes it as always, and the dots are drawn from that rect. Nothing of the window is copied: the window
+   itself fades (180 ms) and shrinks to 97% while the dots appear (a WAAPI animation of opacity and scale only, ended
+   by the window's removal at 190 ms). Helm's own close of the user's click is left exactly as it is.
+   - Nova hidden: the dots fly into the NOVA AI button (over the top bar), whose short gold ring plays as they land.
+   - Reduced motion: no dots; the window only fades out (190 ms); Nova unchanged (no run, NOVA.fxLast says rm).
+   - Shares the queue with the black hole and the threads: a close while another run plays waits (closes that wait
+     are one job); windows closed while a close plays join it. A hide or show flight, Nova hidden or off, or Helm out of
+     sight ends it at once.
+   Everything moves in Nova's own frame loop on one canvas over the board (.nova-close): rects are read once per
+   window when it closes, never in a frame; the dots live in fixed arrays (NOVA_CL_DOTS a window, NOVA_CL_CAP in all;
+   with more windows each gets its share, a window past the cap only fades), drawn as NOVA_CL_NB alpha steps, one path
+   each; no allocation in a frame. */
+const NOVA_CL_DOTS=380,NOVA_CL_CAP=1520,NOVA_CL_STAG=.07,NOVA_CL_SPAN=.34,NOVA_CL_WIN=.86,NOVA_CL_BRIGHT=.7,NOVA_CL_RM_MS=190,
+  NOVA_CL_NB=10,NOVA_CL_W=8;
+/* the dots (x0, y0, start, duration, sideways curve, radius, landing offset x and y), and this frame's drawn ones
+   (x, y, r and their alpha step), made once on first use */
+const NOVA_CL={d:null,s:null,b:null,fill:Array.from({length:NOVA_CL_NB},(_,i)=>`rgba(255,200,60,${((i+.5)/NOVA_CL_NB*.9).toFixed(3)})`)};
+/* a window Nova closes (from closeTile, before it closes): its fade, and its rect for the dots */
+function novaClose(t){
+  if(SET.nova===false||!NOVA.ready||document.hidden||!t?.el?.isConnected)return;
+  const rm=RM.matches;
+  try{t.el.animate(rm?[{opacity:1},{opacity:0}]:[{opacity:1,scale:'1'},{opacity:0,scale:'.97'}],{duration:rm?NOVA_CL_RM_MS:180,easing:'cubic-bezier(.23,1,.32,1)',fill:'forwards'});}catch{}
+  if(rm)NOVA.clRm++;
+  else{
+    /* the board's box once for the windows closed in this task */
+    const P=NOVA.clP||(NOVA.clP={br:board.getBoundingClientRect(),rs:[]}),R=novaCloseRect(t,P.br);
+    if(R)P.rs.push(R);}
+  if(!NOVA.clT){NOVA.clT=true;queueMicrotask(novaCloseFlush);}
+}
+/* where its dots start: the window's rect inside the board, or a minimized one's bar button; none when out of view */
+function novaCloseRect(t,br){
+  if(t.mz){const r=mzButton(t)?.getBoundingClientRect();return r&&r.width?{l:r.left,t:r.top,r:r.right,b:r.bottom}:null;}
+  const r=t.el.getBoundingClientRect(),R={l:Math.max(r.left,br.left),t:Math.max(r.top,br.top),r:Math.min(r.right,br.right),b:Math.min(r.bottom,br.bottom)};
+  return R.r-R.l>=8&&R.b-R.t>=8?R:null;
+}
+/* the windows closed in one task (helm_action's close all is one loop) start as one run */
+function novaCloseFlush(){
+  const P=NOVA.clP,rm=NOVA.clRm;NOVA.clT=false;NOVA.clP=null;NOVA.clRm=0;
+  if(rm){NOVA.fxN=(NOVA.fxN||0)+1;NOVA.fxLast={kind:'close',from:'window',wins:rm,rm:true,cut:false};
+    log.info('nova','effect',{kind:'close',from:'window',wins:rm,rm:true});}
+  if(P?.rs.length)novaFxAdd({kind:'close',ws:P.rs});
+}
+function novaCloseStart(J){
+  const shown=novaVisible()&&!NOVA.fly,Bt=shown?null:novaBtnPt();
+  if((!shown&&!Bt)||document.hidden){J.dead=true;return false;}
+  if(!NOVA_CL.d){NOVA_CL.d=new Float32Array(NOVA_CL_CAP*NOVA_CL_W);NOVA_CL.s=new Float32Array(NOVA_CL_CAP*6);NOVA_CL.b=new Uint8Array(NOVA_CL_CAP*2);}
+  if(shown&&!NOVA.org)novaOrigin();
+  const o=NOVA.org||{x:0,y:0},N=shown?{x:o.x+NOVA.x,y:o.y+NOVA.y}:Bt;
+  /* one canvas over the board, the windows and where the dots land (at most the window) */
+  const br=board.getBoundingClientRect(),xs=[br.left,br.right,N.x-40,N.x+40],ys=[br.top,br.bottom,N.y-40,N.y+40];
+  for(const R of J.ws){xs.push(R.l,R.r);ys.push(R.t,R.b);}
+  const L=Math.max(0,Math.floor(Math.min(...xs))),T=Math.max(0,Math.floor(Math.min(...ys)));
+  const W=Math.min(innerWidth,Math.ceil(Math.max(...xs)))-L,H=Math.min(innerHeight,Math.ceil(Math.max(...ys)))-T;
+  if(W<=0||H<=0){J.dead=true;return false;}
+  const top=!shown,d=Math.max(1,devicePixelRatio||1),cv=document.createElement('canvas');cv.className='nova-close'+(top?' top':'');cv.setAttribute('aria-hidden','true');
+  cv.width=Math.round(W*d);cv.height=Math.round(H*d);Object.assign(cv.style,{left:L+'px',top:T+'px',width:W+'px',height:H+'px'});
+  const ctx=cv.getContext('2d');ctx.setTransform(d,0,0,d,-L*d,-T*d);document.body.appendChild(cv);
+  /* where the dots land: within a tenth of her size round her heart, or a few px round NOVA AI's middle */
+  const E={kind:'close',from:shown?'nova':'button',t:0,ws:[],used:0,last:-1,dur:0,job:J,ctx,cv,L,T,W,H,N,land:shown?(NOVA.cur||NOVA.size)*.1:5,
+    rm:false,drew:false,rang:false,t0:performance.now()};
+  const ws=J.ws;J.ws=[];
+  NOVA.fx=E;novaCloseMore(E,ws);novaSync();
+  return true;
+}
+/* windows into the run: each starts 70 ms after the one before (all of one batch within NOVA_CL_SPAN), with its share
+   of the dots */
+function novaCloseMore(E,rs){
+  if(!rs.length)return;
+  const n=rs.length,st=n>1?Math.min(NOVA_CL_STAG,NOVA_CL_SPAN/(n-1)):NOVA_CL_STAG,each=Math.min(NOVA_CL_DOTS,Math.floor(NOVA_CL_CAP/n)),D=NOVA_CL.d,rnd=Math.random;
+  const Pn=novaClTarget(E),nx=Pn.x,ny=Pn.y;
+  /* every dot so far has landed (only her brightness is easing back): their places are free again */
+  if(E.used&&E.t>=E.dur)E.used=0;
+  for(const R of rs){
+    const at=E.last<0?E.t:Math.max(E.t,E.last+st);E.last=at;
+    const k=Math.min(each,NOVA_CL_CAP-E.used),w=R.r-R.l,h=R.b-R.t;
+    for(let j=0;j<k;j++){
+      const o=(E.used+j)*NOVA_CL_W,x=R.l+rnd()*w,y=R.t+rnd()*h,a=rnd()*NOVA_TAU,rr=Math.sqrt(rnd())*E.land;
+      D[o]=x;D[o+1]=y;D[o+2]=at+rnd()*.2+Math.min(1,Math.hypot(x-nx,y-ny)/1400)*.1;D[o+3]=.4+rnd()*.14;
+      D[o+4]=(rnd()-.5)*.55;D[o+5]=.9+rnd()*1.2;D[o+6]=Math.cos(a)*rr;D[o+7]=Math.sin(a)*rr;
+    }
+    E.used+=k;E.ws.push({n:k,at});E.dur=Math.max(E.dur,at+NOVA_CL_WIN);
+  }
+}
+/* where the dots land now: her heart (followed if she moves), or NOVA AI's middle */
+function novaClTarget(E){
+  if(E.from!=='nova')return E.N;
+  const o=NOVA.org||{x:0,y:0};E.N.x=o.x+NOVA.x;E.N.y=o.y+NOVA.y;return E.N;
+}
+/* one frame: every dot on its arc (its own start and duration, strong ease-out), a faint trail dot behind it early on;
+   Nova brightens with how many are landing */
+function novaCloseStep(dt){
+  const E=NOVA.fx;if(!E||E.kind!=='close')return;
+  E.t+=dt;const t=E.t,D=NOVA_CL.d,S=NOVA_CL.s,SB=NOVA_CL.b,NB=NOVA_CL_NB,c=E.ctx,P=novaClTarget(E),PI=Math.PI;
+  let m=0,arr=0;
+  for(let k=0;k<E.used;k++){
+    const o=k*NOVA_CL_W,p=(t-D[o+2])/D[o+3];if(p<=0||p>=1)continue;
+    const u=NOVA_OUT(p),x0=D[o],y0=D[o+1],tx=P.x+D[o+6],ty=P.y+D[o+7];
+    const dx=tx-x0,dy=ty-y0,L=Math.hypot(dx,dy)||1,px=-dy/L,py=dx/L,off=D[o+4]*L;
+    const a=Math.min(1,p*14)*(1-NOVA_OUT(novaSeg(p,.8,1))),r=D[o+5]*(1-.45*u),sw=off*Math.sin(PI*u);
+    if(a>.01){const i=m*3;S[i]=x0+dx*u+px*sw;S[i+1]=y0+dy*u+py*sw;S[i+2]=r;SB[m]=Math.min(NB-1,(a*NB)|0);m++;}
+    if(p<.7){const u2=NOVA_OUT(Math.max(0,p-.05)),s2=off*Math.sin(PI*u2),a2=a*.39;
+      if(a2>.01){const i=m*3;S[i]=x0+dx*u2+px*s2;S[i+1]=y0+dy*u2+py*s2;S[i+2]=r*.7;SB[m]=Math.min(NB-1,(a2*NB)|0);m++;}}
+    if(p>.72)arr++;
+  }
+  if(E.drew){c.clearRect(E.L,E.T,E.W,E.H);E.drew=false;}
+  if(m){
+    c.globalCompositeOperation='lighter';
+    for(let b=0;b<NB;b++){
+      let any=false;c.beginPath();
+      for(let i=0;i<m;i++)if(SB[i]===b){const j=i*3,x=S[j],y=S[j+1],r=S[j+2];c.moveTo(x+r,y);c.arc(x,y,r,0,NOVA_TAU);any=true;}
+      if(any){c.fillStyle=NOVA_CL.fill[b];c.fill();}
+    }
+    c.globalCompositeOperation='source-over';E.drew=true;
+  }
+  if(E.from==='nova'){
+    /* she brightens a little while they land, then eases back */
+    const want=Math.min(1,arr/70)*NOVA_CL_BRIGHT,b0=NOVA.bright;
+    NOVA.bright=b0+(want-b0)*(1-Math.exp(-dt/(want>b0?.06:.22)));
+  }else if(arr&&!E.rang){E.rang=true;novaBtnLand();}
+  if((t>=E.dur&&(E.from!=='nova'||NOVA.bright<.01))||t>=E.dur+1.5)novaCloseEnd(false);
+}
+/* the run is over (cut: at once, from a flight, Nova hidden or off, or Helm out of sight); the next waiting one starts */
+function novaCloseEnd(cut){
+  const E=NOVA.fx;if(!E||E.kind!=='close')return;
+  NOVA.fx=null;NOVA.bright=0;E.cv.remove();
+  if(cut)E.job.dead=true;
+  NOVA.fxN=(NOVA.fxN||0)+1;NOVA.fxLast={kind:'close',from:E.from,wins:E.ws.length,rm:false,cut:!!cut};
+  log.info('nova','effect',{kind:'close',from:E.from,wins:E.ws.length,dots:E.used,ms:Math.round(performance.now()-E.t0),cut:!!cut});
+  novaFxNext(cut);
 }
 /* the demo's scripted talk sends to Claude in helm: the send, as Claude started, when that window is open */
 function novaDemoSend(a){
@@ -16293,10 +16450,11 @@ const NOVA_RUN={
   'win.close':x=>{const ts=x.ts.filter(t=>!novaGone(t));if(!ts.length)return{error:'Those windows are closed already.'};
     /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it */
     const ask=ts.filter(t=>stillRunning(t,true)),now=ts.filter(t=>!ask.includes(t));
-    for(const t of now)closeTile(t);
+    /* round 54 A: each breaks into dots that fly into Nova (novaClose), 70 ms apart; the close never waits for it */
+    for(const t of now)closeTile(t,true);
     if(!hkLive(front)||now.includes(front)){const top=tiles.filter(o=>!ts.includes(o)&&hkLive(o)&&!o.mz&&o.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
       if(top){bringToFront(top);hkFocus(top);}}
-    if(ask.length)return (async()=>{for(const t of ask)if(!novaGone(t))await requestClose(t,true);})();
+    if(ask.length)return (async()=>{for(const t of ask)if(!novaGone(t))await requestClose(t,true,true);})();
     return;},
   /* a named window, also one the bar does not list (a watch), else the bar's window n */
   'win.jump':x=>{const t=x.named?x.t:hkOrder()[x.n-1];if(!t)return{error:'There is no window '+x.n+' in the bar.'};hkShow(t);},
@@ -17806,7 +17964,9 @@ Object.assign(NOVA_TOOLS,{
       const before=seeSig(),q0=m,spot=!!el.closest('.spot'),tap=[];TOAST_TAPS.add(tap);
       let ok=false,changed=false;
       try{
-        if(act==='type')seeType(el,text,novaBool(a.enter)===true);else if(act==='pick')seePick(el,opt);else seePress(el);
+        if(act==='type')seeType(el,text,novaBool(a.enter)===true);else if(act==='pick')seePick(el,opt);
+        /* round 54 A: a window this press closes (its close light, the bar menu's Close) closes into Nova */
+        else{NOVA.pressing=(NOVA.pressing||0)+1;try{seePress(el);}finally{NOVA.pressing--;}}
         await seeFrame();await seeFrame();
         ok=seeDid(act,x,want,text,opt);changed=seeSig()!==before;
         const end=performance.now()+novaLeft(ctx,NOVA_USE_WAIT);

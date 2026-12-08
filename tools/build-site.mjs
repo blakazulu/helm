@@ -14,7 +14,7 @@ const ROOT = resolve(TOOLS, '..');
 /** What site-before.js and site-scene.js use in helm.html, as it is written there. */
 export const NEEDS = [
   'function startDemo(){',
-  'function closeTile(t){',
+  'function closeTile(t,nova){',
   'function createTerm({',
   'function openAgent(cwd,{',
   'function setCollapsed(c){',
