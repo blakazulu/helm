@@ -785,20 +785,92 @@ pub fn clone_parse(text: String) -> Option<crate::clone::Spec> {
     crate::clone::parse_spec(&text)
 }
 
-/// Starts a clone into `dest` and returns the new folder's path at once; progress
-/// and the end stream over `on_event`. Refuses a folder that already exists.
+/// Starts a clone into `dest\name` (`name` empty: the repo's name) and returns the new
+/// folder's path at once; progress and the end stream over `on_event`. Refuses a folder
+/// that already exists.
 #[tauri::command]
 pub async fn clone_start(
     state: tauri::State<'_, Arc<crate::clone::Clones>>,
     id: String,
     text: String,
     dest: String,
+    name: Option<String>,
     on_event: Channel<crate::clone::CloneEvent>,
 ) -> Result<String, String> {
     let clones = state.inner().clone();
     blocking(move || {
-        clones.start(id, &text, &dest, move |e| {
+        clones.start(id, &text, &dest, name.as_deref(), move |e| {
             let _ = on_event.send(e);
+        })
+    })
+    .await?
+}
+
+/// The wizard's destination checks (`None`: the text is not a repo). Logs what it found, never a path.
+#[tauri::command]
+pub async fn clone_check(text: String, dest: String, name: String) -> Result<Option<crate::clone::Check>, String> {
+    blocking(move || {
+        timed_with("clone", "check", OkLevel::Debug, |kv| {
+            let Some(spec) = crate::clone::parse_spec(&text) else { return Ok(None) };
+            let c = crate::clone::check(&dest, name.trim(), &spec);
+            kv.num("exists", c.exists).num("inside", c.inside.is_some()).num("dest_ok", c.dest_ok);
+            Ok(Some(c))
+        })
+    })
+    .await?
+}
+
+/// The user's newest repos from `gh repo list`, for the wizard's suggestions. Logs the state and count.
+#[tauri::command]
+pub async fn clone_repos() -> Result<crate::clone::GhAnswer<Vec<crate::clone::RepoItem>>, String> {
+    blocking(move || {
+        timed_with("clone", "repo list", OkLevel::Info, |kv| {
+            let a = match crate::clone::Fake::get() {
+                Some(f) => f.repos(),
+                None => crate::clone::repos(&crate::remote::Real),
+            };
+            kv.str("state", a.state).num("count", a.data.as_ref().map_or(0, Vec::len));
+            Ok(a)
+        })
+    })
+    .await?
+}
+
+/// What GitHub says about the repo in `text` (`gh repo view`), for the card under the field. Logs the state only.
+#[tauri::command]
+pub async fn clone_lookup(text: String) -> Result<crate::clone::GhAnswer<crate::clone::RepoInfo>, String> {
+    blocking(move || {
+        timed_with("clone", "repo lookup", OkLevel::Debug, |kv| {
+            let Some(spec) = crate::clone::parse_spec(&text) else {
+                return Ok(crate::clone::GhAnswer { state: "failed", data: None });
+            };
+            let a = match crate::clone::Fake::get() {
+                Some(f) => f.lookup(&spec),
+                None => crate::clone::lookup(&crate::remote::Real, &spec),
+            };
+            kv.str("state", a.state);
+            Ok(a)
+        })
+    })
+    .await?
+}
+
+/// Windows' folder picker for the wizard's "Change folder..." (`None`: closed without a pick).
+/// Sandbox mode never shows it: `HELM_E2E_PICK_FOLDER` is the pick (unset: none). Logs whether one was picked.
+#[tauri::command]
+pub async fn clone_pick_folder(window: tauri::WebviewWindow, start: Option<String>) -> Result<Option<String>, String> {
+    let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
+    blocking(move || {
+        timed_with("clone", "pick folder", OkLevel::Info, |kv| {
+            let r = if crate::e2e::active() {
+                Ok(std::env::var("HELM_E2E_PICK_FOLDER").ok().filter(|s| !s.is_empty()))
+            } else {
+                crate::clone::pick_folder(start.as_deref(), owner)
+            };
+            if let Ok(p) = &r {
+                kv.num("picked", p.is_some());
+            }
+            r
         })
     })
     .await?
