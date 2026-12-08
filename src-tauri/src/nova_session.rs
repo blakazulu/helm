@@ -74,9 +74,9 @@ use crate::nova_text::{self, TextCtx, TextEnd, TextModel, Voice};
 use crate::nova_usage::{self, Meter, SavePlan};
 
 /// Appended to the persona's paragraph in every phase 2 session.
-pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
+pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude. To write, type, tell, ask or send something to a Claude window that is open (also one you just opened), call send_to_claude; for a new one, call open_claude with the instructions. Claude or a terminal in a project the user names (\"open Claude in helm\") is open_claude or open_terminal with that project, never helm_action: its win.claude and win.new open in the sidebar folder itself. Some actions need the user's spoken approval, and only Helm knows which and the words: always call the tool first, and never ask for approval or make up a phrase yourself. When a tool answers needs_approval, ask the user to approve it in the words its answer gives (\"I approve\" and the action, like \"I approve deleting\"), wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. An ok marked unverified means Helm did it but could not see it take effect: say so in one short sentence (like \"Sent, but I can't see it start.\"), never that it is done. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When the user asks you to do something in Helm (open, write, type, send, arrange, close, find, change), do it by calling the tool that does it; never answer that you cannot before you have looked through your tools, and never only say that you will do it. To see what Helm shows, call see_helm; to press, type into, pick or switch anything in Helm that no other tool does, call use_helm with a ref or name from see_helm. Only when none of your tools does it, say you cannot do that yet. You cannot see or control apps outside Helm, browse the web, or remember earlier talks: say so in one sentence when asked.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude. To write, type, tell, ask or send something to a Claude window that is open (also one you just opened), call send_to_claude; for a new one, call open_claude with the instructions. Claude or a terminal in a project the user names (\"open Claude in helm\") is open_claude or open_terminal with that project, never helm_action: its win.claude and win.new open in the sidebar folder itself. To continue Claude's last conversation in a project, call resume_claude with that project. Some actions need the user's spoken approval, and only Helm knows which and the words: always call the tool first, and never ask for approval or make up a phrase yourself. When a tool answers needs_approval, ask the user to approve it in the words its answer gives (\"I approve\" and the action, like \"I approve deleting\"), wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. To copy, call copy_items, never move_items: the original stays. Every tool answers ok, or an error. An ok marked unverified means Helm did it but could not see it take effect: say so in one short sentence (like \"Sent, but I can't see it start.\"), never that it is done. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. A question about how to do something in Helm (\"how do I open a terminal?\") is answered in words, without acting. When the user asks you to do something in Helm (open, write, type, send, arrange, close, find, change), do it by calling the tool that does it; never answer that you cannot before you have looked through your tools, and never only say that you will do it. To see what Helm shows, call see_helm; to press, type into, pick or switch anything in Helm that no other tool does, call use_helm with a ref or name from see_helm. Only when none of your tools does it, say you cannot do that yet. You cannot see or control apps outside Helm, browse the web, or remember earlier talks: say so in one sentence when asked.";
 /// After the rules above in a Live talk the wake word started: a false wake ends at once.
 pub const WAKE_RULE: &str = "This talk was started by the wake phrase \"Hey Nova\", which Helm can also hear by mistake in other people's talk, a video or a song. If the first thing you hear after the wake is not said to you, say nothing at all and call end_conversation at once. Once the user has spoken to you in this talk, this no longer applies: answer and act as always.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
@@ -1128,20 +1128,46 @@ pub struct Env {
     pub tools: Vec<serde_json::Value>,
     /// The wake word started this talk (taken by `prepare`).
     pub wake: Option<EarlySrc>,
+    /// The languages Nova expects (`nova::keyboard_languages`, read at a talk's start; empty: no
+    /// language rule, as in a sample).
+    pub langs: Vec<String>,
 }
 
 /// The persona's paragraph, then the phase 2 rules, then what Nova can do: act through its
 /// tools (`acts`), or only talk.
 pub fn system_text(p: &NovaPrefs, acts: bool) -> String {
-    talk_system(p, acts, false)
+    talk_system(p, acts, false, &[])
 }
 
-/// The system text of a talk: `system_text`, and for a talk the wake word started `WAKE_RULE`
-/// before what Nova can do, so the rules on acting come last (they are what she follows most).
-pub fn talk_system(p: &NovaPrefs, acts: bool, wake: bool) -> String {
+/// Which languages the user speaks (the user, 2026-12-09): English or one of the keyboard
+/// languages (`nova::keyboard_languages`, English first). Google's recognition heard short
+/// Hebrew as Spanish, Portuguese, French, Polish or Japanese, and Nova answered and acted in
+/// that language: any other language is a mishearing unless the user asks for it. Empty
+/// `langs` (samples, tests): no rule.
+pub fn lang_rule(langs: &[String]) -> String {
+    let others: Vec<&str> = langs.iter().map(String::as_str).filter(|l| !l.eq_ignore_ascii_case("English")).collect();
+    if langs.is_empty() {
+        return String::new();
+    }
+    let (speaks, heard) = match others.as_slice() {
+        [] => ("English".to_string(), "English".to_string()),
+        [one] => (format!("English or {one}"), format!("{one} or English")),
+        _ => (format!("English or one of their keyboard languages ({})", others.join(", ")), "one of these".to_string()),
+    };
+    format!(
+        "The user speaks {speaks}. A turn that sounds like any other language is {heard} you misheard: do not answer in that language and do not act on it; ask them to say it again. Speak another language only if the user explicitly asks to (\"let's talk in French\")."
+    )
+}
+
+/// The system text of a talk: `system_text`, the language rule (`lang_rule`), and for a talk the
+/// wake word started `WAKE_RULE` before what Nova can do, so the rules on acting come last (they
+/// are what she follows most).
+pub fn talk_system(p: &NovaPrefs, acts: bool, wake: bool, langs: &[String]) -> String {
     let can = if acts { ACT_RULES } else { TALK_RULE };
+    let lang = lang_rule(langs);
+    let lang = if lang.is_empty() { lang } else { format!(" {lang}") };
     let wake = if wake { format!(" {WAKE_RULE}") } else { String::new() };
-    format!("{} {} {}{wake} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES, can)
+    format!("{} {} {}{lang}{wake} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES, can)
 }
 
 /// Keeps a finished caption line for a fresh connect mid-talk: one line, at most
@@ -1789,7 +1815,7 @@ impl Session {
                         rung,
                         model: m,
                         secret,
-                        system: nova_text::system_text(&self.env.prefs),
+                        system: nova_text::system_text(&self.env.prefs, &self.env.langs),
                         ladder: &self.nova.ladder,
                         usage: &self.nova.usage,
                         now: self.env.now,
@@ -1855,7 +1881,7 @@ impl Session {
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
                     let acts = !self.env.tools.is_empty();
-                    let mut system = talk_system(&self.env.prefs, acts, self.wake);
+                    let mut system = talk_system(&self.env.prefs, acts, self.wake, &self.env.langs);
                     // a fresh connect in the middle of the talk (a restyle, a refused resume): the
                     // last lines go with it, so the talk goes on
                     if self.handle.is_none() && self.was_live {
@@ -3015,6 +3041,7 @@ fn app_env(sandbox: bool) -> Env {
         now: unix_now,
         tools: Vec::new(),
         wake: None,
+        langs: Vec::new(),
     }
 }
 
@@ -3031,6 +3058,7 @@ pub fn start_talk(
     let mut env = app_env(sandbox);
     env.tools = tools;
     env.wake = wake;
+    env.langs = nova::keyboard_languages();
     let (mic, spk): (Box<dyn Mic>, Box<dyn Speaker>) = if sandbox {
         (Box::new(sandbox_mic()), Box::new(nova_audio::FakeSpeaker::draining()))
     } else {
@@ -3296,6 +3324,7 @@ mod tests {
             now: || NOON,
             tools: Vec::new(),
             wake: None,
+            langs: Vec::new(),
         };
         (env, crx, setups)
     }
@@ -3922,6 +3951,10 @@ mod tests {
             "call list_windows first and act on ids",
             "Never say the phrase as the user's.",
             "Ask for one approval at a time: when several actions need approval, ask for them one after another.",
+            // the eval's misses (2026-12-09)
+            "To copy, call copy_items, never move_items: the original stays.",
+            "To continue Claude's last conversation in a project, call resume_claude with that project.",
+            "A question about how to do something in Helm (\"how do I open a terminal?\") is answered in words, without acting.",
         ] {
             assert!(ACT_RULES.contains(want), "ACT_RULES lacks {want:?}");
         }
@@ -3929,6 +3962,36 @@ mod tests {
         let p = NovaPrefs::default();
         assert!(system_text(&p, true).ends_with(ACT_RULES));
         assert!(system_text(&p, false).ends_with(TALK_RULE));
+    }
+
+    /// The language rule (the user, 2026-12-09): English or the keyboard languages, named; any
+    /// other language is a mishearing; another only when asked for. It sits after the phase 2
+    /// rules, before the wake rule and what Nova can do; no languages (a sample): no rule.
+    #[test]
+    fn the_language_rule_names_english_and_the_keyboard_languages() {
+        let l = |s: &[&str]| crate::nova::clean_langs(s.iter().map(|x| x.to_string()).collect());
+        let he = lang_rule(&l(&["Hebrew"]));
+        assert!(he.starts_with("The user speaks English or Hebrew. A turn that sounds like any other language is Hebrew or English you misheard: do not answer in that language and do not act on it; ask them to say it again."), "{he}");
+        assert!(he.contains("Speak another language only if the user explicitly asks to"), "{he}");
+        let en = lang_rule(&l(&[]));
+        assert!(en.starts_with("The user speaks English. A turn that sounds like any other language is English you misheard"), "{en}");
+        assert!(!en.contains("Hebrew"));
+        assert_eq!(lang_rule(&l(&["English", "Hebrew", "hebrew"])), he);
+        let two = lang_rule(&l(&["Hebrew", "Arabic"]));
+        assert!(two.starts_with("The user speaks English or one of their keyboard languages (Hebrew, Arabic). A turn that sounds like any other language is one of these you misheard"), "{two}");
+        assert_eq!(lang_rule(&[]), "");
+        for r in [&he, &en, &two] {
+            assert!(!r.contains('\u{2013}') && !r.contains('\u{2014}'));
+        }
+        let p = NovaPrefs::default();
+        let langs = l(&["Hebrew"]);
+        let sys = talk_system(&p, true, true, &langs);
+        assert!(sys.contains(&format!("{PHASE2_RULES} {he} {WAKE_RULE} {ACT_RULES}")), "{sys}");
+        assert!(talk_system(&p, false, false, &langs).ends_with(&format!("{he} {TALK_RULE}")));
+        assert!(!system_text(&p, true).contains("The user speaks"));
+        let text = nova_text::system_text(&p, &langs);
+        assert!(text.contains(&he), "{text}");
+        assert!(!nova_text::system_text(&p, &[]).contains("The user speaks"));
     }
 
     #[test]
@@ -4198,7 +4261,7 @@ mod tests {
                     assert!(!t.contains(bad), "{persona} {humor}: {bad}");
                 }
                 assert!(t.contains("your style changes only how you talk, never what you do"), "{persona} {humor}");
-                let all = talk_system(&p, true, true);
+                let all = talk_system(&p, true, true, &[]);
                 assert!(all.ends_with(ACT_RULES));
                 if humor == 3 {
                     println!("persona {persona} humor {humor}: persona text {} chars, whole wake talk system text {} chars", t.len(), all.len());
@@ -4757,6 +4820,7 @@ mod tests {
             now: || NOON,
             tools: sandbox_tools(),
             wake: None,
+            langs: Vec::new(),
         };
         let (etx, mut rx) = mpsc::unbounded_channel();
         let fut = prepare(&nova, env, Mode::Talk, Some(Box::new(sandbox_mic())), Box::new(FakeSpeaker::draining()), Box::new(move |e| etx.send(e).is_ok()))
@@ -5081,7 +5145,7 @@ mod tests {
             assert_eq!(asked.len(), 1);
             let (secret, model, body) = &asked[0];
             assert_eq!((secret.as_str(), *model), ("secret-A", "gemini-3.5-flash-lite"));
-            assert_eq!(body["systemInstruction"]["parts"][0]["text"], nova_text::system_text(&NovaPrefs::default()));
+            assert_eq!(body["systemInstruction"]["parts"][0]["text"], nova_text::system_text(&NovaPrefs::default(), &[]));
             let inline = &body["contents"][0]["parts"][0]["inlineData"];
             let wav = base64::engine::general_purpose::STANDARD.decode(inline["data"].as_str().unwrap()).unwrap();
             assert_eq!(&wav[0..4], b"RIFF");
@@ -5362,6 +5426,7 @@ mod tests {
     fn rig_wake(handed: Vec<i16>) -> Rig {
         let (mut env, conns, setups) = env_with(&["A", "B"], vec![], NovaPrefs::default());
         env.wake = Some(Box::new(move || handed));
+        env.langs = vec!["English".into(), "Hebrew".into()];
         start_rig(Arc::new(Nova::default()), env, conns, setups, TestText::default(), TestVoice::default())
     }
 
@@ -5388,8 +5453,10 @@ mod tests {
         let setup = c.sent().await;
         // Nova is told how the talk started, before what she can do (that comes last)
         let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
-        assert_eq!(sys, talk_system(&NovaPrefs::default(), false, true));
+        assert_eq!(sys, talk_system(&NovaPrefs::default(), false, true, &["English".into(), "Hebrew".into()]));
         assert!(sys.ends_with(&format!("{WAKE_RULE} {TALK_RULE}")), "{sys}");
+        // and which languages the user speaks (env.langs, read at the talk's start)
+        assert!(sys.contains("The user speaks English or Hebrew."), "{sys}");
         // the chime is the first thing on the speaker, as a whole turn
         assert_eq!(r.spk().pushed, chime());
         assert_eq!(r.spk().turn_ends, 1);
@@ -6107,6 +6174,7 @@ mod tests {
                 now: || NOON,
                 tools: sandbox_tools(),
                 wake: None,
+                langs: Vec::new(),
             };
             let (etx, events) = mpsc::unbounded_channel();
             let fut = prepare(

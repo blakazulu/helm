@@ -197,6 +197,13 @@ pub(crate) fn wav_16k(bytes: &[u8]) -> Result<Vec<i16>, String> {
     Ok(out.into_iter().map(|x| (x.clamp(-1.0, 1.0) * 32767.0).round() as i16).collect())
 }
 
+/// The eval's keyboard languages: `NOVA_ROUTE_LANGS` (comma separated) or Hebrew, as the app
+/// reads them (`nova::clean_langs`: English first, each once).
+fn route_langs(v: Option<&str>) -> Vec<String> {
+    let v = v.map(str::trim).filter(|v| !v.is_empty()).unwrap_or("Hebrew");
+    crate::nova::clean_langs(v.split(',').map(str::to_string).collect())
+}
+
 /// The run's options, from the environment.
 struct Opts {
     /// `NOVA_ROUTE_WAKE`: "1" a talk the wake word started (as the engine builds it), "after" the
@@ -215,6 +222,9 @@ struct Opts {
     /// `NOVA_ROUTE_SETUP`: a JSON object of setup fields to try (proactivity, voice detection).
     setup: Option<Value>,
     prefs: NovaPrefs,
+    /// `NOVA_ROUTE_LANGS`: the keyboard languages (comma separated, default `Hebrew`), so the
+    /// language rule is the one the app sends (`nova::clean_langs` adds English).
+    langs: Vec<String>,
 }
 
 impl Opts {
@@ -232,12 +242,13 @@ impl Opts {
                 v
             }),
             prefs: route_prefs(),
+            langs: route_langs(std::env::var("NOVA_ROUTE_LANGS").ok().as_deref()),
         }
     }
 
     /// The system text the engine would send (with the overrides above).
     fn system(&self) -> String {
-        let mut system = nova_session::talk_system(&self.prefs, true, self.wake == "1");
+        let mut system = nova_session::talk_system(&self.prefs, true, self.wake == "1", &self.langs);
         if let Some(rules) = &self.rules {
             system = format!("{}{}", system.strip_suffix(ACT_RULES).expect("the system text ends with ACT_RULES"), rules.trim_end());
         }
@@ -493,6 +504,8 @@ fn run_line(turns: &[TurnOut], audio: bool) -> String {
 ///   (several, comma separated); `NOVA_ROUTE_REPEAT` runs each case N times.
 /// - `NOVA_ROUTE_RULES` a file standing in for `ACT_RULES`; `NOVA_ROUTE_WAKE=1` a wake's talk
 ///   (`WAKE_RULE` before `ACT_RULES`, as the engine), `after` the old order.
+/// - `NOVA_ROUTE_LANGS` the keyboard languages for the language rule (comma separated; default
+///   Hebrew; English is always in).
 /// - `NOVA_ROUTE_PREFS` a JSON file of the prefs (the `nova_prefs` object or the whole settings
 ///   file; never printed).
 /// - `NOVA_ROUTE_AUDIO=<dir>` turns as speech (`<dir>/<case>.<turn>.wav`); `NOVA_ROUTE_LEAD_MS`
@@ -529,8 +542,9 @@ async fn live_tool_routing() {
         if o.guard { "sends the nudge" } else { "judges only" }
     );
     println!(
-        "prefs: {}; wake rule: {}; rules: {}",
+        "prefs: {}; languages: {}; wake rule: {}; rules: {}",
         if std::env::var("NOVA_ROUTE_PREFS").is_ok() { "from NOVA_ROUTE_PREFS" } else { "defaults" },
+        o.langs.join(", "),
         match o.wake.as_str() {
             "1" => "before ACT_RULES (as the engine)",
             "after" => "last (the old order)",
@@ -637,6 +651,19 @@ mod tests {
         assert_eq!(a[0]["name"], "helm_action");
         let quoted = serde_json::to_string(plain).unwrap();
         assert_eq!(catalog_from(&format!("\u{feff}{quoted}\n")), a);
+    }
+
+    /// The eval sends the language rule the app would: Hebrew by default, `NOVA_ROUTE_LANGS` else.
+    #[test]
+    fn the_eval_names_the_keyboard_languages() {
+        assert_eq!(route_langs(None), ["English", "Hebrew"]);
+        assert_eq!(route_langs(Some(" ")), ["English", "Hebrew"]);
+        assert_eq!(route_langs(Some("Arabic, english,Hebrew")), ["English", "Arabic", "Hebrew"]);
+        let o = Opts { wake: String::new(), rules: None, audio: None, lead: Duration::ZERO, guard: false, alpha: false, setup: None, prefs: NovaPrefs::default(), langs: route_langs(None) };
+        let sys = o.system();
+        assert!(sys.contains(&nova_session::lang_rule(&o.langs)), "{sys}");
+        assert!(sys.contains("The user speaks English or Hebrew."), "{sys}");
+        assert!(sys.ends_with(ACT_RULES));
     }
 
     /// The eval set holds together: about 100 cases, unique names, English and Hebrew in pairs,

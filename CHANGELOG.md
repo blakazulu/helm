@@ -58,6 +58,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
+- Nova now expects you to speak English or one of your keyboard languages (the input languages set in Windows). When she hears what sounds like another language, she asks you to say it again instead of answering in a language you did not speak or acting on what she thinks she heard. To talk to her in another language, ask for it ("let's talk in French").
+- Nova gets three requests right more often: "copy" copies and keeps the original, "continue my last Claude conversation in helm" resumes that session, and a question like "how do I open a terminal?" gets an answer in words instead of a new terminal.
 - Nova's orb looks calmer and reacts to the microphone: the light in her middle is smaller and softer, off while the microphone is off, a soft glow while she listens and brighter while she speaks, rising with her voice. While she speaks, her dots tremble lightly with every syllable (by at most 2 pixels, however big she is) and are still between words. The double helix is gone from her shapes. With reduced motion on there is no trembling, only the glow fading in and out.
 - Nova now closes windows, terminals, previews and panels, and moves, copies, renames and saves files, without asking you to approve; deleting, pasting into a terminal and stopping a command still ask.
 - A click on Talk in a Claude window while Nova is talking (or starting) now ends Nova's talk and starts your dictation right after, instead of asking you to end Nova first.

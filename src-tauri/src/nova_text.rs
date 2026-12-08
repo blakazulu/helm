@@ -67,10 +67,12 @@ const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STA
 /// The system instruction on the text rung: the persona, the phase 2 rules without the Live
 /// tool (the goodbye is the answer's `end`), that Nova can only talk here (this rung has no
 /// tools), then the JSON rule.
-pub fn system_text(p: &NovaPrefs) -> String {
+pub fn system_text(p: &NovaPrefs, langs: &[String]) -> String {
     let rules = nova_session::PHASE2_RULES.replace(LIVE_GOODBYE, ".");
+    let lang = nova_session::lang_rule(langs);
+    let lang = if lang.is_empty() { lang } else { format!(" {lang}") };
     format!(
-        "{} {} {} {} {}",
+        "{} {} {}{lang} {} {}",
         nova::persona_prompt(p),
         nova::self_reference(&p.voice),
         rules,
@@ -1157,7 +1159,7 @@ mod tests {
     #[test]
     fn system_text_adds_the_json_rule_and_never_names_the_tool() {
         let p = NovaPrefs::default();
-        let s = system_text(&p);
+        let s = system_text(&p, &[]);
         assert!(s.starts_with(&nova::persona_prompt(&p)), "{s}");
         assert!(s.ends_with(JSON_RULE), "{s}");
         // the Live rules call end_conversation; this rung has no tools, it answers "end"
