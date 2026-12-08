@@ -121,6 +121,13 @@ Helm is one self-contained web page (`helm.html`) with a small, fast Rust backen
 - [Interactive architecture map](https://raw.githack.com/blakazulu/helm/master/docs/architecture.html): click through the layers and follow the data flows ([source](docs/architecture.html)).
 - [CHANGELOG.md](CHANGELOG.md): what changed in each version.
 
+## Wake word
+
+"Hey Nova" listens with three small models that are not part of this repo or the installer: the first time the wake word is on, Helm downloads them (about 3.3 MB) and checks each against a pinned size and SHA-256.
+
+- `hey_nova.onnx`, the phrase's own model, is licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (non-commercial, because of its training data), separate from Helm's MIT code. It is trained with [openWakeWord](https://github.com/dscripka/openWakeWord)'s method and comes from this repo's `wake-model-v1` release.
+- `melspectrogram.onnx` and `embedding_model.onnx` are [openWakeWord](https://github.com/dscripka/openWakeWord)'s shared models (its code is Apache-2.0), downloaded from openWakeWord's own v0.5.1 release.
+
 ## Use it, change it, share it
 
 Helm is free and open source under the [MIT License](LICENSE).
