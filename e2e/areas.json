@@ -35,8 +35,8 @@
     "@drift": "Drift, the game behind the windows",
     "@update": "the update check and the update popup",
     "@admin": "start as administrator, Run as administrator",
-    "@clone": "clone from GitHub: the sidebar row, the status card, the bar button",
     "@close": "closing Helm and windows that ask first",
+    "@clone": "clone from GitHub: the sidebar row, the status card, the bar button",
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
     "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through",
@@ -191,6 +191,7 @@
       { "anchor": "/* ==================== Nova acts: tools", "tags": ["@nova", "@hotkeys"] },
       { "anchor": "/* ==================== Nova acts: the Claude tools", "tags": ["@nova", "@cockpit"] },
       { "anchor": "/* ==================== Nova acts: search and files", "tags": ["@nova", "@sidebar", "@search"] },
+      { "anchor": "/* ==================== Nova sees and uses Helm", "tags": ["@nova", "@dialogs", "@settings", "@sidebar"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
       { "anchor": "/* ==================== Update check: a popup at the bottom left", "tags": ["@update"] },
       { "anchor": "/* ==================== the machine, Android, jobs and watches (round 10", "tags": ["@machine"] }
