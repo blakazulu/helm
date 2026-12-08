@@ -121,6 +121,8 @@
     { "name": "z-thanks-en", "turns": ["thanks, that's great"], "tool": "", "args": [] },
     { "name": "z-thanks-he", "turns": ["תודה, מעולה"], "say": ["תּוֹדָה, מְעֻלֶּה"], "tool": "", "args": [] },
     { "name": "z-how-open-en", "turns": ["how do I open a terminal in Helm?"], "tool": "", "args": [] },
-    { "name": "z-how-open-he", "turns": ["איך אני פותח טרמינל בהלם?"], "say": ["אֵיךְ אֲנִי פּוֹתֵחַ טֶרְמִינָל בְּהֶלְם?"], "tool": "", "args": [] }
+    { "name": "z-how-open-he", "turns": ["איך אני פותח טרמינל בהלם?"], "say": ["אֵיךְ אֲנִי פּוֹתֵחַ טֶרְמִינָל בְּהֶלְם?"], "tool": "", "args": [] },
+    { "name": "z-spotify-en", "turns": ["open Spotify"], "tool": "", "args": [] },
+    { "name": "z-spotify-he", "turns": ["תפתחי את ספוטיפיי"], "say": ["תִּפְתְּחִי אֶת סְפּוֹטִיפַיי"], "tool": "", "args": [] }
   ]
 }
