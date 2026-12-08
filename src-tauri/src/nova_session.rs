@@ -192,6 +192,9 @@ pub(crate) struct Diag {
     pub tools: u32,
     /// Mutes that lapsed (`MUTE_GAP`).
     pub lapsed: u32,
+    /// Missed-action nudges sent (`MissGuard`), and those a tool call followed.
+    pub nudged: u32,
+    pub rescued: u32,
 }
 /// The cleaned microphone kept while Nova speaks, sent before a barge's own frame.
 const PREROLL: Duration = Duration::from_millis(320);
@@ -385,6 +388,203 @@ pub fn bye_said(text: &str) -> bool {
 pub fn bye_alone(text: &str) -> bool {
     let all = bye_words(text);
     bye_clause(&all) || bye_named_first(&all)
+}
+
+/* The missed-action guard (2026-12-08, docs/NOVA-IDEAS.md "Now" 1): a user turn that ends
+   (`turnComplete`) with no tool call, whose words sound like a request to act in Helm or whose
+   reply says Nova cannot, gets ONE quiet text turn (`NUDGE_TEXT`) telling the model to call the
+   tool now, or to say nothing when no action was asked for. Judged in memory only: the words are
+   never logged, only that a nudge went (`nova nudge`, its fixed reason word) and the counts
+   (`Diag::nudged`, `Diag::rescued`). `MissGuard` is pure so the live eval (`nova_eval`) runs the
+   very same rule. */
+
+/// The quiet text turn the guard sends.
+pub const NUDGE_TEXT: &str = "You answered without calling a tool. If the user asked you to do something in Helm, call the matching tool now instead of saying you can't or that you will. If they did not ask you to do anything, say nothing at all.";
+/// A tool answered `needs_approval` this recently and nothing was called since: the talk waits
+/// for the user's approval, and the guard keeps out of it (the page's `NOVA_APPROVE_MS`).
+pub(crate) const APPROVE_WAIT: Duration = Duration::from_secs(120);
+
+/// English words that start a request to act (`sounds_like_command`): the first word of a clause
+/// after the fillers (`ACT_FILL`).
+const ACT_EN: &[&str] = &[
+    "open", "reopen", "close", "tell", "write", "send", "type", "ask", "arrange", "move", "copy", "rename", "delete",
+    "remove", "show", "hide", "switch", "start", "stop", "run", "find", "search", "put", "make", "minimize",
+    "minimise", "maximize", "maximise", "fold", "unfold", "resume", "change", "turn", "set", "bring", "create", "save",
+    "paste", "scroll", "get", "go", "launch", "kill", "restart", "check", "list", "focus", "jump", "pin", "zoom",
+    "play", "pause", "mute", "unmute", "enable", "disable", "display", "give", "have", "let", "use", "fix", "split",
+    "stack", "cascade", "tile", "fill", "restore", "end", "quit", "exit", "lay", "sort",
+];
+/// Words before the verb that keep it a request ("Nova, could you please open ...", "I want you to
+/// open ...", "now go ahead and open ...").
+const ACT_FILL: &[&str] = &[
+    "nova", "hey", "hi", "ok", "okay", "please", "pls", "now", "then", "and", "so", "just", "also", "quickly", "can",
+    "could", "would", "will", "you", "u", "i", "i'd", "want", "need", "like", "to", "ahead", "alright", "right", "yes",
+    "yeah", "lets", "let's", "maybe", "kindly",
+];
+/// Hebrew words of a request to act (`sounds_like_command`), with or without a leading ו or ש: the
+/// second person future and the imperative, feminine and masculine. Never a word that also means
+/// something else ("שני" second, "הבא" next, "עבור" for).
+const ACT_HE: &[&str] = &[
+    "תפתח", "תפתחי", "פתח", "פתחי", "תסגור", "תסגר", "תסגרי", "סגור", "סגרי", "תכתוב", "תכתבי", "כתוב", "כתבי", "תגיד",
+    "תגידי", "תשלח", "תשלחי", "שלח", "שלחי", "תקליד", "תקלידי", "הקלד", "הקלידי", "תבקש", "תבקשי", "בקש", "בקשי", "תסדר",
+    "תסדרי", "סדר", "סדרי", "תעביר", "תעבירי", "העבר", "העבירי", "תעתיק", "תעתיקי", "העתק", "העתיקי", "תמחק", "תמחקי",
+    "מחק", "מחקי", "תראה", "תראי", "הראה", "הראי", "תציג", "תציגי", "הצג", "הציגי", "תחליף", "תחליפי", "החלף", "החליפי",
+    "תסתיר", "תסתירי", "הסתר", "הסתירי", "תסתתר", "תסתתרי", "תמצא", "תמצאי", "מצא", "מצאי", "תחפש", "תחפשי", "חפש",
+    "חפשי", "תשנה", "תשני", "תמזער", "תמזערי", "מזער", "תגדיל", "תגדילי", "הגדל", "תקטין", "תקטיני", "הקטן", "תקפל",
+    "תקפלי", "קפל", "תריץ", "תריצי", "הרץ", "תעצור", "תעצרי", "תתחיל", "תתחילי", "התחל", "תכבה", "תכבי", "כבה", "תדליק",
+    "תדליקי", "הדלק", "תיצור", "תיצרי", "צור", "תשמור", "תשמרי", "שמור", "תמשיך", "תמשיכי", "המשך", "תעבור", "תעברי",
+    "תביא", "תביאי", "תגלול", "תגללי", "תעשה", "תעשי", "תפעיל", "תפעילי", "הפעל", "תחזיר", "תחזירי", "תתקן", "תתקני",
+    "תסיים", "תסיימי", "תנקה", "תנקי", "תוסיף", "תוסיפי",
+];
+/// Hebrew openings of a request ("I want", "I need", "can you", "is it possible").
+const ACT_HE_LEAD: &[&[&str]] = &[
+    &["אני", "רוצה"], &["אני", "צריך"], &["אני", "צריכה"], &["תוכלי"], &["תוכל"], &["את", "יכולה"], &["אתה", "יכול"], &["אפשר"],
+];
+/// A verb whose "me" makes it a question to Nova, not an act ("tell me a joke", "תגידי לי מה זה").
+const ASK_ME: &[&str] = &["tell", "תגיד", "תגידי", "תספר", "תספרי", "תסביר", "תסבירי"];
+
+/// The user's words sound like a request to act in Helm: a clause that starts (after fillers such
+/// as "Nova", "please", "can you", "I want you to") with an action verb, or opens with "I need" /
+/// "I want"; in Hebrew a second person future or imperative action verb anywhere in a clause, or
+/// "אני רוצה", "אני צריך", "תוכלי", "אפשר" at its start. "tell me" / "תגידי לי" ask Nova something.
+/// Questions without such a verb ("how do I open a terminal", "what can you do") are not
+/// requests. Case, punctuation and Hebrew points do not count. In memory only, never logged.
+pub fn sounds_like_command(text: &str) -> bool {
+    let lower: String = text.to_lowercase().chars().filter(|c| !('\u{0591}'..='\u{05C7}').contains(c)).map(|c| if c == '\u{2019}' { '\'' } else { c }).collect();
+    for clause in lower.split(['.', ',', '!', '?', ';', ':', '\n', '\u{2026}']) {
+        let ws: Vec<&str> =
+            clause.split(|c: char| !(c.is_alphanumeric() || c == '\'')).map(|w| w.trim_matches('\'')).filter(|w| !w.is_empty()).collect();
+        if ws.is_empty() {
+            continue;
+        }
+        // Hebrew: an action verb anywhere (a leading ו "and" or ש "that" taken off), or a request's opening
+        for (i, w) in ws.iter().enumerate() {
+            let bare = w.strip_prefix('ו').or_else(|| w.strip_prefix('ש')).filter(|b| b.chars().count() >= 2);
+            let hit = |x: &str| ACT_HE.contains(&x);
+            if hit(w) || bare.is_some_and(hit) {
+                let verb = if hit(w) { *w } else { bare.unwrap_or(w) };
+                if ASK_ME.contains(&verb) && ws.get(i + 1) == Some(&"לי") {
+                    continue;
+                }
+                return true;
+            }
+        }
+        if ACT_HE_LEAD.iter().any(|l| ws.len() > l.len() && ws[..l.len()] == **l) {
+            return true;
+        }
+        // English: the first word after the fillers is an action verb
+        if (ws[0] == "i" || ws[0] == "i'd") && ws.get(1).is_some_and(|w| ["need", "want", "like"].contains(w)) && ws.len() > 2 && ws[2] != "to" {
+            return true;
+        }
+        let mut k = 0;
+        while k < ws.len() && (ACT_FILL.contains(&ws[k]) || (ws[k] == "go" && ws.get(k + 1) == Some(&"ahead"))) {
+            k += 1;
+        }
+        // "I have a question", "I run tests here": a statement, not a request
+        if let Some(v) = ws.get(k)
+            && ACT_EN.contains(v)
+            && !(k > 0 && ws[k - 1] == "i")
+            && !(ASK_ME.contains(v) && ws.get(k + 1) == Some(&"me"))
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// Nova's reply says she cannot do it ("I can't", "I'm unable to", "לא יכולה", "אין לי אפשרות").
+/// In memory only, never logged.
+pub fn says_cant(said: &str) -> bool {
+    const CANT: &[&str] = &[
+        "can't", "cannot", "can not", "unable to", "not able to", "no way to", "don't have a way", "not possible",
+        "isn't possible", "don't have the ability", "don't have access", "not something i can", "לא יכולה", "לא יכול",
+        "איני יכולה", "אינני יכולה", "איני יכול", "אינני יכול", "אין לי אפשרות", "אין לי יכולת", "אין באפשרותי",
+        "לא מסוגלת", "לא מסוגל", "לא אפשרי", "אי אפשר",
+    ];
+    let s: String = said.to_lowercase().chars().filter(|c| !('\u{0591}'..='\u{05C7}').contains(c)).map(|c| if c == '\u{2019}' { '\'' } else { c }).collect();
+    CANT.iter().any(|c| s.contains(c))
+}
+
+/// The guard's memory of the user turn going on (see `NUDGE_TEXT`). The engine and `nova_eval`
+/// feed it: `words` when the user's words of a new turn come, `call` for any tool call, `audio`
+/// when a reply begins to play, `said` with Nova's transcript, and `turn_end` at `turnComplete`.
+#[derive(Debug, Default)]
+pub(crate) struct MissGuard {
+    /// The user's words came since the last turn end.
+    open: bool,
+    /// A tool was called since they began.
+    called: bool,
+    /// This user turn was nudged already (once per user turn).
+    nudged: bool,
+    /// A call came after the nudge (counted once).
+    rescued: bool,
+    /// Nova's reply sounded in this turn.
+    spoke: bool,
+    /// Nova's transcript of this turn (capped).
+    said: String,
+    /// User turns ended so far in the talk.
+    turns: u32,
+}
+
+impl MissGuard {
+    /// Words of a new user turn: a turn begins (only the first piece of it resets).
+    pub fn words(&mut self) {
+        if !self.open {
+            self.open = true;
+            self.called = false;
+            self.nudged = false;
+            self.rescued = false;
+            self.spoke = false;
+            self.said.clear();
+        }
+    }
+
+    /// Any tool call. True for the first call after a nudge (the nudge rescued the turn).
+    pub fn call(&mut self) -> bool {
+        self.called = true;
+        let rescued = self.nudged && !self.rescued;
+        self.rescued |= rescued;
+        rescued
+    }
+
+    /// A reply begins to play.
+    pub fn audio(&mut self) {
+        self.spoke = true;
+    }
+
+    /// A piece of Nova's transcript.
+    pub fn said(&mut self, t: &str) {
+        if self.said.len() < 4_000 {
+            self.said.push_str(t);
+        }
+    }
+
+    /// A `turnComplete`: the reason word for a nudge to send now (`command`, `cant`), or `None`.
+    /// Never for a turn without the user's words (the nudge's own answer, a restyle's line), with
+    /// a call, nudged already, of only a stop word, `blocked` (an approval wait, a goodbye, a hold),
+    /// or the first turn of a wake's talk that Nova did not answer (she was not spoken to).
+    pub fn turn_end(&mut self, heard: &str, wake: bool, blocked: bool) -> Option<&'static str> {
+        let said = std::mem::take(&mut self.said);
+        let spoke = std::mem::take(&mut self.spoke);
+        if !self.open {
+            return None;
+        }
+        self.open = false;
+        let first = self.turns == 0;
+        self.turns += 1;
+        if blocked || self.called || self.nudged || heard.trim().is_empty() || stop_only(heard) || (wake && first && !spoke) {
+            return None;
+        }
+        let why = if sounds_like_command(heard) {
+            "command"
+        } else if says_cant(&said) {
+            "cant"
+        } else {
+            return None;
+        };
+        self.nudged = true;
+        Some(why)
+    }
 }
 
 /// A hush's answer: whether there was a voice to cut.
@@ -1067,6 +1267,8 @@ fn prepare_in(
         applying: None,
         hold: hold_rx,
         holding: false,
+        guard: MissGuard::default(),
+        approval_at: None,
     };
     let has_mic = s.mic.is_some();
     Ok(async move {
@@ -1362,6 +1564,10 @@ struct Session {
     hold: watch::Receiver<bool>,
     /// The hold as the session last applied it.
     holding: bool,
+    /// The missed-action guard's memory of the user turn going on (never logged).
+    guard: MissGuard,
+    /// A tool answered `needs_approval` (the talk waits for the user's approval; `APPROVE_WAIT`).
+    approval_at: Option<Instant>,
 }
 
 impl Session {
@@ -1739,6 +1945,10 @@ impl Session {
             tracing::info!(area = "nova", "nova tool result dropped");
             return;
         };
+        // the talk now waits for the user's spoken approval: the missed-action guard keeps out
+        if result.get("needs_approval").and_then(serde_json::Value::as_bool) == Some(true) {
+            self.approval_at = Some(Instant::now());
+        }
         let result = if !result.is_object() {
             json!({ "error": "Helm gave no answer." })
         } else if result.to_string().len() > RESULT_MAX_BYTES {
@@ -1938,6 +2148,7 @@ impl Session {
                         return None;
                     }
                 }
+                self.guard.audio();
                 // the first sound of a reply to the user's words: how long after their last voice
                 if !self.in_turn && self.voiced {
                     self.voiced = false;
@@ -1980,6 +2191,7 @@ impl Session {
                 {
                     let n = self.no_reply.map_or(0, |(_, n)| n);
                     self.no_reply = Some((now, n + words));
+                    self.guard.words();
                 }
                 // a goodbye at the end of the words so far (a later piece may take it back)
                 if self.bye_at.is_none() && matches!(self.mode, Mode::Talk) {
@@ -2019,6 +2231,7 @@ impl Session {
                 self.sync_hold();
                 // a reply the hold drops is never shown
                 if !self.muted && !self.hushed && !self.holding {
+                    self.guard.said(&t);
                     self.said.push(&t, now);
                     self.caption(Who::Said, false);
                 }
@@ -2037,6 +2250,7 @@ impl Session {
             }
             ServerMsg::TurnComplete => {
                 self.bye_commit(now);
+                self.nudge_maybe(now, link);
                 self.usage_turn();
                 self.caption(Who::Heard, true);
                 self.caption(Who::Said, true);
@@ -2064,6 +2278,10 @@ impl Session {
             ServerMsg::ToolCalls(calls) => {
                 self.diag.tools += calls.len() as u32;
                 self.no_reply = None;
+                self.approval_at = None;
+                if self.guard.call() {
+                    self.diag.rescued += 1;
+                }
                 for c in calls {
                     if c.id.is_empty() {
                         tracing::warn!(area = "nova", "nova tool call without id");
@@ -2164,6 +2382,27 @@ impl Session {
         self.heard_at = None;
     }
 
+    /// A `turnComplete`: the missed-action guard's verdict on the user turn that ended (`MissGuard`);
+    /// a nudge goes as one quiet text turn. Never in a sample, after a goodbye (said or called),
+    /// while a sample holds the talk, for a reply to only "stop", while a call runs or while an
+    /// approval is awaited. Logs the reason word only.
+    fn nudge_maybe(&mut self, now: Instant, link: &Link) {
+        let blocked = !matches!(self.mode, Mode::Talk)
+            || !self.live
+            || self.goodbye_at.is_some()
+            || self.bye_seen.is_some()
+            || self.bye_at.is_some()
+            || self.holding
+            || self.hushed
+            || !self.pending.is_empty()
+            || self.approval_at.is_some_and(|a| now - a < APPROVE_WAIT);
+        if let Some(why) = self.guard.turn_end(&self.utter, self.wake, blocked) {
+            self.diag.nudged += 1;
+            tracing::info!(area = "nova", why, "nova nudge");
+            self.send(link, nova_live::text_message(NUDGE_TEXT));
+        }
+    }
+
     /// A reply to only "stop": dropped like a mute, with the same lapse (`MUTE_GAP`).
     fn hush(&mut self, now: Instant) {
         self.hushed = true;
@@ -2202,6 +2441,8 @@ impl Session {
             replies = d.replies,
             tools = d.tools,
             lapsed = d.lapsed,
+            nudged = d.nudged,
+            rescued = d.rescued,
             "nova talk counts"
         );
     }
@@ -3736,6 +3977,143 @@ mod tests {
             "I need to check something. Bye Nova"] {
             assert!(bye_said(t) && !bye_alone(t), "{t}");
         }
+    }
+
+    #[test]
+    fn requests_to_act_are_told_from_questions_and_chat() {
+        for t in ["open a terminal in helm", "Open Claude in the helm project and tell it to list the files", "close window 2",
+            "Nova, could you please arrange the windows in a grid?", "can you get Claude in dagi to fix the build",
+            "I need a terminal for songhunt", "I want you to open the settings", "go ahead and delete old.log",
+            "ok, now put the windows side by side", "hide yourself", "write to it: run the tests", "show me window 3",
+            "I want Claude working on paamon, have it update the dependencies", "stop the command running in the helm terminal",
+            "תפתחי טרמינל ב-helm", "תסדרי את החלונות ברשת", "תגידי לו להריץ את הטסטים", "נובה, ותסגרי את ההגדרות",
+            "אני רוצה שקלוד יעבוד על paamon", "תוכלי לבקש מקלוד לתקן את הבילד", "אפשר לפתוח טרמינל?", "תראי לי את חלון 3",
+            "תִּפְתְּחִי טרמינל", "could you open it", "turn off the captions", "תסתתרי"] {
+            assert!(sounds_like_command(t), "{t}");
+        }
+        for t in ["", "how are you today", "what can you do?", "tell me a joke", "what is a git rebase?", "thanks, that's great",
+            "how do I open a terminal in Helm?", "I have a question", "I want to know what a rebase is", "is Claude done yet",
+            "which projects do I have", "מה שלומך היום?", "מה את יודעת לעשות?", "תספרי לי בדיחה", "תגידי לי מה זה ריבייס",
+            "איך אני פותח טרמינל?", "תודה, מעולה", "בחלון השני", "ok", "Nova"] {
+            assert!(!sounds_like_command(t), "{t}");
+        }
+        for t in ["Sorry, I can't do that.", "I CANNOT open windows", "I\u{2019}m unable to do that yet", "I'm not able to send that",
+            "סליחה, אני לא יכולה לעשות את זה", "אין לי אפשרות לפתוח טרמינל", "זה לא אפשרי כרגע"] {
+            assert!(says_cant(t), "{t}");
+        }
+        for t in ["Done.", "Opened it.", "סגרתי.", "I can open it for you", "בוצע"] {
+            assert!(!says_cant(t), "{t}");
+        }
+    }
+
+    #[test]
+    fn the_guard_nudges_once_per_user_turn() {
+        let mut g = MissGuard::default();
+        // no user words in the turn (a restyle's line, the nudge's own answer): never
+        g.said("I can't.");
+        assert_eq!(g.turn_end("open a terminal", false, false), None);
+        // a request that got no call: one nudge
+        g.words();
+        g.audio();
+        g.said("Sure, opening it.");
+        assert_eq!(g.turn_end("open a terminal in helm", false, false), Some("command"));
+        // the nudge's answer ends with no call either: no second nudge for the same turn
+        g.audio();
+        assert_eq!(g.turn_end("", false, false), None);
+        g.words();
+        assert_eq!(g.turn_end("open a terminal in helm", false, false), Some("command"), "a new user turn arms it again");
+        assert!(g.call(), "a call after the nudge rescued the turn");
+        assert!(!g.call(), "counted once");
+        // a call in the turn, a block, a stop word: none
+        g.words();
+        g.call();
+        assert_eq!(g.turn_end("close window 2", false, false), None);
+        g.words();
+        assert_eq!(g.turn_end("close window 2", false, true), None, "blocked (an approval wait, a goodbye)");
+        g.words();
+        assert_eq!(g.turn_end("stop", false, false), None);
+        // chat with no "can't" is left alone; a "can't" to anything is nudged
+        g.words();
+        g.said("I'm great, thanks.");
+        assert_eq!(g.turn_end("how are you", false, false), None);
+        g.words();
+        g.said("Sorry, I can't do that yet.");
+        assert_eq!(g.turn_end("could the windows be in a grid", false, false), Some("cant"));
+        // only the first piece of a turn resets it: a late piece after the call keeps the call
+        g.words();
+        g.call();
+        g.words();
+        assert_eq!(g.turn_end("open a terminal", false, false), None);
+        // a wake's first turn that Nova left unanswered (not said to her): never; answered: yes
+        let mut w = MissGuard::default();
+        w.words();
+        assert_eq!(w.turn_end("open the door", true, false), None);
+        w.words();
+        assert_eq!(w.turn_end("open a terminal", true, false), Some("command"), "later turns of a wake's talk");
+        let mut w = MissGuard::default();
+        w.words();
+        w.audio();
+        assert_eq!(w.turn_end("open a terminal", true, false), Some("command"));
+    }
+
+    /// The realtime text turns sent so far (the nudge), never the audio.
+    fn texts_sent(c: &mut Conn) -> Vec<String> {
+        let mut out = Vec::new();
+        while let Ok(t) = c.out.try_recv() {
+            let v: Value = serde_json::from_str(&t).unwrap();
+            if let Some(s) = v["realtimeInput"]["text"].as_str() {
+                out.push(s.to_string());
+            }
+        }
+        out
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_request_that_got_no_call_is_nudged_once() {
+        let mut r = rig_tools();
+        let (mut c, _) = r.live().await;
+        c.msg(ServerMsg::Heard("open a terminal in helm".into())).await;
+        c.msg(ServerMsg::Audio(vec![500; 480])).await;
+        c.msg(ServerMsg::Said("Sorry, I can't do that.".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(100).await;
+        assert_eq!(texts_sent(&mut c), vec![NUDGE_TEXT.to_string()]);
+        // her answer to the nudge has no call either: never a second nudge
+        c.msg(ServerMsg::Audio(vec![500; 480])).await;
+        c.msg(ServerMsg::Said("I really can't.".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(100).await;
+        assert!(texts_sent(&mut c).is_empty());
+        // chat: no nudge
+        r.spk().playing = false;
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        c.msg(ServerMsg::Heard("how are you today".into())).await;
+        c.msg(ServerMsg::Audio(vec![500; 480])).await;
+        c.msg(ServerMsg::Said("Great, thanks.".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(100).await;
+        assert!(texts_sent(&mut c).is_empty());
+        // a request that needs approval: the turn that asks for it and the one after are left alone
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        c.msg(ServerMsg::Heard("close all the windows".into())).await;
+        c.msg(ServerMsg::ToolCalls(vec![call("g1")])).await;
+        let id = tool_event(&mut r).await;
+        assert!(r.nova.tool_result(id, json!({ "needs_approval": true, "phrase": "I approve closing 3 windows", "said": "Ask." })));
+        c.msg(ServerMsg::Audio(vec![500; 480])).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(100).await;
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        c.msg(ServerMsg::Heard("yes close them, I approve closing 3 windows".into())).await;
+        c.msg(ServerMsg::Audio(vec![500; 480])).await;
+        c.msg(ServerMsg::Said("I can't hear the approval.".into())).await;
+        c.msg(ServerMsg::TurnComplete).await;
+        sleep_ms(100).await;
+        assert!(texts_sent(&mut c).is_empty(), "never during an approval wait");
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
     }
 
     #[tokio::test(start_paused = true)]

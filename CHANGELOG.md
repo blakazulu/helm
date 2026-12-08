@@ -11,6 +11,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Added
 
+- Nova does what you ask more reliably: when she answers a request like "open a terminal in helm" without doing it, or says she can't, she now gets one quiet reminder to use her tools and carries it out right away. It happens at most once per request, never for a question or small talk, never while she waits for your approval, and never after a goodbye.
 - Clone from GitHub: right-click a folder and choose "Clone from GitHub here...", press Ctrl+Shift+I on a sidebar folder, or paste a repo (owner/repo, a GitHub link or a whole `gh repo clone ...` line) anywhere outside a terminal. The clone shows as a row under the folder with an animated progress bar, and a card with Cancel and "Do it in background". In the background it becomes a button in the bottom bar with a spinning ring and the percentage; click it to see every running clone. When it finishes, Helm asks whether to open Claude there, open a terminal, or do nothing. It uses your GitHub login (`gh`), so private repos work.
 - Ask Nova to "open a terminal in helm" (or any project): a terminal opens in that project's folder.
 - Say "bye Nova" (or "goodbye Nova", "ביי נובה", "להתראות נובה") to end a talk: the microphone stops at once, Nova says a short goodbye and the talk ends within a few seconds; a request said just before the goodbye ("open Claude in helm, thanks, bye Nova") is still carried out first; "Hey Nova" listens again right after.
