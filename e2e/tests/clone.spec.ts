@@ -89,6 +89,22 @@ test.describe('@demo @clone clone from GitHub in the demo', () => {
     await expect(page.locator('.clone-li')).toHaveCount(0);
   });
 
+  test('the row says where the clone goes, and a git project as the default stands for the folder it sits in', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBeGreaterThan(0);
+    const dir = await js<string>(page, `document.querySelector('#tree .row.dir').dataset.path`);
+    await js(page, `cloneAskIn(${JSON.stringify(dir)})`);
+    const hint = page.locator('.clone-hint');
+    await expect(hint).toHaveText('Into ' + (await js<string>(page, `cloneWhere(${JSON.stringify(dir)})`)));
+    await expect(hint).toHaveClass(/\bwhere\b/);
+    await page.keyboard.press('Escape');
+    // a project's own folder (not the root) as the last destination: the clone goes beside it, not inside it
+    const top = await js<string>(page, `[...REPOS.values()].map(r=>r.top).find(t=>!isRoot(t))||''`);
+    test.skip(!top, 'the demo has no project below its root');
+    const got = await js<string>(page, `(()=>{const s=selPath;selPath=null;lastCloneDest=${JSON.stringify(top)};try{return cloneDefaultDest();}finally{selPath=s;}})()`);
+    expect(got).toBe(await js<string>(page, `FS.parent(${JSON.stringify(top)})`));
+  });
+
   test('do it in background: a button in the bar, a status card, the choices when it ends', async ({ preview }) => {
     const { page } = preview;
     await js(page, 'CLONE_DEMO_MS=150');

@@ -1212,6 +1212,8 @@ html.lite .dr-hud,html.lite .dr-card{backdrop-filter:none;-webkit-backdrop-filte
 .crow .ren{flex:1;min-width:0;font:inherit;color:var(--text);background:rgba(0,0,0,.35);border:0;outline:2px solid var(--blue);border-radius:4px;padding:1px 4px;margin:0 -4px}
 .clone-hint{font-size:calc(11px*var(--k));color:var(--red);padding:0 8px 2px calc(34px*var(--k))}
 .clone-hint:empty{display:none}
+.clone-hint.where{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cwhere{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cbar{position:relative;height:calc(3px*var(--k));margin:0 8px 3px calc(34px*var(--k));border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
 .cbar.big{height:calc(7px*var(--k));margin:0;border-radius:4px}
 .cbar i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:inherit;background:linear-gradient(90deg,var(--blue),var(--teal));box-shadow:0 0 10px rgba(10,132,255,.5);transition:width 240ms var(--out)}
@@ -9251,10 +9253,15 @@ function cloneNew(dest){
   CLONES.set(c.id,c);return c;
 }
 /* where a clone goes when the folder was not named: the highlighted folder, else the last one used, else the root */
+/* (the user, 2026-12-08) a folder that is itself a git project (not the root) stands for the folder it sits in:
+   a repo is almost never cloned inside another one; a right-click names its folder and keeps it */
 function cloneDefaultDest(){
-  if(selPath&&isSel(selPath)){const r=rowFor(selPath);if(r)return r.classList.contains('dir')?selPath:FS.parent(selPath);}
-  return lastCloneDest||rootPath;
+  const out=d=>d&&!isRoot(d)&&REPOS.has(FS.norm(d))?FS.parent(d):d;
+  if(selPath&&isSel(selPath)){const r=rowFor(selPath);if(r)return out(r.classList.contains('dir')?selPath:FS.parent(selPath));}
+  return out(lastCloneDest||rootPath);
 }
+/* the folder a clone lands in, as the user reads it (the clone's own folder when the repo is known) */
+const cloneWhere=(dest,repo)=>repo?FS.norm(dest)+FS.sep+repo:FS.norm(dest)||dest;
 async function cloneOpenDir(dest){
   if(isRoot(dest))return;const r=rowFor(dest);
   if(r&&r.classList.contains('dir')&&!r.classList.contains('open'))await r._open?.();
@@ -9324,7 +9331,7 @@ function cloneSync(){
         li.querySelector('.crow').addEventListener('click',()=>{cloneView={id:c.id};cloneDraw();});
       }
     }
-    if(c.state==='asking'){li.querySelector('.clone-hint').textContent=c.hint;
+    if(c.state==='asking'){const h=li.querySelector('.clone-hint');h.textContent=c.hint||'Into '+cloneWhere(c.dest);h.classList.toggle('where',!c.hint);h.title=c.hint?'':cloneWhere(c.dest);
       const inp=li.querySelector('input');if(c.focus&&inp&&document.activeElement!==inp&&!dialogOpen)inp.focus({preventScroll:true});}
     else{li.querySelector('.pc').textContent=c.state==='error'?'failed':c.pct+'%';
       const bar=li.querySelector('.cbar i');if(bar)bar.style.width=c.pct+'%';
@@ -9344,7 +9351,7 @@ function cloneEntryHtml(c){
 function cloneListHtml(){
   const items=[...CLONES.values()].filter(c=>c.state!=='asking');
   return `<h5><b>Clones</b><span>${cloneRun().length} running</span></h5>`+items.map(c=>{
-    if(c.state==='running')return `<div class="it" data-id="${c.id}"><div class="row2"><b>${cloneName(c)}</b><span data-pct="${c.id}"></span></div><div class="cbar big"><i data-bar="${c.id}"></i></div><div class="meta"><span data-phase="${c.id}"></span><span>into ${esc(baseName(c.dest))}</span></div><div class="acts"><button class="btn ghosty" data-act="cancel" data-id="${c.id}">Cancel</button><button class="btn" data-act="show" data-id="${c.id}">Show in tree</button></div></div>`;
+    if(c.state==='running')return `<div class="it" data-id="${c.id}"><div class="row2"><b>${cloneName(c)}</b><span data-pct="${c.id}"></span></div><div class="cbar big"><i data-bar="${c.id}"></i></div><div class="meta"><span data-phase="${c.id}"></span><span class="cwhere" title="${esc(cloneWhere(c.dest,c.repo))}">into ${esc(cloneWhere(c.dest,c.repo))}</span></div><div class="acts"><button class="btn ghosty" data-act="cancel" data-id="${c.id}">Cancel</button><button class="btn" data-act="show" data-id="${c.id}">Show in tree</button></div></div>`;
     if(c.state==='done')return `<div class="it" data-id="${c.id}"><div class="row2"><b>Cloned ${cloneName(c)}</b></div>${cloneChoices(c.id)}</div>`;
     return `<div class="it" data-id="${c.id}"><div class="row2"><b>Could not clone ${esc(c.repo)}</b></div><p>${esc(c.error)}</p><div class="acts l"><button class="btn ghosty" data-act="close" data-id="${c.id}">Close</button></div></div>`;}).join('');
 }
@@ -9421,7 +9428,7 @@ document.addEventListener('paste',async e=>{
   if(!text||text.length>400||text.includes('\n'))return;
   const sp=await cloneApi.parse(text).catch(()=>null);if(!sp)return;
   const dest=cloneDefaultDest();
-  if(await askChoice('Clone '+sp.owner+'/'+sp.repo+'?','Into '+baseName(dest)+'.',[['no','Not now'],['yes','Clone',true]])==='yes')cloneBegin(dest,text);
+  if(await askChoice('Clone '+sp.owner+'/'+sp.repo+'?','Into '+cloneWhere(dest,sp.repo),[['no','Not now'],['yes','Clone',true]])==='yes')cloneBegin(dest,text);
 });
 /* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys */
 /* keys: agent.panel agent.next agent.next-term
