@@ -77,7 +77,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     expect(await info(page)).toEqual({ on: true, installed: false, missing: FILES, state: 'nomodel', wakes: 0, chunks: 0, fetch: { running: false, done: 0, total: 3_273_939, failed: 'offline' } });
     expect(rust(/nova wake fetch at start/).length).toBe(1);
     await expect.poll(() => rust(/nova wake fetch failed/).length).toBe(1);
-    expect(rust(/nova wake fetch failed/)[0]).toContain('reason=offline');
+    expect(rust(/nova wake fetch failed/)[0]).toMatch(/reason="?offline"?/);
     // the row says why in one line, with Try again; Open folder is only for files that would not load
     const failed = row(page).locator('[data-nw=failed]');
     await expect(failed).toHaveText('Could not download the wake word: no internet. Helm tries again when it next starts.');
@@ -100,9 +100,10 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     // and it can be turned on again without the files: Rust downloads them (here: fails again, as offline)
     await expect(sw(page)).toBeEnabled();
     const fails = rust(/nova wake fetch failed/).length;
-    expect(await js<boolean>(page, 'desktop.helm.novaWakeSet(true).then(i=>i.on)')).toBe(true);
+    // through the page, as the switch and Nova do (NWK follows what Rust answers)
+    expect(await js<boolean>(page, 'novaWakeSet(true).then(()=>NWK.on)')).toBe(true);
     await expect.poll(() => rust(/nova wake fetch failed/).length, { timeout: 15_000 }).toBe(fails + 1);
-    expect(await js<string>(page, 'desktop.helm.novaWakeSet(false).then(i=>i.state)')).toBe('off');
+    expect(await js<string>(page, 'novaWakeSet(false).then(()=>NWK.state)')).toBe('off');
     // by voice too: Nova says it downloads first
     expect((await tool(page, { wake: true })).said).toBe('Wake word on (Helm is downloading it first, about 3.3 MB).');
     await expect.poll(() => rust(/nova wake fetch failed/).length, { timeout: 15_000 }).toBe(fails + 2);
@@ -435,7 +436,7 @@ test.describe('Wake on Hey Nova: the model download (app, fake download)', { tag
     expect(parts()).toEqual([]);
     expect(fs.existsSync(path.join(wakeDir(), FILES[2]))).toBe(false);
     await expect.poll(() => rust(/nova wake fetch failed/).length).toBeGreaterThan(0);
-    expect(rust(/nova wake fetch failed/).pop()).toMatch(/reason=mismatch.*file=hey_nova\.onnx|file=hey_nova\.onnx.*reason=mismatch/);
+    expect(rust(/nova wake fetch failed/).pop()).toMatch(/reason="?mismatch"?.*file="?hey_nova\.onnx"?|file="?hey_nova\.onnx"?.*reason="?mismatch"?/);
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
     await expect(row(page).locator('[data-nw=bar]')).toBeHidden();
     // nothing tries again by itself
