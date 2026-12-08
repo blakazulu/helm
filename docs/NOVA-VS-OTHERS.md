@@ -144,7 +144,7 @@ They show a running transcript with `SYS`, `ERR` and `NET` lines, and only probl
 | 7 | Readiness gate, grace windows, quiet hours | Next: Tell me when it's done | S |
 | 8 | Undo: stack of 10, popped first, only when the old state was read | Next: safety | M |
 | 9 | A click as well as the voice on the approval toast | Next: safety | S |
-| 10 | See Helm as an outline and press its buttons by name, checked after (the computer-use ideas, inside Helm only) | Later: Nova uses Helm | M |
+| 10 | See Helm as an outline and press its buttons by name, checked after (the computer-use ideas, inside Helm only) | Next: anything the mouse and keyboard do in Helm | L |
 | 11 | One look at the screen, sent after the tool answer | Next: What's this error? | M |
 | 12 | Push-to-talk, global | Now 5 | S |
 
