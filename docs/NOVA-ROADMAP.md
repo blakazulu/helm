@@ -67,10 +67,6 @@ Built as download on first use (spec `docs/superpowers/specs/2026-12-08-nova-wak
 
 Still open, only if Helm is ever sold: **train a model Helm may ship commercially** (own recordings, permissively licensed voices, CC0 negatives) or **a commercial engine** (Porcupine). The **personal wake phrase** (say it five times in Settings) waits on openWakeWord's answer about the shared models (issues #338, #348, #357).
 
-### 5. Talk from anywhere **S**
-
-Nova only helps while Helm is the front window or one click away. Add a global key (works while another app has the focus) that starts and ends a talk, and a hold-to-talk version (hold, speak, release; no open microphone; the study's assistants use Ctrl+Space, and release tells Google the speech ended). This is the fallback wherever "Hey Nova" is not available, and the quiet option in shared rooms. It must step aside from the focus pause: a talk started from another app keeps the microphone on while Helm is in the background.
-
 ## Next: Nova runs your Claude sessions
 
 This is the loop that makes Nova worth having. Build the pieces in this order; each is useful on its own.
@@ -159,11 +155,12 @@ The user (2026-12-08): the study's computer use is the model, but Nova acts only
 ## Dropped
 
 - **Shapes by mood or task.** Decoration that tells the user nothing the captions and states don't. The useful part (reacting to events) is in **Tell me when it's done**.
-- **Quiet mode** as its own feature: folded into the notification queue's quiet form and hold-to-talk.
+- **Quiet mode** as its own feature: folded into the notification queue's quiet form.
 - **Multi-step plans** as its own feature: now **Think before acting on hard requests**.
 - **Queue a task** as its own feature: now part of **Hand off and track**.
 - **Nova's own research or coding agents** (the study's assistants have both): Claude Code is the agent; Nova hands off.
 - **Control outside Helm** (open and close other apps, click and type in them; the study's assistants do both): the user wants Nova to act only inside Helm (2026-12-08). The ideas behind it (read before acting, check it changed) are in **Nova can do anything the mouse and keyboard do in Helm**.
+- **Talk from anywhere** (a global key while another app has the focus, and hold to talk): the user does not want Nova working from outside Helm (2026-12-08). "Hey Nova" stays as it is: it listens in the background and brings Helm to the front, which the user likes.
 - **Idle check-ins** ("you've been quiet, here's a thought"): Nova speaks up for events, not to fill silence.
 
 ## Done
