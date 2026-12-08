@@ -14277,7 +14277,7 @@ async function novaIntroMaybe(force,tries=0){
    calls novaOnTalk. Only the round middle (.nova-hit) takes the mouse, so the windows around the sphere stay usable.
    Cost: no frame at all while it is hidden, while Helm is not visible, or while it rests and Helm is unfocused
    (mxAway) or reduced motion is on; 30 fps at rest, at most 60 otherwise; each shape is built once, on first use
-   (novaShape). Reduced motion: no morphs (the globe), a slow spin, no pulse; the colors still change. Under automation (the e2e sandbox, a
+   (novaShape). Reduced motion: no morphs (the globe), a slow spin, no pulse, no jitter; the colors and the glow still change (a fade). Under automation (the e2e sandbox, a
    browser under webdriver) it starts hidden until something shows it, as the tour does, unless a place was kept.
    The tour's Nova step shows it while the tour runs (NOVA.held, novaHold) and keeps nothing of that.
    Phase 2 (round 37 A): a click talks to Nova (novaOnTalk, a Rust voice session; novaEvent follows its events,
@@ -14308,6 +14308,8 @@ const NOVA_DEMO=[
 Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null,geo:null,cols:NOVA_COL,
   x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',org:null,state:'resting',morph:novaMorphHook,
   w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),hot:NOVA_HOT.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
+  /* round 50 A: the inner glow now (glow) and the level it eases to (glowT), the dots' jitter this frame in px (jit) */
+  glow:0,glowT:0,jit:0,
   frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,capAt:0,introT:0,
   /* the voice session (phase 2): live from the start until its ended event, sess the running session's number */
   live:false,starting:false,stopWanted:false,sess:0,micOn:false,btn:null,btnRO:null,btnOn:false,saidDone:true,talks:{heard:0,said:0,notices:0},
@@ -14330,8 +14332,9 @@ function novaFakeVoice(){
 }
 /* ---- the swarm (round 42 A; ported from our mockup, mockups/round42/morph.js) ----
    Each shape is lines of points, so it reads as built, not sprayed. q multiplies the points along every line (novaShape
-   picks the q with the largest point count not over NOVA_N); a is where the points go (an array, or a counter). Shapes: globe, torus, double helix, galaxy, nested cubes,
-   rippling sheet (wave), trefoil knot, atom, and round 41 A's dotted gold globe (brahma) */
+   picks the q with the largest point count not over NOVA_N); a is where the points go (an array, or a counter). Shapes: globe, torus, galaxy, nested cubes,
+   rippling sheet (wave), trefoil knot, atom, and round 41 A's dotted gold globe (brahma); the double helix went in round 50
+   (the user, 2026-12-08) */
 const NOVA_N=16000,NOVA_TAU=Math.PI*2,NOVA_MORPH=2.2,NOVA_DELAY=.35,NOVA_TRAVEL=NOVA_MORPH-NOVA_DELAY,NOVA_RIPPLE=.36;
 const novaP=(r,lat,lon)=>[r*Math.cos(lat)*Math.cos(lon),r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
 const NOVA_SHAPES={
@@ -14343,10 +14346,6 @@ const NOVA_SHAPES={
   torus(q,a=[]){const R=.72,r=.3,n=k=>Math.round(k*q),at=(u,v)=>[(R+r*Math.cos(v))*Math.cos(u),r*Math.sin(v),(R+r*Math.cos(v))*Math.sin(u)];
     for(let i=0;i<64;i++){const u=i/64*NOVA_TAU,m=n(48);for(let j=0;j<m;j++)a.push(at(u,j/m*NOVA_TAU));}
     for(let j=0;j<6;j++){const v=j/6*NOVA_TAU,m=n(200);for(let i=0;i<m;i++)a.push(at(i/m*NOVA_TAU,v));}
-    return a;},
-  helix(q,a=[]){const m=Math.round(900*q),c=Math.round(30*q);
-    for(let s=0;s<2;s++)for(let i=0;i<m;i++){const t=i/m,ang=t*NOVA_TAU*3+s*Math.PI;for(let k=0;k<3;k++){const rr=.42+k*.02;a.push([rr*Math.cos(ang),t*2-1,rr*Math.sin(ang)]);}}
-    for(let i=0;i<36;i++){const t=(i+.5)/36,ang=t*NOVA_TAU*3;for(let k=0;k<c;k++){const f=k/(c-1)*2-1;a.push([.42*f*Math.cos(ang),t*2-1,.42*f*Math.sin(ang)]);}}
     return a;},
   galaxy(q,a=[]){const m=Math.round(900*q),c=Math.round(1200*q);let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
     for(let arm=0;arm<4;arm++)for(let i=0;i<m;i++){const t=i/m,ang=arm/4*NOVA_TAU+t*NOVA_TAU*1.25,r=.08+t*.95,w=(rnd()-.5)*.12*(1-t*.5);
@@ -14381,7 +14380,7 @@ const NOVA_SHAPES={
     return a;}};
 const NOVA_SHAPE_NAMES=Object.keys(NOVA_SHAPES);
 /* each shape's density for NOVA_N points (novaShape): 15,944 to 16,000 points, so at most 56 repeats */
-const NOVA_Q={globe:1.78749,torus:3.73958,helix:2.46944,galaxy:3.33374,cubes:4.30555,wave:2.38124,knot:2.38214,atom:2.22749,brahma:1.37499};
+const NOVA_Q={globe:1.78749,torus:3.73958,galaxy:3.33374,cubes:4.30555,wave:2.38124,knot:2.38214,atom:2.22749,brahma:1.37499};
 /* each state's spin (radians a second, morph.js's) and size, blended by NOVA.w. NOVA_K x the size is the shape's
    radius in boxes: the largest (speaking, full voice) ends about 0.31 of the box from the middle, so it stays above
    the captions (84% down) with a gap at every size */
@@ -14392,14 +14391,15 @@ const NOVA_GOLD=[255,200,60];
 /* The ball's reach (the user, 2026-12-07: "why cant i move it to the top right? and if i make it bigger - its basically
    stuck in the middle"): the place is kept by the ball, not by its box. A shape's farthest point is 1 (novaShape), 1.04
    at a full voice level (NOVA_PULSE), seen through the camera (NOVA_CAM) at most 1.04 x cam / sqrt(cam^2 - 1.04^2) =
-   1.073 of that, times NOVA_K and the largest state scale: 0.306 of the box from the middle. The front dot's radius
+   1.073 of that, times NOVA_K and the largest state scale: 0.306 of the box from the middle; while she speaks a dot may
+   jitter up to NOVA_JIT x the box on each axis (round 50 A), so up to 0.007 more. The front dot's radius
    (r0 x 1.36 x that perspective) and the bloom's blur (2.5 px) come on top (novaBall). The box, its glow and its
    corners may hang over the board's edge: #surface clips them (overflow:clip), so nothing paints over the sidebar or
    the top bar, and the bar of windows sits above Nova. novaKeep keeps the ball NOVA_EDGE px (at the default text size)
    inside the board; novaSizes keeps a size whose ball fits it */
-const NOVA_CAM=4.2,NOVA_PULSE=.04,NOVA_EDGE=8;
+const NOVA_CAM=4.2,NOVA_PULSE=.04,NOVA_EDGE=8,NOVA_JIT=.005;
 const NOVA_PERSP=(1+NOVA_PULSE)*NOVA_CAM/Math.sqrt(NOVA_CAM**2-(1+NOVA_PULSE)**2);
-const NOVA_REACH=NOVA_K*Math.max(...Object.values(NOVA_SCALE))*NOVA_PERSP;
+const NOVA_REACH=NOVA_K*Math.max(...Object.values(NOVA_SCALE))*NOVA_PERSP+NOVA_JIT*Math.SQRT2;
 /* the ball's visible radius in a box of S px */
 const novaBall=S=>S*NOVA_REACH+Math.max(.75,S/1000)*1.36*NOVA_PERSP+2.5;
 const novaEdge=()=>NOVA_EDGE*(SET.size||13)/13;
@@ -14448,9 +14448,12 @@ function novaShape(G,name){
 function novaGeo(){
   const t0=performance.now(),n=NOVA_N;
   const G={shapes:{},from:new Float32Array(n*3),base:new Float32Array(n*3),D:new Float32Array(n),R:new Float32Array(n),
+    JT:new Float32Array(NOVA_JT),fr:0,
     to:null,name:'globe',mt:NOVA_MORPH,t:0,next:7+Math.random()*3,spin:0,disp:0,share:0,sFrom:0,sf:1};
   let sd=7;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
   for(let i=0;i<n;i++){G.D[i]=rnd()*NOVA_DELAY;let r=0,f=.5;for(let b=i;b;b>>=1,f/=2)if(b&1)r+=f;G.R[i]=r;}
+  /* the jitter's random numbers (round 50 A), made once: a frame only moves its start in the table (G.fr) */
+  for(let i=0;i<NOVA_JT;i++)G.JT[i]=rnd()*2-1;
   G.to=novaShape(G,'globe');G.from.set(G.to.p);
   log.info('nova','swarm built',{ms:Math.round(performance.now()-t0),dots:n});
   novaPrebuild(G);
@@ -14475,6 +14478,13 @@ const novaShare=S=>Math.max(6000,Math.min(NOVA_N,6000+(NOVA_N-6000)*(S-420)/860)
 const novaDepthA=u=>u<.125?.22:u<.375?.22+(u-.125)*.8:u<.625?.42+(u-.375)*1.12:u<.875?.7+(u-.625)*1.2:1;
 const novaDepthC=u=>u<.375?0:u<.625?(u-.375)*4:u<.875?1+(u-.625)*4:2;
 const NOVA_DEPTH=16;
+/* Round 50 A (the user, 2026-12-08): the inner glow follows the microphone. Mic off none; the microphone on (listening,
+   thinking, working in a talk; the demo's scripted talk) a small soft glow; speaking brighter, lifted by her voice
+   (voice x the slow level). It eases to its level over about 200 ms. The heart is smaller and softer than round 42 A's
+   (its white core at most 0.6 alpha, was 0.95). While she speaks every dot jitters by up to NOVA_JIT x the size (2 px
+   at 420 px; NOVA_REACH counts it) with her live voice level: still between words, strongest on loud syllables. Reduced motion: no jitter,
+   no voice lift; the glow still fades between its levels. NOVA_JT random numbers serve the jitter */
+const NOVA_GLOW={listen:.28,speak:.5,voice:.3},NOVA_JT=4096;
 /* every dot's place before the voice pulse (the morph and the sheet's ripple), for the dots whose rank is under
    share, into out (out may be G.from: each dot reads its own place before writing it) */
 function novaBases(G,out,share){
@@ -14504,9 +14514,10 @@ function novaMorphHook(name){
 }
 /* one frame of the swarm (morph.js's frame): time is the swarm's own clock (real elapsed time, clamped by novaTick),
    so nothing jumps after a pause. The voice level is eased once more (attack 140 ms, release 380 ms) and becomes one
-   slow breathing wave across the whole shape (4%), never per-dot noise. A dot's size grows smoothly from back to front;
-   its brightness and color come from sixteen depth buckets (one Path2D each), the back ones tinted by the state. The heart glows in the state's colors. The
-   bloom: the drawn frame, copied once at half resolution through one blur, onto the canvas under the dots.
+   slow breathing wave across the whole shape (4%). While she speaks (only then) each dot also jitters with her live
+   level (round 50 A, NOVA_JIT). A dot's size grows smoothly from back to front;
+   its brightness and color come from sixteen depth buckets (one Path2D each), the back ones tinted by the state. The heart glows in the state's colors,
+   as bright as NOVA.glow (round 50 A: none with the microphone off). The bloom: the drawn frame, copied once at half resolution through one blur, onto the canvas under the dots.
    F (round 43 A, a hide or show in flight, novaFly): the same swarm drawn on the flight's canvas in page coordinates,
    each dot on its way between its place and the NOVA AI button, no bloom */
 function novaRender(dt,reduce,F){
@@ -14523,8 +14534,19 @@ function novaRender(dt,reduce,F){
   const lv=reduce?0:NOVA.level;
   G.disp+=(lv-G.disp)*(1-Math.exp(-dt/(lv>G.disp?.14:.38)));
   let spin=0,scale=0;
-  for(const s of NOVA_STATES){spin+=w[s]*NOVA_SPIN[s];scale+=w[s]*NOVA_SCALE[s];}
+  let wsum=0;
+  for(const s of NOVA_STATES){spin+=w[s]*NOVA_SPIN[s];scale+=w[s]*NOVA_SCALE[s];wsum+=w[s];}
   G.spin+=dt*(reduce?.04:spin);
+  /* the inner glow (round 50 A): speaking's share of the blend wants speak plus her voice, the rest listen while the
+     microphone is on (the demo's scripted talk counts as on, as NOVA AI's red does), else nothing */
+  const ws=w.speaking/(wsum||1),mic=!!NOVA.micOn||!!NOVA.demo;
+  NOVA.glowT=ws*(NOVA_GLOW.speak+NOVA_GLOW.voice*G.disp)+(1-ws)*(mic?NOVA_GLOW.listen:0);
+  NOVA.glow+=(NOVA.glowT-NOVA.glow)*(1-Math.exp(-dt/.2));
+  /* the jitter (round 50 A): only while she speaks, never with reduced motion, with the live level; a new start in the
+     random table each drawn frame */
+  const jA=reduce?0:ws*NOVA.level*S*NOVA_JIT,JT=G.JT;NOVA.jit=jA;
+  if(dt>0)G.fr=(G.fr+7)&(NOVA_JT-1);
+  const fr=G.fr;
   /* the box's share of the dots changes only once its size has settled (never during a wheel resize), and the dots
      it adds or drops fade over 0.4 s, so none pops */
   const want=novaShare(S);
@@ -14551,6 +14573,7 @@ function novaRender(dt,reduce,F){
     const X=x*cs-z*sn;let Z=x*sn+z*cs;const Y=y*ct-Z*st;Z=y*st+Z*ct;
     const u=Z<=-1?0:Z>=1?1:(Z+1)/2,f=cam/(cam-Z),b=u>=1?ND-1:(u*ND)|0;
     let px=c+X*f*k,py=c-Y*f*k,r=r0*(.7+.66*u)*f;
+    if(jA){px+=JT[(i*3+fr)&(NOVA_JT-1)]*jA;py+=JT[(i*5+fr*3+1)&(NOVA_JT-1)]*jA;}
     if(F){
       px+=ox;py+=oy;let q=NA-1;
       if(fly){
@@ -14571,13 +14594,17 @@ function novaRender(dt,reduce,F){
     ctx.fillStyle=novaRgba(cl,a);ctx.fill(B[b]);
     if(FB[b]&&fk>0){ctx.fillStyle=novaRgba(cl,a*fk);ctx.fill(FB[b]);}
   }
-  /* the heart; in flight it travels to the button with the dots, half its size there, fading (the mockup's) */
-  let hx=c,hy=c,hs=1;
-  if(F){hx+=ox;hy+=oy;if(!reduce){const t=1-(fv<.5?4*fv*fv*fv:1-(2-2*fv)**3/2);hx+=(bx-hx)*t;hy+=(by-hy)*t;hs=.5+.5*fv;}ctx.globalAlpha=fv;}
-  const hr=S*.09*hs*(1+G.disp*.3+(reduce?0:.04*Math.sin(G.t*1.6))),hR=hr*2.4;
-  const g=ctx.createRadialGradient(hx,hy,0,hx,hy,hR);
-  g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(.18,novaRgba(hot,.8));g.addColorStop(.5,novaRgba(col,.22));g.addColorStop(1,novaRgba(col,0));
-  ctx.fillStyle=g;ctx.fillRect(hx-hR,hy-hR,hR*2,hR*2);
+  /* the heart (round 50 A: small and soft, as bright as NOVA.glow, none at 0); in flight it travels to the button
+     with the dots, half its size there, fading (the mockup's) */
+  const gl=NOVA.glow;
+  if(gl>.005){
+    let hx=c,hy=c,hs=1;
+    if(F){hx+=ox;hy+=oy;if(!reduce){const t=1-(fv<.5?4*fv*fv*fv:1-(2-2*fv)**3/2);hx+=(bx-hx)*t;hy+=(by-hy)*t;hs=.5+.5*fv;}ctx.globalAlpha=fv;}
+    const hr=S*.085*hs*(1+G.disp*.3+(reduce?0:.04*Math.sin(G.t*1.6))),hR=hr*2.4;
+    const g=ctx.createRadialGradient(hx,hy,0,hx,hy,hR);
+    g.addColorStop(0,`rgba(255,255,255,${(.6*gl).toFixed(3)})`);g.addColorStop(.18,novaRgba(hot,.55*gl));g.addColorStop(.5,novaRgba(col,.16*gl));g.addColorStop(1,novaRgba(col,0));
+    ctx.fillStyle=g;ctx.fillRect(hx-hR,hy-hR,hR*2,hR*2);
+  }
   ctx.globalCompositeOperation='source-over';
   if(F){ctx.globalAlpha=1;return;}
   /* the bloom (5 CSS px of blur) */
@@ -14646,9 +14673,9 @@ function novaTick(now,dt){
   }
   novaRender(dt,RM.matches);
 }
-/* at rest: resting, blended in, at its size, not dragged, no demo playing, no morph or dot fade running (those draw
+/* at rest: resting, blended in, its glow settled (round 50 A), at its size, not dragged, no demo playing, no morph or dot fade running (those draw
    at the live 60 fps, the controller's ruling: every effect smooth; at rest unfocused no frame runs, so no morph starts) */
-const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!NOVA.fly&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
+const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&Math.abs(NOVA.glow-NOVA.glowT)<.005&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!NOVA.fly&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
 const novaVisible=()=>!!NOVA.el&&!NOVA.el.hidden;
 function novaRun(){
   /* a flight draws at 60 until it lands, also while Nova is hidden (it is on its way into the button) */

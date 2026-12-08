@@ -795,7 +795,7 @@ boardBodies.push(['draws only when seen: not while hidden, not while Helm is not
   await page.waitForTimeout(1000);
   expect(await frames(page)).toBeLessThan(r0 + 42);
   // a running morph is never rest (it draws at the live rate); rest again once it ends
-  await js(page, "NOVA.morph(NOVA.geo.name==='torus'?'helix':'torus');NOVA.geo.next=1e9;true");
+  await js(page, "NOVA.morph(NOVA.geo.name==='torus'?'galaxy':'torus');NOVA.geo.next=1e9;true");
   expect(await js(page, 'novaResting()')).toBe(false);
   await expect.poll(() => js<boolean>(page, 'novaResting()'), { timeout: 5000 }).toBe(true);
   // hidden: no loop at all, once the flight into NOVA AI has landed
@@ -1072,9 +1072,12 @@ boardBodies.push(['the states blend into each other', async (page, errors) => {
 boardBodies.push(['a forced morph flows into the shape, also from the middle of another', async (page, errors) => {
   await novaUp(page);
   // the hook works in the demo and sandbox mode
-  expect(await js<string[]>(page, 'NOVA_SHAPE_NAMES')).toEqual(['globe', 'torus', 'helix', 'galaxy', 'cubes', 'wave', 'knot', 'atom', 'brahma']);
+  // round 50 A: the double helix is gone (the user, 2026-12-08)
+  expect(await js<string[]>(page, 'NOVA_SHAPE_NAMES')).toEqual(['globe', 'torus', 'galaxy', 'cubes', 'wave', 'knot', 'atom', 'brahma']);
+  expect(await js<boolean>(page, "!('helix' in NOVA_SHAPES)&&!('helix' in NOVA_Q)")).toBe(true);
+  expect(await js(page, "NOVA.morph('helix')")).toBe(false);
   await js(page, "novaSetState('thinking');NOVA.geo.next=1e9;true");
-  const to = (await js<string>(page, 'NOVA.geo.name')) === 'torus' ? 'helix' : 'torus';
+  const to = (await js<string>(page, 'NOVA.geo.name')) === 'torus' ? 'galaxy' : 'torus';
   expect(await js(page, `NOVA.morph('${to}')`)).toBe(true);
   expect(await js(page, 'NOVA.geo.name')).toBe(to);
   // mid-morph: another morph starts from where the dots are
@@ -1918,29 +1921,80 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('the heart takes the state color: cyan listening, amber thinking', async ({ preview }) => {
+  test('the inner glow follows the microphone (round 50 A): none off, a little listening, more speaking with her voice, in the state color', async ({ preview }) => {
     const { page } = preview;
     await novaUp(page);
     const f = await fits(page);
     await putNova(page, f.W / 2, f.H / 2, 480);
     await holdShape(page, 'globe');
-    const hue = async (s: string) => {
-      await js(page, `novaSetState('${s}');novaLevel(0);true`);
+    /** The state with the microphone on or off; waits for the blend and the glow to settle, then a few frames. */
+    const settle = async (s: string, mic: boolean, level = 0) => {
+      await js(page, `novaMic(${mic});novaSetState('${s}');novaLevel(${level});true`);
       await expect.poll(() => js<number>(page, `NOVA.w.${s}`), { timeout: 3000 }).toBeGreaterThan(0.99);
+      await expect.poll(() => js<number>(page, 'Math.abs(NOVA.glow-NOVA.glowT)'), { timeout: 3000 }).toBeLessThan(0.005);
       const n = await frames(page);
       await expect.poll(() => frames(page)).toBeGreaterThan(n + 2);
-      return (await middleLight(page)).hue;
+      return js<number>(page, 'NOVA.glow');
     };
-    const rest = await hue('resting');
-    expect(rest).toBeGreaterThan(38);
-    expect(rest).toBeLessThan(55);
-    const listen = await hue('listening');
-    expect(listen).toBeGreaterThan(150);
-    expect(listen).toBeLessThan(210);
-    const think = await hue('thinking');
-    expect(think).toBeGreaterThan(15);
-    expect(think).toBeLessThan(rest - 4);
-    await js(page, "novaSetState('resting');true");
+    try {
+      // mic off: no glow at all (the gold of the dots only)
+      expect(await settle('resting', false)).toBeLessThan(0.005);
+      const rest = (await middleLight(page)).hue;
+      expect(rest).toBeGreaterThan(38);
+      expect(rest).toBeLessThan(55);
+      // listening without the microphone open: still none
+      expect(await settle('listening', false)).toBeLessThan(0.005);
+      // the microphone on: a small soft glow, in the state's color (cyan listening, amber thinking)
+      const listen = await settle('listening', true);
+      expect(listen).toBeGreaterThan(0.25);
+      expect(listen).toBeLessThan(0.31);
+      expect(await js<number[]>(page, 'NOVA.hot.map(Math.round)')).toEqual([128, 255, 255]);
+      expect((await middleLight(page)).hue).toBeGreaterThan(rest + 20);
+      expect(await settle('thinking', true)).toBeCloseTo(listen, 2);
+      expect(await js<number[]>(page, 'NOVA.hot.map(Math.round)')).toEqual([255, 192, 128]);
+      // speaking: brighter, and her voice lifts it
+      const quiet = await settle('speaking', true, 0);
+      await expect.poll(() => js<number>(page, 'NOVA.geo.disp'), { timeout: 3000 }).toBeLessThan(0.01);
+      expect(quiet).toBeGreaterThan(listen + 0.15);
+      await js(page, 'novaLevel(1);true');
+      await expect.poll(() => js<number>(page, 'NOVA.glow'), { timeout: 3000 }).toBeGreaterThan(quiet + 0.2);
+      // the talk ends: the glow fades out and Nova rests again
+      await js(page, "novaLevel(0);novaMic(false);novaSetState('resting');true");
+      await expect.poll(() => js<number>(page, 'NOVA.glow'), { timeout: 3000 }).toBeLessThan(0.005);
+      await expect.poll(() => js<boolean>(page, 'novaResting()'), { timeout: 3000 }).toBe(true);
+    } finally {
+      await js(page, "novaLevel(0);novaMic(false);novaSetState('resting');true");
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('while she speaks every dot jitters with her live voice level, never otherwise (round 50 A)', async ({ preview }) => {
+    const { page } = preview;
+    await novaUp(page);
+    const f = await fits(page);
+    await putNova(page, f.W / 2, f.H / 2, 420);
+    await holdShape(page, 'globe');
+    try {
+      // listening with a loud microphone: no jitter
+      await js(page, "novaMic(true);novaSetState('listening');novaLevel(1);true");
+      await expect.poll(() => js<number>(page, 'NOVA.w.listening'), { timeout: 3000 }).toBeGreaterThan(0.99);
+      expect(await js<number>(page, 'NOVA.jit')).toBeLessThan(0.01);
+      // speaking at full voice: up to 2 px at 420 px (S x NOVA_JIT), never more
+      await js(page, "novaSetState('speaking');novaLevel(1);true");
+      await expect.poll(() => js<number>(page, 'NOVA.jit'), { timeout: 3000 }).toBeGreaterThan(1.9);
+      expect(await js<number>(page, 'NOVA.jit')).toBeLessThanOrEqual(420 * 0.005 + 1e-9);
+      // between words: still
+      await js(page, 'novaLevel(0);true');
+      await expect.poll(() => js<number>(page, 'NOVA.jit'), { timeout: 3000 }).toBeLessThan(0.01);
+      // the jitter's start in its table moves every drawn frame (no new random numbers per frame)
+      const fr = await js<number>(page, 'NOVA.geo.fr');
+      const n = await frames(page);
+      await expect.poll(() => frames(page)).toBeGreaterThan(n + 1);
+      expect(await js<number>(page, 'NOVA.geo.fr')).not.toBe(fr);
+      expect(await js<number>(page, 'NOVA.geo.JT.length')).toBe(4096);
+    } finally {
+      await js(page, "novaLevel(0);novaMic(false);novaSetState('resting');true");
+    }
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -1959,6 +2013,16 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
       await expect.poll(() => frames(page)).toBeGreaterThan(n + 5);
       expect(await js(page, 'NOVA.geo.name')).toBe('globe');
       expect(await js<number>(page, 'NOVA.geo.disp')).toBe(0);
+      // round 50 A: speaking at full voice, no jitter and no voice lift; the glow still fades to speaking's level
+      await js(page, "novaMic(true);novaSetState('speaking');novaLevel(1);true");
+      await expect.poll(() => js<number>(page, 'NOVA.glow'), { timeout: 3000 }).toBeGreaterThan(0.49);
+      const n2 = await frames(page);
+      await expect.poll(() => frames(page)).toBeGreaterThan(n2 + 5);
+      expect(await js<number>(page, 'NOVA.jit')).toBe(0);
+      expect(await js<number>(page, 'NOVA.glow')).toBeLessThan(0.51);
+      expect(await js(page, 'NOVA.geo.name')).toBe('globe');
+      await js(page, "novaLevel(0);novaMic(false);novaSetState('thinking');true");
+      await expect.poll(() => js<number>(page, 'NOVA.glow'), { timeout: 3000 }).toBeLessThan(0.005);
       await page.emulateMedia({ reducedMotion: 'no-preference' });
       // turned on at rest with Helm unfocused (no loop runs): one frame puts it on the globe
       await js(page, "novaSetState('resting');NOVA.morph('knot');NOVA.geo.mt=NOVA_MORPH;NOVA.geo.next=1e9;true");
@@ -1982,7 +2046,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await page.setViewportSize({ width: 1700, height: 1450 });
     await novaUp(page);
     // the other shapes are built in idle moments
-    await expect.poll(() => js<number>(page, 'Object.keys(NOVA.geo.shapes).length'), { timeout: 20_000 }).toBe(9);
+    await expect.poll(() => js<number>(page, 'Object.keys(NOVA.geo.shapes).length'), { timeout: 20_000 }).toBe(8);
     const f = await fits(page);
     await putNova(page, f.W / 2, f.H / 2, 420);
     await js(page, "novaSetState('thinking');true");
