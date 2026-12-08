@@ -187,6 +187,8 @@
       { "anchor": "/* ==================== first-run tour ====================", "tags": ["@onboarding", "@boot"] },
       { "anchor": "/* ==================== Nova in the tour and the one-time card", "tags": ["@onboarding", "@nova"] },
       { "anchor": "/* ==================== Nova on the board (round 34 C)", "tags": ["@nova"] },
+      { "anchor": "/* ---- the black hole delete (round 51 A", "tags": ["@nova", "@sidebar"] },
+      { "anchor": "/* ---- Nova on the board, continued", "tags": ["@nova"] },
       { "anchor": "/* ==================== What Nova did: the activity list", "tags": ["@nova"] },
       { "anchor": "/* ==================== Nova acts: tools", "tags": ["@nova", "@hotkeys"] },
       { "anchor": "/* ==================== Nova acts: the Claude tools", "tags": ["@nova", "@cockpit"] },
