@@ -84,8 +84,9 @@ fn route_prefs() -> NovaPrefs {
     }
 }
 
-/// The `helm_action` ids the page asks approval for (`NOVA_ACTS`' approve).
-const APPROVE_ACTS: &[&str] = &["win.close", "term.paste", "term.ctrlc", "file.save"];
+/// The `helm_action` ids the page asks approval for (`NOVA_ACTS`' approve; the user, 2026-12-08:
+/// closing, moving, copying, renaming and saving run at once).
+const APPROVE_ACTS: &[&str] = &["term.paste", "term.ctrlc"];
 
 /// The canned answers of one session: what the page would answer, with a Claude window in helm
 /// and one in dagi open, and a terminal in helm running a command. What needs approval answers
@@ -98,10 +99,8 @@ pub(crate) struct Answers {
 impl Answers {
     pub fn answer(&mut self, name: &str, args: &Value) -> Value {
         let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
-        let what = args.get("what").and_then(Value::as_str).unwrap_or_default();
         let approve = match name {
-            "move_items" | "copy_items" | "rename_item" | "delete_items" => true,
-            "close_panel" => what != "menu",
+            "delete_items" => true,
             "helm_action" => APPROVE_ACTS.contains(&id),
             _ => false,
         };
@@ -649,9 +648,15 @@ mod tests {
         assert_eq!(a.answer("delete_items", &args)["needs_approval"], true);
         assert_eq!(a.answer("delete_items", &args), json!({ "ok": true }));
         assert_eq!(a.answer("helm_action", &json!({ "id": "win.grid" })), json!({ "ok": true }));
-        assert_eq!(a.answer("helm_action", &json!({ "id": "win.close", "window": ["2"] }))["needs_approval"], true);
+        assert_eq!(a.answer("helm_action", &json!({ "id": "term.ctrlc", "window": ["2"] }))["needs_approval"], true);
+        // closing, moving, copying, renaming and saving run at once (the user, 2026-12-08)
+        assert_eq!(a.answer("helm_action", &json!({ "id": "win.close", "window": ["2"] })), json!({ "ok": true }));
+        assert_eq!(a.answer("helm_action", &json!({ "id": "file.save" })), json!({ "ok": true }));
         assert_eq!(a.answer("close_panel", &json!({ "what": "menu" })), json!({ "ok": true }));
-        assert_eq!(a.answer("close_panel", &json!({ "what": "settings" }))["needs_approval"], true);
+        assert_eq!(a.answer("close_panel", &json!({ "what": "settings" })), json!({ "ok": true }));
+        for t in ["move_items", "copy_items", "rename_item"] {
+            assert_eq!(a.answer(t, &json!({ "items": ["notes.txt"], "to": "docs" })), json!({ "ok": true }), "{t}");
+        }
         assert_eq!(a.answer("list_windows", &json!({}))["items"][2]["project"], "dagi");
         assert!(a.answer("nova_settings", &json!({}))["said"].is_string());
         assert_eq!(a.answer("nova_settings", &json!({ "captions": false })), json!({ "ok": true }));

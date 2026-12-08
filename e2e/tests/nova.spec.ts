@@ -1608,7 +1608,7 @@ test.describe('Nova talks (app)', { tag: ['@nova', '@app'] }, () => {
   test('a talk ended by a goodbye (reason bye) ends like any talk and takes back a waiting approval', async ({ app }) => {
     const { page } = app;
     await talkReady(page, [['Main', 'ok-1234']]);
-    await js(page, "NOVA.live=true;window.__id=++NOVA.sess;NAP.apr={tool:'close_panel',key:'close_panel|settings',phrase:'I approve closing settings',words:['settings'],at:performance.now(),sess:NOVA.sess};true");
+    await js(page, "NOVA.live=true;window.__id=++NOVA.sess;NAP.apr={tool:'delete_items',key:'delete_items|old.log',phrase:'I approve deleting old.log',words:['old.log','old','log'],at:performance.now(),sess:NOVA.sess};true");
     await js(page, "novaEvent(__id,{t:'heard',text:'Bye Nova.',done:true});true");
     await js(page, "novaEvent(__id,{t:'said',text:'Bye!',done:true});true");
     await js(page, "novaEvent(__id,{t:'ended',reason:'bye'});true");

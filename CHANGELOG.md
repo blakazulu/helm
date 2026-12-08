@@ -47,6 +47,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Changed
 
+- Nova now closes windows, terminals, previews and panels, and moves, copies, renames and saves files, without asking you to approve; deleting, pasting into a terminal and stopping a command still ask.
 - A click on Talk in a Claude window while Nova is talking (or starting) now ends Nova's talk and starts your dictation right after, instead of asking you to end Nova first.
 - Resizing Nova no longer shows its size in pixels.
 - Settings > Nova has a new switch, "Show what you and Nova say", to turn the captions under Nova on or off (on by default). It is used once you click Apply, also during a talk.

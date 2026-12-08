@@ -15507,29 +15507,19 @@ const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, 
 const novaActable=id=>!!(NOVA_RUN[id]||HK_RUN[id])&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id];
 const novaActs=all=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI||all));
 /* What each action takes and whether it needs the user's spoken approval (one table, so it is visible and tested).
-   approve: true, or a function of the call (closing or hiding needs it, opening or showing does not); actions not
-   here, or without approve, run at once. verb and what: the action's words in the phrase ("closing" "settings";
-   what defaults to the windows it acts on). win: takes window, 'one' or 'many' (several, or "all"); dir: the
-   directions it takes (the first is the default unless needDir; free: prep picks it); n / needN: a number; opt: one of
-   these options; text: some words; need: the open file view it works on ('file', 'pdf', 'image', 'zoom', 'media');
-   prep(x): checks and settles the call before any approval, answers an error (or a said) to stop. tail(x): words
-   after the phrase's subject that are not subject words (", 2 still running"); data(x): kept with the request and
-   handed back on approval (x.granted.data); also(x): words whose hearing the run can check (x.granted.also).
-   Approval only for (the controller's ruling, 2026-12-07): closing a window or panel, delete, move, copy, rename,
-   paste into a terminal, Ctrl+C in a terminal, saving a file. Everything else runs at once. */
+   approve: true; actions not here, or without approve, run at once. verb and what: the action's words in the phrase
+   ("pasting into" "the helm window"; what defaults to the windows it acts on). win: takes window, 'one' or 'many'
+   (several, or "all"); dir: the directions it takes (the first is the default unless needDir; free: prep picks it);
+   n / needN: a number; opt: one of these options; text: some words; need: the open file view it works on ('file',
+   'pdf', 'image', 'zoom', 'media'); prep(x): checks and settles the call before any approval, answers an error (or a
+   said) to stop. Approval only for (the user, 2026-12-08): delete (delete_items), paste into a terminal and Ctrl+C
+   in a terminal. Closing windows and panels, move, copy, rename and saving a file run at once. */
 const NOVA_ACTS={
-  'app.control':{approve:()=>!!CC.el,verb:'closing',what:'the Control center'},
   'app.sections':{dir:['next','previous']},
-  /* a running window is named as running in the phrase; one running without that wording (it started meanwhile, or
-     the user's words left "running" out) goes through requestClose's question instead */
-  'win.close':{approve:true,verb:'closing',win:'many',
-    prep:x=>{const d=x.ts.find(t=>t.kind==='file'&&t.view?.dirty);if(d)return{error:baseName(d.path)+' has unsaved changes. Save it first (file.save), or close it yourself.'};},
-    tail:x=>{const r=x.ts.filter(t=>stillRunning(t,true));if(!r.length)return '';
-      const ws=[...new Set(r.map(novaRunWord))],w=ws.length>1?'running or open':ws[0];
-      if(x.ts.length===1)return ', still '+w;
-      if(r.length===x.ts.length)return ', '+(x.ts.length===2?'both':'all')+' still '+w;
-      const n=r.map(novaWinName);return x.ts.length===2&&n[0]&&n[0]!==novaWinName(x.ts.find(t=>t!==r[0]))?', '+n[0]+' still '+w:', '+r.length+' still '+w;},
-    data:x=>({run:x.ts.filter(t=>stillRunning(t,true)).map(t=>t.wid)}),also:x=>x.ts.some(t=>stillRunning(t,true))?[...NOVA_RUNNING,...NOVA_OPEN]:null},
+  /* (the user, 2026-12-08) closing windows, terminals and previews needs no approval: an unsaved file still stops it,
+     and a window still running gets requestClose's question on screen */
+  'win.close':{win:'many',
+    prep:x=>{const d=x.ts.find(t=>t.kind==='file'&&t.view?.dirty);if(d)return{error:baseName(d.path)+' has unsaved changes. Save it first (file.save), or close it yourself.'};}},
   'win.fold':{win:'many',dir:['fold','unfold'],free:true,
     prep:x=>{x.ts=x.ts.filter(t=>!t.mz);if(!x.ts.length)return{error:'Those windows are minimized. Bring them back first.'};
       x.dir??=x.ts.some(t=>!t.el.classList.contains('min'))?'fold':'unfold';
@@ -15551,19 +15541,14 @@ const NOVA_ACTS={
     prep:x=>novaTermOk(x.t)||(x.t.kind==='agent'?{error:'Nova never pastes into a Claude window. To give Claude text, use send_to_claude.'}:null)},
   'term.ctrlc':{approve:true,verb:x=>x.t.kind==='agent'?'stopping Claude in':'stopping the command in',win:'one',prep:x=>novaTermOk(x.t)||novaClaudeStop(x.t)},
   'term.scroll':{win:'one',dir:['up','down','top','bottom'],prep:x=>novaTermOk(x.t,true)},
-  'file.save':{approve:true,verb:'saving',what:x=>baseName(x.v.path),need:'file',prep:x=>x.v.dirty?null:{said:'No unsaved changes in '+baseName(x.v.path)+'.'}},
-  'file.inspector':{approve:()=>!!INSP.open,verb:'hiding',what:'the Inspector'},
+  'file.save':{need:'file',prep:x=>x.v.dirty?null:{said:'No unsaved changes in '+baseName(x.v.path)+'.'}},
   'file.find':{text:true,need:'pdf'},'file.next':{dir:['next','previous'],need:'pdf'},'file.page':{n:true,needN:'Say which page.',need:'pdf'},
   'file.zoom':{dir:['in','out'],need:'zoom'},'file.zoomfit':{need:'image'},'file.zoom1':{need:'image'},
   'file.pan':{dir:['left','right','up','down'],needDir:true,need:'image'},
   'file.play':{need:'media'},'file.seek':{dir:['forward','back'],need:'media'},'file.ends':{dir:['start','end'],needDir:true,need:'media'},
   'file.frame':{dir:['forward','back'],need:'media'},'file.loop':{need:'media'},'file.mute':{need:'media'},
-  'search.close':{approve:()=>!!SP.open,verb:'closing',what:'the search bar'},
   'search.toggles':{opt:['case','word','regex']},'search.peek':{n:true},'search.pin':{n:true},'search.next':{dir:['next','previous']},
-  'claude.list':{approve:()=>!!cpAnchor,verb:'closing',what:'the Claude list'},
   'claude.open':{prep:()=>!cpAnchor?{error:'The Claude list is not open'}:!cpRows()[cpAct]?{error:'Nothing is highlighted in the Claude list'}:null},
-  'claude.close':{approve:()=>!!cpAnchor,verb:'closing',what:'the Claude list'},
-  'agent.panel':{approve:()=>!!CK.panel,verb:'closing',what:'the agent panel'},
   'agent.tabs':{dir:['next','previous']},
   'prev.reload':{win:'one'},'prev.nav':{win:'one',dir:['back','forward']}};
 const NOVA_DIR={prev:'previous',previous:'previous',last:'previous',backward:'back',backwards:'back',back:'back',forward:'forward',forwards:'forward',
@@ -15617,12 +15602,6 @@ function novaClaudeStop(t){
   if(a.st==='working'&&!a.ask)return null;
   return{error:a.st==='waiting'||a.ask?'Claude in '+ckName(t)+' is asking you something. Answer it there; Nova never stops it then.':'Claude in '+ckName(t)+' is not working, so there is nothing to stop.'};
 }
-/* the words that tell an approval also covers windows still running, or Claude windows still open */
-const NOVA_RUNNING=['running','רץ','רצים','רצה','רצות','פועל','פועלים','פועלת','פועלות','עובד','עובדים','עובדת'];
-const NOVA_OPEN=['open','פתוח','פתוחה','פתוחים','פתוחות'];
-/* a phrase's word for a window that asks before it closes: a command or a working Claude "running", an idle
-   Claude window (its session ends with it) "open" */
-const novaRunWord=t=>t.kind==='agent'&&t.ag?.st!=='working'?'open':'running';
 /* the open file view (the peek, else the front file window) and its preview of kind need */
 const novaFV=()=>peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
 const NOVA_NEED={pdf:[['pdf'],'a PDF'],image:[['image'],'a picture'],zoom:[['image','pdf'],'a picture or a PDF'],media:[['video','audio'],'a video or audio file']};
@@ -15669,9 +15648,8 @@ function novaSpOpen(x,pin){
 }
 const NOVA_RUN={
   'win.close':x=>{const ts=x.ts.filter(t=>!novaGone(t));if(!ts.length)return{error:'Those windows are closed already.'};
-    /* running ones close at once only when the phrase named them running and the user's words said so */
-    const g=x.granted||{},named=new Set(g.also?g.data?.run||[]:[]);
-    const ask=ts.filter(t=>stillRunning(t,true)&&!named.has(t.wid)),now=ts.filter(t=>!ask.includes(t));
+    /* running ones (a command, Claude) get requestClose's question on screen: only the user answers it */
+    const ask=ts.filter(t=>stillRunning(t,true)),now=ts.filter(t=>!ask.includes(t));
     for(const t of now)closeTile(t);
     if(!hkLive(front)||now.includes(front)){const top=tiles.filter(o=>!ts.includes(o)&&hkLive(o)&&!o.mz&&o.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
       if(top){bringToFront(top);hkFocus(top);}}
@@ -15767,14 +15745,15 @@ function novaWinInfo(t){
 function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl(all):t.decl);}
 
 /* ---- spoken approval (the user, 2026-12-07: "if an action requires user approval - ask for it specifically") ----
-   An action that closes a window or panel, deletes, moves, copies, renames, pastes into a terminal, sends Ctrl+C to
-   one or saves a file (NOVA_ACTS' approve; the tools that move, copy, rename, delete or close a panel) never runs on
-   its first call: novaApprove answers {needs_approval, phrase, said} and keeps ONE pending approval (NAP.apr: the
-   tool, its key, the phrase, the words that name the action, when, the session). Gemini asks the user to say the
-   phrase and calls the same tool again with the same arguments; that call runs only if the user was heard approving
-   it, and uses the approval up. One approval at a time: while one is pending, a call for anything else that needs
-   approval is answered "One approval at a time" and never replaces it (one the user refused, or older than
-   NOVA_APPROVE_MS, can be replaced). Everything else runs at once.
+   Only three actions need it (the user, 2026-12-08): delete (delete_items), paste into a terminal and Ctrl+C in a
+   terminal (NOVA_ACTS' approve). Closing windows, terminals, previews and panels, move, copy, rename and saving a
+   file run at once (their own checks stay: unsaved changes, a running window's question, never over a taken name).
+   An action that needs approval never runs on its first call: novaApprove answers {needs_approval, phrase, said}
+   and keeps ONE pending approval (NAP.apr: the tool, its key, the phrase, the words that name the action, when,
+   the session). Gemini asks the user to say the phrase and calls the same tool again with the same arguments; that
+   call runs only if the user was heard approving it, and uses the approval up. One approval at a time: while one is
+   pending, a call for anything else that needs approval is answered "One approval at a time" and never replaces it
+   (one the user refused, or older than NOVA_APPROVE_MS, can be replaced). Everything else runs at once.
    Heard approval (novaHeard, from the 'heard' captions: Gemini's transcript of the microphone, never Nova's words):
    "approve" (any form) or the Hebrew root (מאשר, מאשרת, מאשרים, אישור), no negation just before it, and at least one
    word that names the action (a target's name or the object's noun, English or Hebrew, fuzzy as novaScore; generic
@@ -15813,7 +15792,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
 const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u2019`]/g,'').split(/[^a-z0-9א-ת]+/).filter(Boolean);
 /* the words that name an action's subject: those of its phrase but the verb, and of extra (names), their Hebrew words,
-   and numbers as words. Never the verb alone: "I approve closing settings" must not approve closing a window */
+   and numbers as words. Never the verb: "I approve deleting old.log" must not approve deleting another file */
 const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling','restoring','arranging','stacking','cascading','stopping',
   'pasting','saving','hiding','resetting','opening','deleting','moving','copying','renaming','resuming']);
 function novaWordsOf(act,extra=[]){
@@ -15870,26 +15849,26 @@ function novaHeard(text,done){
     const toks=novaToks(text),v=novaVerdict(toks,a.words,a.verbs||[]);
     /* counts only when Nova finished speaking after the request was made (she asked for it) and the caption
        started after that, at least NOVA_QUIET_MS after her voice */
-    if(v==='yes'&&c.clean&&c.after>a.at){a.ok=true;a.no=false;a.by=c;a.alsoOk=!!a.also&&novaNamed(a.also,toks);}
+    if(v==='yes'&&c.clean&&c.after>a.at){a.ok=true;a.no=false;a.by=c;}
     else if(v==='no'){a.ok=false;a.by=null;a.no=true;}
     else if(a.by===c&&v!=='yes'){a.ok=false;a.by=null;}}
   if(done)NAP.cap=null;
 }
-/* the approval gate: null when the user approved this action (the approval is used up; o.granted then holds the
-   request's data and whether its also words were heard), else the answer. o: {tool, key (what exactly runs), act
-   (the phrase's words after "I approve"), words, note (said with the request), data, also}. One approval at a time:
+/* the approval gate: null when the user approved this action (the approval is used up), else the answer. o: {tool,
+   key (what exactly runs), act (the phrase's words after "I approve"), words, note (said with the request)}. One
+   approval at a time:
    while one is pending (not refused, not lapsed, same talk), a call for anything else is answered, never replaces it */
 async function novaApprove(ctx,o){
   const a=NAP.apr,live=a&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPROVE_MS;
   if(live&&a.key===o.key){
     if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}
     if(ctx.cancelled)return{error:'Called off.'};
-    if(a.ok&&NAP.apr===a){NAP.apr=null;o.granted={data:a.data,also:!!a.alsoOk};return null;}
+    if(a.ok&&NAP.apr===a){NAP.apr=null;return null;}
     {const v=novaToks(a.phrase).find(t=>NOVA_VERBS.has(t));return{error:'I did not hear the approval. Ask the user to say: "'+(v?'I approve '+v:a.phrase)+'".'};}}
   /* Gemini is told to settle the pending one with the user first: approved (its phrase) or cancelled */
   if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.'};
   const phrase=('I approve '+o.act).slice(0,160);
-  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act),data:o.data,also:o.also||null,at:performance.now(),ok:false,no:false,by:null,alsoOk:false};
+  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act),at:performance.now(),ok:false,no:false,by:null};
   const verb=novaToks(o.act).find(t=>NOVA_VERBS.has(t)),short=verb?'I approve '+verb:phrase;
   return{needs_approval:true,phrase,said:'Ask the user to approve it: "'+short+'" is enough'+(short!==phrase?' (or "'+phrase+'")':'')+'. Do not say it as if it were theirs; ask them to say it.'+(o.note||'')};
 }
@@ -15906,8 +15885,8 @@ function novaActAsk(id,spec,x){
   /* windows named in the phrase must be named back: "window" alone would approve closing any window; "4 windows"
      or "all" count from 3 windows */
   const words=novaWordsOf(base,[...names,...(n>=3?['window','windows',String(n)]:[]),...(x.all?['all']:[])]);
-  return{tool:'helm_action',key:['helm_action',id,(x.ts||[]).map(novaWinKey).join(','),x.dir||'',x.v?.path||''].join('|'),act:base+(spec.tail?.(x)||''),
-    words:novaSubject(words,n),data:spec.data?.(x),also:spec.also?.(x)};
+  return{tool:'helm_action',key:['helm_action',id,(x.ts||[]).map(novaWinKey).join(','),x.dir||'',x.v?.path||''].join('|'),act:base,
+    words:novaSubject(words,n)};
 }
 /* a helm_action call: the action runs as from its key; a toast it shows meanwhile (no window, no git repository) is
    the error Nova says. An action Helm asks about first leaves its question up: only the user answers it. Nothing runs
@@ -15949,9 +15928,8 @@ async function novaAction(a,ctx){
   const spec=NOVA_ACTS[id]||{},x={id};
   const bad=novaArgs(a,spec,x,id);if(bad)return bad;
   const stop=spec.prep?.(x);if(stop)return stop;
-  if(typeof spec.approve==='function'?spec.approve(x):spec.approve){
-    const ask=novaActAsk(id,spec,x),g=await novaApprove(ctx,ask);if(g)return g;
-    x.granted=ask.granted;
+  if(spec.approve){
+    const g=await novaApprove(ctx,novaActAsk(id,spec,x));if(g)return g;
     if(dialogOpen)return{error:'Helm is asking you something on screen. Answer it first.'};}
   const tap=[];TOAST_TAPS.add(tap);let r;
   try{closeMenu(true);
@@ -16312,13 +16290,14 @@ Object.assign(NOVA_TOOLS,{
    a path is taken from that folder, or absolute inside it; a ".." anywhere in it is refused before anything is looked
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
-   Move, copy, rename and delete run only after the user's spoken approval (novaApprove: the first call answers
-   needs_approval with the phrase to say, the same call again runs once it was heard; the user, 2026-12-07, replacing
-   the on-screen question of the day before). Move and copy run as a sidebar drag does (transferInto; a name already in
-   the target folder is never replaced: the moved or copied one gets a number added, which the approval request says);
-   delete goes to the Recycle Bin only, never for good (deleteItems with approved: no question; unsaved changes in an
-   item stop it). A long run goes on past the call's budget (NOVA_ASK_WAIT, cut by novaLeft): the call then answers that
-   it goes on, and its result toast is untapped. Only toasts shown while it starts (busy) and its own result
+   Delete runs only after the user's spoken approval (novaApprove: the first call answers needs_approval with the
+   phrase to say, the same call again runs once it was heard; the user, 2026-12-07, replacing the on-screen question
+   of the day before). Move, copy and rename run at once (the user, 2026-12-08). Move and copy run as a sidebar drag
+   does (transferInto; a name already in the target folder is never replaced: the moved or copied one gets a number
+   added, which the answer says); rename never goes over a taken name; delete goes to the Recycle Bin only, never
+   for good (deleteItems with approved: no question; unsaved changes in an item stop it). A long run goes on past the
+   call's budget (NOVA_ASK_WAIT, cut by novaLeft): the call then answers that it goes on, and its result toast is
+   untapped. Only toasts shown while it starts (busy) and its own result
    (deleteItems' and transferInto's `out`) become the answer, never another toast shown meanwhile. Rename, New folder
    and Delete need the Helm app (the sidebar's file actions); the others run in the demo too. Logs: the tool's line
    only (novaRunTool); the sidebar actions these reuse log as they do from the sidebar. */
@@ -16448,7 +16427,7 @@ function novaDirty(paths){
 const novaFileWords=ps=>ps.flatMap(p=>{const b=baseName(p.replace(/[\/]+$/,''));return[b,b.replace(/\.[^.]+$/,'')];});
 /* items in a phrase: one or two by name (an approval for them names one back), "5 items" from 3 */
 const novaItemsSay=ps=>ps.length<3?ps.map(p=>baseName(p.replace(/[\/]+$/,''))).join(' and '):ps.length+' items';
-/* move or copy: after the user's spoken approval, as a sidebar drag does (a name already there: both kept) */
+/* move or copy: at once, as a sidebar drag does (a name already there: both kept, and the answer says so) */
 async function novaTransfer(a,ctx,cut){
   const verb=cut?'move':'copy',done=cut?'moved':'copied';
   const r=await novaItems(a.items,ctx,verb);if(r.error)return r;
@@ -16466,13 +16445,7 @@ async function novaTransfer(a,ctx,cut){
   if(ctx.cancelled)return novaOff;
   if(dialogOpen)return{error:novaBusy};
   if(pasting)return{error:'A paste is still running. Try again when it is done.'};
-  const n=go.length,dn=baseName(dest.replace(/[\/]+$/,''))||d.label,act=(cut?'moving ':'copying ')+novaItemsSay(go)+' into '+dn;
-  const note=clashes.length?' Tell them too: '+novaNames(clashes)+(clashes.length>1?' are':' is')+' already in '+dn+', so the '+(cut?'moved':'copied')+' one gets a number added and both are kept.':'';
-  const g=await novaApprove(ctx,{tool:verb+'_items',key:verb+'_items|'+FS.norm(dest)+'|'+go.map(p=>FS.norm(p)).sort().join('|'),act,note,
-    words:novaSubject(novaWordsOf(act,[...novaFileWords(go),dn,'items','files',String(n)]),n)});
-  if(g)return g;
-  if(dialogOpen)return{error:novaBusy};
-  if(pasting)return{error:'A paste is still running. Try again when it is done.'};
+  const dn=baseName(dest.replace(/[\/]+$/,''))||d.label;
   /* its result toasts never reach another call's tap: this call reads its result from out; a busy refusal shown as
      it starts is its answer too */
   const out=[];out.untapped=true;
@@ -16484,24 +16457,25 @@ async function novaTransfer(a,ctx,cut){
   const said=out[out.length-1]||tap[tap.length-1];
   if(!w.v)return{error:said||'Nothing was '+done+'.'};
   if(w.v.failed?.length)return{error:said||'Some items could not be '+done+'.'};
-  return{ok:true};
+  /* a name that was there already: both are kept, the new one with a number added */
+  return clashes.length?{ok:true,said:novaNames(clashes)+(clashes.length>1?' were':' was')+' already in '+dn+', so the '+done+' one got a number added; both are kept.'}:{ok:true};
 }
 const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or folders: paths from the sidebar folder, or their names'};
-/* close_panel's panels: the name in the phrase ("I approve closing settings"), open, close, and what stops it */
+/* close_panel's panels: the name, open, close, and what stops it */
 const NOVA_PANELS={
   settings:{name:'settings',open:()=>!!PF.el,close:()=>closePrefs(true),
     /* Nova's draft is the user's to apply or discard (round 44 A): Settings stays open */
     check:()=>novaChanged().length?{error:'Settings has changes to Nova that are not applied. The user applies or discards them in Settings first.'}:null},
   ship:{name:'Ship',open:()=>!!SH.el,close:()=>closeShip(true)},
   control_center:{name:'the Control center',open:()=>!!CC.el,close:()=>ccClose(true)},
-  whats_new:{name:"What's new",words:['whats','new'],open:()=>!!WN.el,close:()=>wnClose()},
+  whats_new:{name:"What's new",open:()=>!!WN.el,close:()=>wnClose()},
   search:{name:'the search bar',open:()=>!!SP.open,close:()=>spClose(true)},
   claude_list:{name:'the Claude list',open:()=>!!cpAnchor,close:()=>closeCPop()},
   peek:{name:'the peek',open:()=>!!peek,close:()=>closePeek(true),
     check:()=>peek?.v.dirty?{error:baseName(peek.path)+' in the peek has unsaved changes. Save them first (helm_action file.save).'}:null},
-  agent_panel:{name:'the agent panel',words:['cockpit'],open:()=>!!CK.panel,close:()=>ckPanel(false,true)},
+  agent_panel:{name:'the agent panel',open:()=>!!CK.panel,close:()=>ckPanel(false,true)},
   machine:{name:'the Machine dropdown',open:()=>!!MC.drop,close:()=>mdClose(true)},
-  menu:{name:'the menu',free:true,open:()=>!!menu,close:()=>closeMenu(true)}};
+  menu:{name:'the menu',open:()=>!!menu,close:()=>closeMenu(true)}};
 Object.assign(NOVA_TOOLS,{
   search_files:{
     decl:{name:'search_files',description:"Finds files (or folders) under the sidebar folder by name, fuzzy, and shows them in Helm's search bar.",
@@ -16564,31 +16538,30 @@ Object.assign(NOVA_TOOLS,{
       return{ok:true,said:m.label+(s.branch?', branch '+s.branch:'')+': '+(n?novaS(n,'changed file','changed files'):'nothing to commit')+sync+'.',
         items:s.ch.map(c=>(W[c.st]||'changed')+': '+novaRel(c.path)),count:n};}},
   move_items:{
-    decl:{name:'move_items',description:"Moves files or folders into a folder under the sidebar folder, after the user's spoken approval. A name already there is kept: the moved one gets a number added.",
+    decl:{name:'move_items',description:"Moves files or folders into a folder under the sidebar folder. A name already there is kept: the moved one gets a number added.",
       parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to move them into'}},required:['items','to']}},
     run:(a,ctx)=>novaTransfer(a,ctx,true)},
   copy_items:{
-    decl:{name:'copy_items',description:"Copies files or folders into a folder under the sidebar folder, after the user's spoken approval. A name already there is kept: the copy gets a number added.",
+    decl:{name:'copy_items',description:"Copies files or folders into a folder under the sidebar folder. A name already there is kept: the copy gets a number added.",
       parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to copy them into'}},required:['items','to']}},
     run:(a,ctx)=>novaTransfer(a,ctx,false)},
   rename_item:{app:true,
-    decl:{name:'rename_item',description:"Renames a file or folder under the sidebar folder (never over a name that is taken), after the user's spoken approval.",
+    decl:{name:'rename_item',description:"Renames a file or folder under the sidebar folder (never over a name that is taken).",
       parameters:{type:'object',properties:{item:{type:'string',description:'Its path from the sidebar folder, or its name'},new_name:{type:'string',description:'The new name'}},required:['item','new_name']}},
     run:async(a,ctx)=>{
       const nn=novaStr(a.new_name).slice(0,260);if(!nn)return{error:'Say the new name.'};
       if(/[\\/]/.test(nn))return{error:'A name has no \\ or / in it. To put it in another folder, move it.'};
-      /* a name Windows refuses is refused before the user is asked to approve it */
+      /* a name Windows refuses is refused before anything is looked up */
       if(/^[. ]+$|[<>:"|?*\x00-\x1f]|[. ]$/.test(nn))return{error:'Windows does not take that name.'};
       const m=await novaItem(a.item,'any',ctx,{verb:'rename'});if(m.error)return m;
       if(ctx.cancelled)return novaOff;
       if(dialogOpen)return{error:novaBusy};
       if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
-      const p=m.item.path,act='renaming '+baseName(p)+' to '+nn;
+      const p=m.item.path;
       if(baseName(p)===nn)return{ok:true,said:'It is called '+nn+' already.'};
       const taken=await novaEntry(inDir(FS.parent(p),nn));
       if(taken&&FS.norm(taken.path)!==FS.norm(p))return{error:nn+' is already there. Pick another name.'};
-      const g=await novaApprove(ctx,{tool:'rename_item',key:'rename_item|'+FS.norm(p)+'|'+nn,act,words:novaWordsOf(act,[...novaFileWords([p]),nn])});
-      if(g)return g;
+      if(ctx.cancelled)return novaOff;
       if(dialogOpen)return{error:novaBusy};
       if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
       let x;
@@ -16645,21 +16618,15 @@ Object.assign(NOVA_TOOLS,{
       return{ok:true};}},
   /* what Esc closes, by name (the user: "close the settings window"); windows close with helm_action win.close */
   close_panel:{
-    decl:{name:'close_panel',description:"Closes one of Helm's panels, after the user's spoken approval (an open menu closes at once): Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown or an open menu. Windows close with helm_action win.close.",
+    decl:{name:'close_panel',description:"Closes one of Helm's panels: Settings, Ship, the Control center, What's new, the search bar, the Claude list, the peek, the agent panel, the Machine dropdown or an open menu. Windows close with helm_action win.close.",
       parameters:{type:'object',properties:{what:{type:'string',enum:Object.keys(NOVA_PANELS)}},required:['what']}},
     run:async(a,ctx)=>{
       const k=novaStr(a.what).toLowerCase().replace(/[\s-]+/g,'_'),P=Object.hasOwn(NOVA_PANELS,k)?NOVA_PANELS[k]:null;
       if(!P)return{error:'Say which: '+novaOr(Object.keys(NOVA_PANELS))+'.'};
       if(!P.open())return{ok:true,said:P.name[0].toUpperCase()+P.name.slice(1)+' is not open.'};
       if(dialogOpen)return{error:novaBusy};
+      /* (the user, 2026-12-08) every panel closes at once, no approval; unsaved work still stops it (check) */
       const bad=P.check?.();if(bad)return bad;
-      /* an open menu closes at once (it loses nothing); every other panel after the spoken approval */
-      if(!P.free){const act='closing '+P.name;
-        const g=await novaApprove(ctx,{tool:'close_panel',key:'close_panel|'+k,act,words:novaWordsOf(act,P.words||[])});if(g)return g;}
-      if(!P.open())return{ok:true,said:P.name[0].toUpperCase()+P.name.slice(1)+' is closed.'};
-      if(dialogOpen)return{error:novaBusy};
-      /* asked again: the panel may have changed while she waited for the approval (Settings got a draft) */
-      const bad2=P.check?.();if(bad2)return bad2;
       P.close();
       return{ok:true};}}});
 
