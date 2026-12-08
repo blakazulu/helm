@@ -6,12 +6,19 @@
 //! 80 ms), `embedding_model.onnx` (the last 76 mel frames to 96 numbers) and the word's
 //! classifier `hey_nova.onnx` (the last 16 embeddings to a score from 0 to 1). A score at or
 //! over the threshold for `patience` frames in a row is a wake: the page gets one event and
-//! starts the same talk a click does. Nothing here talks to the network, and no audio is kept,
-//! logged or written: the log gets counts, rounded scores, timings and states only.
+//! starts the same talk a click does. The listener never talks to the network, and no audio is
+//! kept, logged or written: the log gets counts, rounded scores, timings and states only.
 //!
 //! The models are not part of Helm (the word's model is trained on non-commercial data, so it
-//! is neither in the repo nor in the installer): Helm looks for the three files in
-//! `<app data>\wake\`, and the switch says so when one is missing.
+//! is neither in the repo nor in the installer): Helm reads the three files from
+//! `<app data>\wake\` and downloads the missing ones on first use (`fetch`): the two shared
+//! models from openWakeWord's own release, `hey_nova.onnx` from a release of Helm's repo, each
+//! pinned by size and SHA-256 (`PINNED`), over HTTPS to GitHub only (update.rs's policy). A file
+//! already there is never fetched again. With the switch on, Helm starts the download by itself
+//! a moment after its start (`fetch_at_start`, once per run); the switch, Try again and Nova's
+//! `nova_settings` start it too. One at a time; turning the switch off stops it. The log gets
+//! file names, sizes, timings and reason words, never an address. Sandbox mode copies from the
+//! tests' folder instead (`CopySource`, `HELM_E2E_WAKE_SRC`).
 //!
 //! Off costs nothing: no thread, no stream, no models in memory. The listener closes the
 //! microphone while a talk or a sample runs (`Nova::busy`: the talk owns it), while the page
@@ -174,6 +181,196 @@ pub fn missing_in(dir: &Path) -> Vec<&'static str> {
         .into_iter()
         .filter(|f| !std::fs::metadata(dir.join(f)).is_ok_and(|m| m.is_file() && m.len() > 0))
         .collect()
+}
+
+// ---- the download (first use) ---------------------------------------------------------------
+
+/// One model file as Helm downloads it: where it comes from, and the size and SHA-256 it must
+/// have. A file that does not match is deleted and the download fails.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pin {
+    pub name: &'static str,
+    pub url: String,
+    pub size: u64,
+    pub sha256: String,
+}
+
+/// openWakeWord's own release of the two shared models (Helm never redistributes them).
+const OWW_RELEASE: &str = "https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/";
+/// The release of Helm's repo made once for the word's model (CC BY-NC-SA 4.0, see the README).
+const HELM_RELEASE: &str = "https://github.com/blakazulu/helm/releases/download/wake-model-v1/";
+const PINNED: [(&str, &str, u64, &str); 3] = [
+    (MEL_FILE, OWW_RELEASE, 1_087_958, "ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f"),
+    (EMB_FILE, OWW_RELEASE, 1_326_578, "70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f"),
+    (WORD_FILE, HELM_RELEASE, 859_403, "26b5f3233775aafbae741de94ca13c29cf638888f6c85b5d4df6cbeaa327f870"),
+];
+/// The page hears of a download's progress at most this often (and once at its end).
+const PROGRESS_EVERY: Duration = Duration::from_millis(100);
+/// Helm's start never waits on the network: the download of a new PC starts this long after the
+/// page is up.
+const START_DELAY: Duration = Duration::from_secs(3);
+/// The piece a download reads at a time.
+const PIECE: usize = 64 * 1024;
+
+/// The three files as Helm downloads them.
+pub fn pins() -> Vec<Pin> {
+    PINNED
+        .iter()
+        .map(|&(name, base, size, sha)| Pin { name, url: format!("{base}{name}"), size, sha256: sha.to_string() })
+        .collect()
+}
+
+/// Sandbox mode: the pins the tests give in `<from>\pins.json` (`{"<file>": {"size": n,
+/// "sha256": "<hex>"}}`), each file it does not name keeping its real pin.
+fn pins_in(from: &Path) -> Vec<Pin> {
+    let mut all = pins();
+    let Ok(text) = std::fs::read_to_string(from.join("pins.json")) else { return all };
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(&text) else { return all };
+    for p in &mut all {
+        let Some(e) = v.get(p.name) else { continue };
+        if let Some(n) = e.get("size").and_then(|n| n.as_u64()) {
+            p.size = n;
+        }
+        if let Some(h) = e.get("sha256").and_then(|h| h.as_str()) {
+            p.sha256 = h.to_ascii_lowercase();
+        }
+    }
+    all
+}
+
+/// Why a download did not bring the files: the page's reason word.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// No connection, or it broke off.
+    Offline,
+    /// The address or a redirect is not allowed, or the server refused (a proxy, a missing file).
+    Blocked,
+    /// The file is not the pinned one (its size or its SHA-256).
+    Mismatch,
+    /// The wake folder could not be written.
+    Disk,
+    /// The switch was turned off, or Helm is closing.
+    Cancelled,
+}
+
+impl Reason {
+    pub fn word(self) -> &'static str {
+        match self {
+            Reason::Offline => "offline",
+            Reason::Blocked => "blocked",
+            Reason::Mismatch => "mismatch",
+            Reason::Disk => "disk",
+            Reason::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// Where a download takes a file from: it writes the file to `part`, calling `got` with the
+/// bytes so far, and stops when `cancel` is set.
+pub trait Source: Send + Sync {
+    fn get(&self, pin: &Pin, part: &Path, cancel: &AtomicBool, got: &mut dyn FnMut(u64)) -> Result<(), Reason>;
+}
+
+/// The real download: HTTPS to GitHub only, every redirect checked (update.rs's policy).
+pub struct HttpSource {
+    pub policy: crate::update::Policy,
+}
+
+impl Source for HttpSource {
+    fn get(&self, pin: &Pin, part: &Path, cancel: &AtomicBool, got: &mut dyn FnMut(u64)) -> Result<(), Reason> {
+        use crate::update::DownloadError as E;
+        crate::update::fetch_pinned(&pin.url, pin.size, &pin.sha256, part, &self.policy, cancel, got).map_err(|e| match e {
+            E::Refused | E::Status => Reason::Blocked,
+            E::Network => Reason::Offline,
+            E::Size | E::Checksum => Reason::Mismatch,
+            E::Disk => Reason::Disk,
+            E::Cancelled => Reason::Cancelled,
+        })
+    }
+}
+
+/// Sandbox mode's download: a copy from the tests' folder (`HELM_E2E_WAKE_SRC`), never the
+/// network. No folder, or no such file in it, is `offline`.
+pub struct CopySource {
+    pub from: Option<PathBuf>,
+    /// A pause after every piece (`HELM_E2E_WAKE_SLOW`).
+    pub slow: Duration,
+}
+
+impl Source for CopySource {
+    fn get(&self, pin: &Pin, part: &Path, cancel: &AtomicBool, got: &mut dyn FnMut(u64)) -> Result<(), Reason> {
+        use std::io::{Read, Write};
+        let from = self.from.as_ref().ok_or(Reason::Offline)?;
+        let mut src = std::fs::File::open(from.join(pin.name)).map_err(|_| Reason::Offline)?;
+        let mut out = std::fs::File::create(part).map_err(|_| Reason::Disk)?;
+        let mut buf = vec![0u8; PIECE];
+        let mut total = 0u64;
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                return Err(Reason::Cancelled);
+            }
+            let n = src.read(&mut buf).map_err(|_| Reason::Offline)?;
+            if n == 0 {
+                break;
+            }
+            total += n as u64;
+            if total > pin.size {
+                return Err(Reason::Mismatch);
+            }
+            out.write_all(&buf[..n]).map_err(|_| Reason::Disk)?;
+            got(total);
+            if !self.slow.is_zero() {
+                std::thread::sleep(self.slow);
+            }
+        }
+        out.flush().map_err(|_| Reason::Disk)
+    }
+}
+
+/// Downloads the files of `pins` that are missing in `dir` (a file already there is never
+/// fetched again, whatever it holds), one by one: each to `<name>.part`, checked against its
+/// size and SHA-256, then renamed into place. Any failure removes the `.part` file and ends the
+/// download (with the file it was on). `progress` gets the file, the bytes so far of all of them
+/// and the total. Answers the bytes fetched.
+pub fn fetch_into(
+    dir: &Path,
+    pins: &[Pin],
+    source: &dyn Source,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(&'static str, u64, u64),
+) -> Result<u64, (Reason, Option<&'static str>)> {
+    let missing = missing_in(dir);
+    let todo: Vec<&Pin> = pins.iter().filter(|p| missing.contains(&p.name)).collect();
+    if todo.is_empty() {
+        return Ok(0);
+    }
+    std::fs::create_dir_all(dir).map_err(|_| (Reason::Disk, None))?;
+    let total: u64 = todo.iter().map(|p| p.size).sum();
+    let mut base = 0u64;
+    for pin in todo {
+        if cancel.load(Ordering::Acquire) {
+            return Err((Reason::Cancelled, Some(pin.name)));
+        }
+        let part = dir.join(format!("{}.part", pin.name));
+        let t = Instant::now();
+        let r = source
+            .get(pin, &part, cancel, &mut |n| progress(pin.name, base + n.min(pin.size), total))
+            .and_then(|()| if crate::update::file_matches(&part, &pin.sha256, pin.size) { Ok(()) } else { Err(Reason::Mismatch) })
+            .and_then(|()| {
+                let to = dir.join(pin.name);
+                // an empty file of that name counted as missing
+                let _ = std::fs::remove_file(&to);
+                std::fs::rename(&part, &to).map_err(|_| Reason::Disk)
+            });
+        if let Err(r) = r {
+            let _ = std::fs::remove_file(&part);
+            return Err((r, Some(pin.name)));
+        }
+        base += pin.size;
+        progress(pin.name, base, total);
+        tracing::info!(area = "nova", file = pin.name, bytes = pin.size, ms = t.elapsed().as_millis() as u64, "nova wake file fetched");
+    }
+    Ok(base)
 }
 
 // ---- the models -----------------------------------------------------------------------------
@@ -706,6 +903,16 @@ pub enum WakeEvent {
     /// The listener's state changed (the words of `WakeInfo::state` but `nomodel`), so
     /// Settings > Nova shows it at once.
     State { s: &'static str },
+    /// The model files' download goes on: the file it is on, the bytes so far of all of them and
+    /// their total (at most every `PROGRESS_EVERY`, and at the end).
+    Fetch { file: &'static str, done: u64, total: u64 },
+    /// The download brought every file; the listener starts as the switch says.
+    #[serde(rename = "fetch_ok")]
+    FetchOk,
+    /// The download ended without the files: `offline`, `blocked`, `mismatch`, `disk`, or
+    /// `cancelled` (the switch went off; nothing to show).
+    #[serde(rename = "fetch_failed")]
+    FetchFailed { reason: &'static str },
 }
 
 /// The page's channel; false once it is gone.
@@ -754,6 +961,31 @@ pub struct WakeInfo {
     pub wakes: u32,
     /// The 80 ms pieces scored since Helm started (a count; the tests wait on it).
     pub chunks: u64,
+    /// The model files' download.
+    pub fetch: FetchInfo,
+}
+
+/// The model files' download, as Settings > Nova shows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct FetchInfo {
+    /// A download runs.
+    pub running: bool,
+    /// Its bytes so far, and the total of the files it fetches.
+    pub done: u64,
+    pub total: u64,
+    /// Why the last one failed (its reason word), until the next one starts.
+    pub failed: Option<&'static str>,
+}
+
+/// The download the commands share with its thread.
+#[derive(Default)]
+struct FetchState {
+    running: bool,
+    /// Set to stop the running one.
+    cancel: Option<Arc<AtomicBool>>,
+    done: u64,
+    total: u64,
+    failed: Option<Reason>,
 }
 
 /// A wake brings Helm's window to the front before the page hears of it.
@@ -796,6 +1028,12 @@ struct Shared {
     tail_cv: Condvar,
     /// Sandbox mode's audio (`nova_wake_feed`).
     feed: Arc<Mutex<VecDeque<f32>>>,
+    /// The model files' download (at most one).
+    fetch: Mutex<FetchState>,
+    /// The download of Helm's start was looked at (once per run).
+    start_tried: AtomicBool,
+    /// Helm is closing: no download starts.
+    closed: AtomicBool,
 }
 
 impl Shared {
@@ -972,15 +1210,19 @@ impl Default for Wake {
                 tail: Mutex::new(Tail::default()),
                 tail_cv: Condvar::new(),
                 feed: Arc::new(Mutex::new(VecDeque::new())),
+                fetch: Mutex::new(FetchState::default()),
+                start_tried: AtomicBool::new(false),
+                closed: AtomicBool::new(false),
             }),
             run: Mutex::new(None),
         }
     }
 }
 
-/// The files Helm would load: sandbox mode with `HELM_E2E_WAKE=1` needs none.
+/// The files Helm would load: sandbox mode with `HELM_E2E_WAKE=1` needs none, unless the tests
+/// gave a folder for the fake download (`HELM_E2E_WAKE_SRC`): then they are fetched first.
 fn missing_now() -> Vec<&'static str> {
-    if e2e::fake_wake() { Vec::new() } else { missing_in(&dir()) }
+    if e2e::fake_wake() && !e2e::wake_src_set() { Vec::new() } else { missing_in(&dir()) }
 }
 
 /// The one listening Helm on this PC: a named mutex, held by the listener's thread for as long
@@ -1167,21 +1409,149 @@ impl Wake {
             state,
             wakes: self.shared.wakes.load(Ordering::Acquire),
             chunks: self.shared.chunks.load(Ordering::Acquire),
+            fetch: self.fetch_info(),
         }
     }
 
-    /// Saves the switch as the user's choice (it stays so across restarts). Turning it on
-    /// without the model files is refused (`ENOMODEL`).
-    pub fn set(&self, on: bool, busy: Busy) -> Result<WakeInfo, String> {
-        if on && !missing_now().is_empty() {
-            return Err("ENOMODEL".into());
-        }
+    fn fetch_info(&self) -> FetchInfo {
+        let f = lock(&self.shared.fetch);
+        FetchInfo { running: f.running, done: f.done, total: f.total, failed: f.failed.map(Reason::word) }
+    }
+
+    /// Saves the switch as the user's choice (it stays so across restarts). Turned on without
+    /// the model files, it downloads them (`fetch`); turned off, a running download stops.
+    pub fn set(self: &Arc<Self>, on: bool, busy: Busy) -> Result<WakeInfo, String> {
         settings::update(|s| {
             s.nova_wake.on = on;
             s.nova_wake.chosen = true;
             Ok(())
         })?;
-        Ok(self.apply(busy, false))
+        if !on {
+            self.fetch_cancel();
+        }
+        let i = self.apply(busy.clone(), false);
+        if on && !i.installed {
+            return Ok(self.fetch(busy));
+        }
+        Ok(i)
+    }
+
+    /// Downloads the missing model files (the switch on, Try again, Nova's `nova_settings`),
+    /// then starts the listener as the switch says. One download at a time: a second request
+    /// joins the running one. Nothing happens while the switch is off, when nothing is missing
+    /// or when Helm is closing. Sandbox mode never touches the network (`CopySource`).
+    pub fn fetch(self: &Arc<Self>, busy: Busy) -> WakeInfo {
+        if self.shared.closed.load(Ordering::Acquire) || !settings::load().nova_wake.is_on() || missing_now().is_empty() {
+            return self.info();
+        }
+        let (pins, source): (Vec<Pin>, Box<dyn Source>) = if e2e::active() {
+            let from = e2e::wake_src();
+            let pins = from.as_deref().map(pins_in).unwrap_or_else(pins);
+            (pins, Box::new(CopySource { from, slow: e2e::wake_slow() }))
+        } else {
+            (pins(), Box::new(HttpSource { policy: crate::update::Policy::real() }))
+        };
+        let me = self.clone();
+        if !self.fetch_in(dir(), pins, source, Box::new(move |ok| if ok { me.apply(busy, false); })) {
+            tracing::info!(area = "nova", "nova wake fetch joins the running one");
+        }
+        self.info()
+    }
+
+    /// Helm's start: with the switch on and a file missing, the download starts by itself a
+    /// moment later (`START_DELAY`, so the start never waits on it), once per run; a failure
+    /// waits for Try again or the next start.
+    pub fn fetch_at_start(self: &Arc<Self>, busy: Busy) {
+        if self.shared.start_tried.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        if !settings::load().nova_wake.is_on() || missing_now().is_empty() {
+            return;
+        }
+        let me = self.clone();
+        let delay = if e2e::active() { Duration::ZERO } else { START_DELAY };
+        let spawned = std::thread::Builder::new().name("nova-wake-start".into()).spawn(move || {
+            std::thread::sleep(delay);
+            tracing::info!(area = "nova", "nova wake fetch at start");
+            me.fetch(busy);
+        });
+        if spawned.is_err() {
+            tracing::warn!(area = "nova", "nova wake fetch at start did not start");
+        }
+    }
+
+    /// Stops a running download. True when one ran.
+    pub fn fetch_cancel(&self) -> bool {
+        let f = lock(&self.shared.fetch);
+        let Some(c) = f.cancel.as_ref() else { return false };
+        c.store(true, Ordering::Release);
+        drop(f);
+        tracing::info!(area = "nova", "nova wake fetch cancelled");
+        true
+    }
+
+    /// Starts a download of the files of `pins` missing in `dir` on its own thread; `then` gets
+    /// whether all came. False when one runs already (this one joins it) or no thread started.
+    fn fetch_in(&self, dir: PathBuf, pins: Vec<Pin>, source: Box<dyn Source>, then: Box<dyn FnOnce(bool) + Send>) -> bool {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let missing = missing_in(&dir);
+        let todo: Vec<&Pin> = pins.iter().filter(|p| missing.contains(&p.name)).collect();
+        let (files, total) = (todo.len(), todo.iter().map(|p| p.size).sum::<u64>());
+        {
+            let mut f = lock(&self.shared.fetch);
+            if f.running {
+                return false;
+            }
+            *f = FetchState { running: true, cancel: Some(cancel.clone()), done: 0, total, failed: None };
+        }
+        tracing::info!(area = "nova", files, bytes = total, "nova wake fetch");
+        let shared = self.shared.clone();
+        let spawned = std::thread::Builder::new().name("nova-wake-fetch".into()).spawn(move || {
+            let t = Instant::now();
+            let mut told: Option<Instant> = None;
+            let r = std::panic::catch_unwind(AssertUnwindSafe(|| {
+                fetch_into(&dir, &pins, &*source, &cancel, &mut |file, done, total| {
+                    lock(&shared.fetch).done = done;
+                    // the page hears at most every PROGRESS_EVERY, and the end
+                    let now = Instant::now();
+                    if done >= total || told.is_none_or(|w| now.duration_since(w) >= PROGRESS_EVERY) {
+                        told = Some(now);
+                        shared.tell(WakeEvent::Fetch { file, done, total });
+                    }
+                })
+            }))
+            .unwrap_or(Err((Reason::Disk, None)));
+            // the log first, so a test that sees the end finds its line
+            let ms = t.elapsed().as_millis() as u64;
+            match r {
+                Ok(bytes) => tracing::info!(area = "nova", bytes, ms, "nova wake fetch done"),
+                Err((Reason::Cancelled, file)) => tracing::info!(area = "nova", file = file.unwrap_or("-"), ms, "nova wake fetch stopped"),
+                Err((reason, file)) => {
+                    tracing::warn!(area = "nova", reason = reason.word(), file = file.unwrap_or("-"), ms, "nova wake fetch failed")
+                }
+            }
+            {
+                let mut f = lock(&shared.fetch);
+                f.running = false;
+                f.cancel = None;
+                f.failed = match r {
+                    Err((reason, _)) if reason != Reason::Cancelled => Some(reason),
+                    _ => None,
+                };
+            }
+            then(r.is_ok());
+            shared.tell(match r {
+                Ok(_) => WakeEvent::FetchOk,
+                Err((reason, _)) => WakeEvent::FetchFailed { reason: reason.word() },
+            });
+        });
+        if spawned.is_err() {
+            let mut f = lock(&self.shared.fetch);
+            (f.running, f.cancel, f.failed) = (false, None, Some(Reason::Disk));
+            tracing::warn!(area = "nova", "nova wake fetch thread did not start");
+            return false;
+        }
+        true
     }
 
     /// Ends the running listener and waits for it (the caller holds `run`).
@@ -1236,8 +1606,10 @@ impl Wake {
         self.info()
     }
 
-    /// Helm is closing: the listener ends.
+    /// Helm is closing: the listener ends, and so does a download.
     pub fn stop(&self) {
+        self.shared.closed.store(true, Ordering::Release);
+        self.fetch_cancel();
         self.end(&mut lock(&self.run));
         self.shared.set_state(ST_OFF);
     }
@@ -1467,6 +1839,277 @@ mod tests {
         std::fs::remove_dir(dir.path().join(WORD_FILE)).unwrap();
         std::fs::write(dir.path().join(WORD_FILE), b"x").unwrap();
         assert!(missing_in(dir.path()).is_empty());
+    }
+
+    // ---- the download: no test here reaches the network -----------------------------------------
+
+    fn sha_hex(bytes: &[u8]) -> String {
+        use sha2::{Digest, Sha256};
+        Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// A pin for `bytes` under `name` (an address no test ever asks for).
+    fn pin_for(name: &'static str, bytes: &[u8]) -> Pin {
+        Pin { name, url: format!("https://github.com/test/{name}"), size: bytes.len() as u64, sha256: sha_hex(bytes) }
+    }
+
+    /// A download from memory: what each file brings, how often it was asked, and a gate that
+    /// holds it until opened (or cancelled).
+    struct Mem {
+        bytes: std::collections::HashMap<&'static str, Vec<u8>>,
+        calls: Arc<AtomicU32>,
+        gate: Arc<(Mutex<bool>, Condvar)>,
+    }
+
+    impl Mem {
+        fn new(files: &[(&'static str, &[u8])]) -> Mem {
+            Mem {
+                bytes: files.iter().map(|(n, b)| (*n, b.to_vec())).collect(),
+                calls: Arc::default(),
+                gate: Arc::new((Mutex::new(true), Condvar::new())),
+            }
+        }
+        fn shut(self) -> Mem {
+            *lock(&self.gate.0) = false;
+            self
+        }
+    }
+
+    fn open_gate(gate: &(Mutex<bool>, Condvar)) {
+        *lock(&gate.0) = true;
+        gate.1.notify_all();
+    }
+
+    impl Source for Mem {
+        fn get(&self, pin: &Pin, part: &Path, cancel: &AtomicBool, got: &mut dyn FnMut(u64)) -> Result<(), Reason> {
+            self.calls.fetch_add(1, Ordering::AcqRel);
+            let mut open = lock(&self.gate.0);
+            while !*open {
+                if cancel.load(Ordering::Acquire) {
+                    return Err(Reason::Cancelled);
+                }
+                open = self.gate.1.wait_timeout(open, Duration::from_millis(10)).unwrap().0;
+            }
+            drop(open);
+            let b = self.bytes.get(pin.name).ok_or(Reason::Offline)?;
+            std::fs::write(part, b).map_err(|_| Reason::Disk)?;
+            got(b.len() as u64);
+            Ok(())
+        }
+    }
+
+    const MEL: &[u8] = b"mel model bytes";
+    const EMBB: &[u8] = b"embedding model bytes";
+    const WORD: &[u8] = b"hey nova model";
+
+    fn test_pins() -> Vec<Pin> {
+        vec![pin_for(MEL_FILE, MEL), pin_for(EMB_FILE, EMBB), pin_for(WORD_FILE, WORD)]
+    }
+
+    fn no_parts(dir: &Path) -> bool {
+        std::fs::read_dir(dir).map(|r| r.flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".part"))).unwrap_or(true)
+    }
+
+    #[test]
+    fn the_pins_are_the_three_files_from_github_over_https() {
+        let p = pins();
+        assert_eq!(p.iter().map(|p| p.name).collect::<Vec<_>>(), FILES.to_vec());
+        for pin in &p {
+            assert!(crate::update::host_allowed(&pin.url, &crate::update::Policy::real()), "{}", pin.name);
+            assert!(pin.url.ends_with(&format!("/{}", pin.name)), "{}", pin.url);
+            assert!(pin.sha256.len() == 64 && pin.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
+        }
+        assert!(p[0].url.starts_with("https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/"));
+        assert!(p[2].url.starts_with("https://github.com/blakazulu/helm/releases/download/wake-model-v1/"));
+        // about 3.3 MB in all, as the row says
+        assert_eq!(p.iter().map(|p| p.size).sum::<u64>(), 3_273_939);
+    }
+
+    #[test]
+    fn the_download_puts_every_missing_file_in_place_and_says_how_far_it_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let wake = dir.path().join("wake");
+        let src = Mem::new(&[(MEL_FILE, MEL), (EMB_FILE, EMBB), (WORD_FILE, WORD)]);
+        let mut seen = Vec::new();
+        let got = fetch_into(&wake, &test_pins(), &src, &AtomicBool::new(false), &mut |f, d, t| seen.push((f, d, t)));
+        let total = (MEL.len() + EMBB.len() + WORD.len()) as u64;
+        assert_eq!(got, Ok(total));
+        assert!(missing_in(&wake).is_empty());
+        assert_eq!(std::fs::read(wake.join(WORD_FILE)).unwrap(), WORD);
+        assert!(no_parts(&wake));
+        assert_eq!(seen.last(), Some(&(WORD_FILE, total, total)));
+        assert!(seen.windows(2).all(|w| w[0].1 <= w[1].1), "never goes back");
+    }
+
+    #[test]
+    fn files_already_there_are_never_fetched_again() {
+        let dir = tempfile::tempdir().unwrap();
+        // the user's own classifier under the word's name: kept as it is, though it is not the pinned one
+        std::fs::write(dir.path().join(WORD_FILE), b"my own classifier").unwrap();
+        std::fs::write(dir.path().join(MEL_FILE), MEL).unwrap();
+        std::fs::write(dir.path().join(EMB_FILE), EMBB).unwrap();
+        let src = Mem::new(&[]);
+        assert_eq!(fetch_into(dir.path(), &test_pins(), &src, &AtomicBool::new(false), &mut |_, _, _| {}), Ok(0));
+        assert_eq!(src.calls.load(Ordering::Acquire), 0);
+        assert_eq!(std::fs::read(dir.path().join(WORD_FILE)).unwrap(), b"my own classifier");
+        // one missing: only that one
+        std::fs::remove_file(dir.path().join(EMB_FILE)).unwrap();
+        let src = Mem::new(&[(EMB_FILE, EMBB)]);
+        assert_eq!(fetch_into(dir.path(), &test_pins(), &src, &AtomicBool::new(false), &mut |_, _, _| {}), Ok(EMBB.len() as u64));
+        assert_eq!(src.calls.load(Ordering::Acquire), 1);
+        assert!(missing_in(dir.path()).is_empty());
+    }
+
+    #[test]
+    fn a_file_that_is_not_the_pinned_one_is_removed_and_the_download_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        // the right size, other bytes: the hash does not match
+        let src = Mem::new(&[(MEL_FILE, MEL), (EMB_FILE, b"embedding model BYTES"), (WORD_FILE, WORD)]);
+        let r = fetch_into(dir.path(), &test_pins(), &src, &AtomicBool::new(false), &mut |_, _, _| {});
+        assert_eq!(r, Err((Reason::Mismatch, Some(EMB_FILE))));
+        assert!(no_parts(dir.path()), "the .part file is removed");
+        assert!(!dir.path().join(EMB_FILE).exists());
+        assert_eq!(missing_in(dir.path()), vec![EMB_FILE, WORD_FILE], "the first stays, the rest is not fetched");
+        // another size: the same
+        let src = Mem::new(&[(EMB_FILE, b"short")]);
+        let r = fetch_into(dir.path(), &test_pins(), &src, &AtomicBool::new(false), &mut |_, _, _| {});
+        assert_eq!(r, Err((Reason::Mismatch, Some(EMB_FILE))));
+        assert!(no_parts(dir.path()));
+        // a file that does not come: offline, nothing left behind
+        let r = fetch_into(dir.path(), &test_pins(), &Mem::new(&[]), &AtomicBool::new(false), &mut |_, _, _| {});
+        assert_eq!(r, Err((Reason::Offline, Some(EMB_FILE))));
+        assert!(no_parts(dir.path()));
+    }
+
+    #[test]
+    fn an_address_outside_the_policy_is_refused_before_any_request() {
+        let dir = tempfile::tempdir().unwrap();
+        let http = HttpSource { policy: crate::update::Policy::real() };
+        for url in ["https://evil.example/hey_nova.onnx", "http://github.com/x/hey_nova.onnx", "https://github.com.evil.io/x", "https://github.com:8443/x"] {
+            let pin = Pin { url: url.into(), ..pin_for(WORD_FILE, WORD) };
+            let r = fetch_into(dir.path(), &[pin], &http, &AtomicBool::new(false), &mut |_, _, _| {});
+            assert_eq!(r, Err((Reason::Blocked, Some(WORD_FILE))), "{url}");
+            assert!(no_parts(dir.path()) && !dir.path().join(WORD_FILE).exists());
+        }
+    }
+
+    #[test]
+    fn the_sandbox_copies_from_the_tests_folder_and_without_it_is_offline() {
+        let dir = tempfile::tempdir().unwrap();
+        let (from, to) = (dir.path().join("src"), dir.path().join("wake"));
+        std::fs::create_dir_all(&from).unwrap();
+        // no folder named: offline
+        let none = CopySource { from: None, slow: Duration::ZERO };
+        assert_eq!(fetch_into(&to, &test_pins(), &none, &AtomicBool::new(false), &mut |_, _, _| {}), Err((Reason::Offline, Some(MEL_FILE))));
+        // a folder without the files: offline
+        let copy = CopySource { from: Some(from.clone()), slow: Duration::ZERO };
+        assert_eq!(fetch_into(&to, &test_pins(), &copy, &AtomicBool::new(false), &mut |_, _, _| {}), Err((Reason::Offline, Some(MEL_FILE))));
+        // the files and their pins.json: copied, checked and in place
+        std::fs::write(from.join(MEL_FILE), MEL).unwrap();
+        std::fs::write(from.join(EMB_FILE), EMBB).unwrap();
+        std::fs::write(from.join(WORD_FILE), WORD).unwrap();
+        let json = serde_json::json!({
+            MEL_FILE: {"size": MEL.len(), "sha256": sha_hex(MEL)},
+            EMB_FILE: {"size": EMBB.len(), "sha256": sha_hex(EMBB).to_uppercase()},
+            WORD_FILE: {"size": WORD.len(), "sha256": sha_hex(WORD)},
+        });
+        std::fs::write(from.join("pins.json"), json.to_string()).unwrap();
+        let p = pins_in(&from);
+        let sums = |v: &[Pin]| v.iter().map(|p| (p.name, p.size, p.sha256.clone())).collect::<Vec<_>>();
+        assert_eq!(sums(&p), sums(&test_pins()), "the tests' sizes and hashes, lower case");
+        assert!(fetch_into(&to, &p, &copy, &AtomicBool::new(false), &mut |_, _, _| {}).is_ok());
+        assert!(missing_in(&to).is_empty() && no_parts(&to));
+        // without pins.json the real pins hold
+        std::fs::remove_file(from.join("pins.json")).unwrap();
+        assert_eq!(pins_in(&from), pins());
+    }
+
+    /// Waits for the download's end and answers the events the page got.
+    fn fetched(wake: &Wake, events: &Arc<Mutex<Vec<WakeEvent>>>) -> Vec<WakeEvent> {
+        until("the download's end", || !wake.fetch_info().running);
+        until("its last event", || lock(events).iter().any(|e| matches!(e, WakeEvent::FetchOk | WakeEvent::FetchFailed { .. })));
+        lock(events).clone()
+    }
+
+    fn watched() -> (Wake, Arc<Mutex<Vec<WakeEvent>>>) {
+        let wake = Wake::default();
+        let events: Arc<Mutex<Vec<WakeEvent>>> = Arc::default();
+        let e = events.clone();
+        wake.watch(Box::new(move |ev| {
+            lock(&e).push(ev);
+            true
+        }));
+        (wake, events)
+    }
+
+    #[test]
+    fn a_second_download_joins_the_running_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (wake, events) = watched();
+        let src = Mem::new(&[(MEL_FILE, MEL), (EMB_FILE, EMBB), (WORD_FILE, WORD)]).shut();
+        let (calls, gate) = (src.calls.clone(), src.gate.clone());
+        let thens = Arc::new(AtomicU32::new(0));
+        let t = thens.clone();
+        let then = move || -> Box<dyn FnOnce(bool) + Send> {
+            let t = t.clone();
+            Box::new(move |ok| {
+                assert!(ok);
+                t.fetch_add(1, Ordering::AcqRel);
+            })
+        };
+        assert!(wake.fetch_in(dir.path().to_path_buf(), test_pins(), Box::new(src), then()));
+        until("the first file asked for", || calls.load(Ordering::Acquire) == 1);
+        let info = wake.fetch_info();
+        assert!(info.running && info.total == (MEL.len() + EMBB.len() + WORD.len()) as u64 && info.failed.is_none(), "{info:?}");
+        // a second request while it runs starts nothing of its own
+        let again = Mem::new(&[]);
+        let again_calls = again.calls.clone();
+        assert!(!wake.fetch_in(dir.path().to_path_buf(), test_pins(), Box::new(again), then()));
+        open_gate(&gate);
+        let ev = fetched(&wake, &events);
+        assert_eq!((calls.load(Ordering::Acquire), again_calls.load(Ordering::Acquire), thens.load(Ordering::Acquire)), (3, 0, 1));
+        assert_eq!(ev.last(), Some(&WakeEvent::FetchOk));
+        let total = (MEL.len() + EMBB.len() + WORD.len()) as u64;
+        assert!(ev.contains(&WakeEvent::Fetch { file: WORD_FILE, done: total, total }), "the end is told: {ev:?}");
+        assert_eq!(wake.fetch_info(), FetchInfo { running: false, done: total, total, failed: None });
+        assert!(missing_in(dir.path()).is_empty());
+        // all there: a new request has nothing to fetch and asks nobody
+        let idle = Mem::new(&[]);
+        let idle_calls = idle.calls.clone();
+        lock(&events).clear();
+        assert!(wake.fetch_in(dir.path().to_path_buf(), test_pins(), Box::new(idle), Box::new(|_| {})));
+        assert_eq!(fetched(&wake, &events).last(), Some(&WakeEvent::FetchOk));
+        assert_eq!(idle_calls.load(Ordering::Acquire), 0);
+    }
+
+    #[test]
+    fn a_failed_download_says_why_and_a_cancelled_one_says_nothing_is_wrong() {
+        let dir = tempfile::tempdir().unwrap();
+        let (wake, events) = watched();
+        assert!(wake.fetch_in(dir.path().to_path_buf(), test_pins(), Box::new(Mem::new(&[])), Box::new(|ok| assert!(!ok))));
+        assert_eq!(fetched(&wake, &events).last(), Some(&WakeEvent::FetchFailed { reason: "offline" }));
+        assert_eq!(wake.fetch_info().failed, Some("offline"));
+        // the switch goes off half way: it stops, nothing is left behind, and no failure shows
+        lock(&events).clear();
+        let src = Mem::new(&[(MEL_FILE, MEL)]).shut();
+        let calls = src.calls.clone();
+        assert!(wake.fetch_in(dir.path().to_path_buf(), test_pins(), Box::new(src), Box::new(|ok| assert!(!ok))));
+        assert_eq!(wake.fetch_info().failed, None, "a new download forgets the old failure");
+        until("the download runs", || calls.load(Ordering::Acquire) == 1);
+        assert!(wake.fetch_cancel());
+        assert_eq!(fetched(&wake, &events).last(), Some(&WakeEvent::FetchFailed { reason: "cancelled" }));
+        assert_eq!(wake.fetch_info().failed, None);
+        assert!(!wake.fetch_cancel(), "nothing runs now");
+        assert!(no_parts(dir.path()) && missing_in(dir.path()) == FILES.to_vec());
+    }
+
+    #[test]
+    fn the_page_hears_the_download_as_json_words() {
+        let j = |e: WakeEvent| serde_json::to_value(e).unwrap();
+        assert_eq!(j(WakeEvent::Fetch { file: WORD_FILE, done: 5, total: 9 }), serde_json::json!({"t": "fetch", "file": "hey_nova.onnx", "done": 5, "total": 9}));
+        assert_eq!(j(WakeEvent::FetchOk), serde_json::json!({"t": "fetch_ok"}));
+        assert_eq!(j(WakeEvent::FetchFailed { reason: "mismatch" }), serde_json::json!({"t": "fetch_failed", "reason": "mismatch"}));
+        assert_eq!(j(WakeEvent::Wake), serde_json::json!({"t": "wake"}));
     }
 
     #[test]
@@ -1700,6 +2343,7 @@ mod tests {
             match e {
                 WakeEvent::Wake => lock(&o2).push("event"),
                 WakeEvent::State { s } => lock(&seen).push(s),
+                WakeEvent::Fetch { .. } | WakeEvent::FetchOk | WakeEvent::FetchFailed { .. } => {}
             }
             true
         }));

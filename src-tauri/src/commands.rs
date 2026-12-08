@@ -2071,8 +2071,9 @@ fn wake_front(window: &tauri::WebviewWindow) {
 
 /// The page is ready for wakes: `on_event` gets `{t:'wake'}` each time the phrase is heard (a new
 /// channel replaces the old), and the listener starts when its switch is on and the model files
-/// are there. A wake first brings this window to the front (`wake_front`). Answers the switch,
-/// the files and the state.
+/// are there. With the switch on and a file missing, the download starts by itself a moment
+/// later, once per run (`fetch_at_start`; its progress comes on the same channel). A wake first
+/// brings this window to the front (`wake_front`). Answers the switch, the files and the state.
 #[tauri::command]
 pub async fn nova_wake_watch(
     window: tauri::WebviewWindow,
@@ -2086,7 +2087,27 @@ pub async fn nova_wake_watch(
             wake.on_wake(Box::new(move || wake_front(&window)));
             wake.watch(Box::new(move |e| on_event.send(e).is_ok()));
             let i = wake.apply(wake_busy(&session), false);
+            wake.fetch_at_start(wake_busy(&session));
             kv.num("on", i.on).num("missing", i.missing.len()).str("state", i.state);
+            Ok(i)
+        })
+    })
+    .await?
+}
+
+/// Downloads the wake word's missing model files (Settings > Nova's Try again): one download at
+/// a time, a second call joins the running one; its progress and end come on the wake channel.
+/// Nothing while the switch is off. Answers the switch, the files and the state.
+#[tauri::command]
+pub async fn nova_wake_fetch(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    wake: tauri::State<'_, Arc<nova_wake::Wake>>,
+) -> Result<nova_wake::WakeInfo, String> {
+    let (session, wake) = (state.inner().clone(), wake.inner().clone());
+    blocking(move || {
+        timed_with("nova", "wake fetch", OkLevel::Info, |kv| {
+            let i = wake.fetch(wake_busy(&session));
+            kv.num("on", i.on).num("missing", i.missing.len()).num("running", i.fetch.running);
             Ok(i)
         })
     })
@@ -2102,8 +2123,8 @@ pub async fn nova_wake_get(wake: tauri::State<'_, Arc<nova_wake::Wake>>) -> Resu
 }
 
 /// Turns the wake word on or off (Settings > Nova's switch, Nova's own `nova_settings`): saved
-/// in Helm's settings file, and the listener starts or ends at once. `ENOMODEL` when turned on
-/// without the model files.
+/// in Helm's settings file, and the listener starts or ends at once. Turned on without the model
+/// files, they are downloaded first; turned off, a running download stops.
 #[tauri::command]
 pub async fn nova_wake_set(
     state: tauri::State<'_, Arc<nova_session::Nova>>,

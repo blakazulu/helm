@@ -547,6 +547,7 @@ pub fn run() {
             commands::nova_wake_watch,
             commands::nova_wake_get,
             commands::nova_wake_set,
+            commands::nova_wake_fetch,
             commands::nova_wake_hold,
             commands::nova_wake_folder,
             commands::nova_wake_feed,

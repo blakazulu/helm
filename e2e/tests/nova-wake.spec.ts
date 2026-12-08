@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
@@ -10,18 +11,24 @@ import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
  * "Hey Nova", the wake word (Settings > Nova, "Wake on Hey Nova"; Rust nova_wake.rs). On until the user chooses (the
  * user, 2026-12-07; an old saved off the user never chose counts as on). The app listens only while the switch is on,
  * the model files are there and a Google AI key is saved, on this PC (the microphone in shared mode, three small models), and a wake starts the
- * same talk as a click on Nova. The models are not part of Helm: it looks for melspectrogram.onnx,
- * embedding_model.onnx and hey_nova.onnx in <data>\wake and says "Wake word model not installed" with Open folder
- * when one is missing. Sandbox mode never opens a microphone: its listener hears only what nova_wake_feed feeds it,
- * and with HELM_E2E_WAKE=1 a loud feed stands in for the phrase (no models needed). The demo has no microphone: the
- * switch shows there, off and disabled.
+ * same talk as a click on Nova. The models are not part of Helm: it reads melspectrogram.onnx,
+ * embedding_model.onnx and hey_nova.onnx from <data>\wake and downloads the missing ones on first use (by itself a
+ * moment after its start with the switch on, once per run; the switch, Try again and Nova's nova_settings too), each
+ * pinned by size and SHA-256. The row shows it as round 49 A: a note under the description and a thin bar; a failure
+ * says why with Try again. Sandbox mode never touches the network: its download copies from HELM_E2E_WAKE_SRC (no such
+ * variable: it fails as offline), checked against that folder's pins.json, HELM_E2E_WAKE_SLOW slowing it down. Sandbox
+ * mode never opens a microphone: its listener hears only what nova_wake_feed feeds it, and with HELM_E2E_WAKE=1 a loud
+ * feed stands in for the phrase (no models needed). The demo has no microphone: the switch shows there, off and
+ * disabled.
  * Nothing here waits a fixed time: `chunks` (the 80 ms pieces the listener scored) says when a feed was heard, and that
  * a feed was not. A wake talk is checked through Rust's log (counts and timings only): the chime that went to the
  * sandbox speaker, the frames handed over from the listener, and what the scripted link was sent.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
-type Info = { on: boolean; installed: boolean; missing: string[]; state: string; wakes: number; chunks: number };
+type Fetch = { running: boolean; done: number; total: number; failed: string | null };
+type Info = { on: boolean; installed: boolean; missing: string[]; state: string; wakes: number; chunks: number; fetch: Fetch };
+const NO_FETCH: Fetch = { running: false, done: 0, total: 0, failed: null };
 type Answer = { ok?: boolean; said?: string; error?: string };
 const info = (page: Page) => js<Info>(page, 'desktop.helm.novaWakeGet()');
 const tool = (page: Page, args: unknown) => js<Answer>(page, `novaRunTool('nova_settings',${JSON.stringify(args)})`);
@@ -51,35 +58,59 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     await js(app.page, 'closePrefs(true);desktop.helm.novaWakeSet(false).then(()=>true,()=>true)');
   });
 
-  test('on by default; without the model files it says so, opens the folder, nothing listens, and it cannot be turned on again once off', async ({ app, sandbox }) => {
+  test('on by default; without the model files it tries to download them once at start, says why it could not, and offers Try again', async ({ app, sandbox }) => {
     const { page } = app;
+    const rust = (re: RegExp) =>
+      logFiles(sandboxLogs(sandbox))
+        .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
+        .filter((l) => re.test(l));
     await openNova(page);
     // the row: what it does, and that the microphone stays open and nothing leaves the PC
     await expect(row(page)).toContainText('Wake on Hey Nova');
     await expect(row(page)).toContainText('The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard.');
     // and that it is not exact
     await expect(row(page)).toContainText('Words that sound like it can start a talk too.');
-    // on, as the user never chose; nothing runs without the files (sandbox mode never opens a microphone anyway)
+    // on, as the user never chose; the files are missing, so Helm tried to download them once at its start: this
+    // sandbox has no download folder, which is no internet
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
-    expect(await info(page)).toEqual({ on: true, installed: false, missing: FILES, state: 'nomodel', wakes: 0, chunks: 0 });
-    await expect(row(page).locator('[data-nw=miss]')).toHaveText('Wake word model not installed');
-    // it can be turned off, and that is the user's choice, saved
+    await expect.poll(async () => (await info(page)).fetch.failed, { timeout: 15_000 }).toBe('offline');
+    expect(await info(page)).toEqual({ on: true, installed: false, missing: FILES, state: 'nomodel', wakes: 0, chunks: 0, fetch: { running: false, done: 0, total: 3_273_939, failed: 'offline' } });
+    expect(rust(/nova wake fetch at start/).length).toBe(1);
+    await expect.poll(() => rust(/nova wake fetch failed/).length).toBe(1);
+    expect(rust(/nova wake fetch failed/)[0]).toContain('reason=offline');
+    // the row says why in one line, with Try again; Open folder is only for files that would not load
+    const failed = row(page).locator('[data-nw=failed]');
+    await expect(failed).toHaveText('Could not download the wake word: no internet. Helm tries again when it next starts.');
+    await expect(row(page).getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(row(page).getByRole('button', { name: 'Open folder' })).toBeHidden();
+    await expect(row(page).locator('[data-nw=bar]')).toBeHidden();
+    // Try again: one more try, no loop
+    await row(page).getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => rust(/nova wake fetch failed/).length, { timeout: 15_000 }).toBe(2);
+    await expect.poll(async () => (await info(page)).fetch).toMatchObject({ running: false, failed: 'offline' });
+    await expect(failed).toBeVisible();
+    // it can be turned off, and that is the user's choice, saved; off, it says what turning it on does
     await expect(sw(page)).toBeEnabled();
     await flip(page);
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
     await expect.poll(() => wakeOf(sandbox)).toMatchObject({ on: false, chosen: true });
     expect(await info(page)).toMatchObject({ on: false, state: 'off' });
-    await expect(sw(page)).toBeDisabled();
-    // Open folder makes Helm's wake folder (sandbox mode opens no Explorer window)
-    const dir = path.join(sandboxData(sandbox), 'wake');
-    expect(fs.existsSync(dir)).toBe(false);
-    await row(page).getByRole('button', { name: 'Open folder' }).click();
-    await expect.poll(() => fs.existsSync(dir)).toBe(true);
-    // neither Rust nor Nova's own tool turns it on without the files, and nothing is saved
-    expect(await js<string>(page, 'desktop.helm.novaWakeSet(true).then(()=>"on",e=>novaCode(e))')).toBe('ENOMODEL');
-    expect((await tool(page, { wake: true })).error).toMatch(/model is not installed/);
-    expect((await info(page)).on).toBe(false);
+    await expect(row(page).locator('[data-nw=note]')).toHaveText('Turning it on downloads the wake word, about 3.3 MB.');
+    await expect(row(page).getByRole('button', { name: 'Try again' })).toBeHidden();
+    // and it can be turned on again without the files: Rust downloads them (here: fails again, as offline)
+    await expect(sw(page)).toBeEnabled();
+    const fails = rust(/nova wake fetch failed/).length;
+    expect(await js<boolean>(page, 'desktop.helm.novaWakeSet(true).then(i=>i.on)')).toBe(true);
+    await expect.poll(() => rust(/nova wake fetch failed/).length, { timeout: 15_000 }).toBe(fails + 1);
+    expect(await js<string>(page, 'desktop.helm.novaWakeSet(false).then(i=>i.state)')).toBe('off');
+    // by voice too: Nova says it downloads first
+    expect((await tool(page, { wake: true })).said).toBe('Wake word on (Helm is downloading it first, about 3.3 MB).');
+    await expect.poll(() => rust(/nova wake fetch failed/).length, { timeout: 15_000 }).toBe(fails + 2);
+    expect((await tool(page, { wake: false })).said).toBe('Wake word off.');
     expect(wakeOf(sandbox).on).toBe(false);
+    // the log names files, sizes and reasons, never an address or a path of the sandbox
+    const lines = rust(/wake/).join('\n');
+    expect(lines).not.toMatch(/https?:|github|\.helm-e2e/);
     // no dashes or emojis in the row
     expect(await row(page).innerText()).not.toMatch(/[\u2013\u2014\u{1F300}-\u{1FAFF}]/u);
     expect(app.consoleErrors).toEqual([]);
@@ -90,14 +121,16 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     const dir = path.join(sandboxData(sandbox), 'wake');
     fs.mkdirSync(dir, { recursive: true });
     await openNova(page);
-    await expect(sw(page)).toBeDisabled();
+    // off (the test before chose so), and it could be turned on: that would download the files
+    await expect(sw(page)).toBeEnabled();
     // two of three: still missing, by name
     for (const f of FILES.slice(0, 2)) fs.writeFileSync(path.join(dir, f), 'not a model');
     expect((await info(page)).missing).toEqual(['hey_nova.onnx']);
     fs.writeFileSync(path.join(dir, FILES[2]), 'not a model');
     // back in Helm with the section open: the row reads the folder again
     await js(page, "window.dispatchEvent(new Event('focus'));true");
-    await expect(row(page).locator('[data-nw=miss]')).toHaveCount(0);
+    await expect.poll(() => js(page, 'NWK.installed')).toBe(true);
+    await expect(row(page).locator('[data-nw=note]')).toHaveCount(0);
     await expect(sw(page)).toBeEnabled();
     await expect(row(page).getByRole('button', { name: 'Open folder' })).toBeHidden();
     // on: saved in Helm's settings file with the default numbers; these files are no models, and the row says so
@@ -179,7 +212,7 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
   test('on by default: it listens once a key is saved, the phrase starts the talk a click starts, Nova stays hidden, and the listener pauses while it runs', async () => {
     const { page } = app;
     // on, as the user never chose, but no key yet: nothing listens
-    expect(await info(page)).toEqual({ on: true, installed: true, missing: [], state: 'nokey', wakes: 0, chunks: 0 });
+    expect(await info(page)).toEqual({ on: true, installed: true, missing: [], state: 'nokey', wakes: 0, chunks: 0, fetch: NO_FETCH });
     await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
     // a key saved starts it, and the user's choice is still open (nothing written as chosen)
     await expect.poll(state, { timeout: 10_000 }).toBe('listening');
@@ -297,6 +330,162 @@ test.describe('Wake on Hey Nova: a wake starts a talk (app, stand-in model)', { 
   });
 });
 
+test.describe('Wake on Hey Nova: the model download (app, fake download)', { tag: ['@nova', '@settings', '@app'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  let root = '';
+  let src = '';
+  let app: HelmApp;
+  let stop: () => Promise<void>;
+  // three stand-in files, 1.2 MB in all: 20 pieces of 64 KB, each followed by a pause (HELM_E2E_WAKE_SLOW), so a test
+  // sees the download half way
+  const SIZES = [400_000, 500_000, 300_000];
+  const bytes = SIZES.map((n, i) => Buffer.alloc(n, i + 1));
+  const sha = (b: Buffer) => crypto.createHash('sha256').update(b).digest('hex');
+  /** The pins the fake download checks against; `wrong` names a file whose hash does not match. */
+  const pins = (wrong?: string) =>
+    fs.writeFileSync(
+      path.join(src, 'pins.json'),
+      JSON.stringify(Object.fromEntries(FILES.map((f, i) => [f, { size: SIZES[i], sha256: f === wrong ? '0'.repeat(64) : sha(bytes[i]) }]))),
+    );
+  const wakeDir = () => path.join(sandboxData(root), 'wake');
+  const parts = () => (fs.existsSync(wakeDir()) ? fs.readdirSync(wakeDir()).filter((f) => f.endsWith('.part')) : []);
+  const rust = (re: RegExp) =>
+    logFiles(sandboxLogs(root))
+      .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
+      .filter((l) => re.test(l));
+  const state = async () => (await info(app.page)).state;
+  /** Off, the files gone, Settings > Nova open: the next turn on downloads them all. */
+  async function fresh() {
+    const { page } = app;
+    await js(page, 'closePrefs(true);desktop.helm.novaWakeSet(false).then(()=>true)');
+    await expect.poll(async () => (await info(page)).fetch.running).toBe(false);
+    for (const f of FILES) fs.rmSync(path.join(wakeDir(), f), { force: true });
+    await openNova(page);
+    await expect.poll(() => js(page, 'NWK.installed===false&&NWK.on===false')).toBe(true);
+  }
+  const downloading = (page: Page) => row(page).locator('[data-nw=fetch]');
+
+  test.beforeAll(async () => {
+    root = makeSandbox();
+    src = path.join(root, 'wake-src');
+    fs.mkdirSync(src);
+    FILES.forEach((f, i) => fs.writeFileSync(path.join(src, f), bytes[i]));
+    pins();
+    // HELM_E2E_WAKE: the stand-in listener; HELM_E2E_WAKE_SRC: the files count as missing until downloaded from there
+    ({ app, stop } = await launchApp(root, { HELM_E2E_WAKE: '1', HELM_E2E_WAKE_SRC: src, HELM_E2E_WAKE_SLOW: '150' }));
+    await ready(app.page);
+  });
+  test.afterAll(async () => {
+    await stop?.();
+    if (root) await removeSandbox(root);
+  });
+
+  test('on by default, a new PC downloads the files by itself after the start; turned on without them, it walks from downloading to listening', async () => {
+    const { page } = app;
+    // the start's download: once, all three files, then the listener as the switch says (no key yet)
+    await expect.poll(async () => (await info(page)).installed, { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => rust(/nova wake fetch done/).length).toBe(1);
+    expect(rust(/nova wake fetch at start/).length).toBe(1);
+    expect(rust(/nova wake file fetched/).length).toBe(3);
+    expect(parts()).toEqual([]);
+    await expect.poll(state).toBe('nokey');
+    expect((await info(page)).fetch).toEqual({ running: false, done: 1_200_000, total: 1_200_000, failed: null });
+    // files there and matching are never downloaded again: a key starts the listener at once
+    await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>true)");
+    await expect.poll(state, { timeout: 10_000 }).toBe('listening');
+    expect(rust(/nova wake file fetched/).length).toBe(3);
+    // off, the files gone: turning it on downloads them, and the row shows it (round 49 A)
+    await fresh();
+    await flip(page);
+    await expect(downloading(page)).toBeVisible({ timeout: 10_000 });
+    await expect(downloading(page)).toHaveText(/^Downloading the wake word, \d\.\d of 1\.2 MB$/);
+    expect(await downloading(page).evaluate((e) => getComputedStyle(e).fontVariantNumeric)).toBe('tabular-nums');
+    await expect(row(page).locator('[data-nw=bar]')).toBeVisible();
+    await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
+    // the note counts up (repainted at most once a frame from Rust's progress, at most every 100 ms)
+    const first = await downloading(page).innerText();
+    await expect.poll(() => downloading(page).innerText(), { timeout: 10_000 }).not.toBe(first);
+    // then the files are in and the listener starts: the note and the bar go, nothing else shows
+    await expect.poll(state, { timeout: 20_000 }).toBe('listening');
+    await expect.poll(() => js(page, 'NWK.state')).toBe('listening');
+    await expect(downloading(page)).toHaveCount(0);
+    await expect(row(page).locator('[data-nw=bar]')).toBeHidden();
+    await expect(row(page).locator('[data-nw=notes] small')).toHaveCount(0);
+    expect(parts()).toEqual([]);
+    await expect.poll(() => rust(/nova wake fetch done/).length).toBe(2);
+    // and it wakes on the stand-in phrase
+    await js(page, "window.__TAURI__.core.invoke('nova_wake_feed',{ms:1200,level:0.9}).then(()=>true)");
+    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 10_000 }).toBe(true);
+    await js(page, 'novaStop();true');
+    await expect.poll(() => js(page, 'NOVA.live'), { timeout: 15_000 }).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a failed download says why with Try again, which fetches only what is still missing', async () => {
+    const { page } = app;
+    await fresh();
+    // the word's file does not match its pin: the first two come in, it is deleted, and the row says so
+    pins(FILES[2]);
+    await flip(page);
+    await expect(row(page).locator('[data-nw=failed]')).toHaveText(
+      'Could not download the wake word: the file was not the expected one. Helm tries again when it next starts.',
+      { timeout: 20_000 },
+    );
+    expect(await info(page)).toMatchObject({ on: true, installed: false, missing: [FILES[2]], state: 'nomodel', fetch: { running: false, failed: 'mismatch' } });
+    expect(parts()).toEqual([]);
+    expect(fs.existsSync(path.join(wakeDir(), FILES[2]))).toBe(false);
+    await expect.poll(() => rust(/nova wake fetch failed/).length).toBeGreaterThan(0);
+    expect(rust(/nova wake fetch failed/).pop()).toMatch(/reason=mismatch.*file=hey_nova\.onnx|file=hey_nova\.onnx.*reason=mismatch/);
+    await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
+    await expect(row(page).locator('[data-nw=bar]')).toBeHidden();
+    // nothing tries again by itself
+    const fetched = rust(/nova wake file fetched/).length;
+    const tryAgain = row(page).getByRole('button', { name: 'Try again' });
+    await expect(tryAgain).toBeVisible();
+    // the file gone from its source: no internet, said in plain words
+    fs.renameSync(path.join(src, FILES[2]), path.join(src, 'away'));
+    await tryAgain.click();
+    await expect(row(page).locator('[data-nw=failed]')).toHaveText(
+      'Could not download the wake word: no internet. Helm tries again when it next starts.',
+      { timeout: 20_000 },
+    );
+    // back, with the right pin: Try again fetches the one file and the listener starts
+    fs.renameSync(path.join(src, 'away'), path.join(src, FILES[2]));
+    pins();
+    await tryAgain.click();
+    await expect.poll(state, { timeout: 20_000 }).toBe('listening');
+    await expect(row(page).locator('[data-nw=failed]')).toHaveCount(0);
+    await expect(tryAgain).toBeHidden();
+    await expect.poll(() => rust(/nova wake file fetched/).length).toBe(fetched + 1);
+    expect((await info(page)).fetch).toMatchObject({ running: false, failed: null, total: SIZES[2] });
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('turning the switch off half way stops the download and leaves nothing behind', async () => {
+    const { page } = app;
+    await fresh();
+    await flip(page);
+    await expect(downloading(page)).toBeVisible({ timeout: 10_000 });
+    await expect.poll(async () => (await info(page)).fetch.done, { timeout: 10_000 }).toBeGreaterThan(0);
+    await flip(page);
+    await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
+    await expect.poll(async () => (await info(page)).fetch.running, { timeout: 10_000 }).toBe(false);
+    await expect.poll(() => rust(/nova wake fetch stopped/).length, { timeout: 10_000 }).toBe(1);
+    // no failure to show, no part file, the rest still missing, nothing listens
+    const i = await info(page);
+    expect(i).toMatchObject({ on: false, installed: false, state: 'off', fetch: { running: false, failed: null } });
+    expect(i.missing.length).toBeGreaterThan(0);
+    expect(parts()).toEqual([]);
+    await expect(downloading(page)).toHaveCount(0);
+    await expect(row(page).locator('[data-nw=bar]')).toBeHidden();
+    await expect(row(page).locator('[data-nw=failed]')).toHaveCount(0);
+    await expect(row(page).locator('[data-nw=note]')).toHaveText('Turning it on downloads the wake word, about 3.3 MB.');
+    // the log: files, sizes, timings and reason words, never an address or a path
+    expect(rust(/wake/).join('\n')).not.toMatch(/https?:|github|\.helm-e2e|wake-src/);
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
 test.describe('Wake on Hey Nova (demo)', { tag: ['@nova', '@settings', '@demo'] }, () => {
   test('the demo shows the switch off and disabled, and says it has no microphone', async ({ preview }) => {
     const { page } = preview;
@@ -306,6 +495,10 @@ test.describe('Wake on Hey Nova (demo)', { tag: ['@nova', '@settings', '@demo'] 
     await expect(sw(page)).toHaveAttribute('aria-checked', 'false');
     await expect(sw(page)).toBeDisabled();
     await expect(row(page).getByRole('button', { name: 'Open folder' })).toHaveCount(0);
+    // the download's parts are the app's only: no Try again, no bar, no note
+    await expect(row(page).locator('[data-act=nova-wake-retry]')).toHaveCount(0);
+    await expect(row(page).locator('[data-nw=bar]')).toHaveCount(0);
+    await expect(row(page).locator('[data-nw=notes]')).toHaveCount(0);
     expect((await tool(page, { wake: true })).error).toBe('The wake word works in the Helm app. This demo has no microphone.');
     expect((await tool(page, {})).said).not.toMatch(/wake word/);
     expect(preview.consoleErrors).toEqual([]);

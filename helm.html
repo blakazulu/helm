@@ -904,6 +904,12 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nu-bar>b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--orange)}
 .nu-k{margin-left:6px;font-size:calc(10.5px*var(--k));color:var(--faint)}
 .pf-row .lb small.nu-hit{color:var(--orange)}
+/* the wake word's download (round 49 A): a note under the description and a 2px bar along the row's bottom */
+.pf-row[data-nw=row]{position:relative}
+.pf-row .lb small.nw-note{color:var(--dim);font-variant-numeric:tabular-nums}
+.nw-bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.nw-bar[hidden]{display:none}
+.nw-bar i{display:block;height:100%;width:100%;background:var(--blue);transform-origin:left;transform:scaleX(0);transition:transform 120ms linear}
 /* Settings > Nova (round 44 A, mockups/round44/a-one-page.html): one page. The Nova switch in the head; a state strip; the try-out row;
    Voice and Personality side by side; four folded groups below (one open at a time); the Apply bar at the sheet's bottom. Picks change a
    draft: a green "In use" and a purple "Not applied yet" mark tell them apart (--draft, Nova's accent only for that) */
@@ -3783,7 +3789,7 @@ const PF_ROW={
  dlog:()=>`<div class="pf-row top"><div class="lb">Detailed logs<small>Adds step-by-step lines to the log. Never terminal output, file contents or anything you type.</small></div>${pfSwitch('detailedLogs','Detailed logs',SET.detailedLogs)}</div>`,
  logs:()=>log.tauri?`<div class="pf-row"><div class="lb">Log files<small>One file per day, the last 14 days</small></div><button class="mini" data-act="logs">Open logs folder</button></div>`
   :`<div class="pf-row"><div class="lb">Log<small>The last 500 lines, kept while Helm is open</small></div><button class="mini" data-act="copylog">Copy log</button></div>`,
- about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small></div></div>`,
+ about:()=>`<div class="pf-about"><img src="${drawIcon()}" alt=""><div><b>Helm</b><small data-out="version">${esc(pfVersion())}</small><small>Terminals, files and Claude on one board</small>${IN_TAURI?'<small data-out="wake-credit">Hey Nova listens with models from openWakeWord. The hey_nova.onnx model is CC BY-NC-SA 4.0 (non-commercial).</small>':''}</div></div>`,
  updateStart:()=>`<div class="pf-row top"><div class="lb">Check for updates when Helm starts<small>Helm asks GitHub once at start. It downloads only after you click.</small></div>${pfSwitch('updateStart','Check for updates when Helm starts',UPS.on)}</div>`,
  news:()=>'<div data-out="news">Loading...</div>',
  updateNow:()=>`<div class="pf-row"><div class="lb">Updates<small data-out="updMsg">${esc(UPS.msg)}</small></div><button class="mini" data-act="updatenow">Check now</button></div>`,
@@ -4027,6 +4033,7 @@ function pfClick(e){
   else if(a==='nova-up')novaKeyUp(t.closest('[data-act]').dataset.id);
   else if(a==='nova-studio')desktop.helm.openLink(NOVA_AISTUDIO).catch(e=>toast('Could not open: '+e.message));
   else if(a==='nova-usage-studio')desktop.helm.openLink(NOVA_AISTUDIO_USAGE).catch(e=>toast('Could not open: '+e.message));
+  else if(a==='nova-wake-retry')novaWakeFetch();
   else if(a==='nova-wake-folder')desktop.helm.novaWakeFolder().catch(e=>toast('Could not open the folder: '+(e?.message||e)));
   else if(a==='conv-add'||a==='conv-rm'||a==='conv-reset'){
     if(a==='conv-add')SHIPCONV.push({p:'',br:'main',before:'',twice:false});
@@ -4644,28 +4651,51 @@ function novaStudioClick(t){
    this PC, nothing sent anywhere) only while this switch is on, the model files are there and a Google AI key is saved ("nokey" otherwise). It is on
    until the user chooses (the user, 2026-12-07; nova_wake.on with nova_wake.chosen, Rust's is_on) and kept in Helm's
    settings file (the threshold and the patience live there too, with no control yet). The models are not part of Helm:
-   Rust looks for melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in <app data>\wake and says which are
-   missing; then the row says "Wake word model not installed" with Open folder, and the switch cannot be turned on.
-   NWK is what Rust said last ({on, installed, missing, state}); it is read when Helm starts, when the section opens
-   and when Helm gets the focus while the section shows (the files may have been put there meanwhile). Rust also tells
-   every change of the listener's state on the wake channel ({t:'state',s}: off, starting, listening, paused, nomic,
-   error, other), so the open row follows at once; a state told while an answer was on its way wins over that answer
-   (NWK.seq). "other": another Helm on this PC is the one that listens.
+   Rust reads melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx from <app data>\wake and downloads the missing
+   ones on first use (about 3.3 MB, each pinned by size and SHA-256): by itself a moment after Helm starts with the
+   switch on (once per run), when the switch is turned on, from Try again, and from Nova's nova_settings. Its progress
+   comes on the wake channel ({t:'fetch',file,done,total} at most every 100 ms, then {t:'fetch_ok'} or
+   {t:'fetch_failed',reason}: offline, blocked, mismatch, disk, or cancelled when the switch went off); the row shows it
+   as round 49 A (mockups/round49/a-note.html): a note under the description ("Downloading the wake word, 1.2 of 3.3 MB")
+   and a thin bar along the row's bottom, repainted at most once a frame (novaWakePaintSoon); a failure says why in
+   orange with Try again. Open folder shows only for model files that would not load (state error).
+   NWK is what Rust said last ({on, installed, missing, state, fetch}); it is read when Helm starts, when the section
+   opens and when Helm gets the focus while the section shows. Rust also tells every change of the listener's state on
+   the wake channel ({t:'state',s}: off, starting, listening, paused, nomic, error, other), so the open row follows at
+   once; a state told while an answer was on its way wins over that answer (NWK.seq). "other": another Helm on this PC
+   is the one that listens.
    A wake (novaWakeHeard; Rust brought Helm's window to the front) starts the talk a click on Nova starts, marked as a
    wake talk (novaStart's third argument: Rust plays a chime, hands over what was said since the phrase and ends the
    talk soon when nobody speaks to Nova; a click never passes it). It never ends a talk, and Nova stays shown or hidden
    as it was. Rust closes the microphone while a talk runs and for two seconds after a wake; the page tells it to hold
    (novaWakeHold) while Nova is switched off, the tour holds Nova or Claude's dictation records.
-   The demo has no microphone: the row shows there with its switch off and disabled. The log gets states only. */
-const NWK={known:false,on:false,installed:false,missing:[],state:'off',busy:false,held:null,seq:0};
+   The demo has no microphone: the row shows there with its switch off and disabled. The log gets states, byte counts and
+   reason words only. */
+const NWK={known:false,on:false,installed:false,missing:[],state:'off',busy:false,held:null,seq:0,
+  fetch:{running:false,done:0,total:0,failed:null},paintF:0};
 const NWK_LABEL='Wake on Hey Nova';
+/* the size of the three files, for the notes before a download said its own total */
+const NWK_MB=3.3;
+const NWK_WHY={offline:'Could not download the wake word: no internet.',blocked:'Could not download the wake word: the download was refused.',
+  mismatch:'Could not download the wake word: the file was not the expected one.',disk:'Could not save the wake word: its folder cannot be written.'};
 const novaWakeMiss=()=>NWK.known&&!NWK.installed;
-/* the folder button shows while files are missing or would not load */
-const novaWakeFolderShown=()=>novaWakeMiss()||(NWK.on&&NWK.state==='error');
-/* the switch takes no click before Rust answered, while a change is on its way, or to turn on without the model */
-const novaWakeLocked=()=>!NWK.known||NWK.busy||(novaWakeMiss()&&!novaDraft().wake);
+const nwkMB=n=>(Math.max(0,n)/1e6).toFixed(1);
+/* a download runs, or failed and waits for Try again (only while the switch is on and a file is still missing) */
+const novaWakeFetching=()=>novaWakeMiss()&&NWK.fetch.running;
+const novaWakeFailed=()=>novaWakeMiss()&&NWK.on&&!NWK.fetch.running&&!!NWK.fetch.failed;
+/* the folder button shows only for model files that would not load */
+const novaWakeFolderShown=()=>NWK.on&&NWK.state==='error';
+/* the switch takes no click before Rust answered or while a change is on its way */
+const novaWakeLocked=()=>!NWK.known||NWK.busy;
+function novaWakeFetchNote(){
+  const f=NWK.fetch;
+  return `Downloading the wake word, ${nwkMB(f.done)} of ${f.total?nwkMB(f.total):NWK_MB.toFixed(1)} MB`;
+}
 function novaWakeNotes(){
-  if(novaWakeMiss())return '<small class="nu-hit" data-nw="miss">Wake word model not installed</small><small>Put melspectrogram.onnx, embedding_model.onnx and hey_nova.onnx in Helm\'s wake folder, then come back here.</small>';
+  if(novaWakeFetching())return `<small class="nw-note" data-nw="fetch">${novaWakeFetchNote()}</small>`;
+  if(novaWakeFailed())return `<small class="nu-hit" data-nw="failed">${esc(NWK_WHY[NWK.fetch.failed]||'Could not download the wake word.')} Helm tries again when it next starts.</small>`;
+  if(novaWakeMiss())return NWK.on?`<small data-nw="note">Helm downloads the wake word first, about ${NWK_MB} MB.</small>`
+    :`<small data-nw="note">Turning it on downloads the wake word, about ${NWK_MB} MB.</small>`;
   /* Rust's state wins once the listener is on (a key added in another Helm counts); the page's key list only speaks for a
      draft that turns it on */
   if((NWK.on&&NWK.state==='nokey')||(!NWK.on&&novaDraft().wake&&Array.isArray(NOVA.keys)&&!NOVA.keys.length))return '<small data-nw="note">Helm listens once a Google AI key is saved.</small>';
@@ -4674,23 +4704,35 @@ function novaWakeNotes(){
   if(NWK.on&&NWK.state==='other')return '<small data-nw="note">Another Helm window is listening.</small>';
   return '';
 }
+const nwkBar=()=>NWK.fetch.total?Math.min(1,NWK.fetch.done/NWK.fetch.total):0;
 function novaWakeHTML(){
   if(!IN_TAURI)return `<div class="pf-row top" data-nw="row" data-nv-row="wake"><div class="lb">${NWK_LABEL}<span data-nv-mk></span><small>In the Helm app, saying "Hey Nova" starts a talk without a click. This demo has no microphone.</small></div>${pfSwitch('novaWake',NWK_LABEL,false,true)}</div>`;
   return `<div class="pf-row top" data-nw="row" data-nv-row="wake"><div class="lb">${NWK_LABEL}<span data-nv-mk></span><small>Say "Hey Nova" to start a talk without a click. The microphone stays open while Helm runs, and nothing leaves this PC until the phrase is heard. Words that sound like it can start a talk too.</small><span data-nw="notes">${novaWakeNotes()}</span></div>`+
-    `<button class="mini" data-act="nova-wake-folder"${novaWakeFolderShown()?'':' hidden'}>Open folder</button>${pfSwitch('novaWake',NWK_LABEL,novaDraft().wake,novaWakeLocked())}</div>`;
+    `<button class="mini" data-act="nova-wake-retry"${novaWakeFailed()?'':' hidden'}>Try again</button><button class="mini" data-act="nova-wake-folder"${novaWakeFolderShown()?'':' hidden'}>Open folder</button>${pfSwitch('novaWake',NWK_LABEL,novaDraft().wake,novaWakeLocked())}`+
+    `<div class="nw-bar" data-nw="bar"${novaWakeFetching()?'':' hidden'}><i style="transform:scaleX(${nwkBar()})"></i></div></div>`;
 }
 /* the open row follows NWK in place (the switch keeps its motion and shows Settings' draft, round 44 A) */
 function novaWakePaint(){
   const row=IN_TAURI&&PF.el?.querySelector('[data-nw=row]');if(!row)return;
   const n=row.querySelector('[data-nw=notes]'),h=novaWakeNotes();if(n&&n._h!==h){n._h=h;n.innerHTML=h;}
   const f=row.querySelector('[data-act=nova-wake-folder]');if(f)f.hidden=!novaWakeFolderShown();
+  const r=row.querySelector('[data-act=nova-wake-retry]');if(r)r.hidden=!novaWakeFailed();
+  const b=row.querySelector('[data-nw=bar]');if(b){b.hidden=!novaWakeFetching();const i=b.firstElementChild,x=`scaleX(${nwkBar()})`;if(i&&i._x!==x){i._x=x;i.style.transform=x;}}
   const sw=row.querySelector('[data-sw=novaWake]');if(sw){sw.setAttribute('aria-checked',String(novaDraft().wake));sw.disabled=novaWakeLocked();}
 }
-/* an answer of Rust. seq: NWK.seq when it was asked for; a state Rust told meanwhile is the newer one and stays */
+/* the download's progress repaints the row at most once a frame */
+function novaWakePaintSoon(){
+  if(NWK.paintF)return;
+  NWK.paintF=requestAnimationFrame(()=>{NWK.paintF=0;novaWakePaint();});
+}
+/* an answer of Rust. seq: NWK.seq when it was asked for; a state or download event Rust told meanwhile is the newer one
+   and stays */
 function novaWakeTake(i,seq){
   if(!i||typeof i!=='object')return;
-  const state=seq!==undefined&&seq!==NWK.seq?NWK.state:String(i.state||'off');
-  Object.assign(NWK,{known:true,on:!!i.on,installed:!!i.installed,missing:Array.isArray(i.missing)?i.missing.map(String):[],state});
+  const stale=seq!==undefined&&seq!==NWK.seq,state=stale?NWK.state:String(i.state||'off');
+  const f=i.fetch&&typeof i.fetch==='object'?i.fetch:{};
+  Object.assign(NWK,{known:true,on:!!i.on,installed:!!i.installed,missing:Array.isArray(i.missing)?i.missing.map(String):[],state,
+    fetch:stale?NWK.fetch:{running:!!f.running,done:+f.done||0,total:+f.total||0,failed:typeof f.failed==='string'?f.failed:null}});
   novaWakePaint();if(PF.el){novaPaint();novaNavDot();}
 }
 /* Rust's state event: the listener's state changed (it found the microphone, loaded no model, another Helm listens...) */
@@ -4698,22 +4740,40 @@ function novaWakeState(s){
   NWK.seq++;NWK.state=String(s||'off');
   novaWakePaint();
 }
+/* the download's events: progress only changes NWK and asks for a frame; its end reads the files again (the listener
+   starts by itself once they are in) */
+function novaWakeFetchEvent(m){
+  const f=NWK.fetch;NWK.seq++;
+  if(m.t==='fetch'){f.running=true;f.failed=null;f.done=+m.done||0;f.total=+m.total||0;novaWakePaintSoon();return;}
+  f.running=false;
+  if(m.t==='fetch_ok'){f.failed=null;f.done=f.total;log.info('nova','wake model downloaded',{bytes:f.total});}
+  else{const r=String(m.reason||'');f.failed=r==='cancelled'?null:r;log.info('nova','wake model not downloaded',{reason:r});}
+  novaWakePaintSoon();novaWakeRead();
+}
 async function novaWakeRead(){
   if(!IN_TAURI||!desktop)return;
   const seq=NWK.seq;
   try{novaWakeTake(await desktop.helm.novaWakeGet(),seq);}
   catch(e){log.warn('nova','wake state could not be read',{reason:novaCode(e)});}
 }
-/* the switch (Settings, Nova's own nova_settings): Rust saves it and starts or ends the listener. True when it is as asked */
+/* Try again: one more download (Rust joins a running one) */
+async function novaWakeFetch(){
+  if(!IN_TAURI||!desktop)return;
+  NWK.fetch.failed=null;NWK.fetch.running=true;NWK.fetch.done=0;novaWakePaint();
+  const seq=NWK.seq;
+  try{novaWakeTake(await desktop.helm.novaWakeFetch(),seq);}
+  catch(e){NWK.fetch.running=false;log.warn('nova','wake model download did not start',{reason:novaCode(e)});toast('Could not download the wake word: '+(e?.message||e),5000);novaWakeRead();}
+}
+/* the switch (Settings, Nova's own nova_settings): Rust saves it and starts or ends the listener; turned on without the
+   model files it downloads them first. True when it is as asked */
 async function novaWakeSet(on){
   on=!!on;if(!IN_TAURI||!desktop||NWK.busy)return false;
   const was=NWK.on,seq=NWK.seq;NWK.busy=true;NWK.on=on;novaWakePaint();
   let ok=true;
   /* the listener starts on its own thread: whether it found the microphone and loaded the models comes as state events */
-  try{const i=await desktop.helm.novaWakeSet(on);NWK.busy=false;novaWakeTake(i,seq);log.info('nova','wake switch',{on:NWK.on,state:NWK.state});}
+  try{const i=await desktop.helm.novaWakeSet(on);NWK.busy=false;novaWakeTake(i,seq);log.info('nova','wake switch',{on:NWK.on,state:NWK.state,fetch:NWK.fetch.running});}
   catch(e){ok=false;NWK.busy=false;NWK.on=was;const c=novaCode(e);log.warn('nova','wake switch not saved',{reason:c});
-    if(c==='ENOMODEL'){toast('Wake word model not installed');novaWakeRead();}
-    else toast('Could not save the setting: '+(e?.message||e),5000);}
+    toast('Could not save the setting: '+(e?.message||e),5000);}
   novaWakePaint();return ok&&NWK.on===on;
 }
 /* tells Rust when the listener must not hear: Nova switched off, the tour holding Nova, Claude's dictation recording
@@ -4746,7 +4806,8 @@ async function novaWakeInit(){
   if(!IN_TAURI||!desktop)return;
   novaWakeHold();
   const seq=NWK.seq;
-  try{novaWakeTake(await desktop.helm.novaWakeWatch(m=>{if(m?.t==='wake')novaWakeHeard();else if(m?.t==='state')novaWakeState(m.s);}),seq);
+  try{novaWakeTake(await desktop.helm.novaWakeWatch(m=>{if(m?.t==='wake')novaWakeHeard();else if(m?.t==='state')novaWakeState(m.s);
+      else if(m?.t==='fetch'||m?.t==='fetch_ok'||m?.t==='fetch_failed')novaWakeFetchEvent(m);}),seq);
     log.info('nova','wake ready',{on:NWK.on,installed:NWK.installed,state:NWK.state});}
   catch(e){log.warn('nova','wake could not start',{reason:novaCode(e)});}
 }
@@ -13873,10 +13934,12 @@ function tauriDesktop(){
       novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang,prefs,on)=>{const ch=new Channel();ch.onmessage=m=>on?.(m);return call('nova_sample',{kind,voice,lang,prefs:prefs||null,on:ch});},
       novaSampleStop:()=>call('nova_sample_stop'),novaSampleWarm:(prefs,lang)=>call('nova_sample_warm',{prefs,lang}),
       /* "Hey Nova" (nova_wake.rs): the page's channel for wakes ({t:'wake'}; the call also starts the listener when its
-         switch is on) and the state ({on, installed, missing, state, wakes}), the switch (ENOMODEL without the model
-         files), the page's hold (dictation, Nova off, the tour) and opening the folder of the model files */
+         switch is on, and the model files' download a moment later when one is missing; the download's progress and end
+         come on it too) and the state ({on, installed, missing, state, wakes, fetch}), the switch (turned on without the
+         model files it downloads them), Try again (nova_wake_fetch), the page's hold (dictation, Nova off, the tour) and
+         opening the folder of the model files */
       novaWakeWatch:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_wake_watch',{onEvent:ch});},
-      novaWakeGet:()=>call('nova_wake_get'),novaWakeSet:on=>call('nova_wake_set',{on}),novaWakeHold:on=>call('nova_wake_hold',{on}),novaWakeFolder:()=>call('nova_wake_folder'),
+      novaWakeGet:()=>call('nova_wake_get'),novaWakeSet:on=>call('nova_wake_set',{on}),novaWakeFetch:()=>call('nova_wake_fetch'),novaWakeHold:on=>call('nova_wake_hold',{on}),novaWakeFolder:()=>call('nova_wake_folder'),
       notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
       /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
          watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
@@ -16669,7 +16732,7 @@ Object.assign(NOVA_TOOLS,{
    voice, personality and humor are saved as Settings' picks are (novaSet); while a talk runs, the save asks Rust to
    restyle it (novaPrefsSave, nova_restyle), which reconnects with the session's resumption handle once Nova's reply
    is done, so the change is heard from the next reply. The wake word ("Wake on Hey Nova") is switched on and off here
-   too (the app only: novaWakeSet; turning it on needs the model files). The model ladder is not a setting yet, so it
+   too (the app only: novaWakeSet; turned on without the model files, Helm downloads them first). The model ladder is not a setting yet, so it
    is not here. The log gets the settings' names and on or off, never a voice or a personality. */
 const NOVA_PERSONA_W={plain:['straight','plain','normal','default','serious'],wise:['wisecracker','wise','funny','sarcastic','joker'],
   butler:['butler','butler ai','formal'],coach:['coach','upbeat','encouraging','cheerful'],custom:['your own','own','custom','my own','mine']};
@@ -16737,11 +16800,12 @@ Object.assign(NOVA_TOOLS,{
         if(!IN_TAURI)return{error:'The wake word works in the Helm app. This demo has no microphone.'};
         if(!NWK.known)await novaWakeRead();
         if(!NWK.known)return{error:'Could not read the wake word setting.'};
-        if(wake&&!NWK.installed)return{error:'The wake word model is not installed. Settings > Nova shows the folder it goes in.'};
         names.push('wake');out.wake=wake?'on':'off';}
       if(ctx.cancelled)return novaOff;
       /* the one change that can fail goes first, so a failure changes nothing */
-      if(wake!=null&&wake!==NWK.on){if(!await novaWakeSet(wake))return{error:'Could not change the wake word setting.'};did.push('wake word '+(wake?'on':'off'));}
+      if(wake!=null&&wake!==NWK.on){if(!await novaWakeSet(wake))return{error:'Could not change the wake word setting.'};
+        /* turned on without the model files: Rust downloads them first (about 3.3 MB) */
+        did.push('wake word '+(wake?'on':'off')+(wake&&!NWK.installed?' (Helm is downloading it first, about '+NWK_MB+' MB)':''));}
       if(Object.keys(ch).length){novaSet(ch);await novaPrefsFlush();}
       if(caps!=null&&(SET.novaCaps!==false)!==caps){SET.novaCaps=caps;store.set('canvas-terminal-settings',SET);pfSync();novaApply();did.push('captions '+(caps?'on':'off'));}
       if(size!=null&&size!==Math.round(NOVA.want)){NOVA.want=size;novaClampAll();novaPlaceSave();novaSync();did.push('size '+size+' px');}

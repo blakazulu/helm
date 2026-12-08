@@ -349,6 +349,8 @@ pub enum DownloadError {
     Refused,
     /// The download did not arrive.
     Network,
+    /// The server answered, but not with the file (an error page, a missing file, a proxy's refusal).
+    Status,
     /// The size is not the one GitHub lists.
     Size,
     /// The SHA-256 is not the one GitHub lists.
@@ -364,7 +366,8 @@ impl DownloadError {
     pub fn code(&self) -> &'static str {
         match self {
             DownloadError::Refused => "refused",
-            DownloadError::Network => "network",
+            // the update popup has one word for both
+            DownloadError::Network | DownloadError::Status => "network",
             DownloadError::Size => "size",
             DownloadError::Checksum => "checksum",
             DownloadError::Cancelled => "cancelled",
@@ -470,16 +473,35 @@ pub fn download(
 }
 
 fn fetch_to(offer: &Offer, part: &Path, policy: &Policy, cancel: &AtomicBool, progress: &mut dyn FnMut(u64)) -> Result<(), DownloadError> {
+    fetch_pinned(&offer.url, offer.size, &offer.sha256, part, policy, cancel, progress)
+}
+
+/// Downloads `url` into `part`, which then has exactly `size` bytes with the SHA-256 `sha256` (an error otherwise; the
+/// caller removes `part`). Every address and redirect is checked with [`host_allowed`] before it is requested; a body
+/// longer than `size` stops at once. `progress` gets the bytes so far; `cancel` stops it between reads. Also the wake
+/// word's model files (nova_wake.rs), whose size and hash Helm pins.
+pub fn fetch_pinned(
+    url: &str,
+    size: u64,
+    sha256: &str,
+    part: &Path,
+    policy: &Policy,
+    cancel: &AtomicBool,
+    progress: &mut dyn FnMut(u64),
+) -> Result<(), DownloadError> {
+    if !host_allowed(url, policy) {
+        return Err(DownloadError::Refused);
+    }
     let agent = agent(policy, Duration::from_secs(900));
-    let mut resp = get(&agent, &offer.url, policy).map_err(|e| match e {
+    let mut resp = get(&agent, url, policy).map_err(|e| match e {
         Fetch::Refused => DownloadError::Refused,
         Fetch::Network => DownloadError::Network,
     })?;
     if resp.status().as_u16() != 200 {
-        return Err(DownloadError::Network);
+        return Err(DownloadError::Status);
     }
     let declared = resp.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
-    if declared.is_some_and(|n| n != offer.size) {
+    if declared.is_some_and(|n| n != size) {
         return Err(DownloadError::Size);
     }
     let mut file = std::fs::File::create(part).map_err(|_| DownloadError::Disk)?;
@@ -496,7 +518,7 @@ fn fetch_to(offer: &Offer, part: &Path, policy: &Policy, cancel: &AtomicBool, pr
             break;
         }
         total += n as u64;
-        if total > offer.size {
+        if total > size {
             return Err(DownloadError::Size);
         }
         hasher.update(&buf[..n]);
@@ -505,10 +527,10 @@ fn fetch_to(offer: &Offer, part: &Path, policy: &Policy, cancel: &AtomicBool, pr
     }
     file.flush().map_err(|_| DownloadError::Disk)?;
     drop(file);
-    if total != offer.size {
+    if total != size {
         return Err(DownloadError::Size);
     }
-    if lower_hex(&hasher.finalize()) != offer.sha256.to_ascii_lowercase() {
+    if lower_hex(&hasher.finalize()) != sha256.to_ascii_lowercase() {
         return Err(DownloadError::Checksum);
     }
     Ok(())

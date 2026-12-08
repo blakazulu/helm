@@ -120,6 +120,36 @@ pub fn fake_wake() -> bool {
     active() && std::env::var_os(ENV_WAKE).is_some_and(|v| v == "1")
 }
 
+/// Tests only: the folder the wake word's fake download copies the model files from (sandbox
+/// mode never touches the network). Set but empty, or naming no folder, the download fails as
+/// offline. Set at all, the files count as missing until fetched, also with `HELM_E2E_WAKE=1`.
+/// Honored in sandbox mode alone.
+pub const ENV_WAKE_SRC: &str = "HELM_E2E_WAKE_SRC";
+
+/// Tests only: a pause in milliseconds after every 64 KB the fake download copies, so a test
+/// can catch it half way. Honored in sandbox mode alone.
+pub const ENV_WAKE_SLOW: &str = "HELM_E2E_WAKE_SLOW";
+
+/// True when the tests named a folder for the wake word's fake download (sandbox mode only),
+/// even an empty name.
+pub fn wake_src_set() -> bool {
+    active() && std::env::var_os(ENV_WAKE_SRC).is_some()
+}
+
+/// The folder the fake download copies from (sandbox mode only).
+pub fn wake_src() -> Option<PathBuf> {
+    if !active() {
+        return None;
+    }
+    std::env::var_os(ENV_WAKE_SRC).filter(|v| !v.is_empty()).map(PathBuf::from)
+}
+
+/// The fake download's pause after every piece (sandbox mode only; at most 2 s).
+pub fn wake_slow() -> std::time::Duration {
+    let ms = if active() { std::env::var(ENV_WAKE_SLOW).ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(0) } else { 0 };
+    std::time::Duration::from_millis(ms.min(2000))
+}
+
 /// `%LOCALAPPDATA%\Helm` (temp folder if LOCALAPPDATA is not set), or the
 /// sandbox's data folder.
 fn data_dir_for(sandbox: Option<&Sandbox>, local_app_data: Option<&OsStr>) -> PathBuf {
