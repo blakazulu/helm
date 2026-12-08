@@ -23,6 +23,14 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * the window itself closes at once. NOVA.fx {kind:'close', from:'nova'|'button', ws:[{n, at}], used, dur}; NOVA.bright
  * how much she brightens as they land. Reduced motion: no run, the window only fades (NOVA.fxLast {from:'window', rm}).
  * The user's own close is Helm's as before. Both worlds close through the real tools, so no hook is needed.
+ *
+ * The search ripple (round 56 B, mockups/round56/b-ripple.html): Nova's search_files and search_in_files open the search
+ * bar; its rows are there when she answers, and the run (NOVA.fx {kind:'search', from, mode, n, land, rm}) starts with
+ * them: a thread from her steps down the rows 40 ms apart, each lands (opacity, translate) and rings (--hl). Reduced
+ * motion: only the top row's highlight. The failure scatter (round 57 B, mockups/round57/b-scatter.html): an error
+ * Nova reports (a tool's, or Google's in a talk) scatters her dots with a warm tint (NOVA.ff, NOVA.spread, NOVA.tint,
+ * NOVA.dip; NOVA.ffLast, NOVA.ffN), outside the queue; hidden: NOVA AI's warm ring (.fail). Both run through the real
+ * tools in both worlds, so no hook is needed.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -839,6 +847,117 @@ test.describe('Nova effects: the search ripple (demo)', { tag: ['@demo', '@nova'
     await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 1000 }).toBe(true);
     expect(await js(page, 'NOVA.fxLast')).toMatchObject({ kind: 'search', from: 'button', cut: false });
     expect(await searchGone(page)).toEqual([false, 0, false, 0]);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
+
+/** A tool call and, in the same task as its answer, the failure run (NOVA.ff) and how many failures showed. */
+const failRun = (page: Page, name: string, args: unknown) =>
+  js<{ a: Answer & { choices?: string[] }; ff: { rm: boolean; why: string } | null; n: number }>(
+    page,
+    `(async()=>{const n0=NOVA.ffN;const a=await novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)});const F=NOVA.ff;
+      return{a,ff:F&&{rm:F.rm,why:F.why},n:NOVA.ffN-n0+(F?1:0)}})()`,
+  );
+/** Nova as she was: no failure running, no tint, scatter or dip, no ring on NOVA AI. */
+const failGone = (page: Page) => js(page, "[!!NOVA.ff,NOVA.tint,NOVA.spread,NOVA.dip,!!NOVA.btn?.classList.contains('fail')]");
+
+test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nova'] }, () => {
+  test('a tool error: the dots scatter and turn warm orange, then regather into gold within about 0.7 s', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const r = await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' });
+    expect(r.a.error).toBeTruthy();
+    // the answer is not held up: the failure starts with it
+    expect(r.ff).toEqual({ rm: false, why: 'tool' });
+    await expect.poll(() => js<boolean>(page, 'NOVA.spread>.3&&NOVA.tint>.3'), { timeout: 1000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'NOVA.ff===null'), { timeout: 2000 }).toBe(true);
+    expect(await js(page, 'NOVA.ffLast')).toEqual({ kind: 'fail', from: 'nova', rm: false, why: 'tool', cut: false });
+    expect(await failGone(page)).toEqual([false, 0, 0, 0, false]);
+    // a failure plays beside a queued effect and never waits for it or holds it up
+    const wid = await termWid(page);
+    expect(await js<boolean>(page, `NOVA.point(['${wid}'])`)).toBe(true);
+    const f = await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' });
+    expect(f.ff).toEqual({ rm: false, why: 'tool' });
+    expect(await js<string>(page, 'NOVA.fx?.kind')).toBe('thread');
+    expect(await js(page, 'NOVA.fxW')).toBeNull();
+    // the log has the effect's kind and counts, never the answer
+    expect(await js<boolean>(page, "log.entries().some(e=>e.area==='nova'&&e.msg==='effect'&&e.data?.kind==='fail')")).toBe(true);
+    expect(await js<boolean>(page, "JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes('no-such-file')")).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('an approval request, a "which one?" and a call off are no failure', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const wid = await termWid(page);
+    // Ctrl+C in a terminal waits for the user's spoken approval
+    const ask = await failRun(page, 'helm_action', { id: 'term.ctrlc', window: [wid] });
+    expect(ask.a.needs_approval).toBe(true);
+    expect(ask.n).toBe(0);
+    // asked again before the user approved: the approval's own talk, still no failure
+    const again = await js<{ a: Answer; n: number }>(
+      page,
+      // (a call whose time is used up: novaLeft gives it no wait for the approval)
+      `(async()=>{const n0=NOVA.ffN;try{const a=await novaRunTool('helm_action',{id:'term.ctrlc',window:['${wid}']},{cancelled:false,t0:performance.now()-1e6});return{a,n:NOVA.ffN-n0+(NOVA.ff?1:0)}}finally{NAP.apr=null}})()`,
+    );
+    expect(again.a.error).toContain('approval');
+    expect(again.n).toBe(0);
+    // two windows fit the name: Nova asks which one
+    const which = await failRun(page, 'helm_action', { id: 'win.focus', window: ['nebula'] });
+    expect(which.a.choices!.length).toBe(2);
+    expect(which.n).toBe(0);
+    // called off by Rust
+    const off = await js<number>(page, "(async()=>{const n0=NOVA.ffN;await novaRunTool('open_file',{path_or_name:'zzz-nothing'},{cancelled:true});return NOVA.ffN-n0+(NOVA.ff?1:0)})()");
+    expect(off).toBe(0);
+    expect(await failGone(page)).toEqual([false, 0, 0, 0, false]);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("Google's errors in a talk scatter her; a step down to another model does not", async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    // the session's notices as Rust sends them (a live talk faked for the page)
+    const notice = (kind: string) =>
+      js<number>(page, `(()=>{const n0=NOVA.ffN,was=NOVA.live;NOVA.live=true;try{novaEvent(NOVA.sess,{t:'notice',kind:'${kind}',text:'x'})}finally{NOVA.live=was}
+        const n=NOVA.ffN-n0+(NOVA.ff?1:0);if(NOVA.ff)novaFailEnd(false);return n})()`);
+    for (const k of ['offline', 'failed', 'out', 'refused', 'reconnected']) expect(await notice(k), k).toBe(1);
+    for (const k of ['stepdown', 'text', 'device', 'paused', 'resumed']) expect(await notice(k), k).toBe(0);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('reduced motion: no scatter, the warm tint fades in and out with a small dip of the glow', async ({ preview }) => {
+    const { page } = preview;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await novaReady(page, true);
+      const r = await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' });
+      expect(r.ff).toEqual({ rm: true, why: 'tool' });
+      await expect.poll(() => js<boolean>(page, 'NOVA.tint>.3&&NOVA.dip>.1'), { timeout: 1000 }).toBe(true);
+      expect(await js<number>(page, 'NOVA.spread')).toBe(0);
+      await expect.poll(() => js<boolean>(page, 'NOVA.ff===null'), { timeout: 2000 }).toBe(true);
+      expect(await js(page, 'NOVA.ffLast')).toEqual({ kind: 'fail', from: 'nova', rm: true, why: 'tool', cut: false });
+      expect(await failGone(page)).toEqual([false, 0, 0, 0, false]);
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Nova hidden: a short warm ring on NOVA AI instead; a hide during the scatter ends it at once', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, false);
+    const r = await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' });
+    expect(r.ff).toBeNull();
+    expect(r.n).toBe(1);
+    expect(await js(page, 'NOVA.ffLast')).toEqual({ kind: 'fail', from: 'button', rm: false, why: 'tool', cut: false });
+    expect(await js<boolean>(page, "NOVA.btn.classList.contains('fail')")).toBe(true);
+    await expect.poll(() => js<boolean>(page, "NOVA.btn.classList.contains('fail')"), { timeout: 2000 }).toBe(false);
+    // shown, a hide mid-scatter ends it at once
+    await novaReady(page, true);
+    expect((await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' })).ff).toEqual({ rm: false, why: 'tool' });
+    await js(page, 'novaShow(false);true');
+    expect(await js(page, 'NOVA.ffLast')).toEqual({ kind: 'fail', from: 'nova', rm: false, why: 'tool', cut: true });
+    expect(await failGone(page)).toEqual([false, 0, 0, 0, false]);
     expect(preview.consoleErrors).toEqual([]);
   });
 });

@@ -1825,7 +1825,12 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 @keyframes novaLand{0%{box-shadow:0 0 0 0 rgba(255,200,60,.7)}100%{box-shadow:0 0 0 12px rgba(255,200,60,0)}}
 #nova-ai.short{gap:0;padding:0 calc(7px*var(--k))}
 #nova-ai.short span{display:none}
-@media (prefers-reduced-motion:reduce){#nova-ai.on i{animation:none}#nova-ai.land{animation:none}}
+/* round 57 B: something Nova tried failed while she is hidden: a short warm orange ring (never red); reduced motion:
+   it fades in and out without growing */
+#nova-ai.fail{animation:novaFail .65s cubic-bezier(.23,1,.32,1)}
+@keyframes novaFail{0%{box-shadow:0 0 0 0 rgba(255,128,24,.75),0 0 0 rgba(255,128,24,0)}30%{box-shadow:0 0 0 3px rgba(255,128,24,.55),0 0 14px rgba(255,128,24,.45)}100%{box-shadow:0 0 0 10px rgba(255,128,24,0),0 0 14px rgba(255,128,24,0)}}
+@keyframes novaFailRm{0%,100%{box-shadow:0 0 0 1.5px rgba(255,128,24,0),0 0 12px rgba(255,128,24,0)}30%{box-shadow:0 0 0 1.5px rgba(255,128,24,.8),0 0 12px rgba(255,128,24,.4)}}
+@media (prefers-reduced-motion:reduce){#nova-ai.on i{animation:none}#nova-ai.land{animation:none}#nova-ai.fail{animation:novaFailRm .9s cubic-bezier(.23,1,.32,1)}}
 /* the hide and show flight (round 43 A "gather"): a canvas over the board, under the top bar and the button, only
    while the dots fly; Nova's own canvases wait hidden while it shows (.fly) */
 .nova-fly{position:fixed;z-index:23;pointer-events:none;display:block}
@@ -14399,7 +14404,11 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
      copy_items run in both worlds, so they need no hook. Round 56 B: the search ripple (kind 'search') uses fx, fxW and
      bright too; srWant notes that Nova's search opened the bar (its first rows start the run); search_files and
      search_in_files run in both worlds, so they need no hook */
-  bright:0,clP:null,clT:false,clRm:0,srWant:null});
+  bright:0,clP:null,clT:false,clRm:0,srWant:null,
+  /* round 57 B: the failure scatter (novaFail), outside the queue: its run (ff), how many ran and the last one (ffN,
+     ffLast; tests), and what it does to the swarm this frame: the warm tint (tint), the drift outward (spread) and
+     the glow's dip (dip), each 0 to 1 */
+  ff:null,ffN:0,ffLast:null,tint:0,spread:0,dip:0});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* a made-up voice level (syllables and pauses) for the demo's listening and speaking */
@@ -14651,6 +14660,8 @@ function novaRender(dt,reduce,F){
   const r0=Math.max(.75,S/1000),pa=G.disp*NOVA_PULSE,ph=G.t*2.4,R=G.R,ND=NOVA_DEPTH;
   /* round 51 A: the black hole (0 to 1, never in flight): the dots leave the shape for a tilted disk round a dark core */
   const bh=F?0:NOVA.bh,bk=NOVA_JT-1;
+  /* round 57 B: a failure: the dots drift outward a little, each by its own amount (sp), and turn warm (tn) */
+  const sp=F||reduce?0:NOVA.spread,tn=F?0:NOVA.tint;
   /* sixteen depth buckets (one Path2D each, the fading dots in their own); the size grows smoothly with depth. In
      flight each depth has NOVA_FLY_A alpha steps instead (a dot dims as it nears the button), the fading dots with the rest */
   const B=[],FB=[],NA=F?NOVA_FLY_A:1;for(let b=0;b<ND*NA;b++){B.push(new Path2D());FB.push(!F&&hi>lo?new Path2D():null);}
@@ -14672,6 +14683,7 @@ function novaRender(dt,reduce,F){
         px+=(dx-px)*e;py+=(dy-py)*e;r+=(r0*(1.6+.35*(s2+1))-r)*e;
         const du=(s2+1)/2;b=Math.round(b+((du>=1?ND-1:(du*ND)|0)-b)*e);}}
     if(jA){px+=JT[(i*3+fr)&(NOVA_JT-1)]*jA;py+=JT[(i*5+fr*3+1)&(NOVA_JT-1)]*jA;}
+    if(sp){const q=1+sp*(.04+.16*Math.abs(JT[(i*7+13)&bk]));px=c+(px-c)*q+JT[(i*5+3)&bk]*sp*S*.012;py=c+(py-c)*q+JT[(i*11+7)&bk]*sp*S*.012;}
     if(F){
       px+=ox;py+=oy;let q=NA-1;
       if(fly){
@@ -14686,13 +14698,15 @@ function novaRender(dt,reduce,F){
   else ctx.clearRect(0,0,S,S);
   ctx.globalCompositeOperation='lighter';
   const back=novaMix(NOVA_GOLD,col,.35),front=novaMix(NOVA_GOLD,[255,250,220],.25);
-  /* round 54 A: a little brighter and paler while the dots of a closed window arrive (the mockup's NV.bright) */
-  const br=F?0:NOVA.bright*.5;
+  /* round 54 A: a little brighter and paler while the dots of a closed window arrive (the mockup's NV.bright); round
+     57 B: a failure dips it a little (the mockup's negative NV.bright) */
+  const br=F?0:(NOVA.bright-NOVA.dip)*.5;
   for(let b=0;b<ND;b++){
     const u=(b+.5)/ND,m=novaDepthC(u);let a=novaDepthA(u),cl=m<=1?novaMix(back,NOVA_GOLD,m):novaMix(NOVA_GOLD,front,m-1);
     if(F){for(let q=0;q<NA;q++){ctx.fillStyle=novaRgba(cl,a*(.25+.75*(q+1)/NA));ctx.fill(B[b*NA+q]);}continue;}
     if(br){a=Math.min(1,a*(1+.9*br));cl=novaMix(cl,[255,248,225],.3*br);}
     if(bh)cl=novaMix(cl,[255,214,110],.5*bh);
+    if(tn)cl=novaMix(cl,NOVA_WARM,.8*tn);
     ctx.fillStyle=novaRgba(cl,a);ctx.fill(B[b]);
     if(FB[b]&&fk>0){ctx.fillStyle=novaRgba(cl,a*fk);ctx.fill(FB[b]);}
     /* the black hole's core between the disk's back half and its front half */
@@ -14700,7 +14714,7 @@ function novaRender(dt,reduce,F){
   }
   /* the heart (round 50 A: small and soft, as bright as NOVA.glow, none at 0); in flight it travels to the button
      with the dots, half its size there, fading (the mockup's) */
-  const gl=(NOVA.glow+(F?0:NOVA.bright)*.45)*(1-bh);
+  const gl=(NOVA.glow+(F?0:NOVA.bright-NOVA.dip)*.45)*(1-bh);
   if(gl>.005){
     let hx=c,hy=c,hs=1;
     if(F){hx+=ox;hy+=oy;if(!reduce){const t=1-(fv<.5?4*fv*fv*fv:1-(2-2*fv)**3/2);hx+=(bx-hx)*t;hy+=(by-hy)*t;hs=.5+.5*fv;}ctx.globalAlpha=fv;}
@@ -14790,12 +14804,14 @@ function novaTick(now,dt){
   /* the black hole delete (round 51 A) or a thread (rounds 52 A, 53 C): its step before the swarm is drawn, Nova
      drawn at the black hole's place after */
   if(NOVA.fx)novaFxStep(dt);
+  /* round 57 B: a failure's scatter and tint, beside whatever effect runs */
+  if(NOVA.ff)novaFailStep(dt);
   novaRender(dt,RM.matches);
   if(NOVA.fx)novaHoleDraw();
 }
 /* at rest: resting, blended in, its glow settled (round 50 A), at its size, not dragged, no demo playing, no morph or dot fade running (those draw
    at the live 60 fps, the controller's ruling: every effect smooth; at rest unfocused no frame runs, so no morph starts) */
-const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&Math.abs(NOVA.glow-NOVA.glowT)<.005&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!NOVA.fly&&!(NOVA.fx&&NOVA.fx.kind!=='fade')&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
+const novaResting=()=>NOVA.state==='resting'&&NOVA.w.resting>.98&&Math.abs(NOVA.glow-NOVA.glowT)<.005&&NOVA.ease===NOVA.size&&!NOVA.drag&&!NOVA.demo&&!NOVA.fly&&!NOVA.ff&&!(NOVA.fx&&NOVA.fx.kind!=='fade')&&!(NOVA.geo&&(NOVA.geo.mt<NOVA_MORPH||NOVA.geo.sf<1));
 const novaVisible=()=>!!NOVA.el&&!NOVA.el.hidden;
 function novaRun(){
   /* a flight draws at 60 until it lands, also while Nova is hidden (it is on its way into the button) */
@@ -14821,6 +14837,7 @@ function novaSync(){
   /* Helm went out of sight mid-flight: it lands at once */
   if(NOVA.fly&&document.hidden)novaFlyEnd();
   if(NOVA.fx&&document.hidden)novaFxEnd(true);
+  if(NOVA.ff&&document.hidden)novaFailEnd(true);
   novaPrebuild(NOVA.geo);
   if(novaRun()){if(!NOVA.raf&&!NOVA.tm){NOVA.last=0;NOVA.lastTs=0;NOVA.raf=requestAnimationFrame(novaFrame);}}
   else{cancelAnimationFrame(NOVA.raf);clearTimeout(NOVA.tm);NOVA.raf=NOVA.tm=0;}
@@ -14989,8 +15006,9 @@ function novaBtnPt(){
 const NOVA_FLY_S=1.25,NOVA_FLY_LAG=.32,NOVA_FLY_A=6,NOVA_FLY_PAD=140;
 function novaFlyStart(show){
   const G=NOVA.geo,F0=NOVA.fly;
-  /* a black hole delete or a thread playing ends at once (its rows just go) */
+  /* a black hole delete or a thread playing ends at once (its rows just go); a failure's scatter too */
   if(NOVA.fx)novaFxEnd(true);
+  if(NOVA.ff)novaFailEnd(true);
   if(F0){F0.goal=show?1:0;F0.landed=false;novaSync();return true;}
   if(!NOVA.el||!G||document.hidden)return false;
   const b=novaBtnPt();if(!b)return false;
@@ -15990,6 +16008,73 @@ function novaSearchEnd(cut){
   log.info('nova','effect',{kind:'search',from:E.from,mode:E.mode,rows:E.n,land:E.land,rm:E.rm,ms:Math.round(performance.now()-E.t0),cut:!!cut});
   novaFxNext(cut);
 }
+/* ---- the failure scatter (round 57 B, mockups/round57/b-scatter.html + fx.js; the user, 2026-12-09) ----
+   When something Nova tried fails, her dots drift outward a little, each by its own amount (NOVA.spread, novaRender),
+   and regather into her shape while they turn warm orange (NOVA.tint, NOVA_WARM (255,128,24), never red) and fade back
+   to gold; her glow dips a little (NOVA.dip): NOVA_FF_DUR 0.7 s, the same with or without a target. Nothing waits
+   for it and nothing is blocked: her answer or the caption says what failed and why, the effect only marks it.
+   What counts (the user's list, 2026-12-09):
+   - a tool's error answer that Nova reports to the user (novaFailed, from novaRunTool): a refusal (busy, app only,
+     not allowed), a thing not found, a failed action. Not: an approval request (needs_approval) or the approval's
+     own talk (gate: "I did not hear the approval", one approval at a time), an error whose choices ask which one
+     (Nova asks, nothing failed), a call Rust called off;
+   - the session's notices (NOVA_FAIL_NOTICES, novaEvent): offline (Google not answering), failed (something went wrong
+     talking to Google), out (today's free limit), refused (Google refused a key) and reconnected (the stall watchdog
+     resumed a link that stopped answering; what was said is lost). Not: stepdown and text (the talk goes on with
+     another model), device (another microphone or speaker), paused and resumed;
+   - a talk that could not start and says why (no microphone or speaker, the microphone not allowed, any other
+     error); not a busy start and not the missing key (its Settings open instead).
+   It is outside the queue (NOVA.fx, NOVA.fxW): it changes only how Nova herself is drawn, so it plays at once, over
+   any effect that runs or waits, and holds none up. A failure while one plays joins it in its first NOVA_FF_JOIN s
+   (the dots are still out), and starts it again later. Reduced motion: no scatter; the tint fades in and out
+   (NOVA_FF_RM 0.9 s) with a small dip of the glow. Nova hidden (or in a hide or show flight): the NOVA AI button
+   gets a short warm orange ring instead (#nova-ai.fail, a CSS animation; reduced motion: it fades in and out without
+   growing). A hide or show, Nova off or Helm out of sight ends it at once. It steps in Nova's own frame loop
+   (novaFailStep before novaRender); no layout read, no allocation. NOVA.ff {t, rm, why, n}; NOVA.ffN, NOVA.ffLast
+   {kind:'fail', from:'nova'|'button', rm, why, cut} (NOVA.fxLast stays the queued effects'). */
+const NOVA_FF_DUR=.7,NOVA_FF_RM=.9,NOVA_FF_JOIN=.45,NOVA_WARM=[255,128,24];
+const NOVA_FAIL_NOTICES=new Set(['offline','failed','out','refused','reconnected']);
+/* a tool's answer (raw: the tool's own, r: what Nova gets) is a failure Nova reports to the user */
+const novaFailed=(raw,r,ctx)=>r.error!=null&&!r.needs_approval&&!ctx.cancelled&&raw!==novaOff&&!raw?.gate&&!(Array.isArray(r.choices)&&r.choices.length);
+/* something Nova tried failed (why: 'tool', 'link' or 'start'): the scatter, or NOVA AI's ring while she is hidden */
+function novaFail(why){
+  if(SET.nova===false||!NOVA.ready||document.hidden)return null;
+  const rm=RM.matches;
+  if(!novaVisible()||NOVA.fly){
+    if(!novaBtnFail())return null;
+    novaFailDone({kind:'fail',from:'button',rm,why,cut:false},0,1);return 'button';}
+  const F=NOVA.ff;
+  if(F){if(F.t>=NOVA_FF_JOIN)F.t=0;F.n++;return 'nova';}
+  NOVA.ff={t:0,rm,why,n:1,t0:performance.now()};novaSync();
+  return 'nova';
+}
+/* one frame: the mockup's B curves (strong ease-out only) */
+function novaFailStep(dt){
+  const F=NOVA.ff;if(!F)return;
+  F.t+=dt;const e=F.t;
+  if(F.rm){const v=NOVA_OUT(novaSeg(e,.05,.3))*(1-NOVA_OUT(novaSeg(e,.55,.88)));NOVA.spread=0;NOVA.tint=.6*v;NOVA.dip=.3*v;if(e>=NOVA_FF_RM)novaFailEnd(false);return;}
+  NOVA.spread=NOVA_OUT(novaSeg(e,0,.16))*(1-NOVA_OUT(novaSeg(e,.16,.62)));
+  NOVA.tint=NOVA_OUT(novaSeg(e,0,.1))*(1-NOVA_OUT(novaSeg(e,.26,.7)));
+  NOVA.dip=.25*novaBump(e,0,.1,.5);
+  if(e>=NOVA_FF_DUR)novaFailEnd(false);
+}
+/* it is over (cut: at once, from a flight, Nova hidden or off, or Helm out of sight) */
+function novaFailEnd(cut){
+  const F=NOVA.ff;if(!F)return;
+  NOVA.ff=null;NOVA.tint=NOVA.spread=NOVA.dip=0;
+  novaFailDone({kind:'fail',from:'nova',rm:F.rm,why:F.why,cut:!!cut},performance.now()-F.t0,F.n);
+}
+function novaFailDone(o,ms,n){
+  NOVA.ffN=(NOVA.ffN||0)+1;NOVA.ffLast=o;
+  log.info('nova','effect',{...o,fails:n,ms:Math.round(ms)});
+}
+/* Nova hidden: NOVA AI's short warm ring (restarted when one still shows) */
+function novaBtnFail(){
+  const b=NOVA.btn;if(!b||b.hidden)return false;
+  clearTimeout(NOVA.ffT);b.classList.remove('fail');void b.offsetWidth;b.classList.add('fail');
+  NOVA.ffT=setTimeout(()=>b.classList.remove('fail'),(RM.matches?900:650)+80);
+  return true;
+}
 /* ---- Nova on the board, continued: the captions' place, states, talks ---- */
 /* the captions' place: under Nova while it shows, under the NOVA AI button while it is hidden (a talk goes on) */
 function novaCapHome(){
@@ -16055,6 +16140,8 @@ async function novaOnTalk(wake,via){
       else if(code==='ENOSPEAKER')novaCaption('No speaker found. Pick one in Settings > Nova.');
       else if(code==='ENOKEY'){if(!wake)novaKeysOpen();}
       else if(code!=='EBUSY')novaCaption('Nova could not start. Try again.');
+      /* round 57 B: a start that failed and says so (not a busy one, not the missing key, which opens the keys) */
+      if(code!=='EBUSY'&&code!=='ENOKEY')novaFail('start');
       return;}
     /* stopped while it was starting (or Nova went away meanwhile): end it now that Rust has it */
     if((NOVA.stopWanted||!novaCanTalk())&&NOVA.sess===id&&NOVA.live)novaStop();
@@ -16090,6 +16177,8 @@ function novaEvent(id,m){
       /* the stall watchdog resumed a link that stopped answering: the note in the same place, and a line in What Nova did */
       else if(m.kind==='reconnected'){novaMicNote(false,m.text);ndLink();}
       else novaCaption(m.text);
+      /* round 57 B: Google not answering, refusing the key or out for today, or a link the watchdog had to resume */
+      if(NOVA_FAIL_NOTICES.has(m.kind))novaFail('link');
       /* Helm out of focus paused the talk's microphone, and it listens again: a line in What Nova did */
       if(m.kind==='paused'||m.kind==='resumed')ndPause(m.kind==='paused');break;
     /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova did marks it) */
@@ -16201,15 +16290,16 @@ function novaApply(){
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
   /* Nova turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
      Hidden, it talks on (round 43 A) */
-  if(SET.nova===false){if(NOVA.fx||NOVA.fxW)novaFxEnd(true);if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
+  if(SET.nova===false){if(NOVA.fx||NOVA.fxW)novaFxEnd(true);if(NOVA.ff)novaFailEnd(true);if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
   novaBtnPaint();
   if(on&&!NOVA.el)novaMount();
   if(NOVA.el&&NOVA.el.hidden===on){
     /* a change the user asked for (the key, the Settings switch, Nova's own tool) flies into the button or out of
        it; the start, the automation gate, the tour's hold and turning Nova off change at once */
     const fly=NOVA.inited&&SET.nova!==false&&!NOVA.auto&&own===on&&!NOVA.byHold&&!NOVA.held;
-    /* a black hole delete or a thread playing ends at once (its rows just go) */
+    /* a black hole delete or a thread playing ends at once (its rows just go); a failure's scatter too */
     if(NOVA.fx)novaFxEnd(true);
+    if(NOVA.ff)novaFailEnd(true);
     NOVA.el.hidden=!on;
     if(on){if(fly)NOVA.el.classList.add('fly');novaClampAll(true);NOVA.ease=NOVA.size;}
     else{NOVA.drag=null;NOVA.el.classList.remove('drag');if(!NOVA.live&&!NOVA.demo)novaCaption('');}
@@ -17076,11 +17166,12 @@ async function novaApprove(ctx,o){
   const a=NAP.apr,live=a&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPROVE_MS;
   if(live&&a.key===o.key){
     if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}
-    if(ctx.cancelled)return{error:'Called off.'};
+    if(ctx.cancelled)return{error:'Called off.',gate:true};
     if(a.ok&&NAP.apr===a){NAP.apr=null;return null;}
-    {const v=novaToks(a.phrase).find(t=>NOVA_VERBS.has(t));return{error:'I did not hear the approval. Ask the user to say: "'+(v?'I approve '+v:a.phrase)+'".'};}}
-  /* Gemini is told to settle the pending one with the user first: approved (its phrase) or cancelled */
-  if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.'};
+    {const v=novaToks(a.phrase).find(t=>NOVA_VERBS.has(t));return{error:'I did not hear the approval. Ask the user to say: "'+(v?'I approve '+v:a.phrase)+'".',gate:true};}}
+  /* Gemini is told to settle the pending one with the user first: approved (its phrase) or cancelled. gate (never sent
+     to Nova, novaResult): the approval's own talk, not a failure (round 57 B) */
+  if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.',gate:true};
   const phrase=('I approve '+o.act).slice(0,160);
   NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act),at:performance.now(),ok:false,no:false,by:null};
   const verb=novaToks(o.act).find(t=>NOVA_VERBS.has(t)),short=verb?'I approve '+verb:phrase;
@@ -17184,6 +17275,8 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
   novaSearchDone(name,r);
   /* rounds 52 A and 53 C: a thread to the window the answer is about, the send's shimmer (never breaks the answer) */
   try{novaPointAfter(name,raw,r,ctx);}catch(e){log.warn('nova','point failed',{reason:novaCode(e)});}
+  /* round 57 B: an error Nova reports to the user scatters her dots (never an approval request, choices or a call off) */
+  try{if(novaFailed(raw,r,ctx))novaFail('tool');}catch(e){log.warn('nova','fail effect failed',{reason:novaCode(e)});}
   log.info('nova','tool',{tool:tool?name:'other',ok:!r.error,ms:Math.round(performance.now()-t0)});
   return r;
 }
