@@ -506,3 +506,231 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 });
+
+/**
+ * The move and copy (round 55 B, mockups/round55/b-thread.html; the user, 2026-12-09): when Nova moves or copies files
+ * (move_items, copy_items), a thread of gold dots from her (hidden: from NOVA AI) splits to the file's row and the
+ * target folder's row, and a copy of the row (.nova-ghost.nova-mv) slides along it into the folder; a copy keeps the
+ * original row. The files move at once; the run only follows. NOVA.fx {kind:'move'|'copy', from:'nova'|'button'|'row',
+ * n, rm, gs:[{d}], to, dur}. Reduced motion: no thread, the row fades out (a copy keeps it) and fades in at the target
+ * (from 'row'). Both worlds move and copy through the real tools, so no hook is needed.
+ */
+/** Files in the demo tree's view (up to n, different names) and a folder row in view that none of them is in or
+ *  named in, to move or copy them into. */
+const pickMove = (page: Page, n: number) =>
+  js<{ files: string[]; dest: string } | null>(
+    page,
+    `(()=>{visRows().find(r=>r.classList.contains('file'))?.scrollIntoView({block:'center'});
+      const t=document.getElementById('tree').getBoundingClientRect(),inView=r=>{const b=r.getBoundingClientRect();return b.height>0&&b.top>=t.top&&b.bottom<=t.bottom};
+      const rows=visRows().filter(inView),files=rows.filter(r=>r.classList.contains('file')).map(r=>r.dataset.path);
+      for(const d of rows.filter(r=>r.classList.contains('dir')&&!isRoot(r.dataset.path)).map(r=>r.dataset.path)){
+        const names=new Set(demoList(drel(d)).map(x=>x.name)),fs=[];
+        for(const f of files)if(FS.parent(f)!==d&&!names.has(baseName(f))){names.add(baseName(f));fs.push(f);}
+        if(fs.length>=${n})return{files:fs.slice(0,${n}),dest:d};}
+      return null})()`,
+  );
+const into = (dest: string, f: string) => dest + '/' + f.split('/').pop();
+/** The move or copy run now as plain data. */
+const moveNow = (page: Page) =>
+  js<{ kind: string; from: string; n: number; rm: boolean; d: number[]; t: number; dur: number; to: string; canvas: string | null; ghosts: number } | null>(
+    page,
+    "(E=>E&&{kind:E.kind,from:E.from,n:E.n,rm:E.rm,d:E.gs.map(g=>Math.round(g.d*100)/100),t:E.t,dur:E.dur,to:E.to,canvas:document.querySelector('canvas.nova-move')?.className??null,ghosts:document.querySelectorAll('.row.nova-ghost.nova-mv').length})(NOVA.fx)",
+  );
+/** Starts a move or copy by Nova and reads its answer and the run right after it. */
+const moveRun = (page: Page, tool: 'move_items' | 'copy_items', files: string[], dest: string) =>
+  js<{ a: Answer; fx: Awaited<ReturnType<typeof moveNow>> }>(
+    page,
+    `(async()=>{const a=await novaRunTool(${JSON.stringify(tool)},${JSON.stringify({ items: files, to: dest })});const E=NOVA.fx;
+      return{a,fx:E&&{kind:E.kind,from:E.from,n:E.n,rm:E.rm,d:E.gs.map(g=>Math.round(g.d*100)/100),t:E.t,dur:E.dur,to:E.to,
+        canvas:document.querySelector('canvas.nova-move')?.className??null,ghosts:document.querySelectorAll('.row.nova-ghost.nova-mv').length}}})()`,
+  );
+/** Nothing of a move or copy left: no run, nothing waiting, no copy, canvas, label or gold mark, no held row, Nova at her own brightness. */
+const moveGone = (page: Page) =>
+  js(page, "[!!NOVA.fx,NOVA.fxW,document.querySelectorAll('.nova-ghost,canvas.nova-move,.nova-mvedge,.nova-mvhl,.nova-mvon').length,NOVA_HOLD.size,NOVA.bright]");
+const rowShown = (page: Page, p: string) =>
+  js<boolean>(page, `(r=>!!r&&r.parentElement.style.visibility!=='hidden'&&r.parentElement.style.opacity!=='0')(rowFor(${JSON.stringify(p)}))`);
+
+test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', '@sidebar'] }, () => {
+  test('a move by Nova: the file is moved at once, its row slides along a thread into the folder', async ({ app, sandbox }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await novaReady(page, true);
+    const box = path.join(sandbox, 'nova-mv');
+    const name = 'nova-move-' + Date.now() + '.txt', file = path.join(box, name);
+    write(file, 'move\n');
+    fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
+    // the folder open in the sidebar, the file's row and the target folder's row in sight
+    await js(page, "(async()=>{await reloadDir(rootPath);const r=rowFor(inDir(rootPath,'nova-mv'));if(r&&!r.classList.contains('open'))await r._open();return true})()");
+    const row = `rowFor(inDir(inDir(rootPath,'nova-mv'),${JSON.stringify(name)}))`;
+    await expect.poll(() => js<boolean>(page, `!!${row}?.getClientRects().length&&!!rowFor(inDir(inDir(rootPath,'nova-mv'),'dest'))`), { timeout: 10_000 }).toBe(true);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    const r = await js<{ a: Answer; kind: string | null }>(
+      page,
+      `(async()=>{const a=await novaRunTool('move_items',${JSON.stringify({ items: ['nova-mv/' + name], to: 'nova-mv/dest' })});return{a,kind:NOVA.fx?.kind??null}})()`,
+    );
+    expect(r.a).toEqual({ ok: true });
+    // the move is done when Nova answers; the effect plays on (or has just ended on a slow machine)
+    expect(fs.existsSync(file)).toBe(false);
+    expect(fs.existsSync(path.join(box, 'dest', name))).toBe(true);
+    if (r.kind) expect(r.kind).toBe('move');
+    await expect.poll(() => js<number>(page, 'NOVA.fxN'), { timeout: 5000 }).toBe(n0 + 1);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'nova', rows: 1, rm: false, cut: false });
+    expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    await expect.poll(() => js<boolean>(page, `!${row}`)).toBe(true);
+    // the target folder opens with the file in it once the row is in
+    await expect.poll(() => js<boolean>(page, `!!rowFor(inDir(inDir(inDir(rootPath,'nova-mv'),'dest'),${JSON.stringify(name)}))`), { timeout: 5000 }).toBe(true);
+    // the log has the effect's counts only, never the name
+    expect(await js<boolean>(page, "log.entries().some(e=>e.area==='nova'&&e.msg==='effect'&&e.data?.kind==='move')")).toBe(true);
+    expect(await js<boolean>(page, `JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes(${JSON.stringify(name)})`)).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
+  test('Nova moves a file: moved at once, its row slides along the thread into the folder, which then opens', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const pick = await pickMove(page, 1);
+    expect(pick).toBeTruthy();
+    const [a] = pick!.files, dest = pick!.dest, moved = into(dest, a);
+    const before = await place(page);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    const r = await moveRun(page, 'move_items', [a], dest);
+    expect(r.a).toEqual({ ok: true });
+    // the file moved at once; the effect only follows
+    expect(await inFiles(page, a)).toBe(false);
+    expect(await inFiles(page, moved)).toBe(true);
+    expect(r.fx).toMatchObject({ kind: 'move', from: 'nova', n: 1, rm: false, d: [0], to: 'folder', canvas: 'nova-move', ghosts: 1 });
+    expect(r.fx!.t).toBeLessThan(r.fx!.dur);
+    // the row's own place is held, hidden behind its copy, and the folder row carries the gold ring's class
+    expect(await rowShown(page, a)).toBe(false);
+    expect(await js<string | null>(page, "document.querySelector('#tree .row.nova-mvhl')?.dataset.path??null")).toBe(dest);
+    // Nova brightens a little as the row arrives
+    await expect.poll(() => js<number>(page, 'NOVA.bright'), { timeout: 2000, intervals: [40] }).toBeGreaterThan(0.1);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'nova', rows: 1, rm: false, cut: false });
+    expect(await js<number>(page, 'NOVA.fxN')).toBe(n0 + 1);
+    expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    expect(await place(page)).toEqual(before);
+    await expect.poll(() => hasRow(page, a)).toBe(false);
+    await expect.poll(() => hasRow(page, moved), { timeout: 3000 }).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('a copy keeps the original row; a translucent twin slides to the folder', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const pick = await pickMove(page, 1);
+    const [a] = pick!.files, dest = pick!.dest, copied = into(dest, a);
+    const r = await moveRun(page, 'copy_items', [a], dest);
+    expect(r.a).toEqual({ ok: true });
+    expect(await inFiles(page, a)).toBe(true);
+    expect(await inFiles(page, copied)).toBe(true);
+    expect(r.fx).toMatchObject({ kind: 'copy', from: 'nova', n: 1, rm: false, canvas: 'nova-move', ghosts: 1 });
+    // the original stays as it is; the twin is translucent
+    expect(await rowShown(page, a)).toBe(true);
+    expect(await js<number>(page, "parseFloat(document.querySelector('.row.nova-ghost.nova-mv').style.opacity)")).toBeLessThanOrEqual(0.55);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'copy', from: 'nova', rows: 1, rm: false, cut: false });
+    expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    expect(await rowShown(page, a)).toBe(true);
+    await expect.poll(() => hasRow(page, copied), { timeout: 3000 }).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('several items: one thread, the rows 70 ms apart, all of it under 1.8 s', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const pick = await pickMove(page, 3);
+    expect(pick).toBeTruthy();
+    const r = await moveRun(page, 'move_items', pick!.files, pick!.dest);
+    expect(r.a).toEqual({ ok: true });
+    for (const f of pick!.files) {
+      expect(await inFiles(page, f)).toBe(false);
+      expect(await inFiles(page, into(pick!.dest, f))).toBe(true);
+    }
+    expect(r.fx).toMatchObject({ kind: 'move', from: 'nova', n: 3, d: [0, 0.07, 0.14], canvas: 'nova-move', ghosts: 3 });
+    expect(await js<number>(page, "document.querySelectorAll('canvas.nova-move').length")).toBe(1);
+    expect(r.fx!.dur).toBeLessThan(1.8);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'nova', rows: 3, rm: false, cut: false });
+    expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    for (const f of pick!.files) await expect.poll(() => hasRow(page, f)).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('reduced motion: no thread; the row fades out of its place and in at the target (a copy keeps it)', async ({ preview }) => {
+    const { page } = preview;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await novaReady(page, true);
+      const before = await place(page);
+      let pick = await pickMove(page, 1);
+      const [a] = pick!.files;
+      const r = await moveRun(page, 'move_items', [a], pick!.dest);
+      expect(r.a).toEqual({ ok: true });
+      expect(r.fx).toMatchObject({ kind: 'move', from: 'row', rm: true, n: 1, canvas: null, ghosts: 1 });
+      expect(await js<string>(page, `rowFor(${JSON.stringify(a)})?.parentElement.style.opacity??'gone'`)).toMatch(/^(0|gone)$/);
+      await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
+      expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'row', rows: 1, rm: true, cut: false });
+      expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+      expect(await place(page)).toEqual(before);
+      // a copy only fades in at the target: the original stays as it is
+      pick = await pickMove(page, 1);
+      const [b] = pick!.files;
+      const c = await moveRun(page, 'copy_items', [b], pick!.dest);
+      expect(c.fx).toMatchObject({ kind: 'copy', from: 'row', rm: true, canvas: null, ghosts: 1 });
+      expect(await rowShown(page, b)).toBe(true);
+      await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
+      expect(await rowShown(page, b)).toBe(true);
+      expect(await js<number>(page, 'NOVA.bright')).toBe(0);
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Nova hidden: the thread starts at NOVA AI, over the top bar; a show ends it at once', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, false);
+    let pick = await pickMove(page, 1);
+    const r = await moveRun(page, 'copy_items', pick!.files, pick!.dest);
+    expect(r.a).toEqual({ ok: true });
+    expect(r.fx).toMatchObject({ kind: 'copy', from: 'button', canvas: 'nova-move top' });
+    // it starts at the button: the thread's first point is within a few px of the button's middle
+    expect(await js<number>(page, '(b=>Math.hypot(NOVA.fx.tq.ax-b.x,NOVA.fx.tq.ay-b.y))(novaBtnPt())')).toBeLessThan(14);
+    expect(await js<boolean>(page, 'NOVA.el.hidden')).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'copy', from: 'button', rows: 1, rm: false, cut: false });
+    expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    // a show while a move plays ends it at once: the row is gone, the folder opens with it
+    pick = await pickMove(page, 1);
+    const [a] = pick!.files;
+    expect((await moveRun(page, 'move_items', [a], pick!.dest)).fx).toMatchObject({ kind: 'move', from: 'button' });
+    await js(page, 'novaShow(true);true');
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'button', rows: 1, rm: false, cut: true });
+    expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    await expect.poll(() => hasRow(page, a)).toBe(false);
+    await expect.poll(() => hasRow(page, into(pick!.dest, a)), { timeout: 3000 }).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('the sidebar hidden: no run, only the NOVA AI button rings; the file still moves', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const pick = await pickMove(page, 1);
+    const [a] = pick!.files;
+    await js(page, 'setHidden(true);true');
+    try {
+      const r = await moveRun(page, 'move_items', [a], pick!.dest);
+      expect(r.a).toEqual({ ok: true });
+      expect(r.fx).toBeNull();
+      expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'button', rows: 0, rm: false, cut: false });
+      expect(await inFiles(page, into(pick!.dest, a))).toBe(true);
+      expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
+    } finally {
+      await js(page, 'setHidden(false);true');
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
