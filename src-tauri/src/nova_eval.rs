@@ -108,7 +108,7 @@ impl Answers {
         if approve && self.asked.insert(name.to_string()) {
             let phrase = format!("I approve {}", if name == "helm_action" { id.to_string() } else { name.replace('_', " ") });
             return json!({ "needs_approval": true, "phrase": phrase,
-                "said": format!("Ask the user to say exactly: \"{phrase}\". Do not say the phrase as if it were theirs; ask them to say it.") });
+                "said": format!("Ask the user to approve it: \"{phrase}\" is enough. Do not say it as if it were theirs; ask them to say it.") });
         }
         match name {
             "list_windows" => json!({ "ok": true, "said": "3 windows", "count": 3, "items": [

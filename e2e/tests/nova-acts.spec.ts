@@ -44,7 +44,7 @@ async function approved(page: Page, name: string, args: unknown, phrase?: string
   const ask = await run(page, name, args);
   expect(ask.needs_approval, JSON.stringify(ask)).toBe(true);
   if (phrase) expect(ask.phrase).toBe(phrase);
-  expect(ask.said).toContain(`say exactly: "${ask.phrase}"`);
+  expect(ask.said).toContain('Ask the user to approve it: "I approve ');
   await heard(page, ask.phrase!);
   return run(page, name, args);
 }
@@ -1256,6 +1256,23 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
 
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
+  test('the approval verb alone approves the one pending action; another subject beside it does not', async ({ preview }) => {
+    const v = (text: string, act: string, words: string[]) =>
+      js<string | null>(preview.page, `novaVerdict(novaToks(${JSON.stringify(text)}),${JSON.stringify(words)},novaVerbsOf(${JSON.stringify(act)}))`);
+    const act = 'deleting test-delete.txt', words = ['test-delete.txt', 'test', 'delete', 'txt'];
+    expect(await v('I approve deleting', act, words)).toBe('yes');
+    expect(await v('I approve deleting it', act, words)).toBe('yes');
+    expect(await v('I approve delete', act, words)).toBe('yes');
+    expect(await v('approve deleting test-delete.txt', act, words)).toBe('yes');
+    expect(await v('מאשר מחיקה', act, words)).toBe('yes');
+    // the verb with another subject, a bare approve, a negation or a cancel never approve
+    expect(await v('I approve deleting settings', act, words)).toBeNull();
+    expect(await v('I approve', act, words)).toBeNull();
+    expect(await v('I approve closing', act, words)).toBeNull();
+    expect(await v('I do not approve deleting', act, words)).toBe('no');
+    expect(await v('I approve deleting, wait', act, words)).toBe('no');
+  });
+
   test('an app-only action answers that it needs the app', async ({ preview }) => {
     const { page } = preview;
     await ready(page, 'demo');
@@ -1449,7 +1466,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(true);
     // the same call without the user's words: refused, nothing moves
-    expect(await run(page, 'move_items', mv)).toEqual({ error: 'I did not hear the approval. Ask the user to say: "I approve moving a.txt into dest".' });
+    expect(await run(page, 'move_items', mv)).toEqual({ error: 'I did not hear the approval. Ask the user to say: "I approve moving".' });
     expect(fs.readdirSync(path.join(box, 'dest'))).toEqual([]);
     // the phrase said while Nova still speaks (her own voice): no approval
     await heard(page, 'I approve moving a.txt into dest', true);

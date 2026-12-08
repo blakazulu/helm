@@ -15411,8 +15411,17 @@ function novaNamed(words,toks){
     if(/[א-ת]/.test(n))return use.some(x=>x===n||(x.length-n.length<=2&&x.length>n.length&&(x.endsWith(n)||x.startsWith(n))));
     return use.some(x=>x===n||(x.length>=3&&novaScore(x,w)>=.75));});
 }
-/* 'yes' (approves the action words name), 'no' (a negation or a cancel), or null (neither). toks: novaToks(caption) */
-function novaVerdict(toks,words){
+/* the act's verb as the user may say it (the user, 2026-12-08: "I approve deleting should be enough"): its stem
+   ("delet" for deleting, delete, deletion) and its Hebrew words; one approval is pending at a time, so the verb alone
+   names it, but only when nothing else is said beside it (novaVerdict) */
+function novaVerbsOf(act){
+  const v=novaToks(act).find(t=>NOVA_VERBS.has(t));if(!v)return [];
+  return [v.replace(/ing$/,''),...(NOVA_HE_W[v]||[])];
+}
+const novaVerbHit=(x,verbs)=>verbs.some(v=>/[א-ת]/.test(v)?x===v||(x.length-v.length<=2&&x.length>v.length&&(x.endsWith(v)||x.startsWith(v))):v.length>=3&&x.startsWith(v));
+/* 'yes' (approves the action words name, or its verb said on its own), 'no' (a negation or a cancel), or null
+   (neither). toks: novaToks(caption) */
+function novaVerdict(toks,words,verbs=[]){
   /* "no problem" is no refusal: its "no" goes */
   const t=toks.filter((x,i)=>!(NOVA_IDIOM[x]?.test(toks[i+1]||''))),i=t.findIndex(x=>NOVA_YES.test(x));
   const dont=t.some((x,k)=>x==='אל'&&/^(?:תעשה|תעשי|תעשו)$/.test(t[k+1]||''));
@@ -15422,7 +15431,10 @@ function novaVerdict(toks,words){
     return said.length&&NOVA_NO.has(said[0])?'no':null;}
   /* a negation just before the approve word, or a cancel after it ("I approve closing settings, no problem" approves) */
   if(t.slice(Math.max(0,i-3),i).some(x=>NOVA_NEG.has(x))||dont||t.slice(i+1).some(x=>NOVA_CANCEL.has(x)))return 'no';
-  return novaNamed(words,t)?'yes':null;
+  if(novaNamed(words,t))return 'yes';
+  /* "I approve deleting (it)": the verb and nothing else that could name another subject */
+  const rest=t.filter(x=>!NOVA_STOP.has(x)&&!NOVA_YES.test(x));
+  return rest.length&&rest.every(x=>novaVerbHit(x,verbs))?'yes':null;
 }
 /* Nova's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it) */
 function novaSpoke(s){
@@ -15436,7 +15448,7 @@ function novaHeard(text,done){
   if(!NAP.cap)NAP.cap={at:now,clean:!NAP.talking&&now-NAP.talkEnd>=NOVA_QUIET_MS,after:NAP.talkEnd};
   const c=NAP.cap,a=NAP.apr;
   if(a&&a.sess===NOVA.sess&&c.at>=a.at&&c.at-a.at<=NOVA_APPROVE_MS){
-    const toks=novaToks(text),v=novaVerdict(toks,a.words);
+    const toks=novaToks(text),v=novaVerdict(toks,a.words,a.verbs||[]);
     /* counts only when Nova finished speaking after the request was made (she asked for it) and the caption
        started after that, at least NOVA_QUIET_MS after her voice */
     if(v==='yes'&&c.clean&&c.after>a.at){a.ok=true;a.no=false;a.by=c;a.alsoOk=!!a.also&&novaNamed(a.also,toks);}
@@ -15454,12 +15466,13 @@ async function novaApprove(ctx,o){
     if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}
     if(ctx.cancelled)return{error:'Called off.'};
     if(a.ok&&NAP.apr===a){NAP.apr=null;o.granted={data:a.data,also:!!a.alsoOk};return null;}
-    return{error:'I did not hear the approval. Ask the user to say: "'+a.phrase+'".'};}
+    {const v=novaToks(a.phrase).find(t=>NOVA_VERBS.has(t));return{error:'I did not hear the approval. Ask the user to say: "'+(v?'I approve '+v:a.phrase)+'".'};}}
   /* Gemini is told to settle the pending one with the user first: approved (its phrase) or cancelled */
   if(live&&!a.no)return{error:'One approval at a time: ask the user to finish the first one (say "'+a.phrase+'") or cancel it, then ask for this one.'};
   const phrase=('I approve '+o.act).slice(0,160);
-  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,data:o.data,also:o.also||null,at:performance.now(),ok:false,no:false,by:null,alsoOk:false};
-  return{needs_approval:true,phrase,said:'Ask the user to say exactly: "'+phrase+'". Do not say the phrase as if it were theirs; ask them to say it.'+(o.note||'')};
+  NAP.apr={sess:NOVA.sess,tool:o.tool,key:o.key,phrase,words:o.words,verbs:novaVerbsOf(o.act),data:o.data,also:o.also||null,at:performance.now(),ok:false,no:false,by:null,alsoOk:false};
+  const verb=novaToks(o.act).find(t=>NOVA_VERBS.has(t)),short=verb?'I approve '+verb:phrase;
+  return{needs_approval:true,phrase,said:'Ask the user to approve it: "'+short+'" is enough'+(short!==phrase?' (or "'+phrase+'")':'')+'. Do not say it as if it were theirs; ask them to say it.'+(o.note||'')};
 }
 /* generic subject words (window, items, a count) name nothing: they count only for 3 or more things */
 const NOVA_GENERIC=new Set(['window','windows','חלון','חלונות','items','item','files','file','פריטים','קבצים','קובץ','sessions','session','סשנים','שיחות','סשן','שיחה',
