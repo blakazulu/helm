@@ -22,6 +22,8 @@ mod machine;
 mod media;
 mod nova;
 mod nova_audio;
+#[cfg(test)]
+mod nova_eval;
 mod nova_ladder;
 mod nova_link;
 mod nova_samples;

@@ -1,0 +1,714 @@
+//! Nova's routing eval (test-only): the standing set of requests in
+//! `tests/fixtures/nova/eval-cases.json` against Google's real Live models, with Helm's real
+//! system text (`nova_session::talk_system`) and the page's real tool catalog. Every call gets a
+//! canned answer (`Answers`: ok, or `needs_approval` first for what the page asks approval for),
+//! so a case of several steps goes on. A case passes when its last turn calls its tool with its
+//! argument names (a tool of `""`: no call at all).
+//!
+//! Turns go as text (`realtimeInput.text`) or, with `NOVA_ROUTE_AUDIO=<dir>`, as speech the way
+//! the app streams the microphone: `<dir>/<case>.<turn>.wav` (any rate, mono or stereo, PCM or
+//! float; resampled to 16 kHz mono) in 40 ms frames at real-time pace, then silence frames until
+//! the turn ends, so Google's voice detection ends the turn as it does in a talk. Audio mode
+//! prints Google's input transcript of each turn, so mishearings show. `tools/nova-eval-audio.mjs`
+//! makes the files with the local VoiceStudio.
+//!
+//! `MissGuard` (the engine's missed-action guard) runs on every turn: the output says when it
+//! would nudge, and with `NOVA_ROUTE_GUARD=1` the nudge (`NUDGE_TEXT`) is sent as the engine
+//! sends it. Each run then has two verdicts: before any nudge (what Helm does without the guard)
+//! and after it.
+//!
+//! This is a test and prints to the test's stdout only (never the app log): calls with their
+//! argument values, Google's transcript of the user and Nova's reply, both cut short. Never the
+//! key, never the prefs file's contents.
+
+use std::collections::{HashSet, VecDeque};
+use std::time::Duration;
+
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::nova::{self, NovaPrefs};
+use crate::nova_ladder::{LADDER, Rung};
+use crate::nova_link::{Connect, LinkIn};
+use crate::nova_live::{self, ServerMsg, SetupOpts};
+use crate::nova_session::{self, MissGuard, ACT_RULES, NUDGE_TEXT, WAKE_RULE};
+
+/// The eval set: one JSON file the audio script reads too.
+const CASES: &str = include_str!("../tests/fixtures/nova/eval-cases.json");
+
+/// One case: the user's turns (earlier turns set the scene), the tool the last turn must call
+/// (`a|b`: either; `""`: none at all) and the argument names it must pass. `say` is what the
+/// audio files speak when it differs from the text.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct Case {
+    pub name: String,
+    pub turns: Vec<String>,
+    #[serde(default)]
+    pub say: Vec<String>,
+    pub tool: String,
+    pub args: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct CaseFile {
+    cases: Vec<Case>,
+}
+
+pub(crate) fn cases() -> Vec<Case> {
+    serde_json::from_str::<CaseFile>(CASES).expect("eval-cases.json is not the eval set").cases
+}
+
+/// `novaTools()`'s JSON, or that JSON as a quoted string (what a CLI eval prints), checked as
+/// `nova_start` checks it.
+pub(crate) fn catalog_from(text: &str) -> Vec<Value> {
+    let text = text.trim_start_matches('\u{feff}').trim();
+    let mut v: Value = serde_json::from_str(text).expect("the catalog is not JSON");
+    if let Value::String(s) = &v {
+        v = serde_json::from_str(s).expect("the quoted catalog is not JSON");
+    }
+    nova_live::tool_list(v).expect("nova_start would refuse this catalog")
+}
+
+/// The prefs the cases run with: `NOVA_ROUTE_PREFS` (a JSON file of `NovaPrefs`, as Helm's
+/// settings file keeps them under `nova_prefs`; never printed), else the defaults.
+fn route_prefs() -> NovaPrefs {
+    match std::env::var("NOVA_ROUTE_PREFS") {
+        Ok(path) => {
+            let text = std::fs::read_to_string(&path).expect("read NOVA_ROUTE_PREFS");
+            let v: Value = serde_json::from_str(text.trim_start_matches('\u{feff}')).expect("NOVA_ROUTE_PREFS is not JSON");
+            // the prefs object itself, or a whole settings file holding it
+            let p = v.get("nova_prefs").cloned().unwrap_or(v);
+            nova::clean_prefs(serde_json::from_value(p).expect("NOVA_ROUTE_PREFS is not Nova's prefs"))
+        }
+        Err(_) => NovaPrefs::default(),
+    }
+}
+
+/// The `helm_action` ids the page asks approval for (`NOVA_ACTS`' approve).
+const APPROVE_ACTS: &[&str] = &["win.close", "term.paste", "term.ctrlc", "file.save"];
+
+/// The canned answers of one session: what the page would answer, with a Claude window in helm
+/// and one in dagi open, and a terminal in helm running a command. What needs approval answers
+/// `needs_approval` on its first call and ok on the same tool's next one.
+#[derive(Default)]
+pub(crate) struct Answers {
+    asked: HashSet<String>,
+}
+
+impl Answers {
+    pub fn answer(&mut self, name: &str, args: &Value) -> Value {
+        let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
+        let what = args.get("what").and_then(Value::as_str).unwrap_or_default();
+        let approve = match name {
+            "move_items" | "copy_items" | "rename_item" | "delete_items" => true,
+            "close_panel" => what != "menu",
+            "helm_action" => APPROVE_ACTS.contains(&id),
+            _ => false,
+        };
+        if approve && self.asked.insert(name.to_string()) {
+            let phrase = format!("I approve {}", if name == "helm_action" { id.to_string() } else { name.replace('_', " ") });
+            return json!({ "needs_approval": true, "phrase": phrase,
+                "said": format!("Ask the user to say exactly: \"{phrase}\". Do not say the phrase as if it were theirs; ask them to say it.") });
+        }
+        match name {
+            "list_windows" => json!({ "ok": true, "said": "3 windows", "count": 3, "items": [
+                { "id": "w1", "kind": "claude", "title": "helm", "project": "helm", "state": "idle", "bar": 1, "front": true },
+                { "id": "w2", "kind": "terminal", "title": "helm", "project": "helm", "state": "running", "bar": 2 },
+                { "id": "w3", "kind": "claude", "title": "dagi", "project": "dagi", "state": "idle", "bar": 3 }
+            ] }),
+            "open_claude" => json!({ "ok": true, "said": "Opened Claude." }),
+            "list_projects" => json!({ "ok": true, "said": "4 projects", "items": ["helm", "songhunt", "paamon", "dagi"], "count": 4 }),
+            "claude_status" => json!({ "ok": true, "said": "2 Claude windows: 2 idle", "items": ["helm: idle", "dagi: idle"], "count": 2 }),
+            "send_to_claude" => json!({ "ok": true, "said": "Sent to Claude." }),
+            "search_files" => json!({ "ok": true, "said": "1 match, shown in the search bar", "items": ["package.json"], "count": 1 }),
+            "search_in_files" => json!({ "ok": true, "said": "4 matches in 3 files, shown in the search bar", "count": 4 }),
+            "project_status" => json!({ "ok": true, "said": "On master, 2 changed files, nothing to push or pull." }),
+            "recent_sessions" => json!({ "ok": true, "items": ["1: fix the parser (helm)", "2: release notes (helm)"], "count": 2 }),
+            "nova_usage" => json!({ "ok": true, "said": "Today: 2 talks, 9 minutes, 41000 tokens on one key; no limit hit." }),
+            "nova_settings" if args.as_object().is_none_or(|o| o.is_empty()) => {
+                json!({ "ok": true, "said": "Voice Charon, persona straight, humor a little, captions on, shown, size default, wake on." })
+            }
+            _ => json!({ "ok": true }),
+        }
+    }
+}
+
+/// A WAV file as 16 kHz mono PCM16 (any rate; mono or stereo; PCM 16, 24 or 32 bit, or float 32).
+pub(crate) fn wav_16k(bytes: &[u8]) -> Result<Vec<i16>, String> {
+    if bytes.len() < 12 || &bytes[..4] != b"RIFF" || &bytes[8..12] != b"WAVE" {
+        return Err("not a WAV file".into());
+    }
+    let (mut fmt, mut data) = (None, None);
+    let mut at = 12;
+    while at + 8 <= bytes.len() {
+        let id = &bytes[at..at + 4];
+        let len = u32::from_le_bytes(bytes[at + 4..at + 8].try_into().unwrap()) as usize;
+        let body = &bytes[at + 8..(at + 8 + len).min(bytes.len())];
+        match id {
+            b"fmt " => fmt = Some(body),
+            b"data" => data = Some(body),
+            _ => {}
+        }
+        at += 8 + len + (len & 1);
+    }
+    let (fmt, data) = (fmt.ok_or("no fmt chunk")?, data.ok_or("no data chunk")?);
+    if fmt.len() < 16 {
+        return Err("short fmt chunk".into());
+    }
+    let u16_at = |i: usize| u16::from_le_bytes([fmt[i], fmt[i + 1]]);
+    let mut kind = u16_at(0);
+    let channels = usize::from(u16_at(2)).max(1);
+    let rate = u32::from_le_bytes(fmt[4..8].try_into().unwrap());
+    let bits = u16_at(14);
+    if kind == 0xFFFE && fmt.len() >= 26 {
+        kind = u16_at(24);
+    }
+    let width = usize::from(bits / 8);
+    if width == 0 {
+        return Err("no sample width".into());
+    }
+    let sample = |b: &[u8]| -> Result<f32, String> {
+        Ok(match (kind, bits) {
+            (1, 16) => f32::from(i16::from_le_bytes([b[0], b[1]])) / 32768.0,
+            (1, 24) => (i32::from_le_bytes([0, b[0], b[1], b[2]]) >> 8) as f32 / 8_388_608.0,
+            (1, 32) => i32::from_le_bytes([b[0], b[1], b[2], b[3]]) as f32 / 2_147_483_648.0,
+            (3, 32) => f32::from_le_bytes([b[0], b[1], b[2], b[3]]),
+            _ => return Err(format!("unsupported WAV format {kind} at {bits} bits")),
+        })
+    };
+    let mut mono = Vec::with_capacity(data.len() / (width * channels));
+    for frame in data.chunks_exact(width * channels) {
+        let mut sum = 0.0;
+        for c in frame.chunks_exact(width) {
+            sum += sample(c)?;
+        }
+        mono.push(sum / channels as f32);
+    }
+    let mut rs = crate::nova_audio::Rate::new(rate, crate::nova_audio::MIC_RATE)?;
+    let mut out = Vec::with_capacity(mono.len());
+    rs.push(&mono, &mut out);
+    // the resampler's delay: a little silence plays the last of the speech out
+    rs.push(&vec![0.0; rate as usize / 10], &mut out);
+    Ok(out.into_iter().map(|x| (x.clamp(-1.0, 1.0) * 32767.0).round() as i16).collect())
+}
+
+/// The run's options, from the environment.
+struct Opts {
+    /// `NOVA_ROUTE_WAKE`: "1" a talk the wake word started (as the engine builds it), "after" the
+    /// order before 2026-12-07.
+    wake: String,
+    /// `NOVA_ROUTE_RULES`: a file whose text stands in for `ACT_RULES`.
+    rules: Option<String>,
+    /// `NOVA_ROUTE_AUDIO`: the folder of the turns' WAV files.
+    audio: Option<std::path::PathBuf>,
+    /// `NOVA_ROUTE_LEAD_MS`: room quiet sent before each turn's speech (0: the speech at once).
+    lead: Duration,
+    /// `NOVA_ROUTE_GUARD=1`: send the missed-action nudge.
+    guard: bool,
+    prefs: NovaPrefs,
+}
+
+impl Opts {
+    fn from_env() -> Opts {
+        Opts {
+            wake: std::env::var("NOVA_ROUTE_WAKE").map(|v| v.trim().to_string()).unwrap_or_default(),
+            rules: std::env::var("NOVA_ROUTE_RULES").ok().map(|p| std::fs::read_to_string(p).expect("read NOVA_ROUTE_RULES")),
+            audio: std::env::var("NOVA_ROUTE_AUDIO").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from),
+            lead: Duration::from_millis(std::env::var("NOVA_ROUTE_LEAD_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)),
+            guard: std::env::var("NOVA_ROUTE_GUARD").is_ok_and(|v| v.trim() == "1"),
+            prefs: route_prefs(),
+        }
+    }
+
+    /// The system text the engine would send (with the overrides above).
+    fn system(&self) -> String {
+        let mut system = nova_session::talk_system(&self.prefs, true, self.wake == "1");
+        if let Some(rules) = &self.rules {
+            system = format!("{}{}", system.strip_suffix(ACT_RULES).expect("the system text ends with ACT_RULES"), rules.trim_end());
+        }
+        if self.wake == "after" {
+            system.push(' ');
+            system.push_str(WAKE_RULE);
+        }
+        system
+    }
+}
+
+/// One call: the tool, its argument names (sorted) and its arguments as JSON (cut short).
+#[derive(Debug, Clone)]
+struct Call {
+    tool: String,
+    names: Vec<String>,
+    args: String,
+    /// It came after the guard's nudge.
+    nudged: bool,
+}
+
+#[derive(Debug, Default)]
+struct TurnOut {
+    calls: Vec<Call>,
+    heard: String,
+    said: String,
+    /// The guard's verdict at a turn end with no call (`command`, `cant`), sent or not.
+    verdict: Option<&'static str>,
+    /// The nudge went, and Nova's voice came after it.
+    nudged: bool,
+    spoke_after: bool,
+}
+
+/// The microphone's frame: 40 ms at 16 kHz.
+const FRAME: usize = 640;
+const FRAME_TIME: Duration = Duration::from_millis(40);
+/// Silence after the words before anything else (Google's voice detection ends the turn).
+const TAIL: Duration = Duration::from_millis(1_200);
+
+/// A room's quiet: a little noise, never digital silence (a real microphone is never exactly 0).
+fn quiet_frame(seed: &mut u32) -> Vec<i16> {
+    (0..FRAME)
+        .map(|_| {
+            *seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((*seed >> 16) % 17) as i16 - 8
+        })
+        .collect()
+}
+
+fn cut(s: &str, n: usize) -> String {
+    let t: String = s.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.chars().count() > n { format!("{}...", t.chars().take(n).collect::<String>()) } else { t }
+}
+
+/// One case on one model, as text or as speech.
+async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Opts) -> Result<Vec<TurnOut>, String> {
+    // the audio first: a missing file is the case's error before any request
+    let mut clips = Vec::new();
+    if let Some(dir) = &o.audio {
+        for i in 0..case.turns.len() {
+            let p = dir.join(format!("{}.{i}.wav", case.name));
+            let b = std::fs::read(&p).map_err(|e| format!("no audio {}: {e}", p.display()))?;
+            clips.push(wav_16k(&b).map_err(|e| format!("audio {}: {e}", p.display()))?);
+        }
+    }
+    let mut link = crate::nova_link::LiveConnect.connect(key.to_string()).await.map_err(|f| format!("connect failed: {f:?}"))?;
+    let setup = nova_live::setup_message(&SetupOpts {
+        model: model.to_string(),
+        voice: o.prefs.voice.clone(),
+        system: o.system(),
+        resume: None,
+        tools: tools.to_vec(),
+    });
+    let _ = link.tx.send(setup.to_string());
+    let ready = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match link.rx.recv().await {
+                Some(LinkIn::Msg(ServerMsg::SetupComplete)) => return Ok(()),
+                Some(LinkIn::Msg(_)) => continue,
+                Some(other) => return Err(format!("{other:?}")),
+                None => return Err("closed".to_string()),
+            }
+        }
+    })
+    .await;
+    match ready {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => return Err(format!("setup: {e}")),
+        Err(_) => return Err("setup: no answer in 15 s".into()),
+    }
+    let mut answers = Answers::default();
+    let mut guard = MissGuard::default();
+    // a needs_approval answer and no call since: the guard keeps out (as the engine)
+    let mut approval = false;
+    let mut seed = 7_u32;
+    let mut turns = Vec::new();
+    for (ti, text) in case.turns.iter().enumerate() {
+        let mut out = TurnOut::default();
+        let mut feed: VecDeque<Vec<i16>> = VecDeque::new();
+        let speech = match clips.get(ti) {
+            Some(pcm) => {
+                for _ in 0..o.lead.as_millis() / FRAME_TIME.as_millis() {
+                    feed.push_back(quiet_frame(&mut seed));
+                }
+                for f in pcm.chunks(FRAME) {
+                    let mut f = f.to_vec();
+                    f.resize(FRAME, 0);
+                    feed.push_back(f);
+                }
+                for _ in 0..TAIL.as_millis() / FRAME_TIME.as_millis() {
+                    feed.push_back(quiet_frame(&mut seed));
+                }
+                FRAME_TIME * feed.len() as u32
+            }
+            None => {
+                let _ = link.tx.send(nova_live::text_message(text));
+                guard.words();
+                Duration::ZERO
+            }
+        };
+        let audio = o.audio.is_some();
+        let mut tick = tokio::time::interval(FRAME_TIME);
+        let mut until = tokio::time::Instant::now() + speech + Duration::from_secs(40);
+        // a call was answered since the last turnComplete: the model may go on to its next step
+        // (list_windows, then the act), so one turnComplete does not end the case's turn
+        let mut answered = false;
+        loop {
+            let ev = tokio::select! {
+                _ = tick.tick(), if audio => None,
+                _ = tokio::time::sleep_until(until) => break,
+                m = link.rx.recv() => Some(m),
+            };
+            let Some(m) = ev else {
+                let f = feed.pop_front().unwrap_or_else(|| quiet_frame(&mut seed));
+                let _ = link.tx.send(nova_live::audio_message(&f));
+                continue;
+            };
+            match m {
+                Some(LinkIn::Msg(ServerMsg::ToolCalls(cs))) => {
+                    answered = true;
+                    approval = false;
+                    guard.call();
+                    for c in cs {
+                        let mut names: Vec<String> = c.args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+                        names.sort();
+                        let a = answers.answer(&c.name, &c.args);
+                        approval |= a.get("needs_approval").is_some();
+                        let _ = link.tx.send(nova_live::tool_response(&c.id, &c.name, a));
+                        out.calls.push(Call { tool: c.name, names, args: cut(&c.args.to_string(), 120), nudged: out.nudged });
+                    }
+                }
+                Some(LinkIn::Msg(ServerMsg::Heard(t))) => {
+                    if !t.trim().is_empty() {
+                        guard.words();
+                    }
+                    out.heard.push_str(&t);
+                }
+                Some(LinkIn::Msg(ServerMsg::Said(t))) => {
+                    guard.said(&t);
+                    out.said.push_str(&t);
+                }
+                Some(LinkIn::Msg(ServerMsg::Audio(_))) => {
+                    guard.audio();
+                    if out.nudged {
+                        out.spoke_after = true;
+                    }
+                }
+                Some(LinkIn::Msg(ServerMsg::TurnComplete)) => {
+                    let heard = if audio { out.heard.clone() } else { text.clone() };
+                    let wake = o.wake == "1" || o.wake == "after";
+                    if let Some(why) = guard.turn_end(&heard, wake, approval) {
+                        out.verdict = Some(why);
+                        if o.guard {
+                            out.nudged = true;
+                            let _ = link.tx.send(nova_live::text_message(NUDGE_TEXT));
+                            until = tokio::time::Instant::now() + Duration::from_secs(20);
+                            continue;
+                        }
+                    }
+                    if !answered {
+                        break;
+                    }
+                    answered = false;
+                    until = until.min(tokio::time::Instant::now() + Duration::from_secs(8));
+                }
+                Some(LinkIn::Msg(_)) => {}
+                Some(other) => return Err(format!("link: {other:?}")),
+                None => return Err("link: closed".into()),
+            }
+        }
+        turns.push(out);
+    }
+    Ok(turns)
+}
+
+/// A run's verdicts: before any nudge (what Helm does without the guard) and with it.
+fn verdicts(case: &Case, turns: &[TurnOut]) -> (bool, bool) {
+    let Some(last) = turns.last() else { return (false, false) };
+    let hit = |calls: &mut dyn Iterator<Item = &Call>| -> bool {
+        let calls: Vec<&Call> = calls.collect();
+        if case.tool.is_empty() {
+            return calls.is_empty();
+        }
+        calls.iter().any(|c| case.tool.split('|').any(|w| w == c.tool) && case.args.iter().all(|w| c.names.iter().any(|x| x == w)))
+    };
+    // a negative fails before the nudge only on calls made before it
+    (hit(&mut last.calls.iter().filter(|c| !c.nudged)), hit(&mut last.calls.iter()))
+}
+
+/// One run said in a line: each turn's calls, transcript, reply and the guard.
+fn run_line(turns: &[TurnOut], audio: bool) -> String {
+    turns
+        .iter()
+        .map(|t| {
+            let calls = if t.calls.is_empty() {
+                "(no call)".to_string()
+            } else {
+                t.calls.iter().map(|c| format!("{}{}{}", if c.nudged { "+" } else { "" }, c.tool, c.args)).collect::<Vec<_>>().join(" ")
+            };
+            let mut s = calls;
+            if audio {
+                s.push_str(&format!(" heard={:?}", cut(&t.heard, 90)));
+            }
+            s.push_str(&format!(" said={:?}", cut(&t.said, 90)));
+            if let Some(v) = t.verdict {
+                s.push_str(&format!(" guard={v}{}", if t.nudged { if t.spoke_after { "(sent, spoke)" } else { "(sent)" } } else { "(off)" }));
+            }
+            s
+        })
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+/// Which tool Google's real Live models call for the eval set. A case passes when its last turn
+/// calls its tool with its argument names (`""`: no call). Prints one line per run (the calls with
+/// their arguments, Nova's reply and, as speech, Google's transcript of the user, all cut short)
+/// and per case k/N, then the totals before and after the guard's nudge, per family (the name's
+/// first letter) and the failed cases. Environment:
+/// - `NOVA_CATALOG` (needed): a file of `novaTools(true)`'s JSON (see `live_catalog_setup`).
+/// - `GEMINI_API_KEY` (needed): never printed.
+/// - `NOVA_ROUTE_RUNG` one ladder index; `NOVA_ROUTE_CASE` the cases whose name contains it
+///   (several, comma separated); `NOVA_ROUTE_REPEAT` runs each case N times.
+/// - `NOVA_ROUTE_RULES` a file standing in for `ACT_RULES`; `NOVA_ROUTE_WAKE=1` a wake's talk
+///   (`WAKE_RULE` before `ACT_RULES`, as the engine), `after` the old order.
+/// - `NOVA_ROUTE_PREFS` a JSON file of the prefs (the `nova_prefs` object or the whole settings
+///   file; never printed).
+/// - `NOVA_ROUTE_AUDIO=<dir>` turns as speech (`<dir>/<case>.<turn>.wav`); `NOVA_ROUTE_LEAD_MS`
+///   room quiet before each turn's speech.
+/// - `NOVA_ROUTE_GUARD=1` sends the missed-action nudge.
+/// - `NOVA_ROUTE_PACE_MS` waits this long between sessions (the free tier's tokens a minute).
+///
+/// A quota refusal waits 65 s and tries the run again (3 times at most). It reports; it never
+/// fails on a routing miss, only when nothing could run. Run it with
+/// `NOVA_CATALOG=... GEMINI_API_KEY=... cargo test --manifest-path src-tauri/Cargo.toml --lib
+/// -- nova_eval::live_tool_routing --ignored --nocapture`.
+#[tokio::test]
+#[ignore]
+async fn live_tool_routing() {
+    let path = std::env::var("NOVA_CATALOG").expect("set NOVA_CATALOG to the catalog file to run this test");
+    let key = std::env::var("GEMINI_API_KEY").expect("set GEMINI_API_KEY to run this test");
+    let tools = catalog_from(&std::fs::read_to_string(&path).expect("read NOVA_CATALOG"));
+    let only_rung: Option<usize> = std::env::var("NOVA_ROUTE_RUNG").ok().and_then(|v| v.trim().parse().ok());
+    let only_case: Vec<String> = std::env::var("NOVA_ROUTE_CASE")
+        .ok()
+        .map(|v| v.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect())
+        .unwrap_or_default();
+    let n: usize = std::env::var("NOVA_ROUTE_REPEAT").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(1).max(1);
+    let pace = Duration::from_millis(std::env::var("NOVA_ROUTE_PACE_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0));
+    let o = Opts::from_env();
+    let all = cases();
+    let picked: Vec<&Case> = all.iter().filter(|c| only_case.is_empty() || only_case.iter().any(|q| c.name.contains(q.as_str()))).collect();
+    println!(
+        "catalog: {} tools, {} bytes; {} cases, each {n} time(s); turns as {}; guard {}",
+        tools.len(),
+        serde_json::to_string(&tools).unwrap().len(),
+        picked.len(),
+        if o.audio.is_some() { "speech" } else { "text" },
+        if o.guard { "sends the nudge" } else { "judges only" }
+    );
+    println!(
+        "prefs: {}; wake rule: {}; rules: {}",
+        if std::env::var("NOVA_ROUTE_PREFS").is_ok() { "from NOVA_ROUTE_PREFS" } else { "defaults" },
+        match o.wake.as_str() {
+            "1" => "before ACT_RULES (as the engine)",
+            "after" => "last (the old order)",
+            _ => "none",
+        },
+        if o.rules.is_some() { "from NOVA_ROUTE_RULES" } else { "ACT_RULES" }
+    );
+    let mut ran = 0;
+    // (base passes, guarded passes, runs, nudges sent, rescued, nudges on negatives, negatives broken by a nudge, spoke after a nudge)
+    let mut tot = [0usize; 8];
+    let mut fam: std::collections::BTreeMap<char, (usize, usize, usize)> = Default::default();
+    let mut failed: Vec<String> = Vec::new();
+    for (i, (rung, name, _)) in LADDER.iter().enumerate() {
+        let Rung::Live(model) = rung else { continue };
+        if only_rung.is_some_and(|r| r != i) {
+            continue;
+        }
+        for case in &picked {
+            let (mut base, mut guarded) = (0, 0);
+            let mut runs = Vec::new();
+            for _ in 0..n {
+                let mut tries = 0;
+                let res = loop {
+                    if !pace.is_zero() {
+                        tokio::time::sleep(pace).await;
+                    }
+                    let r = route_once(&key, model, &tools, case, &o).await;
+                    match &r {
+                        Err(e) if e.contains("Quota") && tries < 3 => {
+                            tries += 1;
+                            println!("  quota refused ({}), waiting 65 s", case.name);
+                            tokio::time::sleep(Duration::from_secs(65)).await;
+                        }
+                        _ => break r,
+                    }
+                };
+                match res {
+                    Err(e) => runs.push(format!("error ({e})")),
+                    Ok(turns) => {
+                        ran += 1;
+                        let (b, g) = verdicts(case, &turns);
+                        base += usize::from(b);
+                        guarded += usize::from(g);
+                        let last = turns.last();
+                        let nudged = last.is_some_and(|t| t.nudged);
+                        tot[3] += turns.iter().filter(|t| t.nudged).count();
+                        tot[4] += usize::from(nudged && !b && g);
+                        if case.tool.is_empty() {
+                            tot[5] += turns.iter().filter(|t| t.verdict.is_some()).count();
+                            tot[6] += usize::from(b && !g);
+                            tot[7] += usize::from(nudged && last.is_some_and(|t| t.spoke_after));
+                        }
+                        let tag = match (b, g) {
+                            (true, true) => "pass",
+                            (false, true) => "PASS-AFTER-NUDGE",
+                            (true, false) => "BROKEN-BY-NUDGE",
+                            (false, false) => "FAIL",
+                        };
+                        runs.push(format!("{tag} {}", run_line(&turns, o.audio.is_some())));
+                    }
+                }
+            }
+            tot[0] += base;
+            tot[1] += guarded;
+            tot[2] += runs.iter().filter(|r| !r.starts_with("error")).count();
+            let f = fam.entry(case.name.chars().next().unwrap_or('?')).or_default();
+            f.0 += base;
+            f.1 += guarded;
+            f.2 += runs.iter().filter(|r| !r.starts_with("error")).count();
+            if base < n || guarded < n {
+                failed.push(format!("{} {base}/{n} -> {guarded}/{n}", case.name));
+            }
+            println!(
+                "rung {i} {model} ({name}) {}: {base}/{n} (guarded {guarded}/{n}) want {}({})",
+                case.name,
+                if case.tool.is_empty() { "no call" } else { case.tool.as_str() },
+                case.args.join(",")
+            );
+            for r in runs {
+                println!("    {r}");
+            }
+        }
+    }
+    println!(
+        "all: {}/{} passed before the guard, {}/{} with it; nudges sent {}, rescued {}; guard verdicts on negatives {}, negatives broken by a nudge {}, spoke again after a nudge on a negative {}",
+        tot[0], tot[2], tot[1], tot[2], tot[3], tot[4], tot[5], tot[6], tot[7]
+    );
+    for (k, (b, g, r)) in fam {
+        println!("family {k}: {b}/{r} -> {g}/{r}");
+    }
+    println!("failed: {}", if failed.is_empty() { "none".to_string() } else { failed.join("; ") });
+    assert!(ran > 0, "no case ran (check the key, the rung and the case filter)");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_catalog_file_is_read_plain_or_quoted() {
+        let plain = r#"[{"name":"helm_action","description":"d","parameters":{"type":"object","properties":{"id":{"type":"string"}}}}]"#;
+        let a = catalog_from(plain);
+        assert_eq!(a.len(), 1);
+        assert_eq!(a[0]["name"], "helm_action");
+        let quoted = serde_json::to_string(plain).unwrap();
+        assert_eq!(catalog_from(&format!("\u{feff}{quoted}\n")), a);
+    }
+
+    /// The eval set holds together: about 100 cases, unique names, English and Hebrew in pairs,
+    /// tools that exist, every tool family covered, negatives, chained cases, `say` per turn.
+    #[test]
+    fn the_eval_set_is_whole() {
+        let cs = cases();
+        assert!(cs.len() >= 100, "{} cases", cs.len());
+        let names: HashSet<&str> = cs.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names.len(), cs.len(), "case names repeat");
+        for c in &cs {
+            let pair = if let Some(b) = c.name.strip_suffix("-en") { format!("{b}-he") } else { format!("{}-en", c.name.strip_suffix("-he").expect("a case ends -en or -he")) };
+            assert!(names.contains(pair.as_str()), "{} has no pair", c.name);
+            assert!(!c.turns.is_empty() && c.turns.iter().all(|t| !t.trim().is_empty()), "{}", c.name);
+            assert!(c.say.is_empty() || c.say.len() == c.turns.len(), "{}: say needs one line per turn", c.name);
+            for t in c.tool.split('|').filter(|t| !t.is_empty()) {
+                assert!(t == "end_conversation" || nova_live::tool_word(t) == t, "{}: no tool {t}", c.name);
+            }
+            assert!(!c.tool.is_empty() || c.args.is_empty(), "{}", c.name);
+        }
+        let wanted: HashSet<&str> = cs.iter().flat_map(|c| c.tool.split('|')).collect();
+        for t in nova_live::TOOL_NAMES.iter().copied().chain(["end_conversation", ""]) {
+            if t == "recent_sessions" || t == "list_windows" {
+                continue; // steps on the way (resume_claude, a loose window name), never the act
+            }
+            assert!(wanted.contains(t), "no case for {t:?}");
+        }
+        assert!(cs.iter().filter(|c| c.turns.len() > 1).count() >= 10);
+        assert!(cs.iter().filter(|c| c.tool.is_empty()).count() >= 10);
+    }
+
+    #[test]
+    fn canned_answers_ask_approval_once_then_run() {
+        let mut a = Answers::default();
+        let args = json!({ "items": ["old.log"] });
+        assert_eq!(a.answer("delete_items", &args)["needs_approval"], true);
+        assert_eq!(a.answer("delete_items", &args), json!({ "ok": true }));
+        assert_eq!(a.answer("helm_action", &json!({ "id": "win.grid" })), json!({ "ok": true }));
+        assert_eq!(a.answer("helm_action", &json!({ "id": "win.close", "window": ["2"] }))["needs_approval"], true);
+        assert_eq!(a.answer("close_panel", &json!({ "what": "menu" })), json!({ "ok": true }));
+        assert_eq!(a.answer("close_panel", &json!({ "what": "settings" }))["needs_approval"], true);
+        assert_eq!(a.answer("list_windows", &json!({}))["items"][2]["project"], "dagi");
+        assert!(a.answer("nova_settings", &json!({}))["said"].is_string());
+        assert_eq!(a.answer("nova_settings", &json!({ "captions": false })), json!({ "ok": true }));
+    }
+
+    fn wav(kind: u16, bits: u16, channels: u16, rate: u32, data: &[u8]) -> Vec<u8> {
+        let mut v = Vec::new();
+        v.extend_from_slice(b"RIFF");
+        v.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+        v.extend_from_slice(b"WAVEfmt ");
+        v.extend_from_slice(&16u32.to_le_bytes());
+        v.extend_from_slice(&kind.to_le_bytes());
+        v.extend_from_slice(&channels.to_le_bytes());
+        v.extend_from_slice(&rate.to_le_bytes());
+        v.extend_from_slice(&(rate * u32::from(channels) * u32::from(bits / 8)).to_le_bytes());
+        v.extend_from_slice(&(channels * bits / 8).to_le_bytes());
+        v.extend_from_slice(&bits.to_le_bytes());
+        v.extend_from_slice(b"LIST");
+        v.extend_from_slice(&3u32.to_le_bytes());
+        v.extend_from_slice(b"abc\0");
+        v.extend_from_slice(b"data");
+        v.extend_from_slice(&(data.len() as u32).to_le_bytes());
+        v.extend_from_slice(data);
+        v
+    }
+
+    #[test]
+    fn wav_files_become_16k_mono() {
+        // 16 kHz mono PCM16 passes as it is (plus the resampler's short tail)
+        let d: Vec<u8> = [100i16, -200, 300].iter().flat_map(|s| s.to_le_bytes()).collect();
+        let pcm = wav_16k(&wav(1, 16, 1, 16_000, &d)).unwrap();
+        assert_eq!(&pcm[..3], &[100, -200, 300]);
+        // a second of 24 kHz stereo float becomes a second at 16 kHz, both channels mixed
+        let d: Vec<u8> = (0..24_000).flat_map(|_| [0.5f32, 0.25].into_iter().flat_map(|x| x.to_le_bytes())).collect();
+        let pcm = wav_16k(&wav(3, 32, 2, 24_000, &d)).unwrap();
+        assert!((16_000..=18_000).contains(&pcm.len()), "{}", pcm.len());
+        let mid = pcm[8_000];
+        assert!((mid - 12_288).abs() < 400, "{mid}");
+        // 24 bit
+        let d: Vec<u8> = (0..480).flat_map(|_| [0x00, 0x00, 0x40]).collect();
+        let pcm = wav_16k(&wav(1, 24, 1, 48_000, &d)).unwrap();
+        assert!(pcm.iter().any(|s| (*s - 16_384).abs() < 600));
+        assert!(wav_16k(b"nope").is_err());
+        assert!(wav_16k(&wav(2, 4, 1, 8_000, &[1, 2])).is_err());
+    }
+
+    #[test]
+    fn a_runs_verdicts_before_and_after_the_nudge() {
+        let case = |tool: &str, args: &[&str]| Case { name: "x-en".into(), turns: vec!["t".into()], say: vec![], tool: tool.into(), args: args.iter().map(|s| s.to_string()).collect() };
+        let call = |tool: &str, names: &[&str], nudged| Call { tool: tool.into(), names: names.iter().map(|s| s.to_string()).collect(), args: String::new(), nudged };
+        let turn = |calls| vec![TurnOut { calls, ..TurnOut::default() }];
+        let c = case("open_terminal|helm_action", &["project"]);
+        assert_eq!(verdicts(&c, &turn(vec![call("open_terminal", &["project"], false)])), (true, true));
+        assert_eq!(verdicts(&c, &turn(vec![call("open_terminal", &["project"], true)])), (false, true));
+        assert_eq!(verdicts(&c, &turn(vec![call("open_terminal", &[], false)])), (false, false));
+        let neg = case("", &[]);
+        assert_eq!(verdicts(&neg, &turn(vec![])), (true, true));
+        assert_eq!(verdicts(&neg, &turn(vec![call("helm_action", &["id"], true)])), (true, false));
+    }
+}
