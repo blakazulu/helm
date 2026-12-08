@@ -76,7 +76,7 @@ use crate::nova_usage::{self, Meter, SavePlan};
 /// Appended to the persona's paragraph in every phase 2 session.
 pub const PHASE2_RULES: &str = "You are Nova, the voice assistant inside Helm, a desktop terminal. Keep spoken answers short: one to three sentences. Answer in the language of the user's last sentence (English or Hebrew) unless they asked you to stick to one; \"switch to English\" or \"תענה בעברית\" sticks until they ask again. When the user says only stop, enough, quiet or wait (also with your name: \"Nova, stop\"; in Hebrew עצור, עצרי, די, מספיק, שקט, רגע), stop talking: say nothing at all and wait for them to speak again. When the user says goodbye or asks to end the talk, say a short goodbye and call end_conversation.";
 /// After `PHASE2_RULES` in a Live session with the page's tools.
-pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude. To write, type, tell, ask or send something to a Claude window that is open (also one you just opened), call send_to_claude; for a new one, call open_claude with the instructions. Claude or a terminal in a project the user names (\"open Claude in helm\") is open_claude or open_terminal with that project, never helm_action: its win.claude and win.new open in the sidebar folder itself. Some actions need the user's spoken approval, and only Helm knows which and the words: always call the tool first, and never ask for approval or make up a phrase yourself. When a tool answers needs_approval, ask the user to approve it in the words its answer gives (\"I approve\" and the action, like \"I approve deleting\"), wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When the user asks you to do something in Helm (open, write, type, send, arrange, close, find, change), do it by calling the tool that does it; never answer that you cannot before you have looked through your tools, and never only say that you will do it. Only when none of your tools does it, say you cannot do that yet.";
+pub const ACT_RULES: &str = "You can act in Helm with your tools. helm_action runs one of Helm's own actions by its id, from the list in its description: pick the id that matches what the user asked, and never run an action the user did not ask for. Bigger jobs, like reorganizing a folder or changing code, go to Claude. To write, type, tell, ask or send something to a Claude window that is open (also one you just opened), call send_to_claude; for a new one, call open_claude with the instructions. Claude or a terminal in a project the user names (\"open Claude in helm\") is open_claude or open_terminal with that project, never helm_action: its win.claude and win.new open in the sidebar folder itself. Some actions need the user's spoken approval, and only Helm knows which and the words: always call the tool first, and never ask for approval or make up a phrase yourself. When a tool answers needs_approval, ask the user to approve it in the words its answer gives (\"I approve\" and the action, like \"I approve deleting\"), wait for them to say it, then call the same tool again with the same arguments. Never say the phrase as the user's. Ask for one approval at a time: when several actions need approval, ask for them one after another. When a tool answers choices, ask the user which one; never pick. Never answer Claude's questions: tell the user to click the answer in Helm. Files are only under the sidebar folder. Every tool answers ok, or an error. An ok marked unverified means Helm did it but could not see it take effect: say so in one short sentence (like \"Sent, but I can't see it start.\"), never that it is done. After an action succeeds, confirm it in one to three words, in the user's language and your persona's style (like \"Done.\"); do not restate what was done, and offer nothing more. When it fails, say the reason in one short sentence. Answers that are information (lists, status, search results) say what is needed, still briefly. When Helm asks a question on screen, tell the user to answer it. To act on several windows at once, call helm_action once with all of them in window. When a request names windows loosely, call list_windows first and act on ids. When the user asks you to do something in Helm (open, write, type, send, arrange, close, find, change), do it by calling the tool that does it; never answer that you cannot before you have looked through your tools, and never only say that you will do it. Only when none of your tools does it, say you cannot do that yet.";
 /// After the rules above in a Live talk the wake word started: a false wake ends at once.
 pub const WAKE_RULE: &str = "This talk was started by the wake phrase \"Hey Nova\", which Helm can also hear by mistake in other people's talk, a video or a song. If the first thing you hear after the wake is not said to you, say nothing at all and call end_conversation at once. Once the user has spoken to you in this talk, this no longer applies: answer and act as always.";
 /// After `PHASE2_RULES` with no tools (the text rung, a session without the page's list).
@@ -166,6 +166,18 @@ const DIAG_EVERY: Duration = Duration::from_secs(10);
 /// Google heard the user's words and nothing came back (no reply, no call) this long after
 /// the last of them: `nova turn without reply`.
 const NO_REPLY: Duration = Duration::from_secs(8);
+/* The stall watchdog (2026-12-08, docs/NOVA-ROADMAP.md "Now" 1): a half-dead link takes what is
+   sent and never answers, and nothing fails. `STALL_WAIT` after the user's last words reached
+   the link (at least `STALL_VOICE` of voice since Google's last frame), or after a tool answer or
+   a text Helm sent, with no frame of any kind from Google since: the link is dropped and the
+   talk reconnects with its resumption handle (`STALL_TEXT` beside NOVA AI once it is back). Shorter
+   than `QUIET`, which would end the talk first. A second stall with nothing heard or said in
+   between is the room (noise Google does not take as words), not the link: logged, no reconnect. */
+const STALL_WAIT: Duration = Duration::from_secs(10);
+const STALL_VOICE: Duration = Duration::from_millis(1_200);
+/// The first stretch of a talk, while the noise floor learns the room: its voice arms nothing.
+const STALL_LEARN: Duration = Duration::from_secs(2);
+pub const STALL_TEXT: &str = "Reconnected. Say that again";
 
 /// Counts of one stretch of a talk (`nova talk counts`): microphone frames sent, and kept back
 /// by reason; what Gemini sent. Counts only, never text or audio.
@@ -197,6 +209,8 @@ pub(crate) struct Diag {
     pub rescued: u32,
     /// Microphone frames dropped while Helm was not in focus.
     pub away: u32,
+    /// Stall watchdog firings (`STALL_WAIT`), reconnected or not.
+    pub stalled: u32,
 }
 /// The cleaned microphone kept while Nova speaks, sent before a barge's own frame.
 const PREROLL: Duration = Duration::from_millis(320);
@@ -1272,6 +1286,11 @@ fn prepare_in(
         diag: Diag::default(),
         diag_at: now,
         no_reply: None,
+        stall_at: None,
+        stall_voice: Duration::ZERO,
+        stall_sent: false,
+        stalled: false,
+        stall_note: false,
         goodbye_at: None,
         bye_audio: false,
         bye_done: false,
@@ -1537,6 +1556,16 @@ struct Session {
     diag_at: Instant,
     /// Google heard words of the user and no reply or call came yet: since when, and how many.
     no_reply: Option<(Instant, u32)>,
+    /// The stall watchdog (`STALL_WAIT`): since when the link owes a frame (the user's last
+    /// words sent, or Helm's last answer or text), the voice sent since Google's last frame,
+    /// and whether Helm sent an answer or a text (no voice needed then).
+    stall_at: Option<Instant>,
+    stall_voice: Duration,
+    stall_sent: bool,
+    /// A stall reconnected and nothing was heard or said since (a second one only logs).
+    stalled: bool,
+    /// The reconnect after a stall: `STALL_TEXT` once its setup is answered.
+    stall_note: bool,
     /// When `end_conversation` was called.
     goodbye_at: Option<Instant>,
     /// Reply audio came after it.
@@ -1894,6 +1923,7 @@ impl Session {
         // the calls of the dropped link are never answered (a resumed session is not sent an
         // answer for a call of the old socket): the page stops them, later answers are dropped
         self.drop_calls("link");
+        self.stall_clear();
         // a reply cut by the drop never completes: no turn in flight, `listening` once
         // playback stops, so the state never sticks at `speaking`
         self.in_turn = false;
@@ -1974,6 +2004,7 @@ impl Session {
         );
         self.send(link, nova_live::tool_response(&p.call_id, &p.name, result));
         self.answered_at = Some(Instant::now());
+        self.stall_arm(None);
         self.calls_settled(false);
     }
 
@@ -2078,6 +2109,9 @@ impl Session {
                 Ev::Hush(None) => self.hush_rx = None,
                 Ev::Tick => {
                     self.calls_timeout(link);
+                    if self.stall_due(Instant::now()) {
+                        return Out::Lost(None);
+                    }
                     if let Some(r) = self.on_tick() {
                         return Out::End(r);
                     }
@@ -2095,6 +2129,11 @@ impl Session {
 
     fn on_msg(&mut self, m: ServerMsg, link: &Link) -> Option<Out> {
         let now = Instant::now();
+        // any frame from Google: the link is alive; words or a call: a stall before was real
+        self.stall_clear();
+        if matches!(m, ServerMsg::Audio(_) | ServerMsg::Heard(_) | ServerMsg::Said(_) | ServerMsg::ToolCalls(_) | ServerMsg::TurnComplete) {
+            self.stalled = false;
+        }
         match m {
             ServerMsg::SetupComplete => {
                 tracing::info!(
@@ -2116,6 +2155,9 @@ impl Session {
                 self.retries = 0;
                 self.fresh_tried = false;
                 self.quiet_from = now;
+                if std::mem::take(&mut self.stall_note) {
+                    self.notice("reconnected", STALL_TEXT.to_string());
+                }
                 // the words said while it connected go first
                 if !self.early.is_empty() {
                     let early = std::mem::take(&mut self.early);
@@ -2135,6 +2177,7 @@ impl Session {
                 {
                     if speak {
                         self.send(link, nova_live::text_message(RESTYLE_SAY));
+                        self.stall_arm(None);
                     }
                     self.emit(NovaEvent::Restyled { seq, changed: true });
                     tracing::info!(area = "nova", said = speak, "nova restyle in use");
@@ -2480,6 +2523,7 @@ impl Session {
             self.diag.nudged += 1;
             tracing::info!(area = "nova", why, "nova nudge");
             self.send(link, nova_live::text_message(NUDGE_TEXT));
+            self.stall_arm(None);
             self.emit(NovaEvent::Nudged);
         }
     }
@@ -2525,6 +2569,7 @@ impl Session {
             nudged = d.nudged,
             rescued = d.rescued,
             away = d.away,
+            stalled = d.stalled,
             "nova talk counts"
         );
     }
@@ -2640,6 +2685,10 @@ impl Session {
                 self.held.clear();
                 if voice {
                     self.voiced = true;
+                    // not while the floor still learns the room (a fan reads as voice at first)
+                    if now - self.wake_from >= STALL_LEARN {
+                        self.stall_arm(Some(Duration::from_millis(u64::from(dt))));
+                    }
                 }
                 self.send(link, nova_live::audio_message(f));
             }
@@ -2663,8 +2712,54 @@ impl Session {
                     self.send(link, nova_live::audio_message(&h));
                 }
                 self.send(link, nova_live::audio_message(f));
+                self.stall_arm(Some(Duration::from_millis(u64::from(dt))));
             }
         }
+    }
+
+    /// The link owes a frame from now: the user's words (`voice`: how much) or Helm's answer or
+    /// text (`None`) went out (`STALL_WAIT`).
+    fn stall_arm(&mut self, voice: Option<Duration>) {
+        self.stall_at = Some(Instant::now());
+        match voice {
+            Some(d) => self.stall_voice += d,
+            None => self.stall_sent = true,
+        }
+    }
+
+    fn stall_clear(&mut self) {
+        self.stall_at = None;
+        self.stall_voice = Duration::ZERO;
+        self.stall_sent = false;
+    }
+
+    /// The stall watchdog's check, every tick: true when the link is to be dropped and resumed.
+    /// Not while a call runs on the page, a sample holds the talk, Helm is out of focus or the
+    /// talk is ending (the wait goes on after).
+    fn stall_due(&mut self, now: Instant) -> bool {
+        let Some(at) = self.stall_at else { return false };
+        if !matches!(self.mode, Mode::Talk)
+            || !self.live
+            || !self.pending.is_empty()
+            || self.holding
+            || self.paused.is_some()
+            || self.goodbye_at.is_some()
+            || now - at < STALL_WAIT
+            || !(self.stall_sent || self.stall_voice >= STALL_VOICE)
+        {
+            return false;
+        }
+        let sent = self.stall_sent;
+        self.stall_clear();
+        self.diag.stalled += 1;
+        if self.stalled {
+            tracing::info!(area = "nova", sent, again = true, "nova stall");
+            return false;
+        }
+        tracing::warn!(area = "nova", sent, has_handle = self.handle.is_some(), "nova stall");
+        self.stalled = true;
+        self.stall_note = true;
+        true
     }
 
     /// Esc while Nova speaks (`Nova::hush`): her voice stops at once and the rest of the reply
@@ -3609,6 +3704,72 @@ mod tests {
         assert_eq!(r.end().await, "stopped");
         assert!(t0.elapsed() < Duration::from_millis(50), "{:?}", t0.elapsed());
         assert!(r.conns.try_recv().is_err(), "no connect after the stop");
+    }
+
+    /// The user talks for `ms` (40 ms frames of voice), then stops.
+    async fn talk_for(r: &Rig, ms: u64) {
+        for _ in 0..ms / 40 {
+            r.mic(voice(0.5));
+            sleep_ms(40).await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_link_that_stops_answering_after_the_users_words_is_resumed() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(STALL_LEARN.as_millis() as u64).await;
+        talk_for(&r, 1_600).await;
+        // nothing comes back: a new link, with the handle, about STALL_WAIT after the words
+        let t0 = Instant::now();
+        let mut c2 = r.conn().await;
+        let waited = t0.elapsed();
+        assert!(waited >= STALL_WAIT - Duration::from_millis(100) && waited < STALL_WAIT + Duration::from_secs(1), "{waited:?}");
+        assert_eq!(c2.sent().await["setup"]["sessionResumption"]["handle"], "h1");
+        c2.msg(ServerMsg::SetupComplete).await;
+        r.until(|e| matches!(e, NovaEvent::Notice { kind: "reconnected", .. })).await;
+        assert!(r.notices().contains(&("reconnected", STALL_TEXT.to_string())));
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_link_that_answers_is_never_dropped_as_stalled() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(STALL_LEARN.as_millis() as u64).await;
+        talk_for(&r, 1_600).await;
+        sleep_ms(1_500).await;
+        c.msg(ServerMsg::Heard("hello".into())).await;
+        sleep_ms(STALL_WAIT.as_millis() as u64 + 2_000).await;
+        assert!(r.conns.try_recv().is_err(), "no reconnect: Google sent a frame");
+        // a cough (under STALL_VOICE) owes nothing either
+        talk_for(&r, 400).await;
+        sleep_ms(STALL_WAIT.as_millis() as u64 + 2_000).await;
+        assert!(r.conns.try_recv().is_err(), "no reconnect for a short sound");
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_second_stall_with_nothing_heard_between_only_logs() {
+        let mut r = rig(vec![]);
+        let (c, _) = r.live().await;
+        c.msg(ServerMsg::Resumable("h1".into())).await;
+        sleep_ms(STALL_LEARN.as_millis() as u64).await;
+        talk_for(&r, 1_600).await;
+        let mut c2 = r.conn().await;
+        let _ = c2.sent().await;
+        c2.msg(ServerMsg::SetupComplete).await;
+        r.until(|e| matches!(e, NovaEvent::Notice { kind: "reconnected", .. })).await;
+        // the room again, and still no words from Google: noise, not the link
+        talk_for(&r, 1_600).await;
+        sleep_ms(STALL_WAIT.as_millis() as u64 + 2_000).await;
+        assert!(r.conns.try_recv().is_err(), "no second reconnect");
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
     }
 
     #[tokio::test(start_paused = true)]

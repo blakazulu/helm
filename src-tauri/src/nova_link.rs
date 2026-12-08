@@ -55,8 +55,24 @@ impl Connect for LiveConnect {
     }
 }
 
+/// Gemini Live at another address of the same service (the eval's `NOVA_ROUTE_ALPHA`: the
+/// preview API that takes proactive audio). Test-only.
+#[cfg(test)]
+pub struct LiveConnectAt(pub &'static str);
+
+#[cfg(test)]
+impl Connect for LiveConnectAt {
+    fn connect(&self, secret: String) -> BoxFut<Result<Link, Fail>> {
+        Box::pin(live_connect_to(secret, self.0))
+    }
+}
+
 async fn live_connect(secret: String) -> Result<Link, Fail> {
-    let mut req = nova_live::LIVE_URL.into_client_request().map_err(|_| Fail::Other)?;
+    live_connect_to(secret, nova_live::LIVE_URL).await
+}
+
+async fn live_connect_to(secret: String, url: &str) -> Result<Link, Fail> {
+    let mut req = url.into_client_request().map_err(|_| Fail::Other)?;
     // a key that is not a valid header value is not a key Google would take
     let mut v = HeaderValue::from_str(&secret).map_err(|_| Fail::Invalid)?;
     v.set_sensitive(true);

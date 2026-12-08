@@ -10,6 +10,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Nova notices when Google stops answering in the middle of a talk (a connection that looks open but is dead): about 10 seconds after you spoke with no sign of life, she reconnects and keeps the conversation, and "Reconnected. Say that again" shows beside the NOVA AI button. What Nova did lists it too.
+- Nova is honest about what she cannot see: when she sends a request to Claude, she says Claude started on it only when Helm sees Claude working; otherwise she says it was sent but she could not see it start, and What Nova did marks it "Sent, not confirmed". If Claude showed a menu, so Enter was not pressed, she says that.
 - Docs: a study of two other Gemini Live assistants (`docs/NOVA-RESEARCH.md`: memory, staying connected, computer use, their tools) and how Nova compares (`docs/NOVA-VS-OTHERS.md`). Nova's plan is now `docs/NOVA-ROADMAP.md` (was `NOVA-IDEAS.md`), with what the study adds: a watchdog for a link that stops answering, honest "sent, not confirmed" answers, memory between talks, undo, and a click as well as the voice for approvals.
 - The search bar Nova opens to find a file closes by itself once she opens, deletes, moves or renames what she found. If you typed in it, it stays.
 - While Helm is in the background during a talk, "Mic paused until you come back" shows beside the NOVA AI button in the top bar, and "Listening" for a moment when you are back, instead of a caption under Nova.

@@ -1072,7 +1072,7 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       expect(keys(logA)).toBe(ka);
       // send_to_claude to the finished one, named in Hebrew: typed, then Enter
       const sent = await run(page, 'send_to_claude', { target: 'אלפא', instructions: 'push' });
-      expect(sent).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
+      expect(sent).toEqual({ ok: true, said: 'Claude in alpha started on it.' });
       await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push']);
       // by its id from list_windows; with no target and several Claude windows: the front one if it is Claude, else
       // the choices (never a guess)
@@ -1084,7 +1084,7 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       await expect.poll(() => js<string>(page, why), { timeout: 20_000 }).toContain('is working');
       fs.writeFileSync(ctrlA, 'finish');
       await expect.poll(() => js<string>(page, why), { timeout: 30_000 }).toBe('ok');
-      expect(await run(page, 'send_to_claude', { target: wid, instructions: 'push' })).toEqual({ ok: true, said: 'Sent to Claude in alpha.' });
+      expect(await run(page, 'send_to_claude', { target: wid, instructions: 'push' })).toEqual({ ok: true, said: 'Claude in alpha started on it.' });
       await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push', 'push']);
       expect((await run(page, 'send_to_claude', { target: 'w999', instructions: 'push' })).error).toContain('No window has the id');
       await js(page, "front=tiles.find(t=>t.kind!=='agent'&&hkLive(t))||null;true");

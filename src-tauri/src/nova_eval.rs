@@ -33,6 +33,9 @@ use crate::nova_link::{Connect, LinkIn};
 use crate::nova_live::{self, ServerMsg, SetupOpts};
 use crate::nova_session::{self, MissGuard, ACT_RULES, NUDGE_TEXT, WAKE_RULE};
 
+/// The preview API's Live address (`NOVA_ROUTE_ALPHA`).
+const LIVE_URL_ALPHA: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent";
+
 /// The eval set: one JSON file the audio script reads too.
 const CASES: &str = include_str!("../tests/fixtures/nova/eval-cases.json");
 
@@ -118,7 +121,7 @@ impl Answers {
             "open_claude" => json!({ "ok": true, "said": "Opened Claude." }),
             "list_projects" => json!({ "ok": true, "said": "4 projects", "items": ["helm", "songhunt", "paamon", "dagi"], "count": 4 }),
             "claude_status" => json!({ "ok": true, "said": "2 Claude windows: 2 idle", "items": ["helm: idle", "dagi: idle"], "count": 2 }),
-            "send_to_claude" => json!({ "ok": true, "said": "Sent to Claude." }),
+            "send_to_claude" => json!({ "ok": true, "said": "Claude started on it." }),
             "search_files" => json!({ "ok": true, "said": "1 match, shown in the search bar", "items": ["package.json"], "count": 1 }),
             "search_in_files" => json!({ "ok": true, "said": "4 matches in 3 files, shown in the search bar", "count": 4 }),
             "project_status" => json!({ "ok": true, "said": "On master, 2 changed files, nothing to push or pull." }),
@@ -204,6 +207,10 @@ struct Opts {
     lead: Duration,
     /// `NOVA_ROUTE_GUARD=1`: send the missed-action nudge.
     guard: bool,
+    /// `NOVA_ROUTE_ALPHA=1`: the preview API (`v1alpha`), which proactive audio needs.
+    alpha: bool,
+    /// `NOVA_ROUTE_SETUP`: a JSON object of setup fields to try (proactivity, voice detection).
+    setup: Option<Value>,
     prefs: NovaPrefs,
 }
 
@@ -215,6 +222,12 @@ impl Opts {
             audio: std::env::var("NOVA_ROUTE_AUDIO").ok().filter(|v| !v.trim().is_empty()).map(std::path::PathBuf::from),
             lead: Duration::from_millis(std::env::var("NOVA_ROUTE_LEAD_MS").ok().and_then(|v| v.trim().parse().ok()).unwrap_or(0)),
             guard: std::env::var("NOVA_ROUTE_GUARD").is_ok_and(|v| v.trim() == "1"),
+            alpha: std::env::var("NOVA_ROUTE_ALPHA").is_ok_and(|v| v.trim() == "1"),
+            setup: std::env::var("NOVA_ROUTE_SETUP").ok().filter(|v| !v.trim().is_empty()).map(|v| {
+                let v: Value = serde_json::from_str(&v).expect("NOVA_ROUTE_SETUP is not JSON");
+                assert!(v.is_object(), "NOVA_ROUTE_SETUP is not a JSON object");
+                v
+            }),
             prefs: route_prefs(),
         }
     }
@@ -287,14 +300,25 @@ async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Op
             clips.push(wav_16k(&b).map_err(|e| format!("audio {}: {e}", p.display()))?);
         }
     }
-    let mut link = crate::nova_link::LiveConnect.connect(key.to_string()).await.map_err(|f| format!("connect failed: {f:?}"))?;
-    let setup = nova_live::setup_message(&SetupOpts {
+    let link = if o.alpha {
+        crate::nova_link::LiveConnectAt(LIVE_URL_ALPHA).connect(key.to_string()).await
+    } else {
+        crate::nova_link::LiveConnect.connect(key.to_string()).await
+    };
+    let mut link = link.map_err(|f| format!("connect failed: {f:?}"))?;
+    let mut setup = nova_live::setup_message(&SetupOpts {
         model: model.to_string(),
         voice: o.prefs.voice.clone(),
         system: o.system(),
         resume: None,
         tools: tools.to_vec(),
     });
+    // fields to try (`NOVA_ROUTE_SETUP`), merged into the setup
+    if let (Some(extra), Some(s)) = (o.setup.as_ref().and_then(|v| v.as_object()), setup["setup"].as_object_mut()) {
+        for (k, v) in extra {
+            s.insert(k.clone(), v.clone());
+        }
+    }
     let _ = link.tx.send(setup.to_string());
     let ready = tokio::time::timeout(Duration::from_secs(15), async {
         loop {

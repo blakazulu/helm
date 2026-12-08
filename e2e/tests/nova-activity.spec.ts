@@ -268,6 +268,31 @@ bodies.push(['beside Nova and inside the board; under NOVA AI while she is hidde
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['sent, not confirmed: an unverified answer; a link the watchdog resumed: the note beside NOVA AI and a line', async (page, errors) => {
+  await begin(page);
+  // the answer as novaResult passes it on: ok, marked unverified
+  await js(page, "__tr.send_to_claude={ok:true,unverified:true,said:'Sent to Claude in dagi, but Helm did not see it start.'};true");
+  expect(await js(page, "novaResult({ok:true,unverified:true,said:'x'})")).toEqual({ ok: true, unverified: true, said: 'x' });
+  await ev(page, { t: 'heard', text: 'tell claude in dagi to run the tests', done: true });
+  await ev(page, { t: 'tool', id: 'u1', name: 'send_to_claude', args: { target: 'dagi', instructions: 'run the tests' } });
+  await settle(page);
+  await ev(page, { t: 'said', text: "Sent, but I can't see it start.", done: true });
+  // the stall watchdog's notice: beside NOVA AI (never a caption), then gone
+  await ev(page, { t: 'notice', kind: 'reconnected', text: 'Reconnected. Say that again' });
+  const note = page.locator('#nova-ai .nmic');
+  await expect(note).toHaveText('Reconnected. Say that again');
+  await expect(note).toHaveClass(/(^|\s)on(\s|$)/);
+  expect(await js(page, `[...document.querySelectorAll('.nova-cap,.nova-capdock')].some(e=>/Reconnected/.test(e.textContent))`)).toBe(false);
+  await expect(note).not.toHaveClass(/(^|\s)on(\s|$)/, { timeout: 6_000 });
+  await openFromMenu(page, '1 turn');
+  const p = panel(page);
+  await expect(p.locator('.nd-tool.sent .rs')).toHaveText('Sent, not confirmed');
+  await expect(p.locator('.nd-tool.sent .why')).toHaveText('Helm could not see it take effect');
+  await expect(p.locator('.nd-ev')).toContainText('Reconnected');
+  await expect(p.locator('.nd-ev')).toContainText('Google stopped answering; say it again');
+  expect(errors).toEqual([]);
+}]);
+
 test.describe('What Nova did (app)', { tag: ['@app', '@nova'] }, () => {
   test.describe.configure({ mode: 'serial' });
   test.afterEach(async ({ app }) => putBack(app.page));
