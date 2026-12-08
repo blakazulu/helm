@@ -144,7 +144,7 @@ They show a running transcript with `SYS`, `ERR` and `NET` lines, and only probl
 | 7 | Readiness gate, grace windows, quiet hours | Next: Tell me when it's done | S |
 | 8 | Undo: stack of 10, popped first, only when the old state was read | Next: safety | M |
 | 9 | A click as well as the voice on the approval toast | Next: safety | S |
-| 10 | Open and close apps, checked by process | Later: the machine | M |
+| 10 | See Helm as an outline and press its buttons by name, checked after (the computer-use ideas, inside Helm only) | Later: Nova uses Helm | M |
 | 11 | One look at the screen, sent after the tool answer | Next: What's this error? | M |
 | 12 | Push-to-talk, global | Now 5 | S |
 
@@ -155,4 +155,5 @@ They show a running transcript with `SYS`, `ERR` and `NET` lines, and only probl
 - **File tools across the whole home folder.** Nova's file actions stay where Helm's sidebar reaches.
 - **Logging tool arguments and memory values**, and **a clipboard helper that reads passwords**.
 - **Silent saves to memory from anything but the user's own words.**
+- **Control outside Helm** (opening, closing, clicking and typing in other apps): Nova acts only inside Helm (the user, 2026-12-08). Item 10 takes the ideas behind it into Helm.
 - **Their research agents:** Claude Code is the agent; Nova hands off.

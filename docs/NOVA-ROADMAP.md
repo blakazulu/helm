@@ -134,12 +134,15 @@ Every talk starts blank today. Memory is what makes the loop above feel like one
 - **Notes and to-dos by voice.** "Add 'fix the login bug' to my todo" into a file you choose. **S**
 - **Clean up.** "Find the biggest files in Downloads", then delete or move them with approval. **M**
 
-### The machine, beyond Helm
+### Nova uses Helm the way the study's assistants use a computer
 
-- **Open and close apps** *(from the study)*. "Open Spotify", "close Teams". Match the name against the installed apps, launch without a shell, and say "done" only when a new process appears (otherwise "unverified"); an app that already runs comes to the front. Close politely, never Helm itself, and ask when two apps match. **M**
-- **Why is my PC slow?** Top processes, CPU, GPU and temperature from the machine strip; power presets ask first, as in Helm today. **S**
-- **Click and type in other apps**, only if ever needed *(from the study)*: the app's accessibility tree, never guessed coordinates; never type into a password field or click Helm's own window; type Unicode so Hebrew works; check the screen settled and changed. **L**
-- **Web answers.** General questions and current facts through Google Search grounding. Check the current free allowance before building. **M**
+The user (2026-12-08): the study's computer use is the model, but Nova acts only inside Helm. So the same ideas, pointed at Helm's own window:
+
+- **See Helm, not guess it** *(from the study: the accessibility tree before pixels)*. A tool that answers with a short outline of what Helm shows right now: the windows and what is in each, open panels, dialogs and toasts, and the buttons in them by name. Nova acts on what is really there and can answer "what's open?" or "what does that toast say?". **M**
+- **Press any Helm button by its name.** "Press Commit in Ship", "click Retry on that toast": the outline names each button, the tool presses it, and Helm reads the outline again to say whether it changed (else "unverified", as `send_to_claude` does). The approval rules stay: a button that deletes, ends a process or pushes asks first, and Nova never presses an answer to Claude's question. **M**
+- **Look at Helm** *(from the study: a picture when text is not enough)*. A picture of Helm's own window only, on request, for "what's wrong with this layout" or a preview: the tool answers "image coming", the frame follows, so she answers once. Never the desktop or other apps. **M**
+- **Why is my PC slow?** Top processes, CPU, GPU and temperature from Helm's machine strip; power presets ask first, as in Helm today. **S**
+- **Web answers.** General questions and current facts through Google Search grounding: an answer, not control. Check the current free allowance before building. **M**
 
 ### Privacy, cost and reach
 
@@ -154,6 +157,7 @@ Every talk starts blank today. Memory is what makes the loop above feel like one
 - **Multi-step plans** as its own feature: now **Think before acting on hard requests**.
 - **Queue a task** as its own feature: now part of **Hand off and track**.
 - **Nova's own research or coding agents** (the study's assistants have both): Claude Code is the agent; Nova hands off.
+- **Control outside Helm** (open and close other apps, click and type in them; the study's assistants do both): the user wants Nova to act only inside Helm (2026-12-08). The ideas behind it (read before acting, check it changed) are in **Nova uses Helm the way the study's assistants use a computer**.
 - **Idle check-ins** ("you've been quiet, here's a thought"): Nova speaks up for events, not to fill silence.
 
 ## Done
