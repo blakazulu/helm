@@ -1582,6 +1582,28 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
 });
 
 test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@sidebar', '@search'] }, () => {
+  test("the search bar Nova opened closes once she acts on what she found; one the user typed in stays", async ({ preview }) => {
+    const { page } = preview;
+    await ready(page, 'demo');
+    const open = () => js<boolean>(page, 'SP.open');
+    await runL(page, 'search_files', { query: 'server.ts' });
+    expect(await open()).toBe(true);
+    // another search or a listing keeps it
+    await runL(page, 'project_status', { project: 'nebula-app' });
+    expect(await open()).toBe(true);
+    // an act closes it
+    expect((await run(page, 'open_file', { path_or_name: 'server.ts' })).ok).toBe(true);
+    await expect.poll(open).toBe(false);
+    await js(page, "tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t));true");
+    // the user typed in it: it is theirs and stays
+    await runL(page, 'search_files', { query: 'server.ts' });
+    expect(await open()).toBe(true);
+    await page.locator('.spot input').first().pressSequentially('x');
+    expect((await run(page, 'open_file', { path_or_name: 'server.ts' })).ok).toBe(true);
+    expect(await open()).toBe(true);
+    await js(page, "spClose(true);tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t));true");
+  });
+
   test('search, open_file, file_view, project_status and a move on the fake folder (after the spoken approval); the app-only tools say so', async ({ preview }) => {
     const { page } = preview;
     await ready(page, 'demo');

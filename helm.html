@@ -7674,7 +7674,7 @@ function spBuild(){
   el.querySelectorAll('.sp-tg').forEach(b=>b.onclick=()=>{SP.st[b.dataset.t]=!SP.st[b.dataset.t];spSyncFilters();SP.c.run(true);});
   el.querySelectorAll('[data-g]').forEach(i=>i.oninput=()=>{SP.st[i.dataset.g]=i.value;SP.c.run(false);});
   el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
-  SP.inp.addEventListener('input',()=>{const v=SP.inp.value;
+  SP.inp.addEventListener('input',e=>{const v=SP.inp.value;if(e.isTrusted)NOVA.spMine=false;
     if(SP.mode==='names'&&!SP.mention&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
     if(SP.mode==='names'){const d=spBackend().nameDelay||0;clearTimeout(SP.nT);if(d){SP.nseq++;SP.nT=setTimeout(()=>spNames(v),d);}else spNames(v);}else{SP.st.q=v;SP.c.run(false);}});
   /* keys: search.mode search.move search.peek search.pin search.toggles */
@@ -15987,8 +15987,16 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
   else try{r=await tool.run(args&&typeof args==='object'&&!Array.isArray(args)?args:{},ctx);}
     catch(e){r={error:'That did not work: '+(e?.message||String(e))};}
   r=novaResult(r);
+  novaSearchDone(name,r);
   log.info('nova','tool',{tool:tool?name:'other',ok:!r.error,ms:Math.round(performance.now()-t0)});
   return r;
+}
+/* (the user, 2026-12-08) the search bar Nova opened closes once she did something with what she found: any call but
+   a search, a listing or one still waiting for the user's approval. One the user typed in stays theirs */
+const NOVA_SP_KEEP=new Set(['search_files','search_in_files','project_status','list_windows','list_projects','claude_status','nova_usage']);
+function novaSearchDone(name,r){
+  if(!NOVA.spMine||NOVA_SP_KEEP.has(name)||r.needs_approval)return;
+  NOVA.spMine=false;if(SP.open&&!SP.mention)spClose(false,true);
 }
 /* an answer, small enough to be spoken: lists cut to 10 with their count */
 function novaResult(r){
@@ -16420,6 +16428,8 @@ function novaGrep(o,ctx){return new Promise(res=>{
 /* the search bar shows what Nova searched for (it never opens over a question or Settings) */
 function novaShowSearch(mode,q,scope){
   if(dialogOpen||PF.el)return;
+  /* Nova's own search: it closes once she acted on what she found (novaSearchDone), unless the user typed in it */
+  NOVA.spMine=true;
   spBuild();if(SP.open&&SP.mention)spClose(true);
   if(mode==='names'){
     if(!SP.open){SP.nameQ=q;spOpen('names');}
