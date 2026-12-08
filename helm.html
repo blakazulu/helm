@@ -2764,11 +2764,15 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .wv-tabs button{justify-content:center;padding:0 4px}
 .wv-sb{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;overscroll-behavior:contain}
 .wv-sb>.sv-in{padding:2px}
-.wv-mh{display:flex;align-items:center;gap:6px;font-size:calc(11px*var(--k));color:var(--faint);padding:0 2px}
+/* the Mockups tab (round 59 A): a column; only the list in the middle scrolls, the send area is pinned below it */
+.wv-sb.mk{overflow:visible;position:relative}
+.wv-list{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:grid;align-content:start;gap:8px;padding:2px}
+.wv-mh{display:flex;align-items:center;gap:6px;font-size:calc(11px*var(--k));color:var(--faint);padding:0 2px;flex:none;min-width:0}
 .wv-mh>svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none}
 .wv-mh code{font:calc(11px*var(--k)) var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .wv-mh .sp{flex:1}
-.wv-mk{display:grid;gap:8px}
+.wv-mk,.sv-rg{display:grid;gap:8px}
+.sv-rg[hidden]{display:none}
 /* where a round of mockups starts: the newest comes first and says so */
 .sv-rd{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:calc(10.5px*var(--k));color:var(--faint);white-space:nowrap;min-width:0}
 .sv-rd:first-child{margin-top:0}
@@ -2788,13 +2792,43 @@ html:not(.tauri) .side-head .icon-btn{width:calc(22px*var(--k))}
 .sv-thumb{position:relative;display:block;aspect-ratio:1000/640;border-radius:7px;overflow:hidden;background:#0c0e16}
 .sv-thumb iframe{position:absolute;left:0;top:0;width:1000px;height:640px;border:0;transform-origin:0 0;pointer-events:none;background:#fff}
 .wv-hint{margin:0;font-size:calc(10.5px*var(--k));color:var(--faint);padding:0 2px}
-.wv-send{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:calc(11px*var(--k));color:var(--faint);padding-top:6px;box-shadow:inset 0 .5px 0 var(--hair)}
+.wv-send{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:calc(11px*var(--k));color:var(--faint);padding-top:6px;box-shadow:inset 0 .5px 0 var(--hair),0 -10px 14px -12px rgba(0,0,0,.6)}
 .wv-send:empty{display:none}
 .wv-send .who{display:flex;align-items:center;gap:6px;min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wv-send .mini{width:100%;justify-content:center;display:inline-flex;align-items:center;gap:6px;height:calc(28px*var(--k))}
 .mini.cl{background:var(--claude);color:#fff}
+/* the round chooser (round 59 A): a compact button at the header's right, its menu of rounds newest first */
+.wv-rds{position:relative;flex:none;min-width:0;max-width:62%;display:flex}
+.wv-rc{display:flex;align-items:center;gap:6px;min-width:0;height:calc(22px*var(--k));padding:0 8px 0 9px;border:0;border-radius:7px;background:rgba(255,255,255,.07);color:var(--text);cursor:pointer;font-size:calc(11px*var(--k));white-space:nowrap;transition:background 120ms ease-out}
+.wv-rc:hover,.wv-rc[aria-expanded=true]{background:rgba(255,255,255,.13)}
+.wv-rc .nm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.wv-rc b{font-weight:600}
+.wv-rc .lt{color:var(--green);font-weight:600}
+.wv-rc .chev{color:var(--faint);font-size:calc(9px*var(--k));flex:none}
+.wv-rm{position:absolute;right:0;top:calc(100% + 5px);z-index:6;width:calc(210px*var(--k));max-height:calc(300px*var(--k));overflow:auto;padding:4px;border-radius:10px;
+  background:rgba(40,40,50,.97);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14),0 14px 34px rgba(0,0,0,.55);
+  transform-origin:top right;opacity:0;scale:.96;translate:0 -2px;pointer-events:none;visibility:hidden;
+  transition:opacity 160ms ease-out,scale 160ms var(--out),translate 160ms var(--out),visibility 0s linear 160ms}
+.wv-rm.open{opacity:1;scale:1;translate:0 0;pointer-events:auto;visibility:visible;transition:opacity 160ms ease-out,scale 160ms var(--out),translate 160ms var(--out),visibility 0s}
+.wv-rm button{width:100%;display:grid;grid-template-columns:calc(14px*var(--k)) auto 1fr auto;align-items:center;gap:6px;padding:5px 8px 5px 6px;border:0;border-radius:6px;background:none;color:var(--text);cursor:pointer;font-size:calc(11.5px*var(--k));text-align:left}
+.wv-rm button:hover,.wv-rm button:focus-visible{background:rgba(10,132,255,.35);outline:0}
+.wv-rm .ck{color:var(--blue);display:grid;place-items:center}
+.wv-rm .ck svg{width:calc(11px*var(--k));height:calc(11px*var(--k))}
+.wv-rm button:hover .ck,.wv-rm button:focus-visible .ck{color:#fff}
+.wv-rm b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.wv-rm .tg{display:flex;align-items:center;gap:6px;justify-self:start}
+.wv-rm .tag{font-size:calc(10px*var(--k));font-weight:700;padding:0 6px;border-radius:999px;background:rgba(48,209,88,.2);color:var(--green)}
+.wv-rm .pk{width:6px;height:6px;border-radius:50%;background:var(--claude)}
+.wv-rm .meta{color:var(--faint);font-size:calc(10.5px*var(--k));white-space:nowrap}
+.wv-rm button:hover .meta,.wv-rm button:focus-visible .meta{color:rgba(255,255,255,.75)}
+/* the brief note when a new round comes in */
+.wv-rnote{position:absolute;left:2px;right:2px;top:calc(30px*var(--k));z-index:4;display:flex;align-items:center;gap:7px;padding:5px 9px;border-radius:8px;background:rgba(30,46,36,.96);box-shadow:inset 0 0 0 .5px rgba(48,209,88,.45),0 8px 20px rgba(0,0,0,.45);
+  font-size:calc(11px*var(--k));color:var(--text);opacity:0;translate:0 -4px;pointer-events:none;transition:opacity 180ms ease-out,translate 180ms var(--out)}
+.wv-rnote.on{opacity:1;translate:0 0}
+.wv-rnote i{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
 @media (hover:hover) and (pointer:fine){.sv-mk:hover{background:rgba(255,255,255,.08)}}
-@media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}}
+@media (prefers-reduced-motion:reduce){.sv-dot,.sv-dot.starting{animation:none}.wv-strip.in,.wv-over .box{animation:none}.wv-url.bad{animation:none}.sv-fold{transition:none}
+  .wv-rm,.wv-rm.open{scale:1;translate:none}.wv-rnote{translate:none;transition:opacity 180ms ease-out}}
 /* ---- first-run tour (mockups/onboarding/a-spotlight-tour.html): a dimmed page, a cutout round the part being shown, one glass card ---- */
 .onb{position:fixed;inset:0;z-index:100000}
 .onb-hole{position:absolute;border-radius:16px;box-shadow:0 0 0 9999px rgba(6,6,14,.72),0 0 0 2px rgba(255,255,255,.55),0 0 40px rgba(94,92,230,.55);transition:left .5s var(--spring),top .5s var(--spring),width .5s var(--spring),height .5s var(--spring)}
@@ -12602,7 +12636,7 @@ function openPreview(o={}){
   input.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(svPvGo(t,input.value,true))input.blur();}else if(e.key==='Escape'){input.value=svPvShown(t);input.blur();}});
   const ro=new ResizeObserver(()=>svPvLayout(t));ro.observe(t.body.querySelector('.wv-stage'));
   t.onFit=()=>svPvLayout(t);
-  t.onClose=()=>{ro.disconnect();pv.io?.disconnect();clearTimeout(pv.saveT);clearTimeout(pv.busyT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.helm.previewDrop(pv.pid).catch(()=>{});
+  t.onClose=()=>{ro.disconnect();pv.io?.disconnect();pv.rdAc?.abort();clearTimeout(pv.saveT);clearTimeout(pv.busyT);clearTimeout(pv.noteT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.helm.previewDrop(pv.pid).catch(()=>{});
     for(const id of pv.thumbs.values())if(id&&IN_TAURI)desktop.helm.previewDrop(id).catch(()=>{});requestAnimationFrame(()=>{svSync();watchSoon();});};
   if(o.mock||o.fill){t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
   if(o.mock)svPvMocks(t,o.mock,true);else if(o.url)svPvGo(t,o.url,true);else svPvChrome(t);
@@ -12706,6 +12740,7 @@ async function svPvClick(t,e){
     case 'term':if(pv.wait&&tiles.includes(pv.wait.r))jump(pv.wait.r);return;
   }
   if(b.dataset.mk){svPvMockClick(t,b.dataset.mk);return;}
+  if(b.dataset.rd!=null){svPvRounds(t,false);t.body.querySelector('.wv-rc')?.focus({preventScroll:true});svPvRdShow(t,b.dataset.rd);return;}
   if(b.dataset.sv){svClick(e);return;}
   switch(b.dataset.wv){
     case 'pick':svPvPick(t,b);break;
@@ -12718,6 +12753,7 @@ async function svPvClick(t,e){
     case 'strip':pv.strip=SVP.strip=!pv.strip;svSave();b.setAttribute('aria-pressed',String(pv.strip));t.body.classList.toggle('nostrip',!pv.strip);
       if(pv.strip){const a=t.body.querySelector('.wv-strip');a.classList.remove('in');void a.offsetWidth;a.classList.add('in');svPvStrip(t);}svTailSync();break;
     case 'folder':svPvFolderMenu(t,b);break;
+    case 'rounds':svPvRounds(t,b.getAttribute('aria-expanded')!=='true');break;
     case 'send':svPvSend(t);break;
     case 'target':svPvTargetMenu(t,b);break;
   }
@@ -12768,7 +12804,7 @@ function mockWritten(p){
 function svPvStrip(t){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb');if(!pv.strip||!sb)return;
   /* the Mockups list notes what it drew (_key): another tab draws over it, so the note goes too */
-  if(sb.dataset.tab!==pv.tab){sb.innerHTML='';sb._h=sb._key='';sb.dataset.tab=pv.tab;pv.cmds=null;}
+  if(sb.dataset.tab!==pv.tab){sb.innerHTML='';sb._h=sb._key='';sb.dataset.tab=pv.tab;sb.classList.toggle('mk',pv.tab==='mockups');pv.cmds=null;pv.rdAc?.abort();}
   if(pv.tab==='mockups')svPvMocks(t,pv.mockDir,false,true);else svPvStripPaint(t);
 }
 function svPvStripPaint(t){
@@ -12837,7 +12873,8 @@ function svRounds(files){
   const rounds=[];
   for(const [dir,list] of dirs){let cur=null;
     for(const f of [...list].sort((a,b)=>(a.at||0)-(b.at||0))){
-      if(!cur||(f.at||0)-cur.at>SV_PAUSE){cur={dir,at:0,files:[]};rounds.push(cur);}
+      /* k: the round's key, the path of its first file, so it stays the same as the round grows */
+      if(!cur||(f.at||0)-cur.at>SV_PAUSE){cur={dir,at:0,files:[],k:f.path};rounds.push(cur);}
       cur.files.push(f);cur.at=f.at||0;}}
   rounds.sort((a,b)=>b.at-a.at);
   for(const r of rounds)r.files.sort((a,b)=>NAME_CMP.compare(a.name,b.name));
@@ -12849,7 +12886,7 @@ async function svMockFiles(dir){
     es.sort((a,b)=>NAME_CMP.compare(a.name,b.name));out.push(...es.filter(e=>!e.dir&&/\.html?$/i.test(e.name)));
     if(deep&&n<3)for(const e of es.filter(e=>e.dir&&!SV_SKIP.test(e.path)).reverse()){if(out.length>=400)break;await scan(e.path,n+1);}};
   await scan(dir,0);let left=80;const all=[];
-  svRounds(out).forEach((r,i)=>{for(const f of r.files)if(left-->0)all.push({...f,round:i,made:r.at});});return all;
+  svRounds(out).forEach((r,i)=>{for(const f of r.files)if(left-->0)all.push({...f,round:i,made:r.at,rk:r.k});});return all;
 }
 /* the folder of mockups in a folder: the first of these with HTML files, else null */
 async function svMockDir(at){for(const n of ['mockups','mocks','mockup']){const d=at+FS.sep+n;if((await svMockFiles(d)).length)return d;}return null;}
@@ -12869,36 +12906,104 @@ async function svPvMocks(t,dir,show,keep){
   const files=dir?await svMockFiles(dir):[];if(!tiles.includes(t)||pv.mockDir!==dir)return;
   pv.mockFiles=files.map(f=>f.path);pv.mockRounds=files;
   if(changed&&!pv.mockFiles.includes(pv.pick))pv.pick=null;
+  const came=svRdTrack(pv,files,changed);
   if(!pv.top&&dir)svPvTop(t,svTopOf(dir));
   const sb=t.body.querySelector('.wv-sb');
-  if(pv.strip&&pv.tab==='mockups'&&sb){sb.dataset.tab='mockups';svPvMocksPaint(t,files);}
+  if(pv.strip&&pv.tab==='mockups'&&sb){sb.dataset.tab='mockups';sb.classList.add('mk');svPvMocksPaint(t,files);if(came)svPvRdNote(t,came+' just came in. Showing it.');}
   if(show&&files.length&&!pv.mock&&!pv.sm)svPvMockClick(t,files[0].path,true);
   else if(show&&!files.length&&!MOCK_DIR.test(baseName(dir||'')))toast('No HTML files in '+(dir?baseName(dir):'this project'));
+}
+/* the round chooser (round 59 A): with more than one round the strip lists only the shown one (pv.rd, a round's key,
+   kept per window while it is open), picked from a compact menu at the header's right. A round is named by its
+   folder: "Round 59" for a round59 folder, else the folder (the top folder by its own name) */
+function svRdName(pv,f){const d=FS.parent(f.path),m=/^round[-_ ]?(\d+)$/i.exec(baseName(d));
+  return m?'Round '+m[1]:!pv.mockDir||FS.norm(d)===FS.norm(pv.mockDir)?baseName(d):d.slice(pv.mockDir.length+1).replace(/\\/g,'/');}
+/* the rounds of a list, newest first: key, place (0 is the latest), name, folder below the mockups folder, when, count */
+function svRdList(pv,files){
+  const out=[],by=new Map(),today=new Date().toDateString();
+  for(const f of files){let r=by.get(f.rk);
+    if(!r){const d=FS.parent(f.path),t=f.made?new Date(f.made):null,hm=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
+      r={k:f.rk,i:f.round,name:svRdName(pv,f),dir:FS.norm(d)===FS.norm(pv.mockDir||'')?'':d.slice(pv.mockDir.length+1).replace(/\\/g,'/'),
+        when:t?(t.toDateString()===today?hm:t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+hm):'',n:0};
+      by.set(f.rk,r);out.push(r);}
+    r.n++;}
+  return out;
+}
+/* which round shows: a new folder starts at the newest; a new round (a key not seen before, made after every round
+   seen) switches to it and answers its name for the note; a round that went away falls back to the newest */
+function svRdTrack(pv,files,changed){
+  const top=files[0],keys=new Set(files.map(f=>f.rk));let came='';
+  if(changed||!pv.rdSeen){pv.rd=top?.rk||'';pv.rdSeen=new Set();pv.rdAt=0;}
+  else if(top&&keys.size>1&&pv.rdSeen.size&&!pv.rdSeen.has(top.rk)&&(!top.made||top.made>pv.rdAt)){pv.rd=top.rk;came=svRdName(pv,top);}
+  for(const k of keys)pv.rdSeen.add(k);pv.rdAt=Math.max(pv.rdAt,top?.made||0);
+  if(!keys.has(pv.rd))pv.rd=top?.rk||'';
+  return came;
+}
+/* switching rounds is instant (it is clicked often): the groups are all drawn, only hidden; thumbnails of a hidden
+   round load when it shows (the IntersectionObserver) */
+function svPvRdShow(t,k){
+  const pv=t.pv;if(pv.rd===k||!pv.mockRounds?.some(f=>f.rk===k))return;
+  pv.rd=k;svPvMocksPaint(t,pv.mockRounds);const l=t.body.querySelector('.wv-list');if(l)l.scrollTop=0;
+}
+/* the note when a new round comes in (about 2.6 s); a list drawn again meanwhile keeps it */
+function svPvRdNote(t,text){
+  const pv=t.pv;if(text){pv.noteText=text;pv.noteUntil=Date.now()+2600;}
+  const n=t.body.querySelector('.wv-sb .wv-rnote'),left=(pv.noteUntil||0)-Date.now();if(!n||left<=0)return;
+  n.querySelector('span').textContent=pv.noteText;n.classList.add('on');
+  clearTimeout(pv.noteT);pv.noteT=setTimeout(()=>n.classList.remove('on'),left);
+}
+/* the menu of rounds: newest first, each with its time and count, the shown one checked, Latest tagged, a dot on the
+   round that holds the pick. Opens in 160 ms (CSS; a fade only with reduced motion); a press outside closes it */
+function svPvRounds(t,on){
+  const pv=t.pv,sb=t.body.querySelector('.wv-sb'),btn=sb?.querySelector('.wv-rc'),menu=sb?.querySelector('.wv-rm');
+  pv.rdAc?.abort();pv.rdAc=null;if(!btn||!menu)return;
+  if(!on){menu.classList.remove('open');btn.setAttribute('aria-expanded','false');return;}
+  const files=pv.mockRounds||[],rds=svRdList(pv,files),cur=(rds.find(r=>r.k===pv.rd)||rds[0])?.k,pk=pv.pick?files.find(f=>f.path===pv.pick)?.rk:null;
+  menu.innerHTML=rds.map(r=>`<button role="menuitemradio" aria-checked="${r.k===cur}" data-rd="${esc(r.k)}"><span class="ck">${r.k===cur?svIc('check'):''}</span><b>${esc(r.name)}</b><span class="tg">${r.i?'':'<span class="tag">Latest</span>'}${r.k===pk?'<span class="pk" title="Your pick is in this round"></span>':''}</span><span class="meta">${esc([r.when,r.n].filter(x=>x!=='').join(', '))}</span></button>`).join('');
+  /* never past the list's bottom, where the window would cut it */
+  const room=Math.round(sb.querySelector('.wv-list').getBoundingClientRect().bottom-btn.getBoundingClientRect().bottom-10);
+  menu.style.maxHeight=`min(calc(300px*var(--k)),${Math.max(120,room)}px)`;
+  menu.classList.add('open');btn.setAttribute('aria-expanded','true');
+  const c=menu.querySelector('[aria-checked=true]')||menu.querySelector('button');
+  if(c){c.focus({preventScroll:true});if(c.offsetTop+c.offsetHeight>menu.clientHeight)menu.scrollTop=c.offsetTop-4;}
+  const ac=pv.rdAc=new AbortController(),box=btn.parentElement;
+  document.addEventListener('pointerdown',e=>{if(!box.contains(e.target))svPvRounds(t,false);},{capture:true,signal:ac.signal});
+  /* keys: app.menu-keys app.escape */
+  menu.addEventListener('keydown',e=>{const items=[...menu.querySelectorAll('button')],i=items.indexOf(document.activeElement);
+    if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();const n=items[e.key==='ArrowDown'?Math.min(items.length-1,i+1):Math.max(0,i-1)];
+      n?.focus({preventScroll:true});if(n&&(n.offsetTop<menu.scrollTop||n.offsetTop+n.offsetHeight>menu.scrollTop+menu.clientHeight))menu.scrollTop=e.key==='ArrowDown'?n.offsetTop+n.offsetHeight-menu.clientHeight+4:n.offsetTop-4;}
+    else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();svPvRounds(t,false);btn.focus({preventScroll:true});}},{signal:ac.signal});
 }
 function svPvMocksPaint(t,files){
   const pv=t.pv,sb=t.body.querySelector('.wv-sb'),rel=pv.mockDir?(pv.top&&within(pv.mockDir,pv.top)&&FS.norm(pv.mockDir)!==FS.norm(pv.top)?pv.mockDir.slice(pv.top.length+1):baseName(pv.mockDir)).replace(/\\/g,'/'):'';
   /* a file in a subfolder is named with it ("round15/3-bottom-row") */
   const label=f=>(pv.mockDir&&within(f.path,pv.mockDir)?f.path.slice(pv.mockDir.length+1).replace(/\\/g,'/'):f.name);
-  /* a line before each round, when there is more than one: which folder, when, and which one is the latest */
-  files=pv.mockRounds||files;const many=files.some(f=>f.round);let last=-1;
-  const line=f=>{if(!many||f.round===last)return '';last=f.round;
-    const d=FS.parent(f.path),name=FS.norm(d)===FS.norm(pv.mockDir)?'':d.slice(pv.mockDir.length+1).replace(/\\/g,'/');
-    const n=files.filter(x=>x.round===f.round).length,t=f.made?new Date(f.made):null,hm=t?String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0'):'';
-    const when=t?(t.toDateString()===new Date().toDateString()?hm:t.toLocaleDateString('en-US',{month:'short',day:'numeric'})+' '+hm):'';
-    return `<div class="sv-rd${f.round?'':' new'}" role="heading" aria-level="3">${f.round?'':'<b>Latest</b>'}<span>${esc([name,when,n+(n===1?' mockup':' mockups')].filter(Boolean).join(', '))}</span></div>`;};
+  /* a line before the round, when there is more than one: which folder, when, and which one is the latest */
+  files=pv.mockRounds||files;const many=files.some(f=>f.round),rds=many?svRdList(pv,files):[];
+  const line=r=>`<div class="sv-rd${r.i?'':' new'}" role="heading" aria-level="3">${r.i?'':'<b>Latest</b>'}<span>${esc([r.dir,r.when,r.n+(r.n===1?' mockup':' mockups')].filter(Boolean).join(', '))}</span></div>`;
+  const mk=f=>`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(label(f))}"><span class="lab"><b>${esc(label(f).replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`;
+  const groups=()=>many?rds.map(r=>`<div class="sv-rg" data-rk="${esc(r.k)}">${line(r)}${files.filter(f=>f.rk===r.k).map(mk).join('')}</div>`).join(''):files.map(mk).join('');
   const key=JSON.stringify([pv.mockDir,files.map(f=>[f.path,f.round])]);
-  if(sb._key!==key){sb._key=key;pv.io?.disconnect();
+  if(sb._key!==key){sb._key=key;pv.io?.disconnect();pv.rdAc?.abort();pv.rdAc=null;
     if(IN_TAURI)for(const id of pv.thumbs.values())if(id)desktop.helm.previewDrop(id).catch(()=>{});pv.thumbs.clear();
-    sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code title="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" title="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button></div>
-      <div class="wv-mk">${files.length?files.map(f=>line(f)+`<button class="sv-mk" data-mk="${esc(f.path)}" aria-pressed="false" title="${esc(label(f))}"><span class="lab"><b>${esc(label(f).replace(/\.html?$/i,''))}</b><span class="ok">${svIc('check')}</span></span><span class="sv-thumb"></span></button>`).join(''):MOCK_DIR.test(baseName(pv.mockDir||''))?`<div class="sv-qroff"><b>No mockups yet</b><span>HTML mockups that Claude saves in <code>${esc(rel)}</code> show up here. Or pick another folder.</span></div>`:`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
-      ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}<div class="wv-send"></div>`;
-    pv.io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){pv.io.unobserve(en.target);svPvThumb(t,en.target);}},{root:sb});
-    for(const m of sb.querySelectorAll('.sv-mk'))pv.io.observe(m);}
+    sb.innerHTML=`<div class="wv-mh">${svIc('folder')}<code title="${esc(pv.mockDir||'')}">${esc(rel||'No folder')}</code><span class="sp"></span><button class="ib" data-wv="folder" title="Choose the folder of mockups" aria-label="Choose the folder of mockups">${svIc('folder')}</button>${many?'<div class="wv-rds"><button class="wv-rc" data-wv="rounds" aria-haspopup="menu" aria-expanded="false" title="Pick a round"></button><div class="wv-rm" role="menu" aria-label="Rounds"></div></div>':''}</div>
+      ${many?'<div class="wv-rnote" role="status" aria-live="polite"><i></i><span></span></div>':''}<div class="wv-list"><div class="wv-mk">${files.length?groups():MOCK_DIR.test(baseName(pv.mockDir||''))?`<div class="sv-qroff"><b>No mockups yet</b><span>HTML mockups that Claude saves in <code>${esc(rel)}</code> show up here. Or pick another folder.</span></div>`:`<div class="sv-qroff"><b>No mockups here</b><span>Pick a folder with HTML files.</span></div>`}</div>
+      ${files.length?'<p class="wv-hint">Click to view it full size. Click it again to pick it.</p>':''}</div><div class="wv-send"></div>`;
+    pv.io=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){pv.io.unobserve(en.target);svPvThumb(t,en.target);}},{root:sb.querySelector('.wv-list')});
+    for(const m of sb.querySelectorAll('.sv-mk'))pv.io.observe(m);
+    svPvRdNote(t);}
+  /* only the shown round's group; the button names it */
+  const shown=many?rds.find(r=>r.k===pv.rd)||rds[0]:null;
+  if(shown){for(const g of sb.querySelectorAll('.sv-rg')){const off=g.dataset.rk!==shown.k;if(g.hidden!==off)g.hidden=off;}
+    const rc=sb.querySelector('.wv-rc'),h=`<span class="nm"><b>${esc(shown.name)}</b>${shown.i?'':'<span class="lt">, latest</span>'}</span><span class="chev">▾</span>`;
+    if(rc&&rc._h!==h){rc._h=h;rc.innerHTML=h;}}
   for(const m of sb.querySelectorAll('.sv-mk')){m.setAttribute('aria-pressed',String(m.dataset.mk===pv.pick));m.classList.toggle('cur',m.dataset.mk===(pv.mock||pv.sm));}
-  const who=svSendTarget(t),send=sb.querySelector('.wv-send'),name=pv.pick?baseName(pv.pick):'';
+  /* a pick in another round stays picked; the button names its round */
+  const who=svSendTarget(t),send=sb.querySelector('.wv-send'),name=pv.pick?baseName(pv.pick):'',pf=shown&&pv.pick?files.find(f=>f.path===pv.pick):null;
+  const other=pf&&pf.rk!==shown.k?' ('+svRdName(pv,pf).replace(/^Round /,'round ')+')':'';
   const h=`<span class="who"><span class="state ${who?who.ag?.st==='working'?'busy':who.state:'dead'}"></span>${who?'To Claude in '+esc(ckName(who))+(pv.target?'':', who made them'):'No Claude window'}</span><button class="ib" data-wv="target" title="Send to another Claude window" aria-label="Send to another Claude window">▾</button>
-    <button class="mini cl" data-wv="send"${pv.pick&&who?'':' disabled'}>${svIc('send')}${pv.pick?'Send '+esc(name):'Pick one to send'}</button>`;
-  if(files.length&&send._h!==h){send._h=h;send.innerHTML=h;}
+    <button class="mini cl" data-wv="send"${pv.pick&&who?'':' disabled'}>${svIc('send')}${pv.pick?'Send '+esc(name+other):'Pick one to send'}</button>`;
+  if(files.length&&send&&send._h!==h){send._h=h;send.innerHTML=h;}
 }
 /* a thumbnail: the mockup in a frame with no scripts and no network, scaled down */
 async function svPvThumb(t,btn){
@@ -12913,6 +13018,8 @@ async function svPvThumb(t,btn){
 }
 function svPvMockClick(t,p,quiet){
   const pv=t.pv;
+  /* Helm shows it (an agent's new mockup, the first one): the strip shows its round */
+  if(quiet){const f=pv.mockRounds?.find(x=>x.path===p);if(f)pv.rd=f.rk;}
   if((pv.mock===p||pv.sm===p)&&!quiet){pv.pick=pv.pick===p?null:p;}
   else{
     /* once a mockup was opened over http, the others open the same way while a server holds them: no new Serve click */

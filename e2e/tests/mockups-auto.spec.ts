@@ -67,6 +67,9 @@ test.describe('mockups open themselves', { tag: ['@demo', '@devservers'] }, () =
     const win = page.locator('section.tile.k-preview');
     await expect(win.locator('.wv-mh code')).toHaveText('mockups/round14');
     await expect(win.locator('.sv-mk')).toHaveCount(3);
+    // one round: no chooser and no round line
+    await expect(win.locator('.wv-rc')).toHaveCount(0);
+    await expect(win.locator('.sv-rd')).toHaveCount(0);
   });
 });
 
@@ -88,9 +91,13 @@ test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit
     await expect(win).toHaveCount(1);
     await expect(win.locator('[data-wvt=mockups]')).toHaveAttribute('aria-pressed', 'true');
     await expect(win.locator('.wv-mh code')).toHaveText('mockups');
-    // the newest round first, and a line that says which one is the latest
-    await expect(win.locator('.sv-mk .lab b')).toHaveText(['round10/a', 'round2/b', 'v1-classic', 'v2-compact', 'v3-floating']);
-    await expect(win.locator('.sv-rd')).toHaveText([/^Latest\s*round10, \d\d:\d\d, 1 mockup$/, /^round2, \d\d:\d\d, 1 mockup$/, /^3 mockups$/]);
+    // the newest round shows, with a line that says it is the latest; the chooser lists every round, newest first
+    await expect(win.locator('.sv-mk:visible .lab b')).toHaveText(['round10/a']);
+    await expect(win.locator('.sv-rd:visible')).toHaveText([/^Latest\s*round10, \d\d:\d\d, 1 mockup$/]);
+    await expect(win.locator('.wv-rc')).toHaveText(/^Round 10, latest/);
+    await win.locator('.wv-rc').click();
+    await expect(win.locator('.wv-rm button b')).toHaveText(['Round 10', 'Round 2', 'mockups']);
+    await page.keyboard.press('Escape');
     await expect(win.locator('.sv-mk.cur')).toContainText('round10/a');
     // a window opened for mockups covers the board
     expect(await js(page, `(t=>!!t.saved&&t.w===board.clientWidth-16&&t.h===board.clientHeight-16)(svPreviews()[0])`)).toBe(true);
@@ -170,5 +177,155 @@ test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit
     await js(page, `ckMockups(tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(other)}))`);
     await expect(win).toHaveCount(2);
     await expect.poll(() => js(page, `svPreviews().map(t=>t.pv.mock)`)).toContain(mock);
+  });
+});
+
+/*
+ * Round 59 A: with more than one round the Mockups strip shows one round at a time, picked from a dropdown at the
+ * header's right (newest first, each with its time and count); Send to Claude is pinned below the list; a new round
+ * switches the strip to it with a short note; a pick in another round stays picked and the button names its round.
+ */
+test.describe('the round chooser (round 59 A)', { tag: ['@demo', '@devservers'] }, () => {
+  /** Rounds 54 to 57 in pixel-notes/mockups (the sample files in the top folder are the oldest), and a mockups preview on them. */
+  async function rounds(page: Page) {
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('pixel-notes')`);
+    await js(
+      page,
+      `(async()=>{const top=${JSON.stringify(top)},now=Date.now();let i=0;
+        for(const [r,names] of [['round54',['f1','f2','f3','f4','f5','f6','f7','f8']],['round55',['a-ring','b-wave']],['round56',['a-scan','b-ripple','c-lens']],['round57',['a-shake']]]){i++;
+          for(const n of names){const p=[top,'mockups',r,n+'.html'].join(FS.sep);await FS.write(p,'<!doctype html><h1>'+r+' '+n+'</h1>');DEMO_AT[drel(p)]=now-(10-i)*60000;}}})()`,
+    );
+    await js(page, `(async()=>{const t=openPreview({top:${JSON.stringify(top)},fill:true});await svPvMocks(t,null,true);})()`);
+    const win = page.locator('section.tile.k-preview');
+    await expect(win.locator('.wv-rc')).toHaveText(/^Round 57, latest/);
+    return { top, win };
+  }
+
+  test('the dropdown lists the rounds newest first, and a pick shows only that round; keys and a press outside', async ({ preview }) => {
+    const { page } = preview;
+    const { win } = await rounds(page);
+    await expect(win.locator('.sv-mk:visible .lab b')).toHaveText(['round57/a-shake']);
+    await expect(win.locator('.sv-rd:visible')).toHaveText([/^Latest\s*round57, ([A-Z][a-z]+ \d+ )?\d\d:\d\d, 1 mockup$/]);
+    const menu = win.locator('.wv-rm');
+    await win.locator('.wv-rc').click();
+    await expect(menu).toHaveClass(/open/);
+    await expect(win.locator('.wv-rc')).toHaveAttribute('aria-expanded', 'true');
+    await expect(menu.locator('button b')).toHaveText(['Round 57', 'Round 56', 'Round 55', 'Round 54', 'mockups']);
+    await expect(menu.locator('button').first()).toHaveAttribute('aria-checked', 'true');
+    await expect(menu.locator('button').first()).toContainText('Latest');
+    await expect(menu.locator('button', { hasText: 'Round 56' })).toContainText(/\d\d:\d\d, 3$/);
+    await menu.locator('button', { hasText: 'Round 56' }).click();
+    await expect(menu).not.toHaveClass(/open/);
+    await expect(win.locator('.wv-rc')).toHaveText(/^Round 56/);
+    await expect(win.locator('.wv-rc')).not.toContainText('latest');
+    await expect(win.locator('.sv-mk:visible .lab b')).toHaveText(['round56/a-scan', 'round56/b-ripple', 'round56/c-lens']);
+    await expect(win.locator('.sv-rd:visible')).toHaveText([/^round56, ([A-Z][a-z]+ \d+ )?\d\d:\d\d, 3 mockups$/]);
+    // the shown round's thumbnails load as they come into view
+    await expect(win.locator('.sv-mk:visible').first().locator('iframe')).toHaveCount(1);
+    // the arrow keys move through the menu, Enter picks, Esc closes it and gives the keys back to the button
+    await win.locator('.wv-rc').click();
+    await expect(menu.locator('button[aria-checked=true]')).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(menu.locator('button', { hasText: 'Round 55' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(win.locator('.wv-rc')).toHaveText(/^Round 55/);
+    await expect(win.locator('.sv-mk:visible .lab b')).toHaveText(['round55/a-ring', 'round55/b-wave']);
+    await win.locator('.wv-rc').click();
+    await expect(menu).toHaveClass(/open/);
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toHaveClass(/open/);
+    await expect(win.locator('.wv-rc')).toBeFocused();
+    await win.locator('.wv-rc').click();
+    await expect(menu).toHaveClass(/open/);
+    await win.locator('.wv-mh code').click();
+    await expect(menu).not.toHaveClass(/open/);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Send to Claude stays in view after the list scrolls', async ({ preview }) => {
+    const { page } = preview;
+    const { win } = await rounds(page);
+    await win.locator('.wv-rc').click();
+    await win.locator('.wv-rm button', { hasText: 'Round 54' }).click();
+    await expect(win.locator('.sv-mk:visible')).toHaveCount(8);
+    const geo = await js<{ over: boolean; listTop: number; sbTop: number; send: number[]; strip: number[] }>(
+      page,
+      `(()=>{const t=svPreviews()[0],l=t.body.querySelector('.wv-list');l.scrollTop=l.scrollHeight;
+        const r=s=>{const b=t.body.querySelector(s).getBoundingClientRect();return [b.top,b.bottom];};
+        return {over:l.scrollHeight>l.clientHeight+20,listTop:l.scrollTop,sbTop:t.body.querySelector('.wv-sb').scrollTop,send:r('.wv-send'),strip:r('.wv-strip')};})()`,
+    );
+    expect(geo.over).toBe(true);
+    expect(geo.listTop).toBeGreaterThan(0);
+    expect(geo.sbTop).toBe(0);
+    expect(geo.send[0]).toBeGreaterThanOrEqual(geo.strip[0]);
+    expect(geo.send[1]).toBeLessThanOrEqual(geo.strip[1] + 0.5);
+    await expect(win.locator('.wv-send [data-wv=send]')).toBeInViewport();
+    await expect(win.locator('.wv-send [data-wv=send]')).toHaveText('Pick one to send');
+  });
+
+  test('a new round switches the strip to it and says so', async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    const { top, win } = await rounds(page);
+    await win.locator('.wv-rc').click();
+    await win.locator('.wv-rm button', { hasText: 'Round 55' }).click();
+    await expect(win.locator('.wv-rc')).toHaveText(/^Round 55/);
+    await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
+    await expect.poll(() => js(page, `tiles.some(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(top)})`)).toBe(true);
+    await js(page, `tiles.find(t=>t.kind==='agent'&&t.cwd===${JSON.stringify(top)}).state='busy'`);
+    const made = await js<string>(page, `[${JSON.stringify(top)},'mockups','round58','a-strip.html'].join(FS.sep)`);
+    await js(page, `FS.write(${JSON.stringify(made)},'<!doctype html><h1>58</h1>')`);
+    await js(page, `mockWritten(${JSON.stringify(made)})`);
+    await expect(win.locator('.wv-rc')).toHaveText(/^Round 58, latest/, { timeout: 5000 });
+    const note = win.locator('.wv-rnote');
+    await expect(note).toHaveClass(/\bon\b/);
+    await expect(note).toHaveText('Round 58 just came in. Showing it.');
+    await expect(win.locator('.sv-mk:visible .lab b')).toHaveText(['round58/a-strip']);
+    await expect(win.locator('.sv-mk.cur')).toContainText('round58/a-strip');
+    expect(await js(page, `svPreviews()[0].pv.mock`)).toBe(made);
+    // it goes after about 2.6 s
+    await expect(note).not.toHaveClass(/\bon\b/, { timeout: 5000 });
+    // a second file of the same round is no new round
+    const more = made.replace('a-strip', 'b-sheet');
+    await js(page, `FS.write(${JSON.stringify(more)},'<!doctype html><h1>58b</h1>')`);
+    await js(page, `mockWritten(${JSON.stringify(more)})`);
+    await expect(win.locator('.sv-mk:visible .lab b')).toHaveText(['round58/a-strip', 'round58/b-sheet']);
+    await expect(note).not.toHaveClass(/\bon\b/);
+    await win.locator('.wv-rc').click();
+    await expect(win.locator('.wv-rm button b')).toHaveText(['Round 58', 'Round 57', 'Round 56', 'Round 55', 'Round 54', 'mockups']);
+  });
+
+  test('a pick in another round stays picked, and the send button and the menu name its round', async ({ preview }) => {
+    const { page } = preview;
+    const { win } = await rounds(page);
+    // round57/a-shake is shown; a second click picks it
+    await win.locator('.sv-mk', { hasText: 'round57/a-shake' }).click();
+    await expect(win.locator('.sv-mk[aria-pressed=true]')).toHaveCount(1);
+    await expect(win.locator('.wv-send [data-wv=send]')).toHaveText('Send a-shake.html');
+    await win.locator('.wv-rc').click();
+    await win.locator('.wv-rm button', { hasText: 'Round 56' }).click();
+    await expect(win.locator('.wv-send [data-wv=send]')).toHaveText('Send a-shake.html (round 57)');
+    await expect(win.locator('.sv-mk[aria-pressed=true]:visible')).toHaveCount(0);
+    expect(await js(page, `baseName(svPreviews()[0].pv.pick)`)).toBe('a-shake.html');
+    await win.locator('.wv-rc').click();
+    await expect(win.locator('.wv-rm button', { hasText: 'Round 57' }).locator('.pk')).toHaveCount(1);
+    await expect(win.locator('.wv-rm .pk')).toHaveCount(1);
+    await win.locator('.wv-rm button', { hasText: 'Round 57' }).click();
+    await expect(win.locator('.wv-send [data-wv=send]')).toHaveText('Send a-shake.html');
+    await expect(win.locator('.sv-mk[aria-pressed=true]:visible')).toHaveCount(1);
+  });
+
+  test('one round: no dropdown, the list as before', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('pixel-notes')`);
+    await js(page, `(async()=>{const t=openPreview({top:${JSON.stringify(top)},fill:true});await svPvMocks(t,null,true);})()`);
+    const win = page.locator('section.tile.k-preview');
+    await expect(win.locator('.sv-mk:visible')).toHaveCount(3);
+    await expect(win.locator('.wv-rc')).toHaveCount(0);
+    await expect(win.locator('.sv-rd')).toHaveCount(0);
+    await expect(win.locator('.wv-hint')).toBeVisible();
+    await expect(win.locator('.wv-send [data-wv=send]')).toBeVisible();
   });
 });
