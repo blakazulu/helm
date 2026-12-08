@@ -59,6 +59,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Moving, copying, renaming and deleting files with Nova works the first time more often: she now always starts the action and lets Helm ask for your approval with its own words, instead of asking you first with words she made up that Helm did not take.
+- "Open Claude in helm" (or a terminal in any project you name) now opens it in that project more reliably; Nova sometimes opened it in the sidebar folder instead.
 - A terminal opened in the first second after Helm starts (the + button, a key, a dropped folder, Nova) now starts a real shell in your folder once Helm is ready. Before, it could start a demo shell that ran nothing ("not in the demo").
 - A click on Talk in a Claude window no longer sometimes does nothing: a click it cannot take always says why, the button no longer stays on "Writing" while Claude itself is processing, and a click released at the button's edge counts.
 - Nova acts more reliably when asked: she is told plainly to use her tools before ever saying she cannot, her personality never stops her from acting, and in a talk started with "Hey Nova" the rule about not answering other people's talk applies only to the first thing she hears. She no longer ends a talk just because a task is done.
