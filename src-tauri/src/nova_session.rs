@@ -195,6 +195,8 @@ pub(crate) struct Diag {
     /// Missed-action nudges sent (`MissGuard`), and those a tool call followed.
     pub nudged: u32,
     pub rescued: u32,
+    /// Microphone frames dropped while Helm was not in focus.
+    pub away: u32,
 }
 /// The cleaned microphone kept while Nova speaks, sent before a barge's own frame.
 const PREROLL: Duration = Duration::from_millis(320);
@@ -397,6 +399,19 @@ pub fn bye_alone(text: &str) -> bool {
    never logged, only that a nudge went (`nova nudge`, its fixed reason word) and the counts
    (`Diag::nudged`, `Diag::rescued`). `MissGuard` is pure so the live eval (`nova_eval`) runs the
    very same rule. */
+
+/// Shown (as a notice) when a talk's microphone pauses because Helm lost the focus, and when it
+/// is back.
+pub const MIC_PAUSED_TEXT: &str = "Microphone paused while Helm is in the background.";
+pub const MIC_BACK_TEXT: &str = "Listening again.";
+
+/// Whether a talk's microphone is paused: Helm's window is `away` (not focused). A talk the wake
+/// word started from another app keeps listening until Helm has had the focus in it once
+/// (`seen_focus`): Windows may refuse to bring Helm to the front, and waking Helm from elsewhere
+/// is the wake's purpose.
+pub fn mic_paused(away: bool, wake: bool, seen_focus: bool) -> bool {
+    away && (!wake || seen_focus)
+}
 
 /// The quiet text turn the guard sends.
 pub const NUDGE_TEXT: &str = "You answered without calling a tool. If the user asked you to do something in Helm, call the matching tool now instead of saying you can't or that you will. If they did not ask you to do anything, say nothing at all.";
@@ -688,6 +703,9 @@ pub struct Nova {
     /// A sample playing beside a talk (Play or Hear it during a talk): the talk is held while it
     /// plays. Locked after `run`, never before it.
     side: Mutex<Option<Side>>,
+    /// Helm's window does not have the focus (`set_focus`, from Tauri's window events; never in
+    /// sandbox mode): a talk's microphone pauses (`mic_paused`).
+    away: std::sync::atomic::AtomicBool,
 }
 
 /// A sample beside a talk: its id and stop signal.
@@ -729,6 +747,17 @@ impl Nova {
     /// The app's Nova: its usage meter kept in `path` (`nova_usage::FILE` in Helm's data folder).
     pub fn with_usage(path: std::path::PathBuf) -> Nova {
         Nova { usage: Mutex::new(Meter::at(path)), ..Nova::default() }
+    }
+
+    /// Helm's window got or lost the focus (the user, 2026-12-08: while Helm is not in focus,
+    /// Nova's microphone turns off and comes back with the focus). A running talk applies it on
+    /// its next frame or tick.
+    pub fn set_focus(&self, focused: bool) {
+        self.away.store(!focused, Ordering::Relaxed);
+    }
+
+    fn away(&self) -> bool {
+        self.away.load(Ordering::Relaxed)
     }
 
     /// Today's Gemini use, the keys named as Helm's settings list them now (`keys`: id, label).
@@ -1269,6 +1298,8 @@ fn prepare_in(
         holding: false,
         guard: MissGuard::default(),
         approval_at: None,
+        paused: None,
+        seen_focus: false,
     };
     let has_mic = s.mic.is_some();
     Ok(async move {
@@ -1568,6 +1599,10 @@ struct Session {
     guard: MissGuard,
     /// A tool answered `needs_approval` (the talk waits for the user's approval; `APPROVE_WAIT`).
     approval_at: Option<Instant>,
+    /// The microphone is paused because Helm is not in focus: since when (`mic_paused`).
+    paused: Option<Instant>,
+    /// Helm had the focus at some point of this talk (a wake's talk pauses only after that).
+    seen_focus: bool,
 }
 
 impl Session {
@@ -2382,6 +2417,36 @@ impl Session {
         self.heard_at = None;
     }
 
+    /// Applies Helm's focus to a talk's microphone (`mic_paused`): paused, no frame goes to
+    /// Gemini and nothing ends the talk as quiet, while her reply plays on and the talk stays
+    /// open (the NOVA AI button stays red); back in focus, it listens again. Each change shows a
+    /// notice and logs its state (and the paused time) only.
+    fn sync_away(&mut self, now: Instant) {
+        if !matches!(self.mode, Mode::Talk) {
+            return;
+        }
+        let away = self.nova.away();
+        if !away {
+            self.seen_focus = true;
+        }
+        let pause = mic_paused(away, self.wake, self.seen_focus);
+        match (pause, self.paused) {
+            (true, None) => {
+                self.paused = Some(now);
+                self.held.clear();
+                tracing::info!(area = "nova", "nova mic paused (unfocused)");
+                self.notice("paused", MIC_PAUSED_TEXT.to_string());
+            }
+            (false, Some(at)) => {
+                self.paused = None;
+                self.quiet_from = now;
+                tracing::info!(area = "nova", ms = (now - at).as_millis() as u64, "nova mic resumed");
+                self.notice("resumed", MIC_BACK_TEXT.to_string());
+            }
+            _ => {}
+        }
+    }
+
     /// A `turnComplete`: the missed-action guard's verdict on the user turn that ended (`MissGuard`);
     /// a nudge goes as one quiet text turn. Never in a sample, after a goodbye (said or called),
     /// while a sample holds the talk, for a reply to only "stop", while a call runs or while an
@@ -2443,6 +2508,7 @@ impl Session {
             lapsed = d.lapsed,
             nudged = d.nudged,
             rescued = d.rescued,
+            away = d.away,
             "nova talk counts"
         );
     }
@@ -2497,6 +2563,14 @@ impl Session {
         if self.holding {
             // the sample plays: nothing of the room goes to Gemini, and the floor is not fed
             self.diag.hold += 1;
+            self.mic_level = 0.0;
+            self.mic_at = now;
+            return;
+        }
+        self.sync_away(now);
+        if self.paused.is_some() {
+            // Helm is not in focus: nothing of the room goes to Gemini (her reply plays on)
+            self.diag.away += 1;
             self.mic_level = 0.0;
             self.mic_at = now;
             return;
@@ -2664,8 +2738,9 @@ impl Session {
             );
             self.no_reply = None;
         }
-        if self.holding {
-            // nothing ends a held talk as quiet: the spell counts from when it goes on
+        self.sync_away(now);
+        if self.holding || self.paused.is_some() {
+            // nothing ends a held or paused talk as quiet: the spell counts from when it goes on
             self.quiet_from = now;
         }
         if self.spk.lost() {
@@ -4112,6 +4187,47 @@ mod tests {
         c.msg(ServerMsg::TurnComplete).await;
         sleep_ms(100).await;
         assert!(texts_sent(&mut c).is_empty(), "never during an approval wait");
+        r.nova.stop();
+        assert_eq!(r.end().await, "stopped");
+    }
+
+    #[test]
+    fn the_microphone_pauses_while_helm_is_away_but_a_wake_from_elsewhere_listens() {
+        assert!(!mic_paused(false, false, true));
+        assert!(mic_paused(true, false, false), "a clicked talk pauses at once");
+        assert!(mic_paused(true, false, true));
+        // a wake from another app: Windows may refuse the focus; it listens until Helm had the focus once
+        assert!(!mic_paused(true, true, false));
+        assert!(mic_paused(true, true, true));
+        assert!(!mic_paused(false, true, true));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn away_from_helm_the_talk_stays_open_with_its_microphone_paused() {
+        let mut r = rig(vec![]);
+        let (mut c, _) = r.live().await;
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        assert!(audio_sent(&mut c) > 0, "in focus, the microphone goes to Gemini");
+        r.nova.set_focus(false);
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        assert_eq!(audio_sent(&mut c), 0, "away, nothing of the room goes");
+        r.until(|e| matches!(e, NovaEvent::Notice { kind: "paused", .. })).await;
+        // her reply still plays
+        c.msg(ServerMsg::Audio(vec![500; 480])).await;
+        r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+        r.spk().playing = false;
+        c.msg(ServerMsg::TurnComplete).await;
+        // no quiet end while away, however long, and the button stays red (no Mic off)
+        sleep_ms(QUIET.as_millis() as u64 * 2).await;
+        assert!(!r.ended_yet(), "ended while away: {:?}", r.seen);
+        assert!(!r.seen.contains(&NovaEvent::Mic { on: false }));
+        r.nova.set_focus(true);
+        r.mic(voice(0.6));
+        sleep_ms(50).await;
+        assert!(audio_sent(&mut c) > 0, "back in focus, it listens again");
+        r.until(|e| matches!(e, NovaEvent::Notice { kind: "resumed", .. })).await;
         r.nova.stop();
         assert_eq!(r.end().await, "stopped");
     }

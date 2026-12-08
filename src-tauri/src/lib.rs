@@ -404,6 +404,17 @@ pub fn run() {
         .on_window_event(|window, event| {
             winstate::on_window_event(window, event);
             closing::on_window_event(window, event);
+            // Nova's talk microphone pauses while Helm is not in focus (the user, 2026-12-08).
+            // Sandbox mode never: its window never takes the focus by design.
+            if let tauri::WindowEvent::Focused(focused) = event
+                && window.label() == "main"
+                && !e2e::active()
+            {
+                use tauri::Manager;
+                if let Some(nova) = window.try_state::<std::sync::Arc<nova_session::Nova>>() {
+                    nova.set_focus(*focused);
+                }
+            }
         })
         .setup(move |app| {
             use tauri::Manager;
