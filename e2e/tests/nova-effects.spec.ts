@@ -734,3 +734,111 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     expect(preview.consoleErrors).toEqual([]);
   });
 });
+
+/** Nova's search (search_files, search_in_files) and, in the same task as its answer, the search bar's rows and the run. */
+const searchRun = (page: Page, name: string, args: unknown) =>
+  js<{ a: Answer; open: boolean; rows: number; fx: { kind: string; from: string; mode: string; n: number; land: boolean; rm: boolean; canvas: string | null } | null }>(
+    page,
+    `(async()=>{const a=await novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)});const E=NOVA.fx;
+      return{a,open:!!SP.open,rows:SP.el.querySelectorAll(SP.mode==='names'?'.sp-names .sp-nr':'.sp-vs .sp-vr').length,
+        fx:E&&{kind:E.kind,from:E.from,mode:E.mode,n:E.n,land:E.land,rm:E.rm,canvas:document.querySelector('canvas.nova-search')?.className??null}}})()`,
+  );
+/** No search run left: no run, no canvas, no ripple class on the bar, no row with the run's opacity, translate or ring. */
+const searchGone = (page: Page) =>
+  js(
+    page,
+    "[!!NOVA.fx,document.querySelectorAll('canvas.nova-search').length,!!SP.el?.classList.contains('nova-sr'),[...document.querySelectorAll('.sp-nr,.sp-vr')].filter(r=>r.style.opacity||r.style.translate||r.style.getPropertyValue('--hl')).length]",
+  );
+
+test.describe('Nova effects: the search ripple (app)', { tag: ['@app', '@nova', '@search'] }, () => {
+  test('search_files: the results are in the bar when Nova answers and the thread ripples down them', async ({ app }) => {
+    test.setTimeout(60_000);
+    const { page } = app;
+    await novaReady(page, true);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    const r = await searchRun(page, 'search_files', { query: 'app.js' });
+    expect(r.a.ok).toBe(true);
+    expect(r.open).toBe(true);
+    await expect.poll(() => js<number>(page, 'NOVA.fxN'), { timeout: 5000 }).toBeGreaterThan(n0);
+    expect(await js(page, 'NOVA.fxLast')).toMatchObject({ kind: 'search', from: 'nova', mode: 'names', rm: false, cut: false });
+    expect(await searchGone(page)).toEqual([false, 0, false, 0]);
+    // the log has the effect's counts only, never what was searched
+    expect(await js<boolean>(page, "log.entries().some(e=>e.area==='nova'&&e.msg==='effect'&&e.data?.kind==='search')")).toBe(true);
+    expect(await js<boolean>(page, "JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes('app.js')")).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe('Nova effects: the search ripple (demo)', { tag: ['@demo', '@nova', '@search'] }, () => {
+  test('a Nova search: the results are there at once, the thread steps down them 40 ms apart, then all of it goes', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const r = await searchRun(page, 'search_files', { query: 'read' });
+    expect(r.a.ok).toBe(true);
+    // the bar is open with its rows in the page when Nova answers; the run started with them (never the other way round)
+    expect(r.open).toBe(true);
+    expect(r.rows).toBeGreaterThan(1);
+    expect(r.fx).toEqual({ kind: 'search', from: 'nova', mode: 'names', n: Math.min(r.rows, 7), land: true, rm: false, canvas: 'nova-search' });
+    // each row lands 40 ms after the one above it: the top one is in while a lower one still fades in
+    await expect.poll(() => js<boolean>(page, "(rs=>rs[0].style.opacity===''&&!!rs[0].style.getPropertyValue('--hl'))([...SP.nl.querySelectorAll('.sp-nr')])"), { timeout: 1000 }).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'search', from: 'nova', mode: 'names', rows: r.fx!.n, rm: false, cut: false });
+    expect(await searchGone(page)).toEqual([false, 0, false, 0]);
+    expect(await js<number>(page, 'NOVA.bright')).toBe(0);
+    // the rows are all there, fully shown
+    expect(await js<number>(page, "[...SP.nl.querySelectorAll('.sp-nr')].filter(r=>getComputedStyle(r).opacity==='1').length")).toBe(r.rows);
+    // search in files too: the matches' rows ripple (they come in a frame later, streamed)
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    const c = await searchRun(page, 'search_in_files', { text: 'import' });
+    expect(c.a.ok).toBe(true);
+    await expect.poll(() => js<number>(page, 'NOVA.fxN'), { timeout: 4000 }).toBe(n0 + 1);
+    expect(await js(page, 'NOVA.fxLast')).toMatchObject({ kind: 'search', from: 'nova', mode: 'content', rm: false, cut: false });
+    expect(await searchGone(page)).toEqual([false, 0, false, 0]);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("the user's own search: no ripple", async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, true);
+    const n0 = await js<number>(page, 'NOVA.fxN');
+    await js(page, "(async()=>{HK_RUN['search.names']();SP.inp.value='read';await spNames('read');return true})()");
+    expect(await js<number>(page, 'SP.nl.querySelectorAll(".sp-nr").length')).toBeGreaterThan(0);
+    await page.waitForTimeout(300);
+    expect(await js<number>(page, 'NOVA.fxN')).toBe(n0);
+    expect(await js<boolean>(page, 'NOVA.fx===null')).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('reduced motion: no thread, no rings, no landing; only the top result highlights and fades', async ({ preview }) => {
+    const { page } = preview;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      await novaReady(page, true);
+      const r = await searchRun(page, 'search_files', { query: 'read' });
+      expect(r.fx).toEqual({ kind: 'search', from: 'row', mode: 'names', n: Math.min(r.rows, 7), land: false, rm: true, canvas: null });
+      await expect.poll(() => js<number>(page, "+(SP.nl.querySelector('.sp-nr').style.getPropertyValue('--hl')||0)"), { timeout: 1000 }).toBeGreaterThan(0.5);
+      // only the top one, and no row ever hidden
+      expect(await js<number>(page, "[...SP.nl.querySelectorAll('.sp-nr')].slice(1).filter(r=>r.style.getPropertyValue('--hl')||r.style.opacity).length")).toBe(0);
+      await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
+      expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'search', from: 'row', mode: 'names', rows: r.fx!.n, rm: true, cut: false });
+      expect(await searchGone(page)).toEqual([false, 0, false, 0]);
+    } finally {
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Nova hidden: the thread starts at NOVA AI, over the top bar; closing the bar ends it', async ({ preview }) => {
+    const { page } = preview;
+    await novaReady(page, false);
+    const r = await searchRun(page, 'search_files', { query: 'read' });
+    expect(r.fx).toMatchObject({ kind: 'search', from: 'button', mode: 'names', land: true, canvas: 'nova-search top' });
+    // it starts at the button: its first dot is within a few px of the button's middle
+    expect(await js<number>(page, '(b=>Math.hypot(NOVA.fx.q.ax-b.x,NOVA.fx.q.ay-b.y))(novaBtnPt())')).toBeLessThan(14);
+    await js(page, 'spClose(true);true');
+    await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 1000 }).toBe(true);
+    expect(await js(page, 'NOVA.fxLast')).toMatchObject({ kind: 'search', from: 'button', cut: false });
+    expect(await searchGone(page)).toEqual([false, 0, false, 0]);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});

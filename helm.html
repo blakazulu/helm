@@ -1863,6 +1863,15 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
   opacity:0;transform:translateY(var(--dy,0px));will-change:transform,opacity;transition:opacity 200ms cubic-bezier(.23,1,.32,1),transform 200ms cubic-bezier(.23,1,.32,1)}
 .nova-mvedge.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){.nova-mvedge{transform:none;transition-property:opacity}}
+/* the search ripple (round 56 B): one canvas over the run's area with the thread and the rings of dots (.nova-search;
+   .top from NOVA AI, over the top bar); a result's gold ring and wash follow --hl on its ::after while Nova's search
+   ripples the bar (.spot.nova-sr; opacity only, set in Nova's frame loop) */
+.nova-search{position:fixed;z-index:24;pointer-events:none;display:block}
+.nova-search.top{z-index:93}
+.spot.nova-sr .sp-nr{position:relative}
+.spot.nova-sr :is(.sp-nr,.sp-vr)::after{content:"";position:absolute;inset:0;border-radius:9px;pointer-events:none;opacity:var(--hl,0);
+  box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.85);background:rgba(255,200,60,.14)}
+.spot.nova-sr .sp-vr::after{border-radius:6px}
 .tile.nova-hl::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:30;opacity:0;
   box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.9),inset 0 0 26px rgba(255,200,60,.28);transition:opacity var(--nhl,300ms) cubic-bezier(.23,1,.32,1)}
 .tile.nova-hl.nova-on::before{opacity:1}
@@ -7789,7 +7798,7 @@ function spBuild(){
   el.querySelectorAll('.sp-tg').forEach(b=>b.onclick=()=>{SP.st[b.dataset.t]=!SP.st[b.dataset.t];spSyncFilters();SP.c.run(true);});
   el.querySelectorAll('[data-g]').forEach(i=>i.oninput=()=>{SP.st[i.dataset.g]=i.value;SP.c.run(false);});
   el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
-  SP.inp.addEventListener('input',e=>{const v=SP.inp.value;if(e.isTrusted)NOVA.spMine=false;
+  SP.inp.addEventListener('input',e=>{const v=SP.inp.value;if(e.isTrusted){NOVA.spMine=false;NOVA.srWant=null;}
     if(SP.mode==='names'&&!SP.mention&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
     if(SP.mode==='names'){const d=spBackend().nameDelay||0;clearTimeout(SP.nT);if(d){SP.nseq++;SP.nT=setTimeout(()=>spNames(v),d);}else spNames(v);}else{SP.st.q=v;SP.c.run(false);}});
   /* keys: search.mode search.move search.peek search.pin search.toggles */
@@ -7903,7 +7912,9 @@ function spNameRender(){
   const q=SP.inp.value.trim();
   SP.nl.innerHTML=SP.items.length?(SP.recent?'<div class="sp-nh">Recent files</div>':'')+SP.items.map(spNameRow).join('')
     :q?`<div class="sp-empty">No file names match <b>${esc(q)}</b>.</div>`:'<div class="sp-empty">Type part of a file name. Letters can skip, as in <b>plcard</b> for PlayerCard.</div>';
-  SP.nl.scrollTop=0;spMentionPv();}
+  SP.nl.scrollTop=0;spMentionPv();
+  /* round 56 B: the results of Nova's search ripple (the run starts now, with them in the page) */
+  if(!SP.recent&&!SP.mention)novaSearchLanded('names',SP.items.length);}
 function spNameSel(i,hover){if(!SP.items.length)return;SP.sel=clamp(0,i,SP.items.length-1);
   for(const r of SP.nl.querySelectorAll('.sp-nr')){const on=+r.dataset.i===SP.sel;r.classList.toggle('sel',on);r.setAttribute('aria-selected',String(on));if(on&&!hover)r.scrollIntoView({block:'nearest'});}
   spMentionPv();}
@@ -7996,7 +8007,7 @@ function spContentCtl(){
     for(const g of groups){rows.push({t:'f',g});if(!collapsed.has(g.path))for(const h of g.lines)rows.push({t:'l',g,h});}
     if(keep&&was)vl.sel=rows.findIndex(r=>r.g===was.g&&r.h===was.h);vl.set(rows);}
   const buildSoon=()=>{if(!buildRaf)buildRaf=requestAnimationFrame(()=>{buildRaf=0;build(true);
-    if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();});};
+    if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();if(rows.length)novaSearchLanded('content',rows.length);});};
   function stat(){const st=SP.st;if(!st.q){spStatus('');return;}
     spStatus(done?`<b>${nf(matches)}${capped?'+':''}</b> matches in <b>${nf(files)}</b> files, ${Math.round(ms)} ms${timedOut?'. Search timed out, so some files were not searched':''}`:`Searching: <b>${nf(matches)}</b> matches in <b>${nf(files)}</b> files`);}
   function stop(){token++;clearTimeout(timer);cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
@@ -8010,10 +8021,11 @@ function spContentCtl(){
       batch(fs){if(my!==token)return;for(const f of fs){groups.push(f);files++;matches+=f.n;}buildSoon();},
       done(d){if(my!==token)return;done=true;ms=performance.now()-t0;capped=!!d.capped;timedOut=!!d.timedOut;files=d.files??files;matches=d.matches??matches;searched=d.searched||0;
         SP.prog.classList.remove('on');cancelAnimationFrame(buildRaf);buildRaf=0;build(true);if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();
+        novaSearchLanded('content',rows.length);
         if(!groups.length){setEmpty(`No results for <b>${esc(st.q)}</b>${st.scope.type!=='root'?' in '+esc(spScopeLabel(st.scope)):''}.${timedOut?' Search timed out before every file was searched.':''}`);spPreview(null);}
         log.debug('search','in files',{files,matches,searched,ms:Math.round(ms),capped,timedOut});
         if(ms>3000)log.info('search','slow search in files',{files,matches,searched,ms:Math.round(ms)});},
-      error(msg){if(my!==token)return;done=true;SP.prog.classList.remove('on');setEmpty('');spPreview(null);spStatus(esc(msg),true);}});
+      error(msg){if(my!==token)return;done=true;SP.prog.classList.remove('on');setEmpty('');spPreview(null);spStatus(esc(msg),true);novaSearchLanded('content',0);}});
   }
   function select(i,from){if(i<0||i>=rows.length)return;vl.sel=i;vl.reveal(i);vl.draw();const r=rows[i];spPreview({g:r.g,h:r.t==='l'?r.h:r.g.lines[0]},from);}
   function move(d){if(!rows.length)return;let i=vl.sel;do{i+=d;}while(i>=0&&i<rows.length&&rows[i].t==='f'&&!collapsed.has(rows[i].g.path));if(i<0||i>=rows.length)return;select(i,'key');}
@@ -14384,8 +14396,10 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
   /* round 54 A: the close into Nova: how much she brightens as the dots arrive (bright, 0 to 1), the windows closed in
      this task and not yet started (clP), whether their start is queued (clT), reduced-motion fades in this task (clRm).
      Round 55 B: the move and copy (novaMove, kinds 'move' and 'copy') use fx, fxW and bright too; move_items and
-     copy_items run in both worlds, so they need no hook */
-  bright:0,clP:null,clT:false,clRm:0});
+     copy_items run in both worlds, so they need no hook. Round 56 B: the search ripple (kind 'search') uses fx, fxW and
+     bright too; srWant notes that Nova's search opened the bar (its first rows start the run); search_files and
+     search_in_files run in both worlds, so they need no hook */
+  bright:0,clP:null,clT:false,clRm:0,srWant:null});
 const novaRgba=(c,a)=>`rgba(${c[0]|0},${c[1]|0},${c[2]|0},${Math.max(0,Math.min(1,a)).toFixed(3)})`;
 const novaMix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
 /* a made-up voice level (syllables and pauses) for the demo's listening and speaking */
@@ -15316,7 +15330,7 @@ function novaFxAdd(J){
   if(NOVA.fx&&NOVA.fx.kind!=='fade'){const W=NOVA.fxW||(NOVA.fxW=[]);W.push(J);if(W.length>NOVA_TH_WAITS)novaJobDrop(W.shift());return J;}
   return novaFxStart(J)?J:null;
 }
-const novaFxStart=J=>J.kind==='close'?novaCloseStart(J):J.kind==='move'||J.kind==='copy'?novaMoveStart(J):novaThreadStart(J);
+const novaFxStart=J=>J.kind==='close'?novaCloseStart(J):J.kind==='move'||J.kind==='copy'?novaMoveStart(J):J.kind==='search'?novaSearchStart(J):novaThreadStart(J);
 /* a waiting job that will not run: a move's held rows just go, its target folder opens (round 55 B) */
 function novaJobDrop(J){if(!J)return;J.dead=true;if(J.rows?.length)novaHoleTake(J.rows,false);novaJobAfter(J);}
 /* where a thread to window t ends: {end (the rect it ends at), glow (the rect that glows), btn (its bar button)} or null */
@@ -15443,11 +15457,11 @@ function novaFxNext(cut){
   if(!NOVA.fxW?.length)NOVA.fxW=null;
 }
 /* the run now, whatever its kind: one frame; ended at once */
-function novaFxStep(dt){const k=NOVA.fx?.kind;if(k==='hole')novaHoleStep(dt);else if(k==='close')novaCloseStep(dt);else if(k==='move'||k==='copy')novaMoveStep(dt);else novaThreadStep(dt);}
+function novaFxStep(dt){const k=NOVA.fx?.kind;if(k==='hole')novaHoleStep(dt);else if(k==='close')novaCloseStep(dt);else if(k==='move'||k==='copy')novaMoveStep(dt);else if(k==='search')novaSearchStep(dt);else novaThreadStep(dt);}
 function novaFxEnd(cut){
   const k=NOVA.fx?.kind;
   if(k==='hole')novaHoleEnd(cut);else if(k==='thread'||k==='send')novaThreadEnd(cut);else if(k==='close')novaCloseEnd(cut);
-  else if(k==='move'||k==='copy')novaMoveEnd(cut);
+  else if(k==='move'||k==='copy')novaMoveEnd(cut);else if(k==='search')novaSearchEnd(cut);
   else if(cut&&(NOVA.fxW||NOVA.fxQ))novaFxNext(true);
 }
 /* ---- the close into Nova (round 54 A, mockups/round54/a-dots.html + fx.js; the user, 2026-12-08) ----
@@ -15640,7 +15654,7 @@ function novaSendHook(id,ok,ms){
    NOVA.fx {kind:'move'|'copy', from:'nova'|'button'|'row', t, n, rm, gs, to, dur}. */
 const NOVA_MV_DUR=1.15,NOVA_MV_RM=.98,NOVA_MV_STAG=.07,NOVA_MV_SPAN=.5,NOVA_MV_GHOSTS=8,NOVA_MV_BRIGHT=.25,NOVA_MV_CAP=256;
 /* this frame's thread dots (x, y, r and their alpha step), made on first use */
-const NOVA_MV={s:null,b:null,m:0};
+const NOVA_MV={s:null,b:null,m:0,cap:NOVA_MV_CAP};
 /* items ({path, dir}) Nova moves (cut) or copies into dest now: the run starts (or waits). Returns the job or null */
 function novaMove(items,dest,cut){
   if(SET.nova===false||!NOVA.ready||document.hidden||!items.length)return null;
@@ -15799,7 +15813,7 @@ function novaMoveStep(dt){
 }
 /* a thread of flowing dots along the curve q from s=a to s=b, with a faint travelling ripple (round 52 A's look, on a
    curve as the mockup's); into the frame's dots */
-function novaMvLine(q,a,b,e,env,part){
+function novaMvLine(q,a,b,e,env,part,M=NOVA_MV){
   const len=Math.hypot(q.bx-q.ax,q.by-q.ay)*Math.abs(b-a);if(len<4)return;
   const m=Math.max(6,Math.min(64,Math.round(len/11)));
   for(let k=0;k<m;k++){
@@ -15807,16 +15821,17 @@ function novaMvLine(q,a,b,e,env,part){
     const x=o*o*q.ax+2*o*s*q.cx+s*s*q.bx,y=o*o*q.ay+2*o*s*q.cy+s*s*q.by;
     const tx=2*o*(q.cx-q.ax)+2*s*(q.bx-q.cx),ty=2*o*(q.cy-q.ay)+2*s*(q.by-q.cy),L=Math.hypot(tx,ty)||1;
     const w=Math.sin(s*Math.PI)*Math.sin(s*13-e*7+part)*3.2;
-    novaMvPut(x-ty/L*w,y+tx/L*w,1.15+.5*Math.sin(s*NOVA_TAU*3+e*5),Math.min(1,f*9,(1-f)*5)*.8*env*(.65+.35*Math.sin(k*1.7+e*9)));
+    novaMvPut(x-ty/L*w,y+tx/L*w,1.15+.5*Math.sin(s*NOVA_TAU*3+e*5),Math.min(1,f*9,(1-f)*5)*.8*env*(.65+.35*Math.sin(k*1.7+e*9)),M);
   }
 }
-function novaMvPut(x,y,r,a){
-  const M=NOVA_MV;if(a<=.01||M.m>=NOVA_MV_CAP)return;
+/* one dot into the frame's dots M (the move's NOVA_MV, the search's NOVA_SR) */
+function novaMvPut(x,y,r,a,M=NOVA_MV){
+  if(a<=.01||M.m>=M.cap)return;
   const i=M.m*3;M.s[i]=x;M.s[i+1]=y;M.s[i+2]=r;M.b[M.m]=Math.min(NOVA_CL_NB-1,(a*NOVA_CL_NB)|0);M.m++;
 }
 /* the frame's dots, one path per alpha step (the close's fills) */
-function novaMvFill(c){
-  const M=NOVA_MV,S=M.s,SB=M.b,m=M.m;
+function novaMvFill(c,M=NOVA_MV){
+  const S=M.s,SB=M.b,m=M.m;
   c.globalCompositeOperation='lighter';
   for(let b=0;b<NOVA_CL_NB;b++){
     let any=false;c.beginPath();
@@ -15849,6 +15864,131 @@ function novaJobAfter(J){const a=J?.after;if(!a)return;J.after=null;for(const f 
 async function novaMoveSettle(paths){
   const left=await Promise.all(paths.map(p=>novaEntry(p).catch(()=>null)));
   novaHoleKeep(paths.filter((p,i)=>left[i]));
+}
+/* ---- the search ripple (round 56 B, mockups/round56/b-ripple.html + fx.js; the user, 2026-12-09) ----
+   When Nova searches (search_files and search_in_files, the two tools that open Helm's search bar: novaShowSearch), a
+   thread of flowing gold dots (round 52 A's look, on a curve as the mockup's) reaches from her into the bar's result
+   list, and its tip steps down the results as each lands, NOVA_SR_STAG (40 ms) apart, the first at once: the row
+   rises 4 px as it fades in (140 ms), its gold ring and wash come and go (--hl on its ::after, .spot.nova-sr; the top
+   result's stays a little longer) and one flat ring of dots spreads across it. Then the thread retracts into the last
+   result: about 700 ms in all. Nova brightens a little meanwhile (NOVA.bright).
+   The results never wait: novaShowSearch only notes that Nova's search wants the run (NOVA.srWant); the bar searches
+   and renders its rows as always, and the run starts in the same task in which the first rows are rendered
+   (novaSearchLanded, from spNameRender and the contents' build), so the rows are in the page from their first frame
+   and only their opacity and translate (never the layout) change. The rows land only when the run starts within
+   NOVA_SR_LAND of them being rendered: a run that waited behind another effect leaves them as they are and draws only
+   the thread, the rings and the glow.
+   - Up to NOVA_SR_ROWS rows in the list's view, read once (the bar may still be opening: its rects are mapped to where
+     they will be once it is open, novaSpotMap). The list scrolls while the run plays: the dots stay where they were.
+   - No result, or the user typed in the bar first: no run. The bar closed or switched mode during the run: it ends.
+   - Nova hidden: the thread starts at the NOVA AI button (over the top bar).
+   - Reduced motion: no thread, rings or landing; the top result's highlight fades in and out (0.95 s).
+   It shares the queue and frame loop with the other effects (novaFxAdd, novaFxStep, novaFxEnd). A frame writes a row's
+   opacity, translate and --hl only while they change and draws the dots from fixed arrays (NOVA_SR, the move's
+   alpha-step fills); the thread's curve is one object, changed in place.
+   NOVA.fx {kind:'search', from:'nova'|'button'|'row', mode:'names'|'content', t, n, rm, land, rows, dur}. */
+const NOVA_SR_DUR=.7,NOVA_SR_RM=.95,NOVA_SR_STAG=.04,NOVA_SR_ROWS=7,NOVA_SR_BRIGHT=.35,NOVA_SR_LATE=4000,NOVA_SR_LAND=120,NOVA_SR_CAP=1024;
+/* this frame's dots (x, y, r and their alpha step), made on first use */
+const NOVA_SR={s:null,b:null,m:0,cap:NOVA_SR_CAP};
+const novaBump=(e,a,b,c)=>NOVA_OUT(novaSeg(e,a,b))*(1-NOVA_OUT(novaSeg(e,b,c)));
+/* Nova's search opened the bar in mode: its first rows start the run */
+function novaSearchWant(mode){NOVA.srWant=SET.nova===false?null:{mode,at:performance.now()};}
+/* the bar rendered n result rows in mode (0: none, or a search that failed): Nova's search ripples them */
+function novaSearchLanded(mode,n){
+  const w=NOVA.srWant;if(!w||w.mode!==mode)return;NOVA.srWant=null;
+  if(!n||!SP.open||SP.mention||performance.now()-w.at>NOVA_SR_LATE)return;
+  try{novaFxAdd({kind:'search',mode,at:performance.now()});}catch(e){log.warn('nova','search effect failed',{reason:novaCode(e)});}
+}
+/* the search bar may still be opening (its scale and translate eased by CSS): a rect on screen now -> where it will be
+   once the bar is open, from the bar's layout box (offset*, which no transform changes) and its box on screen now */
+function novaSpotMap(){
+  const s=SP.el,b=s.getBoundingClientRect(),p=s.offsetParent,pr=p?.getBoundingClientRect(),w=s.offsetWidth,f=b.width>0&&w>0?w/b.width:1;
+  const L=pr?pr.left+p.clientLeft+s.offsetLeft-w/2:b.left,T=pr?pr.top+p.clientTop+s.offsetTop:b.top;
+  return r=>({x:L+(r.left-b.left)*f,y:T+(r.top-b.top)*f,w:r.width*f,h:r.height*f});
+}
+function novaSearchStart(J){
+  const rm=RM.matches,shown=novaVisible()&&!NOVA.fly,Bt=shown||rm?null:novaBtnPt();
+  if(document.hidden||!SP.open||SP.mention||SP.mode!==J.mode||(!rm&&!shown&&!Bt)){J.dead=true;return false;}
+  /* the layout, read once: the list's box and its rows in view */
+  const names=J.mode==='names',box=names?SP.nl:SP.vs,map=novaSpotMap(),lb=map(box.getBoundingClientRect());
+  const els=[...box.querySelectorAll(names?'.sp-nr':'.sp-vr')];if(!names)els.sort((a,b)=>a.dataset.i-b.dataset.i);
+  const rows=[];
+  for(const el of els){
+    const r=map(el.getBoundingClientRect());if(r.h<=0||r.y+r.h<=lb.y+2||r.y>=lb.y+lb.h-2)continue;
+    rows.push({el,x:r.x,y:r.y,w:r.w,h:r.h,my:r.y+r.h/2,hk:-1,op:-1,landed:false});if(rows.length>=NOVA_SR_ROWS)break;}
+  if(!rows.length){J.dead=true;return false;}
+  const n=rows.length,land=!rm&&performance.now()-J.at<NOVA_SR_LAND,top=!rm&&!shown;
+  const E={kind:'search',from:rm?'row':shown?'nova':'button',mode:J.mode,t:0,n,rm,land,rows,dur:rm?NOVA_SR_RM:NOVA_SR_DUR,job:J,drew:false,t0:performance.now()};
+  SP.el.classList.add('nova-sr');
+  if(!rm){
+    if(!NOVA_SR.s){NOVA_SR.s=new Float32Array(NOVA_SR_CAP*3);NOVA_SR.b=new Uint8Array(NOVA_SR_CAP);}
+    if(land)for(const r of rows){r.el.style.opacity='0';r.el.style.translate='0 4px';r.op=0;}
+    /* the thread: from Nova's edge (or NOVA AI) toward the first result's tip, near the list's right edge */
+    let N;
+    if(shown){if(!NOVA.org)novaOrigin();const o=NOVA.org||{x:0,y:0};N={x:o.x+NOVA.x,y:o.y+NOVA.y,r:(NOVA.cur||NOVA.size)*.17};}
+    else N={x:Bt.x,y:Bt.y,r:10};
+    const tx=lb.x+lb.w-34,dx=tx-N.x,dy=rows[0].my-N.y,L=Math.hypot(dx,dy)||1;
+    E.tip=tx;E.q={ax:N.x+dx/L*N.r,ay:N.y+dy/L*N.r,cx:0,cy:0,bx:tx,by:rows[0].my};
+    /* one canvas over the run's area (at most the window): Nova, the list, and the curve's bend for the first and
+       last tips (the bend moves along a line between them as the tip steps down) */
+    const xs=[N.x-24,N.x+24,lb.x,lb.x+lb.w],ys=[N.y-24,N.y+24,lb.y,lb.y+lb.h];
+    for(const y of [rows[0].my,rows[n-1].my]){const ex=tx-E.q.ax,ey=y-E.q.ay;xs.push((E.q.ax+tx)/2-ey*.14);ys.push((E.q.ay+y)/2+ex*.14);}
+    const Lx=Math.max(0,Math.floor(Math.min(...xs)-12)),Ty=Math.max(0,Math.floor(Math.min(...ys)-12));
+    const W=Math.min(innerWidth,Math.ceil(Math.max(...xs)+12))-Lx,H=Math.min(innerHeight,Math.ceil(Math.max(...ys)+12))-Ty;
+    if(W>0&&H>0){
+      const d=Math.max(1,devicePixelRatio||1),cv=document.createElement('canvas');cv.className='nova-search'+(top?' top':'');cv.setAttribute('aria-hidden','true');
+      cv.width=Math.round(W*d);cv.height=Math.round(H*d);Object.assign(cv.style,{left:Lx+'px',top:Ty+'px',width:W+'px',height:H+'px'});
+      E.ctx=cv.getContext('2d');E.ctx.setTransform(d,0,0,d,-Lx*d,-Ty*d);E.cv=cv;Object.assign(E,{L:Lx,T:Ty,W,H});document.body.appendChild(cv);}
+  }
+  NOVA.fx=E;novaSync();
+  return true;
+}
+/* a result's gold ring and wash (0 to 1), written only when it changes */
+function novaSrHl(r,v){const k=Math.round(Math.max(0,Math.min(1,v))*1000);if(k===r.hk)return;r.hk=k;r.el.style.setProperty('--hl',(k/1000).toFixed(3));}
+/* one frame of a search run */
+function novaSearchStep(dt){
+  const E=NOVA.fx;if(!E||E.kind!=='search')return;
+  E.t+=dt;const e=E.t,rows=E.rows,n=E.n;
+  /* the bar closed or shows another list: its rows are gone */
+  if(!SP.open||SP.mode!==E.mode){novaSearchEnd(false);return;}
+  if(E.rm){novaSrHl(rows[0],NOVA_OUT(novaSeg(e,.05,.3))*(1-NOVA_OUT(novaSeg(e,.62,.92)))*.9);if(e>=E.dur)novaSearchEnd(false);return;}
+  const c=E.ctx,M=NOVA_SR;M.m=0;
+  if(c&&E.drew){c.clearRect(E.L,E.T,E.W,E.H);E.drew=false;}
+  for(let i=0;i<n;i++){
+    const r=rows[i],ti=.04+i*NOVA_SR_STAG;
+    /* the row lands: it rises 4 px as it fades in */
+    if(E.land&&!r.landed){const p=NOVA_OUT(novaSeg(e,ti,ti+.14));
+      if(p>=1){r.landed=true;r.el.style.opacity='';r.el.style.translate='';}
+      else if(p!==r.op){r.op=p;r.el.style.opacity=p.toFixed(3);r.el.style.translate=`0 ${((1-p)*4).toFixed(2)}px`;}}
+    novaSrHl(r,novaBump(e,ti,ti+.08,ti+.4)*.38+(i===0?novaBump(e,ti,ti+.2,ti+.6)*.5:0));
+    /* one flat ring of dots across the row as it lands */
+    const q=novaSeg(e,ti,ti+.3);
+    if(c&&q>0&&q<1){const u=NOVA_OUT(q),cx=r.x+r.w*.5,rx=r.w*.5*u,ry=r.h*.34*u+2,m=Math.max(14,Math.round(rx/6)),a=(1-q)*(1-q)*.8;
+      for(let k=0;k<m;k++){const an=k/m*NOVA_TAU+i;novaMvPut(cx+Math.cos(an)*rx,r.my+Math.sin(an)*ry,1.2,a,M);}}
+  }
+  /* the thread: from Nova to a tip that steps down the rows as they land, then it retracts into the tip */
+  const g=NOVA_OUT(novaSeg(e,0,.2)),rt=NOVA_OUT(novaSeg(e,.46,.68)),env=1-NOVA_OUT(novaSeg(e,.6,.7));
+  if(c&&env>.003&&rt<.995){
+    const last=.04+(n-1)*NOVA_SR_STAG+.1,ti=(n-1)*novaSeg(e,.04,last),i0=ti|0,i1=Math.min(n-1,i0+1),f=NOVA_OUT(ti-i0),q=E.q;
+    q.by=rows[i0].my+(rows[i1].my-rows[i0].my)*f;
+    const dx=q.bx-q.ax,dy=q.by-q.ay;q.cx=(q.ax+q.bx)/2-dy*.14;q.cy=(q.ay+q.by)/2+dx*.14;
+    novaMvLine(q,rt,g,e,env,0,M);novaMvPut(q.bx,q.by,2.6,.85*env*g*(1-rt),M);
+  }
+  if(c&&M.m){novaMvFill(c,M);E.drew=true;}
+  /* Nova brightens a little while the thread is out (hidden: the thread starts at NOVA AI, nothing else) */
+  if(E.from==='nova'){const want=NOVA_SR_BRIGHT*env*g,b0=NOVA.bright;NOVA.bright=b0+(want-b0)*(1-Math.exp(-dt/(want>b0?.06:.22)));}
+  if((e>=E.dur&&(E.from!=='nova'||NOVA.bright<.01))||e>=E.dur+.6)novaSearchEnd(false);
+}
+/* the run is over (cut: at once, from a flight, Nova hidden or off, or Helm out of sight) */
+function novaSearchEnd(cut){
+  const E=NOVA.fx;if(!E||E.kind!=='search')return;
+  NOVA.fx=null;if(E.from==='nova')NOVA.bright=0;E.cv?.remove();
+  for(const r of E.rows){const st=r.el.style;st.removeProperty('--hl');if(E.land){st.opacity='';st.translate='';}}
+  SP.el?.classList.remove('nova-sr');
+  if(cut)E.job.dead=true;
+  NOVA.fxN=(NOVA.fxN||0)+1;NOVA.fxLast={kind:'search',from:E.from,mode:E.mode,rows:E.n,rm:E.rm,cut:!!cut};
+  log.info('nova','effect',{kind:'search',from:E.from,mode:E.mode,rows:E.n,land:E.land,rm:E.rm,ms:Math.round(performance.now()-E.t0),cut:!!cut});
+  novaFxNext(cut);
 }
 /* ---- Nova on the board, continued: the captions' place, states, talks ---- */
 /* the captions' place: under Nova while it shows, under the NOVA AI button while it is hidden (a talk goes on) */
@@ -17508,6 +17648,8 @@ function novaShowSearch(mode,q,scope){
   if(dialogOpen||PF.el)return;
   /* Nova's own search: it closes once she acted on what she found (novaSearchDone), unless the user typed in it */
   NOVA.spMine=true;
+  /* round 56 B: its first rows start the search ripple */
+  novaSearchWant(mode);
   spBuild();if(SP.open&&SP.mention)spClose(true);
   if(mode==='names'){
     if(!SP.open){SP.nameQ=q;spOpen('names');}
