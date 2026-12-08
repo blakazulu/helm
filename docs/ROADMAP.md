@@ -22,25 +22,54 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 | Manages sessions across windows | ~40 | "/compact", "i accidentally closed the session - continue", "continue automatically at 14:01", "move all claude sessions to the new repo" |
 | Runs scheduled or repeating jobs | ~30 | "create a /loop that checks every 30 minutes", "when is the next scan?", "backup twice a day" |
 
-## Phase 2: the dev loop around the agents
+## Still open from the first list
 
-### 4. Sessions: history, resume, move, continue later
-- Per project session list (today the Claude popover lists recent sessions across all projects with search).
-- Restore the board after a restart: reopen each project's terminals and agents where they were.
+Done and removed (2026-12-08): restoring the board after a restart (terminals and `claude --resume`), CI and Netlify status with "Ask Claude why" (`remote.rs`), pasted pictures into agent windows, the cross-project session list in the Claude popover, Send to Claude for mockups, Explorer-style copy and move with progress.
+
+### Sessions
 - "Continue at HH:MM": type `continue` into an agent at a set time (used when hitting usage limits).
 - Move a session to another folder when a repo is renamed or moved.
 - Agent launch flags as a setting (for example the permission mode), so every agent window starts the same way.
+- A session list per project, not only the popover across all projects.
 
-### 6. CI and deploy status
-- Per project: last GitHub Actions run (`gh run list`), state and duration, live while running; rerun and cancel.
-- Netlify: last deploy state and time, link to the live site; a Deploy action for sites with auto builds off.
-- On failure: "Ask Claude why" sends the failed log to an agent window in that project.
+### CI and deploy: the actions
+- Rerun and cancel a GitHub Actions run from the row.
+- Netlify: a Deploy action for sites with auto builds off.
 
-### 7. Logs into agents
-- Per project, a list of the newest log files or folders (app log folders, diagnostics files), newest first.
+### Logs into agents
+- Per project, a list of the newest log files or folders, newest first.
 - Drag a log onto an agent window, or "Analyze with Claude", to start the `analyze-user-logs` flow with the path filled in.
 - From any terminal: "Send selection to Claude" and "Send last error to Claude", with errors highlighted in the output.
-- Drop or paste an image into an agent window to pass its path (screenshots and phone photos come up often).
+
+## What a developer would add next
+
+Ordered by how much daily friction each removes.
+
+1. **Test runner tile.** Detect the project's test command, run it in a tile, show pass and fail counts, rerun only the failures, and send a failure with its output to the project's agent. The user runs suites constantly and the CPU budget rule already exists, so the tile can enforce worker limits.
+2. **Parallel agents in git worktrees.** Start an agent in its own worktree of the project, show the branches side by side, and merge or discard from the board. Several agents on one repo is the next step up from several projects, and today they trample each other's files.
+3. **A "while you were away" digest.** One card after the window has been unfocused for a while: which agents finished, failed or wait for you, which CI runs changed, which deploys went out. Built from state Helm already holds (cockpit, `REM`, jobs), so mostly UI.
+4. **Usage and limits view.** Show Claude Code's usage windows and reset times per session in one place and tie them to "Continue at HH:MM", so a limit hit schedules its own resume.
+5. **Pre-ship checks.** Ship scans the diff for secrets and large files, runs a configured check command, and warns when a changelog entry is missing, before the commit.
+6. **Terminal search and scrollback tools.** Find in a terminal's output, jump between errors, copy the last command's output. Needed for "Send last error to Claude" anyway.
+7. **Task runner per project.** `package.json` scripts, `cargo` tasks and saved commands as buttons that open a terminal tile, with the dev-server tile (round 11) as the model.
+8. **Pull request from Ship.** After the push, open or update the PR (`gh pr create`) with the changelog entries as the description, and show its review state in the row marks.
+9. **Settings and layout export.** One file with settings, shortcuts, saved watches and project conventions, for a new PC or a clean reinstall (the user already backs up the Claude setup the same way).
+10. **Crash and hang report.** If Helm or a shell host dies, the next start offers the last log lines (counts only, as the logging rule says) and a one-click report.
+
+## Improve what exists
+
+Ordered by value. Sources: `docs/NOVA-ROADMAP.md`, `docs/STRESS.md`, `docs/TODO.md` and the code.
+
+1. **Split `helm.html` (17,700 lines) into source files** that `tools/build-web.ps1` stitches back into the one page, so the runtime stays a single file with no build step. Do the same for `nova_session.rs` (6,200 lines). Keep the `html.regions` anchors in `e2e/areas.json` working.
+2. **Say plainly when "Hey Nova" cannot work.** The wake model is non-commercial and not shipped, so on another PC the switch looks on and does nothing. Settings should say the files are missing, until a shippable model lands (`NOVA-ROADMAP` Now 4).
+3. **Hebrew by voice.** Google hears short Hebrew commands as other languages. A rules line did not help; try a language hint in the session setup or a Hebrew-leaning rung, and measure with the audio eval.
+4. **Room in Nova's tool catalog** (about 14.7 of 16 KB): merge narrow tools into `action` tools or load groups on demand. Blocks most of Nova's roadmap.
+5. **Drop file paths from the logs of the sidebar file operations** (rename, delete, new folder, paste, drag and transfer lines). Nova's file tools reuse them, so they break the logging rule today.
+6. **A question must not be taken as a request** ("How do I open a terminal?" opens one). Add eval cases for it.
+7. **Release memory after floods and first use.** The renderer holds 984 MB two minutes after a 10-minute flood, and about 49,000 DOM nodes stay alive after first use of Spotlight, the Control center and previews. Not leaks, but cap or release the cached parts.
+8. **Profile the looping animations on the real app** (lines under glass windows make the blur recompute each frame). Every animation keeps its exact look; only the cost may change.
+9. **Test a real full disk** (stress only simulated write errors).
+10. **Work through the manual checks in `docs/TODO.md`** (UAC, Explorer clipboard, real-mouse drag and drop, real Claude Code, Ship with a real remote). They are the part no test can cover.
 
 ## Later and smaller ideas
 
@@ -50,8 +79,7 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 - Hebrew-layout decoder hint for text typed on the wrong keyboard layout.
 - Hook warnings (oversized CLAUDE.md, blocked turns) shown as bar notices instead of chat text.
 - Handoff for interactive commands an agent cannot run (logins, password prompts): open a real terminal pre-filled with the command, tell the agent when it exits.
-- Safe copy tile for large moves (robocopy with progress and a free-space check).
 
 ## Order and dependencies
 
-1. Finish the Tauri real mode in `docs/TODO.md` first; most items need Rust commands (file watching, process lists, notifications).
+The Tauri real mode is done; the items above need Rust commands (process lists, scheduling, git worktrees) added to `src-tauri/src` with a module entry in `e2e/areas.json`. Nova's own next steps are in `docs/NOVA-ROADMAP.md`.
