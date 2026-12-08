@@ -14,7 +14,7 @@ Nova remembers nothing between talks.
 
 Nova should not try to be a second coding agent. Claude Code already does the work. What nobody does yet is **run the agents by voice**: hand Claude a task, keep track of it while you do something else, hear when it is done or stuck, and get the result in two sentences. Every priority below either makes Nova trustworthy enough for that or builds that loop.
 
-**The goal for acting (the user, 2026-12-08): whatever can be done with a mouse and a keyboard inside Helm can be done by Nova.** Nothing outside Helm. Every keyboard shortcut already runs through `helm_action`; the mouse half (any button, menu item, toggle, field and drag in Helm's window) comes from **Nova can do anything the mouse and keyboard do in Helm** (Next, below): an outline of what Helm shows and a press by name, checked after. A new feature in Helm counts as done only when Nova can use it too.
+**The goal for acting (the user, 2026-12-08): whatever can be done with a mouse and a keyboard inside Helm can be done by Nova.** Nothing outside Helm. Every keyboard shortcut already runs through `helm_action`; the mouse half (any button, menu item, toggle, field and drag in Helm's window, and whole flows like picking a mockup and sending it to Claude or starting a project's dev server) comes from **Nova can do anything the mouse and keyboard do in Helm** (Next, below): an outline of what Helm shows and a press by name, checked after. A new feature in Helm counts as done only when Nova can use it too.
 
 The study confirmed it: the other assistants spend most of their code on their own research and coding agents and on controlling the whole PC, and those are their weakest, riskiest parts. Their best parts are the plain ones: memory, staying connected, and saying honestly whether something worked. Those are what we take.
 
@@ -104,6 +104,11 @@ Every talk starts blank today. Memory is what makes the loop above feel like one
 
 The user (2026-12-08): the study's computer use is the model, but Nova acts only inside Helm, and everything a mouse and keyboard can do there she can do. The same ideas, pointed at Helm's own window:
 
+- **Whole flows, not only shortcuts** (the user, 2026-12-08). The things people do with the mouse across several clicks become one spoken request, each with its own tool where it is common, and the outline and press by name for the rest. Examples the user named and their kin:
+  - "Send the second mockup to Claude" / "send option B": pick a mockup in the preview (Helm's mockup picker) and Send to Claude, the same line the button types.
+  - "Run npm serve in helm" / "start the dev server": the project's dev, start, preview or serve script from its right-click menu, then "open it" in the preview window, "stop it", "which servers are running?".
+  - Ship: "commit this with the message ...", "push" (push asks first), "open a pull request".
+  - The sidebar's right-click items on a file or folder (open with, copy path, reveal, open terminal here), the cockpit's rows, a toast's buttons, the preview's back, reload and device size.
 - **See Helm, not guess it** *(from the study: the accessibility tree before pixels)*. A tool that answers with a short outline of what Helm shows right now: the windows and what is in each, open panels, dialogs and toasts, and the buttons in them by name. Nova acts on what is really there and can answer "what's open?" or "what does that toast say?". **M**
 - **Press any Helm button by its name.** "Press Commit in Ship", "click Retry on that toast": the outline names each button, the tool presses it, and Helm reads the outline again to say whether it changed (else "unverified", as `send_to_claude` does). The approval rules stay: a button that deletes, ends a process or pushes asks first, and Nova never presses an answer to Claude's question. **M**
 - **Look at Helm** *(from the study: a picture when text is not enough)*. A picture of Helm's own window only, on request, for "what's wrong with this layout" or a preview: the tool answers "image coming", the frame follows, so she answers once. Never the desktop or other apps. **M**
