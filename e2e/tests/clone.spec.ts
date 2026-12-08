@@ -119,10 +119,12 @@ test.describe('@demo @clone clone from GitHub in the demo', () => {
     await expect.poll(() => js<number>(page, 'CLONES.size')).toBe(0);
     expect(await js<number>(page, `Object.keys(FILES).filter(k=>k.includes('/gone/')).length`)).toBe(0);
     await js(page, 'CLONE_DEMO_MS=40');
-    await js(page, `cloneBegin(cloneDefaultDest(),'blakazulu/twice')`);
+    // the same folder both times: a finished clone selects its new folder, which then is the default destination
+    const dest = await js<string>(page, 'cloneDefaultDest()');
+    await js(page, `cloneBegin(${JSON.stringify(dest)},'blakazulu/twice')`);
     await expect.poll(() => state(page), { timeout: 15_000 }).toBe('done');
     await page.locator('#clone-card [data-act=none]').click();
-    await js(page, `cloneBegin(cloneDefaultDest(),'blakazulu/twice')`);
+    await js(page, `cloneBegin(${JSON.stringify(dest)},'blakazulu/twice')`);
     await expect(page.locator('#clone-card')).toContainText('twice already exists');
     await page.locator('#clone-card [data-act=close]').click();
     expect(await js(page, 'CLONES.size')).toBe(0);
@@ -201,7 +203,8 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     const dest = path.join(root, 'proj');
     await js(page, `cloneBegin(${JSON.stringify(dest)},'gh repo clone blakazulu/showcase')`);
     await expect.poll(() => state(page), { timeout: 60_000 }).toBe('done');
-    expect(fs.readFileSync(path.join(dest, 'showcase', 'README.md'), 'utf8')).toBe('# showcase\n');
+    // (git's core.autocrlf, true in Git for Windows' own config, checks it out with CRLF)
+    expect(fs.readFileSync(path.join(dest, 'showcase', 'README.md'), 'utf8').replace(/\r\n/g, '\n')).toBe('# showcase\n');
     await expect(page.locator('#clone-card h5')).toContainText('Cloned blakazulu/showcase');
     await page.locator('#clone-card [data-act=none]').click();
     await js(page, `cloneBegin(${JSON.stringify(dest)},'blakazulu/showcase')`);

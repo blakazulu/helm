@@ -9367,7 +9367,7 @@ function cloneCardDraw(){
   const W=innerWidth,H=innerHeight,w=el.offsetWidth,h=el.offsetHeight;
   if(list){const b=$('#clone-btn').getBoundingClientRect();
     el.style.left=clamp(8,b.left+b.width/2-w/2,W-w-8)+'px';el.style.top=clamp(8,b.top-h-8,H-h-8)+'px';}
-  else{const row=document.querySelector(`.clone-li[data-id="${c.id}"] .crow`)||(c.path&&rowFor(c.path)),r=row?.getBoundingClientRect(),sd=$('#side')?.getBoundingClientRect();
+  else{const row=document.querySelector(`.clone-li[data-id="${c.id}"] .crow`)||(c.path?rowFor(c.path):null),r=row?.getBoundingClientRect(),sd=$('#side')?.getBoundingClientRect();
     el.style.left=clamp(8,(sd&&sd.width?sd.right:0)+10,W-w-8)+'px';el.style.top=clamp(8,r&&r.height?r.top-6:90,H-h-8)+'px';}
 }
 function cloneCardClick(e){
