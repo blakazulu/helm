@@ -13555,9 +13555,12 @@ function demoAgent(cwd,cols,rows,sh,cmd,resumed){
     if(/^push\b/i.test(prompt)){work('Shipping',1800,()=>{say(C(CLAUDE,'● ')+'Demo: in the app, Claude would push this project following your rules.','');idle();});return;}
     if(APPLIED.has(tk.file)){work('Thinking',1400,()=>{say(C(CLAUDE,'● ')+'This is a demo agent. Installed, this window runs the real Claude Code in '+baseName(cwd)+'.','');idle();});return;}
     const td=[['Read '+tk.file,false],['Update '+tk.file,false],['Run the tests',false]];
-    work('Reading '+baseName(tk.file),2600,()=>{td[0][1]=true;say(C(CLAUDE,'● ')+'Read('+tk.file+')','  ⎿  Read '+FILES[NP+tk.file].split('\n').length+' lines','');
+    /* the file may have been moved or deleted meanwhile (by the user or Nova): no edit then */
+    const gone=()=>{say(C(CLAUDE,'● ')+tk.file+' is not there any more, so there is nothing to change.','');idle();};
+    work('Reading '+baseName(tk.file),2600,()=>{if(FILES[NP+tk.file]==null)return gone();td[0][1]=true;say(C(CLAUDE,'● ')+'Read('+tk.file+')','  ⎿  Read '+FILES[NP+tk.file].split('\n').length+' lines','');
       mode='menu';menuS={head:'Edit file',cmd:tk.file,q:'Do you want to make this edit to '+baseName(tk.file)+'?',opts:['Yes','Yes, allow all edits during this session (shift+tab)','No, and tell Claude what to do differently (esc)'],sel:0,
         pick:i=>{if(i===2){say(C('#FF453A','  ⎿  Rejected'),'',C(CLAUDE,'● ')+'Okay. What should I do instead?','');idle();return;}
+          if(FILES[NP+tk.file]==null)return gone();
           APPLIED.add(tk.file);FILES[NP+tk.file]=tk.edit(FILES[NP+tk.file]);refreshChanges();td[1][1]=true;
           say(C(CLAUDE,'● ')+'Update('+tk.file+')','  ⎿  '+C('#30D158','+'+tk.p)+' '+C('#FF453A','-'+tk.m),'');
           work('Running the tests',2200,()=>{td[2][1]=true;say(C(CLAUDE,'● ')+'Bash(npm test)','  ⎿  12 passed','',C(CLAUDE,'● ')+'Done. '+tk.file+' changed; click it in the sidebar for the diff.','  Should I also add the same limit to the signup route?','');
@@ -15260,6 +15263,8 @@ function novaHoleTake(rows,slide){
   for(const x of rows){
     if(x.taken)continue;x.taken=true;const li=x.li;li._hole=false;
     if(x.keep){novaHoleShow(x);continue;}
+    /* its listing went meanwhile (a folder the move emptied): nothing to show or take, it is no longer held */
+    if(!li.isConnected){if(NOVA_HOLD.get(FS.norm(x.path))===x)NOVA_HOLD.delete(FS.norm(x.path));continue;}
     if(li._gone&&li.isConnected)out.push(x);
   }
   if(!out.length)return;

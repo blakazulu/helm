@@ -82,6 +82,8 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- After Nova moved files out of a folder that was left empty, Helm no longer keeps holding on to the rows that went with it.
+- In the demo, a Claude window whose task file was moved or deleted (for example by Nova) now says the file is gone instead of failing with an error.
 - Moving, copying, renaming and deleting files with Nova works the first time more often: she now always starts the action and lets Helm ask for your approval with its own words, instead of asking you first with words she made up that Helm did not take.
 - "Open Claude in helm" (or a terminal in any project you name) now opens it in that project more reliably; Nova sometimes opened it in the sidebar folder instead.
 - A terminal opened in the first second after Helm starts (the + button, a key, a dropped folder, Nova) now starts a real shell in your folder once Helm is ready. Before, it could start a demo shell that ran nothing ("not in the demo").
