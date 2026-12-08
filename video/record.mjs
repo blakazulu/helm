@@ -468,8 +468,11 @@ const args = ['-loglevel', 'error', '-y', '-i', silent];
 clips.forEach((c) => args.push('-i', path.join(NARRATION, c)));
 const lead = 0.4;
 const f = clips.map((_, i) => { const ms = Math.round((marks[i] + lead) * 1000); return `[${i + 1}]adelay=${ms}|${ms}[a${i}]`; }).join(';');
-const mix = clips.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${clips.length}:normalize=0,apad[a]`;
-args.push('-filter_complex', `${f};${mix}`, '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', path.join(OUT, `${TAG}.mp4`));
+// the ending: hold the last frame HOLD s more, then picture and sound fade out together over FADE s
+const HOLD = 1.5, FADE = 1.2, total = end + HOLD;
+const mix = clips.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${clips.length}:normalize=0,apad,atrim=0:${total.toFixed(3)},afade=t=out:st=${(total - FADE).toFixed(3)}:d=${FADE}[a]`;
+const vid = `[0:v]tpad=stop_mode=clone:stop_duration=${HOLD},fade=t=out:st=${(total - FADE).toFixed(3)}:d=${FADE}[v]`;
+args.push('-filter_complex', `${f};${mix};${vid}`, '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'slow', '-crf', '17', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k', '-t', total.toFixed(3), path.join(OUT, `${TAG}.mp4`));
 execFileSync('ffmpeg', args, { stdio: 'inherit' });
 execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', path.join(OUT, `${TAG}.mp4`), '-vn', '-c:a', 'pcm_s24le', path.join(OUT, `${TAG}-narration.wav`)], { stdio: 'inherit' });
 fs.writeFileSync(path.join(OUT, `${TAG}-chapters.json`), JSON.stringify({ marks, end }, null, 1));
