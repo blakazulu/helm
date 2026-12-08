@@ -61,15 +61,11 @@ The tool catalog is about 14.8 KB of a 16 KB budget. Every item below needs tool
 - The eval set (1) decides between them: whichever keeps 100% at the smaller size.
 - *(From the study.)* **Routing lines in descriptions** ("closing a window is always helm_action win.close, even for Claude") are what their bench credits for 99 to 100% right tools; spend bytes there, not on long explanations. And a **generated "what you cannot do"** block (no screen, no apps outside Helm, no web, no memory yet), built from the live tool list, so "open Spotify" gets a clear no instead of a wrong tool, and the block updates itself as tools arrive.
 
-### 4. "Hey Nova" for everyone, not only this PC **L**
+### 4. "Hey Nova" for everyone, not only this PC **L** (built 2026-12-08)
 
-The wake word is on by default, but the trained model is non-commercial and is not in the repo or the installer, so on any other PC "Hey Nova" does nothing. The study did not help here: both projects download openWakeWord's pretrained "hey_jarvis", which (from openWakeWord's own terms, not stated in their repos) is non-commercial too. Options, to be checked in this order:
+Built as download on first use (spec `docs/superpowers/specs/2026-12-08-nova-wake-for-everyone-design.md`): Helm ships no model; with the wake word on (on by default, new users too) and a file missing, it downloads the three files soon after start, about 3.3 MB, each pinned by size and SHA-256, and shows it in the Settings row (round 49 A). The two shared files come from openWakeWord's v0.5.1 release; `hey_nova.onnx` from Helm's own release `wake-model-v1` (published 2026-12-08, CC BY-NC-SA 4.0, with the user's yes). The idea came from the study: both projects download openWakeWord's files on first use instead of shipping them.
 
-- **Personal wake phrase:** the user says "Hey Nova" five times in Settings and Helm matches against those recordings with openWakeWord's shared speech-embedding model. Check that the embedding model's license allows shipping it (the non-commercial part is the training data of the trained phrase models, not necessarily the shared one).
-- **Train a model Helm may ship:** the same openWakeWord training on data that allows commercial use only (own recordings, permissively licensed voices, CC0 negatives).
-- **A commercial engine** (for example Porcupine), with its key and terms.
-
-Until one lands, Settings should say plainly that "Hey Nova" needs files this PC lacks, rather than a switch that looks on and does nothing.
+Still open, only if Helm is ever sold: **train a model Helm may ship commercially** (own recordings, permissively licensed voices, CC0 negatives) or **a commercial engine** (Porcupine). The **personal wake phrase** (say it five times in Settings) waits on openWakeWord's answer about the shared models (issues #338, #348, #357).
 
 ### 5. Talk from anywhere **S**
 
