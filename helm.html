@@ -15487,7 +15487,7 @@ const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, 
   'win.new':'New terminal in the sidebar folder itself (a terminal in a project: open_terminal)',
   'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or window)',
   'win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
-  'win.close':'Close windows','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back (direction restore)',
+  'win.close':'Close windows (Claude and terminal windows too)','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back (direction restore)',
   'win.max':'Fill the board with a window, again to restore it','win.focus':'Arrange: one window big on the left, the others beside it',
   'win.foldall':'Fold or unfold all windows','win.git':'Open a window\'s git menu','win.mockups':'Open the mockups of a window\'s project',
   'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a game behind the windows',
@@ -15512,6 +15512,11 @@ const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, 
   'side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
   'claude.close':'Close the Claude list','agent.tabs':'Next or previous tab of the agent panel',
   'prev.reload':'Reload the page in a preview window','prev.nav':'Back or forward in a preview window'};
+/* Actions people rarely say (Now 3, docs/superpowers/specs/2026-12-08-nova-tool-room-design.md): still runnable, but the
+   catalog names them by id only, in one line, to keep its size down; every other action gets its labelled line */
+const NOVA_RARE=new Set(['app.size0','app.sections','app.side-hide','win.layouts','file.zoomfit','file.zoom1','file.pan','file.frame',
+  'file.ends','file.loop','file.wrap','file.pin','search.mode','search.toggles','search.next','search.close','side.edge','side.focus-list',
+  'claude.open','claude.close','agent.tabs']);
 /* An id helm_action runs (in this world: app-only ones need the Helm app); NOVA_RUN wins over HK_RUN for Nova */
 const novaActable=id=>!!(NOVA_RUN[id]||HK_RUN[id])&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id];
 const novaActs=all=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI||all));
@@ -15716,13 +15721,15 @@ const NOVA_RUN={
   'search.next':x=>{if(!peek?.go)return{error:'No peek opened from a search match is open.'};peek.go(x.dir==='previous'?-1:1);},
   'prev.nav':x=>{const t=x.t;if(t.kind!=='preview'||!t.pv)return{error:novaWinsSay([t])+' is not a preview window.'};
     const b=t.body.querySelector(x.dir==='back'?'[data-wv=back]':'[data-wv=fwd]');if(!b||b.disabled)return{error:'The preview window cannot go '+x.dir+'.'};b.click();}};
-const NOVA_CATALOG_NOTE=s=>[s.win==='many'?'window: ids, names or bar numbers, several or all':s.win==='one'?'window: an id, name or bar number':'',
+/* [what it takes]: w and ws stand for the window argument (the legend is in the description's first lines) */
+const NOVA_CATALOG_NOTE=s=>[s.win==='many'?'ws':s.win==='one'?'w':'',
   s.dir?'direction: '+novaOr(s.dir):'',s.n?'n':'',s.opt?'option: '+novaOr(s.opt):'',s.text?'text: the words':''].filter(Boolean).join('; ');
 const NOVA_TOOLS={
   helm_action:{
     decl:all=>({name:'helm_action',
-      description:"Runs one of Helm's own actions, as its keyboard shortcut does. Without window, an action works on the front window. The actions (id: what it does [what it takes]):\n"+
-        novaActs(all).map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n'),
+      description:"Runs one of Helm's own actions, as its keyboard shortcut does. Without window, an action works on the front window. In [what it takes], w is window: one window's id, name or bar number; ws is window: several, or all. The actions (id: what it does [what it takes]):\n"+
+        novaActs(all).filter(it=>!NOVA_RARE.has(it.id)).map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n')+
+        '\nAlso, by id (each does what its id says; direction or option as the id suggests): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
         window:{type:'array',items:{type:'string'},description:'Which windows: ids from list_windows ("w3"), names (a project, a file, claude, terminal) or numbers in the bar ("2"), or ["all"]. Leave out for the front window'},
         n:{type:'integer',description:'A number: the window for win.jump (1 to 9), the page for file.page, the result for search.peek'},

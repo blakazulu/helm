@@ -103,12 +103,20 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act.description).toContain('\nwin.grid: Arrange: grid');
   expect(act.description).toContain('\napp.settings: Open Settings');
   // the keys that act on what has the keys run on what the call names, with their arguments
-  expect(act.description).toContain('\nterm.copy: Copy the selected text of a terminal [window: an id, name or bar number]');
-  expect(act.description).toContain('\nwin.close: Close windows [window: ids, names or bar numbers, several or all]');
+  // the window argument once, as a legend: w (one window) and ws (several, or all)
+  expect(act.description).toContain("w is window: one window's id, name or bar number; ws is window: several, or all.");
+  expect(act.description).toContain('\nterm.copy: Copy the selected text of a terminal [w]');
+  expect(act.description).toContain('\nwin.close: Close windows (Claude and terminal windows too) [ws]');
   expect(act.description).toContain('\nwin.minimize: ');
   expect(act.description).toContain('direction: minimize or restore');
-  expect(act.description).toContain('\nsearch.toggles: ');
-  expect(act.description).toContain('option: case, word or regex');
+  // the rarely said ones (NOVA_RARE) by id only, in one line: still runnable, fewer bytes (Now 3)
+  const rare = act.description.split('\n').at(-1)!;
+  expect(rare).toMatch(/^Also, by id \(/);
+  for (const id of ['search.toggles', 'side.focus-list', 'file.zoomfit', 'claude.close']) {
+    expect(rare, id).toContain(id);
+    expect(act.description, id).not.toContain('\n' + id + ':');
+  }
+  expect(act.parameters.properties.option.description).toContain('case, word or regex');
   expect(act.description).toContain('\nfile.page: Go to page n of the open PDF [n]');
   expect(act.description).not.toContain('term.undo');
   expect(act.description).not.toContain('side.delete');
@@ -116,7 +124,6 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   expect(act.description).not.toContain('side.purge');
   // labels the model can act on, and win.max once (win.fill is the same action)
   expect(act.description).toContain('\nship.open: Open Ship: commit, push and merge');
-  expect(act.description).toContain('\nside.focus-list: Show the sidebar file list');
   expect(act.description).toContain('\napp.drift: Start or stop Drift, a game');
   expect(act.description).toContain('\nwin.max: ');
   expect(act.description).not.toContain('win.fill');
@@ -134,7 +141,7 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   const cp = tools.find((t) => t.name === 'close_panel')!;
   expect(cp.parameters.properties.what.enum).toEqual(expect.arrayContaining(['settings', 'ship', 'control_center', 'search', 'peek']));
   // compact: the whole catalog stays far under Rust's 32 KB cap. Measured as the app sends it (its app-only actions
-  // too, also in the demo): 13,286 characters on 2026-12-07
+  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE
   const appTools = await js<{ name: string }[]>(page, 'novaTools(true)');
   expect(JSON.stringify(appTools).length).toBeLessThan(16_000);
   expect(JSON.stringify(appTools).length).toBeGreaterThanOrEqual(JSON.stringify(tools).length);
