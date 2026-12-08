@@ -1706,6 +1706,14 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
   transition:background .2s cubic-bezier(.23,1,.32,1),border-color .2s cubic-bezier(.23,1,.32,1),color .2s cubic-bezier(.23,1,.32,1),box-shadow .2s cubic-bezier(.23,1,.32,1)}
 .tauri .topbar #nova-ai{position:absolute;top:50%}
 #nova-ai[hidden]{display:none}
+/* the talk's microphone while Helm is away (the user, 2026-12-08: in the top bar beside the chip, never under Nova):
+   "Mic paused until you come back" while away, "Listening" for a moment once back. Part of the button's box but never
+   its click: it hangs to its right */
+#nova-ai .nmic{position:absolute;left:calc(100% + 8px*var(--k));top:50%;transform:translateY(-50%);pointer-events:none;letter-spacing:.02em;
+  font:500 calc(11px*var(--k)) var(--ui);color:rgba(235,235,245,.78);padding:calc(2px*var(--k)) calc(8px*var(--k));border-radius:calc(9px*var(--k));
+  background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);opacity:0;transition:opacity .2s cubic-bezier(.23,1,.32,1)}
+#nova-ai .nmic.on{opacity:1}
+#nova-ai .nmic.away{color:#ffd60a;border-color:rgba(255,214,10,.35);background:rgba(255,214,10,.08)}
 #nova-ai i{flex:none;width:6px;height:6px;border-radius:50%;background:rgba(235,235,245,.45);transition:background .2s,box-shadow .2s}
 @media (hover:hover) and (pointer:fine){#nova-ai:hover{color:#fff;border-color:rgba(255,255,255,.3)}}
 #nova-ai:active{transform:translate(-50%,-50%) scale(.97)}
@@ -14325,6 +14333,16 @@ function novaMic(on){
    after it on its right). It stays in the middle of the window while it fits there; else it moves to the middle of
    the free gap between them, and with too little room even there its label goes and the dot stays. Runs on a change
    of the bar's size or of any of its parts (the pills' counts, ADMIN), never per frame */
+/* the pause note beside NOVA AI: away (until back) or "Listening" for NOVA_MIC_BACK_MS; null clears it (a talk's end) */
+const NOVA_MIC_BACK_MS=2500;
+function novaMicNote(away){
+  const b=document.getElementById('nova-ai');clearTimeout(NOVA.micNoteT);if(!b)return;
+  let n=b.querySelector('.nmic');
+  if(away==null){if(n)n.classList.remove('on');return;}
+  if(!n){n=document.createElement('span');n.className='nmic';n.setAttribute('aria-live','polite');b.appendChild(n);}
+  n.textContent=away?'Mic paused until you come back':'Listening';n.classList.toggle('away',away);n.classList.add('on');
+  if(!away)NOVA.micNoteT=setTimeout(()=>n.classList.remove('on'),NOVA_MIC_BACK_MS);
+}
 function novaBtnFit(){
   const m=NOVA.btn,bar=document.getElementById('topbar');if(!m)return;
   m.classList.remove('short');m.style.left='';
@@ -14479,14 +14497,16 @@ function novaEvent(id,m){
       novaHeard(m.text,!!m.done);
       novaCaption(m.text,'You');break;
     case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
-    case 'notice':NOVA.talks.notices++;novaCaption(m.text);log.info('nova','notice',{kind:m.kind});
+    case 'notice':NOVA.talks.notices++;log.info('nova','notice',{kind:m.kind});
+      /* the focus pause shows beside the NOVA AI button, never as a caption */
+      if(m.kind==='paused'||m.kind==='resumed')novaMicNote(m.kind==='paused');else novaCaption(m.text);
       /* Helm out of focus paused the talk's microphone, and it listens again: a line in What Nova did */
       if(m.kind==='paused'||m.kind==='resumed')ndPause(m.kind==='paused');break;
     /* Rust's missed-action guard nudged her once to call the tool for this turn (What Nova did marks it) */
     case 'nudged':ndNudged();break;
     /* a voice or style saved mid-talk is in use now (Nova says one line in it) */
     case 'restyled':log.info('nova','restyled',{changed:m.changed!==false});break;
-    case 'ended':novaEnded(m.reason);break;
+    case 'ended':novaMicNote(null);novaEnded(m.reason);break;
   }
 }
 /* the session is over: not live, the button grey, resting, the captions fade */

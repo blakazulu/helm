@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- While Helm is in the background during a talk, "Mic paused until you come back" shows beside the NOVA AI button in the top bar, and "Listening" for a moment when you are back, instead of a caption under Nova.
 - Approving Nova's file actions is shorter: "I approve deleting" (or "מאשר מחיקה") is enough, as long as you do not name something else in the same breath. The full phrase still works.
 
 - What Nova did: right-click Nova (or the NOVA AI button) and pick "What Nova did" to see a list of this talk and the last one, in a glass panel that slides out beside Nova (or drops from NOVA AI while she is hidden). For each thing you said it shows what she heard, what she answered, each action she took in plain words ("Delete to Recycle Bin: old.log") with how it went (done, waiting for your approval, or failed and why, for example "Couldn't find that file"), and when she was reminded to act or her microphone was paused because Helm was not in front. Hebrew reads right to left. Copy puts the talk on the clipboard as plain text for a bug report, and Clear asks before it empties the list. The list is kept in memory only: it is never saved to disk or written to the log, and it is gone when Helm closes. An Undo button shows where undoing a move, copy, rename or delete will go; it is not active yet. The demo shows its own talk there too.

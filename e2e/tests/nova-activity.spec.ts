@@ -69,7 +69,14 @@ async function talk(page: Page) {
   await ev(page, { t: 'said', text: 'Done.', done: true });
 
   await ev(page, { t: 'notice', kind: 'paused', text: 'Microphone paused while Helm is in the background.' });
+  // the pause shows beside NOVA AI in the top bar, never as a caption under Nova
+  const note = page.locator('#nova-ai .nmic');
+  await expect(note).toHaveText('Mic paused until you come back');
+  await expect(note).toHaveClass(/(^|\s)on(\s|$)/);
+  expect(await js(page, `[...document.querySelectorAll('.nova-cap,.nova-capdock')].some(e=>/paused/i.test(e.textContent))`)).toBe(false);
   await ev(page, { t: 'notice', kind: 'resumed', text: 'Listening again.' });
+  await expect(note).toHaveText('Listening');
+  await expect(note).not.toHaveClass(/(^|\s)on(\s|$)/, { timeout: 5_000 });
 
   await ev(page, { t: 'heard', text: 'תפתח לי טרמינל בדאגי', done: true });
   await ev(page, { t: 'said', text: 'אני לא יכולה.', done: true });
