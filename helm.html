@@ -14751,6 +14751,8 @@ function ndHeard(text,done,turnEnd){
    empty piece (a cut reply) only ends the one going */
 function ndSaid(text,done){
   text=String(text??'');
+  /* an empty piece with no reply going (no talk or turn yet) makes nothing */
+  if(!text.trim()){const T0=ND.talks[0];if(!done||!T0||T0.key!==ndKey()||!ndLastTurn(T0))return;}
   const T=ndTalk(ndKey()),u=ndLastTurn(T)||ndNewTurn(T);
   if(text.trim())u.sp=text;
   if(done){if(u.sp)u.sd=ndCut(ndJoin(u.sd,u.sp),ND_SAID);u.sp='';}
