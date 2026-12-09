@@ -223,7 +223,8 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     expect(o.split('\n')[0]).toMatch(/^menu ".*": \[b1 Pull\] \[b2 Push\] \[b3 Fetch\]/);
     const a = await use(page, { action: 'press', name: 'Push' });
     expect(a.needs_approval).toBe(true);
-    expect(a.phrase).toBe('I approve pushing Push in the menu');
+    // the menu is named by its title (project and branch), so the approval is for this window's menu only
+    expect(a.phrase).toMatch(/^I approve pushing Push in the menu ".+ · .+"$/);
     expect(await js<boolean>(page, '!!menu')).toBe(true);
     await heard(page, 'I approve pushing');
     expect((await use(page, { action: 'press', name: 'Push' })).ok).toBe(true);

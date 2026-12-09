@@ -13092,8 +13092,6 @@ function wgChip(t){
   const b=document.createElement('button');b.type='button';b.className='wg';b.hidden=true;b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');
   b.addEventListener('pointerdown',e=>e.stopPropagation());
   b.addEventListener('click',e=>{e.stopPropagation();wgMenu(t);});
-  /* a right-click opens the same menu (as the Files button's does) */
-  b.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(menu?.dataset.from!=='wg:'+t.aid)wgMenu(t);});
   (t.el.querySelector('.bar .adm')||t.el.querySelector('.bar .sh')).after(b);t.wg=b;wgPaint(t);
 }
 function wgRepo(t){return t.cwd?repoFor(t.cwd):null;}
@@ -18267,11 +18265,17 @@ const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-
 /* fields whose value is never said */
 const SEE_SECRET='input[type=password],[data-nova=key],[data-onb-key],.ed textarea,[data-ck-ans],[data-ck-note]';
 const seeQ=s=>'"'+ndCut(s,60)+'"';
+/* a menu's title ("Open in helm"); a sub-menu's after its menu's ("helm · main > Switch branch") */
+function seeMenuTitle(el){
+  const t=el.querySelector('.hd')?.textContent||'';
+  return el===subMenu&&menu?.isConnected?(menu.querySelector('.hd')?.textContent||'')+' > '+t:t;
+}
 const seeWin=el=>tiles.find(t=>t.el===el);
 /* the regions, top layer first. name: the outline's label; short: how a phrase or a choice says where */
 const SEE_REGIONS=[
   {id:'dialog',sel:'.dlg',top:true,name:el=>'question '+seeQ(el.getAttribute('aria-label')||el.querySelector('h3,h2')?.textContent||''),short:()=>'the question'},
-  {id:'menu',sel:'.menu',top:true,name:el=>'menu '+seeQ(el.querySelector('.hd')?.textContent||''),short:()=>'the menu'},
+  /* named by its title, a sub-menu by its menu's too: an approval's key and phrase say which menu (seeAsk) */
+  {id:'menu',sel:'.menu',top:true,name:el=>'menu '+seeQ(seeMenuTitle(el)),short:el=>'the menu '+seeQ(seeMenuTitle(el))},
   {id:'tour',sel:'.onb',name:()=>'welcome tour',short:()=>'the tour'},
   {id:'settings',sel:'.prefs',
     name:el=>{const k=el.classList.contains('ccs')?'control center':el.classList.contains('ck-ship')?'ship':'settings',h=el.querySelector('.pf-head h2')?.textContent?.trim();return k+(h&&h.toLowerCase()!==k?' > '+ndCut(h,40):'');},
@@ -18827,7 +18831,7 @@ async function seeUseMenu(a,ctx){
   for(let i=0;i<items.length;i++){
     const last=i===items.length-1,hits=seeHits(items[i],g.ctrls);
     if(!hits.length)return{error:'No item '+seeQ(items[i])+' in that menu; nothing was pressed. Its items: '+ndCut(g.ctrls.map(c=>c.name).join(', '),300).replace(/[^.]$/,'$&.')};
-    if(hits.length>1)return{error:'More than one item is called that. Which one?',choices:hits.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in the menu')};
+    if(hits.length>1)return{error:'More than one item is called that. Which one?',choices:hits.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in '+c.g.short)};
     const x=hits[0],el=x.el,q=seeQ(x.name);
     const never=seeNever(el,'press');if(never)return{error:never};
     if(x.st.includes('disabled'))return{error:q+' is turned off right now.'};

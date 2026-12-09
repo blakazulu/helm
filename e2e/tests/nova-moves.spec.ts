@@ -305,12 +305,37 @@ test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previ
     const call = { action: 'menu', name: 'pixel-notes', where: 'sidebar', item: ['Stop the dev server'] };
     const a = await use(page, call);
     expect(a.needs_approval, JSON.stringify(a)).toBe(true);
-    expect(a.phrase!.startsWith('I approve stopping')).toBe(true);
+    expect(a.phrase).toBe('I approve stopping Stop the dev server in the menu "Open in pixel-notes"');
     expect(await running()).toBe(true);
     await heard(page, 'I approve stopping');
     const b = await use(page, call);
     expect(b.ok, JSON.stringify(b)).toBe(true);
     await expect.poll(running, { timeout: 15_000 }).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("menu: an approval for one folder's menu never runs a pick in another folder's menu", async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    await js(page, 'NAP.apr=null;true');
+    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(3);
+    const [a, b] = await js<string[]>(page, `[dfull('pixel-notes'),dfull('nebula-app')]`);
+    await js(page, `svRun(${JSON.stringify(a)},'npm run dev');svRun(${JSON.stringify(b)},'npm run dev');true`);
+    const running = (top: string) => js<boolean>(page, `svState().servers.some(s=>s.st==='running'&&s.top===${JSON.stringify(top)})`);
+    await expect.poll(() => running(a), { timeout: 15_000 }).toBe(true);
+    await expect.poll(() => running(b), { timeout: 15_000 }).toBe(true);
+    const stop = (name: string) => use(page, { action: 'menu', name, where: 'sidebar', item: ['Stop the dev server'] });
+    expect((await stop('pixel-notes')).needs_approval).toBe(true);
+    await heard(page, 'I approve stopping');
+    // the same words for nebula-app's menu: another approval (one at a time), nothing pressed
+    const other = await stop('nebula-app');
+    expect(other.ok, JSON.stringify(other)).toBeUndefined();
+    expect(other.needs_approval || /One approval at a time/.test(other.error ?? ''), JSON.stringify(other)).toBe(true);
+    expect(await running(b)).toBe(true);
+    // the approved one still runs for its own menu only
+    expect((await stop('pixel-notes')).ok).toBe(true);
+    await expect.poll(() => running(a), { timeout: 15_000 }).toBe(false);
+    expect(await running(b)).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -324,15 +349,17 @@ test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previ
     const pill = () => js<string>(page, `${t}.wg.querySelector('.nm')?.textContent||''`);
     const from = await pill();
     const to = from === 'staging' ? 'main' : 'staging';
-    // the git chip's menu (a right-click opens it as a click does); one item answers the sub-menu it opens
-    const sub = await use(page, { action: 'menu', name: 'Git', where: wid, item: ['Switch branch'] });
+    // the git chip has no right-click menu: a press opens its menu, then menu with no control works in the open one
+    expect((await use(page, { action: 'press', name: 'Git', where: wid })).ok).toBe(true);
+    // one item answers the sub-menu it opens, named after its menu (project and branch)
+    const sub = await use(page, { action: 'menu', item: ['Switch branch'] });
     expect(sub.ok, JSON.stringify(sub)).toBe(true);
-    expect(sub.outline).toMatch(new RegExp(`^menu "Switch branch.*\\[b\\d+ ${to}\\]`));
+    expect(sub.outline).toMatch(new RegExp(`^menu ".+ · ${from} > Switch branch.*\\[b\\d+ ${to}\\]`));
     // the branch waits for the spoken approval; nothing switched
-    const call = { action: 'menu', name: 'Git', where: wid, item: ['Switch branch', to] };
+    const call = { action: 'menu', item: ['Switch branch', to] };
     const a = await use(page, call);
     expect(a.needs_approval, JSON.stringify(a)).toBe(true);
-    expect(a.phrase).toBe(`I approve switching ${to} in the menu`);
+    expect(a.phrase).toMatch(new RegExp(`^I approve switching ${to} in the menu ".+ · ${from} > Switch branch`));
     expect(await pill()).toBe(from);
     await heard(page, 'I approve switching');
     const b = await use(page, call);
