@@ -275,8 +275,14 @@ bodies.push(['Nova: replace_in_files opens the review and asks first; approved, 
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'review');
   // nothing written before the approval
   expect(await f.read('n.txt')).toBe(text);
-  // the user unticks line 2 in the review, then approves by voice
+  // the user unticks line 2 in the review: the ask was for two changes, so it is dropped and Nova asks again for
+  // the one that is ticked (an approval is good for exactly the ticked set it was spoken for); then approved by voice
   await page.locator('.spot .sp-rw.ch[data-n="2"] .sp-cb').click();
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  const again = await call();
+  expect(again.needs_approval, JSON.stringify(again)).toBe(true);
+  expect(again.said).toContain('1 change in 1 file');
+  expect(await f.read('n.txt')).toBe(text);
   await js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=(a?a.at+500:now-1000);NAP.cap=null;novaHeard('I approve replacing',true);return true})()`);
   const done = await call();
