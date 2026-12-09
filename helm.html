@@ -19773,7 +19773,7 @@ Object.assign(NOVA_MAP,{
    and the local branches. Logs:
    helm_tool's line only; never a folder, file, project or branch name. */
 /* a window put at rect e (a file window opens at its own size) */
-function novaPlace(t,e){
+function novaReopenAt(t,e){
   if(e.w==null||e.h==null)return;
   t.stop.forEach(s=>s());t.stop=[];t.el.classList.remove('min');
   t.x=e.x;t.y=e.y;t.w=e.w;t.h=e.h;t.el.style.width=e.w+'px';t.el.style.height=e.h+'px';place(t);drawLinks();
@@ -19796,9 +19796,9 @@ async function novaMapReopen(a,ctx){
     const res=REAL&&e.sid,t=openAgent(e.cwd,{...r,...(REAL?{cmd:CK.agentCmd()+(res?' --resume '+e.sid:'')}:{})});bringToFront(t);ping(t);
     return{ok:true,said:res?'Reopened Claude in '+baseName(e.cwd)+', in its session.':'Opened a new Claude window in '+baseName(e.cwd)+'.'};}
   if(e.kind==='file'){const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(e.path));
-    const t=openFileTile(e.path,{x:e.x,y:e.y});if(t&&!ex)novaPlace(t,r);
+    const t=openFileTile(e.path,{x:e.x,y:e.y});if(t&&!ex)novaReopenAt(t,r);
     return{ok:true,said:(ex?baseName(e.path)+' is open already; it is in front now.':'Reopened '+baseName(e.path)+'.')};}
-  const t=openPreview(e.pv);if(!e.pv.mock)novaPlace(t,r);
+  const t=openPreview(e.pv);if(!e.pv.mock)novaReopenAt(t,r);
   return{ok:true,said:'Reopened the preview'+(e.pv.top?' of '+baseName(e.pv.top):'')+'.'};
 }
 async function novaMapTerminal(a,ctx){
