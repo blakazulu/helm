@@ -30,9 +30,15 @@ const EXE = process.env.HELM_E2E_EXE || APP_EXE;
  *    back, page long tasks (over 50 ms) and the longest gap between frames.
  *
  * The results print to the console and go to perf.json in the test's output folder.
+ *
+ * Switches (environment variables, for one run): HELM_PERF_IDLE_S (idle seconds), HELM_PERF_NOVA=0 (Nova hidden), HELM_PERF_NOVA_SIZE (her
+ * size in px), HELM_PERF_PROFILE=1 (a CPU profile of the page's main thread over the idle window, `idle.cpuprofile`, and the running
+ * animations in perf.json), and the ablations HELM_PERF_LITE=1 (Reduce effects), HELM_PERF_NOBLINK=1 (cursor blink off), HELM_PERF_NOANIM=1
+ * (every CSS animation paused) and HELM_PERF_FLOWSTEPS=N (the links' flow in N steps). perf.json splits the CPU by process type (the GPU
+ * process is not in a page profile).
  */
 
-type Proc = { pid: number; ppid: number; name: string; cpu100ns: number; privBytes: number };
+type Proc = { pid: number; ppid: number; name: string; cpu100ns: number; privBytes: number; kind: string };
 
 function processes(): Proc[] {
   const out = execFileSync(
@@ -41,7 +47,7 @@ function processes(): Proc[] {
       '-NoProfile',
       '-NonInteractive',
       '-Command',
-      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$([uint64]$_.KernelModeTime + [uint64]$_.UserModeTime)|$($_.PrivatePageCount)" }',
+      'Get-CimInstance Win32_Process | ForEach-Object { "$($_.ProcessId)|$($_.ParentProcessId)|$($_.Name)|$([uint64]$_.KernelModeTime + [uint64]$_.UserModeTime)|$($_.PrivatePageCount)|$($_.CommandLine)" }',
     ],
     { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 },
   );
@@ -49,8 +55,10 @@ function processes(): Proc[] {
     .split(/\r?\n/)
     .filter(Boolean)
     .map((l) => {
-      const [pid, ppid, name, cpu, priv] = l.split('|');
-      return { pid: +pid, ppid: +ppid, name, cpu100ns: +cpu, privBytes: +priv };
+      const [pid, ppid, name, cpu, priv, ...cmd] = l.split('|');
+      // WebView2's helpers say what they are on the command line (--type=gpu-process, renderer, utility ...)
+      const kind = cmd.join('|').match(/--type=([\w-]+)/)?.[1] ?? 'browser';
+      return { pid: +pid, ppid: +ppid, name, cpu100ns: +cpu, privBytes: +priv, kind };
     });
 }
 
@@ -88,6 +96,8 @@ function cpuPercent(a: Proc[], b: Proc[], seconds: number) {
     const before = a.find((q) => q.pid === p.pid)?.cpu100ns ?? 0; // new process: all of its time
     const used = Math.max(0, p.cpu100ns - before) / 1e7;
     byGroup[group(p)] = (byGroup[group(p)] ?? 0) + used;
+    const k = group(p) === 'webview2' ? `webview2 ${p.kind}` : group(p);
+    byGroup[k] = (byGroup[k] ?? 0) + used;
     total += used;
   }
   const pct = (s: number) => +((s / seconds) * 100).toFixed(2);
@@ -125,12 +135,18 @@ function addProject(root: string, name: string) {
 
 test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, info) => {
   const idleS = Number(process.env.HELM_PERF_IDLE_S || 120);
+  const novaOn = process.env.HELM_PERF_NOVA !== '0';
+  /** HELM_PERF_NOVA_SIZE: Nova's size in px (the board may fit her smaller); default 480 px */
+  const novaSize = Number(process.env.HELM_PERF_NOVA_SIZE || 0);
+  /** HELM_PERF_PROFILE=1: a CPU profile of the page's main thread over the idle window, and the animations running */
+  const profile = process.env.HELM_PERF_PROFILE === '1';
   const root = makeSandbox(); // alpha and beta (git), notes
   for (const n of ['gamma', 'delta', 'epsilon']) addProject(root, n); // 5 git projects in all
   const { app, stop } = await launchApp(root, {}, [], EXE);
   const result: Record<string, unknown> = {
     date: new Date().toISOString(),
     exe: EXE,
+    ablation: { lite: process.env.HELM_PERF_LITE === '1', noBlink: process.env.HELM_PERF_NOBLINK === '1', novaSize, profile },
     cores: os.cpus().length,
     cpu: os.cpus()[0]?.model,
   };
@@ -147,31 +163,76 @@ test('idle CPU, memory and a 50,000-line burst', { tag: '@perf' }, async ({}, in
     // Nova at rest on the board (past the automation gate, as the user has it)
     const ev = <T = unknown>(e: string) => page.evaluate((x) => (globalThis as any).eval(x), e) as Promise<T>;
     await expect.poll(() => ev<boolean>('typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-    await ev("SET.nova=true;novaShow(true);novaSetState('resting');true");
-    await expect(page.locator('#nova')).toBeVisible();
+    // HELM_PERF_NOVA=0: the same idle run with Nova hidden, to see what she costs
+    if (novaOn) {
+      await ev("SET.nova=true;novaShow(true);novaSetState('resting');true");
+      await expect(page.locator('#nova')).toBeVisible();
+      if (novaSize) await ev(`NOVA.size=NOVA.want=NOVA.ease=${novaSize};novaClampAll();true`);
+    }
 
     // 1. idle, after half a minute to settle
     await page.waitForTimeout(30_000);
-    expect(await ev<boolean>('document.hasFocus()&&!document.hidden'), 'Nova at rest draws only while Helm has the focus').toBe(true);
-    await expect.poll(() => ev<boolean>('novaResting()')).toBe(true);
+    if (novaOn) {
+      expect(await ev<boolean>('document.hasFocus()&&!document.hidden'), 'Nova at rest draws only while Helm has the focus').toBe(true);
+      await expect.poll(() => ev<boolean>('novaResting()')).toBe(true);
+    }
+    // ablations: HELM_PERF_LITE=1 turns Settings' Reduce effects on (no backdrop blur); HELM_PERF_NOBLINK=1 stops the terminals' cursor blink
+    if (process.env.HELM_PERF_LITE === '1') await ev('SET.lite=true;applySettings(true);true');
+    if (process.env.HELM_PERF_NOBLINK === '1')
+      await ev("tiles.filter(t=>t.term).forEach(t=>{t.term.options.cursorBlink=false});true");
+    // HELM_PERF_NOANIM=1: every running CSS animation paused (the flowing links), to see what they cost under the glass
+    if (process.env.HELM_PERF_NOANIM === '1') await ev('document.getAnimations().forEach(a=>a.pause());true');
+    // HELM_PERF_FLOWSTEPS=N: the links' flow in N steps a cycle instead of smooth (N=14 is 10 frames a second), to see what the blur under the glass costs
+    if (process.env.HELM_PERF_FLOWSTEPS)
+      await ev(`document.head.insertAdjacentHTML('beforeend','<style>svg.links path{animation-timing-function:steps(${Number(process.env.HELM_PERF_FLOWSTEPS)})!important}</style>');true`);
     const n0 = await ev<number>('NOVA.frames');
+    const novaCur = novaOn ? await ev<number>('NOVA.cur') : 0; // the size she really has (the board may fit her smaller)
+    // what is animating during the window, by kind, name, iterations, duration and element
+    const animations = await page.evaluate(() => {
+      const doc = (globalThis as any).document;
+      const counts: Record<string, number> = {};
+      for (const a of doc.getAnimations()) {
+        if (a.playState !== 'running') continue;
+        const timing = a.effect?.getTiming?.() ?? {};
+        const el = a.effect?.target;
+        const kind = a.constructor.name === 'CSSAnimation' ? 'css-animation' : a.constructor.name === 'CSSTransition' ? 'css-transition' : 'web';
+        const cls = typeof el?.className === 'string' && el.className ? '.' + el.className.trim().split(/\s+/).join('.') : '';
+        const target = el ? el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + cls : '';
+        const key = [kind, a.animationName ?? '', String(timing.iterations ?? ''), String(timing.duration ?? ''), target].join(' ');
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+      return counts;
+    });
+    const cdp = profile ? await page.context().newCDPSession(page) : undefined;
+    if (cdp) {
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 500 });
+      await cdp.send('Profiler.start');
+    }
     const a = tree(app.pid);
     const t0 = Date.now();
     await page.waitForTimeout(idleS * 1000);
     const b = tree(app.pid);
     const secs = (Date.now() - t0) / 1000;
+    if (cdp) {
+      const { profile: cpuProfile } = await cdp.send('Profiler.stop');
+      fs.writeFileSync(info.outputPath('idle.cpuprofile'), JSON.stringify(cpuProfile));
+    }
     const novaFrames = (await ev<number>('NOVA.frames')) - n0;
     result.idle = {
       seconds: +secs.toFixed(1),
       terminals: 3,
       projects: 5,
-      nova: { frames: novaFrames, fps: +(novaFrames / secs).toFixed(1) },
+      nova: { shown: novaOn, size: novaCur, frames: novaFrames, fps: +(novaFrames / secs).toFixed(1) },
       ...cpuPercent(a, b, secs),
+      animations,
     };
-    // Nova drew all through the window (about 30 frames a second at rest), so its cost is in the number
-    expect(novaFrames).toBeGreaterThan(secs * 10);
-    await ev('novaShow(false);true');
-    await expect(page.locator('#nova')).toBeHidden();
+    if (novaOn) {
+      // Nova drew all through the window (about 30 frames a second at rest), so its cost is in the number
+      expect(novaFrames).toBeGreaterThan(secs * 10);
+      await ev('novaShow(false);true');
+      await expect(page.locator('#nova')).toBeHidden();
+    }
 
     // 2. memory (private bytes)
     const mem = summarize(b);
