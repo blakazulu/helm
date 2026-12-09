@@ -1160,12 +1160,7 @@ impl Machine {
         *prev = (next, Some(now));
         drop(prev);
         let total = list.len();
-        let mut keep: HashSet<u32> = HashSet::new();
-        list.sort_by_key(|p| std::cmp::Reverse(p.ram));
-        keep.extend(list.iter().take(top).map(|p| p.pid));
-        list.sort_by_key(|p| std::cmp::Reverse(p.vram));
-        keep.extend(list.iter().take(top).filter(|p| p.vram > 0).map(|p| p.pid));
-        list.retain(|p| keep.contains(&p.pid));
+        keep_top(&mut list, top);
         for p in &mut list {
             p.path = detail(p.pid, true).and_then(|d| d.path);
         }
@@ -1272,9 +1267,57 @@ impl Machine {
     }
 }
 
+/// Keeps the `top` processes by RAM, by VRAM (those using some) and by CPU (those using
+/// some), each process once; the list ends ordered by VRAM, as the panels have it. By CPU
+/// too, so a busy program with little memory (a script, a compiler worker) is in the list
+/// Nova reads for "why is my PC slow?"; the panels show the top few by RAM or VRAM, which
+/// are always kept, so they look the same.
+fn keep_top(list: &mut Vec<Proc>, top: usize) {
+    let mut keep: HashSet<u32> = HashSet::new();
+    list.sort_by_key(|p| std::cmp::Reverse(p.ram));
+    keep.extend(list.iter().take(top).map(|p| p.pid));
+    list.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
+    keep.extend(list.iter().take(top).filter(|p| p.cpu > 0.0).map(|p| p.pid));
+    list.sort_by_key(|p| std::cmp::Reverse(p.vram));
+    keep.extend(list.iter().take(top).filter(|p| p.vram > 0).map(|p| p.pid));
+    list.retain(|p| keep.contains(&p.pid));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_list_keeps_the_top_by_ram_vram_and_cpu() {
+        let p = |pid: u32, ram: u64, vram: u64, cpu: f64| Proc {
+            pid,
+            name: format!("p{pid}.exe"),
+            ram,
+            vram,
+            cpu,
+            path: None,
+            sys: None,
+            started: "0".into(),
+        };
+        let mut l = vec![
+            p(1, 900, 0, 0.0),
+            p(2, 800, 0, 1.0),
+            p(3, 10, 0, 60.0), // a CPU hog with little memory
+            p(4, 20, 500, 0.0),
+            p(5, 30, 0, 0.0),
+            p(6, 40, 0, 0.0),
+        ];
+        keep_top(&mut l, 2);
+        let mut ids: Vec<u32> = l.iter().map(|x| x.pid).collect();
+        // ordered by VRAM first, as the panels read it
+        assert_eq!(ids[0], 4);
+        ids.sort_unstable();
+        assert_eq!(ids, vec![1, 2, 3, 4]);
+        // a process at 0% CPU or 0 VRAM is never kept for those
+        let mut z = vec![p(1, 900, 0, 0.0), p(2, 5, 0, 0.0), p(3, 4, 0, 0.0)];
+        keep_top(&mut z, 1);
+        assert_eq!(z.iter().map(|x| x.pid).collect::<Vec<_>>(), vec![1]);
+    }
 
     #[test]
     fn cpu_share_between_two_readings() {
