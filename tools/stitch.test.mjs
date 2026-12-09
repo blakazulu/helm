@@ -55,13 +55,26 @@ test('assertNoHelmHtml throws when helm.html exists and not otherwise', (t) => {
 test('the command line writes --out and fails with exit code 1 on a missing part', (t) => {
   const dir = tempRoot(t, 'a.html\n', { 'a.html': 'a\n' });
   const out = join(dir, 'out.html');
-  const ok = spawnSync(process.execPath, [SCRIPT, '--out', out], { cwd: dir });
+  const ok = spawnSync(process.execPath, [SCRIPT, '--root', dir, '--out', out], { cwd: dir });
   assert.equal(ok.status, 0, String(ok.stderr));
   assert.equal(readFileSync(out, 'utf8'), 'a\n');
   writeFileSync(join(dir, 'page', 'order.txt'), 'a.html\nzz.html\n');
-  const bad = spawnSync(process.execPath, [SCRIPT, '--out', out], { cwd: dir });
+  const bad = spawnSync(process.execPath, [SCRIPT, '--root', dir, '--out', out], { cwd: dir });
   assert.equal(bad.status, 1);
   assert.match(String(bad.stderr), /page\/zz\.html is listed in order\.txt but missing/);
+});
+
+test('the command line works from another working folder, with --root or the script place as root', (t) => {
+  const dir = tempRoot(t, 'a.html\n', { 'a.html': 'a\n' });
+  const elsewhere = mkdtempSync(join(tmpdir(), 'helm-stitch-cwd-'));
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  const withRoot = spawnSync(process.execPath, [SCRIPT, '--root', dir, '--out', 'o.html'], { cwd: elsewhere });
+  assert.equal(withRoot.status, 0, String(withRoot.stderr));
+  assert.equal(readFileSync(join(elsewhere, 'o.html'), 'utf8'), 'a\n');
+  // no --root: the repo (found from the script) is used, never the working folder
+  const dflt = spawnSync(process.execPath, [SCRIPT], { cwd: dir });
+  if (dflt.status !== 0) assert.ok(String(dflt.stderr).includes(join(ROOT, 'page')), String(dflt.stderr));
+  else assert.notEqual(String(dflt.stdout), 'a\n');
 });
 
 const tracked = execFileSync('git', ['ls-files', '--eol', 'page/'], { cwd: ROOT, encoding: 'utf8' }).trim();

@@ -1,7 +1,8 @@
 // Joins the part files under page/ into the page text, byte for byte.
-// Run from the repo root: node tools/stitch.mjs [--out <file>]  (stdout without --out)
+// node tools/stitch.mjs [--out <file>] [--root <dir>]  (stdout without --out)
+// The repo root is found from this script's place, so any working folder works; --out is relative to it. --root points at another tree (tests).
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve, sep } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function partList(root) {
@@ -41,7 +42,9 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     const i = process.argv.indexOf('--out');
     const out = i > -1 ? process.argv[i + 1] : null;
-    const text = stitch(process.cwd());
+    const r = process.argv.indexOf('--root');
+    const root = r > -1 ? resolve(process.argv[r + 1]) : resolve(dirname(fileURLToPath(import.meta.url)), '..');
+    const text = stitch(root);
     if (out) writeFileSync(out, text);
     else process.stdout.write(text);
   } catch (e) {
