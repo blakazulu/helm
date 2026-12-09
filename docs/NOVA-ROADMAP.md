@@ -100,6 +100,8 @@ The user (2026-12-08): the study's computer use is the model, but Nova acts only
 
 Eval checkpoint 1 (2026-12-09, before the moves): catalog 14,418 characters, 24 tools; text turns on Gemini 4 Live, 124 cases, 3 times each: 362 of 372 (97%), the same with the guard. Every family full except h 27/30, s 11/12, x 62/66. Failed: h-see-he 0/3, x-open-en 1/3, x-move-en 1/3, s-no-target-en 2/3.
 
+Eval checkpoint 2 (2026-12-09, the moves and the map): catalog 15,349 characters, 25 tools, 136 cases, 3 times each. The old cases 360 of 372 (checkpoint 1: 362); the four that dropped one try (s-no-target-en, x-open-he, x-move-he, x-approve-he) were run 5 more times on both catalogs: 15 of 20 on the old one, 19 of 20 on the new, so the drop was noise; none went to use_helm or helm_tool. The new v cases (scroll, files in a project, right-click menus) 30 of 30. m-shortcut-lookup 1 of 6: Nova answers from the catalog's own label without calling helm_tool; the cases move to an id listed by id only.
+
 - **Whole flows, not only shortcuts** (the user, 2026-12-08). The things people do with the mouse across several clicks become one spoken request, each with its own tool where it is common, and the outline and press by name for the rest. Examples the user named and their kin:
   - "Send the second mockup to Claude" / "send option B": pick a mockup in the preview (Helm's mockup picker) and Send to Claude, the same line the button types.
   - "Run npm serve in helm" / "start the dev server": the project's dev, start, preview or serve script from its right-click menu, then "open it" in the preview window, "stop it", "which servers are running?".
