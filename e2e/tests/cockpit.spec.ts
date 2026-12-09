@@ -707,7 +707,8 @@ test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
     // other steps do not offer it
     await expect(sheet.locator('.ck-step [data-sh=hand]')).toHaveCount(1);
     // Hand to Claude from the failed step: a new Claude window gets the request, and the sheet closes
-    const logK = path.join(sandbox, '.helm-e2e', 'fake-k.jsonl');
+    // a log of its own: fake-k.jsonl is an earlier test's in this file's sandbox, with a start of its own
+    const logK = path.join(sandbox, '.helm-e2e', 'fake-kpull.jsonl');
     await useFake(page, logK);
     await failed.locator('[data-sh=hand]').click();
     await expect.poll(() => records(logK).find((r) => r.ev === 'start')?.args, { timeout: 30_000 }).toEqual(['pull the latest changes, commit all changes, then push']);
