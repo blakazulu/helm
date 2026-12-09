@@ -2,3 +2,5 @@
 lib/xterm/** -text
 # Tauri's build writes these with LF: a CRLF checkout would make it rewrite them, and the release build stops on changed files
 src-tauri/vendor/tauri/permissions/**/reference.md text eol=lf
+# Page parts are joined byte for byte: keep them LF on every checkout
+page/** text eol=lf
