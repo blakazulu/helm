@@ -48,13 +48,18 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     const t = tools.find((x) => x.name === 'helm_tool')!;
     expect(t, 'helm_tool is declared').toBeTruthy();
     expect(t.description.startsWith("More of Helm's tools")).toBe(true);
+    expect(t.description).toContain(' Map:\n__test: ');
     expect(t.parameters.properties.args.type).toBe('string');
     for (const k of await js<string[]>(page, 'Object.keys(NOVA_MAP)')) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,293 characters with helm_tool's head and no entries (2026-12-09)
+    // measured 15,349 characters with helm_tool's head and no entries (2026-12-09)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
   });
+  // without entries the head ends as a sentence, never in a bare "Map:"
+  const head = await js<string>(page, "(()=>{const k=Object.keys(NOVA_MAP),keep={};for(const x of k){keep[x]=NOVA_MAP[x];delete NOVA_MAP[x];}const d=novaTools(true).find(t=>t.name==='helm_tool').description;Object.assign(NOVA_MAP,keep);return d})()");
+  expect(head).not.toContain('Map:');
+  expect(head.endsWith('then with tool and args.')).toBe(true);
   // a call without a tool lists the names
   const l = await map(page, {});
   expect(l.ok).toBe(true);

@@ -17168,7 +17168,7 @@ const NOVA_TOOLS={
     decl:all=>({name:'helm_action',
       description:"Runs one of Helm's own actions, as its keyboard shortcut does. Without window, an action works on the front window. In [what it takes], w is window: one window's id, name or bar number; ws is window: several, or all. The actions (id: what it does [what it takes]):\n"+
         novaActs(all).filter(it=>!NOVA_RARE.has(it.id)).map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n')+
-        '\nAlso, by id (each does what its id says; direction or option as the id suggests): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
+        '\nAlso, by id (each does what its id says; direction or option as the id suggests; helm_tool with tool:<id> and details:true says what one takes): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
         window:{type:'array',items:{type:'string'},description:'Which windows: ids from list_windows ("w3"), names (a project, a file, claude, terminal) or numbers in the bar ("2"), or ["all"]. Leave out for the front window'},
         n:{type:'integer',description:'A number: the window for win.jump (1 to 9), the page for file.page, the result for search.peek'},
@@ -18951,7 +18951,8 @@ Object.assign(NOVA_TOOLS,{
    main? (the argument What Nova did shows)}. Entries answer in the shapes of every tool. The log: the entry's name
    (NOVA_MAP's own keys, else other), list, details or run, ok and ms; never arguments. */
 const NOVA_MAP={};
-const NOVA_MAP_HEAD="More of Helm's tools, one line each. To use one, call with tool and details:true to get what it does and its arguments, then with tool and args. Map:\n";
+/* the head reads whole with the map empty too: "Map:" only when lines follow */
+const NOVA_MAP_HEAD="More of Helm's tools, one line each. To use one, call with tool and details:true to get what it does and its arguments, then with tool and args.";
 const novaMapSchema=e=>JSON.stringify(e.decl?.parameters||{type:'object',properties:{}});
 /* null when args fit the schema; else one sentence naming the field. Types: string, integer, number, boolean, array
    (of strings); enum, required, minimum / maximum; fields the schema does not name are refused */
@@ -19008,7 +19009,7 @@ async function novaMapRun(a,ctx){
 }
 Object.assign(NOVA_TOOLS,{
   helm_tool:{
-    decl:()=>({name:'helm_tool',description:NOVA_MAP_HEAD+Object.keys(NOVA_MAP).map(k=>k+': '+NOVA_MAP[k].line).join('\n'),
+    decl:()=>({name:'helm_tool',description:NOVA_MAP_HEAD+(Object.keys(NOVA_MAP).length?' Map:\n'+Object.keys(NOVA_MAP).map(k=>k+': '+NOVA_MAP[k].line).join('\n'):''),
       parameters:{type:'object',properties:{tool:{type:'string'},details:{type:'boolean'},args:{type:'string',description:'Its arguments as a JSON object'}}}}),
     run:(a,ctx)=>novaMapRun(a,ctx)}});
 
