@@ -119,6 +119,10 @@ impl Answers {
             "helm_tool" => match entry {
                 "git" => entry_action == "pull" || entry_action == "switch",
                 "terminal" => entry_action == "stop",
+                // replace in files asks before it writes; its undo runs at once
+                "replace_in_files" => !args.get("args").and_then(Value::as_str)
+                    .and_then(|s| serde_json::from_str::<Value>(s).ok())
+                    .is_some_and(|v| v.get("undo").and_then(Value::as_bool) == Some(true)),
                 _ => false,
             },
             _ => false,
@@ -128,6 +132,7 @@ impl Answers {
             let phrase = format!("I approve {}", match name {
                 "helm_action" => id.to_string(),
                 "helm_tool" if entry == "git" => if entry_action == "pull" { "pulling helm" } else { "switching helm to dev" }.to_string(),
+                "helm_tool" if entry == "replace_in_files" => "replacing in 3 files".to_string(),
                 "helm_tool" => "stopping the command in the helm window".to_string(),
                 "ship" => "pushing helm".to_string(),
                 "scripts" => "stopping the helm server".to_string(),
@@ -764,6 +769,11 @@ mod tests {
         let stop = json!({ "tool": "terminal", "args": "{\"action\":\"stop\"}" });
         assert_eq!(a.answer("helm_tool", &stop)["needs_approval"], true);
         assert_eq!(a.answer("helm_tool", &stop), json!({ "ok": true }));
+        let rp = json!({ "tool": "replace_in_files", "args": "{\"find\":\"a\",\"replace\":\"b\"}" });
+        assert_eq!(a.answer("helm_tool", &rp)["needs_approval"], true);
+        assert_eq!(a.answer("helm_tool", &rp), json!({ "ok": true }));
+        let undo = json!({ "tool": "replace_in_files", "args": "{\"undo\":true}" });
+        assert_eq!(a.answer("helm_tool", &undo), json!({ "ok": true }));
         // ship: status and a run without a message answer at once; a run with a message asks first, then runs
         assert!(a.answer("ship", &json!({ "action": "status" }))["said"].is_string());
         let draft = a.answer("ship", &json!({ "action": "run", "project": "helm" }));

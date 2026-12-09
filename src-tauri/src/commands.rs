@@ -1275,6 +1275,69 @@ pub fn grep_cancel(state: tauri::State<'_, Arc<crate::grep::Greps>>, id: u64) {
     state.cancel(id);
 }
 
+// ---- replace in files (round 60 C) ------------------------------------------------
+//
+// Logged: counts and times only. Never a path, the find text or the replacement.
+
+type ReplaceState<'a> = tauri::State<'a, Arc<crate::replace::Replaces>>;
+
+/// The review of a replace: the search's files read again, their matches and what
+/// each becomes, the files that cannot change; kept in memory for `replace_apply`.
+#[tauri::command]
+pub async fn replace_plan(
+    state: ReplaceState<'_>,
+    opts: crate::grep::GrepOpts,
+    replace: String,
+    files: Vec<String>,
+) -> Result<crate::replace::Plan, String> {
+    let st = state.inner().clone();
+    blocking(move || {
+        timed_with("replace", "plan", OkLevel::Info, |kv| {
+            let p = st.plan(&opts, &replace, &files)?;
+            kv.num("files", p.files.len())
+                .num("locked", p.files.iter().filter(|f| !f.lock.is_empty()).count())
+                .num("matches", p.matches);
+            Ok(p)
+        })
+    })
+    .await?
+}
+
+/// Writes the ticked lines of the review `id` (files changed on disk since are left alone).
+#[tauri::command]
+pub async fn replace_apply(
+    state: ReplaceState<'_>,
+    id: u64,
+    picks: Vec<crate::replace::Pick>,
+) -> Result<crate::replace::Applied, String> {
+    let st = state.inner().clone();
+    blocking(move || {
+        timed_with("replace", "apply", OkLevel::Info, |kv| {
+            let a = st.apply(id, &picks)?;
+            kv.num("files", a.written)
+                .num("matches", a.matches)
+                .num("left", a.files.iter().filter(|f| f.st != "done" && f.st != "none").count());
+            Ok(a)
+        })
+    })
+    .await?
+}
+
+/// Puts back what the last replace wrote (files changed since are left alone).
+#[tauri::command]
+pub async fn replace_undo(state: ReplaceState<'_>) -> Result<crate::replace::Applied, String> {
+    let st = state.inner().clone();
+    blocking(move || {
+        timed_with("replace", "undo", OkLevel::Info, |kv| {
+            let a = st.undo();
+            kv.num("files", a.written)
+                .num("left", a.files.iter().filter(|f| f.st != "done").count());
+            Ok(a)
+        })
+    })
+    .await?
+}
+
 // ---- the machine, Android and jobs (round 10) -----------------------------------
 //
 // Logged: actions, counts, watts, process names and times. Never pairing codes,

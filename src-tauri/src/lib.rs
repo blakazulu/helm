@@ -38,6 +38,7 @@ mod perf;
 mod preview;
 mod pty;
 mod remote;
+mod replace;
 mod search;
 mod servers;
 mod settings;
@@ -351,6 +352,7 @@ pub fn run() {
         .manage(std::sync::Arc::new(media::Media::default()))
         .manage(std::sync::Arc::new(search::Names::default()))
         .manage(std::sync::Arc::new(grep::Greps::default()))
+        .manage(std::sync::Arc::new(replace::Replaces::default()))
         .manage(std::sync::Arc::new(clone::Clones::default()))
         .manage(std::sync::Arc::new(machine::Machine::default()))
         .manage(std::sync::Arc::new(android::Adb::default()))
@@ -588,6 +590,9 @@ pub fn run() {
             commands::index_info,
             commands::grep_start,
             commands::grep_cancel,
+            commands::replace_plan,
+            commands::replace_apply,
+            commands::replace_undo,
             commands::machine_info,
             commands::machine_sample,
             commands::machine_procs,
