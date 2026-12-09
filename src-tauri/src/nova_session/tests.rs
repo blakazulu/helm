@@ -5,6 +5,7 @@ use crate::nova_live::ToolCall;
 use base64::Engine;
 use serde_json::Value;
 use std::collections::VecDeque;
+use std::sync::Mutex;
 
 /// The text rung's model in tests: answers in turn (then "Good morning" / "Hi there."),
 /// 200 ms after the call; keeps every call (secret, model, body).
