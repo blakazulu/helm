@@ -148,6 +148,7 @@
       { "anchor": "/* ==================== demo samples", "tags": ["@previews", "@media"] },
       { "anchor": "/* ==================== viewers ====================", "tags": ["@previews"] },
       { "anchor": "/* ---- scoped keys: they act only where their scope has the keys", "tags": ["@hotkeys", "@files", "@devservers", "@cockpit"] },
+      { "anchor": "/* ---- media keys while a video is in front", "tags": ["@media", "@hotkeys"] },
       { "anchor": "/* ==================== scrollbars: one quiet overlay", "tags": ["@scrollbars"] },
       { "anchor": "/* ==================== media previews: images, video and audio", "tags": ["@media"] },
       { "anchor": "/* ==================== the board ====================", "tags": ["@board", "@windows"] },

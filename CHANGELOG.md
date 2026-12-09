@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Space, K, comma, period, L and M now control the video or audio preview in front even when you clicked its title bar or nothing at all; they still never act from a terminal, a text field, the sidebar or a button.
 - Nova can reopen the window you just closed (a Claude window comes back in its session), clear a terminal or stop what runs in it (asks first), and pull a project or switch its branch (both ask first).
 - Ask Nova "why is my PC slow?" or "how hot is the GPU?" and she reads Helm's machine numbers and the busiest programs. She can also pin a file to the board, copy a file's path, show it in Explorer or the sidebar, open its folder in a terminal, show a file's diff, open what you had open last, and make the text bigger or smaller.
 - Nova plays your videos and audio: play, pause, jump to a time, change the speed, loop, step a frame, mute, go to the next or previous file in the folder, or put two side by side and play both.

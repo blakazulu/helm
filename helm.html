@@ -3405,12 +3405,12 @@ const KEYS=[
   {id:'file.zoomfit',k:['F','|','0'],d:'Fit the picture to the window'},
   {id:'file.zoom1',k:['A','|','1'],d:'Show the picture at its actual size (100%)'},
   {id:'file.pan',k:['←','|','→','|','↑','|','↓'],d:'Move around a zoomed picture'},
-  {id:'file.play',k:['Space','|','K'],d:'Play or pause',s:'In a video or audio preview, while it has the keys'},
+  {id:'file.play',k:['Space','|','K'],d:'Play or pause',s:'While a video or audio preview is in front'},
   {id:'file.seek',k:['←','|','→'],d:'Back or forward 5 seconds',s:'In a video or audio preview. On the timeline or the waveform, a step of up to 5 seconds'},
   {id:'file.ends',k:['Home','|','End'],d:'To the start or the end',s:'On a video\'s timeline or an audio waveform'},
-  {id:'file.frame',k:[',','|','.'],d:'One frame back or forward',s:'In a video; in audio a tenth of a second'},
-  {id:'file.loop',k:['L'],d:'Loop on or off',s:'In a video or audio preview'},
-  {id:'file.mute',k:['M'],d:'Sound on or off',s:'In a video or audio preview'}]},
+  {id:'file.frame',k:[',','|','.'],d:'One frame back or forward',s:'While a video or audio preview is in front. In audio a tenth of a second'},
+  {id:'file.loop',k:['L'],d:'Loop on or off',s:'While a video or audio preview is in front'},
+  {id:'file.mute',k:['M'],d:'Sound on or off',s:'While a video or audio preview is in front'}]},
  {area:'Search',c:'#66D4CF',items:[
   {id:'search.names',k:['Shift','Shift'],d:'Search file names',s:'Two quick taps, no other key between them. Not inside a terminal, the editor or a text field unless Settings > Search allows it'},
   {id:'search.content',k:['Ctrl','Shift','F'],d:'Search in files',s:'Works from a terminal too. Again or Esc closes it'},
@@ -6370,6 +6370,43 @@ function fvKey(e){
   if(!REAL)return false;
   e.preventDefault();e.stopPropagation();if(!e.repeat)v.openApp();return true;
 }
+/* ---- media keys while a video is in front: Space, K, comma, period, L and M reach the video or audio preview that is
+   in front even when the focus is on the page, or on its window's title bar. In front = the open peek, else the
+   topmost file window, and only while it is really seen (not minimized or folded, its center on the page and not
+   covered by another window). Never from a terminal, a field, a button, the sidebar tree, a menu or the search bar,
+   and never while a sheet or question covers the page. Arrow keys stay inside the view. Its own bubble-phase
+   listener: the document's key chain is a capture-phase one, so this runs after the target's own handlers. */
+function mediaShown(v){
+  if(!fvMedia(v))return false;
+  const pk=peek&&peek.v===v,t=pk?null:tiles.find(x=>x.view===v),frame=pk?peek.card:t?.el;
+  if(!frame||(t&&(!hkLive(t)||away(t))))return false;
+  const r=(v.pv.el||v.el).getBoundingClientRect();if(r.width<1||r.height<1)return false;
+  const cx=r.left+r.width/2,cy=r.top+r.height/2;
+  if(cx<0||cy<0||cx>=innerWidth||cy>=innerHeight)return false;
+  const at=document.elementFromPoint(cx,cy);return !!at&&frame.contains(at);
+}
+function mediaFront(e){
+  const a=e.target,body=!a||a===document.body;
+  if(peek)return fvMedia(peek.v)&&mediaShown(peek.v)?peek.v:null;
+  const v=fvTarget(e);if(v&&mediaShown(v))return v;
+  if(!body)return null;
+  const fs=tiles.filter(t=>t.kind==='file'&&t.view&&hkLive(t)&&!away(t)).sort((x,y)=>(+y.el.style.zIndex||0)-(+x.el.style.zIndex||0));
+  for(const t of fs)if(mediaShown(t.view))return t.view;
+  return null;
+}
+/* keys: file.play file.frame file.loop file.mute */
+function mediaKey(e){
+  if(e.ctrlKey||e.altKey||e.metaKey||e.isComposing||e.defaultPrevented||hkCovered()||dialogOpen||menu)return false;
+  const k=e.key;if(!(k===' '||k==='k'||k==='K'||k===','||k==='.'||k==='l'||k==='L'||k==='m'||k==='M'))return false;
+  if(e.repeat&&k!==','&&k!=='.')return false;
+  const a=e.target;
+  if(a?.closest?.('.xterm,#tree,.menu,.spot,button,a,[role=button],[role=slider],[role=menu]')||a?.matches?.(HK_FIELD))return false;
+  const v=mediaFront(e);if(!v)return false;
+  if(a&&a!==document.body){const fr=peek&&peek.v===v?peek.card:tiles.find(x=>x.view===v)?.el;if(!v.el.contains(a)&&!fr?.contains(a))return false;}
+  if(!v.pv.key(e))return false;
+  e.preventDefault();return true;
+}
+document.addEventListener('keydown',e=>{if(!e.defaultPrevented)mediaKey(e);});
 /* keys: prev.reload prev.nav
    F5 reloads the page of the preview window, Alt+Left and Alt+Right go back and forward in it: only while that
    window has the keys (the focus is in it, or nothing has it and it is in front). They press its own buttons.
