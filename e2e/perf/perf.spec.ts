@@ -30,6 +30,8 @@ const EXE = process.env.HELM_E2E_EXE || APP_EXE;
  *    back, page long tasks (over 50 ms) and the longest gap between frames.
  *
  * The results print to the console and go to perf.json in the test's output folder.
+ * `npm run e2e:perf` also runs startup.spec.ts (startup times); run one alone with
+ * `npx playwright test --project=perf perf/perf.spec.ts` (or perf/startup.spec.ts).
  *
  * Switches (environment variables, for one run): HELM_PERF_IDLE_S (idle seconds), HELM_PERF_NOVA=0 (Nova hidden), HELM_PERF_NOVA_SIZE (her
  * size in px), HELM_PERF_PROFILE=1 (a CPU profile of the page's main thread over the idle window, `idle.cpuprofile`, and the running

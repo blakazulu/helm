@@ -92,13 +92,15 @@ function endSandboxProcesses(sandbox: string, pid: number | undefined, exe: stri
  * `args` command-line arguments (such as Helm's own `--deelevate-failed`), `exe` another build
  * of the app (only the performance run uses one).
  * The page is reloaded once with listeners attached, so console errors from
- * startup are caught too.
+ * startup are caught too. `reload` false skips that reload and returns as soon as the
+ * page is found (only the startup measurement uses it: it times the first load).
  */
 export async function launchApp(
   sandbox: string,
   extraEnv: Record<string, string> = {},
   args: string[] = [],
   exe: string = APP_EXE,
+  reload = true,
 ): Promise<{ app: HelmApp; stop: () => Promise<void> }> {
   if (!fs.existsSync(exe)) throw new Error(`No app build at ${exe}. The build-app setup project makes it.`);
   fs.rmSync(path.join(sandbox, '.helm-e2e', 'webview', 'EBWebView', 'DevToolsActivePort'), { force: true });
@@ -155,7 +157,7 @@ export async function launchApp(
       if (m.type() === 'error') consoleErrors.push(m.text());
     });
     page.on('pageerror', (e) => consoleErrors.push(String(e)));
-    await page.reload({ waitUntil: 'load' });
+    if (reload) await page.reload({ waitUntil: 'load' });
     return { app: { page, browser: b, pid: child.pid!, sandbox, consoleErrors, cdpPort: port }, stop };
   } catch (e) {
     // what the app had come to: the pages DevTools saw and the end of its log (no page contents)
