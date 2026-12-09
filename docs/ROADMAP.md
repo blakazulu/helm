@@ -65,7 +65,7 @@ Ordered by value. Sources: `docs/NOVA-ROADMAP.md`, `docs/STRESS.md`, `docs/TODO.
 3. **Hebrew by voice.** Google hears short Hebrew commands as other languages. A rules line did not help; try a language hint in the session setup or a Hebrew-leaning rung, and measure with the audio eval.
 4. **Room in Nova's tool catalog.** The catalog is 18,273 of its 20,000-character budget (2026-12-09). The map (`helm_tool`) already holds the rare tools; each new entry takes room, so watch the number as Nova grows.
 5. **Drop file paths from the logs of the sidebar file operations** (rename, delete, new folder, paste, drag and transfer lines). Nova's file tools reuse them, so they break the logging rule today.
-6. **A question must not be taken as a request** ("How do I open a terminal?" opens one). Add eval cases for it.
+6. **A question must not be taken as a request** ("How do I open a terminal?" opens one). The rule is in and the eval has `z-how-open-en` and `z-how-open-he`; the z family was full at checkpoint 3 (2026-12-09). Watch it in real talks.
 7. **Release memory after floods and first use.** The renderer holds 984 MB two minutes after a 10-minute flood, and about 49,000 DOM nodes stay alive after first use of Spotlight, the Control center and previews. Not leaks, but cap or release the cached parts.
 8. **Profile the looping animations on the real app** (lines under glass windows make the blur recompute each frame). Every animation keeps its exact look; only the cost may change.
 9. **Test a real full disk** (stress only simulated write errors).
