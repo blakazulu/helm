@@ -11,7 +11,7 @@ import { mediaFiles } from '../fixtures/media';
  * a scroll area with no name, or a right-click target whose menu she cannot read is a hole in what she can do. This
  * walks Helm's controls in a set of states and fails on each of them, naming the element (tag, class, region) in the
  * message, so a new feature cannot leave Nova behind. The fix is always the same: give the control an aria-label (or a
- * visible text), the layer a row in SEE_REGIONS (helm.html), the scroll area a row in SEE_SCROLLS. Only SEE_OUT (a
+ * visible text), the layer a row in SEE_REGIONS (page/), the scroll area a row in SEE_SCROLLS. Only SEE_OUT (a
  * terminal's screen, the key tips, what is hidden from screen readers) stays out of the scan; never pass a state by
  * leaving a control out of it.
  *

@@ -1,7 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { REPO } from '../fixtures/paths';
+import { pageSource } from '../fixtures/page';
 import { expect, test } from '../fixtures';
 
 /**
@@ -279,7 +277,7 @@ bodies.push(['every way to the old Google AI keys section opens Nova with its ke
   await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
   await page.locator('.prefs [data-navq]').fill('');
   // texts that named the section name Nova now
-  expect(fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8')).not.toMatch(/Settings &gt; Google AI keys|Settings > Google AI keys/);
+  expect(pageSource()).not.toMatch(/Settings &gt; Google AI keys|Settings > Google AI keys/);
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);

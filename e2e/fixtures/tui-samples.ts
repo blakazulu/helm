@@ -1,5 +1,5 @@
 /**
- * Claude Code screens for the cockpit's screen reader (AGP in helm.html).
+ * Claude Code screens for the cockpit's screen reader (AGP in page/script).
  *
  * The `real*` samples were captured from Claude Code 2.1.332 running in a Helm
  * terminal in the e2e sandbox, using local slash commands only (no prompt was

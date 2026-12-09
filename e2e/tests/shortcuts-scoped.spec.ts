@@ -1,8 +1,7 @@
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { REPO } from '../fixtures/paths';
+import { pageSource } from '../fixtures/page';
 import { expect, test } from '../fixtures';
-import fs from 'node:fs';
 
 /**
  * The fixed keys that act in one place only (round 39 B, task 3):
@@ -401,8 +400,8 @@ test.describe('scoped keys (demo)', { tag: ['@demo', '@hotkeys', '@files', '@dev
 });
 
 test.describe('scoped keys are named', { tag: ['@demo', '@hotkeys'] }, () => {
-  test('every scoped id has a handler comment in helm.html', () => {
-    const src = fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8');
+  test('every scoped id has a handler comment in the page', () => {
+    const src = pageSource();
     const named = new Set<string>();
     for (const m of src.matchAll(/keys:((?:\s+[a-z]+\.[a-z0-9-]+)+)/g)) for (const id of m[1].trim().split(/\s+/)) named.add(id);
     for (const id of ['file.view', 'file.pin', 'file.app', 'prev.reload', 'prev.nav', 'app.sections', 'agent.tabs', 'file.window'])

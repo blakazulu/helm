@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { REPO } from '../fixtures/paths';
+import { pageSource } from '../fixtures/page';
 import { expect, test } from '../fixtures';
 
 /** Gives the first terminal the keys with a real click on a blank spot (its bottom row, right of the middle): the middle
@@ -41,9 +42,9 @@ function runnerElevated(): boolean {
   }
 }
 
-/** Every id named by a "keys:" comment in helm.html (the handlers' side of the table). */
+/** Every id named by a "keys:" comment in the page (the handlers' side of the table). */
 function handlerIds(): string[] {
-  const src = fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8');
+  const src = pageSource();
   const ids = new Set<string>();
   for (const m of src.matchAll(/keys:((?:\s+[a-z]+\.[a-z0-9-]+)+)/g)) for (const id of m[1].trim().split(/\s+/)) ids.add(id);
   return [...ids].sort();
@@ -461,7 +462,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
       // The new keys are listed
       for (const id of ['app.settings', 'app.shortcuts']) await expect(page.locator(`.prefs .hk[data-key="${id}"]`)).toHaveCount(1);
 
-      // Every listed key exists: each id has a "keys:" comment on its handler in helm.html, and every comment names a listed id
+      // Every listed key exists: each id has a "keys:" comment on its handler in the page (page/), and every comment names a listed id
       const ids = table.map((r) => r.id).sort();
       expect(new Set(ids).size).toBe(ids.length);
       expect(handlerIds()).toEqual(ids);

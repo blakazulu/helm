@@ -1,4 +1,4 @@
-# Wraps helm.html in a full document (doctype + utf-8 + viewport)
+# Wraps the page (the part files under page/, joined by tools/stitch.mjs) in a full document (doctype + utf-8 + viewport)
 # and writes the result to -Out. Default: dist/index.html (the Tauri frontendDist).
 # The page loads lib/ from its own folder, so a page written elsewhere gets a fresh copy of it.
 # A relative -Out is resolved against the repo root, not the current folder.
@@ -7,7 +7,13 @@ $root = Split-Path $PSScriptRoot -Parent
 if (-not [System.IO.Path]::IsPathRooted($Out)) { $Out = Join-Path $root $Out }
 $dir = Split-Path $Out -Parent
 if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Force $dir | Out-Null }
-$src  = Get-Content (Join-Path $root 'helm.html') -Raw -Encoding utf8
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw 'Node is needed to build the page' }
+$tmp = [System.IO.Path]::GetTempFileName()
+try {
+  & node (Join-Path $PSScriptRoot 'stitch.mjs') --out $tmp
+  if ($LASTEXITCODE -ne 0) { throw 'Could not stitch the page from page/ (see the message above)' }
+  $src = [System.IO.File]::ReadAllText($tmp, [System.Text.UTF8Encoding]::new($false))
+} finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
 $head = '<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1"></head><body>'
 Set-Content $Out ($head + $src + '</body></html>') -Encoding utf8NoBOM
 $lib = Join-Path $root 'lib'

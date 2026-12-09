@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { REPO } from '../fixtures/paths';
+import { pageSource } from '../fixtures/page';
 
 /**
  * Helm starts and opens terminals without the internet: the terminal library (xterm) is part of Helm (`lib/xterm`),
@@ -40,7 +41,7 @@ test.describe('offline (files)', { tag: ['@demo', '@boot'] }, () => {
     }
     expect(fs.readFileSync(path.join(REPO, 'lib', 'xterm', 'LICENSE'), 'utf8')).toContain('xterm.js authors');
     // the page loads nothing from elsewhere at the start
-    const html = fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8');
+    const html = pageSource();
     expect([...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1])).toEqual(Object.keys(FILES).map((n) => 'lib/xterm/' + n));
   });
 });

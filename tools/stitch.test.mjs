@@ -84,9 +84,12 @@ test('partsAreLf', { skip: tracked ? false : 'page/ has no tracked files yet (Ta
   }
 });
 
-// The proof of the cut (Task 2 of the page split): deleted together with helm.html in Task 3.
-const BASE = '65b730409e5f2d065d106ef099c0994de8a8eacc';
-test('the stitched page equals helm.html at BASE', () => {
-  const base = execFileSync('git', ['show', `${BASE}:helm.html`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64e6 });
-  assert.equal(stitch(ROOT) === base, true);
+test('pageShape: the real page has the expected frame', () => {
+  const page = stitch(ROOT);
+  assert.ok(page.startsWith('<title>Helm</title>\n<style>\n'));
+  assert.ok(page.endsWith('</script>\n'));
+  const lines = page.split('\n');
+  const styleEnd = lines.indexOf('</style>');
+  assert.ok(styleEnd > 0);
+  assert.equal(lines.slice(styleEnd + 1).filter((l) => l === '<script>').length, 1);
 });

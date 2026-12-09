@@ -1,6 +1,6 @@
 ---
 paths:
-  - "helm.html"
+  - "page/**"
   - "src-tauri/**"
 ---
 

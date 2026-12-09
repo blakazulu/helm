@@ -1,17 +1,18 @@
-// Builds the website's demo: site/demo/index.html is helm.html in a full document (like build-web.ps1), with
-// site-before.js in front of it and site-scene.js after it, plus a copy of lib/. Netlify runs this on every deploy
-// (netlify.toml), so the demo on the site is always the current helm.html. site/demo/ is git-ignored.
+// Builds the website's demo: site/demo/index.html is the page (stitched from page/, see tools/stitch.mjs) in a full
+// document (like build-web.ps1), with site-before.js in front of it and site-scene.js after it, plus a copy of lib/.
+// Netlify runs this on every deploy (netlify.toml), so the demo on the site is always the current page. site/demo/ is git-ignored.
 // Run: node tools/build-site.mjs
 import { realpathSync } from 'node:fs';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stitch } from './stitch.mjs';
 
 const TOOLS = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(TOOLS, '..');
 
-/** What site-before.js and site-scene.js use in helm.html, as it is written there. */
+/** What site-before.js and site-scene.js use in the page (page/), as it is written there. */
 export const NEEDS = [
   'function startDemo(){',
   'function closeTile(t,nova){',
@@ -27,10 +28,10 @@ export const NEEDS = [
   "className='banner'",
 ];
 
-/** Throws when helm.html lost something the scripts use, so a rename stops the deploy instead of breaking the demo. */
+/** Throws when the page lost something the scripts use, so a rename stops the deploy instead of breaking the demo. */
 export function checkSource(html) {
   const missing = NEEDS.filter((n) => !html.includes(n));
-  if (missing.length) throw new Error('helm.html no longer has: ' + missing.join(', '));
+  if (missing.length) throw new Error('the page no longer has: ' + missing.join(', '));
 }
 
 export function wrap(html, before, scene) {
@@ -60,7 +61,7 @@ export function startedAs(script) {
 /** Builds the demo from `root` into `out` (see checkOut). */
 export async function build({ root, out }) {
   const target = checkOut(out);
-  const html = await readFile(join(root, 'helm.html'), 'utf8');
+  const html = stitch(root);
   checkSource(html);
   const before = await readFile(join(TOOLS, 'site-before.js'), 'utf8');
   const scene = await readFile(join(TOOLS, 'site-scene.js'), 'utf8');

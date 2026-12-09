@@ -6,7 +6,7 @@
  *   npm run e2e:affected -- --base <ref>     changes since <ref>
  *   npm run e2e:affected -- --working        only uncommitted changes (and untracked files)
  *   npm run e2e:area -- windows sidebar      chosen areas (the @ is optional)
- *   npm run check:tags                       every test has @app/@demo and an area tag; the helm.html anchors hold
+ *   npm run check:tags                       every test has @app/@demo and an area tag; the page parts in page/order.txt are all mapped
  *
  * Flags: --dry (print the selection and test counts, run nothing), --rust (also run `cargo test` for the
  * changed Rust modules; without it the command is printed), --no-e2e (with --rust: Rust only),
@@ -18,8 +18,9 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertNoHelmHtml, partList } from '../tools/stitch.mjs';
 
 const E2E = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(E2E, '..');
@@ -27,9 +28,11 @@ const MAP = JSON.parse(readFileSync(join(E2E, 'areas.json'), 'utf8'));
 const AREAS = Object.keys(MAP.areas);
 const KNOWN = new Set([...AREAS, '@app', '@demo', MAP.smoke]);
 const PW = join(E2E, 'node_modules', '@playwright', 'test', 'cli.js');
+/** Started from the command line (and not imported by a test)? */
+const MAIN = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
 /* ---- arguments ---- */
-const argv = process.argv.slice(2);
+const argv = MAIN ? process.argv.slice(2) : [];
 const opt = { base: 'origin/master', working: false, dry: false, rust: false, e2e: true, area: null, check: false, pw: [] };
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
@@ -53,22 +56,37 @@ const sh = (cmd, args, o = {}) => {
 const git = (...args) => sh('git', args);
 const fail = (msg) => { console.error(`\n${msg}`); process.exit(1); };
 
-/* ---- helm.html regions ---- */
-function htmlRegions() {
-  const lines = readFileSync(join(ROOT, MAP.html.file), 'utf8').split(/\r?\n/);
+/* ---- page parts (page/order.txt) and what areas.json says about each ---- */
+/** The parts of the page in order, each with its tags (html.parts of areas.json); errors when the two disagree or helm.html exists. */
+export function pageParts(root = ROOT, map = MAP) {
   const errors = [];
-  const regions = [{ name: 'head', start: 1, tags: MAP.html.head }];
-  for (const r of MAP.html.regions) {
-    const hits = [];
-    lines.forEach((l, i) => { if (l.trimStart().startsWith(r.anchor)) hits.push(i + 1); });
-    if (hits.length !== 1) { errors.push(`anchor ${JSON.stringify(r.anchor)} found ${hits.length} times (needs exactly 1)`); continue; }
-    const prev = regions[regions.length - 1];
-    if (hits[0] <= prev.start) errors.push(`anchor ${JSON.stringify(r.anchor)} (line ${hits[0]}) is not after ${JSON.stringify(prev.name)} (line ${prev.start})`);
-    regions.push({ name: r.anchor, start: hits[0], tags: r.tags, stress: !!r.stress });
+  try { assertNoHelmHtml(root); } catch (e) { errors.push(e.message); }
+  let listed = [];
+  try { listed = partList(root); } catch (e) { errors.push(e.message); }
+  const byFile = new Map();
+  for (const p of map.html.parts ?? []) {
+    if (byFile.has(p.file)) errors.push(`html.parts names ${p.file} twice`);
+    byFile.set(p.file, p);
   }
-  regions.forEach((r, i) => { r.end = i + 1 < regions.length ? regions[i + 1].start - 1 : lines.length; });
-  for (const r of regions) for (const t of r.tags) if (!AREAS.includes(t)) errors.push(`region ${JSON.stringify(r.name)} has unknown tag ${t}`);
-  return { regions, errors };
+  const inOrder = new Set(listed);
+  for (const f of listed) if (!byFile.has(f)) errors.push(`page/${f} is in page/order.txt but has no entry in areas.json html.parts`);
+  for (const f of byFile.keys()) if (!inOrder.has(f)) errors.push(`areas.json html.parts names ${f}, which is not in page/order.txt`);
+  const parts = [];
+  for (const f of listed) {
+    const p = byFile.get(f);
+    if (!p) continue;
+    for (const t of p.tags) if (!(t in map.areas)) errors.push(`html.parts ${f} has unknown tag ${t}`);
+    parts.push({ file: f, tags: p.tags, stress: !!p.stress });
+  }
+  return { parts, errors };
+}
+
+/** The tags a changed file under page/ asks for, or why it needs the full suite. */
+export function tagsForChange(file, parts) {
+  if (file === 'page/order.txt') return { full: 'page/order.txt: changes what the page is made of' };
+  const part = parts.find((p) => file === 'page/' + p.file);
+  if (part) return { tags: part.tags, stress: part.stress };
+  return { full: `${file}: not a part listed in areas.json html.parts` };
 }
 
 /* ---- the tag check: every test has a world (@app/@demo) and an area tag, and only known tags ---- */
@@ -89,8 +107,9 @@ function listTests(grep) {
 
 function check() {
   const errors = [];
-  const { errors: anchorErrors } = htmlRegions();
-  errors.push(...anchorErrors);
+  const { parts, errors: partErrors } = pageParts();
+  errors.push(...partErrors);
+  for (const t of MAP.html.head ?? []) if (!AREAS.includes(t)) errors.push(`html.head has unknown tag ${t}`);
   for (const [f, v] of Object.entries(MAP.rust)) if (v !== 'full') for (const t of v.tags) if (!AREAS.includes(t)) errors.push(`rust ${f}: unknown tag ${t}`);
   for (const f of sh('git', ['ls-files', 'src-tauri/src/*.rs']).split('\n').filter(Boolean))
     if (!MAP.rust[f.split('/').pop()]) errors.push(`${f} is not in areas.json "rust"`);
@@ -103,7 +122,7 @@ function check() {
   }
   for (const p of ['app', 'demo']) if (!tests.some((t) => t.project === p && t.tags.includes(MAP.smoke))) errors.push(`no ${MAP.smoke} test in ${p}`);
   if (errors.length) fail(`Tag check failed:\n  ${errors.join('\n  ')}`);
-  console.log(`Tag check: ${tests.length} tests, all with an area tag; ${MAP.html.regions.length} helm.html anchors in order.`);
+  console.log(`Tag check: ${tests.length} tests, all with an area tag; ${parts.length} page parts in order.`);
   return tests;
 }
 
@@ -152,7 +171,7 @@ function select({ files }) {
   const add = (t, why) => { if (!tags.has(t)) tags.set(t, new Set()); tags.get(t).add(why); };
   const full = [], none = [], rust = new Set(), stress = new Set();
   let rustAll = false;
-  let html = null;
+  let page = null;
   for (const [file, hunks] of files) {
     const rule = RULES.find((r) => r.re.test(file));
     if (!rule) { full.push(`${file}: not in e2e/areas.json`); continue; }
@@ -170,14 +189,12 @@ function select({ files }) {
       continue;
     }
     if (rule.tags === 'html') {
-      html ??= htmlRegions();
-      if (html.errors.length) { full.push(`${file}: areas.json anchors are stale (${html.errors[0]})`); continue; }
-      const ranges = hunks ?? [[1, Infinity]];
-      for (const [a, b] of ranges) for (const r of html.regions) if (r.start <= b && r.end >= a) {
-        const label = r.name === 'head' ? 'head' : r.name.replace(/^\/\*\s*[-=]+\s*/, '').replace(/\s*[-=]+\s*(\*\/)?$/, '').replace(/\($/, '()');
-        r.tags.forEach((x) => add(x, `${file}:${a}${b !== a ? '-' + b : ''} [${label}]`));
-        if (r.stress) stress.add(`${file} [${label}]`);
-      }
+      page ??= pageParts();
+      if (page.errors.length) { full.push(`${file}: areas.json html.parts is stale (${page.errors[0]})`); continue; }
+      const r = tagsForChange(file, page.parts);
+      if (r.full) { full.push(r.full); continue; }
+      r.tags.forEach((x) => add(x, file));
+      if (r.stress) stress.add(file);
       continue;
     }
     rule.tags.forEach((x) => add(x, file));
@@ -215,29 +232,33 @@ function runRust(mods, all) {
 }
 
 /* ---- main ---- */
-if (opt.check) { check(); process.exit(0); }
+if (MAIN) main();
 
-if (opt.area) {
-  const bad = opt.area.filter((t) => !AREAS.includes(t) && t !== MAP.smoke);
-  if (!opt.area.length || bad.length) fail(`Pick areas from: ${AREAS.map((t) => t.slice(1)).join(' ')}${bad.length ? `\nUnknown: ${bad.join(' ')}` : ''}`);
-  console.log(`Areas: ${opt.area.join(' ')}`);
-  process.exit(runE2E(opt.area));
-}
+function main() {
+  if (opt.check) { check(); process.exit(0); }
 
-if (!opt.noCheck) check();
-const ch = changes();
-const sel = select(ch);
-console.log(`\nChanges since ${ch.from}: ${ch.files.size} file(s)`);
-if (sel.none.length) console.log(`  no tests for: ${sel.none.join(', ')}`);
-let status = 0;
-if (sel.full.length) {
-  console.log(`\nFull suite, because the map cannot place:\n  ${sel.full.join('\n  ')}`);
-} else {
-  console.log(`\nAreas:`);
-  for (const [t, why] of [...sel.tags].sort()) console.log(`  ${t.padEnd(13)} ${[...why].join('; ')}`);
-  console.log(`  ${MAP.smoke.padEnd(13)} always`);
+  if (opt.area) {
+    const bad = opt.area.filter((t) => !AREAS.includes(t) && t !== MAP.smoke);
+    if (!opt.area.length || bad.length) fail(`Pick areas from: ${AREAS.map((t) => t.slice(1)).join(' ')}${bad.length ? `\nUnknown: ${bad.join(' ')}` : ''}`);
+    console.log(`Areas: ${opt.area.join(' ')}`);
+    process.exit(runE2E(opt.area));
+  }
+
+  if (!opt.noCheck) check();
+  const ch = changes();
+  const sel = select(ch);
+  console.log(`\nChanges since ${ch.from}: ${ch.files.size} file(s)`);
+  if (sel.none.length) console.log(`  no tests for: ${sel.none.join(', ')}`);
+  let status = 0;
+  if (sel.full.length) {
+    console.log(`\nFull suite, because the map cannot place:\n  ${sel.full.join('\n  ')}`);
+  } else {
+    console.log(`\nAreas:`);
+    for (const [t, why] of [...sel.tags].sort()) console.log(`  ${t.padEnd(13)} ${[...why].join('; ')}`);
+    console.log(`  ${MAP.smoke.padEnd(13)} always`);
+  }
+  if (sel.rust.size || sel.rustAll) status = runRust(sel.rust, sel.rustAll) || status;
+  if (sel.stress.size) console.log(`\nStress reminder: terminal, pty, watcher or search code changed (${[...sel.stress].join(', ')}).\n  Run \`npm run stress\` only when asked to.`);
+  if (opt.e2e) status = runE2E(sel.full.length ? null : [...sel.tags.keys(), MAP.smoke]) || status;
+  process.exit(status);
 }
-if (sel.rust.size || sel.rustAll) status = runRust(sel.rust, sel.rustAll) || status;
-if (sel.stress.size) console.log(`\nStress reminder: terminal, pty, watcher or search code changed (${[...sel.stress].join(', ')}).\n  Run \`npm run stress\` only when asked to.`);
-if (opt.e2e) status = runE2E(sel.full.length ? null : [...sel.tags.keys(), MAP.smoke]) || status;
-process.exit(status);

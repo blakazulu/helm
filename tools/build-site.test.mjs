@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { NEEDS, build, checkOut, checkSource, startedAs, wrap } from './build-site.mjs';
+import { stitch } from './stitch.mjs';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -16,13 +17,24 @@ function tempDir(t) {
   return dir;
 }
 
-test('checkSource accepts the real helm.html', () => {
-  checkSource(readFileSync(join(ROOT, 'helm.html'), 'utf8'));
+/** A minimal page tree in a temp root: page/order.txt, head, one script part with the given text, tail, and the lib the build copies. */
+function pageTree(dir, scriptText) {
+  mkdirSync(join(dir, 'page', 'script'), { recursive: true });
+  mkdirSync(join(dir, 'lib', 'xterm'), { recursive: true });
+  writeFileSync(join(dir, 'lib', 'xterm', 'xterm.js'), '/* xterm */');
+  writeFileSync(join(dir, 'page', 'order.txt'), 'head.html\nscript/010-a.js\ntail.html\n');
+  writeFileSync(join(dir, 'page', 'head.html'), '<title>Helm</title>\n<script>\n');
+  writeFileSync(join(dir, 'page', 'script', '010-a.js'), scriptText);
+  writeFileSync(join(dir, 'page', 'tail.html'), '</script>\n');
+}
+
+test('checkSource accepts the real stitched page', () => {
+  checkSource(stitch(ROOT));
 });
 
 test('checkSource names everything that is missing', () => {
   const html = NEEDS.join('\n').replace('function closeTile(t,nova){', 'function shutTile(t){');
-  assert.throws(() => checkSource(html), { message: 'helm.html no longer has: function closeTile(t,nova){' });
+  assert.throws(() => checkSource(html), { message: 'the page no longer has: function closeTile(t,nova){' });
 });
 
 test('wrap puts before, Helm and the scene in that order, and hides the page from search engines', () => {
@@ -47,13 +59,29 @@ test('build rebuilds the folder and copies lib', async (t) => {
   assert.ok(!existsSync(join(out, 'stale.txt')));
 });
 
+test('build() on a page tree writes site/demo/index.html that contains the stitched text', async (t) => {
+  const dir = tempDir(t);
+  const root = join(dir, 'root');
+  const out = join(dir, 'demo');
+  pageTree(root, NEEDS.join('\n') + '\n');
+  await build({ root, out });
+  const built = readFileSync(join(out, 'index.html'), 'utf8');
+  assert.ok(built.includes(stitch(root)));
+  assert.ok(existsSync(join(out, 'lib/xterm/xterm.js')));
+});
+
+test('checkSource still names a missing NEEDS entry against the stitched text', (t) => {
+  const root = join(tempDir(t), 'root');
+  pageTree(root, NEEDS.filter((n) => n !== 'function closeTile(t,nova){').join('\n') + '\n');
+  assert.throws(() => checkSource(stitch(root)), /no longer has: function closeTile\(t,nova\)\{/);
+});
+
 test('a missing name fails the build and keeps the last output', async (t) => {
   const dir = tempDir(t);
   const badRoot = join(dir, 'root');
   const out = join(dir, 'demo');
-  mkdirSync(badRoot);
   mkdirSync(out);
-  writeFileSync(join(badRoot, 'helm.html'), NEEDS.filter((n) => n !== 'function closeTile(t,nova){').join('\n'));
+  pageTree(badRoot, NEEDS.filter((n) => n !== 'function closeTile(t,nova){').join('\n') + '\n');
   writeFileSync(join(out, 'index.html'), 'last good');
   await assert.rejects(build({ root: badRoot, out }), /no longer has: function closeTile/);
   assert.equal(readFileSync(join(out, 'index.html'), 'utf8'), 'last good');

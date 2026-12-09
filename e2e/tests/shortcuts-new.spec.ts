@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { REPO } from '../fixtures/paths';
+import { pageSource } from '../fixtures/page';
 import { expect, test } from '../fixtures';
 
 /**
@@ -311,7 +311,7 @@ test.describe('new shortcuts (demo)', { tag: ['@demo', '@hotkeys', '@windows', '
 
 test.describe('every handled key is listed', { tag: ['@demo', '@hotkeys', '@settings'] }, () => {
   test('every id a "keys:" comment names is in KEYS, and every KEYS id has a handler comment', async ({ preview }) => {
-    const src = fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8');
+    const src = pageSource();
     const named = new Set<string>();
     for (const m of src.matchAll(/keys:((?:\s+[a-z]+\.[a-z0-9-]+)+)/g)) for (const id of m[1].trim().split(/\s+/)) named.add(id);
     const listed = await js<string[]>(preview.page, 'KEYS.flatMap(g=>g.items.map(it=>it.id))');

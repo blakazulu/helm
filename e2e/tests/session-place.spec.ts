@@ -7,7 +7,7 @@ import { sandboxData, sandboxLogs, logFiles } from '../fixtures/paths';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
 /**
- * A Claude session opened again comes back where its window last was, at its last size (helm.html: plcFor, plcNote,
+ * A Claude session opened again comes back where its window last was, at its last size (page/: plcFor, plcNote,
  * plcSession). Kept by session id, so also after its window closed and after a restart. Sandbox mode skips the saved
  * terminal layout, but not this: it only acts when a session is opened again, and each sandbox starts with none.
  */

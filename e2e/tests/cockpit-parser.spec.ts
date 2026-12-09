@@ -1,13 +1,11 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { REPO } from '../fixtures/paths';
+import { pageSource } from '../fixtures/page';
 import * as S from '../fixtures/tui-samples';
 
 /**
- * Unit tests for the cockpit's screen reader (AGP in helm.html), on captured
+ * Unit tests for the cockpit's screen reader (AGP in page/script), on captured
  * Claude Code screens (e2e/fixtures/tui-samples.ts). AGP is pure (no DOM, no
- * globals), so it runs here in Node, cut from helm.html between its markers.
+ * globals), so it runs here in Node, cut from the stitched page between its markers.
  * Tagged @demo so it runs with the demo project (no app or page needed).
  */
 type Parsed = {
@@ -24,10 +22,10 @@ type Parsed = {
   gone: boolean;
 };
 const AGP = (() => {
-  const src = fs.readFileSync(path.join(REPO, 'helm.html'), 'utf8');
+  const src = pageSource();
   const a = src.indexOf('/* @agp-start');
   const b = src.indexOf('/* @agp-end */');
-  if (a < 0 || b < a) throw new Error('AGP markers not found in helm.html');
+  if (a < 0 || b < a) throw new Error('AGP markers not found in the page');
   return new Function(src.slice(a, b) + ';return AGP;')() as {
     screen: (lines: string[]) => Parsed;
     term: (lines: string[]) => { url: string; prompt: boolean };

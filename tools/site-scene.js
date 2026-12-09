@@ -1,5 +1,5 @@
 /* The website's demo (site/demo): the opening scene. Runs after Helm's own script; tools/build-site.mjs adds it and
-   checks that the names it uses are still in helm.html (NEEDS there: keep both in step).
+   checks that the names it uses are still in the page, page/ (NEEDS there: keep both in step).
    Claude's question comes first: Claude has the full height on the right, with two terminals on the left, or one
    terminal and a folded sidebar when the page is narrower than 1100 px. Ready means the windows are still and Claude's
    answers are on screen. Anything that goes wrong, or takes 10 s, ends in Helm's normal demo instead ('fallback').

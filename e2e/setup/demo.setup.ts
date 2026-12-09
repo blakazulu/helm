@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { REPO } from '../fixtures/paths';
 
-// Builds _preview.html from helm.html once per run.
+// Builds _preview.html from the page (page/, stitched) once per run.
 setup('build the demo page', () => {
   execFileSync(
     'pwsh',
