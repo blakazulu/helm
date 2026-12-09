@@ -607,8 +607,9 @@ mbodies.push(['media compare puts two files side by side and plays both', async 
   const names = [a, b].map((f) => f.split(/[\\/]/).pop()!);
   await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='file'&&fvMedia(t.view)).length`), { timeout: 20_000 }).toBe(2);
   for (const n of names) expect((await media(page, { action: 'mute', window: [n], to: 'on' })).said).toBe('Sound is off.');
-  // a click in the page first: the browser plays audio only after one (in Helm the talk's own click gives it)
-  await page.locator('section.tile.k-file .audv .au-t').first().click();
+  // a click in the page first: the browser plays audio only after one (in Helm the talk's own click gives it). On the
+  // audio window's art, which keeps its size: at half the board with the Inspector open the title shrinks to nothing
+  await page.locator('section.tile.k-file .audv .au-art').first().click();
   const p = await media(page, { action: 'play', window: names });
   expect(p, JSON.stringify(p)).toEqual({ ok: true, said: `Playing in ${names[0]} and ${names[1]}.` });
   expect(await js(page, `tiles.filter(t=>t.kind==='file'&&fvMedia(t.view)).every(t=>fvMedia(t.view).p.p.playing)`)).toBe(true);
