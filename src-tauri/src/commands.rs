@@ -23,7 +23,7 @@ use crate::fsops::{self, DirEntry, Stat, TextFile};
 use crate::git::{self, Status};
 use crate::locks;
 use crate::logging::{
-    self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_slow, timed_with,
+    self, LogEntry, OkLevel, timed, timed_maybe_missing, timed_names, timed_slow, timed_with,
 };
 use crate::nova;
 use crate::nova_samples;
@@ -607,8 +607,8 @@ pub async fn clip_write(paths: Vec<String>, cut: bool) -> Result<(), String> {
 #[tauri::command]
 pub async fn transfer_plan(dest: String, paths: Vec<String>) -> Result<Vec<String>, String> {
     blocking(move || {
-        timed_with("transfer", "plan", OkLevel::Info, |kv| {
-            kv.str("dest", &dest).num("items", paths.len());
+        timed_names("transfer", "plan", OkLevel::Info, |kv| {
+            kv.num("items", paths.len());
             let clashes = transfer::plan(&dest, &paths)?;
             kv.num("clashes", clashes.len());
             Ok(clashes)
@@ -627,10 +627,8 @@ pub async fn transfer_run(
     on_progress: Channel<Progress>,
 ) -> Result<TransferSummary, String> {
     blocking(move || {
-        timed_with("transfer", "run", OkLevel::Info, |kv| {
-            kv.str("dest", &dest)
-                .num("items", items.len())
-                .num("cut", cut);
+        timed_names("transfer", "run", OkLevel::Info, |kv| {
+            kv.num("items", items.len()).num("cut", cut);
             let mut last = Instant::now() - Duration::from_secs(1);
             let mut on = |p: &Progress| {
                 if p.error.is_some()
@@ -646,8 +644,8 @@ pub async fn transfer_run(
                 .num("moved", s.moved)
                 .num("skipped", s.skipped)
                 .num("failed", s.failed.len());
-            for f in &s.failed {
-                tracing::warn!(area = "transfer", reason = f.as_str(), "item not pasted");
+            for _ in &s.failed {
+                tracing::warn!(area = "transfer", "item not pasted");
             }
             Ok(s)
         })
@@ -663,8 +661,7 @@ pub async fn fs_recycle(window: tauri::WebviewWindow, path: String) -> Result<()
     // Helm's window owns any prompt Windows shows (0: none known).
     let owner = window.hwnd().map(|h| h.0 as isize).unwrap_or(0);
     blocking(move || {
-        timed_with("files", "recycle", OkLevel::Info, |kv| {
-            kv.str("path", &path);
+        timed_names("files", "recycle", OkLevel::Info, |_kv| {
             fileops::recycle(&path, owner)
         })
     })
@@ -675,8 +672,7 @@ pub async fn fs_recycle(window: tauri::WebviewWindow, path: String) -> Result<()
 #[tauri::command]
 pub async fn fs_delete(path: String) -> Result<(), String> {
     blocking(move || {
-        timed_with("files", "delete permanently", OkLevel::Info, |kv| {
-            kv.str("path", &path);
+        timed_names("files", "delete permanently", OkLevel::Info, |_kv| {
             fileops::delete_permanent(&path)
         })
     })
@@ -687,12 +683,7 @@ pub async fn fs_delete(path: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn fs_rename(path: String, name: String) -> Result<String, String> {
     blocking(move || {
-        timed_with("files", "rename", OkLevel::Info, |kv| {
-            kv.str("path", &path);
-            let to = fileops::rename(&path, &name)?;
-            kv.str("to", &to);
-            Ok(to)
-        })
+        timed_names("files", "rename", OkLevel::Info, |_kv| fileops::rename(&path, &name))
     })
     .await?
 }
@@ -704,12 +695,7 @@ pub async fn fs_rename(path: String, name: String) -> Result<String, String> {
 pub async fn fs_new_folder(dir: String, name: Option<String>) -> Result<String, String> {
     blocking(move || match &name {
         Some(n) => nova_made("folder", 0, || fileops::new_folder_named(&dir, n)),
-        None => timed_with("files", "new folder", OkLevel::Info, |kv| {
-            kv.str("dir", &dir);
-            let p = fileops::new_folder(&dir)?;
-            kv.str("path", &p);
-            Ok(p)
-        }),
+        None => timed_names("files", "new folder", OkLevel::Info, |_kv| fileops::new_folder(&dir)),
     })
     .await?
 }
@@ -748,12 +734,7 @@ pub async fn fs_new_file(
             let text = text.as_deref().unwrap_or_default();
             nova_made("file", text.len(), || fileops::new_file_named(&dir, n, text))
         }
-        None => timed_with("files", "new file", OkLevel::Info, |kv| {
-            kv.str("dir", &dir);
-            let p = fileops::new_file(&dir)?;
-            kv.str("path", &p);
-            Ok(p)
-        }),
+        None => timed_names("files", "new file", OkLevel::Info, |_kv| fileops::new_file(&dir)),
     })
     .await?
 }

@@ -92,6 +92,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - Every control and menu item with a shortcut now shows its current keys: the bar's right-click menu (Arrange, Minimize, Fold, Close, Fold all), the window lights (Close, Minimize or Fold, Fill the board), the bar's window buttons (Ctrl+Shift+1 to 9), the sidebar, rail, top bar and cockpit buttons, Drift, Nova, the board's "Claude here" and the sidebar's Paste. When you change a shortcut in Settings, all of them show the new keys.
 - Settings > Keyboard shortcuts now lists every key Helm has: the picture keys (+, -, F, 0, A, 1, arrows), the video and audio keys (Space, K, arrows, comma, period, L, M, Home, End), the welcome tour's arrows, Right arrow into a sub-menu, Enter in the PDF page, folder, preview address and tray fields, Shift+PageUp and PageDown and right-click in a terminal, and holding Ctrl to see the keys.
 - A shortcut you changed whose keys now belong to one of Helm's newer keys (for example Alt+1 to 9, now the file view's tabs) goes back to its default, and Helm says so once after it starts.
+- The log no longer records file and folder names or paths for the sidebar's file actions (delete, rename, new file, new folder, paste and drag): each line keeps the action, the count of items and the time, and a failed action says it failed without its reason, which names the item. The error you see on screen is unchanged.
 
 ### Fixed
 

@@ -9807,9 +9807,9 @@ async function deleteNow(paths,permanent,out,approved){
   }
   const done=[],failed=[];
   for(const p of paths){
-    log.info('files',permanent?'delete permanently':'delete',{path:p});
+    log.info('files',permanent?'delete permanently':'delete');
     try{await (permanent?desktop.helm.deletePermanent(p):desktop.helm.recycle(p));done.push(p);}
-    catch(e){log.warn('files','delete failed',{path:p,reason:e.message});failed.push([p,e.message]);}
+    catch(e){log.warn('files','delete failed');failed.push([p,e.message]);}
   }
   if(n>1)log.info('files','delete done',{items:n,deleted:done.length,failed:failed.length});
   /* the windows and the peek too, even a peek that opened while the delete ran (a click's peek comes a moment later) */
@@ -9826,7 +9826,7 @@ async function deleteNow(paths,permanent,out,approved){
 async function newFolderIn(dir){
   let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFolder(dir));}catch(e){toast(e.message,4000);return;}
   if(!p)return;
-  log.info('files','new folder',{path:p});
+  log.info('files','new folder');
   await showPasted(dir);const r=rowFor(p);if(!r)return;
   selectRow(p);r.scrollIntoView({block:'nearest'});startRename(r);
 }
@@ -9834,7 +9834,7 @@ async function newFolderIn(dir){
 async function newFileIn(dir){
   let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFile(dir));}catch(e){toast(e.message,4000);return;}
   if(!p)return;
-  log.info('files','new file',{path:p});
+  log.info('files','new file');
   await showPasted(dir);const r=rowFor(p);if(!r)return;
   selectRow(p);r.scrollIntoView({block:'nearest'});startRename(r);
 }
@@ -9857,9 +9857,9 @@ function startRename(row){
     /* the subfolders open under a folder being renamed open again under its new name */
     const opened=[...row.parentElement.querySelectorAll('.row.dir.open')].map(r=>r.dataset.path);
     try{np=await withBusy([deepOp(p)],()=>desktop.helm.rename(p,v));if(!np)throw new Error('');}
-    catch(e){busy=false;if(e.message){log.info('files','rename refused',{path:p,reason:e.message});await failToast(e.message,old,[p]);}
+    catch(e){busy=false;if(e.message){log.info('files','rename refused');await failToast(e.message,old,[p]);}
       if(blur||done||!e.message){end();return;}inp.focus();return;}
-    end();log.info('files','rename',{path:p,to:np});
+    end();log.info('files','rename');
     followMove(p,np);
     await reloadDir(FS.parent(p));
     for(const o of opened)await rowFor(np+o.slice(p.length))?._open?.(); /* parents come first */
@@ -9922,7 +9922,7 @@ let sideDrag=null,sideDropEffect='none';
     if(pasting){toast('A paste is still running');return;}
     /* a move leaves out what is in d already */
     const go=(copy?its:its.filter(s=>FS.norm(FS.parent(s.path))!==FS.norm(d))).map(s=>s.path);
-    log.info('files',copy?'drag copy':'drag move',go.length>1?{items:go.length,path:go[0],dest:d}:{path:go[0],dest:d});
+    log.info('files',copy?'drag copy':'drag move',{items:go.length});
     transferInto(d,go,!copy,copy?'drag copy':'drag move');});
   /* a sidebar drag ends with any drop or dragend anywhere, and any other drag starts clean (a row replaced
      mid-drag never sends its dragend) */

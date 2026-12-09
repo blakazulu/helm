@@ -681,7 +681,19 @@ pub fn timed_with<T>(
     ok: OkLevel,
     f: impl FnOnce(&mut Fields) -> Result<T, String>,
 ) -> Result<T, String> {
-    timed_core(area, action, ok, SLOW_MS, false, f)
+    timed_core(area, action, ok, SLOW_MS, false, false, f)
+}
+
+/// `timed_with` for a sidebar file action or a paste: a failure is logged
+/// without its words, because they name the item ("X is already there", "Could
+/// not delete X"). The page still gets them as the error.
+pub fn timed_names<T>(
+    area: &str,
+    action: &str,
+    ok: OkLevel,
+    f: impl FnOnce(&mut Fields) -> Result<T, String>,
+) -> Result<T, String> {
+    timed_core(area, action, ok, SLOW_MS, false, true, f)
 }
 
 /// `timed_with` for an action whose usual time is well above `SLOW_MS`
@@ -693,7 +705,7 @@ pub fn timed_slow<T>(
     slow_ms: u128,
     f: impl FnOnce(&mut Fields) -> Result<T, String>,
 ) -> Result<T, String> {
-    timed_core(area, action, ok, slow_ms, false, f)
+    timed_core(area, action, ok, slow_ms, false, false, f)
 }
 
 /// `timed_with` for a question whose answer may be "not there" (a stat, a
@@ -705,7 +717,7 @@ pub fn timed_maybe_missing<T>(
     ok: OkLevel,
     f: impl FnOnce(&mut Fields) -> Result<T, String>,
 ) -> Result<T, String> {
-    timed_core(area, action, ok, SLOW_MS, true, f)
+    timed_core(area, action, ok, SLOW_MS, true, false, f)
 }
 
 fn timed_core<T>(
@@ -714,6 +726,7 @@ fn timed_core<T>(
     ok: OkLevel,
     slow_ms: u128,
     missing_ok: bool,
+    private: bool,
     f: impl FnOnce(&mut Fields) -> Result<T, String>,
 ) -> Result<T, String> {
     let mut kv = Fields::default();
@@ -725,6 +738,7 @@ fn timed_core<T>(
         (Err(e), _) if missing_ok && e.starts_with("ENOENT") => {
             tracing::debug!(area = area, kv = %kv, "{action} not found")
         }
+        (Err(_), _) if private => tracing::error!(area = area, kv = %kv, "{action} failed"),
         (Err(e), _) => {
             tracing::error!(area = area, kv = %kv, reason = e.as_str(), "{action} failed")
         }
