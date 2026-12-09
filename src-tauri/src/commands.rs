@@ -699,32 +699,61 @@ pub async fn fs_rename(path: String, name: String) -> Result<String, String> {
 
 /// Creates "New folder" (or the next free "New folder (n)") in `dir`; with
 /// `name` (Nova's New folder), that folder, refused when the name is taken.
+/// Nova's is logged by its kind only (never the folder, the name or the path).
 #[tauri::command]
 pub async fn fs_new_folder(dir: String, name: Option<String>) -> Result<String, String> {
-    blocking(move || {
-        timed_with("files", "new folder", OkLevel::Info, |kv| {
+    blocking(move || match &name {
+        Some(n) => nova_made("folder", 0, || fileops::new_folder_named(&dir, n)),
+        None => timed_with("files", "new folder", OkLevel::Info, |kv| {
             kv.str("dir", &dir);
-            let p = match &name {
-                Some(n) => fileops::new_folder_named(&dir, n)?,
-                None => fileops::new_folder(&dir)?,
-            };
+            let p = fileops::new_folder(&dir)?;
             kv.str("path", &p);
             Ok(p)
-        })
+        }),
     })
     .await?
 }
 
-/// Creates an empty "New file" (or the next free "New file (n)") in `dir`.
+/// Nova's New file and New folder, logged without the folder, the name, the
+/// path, the text or the refusal (whose words name the item): the kind, the
+/// text's size, ok and ms only.
+fn nova_made(
+    kind: &str,
+    bytes: usize,
+    make: impl FnOnce() -> Result<String, String>,
+) -> Result<String, String> {
+    let t0 = Instant::now();
+    let r = make();
+    let ms = t0.elapsed().as_millis() as u64;
+    if r.is_ok() {
+        tracing::info!(area = "files", kind, bytes, ms, "nova made an item");
+    } else {
+        tracing::warn!(area = "files", kind, bytes, ms, "nova could not make an item");
+    }
+    r
+}
+
+/// Creates an empty "New file" (or the next free "New file (n)") in `dir`; with
+/// `name` (Nova's New file), that file with `text` in it, refused when the name
+/// is taken (never written over). Nova's is logged by its kind and the text's
+/// size only (never the folder, the name, the path or the text).
 #[tauri::command]
-pub async fn fs_new_file(dir: String) -> Result<String, String> {
-    blocking(move || {
-        timed_with("files", "new file", OkLevel::Info, |kv| {
+pub async fn fs_new_file(
+    dir: String,
+    name: Option<String>,
+    text: Option<String>,
+) -> Result<String, String> {
+    blocking(move || match &name {
+        Some(n) => {
+            let text = text.as_deref().unwrap_or_default();
+            nova_made("file", text.len(), || fileops::new_file_named(&dir, n, text))
+        }
+        None => timed_with("files", "new file", OkLevel::Info, |kv| {
             kv.str("dir", &dir);
             let p = fileops::new_file(&dir)?;
             kv.str("path", &p);
             Ok(p)
-        })
+        }),
     })
     .await?
 }

@@ -1,5 +1,5 @@
 //! Sidebar file actions, the way Explorer does them (Tauri only): Delete to the
-//! Recycle Bin, permanent delete, rename and New folder.
+//! Recycle Bin, permanent delete, rename, New folder and New file.
 //!
 //! Safety rules, because these are the user's files:
 //! - Delete goes to the Recycle Bin through the shell (`IFileOperation` with
@@ -213,6 +213,36 @@ pub fn new_file(dir: &str) -> Result<String, String> {
         }
     }
     Err("Could not create the file: too many named New file".into())
+}
+
+/// Creates the file `name` in `dir` with `text` in it (Nova's New file: the name
+/// is said, not typed afterwards) and returns its path. The name is cleaned as
+/// Rename does; a name that is taken is refused, never written over: the file
+/// is made with `create_new`, so one that appears meanwhile is refused too. A
+/// file that could not take its text is removed again (it was made just now).
+pub fn new_file_named(dir: &str, name: &str, text: &str) -> Result<String, String> {
+    use std::io::Write;
+    let name = clean_name(name)?;
+    if !long_path(dir).is_dir() {
+        return Err(format!("The folder {} is not there", name_of(dir)));
+    }
+    let p = join(dir, &name);
+    if fs::symlink_metadata(long_path(&p)).is_ok() {
+        return Err(format!("{name} is already there"));
+    }
+    let mut f = match fs::OpenOptions::new().write(true).create_new(true).open(long_path(&p)) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+            return Err(format!("{name} is already there"));
+        }
+        Err(e) => return Err(say(e, "create the file")),
+    };
+    if let Err(e) = f.write_all(text.as_bytes()).and_then(|()| f.flush()) {
+        drop(f);
+        let _ = fs::remove_file(long_path(&p));
+        return Err(say(e, "write the file"));
+    }
+    Ok(p)
 }
 
 // ---- permanent delete -------------------------------------------------------
@@ -509,6 +539,39 @@ mod tests {
         assert_eq!(b, s(&d.path().join("New file (3)")));
         assert!(Path::new(&b).is_file());
         assert!(new_file(&s(&d.path().join("missing"))).is_err());
+    }
+
+    #[test]
+    fn a_named_new_file_gets_its_text_and_never_replaces_anything() {
+        let d = tempfile::tempdir().unwrap();
+        let root = s(d.path());
+        let a = new_file_named(&root, "test.txt", "hello\nשלום\n").unwrap();
+        assert_eq!(a, s(&d.path().join("test.txt")));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "hello\nשלום\n");
+        // no text: an empty file; no extension is fine
+        let b = new_file_named(&root, "Makefile", "").unwrap();
+        assert_eq!(fs::read(&b).unwrap().len(), 0);
+        // taken (any case, or by a folder): refused, the old file keeps its text
+        assert_eq!(
+            new_file_named(&root, "TEST.txt", "other").unwrap_err(),
+            "TEST.txt is already there"
+        );
+        assert_eq!(fs::read_to_string(&a).unwrap(), "hello\nשלום\n");
+        fs::create_dir(d.path().join("sub")).unwrap();
+        assert!(new_file_named(&root, "sub", "x").is_err());
+        assert!(d.path().join("sub").is_dir());
+        // bad names and a missing folder: refused, nothing made
+        for bad in ["", "  ", "a/b.txt", "a\\b.txt", "..", "a:b", "what?.txt", "nul", "CON.txt", "lpt1.log"] {
+            assert!(new_file_named(&root, bad, "x").is_err(), "{bad:?}");
+        }
+        assert!(new_file_named(&root, &"x".repeat(256), "x").is_err());
+        assert!(new_file_named(&s(&d.path().join("missing")), "x.txt", "x").is_err());
+        let mut names: Vec<String> = fs::read_dir(d.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["Makefile", "sub", "test.txt"]);
     }
 
     #[test]
