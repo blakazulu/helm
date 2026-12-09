@@ -18249,7 +18249,7 @@ Object.assign(NOVA_TOOLS,{
 const NOVA_SEE_CTRLS=60,NOVA_SEE_CHARS=2500,NOVA_SEE_VAL=60,NOVA_SEE_NAME=48,NOVA_USE_WAIT=500,NOVA_SEE_WINS=6;
 /* refs of the last outline (ref -> element), the next number, and the question an approved press opened */
 const NOVA_SEE={refs:new Map(),n:0,cover:null};
-const NOVA_USE_ACTS=['press','type','pick','toggle'];
+const NOVA_USE_ACTS=['press','type','pick','toggle','scroll'];
 const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=switch],[role=checkbox],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=option],[role=radio],[role=link]';
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
@@ -18368,6 +18368,13 @@ function seeScan(o={}){
     const x=seeCtrl(c);if(!x.name){unnamed++;continue;}
     x.g=g;g.ctrls.push(x);
   }
+  /* the scroll areas that can scroll (SEE_SCROLLS), last in their group: kind scroll, state its place (seeScrollAt) */
+  const seen=new Set();
+  for(const S of SEE_SCROLLS)for(const el of document.querySelectorAll(S.sel)){
+    if(seen.has(el)||!seeScrollShown(el,S))continue;seen.add(el);
+    const g=groups.find(x=>x.el.contains(el))||other,name=ndCut(S.name(el),NOVA_SEE_NAME);if(!name)continue;
+    g.ctrls.push({el,kind:'scroll',name,ctx:'',alt:'',st:[seeScrollAt(el)],val:null,raw:'',g});
+  }
   if(other.ctrls.length)groups.push(other);
   return{groups,unnamed,modal:groups.find(g=>g.R.id==='dialog')||null};
 }
@@ -18399,17 +18406,20 @@ function seeText(s,gs,where){
   NOVA_SEE.refs=new Map();NOVA_SEE.n=0;
   const lines=[];let n=0,chars=0,cut=false;
   for(const g of gs){
-    const parts=[];let left=0;
+    const parts=[],scr=[];let left=0;
     for(const x of g.ctrls){
-      if(n>=NOVA_SEE_CTRLS||chars>=NOVA_SEE_CHARS){left++;continue;}
+      /* a scroll area is a few words and the way to move a long list: never cut by the caps */
+      const sc=x.kind==='scroll';
+      if(!sc&&(n>=NOVA_SEE_CTRLS||chars>=NOVA_SEE_CHARS)){left++;continue;}
       const r='b'+(NOVA_SEE.n+1),f=seeFmt(r,x);
-      if(chars+f.length+1>NOVA_SEE_CHARS){left++;chars=NOVA_SEE_CHARS;continue;}
-      NOVA_SEE.n++;NOVA_SEE.refs.set(r,x.el);parts.push(f);n++;chars+=f.length+1;
+      if(!sc&&chars+f.length+1>NOVA_SEE_CHARS){left++;chars=NOVA_SEE_CHARS;continue;}
+      NOVA_SEE.n++;NOVA_SEE.refs.set(r,x.el);(sc?scr:parts).push(f);n++;chars+=f.length+1;
     }
-    if(!parts.length&&!g.info&&!g.answers&&!left&&g.R.id!=='window')continue;
+    if(!parts.length&&!scr.length&&!g.info&&!g.answers&&!left&&g.R.id!=='window')continue;
     let line=g.label+(g.info?' ('+g.info+')':'')+':'+(parts.length?' '+parts.join(' '):'');
     if(g.answers)line+=' Claude asks you something here ('+novaS(g.answers,'answer','answers')+'); only you answer it.';
     if(left){line+=' and '+left+' more';cut=true;}
+    if(scr.length)line+=' '+scr.join(' ');
     lines.push(line);chars+=g.label.length+2;
   }
   if(!where){
@@ -18476,7 +18486,7 @@ const NOVA_PRESS_ASK=[
   {sel:'[data-act="nova-discard"],[data-act="nv-dlg-discard"]',verb:'discarding'},
   /* What Nova did's Clear (both talks go) */
   {sel:'[data-nd-a="yes"]',verb:'clearing'}];
-const SEE_TERMY=/(?:terminal|shell|console|powershell|cmd|bash|claude)|טרמינל|מסוף|קלוד/i;
+const SEE_TERMY=/\b(?:terminal|shell|console|powershell|cmd|bash|claude)\b|טרמינל|מסוף|קלוד/i;
 const SEE_TERM='Nova never types into a terminal. To give Claude text, use send_to_claude; a paste into a terminal is helm_action term.paste.';
 function seeNever(el,act){
   if(el.closest('.xterm'))return SEE_TERM;
@@ -18493,7 +18503,7 @@ function seeAsk(x){
   return{tool:'use_helm',key:['use_helm',verb,x.name,x.g.short].join('|'),act,words:novaSubject(novaWordsOf(act,[x.name]),1)};
 }
 /* the control a call names: {x} (seeCtrl with its group) or {error, choices?} */
-const SEE_FITS={type:['field'],pick:['select'],toggle:['switch','checkbox']};
+const SEE_FITS={type:['field'],pick:['select'],toggle:['switch','checkbox'],scroll:['scroll']};
 /* novaScore, but a name under 6 letters ("Push") only by its letters (whole, a start or a part), never by a
    sound-alike skeleton ("api.ts" sounds like "push" there) */
 const seeScore=(q,n)=>{const v=novaScore(q,n),a=novaNorm(q),b=novaNorm(n);
@@ -18563,27 +18573,158 @@ function seeDid(act,x,want,text,opt){
   if(act==='toggle')return seeCtrl(el).st.includes('on')===want;
   return false;
 }
+/* ---- Nova's moves: scroll and right-click menus ----
+   The scroll move (spec "Nova uses all of Helm", piece 1). seeScan lists every scroll area that can scroll as a control
+   of kind scroll, named by what it holds (SEE_SCROLLS), its state the place it is at (seeScrollAt: "Page 4 of 12",
+   "Rows 40 to 62 of 180", "At the top", "At the bottom", "About 40% down"). use_helm scroll moves one with scrollBy or
+   scrollTo (instant, so the answer is where it ended), by a page (a view's height less a tenth), a line or n pages;
+   at the end already it says so and nothing moves. The scroll handlers stay as they are: QSB sees the scroll event
+   and draws its bar as for a wheel. A terminal is scrolled by helm_action term.scroll and a preview frame's page is
+   another document: both are refused with the way that works. Never logged: the area's name. */
+const SEE_SCROLLS=[
+  {sel:'#tree',name:()=>'sidebar files'},
+  {sel:'.pdfv',name:()=>'PDF pages'},
+  {sel:'.sp-vs,.sp-names',name:()=>'search results'},
+  {sel:'.pf-body',name:el=>el.closest('.ccs')?'control center section':el.closest('.ck-ship')?'ship section':'Settings section'},
+  {sel:'.ck-body',name:()=>'cockpit tab'},
+  /* the Inspector's body is clipped to nothing while the panel is closed */
+  {sel:'.insp-in',name:()=>'Inspector',ok:el=>el.parentElement.offsetWidth>8},
+  {sel:'.md,.diff,.sbs,.docv,.grid',name:()=>'file'},
+  {sel:'.dk-body',name:()=>'dock window'},
+  {sel:'.nd-b',name:()=>'What Nova did'}];
+const seeScrollable=el=>el.scrollHeight-el.clientHeight>1||el.scrollWidth-el.clientWidth>1;
+const seeScrollShown=(el,S)=>seeShown(el)&&!el.closest(SEE_OUT)&&seeScrollable(el)&&(!S.ok||S.ok(el));
+/* where a scroll area is: the page of a PDF (the one at the middle of the view, as the viewer's page box counts it),
+   the sidebar's rows in view, else the top, the bottom or a percent */
+function seeScrollAt(el){
+  const max=el.scrollHeight-el.clientHeight;
+  if(el.classList.contains('pdfv')){
+    const pg=[...el.children].filter(c=>c.classList.contains('pg')),N=pg.length;
+    if(N){let a=0;
+      if(el.scrollTop+el.clientHeight<el.scrollHeight-2){const y=el.scrollTop+el.clientHeight*.5;let b=N-1;
+        while(a<b){const m=(a+b+1)>>1;if(pg[m].offsetTop<=y)a=m;else b=m-1;}}
+      else a=N-1;
+      return 'Page '+(a+1)+' of '+N;}}
+  if(el.id==='tree'){
+    const rs=visRows(),n=rs.length,r=el.getBoundingClientRect();
+    if(n){
+      /* the rows are in order down the page: the first whose bottom is under the top, the last whose top is above the bottom */
+      let lo=0,hi=n;while(lo<hi){const m=(lo+hi)>>1;if(rs[m].getBoundingClientRect().bottom>r.top+1)hi=m;else lo=m+1;}
+      const first=lo;hi=n;while(lo<hi){const m=(lo+hi)>>1;if(rs[m].getBoundingClientRect().top<r.bottom-1)lo=m+1;else hi=m;}
+      if(lo>first)return 'Rows '+(first+1)+' to '+lo+' of '+n;}}
+  if(max<=1||el.scrollTop<=1)return 'At the top';
+  if(el.scrollTop>=max-1)return 'At the bottom';
+  return 'About '+Math.round(100*el.scrollTop/max)+'% down';
+}
+/* direction: up, down, top or bottom; amount: 'page', 'line' or a number of pages. Answers where it is now */
+async function seeScroll(el,direction,amount){
+  const max=el.scrollHeight-el.clientHeight;
+  if(max<=1)return 'It does not scroll up or down.';
+  const down=direction==='down'||direction==='bottom';
+  if(down?el.scrollTop>=max-1:el.scrollTop<=1)return 'Already at the '+(down?'bottom':'top')+'.';
+  if(direction==='top')el.scrollTo({top:0,behavior:'instant'});
+  else if(direction==='bottom')el.scrollTo({top:max,behavior:'instant'});
+  else{const page=Math.max(40,el.clientHeight*.9),by=amount==='line'?48:amount==='page'?page:page*amount;
+    el.scrollBy({top:down?by:-by,behavior:'instant'});}
+  await seeFrame();await seeFrame();
+  return seeScrollAt(el);
+}
+const SEE_DIRS=['up','down','top','bottom'];
+const SEE_SCROLL_TERM='Nova scrolls a terminal with helm_action term.scroll.',SEE_SCROLL_FRAME='Helm does not scroll the page inside a preview.';
+/* use_helm scroll: the area a ref or name picks, else the only one in where's region (or in front of Helm); {x} or {error} */
+function seeScrollFind(a){
+  const where=novaStr(a.where);
+  if(novaStr(a.ref)||novaStr(a.name)){
+    const f=seeFind(a,'scroll');if(f.error)return f;
+    return f.x.kind==='scroll'?f:{error:seeQ(f.x.name)+' does not scroll. Call see_helm and use a scroll area.'};}
+  const s=seeScan({rows:true});
+  let gs=seeWhere(s,where);if(gs?.error)return gs;
+  if(s.modal)gs=(gs||[s.modal]).filter(g=>g===s.modal);
+  let cands=seeCtrls(gs||seeDefault(s)).filter(c=>c.kind==='scroll');
+  if(!cands.length&&!gs)cands=seeCtrls(s.groups).filter(c=>c.kind==='scroll');
+  if(!cands.length)return{error:'Nothing '+(where?'there':'Helm shows')+' scrolls right now.'};
+  /* a file with its Inspector open: the file's own area is the one meant, the Inspector's by its name */
+  if(cands.length>1&&cands.filter(c=>c.name!=='Inspector').length===1)cands=cands.filter(c=>c.name!=='Inspector');
+  if(cands.length>1)return{error:'More than one area scrolls. Which one?',choices:cands.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in '+c.g.short)};
+  return{x:cands[0],s};
+}
+/* use_helm {action:'scroll'}: {ok,said} or {error, choices?} */
+async function seeUseScroll(a,ctx){
+  const dir=novaStr(a.direction).toLowerCase()||'down';
+  if(!SEE_DIRS.includes(dir))return{error:'Say up, down, top or bottom.'};
+  const am=String(a.amount??'').trim().toLowerCase();let amount='page';
+  if(am==='line')amount='line';
+  else if(am&&am!=='page'){amount=parseFloat(am);if(!(amount>0&&amount<=50)||!/^[\d.]+(?:\s*pages?)?$/.test(am))return{error:'Say page, line or a number of pages.'};}
+  /* a terminal or a preview named instead of an area: refused with the way that works */
+  if(!novaStr(a.ref)){
+    const said=novaStr(a.where)||novaStr(a.name),w=said?novaWins(said,false):null;
+    if(SEE_TERMY.test(novaStr(a.name)+' '+novaStr(a.where))||(w&&!w.error&&w.ts[0]?.term))return{error:SEE_SCROLL_TERM};
+    if(w&&!w.error&&w.ts[0]?.kind==='preview')return{error:SEE_SCROLL_FRAME};}
+  const f=seeScrollFind(a);if(f.error)return f;
+  const el=f.x.el,m=seeModal();
+  if(m&&!m.contains(el))return{error:novaBusy};
+  if(ctx)ctx.win=tiles.find(t=>t.el.contains(el))||null;
+  const said=await seeScroll(el,dir,amount);
+  if(ctx?.cancelled)return novaOff;
+  return{ok:true,said};
+}
+/* the folder see_helm {folder} names: the path from the sidebar folder, else a project's name and the rest, else the
+   name of a folder the sidebar lists. Reveals it (a hidden sidebar comes back) and opens it. {row} or {error, choices?} */
+async function seeFolderOpen(folder,ctx){
+  const sep=FS.sep,top=String(rootPath).replace(/[\\/]+$/,'');
+  const q=folder.replace(/\\/g,'/').replace(/^\.?\/+|\/+$/g,'');
+  const abs=/^(?:[a-z]:|~)?\//i.test(folder.replace(/\\/g,'/'))&&within(folder,rootPath);
+  const segs=q.split('/').filter(Boolean);if(!segs.length)return{error:'Say which folder.'};
+  if(sideGone()){setHidden(false);if(SIDE.collapsed)setCollapsed(false);}
+  const tries=[];
+  if(abs)tries.push(folder);
+  tries.push(top+sep+segs.join(sep));
+  const done=async p=>{if(!await sideReveal(p).catch(()=>false))return null;
+    const row=rowFor(p);if(!row)return null;
+    if(!row.classList.contains('dir'))return{error:seeQ(baseName(p))+' is a file, not a folder.'};
+    await row._open?.();await seeFrame();return{row};};
+  for(const p of tries){const r=await done(p);if(r)return r;}
+  if(ctx?.cancelled)return novaOff;
+  /* a folder the sidebar already lists, by its name */
+  if(segs.length===1){
+    const same=[...document.querySelectorAll('#tree .row.dir')].filter(r=>baseName(r.dataset.path).toLowerCase()===segs[0].toLowerCase());
+    if(same.length>1)return{error:'More than one folder is called that. Which one?',choices:same.slice(0,10).map(r=>pathTail(r.dataset.path))};
+    if(same.length){const r=await done(same[0].dataset.path);if(r)return r;}}
+  /* a project by name, then the rest of the path inside it */
+  const pr=await novaMatch('project',segs[0],null,ctx);
+  if(pr.choices)return pr;
+  if(pr.item){const r=await done(pr.item+(segs.length>1?sep+segs.slice(1).join(sep):''));if(r)return r;}
+  return{error:'The sidebar has no folder '+seeQ(folder)+' (a filter may hide it). Say its name or its path from the sidebar folder.'};
+}
 Object.assign(NOVA_TOOLS,{
   see_helm:{
     decl:{name:'see_helm',description:"Lists what Helm shows now, top layer first: each region with its controls (buttons, switches, tabs, fields, selects), their state and a ref like b4 for use_helm. Never terminal text or file contents.",
-      parameters:{type:'object',properties:{where:{type:'string',description:'Leave out for the front of Helm; or all, a region (question, menu, settings, toast, cockpit, sidebar, search, bars, windows) or a window id or name'}}}},
+      parameters:{type:'object',properties:{where:{type:'string',description:'Leave out for the front of Helm; or all, a region (question, menu, settings, toast, cockpit, sidebar, search, bars, windows) or a window id or name'},
+        folder:{type:'string',description:"A sidebar folder's name or its path from the sidebar folder: opens it and lists its files"}}}},
     run:async(a,ctx)=>{
-      const t0=performance.now(),where=novaStr(a.where),s=seeScan({rows:/^(?:the\s+)?(?:sidebar|files)$/i.test(where)});
+      const t0=performance.now(),folder=novaStr(a.folder);let where=novaStr(a.where),sub=null;
+      /* a folder: reveal and open it, then the outline is the sidebar's rows inside it */
+      if(folder){const f=await seeFolderOpen(folder,ctx);if(f.error)return f;sub=f.row.nextElementSibling;where='sidebar';}
+      const s=seeScan({rows:folder?true:/^(?:the\s+)?(?:sidebar|files)$/i.test(where)});
       const w=seeWhere(s,where);if(w?.error)return w;
       if(w?.length===1&&ctx)ctx.win=seeWin(w[0].el)||null;
+      if(sub)for(const g of w)g.ctrls=g.ctrls.filter(x=>x.kind==='scroll'||(x.kind==='row'&&sub.contains(x.el)));
       const o=seeText(s,w||seeDefault(s),!!w);
-      log.info('nova','see',{regions:(w||seeDefault(s)).length,controls:o.count,unnamed:s.unnamed,chars:o.text.length,ms:Math.round(performance.now()-t0)});
-      return{ok:true,outline:o.text,count:o.count};}},
+      const more=sub&&/ and \d+ more/.test(o.text)?' Say scroll for more.':'';
+      log.info('nova','see',{regions:(w||seeDefault(s)).length,controls:o.count,unnamed:s.unnamed,chars:o.text.length,folder:!!folder,ms:Math.round(performance.now()-t0)});
+      return{ok:true,outline:o.text+more,count:o.count};}},
   use_helm:{
-    decl:{name:'use_helm',description:"Presses, types into, picks in or switches a control that see_helm lists, by its ref or name, for what no other tool does. Never types into a terminal.",
+    decl:{name:'use_helm',description:"Presses, types into, picks in, switches or scrolls a control that see_helm lists, by its ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal.",
       parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_USE_ACTS},ref:{type:'string',description:'A ref from the last see_helm, like b4'},
         name:{type:'string',description:"Or the control's name"},where:{type:'string',description:"The name's region or window, when two have it"},
+        direction:{type:'string',enum:SEE_DIRS,description:'scroll: which way (default down)'},amount:{type:'string',description:'scroll: page (default), line or a number of pages'},
         text:{type:'string',description:'type: the words'},enter:{type:'boolean',description:'type: press Enter after'},
         option:{type:'string',description:'pick: the option'},on:{type:'boolean',description:'toggle: on or off; leave out to flip'}},required:['action']}},
     run:async(a,ctx)=>{
       const t0=performance.now(),act=novaStr(a.action).toLowerCase();
       const done=(r,how)=>{log.info('nova','use',{action:NOVA_USE_ACTS.includes(act)?act:'other',outcome:how,ms:Math.round(performance.now()-t0)});return r;};
-      if(!NOVA_USE_ACTS.includes(act))return done({error:'Say press, type, pick or toggle.'},'error');
+      if(!NOVA_USE_ACTS.includes(act))return done({error:'Say press, type, pick, toggle or scroll.'},'error');
+      if(act==='scroll'){const r=await seeUseScroll(a,ctx);return done(r,r.error?(r.choices?'ask':'error'):'ok');}
       const f=seeFind(a,act);
       /* "type ls in the terminal": a terminal or Claude window named (no field of that name) is refused with the way
          that works */
@@ -18595,6 +18736,7 @@ Object.assign(NOVA_TOOLS,{
       if(ctx)ctx.win=tiles.find(t=>t.el.contains(el))||null;
       const m=seeModal();if(m&&!m.contains(el))return done({error:novaBusy},'refused');
       const never=seeNever(el,act);if(never)return done({error:never},'refused');
+      if(x.kind==='scroll')return done({error:q+' is a scroll area; say scroll.'},'error');
       if(x.st.includes('disabled'))return done({error:q+' is turned off right now.'},'error');
       if(act==='type'&&x.kind!=='field')return done({error:q+' is not a text field.'},'error');
       if(act==='pick'&&x.kind!=='select')return done({error:q+' is not a select box; press the option by its name.'},'error');
