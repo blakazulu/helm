@@ -81,7 +81,11 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
   const l = await map(page, {});
   expect(l.ok).toBe(true);
   expect(l.said).toBe('The map lists them.');
-  expect(l.count).toBe(await js<number>(page, 'Object.keys(NOVA_MAP).length'));
+  // the entries of this world: the app-only ones (app:true, such as git) are not listed in the demo
+  const listed = await js<string[]>(page, 'Object.keys(NOVA_MAP).filter(k=>NOVA_MAP[k].app!==true||IN_TAURI)');
+  expect(l.items).toEqual(listed);
+  expect(l.count).toBe(listed.length);
+  expect(listed.includes('git')).toBe(await js<boolean>(page, 'IN_TAURI'));
   expect(errors).toEqual([]);
 }]);
 
