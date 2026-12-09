@@ -72,7 +72,8 @@ function samples(w: World, sandbox: string) {
       nameQuery: 'server', contentQuery: 'createServer',
     };
   }
-  const dir = path.join(sandbox, 'notes', 'coverage');
+  // not "coverage": search skips folders by that name (search.rs, as it skips build output)
+  const dir = path.join(sandbox, 'notes', 'nova-samples');
   fs.mkdirSync(dir, { recursive: true });
   const media = mediaFiles();
   const put = (n: string, data: string | Buffer) => {
@@ -172,7 +173,8 @@ bodies.push(['the Control center on each section, and Ship with a project', asyn
   // a project of its own, when this world has one listed
   const first = await js<string | null>(page, "document.querySelector('.ck-ship [data-sh=go][data-top]:not([data-top=all])')?.dataset.top||null");
   if (first) {
-    await call(page, "t=>{document.querySelector('.ck-ship [data-sh=go][data-top=\"'+t+'\"]').click();return true}", first);
+    // by the dataset, not a selector: the app's path has backslashes, which a CSS string reads as escapes
+    await call(page, "t=>{[...document.querySelectorAll('.ck-ship [data-sh=go][data-top]')].find(b=>b.dataset.top===t).click();return true}", first);
     await clean(page, 'Ship on a project');
   }
   await js(page, 'closeShip(true);true');
@@ -212,7 +214,7 @@ bodies.push(['the search bar in both modes, with results', async (page, w, sandb
   await clean(page, 'the search bar, file names with results');
   await js(page, "spMode('content');true");
   await type(s.contentQuery);
-  await expect.poll(() => js<number>(page, "SP.el.querySelectorAll('.sp-vs *').length"), { timeout: 20_000 }).toBeGreaterThan(0);
+  await expect.poll(() => js<number>(page, "SP.c.state.done?SP.c.state.matches:0"), { timeout: 20_000 }).toBeGreaterThan(0);
   await clean(page, 'the search bar, search in files with results');
   // replace in files (round 60 C): the Replace field, then the review side by side (never applied here)
   await call(page, "r=>{SP.rpIn.value=r;SP.rpIn.dispatchEvent(new Event('input',{bubbles:true}));return true}", 'zqCoverage');
