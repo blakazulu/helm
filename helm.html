@@ -7771,7 +7771,8 @@ async function closePeek(instant){if(!peek||dialogOpen)return;const p=peek;
   setTimeout(()=>{p.scrim.remove();p.card.remove();},instant?0:260);}
 function openFileTile(path,{tab,x,y,draft,line,find,use}={}){
   recentAdd(path);
-  const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(path));
+  /* a window of this file that is closing (its 190 ms fade) is not reused: it is gone a moment later */
+  const ex=tiles.find(t=>t.kind==='file'&&!t.el.classList.contains('closing')&&FS.norm(t.path)===FS.norm(path));
   if(ex){bringToFront(ex);ping(ex);
     /* unsaved edits handed in (a peek pinned over a window of the same file) are never dropped: the window takes them.
        use: the answer peekPin already got (true: the peek's, false: the window's); without it the question is asked here */
@@ -19795,7 +19796,7 @@ async function novaMapReopen(a,ctx){
     if(ex){jump(ex,true);if(ctx)ctx.win=ex;return{ok:true,said:'That Claude session is open already; it is in front now.'};}
     const res=REAL&&e.sid,t=openAgent(e.cwd,{...r,...(REAL?{cmd:CK.agentCmd()+(res?' --resume '+e.sid:'')}:{})});bringToFront(t);ping(t);
     return{ok:true,said:res?'Reopened Claude in '+baseName(e.cwd)+', in its session.':'Opened a new Claude window in '+baseName(e.cwd)+'.'};}
-  if(e.kind==='file'){const ex=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(e.path));
+  if(e.kind==='file'){const ex=tiles.find(t=>t.kind==='file'&&hkLive(t)&&FS.norm(t.path)===FS.norm(e.path));
     const t=openFileTile(e.path,{x:e.x,y:e.y});if(t&&!ex)novaReopenAt(t,r);
     return{ok:true,said:(ex?baseName(e.path)+' is open already; it is in front now.':'Reopened '+baseName(e.path)+'.')};}
   const t=openPreview(e.pv);if(!e.pv.mock)novaReopenAt(t,r);

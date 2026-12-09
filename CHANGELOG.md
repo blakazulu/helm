@@ -94,6 +94,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Opening a file again right after closing its window (within the window's short fade) now opens it. Helm used to bring back the window that was closing, so nothing showed.
 - An answer you are typing or dictating (Windows voice typing, Win+H) in a Claude window's answer tray is no longer lost when a background agent finishes. Claude starts a short turn of its own then, and the tray used to close for it, which stopped the dictation and threw your text away. Now the tray stays open while you are in its answer box, you can keep typing or dictating, and you send it once Claude asks again. If you had clicked away, the tray still closes for the turn, and your text is back in the box when the question returns. Text is cleared only once it is sent.
 - Nova's spoken approval for a replace is now good only for exactly the lines that were ticked when she asked: changing a tick or the replacement after it cancels the approval and she asks again, and "I approve run" or "I approve stop" count like "I approve running" and "I approve stopping" (the same for every action she asks about).
 - After Nova moved files out of a folder that was left empty, Helm no longer keeps holding on to the rows that went with it.

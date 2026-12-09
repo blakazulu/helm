@@ -79,9 +79,9 @@ bodies.push(['never from a terminal, a field, the sidebar or a button', async (p
   await winOn(page, f.a, 'A', 40, 30);
   // a probe: was the key taken (default prevented) by the time it reached the window?
   await js(page, `window.__taken=[];addEventListener('keydown',e=>window.__taken.push(e.defaultPrevented));true`);
-  // a terminal elsewhere on the board has the focus
+  // a terminal elsewhere on the board has the focus (the new one: the ones ready() closed may still be fading out)
   await term(page, f.cwd, 40, 440);
-  await js(page, `(()=>{const t=tiles.find(x=>x.kind==='term');t.term?.focus?.();return true})()`);
+  await js(page, `(()=>{const t=tiles.filter(x=>x.kind==='term'&&hkLive(x)).at(-1);t.term?.focus?.();return true})()`);
   await expect.poll(() => js<boolean>(page, `!!document.activeElement?.closest('.xterm')`)).toBe(true);
   await page.keyboard.press('Space');
   expect(await playing(page, 'A')).toBe(false);
