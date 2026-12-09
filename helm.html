@@ -19308,8 +19308,11 @@ async function seeFolderOpen(folder,ctx){
   const tries=[];
   if(abs)tries.push(folder);
   tries.push(top+sep+segs.join(sep));
-  /* sideReveal brings the folder's own row into view: a folder already open keeps the place the sidebar was scrolled to */
-  const done=async p=>{const tree=$('#tree'),st=tree.scrollTop,was=rowFor(p)?.classList.contains('open');
+  /* sideReveal brings the folder's own row into view: a folder already open, with some of it in view, keeps the place
+     the sidebar was scrolled to (after a scroll the next call lists the next rows); one out of view is revealed */
+  const shown=r=>{const li=r?.parentElement;if(!li)return false;const a=li.getBoundingClientRect(),b=$('#tree').getBoundingClientRect();
+    return a.height>0&&a.bottom>b.top+1&&a.top<b.bottom-1;};
+  const done=async p=>{const tree=$('#tree'),st=tree.scrollTop,r0=rowFor(p),was=!!r0?.classList.contains('open')&&shown(r0);
     if(!await sideReveal(p).catch(()=>false))return null;
     if(was)tree.scrollTop=st;
     const row=rowFor(p);if(!row)return null;

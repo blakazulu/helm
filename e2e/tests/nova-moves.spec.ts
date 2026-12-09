@@ -164,10 +164,10 @@ bodies.push(['scroll: a region with a main area and lists in it scrolls the main
      b.style.flex='none';b.style.height='160px';l.style.flex='none';l.style.height='90px';true`,
   );
   await expect.poll(() => js<boolean>(page, "(()=>{const b=document.querySelector('.prefs .pf-body'),l=document.querySelector('.prefs .nv-list');return b.scrollHeight>b.clientHeight+1&&l.scrollHeight>l.clientHeight+1})()")).toBe(true);
-  // the page scrolls the voice list to the chosen voice a frame after it opens (novaListScroll, again when the voices
-  // are read): both areas go to the top only once that has happened, and stay there for two frames
+  // the page scrolls the voice list to the chosen voice a frame after it opens (novaListScroll, again when the app's
+  // voices are read): both areas go to the top only once the reads are in, and stay there for two frames
   await expect
-    .poll(() => js<boolean>(page, "new Promise(r=>{const b=document.querySelector('.prefs .pf-body'),l=document.querySelector('.prefs .nv-list');b.scrollTop=0;l.scrollTop=0;requestAnimationFrame(()=>requestAnimationFrame(()=>r(b.scrollTop===0&&l.scrollTop===0)))})"))
+    .poll(() => js<boolean>(page, "NOVA.voicesBusy||NOVA.prefsState==='reading'?false:new Promise(r=>{const b=document.querySelector('.prefs .pf-body'),l=document.querySelector('.prefs .nv-list');b.scrollTop=0;l.scrollTop=0;requestAnimationFrame(()=>requestAnimationFrame(()=>r(b.scrollTop===0&&l.scrollTop===0)))})"))
     .toBe(true);
   const tops = () => js<number[]>(page, "[document.querySelector('.prefs .pf-body').scrollTop,document.querySelector('.prefs .nv-list').scrollTop]");
   // "scroll Settings": the section's own area, never a question about the lists in it
