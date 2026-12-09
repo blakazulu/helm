@@ -23,7 +23,7 @@
     "@scrollbars": "the quiet overlay scrollbars and minimap",
     "@search": "Spotlight: file names and search in files",
     "@cockpit": "agent cockpit: states, panel, notifications, the screen reader",
-    "@ship": "Ship: commit and push flow and its conventions",
+    "@ship": "Ship: commit, pull and push flow and its conventions",
     "@machine": "the machine strip, Control center, Android, jobs, watches",
     "@devservers": "dev servers and the preview window",
     "@remote": "CI, live site, PRs and release marks on project rows, rail chips and the changes popover",

@@ -360,7 +360,7 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('Ship: the two-branch convention, a stop and Retry, rev-list 0 0 for both branches; Hand to Claude says "push"', async ({ app, sandbox }) => {
+  test('Ship: the two-branch convention, a stop and Retry, rev-list 0 0 for both branches; Hand to Claude asks to pull, commit all and push', async ({ app, sandbox }) => {
     test.setTimeout(150_000);
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
@@ -389,6 +389,9 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     await sheet.locator('.ck-step.fail [data-sh=retry]').click();
     await expect(sheet.locator('.ck-step').last()).toHaveClass(/\bok\b/, { timeout: 40_000 });
     await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0', 'staging 0 0']);
+    // the order: commit all, then pull, then push (the pull is a no-op here: origin has nothing new)
+    await expect(sheet.locator('.ck-step b')).toHaveText(['Changelog has an [Unreleased] entry', 'Fetch origin', 'On main', 'Commit', 'Pull main', 'Push main', 'Merge main into staging', 'Push staging', 'Verify 0 0']);
+    await expect(sheet.locator('.ck-step', { hasText: 'Pull main' })).toHaveClass(/\bok\b/);
     expect(git(bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('feat: shipped from Helm');
     expect(git(bare, 'log', '-1', '--format=%s', 'staging').trim()).toMatch(/feat: shipped from Helm|Merge branch/);
     expect(git(bare, 'merge-base', '--is-ancestor', 'main', 'staging') === '').toBe(true);
@@ -412,14 +415,14 @@ test.describe('agent cockpit in the app', { tag: ['@app', '@cockpit'] }, () => {
     expect(merge.st).toBe('fail');
     expect(merge.out).toContain('uncommitted changes');
     expect(git(alpha, 'rev-parse', '--abbrev-ref', 'HEAD').trim()).toBe('main');
-    // Hand to Claude: an agent window in the project gets "push"
+    // Hand to Claude: an agent window in the project gets the request to pull, commit all and push
     await js(page, `refreshFor(${JSON.stringify(alpha)})`);
     await expect(sheet.locator('[data-sh=ship]')).toHaveText('Ship', { timeout: 15_000 });
     const logP = path.join(sandbox, '.helm-e2e', 'fake-p.jsonl');
     await useFake(page, logP);
     await sheet.locator('[data-sh=mode][data-v=agent]').click();
     await sheet.locator('[data-sh=ship]').click();
-    await expect.poll(() => records(logP).find((r) => r.ev === 'start')?.args, { timeout: 30_000 }).toEqual(['push']);
+    await expect.poll(() => records(logP).find((r) => r.ev === 'start')?.args, { timeout: 30_000 }).toEqual(['pull the latest changes, commit all changes, then push']);
     expect(await js(page, `tiles.filter(t=>t.kind==='agent').at(-1).cwd`)).toBe(alpha);
     // the log: commands and exit codes, never the commit message
     const logs = fs.readdirSync(path.join(sandboxData(sandbox), 'logs')).map((f) => fs.readFileSync(path.join(sandboxData(sandbox), 'logs', f), 'utf8')).join('');
@@ -628,6 +631,95 @@ test.describe('Ship conventions in the app', { tag: ['@app', '@ship'] }, () => {
     await js(page, 'closeShip(true)');
   });
 
+  /** Someone else's clone of `bare`, with one commit pushed to main that changes `file`. */
+  function pushFromElsewhere(sandbox: string, name: string, bare: string, file: string, text: string, subject: string) {
+    const other = path.join(sandbox, '.remotes', name + '-other');
+    git(sandbox, 'clone', '--quiet', bare, other);
+    fs.writeFileSync(path.join(other, file), text);
+    git(other, 'add', '-A');
+    git(other, '-c', 'user.name=Else', '-c', 'user.email=else@helm.invalid', 'commit', '--quiet', '--no-verify', '-m', subject);
+    git(other, 'push', '--quiet', 'origin', 'main');
+  }
+
+  test('Ship pulls after the commit: what origin has is rebased under it; no remote branch skips the pull; a dirty tree stops it', async ({ app, sandbox }) => {
+    test.setTimeout(150_000);
+    const { page } = app;
+    await expect.poll(() => js(page, `REAL`), { timeout: 30_000 }).toBe(true);
+    // pulled: origin got a commit while we worked; the push stays a plain fast-forward
+    const iota = repoWithRemote(sandbox, 'iota', { 'a.txt': 'a\n' });
+    await js(page, `SHIPCONV.push({p:${JSON.stringify(iota.dir)},br:'main',before:'',twice:false})`);
+    pushFromElsewhere(sandbox, 'iota', iota.bare, 'from-other.txt', 'other\n', 'from other');
+    fs.writeFileSync(path.join(iota.dir, 'mine.txt'), 'mine\n');
+    let sheet = await sheetFor(page, iota.dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: iota');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0'], { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step b')).toHaveText(['Changelog has an [Unreleased] entry', 'Fetch origin', 'On main', 'Commit', 'Pull main', 'Push main', 'Verify 0 0']);
+    await expect(sheet.locator('.ck-step', { hasText: 'Pull main' })).toHaveClass(/\bok\b/);
+    expect(git(iota.bare, 'log', '--format=%s', 'main').trim().split(/\r?\n/)).toEqual(['feat: iota', 'from other', 'first']);
+    expect(fs.existsSync(path.join(iota.dir, 'from-other.txt'))).toBe(true);
+    // a tree that is not clean: the pull step on its own refuses and offers Hand to Claude, and pulls nothing
+    fs.writeFileSync(path.join(iota.dir, 'loose.txt'), 'loose\n');
+    const dirty = await js<{ st: string; out: string; hand?: boolean }>(page, `shipSteps(${JSON.stringify(iota.dir)}).find(x=>x.id==='pull').run()`);
+    expect(dirty).toMatchObject({ st: 'fail', hand: true });
+    expect(dirty.out).toContain('uncommitted changes');
+    expect(fs.existsSync(path.join(iota.dir, '.git', 'rebase-merge'))).toBe(false);
+    await js(page, 'closeShip(true)');
+    // skipped: a branch origin does not have yet has nothing to pull; the push creates it
+    const lambda = repoWithRemote(sandbox, 'lambda', { 'l.txt': 'l\n' });
+    git(lambda.dir, 'checkout', '--quiet', '-b', 'feature');
+    await js(page, `SHIPCONV.push({p:${JSON.stringify(lambda.dir)},br:'feature',before:'',twice:false})`);
+    fs.writeFileSync(path.join(lambda.dir, 'l2.txt'), 'l2\n');
+    sheet = await sheetFor(page, lambda.dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: lambda');
+    await sheet.locator('[data-sh=ship]').click();
+    await expect(sheet.locator('.ck-zz')).toHaveText(['feature 0 0'], { timeout: 40_000 });
+    await expect(sheet.locator('.ck-step', { hasText: 'Pull feature' })).toHaveClass(/\bskip\b/);
+    await expect(sheet.locator('.ck-step', { hasText: 'Pull feature' })).toContainText('origin has no feature yet');
+    expect(git(lambda.bare, 'log', '-1', '--format=%s', 'feature').trim()).toBe('feat: lambda');
+    await js(page, 'closeShip(true)');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('a pull that conflicts is undone, the commit stays, and the failed step offers Hand to Claude', async ({ app, sandbox }) => {
+    test.setTimeout(150_000);
+    const { page } = app;
+    await expect.poll(() => js(page, `REAL`), { timeout: 30_000 }).toBe(true);
+    const kappa = repoWithRemote(sandbox, 'kappa', { 'index.html': '<h1>one</h1>\n' });
+    await js(page, `SHIPCONV.push({p:${JSON.stringify(kappa.dir)},br:'main',before:'',twice:false})`);
+    // origin changed the same line
+    pushFromElsewhere(sandbox, 'kappa', kappa.bare, 'index.html', '<h1>theirs</h1>\n', 'from other');
+    fs.writeFileSync(path.join(kappa.dir, 'index.html'), '<h1>mine</h1>\n');
+    const sheet = await sheetFor(page, kappa.dir);
+    await sheet.locator('[data-sh-msg]').fill('feat: kappa');
+    await sheet.locator('[data-sh=ship]').click();
+    const failed = sheet.locator('.ck-step.fail');
+    await expect(failed).toContainText('was undone', { timeout: 40_000 });
+    await expect(failed.locator('b')).toHaveText('Pull main');
+    await expect(failed.locator('[data-sh=retry]')).toBeVisible();
+    await expect(failed.locator('[data-sh=hand]')).toBeVisible();
+    // nothing half done: no rebase going, a clean tree, the commit kept, origin untouched, nothing pushed
+    expect(fs.existsSync(path.join(kappa.dir, '.git', 'rebase-merge'))).toBe(false);
+    expect(fs.existsSync(path.join(kappa.dir, '.git', 'rebase-apply'))).toBe(false);
+    expect(git(kappa.dir, 'status', '--porcelain').trim()).toBe('');
+    expect(git(kappa.dir, 'log', '-1', '--format=%s').trim()).toBe('feat: kappa');
+    expect(git(kappa.bare, 'log', '-1', '--format=%s', 'main').trim()).toBe('from other');
+    // other steps do not offer it
+    await expect(sheet.locator('.ck-step [data-sh=hand]')).toHaveCount(1);
+    // Hand to Claude from the failed step: a new Claude window gets the request, and the sheet closes
+    const logK = path.join(sandbox, '.helm-e2e', 'fake-k.jsonl');
+    await useFake(page, logK);
+    await failed.locator('[data-sh=hand]').click();
+    await expect.poll(() => records(logK).find((r) => r.ev === 'start')?.args, { timeout: 30_000 }).toEqual(['pull the latest changes, commit all changes, then push']);
+    expect(await js(page, `tiles.filter(t=>t.kind==='agent').at(-1).cwd`)).toBe(kappa.dir);
+    await expect(page.locator('.prefs.ck-ship')).toHaveCount(0);
+    // the log: step ids and results, never git output or the commit message
+    const logs = fs.readdirSync(path.join(sandboxData(sandbox), 'logs')).map((f) => fs.readFileSync(path.join(sandboxData(sandbox), 'logs', f), 'utf8')).join('');
+    expect(logs).not.toContain('feat: kappa');
+    expect(logs).not.toContain('<h1>theirs</h1>');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('a merge that conflicts is undone and the first branch checked out again; Push all skips a busy project', async ({ app, sandbox }) => {
     test.setTimeout(150_000);
     const { page } = app;
@@ -716,8 +808,35 @@ test.describe('agent cockpit in the demo', { tag: ['@demo', '@cockpit', '@ship']
     await sheet.locator('[data-sh-msg]').fill('feat: demo ship');
     await sheet.locator('[data-sh=ship]').click();
     await expect(sheet.locator('.ck-zz')).toHaveText(['main 0 0', 'staging 0 0'], { timeout: 20_000 });
+    // commit all, then pull, then push (the demo's fake git answers the pull)
+    await expect(sheet.locator('.ck-step b')).toHaveText(['Changelog has an [Unreleased] entry', 'Fetch origin', 'On main', 'Commit', 'Pull main', 'Push main', 'Merge main into staging', 'Push staging', 'Verify 0 0']);
+    await expect(sheet.locator('.ck-step', { hasText: 'Pull main' })).toHaveClass(/\bok\b/);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('Ship in the demo: a pull that stops is undone and the failed step hands the job to Claude', async ({ preview }) => {
+    const { page } = preview;
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBeGreaterThan(0);
+    // the demo's git answers a pull that conflicts, and the rebase --abort that undoes it
+    await js(page, `(()=>{const o=shipGit.run;shipGit.run=function(t,a,ms){return a[0]==='pull'?Promise.resolve({code:1,out:'CONFLICT (content): Merge conflict in a.txt'}):a[0]==='rebase'?Promise.resolve({code:0,out:''}):o.call(this,t,a,ms);};})()`);
+    await page.locator('[data-ck=open-ship]').click();
+    const sheet = page.locator('.prefs.ck-ship');
+    await sheet.locator('.pf-it', { hasText: 'nebula-app' }).click();
+    await sheet.locator('[data-sh-msg]').fill('feat: demo pull');
+    await sheet.locator('[data-sh=ship]').click();
+    const failed = sheet.locator('.ck-step.fail');
+    await expect(failed).toContainText('was undone', { timeout: 20_000 });
+    await expect(failed.locator('b')).toHaveText('Pull main');
+    await expect(failed.locator('[data-sh=hand]')).toHaveText('Hand to Claude');
+    // later steps never ran
+    await expect(sheet.locator('.ck-step.ok')).toHaveCount(4);
+    const agents = await js<number>(page, `tiles.filter(t=>t.kind==='agent').length`);
+    await failed.locator('[data-sh=hand]').click();
+    await expect(sheet).toHaveCount(0);
+    await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='agent').length`)).toBe(agents + 1);
+    expect(await js(page, `tiles.filter(t=>t.kind==='agent').at(-1).agentCmd`)).toContain('"pull the latest changes, commit all changes, then push"');
     expect(preview.consoleErrors).toEqual([]);
   });
 });

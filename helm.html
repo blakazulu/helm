@@ -1763,6 +1763,8 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .ck-zz{display:inline-block;margin:2px 6px 0 0;padding:1px 8px;border-radius:999px;background:rgba(48,209,88,.18);color:var(--green);font-weight:700}
 .ck-step .retry{display:none;margin-top:1px}
 .ck-step.fail .retry{display:block}
+.ck-step .hand{display:none;margin-top:1px;white-space:nowrap}
+.ck-step.fail .hand{display:block}
 .ck-pa{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:10px}
 .ck-pa+.ck-pa{box-shadow:inset 0 .5px 0 var(--hair)}
 .ck-pa .chip{width:calc(22px*var(--s));height:calc(22px*var(--s));border-radius:7px;font-size:calc(8.5px*var(--s));cursor:inherit}
@@ -13241,9 +13243,11 @@ async function wgMerge(r,into){
 
 /* ==================== Ship ====================
    One Ship action per project that follows its push convention (Settings > Ship, prefilled from the user's rules):
-   changelog check (a warning, never a stop), commit (only with a message you typed, after showing the files), push,
-   merge into the second branch and push it, then git rev-list 0 0 for every branch involved. Each step shows its
-   output and stops on failure with Retry. Run here, or Hand to Claude (an agent window in the project gets "push").
+   changelog check (a warning, never a stop), commit all (only with a message you typed, after showing the files),
+   pull (git pull --rebase from origin; a failed one is undone with git rebase --abort), push, merge into the second
+   branch and push it, then git rev-list 0 0 for every branch involved. Each step shows its output and stops on
+   failure with Retry (a failed pull also offers Hand to Claude). Run here, or Hand to Claude (an agent window in the
+   project gets SHIP_ASK: pull the latest changes, commit all changes, then push).
    git runs directly (Helm app: git_run, no shell, never a force-push); the log gets commands and exit codes only. */
 const SHIP_KEY='canvas-terminal-ship';
 const SHIP_DEFAULT=[
@@ -13366,6 +13370,19 @@ async function changelogRelease(top,v){
     const msg=s.msg.trim();if(!msg)return fail('There are changes to commit: type a commit message first.');
     const ad=await g(['add','-A']);if(ad.code!==0)return fail(tailOf(ad.out));
     const c=await shipGit.commit(top,msg);return c.code===0?ok(tailOf(c.out,4)):fail(tailOf(c.out));}});
+  /* the pull comes after the commit, so the tree is clean and the rebase puts the commit on top of what is on origin.
+     A pull that stops is undone (git rebase --abort): nothing is left half done, and the failure offers Hand to Claude */
+  steps.push({id:'pull',t:'Pull '+b,c:'git pull --rebase origin '+b,run:async()=>{
+    const has=await g(['rev-parse','--verify','--quiet','refs/remotes/origin/'+b]);
+    if(has.code!==0)return skip('origin has no '+b+' yet, so there is nothing to pull');
+    /* never over uncommitted work: after the commit step it is clean, unless something git add -A leaves out is left */
+    const st=await g(['status','--porcelain=v1','-uall']);if(st.code!==0)return{...fail(tailOf(st.out)),hand:true};
+    if(st.out.trim())return{...fail('There are still uncommitted changes, so Ship does not pull over them:\n'+tailOf(st.out,8)),hand:true};
+    const x=await g(['pull','--rebase','origin',b],PUSH_MS);
+    if(x.code===0)return ok(tailOf(x.out,6)||b+' is up to date');
+    const ab=await g(['rebase','--abort']);
+    const why=ab.code===0?'The pull stopped (conflicts?) and was undone, so nothing was changed.':/no rebase in progress/i.test(ab.out||'')?'The pull stopped before anything was changed.':'The pull stopped and could not be undone ('+tailOf(ab.out,3)+'): finish or abort the rebase by hand.';
+    return{...fail([tailOf(x.out),why].filter(Boolean).join('\n')),hand:true};}});
   steps.push({id:'push',t:'Push '+b,c:'git push origin '+b,run:async()=>{
     const x=await g(await pushArgs(b),PUSH_MS);if(x.code===0)return ok(tailOf(x.out,6)||b+' pushed');
     return conv?.twice?warn('The pre-push hook stopped this push (expected). Pushing again.\n'+tailOf(x.out,6)):fail(tailOf(x.out));}});
@@ -13399,16 +13416,18 @@ async function shipRun(top,from=0){
   if(from===0)s.steps=shipSteps(top);
   s.st='running';s.done=null;s.mode='direct';shipMemo=null;ckPaint();log.info('ship','start',{steps:s.steps.length,from});
   for(let i=from;i<s.steps.length;i++){
-    const k=s.steps[i];s.i=i;k.st='run';k.out='';ckPaint();
+    const k=s.steps[i];s.i=i;k.st='run';k.out='';k.hand=false;ckPaint();
     let r;try{r=await k.run();}catch(e){r={st:'fail',out:e?.message??String(e)};}
-    k.st=r.st;k.out=r.out||'';k.zz=r.zz;log.info('ship','step',{step:k.id,result:r.st});ckPaint();
+    k.st=r.st;k.out=r.out||'';k.zz=r.zz;k.hand=!!r.hand;log.info('ship','step',{step:k.id,result:r.st});ckPaint();
     if(r.st==='fail'){s.st='failed';shipMemo=null;ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
   }
   /* back to ready: the checklist stays on show as "Shipped" until the project has something new to ship */
   s.st='ready';s.done={at:Date.now(),br:s.br,ahead:Infinity};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);{const r=REPOS.get(FS.norm(top));if(r&&s.done&&(r.statusAt||0)>=s.done.at){s.done.ahead=r.ahead||0;s.done.fresh=true;}}shipMemo=null;ckPaint();toast(baseName(top)+' shipped');return true;
 }
-/* Hand to Claude: an agent window in the project gets the user's own word for it */
-function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' push'});log.info('ship','handed to Claude');toast('Claude got "push" in '+baseName(top));return t;}
+/* Hand to Claude: an agent window in the project gets the request as its first prompt (double quotes work in every
+   shell Helm starts; Claude writes the commit message and follows the project's own push rules) */
+const SHIP_ASK='pull the latest changes, commit all changes, then push';
+function shipHand(top){const t=openAgent(top,{cmd:CK.agentCmd()+' "'+SHIP_ASK+'"'});log.info('ship','handed to Claude');toast('Claude was asked to pull, commit all and push in '+baseName(top));return t;}
 /* Push all: every project with something to ship, one after another. A project whose Claude windows are busy
    (checked again just before its turn) is skipped; one that fails does not stop the others. */
 async function shipAll(){
@@ -13452,7 +13471,7 @@ function shipFilesHTML(top){
 }
 const SHIP_IC={ok:'<svg viewBox="0 0 12 12"><path d="M2.5 6.2 5 8.5l4.5-5"/></svg>',fail:'<svg viewBox="0 0 12 12"><path d="M3 3l6 6M9 3l-6 6"/></svg>',warn:'!'};
 function shipStepsHTML(s){
-  return `<ol class="ck-steps">${s.steps.map((k,i)=>`<li class="ck-step ${k.st}" data-i="${i}"><span class="ci">${SHIP_IC[k.st]||''}</span><div class="ct"><b>${esc(k.t)}</b><code>${esc(k.c)}</code><div class="co">${k.zz?k.zz.map(x=>`<span class="ck-zz">${esc(x)} 0 0</span>`).join(''):esc(k.out||'')}</div></div><button class="mini retry" data-sh="retry">Retry</button></li>`).join('')}</ol>`;
+  return `<ol class="ck-steps">${s.steps.map((k,i)=>`<li class="ck-step ${k.st}" data-i="${i}"><span class="ci">${SHIP_IC[k.st]||''}</span><div class="ct"><b>${esc(k.t)}</b><code>${esc(k.c)}</code><div class="co">${k.zz?k.zz.map(x=>`<span class="ck-zz">${esc(x)} 0 0</span>`).join(''):esc(k.out||'')}</div></div><button class="mini retry" data-sh="retry">Retry</button>${k.hand?'<button class="mini hand" data-sh="hand">Hand to Claude</button>':''}</li>`).join('')}</ol>`;
 }
 function shipRender(){
   const el=SH.el;if(!el)return;
@@ -13473,7 +13492,7 @@ function shipRender(){
     if(!s.steps.length||(s.st==='ready'&&!s.done))s.steps=shipSteps(top);
     h=`${projChip(baseName(top),top)}<h2>${esc(baseName(top))}</h2><span class="br"><bdi>${esc(top)}</bdi></span>`;
     const rule=c?(br.length>1?br[0]+', then merge into '+br[1]:br[0]+' only')+(c.before?'; before the push: '+c.before:'')+(c.twice?'; the pre-push hook stops the first push by design, so it pushes again once':''):'No convention for this project: the current branch only';
-    const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry.'}:s.done&&!repoDirty(r)?{c:'ok',t:'Shipped, '+s.done.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
+    const note=s.st==='failed'?{c:'bad',t:(s.steps[s.i]?.t||'')+' failed. Fix it, then Retry'+(s.steps[s.i]?.hand?', or hand it to Claude.':'.')}:s.done&&!repoDirty(r)?{c:'ok',t:'Shipped, '+s.done.br.map(x=>x+' 0 0').join(', ')}:busy.length?{c:'',t:'Claude is still working here. Ship anyway, or wait for it.'}:{c:'',t:''};
     b=`<div class="ck-flow"><div class="nd"><span class="bn">${esc(br[0])}</span><small>push</small></div>${br[1]?`<div class="ln"><span>merge</span></div><div class="nd"><span class="bn t2">${esc(br[1])}</span><small>push</small></div>`:''}<span class="rule">${esc(rule)}</span></div>`+
       shipFilesHTML(top)+
       (n||c?.before?`<div class="ck-msg"><input data-sh-msg="${esc(top)}" placeholder="${n?'Commit message (required to commit)':'Commit message (for what '+esc(c.before)+' changes)'}" value="${esc(s.msg)}" aria-label="Commit message" spellcheck="false"></div>`:'')+
@@ -13497,6 +13516,7 @@ function shipClick(e){
   const top=SH.cur;if(top==='all')return;
   if(act==='ship'){if(SHIP_MODE.v==='agent'){closeShip();shipHand(top);return;}shipRun(top);}
   else if(act==='retry'){const s=shipOf(top);if(s.st==='failed')shipRun(top,s.i);}
+  else if(act==='hand'){closeShip();shipHand(top);}
 }
 
 /* the demo's git for Ship: commits make the sample changes the committed state, pushes and merges move counts */
@@ -13514,6 +13534,9 @@ async function demoGit(top,args){
     case 'commit':{const ch=r?repoChanges(r):[];for(const c of ch){const k=drel(c.path);if(k in FILES)ORIG[k]=FILES[k];}
       g.ahead[g.branch]=(g.ahead[g.branch]||0)+1;await refreshChanges();return{code:0,out:`[${g.branch} ${hex()}] ${args[args.indexOf('-m')+1]||''}\n ${ch.length} file${ch.length===1?'':'s'} changed`};}
     case 'push':{g.ahead[last]=0;if(r&&last===r.branch)r.ahead=0;return{code:0,out:`To github.com:demo/${name}.git\n   ${hex()}..${hex()}  ${last} -> ${last}`};}
+    /* a pull rebases the commit over what origin has (the branch's behind count goes to 0); a rebase --abort has nothing to undo */
+    case 'pull':{const n=r&&last===r.branch?r.behind||0:0;if(n&&r)r.behind=0;return{code:0,out:n?`Successfully rebased and updated refs/heads/${last}.`:`Current branch ${last} is up to date.`};}
+    case 'rebase':return{code:1,out:'fatal: No rebase in progress?'};
     case 'checkout':g.branch=last;return{code:0,out:`Switched to branch '${last}'`};
     case 'merge':if(args.includes('--ff-only')&&r?.behind&&last===r.upstream){r.behind=0;return{code:0,out:'Fast-forward'};}
       if(args.includes('--ff-only')||args.includes('--abort'))return{code:0,out:'Already up to date.'};g.ahead[g.branch]=(g.ahead[g.branch]||0)+1;return{code:0,out:'Merge made by the \'ort\' strategy.'};

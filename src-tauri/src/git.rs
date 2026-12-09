@@ -184,7 +184,9 @@ pub fn last_commit(top: &str) -> Result<Option<LastCommit>, String> {
 /// Ship never force-pushes, never deletes or prunes remote branches, never
 /// discards changes and never changes branches or remotes: only the
 /// subcommands it needs, `branch` and `remote` only in their read-only forms,
-/// a push only with plain `<remote> <branch>` refspecs, and no `-c` other than
+/// a push only with plain `<remote> <branch>` refspecs, a pull only as
+/// `--rebase <remote> <branch>` (and `rebase --abort` to undo one that
+/// stopped), and no `-c` other than
 /// `core.quotepath=false`.
 pub fn ship_refusal(args: &[String]) -> Option<String> {
     const ALLOWED: &[&str] = &[
@@ -193,6 +195,8 @@ pub fn ship_refusal(args: &[String]) -> Option<String> {
         "commit",
         "push",
         "fetch",
+        "pull",
+        "rebase",
         "checkout",
         "merge",
         "rev-list",
@@ -317,6 +321,26 @@ pub fn ship_refusal(args: &[String]) -> Option<String> {
             if !after.iter().all(plain) || after.iter().filter(|a| !a.starts_with('-')).count() > 1
             {
                 return Some("Ship only fetches from a remote, never prunes".into());
+            }
+        }
+        "pull" => {
+            // only `pull --rebase <remote> <branch>`: no strategies, no force, no refspecs
+            let ok = matches!(
+                after.as_slice(),
+                ["--rebase", remote, branch]
+                    if !remote.starts_with('-')
+                        && !branch.starts_with('-')
+                        && !branch.starts_with('+')
+                        && !branch.contains(':')
+            );
+            if !ok {
+                return Some("Ship only pulls with --rebase from a remote and branch".into());
+            }
+        }
+        "rebase" => {
+            // only the way out of a pull that stopped
+            if after != ["--abort"] {
+                return Some("Ship only aborts a rebase that a pull started".into());
             }
         }
         _ => {}
@@ -847,6 +871,23 @@ mod tests {
             &["commit", "-m"],
             &["diff", "--output=x.txt"],
             &["show", "--output", "x.txt"],
+            // a pull is only `--rebase <remote> <branch>`; a rebase only `--abort`
+            &["pull"],
+            &["pull", "origin", "main"],
+            &["pull", "--rebase"],
+            &["pull", "--rebase", "origin"],
+            &["pull", "--ff-only", "origin", "main"],
+            &["pull", "--rebase", "--autostash", "origin", "main"],
+            &["pull", "--rebase", "-X", "theirs", "origin", "main"],
+            &["pull", "--rebase", "--force", "origin", "main"],
+            &["pull", "--rebase", "origin", "main:other"],
+            &["pull", "--rebase", "origin", "+main"],
+            &["pull", "--rebase", "--upload-pack=x", "main"],
+            &["rebase", "main"],
+            &["rebase", "-i", "main"],
+            &["rebase", "--continue"],
+            &["rebase", "--abort", "main"],
+            &["rebase"],
         ] {
             assert!(ship_refusal(&v(bad)).is_some(), "{bad:?}");
         }
@@ -872,6 +913,8 @@ mod tests {
             &["branch", "-vv", "--sort=-committerdate"],
             &["branch", "-r", "--sort=-committerdate"],
             &["merge", "--ff-only", "origin/main"],
+            &["pull", "--rebase", "origin", "main"],
+            &["rebase", "--abort"],
         ] {
             assert_eq!(ship_refusal(&v(ok)), None, "{ok:?}");
         }
