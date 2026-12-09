@@ -201,6 +201,7 @@
       { "anchor": "/* ---- Nova's moves: scroll and right-click menus", "tags": ["@nova", "@sidebar", "@previews", "@scrollbars"] },
       { "anchor": "/* ==================== Nova's tool map (helm_tool)", "tags": ["@nova", "@hotkeys"] },
       { "anchor": "/* ---- the map's entries: machine, pin, file_menu, diff, recent, zoom", "tags": ["@nova", "@machine", "@sidebar", "@previews", "@git"] },
+      { "anchor": "/* ---- the map's entries: reopen, terminal, git", "tags": ["@nova", "@windows", "@terminal", "@git"] },
       { "anchor": "/* ==================== Nova's flows: ship, scripts, media", "tags": ["@nova", "@ship", "@devservers", "@media"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },
       { "anchor": "/* ==================== Update check: a popup at the bottom left", "tags": ["@update"] },

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
@@ -18,6 +19,11 @@ import { expect, test } from '../fixtures';
  * the open window switched to it), recent (RECENT, newest first; open the newest still there) and zoom (Helm's text
  * size, a picture or PDF). Each answers its schema on details. App files: the sandbox's alpha (README.md modified,
  * notes.txt new, src/app.js unchanged); demo: nebula-app (src/server.ts modified, scripts/seed.js new).
+ *
+ * reopen (REOPEN, memory only: the window closed last comes back at its place; a Claude window in its session),
+ * terminal (clear: xterm's own, nothing typed; stop: term.ctrlc, asked first) and git (app only; pull and switch asked
+ * first, keyed with the project and the branch; the sandbox's beta gets a bare remote of its own, hidden, so git never
+ * leaves the sandbox).
  */
 
 type World = 'app' | 'demo';
@@ -26,7 +32,7 @@ const bodies: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 type Answer = {
   ok?: boolean; said?: string; error?: string; choices?: string[]; items?: string[]; count?: number;
-  tool?: string; description?: string; parameters?: string;
+  tool?: string; description?: string; parameters?: string; needs_approval?: boolean; phrase?: string;
 };
 const map = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('helm_tool',${JSON.stringify(args)})`);
 
@@ -61,7 +67,7 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     for (const k of await js<string[]>(page, 'Object.keys(NOVA_MAP)')) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries (2026-12-09)
+    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git (2026-12-09)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
   });
   // without entries the head ends as a sentence, never in a bare "Map:"
@@ -184,7 +190,7 @@ bodies.push(['every entry has a line, a decl and a run; details answer its schem
   await ready(page);
   const rows = await js<{ k: string; line: boolean; decl: boolean; run: boolean; schema: string }[]>(page,
     "Object.keys(NOVA_MAP).map(k=>{const e=NOVA_MAP[k];return{k,line:typeof e.line==='string'&&!!e.line,decl:!!e.decl&&typeof e.decl.description==='string'&&!!e.decl.parameters,run:typeof e.run==='function',schema:novaMapSchema(e)}})");
-  for (const n of ['machine', 'pin', 'file_menu', 'diff', 'recent', 'zoom']) expect(rows.map((r) => r.k)).toContain(n);
+  for (const n of ['machine', 'pin', 'file_menu', 'diff', 'recent', 'zoom', 'reopen', 'terminal', 'git']) expect(rows.map((r) => r.k)).toContain(n);
   for (const r of rows) {
     expect(r.line && r.decl && r.run, r.k).toBe(true);
     // novaResult keeps 1,500 characters of parameters: every schema fits whole
@@ -360,10 +366,178 @@ bodies.push(['zoom: the text size bigger and back', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-const TAGS = ['@nova', '@hotkeys', '@machine', '@sidebar', '@previews', '@git'];
+/* ---- reopen, terminal, git ---- */
+type Rect = { kind: string; cwd: string; x: number; y: number; w: number; h: number };
+/** The folder a terminal opens in: the sandbox's alpha, or the demo's nebula-app. */
+const termDir = (w: World, sandbox: string) => (w === 'app' ? path.join(sandbox, 'alpha') : '~/Code/nebula-app');
+/** The newest live window, as a rect. */
+const newest = (page: Page) =>
+  js<Rect>(page, "(()=>{const t=tiles.filter(t=>hkLive(t)).at(-1);return{kind:t.kind,cwd:FS.norm(t.cwd||t.path||''),x:t.x,y:t.y,w:t.w,h:t.h}})()");
+/** Closes a window and waits until it has left tiles (its fade takes 190 ms). */
+async function closeAndWait(page: Page, expr: string) {
+  const n = await js<number>(page, 'tiles.length');
+  await js(page, `closeTile(${expr});true`);
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(n - 1);
+}
+/** A terminal (marked for clean), its shell started: a prompt shown and quiet. */
+async function testTerm(page: Page, cwd: string, rect = { x: 60, y: 70, w: 640, h: 400 }) {
+  await js(page, `window.__tt=createTerm({cwd:${JSON.stringify(cwd)},...${JSON.stringify(rect)}});__tt.__mapTest=true;true`);
+  await expect
+    .poll(() => js<boolean>(page, "(()=>{const b=__tt.term.buffer.active;let s='';for(let i=0;i<b.length;i++)s+=b.getLine(i)?.translateToString(true)||'';return /[>❯$]/.test(s)&&__tt.state==='idle'})()"), { timeout: 20_000 })
+    .toBe(true);
+}
+const heard = (page: Page, text: string) =>
+  js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
+    NAP.talking=false;NAP.talkEnd=(a?a.at+500:now-1000);NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
+
+bodies.push(['reopen brings back the window closed last', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await clean(page);
+  await js(page, 'REOPEN.length=0;true');
+  expect(await entry(page, 'reopen', {})).toEqual({ ok: true, said: 'Nothing was closed in this run.' });
+  const dir = termDir(w, sandbox);
+  await testTerm(page, dir);
+  const before = await newest(page);
+  await closeAndWait(page, '__tt');
+  const r = await entry(page, 'reopen', {});
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(r.said).toMatch(/^Reopened a terminal in /);
+  // a fresh shell in the same folder, at the same place and size
+  expect(await newest(page)).toEqual(before);
+  await js(page, 'tiles.filter(t=>hkLive(t)).at(-1).__mapTest=true;true');
+  // a file window and a terminal: the terminal (closed last) comes back first, then the file
+  const f = file(w, sandbox, 'alpha/src/app.js', 'nebula-app/src/index.ts');
+  await js(page, `window.__tf=openFileTile(${JSON.stringify(f.abs)});true`);
+  await testTerm(page, dir, { x: 90, y: 100, w: 600, h: 380 });
+  await closeAndWait(page, '__tf');
+  await closeAndWait(page, '__tt');
+  expect((await entry(page, 'reopen', {})).said).toMatch(/^Reopened a terminal in /);
+  expect((await newest(page)).kind).toBe('term');
+  await js(page, 'tiles.filter(t=>hkLive(t)).at(-1).__mapTest=true;true');
+  expect((await entry(page, 'reopen', {})).said).toMatch(/^Reopened app\.js\.$|^Reopened index\.ts\.$/);
+  expect(await newest(page)).toMatchObject({ kind: 'file', cwd: await js<string>(page, `FS.norm(${JSON.stringify(f.abs)})`) });
+  // the stack is memory only: never in the log or the store
+  expect(await js<boolean>(page, `log.text().includes(${JSON.stringify(dir)})`)).toBe(false);
+  await clean(page);
+  await js(page, 'REOPEN.length=0;true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['terminal clear empties the screen without typing', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await testTerm(page, termDir(w, sandbox));
+  // every write to the shell counted
+  await js(page, "__tt.__writes=[];const w0=__tt.sess.write.bind(__tt.sess);__tt.sess.write=d=>{__tt.__writes.push(d);return w0(d)};true");
+  await js(page, "__tt.term.write('one\\r\\ntwo\\r\\nthree\\r\\n');true");
+  await expect.poll(() => js<boolean>(page, "(()=>{const b=__tt.term.buffer.active;for(let i=0;i<b.length;i++)if(b.getLine(i)?.translateToString(true).includes('three'))return true;return false})()")).toBe(true);
+  const r = await entry(page, 'terminal', { action: 'clear', window: await js<string>(page, '__tt.wid') });
+  expect(r, JSON.stringify(r)).toEqual({ ok: true });
+  // no scrollback, and below the line the cursor is on nothing is left
+  await expect
+    .poll(() => js<boolean>(page, "(()=>{const b=__tt.term.buffer.active;if(b.baseY!==0)return false;for(let i=1;i<__tt.term.rows;i++)if(b.getLine(i)?.translateToString(true).trim())return false;return true})()"))
+    .toBe(true);
+  // nothing typed (a terminal's own answers to the shell's queries, escape sequences, are not typing)
+  expect(await js<string[]>(page, "__tt.__writes.filter(d=>!d.startsWith('\\x1b'))")).toEqual([]);
+  // the window it acted on is the thread's
+  expect(await js<boolean>(page, `(async()=>{const c={cancelled:false};await novaRunTool('helm_tool',{tool:'terminal',args:'{"action":"clear"}'},c);return c.win===__tt})()`)).toBe(true);
+  expect(await js(page, `ndWords('helm_tool',{tool:'terminal',args:'{"action":"clear"}'})`)).toEqual({ label: 'Terminal', arg: 'clear' });
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['terminal stop asks first', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await testTerm(page, termDir(w, sandbox));
+  await js(page, "__tt.__writes=[];const w0=__tt.sess.write.bind(__tt.sess);__tt.sess.write=d=>{__tt.__writes.push(d);return w0(d)};true");
+  const args = { action: 'stop', window: await js<string>(page, '__tt.wid') };
+  const asked = await entry(page, 'terminal', args);
+  expect(asked.needs_approval, JSON.stringify(asked)).toBe(true);
+  expect(asked.phrase).toMatch(/^I approve stopping the command in the .* window$/);
+  expect(await js<string[]>(page, "__tt.__writes.filter(d=>!d.startsWith('\\x1b'))")).toEqual([]);
+  await heard(page, 'I approve stopping the command');
+  expect(await entry(page, 'terminal', args)).toEqual({ ok: true });
+  expect(await js<string[]>(page, "__tt.__writes.filter(d=>!d.startsWith('\\x1b'))")).toEqual(['\x03']);
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+const TAGS = ['@nova', '@hotkeys', '@machine', '@sidebar', '@previews', '@git', '@windows', '@terminal'];
 test.describe('Nova tool map (app)', { tag: ['@app', ...TAGS] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
+
+  test("reopen resumes a Claude window's session", async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    await clean(page);
+    await js(page, 'REOPEN.length=0;true');
+    const dir = path.join(sandbox, 'alpha');
+    // fake-claude.mjs (CK.agentCmd() in the app tests) opened in a session
+    await js(page, `window.__ta=openAgent(${JSON.stringify(dir)},{cmd:CK.agentCmd()+' --resume nova-map-1'});__ta.__mapTest=true;true`);
+    expect(await js<string>(page, '__ta.sid')).toBe('nova-map-1');
+    await closeAndWait(page, '__ta');
+    const r = await entry(page, 'reopen', {});
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.said).toBe('Reopened Claude in alpha, in its session.');
+    const cmd = await js<string>(page, "(()=>{const t=tiles.filter(t=>hkLive(t)).at(-1);t.__mapTest=true;return t.kind==='agent'?t.agentCmd:''})()");
+    expect(cmd).toContain('--resume nova-map-1');
+    // the session id never reaches the log
+    expect(await js<boolean>(page, "log.text().includes('nova-map-1')")).toBe(false);
+    await clean(page);
+    await js(page, 'REOPEN.length=0;true');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('git pull and switch ask first; branches lists', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    const beta = path.join(sandbox, 'beta');
+    // git without the user's config, in the sandbox only: a bare remote beside it (hidden, so no project) and a branch
+    const env = { ...process.env, GIT_CONFIG_GLOBAL: 'NUL', GIT_CONFIG_NOSYSTEM: '1' };
+    const git = (...args: string[]) => execFileSync('git', args, { cwd: beta, stdio: 'pipe', windowsHide: true, env }).toString().trim();
+    const remote = path.join(sandbox, '.beta-remote.git');
+    execFileSync('git', ['clone', '--quiet', '--bare', beta, remote], { stdio: 'pipe', windowsHide: true, env });
+    git('remote', 'add', 'origin', remote);
+    git('fetch', '--quiet', 'origin');
+    git('branch', '--quiet', '-u', 'origin/main');
+    git('branch', 'nova-side');
+    git('branch', 'nova-other');
+    await js(page, `refreshFor(${JSON.stringify(beta)}).then(()=>true)`);
+    await expect.poll(() => js<string>(page, `REPOS.get(FS.norm(${JSON.stringify(beta)}))?.upstream||''`), { timeout: 15_000 }).toBe('origin/main');
+    // branches: the local ones, the current one marked
+    const b = await entry(page, 'git', { action: 'branches', project: 'beta' });
+    expect(b.ok, JSON.stringify(b)).toBe(true);
+    expect(b.items).toContain('main (current)');
+    expect(b.items).toContain('nova-side');
+    // pull asks first, then runs (fetch and fast-forward from the sandbox's own remote)
+    const pull = { action: 'pull', project: 'beta' };
+    const pa = await entry(page, 'git', pull);
+    expect(pa.needs_approval, JSON.stringify(pa)).toBe(true);
+    expect(pa.phrase).toBe('I approve pulling beta');
+    await heard(page, 'I approve pulling beta');
+    expect(await entry(page, 'git', pull)).toEqual({ ok: true, said: 'main is up to date.' });
+    // switch asks first, keyed with the branch: a call for another branch drops the first approval
+    const sw = { action: 'switch', project: 'beta', branch: 'nova-side' };
+    const sa = await entry(page, 'git', sw);
+    expect(sa.needs_approval, JSON.stringify(sa)).toBe(true);
+    expect(sa.phrase).toBe('I approve switching beta to nova-side');
+    const so = await entry(page, 'git', { ...sw, branch: 'nova-other' });
+    expect(so.phrase, JSON.stringify(so)).toBe('I approve switching beta to nova-other');
+    expect((await entry(page, 'git', sw)).phrase).toBe('I approve switching beta to nova-side');
+    expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
+    await heard(page, 'I approve switching beta');
+    expect(await entry(page, 'git', sw)).toEqual({ ok: true, said: 'On nova-side.' });
+    expect(git('rev-parse', '--abbrev-ref', 'HEAD')).toBe('nova-side');
+    // a branch it does not have, and one it is on already
+    expect((await entry(page, 'git', { action: 'switch', project: 'beta', branch: 'zzzzqqq' })).error).toMatch(/^beta has no branch called /);
+    await expect.poll(() => js<string>(page, `REPOS.get(FS.norm(${JSON.stringify(beta)}))?.branch||''`)).toBe('nova-side');
+    expect(await entry(page, 'git', { action: 'switch', project: 'beta', branch: 'nova-side' })).toEqual({ ok: true, said: 'beta is on nova-side already.' });
+    git('checkout', '--quiet', 'main');
+    await js(page, `refreshFor(${JSON.stringify(beta)}).then(()=>true)`);
+    // never a branch or project name in the log
+    expect(await js<boolean>(page, "log.text().includes('nova-side')")).toBe(false);
+    expect(app.consoleErrors).toEqual([]);
+  });
 });
 
 test.describe('Nova tool map (demo)', { tag: ['@demo', ...TAGS] }, () => {
@@ -383,6 +557,9 @@ test.describe('Nova tool map (demo)', { tag: ['@demo', ...TAGS] }, () => {
       expect(await desc(true)).toContain('\n__apponly: ');
       expect((await map(page, {})).items).not.toContain('__apponly');
     });
+    // git is app only: the demo's catalog leaves it out and a call answers so
+    expect(await entry(page, 'git', { action: 'branches' })).toEqual({ error: 'Only in the Helm app.' });
+    expect(await js<string>(page, "novaTools(false).find(t=>t.name==='helm_tool').description")).not.toContain('\ngit: ');
     expect(preview.consoleErrors).toEqual([]);
   });
 });

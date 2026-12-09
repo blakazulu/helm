@@ -143,7 +143,7 @@ Eval checkpoint 2 (2026-12-09, the moves and the map): catalog 15,349 characters
 ### Git and GitHub
 
 - **What changed?** "What did I change in helm today?" from git status and the log. **S**
-- **Branches and pulls.** "Which branch is dagi on?", "pull the latest in helm" (pull needs approval). **S**
+- **Branches and pulls.** "Which branch is dagi on?", "pull the latest in helm" (pull needs approval). **S** **Built 2026-12-09** (the map's `git` entry, app only: branches, pull and switch, both asked first). The same round added `reopen` (the window closed last; a Claude window in its session) and `terminal` (clear, nothing typed; stop, asked first); catalog 18,070 characters.
 - **Ship by voice.** Nova drafts the commit message, reads it back and commits after "I approve committing". Never force-pushes; pushing is its own approval. **M**
 - **GitHub.** "Any new issues on helm?", "did the release build pass?" through a fixed list of read-only `gh` commands. **M**
 

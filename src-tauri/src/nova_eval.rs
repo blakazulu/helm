@@ -104,6 +104,10 @@ impl Answers {
         let id = args.get("id").and_then(Value::as_str).unwrap_or_default();
         let action = args.get("action").and_then(Value::as_str).unwrap_or_default();
         let message = args.get("message").and_then(Value::as_str).is_some_and(|m| !m.trim().is_empty());
+        // a map entry's own action (helm_tool's args are a JSON object as a string)
+        let entry = if name == "helm_tool" { args.get("tool").and_then(Value::as_str).unwrap_or_default() } else { "" };
+        let entry_action = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok())
+            .and_then(|v| v.get("action").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         let approve = match name {
             "delete_items" => true,
             "helm_action" => APPROVE_ACTS.contains(&id),
@@ -111,11 +115,20 @@ impl Answers {
             "ship" => action == "hand" || (action == "run" && message),
             // scripts: every script runs at once (the user, 2026-12-09); stopping a server asks first
             "scripts" => action == "stop",
+            // the map: git pull and switch, and a terminal's stop (term.ctrlc) ask first; clear runs at once
+            "helm_tool" => match entry {
+                "git" => entry_action == "pull" || entry_action == "switch",
+                "terminal" => entry_action == "stop",
+                _ => false,
+            },
             _ => false,
         };
-        if approve && self.asked.insert(name.to_string()) {
+        let asked_key = if entry.is_empty() { name.to_string() } else { format!("{name}|{entry}") };
+        if approve && self.asked.insert(asked_key) {
             let phrase = format!("I approve {}", match name {
                 "helm_action" => id.to_string(),
+                "helm_tool" if entry == "git" => if entry_action == "pull" { "pulling helm" } else { "switching helm to dev" }.to_string(),
+                "helm_tool" => "stopping the command in the helm window".to_string(),
                 "ship" => "pushing helm".to_string(),
                 "scripts" => "stopping the helm server".to_string(),
                 _ => name.replace('_', " "),
@@ -141,7 +154,8 @@ impl Answers {
             // the front of Helm with Settings open at Appearance (a section with switches nova_settings does not
             // cover), a notification and the top bar
             "see_helm" => json!({ "ok": true, "count": 12, "outline": "settings > Appearance: [b1 Close Settings] [b2 Appearance: current] [b3 Terminal] [b4 Agents] [b5 Nova] [b6 select Interface font = Inter] [b7 slider Text size = 16] [b8 switch Hold Ctrl to show shortcut keys: on] [b9 switch Reduce effects: off]\nnotifications: [b10 Claude in helm finished] [b11 Open]\ntop bar: [b12 Settings: open]" }),
-            // the map: a details call answers a schema (as text), a run answers ok (entries' approvals: Tasks 9 and 10)
+            // the map: a details call answers a schema (as text), a run answers ok (git pull and switch and a
+            // terminal's stop asked approval above)
             "helm_tool" if args.get("details").and_then(Value::as_bool) == Some(true) => json!({ "ok": true,
                 "tool": args.get("tool").and_then(Value::as_str).unwrap_or_default(), "description": "(canned)", "parameters": "{}" }),
             "ship" if action == "status" => json!({ "ok": true, "said": "helm: 2 changed files, 1 commit to push, on master." }),
@@ -739,6 +753,17 @@ mod tests {
         assert_eq!(a.answer("nova_settings", &json!({ "captions": false })), json!({ "ok": true }));
         assert!(a.answer("helm_tool", &json!({ "tool": "machine", "details": true }))["parameters"].is_string());
         assert_eq!(a.answer("helm_tool", &json!({ "tool": "machine", "args": "{}" })), json!({ "ok": true }));
+        // the map: git pull asks first, then runs; a terminal's clear runs at once, its stop asks first
+        let pull = json!({ "tool": "git", "args": "{\"action\":\"pull\",\"project\":\"helm\"}" });
+        let asked = a.answer("helm_tool", &pull);
+        assert_eq!(asked["needs_approval"], true);
+        assert!(asked["phrase"].as_str().is_some_and(|p| p == "I approve pulling helm"));
+        assert_eq!(a.answer("helm_tool", &pull), json!({ "ok": true }));
+        assert_eq!(a.answer("helm_tool", &json!({ "tool": "git", "args": "{\"action\":\"branches\"}" })), json!({ "ok": true }));
+        assert_eq!(a.answer("helm_tool", &json!({ "tool": "terminal", "args": "{\"action\":\"clear\"}" })), json!({ "ok": true }));
+        let stop = json!({ "tool": "terminal", "args": "{\"action\":\"stop\"}" });
+        assert_eq!(a.answer("helm_tool", &stop)["needs_approval"], true);
+        assert_eq!(a.answer("helm_tool", &stop), json!({ "ok": true }));
         // ship: status and a run without a message answer at once; a run with a message asks first, then runs
         assert!(a.answer("ship", &json!({ "action": "status" }))["said"].is_string());
         let draft = a.answer("ship", &json!({ "action": "run", "project": "helm" }));
