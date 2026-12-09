@@ -1,0 +1,81 @@
+/* ==================== Nova's tool map (helm_tool) ====================
+   Gemini fixes the tools when a talk starts (spec 2026-12-09, "One fact checked"), so the rarer flows sit behind one
+   declared tool: helm_tool's description is a map, one 'name: line' per NOVA_MAP entry. A call with tool and
+   details:true answers the entry's description and its parameters as JSON schema text and runs nothing; a call with
+   tool and args (a JSON object as a string) checks them against the schema (novaSchemaCheck) and runs the entry, even
+   without a details call first; a bad call answers the error naming the field plus the schema. An unknown name goes
+   through novaPick over the names and lines (one good match runs, two or more answer choices). A KEYS id with details
+   answers the shortcut's label and what it takes (NOVA_LABEL, NOVA_CATALOG_NOTE), "Run it with helm_action": every
+   KEYS id runs through helm_action only. NOVA_MAP: name -> {line (about 50 to 70 characters, no name in it), nd (What
+   Nova did's label), decl:{description, parameters}, run(args, ctx), app? (true or args => true: only in the app),
+   main? (the argument What Nova did shows)}. Entries answer in the shapes of every tool. The log: the entry's name
+   (NOVA_MAP's own keys, else other), list, details or run, ok and ms; never arguments. */
+const NOVA_MAP={};
+/* the head reads whole with the map empty too: "Map:" only when lines follow */
+const NOVA_MAP_HEAD="More of Helm's tools, one line each. To use one, call with tool and details:true to get what it does and its arguments, then with tool and args.";
+const novaMapSchema=e=>JSON.stringify(e.decl?.parameters||{type:'object',properties:{}});
+/* null when args fit the schema; else one sentence naming the field. Types: string, integer, number, boolean, array
+   (of strings); enum, required, minimum / maximum; fields the schema does not name are refused */
+function novaSchemaCheck(name,schema,args){
+  if(!args||typeof args!=='object'||Array.isArray(args))return name+': args must be a JSON object.';
+  const props=schema?.properties||{};
+  for(const k of Object.keys(args))if(!Object.hasOwn(props,k))return name+': '+k+' is not one of its arguments.';
+  for(const k of schema?.required||[])if(args[k]==null||args[k]==='')return name+': '+k+' is needed.';
+  for(const [k,v] of Object.entries(args)){
+    if(v==null)continue;const p=props[k]||{},bad=s=>name+': '+k+' must be '+s+'.';
+    const lo=p.minimum,hi=p.maximum,range=lo!=null&&hi!=null?' from '+lo+' to '+hi:lo!=null?' from '+lo+' up':hi!=null?' up to '+hi:'';
+    if(p.type==='string'&&typeof v!=='string')return bad('text');
+    if(p.type==='boolean'&&typeof v!=='boolean')return bad('true or false');
+    if(p.type==='integer'&&!Number.isInteger(v))return bad((range?'a number':'a whole number')+range);
+    if(p.type==='number'&&!(typeof v==='number'&&Number.isFinite(v)))return bad('a number'+range);
+    if(p.type==='array'&&(!Array.isArray(v)||(p.items?.type==='string'&&v.some(x=>typeof x!=='string'))))return bad('a list'+(p.items?.type==='string'?' of text':''));
+    if(Array.isArray(p.enum)&&!p.enum.includes(v))return bad('one of '+p.enum.join(', '));
+    if(typeof v==='number'&&((lo!=null&&v<lo)||(hi!=null&&v>hi)))return bad('a number'+range);}
+  return null;
+}
+const novaMapApp=(e,args)=>typeof e.app==='function'?!!e.app(args):!!e.app;
+/* the entries this world lists (catalog, list, a near name): an app-only one (app true) only in the app, or with all
+   (the app's catalog as sent, in tests); an entry that is app-only in part (app a function) is listed and refuses
+   only those calls */
+const novaMapKeys=all=>Object.keys(NOVA_MAP).filter(k=>NOVA_MAP[k].app!==true||IN_TAURI||all);
+/* a KEYS id's lookup: its label and what it takes; it runs only through helm_action */
+function novaMapKey(id){
+  const it=hkItem(id),to=Object.hasOwn(NOVA_SAME,id)?NOVA_SAME[id]:id;
+  const said=NOVA_SKIP[id]?'Nova does not run it: '+NOVA_SKIP[id]:NOVA_BY_TOOL[id]?'The '+NOVA_BY_TOOL[id]+' tool does it.':'Run it with helm_action.';
+  return{ok:true,tool:id,description:NOVA_LABEL[to]||NOVA_LABEL[id]||hkItem(to)?.d||it.d,parameters:NOVA_CATALOG_NOTE(NOVA_ACTS[to]||{})||'nothing',said};
+}
+/* one map entry: details, or its args checked and run */
+async function novaMapEntry(k,a,details,ctx){
+  const e=NOVA_MAP[k],schema=e.decl?.parameters||{type:'object',properties:{}},text=novaMapSchema(e);
+  if(details)return{ok:true,tool:k,description:e.decl?.description||e.line,parameters:text};
+  let args=a.args;
+  if(args==null||(typeof args==='string'&&!args.trim()))args={};
+  else if(typeof args==='string'){try{args=JSON.parse(args);}catch{args=null;}}
+  /* fields sent as null count as left out (a missing required one is still named), so entries never see null */
+  if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
+  const bad=novaSchemaCheck(k,schema,args);if(bad)return{error:bad,parameters:text};
+  if(novaMapApp(e,args)&&!IN_TAURI)return{error:NOVA_APP_ONLY};
+  return await e.run(args,ctx);
+}
+async function novaMapRun(a,ctx){
+  const t0=performance.now();let k=novaStr(a.tool),mode='list',r;
+  const details=novaBool(a.details)===true;
+  try{
+    if(!k){const items=novaMapKeys(false);r={ok:true,said:'The map lists them.',items,count:items.length,cap:30};}
+    else{mode=details?'details':'run';
+      if(!Object.hasOwn(NOVA_MAP,k)){
+        if(hkItem(k))r=details?novaMapKey(k):{error:k+' is a shortcut: run it with helm_action.'};
+        else{const p=novaPick(k,novaMapKeys(false).map(n=>({names:[n,NOVA_MAP[n].line],label:n,v:n})));
+          if(p.choices)r={error:'More than one tool fits that name. Which one?',choices:p.choices};
+          else if(p.error)r={error:'No such tool. The map lists them.'};
+          else k=p.item;}}
+      if(!r)r=await novaMapEntry(k,a,details,ctx);}
+    return r;}
+  finally{log.info('nova','map',{entry:Object.hasOwn(NOVA_MAP,k)?k:'other',mode,ok:!!r&&!r.error,ms:Math.round(performance.now()-t0)});}
+}
+Object.assign(NOVA_TOOLS,{
+  helm_tool:{
+    decl:all=>({name:'helm_tool',description:NOVA_MAP_HEAD+(novaMapKeys(all).length?' Map:\n'+novaMapKeys(all).map(k=>k+': '+NOVA_MAP[k].line).join('\n'):''),
+      parameters:{type:'object',properties:{tool:{type:'string'},details:{type:'boolean'},args:{type:'string',description:'Its arguments as a JSON object'}}}}),
+    run:(a,ctx)=>novaMapRun(a,ctx)}});
+

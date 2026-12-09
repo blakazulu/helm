@@ -1,0 +1,66 @@
+/* ---- windows ---- */
+.tile{--c:var(--blue);position:absolute;left:0;top:0;border-radius:14px;display:flex;flex-direction:column;min-width:300px;min-height:170px;
+  background:var(--glass-tile);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.55),0 18px 40px rgba(0,0,0,.4);
+  animation:tileIn 360ms var(--spring) both;transition:box-shadow 240ms ease-out,opacity 180ms ease-out}
+@keyframes tileIn{from{opacity:0;filter:blur(8px)}to{opacity:1;filter:none}}
+.tile.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 24px 54px rgba(0,0,0,.5)}
+.tile.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px color-mix(in srgb,var(--c) 55%,transparent),0 36px 74px rgba(0,0,0,.6)}
+.tile.over{box-shadow:0 0 0 2px var(--c),0 18px 50px color-mix(in srgb,var(--c) 35%,transparent)}
+.tile.closing{opacity:0}
+/* a window inside a project: the project's color on its border and its scrollbar thumbs (glass and glows as before) */
+.tile.proj{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px var(--pb,var(--pc)),0 18px 40px rgba(0,0,0,.4)}
+.tile.proj.front{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 0 0 3px color-mix(in srgb,var(--pc) 18%,transparent),0 24px 54px rgba(0,0,0,.5)}
+.tile.proj.lift{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px var(--pb,var(--pc)),0 36px 74px rgba(0,0,0,.6)}
+.tile.proj.over{box-shadow:0 0 0 2px var(--c),0 18px 50px color-mix(in srgb,var(--c) 35%,transparent)}
+.tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider{background:color-mix(in srgb,var(--pc) 65%,transparent)!important}
+.tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider:hover,.tile.proj .xterm .xterm-scrollable-element>.scrollbar>.slider.active{background:color-mix(in srgb,var(--pc) 90%,transparent)!important}
+.tile.proj .qsb i{background:color-mix(in srgb,var(--pc) 60%,transparent)}
+.tile.proj .qsb.nv>.qv i,.tile.proj .qsb.nh>.qh i{background:color-mix(in srgb,var(--pc) 80%,transparent)}
+.tile.proj .qsb.dv>.qv i,.tile.proj .qsb.dh>.qh i{background:var(--pc)}
+.tile.ping::after{content:"";position:absolute;inset:-3px;border-radius:17px;box-shadow:0 0 0 2px var(--c);pointer-events:none;animation:ping 700ms ease-out forwards}
+@keyframes ping{from{opacity:1;scale:1}to{opacity:0;scale:1.04}}
+.tile.k-agent{background:color-mix(in srgb,rgba(36,36,44,.72) 88%,var(--claude))}
+.bar{display:flex;align-items:center;gap:8px;height:calc(34px*var(--k));padding:0 12px;flex:none;cursor:default;touch-action:none;user-select:none}
+.lights{display:flex;gap:7px}
+.lights button{width:12px;height:12px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.25);font-size:calc(8px*var(--k));line-height:12px;color:transparent;text-align:center}
+.lights:hover button{color:rgba(0,0,0,.6)}
+.lights .l-close{background:#FF5F57}.lights .l-min{background:#FEBC2E}.lights .l-max{background:#28C840}
+.bar b{font-size:calc(12px*var(--k));font-weight:600;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--c) 26%,transparent);color:var(--c);max-width:45%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bar .path{margin-left:auto;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:rtl;text-align:left;min-width:0}
+.state{width:7px;height:7px;border-radius:50%;background:var(--green);flex:none}
+.state.busy{background:var(--orange);animation:pulse 1s ease-in-out infinite}
+.state.dead{background:var(--gray);animation:none}
+.k-file .state{display:none}
+@keyframes pulse{50%{opacity:.3}}
+.body{flex:1;min-height:0;display:flex;flex-direction:column;position:relative}
+.term{flex:1;min-height:0;padding:2px 4px 8px 12px;position:relative}
+.tile.min .body,.tile.min .grip{display:none}
+.tile.min{min-height:0;height:auto!important}
+.grip{position:absolute;right:2px;bottom:2px;width:16px;height:16px;cursor:nwse-resize;touch-action:none;z-index:12;background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.25) 55% 62%,transparent 62% 72%,rgba(255,255,255,.25) 72% 79%,transparent 79%)}
+/* resize from every edge and corner: thin zones on the frame, mostly outside it. Inside they reach at most 3 px
+   (1 px at the top, which is the title bar's drag region; 8 px in the corners), so the lights, the scrollbars, the
+   minimap and a terminal's text never lose a click to them. The corner grip above keeps its look. */
+.wrz{position:absolute;z-index:13;touch-action:none}
+.wrz[data-d=n]{top:-6px;left:8px;right:8px;height:7px;cursor:ns-resize}
+.wrz[data-d=s]{bottom:-6px;left:8px;right:8px;height:9px;cursor:ns-resize}
+.wrz[data-d=w]{left:-6px;top:8px;bottom:8px;width:9px;cursor:ew-resize}
+.wrz[data-d=e]{right:-6px;top:8px;bottom:8px;width:9px;cursor:ew-resize}
+.wrz[data-d=nw],.wrz[data-d=ne],.wrz[data-d=sw],.wrz[data-d=se]{width:14px;height:14px}
+.wrz[data-d=nw]{left:-6px;top:-6px;cursor:nwse-resize}.wrz[data-d=se]{right:-6px;bottom:-6px;cursor:nwse-resize}
+.wrz[data-d=ne]{right:-6px;top:-6px;cursor:nesw-resize}.wrz[data-d=sw]{left:-6px;bottom:-6px;cursor:nesw-resize}
+.tile.min .wrz,.tile.k-watch .wrz{display:none}
+/* at the board's right or bottom edge (er, eb: place) they stay inside, so they never make the board scrollable */
+.tile.er .wrz[data-d=e]{right:0;width:4px}
+.tile.er .wrz[data-d=ne],.tile.er .wrz[data-d=se]{right:0;width:8px}
+.tile.eb .wrz[data-d=s]{bottom:0;height:5px}
+.tile.eb .wrz[data-d=sw],.tile.eb .wrz[data-d=se]{bottom:0;height:8px}
+/* while resizing: the window's size next to the pointer (rzLabel), in board pixels */
+.rzl{position:fixed;left:0;top:0;z-index:140;pointer-events:none;padding:calc(4px*var(--k)) calc(9px*var(--k));border-radius:8px;background:rgba(44,44,54,.82);
+  backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.4);
+  font:600 calc(11.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--text);white-space:nowrap;opacity:0;transition:opacity 120ms ease-out}
+.rzl.on{opacity:1;transition-duration:90ms}
+/* minimized to the bar (minimize): not drawn at all; once minimized, showing it again never replays tileIn */
+.tile.mz{display:none}
+.tile.mzd{animation:none}
+

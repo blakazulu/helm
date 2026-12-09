@@ -1,0 +1,301 @@
+/* ---- Settings sheet: System Settings style, centered over a dimmed board (round 6, picked: the sheet) ---- */
+.side-head .plus{margin-left:0}
+.side-head b{min-width:0;overflow:hidden}
+/* the demo adds Settings and Keyboard shortcuts here: slightly smaller buttons, a little closer, so "Helm" fits at the narrowest sidebar */
+html:not(.tauri) .side-head{gap:5px;padding-left:14px}
+html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px*var(--k))}
+.tauri .side-head .pf-open,.tauri #rail-set,.tauri #rail-cc{display:none}
+.pf-scrim{position:fixed;inset:0;z-index:120;background:rgba(5,5,10,.45);opacity:0;transition:opacity 220ms ease-out}
+.tauri .pf-scrim{top:calc(34px*var(--k))}
+.pf-scrim.on{opacity:1}
+.pf-scrim:not(.on),.prefs.out{pointer-events:none}
+.prefs{position:fixed;z-index:121;left:50%;top:50%;width:min(var(--pfw,1024px),calc(100% - 40px));height:min(var(--pfh,768px),calc(100% - 60px));translate:-50% -50%;
+  display:flex;border-radius:16px;overflow:hidden;background:rgba(32,32,40,.82);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 40px 100px rgba(0,0,0,.6);
+  opacity:0;scale:.96;transition:opacity 200ms ease-out,scale 420ms var(--spring)}
+.tauri .prefs{top:calc(50% + 17px*var(--k));height:min(var(--pfh,768px),calc(100% - 60px - 34px*var(--k)))}
+.pf-grip{position:absolute;right:0;bottom:0;width:calc(22px*var(--k));height:calc(22px*var(--k));cursor:nwse-resize;z-index:3;touch-action:none;
+  background:linear-gradient(135deg,transparent 55%,rgba(255,255,255,.28) 55%,rgba(255,255,255,.28) 62%,transparent 62%,transparent 74%,rgba(255,255,255,.28) 74%,rgba(255,255,255,.28) 81%,transparent 81%)}
+.prefs.on{opacity:1;scale:1}
+.prefs.out{transition:opacity 160ms ease-out,scale 200ms ease-out;scale:.98}
+/* opened or closed from the keyboard: no motion */
+.prefs.now,.pf-scrim.now{transition:none}
+.prefs button,.prefs input,.prefs select{font:inherit;color:inherit}
+.pf-nav{width:calc(210px*var(--s) + 20px);flex:none;padding:12px 10px;background:rgba(0,0,0,.18);box-shadow:inset -.5px 0 0 var(--hair);display:flex;flex-direction:column;gap:2px;overflow:auto}
+.pf-lights{display:flex;gap:7px;padding:4px 6px 14px;flex:none}
+.pf-lights span,.pf-lights button{width:12px;height:12px;border-radius:50%;background:rgba(255,255,255,.16)}
+.pf-lights .x{background:#FF5F57;border:0;padding:0;cursor:pointer}
+.pf-nav .pf-search{margin:0 0 10px}
+.pf-it{display:flex;align-items:center;gap:9px;flex:none;height:calc(30px*var(--k));padding:0 8px;border:0;border-radius:7px;background:none;text-align:left;font-size:calc(12.5px*var(--k));cursor:pointer;transition:background 100ms ease-out,opacity 120ms ease-out}
+.pf-it:hover{background:rgba(255,255,255,.06)}
+.pf-it[aria-current=true]{background:rgba(10,132,255,.85);color:#fff}
+.pf-it.dim{opacity:.35}
+.pf-it:focus-visible,.pf-lights .x:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+.pf-it .sq{width:calc(20px*var(--k));height:calc(20px*var(--k));border-radius:6px;background:var(--c);display:grid;place-items:center;color:#fff;flex:none}
+.pf-it .sq svg{width:calc(12px*var(--k));height:calc(12px*var(--k))}
+.pf-nav hr{border:0;height:.5px;background:var(--hair);margin:8px 4px;flex:none}
+.pf-main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.pf-head{display:flex;align-items:center;gap:12px;padding:16px 24px 10px;min-height:calc(56px*var(--s))}
+.pf-head h2{margin:0;font-size:calc(17px*var(--k));font-weight:700;letter-spacing:-.01em}
+.pf-head .pf-search{margin-left:auto;width:calc(220px*var(--k))}
+.pf-body{flex:1;min-height:0;overflow:auto;padding:0 24px 20px}
+.pf-card{border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);padding:2px 14px;margin-top:12px}
+.pf-card-t{font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);margin:16px 2px 0}
+.pf-pane.in{animation:pfPane 220ms var(--out) both}
+@keyframes pfPane{from{opacity:0;translate:0 4px}to{opacity:1;translate:0 0}}
+.pf-row{display:flex;align-items:center;gap:12px;padding:calc(9px*var(--k)) 0}
+.pf-row+.pf-row{box-shadow:inset 0 .5px 0 var(--hair)}
+.pf-row.top{align-items:flex-start}
+.pf-row .lb{flex:1;min-width:0;font-size:calc(12.5px*var(--k))}
+.pf-row .lb small{display:block;color:var(--faint);font-size:calc(11px*var(--k));line-height:1.4;margin-top:2px}
+.pf-row .lb .restart{margin-top:7px}
+.pf-row .url{font-family:var(--mono);user-select:text;overflow-wrap:anywhere}
+.pf-row a.mini{display:inline-grid;place-items:center;text-decoration:none;color:inherit}
+/* Settings > Nova, Google AI keys (round 44 A: a group of the Nova page): the key list (a "missing" mark, the test's answer, the order), the add row */
+.nova-add{box-shadow:inset 0 .5px 0 var(--hair)}
+.nova-add .lb{flex:none}
+.prefs .nova-add input,.prefs .nv-st-add input{flex:1;min-width:0;height:calc(26px*var(--k));padding:0 8px;border:0;border-radius:7px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);outline:0;font-size:calc(12px*var(--k))}
+.prefs .nova-add input[data-nova=label],.prefs .nv-st-add input[data-nova=label]{flex:.5}
+.prefs .nova-add input:focus,.prefs .nv-st-add input:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.nova-miss{margin-left:6px;padding:0 6px;border-radius:5px;background:rgba(255,159,10,.18);color:var(--orange);font-size:calc(10.5px*var(--k));font-weight:600}
+.pf-row .lb .nova-st:empty,.nova-msg:empty{display:none}
+.pf-row .lb .nova-st.ok{color:var(--green)}.pf-row .lb .nova-st.bad{color:var(--orange)}
+.nova-msg{padding:0 0 calc(8px*var(--k));font-size:calc(11px*var(--k));color:var(--dim)}
+.nova-msg.ok{color:var(--green)}.nova-msg.bad{color:var(--orange)}
+.nv-krow .nv-pos{margin-left:6px;font-size:calc(10.5px*var(--k));color:var(--faint);font-weight:400}
+.nv-krow .nv-ks{font-family:var(--mono)}
+.nv-krow .nv-ord{width:calc(24px*var(--k));padding:0}
+.nv-krow.confirm{background:rgba(255,69,58,.06);margin:0 -14px;padding-left:14px;padding-right:14px}
+.mini.warn{background:rgba(255,69,58,.2);color:#ff8a80}
+.nv-kn{font-size:calc(11px*var(--k));color:var(--faint);margin:0 2px 6px}
+.nv-knone{color:var(--faint);font-size:calc(11.5px*var(--k))}
+/* Settings > Nova, today's Gemini use: Google's day as a thin bar, filled up to now, orange marks where a limit was hit */
+.nu-bar{position:relative;height:calc(5px*var(--k));border-radius:999px;background:rgba(255,255,255,.07);margin:calc(7px*var(--k)) 0 calc(3px*var(--k));overflow:hidden}
+.nu-bar>i{position:absolute;left:0;top:0;bottom:0;border-radius:inherit;background:linear-gradient(90deg,rgba(255,200,60,.28),rgba(255,200,60,.7))}
+.nu-bar>b{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--orange)}
+.nu-k{margin-left:6px;font-size:calc(10.5px*var(--k));color:var(--faint)}
+.pf-row .lb small.nu-hit{color:var(--orange)}
+/* the wake word's download (round 49 A): a note under the description and a 2px bar along the row's bottom */
+.pf-row[data-nw=row]{position:relative}
+.pf-row .lb small.nw-note{color:var(--dim);font-variant-numeric:tabular-nums}
+.nw-bar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.06);border-radius:2px;overflow:hidden}
+.nw-bar[hidden]{display:none}
+.nw-bar i{display:block;height:100%;width:100%;background:var(--blue);transform-origin:left;transform:scaleX(0);transition:transform 120ms linear}
+/* Settings > Nova (round 44 A, mockups/round44/a-one-page.html): one page. The Nova switch in the head; a state strip; the try-out row;
+   Voice and Personality side by side; four folded groups below (one open at a time); the Apply bar at the sheet's bottom. Picks change a
+   draft: a green "In use" and a purple "Not applied yet" mark tell them apart (--draft, Nova's accent only for that) */
+.prefs{--draft:#BF5AF2;--draft-bg:rgba(191,90,242,.14);--draft-line:rgba(191,90,242,.55)}
+.pf-hsw{display:flex;margin-left:12px}.pf-hsw:empty{display:none}.pf-hsw .switch{margin-left:0}
+.nva{display:flex;flex-direction:column;gap:10px;margin-top:2px}
+.nv-mk{display:inline-flex;align-items:center;gap:4px;margin-left:7px;padding:0 6px;border-radius:5px;font-size:calc(10px*var(--k));font-weight:600;line-height:1.6;vertical-align:1px;white-space:nowrap}
+.nv-mk.use{background:rgba(48,209,88,.13);color:#5fe08a}
+.nv-mk.draft{background:var(--draft-bg);color:#DA8FFF}
+.nv-mk.draft::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--draft)}
+.nv-dotc{width:7px;height:7px;border-radius:50%;background:var(--draft);flex:none;display:none}
+.nv-dotc.has{display:inline-block}
+.pf-it .nd{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--orange);display:none;flex:none}
+.pf-it .nd.on,.pf-it .nd.draft{display:block}
+.pf-it .nd.draft{background:var(--draft)}
+.pf-it[aria-current=true] .nd{box-shadow:0 0 0 2px rgba(10,132,255,.85)}
+/* the state strip: ready (green), needs a key (orange, with the add row), talking (gold, a slow pulse) */
+.nv-st{display:flex;align-items:center;gap:12px;padding:calc(9px*var(--k)) 14px;border-radius:12px;background:rgba(48,209,88,.07);box-shadow:inset 0 0 0 .5px rgba(48,209,88,.28);flex-wrap:wrap}
+.nv-st-dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px rgba(48,209,88,.15);flex:none}
+.nv-st-t{flex:1;min-width:200px;font-size:calc(12.5px*var(--k))}
+.nv-st-t b{font-weight:700}
+.nv-st-t small{display:block;color:var(--dim);font-size:calc(11px*var(--k));margin-top:1px}
+.nv-st-facts{display:flex;gap:6px}
+.nv-fact{display:inline-flex;align-items:center;gap:5px;height:calc(26px*var(--k));padding:0 10px;border-radius:8px;border:0;background:rgba(255,255,255,.07);font-size:calc(11.5px*var(--k));color:var(--dim);cursor:pointer;white-space:nowrap}
+.nv-fact b{color:var(--text)}
+.nv-fact:hover{background:rgba(255,255,255,.12)}
+.nv-st.need{background:rgba(255,159,10,.08);box-shadow:inset 0 0 0 .5px rgba(255,159,10,.4)}
+.nv-st.need .nv-st-dot{background:var(--orange);box-shadow:0 0 0 4px rgba(255,159,10,.16)}
+.nv-st.off .nv-st-dot{background:var(--gray);box-shadow:0 0 0 4px rgba(152,152,157,.15)}
+.nv-st.off{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1)}
+.nv-st.talk{background:rgba(255,200,60,.08);box-shadow:inset 0 0 0 .5px rgba(255,200,60,.35)}
+.nv-st.talk .nv-st-dot{background:#ffc83c;box-shadow:0 0 0 4px rgba(255,200,60,.18);animation:nvTalkDot 1.4s ease-in-out infinite}
+@keyframes nvTalkDot{50%{box-shadow:0 0 0 7px rgba(255,200,60,.05)}}
+.nv-st-add{display:flex;gap:8px;align-items:center;flex-basis:100%;padding-left:22px}
+.nv-st .nova-msg{flex-basis:100%;padding:0 0 0 22px}
+/* the try-out row: the phrase, what plays, Hear it */
+.nv-tryc{border-radius:12px;background:rgba(255,200,60,.06);box-shadow:inset 0 0 0 .5px rgba(255,200,60,.2);padding:calc(7px*var(--k)) 12px}
+.nv-try{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.nv-try .nv-who{font-size:calc(11px*var(--k));color:var(--faint);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1 1 0;text-align:right}
+.nv-q{font-size:calc(11px*var(--k));color:var(--faint);margin:0}
+.nv-chips{display:flex;gap:6px;flex-wrap:wrap}
+.nv-chip{position:relative;height:calc(24px*var(--k));padding:0 11px;border-radius:999px;border:0;background:rgba(255,255,255,.07);font-size:calc(11.5px*var(--k));font-weight:600;color:var(--dim);cursor:pointer;transition:background 100ms ease-out}
+.nv-chip:hover{background:rgba(255,255,255,.12)}
+.nv-chip[aria-pressed=true]{background:rgba(10,132,255,.2);color:var(--blue);box-shadow:inset 0 0 0 1px rgba(10,132,255,.45)}
+/* a humor chip: the draft is pressed; the one in use keeps a green underline while they differ */
+.nv-chip.use::after{content:"";position:absolute;left:30%;right:30%;bottom:2px;height:2px;border-radius:2px;background:#5fe08a}
+.nv-chip.draft[aria-pressed=true]{background:var(--draft-bg);color:#DA8FFF;box-shadow:inset 0 0 0 1px var(--draft-line)}
+.nv-err{display:flex;align-items:center;gap:10px;margin:0 2px;font-size:calc(11.5px*var(--k));color:var(--orange)}.nv-err[hidden]{display:none}
+/* Play and Hear it: idle, loading (a ring, inside the button, so the row never moves), playing (stop, level bars, a thin progress line) */
+.nv-play{position:relative;width:calc(26px*var(--k));height:calc(26px*var(--k));flex:none;border-radius:50%;border:0;padding:0;background:rgba(255,255,255,.09);display:grid;place-items:center;cursor:pointer;transition:transform 100ms ease-out,background 120ms ease-out}
+.nv-play:active{transform:scale(.94)}
+.nv-play svg{width:11px;height:11px;grid-area:1/1}
+.nv-play .gs,.nv-play .gr{display:none}
+.nv-play .gr{grid-area:1/1;width:calc(100% - 6px);height:calc(100% - 6px);border-radius:50%;border:2px solid rgba(100,210,255,.22);border-top-color:var(--teal);animation:nvSpin .7s linear infinite}
+@keyframes nvSpin{to{rotate:1turn}}
+:is([data-ps=loading],[data-ps=playing])>.nv-play,.nv-hear:is([data-ps=loading],[data-ps=playing]) .nv-play{background:rgba(100,210,255,.2);color:var(--teal)}
+:is([data-ps=loading]>.nv-play,.nv-hear[data-ps=loading] .nv-play) .gp{display:none}
+:is([data-ps=loading]>.nv-play,.nv-hear[data-ps=loading] .nv-play) .gr{display:block}
+:is([data-ps=loading]>.nv-play,.nv-hear[data-ps=loading] .nv-play) .gs{display:block;scale:.7;opacity:.85}
+:is([data-ps=playing]>.nv-play,.nv-hear[data-ps=playing] .nv-play) .gp{display:none}
+:is([data-ps=playing]>.nv-play,.nv-hear[data-ps=playing] .nv-play) .gs{display:block}
+.nv-play:disabled{opacity:.35;cursor:not-allowed}
+.nv-lv{display:inline-flex;align-items:flex-end;gap:2px;width:14px;height:12px;flex:none;visibility:hidden}
+.nv-lv i{width:2px;height:100%;border-radius:1px;background:var(--teal);transform-origin:bottom;scale:1 .3}
+[data-ps=playing] .nv-lv{visibility:visible}
+[data-ps=playing] .nv-lv i{animation:nvLv .9s ease-in-out infinite}
+[data-ps=playing] .nv-lv i:nth-child(2){animation-delay:-.3s}[data-ps=playing] .nv-lv i:nth-child(3){animation-delay:-.6s}
+@keyframes nvLv{0%,100%{scale:1 .3}50%{scale:1 1}}
+.nv-pg{position:absolute;left:8px;right:8px;bottom:1px;height:2px;border-radius:2px;background:var(--teal);transform-origin:left;scale:0 1;opacity:0;pointer-events:none}
+[data-ps=playing].nv-dur .nv-pg{opacity:.85;animation:nvPg var(--dur,3200ms) linear forwards}
+@keyframes nvPg{from{scale:0 1}to{scale:1 1}}
+.nv-hear{position:relative;display:inline-flex;align-items:center;gap:7px;height:calc(28px*var(--k));padding:0 12px 0 4px;border-radius:999px;border:0;background:var(--blue);color:#fff;font-weight:600;font-size:calc(12px*var(--k));cursor:pointer;white-space:nowrap;transition:transform 100ms ease-out,filter 120ms ease-out}
+.prefs .nv-hear{color:#fff}
+.nv-hear:hover{filter:brightness(1.15)}
+.nv-hear:active{transform:scale(.97)}
+.nv-hear .nv-play{background:rgba(255,255,255,.2);width:calc(21px*var(--k));height:calc(21px*var(--k));pointer-events:none}
+.nv-hear .hl{min-width:calc(48px*var(--k));text-align:left}
+.prefs .nv-hear:is([data-ps=loading],[data-ps=playing]){background:rgba(100,210,255,.2);color:var(--teal)}
+.nv-hear:disabled{opacity:.45;cursor:not-allowed}
+.nv-hear .nv-pg{left:12px;right:12px;bottom:2px}
+/* Voice and Personality, side by side */
+.nv-vp{display:grid;grid-template-columns:1.1fr 1fr;gap:10px;align-items:start;transition:opacity 160ms ease-out}
+.nv-vp.wait{opacity:.5;pointer-events:none}
+.nv-vp .nv-fg.open .nv-fb{height:calc(228px*var(--k));display:flex;flex-direction:column}
+.nv-vh{display:flex;align-items:center;gap:8px}
+.nv-list{position:relative;display:flex;flex-direction:column;gap:2px;overflow:auto;margin:6px -4px 0;padding:0 2px;min-height:0;flex:1}
+.nv-v{position:relative;display:flex;align-items:center;gap:9px;padding:5px 6px;border-radius:8px;flex:none;transition:background 100ms ease-out}
+.nv-v:hover{background:rgba(255,255,255,.05)}
+.nv-v.use{background:rgba(10,132,255,.13);box-shadow:inset 0 0 0 1px rgba(10,132,255,.35)}
+.nv-v.pick{background:var(--draft-bg);box-shadow:inset 0 0 0 1px var(--draft-line)}
+.nv-v .pick{flex:1;min-width:0;border:0;padding:0;background:none;text-align:left;font-weight:600;cursor:pointer;font-size:calc(12.5px*var(--k))}
+.nv-v .pick small{display:block;font-weight:400;color:var(--faint);font-size:calc(11px*var(--k));line-height:1.35;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-v:is(.use,.pick) .pick small{color:var(--dim)}
+.nv-tag{flex:none;font-size:calc(10px*var(--k));font-weight:600;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.08);color:var(--dim);text-transform:capitalize}
+.nv-tag.female{color:#FF8FB1;background:rgba(255,55,95,.13)}.nv-tag.male{color:#7CC2FF;background:rgba(10,132,255,.14)}.nv-tag.neutral{color:#C9A7FF;background:rgba(191,90,242,.14)}
+[data-nv=personas]{overflow:auto;min-height:0;flex:1;margin:0 -2px;padding:0 2px}
+.nv-plist{display:flex;flex-direction:column;gap:4px}
+.nv-p{position:relative;display:flex;align-items:baseline;gap:6px;width:100%;padding:5px 10px;border:0;border-radius:9px;background:rgba(0,0,0,.16);text-align:left;cursor:pointer;transition:background 100ms ease-out}
+.nv-p:hover{background:rgba(255,255,255,.06)}
+.nv-p.use{background:rgba(10,132,255,.13);box-shadow:inset 0 0 0 1px rgba(10,132,255,.35)}
+.nv-p.pick{background:var(--draft-bg);box-shadow:inset 0 0 0 1px var(--draft-line)}
+.nv-p b{flex:none;font-size:calc(12.5px*var(--k))}
+.nv-p small{flex:1;min-width:0;margin-left:4px;color:var(--faint);font-size:calc(11px*var(--k));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-p:is(.use,.pick) small{color:var(--dim)}
+.nv-p .nv-mk{margin-left:2px}
+.nv-custom{margin-top:6px}.nv-custom[hidden]{display:none}
+.nv-custom textarea{display:block;width:100%;box-sizing:border-box;padding:7px 9px;border:0;border-radius:7px;resize:none;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);outline:0;font:calc(11.5px*var(--k))/1.4 var(--ui);color:inherit}
+.nv-custom textarea:focus{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.nv-hum{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.nv-hum .hl{font-size:calc(12px*var(--k));font-weight:600}
+/* the folded groups: a header with its summary; the lower four open one at a time */
+.nv-fg{border-radius:12px;background:rgba(255,255,255,.045);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);min-width:0}
+.nv-fh{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;padding:calc(8px*var(--k)) 12px;text-align:left;cursor:pointer;border-radius:12px;color:inherit}
+.nv-fh:hover{background:rgba(255,255,255,.03)}
+.nv-fh .chev{width:12px;height:12px;flex:none;color:var(--faint);transition:rotate 160ms var(--out)}
+.nv-fg.open>.nv-fh .chev{rotate:90deg}
+.nv-fh .ft{font-weight:700;font-size:calc(12.5px*var(--k));white-space:nowrap}
+.nv-fh .fs{flex:1;min-width:0;font-size:calc(11px*var(--k));color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-fg.open>.nv-fh .fs.hide-open{visibility:hidden}
+.nv-fh .hint{font-size:calc(10.5px*var(--k));color:var(--faint);margin-left:auto;white-space:nowrap}
+.nv-fb{display:none;padding:0 12px 10px}
+.nv-fg.open>.nv-fb{display:block}
+.nv-low{display:grid;grid-template-columns:1fr 1fr;gap:10px;grid-auto-flow:row dense}
+.nv-low .nv-fg.open{grid-column:1/-1}
+.nv-fb .pf-card{background:rgba(0,0,0,.14);margin-top:0}
+.prefs .nv-fh:focus-visible,.prefs .nv-fact:focus-visible,.prefs .nv-hear:focus-visible,.prefs .nv-chip:focus-visible,.prefs .nv-play:focus-visible,.prefs .nv-p:focus-visible,.prefs .nv-v .pick:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+/* the Apply bar: fixed at the sheet's bottom, shown only while the draft differs from what is in use ("Applied" for a moment after) */
+.nv-abwrap{position:absolute;left:24px;right:24px;bottom:14px;z-index:5;pointer-events:none}
+.nv-ab{display:flex;align-items:center;gap:10px;padding:calc(8px*var(--k)) 14px;border-radius:12px;background:rgba(44,36,56,.96);box-shadow:inset 0 0 0 1px var(--draft-line),0 10px 30px rgba(0,0,0,.35);
+  opacity:0;translate:0 8px;pointer-events:none;transition:opacity 160ms ease-out,translate 240ms var(--out)}
+.nv-ab.on{opacity:1;translate:0 0;pointer-events:auto}
+.nv-ab .ad{width:9px;height:9px;border-radius:50%;background:var(--draft);flex:none}
+.nv-ab .at{flex:1;min-width:0;font-size:calc(12.5px*var(--k))}
+.nv-ab .at b{font-weight:700}
+.nv-ab .at small{display:block;color:var(--dim);font-size:calc(11px*var(--k));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nv-ab.done{background:rgba(30,52,38,.96);box-shadow:inset 0 0 0 1px rgba(48,209,88,.5),0 10px 30px rgba(0,0,0,.35)}
+.nv-ab.done .ad{background:var(--green)}
+.nv-ab.done .mini{visibility:hidden}
+.pf-body.hasbar{padding-bottom:calc(56px*var(--k))}
+/* closing with changes not applied: Apply, Discard or Keep editing, inside the sheet */
+.nv-dlg-scrim{position:absolute;inset:0;z-index:50;background:rgba(5,5,10,.5);display:grid;place-items:center;border-radius:16px}
+.nv-dlg{width:calc(380px*var(--k));padding:18px 18px 14px;border-radius:14px;background:rgba(44,44,54,.98);box-shadow:inset 0 1px 0 var(--edge),0 30px 80px rgba(0,0,0,.6)}
+.nv-dlg h3{margin:0 0 4px;font-size:calc(14px*var(--k))}
+.nv-dlg p{margin:0 0 4px;color:var(--dim);font-size:calc(12px*var(--k))}
+.nv-dlg ul{margin:6px 0 12px;padding-left:18px;color:var(--dim);font-size:calc(11.5px*var(--k))}
+.nv-dlg .bt{display:flex;gap:8px;justify-content:flex-end}
+.nv-dlg .mini:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+@media (prefers-reduced-motion:reduce){
+  .nv-st.talk .nv-st-dot{animation:none}
+  .nv-play .gr{animation:none;border-color:rgba(100,210,255,.55);border-top-color:var(--teal)}
+  [data-ps=playing] .nv-lv i{animation:none}
+  [data-ps=playing] .nv-lv i:nth-child(1){scale:1 .55}[data-ps=playing] .nv-lv i:nth-child(2){scale:1 1}[data-ps=playing] .nv-lv i:nth-child(3){scale:1 .7}
+  [data-ps=playing].nv-dur .nv-pg{animation:none;opacity:0}
+  .nv-ab,.nv-fh .chev{transition:none}
+}
+.prefs select{appearance:none;-webkit-appearance:none;min-width:calc(150px*var(--k));height:calc(26px*var(--k));padding:0 26px 0 9px;border-radius:7px;border:0;cursor:pointer;font-size:calc(12px*var(--k));
+  background:rgba(255,255,255,.09) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23ffffffaa' stroke-width='1.5'/%3E%3C/svg%3E") no-repeat right 9px center}
+.prefs select:focus-visible,.prefs .mini:focus-visible,.prefs .switch:focus-visible,.pf-shell .def:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.prefs option{background:#2a2a32;color:#fff}
+.pf-range{display:flex;align-items:center;gap:10px;min-width:calc(200px*var(--k))}
+.pf-range input{flex:1;accent-color:var(--blue);margin:0}
+.pf-range output{font:600 calc(11.5px*var(--k)) var(--mono);color:var(--dim);min-width:4ch;text-align:right}
+.pf-sample{display:flex;flex-direction:column;gap:3px;padding:calc(10px*var(--k)) 12px;border-radius:10px;background:rgba(0,0,0,.22);margin:calc(4px*var(--k)) 0 calc(8px*var(--k))}
+.pf-sample .code{font:calc(12px*var(--k)) var(--mono);color:var(--teal)}
+.pf-shells{display:flex;flex-direction:column;gap:2px;width:100%;padding:4px 0}
+.pf-shell{display:flex;align-items:center;gap:10px;height:calc(32px*var(--k));padding:0 6px 0 10px;margin:0 -8px;border-radius:8px;transition:background 100ms ease-out}
+.pf-shell:hover{background:rgba(255,255,255,.06)}
+.pf-shell .g{font:700 calc(10.5px*var(--k)) var(--mono);width:24px;color:var(--c);flex:none}
+.pf-shell .nm{font-size:calc(12.5px*var(--k));white-space:nowrap}
+.pf-shell .pt{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.pf-shell .def{margin-left:auto;flex:none;font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);padding:3px 8px;border-radius:999px;border:0;background:none;cursor:pointer;opacity:0;transition:opacity 100ms ease-out,background 100ms ease-out}
+.pf-shell:hover .def,.pf-shell .def:focus-visible{opacity:1}
+.pf-shell .def:hover{color:var(--text);background:rgba(255,255,255,.12)}
+.pf-shell .def.on{opacity:1;color:var(--blue);background:rgba(10,132,255,.16);cursor:default}
+.pf-shells+.pf-row{box-shadow:inset 0 .5px 0 var(--hair)}
+.pf-row .lb small.warn{color:var(--orange)}
+.pf-about{display:flex;align-items:center;gap:14px;padding:calc(10px*var(--k)) 0}
+.pf-about img{width:calc(56px*var(--k));height:calc(56px*var(--k))}
+.pf-about b{font-size:calc(15px*var(--k))}
+.pf-about small{display:block;color:var(--faint);font-size:calc(11.5px*var(--k))}
+.pf-search{display:flex;align-items:center;gap:8px;height:calc(30px*var(--k));padding:0 10px;border-radius:9px;background:rgba(0,0,0,.25);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);transition:box-shadow 160ms ease-out;flex:none}
+.pf-search:focus-within{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.75)}
+.pf-search svg{width:14px;height:14px;flex:none;color:var(--faint)}
+.pf-search input{flex:1;min-width:0;border:0;background:none;outline:0;font-size:calc(12.5px*var(--k))}
+.pf-search input::placeholder{color:var(--faint)}
+.pf-search[hidden]{display:none}
+.pf-empty{padding:28px 0;text-align:center;color:var(--faint);font-size:calc(12px*var(--k))}
+.prefs .toast{bottom:14px}
+/* key caps: the Shortcuts list and the top bar's tooltips */
+.keys{display:inline-flex;align-items:center;gap:3px;flex:none}
+.keys kbd,.tip kbd{display:inline-grid;place-items:center;min-width:calc(21px*var(--k));height:calc(21px*var(--k));padding:0 calc(6px*var(--k));border-radius:6px;
+  font:600 calc(10.5px*var(--k))/1 var(--ui);color:rgba(255,255,255,.88);background:linear-gradient(rgba(255,255,255,.13),rgba(255,255,255,.07));
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.22),0 1px 0 rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.35)}
+.keys kbd.mouse{background:rgba(100,210,255,.12);color:var(--teal);box-shadow:inset 0 0 0 .5px rgba(100,210,255,.3);font-weight:500}
+.keys .plus{color:var(--faint);font-size:calc(10px*var(--k))}
+.keys .or{color:var(--faint);font-size:calc(10.5px*var(--k));padding:0 2px}
+.hk{display:flex;align-items:center;gap:12px;padding:calc(6px*var(--k)) 0}
+.hk .d{flex:1;min-width:0;font-size:calc(12.5px*var(--k));color:var(--text)}
+.hk .d small{display:block;color:var(--faint);font-size:calc(11px*var(--k))}
+.hk+.hk{box-shadow:inset 0 .5px 0 var(--hair)}
+.hk mark{background:rgba(255,214,10,.28);color:inherit;border-radius:3px}
+.hk-area{font-size:calc(11px*var(--k));font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;padding:calc(12px*var(--k)) 0 calc(2px*var(--k));display:flex;align-items:center;gap:8px}
+.hk-area i{width:7px;height:7px;border-radius:50%;background:var(--c)}
+/* a shortcut that can be changed: its keys are a button; recording shows "Press keys" in a blue ring */
+.hk-k{flex:none;border:0;background:none;color:inherit;font:inherit;padding:3px 5px;margin:-3px -5px;border-radius:8px;cursor:pointer;transition:background-color 120ms ease-out,box-shadow 120ms ease-out}
+.hk-k:hover{background:rgba(255,255,255,.07)}
+.hk-k:focus-visible{outline:0;box-shadow:0 0 0 1.5px rgba(10,132,255,.75)}
+.hk-k.rec{background:rgba(10,132,255,.14);box-shadow:0 0 0 1.5px rgba(10,132,255,.75)}
+.hk-k.mod kbd{color:#9fd0ff}
+.keys kbd.rec{color:var(--blue);font-weight:600;padding:0 calc(8px*var(--k))}
+.hk .d small.hk-msg{color:var(--faint)}
+.hk .d small.hk-msg.err{color:var(--red)}
+.hk .d small.hk-msg.warn{color:var(--amber)}
+.hk .d small.hk-msg.ok{color:var(--green)}
+.pf-keys-top{display:flex;align-items:center;gap:12px;padding:calc(10px*var(--k)) 0 calc(2px*var(--k))}
+.pf-keys-top small{flex:1;min-width:0;color:var(--faint);font-size:calc(11.5px*var(--k))}
+.tile:focus{outline:0}
+

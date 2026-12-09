@@ -72,7 +72,7 @@ test('the command line works from another working folder, with --root or the scr
   assert.equal(withRoot.status, 0, String(withRoot.stderr));
   assert.equal(readFileSync(join(elsewhere, 'o.html'), 'utf8'), 'a\n');
   // no --root: the repo (found from the script) is used, never the working folder
-  const dflt = spawnSync(process.execPath, [SCRIPT], { cwd: dir });
+  const dflt = spawnSync(process.execPath, [SCRIPT], { cwd: dir, maxBuffer: 64e6 });
   if (dflt.status !== 0) assert.ok(String(dflt.stderr).includes(join(ROOT, 'page')), String(dflt.stderr));
   else assert.notEqual(String(dflt.stdout), 'a\n');
 });
@@ -82,4 +82,11 @@ test('partsAreLf', { skip: tracked ? false : 'page/ has no tracked files yet (Ta
   for (const line of tracked.split('\n')) {
     assert.ok(line.startsWith('i/lf') && line.includes('w/lf'), `not LF: ${line}`);
   }
+});
+
+// The proof of the cut (Task 2 of the page split): deleted together with helm.html in Task 3.
+const BASE = '65b730409e5f2d065d106ef099c0994de8a8eacc';
+test('the stitched page equals helm.html at BASE', () => {
+  const base = execFileSync('git', ['show', `${BASE}:helm.html`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64e6 });
+  assert.equal(stitch(ROOT) === base, true);
 });

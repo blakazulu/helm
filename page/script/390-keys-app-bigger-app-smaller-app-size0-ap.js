@@ -1,0 +1,196 @@
+/* keys: app.bigger app.smaller app.size0 app.escape app.menu-keys */
+/* keys: agent.panel agent.next agent.next-term
+   The cockpit's keys. Ctrl+. (by the key's position) works everywhere, terminals included: shells and Claude Code
+   have no use for it, and xterm sends nothing for it. Ctrl+J stays the terminal's while a terminal has the focus
+   (a new line in Claude Code, Enter in shells); Ctrl+Shift+J works there too. From the keyboard the panel shows and
+   hides at once, with no motion. */
+function ckKey(e){
+  if(!e.ctrlKey||e.altKey||e.metaKey||SH.el)return false;
+  if(!e.shiftKey&&(e.code==='Period'||((!e.code||e.code==='Unidentified')&&e.key==='.'))){e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN['agent.panel']();return true;}
+  if(e.code==='KeyJ'||((!e.code||e.code==='Unidentified')&&(e.key==='j'||e.key==='J'))){
+    if(!e.shiftKey&&e.target?.closest?.('.xterm'))return false;
+    e.preventDefault();e.stopPropagation();if(!e.repeat)HK_RUN['agent.next']();return true;}
+  return false;
+}
+/* keys: win.new win.claude win.close win.fold win.minimize win.max win.next win.prev win.jump win.grid win.cols win.rows win.cascade win.focus agent.inbox
+   The window, layout and Needs you keys, each read from its bound combo (hkGet), by the key's position (the
+   Hebrew layout too) and never with AltGr (no combo has Ctrl+Alt). Taken everywhere, terminals included (the
+   defaults are Ctrl+Shift keys, which xterm sends nothing for), except a combo a terminal needs: inside a
+   terminal that one stays the shell's. Not while Settings, the Control center, the Ship sheet or a question is
+   up. Layouts glide on arrange's springs, as from the bar's menu; nothing else moves. */
+const HK_RUN={
+  'win.new':()=>newTerm(),
+  'win.claude':()=>{const t=openAgent(rootPath);bringToFront(t);t.term?.focus();},
+  /* keys: app.drift */
+  'app.drift':()=>drToggle(),
+  /* keys: app.nova */
+  'app.nova':()=>novaKey(),
+  'win.close':()=>hkClose(),
+  'win.fold':()=>hkOn(t=>{const was=t.el.classList.contains('min');fold(t);
+    if(was)hkFocus(t);else if(t.el.contains(document.activeElement))document.activeElement.blur();}),
+  'win.minimize':()=>hkOn(t=>{if(canMin(t))minimize(t,true);else{fold(t);if(t.el.contains(document.activeElement))document.activeElement.blur();}}),
+  'win.max':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
+  'win.next':()=>hkStep(1),
+  'win.prev':()=>hkStep(-1),
+  'win.jump':n=>{const t=hkOrder()[n-1];if(t)hkShow(t);else toast('No window '+n);},
+  'win.grid':()=>arrange('grid'),'win.cols':()=>arrange('cols'),'win.rows':()=>arrange('rows'),'win.cascade':()=>arrange('cascade'),'win.focus':()=>arrange('focus'),
+  'agent.inbox':()=>{ckPanel(true,true);ckTab('need');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
+    document.querySelector('.ck-tabs [data-v=need]')?.focus({preventScroll:true});},
+  /* keys: win.foldall */
+  'win.foldall':()=>hkFoldAll(),
+  /* keys: claude.list */
+  'claude.list':()=>{if(cpAnchor){closeCPop();return;}if(NARROW.matches)$('#app').classList.add('show-side');
+    /* a hidden sidebar: the list opens from the sidebar shown as a peek over the board, which stays while the list does */
+    if(sideGone())rp.show();
+    openCPop(SIDE.collapsed&&!NARROW.matches&&!sideGone()?$('#rail-claude'):$('#claude-drop'));},
+  /* keys: win.git */
+  'win.git':()=>hkOn(t=>{if(!t.wg||!wgRepo(t)?.branch){toast('No git repository in this window');return;}if(t.mz)jump(t,true);wgMenu(t);}),
+  /* keys: win.mockups */
+  'win.mockups':()=>hkOn(t=>hkMockups(t)),
+  /* keys: ship.open */
+  'ship.open':()=>openShip('all'),
+  /* keys: agent.servers */
+  'agent.servers':()=>{ckPanel(true,true);ckTab('servers');for(const p of document.querySelectorAll('.ck-pane.in'))p.classList.remove('in');
+    document.querySelector('.ck-tabs [data-v=servers]')?.focus({preventScroll:true});},
+  /* keys: side.focus-list */
+  'side.focus-list':()=>hkSideList(),
+  /* keys: win.talk */
+  'win.talk':()=>IN_TAURI?hkOn(t=>{if(t.kind!=='agent'){toast('Talk works in a Claude window');return;}
+    if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),
+  /* keys: nova.talk */
+  'nova.talk':()=>novaTalkKey(),
+  /* The fixed keys' actions that need no input, here so Nova runs them too (helm_action; "Nova acts" below). Their
+     key handlers call them and keep their own "keys:" comments; ones that act on what has the keys (a file view, the
+     preview window) use the peek or the front window here. A failure toasts, as from the keys (Nova says the toast) */
+  'app.settings':()=>openPrefs('settings',true),
+  'app.shortcuts':()=>openPrefs('keys',true),
+  'app.control':()=>{if(CC.el)ccClose(true);else ccOpen(null,true);},
+  /* a peek becomes the open sidebar; a hidden sidebar comes back as it was left; otherwise fold or unfold */
+  'app.sidebar':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
+    if(rp.on){rp.hide(true);setHidden(false);setCollapsed(false);}else if(sideGone())setHidden(false);else sideToggle();},
+  'app.fullscreen':()=>fullSet(),
+  /* keys: app.side-hide */
+  'app.side-hide':()=>{if(dialogOpen||renaming)return;closeCPop();hideGit();
+    if(NARROW.matches){$('#app').classList.toggle('show-side');return;}
+    setHidden(!SIDE.hidden);},
+  'app.bigger':()=>hkSize(SET.size+1),'app.smaller':()=>hkSize(SET.size-1),'app.size0':()=>hkSize(SET_DEFAULT.size),
+  /* the welcome tour from the start; while it is open, its next step */
+  'app.tour':()=>{if(ONB){if(!ONB.intro)onbGo(ONB.i+1);return;}closePrefs(true);onbStart(true);},
+  'win.fill':()=>hkOn(t=>t.el.querySelector('.l-max').click()),
+  'win.layouts':()=>stripMenu(null),
+  'file.save':()=>hkFile(async v=>{if(!v.dirty)return{said:'No unsaved changes in '+baseName(v.path)};
+    if(await v.save())return{said:'Saved '+baseName(v.path)};if(v.lossy)return{error:'Helm cannot save this file without changing it'};}),
+  'file.inspector':()=>hkFile(v=>{if(!v.pv){toast('No preview with an Inspector in front');return;}setInsp(!INSP.open,null);}),
+  'file.wrap':()=>hkFile(v=>{if(!v.wrapKey())toast('Word wrap is for the Edit view of a text file');}),
+  'file.pin':()=>{const b=peek?.v.el.querySelector('.fv-pin');if(!b){toast('No peek open');return;}b.click();},
+  'file.app':()=>hkFile(v=>v.openApp()),
+  'search.names':()=>spOpen('names',{now:true}),
+  'search.content':()=>spOpen('content',{now:true}),
+  'search.close':()=>{spClose(true);},
+  'side.edge':()=>{SIDE.w=SIDE_DEF;const was=SIDE.collapsed||SIDE.hidden;SIDE.collapsed=SIDE.hidden=false;app.classList.remove('collapsed','side-hidden');sideGoneSync();sideSave();if(was)onCollapse();stab.sync();sideAim(sideW());},
+  'claude.open':()=>{if(!cpAnchor){toast('The Claude list is not open');return;}const r=cpRows()[cpAct];if(!r){toast('Nothing is highlighted in the Claude list');return;}cpChoose(r);},
+  'claude.close':()=>{closeCPop();},
+  'agent.panel':()=>ckPanel(undefined,true),
+  'agent.next':()=>ckCycle(true),
+  'prev.reload':()=>hkOn(t=>{if(t.kind!=='preview'||!t.pv){toast('The front window is not a preview window');return;}
+    const b=t.body.querySelector('[data-wv=reload]');if(b&&!b.disabled)b.click();})};
+/* text size from a key or Nova: the size toasts, and Nova says it */
+function hkSize(n){setSize(n);toast('Text size '+SET.size+'px');return{said:'Text size '+SET.size+' pixels'};}
+/* the file view Nova's file actions go to: the open peek, else the front window when it is a file window */
+function hkFile(f){
+  const v=peek?peek.v:front?.kind==='file'&&hkLive(front)&&!front.mz&&!front.el.classList.contains('min')&&front.view?front.view:null;
+  if(!v){toast('No file open in front');return;}
+  return f(v);
+}
+/* Fold all windows; when every one is folded already, unfold them all (the bar menu's Fold all and Unfold all).
+   Minimized ones stay as they are: they are not on the board. dir (Nova): 'fold' or 'unfold' them all, whatever they are */
+function hkFoldAll(dir){
+  const ts=tiles.filter(t=>hkLive(t)&&!t.mz);if(!ts.length){toast('No windows');return;}
+  const open=ts.filter(t=>!t.el.classList.contains('min'));
+  if(dir?dir==='fold':open.length){for(const t of open)fold(t);if(open.some(t=>t.el.contains(document.activeElement)))document.activeElement.blur();}
+  else{for(const t of ts)if(t.el.classList.contains('min'))fold(t);if(hkLive(front)&&!front.mz)hkFocus(front);}
+}
+/* the front window's project mockups, as its title bar's mockup button; only when the project has a mockups folder */
+async function hkMockups(t){
+  const cwd=t.cwd,top=svTopOf(cwd);
+  if(!top||!(await svMockDir(cwd)||(FS.norm(cwd)!==FS.norm(top)&&await svMockDir(top)))){toast('No mockups folder in this project');return;}
+  if(tiles.includes(t))ckMockups(t);
+}
+/* the keys go into the sidebar's file list: the selected row (else the first one), the sidebar unfolded first */
+function hkSideList(){
+  if(NARROW.matches)$('#app').classList.add('show-side');else{if(SIDE.hidden)setHidden(false);if(SIDE.collapsed)setCollapsed(false);}
+  const rs=visRows();if(!rs.length){$('#tree').focus({preventScroll:true});return;}
+  const r=(selPath&&rs.find(x=>FS.norm(x.dataset.path)===FS.norm(selPath)))||rs[0];
+  r.focus({preventScroll:true});r.scrollIntoView({block:'nearest'});if(!SEL.size)selectRow(r.dataset.path);
+}
+/* held down, only next and previous repeat */
+const HK_REPEAT=new Set(['win.next','win.prev']);
+const hkLive=t=>t&&tiles.includes(t)&&!t.el.classList.contains('closing');
+/* the windows in the bar's order, then the open files (the Files list) */
+const hkOrder=()=>{const ts=tiles.filter(t=>hkLive(t)&&t.kind!=='watch');return [...ts.filter(t=>t.kind!=='file'),...ts.filter(t=>t.kind==='file')];};
+function hkOn(f){if(hkLive(front))f(front);else toast('No window in front');}
+/* the keys go to the window: its terminal, or the window itself (a file) */
+function hkFocus(t){if(t.term){t.term.focus();return;}if(!t.el.hasAttribute('tabindex'))t.el.tabIndex=-1;t.el.focus({preventScroll:true});}
+function hkShow(t){jump(t,true);hkFocus(t);}
+function hkStep(d){const o=hkOrder();if(!o.length){toast('No windows');return;}const i=o.indexOf(front);hkShow(o[i<0?(d>0?0:o.length-1):(i+d+o.length)%o.length]);}
+/* closes the front window (asking first for unsaved changes); the next one up takes the front and the keys */
+async function hkClose(){
+  const t=front;if(!hkLive(t)){toast('No window in front');return;}
+  await requestClose(t,true);if(!t.el.classList.contains('closing'))return;
+  const top=tiles.filter(x=>x!==t&&hkLive(x)&&!x.mz&&x.kind!=='watch').sort((a,b)=>(+b.el.style.zIndex||0)-(+a.el.style.zIndex||0))[0];
+  if(top){bringToFront(top);hkFocus(top);}
+}
+function hkKey(e){
+  /* every combo has Ctrl or Alt, or is an F key: plain typing leaves at once */
+  if(!e.ctrlKey&&!e.altKey&&!/^F([1-9]|1[0-2])$/.test(e.code||e.key))return false;
+  if(e.metaKey||PF.el||SH.el||CC.el||['Control','Shift','Alt','Meta','AltGraph'].includes(e.key))return false;
+  /* a key that types one of Helm's text size signs (- = + 0) with Ctrl is that key (see prefsKey) */
+  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&e.key?.length===1&&'-=+0'.includes(e.key))return false;
+  /* a text field or the editor keeps every combo without Shift (Ctrl+K, Alt+1 ...): they edit text there */
+  if(!e.shiftKey&&e.code!=='Tab'&&e.target?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return false;
+  const c=hkOfEvent(e),inTerm=!!e.target?.closest?.('.xterm');
+  for(const [id,b] of HK_BOUND){
+    let n=0;
+    if(b.endsWith('Digit')){const m=/^(.*)Digit([1-9])$/.exec(c);if(m&&m[1]===b.slice(0,-5))n=+m[2];}
+    else if(c===b)n=1;
+    if(!n)continue;
+    if(inTerm&&hkTermNeeds(c))return false;
+    e.preventDefault();e.stopPropagation();
+    if(e.repeat&&!HK_REPEAT.has(id))return true;
+    closeMenu(true);HK_RUN[id](n);return true;
+  }
+  return false;
+}
+/* the Ship sheet holds Escape (it closes at once from the keyboard) */
+function shipKey(e){
+  if(!SH.el)return false;
+  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeShip(true);return true;}
+  return false;
+}
+document.addEventListener('keydown',e=>{
+  if(fullKey(e))return;
+  if(dialogOpen)return;
+  if(prefsKey(e))return;
+  if(ccKey(e))return;
+  if(spKey(e))return;
+  if(shipKey(e))return;
+  if(ckKey(e))return;
+  if(hkKey(e))return;
+  if(fvKey(e)||pvwKey(e)||tabsKey(e))return;
+  if(e.key==='Escape'&&CK.panel&&$('#ck-panel').contains(document.activeElement)){e.preventDefault();ckPanel(false,true);return;}
+  if(sideKey(e))return;
+  if(pvKey(e))return;
+  if(pvEscape(e))return;
+  if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();HK_RUN[e.key==='0'?'app.size0':e.key==='-'?'app.smaller':'app.bigger']();}
+  if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus({preventScroll:true});return;}
+  if(e.key==='Escape'&&menu){e.preventDefault();closeMenu();$('#new-btn').focus({preventScroll:true});return;}
+  if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
+  if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
+  else if(e.key==='Escape'&&rp.on&&!renaming){e.preventDefault();rp.hide();}
+  if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
+},true);
+window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
+/* the board can change size without a window resize too (layout, the app's top strip): same refit, once per size */
+boardSize=board.offsetWidth+'x'+board.offsetHeight;
+new ResizeObserver(()=>{if(!sideBusy()&&board.offsetWidth+'x'+board.offsetHeight!==boardSize)clampAll();}).observe(surface);
+

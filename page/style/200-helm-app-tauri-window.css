@@ -1,0 +1,47 @@
+/* ---- Helm app (Tauri) window: no Windows title bar; a slim glass strip on top drags the window
+   (double-click maximizes) and holds the ADMIN badge and Helm's own minimize, maximize and close.
+   Windows' Mica shows through the partly see-through background. Only under .tauri: the demo
+   keeps its opaque look. Reduce effects turns Mica off, so the backdrop is solid again. */
+.tauri body{padding-top:calc(34px*var(--k))}
+.tauri:not(.lite),.tauri:not(.lite) body{background:transparent}
+.tauri:not(.lite) .app{--app-ground:rgba(11,11,20,.6)}
+.tauri .topbar{position:fixed;left:0;right:0;top:0;z-index:90;height:calc(34px*var(--k));display:flex;align-items:center;gap:calc(8px*var(--k));padding-left:calc(12px*var(--k));
+  background:rgba(22,22,32,.5);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);box-shadow:inset 0 -.5px 0 rgba(255,255,255,.08);user-select:none;cursor:default}
+/* full screen (F11): the strip slides away so Helm has the whole screen, and comes back, over the board, while the pointer
+   rests at the very top edge (fullBar). Only the app has the strip; in the demo the page goes full screen as it is */
+.tauri.fscr body{padding-top:0}
+.tauri.fscr .topbar{translate:0 -100%;opacity:0;visibility:hidden;pointer-events:none;box-shadow:inset 0 -.5px 0 rgba(255,255,255,.08),0 10px 30px rgba(0,0,0,.4);
+  transition:translate 180ms ease-out,opacity 150ms ease-out,visibility 0s 180ms}
+.tauri.fscr.fscr-bar .topbar{translate:0 0;opacity:1;visibility:visible;pointer-events:auto;transition:translate 180ms ease-out,opacity 150ms ease-out,visibility 0s}
+.tauri.fscr.lite .topbar{background:rgba(22,22,32,.97)}
+/* Settings, the Control center and the other sheets take the whole height: nothing is kept free for the strip. Their
+   dim layer starts under the strip only while it shows, so the strip can still be used then */
+.tauri.fscr:not(.fscr-bar) .pf-scrim{top:0}
+.tauri.fscr .prefs{top:50%;height:min(var(--pfh,768px),calc(100% - 60px))}
+.tauri.fscr .prefs.ccs{height:min(740px,calc(100% - 100px))}
+.tauri.fscr .mdrop{max-height:calc(100vh - 24px)}
+@media (prefers-reduced-motion:reduce){.tauri.fscr .topbar{translate:0 0}}
+.tauri .topbar .tb-name{font-weight:600;font-size:calc(12px*var(--k));color:rgba(255,255,255,.9)}
+.tauri .topbar .tb-adm{font:700 calc(10px*var(--k)) var(--ui);letter-spacing:.05em;color:#FFD60A;background:rgba(255,214,10,.15);padding:calc(2px*var(--k)) calc(7px*var(--k));border-radius:999px}
+.tauri .topbar .tb-adm[hidden]{display:none}
+.tauri .topbar .tb-ctl{margin-left:auto;height:100%;display:flex}
+.tauri .topbar .tb-ctl button{width:calc(46px*var(--k));height:100%;padding:0;border:0;background:none;color:rgba(255,255,255,.82);display:grid;place-items:center;cursor:default}
+.tauri .topbar .tb-ctl button:hover{background:rgba(255,255,255,.08)}
+.tauri .topbar .tb-ctl button.x:hover{background:#c42b1c;color:#fff}
+.tauri .topbar .tb-ctl svg{width:calc(11px*var(--k));height:calc(11px*var(--k));stroke:currentColor;fill:none;stroke-width:1.2}
+/* the Fleet icon, drawn for the screen's pixel density (tbIcon) */
+.tauri .topbar .tb-icon{width:calc(16px*var(--k));height:calc(16px*var(--k));display:block;flex:none}
+.tauri .topbar .tb-sep{width:1px;height:calc(14px*var(--k));background:rgba(255,255,255,.12);margin:0 calc(2px*var(--k))}
+/* Settings and Keyboard shortcuts: buttons, so never part of the drag region (double-click does not maximize) */
+.tauri .topbar .tb-btn{position:relative;width:calc(28px*var(--k));height:calc(24px*var(--k));padding:0;border:0;border-radius:7px;background:none;color:rgba(255,255,255,.7);display:grid;place-items:center;cursor:default;
+  transition:background 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
+.tauri .topbar .tb-btn svg{width:calc(15px*var(--k));height:calc(15px*var(--k))}
+.tauri .topbar .tb-btn:hover{background:rgba(255,255,255,.09);color:#fff}
+.tauri .topbar .tb-btn:active{transform:scale(.94)}
+.tauri .topbar .tb-btn[aria-expanded=true]{background:rgba(255,255,255,.15);color:#fff}
+.tauri .topbar .tb-btn:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
+/* their tooltip: waits on the first hover, then shows at once while the pointer moves between the two */
+.tip{position:fixed;z-index:130;pointer-events:none;padding:calc(4px*var(--k)) calc(8px*var(--k));border-radius:7px;background:rgba(44,44,54,.94);box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 8px 20px rgba(0,0,0,.4);
+  font-size:calc(11.5px*var(--k));white-space:nowrap;display:flex;align-items:center;gap:3px;opacity:0;translate:0 -3px;transition:opacity 120ms ease-out,translate 160ms var(--out)}
+.tip.on{opacity:1;translate:0 0}
+.tip kbd:first-of-type{margin-left:6px}

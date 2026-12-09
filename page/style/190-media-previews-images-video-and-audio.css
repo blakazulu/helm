@@ -1,0 +1,153 @@
+/* ---- media previews: images, video and audio (same mockup; the Inspector holds the info, controls float in a capsule) ---- */
+.cview{position:absolute;inset:0;overflow:hidden}
+.imv{position:absolute;inset:0;overflow:hidden;outline:0;cursor:grab;touch-action:none;background:#121218;transition:background-color 220ms ease-out}
+.imv.drag{cursor:grabbing}
+.imv.bg-light{background:#ececf1}
+.imv.bg-dark{background:#060609}
+.imgc{position:absolute;left:0;top:0;transform-origin:0 0;--z:1;
+  background:repeating-conic-gradient(#2d2d36 0 25%,#202027 0 50%) 0 0/calc(16px/var(--z)) calc(16px/var(--z));
+  box-shadow:0 0 0 calc(1px/var(--z)) rgba(255,255,255,.1),0 calc(18px/var(--z)) calc(46px/var(--z)) rgba(0,0,0,.45);animation:imgIn 260ms ease-out both}
+@keyframes imgIn{from{opacity:0;filter:blur(6px)}to{opacity:1;filter:none}}
+.imv:not(.bg-checker) .imgc{background:none;box-shadow:none}
+.imgc img{display:block;width:100%;height:100%;-webkit-user-drag:none;user-select:none}
+.imv.pix .imgc img{image-rendering:pixelated}
+.hud{position:absolute;left:50%;top:14px;translate:-50% 0;z-index:7;padding:4px 10px;border-radius:999px;background:rgba(20,20,26,.72);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font:600 calc(11px*var(--k)) var(--mono);color:var(--text);opacity:0;transition:opacity 300ms ease-out;pointer-events:none}
+.hud.on{opacity:1;transition-duration:80ms}
+.navg{position:relative;margin:2px 6px 6px;border-radius:9px;overflow:hidden;background:repeating-conic-gradient(#2d2d36 0 25%,#202027 0 50%) 0 0/10px 10px;cursor:crosshair;touch-action:none;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}
+.navg img{position:absolute;display:block;-webkit-user-drag:none}
+.navg .r{position:absolute;left:0;top:0;border-radius:3px;box-shadow:0 0 0 1.5px #fff,0 0 0 999px rgba(0,0,0,.42);pointer-events:none;transition:opacity 200ms ease-out}
+.navg .r.full{opacity:0}
+.vidv{position:absolute;inset:0;display:grid;place-items:center;background:#050507;cursor:pointer;outline:0;overflow:hidden}
+.vidv video{width:100%;height:100%;object-fit:contain;display:block}
+.glyph{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;display:grid;place-items:center;background:rgba(20,20,26,.6);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;opacity:0;pointer-events:none}
+.glyph svg{width:26px;height:26px}
+.glyph.go{animation:glyph 520ms var(--out) forwards}
+@keyframes glyph{0%{opacity:.95;scale:.8}100%{opacity:0;scale:1.25}}
+.tl{position:relative;height:22px;cursor:pointer;touch-action:none;flex:1;min-width:60px;outline:0}
+.tl .trk{position:absolute;left:0;right:0;top:50%;height:4px;translate:0 -50%;border-radius:99px;background:rgba(255,255,255,.18);overflow:hidden;transition:height 160ms var(--out)}
+.tl:hover .trk,.tl.drag .trk{height:7px}
+.tl .fill{position:absolute;inset:0;background:#fff;transform-origin:0 0;transform:scaleX(0)}
+.tl .knob{position:absolute;top:50%;left:0;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.55);scale:0;transition:scale 180ms var(--out)}
+.tl:hover .knob,.tl.drag .knob,.tl:focus-visible .knob{scale:1}
+.mtip{position:absolute;bottom:calc(100% + 8px);left:0;z-index:12;pointer-events:none;opacity:0;transition:opacity 140ms ease-out;translate:-50% 0;font:600 calc(10.5px*var(--k)) var(--mono);padding:2px 7px;border-radius:999px;background:rgba(20,20,26,.88);color:#fff;white-space:nowrap}
+.tl:hover .mtip,.tl.drag .mtip,.wf:hover .mtip,.wf.drag .mtip{opacity:1}
+.wf{position:relative;cursor:pointer;touch-action:none;outline:0}
+.wf canvas{position:absolute;left:0;top:0;width:100%;height:100%}
+.wf .ph{position:absolute;top:-3px;bottom:-3px;left:0;width:2px;margin-left:-1px;border-radius:2px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.6)}
+.wf .mtip{bottom:calc(100% + 4px)}
+.audv{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:18px;padding:26px 34px 76px;
+  background:radial-gradient(70% 60% at 50% 40%,rgba(191,90,242,.16),transparent 70%),#0c0c12;outline:0;overflow:hidden}
+.au-head{display:flex;align-items:center;gap:14px;min-width:0}
+.au-art{width:54px;height:54px;border-radius:14px;flex:none;display:grid;place-items:center;background:linear-gradient(135deg,#5E5CE6,#BF5AF2 55%,#FF375F);box-shadow:0 10px 26px rgba(191,90,242,.35)}
+.au-art svg{width:28px;height:28px;color:#fff}
+.au-t{min-width:0}
+.au-t b{display:block;font-size:calc(15px*var(--k));letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.au-t span{font-size:calc(11.5px*var(--k));color:var(--dim)}
+.au-time{margin-left:auto;text-align:right;flex:none}
+.au-time b{display:block;font:600 calc(24px*var(--k)) var(--mono);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.au-time span{font:calc(11px*var(--k)) var(--mono);color:var(--faint)}
+.audv .wf{height:calc(110px*var(--k));flex:none}
+.audv .tl{flex:none}
+.au-note{margin-top:-8px;text-align:center;font-size:calc(11.5px*var(--k));color:var(--faint)}
+.au-note[hidden]{display:none}
+.cap{position:absolute;left:50%;bottom:16px;z-index:8;display:flex;align-items:center;gap:3px;padding:5px;border-radius:999px;white-space:nowrap;max-width:calc(100% - 24px);overflow:hidden;
+  background:rgba(26,26,34,.78);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);
+  box-shadow:inset 0 .5px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.55),0 16px 36px rgba(0,0,0,.5);
+  translate:-50% 0;opacity:1;transition:opacity 200ms ease-out,translate 360ms var(--spring)}
+.cap.idle{opacity:0;translate:-50% 10px;pointer-events:none;transition:opacity 420ms ease-out,translate 420ms ease-out}
+.cap .ib,.cap .zl{border-radius:999px}
+.cap .ib{width:calc(28px*var(--k));height:calc(28px*var(--k))}
+.cap .csep{width:1px;height:18px;background:rgba(255,255,255,.12);margin:0 3px;flex:none}
+.cap .ct{font:calc(11px*var(--k)) var(--mono);color:var(--dim);padding:0 6px;font-variant-numeric:tabular-nums}
+.cap .tl{width:calc(200px*var(--k));flex:0 1 auto}
+.cap .txt{border:0;background:none;height:calc(28px*var(--k));padding:0 10px;border-radius:999px;font:600 calc(11px*var(--k)) var(--mono);color:var(--dim);cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out}
+.cap .txt:hover{background:rgba(255,255,255,.1);color:var(--text)}
+.cap .txt[aria-pressed=true]{background:rgba(255,255,255,.15);color:var(--text)}
+input[type=range].rg{-webkit-appearance:none;appearance:none;height:20px;background:transparent;width:calc(56px*var(--k));flex:none;margin:0 4px 0 0;cursor:pointer;--p:100%}
+.rg::-webkit-slider-runnable-track{height:4px;border-radius:99px;background:linear-gradient(to right,rgba(255,255,255,.75) var(--p),rgba(255,255,255,.16) var(--p))}
+.rg::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:12px;height:12px;border-radius:50%;background:#fff;margin-top:-4px;box-shadow:0 1px 4px rgba(0,0,0,.5);transition:scale 140ms var(--out)}
+.rg:active::-webkit-slider-thumb{scale:1.18}
+@media (prefers-reduced-motion:reduce){.cap,.cap.idle{translate:-50% 0}.glyph.go{animation:none}.imgc{animation:none}}
+@media (prefers-reduced-transparency:reduce){.cap,.hud{background:#1c1c22;backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+/* xterm.js 6.0 base styles (inlined: the app's CSP allows stylesheets from Google Fonts only), with Helm's overrides:
+   full height, a see-through viewport, and a thin rounded scrollbar. xterm 6 draws its own scrollbar
+   (VS Code's); its width comes from overviewRuler.width (8, set in createTerm) and its colors from the
+   theme. The overview ruler canvas that width turns on is not used, so it is hidden. */
+.xterm{cursor:text;position:relative;user-select:none;-ms-user-select:none;-webkit-user-select:none;height:100%}
+.xterm.focus,.xterm:focus{outline:none}
+.xterm .xterm-helpers{position:absolute;top:0;z-index:5}
+.xterm .xterm-helper-textarea{padding:0;border:0;margin:0;position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;white-space:nowrap;overflow:hidden;resize:none}
+.xterm .composition-view{background:#000;color:#fff;display:none;position:absolute;white-space:nowrap;z-index:1}
+.xterm .composition-view.active{display:block}
+.xterm .xterm-viewport{background-color:transparent!important;overflow-y:scroll;cursor:default;position:absolute;right:0;left:0;top:0;bottom:0}
+/* xterm 6 scrolls with its own scrollbar; the old native one on the viewport would show through the see-through terminal */
+.xterm .xterm-viewport{scrollbar-width:none}.xterm .xterm-viewport::-webkit-scrollbar{display:none}
+.xterm .xterm-screen{position:relative}
+.xterm .xterm-screen canvas{position:absolute;left:0;top:0}
+.xterm-char-measure-element{display:inline-block;visibility:hidden;position:absolute;top:0;left:-9999em;line-height:normal}
+.xterm.enable-mouse-events{cursor:default}
+.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}
+.xterm.column-select.focus{cursor:crosshair}
+.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{position:absolute;left:0;top:0;bottom:0;right:0;z-index:10;color:transparent;pointer-events:none}
+.xterm .xterm-accessibility-tree:not(.debug) *::selection{color:transparent}
+.xterm .xterm-accessibility-tree{font-family:monospace;user-select:text;white-space:pre}
+.xterm .xterm-accessibility-tree>div{transform-origin:left;width:fit-content}
+.xterm .live-region{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.xterm-dim{opacity:1!important}
+.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:double underline}.xterm-underline-3{text-decoration:wavy underline}.xterm-underline-4{text-decoration:dotted underline}.xterm-underline-5{text-decoration:dashed underline}
+.xterm-overline{text-decoration:overline}
+.xterm-overline.xterm-underline-1{text-decoration:overline underline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}
+.xterm-strikethrough{text-decoration:line-through}
+.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}
+.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}
+.xterm-decoration-overview-ruler{z-index:8;position:absolute;top:0;right:0;pointer-events:none}
+.xterm-decoration-top{z-index:2;position:relative}
+.xterm .xterm-scrollable-element>.scrollbar{cursor:default}
+.xterm .xterm-scrollable-element>.scrollbar>.scra{cursor:pointer;font-size:11px!important}
+.xterm .xterm-scrollable-element>.visible{opacity:1;background:rgba(0,0,0,0);transition:opacity 100ms linear;z-index:11}
+.xterm .xterm-scrollable-element>.invisible{opacity:0;pointer-events:none}
+.xterm .xterm-scrollable-element>.invisible.fade{transition:opacity 800ms linear}
+.xterm .xterm-scrollable-element>.shadow{position:absolute;display:none}
+.xterm .xterm-scrollable-element>.shadow.top{display:block;top:0;left:3px;height:3px;width:100%;box-shadow:var(--vscode-scrollbar-shadow,#000) 0 6px 6px -6px inset}
+.xterm .xterm-scrollable-element>.shadow.left{display:block;top:3px;left:0;height:100%;width:3px;box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset}
+.xterm .xterm-scrollable-element>.shadow.top-left-corner{display:block;top:0;left:0;height:3px;width:3px}
+.xterm .xterm-scrollable-element>.shadow.top.left{box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset}
+.xterm .xterm-scrollable-element>.scrollbar>.slider{border-radius:8px}
+/* the quiet look: shown while scrolling or with the pointer over the terminal, then fading like the other bars;
+   a 4px thumb that widens on hover (the bar is 8px wide, overviewRuler.width) */
+.term .xterm .xterm-scrollable-element>.scrollbar.vertical{opacity:0!important;transition:opacity 480ms ease-out!important}
+.term.qs-on .xterm .xterm-scrollable-element>.scrollbar.vertical,.term.qs-nv .xterm .xterm-scrollable-element>.scrollbar.vertical{opacity:1!important;pointer-events:auto!important;transition-duration:120ms!important}
+/* Windows' "Always show scrollbars" (Settings > Accessibility > Visual effects) or forced colors: thin native bars
+   that never hide, and the terminal's own shown whenever it has history */
+.bars-always *{scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.34) transparent}
+.bars-always .xterm .xterm-viewport{scrollbar-width:none}
+.bars-always .qsb{display:none}
+.bars-always .term .xterm .xterm-scrollable-element>.scrollbar.vertical.visible{opacity:1!important}
+@media (forced-colors:active){*{scrollbar-width:auto}.qsb{display:none}.term .xterm .xterm-scrollable-element>.scrollbar.vertical.visible{opacity:1!important}}
+.xterm .xterm-scrollable-element>.scrollbar.vertical>.slider{width:4px!important;left:auto!important;right:2px;transition:width 180ms var(--out),right 180ms var(--out)}
+.xterm .xterm-scrollable-element>.scrollbar.vertical:hover>.slider,.xterm .xterm-scrollable-element>.scrollbar.vertical>.slider.active{width:7px!important;right:1px}
+.xterm .xterm-decoration-overview-ruler{display:none!important}
+
+@media (max-width:720px){
+  .app{padding:8px;gap:8px}
+  .side-edge{display:none}
+  .side{position:absolute;z-index:70;left:8px;top:8px;bottom:8px;translate:calc(-100% - 16px) 0;transition:translate 360ms var(--spring)}
+  .app.show-side .side{translate:0 0}
+  .menu-btn{display:grid!important}
+  .tile{min-width:260px}
+  .banner{display:none}
+}
+.menu-btn{display:none;position:absolute;left:10px;bottom:10px;z-index:45}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition-duration:1ms!important}}
+@media (prefers-reduced-transparency:reduce){.side,.surface,.tile,.peek,.strip,.claude-drop,.banner,.gate .card,.rpeek,.cpop,.gpop .gin{background:#1c1c22;backdrop-filter:none;-webkit-backdrop-filter:none}}
+/* Settings > Reduce effects: no glass blur (the heaviest thing to draw, worst while dragging stacked windows).
+   Surfaces get a little more opaque so text stays readable. Every animation is untouched. */
+.lite *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.lite .side{background:rgba(26,26,33,.92)}
+.lite .tile{background:rgba(34,34,42,.95)}
+.lite .tile.k-agent{background:color-mix(in srgb,rgba(34,34,42,.95) 88%,var(--claude))}
+.lite .peek,.lite .menu,.lite .dlg,.lite .prefs,.lite .tip,.lite .gate .card,.lite .rpeek,.lite .side-tab,.lite .cpop,.lite .gpop .gin{background:rgba(40,40,48,.97)}
+.lite .strip,.lite .banner,.lite .toast{background:rgba(32,32,40,.95)}
+.lite .rzl{background:rgba(40,40,48,.97)}
+

@@ -1,0 +1,138 @@
+/* ==================== demo world (until the app is installed) ==================== */
+const DEMO_TOP='~/Code',NP='nebula-app/',DEMO_ROOT=DEMO_TOP+'/nebula-app';
+const L=a=>a.join('\n');
+const INIT0={
+ 'package.json':L(['{','  "name": "nebula-app",','  "version": "1.4.0",','  "scripts": {','    "dev": "tsx watch src/index.ts",','    "test": "vitest run"','  }','}']),
+ 'README.md':L(['# nebula-app','','A small API server with a typed client and a deploy script.','','## Getting started','','- Install with `npm install`','- Run `npm run dev` and open **localhost:3000**','- Deploy with `python scripts/deploy.py staging`','','## Layout','','- `src/` server, routes and components','- `styles/` theme tokens','- `scripts/` deploy and seed tools']),
+ 'CHANGELOG.md':L(['# Changelog','','## [Unreleased]','','### Added','- Health check at `/health`','','## [1.4.0] - 2026-11-02','','### Fixed','- Session cookies now expire on logout']),
+ 'assets/logo.png':'',
+ 'src/index.ts':L(['import { createServer } from "./server";','','const port = Number(process.env.PORT ?? 3000);','createServer().listen(port, () => {','  console.log(`Listening on ${port}`);','});']),
+ 'src/server.ts':L(['import express from "express";','import { api } from "./routes/api";','import { auth } from "./routes/auth";','','export function createServer() {','  const app = express();','  app.use(express.json({ limit: "1mb" }));','  app.use("/api", api);','  app.use("/auth", auth);','  app.get("/health", (_req, res) => res.json({ ok: true }));','  return app;','}']),
+ 'src/routes/api.ts':L(['import { Router } from "express";','','export const api = Router();','','api.get("/projects", async (_req, res) => {','  res.json(await db.projects.all());','});']),
+ 'src/routes/auth.ts':L(['import { Router } from "express";','','export const auth = Router();','','auth.post("/login", async (req, res) => {','  const user = await verify(req.body);','  res.json({ token: sign(user) });','});']),
+ 'src/components/Header.tsx':L(['export function Header({ user }: { user?: string }) {','  return (','    <header className="header">','      <h1>Nebula</h1>','      {user && <span>{user}</span>}','    </header>','  );','}']),
+ 'src/components/Card.tsx':L(['export function Card({ title }: { title: string }) {','  return <article className="card">{title}</article>;','}']),
+ 'styles/main.css':L(['@import "./theme.css";','','body {','  margin: 0;','  font-family: system-ui, sans-serif;','  background: var(--bg);','}']),
+ 'styles/theme.css':L([':root {','  --bg: #0b0b14;','  --accent: #BF5AF2;','  --radius: 14px;','}']),
+ 'scripts/deploy.py':L(['import subprocess','','def deploy(env="staging"):','    # build, then copy the output to the server','    subprocess.run(["npm", "run", "build"], check=True)','    subprocess.run(["rsync", "-a", "dist/", f"{env}:/srv/app"], check=True)','','if __name__ == "__main__":','    deploy()']),
+ 'scripts/seed.js':L(['export async function seed(db) {','  await db.users.insertMany(fixtures);','}'])
+};
+const ORIG0={...INIT0,
+ 'src/server.ts':L(['import express from "express";','import { api } from "./routes/api";','import { auth } from "./routes/auth";','','export function createServer() {','  const app = express();','  app.use(express.json());','  app.use("/api", api);','  app.use("/auth", auth);','  return app;','}']),
+ 'styles/theme.css':L([':root {','  --bg: #0b0b14;','  --accent: #5E5CE6;','}']),
+ 'scripts/seed.js':null};
+/* other sample projects in the Code folder */
+const OTHER={
+ 'orbit-api/go.mod':L(['module github.com/demo/orbit-api','','go 1.23']),
+ 'orbit-api/main.go':L(['package main','','import "net/http"','','func main() {','\thttp.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request) {','\t\tw.Write([]byte("pong"))','\t})','\thttp.ListenAndServe(":8080", nil)','}']),
+ 'orbit-api/README.md':L(['# orbit-api','','A tiny Go service. Run it with `go run .`']),
+ 'pixel-notes/package.json':L(['{','  "name": "pixel-notes",','  "private": true,','  "scripts": { "dev": "vite" }','}']),
+ 'pixel-notes/src/App.tsx':L(['export default function App() {','  return <main className="notes">Pixel Notes</main>;','}']),
+ 'pixel-notes/README.md':L(['# pixel-notes','','A note-taking app built with Vite and React.']),
+ /* three player bar mockups an agent made (the preview window's Mockups strip) */
+ 'pixel-notes/mockups/v1-classic.html':L(['<!doctype html>','<html><head><title>v1 classic</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.bar{position:fixed;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center;gap:18px;padding:14px;background:#1c1c2a;border-top:1px solid #333}.bar i{width:34px;height:34px;border-radius:50%;background:#BF5AF2}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="bar"><span>Prev</span><i></i><span>Next</span></div></body></html>']),
+ 'pixel-notes/mockups/v2-compact.html':L(['<!doctype html>','<html><head><title>v2 compact</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.bar{position:fixed;left:0;right:0;bottom:0;height:46px;display:flex;align-items:center;gap:12px;padding:0 16px;background:#141420}.bar:before{content:"";position:absolute;left:0;top:0;height:3px;width:42%;background:#0A84FF}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="bar">Now playing: Neon Rain</div></body></html>']),
+ 'pixel-notes/mockups/v3-floating.html':L(['<!doctype html>','<html><head><title>v3 floating</title><style>body{margin:0;font:15px system-ui;background:#0d0d16;color:#eee}header{padding:16px 22px;font-weight:700}h1{margin:24px 22px;font-size:34px}.pill{position:fixed;left:50%;bottom:22px;translate:-50% 0;display:flex;gap:14px;align-items:center;padding:10px 18px;border-radius:999px;background:#26263a;box-shadow:0 10px 30px #000a}</style></head>','<body><header>Pixel Notes</header><h1>Notes that keep up.</h1><div class="pill">Neon Rain <b>Play</b></div></body></html>']),
+ 'scripts/backup.ps1':L(['# Copy the Code folder to the backup drive','robocopy "$HOME\\Code" "D:\\Backup\\Code" /MIR /XD node_modules']),
+ 'scripts/notes.md':L(['# Notes','','- Rotate API keys on the 1st'])};
+const DEMO_REPOS={'nebula-app':'main','orbit-api':'dev','pixel-notes':'main'};
+const pre=(o,p)=>Object.fromEntries(Object.entries(o).map(([k,v])=>[p+k,v]));
+const INIT={...pre(INIT0,NP),...OTHER},ORIG={...pre(ORIG0,NP),...OTHER,'pixel-notes/src/App.tsx':L(['export default function App() {','  return <main>Notes</main>;','}'])};
+const FILES={...INIT};
+const drel=p=>p===DEMO_TOP?'':p.slice(DEMO_TOP.length+1);
+const dfull=r=>r?DEMO_TOP+'/'+r:DEMO_TOP;
+/* empty folders made while the demo runs (Nova's new_folder); a folder with files is known by its files */
+const DEMO_DIRS=new Set();
+const demoIsDir=r=>r===''||DEMO_DIRS.has(r)||Object.keys(FILES).some(k=>k.startsWith(r+'/'));
+const DEMO_AT={}; /* when a file was made while the demo runs */
+function demoList(r){const pre=r?r+'/':'',seen=new Map();
+  for(const k of DEMO_DIRS)if(k.startsWith(pre)){const nm=k.slice(pre.length).split('/')[0];if(nm)seen.set(nm,true);}
+  for(const k of Object.keys(FILES)){if(!k.startsWith(pre))continue;const rest=k.slice(pre.length),i=rest.indexOf('/');const nm=i<0?rest:rest.slice(0,i);if(!seen.has(nm))seen.set(nm,i>=0);}
+  return [...seen].map(([name,dir])=>({name,dir,path:dfull(pre+name),at:DEMO_AT[pre+name]||0}));}
+/* a demo file's bytes: generated samples and files tests put in (DEMO_BIN), and any other image as the app icon */
+function demoBin(r){if(DEMO_BIN[r])return DEMO_BYTES[r]??=DEMO_BIN[r]();if(IMG_MIME[extOf(r)]&&extOf(r)!=='svg'&&FILES[r]==='')return DEMO_BYTES[r]??=demoPng();return null;}
+function demoChanges(){const m=new Map();for(const k of Object.keys(FILES)){if(k.endsWith('.png'))continue;if(ORIG[k]===null)m.set(dfull(k),{st:'U'});else if(FILES[k]!==ORIG[k])m.set(dfull(k),{st:'M'});}return m;}
+const demoFS={sep:'/',home:DEMO_TOP,norm:p=>p,
+  async list(dir){const r=drel(dir);if(!demoIsDir(r))throw new Error('ENOENT');return demoList(r);},
+  async load(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};if(!(r in FILES))throw new Error('Not found');if(DEMO_BIN[r])return{kind:'binary'};return{kind:'text',text:demoText(r),lossy:false};},
+  /* a file's bytes for the previews (the first `cap` with `head`, else the whole file or "large") */
+  async bytes(p,cap,head){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};let b=demoBin(r);
+    if(!b){if(r in FILES)b=new TextEncoder().encode(demoText(r));else throw new Error('Not found');}
+    if(b.length>cap&&!head)return{kind:'large',size:b.length};return{kind:'bytes',bytes:b.length>cap?b.subarray(0,cap):b,size:b.length,partial:b.length>cap};},
+  /* video and audio as a data URL (the demo's samples, or files a test put in) */
+  async media(p){const r=drel(p);if(DEMO_BIG[r])return{kind:'large',size:DEMO_BIG[r]};const b=demoBin(r);if(!b)throw new Error('Not found');
+    if(b.length>PV_B64)return{kind:'large',size:b.length};const mime=MEDIA_MIME[extOf(r)]||'application/octet-stream';
+    return{kind:'url',url:await dataUrl(b,mime),size:b.length,mime,stream:false,read:async()=>b.length<=waveCap(r)?b.slice():null,close(){}};},
+  async orig(p){const o=ORIG[drel(p)];return o==null?'':o;},
+  async write(p,text){const r=drel(p);if(!(r in FILES))DEMO_AT[r]=Date.now();FILES[r]=text;},
+  parent:p=>p.slice(0,p.lastIndexOf('/'))||p};
+
+function demoSession(cwd,cols,rows,sh){
+  let buf='',dataCb=()=>{},stateCb=()=>{};const intro='Demo '+((sh&&sh.name)||'shell')+'. Type help.';
+  const prompt=()=>C(hashColor(baseName(cwd)),baseName(cwd))+C('#BF5AF2',' ❯ ');
+  const resolve=a=>{let parts=drel(cwd)?drel(cwd).split('/'):[];a=a.replace(/^["']|["']$/g,'');
+    if(a.startsWith(DEMO_TOP)){parts=[];a=a.slice(DEMO_TOP.length);}
+    for(const s of a.split('/')){if(s==='..')parts.pop();else if(s&&s!=='.')parts.push(s);}return parts.join('/');};
+  function run(line){
+    const [cmd,...rest]=line.trim().split(/\s+/);const a=rest.join(' ');
+    switch(cmd){
+      case undefined:case '':return '';
+      case 'help':return 'Demo commands: ls, cd, cat, pwd, git status, clear.\r\nGet the Helm app for your real shell.';
+      case 'pwd':return cwd;
+      case 'clear':case 'cls':return '\x1b[2J\x1b[H';
+      case 'ls':case 'dir':{const r=a?resolve(a):drel(cwd);if(!demoIsDir(r))return C('#FF453A','No such folder: '+a);
+        return demoList(r).sort((x,y)=>(y.dir-x.dir)||x.name.localeCompare(y.name)).map(e=>e.dir?C(hashColor(e.name),e.name+'/'):C(CHG.has(e.path)?'#FFD60A':fileColor(e.name),e.name)).join('   ');}
+      case 'cd':{if(!a){cwd=DEMO_ROOT;return '';}const r=resolve(a);if(!demoIsDir(r))return C('#FF453A','No such folder: '+a);cwd=dfull(r);return '';}
+      case 'cat':case 'type':{const r=resolve(a);if(!(r in FILES))return C('#FF453A','Not a file: '+a);
+        return FILES[r].split('\n').map(l=>l.replace(/"[^"]*"/g,m=>C('#30D158',m))).join('\r\n');}
+      case 'git':{if(rest[0]!=='status')return C('#FF453A','Only "git status" works in the demo.');
+        const proj=drel(cwd).split('/')[0];if(!DEMO_REPOS[proj])return C('#FF453A','fatal: not a git repository');
+        const ch=[...demoChanges()].map(([p,o])=>[drel(p),o.st]).filter(x=>x[0].startsWith(proj+'/')).map(x=>[x[0].slice(proj.length+1),x[1]]),mod=ch.filter(x=>x[1]==='M'),nw=ch.filter(x=>x[1]==='U');
+        return ['On branch '+C('#BF5AF2',DEMO_REPOS[proj]),...(mod.length?['Changes not staged:',...mod.map(x=>'  '+C('#FFD60A','modified:')+' '+x[0])]:[]),...(nw.length?['Untracked:',...nw.map(x=>'  '+C('#30D158','new:')+'      '+x[0])]:[])].join('\r\n');}
+      case 'npm':case 'pnpm':case 'yarn':case 'node':case 'python':
+        if(cmd==='python'&&rest[0]==='-m'&&rest[1]==='http.server')return demoServe(baseName(cwd),'',/^\d+$/.test(rest[2]||'')?+rest[2]:8000,'http.server',!/--bind\s+127\./.test(a));
+        if(rest[0]==='run'&&rest[1]){let sc='';try{sc=(JSON.parse(FILES[resolve('package.json')]||'{}').scripts||{})[rest[1]]||'';}catch{}
+          const fw=/\bvite\b/.test(sc)?'vite':/\bnext\b/.test(sc)?'next':/\bastro\b/.test(sc)?'astro':/tsx watch|nodemon|\bnode\b/.test(sc)?'node':'';
+          if(fw)return demoServe(baseName(cwd),rest[1]+' '+sc,{vite:5173,next:3000,astro:4321,node:3000}[fw],fw,/--host\b/.test(a));
+          return C('#98989D','> '+baseName(cwd)+' '+rest[1])+'\r\n'+C('#98989D','> '+sc)+'\r\n\r\n'+C('#FFD60A','Demo: scripts run for real in the Helm app.');}
+        return C('#FFD60A','Demo: '+cmd+' runs for real in the Helm app.');
+      default:return C('#98989D',cmd+': not in the demo. Get the Helm app to run real commands.');
+    }
+  }
+  let serving=0;
+  const s={
+    onData(cb){dataCb=cb;setTimeout(()=>dataCb(C('#98989D',intro)+'\r\n'+prompt()),0);},
+    onState(cb){stateCb=cb;},onExit(){},onError(){},resize(){},kill(){},
+    write(d){if(d.startsWith('\x1b'))return;
+      for(const ch of d){
+        if(serving&&ch!=='\x03')continue;
+        if(ch==='\r'){stateCb('busy');const out=run(buf);buf='';
+          /* a dev server: its banner, then it keeps running (no prompt) until Ctrl+C */
+          if(out&&out.serve){serving=out.serve;setTimeout(()=>{dataCb('\r\n'+out.text+'\r\n');stateCb('idle');},380);continue;}
+          setTimeout(()=>{dataCb('\r\n'+(out?out+(out.startsWith('\x1b[2J')?'':'\r\n'):'')+prompt());stateCb('idle');},380);}
+        else if(ch==='\x7f'||ch==='\b'){if(buf){buf=buf.slice(0,-1);dataCb('\b \b');}}
+        else if(ch==='\x03'){buf='';if(serving){DEMO_PORTS.delete(serving);serving=0;}dataCb('^C\r\n'+prompt());}
+        else if(ch>=' '){buf+=ch;dataCb(ch);}
+      }}};
+  s.type=typer(s);return s;
+}
+/* the demo's dev servers: the banner each prints (Vite, Next.js, Astro, a Node server, Python's http.server), on the
+   next free port as the real ones do */
+const DEMO_PORTS=new Set();
+function demoServe(name,script,port,fw,host){
+  while(DEMO_PORTS.has(port))port++;DEMO_PORTS.add(port);
+  const loc='http://localhost:'+port+'/',lan='http://192.168.1.24:'+port+'/',g=s=>C('#98989D',s),u=s=>C('#64D2FF',s);
+  const head=script?g('> '+name+'@0.1.0 '+script.split(' ')[0])+'\r\n'+g('> '+script.split(' ').slice(1).join(' '))+'\r\n\r\n':'';
+  const text={vite:head+'  '+C('#30D158','VITE v6.0.3')+'  ready in 312 ms\r\n\r\n  ➜  Local:   '+u(loc)+'\r\n  ➜  Network: '+(host?u(lan):g('use --host to expose'))+'\r\n  '+g('➜  press h + enter to show help'),
+    next:head+'   ▲ Next.js 15.1.0\r\n   - Local:        '+u(loc.slice(0,-1))+'\r\n   - Network:      '+u(lan.slice(0,-1))+'\r\n\r\n '+C('#30D158','✓')+' Starting...\r\n '+C('#30D158','✓')+' Ready in 1.4s',
+    astro:head+' '+C('#30D158','astro')+'  v5.1.1 ready in 412 ms\r\n\r\n┃ Local    '+u(loc)+'\r\n┃ Network  '+(host?u(lan):g('use --host to expose')),
+    node:head+'Server ready at '+u(loc),
+    'http.server':host?'Serving HTTP on :: port '+port+' (http://[::]:'+port+'/) ...':'Serving HTTP on 127.0.0.1 port '+port+' (http://127.0.0.1:'+port+'/) ...'}[fw];
+  return{serve:port,text};
+}
+function typer(s){return cmd=>{let i=0;const step=()=>{if(i<cmd.length){s.write(cmd[i++]);setTimeout(step,26);}else s.write('\r');};setTimeout(step,500);};}
+const APPLIED=new Set();
+function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
+  if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};
+  if(r.startsWith('scripts'))return{ask:'Let deploy read the environment from the command line',file:'scripts/deploy.py',edit:s=>s.replace('import subprocess','import subprocess\nimport sys').replace('    deploy()','    deploy(sys.argv[1] if len(sys.argv) > 1 else "staging")'),p:2,m:1};
+  return{ask:'Add rate limiting to the login route',file:'src/routes/auth.ts',edit:s=>s.replace('import { Router } from "express";','import { Router } from "express";\nimport { rateLimit } from "../limits";').replace('export const auth = Router();','export const auth = Router();\nauth.use("/login", rateLimit({ max: 5, window: "1m" }));'),p:2,m:0};}

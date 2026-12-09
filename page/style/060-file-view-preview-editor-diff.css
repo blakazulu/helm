@@ -1,0 +1,57 @@
+/* ---- file view: preview, editor, diff ---- */
+.fv{display:flex;flex-direction:column;flex:1;min-height:0}
+.fv-bar{display:flex;align-items:center;gap:8px;padding:0 10px 8px;flex:none;min-height:calc(32px*var(--k))}
+.seg{display:flex;padding:2px;border-radius:8px;background:rgba(255,255,255,.07)}
+.seg:empty{display:none}
+.seg button{border:0;background:none;height:calc(22px*var(--k));padding:0 10px;border-radius:6px;font-size:calc(11.5px*var(--k));font-weight:500;color:var(--dim);cursor:pointer;transition:background 120ms ease-out,color 120ms ease-out}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.15);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.3)}
+.fv-stat{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);margin-left:auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fv-stat.ro{color:#FF9F0A}
+.mini{height:calc(24px*var(--k));padding:0 10px;border-radius:7px;border:0;background:rgba(255,255,255,.09);font-size:calc(11.5px*var(--k));font-weight:600;cursor:pointer;white-space:nowrap;transition:transform 100ms ease-out,filter 120ms ease-out}
+.mini:hover{filter:brightness(1.25)}
+.mini:active{transform:scale(.96)}
+.mini.pri{background:var(--blue);color:#fff}
+.mini:disabled{opacity:.4;pointer-events:none}
+.mini[hidden]{display:none}
+.fv-body{flex:1;min-height:0;margin:0 6px 6px;border-radius:10px;background:rgba(0,0,0,.24);overflow:hidden;position:relative}
+.msg{height:100%;display:grid;place-items:center;align-content:center;gap:10px;color:var(--dim);text-align:center;padding:20px}
+.ed{display:flex;height:100%;font:calc(12.5px*var(--k))/1.6 var(--mono)}
+.gut{width:44px;flex:none;overflow:hidden;color:var(--faint);text-align:right;padding:10px 8px 10px 0;user-select:none;white-space:pre}
+.ed-main{position:relative;flex:1;min-width:0}
+.ed-hl,.ed-find,.ed textarea{position:absolute;inset:0;margin:0;padding:10px 14px 10px 6px;font:inherit;white-space:pre;tab-size:4;border:0;letter-spacing:0}
+.ed-hl{pointer-events:none;overflow:hidden;color:#EBEBF5}
+.ed textarea{background:transparent;color:transparent;caret-color:var(--blue);resize:none;outline:0;overflow:auto}
+.ed textarea[readonly]{caret-color:transparent}
+.ed textarea::selection{background:rgba(10,132,255,.4);color:transparent}
+/* word wrap (Alt+Z, the button in the file's bar; on by default): the text layers wrap alike, so the caret sits on the
+   coloured text. The line numbers are laid out with the lines: .ed-rows holds one block per line (the same text,
+   unseen) with its number in the gutter, so a number stays beside its line whatever its height, with nothing measured.
+   A native scrollbar (Windows' Always show scrollbars) takes the same room in every layer. */
+.ed.wrap .ed-hl,.ed.wrap .ed-find,.ed.wrap textarea,.ed-rows{white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-gutter:stable}
+.ed.wrap textarea{overflow-x:hidden}
+.ed.wrap .gut{visibility:hidden}
+.ed-rows{display:none;position:absolute;top:0;bottom:0;right:0;left:-44px;margin:0;padding:10px 14px 10px 50px;overflow:hidden;pointer-events:none;user-select:none;color:transparent;tab-size:4;letter-spacing:0;counter-reset:ln}
+.ed.wrap .ed-rows{display:block}
+/* an empty line holds a space, so it is a row of text like the textarea's own empty line (a min-height of 1lh is
+   rounded another way than a row of text, and the numbers of a file with many empty lines moved off their lines) */
+.ed-rows>div{position:relative;counter-increment:ln}
+.ed-rows>div:empty::after{content:' '}
+.ed-rows>div::before{content:counter(ln);position:absolute;left:-50px;top:0;width:36px;text-align:right;color:var(--faint);white-space:pre}
+.t0{color:#8E8E93;font-style:italic}.t1{color:#30D158}.t2{color:#FF9F0A}.t3{color:#FF6AC1}.t4{color:#64D2FF}
+.m0{color:#BF5AF2;font-weight:700}.m1{color:#64D2FF}.m2{color:#fff;font-weight:700}
+.md{padding:16px 22px;overflow:auto;height:100%;font-size:calc(13px*var(--k));line-height:1.6}
+.md h1{font-size:calc(21px*var(--k));letter-spacing:-.02em;line-height:1.15;margin:2px 0 10px}
+.md h2{font-size:calc(15px*var(--k));margin:16px 0 6px}
+.md h3{font-size:calc(13px*var(--k));margin:12px 0 4px}
+.md p{margin:6px 0;color:rgba(235,235,245,.8)}
+.md ul{padding-left:20px;margin:6px 0;color:rgba(235,235,245,.8)}
+.md code{font:calc(12px*var(--k)) var(--mono);background:rgba(255,255,255,.08);padding:1px 5px;border-radius:5px}
+.md pre{background:rgba(0,0,0,.3);padding:10px;border-radius:8px;overflow:auto;font:calc(12px*var(--k)) var(--mono)}
+.diff{height:100%;overflow:auto;font:calc(12px*var(--k))/1.65 var(--mono);padding:8px 0}
+.diff>div{display:flex;white-space:pre;padding-right:14px;min-width:max-content}
+.diff .ln{width:34px;flex:none;text-align:right;padding-right:6px;color:var(--faint);user-select:none}
+.diff .sg{width:18px;flex:none;text-align:center;color:var(--faint);user-select:none}
+.diff .add{background:rgba(48,209,88,.14)}.diff .add .sg{color:var(--green)}
+.diff .del{background:rgba(255,69,58,.14)}.diff .del .sg{color:var(--red)}
+.diff .del .tx{color:rgba(235,235,245,.6)}
+.diff .gap{color:var(--faint);padding:2px 0 2px 58px;background:rgba(255,255,255,.03)}

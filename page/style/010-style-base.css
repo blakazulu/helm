@@ -1,0 +1,30 @@
+/* Glass file sidebar on the left; a free board of floating terminal and Claude windows on the right.
+   Click a file for a quick peek (preview, edit, diff); pin it to keep it on the board.
+   Single deliberate dark look (a terminal), so no light theme. */
+:root{
+  color-scheme:dark;
+  --blue:#0A84FF;--purple:#BF5AF2;--pink:#FF375F;--green:#30D158;--orange:#FF9F0A;--yellow:#FFD60A;--teal:#64D2FF;--indigo:#5E5CE6;--gray:#98989D;--red:#FF453A;--claude:#D97757;
+  --ground:#0b0b14;--text:rgba(255,255,255,.92);--dim:rgba(235,235,245,.6);--faint:rgba(235,235,245,.32);
+  --hair:rgba(255,255,255,.08);--edge:rgba(255,255,255,.14);
+  --glass-heavy:rgba(28,28,34,.64);--glass:rgba(22,22,30,.42);--glass-tile:rgba(36,36,44,.72);
+  --mono:"Cascadia Code","SF Mono",ui-monospace,Menlo,Consolas,monospace;
+  --ui:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+  --spring:cubic-bezier(.32,.72,0,1);
+  --out:cubic-bezier(.23,1,.32,1); /* strong ease-out: the Settings sheet's panes, the top bar's tooltips */
+  --k:1.2308; /* text scale: the chosen size / 13px. 16px by default; set from Settings */
+  --s:calc(var(--k) / 1.2308); /* the same scale, 1 at the 16px default (rail, popovers) */
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:clip}
+/* The page never scrolls. overflow:clip (not hidden): html, body, the sidebar and the surface are not scroll containers,
+   so no focus, scrollIntoView or Tab can move them (with hidden, body was one: contain:paint keeps its overflow
+   from the viewport, and a hidden card parked past the bottom gave it 7 px to scroll, shifting the app and the top
+   bar up). contain:paint keeps such cards from widening anything. Only the board and panels scroll. */
+body{background:var(--ground);color:var(--text);font:calc(13px*var(--k))/1.45 var(--ui);overflow:clip;contain:paint;-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit}
+.app{display:flex;height:100%;padding:12px;gap:12px;background:
+  radial-gradient(60% 70% at 12% 8%,rgba(94,92,230,.55),transparent 60%),
+  radial-gradient(50% 60% at 92% 12%,rgba(255,55,95,.4),transparent 60%),
+  radial-gradient(60% 60% at 80% 95%,rgba(255,159,10,.3),transparent 60%),
+  radial-gradient(55% 60% at 8% 95%,rgba(100,210,255,.33),transparent 60%),var(--app-ground,var(--ground))}
+

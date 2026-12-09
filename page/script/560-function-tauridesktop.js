@@ -1,0 +1,155 @@
+function tauriDesktop(){
+  const {invoke,Channel}=window.__TAURI__.core;
+  /* Rust errors arrive as strings; Helm reads e.message, as with the Claude API */
+  const call=(cmd,args)=>invoke(cmd,args).catch(e=>{throw e instanceof Error?e:new Error(String(e));});
+  const ok=()=>Promise.resolve();
+  /* cached once it has answered; a failed call is tried again next time */
+  let osInfo=null;const osp=()=>osInfo??=call('helm_os').catch(e=>{osInfo=null;throw e;});
+  /* terminals still running; a reload or close of the page ends them (nothing could reach them again) */
+  const live=new Set();
+  addEventListener('pagehide',()=>{for(const p of live)p.kill();});
+  /* One terminal. Keys typed before pty_spawn answers are kept and sent once it does (a new ConPTY
+     shell prints nothing until xterm answers its first cursor query, so no input may be lost), and
+     events that come before Helm attaches its handlers wait for them, in order. After the shell
+     ends, write, resize and kill do nothing (Rust has already forgotten the terminal). */
+  function spawn(file,args,{cwd,cols=80,rows=24,env=null}={}){
+    let id=null,dead=false,want=null,killWanted=false,ackN=0,ackT=0;const pend=[],queue=[],on={};
+    /* flow control: Rust holds a terminal's output while over 512K of it is not yet acknowledged, so a flood waits
+       for xterm instead of piling up in the page. What xterm has parsed is acknowledged: at once from 128K, else
+       within 250 ms (one call a few times a second, not one per chunk of a quiet log) */
+    const ackFlush=()=>{clearTimeout(ackT);ackT=0;if(dead||id==null||!ackN)return;const units=ackN;ackN=0;call('pty_ack',{id,units}).catch(()=>{});};
+    const flush=()=>{while(queue.length&&on[queue[0][0]]){const [k,v]=queue.shift();on[k](v);}};
+    const emit=(k,v)=>{queue.push([k,v]);flush();};
+    const attach=k=>f=>{on[k]=f;flush();};
+    const ch=new Channel();
+    ch.onmessage=m=>{
+      if(m.event==='data')emit('data',m.data.text);
+      else if(m.event==='exit'){dead=true;live.delete(p);emit('exit',{exitCode:m.data.exitCode});}
+      /* a problem while the shell runs (Rust could not read, write or resize): logged and shown as the window's
+         Problem badge (termProblem); it does not end the window. Only a shell that could not start reaches onError.
+         Never written into the terminal: ConPTY owns that screen and its next repaint would erase or garble it. */
+      else if(m.event==='error'){log.error('pty','terminal error',{id,reason:m.data.message});emit('problem',m.data.message);}};
+    const t0=performance.now();
+    call('pty_spawn',{file:file??null,args:args||[],cwd:cwd||'',cols,rows,env,onEvent:ch}).then(n=>{
+      id=n;log.debug('pty','spawned',{id,ms:Math.round(performance.now()-t0)});
+      if(dead)return;
+      if(ackN)ackFlush();
+      if(killWanted)return p.kill();
+      if(pend.length){const data=pend.join('');pend.length=0;call('pty_write',{id,data}).catch(failed('write'));}
+      if(want&&(want[0]!==cols||want[1]!==rows))call('pty_resize',{id,cols:want[0],rows:want[1]}).catch(failed('resize'));
+    },e=>{dead=true;live.delete(p);pend.length=0;emit('error',e);});
+    /* a call that fails while the shell is alive is an error; once it has ended (Rust says so, or the exit
+       event is still on its way) it is expected */
+    const failed=what=>e=>{const reason=e?.message??String(e);
+      if(dead||/no terminal|has closed/.test(reason))log.debug('pty',what+' after the terminal ended',{id});
+      else log.error('pty',what+' failed',{id,reason});};
+    const p={
+      get pid(){return id;},
+      onData:attach('data'),onExit:attach('exit'),onError:attach('error'),onProblem:attach('problem'),
+      write(data){if(dead)return ok();if(id==null){pend.push(data);return ok();}return call('pty_write',{id,data}).catch(failed('write'));},
+      resize(c,r){if(dead)return ok();if(id==null){want=[c,r];return ok();}return call('pty_resize',{id,cols:c,rows:r}).catch(failed('resize'));},
+      kill(){if(dead)return ok();if(id==null){killWanted=true;return ok();}dead=true;live.delete(p);return call('pty_kill',{id}).catch(()=>{});},
+      ack(n){if(dead)return;ackN+=n;if(ackN>=131072)ackFlush();else if(!ackT)ackT=setTimeout(ackFlush,250);}};
+    live.add(p);return p;
+  }
+  return{
+    fs:{readdir:path=>call('helm_readdir',{path}),stat:path=>call('helm_stat',{path}),kind:path=>call('helm_path_kind',{path}),exists:path=>call('helm_exists',{path}),state:path=>call('helm_path_state',{path}),
+      readFile:(path,encoding='utf8')=>call('helm_read_file',{path,encoding}),writeFile:(path,data)=>call('helm_write_file',{path,data})},
+    /* cmd.exe itself not starting comes back as code and signal both null (reason in stderr):
+       that rejects, like a failed exec in the Claude API; a non-zero code or a timeout resolves */
+    childProcess:{exec:async(command,{cwd,timeout}={})=>{
+      const r=await call('helm_exec',{command,cwd:cwd??null,timeoutMs:timeout??null});
+      if(r.code==null&&r.signal==null)throw new Error(r.stderr||'the command could not start');return r;}},
+    pty:{spawn},
+    /* Helm's own Rust actions, with no Claude API counterpart: project status and discovery in one call
+       each, and the file watcher (each watch_set gets a new channel; Rust drops the old one) */
+    helm:{gitStatus:top=>call('git_status',{top}),findRepos:dirs=>call('find_repos',{dirs}),
+      /* a clean project's last commit ({hash,subject,when} or null); recent Claude Code sessions and folders */
+      lastCommit:top=>call('git_last_commit',{top}),claudeRecent:limit=>call('claude_recent',{limit}),
+      /* a text file and whether it was valid UTF-8 ({text,lossy}) */
+      readText:path=>call('helm_read_text',{path}),
+      /* the first `max` bytes of a file as an ArrayBuffer (raw, no base64), for the previews */
+      readBytes:(path,max)=>call('helm_read_bytes',{path,max}),
+      /* an HTML preview page kept for the frame (helmpreview://<id>, served with its own CSP), and forgetting it */
+      previewPut:(html,scripts,dir,name)=>call('preview_put',{html,scripts,dir:dir??null,name:name??null}),previewDrop:id=>call('preview_drop',{id}),
+      /* a token for streaming one video or audio file (http://helmmedia.localhost/<id>, ranges), and dropping it */
+      mediaOpen:path=>call('media_open',{path}),mediaClose:id=>call('media_close',{id}),
+      /* Windows' "Always show scrollbars" accessibility setting (true when it is on) */
+      scrollbarsAlways:()=>call('os_scrollbars_always'),
+      watchSet:(tops,onChange)=>{const ch=new Channel();ch.onmessage=onChange;return call('watch_set',{tops,onChange:ch});},
+      /* Start as administrator: the state at launch, the setting (applies on the next launch), restart, the taskbar title */
+      adminState:()=>call('admin_state'),setStartAdmin:on=>call('set_start_admin',{on}),restartApp:()=>call('restart_app'),
+      updateCheck:manual=>call('update_check',{manual}),updateDownload:onProgress=>{const ch=new Channel();ch.onmessage=onProgress;return call('update_download',{onProgress:ch});},updateCancel:()=>call('update_cancel'),updateInstall:now=>call('update_install',{now}),updateUnschedule:()=>call('update_unschedule'),changelog:()=>call('changelog'),updateSettings:on=>call('update_settings',{on:on??null}),
+      setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
+      /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
+      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),openLink:url=>call('open_link',{url}),clipText:()=>call('clip_text'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
+         its path), and the programs holding files open ([{name,pid}]) */
+      recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),
+      rename:(path,name)=>call('fs_rename',{path,name}),newFolder:(dir,name)=>call('fs_new_folder',{dir,name:name??null}),newFile:(dir,name,text)=>call('fs_new_file',{dir,name:name??null,text:text??null}),
+      lockers:paths=>call('fs_lockers',{paths}),
+      transferPlan:(dest,paths)=>call('transfer_plan',{dest,paths}),
+      transferRun:(dest,items,cut,onProgress)=>{const ch=new Channel();ch.onmessage=onProgress;return call('transfer_run',{dest,items,cut,onProgress:ch});},
+      /* the agent cockpit: Ship's git (no shell, never a force-push), the hook state files and their watcher,
+         installing Claude Code hooks (only from Settings, on a click), desktop notifications */
+      gitRun:(top,args,timeoutMs)=>call('git_run',{top,args,timeoutMs:timeoutMs??null}),
+      agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
+      agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
+      hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
+      /* Nova's Google AI keys (Settings > Nova's keys group): the list ([{id,label,last4,missing}]), adding one (the key goes to
+         Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */
+      novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),
+      novaKeyUp:id=>call('nova_key_up',{id}),
+      /* Nova's voices ([{id,name,gender,pitch,description}], Google's or the built-in 30) and its voice and personality
+         ({voice,persona,humor,custom}, in Helm's settings file; Settings > Nova) */
+      novaVoices:()=>call('nova_voices'),novaPrefsGet:()=>call('nova_prefs_get'),novaPrefsSet:prefs=>call('nova_prefs_set',{prefs}),
+      /* Nova's voice (phase 2): a session whose events come over a Channel ({t:'mic'|'state'|'level'|'heard'|'said'|
+         'notice'|'ended', ...}; mic on is first, ended always last; errors EBUSY, ENOKEY, ENOMIC), ending it (true when
+         something ran), the audio devices ({inputs, outputs} by name) and a sample (kind 'voice' or 'hear', lang 'en'
+         or 'he', Settings' draft prefs; {t:'playing', ms, dur_ms} on the channel when it sounds) that answers 'hit' or 'miss'
+         once it has played, its stop (never a talk) and a warm-up of the draft's sample (a word: warmed, kept, busy...) */
+      novaStart:(onEvent,tools,wake)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null,wake:wake===true});},
+      novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:seq=>call('nova_restyle',{seq}),
+      novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang,prefs,on)=>{const ch=new Channel();ch.onmessage=m=>on?.(m);return call('nova_sample',{kind,voice,lang,prefs:prefs||null,on:ch});},
+      novaSampleStop:()=>call('nova_sample_stop'),novaSampleWarm:(prefs,lang)=>call('nova_sample_warm',{prefs,lang}),
+      /* "Hey Nova" (nova_wake.rs): the page's channel for wakes ({t:'wake'}; the call also starts the listener when its
+         switch is on, and the model files' download a moment later when one is missing; the download's progress and end
+         come on it too) and the state ({on, installed, missing, state, wakes, fetch}), the switch (turned on without the
+         model files it downloads them), Try again (nova_wake_fetch), the page's hold (dictation, Nova off, the tour) and
+         opening the folder of the model files */
+      novaWakeWatch:onEvent=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_wake_watch',{onEvent:ch});},
+      novaWakeGet:()=>call('nova_wake_get'),novaWakeSet:on=>call('nova_wake_set',{on}),novaWakeFetch:()=>call('nova_wake_fetch'),novaWakeHold:on=>call('nova_wake_hold',{on}),novaWakeFolder:()=>call('nova_wake_folder'),
+      notify:(kind,title,body,onClick)=>{const ch=new Channel();ch.onmessage=()=>onClick?.();return call('agent_notify',{kind,title,body,onClick:ch});},
+      /* search (Spotlight): the file name index of the root (built off the main thread, kept current by its
+         watcher; events "ready" and "changed"), its queries, and search in files streamed over a Channel */
+      indexStart:(root,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('index_start',{root,onEvent:ch});},
+      indexQuery:(q,limit,recent)=>call('index_query',{q,limit,recent}),indexInfo:()=>call('index_info'),
+      grepStart:(opts,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('grep_start',{opts,onEvent:ch});},
+      grepCancel:id=>call('grep_cancel',{id}),
+      /* replace in files (replace.rs): the review's plan of the search's files, the apply of the ticked lines, Undo */
+      replacePlan:(opts,replace,files)=>call('replace_plan',{opts,replace,files}),replaceApply:(id,picks)=>call('replace_apply',{id,picks}),
+      replaceUndo:skip=>call('replace_undo',{skip:skip||[]}),
+      /* clone from GitHub: reading what was typed, a clone (into dest\name; name null: the repo's) streamed over a
+         Channel, cancelling it; the wizard's destination checks, the user's repos (gh repo list), one repo (gh repo
+         view) and Windows' folder picker (null: closed without a pick) */
+      cloneParse:text=>call('clone_parse',{text}),
+      cloneStart:(id,text,dest,name,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('clone_start',{id,text,dest,name,onEvent:ch});},
+      cloneCancel:id=>call('clone_cancel',{id}),
+      cloneCheck:(text,dest,name)=>call('clone_check',{text,dest,name}),cloneRepos:()=>call('clone_repos'),
+      cloneLookup:text=>call('clone_lookup',{text}),clonePick:start=>call('clone_pick_folder',{start}),
+      /* the machine strip, the Control center and dock windows: CPU, memory, GPU (NVML), processes, ending one,
+         the GPU power limit; adb; Windows scheduled tasks and Claude cron tasks */
+      machineInfo:()=>call('machine_info'),machineSample:()=>call('machine_sample'),machineProcs:top=>call('machine_procs',{top}),
+      machineKill:(pid,name,started)=>call('machine_kill',{pid,name,started}),machinePower:watts=>call('machine_power',{watts}),
+      adbState:()=>call('adb_state'),adbBattery:serial=>call('adb_battery',{serial}),adbPair:(host,code)=>call('adb_pair',{host,code}),
+      adbConnect:host=>call('adb_connect',{host}),adbDisconnect:host=>call('adb_disconnect',{host}),
+      adbInstall:(serial,apk,appId)=>call('adb_install',{serial,apk,appId}),adbFiles:serial=>call('adb_files',{serial}),
+      adbPull:(serial,remote,dest)=>call('adb_pull',{serial,remote,dest}),androidProjects:tops=>call('android_projects',{tops}),
+      jobsList:tops=>call('jobs_list',{tops}),jobsRun:id=>call('jobs_run',{id}),jobsEnable:(id,on)=>call('jobs_enable',{id,on}),jobsLog:id=>call('jobs_log',{id}),
+      /* dev servers (round 11): the listening ports worth showing (with process, command line, folder, Helm terminal and
+         project), ending what holds one (after asking), the LAN address, opening an address in the browser */
+      portsList:(root,tops)=>call('ports_list',{root,tops}),portKill:(pid,name,started)=>call('port_kill',{pid,name,started}),
+      lanIp:()=>call('lan_ip'),openUrl:url=>call('open_url',{url})},
+    shell:{openPath:path=>call('helm_open_path',{path})},
+    os:{platform:()=>osp().then(o=>o.platform),homedir:()=>osp().then(o=>o.homedir)}};
+}

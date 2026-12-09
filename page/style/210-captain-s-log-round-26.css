@@ -1,0 +1,58 @@
+/* ---- captain's log (round 26, the easter egg: three clicks on Helm's name or icon) ---- */
+.tauri .topbar .tb-brand{display:flex;align-items:center;gap:calc(8px*var(--k));height:100%;cursor:default}
+.tb-icon.cap-notch{transition:rotate 420ms var(--spring)}
+.cap-spin{animation:capWheel 1100ms cubic-bezier(.17,.84,.3,1) both}
+@keyframes capWheel{from{rotate:0deg}to{rotate:720deg}}
+.cap-scrim{position:fixed;inset:0;z-index:115;background:rgba(5,5,10,.45);opacity:0;transition:opacity 300ms ease-out}
+.cap-scrim.on{opacity:1}
+.cap-sea{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:116;pointer-events:none}
+.cap-win{position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:117;display:flex;flex-direction:column;width:min(calc(780px*var(--k)/1.23),90vw);height:min(calc(440px*var(--k)/1.23),76vh);
+  border-radius:12px;overflow:hidden;background:rgba(30,28,40,.88);backdrop-filter:blur(26px) saturate(170%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 1.5px #BF5AF2,0 0 0 5px rgba(191,90,242,.16),0 40px 90px rgba(0,0,0,.6);
+  transition:width 640ms var(--spring),height 640ms var(--spring),box-shadow 400ms ease-out,border-radius 400ms ease-out}
+html.lite .cap-win{backdrop-filter:none;background:rgba(30,28,40,.98)}
+.cap-win.in{animation:capIn 560ms var(--spring) both}
+.cap-win.out{animation:capOut 260ms ease-in both}
+@keyframes capIn{from{opacity:0;scale:.9;filter:blur(12px)}to{opacity:1;scale:1;filter:none}}
+@keyframes capOut{to{opacity:0;scale:.96;filter:blur(8px)}}
+.cap-win .cap-bar{display:flex;align-items:center;gap:7px;height:calc(34px*var(--k)/1.23);padding:0 11px;flex:none;transition:opacity 200ms ease-out}
+.cap-win .cap-bar i{width:11px;height:11px;border-radius:50%}
+.cap-win .cap-bar i:nth-child(1){background:#FF5F57}.cap-win .cap-bar i:nth-child(2){background:#FEBC2E}.cap-win .cap-bar i:nth-child(3){background:#28C840}
+.cap-win .cap-bar b{font-size:calc(13px*var(--k)/1.23);font-weight:600;color:#BF5AF2;margin-left:4px}
+.cap-term{flex:1;padding:12px 22px;font:calc(15px*var(--k)/1.23)/1.6 var(--mono);color:#d4d4dc;white-space:pre;overflow:hidden;transition:opacity 220ms ease-out,filter 220ms ease-out}
+.cap-term .d{color:rgba(235,235,245,.32)}.cap-term .g{color:#30D158}.cap-term .b{color:#64D2FF}.cap-term .c{color:#D97757}.cap-term .y{color:#FFD60A}.cap-term .p{color:#BF5AF2}
+.cap-cur{display:inline-block;width:.55em;height:1.1em;background:rgba(255,255,255,.92);vertical-align:-.2em;animation:capBlink 1s steps(1) infinite}
+@keyframes capBlink{50%{opacity:0}}
+.cap-prog{display:inline-block;width:14em;height:.5em;border-radius:4px;background:rgba(255,255,255,.08);vertical-align:.05em;overflow:hidden}
+.cap-prog i{display:block;height:100%;width:0;background:linear-gradient(90deg,#BF5AF2,#0A84FF);border-radius:4px}
+.cap-win.log{width:min(calc(900px*var(--k)/1.23),92vw);height:min(calc(540px*var(--k)/1.23),86vh);border-radius:20px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 0 0 .5px rgba(0,0,0,.5),0 40px 100px rgba(0,0,0,.65)}
+.cap-win.log .cap-term{opacity:0;filter:blur(6px);position:absolute;inset:0;pointer-events:none}
+.cap-win.log .cap-bar{opacity:0}
+.cap-lg{position:absolute;inset:0;padding:30px 34px 22px;display:flex;flex-direction:column;opacity:0;filter:blur(8px);pointer-events:none;overflow:hidden;transition:opacity 300ms ease-out 180ms,filter 400ms var(--spring) 180ms}
+.cap-win.log .cap-lg{opacity:1;filter:none;pointer-events:auto}
+.cap-lg .x{position:absolute;top:16px;right:16px;width:28px;height:28px;border:0;border-radius:50%;background:rgba(255,255,255,.07);color:rgba(235,235,245,.6);font-size:14px;cursor:pointer;transition:background 120ms ease-out,transform 100ms ease-out}
+.cap-lg .x:hover{background:rgba(255,255,255,.14);color:#fff}.cap-lg .x:active{transform:scale(.92)}
+.cap-lg .hd{display:flex;align-items:center;gap:18px}
+.cap-lg .hd img{width:calc(76px*var(--k)/1.23);height:calc(76px*var(--k)/1.23);animation:capSlow 30s linear infinite}
+@keyframes capSlow{to{rotate:360deg}}
+.cap-lg h2{margin:0;font-size:calc(30px*var(--k)/1.23);font-weight:800;letter-spacing:-.01em}
+.cap-lg .sub{color:rgba(235,235,245,.32);font-size:calc(13.5px*var(--k)/1.23);margin-top:4px}
+.cap-st{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin:26px 0 22px}
+.cap-st>div{padding:16px 16px 14px;border-radius:14px;background:rgba(255,255,255,.05);box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);min-width:0}
+.cap-st .n{font:700 calc(34px*var(--k)/1.23) var(--mono);font-variant-numeric:tabular-nums;line-height:1.1}
+.cap-st .l{font-size:calc(12.5px*var(--k)/1.23);color:rgba(235,235,245,.6);margin-top:4px}
+.cap-st>div:nth-child(1) .n{color:#0A84FF}.cap-st>div:nth-child(2) .n{color:#D97757}.cap-st>div:nth-child(3) .n{color:#30D158}.cap-st>div:nth-child(4) .n{color:#FFD60A}
+.cap-cols{display:grid;grid-template-columns:1.1fr 1fr;gap:26px;flex:1;min-height:0}
+.cap-cols h4{margin:0 0 10px;font-size:calc(12px*var(--k)/1.23);font-weight:600;color:rgba(235,235,245,.32);letter-spacing:.04em;text-transform:uppercase}
+.cap-port{display:grid;grid-template-columns:7.5em 1fr 3.4em;align-items:center;gap:10px;height:calc(28px*var(--k)/1.23);font-size:calc(13px*var(--k)/1.23)}
+.cap-port .nm{font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cap-port .tr{height:8px;border-radius:4px;background:rgba(255,255,255,.06);overflow:hidden}
+.cap-port .tr i{display:block;height:100%;width:0;border-radius:4px;transition:width 900ms var(--out)}
+.cap-port .pc{text-align:right;color:rgba(235,235,245,.6);font:calc(12px*var(--k)/1.23) var(--mono)}
+.cap-rec{display:flex;justify-content:space-between;align-items:baseline;gap:12px;height:calc(28px*var(--k)/1.23);font-size:calc(13px*var(--k)/1.23);border-bottom:1px solid rgba(255,255,255,.08)}
+.cap-rec span{color:rgba(235,235,245,.6);white-space:nowrap}.cap-rec b{font:600 calc(13px*var(--k)/1.23) var(--mono);white-space:nowrap}
+.cap-none{color:rgba(235,235,245,.32);font-size:calc(13px*var(--k)/1.23)}
+.cap-lg .ft{display:flex;justify-content:space-between;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08);font-size:calc(13px*var(--k)/1.23);color:rgba(235,235,245,.6)}
+.cap-lg .ft i{font-style:normal;color:rgba(235,235,245,.32);font-size:calc(12px*var(--k)/1.23)}
+@media (prefers-reduced-motion:reduce){.cap-spin{animation:none}.cap-win,.cap-win.log{transition:none}.cap-win.in{animation:capFade 200ms both}.cap-lg .hd img{animation:none}}
+@keyframes capFade{from{opacity:0}}

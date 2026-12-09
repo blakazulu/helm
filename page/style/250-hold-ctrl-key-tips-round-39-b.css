@@ -1,0 +1,21 @@
+/* ---- hold Ctrl: key tips (round 39 B, mockups/round39/b-hold.html) ----
+   One fixed overlay that never takes the mouse, filled only while the tips are up. Each tip is a keycap with the last
+   key of a control's shortcut: blue Ctrl+Shift, green Ctrl (dark text), purple anything else. They fade in and grow
+   from .9 in 150 ms; reduced motion only fades them (the global reduced-motion rule would cut the fade to 1 ms). */
+#keytips{position:fixed;inset:0;z-index:450;pointer-events:none;contain:layout style}
+#keytips .keytip,#keytips .kt-leg{position:absolute;--tx:-50%;--ty:-50%;opacity:0;transform:translate(var(--tx),var(--ty)) scale(.9);transition:opacity 150ms cubic-bezier(.23,1,.32,1),transform 150ms cubic-bezier(.23,1,.32,1)}
+#keytips.on .keytip,#keytips.on .kt-leg{opacity:1;transform:translate(var(--tx),var(--ty)) scale(1)}
+#keytips .keytip{display:grid;place-items:center;min-width:calc(19px*var(--k));height:calc(19px*var(--k));padding:0 calc(5px*var(--k));border-radius:calc(5px*var(--k));font:600 calc(10.5px*var(--k))/1 var(--ui);white-space:nowrap;
+  background:#0A84FF;color:#fff;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35),0 0 0 .5px rgba(255,255,255,.14),0 2px 8px rgba(0,0,0,.5)}
+#keytips .keytip.c{background:#30D158;color:#06210f}
+#keytips .keytip.s{background:#BF5AF2}
+/* the window lights sit 19 px apart: their tips stay narrower than that, so the three never touch */
+#keytips .keytip.lt{min-width:17px;height:17px;padding:0 3px;border-radius:4px;font-size:10px}
+#keytips.on .kt-new{opacity:0;transform:translate(var(--tx),var(--ty)) scale(.9)}
+#keytips .kt-leg{--ty:-100%;display:flex;align-items:center;gap:calc(5px*var(--k));padding:calc(5px*var(--k)) calc(11px*var(--k));border-radius:999px;background:rgba(40,40,48,.94);
+  box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 8px 24px rgba(0,0,0,.45);font:500 calc(11.5px*var(--k))/1.2 var(--ui);color:var(--dim);white-space:nowrap}
+#keytips .kt-leg.below{--ty:0%}
+#keytips .kt-leg i{width:calc(9px*var(--k));height:calc(9px*var(--k));border-radius:3px;background:#0A84FF}
+#keytips .kt-leg i.c{background:#30D158}#keytips .kt-leg i.s{background:#BF5AF2}
+#keytips .kt-leg i:not(:first-child){margin-left:calc(3px*var(--k))}
+@media (prefers-reduced-motion:reduce){#keytips .keytip,#keytips .kt-leg,#keytips.on .keytip,#keytips.on .kt-leg{transform:translate(var(--tx),var(--ty));transition:opacity 150ms cubic-bezier(.23,1,.32,1)!important}}

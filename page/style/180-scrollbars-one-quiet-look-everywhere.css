@@ -1,0 +1,37 @@
+/* ---- scrollbars: one quiet look everywhere (mockups/round8-media-scroll.html, variant 1 "Quiet" with variant 3's
+   minimap, made slimmer). Native bars are hidden; qsb draws an overlay for whichever area is scrolling or has the
+   pointer at its edge: invisible at rest, shown while scrolling, wider and brighter at the edge or while dragged,
+   fading out when idle. The thumb moves with a transform once per frame. Scrolling stays inside each area. */
+*{scrollbar-width:none}
+:root{--mmw:calc(31px*var(--k))} /* the minimap's width: 38px at the 16px default (76px in the mockup) */
+/* a window's scrolling never chains on to the board: the clipped frames around each window's areas stop it
+   (only on these containers: on anything inside an area, an overflow:hidden child would stop the wheel there) */
+.fv-body,.side,.insp,.term,.spot,.prefs,.ck-panel,.dlg,.menu{overscroll-behavior:contain}
+.qsb{position:absolute;left:0;top:0;right:auto!important;bottom:auto!important;z-index:30;pointer-events:none;opacity:0;transition:opacity 480ms ease-out;--sbw:5px}
+.qsb.on,.qsb.nv,.qsb.nh,.qsb.dv,.qsb.dh{opacity:1;transition-duration:120ms}
+.qsb>div{position:absolute;touch-action:none;display:none}
+.qsb.yv>.qv,.qsb.xv>.qh{display:block}
+.qsb>.qv{top:4px;bottom:4px;right:0;width:16px}
+.qsb>.qh{left:4px;right:4px;bottom:0;height:16px}
+.qsb.yv.xv>.qv{bottom:16px}.qsb.yv.xv>.qh{right:16px}
+.qsb.nv>.qv,.qsb.dv>.qv,.qsb.nh>.qh,.qsb.dh>.qh{pointer-events:auto}
+.qsb>div::before{content:"";position:absolute;border-radius:99px;background:transparent;transition:background-color 180ms ease-out}
+.qsb>.qv::before{top:0;bottom:0;right:2px;width:11px}
+.qsb>.qh::before{left:0;right:0;bottom:2px;height:11px}
+.qsb.nv>.qv::before,.qsb.dv>.qv::before,.qsb.nh>.qh::before,.qsb.dh>.qh::before{background:rgba(255,255,255,.07)}
+.qsb i{position:absolute;top:0;border-radius:99px;background:rgba(255,255,255,.34);transition:width 180ms var(--out),height 180ms var(--out),background-color 180ms ease-out}
+.qsb>.qv i{right:3px;width:var(--sbw)}
+.qsb>.qh i{left:0;top:auto;bottom:3px;height:var(--sbw)}
+.qsb.nv>.qv i,.qsb.dv>.qv i{width:9px}
+.qsb.nh>.qh i,.qsb.dh>.qh i{height:9px}
+.qsb.nv>.qv i,.qsb.nh>.qh i{background:rgba(255,255,255,.55)}
+.qsb.dv>.qv i,.qsb.dh>.qh i{background:rgba(255,255,255,.7)}
+/* the minimap: long code, Markdown, diffs, documents, PDFs and sheets drawn small; it is the vertical scrollbar there */
+.has-mm{margin-right:var(--mmw)!important}
+.mm{position:absolute;left:0;top:0;width:var(--mmw);z-index:6;background:rgba(0,0,0,.16);box-shadow:inset .5px 0 0 rgba(255,255,255,.08);cursor:pointer;touch-action:none;overflow:hidden}
+.mm[hidden]{display:none}
+.mm canvas{position:absolute;left:0;top:0;opacity:.9;pointer-events:none}
+.mm-w{position:absolute;left:0;top:0;width:100%;border-radius:3px;background:rgba(255,255,255,.11);box-shadow:inset 0 0 0 1px rgba(255,255,255,.34);transition:background-color 150ms ease-out,box-shadow 150ms ease-out;pointer-events:none}
+.mm:hover .mm-w{background:rgba(255,255,255,.16);box-shadow:inset 0 0 0 1px rgba(255,255,255,.5)}
+.mm.drag .mm-w{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.65)}
+
