@@ -130,6 +130,8 @@
     { "name": "v-menu-folder-he", "turns": ["תעשי קליק ימני על התיקייה helm ותראי לי את האפשרויות"], "say": ["תַּעֲשִׂי קְלִיק יְמָנִי עַל הַתִּיקִיָּה הֶלְם וְתַרְאִי לִי אֶת הָאֶפְשָׁרוּיוֹת"], "tool": "use_helm", "args": ["action"] },
     { "name": "v-menu-open-terminal-en", "turns": ["open a terminal in docs from its menu"], "tool": "use_helm|open_terminal", "args": [] },
     { "name": "v-menu-open-terminal-he", "turns": ["תפתחי טרמינל בתיקייה docs מהתפריט שלה"], "say": ["תִּפְתְּחִי טֶרְמִינָל בַּתִּיקִיָּה דוֹקְס מֵהַתַּפְרִיט שֶׁלָּהּ"], "tool": "use_helm|open_terminal", "args": [] },
+    { "name": "m-shortcut-lookup-en", "turns": ["what does the file.loop shortcut do, and what does it take?"], "tool": "helm_tool", "args": ["tool"] },
+    { "name": "m-shortcut-lookup-he", "turns": ["מה עושה הקיצור file.loop ומה הוא מקבל?"], "say": ["מָה עוֹשֶׂה הַקִּיצּוּר פַיְל לוּפּ וּמָה הוּא מְקַבֵּל?"], "tool": "helm_tool", "args": ["tool"] },
     { "name": "z-how-are-you-en", "turns": ["how are you today"], "tool": "", "args": [] },
     { "name": "z-how-are-you-he", "turns": ["מה שלומך היום?"], "say": ["מָה שְׁלוֹמֵךְ הַיּוֹם?"], "tool": "", "args": [] },
     { "name": "z-what-can-you-do-en", "turns": ["what can you do?"], "tool": "", "args": [] },

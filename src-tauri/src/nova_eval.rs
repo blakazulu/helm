@@ -130,6 +130,9 @@ impl Answers {
             // the front of Helm with Settings open at Appearance (a section with switches nova_settings does not
             // cover), a notification and the top bar
             "see_helm" => json!({ "ok": true, "count": 12, "outline": "settings > Appearance: [b1 Close Settings] [b2 Appearance: current] [b3 Terminal] [b4 Agents] [b5 Nova] [b6 select Interface font = Inter] [b7 slider Text size = 16] [b8 switch Hold Ctrl to show shortcut keys: on] [b9 switch Reduce effects: off]\nnotifications: [b10 Claude in helm finished] [b11 Open]\ntop bar: [b12 Settings: open]" }),
+            // the map: a details call answers a schema (as text), a run answers ok (entries' approvals: Tasks 9 and 10)
+            "helm_tool" if args.get("details").and_then(Value::as_bool) == Some(true) => json!({ "ok": true,
+                "tool": args.get("tool").and_then(Value::as_str).unwrap_or_default(), "description": "(canned)", "parameters": "{}" }),
             "nova_settings" if args.as_object().is_none_or(|o| o.is_empty()) => {
                 json!({ "ok": true, "said": "Voice Charon, persona straight, humor a little, captions on, shown, size default, wake on." })
             }
@@ -714,6 +717,8 @@ mod tests {
         assert_eq!(a.answer("list_windows", &json!({}))["items"][2]["project"], "dagi");
         assert!(a.answer("nova_settings", &json!({}))["said"].is_string());
         assert_eq!(a.answer("nova_settings", &json!({ "captions": false })), json!({ "ok": true }));
+        assert!(a.answer("helm_tool", &json!({ "tool": "machine", "details": true }))["parameters"].is_string());
+        assert_eq!(a.answer("helm_tool", &json!({ "tool": "machine", "args": "{}" })), json!({ "ok": true }));
     }
 
     fn wav(kind: u16, bits: u16, channels: u16, rate: u32, data: &[u8]) -> Vec<u8> {

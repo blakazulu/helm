@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Nova has room for more of Helm: one tool with a short map of the rarer things she can do, which she opens when you ask for one of them.
 - Nova can right-click anything in Helm that has a menu, read its items and pick one; a pick that stops, pulls, switches a branch or pushes asks for your spoken approval first. Her look at Helm also names each button's shortcut, so she can run it directly.
 - Ask Nova to scroll the sidebar, a PDF, the search results or Settings, and she says where she is now: "Page 4 of 12". Ask what is in a project's folder ("what's in helm's src folder?") and she opens it and reads its files.
 - When something Nova tried does not work (a file she cannot find, an action Helm refuses, Google not answering or refusing the key, or a talk that had to reconnect), she shows it for a moment: her dots drift apart a little and turn a warm orange, then gather back into gold, in under a second. It never holds anything up; what failed and why is still in her answer. Asking for your approval or asking which window you mean is not a failure and shows nothing. If Nova is hidden, the NOVA AI button gets a short warm ring instead. With reduced motion on, her dots only warm up and fade back, without moving.

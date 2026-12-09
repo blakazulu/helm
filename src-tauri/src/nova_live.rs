@@ -48,6 +48,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "close_panel",
     "see_helm",
     "use_helm",
+    "helm_tool",
 ];
 
 /// A tool's name for the log: Helm's fixed word, never what the model or the page sent.
