@@ -50,12 +50,13 @@ bodies.push(['the catalog has see_helm and use_helm, short', async (page, errors
   const tools = await js<{ name: string; description: string; parameters?: any }[]>(page, 'novaTools(true)');
   const by = Object.fromEntries(tools.map((t) => [t.name, t]));
   expect(by.see_helm.description).toContain('Never terminal text');
-  expect(by.use_helm.parameters.properties.action.enum).toEqual(['press', 'type', 'pick', 'toggle', 'scroll']);
+  expect(by.use_helm.parameters.properties.action.enum).toEqual(['press', 'type', 'pick', 'toggle', 'scroll', 'menu']);
+  expect(by.use_helm.parameters.properties.item.type).toBe('array');
   expect(by.use_helm.parameters.properties.direction.enum).toEqual(['up', 'down', 'top', 'bottom']);
   expect(by.see_helm.parameters.properties.folder.type).toBe('string');
   expect(by.use_helm.parameters.required).toEqual(['action']);
   for (const t of ['see_helm', 'use_helm']) expect(JSON.stringify(by[t]).length, t).toBeLessThan(1_200);
-  // the whole catalog stays under 16,000 characters (14,418 with these two on 2026-12-08, 14,833 with scroll and folder)
+  // the whole catalog stays under 16,000 characters (14,418 with these two on 2026-12-08, 14,833 with scroll and folder, 14,932 with menu)
   expect(JSON.stringify(tools).length).toBeLessThan(16_000);
   expect(errors).toEqual([]);
 }]);

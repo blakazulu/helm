@@ -9034,7 +9034,8 @@ $('#tree').addEventListener('contextmenu',async e=>{if(e.target.closest('input')
     open:sh=>createTerm({cwd,...at(),link:front,shell:sh,type:REAL?null:'ls'}),
     after:[...search,['↗','Show in File Explorer','#64D2FF',()=>explorerShow(p,false)],...(clipItems.length?['-',...clipItems]:[]),...(manage.length?['-',...manage]:[])]};
     const m=openMenu(x,y,ctx);if(SIDE_FILES())armPaste(m);
-    svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;
+    /* m._late: Nova's right-click (seeMenuOpen) waits on it for these items */
+    m._late=svMenuItems(p).then(dev=>{if(!dev.length||menu!==m)return;
       /* the new items join the open menu above "Search in"; the rest stays as it is (Paste keeps its state) */
       const tmp=document.createElement('div');renderMenu(tmp,{title:'',noShells:true,groups:[{items:dev}]});
       const at=[...m.querySelectorAll('.mi')].find(b=>b.querySelector('.nm')?.textContent.startsWith('Search in'));if(!at)return;
@@ -12558,7 +12559,7 @@ function svRun(dir,cmd){
 async function svMenuItems(dir){
   const top=svTopOf(dir),{servers,other}=svState(),run=servers.concat(other).filter(s=>s.st!=='stopped'&&s.top&&FS.norm(s.top)===FS.norm(top));
   const its=run.map(s=>[svIc('globe'),'Preview '+svHostPort(s.url),'#30D158',()=>svPreview(s),s.fw||s.cmd||'']);
-  if(run.some(s=>s.t))its.push([svIc('stop'),'Stop the dev server','#FF453A',()=>svStop(run.find(s=>s.t))]);
+  if(run.some(s=>s.t))its.push([svIc('stop'),'Stop the dev server','#FF453A',()=>svStop(run.find(s=>s.t)),'','sv.stop']);
   if(!run.length)for(const c of (await svCommands(dir)).slice(0,4))its.push([svIc('play'),'Start '+c.label,'#30D158',()=>svRun(dir,c.cmd),c.sub]);
   return its;
 }
@@ -13091,6 +13092,8 @@ function wgChip(t){
   const b=document.createElement('button');b.type='button';b.className='wg';b.hidden=true;b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');
   b.addEventListener('pointerdown',e=>e.stopPropagation());
   b.addEventListener('click',e=>{e.stopPropagation();wgMenu(t);});
+  /* a right-click opens the same menu (as the Files button's does) */
+  b.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();if(menu?.dataset.from!=='wg:'+t.aid)wgMenu(t);});
   (t.el.querySelector('.bar .adm')||t.el.querySelector('.bar .sh')).after(b);t.wg=b;wgPaint(t);
 }
 function wgRepo(t){return t.cwd?repoFor(t.cwd):null;}
@@ -13145,7 +13148,7 @@ function wgMenu(t){
   const keep=f=>{f.keep=true;return f;};
   const m=openMenu(rc.left,rc.bottom+6,{title:baseName(r.top)+' · '+br,noShells:true,groups:[
     {title:'',items:[
-      [WG_IC.pull,'Pull','#30D158',()=>wgPull(r),r.behind?'↓'+r.behind+' to pull':''],
+      [WG_IC.pull,'Pull','#30D158',()=>wgPull(r),r.behind?'↓'+r.behind+' to pull':'','wg.pull'],
       [WG_IC.push,'Push','#64D2FF',()=>wgPush(r),r.ahead?'↑'+r.ahead+' to push':r.upstream?'':'new on '+wgRemote(r),'wg.push'],
       [WG_IC.fetch,'Fetch','#98989D',()=>wgFetch(r),'']]},
     {title:'',items:[
@@ -13186,8 +13189,9 @@ async function wgSub(t,r,b,kind){
   const loc=list.local.slice(0,WG_LOCAL),more=list.local.length-loc.length;let groups,title;
   if(kind==='switch'){const n=wgCount(r);
     title=n?'Switch branch ('+n+' changed file'+(n>1?'s':'')+' come along)':'Switch branch';
-    groups=[{title:'',items:loc.map(x=>[x.cur?WG_IC.check:'',x.name,x.cur?'#30D158':'#98989D',()=>{if(!x.cur)wgSwitch(r,x.name);},x.cur?'current':ab(x)])}];
-    if(list.remote.length)groups.push({title:'Remote',items:list.remote.slice(0,WG_REMOTE).map(n=>['',n,'#98989D',()=>wgSwitch(r,n.slice(n.indexOf('/')+1)),''])});}
+    /* wg.switch: Nova's pick of a branch asks first (NOVA_PRESS_ASK); the current one does nothing */
+    groups=[{title:'',items:loc.map(x=>[x.cur?WG_IC.check:'',x.name,x.cur?'#30D158':'#98989D',()=>{if(!x.cur)wgSwitch(r,x.name);},x.cur?'current':ab(x),x.cur?'':'wg.switch'])}];
+    if(list.remote.length)groups.push({title:'Remote',items:list.remote.slice(0,WG_REMOTE).map(n=>['',n,'#98989D',()=>wgSwitch(r,n.slice(n.indexOf('/')+1)),'','wg.switch'])});}
   else{title='Merge '+r.branch+' into';
     const into=loc.filter(x=>!x.cur);
     groups=[{title:'',items:into.length?into.map(x=>[WG_IC.merge,x.name,'#FF9F0A',()=>wgMerge(r,x.name),ab(x)]):[['','No other local branch','#98989D',()=>{},'']]}];}
@@ -16694,8 +16698,9 @@ function ndWords(name,a){
     case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova':"Read Nova's settings",arg:k.join(', ')};}
     case 'nova_usage':return{label:"Today's Gemini use",arg:''};
     case 'see_helm':return{label:'Look at Helm',arg:s(a.where)};
-    case 'use_helm':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch'}[String(a.action??'').toLowerCase()]||'Use Helm',
-      arg:s([a.name||a.ref,a.where?'in '+a.where:''].filter(Boolean).join(' ')+(a.text!=null&&a.text!==''?': '+a.text:a.option?': '+a.option:a.on!=null?(a.on===true||a.on==='true'?': on':': off'):''))};
+    case 'use_helm':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch',scroll:'Scroll',menu:'Right-click'}[String(a.action??'').toLowerCase()]||'Use Helm',
+      arg:s([a.name||a.ref,a.where?'in '+a.where:''].filter(Boolean).join(' ')+(a.text!=null&&a.text!==''?': '+a.text:a.option?': '+a.option:a.on!=null?(a.on===true||a.on==='true'?': on':': off'):
+        a.item!=null&&a.item!==''?': '+[a.item].flat().join(' > '):''))};
   }
   return{label:ndCut(String(name||'tool').replace(/_/g,' '),60),arg:''};
 }
@@ -17234,7 +17239,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   opening:['פתח','פתיחה'],deleting:['מחק','מחיקה'],moving:['העבר','העברה'],copying:['העתק','העתקה'],renaming:['שנה','שינוי'],
   resuming:['המשך','חידוש','חדש','פתח'],settings:['הגדרות'],window:['חלון'],windows:['חלונות'],sidebar:['סרגל','צד'],search:['חיפוש'],
   bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
-  pushing:['דחוף','דחיפה','פוש'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
+  pushing:['דחוף','דחיפה','פוש'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
   removing:['הסר','הסרה'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
   claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
@@ -17244,7 +17249,9 @@ const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u201
 const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling','restoring','arranging','stacking','cascading','stopping',
   'pasting','saving','hiding','resetting','opening','deleting','moving','copying','renaming','resuming',
   /* use_helm's (NOVA_PRESS_ASK) */
-  'pushing','killing','ending','changing','pausing','removing','restarting','discarding','clearing','answering']);
+  'pushing','killing','ending','changing','pausing','removing','restarting','discarding','clearing','answering','pulling','switching',
+  /* replace in files (piece 6 of "Nova uses all of Helm") */
+  'replacing']);
 function novaWordsOf(act,extra=[]){
   const w=new Set();
   for(const s of [act,...extra]){if(s==null||s==='')continue;const str=String(s);if(str!==act)w.add(str.slice(0,120));
@@ -18249,7 +18256,7 @@ Object.assign(NOVA_TOOLS,{
 const NOVA_SEE_CTRLS=60,NOVA_SEE_CHARS=2500,NOVA_SEE_VAL=60,NOVA_SEE_NAME=48,NOVA_USE_WAIT=500,NOVA_SEE_WINS=6;
 /* refs of the last outline (ref -> element), the next number, and the question an approved press opened */
 const NOVA_SEE={refs:new Map(),n:0,cover:null};
-const NOVA_USE_ACTS=['press','type','pick','toggle','scroll'];
+const NOVA_USE_ACTS=['press','type','pick','toggle','scroll','menu'];
 const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=switch],[role=checkbox],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=option],[role=radio],[role=link]';
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
@@ -18346,7 +18353,9 @@ function seeCtrl(c){
   const alt=kind==='row'||c.closest(SEE_QUIET)?'':seeClean(c.getAttribute('placeholder')||c.title);
   /* ctx: a Settings row's label beside a short button ("Show", "Reset"), said in brackets after the name */
   const name=seeName(c,kind),lb=kind!=='field'&&kind!=='select'&&kind!=='slider'&&kind!=='switch'?seeClean(c.closest('.pf-row')?.querySelector('.lb')?.firstChild?.textContent):'';
-  return{el:c,kind,name,ctx:lb&&lb.toLowerCase()!==name.toLowerCase()?ndCut(lb,40):'',alt:alt.length<=NOVA_SEE_NAME?alt:'',st,val,raw};
+  /* key: the control's shortcut id (data-key), said after its name: helm_action runs it */
+  const key=c.dataset.key&&hkItem(c.dataset.key)?c.dataset.key:'';
+  return{el:c,kind,name,ctx:lb&&lb.toLowerCase()!==name.toLowerCase()?ndCut(lb,40):'',alt:alt.length<=NOVA_SEE_NAME?alt:'',st,val,raw,key};
 }
 /* the whole page now: groups (one per shown region root, top layer first; the front window first among windows), each
    with its controls; rows: the sidebar's file rows too */
@@ -18395,11 +18404,11 @@ function seeDefault(s){
   if(s.modal)return[s.modal];
   return s.groups.filter(g=>g.R.id!=='window'||(hkLive(front)&&g.el===front.el));
 }
-/* [b4 switch Wake on Hey Nova: on] */
+/* [b4 switch Wake on Hey Nova: on], [b3 Settings (key app.settings)] */
 function seeFmt(r,x){
   const k=x.kind==='button'||x.kind==='item'?'':x.kind==='row'?(x.el.classList.contains('dir')?'folder ':'file '):x.kind+' ';
   const v=x.val==null?'':' = '+(x.kind==='field'?JSON.stringify(ndCut(x.val,NOVA_SEE_VAL)):ndCut(x.val,40));
-  return '['+r+' '+k+x.name+(x.ctx?' ('+x.ctx+')':'')+v+(x.st.length?': '+x.st.join(', '):'')+']';
+  return '['+r+' '+k+x.name+(x.key?' (key '+x.key+')':'')+(x.ctx?' ('+x.ctx+')':'')+v+(x.st.length?': '+x.st.join(', '):'')+']';
 }
 /* the outline: new refs, the caps, the rest summarized */
 function seeText(s,gs,where){
@@ -18485,7 +18494,11 @@ const NOVA_PRESS_ASK=[
   /* Settings > Nova's changes thrown away */
   {sel:'[data-act="nova-discard"],[data-act="nv-dlg-discard"]',verb:'discarding'},
   /* What Nova did's Clear (both talks go) */
-  {sel:'[data-nd-a="yes"]',verb:'clearing'}];
+  {sel:'[data-nd-a="yes"]',verb:'clearing'},
+  /* menu items (use_helm menu): a folder's Stop the dev server, the window git menu's Pull and its Switch branch list */
+  {sel:'[data-mid="sv.stop"]',verb:'stopping'},
+  {sel:'[data-mid="wg.pull"]',verb:'pulling'},
+  {sel:'[data-mid="wg.switch"]',verb:'switching'}];
 const SEE_TERMY=/\b(?:terminal|shell|console|powershell|cmd|bash|claude)\b|טרמינל|מסוף|קלוד/i;
 const SEE_TERM='Nova never types into a terminal. To give Claude text, use send_to_claude; a paste into a terminal is helm_action term.paste.';
 function seeNever(el,act){
@@ -18508,6 +18521,16 @@ const SEE_FITS={type:['field'],pick:['select'],toggle:['switch','checkbox'],scro
    sound-alike skeleton ("api.ts" sounds like "push" there) */
 const seeScore=(q,n)=>{const v=novaScore(q,n),a=novaNorm(q),b=novaNorm(n);
   return a.length>=6||v===1||(a.length>=3&&b.includes(a))?v:0;};
+/* the controls of cands a name fits: its exact name, else another name (alt), else the best novaScore fits */
+function seeHits(name,cands){
+  const low=name.toLowerCase();
+  let hits=cands.filter(c=>c.name.toLowerCase()===low);
+  if(!hits.length)hits=cands.filter(c=>c.alt&&c.alt.toLowerCase()===low);
+  if(!hits.length){const sc=cands.map(c=>({c,v:Math.max(seeScore(name,c.name),c.alt?seeScore(name,c.alt):0)})).filter(z=>z.v>=NOVA_GOOD).sort((p,q)=>q.v-p.v);
+    /* the best fit only: "Push" is the menu's "Push" (a start) before "Git: 2 to push" (a part) */
+    if(sc.length)hits=sc.filter(z=>z.v===sc[0].v).map(z=>z.c);}
+  return hits;
+}
 function seeFind(a,act){
   const ref=novaStr(a.ref).toLowerCase(),name=novaStr(a.name),where=novaStr(a.where);
   if(ref){
@@ -18526,12 +18549,7 @@ function seeFind(a,act){
   const fits=SEE_FITS[act];
   for(const g of tries)for(const only of fits?[true,false]:[false]){
     const cands=seeCtrls(g).filter(c=>!only||fits.includes(c.kind));if(!cands.length)continue;
-    const low=name.toLowerCase();
-    let hits=cands.filter(c=>c.name.toLowerCase()===low);
-    if(!hits.length)hits=cands.filter(c=>c.alt&&c.alt.toLowerCase()===low);
-    if(!hits.length){const sc=cands.map(c=>({c,v:Math.max(seeScore(name,c.name),c.alt?seeScore(name,c.alt):0)})).filter(z=>z.v>=NOVA_GOOD).sort((p,q)=>q.v-p.v);
-      /* the best fit only: "Push" is the menu's "Push" (a start) before "Git: 2 to push" (a part) */
-      if(sc.length)hits=sc.filter(z=>z.v===sc[0].v).map(z=>z.c);}
+    const hits=seeHits(name,cands);
     if(!hits.length)continue;
     if(hits.length>1)return{error:'More than one control is called that. Which one?',choices:hits.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in '+c.g.short)};
     return{x:hits[0],s};
@@ -18563,6 +18581,33 @@ function seeType(el,text,enter){
   if(!d.defaultPrevented)el.dispatchEvent(new KeyboardEvent('keypress',k));
   el.dispatchEvent(new KeyboardEvent('keyup',k));
   if(!d.defaultPrevented&&el.tagName==='INPUT'&&el.form?.requestSubmit)el.form.requestSubmit();
+}
+/* the press, typing or pick itself, then Helm read again (two frames, then up to NOVA_USE_WAIT): [answer, the log's
+   outcome]. o: approved (the user's spoken approval came first), q0 (the question up before), want, text, opt, enter */
+async function seeAct(act,x,ctx,o){
+  const el=x.el,{approved,q0,want,text,opt}=o;
+  const before=seeSig(),spot=!!el.closest('.spot'),tap=[];TOAST_TAPS.add(tap);
+  let ok=false,changed=false;
+  try{
+    if(act==='type')seeType(el,text,o.enter);else if(act==='pick')seePick(el,opt);
+    /* round 54 A: a window this press closes (its close light, the bar menu's Close) closes into Nova */
+    else{NOVA.pressing=(NOVA.pressing||0)+1;try{seePress(el);}finally{NOVA.pressing--;}}
+    await seeFrame();await seeFrame();
+    ok=seeDid(act,x,want,text,opt);changed=seeSig()!==before;
+    const end=performance.now()+novaLeft(ctx,NOVA_USE_WAIT);
+    while(!ok&&!changed&&!ctx.cancelled&&performance.now()<end){await ckSleep(100);ok=seeDid(act,x,want,text,opt);changed=seeSig()!==before;}}
+  finally{TOAST_TAPS.delete(tap);}
+  /* the search bar Nova used is the user's now: it stays (novaSearchDone) */
+  if(spot)NOVA.spMine=false;
+  const q1=seeModal();
+  if(q1&&q1!==q0){
+    /* Helm asks first: an approved press covers the question it opened (no second approval for its answer) */
+    if(approved)NOVA_SEE.cover=q1;
+    const bs=[...q1.querySelectorAll('button')].filter(seeShown).map(b=>seeName(b,'button')).filter(Boolean);
+    return [{ok:true,said:'Helm asks '+seeQ(q1.getAttribute('aria-label')||q1.querySelector('h3,h2')?.textContent||'')+(bs.length?'. Its buttons: '+ndCut(bs.join(', '),160):'')+'.'},'question'];}
+  if(tap.length)return [{ok:true,said:'Helm says: '+ndCut(tap[tap.length-1],200)},'ok'];
+  if(!ok&&!changed)return [{ok:true,unverified:true,said:'Done, but nothing in Helm changed.'},'unverified'];
+  return [{ok:true},'ok'];
 }
 function seePick(el,opt){el.value=opt.value;el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));}
 /* did it do what was asked (type, pick, toggle read the control back; a press only shows in the page) */
@@ -18707,6 +18752,109 @@ async function seeFolderOpen(folder,ctx){
   if(pr.item){const r=await done(pr.item+(segs.length>1?sep+segs.slice(1).join(sep):''));if(r)return r;}
   return{error:'The sidebar has no folder '+seeQ(folder)+' (a filter may hide it). Say its name or its path from the sidebar folder.'};
 }
+/* The right-click move (spec "Nova uses all of Helm", piece 1). use_helm menu sends a control what a right-click sends
+   (seeMenuOpen) and answers the menu that opened as see_helm's menu line, its items with refs; with item it picks
+   there by name, and each next item in the sub-menu the pick opened (Switch branch, Merge into). Without a control
+   it works on the menu that is open (one a press opened, as the window git chip's). A pick is a press: NOVA_PRESS_NEVER
+   refuses, NOVA_PRESS_ASK waits for the user's spoken approval (the item's data-mid), a window it closes closes into
+   Nova (NOVA.pressing), and an item Helm asks about (Delete) still asks on screen. An item that is not there presses
+   nothing. Never logged: the control's or the items' names. */
+/* the wait for a sub-menu: its items may need git (the branches) */
+const NOVA_SUB_WAIT=5000;
+const SEE_MENU_R=SEE_REGIONS.find(R=>R.id==='menu');
+/* an open menu as an outline group (as seeScan's, read from the menu itself, so a menu still fading in counts) */
+function seeMenuGroup(m){
+  const g={R:SEE_MENU_R,el:m,label:SEE_MENU_R.name(m),short:SEE_MENU_R.short(m),info:'',ctrls:[],answers:0};
+  for(const c of m.querySelectorAll(SEE_CTRL)){
+    if(c.parentElement?.closest('button,a[href]')||!c.getClientRects().length)continue;
+    const x=seeCtrl(c);if(x.name){x.g=g;g.ctrls.push(x);}}
+  return g;
+}
+const seeMenuOn=el=>!!el?.isConnected&&!!(menu?.contains(el)||subMenu?.contains(el));
+/* a folder's dev server items join its menu late (svMenuItems): waited for, at most NOVA_USE_WAIT */
+async function seeMenuLate(m,ctx){if(m._late)await Promise.race([m._late.catch(()=>{}),ckSleep(novaLeft(ctx,NOVA_USE_WAIT))]);}
+/* a right-click on el at its center, the path a mouse's takes (#tree's handler, the bar's stripMenu, the board,
+   #files-btn, novaMenuAt); a sidebar row out of sight is brought into view first. The menu that opened, or {error} */
+async function seeMenuOpen(el,ctx,name){
+  const row=el.matches('#tree .row')?el:null;
+  if(row){const tr=$('#tree').getBoundingClientRect(),r=row.getBoundingClientRect();
+    if(r.top<tr.top||r.bottom>tr.bottom)await sideReveal(row.dataset.path).catch(()=>false);}
+  if(!el.isConnected)return{error:'That control is not shown any more. Call see_helm again.'};
+  /* a right-click elsewhere closes an open menu first (as the mouse's press does), so the menu after it is el's */
+  if(!seeMenuOn(el))closeMenu(true);
+  const m0=menu,s0=subMenu,r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+  const e=new MouseEvent('contextmenu',{bubbles:true,cancelable:true,composed:true,view:window,clientX:cx,clientY:cy,screenX:cx,screenY:cy,button:2,buttons:2});
+  el.dispatchEvent(e);
+  /* a menu may open late (a file's menu reads what it can run first); nothing took the event: none comes */
+  const end=performance.now()+novaLeft(ctx,NOVA_USE_WAIT);let m=null;
+  for(;;){
+    m=subMenu&&subMenu!==s0&&subMenu.isConnected?subMenu:menu&&menu!==m0&&menu.isConnected?menu:null;
+    if(m||!e.defaultPrevented||ctx.cancelled||performance.now()>=end)break;
+    await seeFrame();}
+  if(!m)return{error:seeQ(name||seeCtrl(el).name||'That')+' has no right-click menu.'};
+  await seeMenuLate(m,ctx);
+  return m;
+}
+/* use_helm {action:'menu'}: {ok, outline}, the pick's answer, or {error, choices?} */
+async function seeUseMenu(a,ctx){
+  const items=(Array.isArray(a.item)?a.item:[a.item]).map(novaStr).filter(Boolean).slice(0,4);
+  const named=!!(novaStr(a.ref)||novaStr(a.name)),w=novaStr(a.where).toLowerCase().replace(/^the\s+/,'');let m,gs;
+  if(!named&&(!w||w==='menu')){
+    if(!menu?.isConnected)return{error:'No menu is open. Say what to right-click: a ref from see_helm, or its name.'};
+    if(seeModal())return{error:novaBusy};
+    m=menu;gs=[menu];if(subMenu?.isConnected)gs.unshift(subMenu);
+    await seeMenuLate(m,ctx);}
+  else{
+    /* a control, else where's region itself (the window bar, the sidebar) */
+    let el,name='';
+    if(named){const f=seeFind(a,'menu');if(f.error)return f;el=f.x.el;}
+    else{const s=seeScan();let g=seeWhere(s,a.where);if(g?.error)return g;
+      /* "window bar" among the bars: the one by that name */
+      if(g.length>1)g=g.filter(x=>x.label.toLowerCase()===w);
+      if(g.length!==1)return{error:'Say which control to right-click: a ref from see_helm, or its name.'};
+      el=g[0].el;name=g[0].short;}
+    const q=seeModal();
+    if(q&&!q.contains(el))return{error:novaBusy};
+    /* a terminal's right-click pastes */
+    if(el.closest('.xterm'))return{error:SEE_TERM};
+    if(ctx)ctx.win=tiles.find(t=>t.el.contains(el))||null;
+    m=await seeMenuOpen(el,ctx,name);if(m.error)return m;gs=[m];}
+  if(ctx.cancelled)return novaOff;
+  if(!items.length)return{ok:true,outline:seeText(null,gs.map(seeMenuGroup),true).text};
+  let g=seeMenuGroup(m);
+  /* the open sub-menu has the first item: the pick is there */
+  if(!named&&gs.length>1){const sg=seeMenuGroup(gs[0]);if(seeHits(items[0],sg.ctrls).length)g=sg;}
+  for(let i=0;i<items.length;i++){
+    const last=i===items.length-1,hits=seeHits(items[i],g.ctrls);
+    if(!hits.length)return{error:'No item '+seeQ(items[i])+' in that menu; nothing was pressed. Its items: '+ndCut(g.ctrls.map(c=>c.name).join(', '),300).replace(/[^.]$/,'$&.')};
+    if(hits.length>1)return{error:'More than one item is called that. Which one?',choices:hits.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in the menu')};
+    const x=hits[0],el=x.el,q=seeQ(x.name);
+    const never=seeNever(el,'press');if(never)return{error:never};
+    if(x.st.includes('disabled'))return{error:q+' is turned off right now.'};
+    if(!el.dataset.keep){
+      if(!last)return{error:q+' opens no sub-menu; nothing was pressed. Say just '+q+'.'};
+      let approved=false;const ask=seeAsk(x);
+      if(ask){const gate=await novaApprove(ctx,ask);if(gate)return gate;approved=true;
+        if(ctx.cancelled)return novaOff;
+        if(!seeMenuOn(el))return{error:'That menu closed; nothing was pressed.'};}
+      if(ctx.cancelled)return novaOff;
+      const [r]=await seeAct('press',x,ctx,{approved,q0:seeModal()});
+      return r;}
+    /* an item that opens a sub-menu: pressed, then the sub-menu it opens (or what Helm says) */
+    const s0=subMenu,tap=[];TOAST_TAPS.add(tap);let sub=null;
+    try{
+      NOVA.pressing=(NOVA.pressing||0)+1;try{seePress(el);}finally{NOVA.pressing--;}
+      const end=performance.now()+novaLeft(ctx,NOVA_SUB_WAIT);
+      while(!ctx.cancelled&&performance.now()<end){
+        if(subMenu?.isConnected&&(subMenu!==s0||subMenu.dataset.at===el.textContent)){sub=subMenu;break;}
+        if(tap.length||!seeMenuOn(el))break;
+        await seeFrame();}}
+    finally{TOAST_TAPS.delete(tap);}
+    if(ctx.cancelled)return novaOff;
+    if(!sub)return{error:tap.length?'Helm says: '+ndCut(tap[tap.length-1],200):q+' opened nothing.'};
+    g=seeMenuGroup(sub);
+    if(last)return{ok:true,outline:seeText(null,[g],true).text};}
+}
 Object.assign(NOVA_TOOLS,{
   see_helm:{
     decl:{name:'see_helm',description:"Lists what Helm shows now, top layer first: each region with its controls (buttons, switches, tabs, fields, selects), their state and a ref like b4 for use_helm. Never terminal text or file contents.",
@@ -18727,17 +18875,19 @@ Object.assign(NOVA_TOOLS,{
       log.info('nova','see',{regions:(w||seeDefault(s)).length,controls:o.count,unnamed:s.unnamed,chars:o.text.length,folder:!!folder,ms:Math.round(performance.now()-t0)});
       return{ok:true,outline:o.text+more,count:o.count};}},
   use_helm:{
-    decl:{name:'use_helm',description:"Presses, types into, picks in, switches or scrolls a control that see_helm lists, by its ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal.",
-      parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_USE_ACTS},ref:{type:'string',description:'A ref from the last see_helm, like b4'},
-        name:{type:'string',description:"Or the control's name"},where:{type:'string',description:"The name's region or window, when two have it"},
+    decl:{name:'use_helm',description:"Presses, types into, picks in, switches, scrolls or right-clicks (menu) a control see_helm lists, by ref or name, for what no other tool does. Scroll takes just where for a region's one scroll area. Never types into a terminal.",
+      parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_USE_ACTS},ref:{type:'string',description:'A ref from see_helm, like b4'},
+        name:{type:'string',description:"Or the control's name"},where:{type:'string',description:"The name's region or window"},
         direction:{type:'string',enum:SEE_DIRS,description:'scroll: which way (default down)'},amount:{type:'string',description:'scroll: page (default), line or a number of pages'},
         text:{type:'string',description:'type: the words'},enter:{type:'boolean',description:'type: press Enter after'},
-        option:{type:'string',description:'pick: the option'},on:{type:'boolean',description:'toggle: on or off; leave out to flip'}},required:['action']}},
+        option:{type:'string',description:'pick: the option'},on:{type:'boolean',description:'toggle: on or off; leave out to flip'},
+        item:{type:'array',items:{type:'string'},description:"menu: the item, then the sub-menu's item"}},required:['action']}},
     run:async(a,ctx)=>{
       const t0=performance.now(),act=novaStr(a.action).toLowerCase();
       const done=(r,how)=>{log.info('nova','use',{action:NOVA_USE_ACTS.includes(act)?act:'other',outcome:how,ms:Math.round(performance.now()-t0)});return r;};
-      if(!NOVA_USE_ACTS.includes(act))return done({error:'Say press, type, pick, toggle or scroll.'},'error');
+      if(!NOVA_USE_ACTS.includes(act))return done({error:'Say press, type, pick, toggle, scroll or menu.'},'error');
       if(act==='scroll'){const r=await seeUseScroll(a,ctx);return done(r,r.error?(r.choices?'ask':'error'):'ok');}
+      if(act==='menu'){const r=await seeUseMenu(a,ctx);return done(r,r.needs_approval||r.choices?'ask':r.error?'error':'ok');}
       const f=seeFind(a,act);
       /* "type ls in the terminal": a terminal or Claude window named (no field of that name) is refused with the way
          that works */
@@ -18771,28 +18921,8 @@ Object.assign(NOVA_TOOLS,{
           if(ctx.cancelled)return done(novaOff,'error');
           const m2=seeModal();if(!seeShown(el)||(m2&&!m2.contains(el)))return done({error:'That control is not shown any more; nothing was pressed.'},'error');}}
       if(ctx.cancelled)return done(novaOff,'error');
-      const before=seeSig(),q0=m,spot=!!el.closest('.spot'),tap=[];TOAST_TAPS.add(tap);
-      let ok=false,changed=false;
-      try{
-        if(act==='type')seeType(el,text,novaBool(a.enter)===true);else if(act==='pick')seePick(el,opt);
-        /* round 54 A: a window this press closes (its close light, the bar menu's Close) closes into Nova */
-        else{NOVA.pressing=(NOVA.pressing||0)+1;try{seePress(el);}finally{NOVA.pressing--;}}
-        await seeFrame();await seeFrame();
-        ok=seeDid(act,x,want,text,opt);changed=seeSig()!==before;
-        const end=performance.now()+novaLeft(ctx,NOVA_USE_WAIT);
-        while(!ok&&!changed&&!ctx.cancelled&&performance.now()<end){await ckSleep(100);ok=seeDid(act,x,want,text,opt);changed=seeSig()!==before;}}
-      finally{TOAST_TAPS.delete(tap);}
-      /* the search bar Nova used is the user's now: it stays (novaSearchDone) */
-      if(spot)NOVA.spMine=false;
-      const q1=seeModal();
-      if(q1&&q1!==q0){
-        /* Helm asks first: an approved press covers the question it opened (no second approval for its answer) */
-        if(approved)NOVA_SEE.cover=q1;
-        const bs=[...q1.querySelectorAll('button')].filter(seeShown).map(b=>seeName(b,'button')).filter(Boolean);
-        return done({ok:true,said:'Helm asks '+seeQ(q1.getAttribute('aria-label')||q1.querySelector('h3,h2')?.textContent||'')+(bs.length?'. Its buttons: '+ndCut(bs.join(', '),160):'')+'.'},'question');}
-      if(tap.length)return done({ok:true,said:'Helm says: '+ndCut(tap[tap.length-1],200)},'ok');
-      if(!ok&&!changed)return done({ok:true,unverified:true,said:'Done, but nothing in Helm changed.'},'unverified');
-      return done({ok:true},'ok');}}});
+      const [r,how]=await seeAct(act,x,ctx,{approved,q0:m,want,text,opt,enter:novaBool(a.enter)===true});
+      return done(r,how);}}});
 
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:

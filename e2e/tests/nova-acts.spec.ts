@@ -141,7 +141,7 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   const cp = tools.find((t) => t.name === 'close_panel')!;
   expect(cp.parameters.properties.what.enum).toEqual(expect.arrayContaining(['settings', 'ship', 'control_center', 'search', 'peek']));
   // compact: the whole catalog stays far under Rust's 32 KB cap. Measured as the app sends it (its app-only actions
-  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE, 14,418 with see_helm and use_helm, 14,833 with scroll and folder
+  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE, 14,418 with see_helm and use_helm, 14,833 with scroll and folder, 14,932 with menu
   const appTools = await js<{ name: string }[]>(page, 'novaTools(true)');
   expect(JSON.stringify(appTools).length).toBeLessThan(16_000);
   expect(JSON.stringify(appTools).length).toBeGreaterThanOrEqual(JSON.stringify(tools).length);

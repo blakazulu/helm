@@ -9,15 +9,18 @@ import { minimalPdf, PDF_PAGES } from '../fixtures/files';
  * scroll, and see_helm reads the files of a folder in the sidebar. seeScan lists every scroll area that can scroll as
  * a control of kind scroll (named by what it holds, its state the place it is at: "Rows 40 to 62 of 180", "Page 4 of
  * 12"); use_helm {action:'scroll'} moves it and says where it is now, or "Already at the bottom." when nothing moves.
- * A terminal is scrolled by helm_action term.scroll, never by use_helm. The tests call novaRunTool directly, as Rust's
- * 'tool' event does, in the app and in the demo.
+ * A terminal is scrolled by helm_action term.scroll, never by use_helm. use_helm {action:'menu'} right-clicks a
+ * control and answers the menu that opened as an outline; with item it picks there (and in the sub-menu the pick
+ * opened), each pick a press: NOVA_PRESS_ASK items (Stop the dev server, Pull, a branch to switch to) wait for the
+ * user's spoken approval, an item that is not there presses nothing. The outline names a control's shortcut id
+ * (key app.settings). The tests call novaRunTool directly, as Rust's 'tool' event does, in the app and in the demo.
  */
 
 type World = 'app' | 'demo';
 type Body = (page: Page, errors: string[], w: World, sandbox: string) => Promise<void>;
 const bodies: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
-type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; outline?: string; count?: number };
+type Answer = { ok?: boolean; said?: string; error?: string; choices?: string[]; outline?: string; count?: number; needs_approval?: boolean; phrase?: string };
 const run = (page: Page, name: string, args: unknown) => js<Answer>(page, `novaRunTool(${JSON.stringify(name)},${JSON.stringify(args)})`);
 const see = async (page: Page, where?: string, extra: Record<string, unknown> = {}) => {
   const r = await run(page, 'see_helm', { ...(where ? { where } : {}), ...extra });
@@ -25,6 +28,10 @@ const see = async (page: Page, where?: string, extra: Record<string, unknown> = 
   return r.outline!;
 };
 const use = (page: Page, args: Record<string, unknown>) => run(page, 'use_helm', args);
+/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as in nova-see-use.spec.ts). */
+const heard = (page: Page, text: string) =>
+  js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
+    NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
 
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof novaRunTool==="function"'), { timeout: 30_000 }).toBe(true);
@@ -202,11 +209,137 @@ bodies.push(['files in projects: after a scroll, see_helm with folder lists the 
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(["menu: a folder's right-click menu is read as an outline", async (page, errors, w) => {
+  await ready(page);
+  await js(page, 'NAP.apr=null;true');
+  const name = w === 'app' ? 'alpha' : 'pixel-notes';
+  const o = await use(page, { action: 'menu', name, where: 'sidebar' });
+  expect(o.ok, JSON.stringify(o)).toBe(true);
+  const first = o.outline!.split('\n')[0];
+  expect(first.startsWith('menu "'), first).toBe(true);
+  expect(first).toContain(`"Open in ${name}"`);
+  expect(first).toMatch(/\[b1 Open with Claude\]/);
+  expect(first).toMatch(/\[b\d+ Show in File Explorer\]/);
+  expect(await js<boolean>(page, '!!menu')).toBe(true);
+  // the refs are see_helm's: a press by ref picks in the menu
+  expect(await js<boolean>(page, "NOVA_SEE.refs.get('b1')?.closest('.menu')===menu")).toBe(true);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['menu: an item that is not there presses nothing', async (page, errors, w) => {
+  await ready(page);
+  await js(page, 'NAP.apr=null;true');
+  const name = w === 'app' ? 'alpha' : 'pixel-notes';
+  const n = await js<number>(page, 'tiles.length');
+  const r = await use(page, { action: 'menu', name, where: 'sidebar', item: ['No such item'] });
+  expect(r.error, JSON.stringify(r)).toContain('No item "No such item" in that menu; nothing was pressed.');
+  // the menu's item names, so Nova can pick again
+  expect(r.error).toContain('Open with Claude');
+  // nothing ran: no window opened, the menu is still up
+  expect(await js<number>(page, 'tiles.length')).toBe(n);
+  expect(await js<boolean>(page, '!!menu')).toBe(true);
+  // an item that opens no sub-menu with a second item: refused before anything is pressed
+  const two = await use(page, { action: 'menu', name, where: 'sidebar', item: ['Open with Claude', 'More'] });
+  expect(two.error, JSON.stringify(two)).toContain('opens no sub-menu; nothing was pressed');
+  expect(await js<number>(page, 'tiles.length')).toBe(n);
+  // with no control and no menu open: says so
+  await js(page, 'closeMenu(true);true');
+  expect((await use(page, { action: 'menu' })).error).toContain('No menu is open.');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['menu: a pick runs', async (page, errors, w) => {
+  await ready(page);
+  await js(page, 'NAP.apr=null;for(const t of [...tiles])closeTile(t);true');
+  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(0);
+  const [folder, file] = w === 'app' ? ['alpha', 'README.md'] : ['nebula-app', 'package.json'];
+  const o = await see(page, 'sidebar', { folder });
+  const ref = new RegExp(`\\[(b\\d+) file ${file.replace('.', '\\.')}\\]`).exec(o)?.[1];
+  expect(ref, o).toBeTruthy();
+  const r = await use(page, { action: 'menu', ref, item: ['Pin to board'] });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  await expect.poll(() => js<boolean>(page, `tiles.some(t=>t.kind==='file'&&baseName(t.path)===${JSON.stringify(file)})`)).toBe(true);
+  expect(await js<boolean>(page, '!menu')).toBe(true);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['menu: a control without a right-click menu says so', async (page, errors) => {
+  await ready(page);
+  await terms(page, 1);
+  const wid = await js<string>(page, "hkOrder().find(t=>t.term).wid");
+  const r = await use(page, { action: 'menu', name: 'Fill board', where: wid });
+  expect(r.error, JSON.stringify(r)).toBe('"Fill board" has no right-click menu.');
+  expect(await js<boolean>(page, '!menu')).toBe(true);
+  // a region with a menu of its own: the window bar's layouts
+  const bar = await use(page, { action: 'menu', where: 'window bar' });
+  expect(bar.ok, JSON.stringify(bar)).toBe(true);
+  expect(bar.outline).toMatch(/^menu ".*": .*\[b\d+ Grid\]/);
+  await js(page, 'closeMenu(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the outline names shortcut ids', async (page, errors, w) => {
+  await ready(page);
+  // Settings' button: the app's top bar (#tb-set), the demo's sidebar header (#set-btn)
+  const o = await see(page, w === 'app' ? 'bars' : 'sidebar');
+  expect(o).toMatch(/\[b\d+ Settings \(key app\.settings\)\]/);
+  expect(errors).toEqual([]);
+}]);
+
 test.describe('Nova moves (app)', { tag: ['@app', '@nova', '@sidebar', '@previews', '@scrollbars'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
-test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previews', '@scrollbars'] }, () => {
+test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previews', '@scrollbars', '@devservers', '@wingit'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
+
+  test('menu: an ask-first item waits for the spoken approval', async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(3);
+    const top = await js<string>(page, `dfull('pixel-notes')`);
+    await js(page, `svRun(${JSON.stringify(top)},'npm run dev')`);
+    const running = () => js<boolean>(page, `svState().servers.some(s=>s.st==='running'&&s.top===${JSON.stringify(top)})`);
+    await expect.poll(running, { timeout: 15_000 }).toBe(true);
+    const call = { action: 'menu', name: 'pixel-notes', where: 'sidebar', item: ['Stop the dev server'] };
+    const a = await use(page, call);
+    expect(a.needs_approval, JSON.stringify(a)).toBe(true);
+    expect(a.phrase!.startsWith('I approve stopping')).toBe(true);
+    expect(await running()).toBe(true);
+    await heard(page, 'I approve stopping');
+    const b = await use(page, call);
+    expect(b.ok, JSON.stringify(b)).toBe(true);
+    await expect.poll(running, { timeout: 15_000 }).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test('menu: a sub-menu pick', async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    await js(page, 'NAP.apr=null;true');
+    const t = "tiles.find(t=>t.kind==='term'&&hkLive(t))";
+    await expect.poll(() => js<boolean>(page, `!!${t}?.wg&&${t}.wg.getClientRects().length>0`)).toBe(true);
+    const wid = await js<string>(page, `${t}.wid`);
+    const pill = () => js<string>(page, `${t}.wg.querySelector('.nm')?.textContent||''`);
+    const from = await pill();
+    const to = from === 'staging' ? 'main' : 'staging';
+    // the git chip's menu (a right-click opens it as a click does); one item answers the sub-menu it opens
+    const sub = await use(page, { action: 'menu', name: 'Git', where: wid, item: ['Switch branch'] });
+    expect(sub.ok, JSON.stringify(sub)).toBe(true);
+    expect(sub.outline).toMatch(new RegExp(`^menu "Switch branch.*\\[b\\d+ ${to}\\]`));
+    // the branch waits for the spoken approval; nothing switched
+    const call = { action: 'menu', name: 'Git', where: wid, item: ['Switch branch', to] };
+    const a = await use(page, call);
+    expect(a.needs_approval, JSON.stringify(a)).toBe(true);
+    expect(a.phrase).toBe(`I approve switching ${to} in the menu`);
+    expect(await pill()).toBe(from);
+    await heard(page, 'I approve switching');
+    const b = await use(page, call);
+    expect(b.ok, JSON.stringify(b)).toBe(true);
+    // Claude working in the project: Helm asks first, and the approved pick covers its answer
+    if (b.said?.startsWith('Helm asks')) expect((await use(page, { action: 'press', name: 'Go on' })).ok).toBe(true);
+    await expect.poll(pill, { timeout: 10_000 }).toBe(to);
+    expect(preview.consoleErrors).toEqual([]);
+  });
 });
