@@ -728,15 +728,94 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .sp-st{margin-left:auto;flex:none;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);white-space:nowrap}
 .sp-st b{color:var(--dim);font-weight:600}
 .sp-st.err{color:var(--red)}
+/* replace in files (round 60 C, side by side): the Replace field, the review (files on the left, Before and After
+   on the right, a tick per changed line, the locked "Cannot change" group), one Apply, then the result with Undo */
+.sp-gl.rp{box-shadow:inset 0 0 0 1px rgba(48,209,88,.5);background:rgba(48,209,88,.07)}
+.sp-gl.rp span{color:var(--green)}
+.sp-gl.rp:focus-within{box-shadow:inset 0 0 0 1px rgba(48,209,88,.5),0 0 0 2px rgba(10,132,255,.6)}
+.sp-rv{display:none;height:100%;min-height:0}
+.spot[data-rv=review] .sp-split,.spot[data-rv=done] .sp-split{display:none}
+.spot[data-rv=review] .sp-rv,.spot[data-rv=done] .sp-rv{display:flex}
+.sp-rnav{width:calc(270px*var(--k));flex:none;display:flex;flex-direction:column;box-shadow:inset -.5px 0 0 var(--hair);min-height:0}
+.sp-rl{flex:1;overflow:auto;padding:6px;min-height:0}
+.sp-rr{display:flex;align-items:center;gap:8px;height:calc(40px*var(--k));padding:0 8px;border-radius:9px;cursor:default;min-width:0;user-select:none}
+.sp-rr.sel{background:rgba(10,132,255,.28)}
+.sp-rr.blk{opacity:.7}
+.sp-rr .ic{width:calc(17px*var(--k));height:calc(17px*var(--k));display:grid;flex:none}.sp-rr .ic svg{width:100%;height:100%}
+.sp-rr .tx{display:flex;flex-direction:column;min-width:0;flex:1;line-height:1.25}
+.sp-rr .tx b{font-weight:500;font-size:calc(12.5px*var(--k));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-rr .tx small{font:calc(10px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-rr.sel .tx small{color:var(--dim)}
+.sp-rr .ok{color:var(--green);display:grid;width:calc(16px*var(--k));place-items:center;flex:none}.sp-rr .ok svg{width:12px;height:12px}
+.sp-rh{padding:10px 10px 4px;font-size:calc(10.5px*var(--k));font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase}
+.sp-rsum{padding:10px 12px;flex:none;box-shadow:inset 0 .5px 0 var(--hair);font-size:calc(11px*var(--k));color:var(--dim);display:flex;flex-direction:column;gap:3px}
+.sp-rsum b{color:var(--text);font-weight:600}
+.sp-rpane{flex:1;min-width:0;display:flex;flex-direction:column;background:rgba(0,0,0,.16)}
+.sp-rph{display:flex;align-items:center;gap:8px;height:calc(40px*var(--k));padding:0 12px 0 14px;flex:none;box-shadow:inset 0 -.5px 0 var(--hair);min-width:0}
+.sp-rph .ic{width:calc(17px*var(--k));height:calc(17px*var(--k));display:grid;flex:none}.sp-rph .ic svg{width:100%;height:100%}
+.sp-rph b{font-size:calc(12.5px*var(--k));font-weight:600;white-space:nowrap}
+.sp-rph .pp{font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sp-rph .acts{margin-left:auto;display:flex;gap:6px;flex:none;align-items:center}
+.sp-rcols{display:grid;grid-template-columns:1fr 36px 1fr;flex:none;font-size:calc(10.5px*var(--k));font-weight:700;color:var(--faint);letter-spacing:.04em;text-transform:uppercase;height:calc(24px*var(--k));align-items:center;padding:0 14px;box-shadow:inset 0 -.5px 0 var(--hair)}
+.sp-rcols span:first-child{color:var(--red)}.sp-rcols span:last-child{color:var(--green)}
+.sp-rhunks{flex:1;overflow:auto;min-height:0;padding:8px 10px 14px}
+.sp-rhk{margin-bottom:10px;border-radius:10px;overflow:hidden;box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1);background:rgba(0,0,0,.2)}
+.sp-rhh{height:calc(22px*var(--k));display:flex;align-items:center;padding:0 10px;font:calc(10.5px*var(--k)) var(--mono);color:var(--faint);background:rgba(255,255,255,.04)}
+.sp-rw{display:grid;grid-template-columns:1fr 36px 1fr;font:calc(11.5px*var(--k))/1.65 var(--mono);min-width:0}
+.sp-rw>div{display:flex;min-width:0;white-space:pre;overflow:hidden}
+.sp-rw .n{width:calc(34px*var(--k));flex:none;text-align:right;padding-right:10px;color:var(--faint);user-select:none}
+.sp-rw .c{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sp-rw .g{justify-content:center;align-items:center}
+.sp-rw.ch .l{background:rgba(255,69,58,.12)}.sp-rw.ch .r{background:rgba(48,209,88,.12)}
+.sp-rw.ch .l .n{color:#ffb4ae}.sp-rw.ch .r .n{color:#9ff0b5}
+.sp-rw.off .l,.sp-rw.off .r{background:rgba(255,255,255,.03)}
+.sp-rw.off .r .c{opacity:.45}
+.sp-rw.off .l del{background:rgba(255,214,10,.2);color:var(--yellow);text-decoration:none}
+.sp-rw.off .r ins{display:none}
+.sp-rw .r .kp{display:none}.sp-rw.off .r .kp{display:inline}
+.sp-rw.off .r .c::after{content:"skipped, stays as it is";font:600 calc(10px*var(--k)) var(--ui);color:var(--yellow);margin-left:2px}
+.sp-rw del{background:rgba(255,69,58,.28);color:#ffb4ae;text-decoration:line-through;text-decoration-color:rgba(255,69,58,.6);border-radius:3px;padding:0 1px}
+.sp-rw ins{background:rgba(48,209,88,.26);color:#9ff0b5;text-decoration:none;border-radius:3px;padding:0 1px}
+.sp-pill{font:600 calc(10px*var(--k)) var(--mono);color:var(--dim);background:rgba(255,255,255,.08);padding:1px 7px;border-radius:999px;white-space:nowrap;flex:none}
+.sp-pill.g{background:rgba(48,209,88,.2);color:var(--green)}
+.sp-pill.o{background:rgba(255,159,10,.16);color:var(--orange)}
+.sp-cb{position:relative;width:calc(16px*var(--k));height:calc(16px*var(--k));border-radius:5px;flex:none;display:grid;place-items:center;cursor:pointer;border:0;padding:0;background:rgba(255,255,255,.08);box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);color:#fff;transition:background 120ms ease-out,box-shadow 120ms ease-out}
+.sp-cb svg{grid-area:1/1;width:calc(10px*var(--k));height:calc(10px*var(--k));opacity:0;scale:.6;transition:opacity 120ms ease-out,scale 180ms var(--out)}
+.sp-cb[aria-checked=true],.sp-cb[aria-checked=mixed]{background:var(--blue);box-shadow:none}
+.sp-cb[aria-checked=true] svg.ck,.sp-cb[aria-checked=mixed] svg.dash{opacity:1;scale:1}
+.sp-rv .lock{width:calc(13px*var(--k));height:calc(13px*var(--k));color:var(--orange);flex:none}
+.sp-rmsg{margin:auto;max-width:calc(380px*var(--k));text-align:center;color:var(--dim);display:flex;flex-direction:column;align-items:center;gap:10px;padding:20px}
+.sp-rmsg svg.lock{width:calc(28px*var(--k));height:calc(28px*var(--k))}
+.sp-rmsg b{color:var(--text);font-size:calc(14px*var(--k))}
+.sp-rv .mini,.sp-fbar .mini{display:inline-flex;align-items:center;gap:6px;height:calc(26px*var(--k));padding:0 12px}
+.sp-rv .mini svg,.sp-fbar .mini svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
+.sp-fbar .mini kbd,.sp-rv .mini kbd{background:rgba(255,255,255,.14);color:inherit;opacity:.85}
+.sp-fbar .mini.quiet{background:none;color:var(--dim)}
+.sp-rdone{display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:12px;background:rgba(255,214,10,.08);box-shadow:inset 0 0 0 1px rgba(255,214,10,.35)}
+.sp-rdone .dot{width:calc(26px*var(--k));height:calc(26px*var(--k));border-radius:50%;background:rgba(48,209,88,.2);color:var(--green);display:grid;place-items:center;flex:none}
+.sp-rdone .dot svg{width:calc(14px*var(--k));height:calc(14px*var(--k))}
+.sp-rdone b{font-weight:600}
+.sp-rdone small{display:block;color:var(--dim);font-size:calc(11px*var(--k))}
+.sp-rdone .sp{flex:1}
+.sp-rdone .mini.undo{background:rgba(255,214,10,.18);color:var(--yellow)}
+.sp-rdone-w{padding:12px 14px;flex:none}
+.sp-fbar{display:none;align-items:center;gap:12px;padding:10px 14px 10px 18px;flex:none;box-shadow:inset 0 .5px 0 var(--hair);background:rgba(0,0,0,.16)}
+.spot[data-rv=type] .sp-fbar,.spot[data-rv=review] .sp-fbar{display:flex}
+.spot[data-rv=type] .sp-foot,.spot[data-rv=review] .sp-foot{display:none}
+.sp-fbar .sum{flex:1;font-size:calc(12px*var(--k));min-width:0}.sp-fbar .sum b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.sp-fbar .sum small{display:block;color:var(--faint);font-size:calc(10.5px*var(--k))}
+.sp-fbar .sum.err small{color:var(--red)}
 @media (hover:hover) and (pointer:fine){
   .sp-tg:hover{background:rgba(255,255,255,.08);color:var(--text)}
   .sp-scope:hover{background:rgba(255,255,255,.1)}
   .sp-vr:hover{background:rgba(255,255,255,.05)}
+  .sp-rr:hover:not(.sel){background:rgba(255,255,255,.05)}
 }
 @media (prefers-reduced-motion:reduce){
   .spot,.spot.on{scale:1;translate:-50% 0;transition:opacity 120ms ease-out,visibility 0s}
   .sp-prog::after,.ed-cur.flash{animation:none}
   .sp-vr.f .cv{transition:none}
+  .sp-cb,.sp-cb svg{transition:none}
 }
 
 /* ---- shell picker ---- */
@@ -3422,7 +3501,7 @@ const KEYS=[
   {id:'search.toggles',k:['Alt','C'],x:['Alt+KeyW','Alt+KeyR'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
   {id:'search.next',k:['Enter','|','Shift','Enter'],d:'In a peek opened from a match: next or previous matching line'},
   {id:'search.folder',k:[KM('Right-click')],d:'On a folder: Search in this folder'},
-  {id:'search.close',k:['Esc'],d:'Close the search'}]},
+  {id:'search.close',k:['Esc'],d:'Close the search',s:'In a replace review, back to the matches first'}]},
  {area:'Sidebar',c:'#64D2FF',items:[
   {id:'side.move',k:['↑','|','↓'],d:'Move and select',s:'Home and End jump to the ends'},
   {id:'side.extend',k:['Shift','↑'],x:['Shift+ArrowDown'],d:'Extend the selection',s:'Shift+↓ too'},
@@ -7878,12 +7957,14 @@ function spBuild(){
   el.innerHTML=`<div class="sp-top">${PF_IC.search}<span class="sp-at" aria-hidden="true">@</span><button class="sp-tok" title="Back to file names (Backspace in an empty box)">In files<span>×</span></button><input class="sp-in" spellcheck="false" autocomplete="off" aria-label="Search">`+
     `<span class="sp-tgs"><button class="sp-tg" data-t="cs" title="Match case (Alt+C)" aria-label="Match case" aria-pressed="false">Aa</button><button class="sp-tg" data-t="ww" title="Whole word (Alt+W)" aria-label="Whole word" aria-pressed="false"><span class="ww">ab</span></button><button class="sp-tg" data-t="rx" title="Regular expression (Alt+R)" aria-label="Regular expression" aria-pressed="false">.*</button></span>`+
     `<div class="sp-seg" role="tablist"><button data-m="names" aria-pressed="true">Names</button><button data-m="content" aria-pressed="false">In files<kbd>Tab</kbd></button></div></div>`+
-    `<div class="sp-flt"><label class="sp-gl"><span>Include</span><input data-g="inc" placeholder="src/**, *.ts" spellcheck="false" autocomplete="off" aria-label="Files to include"></label><label class="sp-gl"><span>Exclude</span><input data-g="exc" placeholder="*.test.*, docs/**" spellcheck="false" autocomplete="off" aria-label="Files to exclude"></label><button class="sp-scope" aria-haspopup="menu"></button></div>`+
-    `<div class="sp-body"><div class="sp-names" role="listbox" aria-label="Files"></div><div class="sp-mpv" aria-hidden="true"></div><div class="sp-split"><div class="sp-resw"><div class="sp-prog"></div><div class="sp-vs" role="listbox" aria-label="Matches"></div></div><div class="sp-pv"></div></div></div>`+
+    `<div class="sp-flt"><label class="sp-gl rp"><span>Replace</span><input data-r="1" placeholder="replace with" spellcheck="false" autocomplete="off" aria-label="Replace with"></label><label class="sp-gl"><span>Include</span><input data-g="inc" placeholder="src/**, *.ts" spellcheck="false" autocomplete="off" aria-label="Files to include"></label><label class="sp-gl"><span>Exclude</span><input data-g="exc" placeholder="*.test.*, docs/**" spellcheck="false" autocomplete="off" aria-label="Files to exclude"></label><button class="sp-scope" aria-haspopup="menu"></button></div>`+
+    `<div class="sp-body"><div class="sp-names" role="listbox" aria-label="Files"></div><div class="sp-mpv" aria-hidden="true"></div><div class="sp-split"><div class="sp-resw"><div class="sp-prog"></div><div class="sp-vs" role="listbox" aria-label="Matches"></div></div><div class="sp-pv"></div></div><div class="sp-rv"></div></div>`+
+    `<div class="sp-fbar"><div class="sum"><b></b><small></small></div><button class="mini quiet" data-rv="esc"><kbd>Esc</kbd> Close</button><button class="mini pri" data-rv="go">Review...</button></div>`+
     `<div class="sp-foot"><span class="sp-hints"></span><span class="sp-st" aria-live="polite"></span></div>`;
   surface.append(scrim,el);
   Object.assign(SP,{el,scrim,inp:el.querySelector('.sp-in'),body:el.querySelector('.sp-body'),nl:el.querySelector('.sp-names'),vs:el.querySelector('.sp-vs'),
-    prog:el.querySelector('.sp-prog'),pv:el.querySelector('.sp-pv'),stEl:el.querySelector('.sp-st'),hints:el.querySelector('.sp-hints'),mpv:el.querySelector('.sp-mpv')});
+    prog:el.querySelector('.sp-prog'),pv:el.querySelector('.sp-pv'),stEl:el.querySelector('.sp-st'),hints:el.querySelector('.sp-hints'),mpv:el.querySelector('.sp-mpv'),
+    rpIn:el.querySelector('[data-r]'),rv:el.querySelector('.sp-rv'),fbar:el.querySelector('.sp-fbar')});
   SP.c=spContentCtl();
   /* a search still running when the page goes (reload, close) is cancelled in Rust too */
   if(!SP.pagehide){SP.pagehide=true;addEventListener('pagehide',()=>{try{SP.c?.cancel();}catch{}});}
@@ -7893,6 +7974,7 @@ function spBuild(){
   el.querySelectorAll('.sp-seg button').forEach(b=>b.onclick=()=>{spMode(b.dataset.m);SP.inp.focus({preventScroll:true});});
   el.querySelectorAll('.sp-tg').forEach(b=>b.onclick=()=>{SP.st[b.dataset.t]=!SP.st[b.dataset.t];spSyncFilters();SP.c.run(true);});
   el.querySelectorAll('[data-g]').forEach(i=>i.oninput=()=>{SP.st[i.dataset.g]=i.value;SP.c.run(false);});
+  rpBind();
   el.querySelector('.sp-scope').onclick=e=>spScopeMenu(e.currentTarget);
   SP.inp.addEventListener('input',e=>{const v=SP.inp.value;if(e.isTrusted){NOVA.spMine=false;NOVA.srWant=null;}
     if(SP.mode==='names'&&!SP.mention&&(v.startsWith('/')||v.startsWith('#'))){SP.inp.value=v.slice(1);SP.nameQ='';spMode('content');return;}
@@ -7900,6 +7982,8 @@ function spBuild(){
   /* keys: search.mode search.move search.peek search.pin search.toggles */
   el.addEventListener('keydown',e=>{
     const main=e.target===SP.inp,glob=!!e.target.matches?.('.sp-gl input');if(!main&&!glob)return;
+    if(RP.on&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();rpMove(e.key==='ArrowDown'?1:-1);return;}
+    if(RP.on&&e.key==='Enter'){e.preventDefault();return;}
     if(e.key==='Tab'&&main&&SP.mention){e.preventDefault();return;}
     if(e.key===' '&&main&&SP.mention){e.preventDefault();spLiteral(' ');return;}
     if(e.key==='Backspace'&&main&&SP.mention&&!SP.inp.value){e.preventDefault();spClose(true);return;}
@@ -7938,10 +8022,11 @@ function spSizeBody(){if(SP.mention){spAnchor();return;}
   if(SP.mode==='content'){const top=SP.el.offsetTop||surface.clientHeight*.09;SP.body.style.height=Math.round(Math.max(260,Math.min(600,surface.clientHeight-top-150*spK()/1.2308)))+'px';}else SP.body.style.height='';}
 const SP_MHINTS='<span><kbd>↑</kbd><kbd>↓</kbd>move</span><span><kbd>Enter</kbd>add</span><span><kbd>Ctrl+Enter</kbd>add and stay</span><span><kbd>Space</kbd><kbd>Esc</kbd>type @ as written</span>';
 function spModeUI(){const m=SP.mode;SP.el.dataset.mode=m;SP.el.classList.toggle('mention',!!SP.mention);SP.el.querySelectorAll('.sp-seg button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.m===m)));
-  SP.hints.innerHTML=SP.mention?SP_MHINTS:SP_HINTS[m];SP.inp.placeholder=SP.mention?'Find a file to add':m==='names'?'Search files by name':'Search in files';spSizeBody();}
+  SP.hints.innerHTML=SP.mention?SP_MHINTS:SP_HINTS[m];SP.inp.placeholder=SP.mention?'Find a file to add':m==='names'?'Search files by name':'Search in files';spSizeBody();rpBar();}
 /* Tab, "/" or "#": the same bar switches between names and contents, carrying what was typed */
 function spMode(m){if(m===SP.mode)return;
   if(SP.mode==='names')SP.nameQ=SP.inp.value;else SP.st.q=SP.inp.value;
+  if(RP.on||RP.busy)rpExit();
   SP.mode=m;spModeUI();
   if(m==='names'){SP.inp.value=SP.st.q;SP.c.cancel();spNames(SP.inp.value);}
   else{SP.inp.value=SP.inp.value||SP.nameQ;SP.st.q=SP.inp.value;SP.c.run(true);}
@@ -7976,7 +8061,7 @@ function spClose(now,toPeek){
   for(const x of [SP.el,SP.scrim])x.classList.toggle('now',!!now);
   SP.el.classList.remove('on');SP.scrim.classList.remove('on');
   if(now)requestAnimationFrame(()=>{SP.el.classList.remove('now');SP.scrim.classList.remove('now');});
-  SP.c.cancel();clearTimeout(SP.ixT);
+  SP.c.cancel();clearTimeout(SP.ixT);rpExit();
   if(menu?.dataset.from==='sp-scope')closeMenu(true);
   const b=SP.back;SP.back=null;
   if(!toPeek&&b?.isConnected&&b!==document.body)b.focus({preventScroll:true});else if(SP.el.contains(document.activeElement))document.activeElement.blur();
@@ -8104,10 +8189,11 @@ function spContentCtl(){
     if(keep&&was)vl.sel=rows.findIndex(r=>r.g===was.g&&r.h===was.h);vl.set(rows);}
   const buildSoon=()=>{if(!buildRaf)buildRaf=requestAnimationFrame(()=>{buildRaf=0;build(true);
     if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();if(rows.length)novaSearchLanded('content',rows.length);});};
-  function stat(){const st=SP.st;if(!st.q){spStatus('');return;}
+  function stat(){rpBar();const st=SP.st;if(!st.q){spStatus('');return;}
     spStatus(done?`<b>${nf(matches)}${capped?'+':''}</b> matches in <b>${nf(files)}</b> files, ${Math.round(ms)} ms${timedOut?'. Search timed out, so some files were not searched':''}`:`Searching: <b>${nf(matches)}</b> matches in <b>${nf(files)}</b> files`);}
   function stop(){token++;clearTimeout(timer);cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
   function start(){
+    if(RP.on||RP.busy)rpExit();
     stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;timedOut=false;first=true;collapsed.clear();vl.sel=-1;
     build(false);vl.top();
     if(!st.q){done=true;setEmpty(EMPTY());spStatus('');spPreview(null);return;}
@@ -8136,7 +8222,9 @@ function spContentCtl(){
     hov=setTimeout(()=>{const r=rows[i];if(r&&r.t==='l'&&vl.sel!==i){vl.sel=i;vl.draw();spPreview({g:r.g,h:r.h},'hover');}},70);});
   /* typing: the running search stops at once (its late results are dropped), the next starts after a light
      debounce (100 ms); the bar says it is searching at once, so no old count stays up */
-  return{run(now){clearTimeout(timer);if(now){start();return;}stop();if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}timer=setTimeout(start,spBackend().contentDelay||100);},cancel:stop,move,open,vl,get rows(){return rows;}};
+  return{run(now){clearTimeout(timer);if(RP.on||RP.busy)rpExit();if(now){start();return;}stop();if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}rpBar();timer=setTimeout(start,spBackend().contentDelay||100);},cancel:stop,move,open,vl,get rows(){return rows;},
+    /* for replace: the files found, and whether the search is done, whole (not capped or timed out) */
+    get groups(){return groups;},get state(){return{done,capped,timedOut,files,matches,q:SP.st.q};}};
 }
 
 /* ---- contents: the preview of the selected match (the lines around it, matches marked) ---- */
@@ -8183,6 +8271,8 @@ function spKey(e){
     if(SP.open&&SP.mode==='content')spClose(true);else HK_RUN['search.content']();return true;}
   if(!SP.open||e.key!=='Escape')return false;
   if(menu){if(menu.dataset.from!=='sp-scope')return false;e.preventDefault();e.stopPropagation();closeMenu(true);SP.inp.focus({preventScroll:true});return true;}
+  /* a replace review (or its result) goes back to the matches first */
+  if(RP.on){e.preventDefault();e.stopPropagation();rpExit();SP.inp.focus({preventScroll:true});return true;}
   e.preventDefault();e.stopPropagation();if(!spLiteral(''))spClose(true);return true;
 }
 /* keys: search.names
@@ -8216,6 +8306,286 @@ const shiftReset=()=>{SHIFT2.other=true;SHIFT2.tapUp=-1e9;SHIFT2.held.clear();};
 addEventListener('blur',shiftReset);
 addEventListener('pointerdown',shiftReset,true);
 addEventListener('wheel',shiftReset,{capture:true,passive:true});
+
+/* ==================== replace in files (round 60 C, side by side) ====================
+   The look the user picked (mockups/round60/c-sidebyside.html, docs/DECISIONS.md). Search in files gets a Replace
+   field; once it holds text the bar's foot becomes a bar with Review... (data-rv type). Review reads the search's files
+   again (rpBackend().plan: Rust's replace.rs in the app, rpDemo over FILES in the demo) and shows them side by side
+   (data-rv review): the files on the left with their ticks and counts and a locked "Cannot change" group (read-only,
+   binary, not UTF-8, too big, gone, or with unsaved edits in Helm: rpDirty), Before and After with a little context on
+   the right, a tick per changed line (all ticked at first), and one Apply for everything that counts what is ticked.
+   Apply writes only the ticked lines of files still as reviewed (Rust re-reads each; one changed on disk since is named
+   and left alone), then shows the result with Undo (data-rv done, the round 58 B gold). Undo puts back every file
+   still as written; it stays until the next replace or until Helm closes. Esc (search.close) goes back to the matches
+   first. No new shortcut. Nova starts it with helm_tool replace_in_files (the review opens, the user approves by voice
+   or clicks Apply). The log: counts and times only, never a path, the find text or the replacement. */
+const RP={on:false,plan:null,sel:null,done:null,busy:false,seq:0,key:'',err:'',pT:0,find:'',rep:'',opts:null,paths:[],gn:new Map()};
+const RP_IC={
+  ck:'<svg class="ck" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4l2.4 2.4 4.6-5.2"/></svg>',
+  dash:'<svg class="dash" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 6h6"/></svg>',
+  lock:'<svg class="lock" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.2" y="7" width="9.6" height="6.8" rx="1.6"/><path d="M5.4 7V5.2a2.6 2.6 0 015.2 0V7"/></svg>',
+  undo:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3L2.5 6l3 3"/><path d="M3 6h6.2a3.8 3.8 0 010 7.6H6"/></svg>',
+  rep:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 5.5h9.5M9 3l2.8 2.5L9 8"/><path d="M14 10.5H4.5M7 8l-2.8 2.5L7 13"/></svg>',
+  done:'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4l2.4 2.4 4.6-5.2"/></svg>'};
+/* why a file cannot change (plan's lock, or apply's outcome) */
+const RP_WHY={readonly:'Read-only file',binary:'Binary file',encoding:'Not UTF-8 text, so Helm does not change it',big:'Too big to change here (over 4 MB)',
+  gone:'No longer there',outside:'Outside the sidebar folder, or inside .git',many:'Too many changed lines to review in one file (over 1,000)',
+  unsaved:'Unsaved edits in Helm (save or close them first)',changed:'Changed on disk since the review, so it was left as it is',failed:'Helm could not write it'};
+const rpS=(n,one,many)=>nf(n)+' '+(n===1?one:many);
+const rpNameOf=p=>baseName(p);
+const rpDirOf=rel=>{const i=Math.max(rel.lastIndexOf('/'),rel.lastIndexOf('\\'));return i>0?rel.slice(0,i+1):'./';};
+/* a file with unsaved edits in Helm (a file window or the peek) */
+function rpDirty(p){const k=FS.norm(p);return tiles.some(t=>t.kind==='file'&&t.view?.dirty&&FS.norm(t.path)===k)||!!(peek&&peek.v?.dirty&&FS.norm(peek.path)===k);}
+
+/* ---- backends: the app's Rust (replace.rs), the demo's FILES; one shape ----
+   plan(opts, replace, files) -> {id, files:[{path, rel, lock, n, lines, rows:[{n, t, m?, w?}]}], matches};
+   apply(id, picks:[{path, lines}]) -> {files:[{path, st, n}], written, matches}; undo() -> the same shape */
+const rpTauri={plan:(o,rep,files)=>desktop.helm.replacePlan(o,rep,files),apply:(id,picks)=>desktop.helm.replaceApply(id,picks),undo:()=>desktop.helm.replaceUndo()};
+/* the demo: the same rules on the sample files (JavaScript's regex, as the demo's search) */
+function rpHitsJs(re,regex,text,rep){
+  const out=[],one=regex?new RegExp(re.source,re.flags.replace('g','')):null;let off=0;
+  for(const [i,raw] of text.split('\n').entries()){const line=raw.endsWith('\r')?raw.slice(0,-1):raw;re.lastIndex=0;let m;
+    while((m=re.exec(line))){if(!m[0].length){re.lastIndex++;continue;}
+      out.push({line:i+1,start:off+m.index,end:off+m.index+m[0].length,rep:regex?m[0].replace(one,rep):rep});}
+    off+=raw.length+1;}
+  return out;}
+function rpRowsJs(text,hits){
+  const L=text.split('\n').map(l=>l.endsWith('\r')?l.slice(0,-1):l);if(text.endsWith('\n'))L.pop();
+  const starts=[];let off=0;for(const raw of text.split('\n')){starts.push(off);off+=raw.length+1;}
+  const want=new Set();for(const h of hits)for(let k=Math.max(0,h.line-3);k<=Math.min(L.length-1,h.line+1);k++)want.add(k);
+  return [...want].sort((a,b)=>a-b).map(k=>{const mine=hits.filter(h=>h.line===k+1),t=L[k].slice(0,400);
+    return mine.length?{n:k+1,t,m:mine.map(h=>[h.start-starts[k],h.end-starts[k]]),w:mine.map(h=>h.rep.slice(0,200))}:{n:k+1,t};});}
+const rpDemo={st:{next:0,plan:null,undo:[]},
+  async plan(o,rep,files){
+    let src=o.regex?o.query:spEscRe(o.query);if(o.word)src='\\b(?:'+src+')\\b';
+    let re;try{re=new RegExp(src,o.case?'g':'gi');}catch{throw new Error('Not a valid regular expression');}
+    const out=[],held=[];let matches=0;
+    for(const p of files){const r=drel(p),f={path:p,rel:spRel(p),lock:'',n:0,lines:0,rows:[]};
+      if(!(r in FILES)){f.lock='gone';out.push(f);continue;}
+      if(DEMO_BIN[r]||DEMO_BIG[r]){f.lock='binary';out.push(f);continue;}
+      const text=demoText(r)??'',hits=rpHitsJs(re,o.regex,text,rep);
+      f.n=hits.length;f.lines=new Set(hits.map(h=>h.line)).size;if(!hits.length)continue;
+      if(text.includes('\u0000'))f.lock='binary';else{f.rows=rpRowsJs(text,hits);held.push({r,path:p,text,hits});}
+      matches+=f.n;out.push(f);}
+    this.st.plan={id:++this.st.next,held};
+    return{id:this.st.next,files:out,matches};},
+  async apply(id,picks){const st=this.st;if(!st.plan||st.plan.id!==id)throw new Error('The review is out of date. Review the changes again.');
+    const held=st.plan.held;st.plan=null;const files=[],undo=[];let written=0,matches=0;
+    for(const pk of picks){const h=held.find(x=>x.path===pk.path);if(!h)continue;const want=new Set(pk.lines),mine=h.hits.filter(x=>want.has(x.line));
+      if(!mine.length){files.push({path:pk.path,st:'none',n:0});continue;}
+      const now=FILES[h.r];if(now==null){files.push({path:pk.path,st:'gone',n:0});continue;}
+      if(now!==h.text){files.push({path:pk.path,st:'changed',n:0});continue;}
+      let s='',p=0;for(const x of mine){s+=now.slice(p,x.start)+x.rep;p=x.end;}s+=now.slice(p);
+      await FS.write(h.path,s);undo.push({r:h.r,orig:now,wrote:s,path:h.path});written++;matches+=mine.length;files.push({path:pk.path,st:'done',n:mine.length});}
+    if(undo.length)st.undo=undo;return{files,written,matches};},
+  async undo(){const list=this.st.undo;this.st.undo=[];const files=[];let written=0;
+    for(const u of list){if(FILES[u.r]==null){files.push({path:u.path,st:'gone',n:0});continue;}
+      if(FILES[u.r]!==u.wrote){files.push({path:u.path,st:'changed',n:0});continue;}
+      await FS.write(u.path,u.orig);written++;files.push({path:u.path,st:'done',n:0});}
+    return{files,written,matches:0};}};
+const rpBackend=()=>!REAL?rpDemo:rpTauri;
+
+/* ---- the bar's state: '' (search), type (a replacement typed or being typed), review, done ---- */
+function rpTotals(){let m=0,on=0,fs=0;if(RP.plan)for(const f of RP.plan.ok){m+=f.lines;on+=f.on.size;if(f.on.size)fs++;}return{m,on,fs,skipped:m-on};}
+function rpBar(){
+  if(!SP.el||!SP.c)return;
+  const v=SP.rpIn.value,foc=document.activeElement===SP.rpIn;
+  const rv=SP.mode!=='content'||SP.mention?'':RP.done?'done':RP.on?'review':v||foc?'type':'';
+  SP.el.dataset.rv=rv;
+  const sum=SP.fbar.querySelector('.sum'),b=sum.querySelector('b'),sm=sum.querySelector('small'),go=SP.fbar.querySelector('[data-rv=go]'),esc=SP.fbar.querySelector('[data-rv=esc]');
+  sum.classList.toggle('err',!!RP.err);
+  if(rv==='type'){const s=SP.c.state;
+    b.textContent=!s.q?'Type what to find':!s.done?'Searching…':rpS(s.matches,'match','matches')+(s.capped?' or more':'')+' in '+rpS(s.files,'file','files');
+    sm.textContent=RP.err||(!v?'Type a replacement to see Before and After for each one':s.capped||s.timedOut?'Too many matches to replace at once: narrow the search':
+      s.done&&!s.matches?'Nothing to replace':'Nothing is written until you review and apply');
+    esc.innerHTML='<kbd>Esc</kbd> Close';go.textContent=RP.busy?'Reviewing…':'Review...';
+    go.disabled=RP.busy||!(v&&s.q&&s.done&&s.matches&&!s.capped&&!s.timedOut);}
+  else if(rv==='review'){const t=rpTotals();
+    b.textContent='Replace '+RP.find+' with '+RP.rep+' in '+rpS(t.fs,'file','files');
+    sm.textContent=RP.err||rpS(t.on,'change','changes')+(t.skipped?', '+nf(t.skipped)+' skipped':'')+'. Nothing is written until you apply. Never inside .git. Undo stays until the next replace.';
+    esc.innerHTML='<kbd>Esc</kbd> Cancel';
+    go.innerHTML=RP_IC.rep+'<span></span>';go.lastChild.textContent=RP.busy?'Replacing…':'Apply '+rpS(t.on,'change','changes')+' in '+rpS(t.fs,'file','files');
+    go.disabled=RP.busy||!t.on;}
+}
+function rpBind(){
+  const i=SP.rpIn;
+  i.addEventListener('input',()=>{RP.key='';RP.err='';
+    if(RP.done)rpExit();
+    else if(RP.on){clearTimeout(RP.pT);if(!i.value)rpExit();else RP.pT=setTimeout(()=>rpPlan(),150);}
+    rpBar();});
+  i.addEventListener('focus',rpBar);i.addEventListener('blur',()=>setTimeout(rpBar,0));
+  SP.fbar.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
+  SP.fbar.querySelector('[data-rv=esc]').onclick=()=>{if(RP.on){rpExit();SP.inp.focus({preventScroll:true});}else spClose(false);};
+  SP.fbar.querySelector('[data-rv=go]').onclick=()=>{if(RP.on)rpApply('mouse');else rpOpen();};
+  SP.rv.addEventListener('mousedown',e=>{if(e.target.closest('.sp-rr,.sp-cb,.mini'))e.preventDefault();});
+  SP.rv.addEventListener('click',rpClick);
+}
+
+/* ---- the review ---- */
+async function rpOpen(){
+  const s=SP.c.state,rep=SP.rpIn.value;
+  if(RP.busy)return{error:'The review is still loading.'};
+  if(!rep)return{error:'Type a replacement first.'};
+  if(!s.done||!s.matches)return{error:'Nothing to replace.'};
+  if(s.capped||s.timedOut)return{error:'Too many matches to replace at once. Narrow the search.'};
+  const st=SP.st;RP.find=st.q;
+  RP.opts={dir:spScopeDir(st.scope),root:spRoot(),query:st.q,case:!!st.cs,word:!!st.ww,regex:!!st.rx,include:st.inc,exclude:st.exc};
+  RP.paths=SP.c.groups.map(g=>g.path);RP.gn=new Map(SP.c.groups.map(g=>[FS.norm(g.path),g.n]));
+  return rpPlan();
+}
+async function rpPlan(){
+  const my=++RP.seq,rep=SP.rpIn.value,t0=performance.now();
+  if(!rep){rpExit();return{error:'Type a replacement first.'};}
+  RP.busy=true;RP.err='';rpBar();
+  let p;
+  try{p=await rpBackend().plan(RP.opts,rep,RP.paths);}
+  catch(e){if(my!==RP.seq)return{error:'The review was closed.'};RP.busy=false;RP.err='The review failed: '+String(e?.message||e);rpBar();
+    log.warn('replace','review failed',{ms:Math.round(performance.now()-t0)});return{error:RP.err};}
+  if(my!==RP.seq)return{error:'The review was closed.'};
+  RP.busy=false;
+  if(!SP.open||SP.mode!=='content'){rpBar();return{error:'The review was closed.'};}
+  RP.rep=rep;
+  for(const f of p.files){
+    if(!f.lock&&rpDirty(f.path)){f.lock='unsaved';f.rows=[];}
+    if(f.lock&&!f.n)f.n=RP.gn.get(FS.norm(f.path))||0;
+    f.on=new Set(f.rows.filter(r=>r.m).map(r=>r.n));}
+  const by=(a,b)=>a.rel.localeCompare(b.rel);
+  const ok=p.files.filter(f=>!f.lock).sort(by),blk=p.files.filter(f=>f.lock).sort(by);
+  if(!ok.length&&!blk.length){RP.err='Nothing to replace any more: the files changed. Search again.';rpExit(true);return{error:RP.err};}
+  const was=RP.on&&RP.sel?(RP.sel.k==='f'?RP.plan.ok:RP.plan.blk)[RP.sel.i]?.path:null;
+  RP.plan={id:p.id,ok,blk};RP.on=true;RP.done=null;
+  const keep=was?ok.findIndex(f=>f.path===was):-1;
+  RP.sel=keep>=0?{k:'f',i:keep}:ok.length?{k:'f',i:0}:{k:'b',i:0};
+  log.info('replace','review',{files:ok.length,locked:blk.length,matches:p.matches,ms:Math.round(performance.now()-t0)});
+  rpDraw(true);rpBar();return{ok:true};
+}
+/* back to the matches; after an apply the search runs again (the files changed) */
+function rpExit(keepErr){
+  const was=RP.done;RP.on=false;RP.done=null;RP.plan=null;RP.sel=null;RP.key='';RP.busy=false;RP.seq++;clearTimeout(RP.pT);if(!keepErr)RP.err='';
+  /* Nova's pending approval was for that review: it goes with it (one approval at a time stays free) */
+  if(NAP.apr&&String(NAP.apr.key).startsWith('replace|'))NAP.apr=null;
+  if(SP.rv)SP.rv.innerHTML='';
+  if(SP.hints&&!SP.mention)SP.hints.innerHTML=SP_HINTS[SP.mode];
+  rpBar();
+  if(was&&SP.open&&SP.mode==='content')SP.c.run(true);
+}
+const rpCb=(st,label)=>`<button class="sp-cb" role="checkbox" aria-checked="${st}" aria-label="${esc(label)}">${RP_IC.ck}${RP_IC.dash}</button>`;
+/* a changed line: Before with the matches struck, After with what they become */
+function rpSides(r){const t=r.t||'';let L='',R='',p=0;
+  r.m.forEach(([a,b],i)=>{if(a<p)return;const same=esc(t.slice(p,a)),old=esc(t.slice(a,b));L+=same+'<del>'+old+'</del>';R+=same+'<span class="kp">'+old+'</span><ins>'+esc(r.w[i]??'')+'</ins>';p=b;});
+  return [L+esc(t.slice(p)),R+esc(t.slice(p))];}
+function rpHunks(f,applied){
+  const hs=[];let cur=null;for(const r of f.rows){if(!cur||r.n-cur.at(-1).n>1){cur=[];hs.push(cur);}cur.push(r);}
+  return hs.map(h=>{const n=h.filter(r=>r.m).length,a=h[0].n,b=h.at(-1).n;
+    return `<div class="sp-rhk"><div class="sp-rhh">lines ${a}${b>a?' to '+b:''} · ${rpS(n,'change','changes')}</div>`+h.map(r=>{
+      if(!r.m)return `<div class="sp-rw"><div class="l"><span class="n">${r.n}</span><span class="c">${esc(r.t)}</span></div><div class="g"></div><div class="r"><span class="n">${r.n}</span><span class="c">${esc(r.t)}</span></div></div>`;
+      const on=f.on.has(r.n),[L,R]=rpSides(r);
+      return `<div class="sp-rw ch${on?'':' off'}" data-n="${r.n}"><div class="l"><span class="n">${r.n}</span><span class="c">${L}</span></div><div class="g">${applied?'':rpCb(on,'Change line '+r.n)}</div><div class="r"><span class="n">${r.n}</span><span class="c">${R}</span></div></div>`;}).join('')+'</div>';}).join('');}
+function rpPane(f,applied){const o=f.on.size,name=rpNameOf(f.path);
+  if(applied&&f.st&&f.st!=='done'&&f.st!=='none'&&f.st!=='skip')return rpLockPane(f,f.st);
+  return `<div class="sp-rph"><span class="ic">${fileIcon(name,false)}</span><b>${esc(name)}</b><span class="pp">${esc(rpDirOf(f.rel))}</span><span class="acts">`+
+    (applied?`<span class="sp-pill${f.st==='done'?' g':''}">${f.st==='done'?nf(o)+' of '+nf(f.lines)+' replaced':'not changed'}</span>`:
+      `<span class="sp-pill${o?' g':''}">${nf(o)} of ${nf(f.lines)} will change</span><button class="mini" data-all="1">${o===f.lines?'Skip file':'Include all'}</button>`)+
+    `</span></div><div class="sp-rcols"><span>${applied?'Was':'Before'}</span><span></span><span>${applied?'Now':'After'}</span></div><div class="sp-rhunks">${rpHunks(f,applied)}</div>`;}
+function rpLockPane(f,why){const name=rpNameOf(f.path),n=f.n||RP.gn.get(FS.norm(f.path))||0;
+  return `<div class="sp-rph"><span class="ic">${fileIcon(name,false)}</span><b>${esc(name)}</b><span class="pp">${esc(rpDirOf(f.rel))}</span><span class="acts"><span class="sp-pill o">${rpS(n,'match stays','matches stay')}</span></span></div>`+
+    `<div class="sp-rmsg">${RP_IC.lock}<b>${why==='changed'||why==='failed'?'This file was not changed':'This file cannot be changed'}</b><span>${esc(RP_WHY[why]||why)}. Its ${rpS(n,'match is','matches are')} listed but never written.</span></div>`;}
+function rpDraw(top){
+  const P=RP.plan,el=SP.rv;if(!P)return;
+  const hk=el.querySelector('.sp-rhunks'),sc=top?0:hk?.scrollTop||0,nl=el.querySelector('.sp-rl'),nsc=nl?.scrollTop||0,done=RP.done;
+  const row=(f,i)=>{const o=f.on.size,st=o===f.lines?'true':o?'mixed':'false',name=rpNameOf(f.path),sel=RP.sel?.k==='f'&&RP.sel.i===i;
+    const lead=done?(f.st==='done'?`<span class="ok">${RP_IC.done}</span>`:f.st&&f.st!=='none'&&f.st!=='skip'?RP_IC.lock:'<span class="ok"></span>'):rpCb(st,'Change '+name);
+    return `<div class="sp-rr${sel?' sel':''}" role="option" aria-selected="${sel}" data-k="f" data-i="${i}">${lead}<span class="ic">${fileIcon(name,false)}</span><span class="tx"><b>${esc(name)}</b><small>${esc(rpDirOf(f.rel))}</small></span><span class="sp-pill${o?' g':''}">${nf(o)}/${nf(f.lines)}</span></div>`;};
+  const brow=(f,i)=>{const name=rpNameOf(f.path),sel=RP.sel?.k==='b'&&RP.sel.i===i;
+    return `<div class="sp-rr blk${sel?' sel':''}" role="option" aria-selected="${sel}" data-k="b" data-i="${i}">${RP_IC.lock}<span class="ic">${fileIcon(name,false)}</span><span class="tx"><b>${esc(name)}</b><small>${esc(rpDirOf(f.rel))}</small></span><span class="sp-pill o">${nf(f.n||0)}</span></div>`;};
+  const t=rpTotals();
+  const sum=done?`<span><b>${nf(done.matches)}</b> ${done.matches===1?'change':'changes'} written in <b>${nf(done.files)}</b> ${done.files===1?'file':'files'}</span><span>${done.skipped?rpS(done.skipped,'line','lines')+' skipped by you':'Nothing skipped'}${done.left?', '+(done.left===1?'1 file left as it was':nf(done.left)+' files left as they were'):''}</span>`:
+    `<span><b>${nf(t.on)}</b> ${t.on===1?'change':'changes'} in <b>${nf(t.fs)}</b> ${t.fs===1?'file':'files'}</span><span>${nf(t.skipped)} skipped, ${rpS(P.blk.length,'file cannot','files cannot')} change</span>`;
+  const f=RP.sel?.k==='f'?P.ok[RP.sel.i]:null,b=RP.sel?.k==='b'?P.blk[RP.sel.i]:null;
+  let pane=f?rpPane(f,!!done):b?rpLockPane(b,b.lock):'';
+  if(done)pane=`<div class="sp-rdone-w"><div class="sp-rdone"><span class="dot">${RP_IC.done}</span><div><b>${done.files?'Replaced '+rpS(done.matches,'match','matches')+' in '+rpS(done.files,'file','files'):'Nothing was replaced'}</b><small>${done.files?'The old text is kept until the next replace or until Helm closes':'The files changed since the review. Search again to see them as they are now'}</small></div><span class="sp"></span>${done.files?`<button class="mini undo" data-undo="1">${RP_IC.undo}Undo all ${rpS(done.files,'file','files')}</button>`:''}</div></div>`+pane.replace(/^<div class="sp-rph">[\s\S]*?<\/span><\/span><\/div>/,'');
+  el.innerHTML=`<div class="sp-rnav"><div class="sp-rl" role="listbox" aria-label="Files to change">${P.ok.map(row).join('')}${P.blk.length?`<div class="sp-rh">${done?'Not changed':'Cannot change'}</div>`+P.blk.map(brow).join(''):''}</div><div class="sp-rsum">${sum}</div></div><div class="sp-rpane">${pane}</div>`;
+  const h2=el.querySelector('.sp-rhunks');if(h2)h2.scrollTop=sc;const n2=el.querySelector('.sp-rl');if(n2)n2.scrollTop=nsc;
+  if(done){SP.hints.innerHTML='<span><kbd>Esc</kbd>Close</span>';spStatus(f?esc(rpNameOf(f.path))+': '+(f.st==='done'?nf(f.on.size)+' of '+nf(f.lines)+' replaced':'not changed'):'');}
+}
+function rpClick(e){
+  if(e.target.closest('[data-undo]')){rpUndo();return;}
+  const P=RP.plan;if(!P||RP.busy)return;
+  const cb=e.target.closest('.sp-cb'),rr=e.target.closest('.sp-rr'),rw=e.target.closest('.sp-rw');
+  if(!RP.done&&cb&&rr){const f=P.ok[+rr.dataset.i];if(f){const all=f.on.size===f.lines;f.on=new Set(all?[]:f.rows.filter(r=>r.m).map(r=>r.n));}}
+  else if(!RP.done&&cb&&rw){const f=P.ok[RP.sel.i],n=+rw.dataset.n;if(f){if(f.on.has(n))f.on.delete(n);else f.on.add(n);}}
+  else if(!RP.done&&e.target.closest('[data-all]')){const f=P.ok[RP.sel.i];if(f){const all=f.on.size===f.lines;f.on=new Set(all?[]:f.rows.filter(r=>r.m).map(r=>r.n));}}
+  else if(rr){RP.sel={k:rr.dataset.k,i:+rr.dataset.i};rpDraw(true);rpBar();return;}
+  else return;
+  rpDraw();rpBar();
+}
+/* arrows in the search box: the next or previous file of the review */
+function rpMove(d){const P=RP.plan;if(!P||!RP.sel)return;const all=[...P.ok.map((_,i)=>({k:'f',i})),...P.blk.map((_,i)=>({k:'b',i}))];
+  const at=all.findIndex(x=>x.k===RP.sel.k&&x.i===RP.sel.i),nx=all[clamp(0,at+d,all.length-1)];if(!nx||nx===all[at])return;RP.sel=nx;rpDraw(true);
+  SP.rv.querySelector('.sp-rr.sel')?.scrollIntoView({block:'nearest'});}
+/* writes the ticked lines (via: mouse or nova); answers counts or an error */
+async function rpApply(via){
+  if(!RP.on||RP.done||RP.busy||!RP.plan)return{error:'Nothing to apply.'};
+  const P=RP.plan;
+  /* a file that got unsaved edits in Helm since the review is left alone */
+  for(const f of P.ok)if(f.on.size&&rpDirty(f.path)){f.lock='unsaved';f.on=new Set();}
+  const moved=P.ok.filter(f=>f.lock);if(moved.length){P.ok=P.ok.filter(f=>!f.lock);P.blk.push(...moved);RP.sel=P.ok.length?{k:'f',i:0}:{k:'b',i:0};}
+  const picks=P.ok.filter(f=>f.on.size).map(f=>({path:f.path,lines:[...f.on]}));
+  if(!picks.length){rpDraw();rpBar();return{error:'Nothing is ticked in the review.'};}
+  const t0=performance.now(),skipped=rpTotals().skipped,my=RP.seq;RP.busy=true;rpBar();
+  let a;
+  try{a=await rpBackend().apply(P.id,picks);}
+  catch(e){const m=String(e?.message||e);if(my===RP.seq){RP.busy=false;RP.err=m;rpBar();}log.warn('replace','apply failed',{ms:Math.round(performance.now()-t0)});return{error:'Nothing was replaced: '+m};}
+  /* the review was left while it wrote (a new search): the files are still refreshed and the counts answered */
+  const gone=my!==RP.seq;if(!gone)RP.busy=false;
+  /* the user's own Apply uses up a pending spoken approval for this review */
+  if(NAP.apr&&String(NAP.apr.key).startsWith('replace|'))NAP.apr=null;
+  const by=new Map(a.files.map(x=>[FS.norm(x.path),x]));
+  for(const f of P.ok){const d=by.get(FS.norm(f.path));f.st=d?d.st:'skip';if(f.st!=='done')f.on=new Set();}
+  for(const x of a.files)if(x.st==='done'){SP_TEXT.delete(x.path);fileChanged(x.path);if(REAL)refreshFor(x.path);}
+  const left=a.files.filter(x=>x.st!=='done'&&x.st!=='none');
+  const res={files:a.written,matches:a.matches,left:left.length,skipped};
+  log.info('replace','applied',{via,files:a.written,matches:a.matches,left:left.length,ms:Math.round(performance.now()-t0)});
+  if(!gone){RP.done=res;rpDraw();rpBar();}
+  return{ok:true,...res};
+}
+/* puts back what the last replace wrote (files changed since are named and left alone) */
+async function rpUndo(){
+  if(RP.busy)return{error:'A replace is still running.'};
+  const t0=performance.now();RP.busy=true;
+  let u;
+  try{u=await rpBackend().undo();}catch(e){RP.busy=false;const m='Undo failed: '+String(e?.message||e);toast(m);return{error:m};}
+  RP.busy=false;
+  for(const x of u.files)if(x.st==='done'){SP_TEXT.delete(x.path);fileChanged(x.path);if(REAL)refreshFor(x.path);}
+  const left=u.files.filter(x=>x.st!=='done').map(x=>rpNameOf(x.path));
+  log.info('replace','undone',{files:u.written,left:left.length,ms:Math.round(performance.now()-t0)});
+  if(u.written||left.length)toast((u.written?'Undone: '+rpS(u.written,'file is','files are')+' back as they were.':'Nothing was put back.')+(left.length?' Changed since, left as they are: '+left.slice(0,3).join(', ')+(left.length>3?' and '+(left.length-3)+' more':'')+'.':''),4200);
+  else toast('Nothing to undo.');
+  if(RP.done)rpExit();
+  return{ok:true,written:u.written,left:left.length};
+}
+/* Nova's review: the bar filled as asked, the search run to its end, then the review; {} when it is open */
+const NOVA_RP_MS=15000;
+async function rpStart(o,rep,ctx){
+  spBuild();if(SP.open&&SP.mention)spClose(true);
+  /* the review is the user's: it stays open through Nova's other calls (novaSearchDone) */
+  NOVA.spMine=false;
+  Object.assign(SP.st,{q:o.q,cs:o.cs,ww:o.ww,rx:o.rx,inc:o.inc,exc:'',scope:o.scope});spSyncFilters();
+  SP.rpIn.value=rep;
+  if(!SP.open)spOpen('content');else{if(SP.mode!=='content')spMode('content');SP.inp.value=o.q;SP.c.run(true);}
+  if(!SP.open)return{error:'The search bar could not open.'};
+  const end=performance.now()+novaLeft(ctx,NOVA_RP_MS);
+  while(!SP.c.state.done&&SP.open&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);
+  if(ctx.cancelled)return novaOff;
+  if(!SP.open)return{error:'The search bar was closed.'};
+  const s=SP.c.state;
+  if(!s.done)return{error:'The search is still running; ask again once the search bar shows every match.'};
+  if(!s.matches)return{answer:{ok:true,said:'No file'+o.where+' has that text, so nothing to replace.'}};
+  if(s.capped||s.timedOut)return{error:'Too many matches to replace at once. Narrow it to a project or a folder.'};
+  const r=await rpOpen();if(r.error)return r;
+  return{};
+}
+const rpLive=key=>RP.on&&!RP.done&&!RP.busy&&RP.key===key&&SP.open;
 
 /* ==================== mission control strip ==================== */
 function renderStrip(){
@@ -14239,6 +14609,9 @@ function tauriDesktop(){
       indexQuery:(q,limit,recent)=>call('index_query',{q,limit,recent}),indexInfo:()=>call('index_info'),
       grepStart:(opts,onEvent)=>{const ch=new Channel();ch.onmessage=onEvent;return call('grep_start',{opts,onEvent:ch});},
       grepCancel:id=>call('grep_cancel',{id}),
+      /* replace in files (replace.rs): the review's plan of the search's files, the apply of the ticked lines, Undo */
+      replacePlan:(opts,replace,files)=>call('replace_plan',{opts,replace,files}),replaceApply:(id,picks)=>call('replace_apply',{id,picks}),
+      replaceUndo:()=>call('replace_undo'),
       /* clone from GitHub: reading what was typed, a clone (into dest\name; name null: the repo's) streamed over a
          Channel, cancelling it; the wizard's destination checks, the user's repos (gh repo list), one repo (gh repo
          view) and Windows' folder picker (null: closed without a pick) */
@@ -18740,6 +19113,9 @@ const SEE_SCROLLS=[
   {sel:'.ck-files',minor:true,name:()=>'changed files'},
   {sel:'.ck-step .co',minor:true,name:()=>'step output'},
   {sel:'.sp-code',minor:true,name:()=>'search preview'},
+  /* replace in files: the review's changes (the region's main area while it shows) and its file list */
+  {sel:'.sp-rhunks',name:()=>'changes to review'},
+  {sel:'.sp-rl',minor:true,name:()=>'files to change'},
   {sel:'.mx .jlog,.mx .wdiff',minor:true,name:()=>'job or watch log'},
   {sel:'.wv-sb,.wv-list,.wv-rm',name:()=>'preview strip'},
   {sel:'.wn-body',name:()=>"what's new"},
@@ -19432,6 +19808,56 @@ Object.assign(NOVA_MAP,{
     decl:{description:"A project's git, as the window git menu. branches: its local branches, the current one marked. pull: fetch and fast-forward. switch: checks out branch. pull and switch ask the user's approval first. The project, else the window's, else the front window's.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['pull','switch','branches']},project:{type:'string'},window:{type:'string'},branch:{type:'string'}},required:['action']}},
     run:(a,ctx)=>novaMapGit(a,ctx)}});
+
+/* ---- the map's entry replace_in_files (spec 2026-12-09, piece 6; the look is round 60 C) ----
+   find and replace (and project or folder, case, word, regex, include, as the search bar takes them): the first call
+   fills the search bar, runs the search to its end and opens the review (rpStart); it answers the counts with
+   needs_approval (verb replacing), keyed on the exact find, replacement, folder and options, so an approval never
+   runs another replace. The same call again, approved, applies what is ticked in that review (the user may untick
+   lines first, or click Apply: then the approval is used up). A review closed or changed meanwhile refuses. undo:true
+   is Undo (rpUndo), at once. The answers carry counts only: no file names or text from the files reach Gemini. Both
+   worlds (the demo replaces in its sample files). Logs: helm_tool's line only; never the find text or the replacement. */
+async function novaReplace(a,ctx){
+  if(a.undo===true){
+    const u=await rpUndo();if(u.error)return u;
+    if(!u.written&&!u.left)return{ok:true,said:'Nothing to undo: no replace ran in this run, or it was undone already.'};
+    return{ok:true,said:(u.written?'Put back '+novaS(u.written,'file','files')+'.':'Nothing was put back.')+(u.left?' '+(u.left===1?'1 file was changed since, so it was left as it is.':u.left+' files were changed since, so they were left as they are.'):''),count:u.written};}
+  const find=novaStr(a.find).slice(0,500),rep=typeof a.replace==='string'?a.replace.slice(0,500):'';
+  if(!find)return{error:'Say what text to find.'};
+  if(!rep)return{error:'Say what to replace it with.'};
+  if(dialogOpen)return{error:novaBusy};
+  if(PF.el)return{error:'Settings is open, and the search bar never opens over it. Close Settings first.'};
+  let dir=spRoot(),where='',scope={type:'root'};
+  if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;dir=m.item;where=' in '+m.label;scope={type:'project',path:m.item};}
+  else if(novaStr(a.folder)){const f=await novaItem(a.folder,'folder',ctx,{root:true});if(f.error)return f;
+    if(!isRoot(f.item.path)){dir=f.item.path;where=' in '+f.label;scope={type:'folder',path:dir};}}
+  if(ctx.cancelled)return novaOff;
+  const o={q:find,cs:a.case===true,ww:a.word===true,rx:a.regex===true,inc:novaStr(a.include).slice(0,300),scope,where};
+  const key='replace|'+JSON.stringify([find,rep,FS.norm(dir),o.cs,o.ww,o.rx,o.inc]);
+  if(!rpLive(key)){
+    /* a new review gets its own approval: one given for an earlier review of the same words is dropped */
+    if(NAP.apr&&NAP.apr.key===key)NAP.apr=null;
+    if(dialogOpen)return{error:novaBusy};
+    const r=await rpStart(o,rep,ctx);if(r.error||r===novaOff)return r;if(r.answer)return r.answer;
+    RP.key=key;}
+  const t=rpTotals(),blk=RP.plan.blk.length,cant=blk?' '+novaS(blk,'file cannot','files cannot')+' change and '+(blk===1?'is':'are')+' left out.':'';
+  if(!t.on)return{error:(RP.plan.ok.length?'Nothing is ticked in the review.':'No file with that text can change.')+cant};
+  const counts=novaS(t.on,'change','changes')+' in '+novaS(t.fs,'file','files')+where+'.'+cant;
+  const g=await novaApprove(ctx,{tool:'helm_tool',key,act:'replacing in '+novaS(t.fs,'file','files'),words:novaSubject(novaWordsOf('replacing in '+novaS(t.fs,'file','files')),t.fs)});
+  if(g){if(g.needs_approval)g.said='The review in the search bar shows '+counts+' '+g.said+' The user can untick lines there, or click Apply.';return g;}
+  if(!rpLive(key))return{error:'The review was closed or changed, so nothing was replaced.'};
+  const x=await rpApply('nova');if(x.error)return x;
+  const left=x.left?' '+(x.left===1?'1 file was changed since the review, so it was left as it is.':x.left+' files were changed since the review, so they were left as they are.'):'';
+  if(!x.files)return{error:'Nothing was replaced.'+left};
+  return{ok:true,said:'Replaced '+novaS(x.matches,'match','matches')+' in '+novaS(x.files,'file','files')+'.'+left+' Undo is on screen.',count:x.matches};
+}
+Object.assign(NOVA_MAP,{
+  replace_in_files:{line:'replace text in files after a review the user approves, or undo it',nd:'Replace in files',main:'find',
+    decl:{description:"Replaces text in the files under the sidebar folder (or one project's or folder's), as search in files finds it. The first call opens the review in the search bar (Before and After, files that cannot change listed) and asks the user's approval; the same call again replaces what is ticked there. undo:true puts back what the last replace changed.",
+      parameters:{type:'object',properties:{find:{type:'string'},replace:{type:'string'},project:{type:'string'},folder:{type:'string'},
+        case:{type:'boolean',description:'Match case'},word:{type:'boolean',description:'Whole word'},regex:{type:'boolean',description:'find is a regular expression; replace may use $1'},
+        include:{type:'string',description:'Globs, comma separated'},undo:{type:'boolean'}}}},
+    run:(a,ctx)=>novaReplace(a,ctx)}});
 
 /* ==================== Nova's flows: ship, scripts, media ====================
    Full tools for the frequent flows (spec 2026-12-09, piece 3). ship {action: status|run|hand, project?, message?}:

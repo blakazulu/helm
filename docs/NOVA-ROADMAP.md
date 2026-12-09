@@ -114,6 +114,7 @@ Eval checkpoint 2 (2026-12-09, the moves and the map): catalog 15,349 characters
 - **Drag what the mouse drags**: move and resize a window, reorder tabs, drag files in the sidebar, as named moves ("make the Claude window wider", "move dagi to the right half"), never raw coordinates. **M**
 - **A coverage check.** An e2e test walks Helm's controls (buttons, menu items, switches, fields) and fails when one has no name Nova can reach, so new features cannot leave her behind. **S** **Built 2026-12-09** (`e2e/tests/nova-coverage.spec.ts`: also a control in no region, a scroll area with no name and a right-click target whose menu she cannot read; it runs at the next installer build).
 - **Why is my PC slow?** Top processes, CPU, GPU and temperature from Helm's machine strip; power presets ask first, as in Helm today. **S** **Built 2026-12-09** (the map's `machine` entry: summary, processes, slow with what stands out; it never ends a program). The same round added the map entries `pin`, `file_menu`, `diff`, `recent` and `zoom` (catalog 17,868 characters).
+- **Replace in files.** **Built 2026-12-09** (round 60 C, side by side; the map's `replace_in_files`: the first call opens the review and asks "I approve replacing", the approved call replaces what is ticked there and answers counts, `undo:true` puts it back; catalog 18,156 characters). **M**
 - **Web answers.** General questions and current facts through Google Search grounding: an answer, not control. Check the current free allowance before building. **M**
 
 ## Next: safety and understanding

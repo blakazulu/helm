@@ -67,7 +67,7 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     for (const k of await js<string[]>(page, 'Object.keys(NOVA_MAP)')) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git (2026-12-09)
+    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files (2026-12-09)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
   });
   // without entries the head ends as a sentence, never in a bare "Map:"

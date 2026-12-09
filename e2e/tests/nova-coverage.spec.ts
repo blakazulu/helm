@@ -19,7 +19,8 @@ import { mediaFiles } from '../fixtures/media';
  * region; "other" is the region of nothing); seeScrollAreas() lists every shown element that scrolls up or down,
  * with its SEE_SCROLLS name or ''; seeMenuOpen right-clicks as use_helm's menu does and answers the menu that opened,
  * which seeMenuGroup reads. The states each test walks: the board with every window kind, the sidebar and its menus,
- * Settings on every section of this world, the Control center, Ship, the cockpit, the peek, the search bar, the
+ * Settings on every section of this world, the Control center, Ship, the cockpit, the peek, the search bar (and its
+ * replace review), the
  * window bar's and the board's menus. The tables: every NOVA_MAP entry has a line, a schema and a run. That every
  * KEYS id is runnable or accounted for is checked in nova-acts.spec.ts (not repeated here).
  *
@@ -213,7 +214,14 @@ bodies.push(['the search bar in both modes, with results', async (page, w, sandb
   await type(s.contentQuery);
   await expect.poll(() => js<number>(page, "SP.el.querySelectorAll('.sp-vs *').length"), { timeout: 20_000 }).toBeGreaterThan(0);
   await clean(page, 'the search bar, search in files with results');
-  await js(page, 'spClose(true);true');
+  // replace in files (round 60 C): the Replace field, then the review side by side (never applied here)
+  await call(page, "r=>{SP.rpIn.value=r;SP.rpIn.dispatchEvent(new Event('input',{bubbles:true}));return true}", 'zqCoverage');
+  await expect.poll(() => js<boolean>(page, "!SP.fbar.querySelector('[data-rv=go]').disabled"), { timeout: 20_000 }).toBe(true);
+  await clean(page, 'the search bar, a replacement typed');
+  await js(page, 'rpOpen();true');
+  await expect.poll(() => js<string>(page, 'SP.el.dataset.rv'), { timeout: 20_000 }).toBe('review');
+  await clean(page, 'the search bar, a replace review');
+  await js(page, "rpExit();SP.rpIn.value='';rpBar();spClose(true);true");
 }]);
 
 bodies.push(["the window bar's right-click menu and the board's", async (page, w) => {

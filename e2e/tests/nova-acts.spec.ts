@@ -143,7 +143,7 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   const cp = tools.find((t) => t.name === 'close_panel')!;
   expect(cp.parameters.properties.what.enum).toEqual(expect.arrayContaining(['settings', 'ship', 'control_center', 'search', 'peek']));
   // compact: the whole catalog stays far under Rust's 32 KB cap. Measured as the app sends it (its app-only actions
-  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE, 14,418 with see_helm and use_helm, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool (its map empty; the limit rose to 20,000 for the map, 2026-12-09), 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the first map entries, 18,070 with reopen, terminal and git
+  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE, 14,418 with see_helm and use_helm, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool (its map empty; the limit rose to 20,000 for the map, 2026-12-09), 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the first map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files
   const appTools = await js<{ name: string }[]>(page, 'novaTools(true)');
   expect(JSON.stringify(appTools).length).toBeLessThan(20_000);
   expect(JSON.stringify(appTools).length).toBeGreaterThanOrEqual(JSON.stringify(tools).length);
@@ -695,7 +695,7 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   expect(by.send_to_claude.description).toMatch(/already open/);
   expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();
-  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git (2026-12-09)
+  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git, 18,156 with replace_in_files (2026-12-09)
   expect(JSON.stringify(await js(page, 'novaTools(true)')).length).toBeLessThan(20_000);
   expect(errors).toEqual([]);
 }]);
@@ -1296,7 +1296,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(by.delete_items.description).toContain('Recycle Bin (never deletes for good)');
     expect(by.search_in_files.parameters.properties.folder.type).toBe('string');
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
-    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git on 2026-12-09
+    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files on 2026-12-09
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
     expect(app.consoleErrors).toEqual([]);
