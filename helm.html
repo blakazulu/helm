@@ -6902,7 +6902,8 @@ function mediaPlayer(m,isV){
   const p={ev,el:m,kind:isV?'video':'audio',
     get t(){return m.currentTime;},get dur(){return dur();},get playing(){return!m.paused&&!m.ended;},get rate(){return m.playbackRate;},get loop(){return m.loop;},
     get volume(){return m.volume;},get muted(){return m.muted;},get fps(){return fps;},get frame(){return Math.floor(m.currentTime*(fps||30)+1e-3);},
-    play(){if(dead)return;if(m.ended||m.currentTime>=dur()-.01)m.currentTime=0;m.play().catch(e=>{if(!dead&&e?.name!=='AbortError')ev.emit('error',e);});},
+    /* resolves true once it plays, false when the browser refused or it stopped first (callers may ignore it) */
+    play(){if(dead)return Promise.resolve(false);if(m.ended||m.currentTime>=dur()-.01)m.currentTime=0;return m.play().then(()=>true,e=>{if(!dead&&e?.name!=='AbortError')ev.emit('error',e);return false;});},
     pause(){m.pause();},toggle(){p.playing?p.pause():p.play();},
     seek(x){m.currentTime=clamp(0,x,dur()||0);ev.emit('time');},
     step(n){p.pause();const f=fps||30,last=Math.max(0,Math.ceil(dur()*f)-1);p.seek((clamp(0,p.frame+n,last)+.5)/f);},
@@ -19241,7 +19242,7 @@ Object.assign(NOVA_TOOLS,{
    on each, once, now (the user, 2026-12-09: no sync). next and previous (novaMediaStep): the folder's video and audio
    files in the sidebar's order, never wrapping. compare: two files as file windows side by side (arrange's only).
    One window sets ctx.win (the pointing thread); new windows ping themselves. The log: novaRunTool's fixed name. */
-const NOVA_MEDIA_ACTS=['play','pause','seek','speed','loop','frame','mute','next','previous','compare'],NOVA_MEDIA_KINDS=new Set(['video','audio']);
+const NOVA_MEDIA_WAIT=3000,NOVA_MEDIA_ACTS=['play','pause','seek','speed','loop','frame','mute','next','previous','compare'],NOVA_MEDIA_KINDS=new Set(['video','audio']);
 /* "90", "1:30", "1:02:03", "90s", start, end: seconds (end is dur); null when it is no time */
 function novaMediaTime(v,dur){
   const s=(typeof v==='number'?String(v):novaStr(v)).toLowerCase().replace(/^the\s+/,'');
@@ -19314,12 +19315,16 @@ async function novaMedia(a,ctx){
   const x=novaMediaTargets(a,act==='play'||act==='pause'||act==='seek');if(x.error)return x;
   const ps=x.list,m=ps[0].p,in2=ps.length>1?' in '+novaWinsSay(x.ts):'';
   if(x.ts.length===1&&ctx)ctx.win=x.ts[0];
-  if(act==='play'){ps.forEach(p=>p.p.play());
-    /* a play the browser refused (no click in the page yet) leaves it paused at once: never say Playing then */
-    if(ps.some(p=>!p.p.playing))return{error:'Playback did not start'+in2+'. Press play there.'};
+  if(act==='play'){
+    /* a play the browser refuses (no click in the page yet) rejects later: wait for every answer (bounded), never say
+       Playing then; one still starting when the wait ends counts by its state */
+    const r=await Promise.race([Promise.all(ps.map(p=>p.p.play())),ckSleep(novaLeft(ctx,NOVA_MEDIA_WAIT)).then(()=>null)]);
+    if(ctx?.cancelled)return novaOff;
+    if((r&&r.includes(false))||ps.some(p=>!p.p.playing))return{error:'Playback did not start'+in2+'. Press play there.'};
     return{ok:true,said:'Playing'+in2+'.'};}
   if(act==='pause'){ps.forEach(p=>p.p.pause());return{ok:true,said:'Paused'+in2+'.'};}
   if(act==='seek'){
+    if(ps.some(p=>!(p.p.dur>0)))return{error:'Its length is not known yet. Try again in a moment.'};
     const to=typeof a.to==='number'||novaStr(a.to),by=a.by==null||a.by===''?null:Number(a.by);
     if(to){if(novaMediaTime(a.to,0)==null)return{error:'Say a time like 90, 1:30, start or end.'};ps.forEach(p=>p.p.seek(novaMediaTime(a.to,p.p.dur)));}
     else if(by!=null&&isFinite(by))ps.forEach(p=>p.p.seek(p.p.t+by));

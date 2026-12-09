@@ -522,6 +522,10 @@ mbodies.push(['media play, pause, seek, speed, frame', async (page, errors, w, s
   expect((await media(page, { action: 'frame' })).ok).toBe(true);
   expect(await js(page, `${P}.playing`)).toBe(false);
   expect(await media(page, { action: 'pause' })).toEqual({ ok: true, said: 'Paused.' });
+  // a play the browser refuses later (paused goes false at once, the promise rejects after): an error, never "Playing."
+  await js(page, `(()=>{const m=${P}.el;m.play=function(){HTMLMediaElement.prototype.play.call(m).catch(()=>{});return new Promise((_,no)=>setTimeout(()=>{HTMLMediaElement.prototype.pause.call(m);no(new DOMException('blocked','NotAllowedError'));},50));};return true})()`);
+  expect(await media(page, { action: 'play' })).toEqual({ error: 'Playback did not start. Press play there.' });
+  await js(page, `delete ${P}.el.play;true`);
   expect(await media(page, { action: 'loop' })).toEqual({ ok: true, said: 'Loop is on.' });
   expect(await media(page, { action: 'loop', to: 'off' })).toEqual({ ok: true, said: 'Loop is off.' });
   expect((await media(page, { action: 'seek', to: 'soon' })).error).toBe('Say a time like 90, 1:30, start or end.');
