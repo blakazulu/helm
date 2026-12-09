@@ -56,7 +56,7 @@ bodies.push(['the catalog has see_helm and use_helm, short', async (page, errors
   expect(by.see_helm.parameters.properties.folder.type).toBe('string');
   expect(by.use_helm.parameters.required).toEqual(['action']);
   for (const t of ['see_helm', 'use_helm']) expect(JSON.stringify(by[t]).length, t).toBeLessThan(1_200);
-  // the whole catalog stays under 20,000 characters (14,418 with these two on 2026-12-08, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media on 2026-12-09)
+  // the whole catalog stays under 20,000 characters (14,418 with these two on 2026-12-08, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries on 2026-12-09)
   expect(JSON.stringify(tools).length).toBeLessThan(20_000);
   expect(errors).toEqual([]);
 }]);

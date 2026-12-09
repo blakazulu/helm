@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
@@ -10,10 +11,17 @@ import { expect, test } from '../fixtures';
  * two close answer choices, none "No such tool. The map lists them." A KEYS id answers its label and "Run it with
  * helm_action". The tests add their own entries to NOVA_MAP (names starting __) and take them out after. They call
  * novaRunTool directly, as Rust's 'tool' event does, in the app and in the demo.
+ *
+ * The map's entries (piece 4): machine (summary, processes, slow; names only, never paths; never ends a program),
+ * pin (the open peek or a named file), file_menu (the terminal link menu's items; Explorer and open in its app are app
+ * only, so the demo refuses just those; the clipboard is a stub, never the Windows one), diff (the peek on Diff, or
+ * the open window switched to it), recent (RECENT, newest first; open the newest still there) and zoom (Helm's text
+ * size, a picture or PDF). Each answers its schema on details. App files: the sandbox's alpha (README.md modified,
+ * notes.txt new, src/app.js unchanged); demo: nebula-app (src/server.ts modified, scripts/seed.js new).
  */
 
 type World = 'app' | 'demo';
-type Body = (page: Page, errors: string[], w: World) => Promise<void>;
+type Body = (page: Page, errors: string[], w: World, sandbox: string) => Promise<void>;
 const bodies: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 type Answer = {
@@ -53,7 +61,7 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     for (const k of await js<string[]>(page, 'Object.keys(NOVA_MAP)')) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,349 characters with helm_tool's head and no entries (2026-12-09)
+    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries (2026-12-09)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
   });
   // without entries the head ends as a sentence, never in a bare "Map:"
@@ -162,13 +170,204 @@ bodies.push(['a shortcut id: details from its label, a run points to helm_action
   expect(errors).toEqual([]);
 }]);
 
-test.describe('Nova tool map (app)', { tag: ['@app', '@nova', '@hotkeys'] }, () => {
+/* ---- the map's entries ---- */
+const entry = (page: Page, tool: string, args: Record<string, unknown>) => map(page, { tool, args: JSON.stringify(args) });
+/** A file of the world: its absolute path and how Nova names it (from the sidebar folder). */
+const file = (w: World, sandbox: string, app: string, demo: string) =>
+  w === 'app' ? { abs: path.join(sandbox, ...app.split('/')), say: app } : { abs: '~/Code/' + demo, say: demo };
+async function clean(page: Page) {
+  await js(page, "closePeek(true);for(const t of [...tiles])if(t.kind==='file'||t.__mapTest)closeTile(t);true");
+  await expect.poll(() => js<boolean>(page, "!peek&&!tiles.some(t=>t.kind==='file')")).toBe(true);
+}
+
+bodies.push(['every entry has a line, a decl and a run; details answer its schema', async (page, errors) => {
+  await ready(page);
+  const rows = await js<{ k: string; line: boolean; decl: boolean; run: boolean; schema: string }[]>(page,
+    "Object.keys(NOVA_MAP).map(k=>{const e=NOVA_MAP[k];return{k,line:typeof e.line==='string'&&!!e.line,decl:!!e.decl&&typeof e.decl.description==='string'&&!!e.decl.parameters,run:typeof e.run==='function',schema:novaMapSchema(e)}})");
+  for (const n of ['machine', 'pin', 'file_menu', 'diff', 'recent', 'zoom']) expect(rows.map((r) => r.k)).toContain(n);
+  for (const r of rows) {
+    expect(r.line && r.decl && r.run, r.k).toBe(true);
+    // novaResult keeps 1,500 characters of parameters: every schema fits whole
+    expect(r.schema.length, r.k).toBeLessThanOrEqual(1500);
+    const d = await map(page, { tool: r.k, details: true });
+    expect(d.ok, r.k).toBe(true);
+    expect(d.tool).toBe(r.k);
+    expect(d.parameters).toBe(r.schema);
+    expect(JSON.parse(d.parameters!).type).toBe('object');
+  }
+  // fields sent as null count as left out: the entry never sees them; a required one is still named
+  await withEntries(page, { __keys: TEST_ENTRY.replace("run:a=>{", "run:a=>{return{ok:true,said:Object.keys(a).join(',')};") }, async () => {
+    expect((await map(page, { tool: '__keys', args: '{"what":"a","n":null,"name":null}' })).said).toBe('what');
+    expect((await map(page, { tool: '__keys', args: '{"what":null}' })).error).toBe('__keys: what is needed.');
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['machine: summary, processes and what stands out', async (page, errors, w) => {
+  await ready(page);
+  await expect.poll(() => js<boolean>(page, '!!MC.b&&!!MC.info'), { timeout: 15_000 }).toBe(true);
+  const sum = await entry(page, 'machine', {});
+  expect(sum.ok, JSON.stringify(sum)).toBe(true);
+  expect(sum.said).toContain('CPU');
+  expect(sum.said).toContain('RAM');
+  expect((await entry(page, 'machine', { what: 'summary' })).said).toMatch(/^CPU \d+%, RAM [\d.]+ of \d+ GB/);
+  const pr = await entry(page, 'machine', { what: 'processes' });
+  expect(pr.ok, JSON.stringify(pr)).toBe(true);
+  expect(pr.items!.length).toBeGreaterThan(0);
+  for (const it of pr.items!) {
+    expect(it).toMatch(/^(CPU|RAM): /);
+    // names only, never paths
+    expect(it, it).not.toMatch(/[\\/]/);
+  }
+  if (w === 'demo') expect(pr.items!.some((x) => x.includes('python.exe'))).toBe(true);
+  // a busy PC (the sample stubbed): what stands out names it; nothing is ended
+  await js(page, `window.__mcS=MC.b.sample;window.__mcK=MC.b.kill;window.__kills=0;MC.b.kill=async()=>{__kills++;return{ended:0}};
+    MC.b.sample=async()=>({cpu:95,ramUsed:MC.info.ramTotal*.9,ramTotal:MC.info.ramTotal,gpu:MC.info.gpu?{load:96,vramUsed:MC.info.gpu.vramTotal/2,vramTotal:MC.info.gpu.vramTotal,temp:60,powerW:100}:null});
+    true`);
+  try {
+    // a sample already on its way (the real one) lands first; then the next is the stub's
+    await expect.poll(() => js<boolean>(page, '!MC.inFlight')).toBe(true);
+    await js(page, 'MC.at=0;true');
+    const slow = await entry(page, 'machine', { what: 'slow' });
+    expect(slow.ok, JSON.stringify(slow)).toBe(true);
+    expect(slow.said).toMatch(/^CPU 95%, RAM/);
+    expect(slow.said).toContain('What stands out: ');
+    expect(slow.said).toContain('the CPU is at 95%');
+    expect(slow.said).toContain('RAM is 90% full');
+    if (await js<boolean>(page, '!!MC.info.gpu')) expect(slow.said).toContain('the GPU is at 96%');
+    if (w === 'demo') expect(slow.said).toMatch(/the GPU is at 96% \(python\.exe holds the most VRAM/);
+    expect(slow.items!.length).toBeGreaterThan(0);
+    expect(await js<number>(page, '__kills')).toBe(0);
+  } finally {
+    await js(page, 'MC.b.sample=__mcS;MC.b.kill=__mcK;MC.at=0;true');
+  }
+  expect(await js(page, `ndWords('helm_tool',{tool:'machine',args:'{"what":"slow"}'})`)).toEqual({ label: 'Machine', arg: 'slow' });
+  // the log names the entry, never a process
+  expect(await js<boolean>(page, "log.text().includes('python.exe')")).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['pin: the open peek, or a named file, becomes a window', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await clean(page);
+  const f = file(w, sandbox, 'alpha/src/app.js', 'nebula-app/src/index.ts');
+  await js(page, `openPeek(${JSON.stringify(f.abs)}).then(()=>true)`);
+  await expect.poll(() => js<boolean>(page, '!!peek')).toBe(true);
+  const r = await entry(page, 'pin', {});
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(r.said).toMatch(/^Pinned .*app\.js|^Pinned .*index\.ts/);
+  expect(await js<boolean>(page, `!peek&&tiles.some(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(${JSON.stringify(f.abs)}))`)).toBe(true);
+  // the same file again: it is on the board already, and the answer is about that window
+  expect((await entry(page, 'pin', { file: f.say })).said).toContain('is on the board already');
+  // no peek and no file
+  expect((await entry(page, 'pin', {})).error).toBe('No peek is open. Say which file to pin.');
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['file_menu: copy path, terminal and sidebar; Explorer and open in its app are app only', async (page, errors, w, sandbox) => {
+  await ready(page);
+  const f = file(w, sandbox, 'alpha/README.md', 'nebula-app/README.md');
+  // a stub, never the Windows clipboard (only clipboard.spec.ts writes it)
+  await js(page, "window.__clip=null;window.__clipW=navigator.clipboard?.writeText;if(navigator.clipboard)navigator.clipboard.writeText=t=>{__clip=t;return Promise.resolve()};true");
+  try {
+    const c = await entry(page, 'file_menu', { file: f.say, do: 'copy_path' });
+    expect(c.ok, JSON.stringify(c)).toBe(true);
+    expect(c.said).toMatch(/^Copied the path of .*README\.md\.$/);
+    expect(await js<string>(page, '__clip')).toBe(f.abs);
+    // the path never reaches the log
+    expect(await js<boolean>(page, `log.text().includes(${JSON.stringify(f.abs)})`)).toBe(false);
+  } finally {
+    await js(page, 'if(navigator.clipboard&&__clipW)navigator.clipboard.writeText=__clipW;true');
+  }
+  const n = await js<number>(page, 'tiles.length');
+  const t = await entry(page, 'file_menu', { file: f.say, do: 'terminal' });
+  expect(t.ok, JSON.stringify(t)).toBe(true);
+  expect(await js<number>(page, 'tiles.length')).toBe(n + 1);
+  expect(await js<string>(page, 'FS.norm(tiles[tiles.length-1].cwd)')).toBe(await js<string>(page, `FS.norm(FS.parent(${JSON.stringify(f.abs)}))`));
+  await js(page, 'tiles[tiles.length-1].__mapTest=true;true');
+  const s = await entry(page, 'file_menu', { file: f.say, do: 'sidebar' });
+  expect(s.ok, JSON.stringify(s)).toBe(true);
+  expect(s.said).toContain('in the sidebar');
+  expect((await entry(page, 'file_menu', { file: f.say, do: 'print' })).error).toMatch(/^file_menu: do must be one of copy_path, explorer/);
+  if (w === 'demo') {
+    expect(await entry(page, 'file_menu', { file: f.say, do: 'explorer' })).toEqual({ error: 'Only in the Helm app.' });
+    expect(await entry(page, 'file_menu', { file: f.say, do: 'open_app' })).toEqual({ error: 'Only in the Helm app.' });
+  }
+  // a folder has no app of its own (the app; in the demo open_app refuses first)
+  if (w === 'app') expect((await entry(page, 'file_menu', { file: 'alpha/src', do: 'open_app' })).error).toContain('is a folder');
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['diff: the peek on Diff, or the open window switched to it', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await clean(page);
+  const f = file(w, sandbox, 'alpha/README.md', 'nebula-app/src/server.ts');
+  if (w === 'app') await js(page, `refreshFor(${JSON.stringify(path.join(sandbox, 'alpha'))}).then(()=>true)`);
+  await expect.poll(() => js<boolean>(page, `!!chgOf(${JSON.stringify(f.abs)})`), { timeout: 15_000 }).toBe(true);
+  const r = await entry(page, 'diff', { file: f.say });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  expect(r.said).toMatch(/^The diff of .* is open\.$/);
+  expect(await js<string>(page, 'peek&&peek.v.tab')).toBe('Diff');
+  await js(page, 'closePeek(true);true');
+  // a window of it: that window switches to Diff
+  await js(page, `window.__dw=openFileTile(${JSON.stringify(f.abs)});__dw.view.ready.then(()=>true)`);
+  expect((await entry(page, 'diff', { file: f.say })).ok).toBe(true);
+  expect(await js<string>(page, '__dw.view.tab')).toBe('Diff');
+  expect(await js<boolean>(page, '!peek')).toBe(true);
+  // no changes, and a new file
+  const same = file(w, sandbox, 'alpha/src/app.js', 'nebula-app/src/index.ts');
+  expect((await entry(page, 'diff', { file: same.say })).error).toMatch(/has no changes since the last commit\.$/);
+  const fresh = file(w, sandbox, 'alpha/notes.txt', 'nebula-app/scripts/seed.js');
+  expect((await entry(page, 'diff', { file: fresh.say })).error).toMatch(/is new: it is not in the last commit/);
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['recent: lists the files opened lately and opens the last one', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await clean(page);
+  const f = file(w, sandbox, 'alpha/src/app.js', 'nebula-app/src/index.ts');
+  await js(page, `openPeek(${JSON.stringify(f.abs)}).then(()=>{closePeek(true);return true})`);
+  const l = await entry(page, 'recent', {});
+  expect(l.ok, JSON.stringify(l)).toBe(true);
+  expect(l.items![0].replace(/\\/g, '/')).toBe(f.say);
+  expect(await js<boolean>(page, '!peek')).toBe(true);
+  const o = await entry(page, 'recent', { open: true });
+  expect(o.ok, JSON.stringify(o)).toBe(true);
+  expect(await js<string>(page, 'peek&&FS.norm(peek.path)')).toBe(await js<string>(page, `FS.norm(${JSON.stringify(f.abs)})`));
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['zoom: the text size bigger and back', async (page, errors) => {
+  await ready(page);
+  const s0 = await js<number>(page, 'SET.size');
+  try {
+    await js(page, 'setSize(SET_DEFAULT.size);true');
+    const b = await entry(page, 'zoom', { what: 'bigger' });
+    expect(b.ok, JSON.stringify(b)).toBe(true);
+    expect(await js<number>(page, 'SET.size')).toBe(await js<number>(page, 'SET_DEFAULT.size+1'));
+    expect((await entry(page, 'zoom', { what: 'reset' })).ok).toBe(true);
+    expect(await js<number>(page, 'SET.size')).toBe(await js<number>(page, 'SET_DEFAULT.size'));
+    // a picture or PDF needs one open
+    await clean(page);
+    expect((await entry(page, 'zoom', { what: 'in' })).error).toBe('No file is open in front.');
+  } finally {
+    await js(page, `setSize(${s0});true`);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+const TAGS = ['@nova', '@hotkeys', '@machine', '@sidebar', '@previews', '@git'];
+test.describe('Nova tool map (app)', { tag: ['@app', ...TAGS] }, () => {
   test.describe.configure({ mode: 'serial' });
-  for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+  for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
-test.describe('Nova tool map (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () => {
-  for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+test.describe('Nova tool map (demo)', { tag: ['@demo', ...TAGS] }, () => {
+  for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
   test('app-only entries refuse in the demo', async ({ preview }) => {
     const { page } = preview;
@@ -178,6 +377,11 @@ test.describe('Nova tool map (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, (
       // details still answer: they run nothing
       expect((await map(page, { tool: '__apponly', details: true })).ok).toBe(true);
       expect(await runs(page)).toBe(0);
+      // the demo's catalog and list leave it out; the app's catalog as sent (all) has it
+      const desc = (all: boolean) => js<string>(page, `novaTools(${all}).find(t=>t.name==='helm_tool').description`);
+      expect(await desc(false)).not.toContain('\n__apponly: ');
+      expect(await desc(true)).toContain('\n__apponly: ');
+      expect((await map(page, {})).items).not.toContain('__apponly');
     });
     expect(preview.consoleErrors).toEqual([]);
   });

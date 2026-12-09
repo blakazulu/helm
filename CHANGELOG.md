@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Ask Nova "why is my PC slow?" or "how hot is the GPU?" and she reads Helm's machine numbers and the busiest programs. She can also pin a file to the board, copy a file's path, show it in Explorer or the sidebar, open its folder in a terminal, show a file's diff, open what you had open last, and make the text bigger or smaller.
 - Nova plays your videos and audio: play, pause, jump to a time, change the speed, loop, step a frame, mute, go to the next or previous file in the folder, or put two side by side and play both.
 - Nova knows a project's scripts: "what scripts does helm have?", "run the build", "start the dev server", "which servers are running?", "open it in the preview". Scripts start at once in a terminal you can see; stopping a server asks first.
 - Ask Nova "what's left to push?" or "commit and push helm": she reads the changes, writes a one-line commit message, reads it back to you and pushes once you approve. "Let Claude push it" hands it to a Claude window.
