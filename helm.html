@@ -19941,7 +19941,7 @@ function rpPressAsk(){
     act,words:novaSubject(novaWordsOf(act),t.fs)};
 }
 Object.assign(NOVA_MAP,{
-  replace_in_files:{line:'replace text in files after a review the user approves, or undo it',nd:'Replace in files',main:'find',
+  replace_in_files:{line:'replace in files after the user approves a review, or undo it',nd:'Replace in files',main:'find',
     decl:{description:"Replaces text in the files under the sidebar folder (or one project's or folder's), as search in files finds it. The first call opens the review in the search bar (Before and After, files that cannot change listed) and asks the user's approval; the same call again replaces what is ticked there. undo:true puts back what the last replace changed.",
       parameters:{type:'object',properties:{find:{type:'string'},replace:{type:'string'},project:{type:'string'},folder:{type:'string'},
         case:{type:'boolean',description:'Match case'},word:{type:'boolean',description:'Whole word'},regex:{type:'boolean',description:'find is a regular expression; replace may use $1'},
