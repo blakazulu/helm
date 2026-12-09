@@ -380,11 +380,11 @@ const termDir = (w: World, sandbox: string) => (w === 'app' ? path.join(sandbox,
 /** The newest live window, as a rect. */
 const newest = (page: Page) =>
   js<Rect>(page, "(()=>{const t=tiles.filter(t=>hkLive(t)).at(-1);return{kind:t.kind,cwd:FS.norm(t.cwd||t.path||''),x:t.x,y:t.y,w:t.w,h:t.h}})()");
-/** Closes a window and waits until it has left tiles (its fade takes 190 ms). */
+/** Closes a window and waits until it has left tiles (its fade takes 190 ms). That window itself, not a count:
+ * a window clean() closed just before may still be fading out and leave at the same time. */
 async function closeAndWait(page: Page, expr: string) {
-  const n = await js<number>(page, 'tiles.length');
   await js(page, `closeTile(${expr});true`);
-  await expect.poll(() => js<number>(page, 'tiles.length')).toBe(n - 1);
+  await expect.poll(() => js<boolean>(page, `!tiles.includes(${expr})`)).toBe(true);
 }
 /** A terminal (marked for clean), its shell started: a prompt shown and quiet. */
 async function testTerm(page: Page, cwd: string, rect = { x: 60, y: 70, w: 640, h: 400 }) {
