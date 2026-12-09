@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Ask Nova "what's left to push?" or "commit and push helm": she reads the changes, writes a one-line commit message, reads it back to you and pushes once you approve. "Let Claude push it" hands it to a Claude window.
 - Nova has room for more of Helm: one tool with a short map of the rarer things she can do, which she opens when you ask for one of them.
 - Nova can right-click anything in Helm that has a menu, read its items and pick one; a pick that stops, pulls, switches a branch or pushes asks for your spoken approval first. Her look at Helm also names each button's shortcut, so she can run it directly.
 - Ask Nova to scroll the sidebar, a PDF, the search results or Settings, and she says where she is now: "Page 4 of 12". Ask what is in a project's folder ("what's in helm's src folder?") and she opens it and reads its files.
