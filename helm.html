@@ -298,6 +298,10 @@ kbd{font:calc(10.5px*var(--k)) var(--mono);background:rgba(255,255,255,.08);padd
 svg.links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 svg.links path{fill:none;stroke-width:2;stroke-linecap:round;stroke-dasharray:1 9;animation:flow 1.4s linear infinite;opacity:.9}
 @keyframes flow{to{stroke-dashoffset:-20}}
+/* Settings > Link flow: the same flow in fewer steps a second (28 steps = 20 frames, 14 = 10 frames). Each step moves a dash about 1 px, and the
+   glass blur under the windows is redrawn once per step instead of every frame, which is most of Helm's idle cost */
+html[data-flow=fps20] svg.links path{animation-timing-function:steps(28)}
+html[data-flow=fps10] svg.links path{animation-timing-function:steps(14)}
 .ghost{position:absolute;left:0;top:0;width:500px;height:120px;border-radius:14px;pointer-events:none;opacity:0;background:rgba(10,132,255,.12);box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.7);transition:opacity 160ms ease-out}
 .ghost.on{opacity:1}
 
@@ -3375,8 +3379,9 @@ const CODE_FONTS=[
   {id:'source',name:'Source Code Pro',css:'"Source Code Pro",monospace',gf:'Source+Code+Pro:wght@400;700'},
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
-const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true,nova:true,novaShow:true,novaCaps:true};
+const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,flow:'smooth',detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true,nova:true,novaShow:true,novaCaps:true};
 const HISTORY_OPTS=[1000,2000,5000,10000];
+const FLOW_OPTS=[{id:'smooth',name:'Smooth (default)'},{id:'fps20',name:'20 frames a second'},{id:'fps10',name:'10 frames a second, lightest'}];
 const SET=Object.assign({},SET_DEFAULT,store.get('canvas-terminal-settings')||{});
 const uiFont=()=>UI_FONTS.find(f=>f.id===SET.ui)||UI_FONTS[0];
 const codeFont=()=>CODE_FONTS.find(f=>f.id===SET.code)||CODE_FONTS[0];
@@ -3392,6 +3397,7 @@ async function applySettings(save){
   root.setProperty('--k',String(SET.size/13));root.setProperty('--ui',ui.css);sideSized();pfSync();tbIcon();
   views.forEach(v=>v.inspSync?.(false));
   document.documentElement.classList.toggle('lite',!!SET.lite);
+  document.documentElement.dataset.flow=FLOW_OPTS.some(o=>o.id===SET.flow)?SET.flow:'smooth';
   if(DR?.on)drSize();
   novaApply();
   if(IN_TAURI)frameEffects();
@@ -3902,7 +3908,7 @@ const PF_IC={
  ship:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'};
 /* k: words the left search finds a section by. app: only in the Helm desktop app */
 const PF_SECTIONS=[
- {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance hold tips'},
+ {id:'appearance',name:'Appearance',c:'#0A84FF',ic:'type',k:'interface font typeface text size bigger smaller zoom sample reduce effects blur glass mica performance link flow lines dots frames cpu hold tips'},
  {id:'terminal',name:'Terminal',c:'#30D158',ic:'term',k:'code font monospace terminal history scrollback lines'},
  {id:'search',name:'Search',c:'#66D4CF',ic:'search',k:'search find file names contents shift twice terminal index ripgrep'},
  {id:'shells',name:'Shells',c:'#FF9F0A',ic:'stack',k:'default shell new terminal powershell cmd command prompt bash git wsl'},
@@ -3963,6 +3969,7 @@ const PF_ROW={
  sample:()=>`<div class="pf-sample"><span>Helm keeps your terminals in view.</span><span class="code">PS ~/nebula-app&gt; git status</span></div>`,
  keytips:()=>`<div class="pf-row top"><div class="lb">Hold Ctrl to show shortcut keys<small>Each button shows its key while you hold Ctrl</small></div>${pfSwitch('keytips','Hold Ctrl to show shortcut keys',!KT.off)}</div>`,
  lite:()=>`<div class="pf-row top"><div class="lb">Reduce effects<small>${IN_TAURI?'Turns off the glass blur and Mica, the heaviest things to draw.':'Turns off the glass blur, the heaviest thing to draw.'} Animations stay the same.</small></div>${pfSwitch('lite','Reduce effects',SET.lite)}</div>`,
+ flow:()=>`<div class="pf-row"><div class="lb">Link flow<small>The moving dots on the lines between linked windows. Fewer frames use far less CPU while Helm sits idle.</small></div><select data-set="flow" aria-label="Link flow">${pfOpts(FLOW_OPTS,SET.flow)}</select></div>`,
  code:()=>`<div class="pf-row"><div class="lb">Code font<small>Terminals, the editor and diffs</small></div><select data-set="code" aria-label="Code font">${pfOpts(CODE_FONTS,SET.code)}</select></div>`,
  history:()=>`<div class="pf-row"><div class="lb">Terminal history<small>Lines each terminal keeps to scroll back</small></div><select data-set="history" aria-label="Terminal history">${pfOpts(HISTORY_OPTS.map(n=>({id:n,name:n.toLocaleString('en-US')+' lines'})),SET.history)}</select></div>`,
  shells:()=>{const def=defaultShell().id;
@@ -4016,7 +4023,7 @@ async function hooksUninstall(){
 }
 const convSave=()=>store.set(SHIP_KEY,SHIPCONV);
 function pfGroups(id){
-  return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
+  return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite','flow']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',REAL?['shells','shellsFind']:['shells']]],
     news:[['Versions',['news']]],
     admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaPage']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
@@ -15069,9 +15076,9 @@ function novaFakeVoice(){
 }
 /* ---- the swarm (round 42 A; ported from our mockup, mockups/round42/morph.js) ----
    Each shape is lines of points, so it reads as built, not sprayed. q multiplies the points along every line (novaShape
-   picks the q with the largest point count not over NOVA_N); a is where the points go (an array, or a counter). Shapes: globe, torus, galaxy, nested cubes,
-   rippling sheet (wave), trefoil knot, atom, and round 41 A's dotted gold globe (brahma); the double helix went in round 50
-   (the user, 2026-12-08) */
+   picks the q with the largest point count not over NOVA_N); a is where the points go (an array, or a counter). Shapes: globe, torus, nested cubes,
+   rippling sheet (wave) and round 41 A's dotted gold globe (brahma); the double helix went in round 50
+   (the user, 2026-12-08), the galaxy, trefoil knot and atom in round 62 (the user, 2026-12-09) */
 const NOVA_N=16000,NOVA_TAU=Math.PI*2,NOVA_MORPH=2.2,NOVA_DELAY=.35,NOVA_TRAVEL=NOVA_MORPH-NOVA_DELAY,NOVA_RIPPLE=.36;
 const novaP=(r,lat,lon)=>[r*Math.cos(lat)*Math.cos(lon),r*Math.sin(lat),r*Math.cos(lat)*Math.sin(lon)];
 const NOVA_SHAPES={
@@ -15084,11 +15091,6 @@ const NOVA_SHAPES={
     for(let i=0;i<64;i++){const u=i/64*NOVA_TAU,m=n(48);for(let j=0;j<m;j++)a.push(at(u,j/m*NOVA_TAU));}
     for(let j=0;j<6;j++){const v=j/6*NOVA_TAU,m=n(200);for(let i=0;i<m;i++)a.push(at(i/m*NOVA_TAU,v));}
     return a;},
-  galaxy(q,a=[]){const m=Math.round(900*q),c=Math.round(1200*q);let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
-    for(let arm=0;arm<4;arm++)for(let i=0;i<m;i++){const t=i/m,ang=arm/4*NOVA_TAU+t*NOVA_TAU*1.25,r=.08+t*.95,w=(rnd()-.5)*.12*(1-t*.5);
-      a.push([(r+w)*Math.cos(ang),(rnd()-.5)*.06*(1-t),(r+w)*Math.sin(ang)]);}
-    for(let i=0;i<c;i++){const r=Math.pow(rnd(),2)*.3,th=rnd()*NOVA_TAU,ph=Math.acos(2*rnd()-1);a.push([r*Math.sin(ph)*Math.cos(th),r*Math.cos(ph)*.6,r*Math.sin(ph)*Math.sin(th)]);}
-    return a;},
   cubes(q,a=[]){const E=[[0,1],[1,3],[3,2],[2,0],[4,5],[5,7],[7,6],[6,4],[0,4],[1,5],[2,6],[3,7]],m=Math.round(90*q),c=Math.round(20*q);
     for(const s of [.85,.6,.35]){const V=[];for(let i=0;i<8;i++)V.push([(i&1?1:-1)*s,(i&2?1:-1)*s,(i&4?1:-1)*s]);
       for(const [x,y] of E)for(let k=0;k<m;k++){const t=k/(m-1);a.push(V[x].map((v,d)=>v+(V[y][d]-v)*t));}
@@ -15098,17 +15100,6 @@ const NOVA_SHAPES={
     for(let i=0;i<40;i++){const z=i/39*2-1;for(let j=0;j<m;j++)a.push([(j/(m-1)*2-1)*.95,0,z*.95]);}
     for(let j=0;j<24;j++){const x=j/23*2-1;for(let i=0;i<c;i++)a.push([x*.95,0,(i/(c-1)*2-1)*.95]);}
     return a;},
-  knot(q,a=[]){const m=Math.round(420*q);
-    for(let i=0;i<m;i++){const t=i/m*NOVA_TAU,x=(Math.sin(t)+2*Math.sin(2*t))*.27,y=(Math.cos(t)-2*Math.cos(2*t))*.27,z=-Math.sin(3*t)*.27;
-      for(let k=0;k<16;k++){const v=k/16*NOVA_TAU;a.push([x+.09*Math.cos(v),y+.09*Math.sin(v),z+.09*Math.cos(v+1)]);}}
-    return a;},
-  atom(q,a=[]){const m=Math.round(700*q);
-    for(let o=0;o<3;o++){const tl=o/3*Math.PI,c=Math.cos(tl),s=Math.sin(tl);
-      for(let i=0;i<m;i++){const u=i/m*NOVA_TAU;for(let k=0;k<2;k++){const r=.95+k*.03,x=r*Math.cos(u),y=r*Math.sin(u)*.32;a.push([x*c,y,x*s]);}}}
-    /* counting (novaShape) needs only the inner globe's count */
-    const real=Array.isArray(a),g=NOVA_SHAPES.globe(q,real?[]:{length:0,push(){this.length++;}});
-    for(let i=0;i<g.length;i+=3)real?a.push(g[i].map(v=>v*.33)):a.push();
-    return a;},
   brahma(q,a=[]){const n=k=>Math.round(k*q);
     for(let i=-15;i<=15;i++){const lat=i/15*Math.PI/2*.95,m=n(i%3?60:140);for(let j=0;j<m;j++)a.push(novaP(1,lat,j/m*NOVA_TAU));}
     for(let i=0;i<4;i++)for(let j=0;j<14;j++){const o=(j/13*2-1)*.12,m=n(90);for(let k=0;k<m;k++)a.push(novaP(1,-Math.PI/2+k/m*Math.PI,i/4*NOVA_TAU+o));}
@@ -15117,7 +15108,7 @@ const NOVA_SHAPES={
     return a;}};
 const NOVA_SHAPE_NAMES=Object.keys(NOVA_SHAPES);
 /* each shape's density for NOVA_N points (novaShape): 15,944 to 16,000 points, so at most 56 repeats */
-const NOVA_Q={globe:1.78749,torus:3.73958,galaxy:3.33374,cubes:4.30555,wave:2.38124,knot:2.38214,atom:2.22749,brahma:1.37499};
+const NOVA_Q={globe:1.78749,torus:3.73958,cubes:4.30555,wave:2.38124,brahma:1.37499};
 /* each state's spin (radians a second, morph.js's) and size, blended by NOVA.w. NOVA_K x the size is the shape's
    radius in boxes: the largest (speaking, full voice) ends about 0.31 of the box from the middle, so it stays above
    the captions (84% down) with a gap at every size */

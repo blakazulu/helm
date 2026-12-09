@@ -347,6 +347,22 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
       await lite.click();
       await expect(lite).toHaveAttribute('aria-checked', 'true');
       await expect(page.locator('html')).toHaveClass(/\blite\b/);
+      // Link flow: the links' dashes move in fewer steps (the same flow, cheaper to draw under the glass)
+      const flow = page.locator('.prefs select[data-set="flow"]');
+      await expect(flow).toHaveValue('smooth');
+      await flow.selectOption('fps10');
+      await expect(page.locator('html')).toHaveAttribute('data-flow', 'fps10');
+      expect(
+        await page.evaluate(() => {
+          const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          document.querySelector('svg.links')!.append(p);
+          const v = getComputedStyle(p).animationTimingFunction;
+          p.remove();
+          return v;
+        }),
+      ).toContain('steps(14');
+      await flow.selectOption('smooth');
+      await expect(page.locator('html')).toHaveAttribute('data-flow', 'smooth');
 
       // Code font and terminal history
       await section(page, 'terminal');

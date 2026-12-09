@@ -87,7 +87,7 @@ The user's rules (2026-11-30) come first:
 ## Hard rules for all code
 
 - **Both worlds:** keep new features working in the app and, where they make sense, the demo; Tauri-only behavior goes behind `IN_TAURI`.
-- **Animations:** keep every existing animation exactly as it looks (springs, materialize, flowing links, pulsing dots, glows, ping). Performance work may make them cheaper, never different.
+- **Animations:** keep every existing animation exactly as it looks (springs, materialize, flowing links, pulsing dots, glows, ping). Performance work may make them cheaper, never different; the one exception is a setting the user chooses (Settings > Link flow: fewer frames a second, off by default).
 - **Performance:** never per-output-chunk DOM work, never per-scroll-event DOM work (scroll handlers only schedule a frame).
 - **Logging:** failures, timings, counts, states and sizes only. Never log terminal output or screen text, file contents, clipboard contents, typed text, prompts, answers, commit messages, session ids, search queries, globs or searched paths, watch output, task commands, pairing codes, device addresses, URLs, titles or CI text.
 - **Frames and IPC:** never loosen the app CSP for previews, and Helm's CSP never names localhost; an HTML preview frame never gets `allow-same-origin`; never frame a dev page straight in Helm's page; never add a `remote` capability; keep the vendored Tauri patch until upstream fixes it.

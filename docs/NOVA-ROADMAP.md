@@ -175,6 +175,9 @@ Eval checkpoint 3 (2026-12-09, all map entries and full tools): catalog 18,070 c
 
 ## Done
 
+- **"Hey Nova" with a talk open and Helm in the background** (2026-12-09): the paused talk no longer holds the wake listener, so the wake brings Helm to the front and the talk listens again.
+- **Fewer shapes** (2026-12-09): the galaxy, the knot and the atom are gone (round 62).
+
 - **Wake word listener** (2026-12-07): "Wake on Hey Nova", on by default, listens only with the model files and a key, never during a talk or dictation. Getting it to other PCs is open (Now, 4).
 - **Usage meter** (2026-12-07): what Helm used of today's free Gemini use, in Settings > Nova (Google has no API for what is left), and Nova says it when asked.
 - **Samples without the wait** (2026-12-07): Settings > Nova keeps every sample that played whole and fetches the picked voice's sample ahead, so Play sounds at once (round 44 A).
