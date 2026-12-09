@@ -28,7 +28,7 @@ const EXE = process.env.HELM_E2E_EXE || APP_EXE;
  *    `firstTextMs` is when the terminal first shows a line of text (polled every 20 ms).
  *    The long animation frames list their scripts (what started them, compile, forced layout).
  * 2. Page start (a reload in the running app, CDP `Performance` on before it):
- *    `scriptMs` is CDP `ScriptDuration` from the reload to the first terminal's first output,
+ *    `scriptMsWarmReload` is CDP `ScriptDuration` from the reload to the first terminal's first output,
  *    with `TaskDuration` and the other durations beside it. CDP only counts while it is on,
  *    so the cold load cannot be measured this way. The reload is the same page and work, but
  *    warm: V8 reuses the code it compiled on the first load, so its script time is far lower
@@ -223,8 +223,8 @@ test.describe('startup', { tag: '@perf' }, () => {
               .map((k) => [k, cdpMs(before, after, k)]),
           );
           const script = cdpMs(before, after, 'ScriptDuration');
-          run.scriptMs = script.value;
-          run.scriptMsReason = 'reason' in script ? script.reason : undefined;
+          run.scriptMsWarmReload = script.value;
+          run.scriptMsWarmReloadReason = 'reason' in script ? script.reason : undefined;
           run.reload = {
             firstTerminalMs: warm.first!.t - t1,
             firstTerminalPageMs: warm.first!.ms,
@@ -240,7 +240,7 @@ test.describe('startup', { tag: '@perf' }, () => {
           await removeSandbox(root);
         }
         console.log(
-          `run ${i + 1}: firstTerminalMs ${run.firstTerminalMs}, firstTextMs ${run.firstTextMs}, scriptMs ${run.scriptMs}, navigationMs ${run.navigationMs}, ` +
+          `run ${i + 1}: firstTerminalMs ${run.firstTerminalMs}, firstTextMs ${run.firstTextMs}, scriptMsWarmReload ${run.scriptMsWarmReload}, navigationMs ${run.navigationMs}, ` +
             `cold boot script ${run.cold?.bootScriptMs}, cold long frames' script ${run.cold?.longFrames?.scriptMs}`,
         );
       }
@@ -250,7 +250,7 @@ test.describe('startup', { tag: '@perf' }, () => {
       result.medians = {
         firstTerminalMs: at((r) => r.firstTerminalMs),
         firstTextMs: at((r) => r.firstTextMs),
-        scriptMs: at((r) => r.scriptMs),
+        scriptMsWarmReload: at((r) => r.scriptMsWarmReload),
         navigationMs: at((r) => r.navigationMs),
         coldFirstTerminalPageMs: at((r) => r.cold?.firstTerminalPageMs),
         coldBootScriptMs: at((r) => r.cold?.bootScriptMs),
