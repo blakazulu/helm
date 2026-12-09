@@ -51,6 +51,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "helm_tool",
     "ship",
     "scripts",
+    "media",
 ];
 
 /// A tool's name for the log: Helm's fixed word, never what the model or the page sent.
@@ -439,7 +440,7 @@ mod tests {
     #[test]
     fn every_page_tool_is_a_log_word() {
         let names = page_tool_names();
-        for want in ["helm_action", "list_windows", "close_panel", "nova_settings", "delete_items", "ship", "scripts"] {
+        for want in ["helm_action", "list_windows", "close_panel", "nova_settings", "delete_items", "ship", "scripts", "media"] {
             assert!(names.iter().any(|n| n == want), "the scan did not find {want}: {names:?}");
         }
         let missing: Vec<&String> = names.iter().filter(|n| tool_word(n) == "other").collect();

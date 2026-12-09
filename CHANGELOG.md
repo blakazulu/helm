@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Nova plays your videos and audio: play, pause, jump to a time, change the speed, loop, step a frame, mute, go to the next or previous file in the folder, or put two side by side and play both.
 - Nova knows a project's scripts: "what scripts does helm have?", "run the build", "start the dev server", "which servers are running?", "open it in the preview". Scripts start at once in a terminal you can see; stopping a server asks first.
 - Ask Nova "what's left to push?" or "commit and push helm": she reads the changes, writes a one-line commit message, reads it back to you and pushes once you approve. "Let Claude push it" hands it to a Claude window.
 - Nova has room for more of Helm: one tool with a short map of the rarer things she can do, which she opens when you ask for one of them.

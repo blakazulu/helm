@@ -755,6 +755,10 @@ mod tests {
         assert_eq!(asked["needs_approval"], true);
         assert!(asked["phrase"].as_str().is_some_and(|p| p.starts_with("I approve stopping")));
         assert_eq!(a.answer("scripts", &stop), json!({ "ok": true }));
+        // media: every action runs at once and answers ok
+        for act in ["play", "pause", "seek", "speed", "next", "compare"] {
+            assert_eq!(a.answer("media", &json!({ "action": act })), json!({ "ok": true }), "{act}");
+        }
     }
 
     fn wav(kind: u16, bits: u16, channels: u16, rate: u32, data: &[u8]) -> Vec<u8> {

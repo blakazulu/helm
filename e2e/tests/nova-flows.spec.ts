@@ -4,6 +4,7 @@ import net from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { mediaFiles } from '../fixtures/media';
 import { REPO } from '../fixtures/paths';
 
 /**
@@ -21,6 +22,12 @@ import { REPO } from '../fixtures/paths';
  * starts a script at once, without asking (the user, 2026-12-09), in a terminal, and names what ran ("the dev server"
  * is the first of dev, start, preview, serve); stop asks first (verb stopping); running lists the servers; preview
  * opens a server's preview window.
+ *
+ * media {action, window?, to?, by?, rate?}: play, pause, seek, speed, loop, frame and mute on the open video or audio
+ * (the peek, else the front file window) or the windows named; next and previous go to the folder's next media file
+ * in the sidebar's order in the same view and never wrap (Review Focus 4); compare opens two files side by side and
+ * play, pause and seek act on both. Demo: nebula-app/docs (launch-film.mov is too big for the demo, so only
+ * narration.wav and title-card.webm are used); app: notes/clips (tiny.webm, tone.wav) and notes/solo (one file).
  */
 
 type World = 'app' | 'demo';
@@ -454,4 +461,177 @@ test.describe('Nova flows: scripts (demo)', { tag: ['@demo', '@nova', '@devserve
     expect((await scripts(page, { action: 'preview', project: 'nebula-app' })).error).toBe('No server is running in nebula-app.');
     expect(preview.consoleErrors).toEqual([]);
   });
+});
+
+/* ---- media ---- */
+type Media = { dir: string; folder: string; first: string; last: string; vid: string; solo?: string };
+const media = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('media',${JSON.stringify(args)})`);
+/** The media files of each world: the folder, its first and last media file (sidebar order), and the video. */
+async function mediaSet(page: Page, w: World, sandbox: string): Promise<Media> {
+  if (w === 'demo') {
+    const dir = await js<string>(page, `dfull('nebula-app/docs')`);
+    return { dir, folder: 'docs', first: `${dir}/narration.wav`, last: `${dir}/title-card.webm`, vid: `${dir}/title-card.webm` };
+  }
+  const all = mediaFiles(), dir = path.join(sandbox, 'notes', 'clips'), solo = path.join(sandbox, 'notes', 'solo');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.mkdirSync(solo, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'tiny.webm'), all['tiny.webm']);
+  fs.writeFileSync(path.join(dir, 'tone.wav'), all['tone.wav']);
+  fs.writeFileSync(path.join(dir, 'notes.txt'), 'not media\n');
+  fs.writeFileSync(path.join(solo, 'solo.wav'), all['tone.wav']);
+  return { dir, folder: 'clips', first: path.join(dir, 'tiny.webm'), last: path.join(dir, 'tone.wav'), vid: path.join(dir, 'tiny.webm'), solo: path.join(solo, 'solo.wav') };
+}
+/** No peek and no file windows. */
+async function clearViews(page: Page) {
+  await js(page, `closePeek(true);tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t));true`);
+  await expect.poll(() => js<boolean>(page, `!peek&&!tiles.some(t=>t.kind==='file')`), { timeout: 10_000 }).toBe(true);
+}
+const peekOn = async (page: Page, file: string) => {
+  await js(page, `openPeek(${JSON.stringify(file)}).then(()=>true)`);
+  await expect.poll(() => js<boolean>(page, `!!(peek&&fvMedia(peek.v))`), { timeout: 20_000 }).toBe(true);
+};
+const P = 'fvMedia(peek.v).p.p';
+const mbodies: [string, Body][] = [];
+
+mbodies.push(['media play, pause, seek, speed, frame', async (page, errors, w, sandbox) => {
+  await ready(page);
+  const m = await mediaSet(page, w, sandbox);
+  await clearViews(page);
+  await peekOn(page, m.vid);
+  // muted first (a muted video may play without a click in every browser)
+  expect(await media(page, { action: 'mute', to: 'on' })).toEqual({ ok: true, said: 'Sound is off.' });
+  expect(await js(page, `${P}.muted`)).toBe(true);
+  expect(await media(page, { action: 'play' })).toEqual({ ok: true, said: 'Playing.' });
+  expect(await js(page, `${P}.playing`)).toBe(true);
+  const s = await media(page, { action: 'seek', to: '1' });
+  expect(s.ok, JSON.stringify(s)).toBe(true);
+  expect(s.said).toMatch(/^At 0:01 of 0:0\d\.$/);
+  expect(Math.abs((await js<number>(page, `${P}.t`)) - 1)).toBeLessThan(0.3);
+  expect(await media(page, { action: 'speed', rate: 1.5 })).toEqual({ ok: true, said: 'Speed 1.5x.' });
+  expect(await js(page, `${P}.rate`)).toBe(1.5);
+  expect(await media(page, { action: 'speed', rate: 3 })).toEqual({ error: 'Say 0.5, 1, 1.5 or 2.' });
+  expect(await js(page, `${P}.rate`)).toBe(1.5);
+  // one frame on from where it stands (paused first, so the count is exact), then a frame while it plays pauses it
+  await js(page, `${P}.pause();true`);
+  const f0 = await js<number>(page, `${P}.frame`);
+  expect((await media(page, { action: 'frame', by: 1 })).said).toBe(`Frame ${f0 + 2}.`);
+  expect(await js(page, `${P}.frame`)).toBe(f0 + 1);
+  await media(page, { action: 'seek', to: 'start' });
+  expect(await js(page, `${P}.t`)).toBe(0);
+  await media(page, { action: 'play' });
+  expect((await media(page, { action: 'frame' })).ok).toBe(true);
+  expect(await js(page, `${P}.playing`)).toBe(false);
+  expect(await media(page, { action: 'pause' })).toEqual({ ok: true, said: 'Paused.' });
+  expect(await media(page, { action: 'loop' })).toEqual({ ok: true, said: 'Loop is on.' });
+  expect(await media(page, { action: 'loop', to: 'off' })).toEqual({ ok: true, said: 'Loop is off.' });
+  expect((await media(page, { action: 'seek', to: 'soon' })).error).toBe('Say a time like 90, 1:30, start or end.');
+  // audio has no frames
+  await peekOn(page, w === 'demo' ? m.first : m.last);
+  expect(await media(page, { action: 'frame' })).toEqual({ error: 'Frames are for videos.' });
+  expect(await js(page, `ndWords('media',{action:'seek',to:'1:30'})`)).toEqual({ label: 'Media: seek', arg: '1:30' });
+  expect(await js(page, `ndWords('media',{action:'compare',window:['a.mp4','b.mp4']})`)).toEqual({ label: 'Media: compare', arg: 'a.mp4, b.mp4' });
+  await clearViews(page);
+  expect(await media(page, { action: 'play' })).toEqual({ error: 'No file is open in front.' });
+  expect(errors).toEqual([]);
+}]);
+
+mbodies.push(['media next opens the next media file in the same view', async (page, errors, w, sandbox) => {
+  await ready(page);
+  const m = await mediaSet(page, w, sandbox);
+  await clearViews(page);
+  // the peek: the next one opens in the peek
+  await peekOn(page, m.first);
+  const name = (f: string) => f.split(/[\\/]/).pop()!;
+  expect(await media(page, { action: 'next' })).toEqual({ ok: true, said: `Opened ${name(m.last)}.` });
+  await expect.poll(() => js(page, `peek&&FS.norm(peek.path)===FS.norm(${JSON.stringify(m.last)})`)).toBe(true);
+  expect(await media(page, { action: 'previous' })).toEqual({ ok: true, said: `Opened ${name(m.first)}.` });
+  await expect.poll(() => js(page, `peek&&FS.norm(peek.path)===FS.norm(${JSON.stringify(m.first)})`)).toBe(true);
+  await clearViews(page);
+  // a file window: the new one takes the old one's place and size, the old one goes
+  await js(page, `(()=>{const t=openFileTile(${JSON.stringify(m.first)});t.x=40;t.y=30;t.w=640;t.h=420;t.el.style.width='640px';t.el.style.height='420px';place(t);return true})()`);
+  expect(await media(page, { action: 'next' })).toEqual({ ok: true, said: `Opened ${name(m.last)}.` });
+  await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='file').map(t=>FS.norm(t.path))`), { timeout: 10_000 }).toEqual([await js(page, `FS.norm(${JSON.stringify(m.last)})`)]);
+  expect(await js(page, `(()=>{const t=tiles.find(t=>t.kind==='file');return[t.x,t.y,t.w,t.h]})()`)).toEqual([40, 30, 640, 420]);
+  await clearViews(page);
+  expect(errors).toEqual([]);
+}]);
+
+mbodies.push(['media next at the last file says so', async (page, errors, w, sandbox) => {
+  await ready(page);
+  const m = await mediaSet(page, w, sandbox);
+  await clearViews(page);
+  await peekOn(page, m.last);
+  expect(await media(page, { action: 'next' })).toEqual({ ok: true, said: `That is the last video or audio file in ${m.folder}.` });
+  expect(await js(page, `FS.norm(peek.path)===FS.norm(${JSON.stringify(m.last)})`)).toBe(true);
+  // a window on the last one stays, alone
+  await clearViews(page);
+  await js(page, `openFileTile(${JSON.stringify(m.last)})&&true`);
+  expect((await media(page, { action: 'next' })).said).toBe(`That is the last video or audio file in ${m.folder}.`);
+  expect(await js(page, `tiles.filter(t=>t.kind==='file').length`)).toBe(1);
+  await clearViews(page);
+  if (w === 'app') {
+    // the first one has no previous (no wrap), and a folder with one media file has neither
+    await peekOn(page, m.first);
+    expect(await media(page, { action: 'previous' })).toEqual({ ok: true, said: 'That is the first video or audio file in clips.' });
+    expect(await js(page, `FS.norm(peek.path)===FS.norm(${JSON.stringify(m.first)})`)).toBe(true);
+    await peekOn(page, m.solo!);
+    expect((await media(page, { action: 'next' })).said).toBe('That is the last video or audio file in solo.');
+    expect((await media(page, { action: 'previous' })).said).toBe('That is the first video or audio file in solo.');
+    expect(await js(page, `FS.norm(peek.path)===FS.norm(${JSON.stringify(m.solo)})`)).toBe(true);
+    await clearViews(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+mbodies.push(['media compare puts two files side by side and plays both', async (page, errors, w, sandbox) => {
+  await ready(page);
+  const m = await mediaSet(page, w, sandbox);
+  await clearViews(page);
+  // a third window, placed by hand: it keeps its place
+  const other = w === 'demo' ? await js<string>(page, `dfull('nebula-app/README.md')`) : path.join(m.dir, 'notes.txt');
+  await js(page, `(()=>{const t=openFileTile(${JSON.stringify(other)});t.x=60;t.y=50;t.w=500;t.h=360;t.el.style.width='500px';t.el.style.height='360px';place(t);return true})()`);
+  const rect = `(p=>{const t=tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(p));return t?[Math.round(t.x),Math.round(t.y),t.w,t.h]:null})`;
+  const before = await js(page, `${rect}(${JSON.stringify(other)})`);
+  const a = await js<string>(page, `spRel(${JSON.stringify(m.first)})`), b = await js<string>(page, `spRel(${JSON.stringify(m.last)})`);
+  const r = await media(page, { action: 'compare', window: [a, b] });
+  expect(r.ok, JSON.stringify(r)).toBe(true);
+  const ra = () => js<number[]>(page, `${rect}(${JSON.stringify(m.first)})`), rb = () => js<number[]>(page, `${rect}(${JSON.stringify(m.last)})`);
+  // side by side: the same top, b starts at a's right plus the gap
+  await expect.poll(async () => { const [x, y, ww] = await ra(), [x2, y2] = await rb(); return y === y2 && Math.abs(x2 - (x + ww + 10)) <= 1; }, { timeout: 10_000 }).toBe(true);
+  expect(await js(page, `${rect}(${JSON.stringify(other)})`)).toEqual(before);
+  // play both, once (muted first, as a video without a click may only play muted)
+  const names = [a, b].map((f) => f.split(/[\\/]/).pop()!);
+  await expect.poll(() => js(page, `tiles.filter(t=>t.kind==='file'&&fvMedia(t.view)).length`), { timeout: 20_000 }).toBe(2);
+  for (const n of names) expect((await media(page, { action: 'mute', window: [n], to: 'on' })).said).toBe('Sound is off.');
+  // a click in the page first: the browser plays audio only after one (in Helm the talk's own click gives it)
+  await page.locator('section.tile.k-file .audv .au-t').first().click();
+  const p = await media(page, { action: 'play', window: names });
+  expect(p, JSON.stringify(p)).toEqual({ ok: true, said: `Playing in ${names[0]} and ${names[1]}.` });
+  expect(await js(page, `tiles.filter(t=>t.kind==='file'&&fvMedia(t.view)).every(t=>fvMedia(t.view).p.p.playing)`)).toBe(true);
+  expect((await media(page, { action: 'pause', window: names })).ok).toBe(true);
+  // one file, the same file twice, a file that is no media
+  expect((await media(page, { action: 'compare', window: [a] })).error).toBe('Say the two files to put side by side.');
+  expect((await media(page, { action: 'compare', window: [a, a] })).error).toBe('That is the same file twice. Say two files.');
+  await clearViews(page);
+  expect(errors).toEqual([]);
+}]);
+
+mbodies.push(['helm_action file.play still runs, by id', async (page, errors) => {
+  await ready(page);
+  expect(await js(page, `novaActable('file.play')&&novaActable('file.seek')&&novaActable('file.mute')`)).toBe(true);
+  const d = await js<string>(page, `novaTools(true).find(t=>t.name==='helm_action').description`);
+  for (const id of ['file.play', 'file.seek', 'file.mute']) {
+    expect(d).not.toContain(`\n${id}:`);
+    expect(d).toMatch(new RegExp(`Also, by id.*${id.replace('.', '\\.')}`));
+  }
+  expect(errors).toEqual([]);
+}]);
+
+test.describe('Nova flows: media (app)', { tag: ['@app', '@nova', '@media'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  for (const [name, body] of mbodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
+});
+
+test.describe('Nova flows: media (demo)', { tag: ['@demo', '@nova', '@media'] }, () => {
+  for (const [name, body] of mbodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 });
