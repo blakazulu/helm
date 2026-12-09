@@ -1997,7 +1997,7 @@ pub async fn nova_prefs_set(
     .await?
 }
 
-// ---- Nova's voice sessions (nova_session.rs) --------------------------------------------
+// ---- Nova's voice sessions (nova_session) --------------------------------------------
 
 /// Starts a Nova conversation: picks a key and rung, opens the speaker and the microphone,
 /// then runs the session on Tauri's runtime, telling the page through `on_event`. `tools` is the

@@ -2,7 +2,7 @@
 // node tools/stitch.mjs [--out <file>] [--root <dir>]  (stdout without --out)
 // The repo root is found from this script's place, so any working folder works; --out is relative to it. --root points at another tree (tests).
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export function partList(root) {
@@ -11,6 +11,12 @@ export function partList(root) {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#'));
+  const seen = new Set();
+  for (const p of listed) {
+    if (p.startsWith('/') || isAbsolute(p) || p.split(/[\\/]/).includes('..')) throw new Error(`page/${p} must stay inside page/`);
+    if (seen.has(p)) throw new Error(`page/${p} is listed twice in order.txt`);
+    seen.add(p);
+  }
   for (const p of listed) {
     if (!existsSync(join(pageDir, p))) throw new Error(`page/${p} is listed in order.txt but missing`);
   }

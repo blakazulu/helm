@@ -5,6 +5,7 @@
     "rust: src-tauri/src/<file>.rs, or <dir>/ for a module directory (its files all share the entry) -> tags; 'full' runs the whole suite. cargo test filters are '<module>::'.",
     "html: the page is built from the part files under page/, joined in the order of page/order.txt (tools/stitch.mjs). parts has",
     "one entry per order.txt line, in the same order: { file, tags, stress? }. When you add, split or rename a part, edit both.",
+    "html.head: the tags given to the head, body and tail parts when the page is cut; checked only to be known tags (the tags that count come from parts).",
     "files: other paths (globs, first match wins). 'full' = run everything, 'none' = no tests (docs and the like).",
     "stress: true marks code the stress runs exercise (terminals, pty, watcher, search): a reminder is printed."
   ],

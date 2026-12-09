@@ -30,6 +30,18 @@ test('a listed part that is missing throws', (t) => {
   assert.throws(() => partList(dir), { message: 'page/b.html is listed in order.txt but missing' });
 });
 
+test('a path listed twice throws', (t) => {
+  const dir = tempRoot(t, 'a.html\nb.html\na.html\n', { 'a.html': 'a\n', 'b.html': 'b\n' });
+  assert.throws(() => partList(dir), { message: 'page/a.html is listed twice in order.txt' });
+});
+
+test('a path with .. or a leading slash throws', (t) => {
+  const up = tempRoot(t, 'a.html\n../outside.html\n', { 'a.html': 'a\n' });
+  assert.throws(() => partList(up), { message: 'page/../outside.html must stay inside page/' });
+  const abs = tempRoot(t, 'a.html\n/etc/hosts\n', { 'a.html': 'a\n' });
+  assert.throws(() => partList(abs), { message: 'page//etc/hosts must stay inside page/' });
+});
+
 test('a part not listed throws', (t) => {
   const dir = tempRoot(t, 'a.html\n', { 'a.html': 'a\n', 'c.html': 'c\n' });
   assert.throws(() => partList(dir), { message: 'page/c.html is not listed in order.txt' });

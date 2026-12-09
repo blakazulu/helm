@@ -9,7 +9,7 @@ Helm is MIT licensed. If you publish a fork or build something on it, keep the [
 - Windows 10 or 11
 - [PowerShell 7](https://aka.ms/powershell) (`pwsh`)
 - [Rust](https://rustup.rs) and the Tauri CLI: `cargo install tauri-cli --locked`
-- [Node 24](https://nodejs.org) for the tests
+- [Node 24](https://nodejs.org) (builds the page and runs the tests)
 - Python 3, only to serve the demo page locally
 
 ## Try the demo

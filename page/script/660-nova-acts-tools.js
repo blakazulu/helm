@@ -1,5 +1,5 @@
 /* ==================== Nova acts: tools (helm_action runs Helm's own actions) ====================
-   Rust (nova_session.rs) sends each tool call Gemini makes as a 'tool' event with Helm's own id; novaToolCall runs it
+   Rust (nova_session) sends each tool call Gemini makes as a 'tool' event with Helm's own id; novaToolCall runs it
    (novaRunTool) and answers it once (desktop.helm.novaToolResult), whatever happens: an error is an answer too. A
    'toolcancel' (Gemini cancelled it, it took over 30 s, the link dropped) or the session's end marks the call
    cancelled: its answer is never sent, and a tool that runs long checks ctx.cancelled where it can stop. The catalog

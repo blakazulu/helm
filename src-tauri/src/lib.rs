@@ -455,7 +455,7 @@ pub fn run() {
                     let _ = main.set_focus();
                 }
                 // No browser keys in an app: F5 or Ctrl+R would reload the page and
-                // end every shell. The page blocks them too (the page).
+                // end every shell. The page blocks them too.
                 if let Err(e) = frames_stay(&main) {
                     tracing::warn!(
                         area = "window",

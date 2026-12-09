@@ -24,7 +24,7 @@ Local preview (demo mode only; real mode needs the installed app). PowerShell 7 
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 ```
 
-It writes `_preview.html` (git-ignored): the stitched page wrapped in a doctype and `<meta charset=utf8>` (without it: quirks mode and broken characters). Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`.
+It writes `_preview.html` (git-ignored): the stitched page wrapped in a doctype and `<meta charset=utf8>` (without it: quirks mode and broken characters). Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`. Node 24 is needed to build or preview the page (`tools/stitch.mjs` joins the parts).
 
 The app (Rust and the Tauri CLI; `cargo` lives in `~/.cargo/bin`):
 

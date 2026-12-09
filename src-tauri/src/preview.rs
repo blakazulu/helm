@@ -311,7 +311,7 @@ pub fn file_response(path: &Path, mime: &'static str) -> Response<Vec<u8>> {
 }
 
 /// The name of the one kind of frame that may show a dev server: the preview
-/// window's (the page sets it before the frame joins the page).
+/// window's (set before the frame is added to the page).
 pub const DEV_FRAME: &str = "helm-dev-preview";
 
 /// The dev preview's wrapper origin (`http://helmdev.localhost/?u=<address>`):
