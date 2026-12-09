@@ -534,6 +534,42 @@ test.describe('Nova tool map (app)', { tag: ['@app', ...TAGS] }, () => {
     expect(await entry(page, 'git', { action: 'switch', project: 'beta', branch: 'nova-side' })).toEqual({ ok: true, said: 'beta is on nova-side already.' });
     git('checkout', '--quiet', 'main');
     await js(page, `refreshFor(${JSON.stringify(beta)}).then(()=>true)`);
+    await expect.poll(() => js<string>(page, `REPOS.get(FS.norm(${JSON.stringify(beta)}))?.branch||''`)).toBe('main');
+    // Ship running in the project: git refuses at once, before any approval
+    await js(page, `window.__st=shipOf(${JSON.stringify(beta)}).st;shipOf(${JSON.stringify(beta)}).st='running';true`);
+    try {
+      expect(await entry(page, 'git', { ...sw, branch: 'nova-other' })).toEqual({ error: 'Ship is running in beta; git waits until it finishes.' });
+      expect(await entry(page, 'git', pull)).toEqual({ error: 'Ship is running in beta; git waits until it finishes.' });
+      expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+    } finally {
+      await js(page, `shipOf(${JSON.stringify(beta)}).st=__st;true`);
+    }
+    /** A pull that is approved, then run, with Helm's questions answered by answer (askChoice stubbed: no dialog). */
+    const pullWith = async (answer: string) => {
+      await js(page, `window.__ac=askChoice;window.__asked=0;askChoice=async()=>{__asked++;return ${JSON.stringify(answer)}};true`);
+      try {
+        expect((await entry(page, 'git', pull)).needs_approval).toBe(true);
+        await heard(page, 'I approve pulling beta');
+        const r = await entry(page, 'git', pull);
+        expect(await js<number>(page, '__asked')).toBe(1);
+        return r;
+      } finally {
+        await js(page, 'askChoice=__ac;true');
+      }
+    };
+    // both sides moved: the merge question said no, so the pull did not happen (an error, never ok)
+    git('commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'remote side');
+    git('push', '--quiet', 'origin', 'HEAD:main');
+    git('reset', '--quiet', '--hard', 'HEAD~1');
+    git('commit', '--quiet', '--no-verify', '--allow-empty', '-m', 'local side');
+    const head = git('rev-parse', 'HEAD');
+    await js(page, `refreshFor(${JSON.stringify(beta)}).then(()=>true)`);
+    expect(await pullWith('cancel')).toEqual({ error: 'The pull of beta did not happen: it was cancelled.' });
+    expect(git('rev-parse', 'HEAD')).toBe(head);
+    // git failing (its remote gone): an error naming the failure
+    git('remote', 'set-url', 'origin', path.join(sandbox, '.no-such-remote.git'));
+    expect(await pullWith('ok')).toEqual({ error: 'The pull of beta failed. What git said was on screen.' });
+    git('remote', 'set-url', 'origin', remote);
     // never a branch or project name in the log
     expect(await js<boolean>(page, "log.text().includes('nova-side')")).toBe(false);
     expect(app.consoleErrors).toEqual([]);

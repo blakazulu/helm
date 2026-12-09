@@ -13226,20 +13226,24 @@ async function wgSafe(r){
   const busy=shipAgents(r.top);if(!busy.length)return true;
   return await askChoice('Claude is working in '+baseName(r.top),'Changing the branch changes the files under it. Go on anyway?',[['cancel','Cancel',false,true],['go','Go on',true]])==='go';
 }
+/* the outcome, for Nova (the menu ignores it): {ok:true, msg}, or {ok:false} with busy, cancelled (fn answered '':
+   a question said no) or failed (r.wgFailing while its dialog is up) */
 async function wgDo(r,label,fn){
-  if(r.wgBusy){toast('Git is still busy in '+baseName(r.top));return;}
-  r.wgBusy=true;r.wgList=null;wgPaintAll();toast(label+'...');let step='';
+  if(r.wgBusy){toast('Git is still busy in '+baseName(r.top));return{ok:false,busy:true};}
+  r.wgBusy=true;r.wgList=null;wgPaintAll();toast(label+'...');let step='',out;
   const g=async(args,ms=120000)=>{step=args[0];const x=await shipGit.run(r.top,args,ms);log.info('git','window git',{cmd:args[0],code:x.code});return x;};
-  try{const msg=await fn(g);if(msg)toast(msg);}
-  catch(e){log.warn('git','window git failed',{cmd:step,code:e?.code??null});
-    await askChoice(label+' did not finish',e?.hint||'What git said:',[['ok','OK',true]],surface,null,tailOf(e?.out??e?.message??String(e),14)||'(no output)');}
+  try{const msg=await fn(g);if(msg)toast(msg);out=msg?{ok:true,msg}:{ok:false,cancelled:true};}
+  catch(e){log.warn('git','window git failed',{cmd:step,code:e?.code??null});out={ok:false,failed:true};r.wgFailing=true;
+    try{await askChoice(label+' did not finish',e?.hint||'What git said:',[['ok','OK',true]],surface,null,tailOf(e?.out??e?.message??String(e),14)||'(no output)');}
+    finally{r.wgFailing=false;}}
   finally{r.wgBusy=false;r.wgList=null;await refreshFor(r.top);wgPaintAll();}
+  return out;
 }
 async function wgFetch(r){await wgDo(r,'Fetching '+wgRemote(r),async g=>{const x=await g(['fetch','-q',wgRemote(r)]);if(x.code!==0)throw x;return 'Fetched '+wgRemote(r);});}
 async function wgPull(r){
-  if(!r.upstream){toast(r.branch+' has no remote branch to pull from. Push it first');return;}
+  if(!r.upstream){toast(r.branch+' has no remote branch to pull from. Push it first');return{ok:false};}
   const up=r.upstream,br=r.branch;
-  await wgDo(r,'Pulling into '+br,async g=>{
+  return await wgDo(r,'Pulling into '+br,async g=>{
     let x=await g(['fetch','-q',wgRemote(r)]);if(x.code!==0)throw x;
     x=await g(['merge','--ff-only',up]);
     if(x.code===0)return /up.to.date/i.test(x.out)?br+' is up to date':'Pulled into '+br;
@@ -13257,8 +13261,8 @@ async function wgPush(r){
   await wgDo(r,'Pushing '+br,async g=>{const x=await g(args,PUSH_MS);if(x.code!==0)throw x;return 'Pushed '+br;});
 }
 async function wgSwitch(r,name){
-  if(!(await wgSafe(r)))return;
-  await wgDo(r,'Switching to '+name,async g=>{const x=await g(['checkout',name]);if(x.code!==0)throw x;if(!REAL)r.branch=name;capCount('sw');return 'On '+name;});
+  if(!(await wgSafe(r)))return{ok:false,cancelled:true};
+  return await wgDo(r,'Switching to '+name,async g=>{const x=await g(['checkout',name]);if(x.code!==0)throw x;if(!REAL)r.branch=name;capCount('sw');return 'On '+name;});
 }
 async function wgMerge(r,into){
   const from=r.branch;
@@ -19243,7 +19247,9 @@ Object.assign(NOVA_MAP,{
    window pings itself. terminal: stop is helm_action's term.ctrlc (its approval and Claude checks); clear is xterm's
    own clear, nothing typed, no approval; both point at the window. git (app only): the window git menu's Pull and
    Switch branch (wgPull, wgSwitch; both ask the spoken approval first, keyed with the project and the branch, so one
-   approval never runs on another project or branch; their toasts are the answer) and the local branches. Logs:
+   approval never runs on another project or branch; never while Ship runs there; wgDo's outcome is the answer: a
+   failed, cancelled or refused one answers an error, and a switch counts only once the project is on that branch)
+   and the local branches. Logs:
    helm_tool's line only; never a folder, file, project or branch name. */
 /* a window put at rect e (a file window opens at its own size) */
 function novaPlace(t,e){
@@ -19317,22 +19323,27 @@ async function novaMapGit(a,ctx){
     if(br===r.branch){if(w&&ctx)ctx.win=w;return{ok:true,said:name+' is on '+br+' already.'};}
     act='switching '+name+' to '+br;}
   else if(!r.upstream)return{error:r.branch+' has no remote branch to pull from. Push it first.'};
-  if(r.wgBusy)return{error:'Git is still busy in '+name+'.'};
+  {const busy=novaGitBusy(r,name);if(busy)return busy;}
   /* the key holds the project and the branch: an approval for another branch of this project is dropped, never used */
   const pre='git|'+a.action+'|'+r.top+'|',key=pre+br;
   if(NAP.apr&&NAP.apr.key!==key&&String(NAP.apr.key).startsWith(pre))NAP.apr=null;
   const g=await novaApprove(ctx,{tool:'helm_tool',key,act,words:novaSubject(novaWordsOf(act,[name,...(a.action==='switch'?[br]:[])]),1)});if(g)return g;
   if(dialogOpen)return{error:novaBusy};
-  if(r.wgBusy)return{error:'Git is still busy in '+name+'.'};
+  {const busy=novaGitBusy(r,name);if(busy)return busy;}
   if(w&&ctx)ctx.win=w;
-  const tap=[];TOAST_TAPS.add(tap);let x;
-  try{x=await novaSettle(a.action==='pull'?wgPull(r):wgSwitch(r,br),novaLeft(ctx,NOVA_GIT_MS));}
-  finally{TOAST_TAPS.delete(tap);}
-  if(x===NOVA_ASKED)return novaAsks;
+  const verb=a.action==='pull'?'The pull of '+name:'The switch of '+name+' to '+br;
+  const x=await novaSettle(a.action==='pull'?wgPull(r):wgSwitch(r,br),novaLeft(ctx,NOVA_GIT_MS));
+  /* wgDo's failure shows what git said in a dialog (r.wgFailing): a failure, not a question */
+  if(x===NOVA_ASKED)return r.wgFailing?{error:verb+' failed. What git said is on screen.'}:novaAsks;
   if(x===NOVA_GOING)return{ok:true,said:'Git is still working in '+name+'; a note shows when it is done.'};
-  const said=tap[tap.length-1];
-  return said?{ok:true,said:said.replace(/[.!]?$/,'.')}:{ok:true};
+  if(!x?.ok)return{error:x?.failed?verb+' failed. What git said was on screen.':x?.busy?'Git is still busy in '+name+'.':verb+' did not happen: it was cancelled.'};
+  if(a.action==='switch'){const now=(REPOS.get(FS.norm(r.top))||r).branch;
+    if(now!==br)return{error:verb+' did not happen: '+name+' is on '+(now||'no branch')+'.'};}
+  return{ok:true,said:String(x.msg).replace(/[.!]?$/,'.')};
 }
+/* git waits while Ship runs in the project (as shipRun refuses a second run) or the window git menu's git runs there */
+const novaGitBusy=(r,name)=>shipOf(r.top).st==='running'?{error:'Ship is running in '+name+'; git waits until it finishes.'}:
+  r.wgBusy?{error:'Git is still busy in '+name+'.'}:null;
 Object.assign(NOVA_MAP,{
   reopen:{line:'reopen the window closed last (a Claude window in its session)',nd:'Reopen',
     decl:{description:'Reopens the window closed last in this run at its old place: a terminal as a fresh shell in its folder, a Claude window in its session, a file or a preview. Each call goes one further back, up to 10.',
