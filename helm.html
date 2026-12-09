@@ -2986,8 +2986,8 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
    <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true" data-key="agent.inbox" data-tl="Needs you">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false" data-key="agent.servers" data-tl="Servers">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
     <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
-    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
-    <div class="ck-pane" data-pane="servers" hidden><div class="ck-pane-top"><small>Dev servers <b id="sv-run">0 running</b></small><span class="sp"></span><button class="mini" data-sv="scan" title="Look for listening ports now">Scan</button></div><div class="ck-list" id="sv-list"></div><div class="ck-empty"><b>No dev servers</b>Right-click a project to start one, or run one in a terminal.</div><div class="ck-rh" id="sv-oh" hidden>Other ports <span class="n" id="sv-on">0</span><small>not in a Helm window</small></div><div class="ck-list" id="sv-other"></div><div class="sv-note" id="sv-src"></div></div></div></aside>
+    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall" aria-label="Push all projects">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
+    <div class="ck-pane" data-pane="servers" hidden><div class="ck-pane-top"><small>Dev servers <b id="sv-run">0 running</b></small><span class="sp"></span><button class="mini" data-sv="scan" aria-label="Scan for listening ports" title="Look for listening ports now">Scan</button></div><div class="ck-list" id="sv-list"></div><div class="ck-empty"><b>No dev servers</b>Right-click a project to start one, or run one in a terminal.</div><div class="ck-rh" id="sv-oh" hidden>Other ports <span class="n" id="sv-on">0</span><small>not in a Helm window</small></div><div class="ck-list" id="sv-other"></div><div class="sv-note" id="sv-src"></div></div></div></aside>
   <div class="ck-hcard" id="ck-hcard" aria-hidden="true"></div>
   <div class="ck-notes" id="ck-notes" aria-live="polite"></div>
 </div>
@@ -11550,7 +11550,7 @@ function wkClick(t,c){
 
 /* ---- the row's cells ---- */
 const WK_GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7.2"/><path d="M12 1.800v3M12 19.200v3M1.800 12h3M19.200 12h3M4.800 4.800l2.100 2.100M17.100 17.100l2.100 2.100M4.800 19.200l2.100-2.100M17.100 6.900l2.100-2.100"/></svg>';
-const WK_CELLS='<button class="wk-c wk-hold" data-wk="hold" hidden></button><span class="wk-pair"><button class="wk-c wk-auto" data-wk="auto" hidden></button><button class="wk-gear" data-wk="gear" aria-haspopup="dialog" aria-expanded="false" aria-label="Models auto-model may use" title="Choose the models auto-model may use in this session" hidden>'+WK_GEAR+'</button></span><button class="wk-c wk-chip" data-wk="open" aria-expanded="false" title="Show or hide what runs under this Claude" hidden><span class="mi"></span><span class="roll"></span></button>';
+const WK_CELLS='<button class="wk-c wk-hold" data-wk="hold" aria-label="Keep the cache warm" hidden></button><span class="wk-pair"><button class="wk-c wk-auto" data-wk="auto" aria-label="Auto-model" hidden></button><button class="wk-gear" data-wk="gear" aria-haspopup="dialog" aria-expanded="false" aria-label="Models auto-model may use" title="Choose the models auto-model may use in this session" hidden>'+WK_GEAR+'</button></span><button class="wk-c wk-chip" data-wk="open" aria-expanded="false" aria-label="What runs under this Claude" title="Show or hide what runs under this Claude" hidden><span class="mi"></span><span class="roll"></span></button>';
 /* when the cache goes cold: Claude Code's own time, or an hour after the last request or keep-warm ping the mod knows */
 function wkCold(t){const c=t.wk?.cache;return Math.max((t.sl?.cache||0)*1000,c?.ping?c.ping+36e5:0,!t.sl?.cache&&c?.at?c.at+36e5:0);}
 /* one cell: its look (state) and its text; a new state rolls in */
@@ -12047,7 +12047,7 @@ function ckAskHTML(t,where){
   else if(k.kind==='permission'){const y=k.opts?.find(o=>/^yes\b/i.test(o.label));if(y)quick=`<button class="ck-qk pri" data-ck="answer"${off} data-opt="${esc(y.k)}">yes</button>`;}
   else if(!k.menu&&k.kind!=='hook')quick=['yes','continue','do it'].map((x,i)=>`<button class="ck-qk${(k.yesno?i===0:i===2&&!k.opts.length)?' pri':''}" data-ck="answer"${off} data-text="${x}">${x}</button>`).join('');
   /* a wait known only from the hooks (no menu or question on screen): nothing to answer from here, only Show */
-  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" title="Hide this until the next question">Hide</button>`;
+  const side=where==='panel'?`<button class="ck-qk ck-ghost" data-ck="focus" aria-label="Show this window">Show</button>`:k.kind==='hook'?`<button class="ck-qk" data-ck="show-term" aria-label="Show the terminal" title="Show the terminal to answer there">Show</button>`:`<button class="ck-qk ck-ghost" data-ck="tray-off" aria-label="Hide this question" title="Hide this until the next question">Hide</button>`;
   return `<div class="ck-ask" data-key="${esc(a.askKey||'')}"><div class="ck-ask-h">${projChip(name,t.cwd)}<b>${esc(name)}</b><span class="ck-kind">${esc(CK_KIND[k.kind]||'Question')}</span><span class="ck-ago" data-ck-w="${a.since}">waiting ${ckAgo(a.since)}</span></div>`+
     `${k.kind==='work'&&k.items.length===1?'':`<div class="ck-q">${esc(k.q||'')}</div>`}${body}<div class="ck-quick">${quick}<span class="sp"></span>${side}</div></div>`;
 }
@@ -12506,7 +12506,7 @@ function svActs(s,where){
 }
 function svFoot(s){
   const p=s.p,cmd=s.cmd||p?.cmd||'';
-  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code title="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'&&SV.b?.kill?`<button class="sv-kill" data-sv="kill">Kill port ${s.port}</button>`:''}</div>`;
+  return `<div class="sv-foot">${p?`<span>${esc(p.name)} ${p.pid}</span>`:''}${cmd?`<code title="${esc(cmd)}">${esc(cmd)}</code>`:''}<span class="sp"></span>${s.port&&s.st!=='stopped'&&SV.b?.kill?`<button class="sv-kill" data-sv="kill" aria-label="Kill port ${s.port}">Kill port ${s.port}</button>`:''}</div>`;
 }
 function svOtherNote(s,short){const p=s.p,started=svTicksMs(p.started),when=started?'Started '+esc(ago(started))+'. ':'';
   if(short)return `<p class="sv-p">${when}It runs outside Helm: no Helm window owns it.</p>`;
@@ -12547,7 +12547,7 @@ document.addEventListener('pointerdown',e=>{if(SV.card&&!SV.cardEl?.contains(e.t
 function svTabCard(s,i){
   const open=SV.open.has(s.k)||(!SV.open.size&&i===0&&!s.other);
   if(s.other)return `<div class="ck-card sv-card other ck-li" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle"><span class="sv-warn">${svIc('warn')}</span><div class="m"><b>${esc(s.p.name)} <small>PID ${s.p.pid}</small></b><small>${esc(s.p.cmd||'')}${s.p.cwd?' in '+esc(s.p.cwd):''}</small></div><span class="sv-pt warn">:${s.port}</span></div>
-    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview">${svIc('globe')}Preview</button><span class="sp"></span>${SV.b?.kill?`<button class="mini sv-danger" data-sv="kill">${svIc('kill')}Kill port ${s.port}</button>`:'<small class="sv-off">Kill port is in the Helm app</small>'}</div></div>`;
+    ${svOtherNote(s,true)}<div class="sv-acts"><button class="mini" data-sv="preview" aria-label="Preview the server">${svIc('globe')}Preview</button><span class="sp"></span>${SV.b?.kill?`<button class="mini sv-danger" data-sv="kill" aria-label="Kill port ${s.port}">${svIc('kill')}Kill port ${s.port}</button>`:'<small class="sv-off">Kill port is in the Helm app</small>'}</div></div>`;
   const sub=[s.fw,s.cmd].filter(Boolean).join(', ')||'dev server';
   const lan=SV.lan&&s.st==='running'&&!s.local?svLanUrl(s,SV.lan):'';
   return `<div class="ck-card sv-card ck-li${open?' open':''}" data-svk="${esc(s.k)}"><div class="sv-row" data-sv="toggle">${s.top?projChip(baseName(s.top),s.top):''}<div class="m"><b>${esc(svName(s))}</b><small>${esc(sub)}</small></div>${s.since&&s.st==='running'?`<span class="el"><span class="ck-tm" data-ck-t0="${s.since}">${ckFmt((Date.now()-s.since)/1000)}</span></span>`:''}<span class="sv-pt ${s.st}">${s.port?':'+s.port:s.st}</span></div>
@@ -18364,13 +18364,14 @@ const SEE_REGIONS=[
   {id:'dialog',sel:'.dlg',top:true,name:el=>'question '+seeQ(el.getAttribute('aria-label')||el.querySelector('h3,h2')?.textContent||''),short:()=>'the question'},
   /* named by its title, a sub-menu by its menu's too: an approval's key and phrase say which menu (seeAsk) */
   {id:'menu',sel:'.menu',top:true,name:el=>'menu '+seeQ(seeMenuTitle(el)),short:el=>'the menu '+seeQ(seeMenuTitle(el))},
+  {id:'gate',sel:'.gate',top:true,name:()=>'start-up message',short:()=>'the start-up message'},
   {id:'tour',sel:'.onb',name:()=>'welcome tour',short:()=>'the tour'},
   {id:'settings',sel:'.prefs',
     name:el=>{const k=el.classList.contains('ccs')?'control center':el.classList.contains('ck-ship')?'ship':'settings',h=el.querySelector('.pf-head h2')?.textContent?.trim();return k+(h&&h.toLowerCase()!==k?' > '+ndCut(h,40):'');},
     short:el=>el.classList.contains('ccs')?'the control center':el.classList.contains('ck-ship')?'ship':'settings'},
   {id:'update',sel:'.wn,#upd',name:el=>el.id==='upd'?'update card':"what's new",short:el=>el.id==='upd'?'the update card':"what's new"},
   {id:'search',sel:'.spot',name:()=>'search bar',short:()=>'the search bar'},
-  {id:'popover',sel:'#cpop,#gpop,.mdrop,#rpeek,.nd',name:el=>ndCut(el.getAttribute('aria-label')||'popover',40),short:el=>ndCut(el.getAttribute('aria-label')||'the popover',40)},
+  {id:'popover',sel:'#cpop,#gpop,#svcard,#clone-card,.pinpop,.cap-win,.mdrop,#rpeek,.nd,.am-p',name:el=>ndCut(el.getAttribute('aria-label')||'popover',40),short:el=>ndCut(el.getAttribute('aria-label')||'the popover',40)},
   {id:'peek',sel:'.peek',name:el=>ndCut(el.getAttribute('aria-label')||'peek',60),short:()=>'the peek'},
   {id:'toast',sel:'#ck-notes,.toast',name:el=>el.id==='ck-notes'?'notifications':'toast',short:el=>el.id==='ck-notes'?'the notification':'the toast',
     info:el=>el.id==='ck-notes'?'':seeQ(el.textContent)},
@@ -18381,11 +18382,11 @@ const SEE_REGIONS=[
   {id:'sidebar',sel:'#side',name:()=>'sidebar',short:()=>'the sidebar',
     info:()=>{let n=0;for(const r of document.querySelectorAll('#tree .row'))if(r.getClientRects().length)n++;return 'folder '+seeQ(baseName(String(rootPath).replace(/[\\/]+$/,''))||rootPath)+', '+novaS(n,'item','items');}},
   /* the app's top bar (NOVA AI is in it; the demo has NOVA AI and its banner on their own), the window bar, the edges */
-  {id:'bars',sel:'#topbar,#strip,#nova-ai,#surface>.banner,#side-tab,#menu-btn',
-    name:el=>el.id==='topbar'?'top bar':el.id==='strip'?'window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'demo banner':'edge',
-    short:el=>el.id==='topbar'?'the top bar':el.id==='strip'?'the window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'the demo banner':'the edge'}];
+  {id:'bars',sel:'#topbar,#strip,#nova-ai,#surface>.banner,#side-tab,#menu-btn,#dr-hud,#dr-card',
+    name:el=>el.id==='topbar'?'top bar':el.id==='strip'?'window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'edge',
+    short:el=>el.id==='topbar'?'the top bar':el.id==='strip'?'the window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'the demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'the edge'}];
 /* what "where" may name (see_helm and use_helm): a region id, or a test on a group */
-const SEE_WHERE={dialog:'dialog',question:'dialog',menu:'menu',tour:'tour',settings:'settings','control center':g=>g.label.startsWith('control center'),
+const SEE_WHERE={dialog:'dialog',question:'dialog',gate:'gate',menu:'menu',tour:'tour',settings:'settings','control center':g=>g.label.startsWith('control center'),
   ship:g=>g.label.startsWith('ship'),update:'update',"what's new":'update',search:'search','search bar':'search',popover:'popover',peek:'peek',
   toast:'toast',toasts:'toast',notification:'toast',notifications:'toast',window:'window',windows:'window',cockpit:'cockpit','agent panel':'cockpit',
   sidebar:'sidebar',files:'sidebar',bar:'bars',bars:'bars','top bar':'bars','window bar':'bars',other:'other'};
@@ -18393,7 +18394,7 @@ const SEE_WHERE={dialog:'dialog',question:'dialog',menu:'menu',tour:'tour',setti
    or a question fading in is still at opacity 0 in its first frames, and a window's hover buttons are see-through
    until the pointer comes */
 const SEE_GONE='.menu:not(.on),.dlg:not(.on),.prefs:not(.on),.wn:not(.on),.upd:not(.in),.spot:not(.on),.peek:not(.on),.toast:not(.on),.ck-note:not(.on),'+
-  '#cpop:not(.on),#gpop:not(.on),.mdrop:not(.on),#rpeek:not(.on),.ck-panel:not(.on),.nd.pre,.tile.closing';
+  '#cpop:not(.on),#gpop:not(.on),#svcard:not(.on),.mdrop:not(.on),#rpeek:not(.on),.am-p:not(.on),.ck-panel:not(.on),.nd.pre,.tile.closing';
 /* shown: laid out, not hidden (also by an ancestor), not on its way out, not behind an open sheet (inert) */
 const seeShown=el=>el.isConnected&&el.getClientRects().length>0&&(!el.checkVisibility||el.checkVisibility({visibilityProperty:true}))&&!el.closest('[inert]')&&!el.closest(SEE_GONE);
 const seeClean=s=>String(s??'').replace(/\s+/g,' ').trim();
@@ -18461,12 +18462,12 @@ function seeScan(o={}){
     for(const el of els)groups.push({R,el,label:R.name(el),short:R.short(el),info:R.info?.(el)||'',ctrls:[],answers:0});
   }
   const other={R:{id:'other'},el:null,label:'other',short:'Helm',info:'',ctrls:[],answers:0};
-  let unnamed=0;
+  let unnamed=0;const bare=[];
   for(const c of document.querySelectorAll(o.rows?SEE_CTRL+',#tree .row':SEE_CTRL)){
     if(c.closest(SEE_OUT)||c.parentElement?.closest('button,a[href]')||!seeShown(c))continue;
     const g=groups.find(x=>x.el.contains(c))||other;
     if(c.matches(SEE_ANSWER)){g.answers++;continue;}
-    const x=seeCtrl(c);if(!x.name){unnamed++;continue;}
+    const x=seeCtrl(c);if(!x.name){unnamed++;bare.push({el:c,g});continue;}
     x.g=g;g.ctrls.push(x);
   }
   /* the scroll areas that can scroll (SEE_SCROLLS), last in their group: kind scroll, state its place (seeScrollAt) */
@@ -18477,7 +18478,7 @@ function seeScan(o={}){
     g.ctrls.push({el,kind:'scroll',name,ctx:'',alt:'',st:[seeScrollAt(el)],val:null,raw:'',g});
   }
   if(other.ctrls.length)groups.push(other);
-  return{groups,unnamed,modal:groups.find(g=>g.R.id==='dialog')||null};
+  return{groups,unnamed,bare,modal:groups.find(g=>g.R.id==='dialog')||null};
 }
 const seeCtrls=gs=>gs.flatMap(g=>g.ctrls);
 /* the groups where names: null (none), the groups, or {error} */
@@ -18722,6 +18723,24 @@ const SEE_SCROLLS=[
   {sel:'#tree',name:()=>'sidebar files'},
   {sel:'.pdfv',name:()=>'PDF pages'},
   {sel:'.sp-vs,.sp-names',name:()=>'search results'},
+  {sel:'.pf-nav',name:el=>el.closest('.ccs')?'control center sections':el.closest('.ck-ship')?'ship projects':'Settings sections'},
+  {sel:'.nv-list',name:()=>'voices'},
+  {sel:'[data-nv=personas]',name:()=>'personas'},
+  {sel:'.cp-list',name:()=>'recent Claude sessions'},
+  {sel:'.menu',name:()=>'menu items'},
+  {sel:'.dlg p,.dlg pre',name:()=>'question text'},
+  {sel:'.am-p',name:()=>'models panel'},
+  {sel:'.mdrop',name:()=>'Machine dropdown'},
+  {sel:'.wk-d',name:()=>'what runs under Claude'},
+  {sel:'.ck-files',name:()=>'changed files'},
+  {sel:'.ck-step .co',name:()=>'step output'},
+  {sel:'.sp-code',name:()=>'search preview'},
+  {sel:'.mx .jlog,.mx .wdiff',name:()=>'job or watch log'},
+  {sel:'.wv-sb,.wv-list,.wv-rm',name:()=>'preview strip'},
+  {sel:'.wn-body',name:()=>"what's new"},
+  {sel:'.ck-tray',name:()=>'question tray'},
+  {sel:'#strip .items',name:()=>'window bar'},
+  {sel:'.ed textarea',name:()=>'file editor'},
   {sel:'.pf-body',name:el=>el.closest('.ccs')?'control center section':el.closest('.ck-ship')?'ship section':'Settings section'},
   {sel:'.ck-body',name:()=>'cockpit tab'},
   /* the Inspector's body is clipped to nothing while the panel is closed */
@@ -18731,6 +18750,19 @@ const SEE_SCROLLS=[
   {sel:'.nd-b',name:()=>'What Nova did'}];
 const seeScrollable=el=>el.scrollHeight-el.clientHeight>1||el.scrollWidth-el.clientWidth>1;
 const seeScrollShown=(el,S)=>seeShown(el)&&!el.closest(SEE_OUT)&&seeScrollable(el)&&(!S.ok||S.ok(el));
+/* every shown element that scrolls (overflow auto or scroll, with more to see) and is not in SEE_OUT, with its SEE_SCROLLS
+   name or '': the coverage test (e2e/tests/nova-coverage.spec.ts) fails on one without a name, so a new scroll area
+   needs a SEE_SCROLLS row. Walks the whole page: for that test only, never per frame */
+function seeScrollAreas(){
+  const out=[];
+  for(const el of document.body.querySelectorAll('*')){
+    if(el.scrollHeight-el.clientHeight<=1)continue;
+    if(!/auto|scroll|overlay/.test(getComputedStyle(el).overflowY)||!seeShown(el)||el.closest(SEE_OUT))continue;
+    const S=SEE_SCROLLS.find(s=>el.matches(s.sel)&&seeScrollShown(el,s));
+    out.push({el,name:S?ndCut(S.name(el),NOVA_SEE_NAME):''});
+  }
+  return out;
+}
 /* where a scroll area is: the page of a PDF (the one at the middle of the view, as the viewer's page box counts it),
    the sidebar's rows in view, else the top, the bottom or a percent */
 function seeScrollAt(el){
