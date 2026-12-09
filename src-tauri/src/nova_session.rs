@@ -735,6 +735,9 @@ pub struct Nova {
     /// Helm's window does not have the focus (`set_focus`, from Tauri's window events; never in
     /// sandbox mode): a talk's microphone pauses (`mic_paused`).
     away: std::sync::atomic::AtomicBool,
+    /// A running talk's microphone is paused because Helm is not in focus (`sync_away`): the
+    /// wake listener may then listen (`busy_for_wake`).
+    mic_off: std::sync::atomic::AtomicBool,
 }
 
 /// A sample beside a talk: its id and stop signal.
@@ -852,6 +855,15 @@ impl Nova {
     pub fn busy(&self) -> bool {
         let run = lock(&self.run);
         run.is_some() || lock(&self.side).is_some()
+    }
+
+    /// What blocks the wake listener: a sample, or a talk whose microphone is on. A talk whose
+    /// microphone is paused (Helm is not in focus) does not: "Hey Nova" then brings Helm to the
+    /// front, and the talk listens again with the focus (the user, 2026-12-09).
+    pub fn busy_for_wake(&self) -> bool {
+        let run = lock(&self.run);
+        let mic_off = self.away() && self.mic_off.load(Ordering::Relaxed);
+        run.as_ref().is_some_and(|r| !(r.talk && mic_off)) || lock(&self.side).is_some()
     }
 
     /// A conversation runs (a sample then plays beside it, holding it).
@@ -2507,6 +2519,7 @@ impl Session {
     /// notice and logs its state (and the paused time) only.
     fn sync_away(&mut self, now: Instant) {
         if !matches!(self.mode, Mode::Talk) {
+            self.nova.mic_off.store(false, Ordering::Relaxed);
             return;
         }
         let away = self.nova.away();
@@ -2514,6 +2527,7 @@ impl Session {
             self.seen_focus = true;
         }
         let pause = mic_paused(away, self.wake, self.seen_focus);
+        self.nova.mic_off.store(pause, Ordering::Relaxed);
         match (pause, self.paused) {
             (true, None) => {
                 self.paused = Some(now);

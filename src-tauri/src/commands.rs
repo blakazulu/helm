@@ -2105,10 +2105,10 @@ pub async fn nova_usage(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Res
 
 // ---- "Hey Nova", the wake word (nova_wake.rs) ---------------------------------------------
 
-/// A talk or a sample runs: it owns the microphone, so the wake word listener lets go of it.
+/// A sample runs, or a talk with its microphone on: they own the microphone, so the wake word listener lets go of it (not a talk paused because Helm is out of focus).
 fn wake_busy(session: &Arc<nova_session::Nova>) -> nova_wake::Busy {
     let s = session.clone();
-    Arc::new(move || s.busy())
+    Arc::new(move || s.busy_for_wake())
 }
 
 /// On a wake Helm's window comes to the front and maximizes (the user's decision, the Nova spec
