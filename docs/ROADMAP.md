@@ -61,9 +61,9 @@ Ordered by how much daily friction each removes.
 Ordered by value. Sources: `docs/NOVA-ROADMAP.md`, `docs/STRESS.md`, `docs/TODO.md` and the code.
 
 1. **Split `helm.html` (17,700 lines) into source files** that `tools/build-web.ps1` stitches back into the one page, so the runtime stays a single file with no build step. Do the same for `nova_session.rs` (6,200 lines). Keep the `html.regions` anchors in `e2e/areas.json` working.
-2. **Say plainly when "Hey Nova" cannot work.** The wake model is non-commercial and not shipped, so on another PC the switch looks on and does nothing. Settings should say the files are missing, until a shippable model lands (`NOVA-ROADMAP` Now 4).
+2. **A shippable "Hey Nova" model.** Done for the download: since 2026-12-08 Helm fetches the wake files on first use, and Settings shows their state. Still open: the `hey_nova` model is non-commercial and not shipped, so a commercial Helm needs its own trained model or a commercial engine (`NOVA-ROADMAP`, Later).
 3. **Hebrew by voice.** Google hears short Hebrew commands as other languages. A rules line did not help; try a language hint in the session setup or a Hebrew-leaning rung, and measure with the audio eval.
-4. **Room in Nova's tool catalog** (about 14.7 of 16 KB): merge narrow tools into `action` tools or load groups on demand. Blocks most of Nova's roadmap.
+4. **Room in Nova's tool catalog.** The catalog is 18,273 of its 20,000-character budget (2026-12-09). The map (`helm_tool`) already holds the rare tools; each new entry takes room, so watch the number as Nova grows.
 5. **Drop file paths from the logs of the sidebar file operations** (rename, delete, new folder, paste, drag and transfer lines). Nova's file tools reuse them, so they break the logging rule today.
 6. **A question must not be taken as a request** ("How do I open a terminal?" opens one). Add eval cases for it.
 7. **Release memory after floods and first use.** The renderer holds 984 MB two minutes after a 10-minute flood, and about 49,000 DOM nodes stay alive after first use of Spotlight, the Control center and previews. Not leaks, but cap or release the cached parts.
