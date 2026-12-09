@@ -154,6 +154,32 @@ bodies.push(['a terminal is never scrolled by use_helm', async (page, errors) =>
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['scroll: a region with a main area and lists in it scrolls the main area; a list by its name', async (page, errors) => {
+  await ready(page);
+  // Settings > Nova has the section body and the voice list, both made to overflow whatever the window's size
+  await js(
+    page,
+    `openPrefs('nova',true);pfShow('nova');
+     const b=document.querySelector('.prefs .pf-body'),l=document.querySelector('.prefs .nv-list');
+     b.style.flex='none';b.style.height='160px';l.style.flex='none';l.style.height='90px';b.scrollTop=0;l.scrollTop=0;true`,
+  );
+  await expect.poll(() => js<boolean>(page, "(()=>{const b=document.querySelector('.prefs .pf-body'),l=document.querySelector('.prefs .nv-list');return b.scrollHeight>b.clientHeight+1&&l.scrollHeight>l.clientHeight+1})()")).toBe(true);
+  const tops = () => js<number[]>(page, "[document.querySelector('.prefs .pf-body').scrollTop,document.querySelector('.prefs .nv-list').scrollTop]");
+  // "scroll Settings": the section's own area, never a question about the lists in it
+  const a = await use(page, { action: 'scroll', where: 'settings', direction: 'down' });
+  expect(a.ok, JSON.stringify(a)).toBe(true);
+  expect(a.choices).toBeUndefined();
+  const [body, list] = await tops();
+  expect(body).toBeGreaterThan(0);
+  expect(list).toBe(0);
+  // a list by its name still scrolls
+  const b = await use(page, { action: 'scroll', name: 'voices', direction: 'down' });
+  expect(b.ok, JSON.stringify(b)).toBe(true);
+  expect((await tops())[1]).toBeGreaterThan(0);
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(["files in projects: see_helm with folder opens it and lists its rows", async (page, errors, w) => {
   await ready(page);
   const name = w === 'app' ? 'alpha' : 'nebula-app/src';

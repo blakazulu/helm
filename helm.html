@@ -2986,7 +2986,7 @@ html.lite .wn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(3
    <div class="ck-seg ck-tabs four" role="tablist"><button data-ck="tab" data-v="need" role="tab" aria-pressed="true" data-key="agent.inbox" data-tl="Needs you">Needs you <span class="n amb" data-ckn="need">0</span></button><button data-ck="tab" data-v="run" role="tab" aria-pressed="false">Running <span class="n" data-ckn="run">0</span></button><button data-ck="tab" data-v="ship" role="tab" aria-pressed="false">Ship <span class="n" data-ckn="ship">0</span></button><button data-ck="tab" data-v="servers" role="tab" aria-pressed="false" data-key="agent.servers" data-tl="Servers">Servers <span class="n grn" data-ckn="servers" data-n="0">0</span></button></div>
    <div class="ck-body"><div class="ck-pane" data-pane="need"><div class="ck-list" id="ck-needs"></div><div class="ck-empty"><b>All answered</b>Nothing is waiting on you.</div></div>
     <div class="ck-pane" data-pane="run" hidden><div id="ck-run"></div></div>
-    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall" aria-label="Push all projects">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
+    <div class="ck-pane" data-pane="ship" hidden><div class="ck-pane-top"><small>Each project ships with its own push convention (Settings &gt; Ship).</small><span class="sp"></span><button class="mini pri" data-ck="pushall" aria-label="Push all 0">Push all <span data-ckn="ship"></span></button></div><div class="ck-list" id="ck-ship"></div><div class="ck-empty"><b>Nothing to ship</b>Every project is pushed.</div></div>
     <div class="ck-pane" data-pane="servers" hidden><div class="ck-pane-top"><small>Dev servers <b id="sv-run">0 running</b></small><span class="sp"></span><button class="mini" data-sv="scan" aria-label="Scan for listening ports" title="Look for listening ports now">Scan</button></div><div class="ck-list" id="sv-list"></div><div class="ck-empty"><b>No dev servers</b>Right-click a project to start one, or run one in a terminal.</div><div class="ck-rh" id="sv-oh" hidden>Other ports <span class="n" id="sv-on">0</span><small>not in a Helm window</small></div><div class="ck-list" id="sv-other"></div><div class="sv-note" id="sv-src"></div></div></div></aside>
   <div class="ck-hcard" id="ck-hcard" aria-hidden="true"></div>
   <div class="ck-notes" id="ck-notes" aria-live="polite"></div>
@@ -11550,6 +11550,7 @@ function wkClick(t,c){
 
 /* ---- the row's cells ---- */
 const WK_GEAR='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3.4"/><circle cx="12" cy="12" r="7.2"/><path d="M12 1.800v3M12 19.200v3M1.800 12h3M19.200 12h3M4.800 4.800l2.100 2.100M17.100 17.100l2.100 2.100M4.800 19.200l2.100-2.100M17.100 6.900l2.100-2.100"/></svg>';
+const WK_NAMES={hold:'Keep the cache warm',auto:'Auto-model'};
 const WK_CELLS='<button class="wk-c wk-hold" data-wk="hold" aria-label="Keep the cache warm" hidden></button><span class="wk-pair"><button class="wk-c wk-auto" data-wk="auto" aria-label="Auto-model" hidden></button><button class="wk-gear" data-wk="gear" aria-haspopup="dialog" aria-expanded="false" aria-label="Models auto-model may use" title="Choose the models auto-model may use in this session" hidden>'+WK_GEAR+'</button></span><button class="wk-c wk-chip" data-wk="open" aria-expanded="false" aria-label="What runs under this Claude" title="Show or hide what runs under this Claude" hidden><span class="mi"></span><span class="roll"></span></button>';
 /* when the cache goes cold: Claude Code's own time, or an hour after the last request or keep-warm ping the mod knows */
 function wkCold(t){const c=t.wk?.cache;return Math.max((t.sl?.cache||0)*1000,c?.ping?c.ping+36e5:0,!t.sl?.cache&&c?.at?c.at+36e5:0);}
@@ -11558,6 +11559,8 @@ function wkCell(t,el,state,html,title,off){
   const pend=t.wkPend?.[el.dataset.wk];el.hidden=!html;el.disabled=off||!!pend;el.classList.toggle('pend',!!pend);el.setAttribute('aria-busy',String(!!pend));
   if(el.title!==title)el.title=title;
   const sig=state+html;if(el._h===sig)return;const turned=el._s!==undefined&&el._s!==state;el._h=sig;el._s=state;
+  /* the name keeps what the button shows (its state, its count): Nova reads the name, not the pixels */
+  {const d=document.createElement('div');d.innerHTML=html;const tx=seeClean(d.textContent);el.setAttribute('aria-label',WK_NAMES[el.dataset.wk]+(tx?': '+tx:''));}
   el.className='wk-c wk-'+el.dataset.wk+(state==='on'?' on':state==='cold'?' cold':'')+(pend?' pend':'');
   if(state==='on'||state==='off')el.setAttribute('aria-pressed',String(state==='on'));else el.removeAttribute('aria-pressed');
   if(!turned){el.innerHTML=html;return;}
@@ -11642,6 +11645,7 @@ const wkSum=list=>{const a=list.filter(x=>!x.kind).length,o=list.length-a;return
 function wkChipPaint(t){
   const n=t.wkList?.length||0,s=wkSum(t.wkList||[]);if(!t.wkChip)return;
   const roll=t.wkChip.querySelector('.roll'),[a,b]=s.split(', ');
+  t.wkChip.setAttribute('aria-label','What runs under this Claude'+(s?': '+s:''));
   wkFlip(t,t.wkChip.parentElement.children,()=>{t.wkChip.hidden=!n;if(roll.textContent!==s){wkRoll(t,roll,s);if(b){roll.textContent=a;const w=document.createElement('span');w.className='wd';w.textContent=', '+b;roll.appendChild(w);}}});
   if(t.wkD)t.wkD.el.querySelector('em').textContent=s;
   if(!n&&t.wkOpen)wkToggle(t,false);
@@ -12113,7 +12117,7 @@ function ckRunItems(){
 function ckCounts(){
   const n=ckWaiting().length,run=ckRunItems(),nr=run.ag.filter(x=>!ckKeeper(x.t)&&(x.t.ag.st==='working'||x.t.ag.st==='waiting')).length+run.subs.length+run.cmds.length,ns=shipList().length;
   if(CK.cyc>=n)CK.cyc=n-1;
-  for(const el of document.querySelectorAll('[data-ckn]')){if(el.dataset.ckn==='servers')continue;const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;}
+  for(const el of document.querySelectorAll('[data-ckn]')){if(el.dataset.ckn==='servers')continue;const v=el.dataset.ckn==='need'?n:el.dataset.ckn==='run'?nr:ns;if(el.textContent!==String(v)){el.textContent=v;}el.dataset.n=v;if(el.dataset.ckn==='ship')el.closest('[data-ck=pushall]')?.setAttribute('aria-label','Push all '+v);}
   const pill=$('#ck-need');if(pill){pill.classList.toggle('zero',!n);const of=pill.querySelector('.of'),t=n&&CK.cyc>=0?(CK.cyc+1)+' of '+n:'';if(of.textContent!==t)of.textContent=t;
     pill.dataset.tl=n?n+' waiting on you. Click or press {k} for the next one':'Nothing is waiting on you';hkHint(pill);}
 }
@@ -18475,7 +18479,7 @@ function seeScan(o={}){
   for(const S of SEE_SCROLLS)for(const el of document.querySelectorAll(S.sel)){
     if(seen.has(el)||!seeScrollShown(el,S))continue;seen.add(el);
     const g=groups.find(x=>x.el.contains(el))||other,name=ndCut(S.name(el),NOVA_SEE_NAME);if(!name)continue;
-    g.ctrls.push({el,kind:'scroll',name,ctx:'',alt:'',st:[seeScrollAt(el)],val:null,raw:'',g});
+    g.ctrls.push({el,kind:'scroll',name,ctx:'',alt:'',st:[seeScrollAt(el)],val:null,raw:'',g,minor:!!S.minor});
   }
   if(other.ctrls.length)groups.push(other);
   return{groups,unnamed,bare,modal:groups.find(g=>g.R.id==='dialog')||null};
@@ -18723,28 +18727,29 @@ const SEE_SCROLLS=[
   {sel:'#tree',name:()=>'sidebar files'},
   {sel:'.pdfv',name:()=>'PDF pages'},
   {sel:'.sp-vs,.sp-names',name:()=>'search results'},
-  {sel:'.pf-nav',name:el=>el.closest('.ccs')?'control center sections':el.closest('.ck-ship')?'ship projects':'Settings sections'},
-  {sel:'.nv-list',name:()=>'voices'},
-  {sel:'[data-nv=personas]',name:()=>'personas'},
+  {sel:'.pf-nav',minor:true,name:el=>el.closest('.ccs')?'control center sections':el.closest('.ck-ship')?'ship projects':'Settings sections'},
+  {sel:'.nv-list',minor:true,name:()=>'voices'},
+  {sel:'[data-nv=personas]',minor:true,name:()=>'personas'},
   {sel:'.cp-list',name:()=>'recent Claude sessions'},
   {sel:'.menu',name:()=>'menu items'},
-  {sel:'.dlg p,.dlg pre',name:()=>'question text'},
+  {sel:'.dlg p',name:()=>'question text'},
+  {sel:'.dlg pre',minor:true,name:()=>'question detail'},
   {sel:'.am-p',name:()=>'models panel'},
   {sel:'.mdrop',name:()=>'Machine dropdown'},
-  {sel:'.wk-d',name:()=>'what runs under Claude'},
-  {sel:'.ck-files',name:()=>'changed files'},
-  {sel:'.ck-step .co',name:()=>'step output'},
-  {sel:'.sp-code',name:()=>'search preview'},
-  {sel:'.mx .jlog,.mx .wdiff',name:()=>'job or watch log'},
+  {sel:'.wk-d',minor:true,name:()=>'what runs under Claude'},
+  {sel:'.ck-files',minor:true,name:()=>'changed files'},
+  {sel:'.ck-step .co',minor:true,name:()=>'step output'},
+  {sel:'.sp-code',minor:true,name:()=>'search preview'},
+  {sel:'.mx .jlog,.mx .wdiff',minor:true,name:()=>'job or watch log'},
   {sel:'.wv-sb,.wv-list,.wv-rm',name:()=>'preview strip'},
   {sel:'.wn-body',name:()=>"what's new"},
-  {sel:'.ck-tray',name:()=>'question tray'},
+  {sel:'.ck-tray',minor:true,name:()=>'question tray'},
   {sel:'#strip .items',name:()=>'window bar'},
   {sel:'.ed textarea',name:()=>'file editor'},
   {sel:'.pf-body',name:el=>el.closest('.ccs')?'control center section':el.closest('.ck-ship')?'ship section':'Settings section'},
   {sel:'.ck-body',name:()=>'cockpit tab'},
   /* the Inspector's body is clipped to nothing while the panel is closed */
-  {sel:'.insp-in',name:()=>'Inspector',ok:el=>el.parentElement.offsetWidth>8},
+  {sel:'.insp-in',minor:true,name:()=>'Inspector',ok:el=>el.parentElement.offsetWidth>8},
   {sel:'.md,.diff,.sbs,.docv,.grid',name:()=>'file'},
   {sel:'.dk-body',name:()=>'dock window'},
   {sel:'.nd-b',name:()=>'What Nova did'}];
@@ -18821,7 +18826,8 @@ function seeScrollFind(a){
     else if(hkLive(front)&&front.kind==='preview')return{error:SEE_SCROLL_FRAME};}
   if(!cands.length)return{error:'Nothing '+(where?'there':'Helm shows')+' scrolls right now.'};
   /* a file with its Inspector open: the file's own area is the one meant, the Inspector's by its name */
-  if(cands.length>1&&cands.filter(c=>c.name!=='Inspector').length===1)cands=cands.filter(c=>c.name!=='Inspector');
+  /* a region's main area (a sheet's body, a file) is the one meant; the lists and panels inside or beside it (SEE_SCROLLS minor) by their names */
+  if(cands.length>1&&cands.filter(c=>!c.minor).length===1)cands=cands.filter(c=>!c.minor);
   if(cands.length>1)return{error:'More than one area scrolls. Which one?',choices:cands.slice(0,10).map(c=>seeRef(c.el)+': '+c.name+' in '+c.g.short)};
   return{x:cands[0],s};
 }
