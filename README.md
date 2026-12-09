@@ -115,7 +115,7 @@ Helm's interface also runs in a browser as a demo with sample projects and prete
 
 ## Under the hood
 
-Helm is one self-contained web page (`helm.html`) with a small, fast Rust backend built on [Tauri 2](https://tauri.app). Terminals draw on the GPU with [xterm.js](https://xtermjs.org), file search uses ripgrep's engine, and the git status comes from a file watcher instead of polling. Every feature is covered by end-to-end tests that drive the real app.
+Helm is one self-contained web page (built from the parts in `page/`) with a small, fast Rust backend built on [Tauri 2](https://tauri.app). Terminals draw on the GPU with [xterm.js](https://xtermjs.org), file search uses ripgrep's engine, and the git status comes from a file watcher instead of polling. Every feature is covered by end-to-end tests that drive the real app.
 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how it fits together, in plain words.
 - [Interactive architecture map](https://raw.githack.com/blakazulu/helm/master/docs/architecture.html): click through the layers and follow the data flows ([source](docs/architecture.html)).

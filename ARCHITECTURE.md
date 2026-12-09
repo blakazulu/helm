@@ -4,7 +4,7 @@ A map of how Helm fits together, for anyone who wants to read, change or fork it
 
 ## The big idea: one page, a Rust backend under it
 
-All of Helm's interface is one self-contained web page, [`helm.html`](helm.html): styles, markup and a single script, with no build step. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Helm starts without the internet. Helm is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
+All of Helm's interface is one self-contained web page, built from the parts in [`page/`](page/) (joined by `tools/stitch.mjs`): styles, markup and a single script, with no bundler. The terminal library it needs, xterm.js, ships with it in [`lib/`](lib/README.md), so Helm starts without the internet. Helm is an installable Windows app; the same page also runs in a browser as a demo, and only the layer under it changes:
 
 | Mode | Where it runs | What gives it real powers |
 | --- | --- | --- |
@@ -17,7 +17,7 @@ Helm started as a Claude artifact; that path was removed on 2026-11-29, and the 
 
 ```mermaid
 flowchart TB
-  subgraph Page["helm.html (the whole interface)"]
+  subgraph Page["page/ (the whole interface)"]
     UI["Board, sidebar, file views, cockpit,<br/>search, Control center, dev servers, settings"]
     IF["Two interfaces:<br/>FS (files) and sessions (shells)"]
     UI --> IF
@@ -77,7 +77,7 @@ The script is long but organized in blocks, each owning one part of the screen:
 sequenceDiagram
   participant Shell as Shell (ConPTY)
   participant Pty as pty.rs
-  participant Page as helm.html
+  participant Page as the page
   participant Xterm as xterm.js (GPU)
   Shell->>Pty: output bytes
   Pty->>Page: batches over a Channel (at most one per 8 ms)
@@ -130,7 +130,7 @@ Measured numbers: [docs/STRESS.md](docs/STRESS.md).
 
 ## Tests
 
-Playwright drives the real app (over the WebView2 DevTools protocol, in a sandbox folder) and the demo page. `e2e/areas.json` maps every file and every region of `helm.html` to test areas, so a change runs only the tests it affects. Stress runs cover hours of soak, output floods, hundreds of windows, disk storms and failure cases. See [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-change).
+Playwright drives the real app (over the WebView2 DevTools protocol, in a sandbox folder) and the demo page. `e2e/areas.json` maps every file and every page part to test areas, so a change runs only the tests it affects. Stress runs cover hours of soak, output floods, hundreds of windows, disk storms and failure cases. See [CONTRIBUTING.md](CONTRIBUTING.md#testing-a-change).
 
 ## Where to go next
 

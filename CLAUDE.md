@@ -4,9 +4,9 @@ Guidance for Claude Code (claude.ai/code) in this repository.
 
 ## What this is
 
-Helm is a desktop terminal built from one self-contained page, `helm.html` (CSS, markup, one inline script; no build step), that runs in two worlds:
+Helm is a desktop terminal built from one self-contained page (CSS, markup, one inline script), kept as part files under `page/` and joined by `tools/stitch.mjs` (`helm.html` does not exist; the page is one file only once stitched), that runs in two worlds:
 
-- **The Helm desktop app (Tauri 2, Windows), the main way Helm runs:** `src-tauri/` wraps the page in WebView2 with a Rust backend (real shells, files, git, file watcher, admin, Explorer clipboard). `tools/build-web.ps1` wraps `helm.html` into `dist/index.html`.
+- **The Helm desktop app (Tauri 2, Windows), the main way Helm runs:** `src-tauri/` wraps the page in WebView2 with a Rust backend (real shells, files, git, file watcher, admin, Explorer clipboard). `tools/build-web.ps1` stitches `page/` and wraps the page into `dist/index.html`.
 - **Demo mode** anywhere else (browser, local preview): a fake `~/Code` folder and fake shells.
 
 - The repo is public (MIT): https://github.com/blakazulu/helm.
@@ -14,7 +14,7 @@ Helm is a desktop terminal built from one self-contained page, `helm.html` (CSS,
 - `mockups/` holds only the design round in progress (reference only, not shipped). Code, tests and docs still name past rounds: rounds 1 to 13 (and their screenshots) come back with `git show f668771:mockups/<name>`; the onboarding round and rounds 14, 18 and 19 come back from commit `574bf3d` the same way; rounds 15 to 17 and 20 to 22 were never committed, so `docs/DECISIONS.md` and the specs are the only record of what they showed and what was picked.
 - `site/` is the website (`helm.esekpo.co.il`). **Every push to `master` publishes it** (Netlify, `netlify.toml`), so never push unfinished site work. Site details: `.claude/rules/site.md`.
 - `docs/`: `ARCHITECTURE.md` (how the code works, read it for any area you change), `DECISIONS.md` (the user's decisions: **read it before changing behavior or look**), `ROADMAP.md` (feature roadmap), `TODO.md` (open work), `STRESS.md` (stress findings).
-- Code rules per area load from `.claude/rules/` when you touch the files: `architecture.md` (helm.html, src-tauri), `e2e.md` (e2e), `site.md` (site), `release.md` (workflow, installer).
+- Code rules per area load from `.claude/rules/` when you touch the files: `architecture.md` (page parts, src-tauri), `e2e.md` (e2e), `site.md` (site), `release.md` (workflow, installer).
 
 ## Commands
 
@@ -24,13 +24,13 @@ Local preview (demo mode only; real mode needs the installed app). PowerShell 7 
 pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 ```
 
-It writes `_preview.html` (git-ignored): `helm.html` wrapped in a doctype and `<meta charset=utf8>` (without it: quirks mode and broken characters). Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`.
+It writes `_preview.html` (git-ignored): the stitched page wrapped in a doctype and `<meta charset=utf8>` (without it: quirks mode and broken characters). Serve the folder with the `mockups` entry in `.claude/launch.json` (`python -m http.server 5517`) and open `http://localhost:5517/_preview.html`.
 
 The app (Rust and the Tauri CLI; `cargo` lives in `~/.cargo/bin`):
 
 ```powershell
 cd src-tauri
-cargo tauri dev     # debug Helm on your real folders; restart it after editing helm.html
+cargo tauri dev     # debug Helm on your real folders; restart it after editing a part under `page/` (it stitches once at start)
 cargo tauri build   # release + per-user NSIS installer: target\release\bundle\nsis\Helm_<version>_x64-setup.exe
 cargo test; cargo clippy
 ```
@@ -56,14 +56,14 @@ The user's rules (2026-11-30) come first:
 - **Tell the user before starting an e2e run:** what will run and why. When the affected tests come out as the full suite, say that too.
 - **Never run stress tests unless the user asks.** A reminder that `e2e:affected` prints is no reason to run them.
 
-1. **Before a rebuild: only the affected tests.** `npm run e2e:affected` runs `npm run check:tags` first (every test has an area tag, the helm.html anchors are still found), maps the change (vs `origin/master`; `--base <ref>`, or `--working` for uncommitted edits only) to area tags through `e2e/areas.json`, adds the `@smoke` tests, prints the areas and why, and runs them in both projects. `npm run e2e:area -- windows sidebar` runs chosen areas; `--dry` only prints the selection and test counts. A change the map cannot place (fixtures, Playwright config, `Cargo.toml`, `tauri.conf.json`, `lib.rs`, `commands.rs`, `e2e.rs`, unknown files) runs the full suite and says why.
+1. **Before a rebuild: only the affected tests.** `npm run e2e:affected` runs `npm run check:tags` first (every test has an area tag, `page/order.txt` and `html.parts` agree, `helm.html` does not exist), maps the change (vs `origin/master`; `--base <ref>`, or `--working` for uncommitted edits only) to area tags through `e2e/areas.json`, adds the `@smoke` tests, prints the areas and why, and runs them in both projects. `npm run e2e:area -- windows sidebar` runs chosen areas; `--dry` only prints the selection and test counts. A change the map cannot place (fixtures, Playwright config, `Cargo.toml`, `tauri.conf.json`, `lib.rs`, `commands.rs`, `e2e.rs`, unknown files) runs the full suite and says why.
 2. **Rust: `cargo test` for the changed modules.** `e2e:affected` prints the command (`cargo test --manifest-path src-tauri/Cargo.toml --lib -- search:: grep::`); `--rust` runs it too, `--rust --no-e2e` runs only that.
 3. **The full suite (`npm run e2e:full`) only when the user asks**, or when the affected tests come out as the full suite. `npm run hooks:install` adds an opt-in pre-push hook that runs it (`-- --remove` takes it out); never install it for the user.
 4. **Stress (`npm run stress`) only when the user asks.**
 5. **Reviews read code; they do not run suites.**
 
 - Every feature adds `e2e/tests/<feature>.spec.ts` covering the app, and the demo where the feature exists there.
-- Keep `e2e/areas.json` current: a new area tag goes into `areas`, a new Rust module into `rust`, a new spec gets area tags on its `describe` blocks. helm.html is split at `html.regions` anchors (start of a line, found exactly once, in file order; a region runs to the next anchor): a new section comment or big feature block gets an anchor with its tags. A renamed or duplicated anchor fails `check:tags` and makes `e2e:affected` fall back to the full suite.
+- Keep `e2e/areas.json` current: a new area tag goes into `areas`, a new Rust module into `rust`, a new spec gets area tags on its `describe` blocks. The page is split into part files (`page/order.txt` lists them) and `html.parts` maps each part file to its area tags: a new part goes into both. A part missing from `html.parts` or from `page/order.txt` fails `check:tags`, and a change to `page/order.txt` or to an unlisted `page/` file makes `e2e:affected` run the full suite.
 
 ## Releases
 
@@ -78,11 +78,11 @@ The user's rules (2026-11-30) come first:
 
 ## Page rules that shape the code
 
-- No `<!doctype>`, `<html>`, `<head>` or `<body>` in `helm.html`; it starts with `<title>` then `<style>`. `tools/build-web.ps1` (app) and `tools/preview.ps1` (demo) add the skeleton.
+- No `<!doctype>`, `<html>`, `<head>` or `<body>` in the page; it starts with `<title>` then `<style>` (that is `page/head.html`). `tools/build-web.ps1` (app) and `tools/preview.ps1` (demo) add the skeleton.
 - xterm and its addons are part of Helm: `lib/xterm` (published files, byte for byte, see `lib/README.md`), loaded by relative path and copied into `dist/` by `tools/build-web.ps1`. Helm must start and open terminals offline (`e2e/tests/offline.spec.ts`); never load a start-up script from the network.
 - The app's CSP (`tauri.conf.json`): scripts only from Helm's own files and jsdelivr (preview libraries, on first use); stylesheets only from Google Fonts. Hence xterm's CSS is inlined and Settings' font choices load from Google Fonts.
 - `localStorage` goes through `store.get/set` (try/catch). Keys keep the old `canvas-terminal-*` prefix on purpose so saved settings survive the rename.
-- Renaming something in `helm.html` that the site build uses (`NEEDS` in `tools/build-site.mjs`) fails the build: update both.
+- Renaming something in the page that the site build uses (`NEEDS` in `tools/build-site.mjs`) fails the build: update both.
 
 ## Hard rules for all code
 

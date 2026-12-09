@@ -1,4 +1,4 @@
-# helm.esekpo.co.il: every push to master publishes site/. The build only makes site/demo/ from helm.html.
+# helm.esekpo.co.il: every push to master publishes site/. The build only makes site/demo/ from the page parts in page/ (joined by tools/stitch.mjs).
 [build]
   command = "node tools/build-site.mjs && test -f site/demo/index.html"
   publish = "site"

@@ -4,9 +4,9 @@ paths:
   - "src-tauri/**"
 ---
 
-# Architecture rules (helm.html and the Rust side)
+# Architecture rules (the page parts and the Rust side)
 
-All page code is the one inline script in `helm.html`. The full walkthrough, the shim table (page call to Rust command) and the Rust module list are in `docs/ARCHITECTURE.md`; the hard rules for all code (logging, frames, both worlds, animations) are in `CLAUDE.md`.
+All page code is the one inline script, built from the parts in `page/script/` (the order is `page/order.txt`; `tools/stitch.mjs` joins them; `helm.html` does not exist). The full walkthrough, the shim table (page call to Rust command) and the Rust module list are in `docs/ARCHITECTURE.md`; the hard rules for all code (logging, frames, both worlds, animations) are in `CLAUDE.md`.
 
 ## Two worlds behind one interface
 

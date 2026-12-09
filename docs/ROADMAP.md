@@ -60,7 +60,7 @@ Ordered by how much daily friction each removes.
 
 Ordered by value. Sources: `docs/NOVA-ROADMAP.md`, `docs/STRESS.md`, `docs/TODO.md` and the code.
 
-1. **Split `helm.html` (17,700 lines) into source files** that `tools/build-web.ps1` stitches back into the one page, so the runtime stays a single file with no build step. Do the same for `nova_session.rs` (6,200 lines). Keep the `html.regions` anchors in `e2e/areas.json` working.
+1. **Split the big files.** The page half is done (2026-12-09): `helm.html` is now 110 part files under `page/`, joined by `tools/stitch.mjs`, and the `html.parts` map in `e2e/areas.json` replaced the old region anchors. Still open: the Rust half (`nova_session.rs`, 6,200 lines, into a `nova_session/` folder), and Phase 2, where a startup measurement decides whether lazy loading of parts is worth it.
 2. **A shippable "Hey Nova" model.** Done for the download: since 2026-12-08 Helm fetches the wake files on first use, and Settings shows their state. Still open: the `hey_nova` model is non-commercial and not shipped, so a commercial Helm needs its own trained model or a commercial engine (`NOVA-ROADMAP`, Later).
 3. **Hebrew by voice.** Google hears short Hebrew commands as other languages. A rules line did not help; try a language hint in the session setup or a Hebrew-leaning rung, and measure with the audio eval.
 4. **Room in Nova's tool catalog.** The catalog is 18,273 of its 20,000-character budget (2026-12-09). The map (`helm_tool`) already holds the rare tools; each new entry takes room, so watch the number as Nova grows.

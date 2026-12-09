@@ -10,4 +10,4 @@ Helm's terminals need these from the first second, so they ship with Helm and it
 
 The files are the published ones, byte for byte (`.gitattributes` keeps git from changing their line endings). `e2e/tests/offline.spec.ts` checks their sha384.
 
-To update one: `npm pack <package>@<version>`, copy the file and its LICENSE here, then change the version above and the hash in that test. xterm's CSS is inlined in `helm.html`, so update it there too. Keep the three versions matching.
+To update one: `npm pack <package>@<version>`, copy the file and its LICENSE here, then change the version above and the hash in that test. xterm's CSS is inlined in the page (`page/style/`, the part named in `page/order.txt` that holds xterm's CSS), so update it there too. Keep the three versions matching.

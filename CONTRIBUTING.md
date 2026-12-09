@@ -21,13 +21,13 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File .\tools\preview.ps1
 python -m http.server 5517
 ```
 
-Then open http://localhost:5517/_preview.html. The first command wraps `helm.html` in a doctype and charset into `_preview.html`, which git ignores.
+Then open http://localhost:5517/_preview.html. The first command stitches `page/` and wraps the page in a doctype and charset into `_preview.html`, which git ignores.
 
 ## Run the app
 
 ```powershell
 cd src-tauri
-cargo tauri dev      # a debug Helm on your real folders; restart it after editing helm.html
+cargo tauri dev      # a debug Helm on your real folders; restart it after editing a part under `page/`
 cargo tauri build    # release build plus the installer in target\release\bundle\nsis\
 cargo test           # Rust unit tests
 cargo clippy
@@ -37,7 +37,7 @@ cargo clippy
 
 | Path | What it is |
 | --- | --- |
-| `helm.html` | The whole front end: styles, markup and one script. No build step. |
+| `page/` | The whole front end, as part files (order in `page/order.txt`, joined by `tools/stitch.mjs`): styles, markup and one script. |
 | `lib/` | xterm.js, built into Helm: the published files, unchanged, with their MIT licenses (see `lib/README.md`). |
 | `src-tauri/` | The Windows app: Rust backend, Tauri config, icons, installer hooks. |
 | `src-tauri/vendor/tauri/` | Tauri 2.12.7 with one security patch (see `vendor/HELM-PATCH.md`). It keeps its own license (MIT or Apache-2.0, files in that folder). |
