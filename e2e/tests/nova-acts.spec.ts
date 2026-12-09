@@ -1260,6 +1260,24 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
     expect(await v('I approve deleting, wait', act, words)).toBe('no');
   });
 
+  test('the bare verb and its -ing form both approve, for every verb that asks, and never another verb', async ({ preview }) => {
+    const bare: Record<string, string> = { closing: 'close', folding: 'fold', unfolding: 'unfold', minimizing: 'minimize', filling: 'fill', restoring: 'restore',
+      arranging: 'arrange', stacking: 'stack', cascading: 'cascade', stopping: 'stop', pasting: 'paste', saving: 'save', hiding: 'hide', resetting: 'reset',
+      opening: 'open', deleting: 'delete', moving: 'move', copying: 'copy', renaming: 'rename', resuming: 'resume', pushing: 'push', killing: 'kill',
+      ending: 'end', changing: 'change', pausing: 'pause', removing: 'remove', restarting: 'restart', discarding: 'discard', clearing: 'clear',
+      answering: 'answer', pulling: 'pull', switching: 'switch', replacing: 'replace', running: 'run' };
+    const res = await js<{ missing: string[]; own: string[]; other: string[] }>(preview.page, `(()=>{const bare=${JSON.stringify(bare)},verbs=[...NOVA_VERBS];
+      const hit=(v,w)=>novaVerdict(novaToks('I approve '+w),['zzsubject'],novaVerbsOf(v+' a thing'))==='yes';
+      const out={missing:verbs.filter(v=>!bare[v]).concat(Object.keys(bare).filter(v=>!NOVA_VERBS.has(v))),own:[],other:[]};
+      for(const v of Object.keys(bare)){
+        for(const w of [v,bare[v]])if(!hit(v,w))out.own.push(v+':'+w);
+        for(const u of Object.keys(bare))if(u!==v)for(const w of [u,bare[u]])if(hit(v,w))out.other.push(v+' accepts '+w);}
+      return out;})()`);
+    expect(res.missing).toEqual([]);
+    expect(res.own).toEqual([]);
+    expect(res.other).toEqual([]);
+  });
+
   test('an app-only action answers that it needs the app', async ({ preview }) => {
     const { page } = preview;
     await ready(page, 'demo');

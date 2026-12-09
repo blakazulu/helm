@@ -340,7 +340,8 @@ bodies.push(["Nova: use_helm's press on the review's Apply asks first and writes
   await expect(apply(page)).toHaveText('Apply 2 changes in 1 file', { timeout: 15_000 });
   await expect.poll(() => js<string>(page, 'RP.rep')).toBe('zqOther');
   expect(await js<string>(page, 'rpPressAsk().key')).not.toBe(key);
-  await js(page, 'NAP.apr=null;true');
+  // the old approval can no longer match: the re-plan dropped it, so the next ask is not "one approval at a time"
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
   expect((await press()).needs_approval).toBe(true);
   expect(await f.read('p.txt')).toBe(text);
   await heard(page, 'I approve replacing');
@@ -349,6 +350,60 @@ bodies.push(["Nova: use_helm's press on the review's Apply asks first and writes
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done', { timeout: 15_000 });
   expect(await f.read('p.txt')).toBe('zqOther one\nzqOther two\n');
   expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  await js(page, 'spClose(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Nova: an approval is good for exactly the ticked set that was spoken (use_helm press and replace_in_files)', async (page, errors, w, f) => {
+  const text = 'zqTick one\nzqTick two\nzqTick three\n';
+  await f.write('t.txt', text);
+  await js(page, 'NAP.apr=null;true');
+  await review(page, f, 'zqTick', 'zqTicked');
+  await expect(apply(page)).toHaveText('Apply 3 changes in 1 file');
+  const pressAs = (name: string) => js<any>(page, `novaRunTool('use_helm',${JSON.stringify({ action: 'press', name })})`);
+  const asked3 = await pressAs('Apply 3 changes in 1 file');
+  expect(asked3.needs_approval, JSON.stringify(asked3)).toBe(true);
+  const k3 = await js<string>(page, 'NAP.apr.key');
+  await heard(page, 'I approve replacing');
+  // a tick changes through the review after the approval: the pending one is dropped, the key is another, nothing is written
+  await page.locator('.spot .sp-rw.ch[data-n="3"] .sp-cb').click();
+  await expect(apply(page)).toHaveText('Apply 2 changes in 1 file');
+  expect(await js<string>(page, 'rpPressAsk().key')).not.toBe(k3);
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  const again = await pressAs('Apply 2 changes in 1 file');
+  expect(again.needs_approval, JSON.stringify(again)).toBe(true);
+  expect(await f.read('t.txt')).toBe(text);
+  // approved, then a tick changed behind the page's back (no drop): the pending approval is not this set's, nothing is written
+  await heard(page, 'I approve replacing');
+  await js(page, 'RP.plan.ok[0].on.delete(1);rpDraw();rpBar();true');
+  const behind = await pressAs('Apply 1 change in 1 file');
+  expect(behind.error, JSON.stringify(behind)).toContain('One approval at a time');
+  expect(await f.read('t.txt')).toBe(text);
+  // approved, then the set changes while the press waits (after the gate): refused, nothing written
+  await js(page, 'RP.plan.ok[0].on=new Set([1,2]);rpDraw();rpBar();NAP.apr=null;true');
+  expect((await pressAs('Apply 2 changes in 1 file')).needs_approval).toBe(true);
+  await heard(page, 'I approve replacing');
+  const late = await js<any>(page, `(async()=>{const o=novaApprove;novaApprove=async(c,a)=>{const g=await o(c,a);RP.plan.ok[0].on.delete(2);return g;};
+    try{return await novaRunTool('use_helm',${JSON.stringify({ action: 'press', name: 'Apply 2 changes in 1 file' })});}finally{novaApprove=o;}})()`);
+  expect(late.error, JSON.stringify(late)).toContain('changed while it waited');
+  expect(await f.read('t.txt')).toBe(text);
+  // replace_in_files: approve, then a tick changes, then the same call: it asks again and writes nothing
+  await js(page, 'spClose(true);NAP.apr=null;true');
+  const folder = w === 'app' ? path.relative(await js<string>(page, 'spRoot()'), f.dir) : f.dir.replace('~/Code/', '');
+  const args = JSON.stringify({ find: 'zqTick', replace: 'zqNova', folder });
+  const call = () => js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args })})`);
+  expect((await call()).needs_approval).toBe(true);
+  await heard(page, 'I approve replacing');
+  await page.locator('.spot .sp-rw.ch[data-n="1"] .sp-cb').click();
+  const re = await call();
+  expect(re.needs_approval, JSON.stringify(re)).toBe(true);
+  expect(re.said).toContain('2 changes in 1 file');
+  expect(await f.read('t.txt')).toBe(text);
+  // approved for that set it writes exactly the spoken two lines
+  await heard(page, 'I approve replacing');
+  const ok = await call();
+  expect(ok, JSON.stringify(ok)).toMatchObject({ ok: true, count: 2 });
+  expect(await f.read('t.txt')).toBe('zqTick one\nzqNova two\nzqNova three\n');
   await js(page, 'spClose(true);true');
   expect(errors).toEqual([]);
 }]);

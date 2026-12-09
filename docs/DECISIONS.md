@@ -590,6 +590,7 @@ Design: `docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md`; pla
 - **Two renders side by side:** play, pause and seek act on both windows once, now (the user); keeping the two in sync is a later Helm feature with its own mockups.
 - **Media keys** (Space, K, comma, period, L, M) work while a video or audio preview is in front and visible, never from a terminal, a field, a button or the sidebar.
 - **Replace in files** gets its own mockup round first.
+- **A file's Run menu item asks first when Nova presses it through `use_helm`** (the controller's call, which the user agreed with on 2026-12-09 along with the controller's other recommendations): the user's own click runs at once, and package.json scripts still run at once by voice. The approval is keyed on the file's exact path.
 
 ## Replace in files look (2026-12-09, round 60 C)
 
