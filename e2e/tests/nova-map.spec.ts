@@ -62,9 +62,12 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     const t = tools.find((x) => x.name === 'helm_tool')!;
     expect(t, 'helm_tool is declared').toBeTruthy();
     expect(t.description.startsWith("More of Helm's tools")).toBe(true);
-    expect(t.description).toContain(' Map:\n__test: ');
+    // "Map:" then one line per entry in NOVA_MAP's order; the test entry was added last, so it is the last line
+    const keys = await js<string[]>(page, 'Object.keys(NOVA_MAP)');
+    expect(t.description).toContain(` Map:\n${keys[0]}: `);
+    expect(t.description.endsWith('\n__test: a test entry that answers what it got')).toBe(true);
     expect(t.parameters.properties.args.type).toBe('string');
-    for (const k of await js<string[]>(page, 'Object.keys(NOVA_MAP)')) expect(t.description).toContain(`\n${k}: `);
+    for (const k of keys) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
     // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files (2026-12-09)
