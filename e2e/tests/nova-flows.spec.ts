@@ -379,6 +379,10 @@ sbodies.push(['scripts run: "the dev server" means dev first', async (page, erro
 /** Starts the project's dev server through the tool and waits until Helm sees it running. */
 async function startServer(page: Page, w: World, sandbox: string) {
   const dir = await dirOf(page, w, sandbox);
+  // the earlier tests' scripts (IDLE: busy, never a port) still count as servers starting in this project (the app's
+  // tests share one app): their terminals go first, so the only server here is this one
+  await js(page, `tiles.filter(t=>t.kind==='term'&&FS.norm(t.cwd)===FS.norm(${JSON.stringify(dir)})).forEach(t=>closeTile(t));true`);
+  await expect.poll(() => js<number>(page, `svState().servers.filter(s=>s.st!=='stopped'&&s.top&&FS.norm(s.top)===FS.norm(${JSON.stringify(dir)})).length`), { timeout: 15_000 }).toBe(0);
   if (w === 'app') {
     const port = await freePort();
     fs.writeFileSync(path.join(sandbox, 'notes', 'server.mjs'), SERVER_MJS);

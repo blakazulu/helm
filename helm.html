@@ -13075,7 +13075,8 @@ async function svStartAgain(s){
 async function svStop(s){
   const t=s.t;if(!t||t.state==='dead'||s.agent)return svKill(s);
   log.info('servers','stop',{port:s.port});
-  if(await svCtrlC(t,4000)){toast('Stopped '+svName(s)+(s.port?' :'+s.port:''));svPaint();return;}
+  /* the ports are read again: polling runs only while something shows them, and the old list still has this port */
+  if(await svCtrlC(t,4000)){toast('Stopped '+svName(s)+(s.port?' :'+s.port:''));svPaint();if(SV.b?.every)svPoll();return;}
   let p=s.p;if(!p&&SV.b.every){await svPoll();p=svFind(s.k)?.p;}
   const mine=p&&SV.b.kill&&p.term!=null&&p.term===t.sess?.pid;
   if(mine){try{await SV.b.kill(p);log.info('servers','ended after stop',{port:p.port});toast('Stopped '+svName(s)+' :'+p.port);}catch(e){toast(String(e?.message||e),6000);}svPoll();return;}
