@@ -140,6 +140,10 @@ bodies.push(['a terminal is never scrolled by use_helm', async (page, errors) =>
   const a = await use(page, { action: 'scroll', where: wid, direction: 'up' });
   expect(a.error).toBe('Nova scrolls a terminal with helm_action term.scroll.');
   expect((await use(page, { action: 'scroll', name: 'terminal', direction: 'up' })).error).toContain('helm_action term.scroll');
+  // nothing named, a terminal in front: refused, never another area (the sidebar) scrolled instead
+  const bare = await use(page, { action: 'scroll', direction: 'up' });
+  expect(bare.error, JSON.stringify(bare)).toBe('Nova scrolls a terminal with helm_action term.scroll.');
+  expect((await use(page, { action: 'scroll' })).error).toContain('helm_action term.scroll');
   expect(errors).toEqual([]);
 }]);
 
@@ -169,6 +173,32 @@ bodies.push(["files in projects: see_helm with folder opens it and lists its row
   expect(await see(page, undefined, { folder: leaf })).toMatch(/\[b\d+ file /);
   // a folder that is not there
   expect((await run(page, 'see_helm', { folder: 'no-such/folder' })).error).toContain('The sidebar has no folder "no-such/folder"');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['files in projects: after a scroll, see_helm with folder lists the next rows', async (page, errors, w, sandbox) => {
+  await ready(page);
+  if (w === 'app') {
+    const dir = path.join(sandbox, 'notes');
+    for (let i = 0; i < 70; i++) fs.writeFileSync(path.join(dir, `many-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
+  }
+  const folder = w === 'app' ? 'notes' : 'nebula-app/src';
+  // a short tree, so the folder has more rows than the view shows
+  await js(page, "const t=$('#tree');t.style.flex='none';t.style.height='110px';true");
+  const first = await see(page, 'sidebar', { folder });
+  const rows = (o: string) => [...o.matchAll(/\[b\d+ (?:file|folder) ([^\]:]+?)(?:: \w+)?\]/g)].map((m) => m[1]);
+  const a = rows(first);
+  expect(a.length).toBeGreaterThan(2);
+  if (w === 'app') expect(first).toContain('Say scroll for more.');
+  expect((await use(page, { action: 'scroll', where: 'sidebar', direction: 'down', amount: '2' })).ok).toBe(true);
+  const second = await see(page, 'sidebar', { folder });
+  const b = rows(second);
+  expect(b.length).toBeGreaterThan(0);
+  // the rows that scrolled out of view are not listed again; the next ones are
+  expect(b).not.toContain(a[0]);
+  expect(b[0]).not.toBe(a[0]);
+  expect(a).toContain(b[0]);
+  await js(page, "const t=$('#tree');t.style.flex='';t.style.height='';true");
   expect(errors).toEqual([]);
 }]);
 

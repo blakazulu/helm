@@ -18630,6 +18630,8 @@ async function seeScroll(el,direction,amount){
   return seeScrollAt(el);
 }
 const SEE_DIRS=['up','down','top','bottom'];
+/* the regions that are not a layer over the board: a bare scroll with nothing on top goes by the front window */
+const SEE_NOT_TOP=['sidebar','window','cockpit','bars','other'];
 const SEE_SCROLL_TERM='Nova scrolls a terminal with helm_action term.scroll.',SEE_SCROLL_FRAME='Helm does not scroll the page inside a preview.';
 /* use_helm scroll: the area a ref or name picks, else the only one in where's region (or in front of Helm); {x} or {error} */
 function seeScrollFind(a){
@@ -18641,7 +18643,13 @@ function seeScrollFind(a){
   let gs=seeWhere(s,where);if(gs?.error)return gs;
   if(s.modal)gs=(gs||[s.modal]).filter(g=>g===s.modal);
   let cands=seeCtrls(gs||seeDefault(s)).filter(c=>c.kind==='scroll');
-  if(!cands.length&&!gs)cands=seeCtrls(s.groups).filter(c=>c.kind==='scroll');
+  if(!where){
+    /* nothing named: a sheet, menu, peek or search bar on top is the one meant; else a terminal or a preview in front is
+       refused with its way (never another area instead, such as the sidebar) */
+    const top=cands.filter(c=>!SEE_NOT_TOP.includes(c.g.R.id));
+    if(top.length)cands=top;
+    else if(hkLive(front)&&front.term)return{error:SEE_SCROLL_TERM};
+    else if(hkLive(front)&&front.kind==='preview')return{error:SEE_SCROLL_FRAME};}
   if(!cands.length)return{error:'Nothing '+(where?'there':'Helm shows')+' scrolls right now.'};
   /* a file with its Inspector open: the file's own area is the one meant, the Inspector's by its name */
   if(cands.length>1&&cands.filter(c=>c.name!=='Inspector').length===1)cands=cands.filter(c=>c.name!=='Inspector');
@@ -18679,7 +18687,10 @@ async function seeFolderOpen(folder,ctx){
   const tries=[];
   if(abs)tries.push(folder);
   tries.push(top+sep+segs.join(sep));
-  const done=async p=>{if(!await sideReveal(p).catch(()=>false))return null;
+  /* sideReveal brings the folder's own row into view: a folder already open keeps the place the sidebar was scrolled to */
+  const done=async p=>{const tree=$('#tree'),st=tree.scrollTop,was=rowFor(p)?.classList.contains('open');
+    if(!await sideReveal(p).catch(()=>false))return null;
+    if(was)tree.scrollTop=st;
     const row=rowFor(p);if(!row)return null;
     if(!row.classList.contains('dir'))return{error:seeQ(baseName(p))+' is a file, not a folder.'};
     await row._open?.();await seeFrame();return{row};};
@@ -18708,7 +18719,9 @@ Object.assign(NOVA_TOOLS,{
       const s=seeScan({rows:folder?true:/^(?:the\s+)?(?:sidebar|files)$/i.test(where)});
       const w=seeWhere(s,where);if(w?.error)return w;
       if(w?.length===1&&ctx)ctx.win=seeWin(w[0].el)||null;
-      if(sub)for(const g of w)g.ctrls=g.ctrls.filter(x=>x.kind==='scroll'||(x.kind==='row'&&sub.contains(x.el)));
+      /* the folder's rows from the first one in view down: after a scroll the next call brings the next rows */
+      if(sub){const top=$('#tree').getBoundingClientRect().top+1;
+        for(const g of w)g.ctrls=g.ctrls.filter(x=>x.kind==='scroll'||(x.kind==='row'&&sub.contains(x.el)&&x.el.getBoundingClientRect().bottom>top));}
       const o=seeText(s,w||seeDefault(s),!!w);
       const more=sub&&/ and \d+ more/.test(o.text)?' Say scroll for more.':'';
       log.info('nova','see',{regions:(w||seeDefault(s)).length,controls:o.count,unnamed:s.unnamed,chars:o.text.length,folder:!!folder,ms:Math.round(performance.now()-t0)});
