@@ -24,7 +24,9 @@ style/220-the-machine-android-jobs-and-watches-rou.css
 style/230-dev-servers-and-the-preview-window-round.css
 style/240-first-run-tour-mockups-onboarding.css
 style/250-hold-ctrl-key-tips-round-39-b.css
-body.html
+body/010-close-style.html
+body/020-script-src-lib-xterm-xterm-js.html
+body/030-div-class-app-id-app.html
 script/010-log.js
 script/020-helpers.js
 script/030-syntax-colors-markdown-diff.js
