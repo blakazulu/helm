@@ -2,7 +2,7 @@
   "$comment": [
     "Map from source to e2e area tags, read by e2e/affected.mjs (npm run e2e:affected / e2e:area / check:tags).",
     "areas: every area tag; each e2e test needs at least one (plus @app or @demo). smoke: always run.",
-    "rust: src-tauri/src/<file> -> tags; 'full' runs the whole suite. cargo test filters are '<module>::'.",
+    "rust: src-tauri/src/<file>.rs, or <dir>/ for a module directory (its files all share the entry) -> tags; 'full' runs the whole suite. cargo test filters are '<module>::'.",
     "html: the page is built from the part files under page/, joined in the order of page/order.txt (tools/stitch.mjs). parts has",
     "one entry per order.txt line, in the same order: { file, tags, stress? }. When you add, split or rename a part, edit both.",
     "files: other paths (globs, first match wins). 'full' = run everything, 'none' = no tests (docs and the like).",
@@ -73,7 +73,7 @@
     "nova_ladder.rs": { "tags": ["@nova"] },
     "nova_audio.rs": { "tags": ["@nova"] },
     "nova_link.rs": { "tags": ["@nova"] },
-    "nova_session.rs": { "tags": ["@nova"] },
+    "nova_session/": { "tags": ["@nova"] },
     "nova_eval.rs": { "tags": ["@nova"] },
     "nova_text.rs": { "tags": ["@nova"] },
     "nova_samples.rs": { "tags": ["@nova", "@settings"] },
@@ -246,6 +246,7 @@
     { "glob": ".gitignore", "tags": "none" },
     { "glob": ".gitattributes", "tags": ["@boot"] },
     { "glob": "src-tauri/src/*.rs", "tags": "rust" },
+    { "glob": "src-tauri/src/*/*.rs", "tags": "rust" },
     { "glob": "page/**", "tags": "html" }
   ]
 }

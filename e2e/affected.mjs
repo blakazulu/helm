@@ -105,14 +105,25 @@ function listTests(grep) {
   return tests.filter((t) => t.project === 'app' || t.project === 'demo');
 }
 
+/** The key a Rust file has in areas.json "rust": `<file>.rs` for src-tauri/src/<file>.rs, `<dir>/` for a file inside a module directory; with the cargo filter module (`nova_session`). */
+export function rustKey(file) {
+  const rel = file.replace(/^src-tauri\/src\//, '').split('/');
+  return rel.length > 1 ? { key: rel[0] + '/', module: rel[0] } : { key: rel[0], module: rel[0].replace(/\.rs$/, '') };
+}
+
+/** The Rust files (the .rs files in src-tauri/src and one level below it) that have no key in areas.json "rust". */
+export function rustUnmapped(files, rust = MAP.rust) {
+  return files.filter((f) => !rust[rustKey(f).key]);
+}
+
 function check() {
   const errors = [];
   const { parts, errors: partErrors } = pageParts();
   errors.push(...partErrors);
   for (const t of MAP.html.head ?? []) if (!AREAS.includes(t)) errors.push(`html.head has unknown tag ${t}`);
   for (const [f, v] of Object.entries(MAP.rust)) if (v !== 'full') for (const t of v.tags) if (!AREAS.includes(t)) errors.push(`rust ${f}: unknown tag ${t}`);
-  for (const f of sh('git', ['ls-files', 'src-tauri/src/*.rs']).split('\n').filter(Boolean))
-    if (!MAP.rust[f.split('/').pop()]) errors.push(`${f} is not in areas.json "rust"`);
+  for (const f of rustUnmapped(sh('git', ['ls-files', 'src-tauri/src/*.rs', 'src-tauri/src/*/*.rs']).split('\n').filter(Boolean)))
+    errors.push(`${f} is not in areas.json "rust" (key ${rustKey(f).key})`);
   const tests = listTests();
   for (const t of tests) {
     const where = `${t.file}: ${t.title}`;
@@ -166,7 +177,7 @@ function specTags(file) {
 }
 
 /* ---- map changes to areas ---- */
-function select({ files }) {
+export function select({ files }) {
   const tags = new Map(); // tag -> reasons
   const add = (t, why) => { if (!tags.has(t)) tags.set(t, new Set()); tags.get(t).add(why); };
   const full = [], none = [], rust = new Set(), stress = new Set();
@@ -180,10 +191,10 @@ function select({ files }) {
     if (rule.tags === 'full') { full.push(`${file}: used by everything`); continue; }
     if (rule.tags === 'spec') { const t = specTags(file); if (!t.length) full.push(`${file}: no area tags found`); t.forEach((x) => add(x, file)); continue; }
     if (rule.tags === 'rust') {
-      const name = file.split('/').pop();
-      const r = MAP.rust[name];
+      const { key, module } = rustKey(file);
+      const r = MAP.rust[key];
       if (!r || r === 'full') { full.push(`${file}: ${r ? 'shared by every command' : 'not in areas.json "rust"'}`); rustAll = true; continue; }
-      rust.add(name.replace(/\.rs$/, ''));
+      rust.add(module);
       if (r.stress) stress.add(file);
       r.tags.forEach((x) => add(x, file));
       continue;
