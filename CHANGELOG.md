@@ -83,6 +83,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- An answer you are typing or dictating (Windows voice typing, Win+H) in a Claude window's answer tray is no longer lost when a background agent finishes. Claude starts a short turn of its own then, and the tray used to close for it, which stopped the dictation and threw your text away. Now the tray stays open while you are in its answer box, you can keep typing or dictating, and you send it once Claude asks again. If you had clicked away, the tray still closes for the turn, and your text is back in the box when the question returns. Text is cleared only once it is sent.
 - After Nova moved files out of a folder that was left empty, Helm no longer keeps holding on to the rows that went with it.
 - In the demo, a Claude window whose task file was moved or deleted (for example by Nova) now says the file is gone instead of failing with an error.
 - Moving, copying, renaming and deleting files with Nova works the first time more often: she now always starts the action and lets Helm ask for your approval with its own words, instead of asking you first with words she made up that Helm did not take.

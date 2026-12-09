@@ -11110,7 +11110,9 @@ function ckApply(t,p){
   /* a new question shows the tray again and clears the picks */
   /* the key names the exact question: its kind, the tool and its command (two permission dialogs with the same
      question and options are still different answers), the question, the options */
-  const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;a.picks=[];a.note='';}
+  /* what you typed in the tray is yours: the question going away for a moment (Claude starting a turn on its own when a
+     background task finished) keeps the picks for it, and the note stays until it is sent (ckAnswer clears both) */
+  const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;if(ak&&ak!==a.pickKey){a.pickKey=ak;a.picks=[];}}
   if(st!==prev){
     a.st=st;a.since=now;clearTimeout(a.doneT);
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
@@ -11891,7 +11893,7 @@ async function ckAnswer(t,ans){
     if(ask.opts.length<=9&&want>=1&&want<=9)keys.push(String(want));
     else{const cur=ask.sel??+ask.opts[0].k,d=want-cur;for(let i=0;i<Math.abs(d);i++)keys.push(d>0?'\x1b[B':'\x1b[A');keys.push('\r');}}
   else{const txt=String(ans.text??ans.opt??'').replace(/[\r\n]+/g,' ').trim();if(!txt)return;keys.push(txt,'\r');}
-  a.st='working';a.since=Date.now();a.ask=null;a.src='screen';a.quietUntil=Date.now()+2500;a.answeredKey=a.askKey;ckDot(t);ckPaint();
+  a.st='working';a.since=Date.now();a.ask=null;a.src='screen';a.quietUntil=Date.now()+2500;a.answeredKey=a.askKey;a.picks=[];a.note='';a.pickKey='';t.ckFresh='';ckDot(t);ckPaint();
   log.info('agents','answered',{kind:ask?.kind||'none',how:ask?.menu?'menu':'text'});
   for(const k of keys){t.sess.write(k);await ckSleep(80);}
   ckSoon(t,500);
@@ -11955,6 +11957,8 @@ function ckWindow(t){
   const st=document.createElement('div');st.className='ck-st starting';t.body.prepend(st);t.ckSt=st;st.innerHTML=ckStripHTML(t);
   const tray=document.createElement('div');tray.className='ck-tray';tray.setAttribute('role','group');tray.setAttribute('aria-label','Answer');tray.tabIndex=-1;t.body.appendChild(tray);t.ckTray=tray;
   tray.addEventListener('click',ckClick);
+  /* a tray kept up for its answer box (ckRender) goes once the box loses the focus */
+  tray.addEventListener('focusout',()=>ckPaint());
   /* a hidden question comes back from the NEEDS YOU tag in the title bar or the label in the status strip */
   tag.addEventListener('pointerdown',e=>{if(t.el.classList.contains('tray-off'))e.stopPropagation();});
   tag.addEventListener('click',e=>{if(!t.el.classList.contains('tray-off'))return;e.stopPropagation();ckFocus(t);});
@@ -12008,7 +12012,14 @@ function ckRender(){
     slPaint(t);
     if(sig!==t.ckSig){t.ckSig=sig;t.ckSt.className='ck-st '+a.st;t.ckSt.innerHTML=ckStripHTML(t);}
     const on=a.st==='waiting'&&!!a.ask&&!a.trayOff,asig=on?JSON.stringify([a.ask,a.picks,a.since]):'';
-    if(asig!==t.ckAsk){t.ckAsk=asig;
+    /* typing or dictating in the tray's answer box: the tray stays as it is (the same box, so the focus, Windows voice
+       typing and an IME go on) while Claude works on its own for a moment (a background task finished) and when the
+       same question comes back; it goes once the box loses the focus or its answer is sent (ckAnswer). A new question
+       still comes in. */
+    const ae=document.activeElement,keep=t.ckTray.classList.contains('on')&&t.ckTray.contains(ae)&&!!ae.matches?.('[data-ck-note],[data-ck-ans]')&&
+      a.st!=='ended'&&t.state!=='dead'&&!!t.ckFresh&&(!on||t.ckFresh===a.askKey);
+    if(keep){if(on){t.ckAsk=asig;t.ckTray.querySelector('.ck-ago')?.setAttribute('data-ck-w',a.since);}}
+    else if(asig!==t.ckAsk){t.ckAsk=asig;
       if(on){
         /* a new question comes in with its rows; a pick only redraws, and keeps the focus on its button */
         const f=t.ckTray.contains(document.activeElement)?document.activeElement.dataset:null;
@@ -12018,7 +12029,7 @@ function ckRender(){
         else if(f&&'ckAns' in f){const n=t.ckTray.querySelector(`[data-ck-ans][data-i="${f.i}"]`);if(n){n.focus({preventScroll:true});n.setSelectionRange(n.value.length,n.value.length);}}
         else if(f&&'ckNote' in f){const n=t.ckTray.querySelector('[data-ck-note]');if(n){n.focus({preventScroll:true});n.setSelectionRange(n.value.length,n.value.length);}}}
       else t.ckFresh='';}
-    t.ckTray.classList.toggle('on',on);
+    t.ckTray.classList.toggle('on',on||keep);
   }
   ckSum();ckCounts();
   if(CK.panel)ckRenderPanel();
