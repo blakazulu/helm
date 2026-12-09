@@ -578,3 +578,15 @@ The user asked for an easter egg on three clicks of Helm's name or icon and pick
 - **Run here** is now: commit all (as before: `git add -A`, the message the user typed, and no commit without one), then a **Pull** step (`git pull --rebase origin <branch>`), then push. The pull comes after the commit so the tree is clean and the rebase puts the commit on top of what is on origin. Skipped with a note when origin does not have the branch yet.
 - **A pull that stops is undone** (`git rebase --abort`), so nothing is left half done: the commit stays, the tree is clean, nothing is pushed. The failed step shows what happened and offers Retry and **Hand to Claude** (the same request as the mode, so Claude resolves the conflict and pushes).
 - **The builder's calls:** a rebase, not a merge, so the history stays linear and the push stays a plain fast-forward; the pull step never runs over uncommitted changes (the existing rule about branches), so a tree that is still dirty after the commit step (something `git add -A` leaves out) fails the step with Hand to Claude instead of using an autostash; `ship_refusal` allows only `pull --rebase <remote> <branch>` and `rebase --abort`, no strategies, force or refspecs; the first branch only (the second branch's merge still fast-forwards from origin as before).
+
+## Nova uses all of Helm (2026-12-09)
+
+Design: `docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md`; plan: `docs/superpowers/plans/2026-12-09-nova-uses-all-of-helm.md`.
+
+- **Approach A (the user):** `see_helm` and `use_helm` learn three moves (scroll, right-click and pick, a shortcut by its id), the frequent flows get full tools (`ship`, `scripts`, `media`), and the rare ones sit behind one declared tool with a map (`helm_tool`: one short line each, details on request). The catalog budget rises from 16,000 to 20,000 characters (the user).
+- **Tools never change mid-talk** (Google's Live API: the tools are part of the first setup message), so the map is one declaration in every setup and what is behind it is answered in tool results.
+- **Nova writes the commit message** when she ships with Run here, reads it back, and the spoken approval commits with it (the user); the rule that a commit needs a message the user typed stays the mouse flow's.
+- **Every npm script runs at once** by voice, as a click in the menu does (the user).
+- **Two renders side by side:** play, pause and seek act on both windows once, now (the user); keeping the two in sync is a later Helm feature with its own mockups.
+- **Media keys** (Space, K, comma, period, L, M) work while a video or audio preview is in front and visible, never from a terminal, a field, a button or the sidebar.
+- **Replace in files** gets its own mockup round first.
