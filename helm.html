@@ -19080,12 +19080,16 @@ async function novaShip(a,ctx){
   const msg=novaShipMsg(a.message);
   if(!msg){
     if(REAL)await Promise.race([refreshFor(top).catch(()=>{}),ckSleep(novaLeft(ctx,4000))]);
-    const ch=repoChanges(p.r).map(c=>{const s=String(c.path);return FS.norm(s).startsWith(FS.norm(top)+FS.sep)?s.slice(top.length).replace(/^[\\/]+/,''):novaRel(s);});
+    /* the changed files (untracked ones too, which git diff --stat leaves out) and the summary: both from the project,
+       so both only inside the untrusted block; never as plain items */
+    const W={M:'modified',U:'new',A:'added',D:'deleted',R:'renamed'};
+    const ch=repoChanges(p.r).map(c=>{const s=String(c.path);return(W[c.st]||'changed')+': '+(FS.norm(s).startsWith(FS.norm(top)+FS.sep)?s.slice(top.length).replace(/^[\\/]+/,''):novaRel(s));});
     const d=await shipGit.run(top,['diff','--stat','HEAD'],Math.max(1000,novaLeft(ctx,10000)));
     if(ctx.cancelled)return novaOff;
     const stat=d.code===0?String(d.out||'').replace(/\r/g,'').trim():'';
+    const files=ch.length?'Changed files ('+ch.length+'):\n'+ch.slice(0,10).join('\n')+(ch.length>10?'\nand '+(ch.length-10)+' more':''):'No changed files.';
     return{ok:true,said:'Draft a one-line commit message from these changes, then call ship run again with it; Helm reads it back to the user for approval. '+NOVA_UNTRUSTED_NOTE,
-      items:ch.slice(0,10),count:ch.length,plan:novaUntrusted(stat.slice(0,NOVA_DIFF_CHARS)||'No changes to files git tracks.','diff summary')};}
+      count:ch.length,plan:novaUntrusted((files+'\n\n'+(stat||'No changes to files git tracks.')).slice(0,NOVA_DIFF_CHARS),'diff summary')};}
   {const busy=novaShipBusy(top,name);if(busy)return busy;}
   /* the key holds the message: an approval given for another message of this project's run is dropped, never used */
   const pre='ship|run|'+top+'|',key=pre+msg;
@@ -19100,7 +19104,15 @@ async function novaShip(a,ctx){
   if(r===NOVA_GOING)return{ok:true,said:'Ship is still running in '+name+'; its steps show in Ship.'};
   if(r===NOVA_ASKED)return{ok:true,said:'Helm asks first: answer the question on screen.'};
   const k=s.steps[s.i];if(!k)return{error:'Ship did not run.'};
-  return{error:k.t+' failed: '+tailOf(k.out,3)+(k.hand?' Hand to Claude can pull, commit all and push: ask the user.':'')};
+  return{error:novaShipFailed(k)};
+}
+/* a failed step for Nova: git's output (remote and hook lines, file names) inside the untrusted block, its end kept so
+   the note and the offer of Hand to Claude stay within novaResult's 400-character error */
+function novaShipFailed(k){
+  const head=k.t+' failed: ',tail=' '+NOVA_UNTRUSTED_NOTE+(k.hand?' Hand to Claude can pull, commit all and push: ask the user.':'');
+  let out=tailOf(k.out,3);const fit=()=>(head+novaUntrusted(out,'git output')+tail).length<=400;
+  while(out&&!fit())out=out.slice(Math.min(out.length,Math.max(1,(head+novaUntrusted(out,'git output')+tail).length-400)));
+  return head+novaUntrusted(out,'git output')+tail;
 }
 Object.assign(NOVA_TOOLS,{
   ship:{

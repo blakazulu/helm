@@ -95,11 +95,15 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     expect(r.ok, JSON.stringify(r)).toBe(true);
     expect(r.said!.startsWith('Draft a one-line commit message')).toBe(true);
     expect(r.said).toContain(NOTE);
-    expect(r.items).toContain('README.md');
     expect(r.count).toBe(2);
-    expect(r.plan!.startsWith('<untrusted what="diff summary">\n')).toBe(true);
+    // the file list (the untracked one too) and git's summary, both only inside the untrusted block: no plain items
+    expect(r.items).toBeUndefined();
+    expect(r.plan!.startsWith('<untrusted what="diff summary">\nChanged files (2):\n')).toBe(true);
     expect(r.plan!.endsWith('\n</untrusted>')).toBe(true);
-    expect(r.plan).toContain('README.md');
+    expect(r.plan).toContain('modified: README.md');
+    expect(r.plan).toContain('new: notes.txt');
+    // git diff --stat names the tracked one
+    expect(r.plan).toMatch(/README\.md\s*\|/);
     // nothing was committed or asked
     expect(commits(alpha)).toBe(before);
     expect(await js(page, 'NAP.apr')).toBeNull();
@@ -144,7 +148,15 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     // before the commit, and answers that step's error (no retry)
     await heard(page, 'I approve pushing alpha');
     const ran = await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' });
-    expect(ran.error, JSON.stringify(ran)).toMatch(/^Fetch origin failed: /);
+    // git's output (it can carry remote and hook lines) only inside an untrusted block, the note after it
+    expect(ran.error, JSON.stringify(ran)).toMatch(/^Fetch origin failed: <untrusted what="git output">\n[\s\S]*\n<\/untrusted> /);
+    expect(ran.error!.endsWith(' ' + NOTE)).toBe(true);
+    expect(ran.error!.length).toBeLessThanOrEqual(400);
+    // a long output is cut from its start, so the note and the offer of Hand to Claude stay
+    const long = await js<string>(page, `novaShipFailed({t:'Pull main',out:'remote: '+'x'.repeat(900)+'\\nCONFLICT in a.txt',hand:true})`);
+    expect(long.length).toBeLessThanOrEqual(400);
+    expect(long.startsWith('Pull main failed: <untrusted what="git output">\n')).toBe(true);
+    expect(long).toContain('CONFLICT in a.txt\n</untrusted> ' + NOTE + ' Hand to Claude can pull, commit all and push: ask the user.');
     expect(commits(alpha)).toBe(before);
     expect(await js(page, `shipOf(${JSON.stringify(alpha)}).st`)).toBe('failed');
     expect(await js<boolean>(page, "log.text().includes('Fix the login test')")).toBe(false);
@@ -165,12 +177,15 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
       expect(r.ok, JSON.stringify(r)).toBe(true);
       expect(r.said!.startsWith('Draft a one-line commit message')).toBe(true);
       expect(r.said).not.toContain(name);
-      // inside the untrusted block only, after the note
+      // inside the untrusted block only (the file list and git's summary both name it), after the note
       const plan = r.plan!, open = '<untrusted what="diff summary">', close = '</untrusted>';
       expect(plan.indexOf(open)).toBe(0);
       expect(plan.indexOf(name)).toBeGreaterThan(open.length);
-      expect(plan.indexOf(name)).toBeLessThan(plan.indexOf(close));
+      expect(plan.lastIndexOf(name)).toBeLessThan(plan.indexOf(close));
       expect(plan.split(close)).toHaveLength(2);
+      expect(plan.endsWith(close)).toBe(true);
+      // nowhere else in the answer: every other field without plan
+      expect(JSON.stringify({ ...r, plan: undefined })).not.toContain(name);
       const whole = JSON.stringify(r);
       expect(whole.indexOf(NOTE)).toBeLessThan(whole.indexOf(name));
       // text that tries to close the block stays inside it
