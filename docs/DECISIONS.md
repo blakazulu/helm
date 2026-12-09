@@ -590,3 +590,7 @@ Design: `docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md`; pla
 - **Two renders side by side:** play, pause and seek act on both windows once, now (the user); keeping the two in sync is a later Helm feature with its own mockups.
 - **Media keys** (Space, K, comma, period, L, M) work while a video or audio preview is in front and visible, never from a terminal, a field, a button or the sidebar.
 - **Replace in files** gets its own mockup round first.
+
+## Replace in files look (2026-12-09, round 60 C)
+
+The user picked option C, side by side (`mockups/round60/c-sidebyside.html`, shown from commit history of the build): a file list on the left, Before and After columns with context on the right, one tick per change, files that cannot be changed (read-only, binary, unsaved edits in Helm) in a locked "Cannot change" group, one Apply for everything, and Undo afterward. Reached from Find text in files with a replace field; Nova can start it by voice and the user approves on the screen.
