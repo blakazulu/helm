@@ -55,13 +55,17 @@ pub struct NovaWake {
     pub patience: u8,
     /// No second wake within this long, in milliseconds (500 to 10000).
     pub refractory_ms: u32,
+    /// File only, like `threshold` and `patience` (no Settings control): keeps the last 2.5 s
+    /// of what the listener heard before each wake as a WAV in `<app data>\wake\heard`, the
+    /// newest 20; for checking false wakes; off by default.
+    pub keep_sound: bool,
 }
 
 impl Default for NovaWake {
     /// The numbers the model's evaluation picked (2026-12-07): 0.5 for three frames in a row,
     /// about one false wake in two hours of other audio.
     fn default() -> Self {
-        NovaWake { on: true, chosen: false, threshold: 50, patience: 3, refractory_ms: 2000 }
+        NovaWake { on: true, chosen: false, threshold: 50, patience: 3, refractory_ms: 2000, keep_sound: false }
     }
 }
 
@@ -395,9 +399,12 @@ mod tests {
     fn the_wake_word_is_on_until_the_user_chooses_and_keeps_its_numbers() {
         assert_eq!(
             AppSettings::default().nova_wake,
-            NovaWake { on: true, chosen: false, threshold: 50, patience: 3, refractory_ms: 2000 }
+            NovaWake { on: true, chosen: false, threshold: 50, patience: 3, refractory_ms: 2000, keep_sound: false }
         );
         assert!(AppSettings::default().nova_wake.is_on());
+        assert!(!AppSettings::default().nova_wake.keep_sound);
+        assert!(!serde_json::from_str::<AppSettings>(r#"{ "nova_wake": { "on": true } }"#).unwrap().nova_wake.keep_sound);
+        assert!(serde_json::from_str::<AppSettings>(r#"{ "nova_wake": { "keep_sound": true } }"#).unwrap().nova_wake.keep_sound);
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("settings.json");
         // an old file without it, and one that names only the switch
@@ -417,7 +424,7 @@ mod tests {
         })
         .unwrap();
         let w = load_from(&f).nova_wake;
-        assert_eq!(w, NovaWake { on: false, chosen: true, threshold: 80, patience: 2, refractory_ms: 2000 });
+        assert_eq!(w, NovaWake { on: false, chosen: true, threshold: 80, patience: 2, refractory_ms: 2000, keep_sound: false });
         assert!(!w.is_on());
         // and an on the user chose is on
         update_at(&f, |s| {

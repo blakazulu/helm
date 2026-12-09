@@ -139,6 +139,7 @@ pub fn clean(w: NovaWake) -> NovaWake {
         threshold: w.threshold.clamp(5, 99),
         patience: w.patience.clamp(1, 10),
         refractory_ms: w.refractory_ms.clamp(500, 10_000),
+        keep_sound: w.keep_sound,
     }
 }
 
@@ -157,6 +158,8 @@ pub struct Cfg {
     pub patience: u8,
     /// No listening for this long after a wake.
     pub refractory: Duration,
+    /// Keep the sound behind each wake (`NovaWake::keep_sound`).
+    pub keep_sound: bool,
 }
 
 impl Cfg {
@@ -166,8 +169,78 @@ impl Cfg {
             threshold: f32::from(w.threshold) / 100.0,
             patience: w.patience,
             refractory: Duration::from_millis(u64::from(w.refractory_ms)),
+            keep_sound: w.keep_sound,
         }
     }
+}
+
+/// How many samples (2.5 s at 16 kHz) the listener keeps when `keep_sound` is on.
+pub const HEARD_SAMPLES: usize = 40_000;
+/// How many kept sounds stay in `<app data>\wake\heard`.
+pub const HEARD_KEEP: usize = 20;
+
+/// A 16 kHz mono 16-bit PCM WAV of `samples` (16-bit scale, clamped).
+fn wav_bytes(samples: &[f32]) -> Vec<u8> {
+    let data = (samples.len() * 2) as u32;
+    let mut w = Vec::with_capacity(44 + samples.len() * 2);
+    w.extend_from_slice(b"RIFF");
+    w.extend_from_slice(&(36 + data).to_le_bytes());
+    w.extend_from_slice(b"WAVEfmt ");
+    w.extend_from_slice(&16u32.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes());
+    w.extend_from_slice(&1u16.to_le_bytes());
+    w.extend_from_slice(&MIC_RATE.to_le_bytes());
+    w.extend_from_slice(&(MIC_RATE * 2).to_le_bytes());
+    w.extend_from_slice(&2u16.to_le_bytes());
+    w.extend_from_slice(&16u16.to_le_bytes());
+    w.extend_from_slice(b"data");
+    w.extend_from_slice(&data.to_le_bytes());
+    for s in samples {
+        w.extend_from_slice(&(s.clamp(-32768.0, 32767.0) as i16).to_le_bytes());
+    }
+    w
+}
+
+/// `YYYYMMDD-HHMMSS-<score in percent>.wav` for a wake at `secs` since 1970 (UTC).
+fn heard_name(secs: u64, score: f32) -> String {
+    let (days, rem) = ((secs / 86_400) as i64, secs % 86_400);
+    // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}{m:02}{d:02}-{:02}{:02}{:02}-{}.wav",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60,
+        (f64::from(score) * 100.0) as u32
+    )
+}
+
+/// Writes `samples` as `name` in `folder` (created), then deletes the oldest `.wav` files by
+/// name until `HEARD_KEEP` remain. Returns how many `.wav` files are there. The error is the
+/// kind of failure only, never a path.
+fn keep_heard(folder: &Path, name: &str, samples: &[f32]) -> Result<usize, String> {
+    let kind = |e: std::io::Error| format!("{:?}", e.kind());
+    std::fs::create_dir_all(folder).map_err(kind)?;
+    std::fs::write(folder.join(name), wav_bytes(samples)).map_err(kind)?;
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .map_err(kind)?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| n.ends_with(".wav"))
+        .collect();
+    names.sort();
+    let extra = names.len().saturating_sub(HEARD_KEEP);
+    for old in &names[..extra] {
+        let _ = std::fs::remove_file(folder.join(old));
+    }
+    Ok(names.len() - extra)
 }
 
 /// `<app data>\wake`: where Helm looks for the three model files.
@@ -626,12 +699,58 @@ pub struct Core {
     acc: Vec<f32>,
     /// No listening before this (the quiet time after a wake).
     quiet_until: Option<Instant>,
+    /// With `keep_sound`: the last `HEARD_SAMPLES` heard, a ring allocated once.
+    heard: Vec<f32>,
+    /// Where the next heard sample goes in `heard`.
+    heard_at: usize,
+    /// Whether `heard` went all the way round.
+    heard_full: bool,
     pub stats: Stats,
 }
 
 impl Core {
     pub fn new(cfg: Cfg) -> Core {
-        Core { cfg, det: Detector::new(cfg), acc: Vec::with_capacity(CHUNK * 4), quiet_until: None, stats: Stats::default() }
+        Core { cfg, det: Detector::new(cfg), acc: Vec::with_capacity(CHUNK * 4), quiet_until: None,
+            heard: if cfg.keep_sound { vec![0.0; HEARD_SAMPLES] } else { Vec::new() },
+            heard_at: 0,
+            heard_full: false,
+            stats: Stats::default(),
+        }
+    }
+
+    /// The last 2.5 s heard, oldest first (empty unless `keep_sound` is on).
+    pub fn kept(&self) -> Vec<f32> {
+        if self.heard_full {
+            [&self.heard[self.heard_at..], &self.heard[..self.heard_at]].concat()
+        } else {
+            self.heard[..self.heard_at].to_vec()
+        }
+    }
+
+    /// Writes `samples` into the ring (no allocation).
+    fn remember(&mut self, samples: &[f32]) {
+        let cap = self.heard.len();
+        let samples = &samples[samples.len().saturating_sub(cap)..];
+        let first = samples.len().min(cap - self.heard_at);
+        self.heard[self.heard_at..self.heard_at + first].copy_from_slice(&samples[..first]);
+        self.heard[..samples.len() - first].copy_from_slice(&samples[first..]);
+        let at = self.heard_at + samples.len();
+        self.heard_full |= at >= cap;
+        self.heard_at = at % cap;
+    }
+
+    /// Keeps the sound behind a wake in `<app data>\wake\heard` (when `keep_sound` is on);
+    /// logs the count and the time, never the name or the path.
+    pub fn keep_sound(&self, score: f32) {
+        if !self.cfg.keep_sound {
+            return;
+        }
+        let t = Instant::now();
+        let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        match keep_heard(&dir().join("heard"), &heard_name(secs, score), &self.kept()) {
+            Ok(kept) => tracing::info!(area = "nova", kept, ms = t.elapsed().as_millis() as u64, "nova wake sound kept"),
+            Err(reason) => tracing::warn!(area = "nova", reason = reason.as_str(), "nova wake sound not kept"),
+        }
     }
 
     /// The microphone may be open at `now`: nothing blocks it (a talk, the page's hold) and the
@@ -651,6 +770,9 @@ impl Core {
     /// on a wake: the quiet time starts at `now`, and what was heard after the waking chunk is
     /// never scored (`rest` has it, for the talk that starts).
     pub fn hear(&mut self, samples: &[f32], scorer: &mut dyn Scorer, now: Instant) -> Result<Option<f32>, String> {
+        if self.cfg.keep_sound {
+            self.remember(samples);
+        }
         self.acc.extend_from_slice(samples);
         let mut at = 0;
         while self.acc.len() - at >= CHUNK {
@@ -1742,6 +1864,7 @@ fn listen(
                 tail = true;
                 shared.fire(score);
                 shared.set_state(ST_PAUSED);
+                core.keep_sound(score);
                 report(&mut core, ears.lost_samples(), false);
             }
             Ok(None) => {}
@@ -1768,7 +1891,7 @@ mod tests {
     use super::*;
 
     fn cfg(threshold: f32, patience: u8, refractory_ms: u64) -> Cfg {
-        Cfg { threshold, patience, refractory: Duration::from_millis(refractory_ms) }
+        Cfg { threshold, patience, refractory: Duration::from_millis(refractory_ms), keep_sound: false }
     }
 
     /// Scores from a script, one per chunk (0 once it ran out); counts its resets.
@@ -1814,9 +1937,9 @@ mod tests {
         assert!(d.is_on() && !d.chosen, "on until the user chooses");
         assert_eq!((d.threshold, d.patience, d.refractory_ms), (50, 3, 2000));
         assert_eq!(clean(d.clone()), d);
-        let wild = clean(NovaWake { on: true, chosen: true, threshold: 0, patience: 0, refractory_ms: 0 });
+        let wild = clean(NovaWake { on: true, chosen: true, threshold: 0, patience: 0, refractory_ms: 0, keep_sound: false });
         assert_eq!((wild.threshold, wild.patience, wild.refractory_ms), (5, 1, 500));
-        let wild = clean(NovaWake { on: true, chosen: true, threshold: 255, patience: 200, refractory_ms: u32::MAX });
+        let wild = clean(NovaWake { on: true, chosen: true, threshold: 255, patience: 200, refractory_ms: u32::MAX, keep_sound: true });
         assert_eq!((wild.threshold, wild.patience, wild.refractory_ms), (99, 10, 10_000));
         let c = Cfg::of(&d);
         assert_eq!(c, cfg(0.5, 3, 2000));
@@ -2930,5 +3053,92 @@ mod tests {
         let want = (secs + 2) * 1000 / 80;
         assert!(stats.chunks > want * 9 / 10 && stats.chunks <= want + 2, "{} chunks for {} s", stats.chunks, secs + 2);
         assert!(core / (cpus() as f64) < 1.0, "over 1% of the machine");
+    }
+
+    // ---- keep_sound ------------------------------------------------------------------------
+
+    fn keeping() -> Cfg {
+        Cfg { keep_sound: true, ..cfg(0.5, 3, 2000) }
+    }
+
+    #[test]
+    fn the_heard_ring_keeps_the_last_2_5_seconds_in_order_across_wraps() {
+        let mut core = Core::new(keeping());
+        let mut s = Script::new(&[]);
+        let t = Instant::now();
+        assert!(core.kept().is_empty());
+        // 3 chunks of ramp (less than 2.5 s): all of it, in order
+        let a: Vec<f32> = (0..1000).map(|i| i as f32).collect();
+        core.hear(&a, &mut s, t).unwrap();
+        assert_eq!(core.kept(), a);
+        // far more than the ring, in odd pieces: exactly the last HEARD_SAMPLES
+        let n = HEARD_SAMPLES * 2 + 777;
+        let all: Vec<f32> = (0..n).map(|i| i as f32).collect();
+        let mut core = Core::new(keeping());
+        for piece in all.chunks(3001) {
+            core.hear(piece, &mut s, t).unwrap();
+        }
+        assert_eq!(core.kept(), all[n - HEARD_SAMPLES..]);
+        assert_eq!(HEARD_SAMPLES, 40_000);
+    }
+
+    #[test]
+    fn the_heard_ring_is_not_filled_when_the_switch_is_off() {
+        let mut core = Core::new(cfg(0.5, 3, 2000));
+        let mut s = Script::new(&[]);
+        core.hear(&vec![1.0; 5000], &mut s, Instant::now()).unwrap();
+        assert!(core.kept().is_empty());
+    }
+
+    #[test]
+    fn the_wav_is_16_khz_mono_16_bit_pcm() {
+        let w = wav_bytes(&[0.0, 1.0, -1.0, 40000.0, -40000.0]);
+        assert_eq!(&w[0..4], b"RIFF");
+        assert_eq!(u32::from_le_bytes(w[4..8].try_into().unwrap()), 36 + 10);
+        assert_eq!(&w[8..16], b"WAVEfmt ");
+        assert_eq!(u32::from_le_bytes(w[16..20].try_into().unwrap()), 16);
+        assert_eq!(u16::from_le_bytes(w[20..22].try_into().unwrap()), 1, "PCM");
+        assert_eq!(u16::from_le_bytes(w[22..24].try_into().unwrap()), 1, "mono");
+        assert_eq!(u32::from_le_bytes(w[24..28].try_into().unwrap()), 16_000);
+        assert_eq!(u32::from_le_bytes(w[28..32].try_into().unwrap()), 32_000, "byte rate");
+        assert_eq!(u16::from_le_bytes(w[32..34].try_into().unwrap()), 2, "block align");
+        assert_eq!(u16::from_le_bytes(w[34..36].try_into().unwrap()), 16);
+        assert_eq!(&w[36..40], b"data");
+        assert_eq!(u32::from_le_bytes(w[40..44].try_into().unwrap()), 10);
+        let pcm: Vec<i16> = w[44..].chunks(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect();
+        assert_eq!(pcm, [0, 1, -1, i16::MAX, i16::MIN]);
+    }
+
+    #[test]
+    fn a_kept_sound_is_written_into_the_heard_folder_and_the_oldest_are_pruned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let heard = tmp.path().join("wake").join("heard");
+        for i in 0..(HEARD_KEEP + 5) {
+            let n = keep_heard(&heard, &format!("20261210-1200{i:02}-99.wav"), &[1.0, 2.0]).unwrap();
+            assert_eq!(n, (i + 1).min(HEARD_KEEP));
+        }
+        let mut names: Vec<String> = std::fs::read_dir(&heard).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        names.sort();
+        assert_eq!(names.len(), HEARD_KEEP);
+        assert_eq!(names[0], "20261210-120005-99.wav", "the newest 20 by name stay");
+        assert_eq!(names[HEARD_KEEP - 1], format!("20261210-1200{:02}-99.wav", HEARD_KEEP + 4));
+        // other files are never touched
+        std::fs::write(heard.join("notes.txt"), "x").unwrap();
+        keep_heard(&heard, "20261210-130000-50.wav", &[0.0]).unwrap();
+        assert!(heard.join("notes.txt").exists());
+        assert_eq!(std::fs::read(heard.join("20261210-130000-50.wav")).unwrap().len(), 46);
+    }
+
+    #[test]
+    fn the_name_has_the_time_and_the_score_in_percent() {
+        // 2026-12-10 12:34:56 UTC
+        assert_eq!(heard_name(1_796_906_096, 0.996), "20261210-123456-99.wav");
+        assert_eq!(heard_name(0, 1.0), "19700101-000000-100.wav");
+    }
+
+    #[test]
+    fn keep_sound_reaches_the_listener_settings() {
+        assert!(!Cfg::of(&NovaWake::default()).keep_sound);
+        assert!(Cfg::of(&NovaWake { keep_sound: true, ..NovaWake::default() }).keep_sound);
     }
 }
