@@ -206,6 +206,7 @@
       { "anchor": "/* ==================== Nova's tool map (helm_tool)", "tags": ["@nova", "@hotkeys"] },
       { "anchor": "/* ---- the map's entries: machine, pin, file_menu, diff, recent, zoom", "tags": ["@nova", "@machine", "@sidebar", "@previews", "@git"] },
       { "anchor": "/* ---- the map's entries: reopen, terminal, git", "tags": ["@nova", "@windows", "@terminal", "@git"] },
+      { "anchor": "/* ---- the map's entry new_file", "tags": ["@nova", "@sidebar"] },
       { "anchor": "/* ---- the map's entry replace_in_files", "tags": ["@nova", "@replace", "@search"] },
       { "anchor": "/* ==================== Nova's flows: ship, scripts, media", "tags": ["@nova", "@ship", "@devservers", "@media"] },
       { "anchor": "/* ==================== Drift: a game behind the windows", "tags": ["@drift"] },

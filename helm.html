@@ -3265,9 +3265,12 @@ const INIT={...pre(INIT0,NP),...OTHER},ORIG={...pre(ORIG0,NP),...OTHER,'pixel-no
 const FILES={...INIT};
 const drel=p=>p===DEMO_TOP?'':p.slice(DEMO_TOP.length+1);
 const dfull=r=>r?DEMO_TOP+'/'+r:DEMO_TOP;
-const demoIsDir=r=>r===''||Object.keys(FILES).some(k=>k.startsWith(r+'/'));
+/* empty folders made while the demo runs (Nova's new_folder); a folder with files is known by its files */
+const DEMO_DIRS=new Set();
+const demoIsDir=r=>r===''||DEMO_DIRS.has(r)||Object.keys(FILES).some(k=>k.startsWith(r+'/'));
 const DEMO_AT={}; /* when a file was made while the demo runs */
 function demoList(r){const pre=r?r+'/':'',seen=new Map();
+  for(const k of DEMO_DIRS)if(k.startsWith(pre)){const nm=k.slice(pre.length).split('/')[0];if(nm)seen.set(nm,true);}
   for(const k of Object.keys(FILES)){if(!k.startsWith(pre))continue;const rest=k.slice(pre.length),i=rest.indexOf('/');const nm=i<0?rest:rest.slice(0,i);if(!seen.has(nm))seen.set(nm,i>=0);}
   return [...seen].map(([name,dir])=>({name,dir,path:dfull(pre+name),at:DEMO_AT[pre+name]||0}));}
 /* a demo file's bytes: generated samples and files tests put in (DEMO_BIN), and any other image as the app icon */
@@ -14622,7 +14625,7 @@ function tauriDesktop(){
       /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
          its path), and the programs holding files open ([{name,pid}]) */
       recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),
-      rename:(path,name)=>call('fs_rename',{path,name}),newFolder:(dir,name)=>call('fs_new_folder',{dir,name:name??null}),newFile:dir=>call('fs_new_file',{dir}),
+      rename:(path,name)=>call('fs_rename',{path,name}),newFolder:(dir,name)=>call('fs_new_folder',{dir,name:name??null}),newFile:(dir,name,text)=>call('fs_new_file',{dir,name:name??null,text:text??null}),
       lockers:paths=>call('fs_lockers',{paths}),
       transferPlan:(dest,paths)=>call('transfer_plan',{dest,paths}),
       transferRun:(dest,items,cut,onProgress)=>{const ch=new Channel();ch.onmessage=onProgress;return call('transfer_run',{dest,items,cut,onProgress:ch});},
@@ -15898,7 +15901,8 @@ function novaHoleHook(paths){
   if(IN_TAURI&&!E2E_ROOT)return false;
   paths=(Array.isArray(paths)?paths:[paths]).map(String);
   const ok=novaHole(paths);
-  if(!IN_TAURI)for(const p of paths){const s=drel(p);for(const k of Object.keys(FILES))if(k===s||k.startsWith(s+'/')){delete FILES[k];delete ORIG[k];}}
+  if(!IN_TAURI)for(const p of paths){const s=drel(p);for(const k of Object.keys(FILES))if(k===s||k.startsWith(s+'/')){delete FILES[k];delete ORIG[k];}
+    for(const k of DEMO_DIRS)if(k===s||k.startsWith(s+'/'))DEMO_DIRS.delete(k);}
   if(!IN_TAURI)for(const d of new Set(paths.map(p=>FS.parent(p))))reloadDir(d);
   return ok;
 }
@@ -18302,8 +18306,8 @@ Object.assign(NOVA_TOOLS,{
    for good (deleteItems with approved: no question; unsaved changes in an item stop it). A long run goes on past the
    call's budget (NOVA_ASK_WAIT, cut by novaLeft): the call then answers that it goes on, and its result toast is
    untapped. Only toasts shown while it starts (busy) and its own result
-   (deleteItems' and transferInto's `out`) become the answer, never another toast shown meanwhile. Rename, New folder
-   and Delete need the Helm app (the sidebar's file actions); the others run in the demo too. Logs: the tool's line
+   (deleteItems' and transferInto's `out`) become the answer, never another toast shown meanwhile. Rename and Delete
+   need the Helm app (the sidebar's file actions); the others, New folder too (novaNewItem), run in the demo too. Logs: the tool's line
    only (novaRunTool); the sidebar actions these reuse log as they do from the sidebar. */
 const NOVA_ASK_WAIT=20000,NOVA_GREP_MS=15000,NOVA_IDX_WAIT=10000;
 const novaOff={error:'Called off.'};
@@ -18473,6 +18477,66 @@ async function novaTransfer(a,ctx,cut){
   /* a name that was there already: both are kept, the new one with a number added */
   return clashes.length?{ok:true,said:novaNames(clashes)+(clashes.length>1?' were':' was')+' already in '+dn+', so the '+done+' one got a number added; both are kept.'}:{ok:true};
 }
+/* Nova's New file and New folder (helm_tool's new_file, the new_folder tool; the user, 2026-12-09: "just create
+   it"): they only create, at once, with no question and no approval. Refused, with nothing made: a name that is not
+   one plain name (empty, a \ or /, dots and spaces only such as "..", over 255 characters, a dot or space at its end,
+   < > : " | ? * or a control character, a name Windows keeps such as CON or nul.txt), a name taken in that folder
+   (a file or a folder, case ignored; Rust's create_new refuses one that appears meanwhile), a folder not found under
+   the sidebar folder. The folder: the one named (novaItem), else the front window's project when it is under the
+   sidebar folder, else the sidebar folder. The app makes it in Rust (fileops::new_file_named / new_folder_named);
+   the demo in FILES (a file, new to git) or DEMO_DIRS (an empty folder). The new row is then shown and selected in the
+   sidebar (sideShow, as file_menu's sidebar does); the file is not opened (the user's pick B). The answer names the
+   item and its folder as the user sees them; the text is never echoed. Log: the kind, the text's size, ok and ms;
+   never the name, the folder, the path or the text. */
+const NOVA_NEW_TEXT=200000,NOVA_RESERVED=/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
+/* {name} or {error}: one plain file or folder name as Windows takes it */
+function novaPlainName(s,kind){
+  const n=typeof s==='string'?s.replace(/^\s+/,''):'';
+  if(!n)return{error:'Say the new '+kind+"'s name."};
+  if(/[\\/]/.test(n))return{error:'Say one '+kind+' name, without \\ or /, and the folder to make it in apart.'};
+  if(/^[. ]+$/.test(n))return{error:'Windows does not take that name.'};
+  if(n.length>255)return{error:'That name is too long: 255 characters at most.'};
+  if(/[. ]$/.test(n))return{error:'A name cannot end in a dot or a space.'};
+  if(/[<>:"|?*\x00-\x1f]/.test(n))return{error:'A name cannot contain any of these characters: < > : " | ? *'};
+  if(NOVA_RESERVED.test(n.split('.')[0].trimEnd()))return{error:n+' is a name Windows keeps for itself.'};
+  return{name:n};
+}
+/* the folder a new item goes in when none is named: the front window's project under the sidebar folder, else it */
+function novaHereDir(){
+  const t=hkLive(front)&&front.kind!=='watch'?front:null,p=t&&(t.cwd||t.path||t.pvTop),r=p?repoFor(p):null;
+  return r&&within(r.top,spRoot())?r.top:spRoot();
+}
+async function novaNewItem(kind,name,folder,text,ctx){
+  const t0=performance.now();let r;
+  try{r=await novaMakeItem(kind,name,folder,typeof text==='string'?text:'',ctx);return r;}
+  finally{log.info('nova','new item',{kind,chars:typeof text==='string'?text.length:0,ok:!!r&&!r.error,ms:Math.round(performance.now()-t0)});}
+}
+async function novaMakeItem(kind,name,folder,text,ctx){
+  const v=novaPlainName(name,kind);if(v.error)return v;
+  const nm=v.name;
+  if(text.length>NOVA_NEW_TEXT)return{error:'That text is too long for a new file: '+NOVA_NEW_TEXT+' characters at most.'};
+  let dir,dn;
+  if(novaStr(folder)){const d=await novaItem(folder,'folder',ctx,{root:true});if(d.error)return d;dir=d.item.path;dn=d.label;}
+  else{dir=novaHereDir();dn=novaRel(dir);}
+  if(ctx.cancelled)return novaOff;
+  if(!within(dir,spRoot()))return novaOut();
+  let es;try{es=await FS.list(dir);}catch{return{error:'The folder '+dn+' is not there any more.'};}
+  const lc=nm.toLowerCase(),taken=es.find(x=>x.name.toLowerCase()===lc);
+  if(taken)return{error:taken.name+' is already there in '+dn+(taken.dir?' (a folder)':'')+'. Nothing was made; pick another name.'};
+  if(ctx.cancelled)return novaOff;
+  if(dialogOpen)return{error:novaBusy};
+  let p=inDir(dir,nm);
+  if(REAL){
+    let x;
+    try{x=await novaTapped(()=>withBusy([intoOp(dir)],()=>kind==='file'?desktop.helm.newFile(dir,nm,text):desktop.helm.newFolder(dir,nm)));}
+    catch(e){return{error:e?.message||String(e)};}
+    if(!x.r)return{error:x.tap[x.tap.length-1]||'Nothing was made.'};
+    p=x.r;}
+  else{const r=drel(p);DEMO_AT[r]=Date.now();
+    if(kind==='file'){FILES[r]=text;if(!(r in ORIG))ORIG[r]=null;}else DEMO_DIRS.add(r);}
+  await reloadDir(dir);refreshFor(dir);sideShow(p);
+  return{ok:true,said:'Created '+baseName(p)+' in '+dn+'.'};
+}
 const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or folders: paths from the sidebar folder, or their names'};
 /* close_panel's panels: the name, open, close, and what stops it */
 const NOVA_PANELS={
@@ -18582,18 +18646,10 @@ Object.assign(NOVA_TOOLS,{
       const np=x.r;if(!np)return{error:x.tap[x.tap.length-1]||'Nothing was renamed.'};
       if(np!==p){followMove(p,np);await reloadDir(FS.parent(p));refreshFor(FS.parent(p));}
       return{ok:true};}},
-  new_folder:{app:true,
-    decl:{name:'new_folder',description:'Makes a new folder with a name, in a folder under the sidebar folder (the sidebar folder itself if no parent is given).',
+  new_folder:{
+    decl:{name:'new_folder',description:"Makes a new folder with a name, at once, never over a taken name: in parent (a folder under the sidebar folder), else the front window's project, else the sidebar folder.",
       parameters:{type:'object',properties:{parent:{type:'string',description:'The folder to make it in (optional)'},name:{type:'string',description:"The new folder's name"}},required:['name']}},
-    run:async(a,ctx)=>{
-      const nm=novaStr(a.name).slice(0,260);if(!nm)return{error:"Say the new folder's name."};
-      if(/[\\/]/.test(nm))return{error:'Say one folder name, without \\ or /.'};
-      const d=novaStr(a.parent)?await novaItem(a.parent,'folder',ctx,{root:true}):{item:{path:spRoot(),dir:true},label:baseName(spRoot())};if(d.error)return d;
-      if(ctx.cancelled)return novaOff;
-      let x;try{x=await novaTapped(()=>withBusy([intoOp(d.item.path)],()=>desktop.helm.newFolder(d.item.path,nm)));}catch(e){return{error:e?.message||String(e)};}
-      if(!x.r)return{error:x.tap[x.tap.length-1]||'No folder was made.'};
-      await showPasted(d.item.path);
-      return{ok:true};}},
+    run:(a,ctx)=>novaNewItem('folder',a.name,a.parent,'',ctx)},
   delete_items:{app:true,
     decl:{name:'delete_items',description:"Moves files or folders to the Recycle Bin (never deletes for good), after the user's spoken approval.",
       parameters:{type:'object',properties:{items:NOVA_ITEMS},required:['items']}},
@@ -19883,6 +19939,16 @@ Object.assign(NOVA_MAP,{
     decl:{description:"A project's git, as the window git menu. branches: its local branches, the current one marked. pull: fetch and fast-forward. switch: checks out branch. pull and switch ask the user's approval first. The project, else the window's, else the front window's.",
       parameters:{type:'object',properties:{action:{type:'string',enum:['pull','switch','branches']},project:{type:'string'},window:{type:'string'},branch:{type:'string'}},required:['action']}},
     run:(a,ctx)=>novaMapGit(a,ctx)}});
+
+/* ---- the map's entry new_file (the user, 2026-12-09: "just create it") ----
+   A new file with a name, and its first text when given, at once and with no approval; never over a taken name. The
+   work is novaNewItem's (Nova acts: search and files), which the new_folder tool shares. Logs: helm_tool's line and
+   novaNewItem's (kind, size, ok, ms); never the name, the folder or the text. */
+Object.assign(NOVA_MAP,{
+  new_file:{line:'create a new file with a name and, if given, its first text',nd:'New file',main:'name',
+    decl:{description:"Creates a new file at once: name is one file name with its extension; folder is a folder's path from the sidebar folder or its name (left out: the front window's project, else the sidebar folder); text is what it starts with (left out: empty). Never replaces anything: a taken name is refused. Shows the file in the sidebar; does not open it.",
+      parameters:{type:'object',properties:{name:{type:'string'},folder:{type:'string'},text:{type:'string'}},required:['name']}},
+    run:(a,ctx)=>novaNewItem('file',a.name,a.folder,a.text||'',ctx)}});
 
 /* ---- the map's entry replace_in_files (spec 2026-12-09, piece 6; the look is round 60 C) ----
    find and replace (and project or folder, case, word, regex, include, as the search bar takes them): the first call

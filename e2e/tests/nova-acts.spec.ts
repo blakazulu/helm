@@ -695,7 +695,7 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   expect(by.send_to_claude.description).toMatch(/already open/);
   expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();
-  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git, 18,156 with replace_in_files (2026-12-09)
+  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09)
   expect(JSON.stringify(await js(page, 'novaTools(true)')).length).toBeLessThan(20_000);
   expect(errors).toEqual([]);
 }]);
@@ -1314,7 +1314,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(by.delete_items.description).toContain('Recycle Bin (never deletes for good)');
     expect(by.search_in_files.parameters.properties.folder.type).toBe('string');
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
-    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files on 2026-12-09
+    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files and 18,273 with new_file on 2026-12-09
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
     expect(app.consoleErrors).toEqual([]);
@@ -1563,7 +1563,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await ready(page, 'app');
     const box = path.join(sandbox, 'nova-names');
     fs.mkdirSync(box, { recursive: true });
-    expect(await run(page, 'new_folder', { parent: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true });
+    expect(await run(page, 'new_folder', { parent: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true, said: 'Created made-by-nova in nova-names.' });
     expect(fs.statSync(path.join(box, 'made-by-nova')).isDirectory()).toBe(true);
     expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'Made-By-Nova' })).error).toContain('already there');
     expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a/b' })).error).toBeTruthy();
@@ -1640,8 +1640,11 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     expect(await js<boolean>(page, '!dialogOpen&&!NAP.apr')).toBe(true);
     expect(await js<boolean[]>(page, "['scripts/notes.md' in FILES,'pixel-notes/notes.md' in FILES]")).toEqual([false, true]);
     expect((await run(page, 'move_items', { items: ['../x'], to: 'pixel-notes' })).error).toContain('..');
-    for (const tool of ['rename_item', 'new_folder', 'delete_items'])
+    for (const tool of ['rename_item', 'delete_items'])
       expect(await run(page, tool, { item: 'pixel-notes', items: ['pixel-notes'], name: 'x', new_name: 'x' })).toEqual({ error: 'Only in the Helm app.' });
+    // new_folder works in the demo too (its fake folder; nova-map.spec.ts has more)
+    expect(await run(page, 'new_folder', { parent: 'pixel-notes', name: 'drafts' })).toEqual({ ok: true, said: 'Created drafts in pixel-notes.' });
+    expect(await js<boolean>(page, "DEMO_DIRS.has('pixel-notes/drafts')")).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });
 });

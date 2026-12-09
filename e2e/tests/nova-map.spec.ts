@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
@@ -24,6 +25,11 @@ import { expect, test } from '../fixtures';
  * terminal (clear: xterm's own, nothing typed; stop: term.ctrlc, asked first) and git (app only; pull and switch asked
  * first, keyed with the project and the branch; the sandbox's beta gets a bare remote of its own, hidden, so git never
  * leaves the sandbox).
+ *
+ * new_file (and the new_folder tool, which shares novaNewItem): creates at once with no question or approval, the
+ * file's text as given, its row shown and selected in the sidebar, never opened; a taken name (any case, a file or a
+ * folder), a name that is not one plain name and a folder not under the sidebar folder are refused with nothing made;
+ * no folder named: the front window's project, else the sidebar folder; the log never names the item or its text.
  */
 
 type World = 'app' | 'demo';
@@ -70,7 +76,7 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     for (const k of keys) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files (2026-12-09)
+    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
   });
   // without entries the head ends as a sentence, never in a bare "Map:"
@@ -197,7 +203,7 @@ bodies.push(['every entry has a line, a decl and a run; details answer its schem
   await ready(page);
   const rows = await js<{ k: string; line: boolean; decl: boolean; run: boolean; schema: string }[]>(page,
     "Object.keys(NOVA_MAP).map(k=>{const e=NOVA_MAP[k];return{k,line:typeof e.line==='string'&&!!e.line,decl:!!e.decl&&typeof e.decl.description==='string'&&!!e.decl.parameters,run:typeof e.run==='function',schema:novaMapSchema(e)}})");
-  for (const n of ['machine', 'pin', 'file_menu', 'diff', 'recent', 'zoom', 'reopen', 'terminal', 'git']) expect(rows.map((r) => r.k)).toContain(n);
+  for (const n of ['machine', 'pin', 'file_menu', 'diff', 'recent', 'zoom', 'reopen', 'terminal', 'git', 'new_file']) expect(rows.map((r) => r.k)).toContain(n);
   for (const r of rows) {
     expect(r.line && r.decl && r.run, r.k).toBe(true);
     // novaResult keeps 1,500 characters of parameters: every schema fits whole
@@ -464,6 +470,68 @@ bodies.push(['terminal stop asks first', async (page, errors, w, sandbox) => {
   await heard(page, 'I approve stopping the command');
   expect(await entry(page, 'terminal', args)).toEqual({ ok: true });
   expect(await js<string[]>(page, "__tt.__writes.filter(d=>!d.startsWith('\\x1b'))")).toEqual(['\x03']);
+  await clean(page);
+  expect(errors).toEqual([]);
+}]);
+
+/* new_file (a map entry) and the new_folder tool share novaNewItem: they create at once, never over anything */
+/** What is at a sidebar path (from the sidebar folder) in this world: there, a folder, and a file's text. */
+const at = (page: Page, rel: string) => js<{ there: boolean; dir: boolean; text: string | null }>(page,
+  `(async()=>{const p=novaJoin(${JSON.stringify(rel)}),e=await novaEntry(p);let text=null;
+    if(e&&!e.dir){const l=await FS.load(e.path);text=l.kind==='text'?l.text:null;}return{there:!!e,dir:!!e?.dir,text};})()`);
+const newFolder = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('new_folder',${JSON.stringify(args)})`);
+bodies.push(['new_file and new_folder create at once and show the row; taken and bad names, unknown folders refused; nothing named in the log', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await clean(page);
+  // a plain folder (app: the sandbox's notes) and a git project (app: alpha) in each world
+  const [plain, proj] = w === 'app' ? ['notes', 'alpha'] : ['pixel-notes', 'nebula-app'];
+  const stamp = 'nv' + Date.now().toString(36), f = `${stamp}.txt`, text = `first line\nsecond ${stamp}-TEXT\n`;
+  // a file with its text, in a named folder: at once, no question, no approval, not opened, its row selected
+  expect(await entry(page, 'new_file', { name: f, folder: plain, text })).toEqual({ ok: true, said: `Created ${f} in ${plain}.` });
+  expect(await at(page, `${plain}/${f}`)).toEqual({ there: true, dir: false, text });
+  if (w === 'app') expect(fs.readFileSync(path.join(sandbox, plain, f), 'utf8')).toBe(text);
+  expect(await js<boolean>(page, '!dialogOpen&&!NAP.apr&&!peek&&!tiles.some(t=>t.kind==="file")')).toBe(true);
+  await expect.poll(() => js<string>(page, 'selPath?baseName(selPath):""')).toBe(f);
+  await expect.poll(() => js<boolean>(page, `!!rowFor(novaJoin(${JSON.stringify(`${plain}/${f}`)}))`)).toBe(true);
+  // taken (any case, or by a folder): refused, the file keeps its text
+  const again = await entry(page, 'new_file', { name: f.toUpperCase(), folder: plain, text: 'other' });
+  expect(again.error).toContain('already there');
+  expect((await at(page, `${plain}/${f}`)).text).toBe(text);
+  // a folder; then a file of its name is refused, and so is the folder again
+  const d = `${stamp}-dir`;
+  expect(await newFolder(page, { parent: plain, name: d })).toEqual({ ok: true, said: `Created ${d} in ${plain}.` });
+  expect(await at(page, `${plain}/${d}`)).toEqual({ there: true, dir: true, text: null });
+  expect((await entry(page, 'new_file', { name: d, folder: plain })).error).toContain('(a folder)');
+  expect((await newFolder(page, { parent: plain, name: d })).error).toContain('already there');
+  // a file in the new, empty folder (no text: empty)
+  expect(await entry(page, 'new_file', { name: 'empty.md', folder: `${plain}/${d}` })).toEqual({ ok: true, said: `Created empty.md in ${plain}${w === 'app' ? '\\' : '/'}${d}.` });
+  expect(await at(page, `${plain}/${d}/empty.md`)).toEqual({ there: true, dir: false, text: '' });
+  // bad names: refused before anything is made
+  for (const name of ['a/b.txt', 'a\\b.txt', '..', '.', 'nul', 'CON.txt', 'lpt1.log', 'bad?.txt', 'a:b', 'ends.', 'ends ', 'x'.repeat(256), ''])
+    expect((await entry(page, 'new_file', { name, folder: plain })).error, JSON.stringify(name)).toBeTruthy();
+  expect((await newFolder(page, { parent: plain, name: '..' })).error).toBeTruthy();
+  // unknown folder, a folder outside the sidebar folder, "..": refused
+  expect((await entry(page, 'new_file', { name: 'x.txt', folder: `no-such-folder-${stamp}` })).error).toContain('No folder');
+  expect((await entry(page, 'new_file', { name: 'x.txt', folder: '..' })).error).toContain('..');
+  if (w === 'app') expect((await entry(page, 'new_file', { name: 'x.txt', folder: path.dirname(sandbox) })).error).toContain('only inside the sidebar folder');
+  expect((await at(page, `no-such-folder-${stamp}/x.txt`)).there).toBe(false);
+  // no folder named: the front window's project, else the sidebar folder
+  const root = await js<string>(page, 'baseName(spRoot())');
+  await js(page, 'window.__front=front;front=null;true');
+  try {
+    expect(await entry(page, 'new_file', { name: `${stamp}-root.txt` })).toEqual({ ok: true, said: `Created ${stamp}-root.txt in ${root}.` });
+    expect((await at(page, `${stamp}-root.txt`)).there).toBe(true);
+  } finally {
+    await js(page, 'front=__front;delete window.__front;true');
+  }
+  await js(page, `window.__nt=createTerm({cwd:novaJoin(${JSON.stringify(proj)}),x:60,y:60,type:REAL?null:'ls'});__nt.__mapTest=true;bringToFront(__nt);true`);
+  expect(await entry(page, 'new_file', { name: `${stamp}-here.txt` })).toEqual({ ok: true, said: `Created ${stamp}-here.txt in ${proj}.` });
+  expect((await at(page, `${proj}/${stamp}-here.txt`)).there).toBe(true);
+  await js(page, 'closeTile(__nt);delete window.__nt;true');
+  // the log: the kind and ok, never a name, a folder or the text
+  const logged = await js<string>(page, 'log.text()');
+  expect(logged).toContain('new item');
+  expect(logged).not.toContain(stamp);
   await clean(page);
   expect(errors).toEqual([]);
 }]);
