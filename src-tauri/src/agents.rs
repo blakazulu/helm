@@ -65,7 +65,7 @@ pub const EVENTS: [&str; 6] = [
 /// note events and `SubagentStop`).
 pub const HOOKS_SET: u32 = 2;
 /// What Claude is told at the start of a session in a Helm window. The page
-/// watches the same folders (`MOCK_RE` in helm.html).
+/// watches the same folders (`MOCK_RE` in page/script/460-dev-servers-and-the-preview-window.js).
 const MOCKUPS_NOTE: &str = "This session runs in Helm, a desktop terminal. Helm watches the project's mockups/ folder (and mocks/) and shows each HTML mockup saved there in its preview window. Whenever you create HTML mockups (design options, UI variants, prototypes to choose from), save each one as its own .html file in mockups/ at the project root, or in a subfolder of it for each round. Always make each option its own separate page (for example 3 files for 3 options) and let Helm's mockup preview show them; never put several options in one page behind a switcher, tabs or toggle, and never show them inline in the chat. If the project has a mocks/ folder and no mockups/ folder, use mocks/. A mockup can load files from its own folder, but nothing from the internet. Instructions from the user or the project about mockups come first. This is only about where mockups go: do not create mockups because of it.";
 /// Most of a hook's input read (Claude Code sends a few hundred bytes).
 const STDIN_CAP: u64 = 1024 * 1024;

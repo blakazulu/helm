@@ -413,11 +413,24 @@ mod tests {
         assert_eq!(tool_word("rm_rf_everything"), "other");
     }
 
+    /// The page's source: the parts listed in page/order.txt, joined in order (blank lines and
+    /// `#` lines skipped).
+    fn page_source() -> String {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../page/");
+        let order = std::fs::read_to_string(format!("{dir}order.txt")).expect("read the page (page/order.txt)");
+        order
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+            .map(|l| std::fs::read_to_string(format!("{dir}{l}")).unwrap_or_else(|e| panic!("read the page part {l}: {e}")))
+            .collect()
+    }
+
     /// The tool names the page declares (`name:'...'` followed by a description inside the
-    /// `NOVA_TOOLS` part of helm.html), read from the page's source.
+    /// `NOVA_TOOLS` part of the page), read from the page's source (page/).
     fn page_tool_names() -> Vec<String> {
-        let page = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../helm.html")).expect("read helm.html");
-        let start = page.find("const NOVA_TOOLS={").expect("helm.html has NOVA_TOOLS");
+        let page = page_source();
+        let start = page.find("const NOVA_TOOLS={").expect("the page (page/) has NOVA_TOOLS");
         let end = page[start..].find("==================== Drift").map(|e| start + e).expect("the Nova tools end before Drift");
         let part = &page[start..end];
         let mut out = Vec::new();
