@@ -1323,15 +1323,21 @@ pub async fn replace_apply(
     .await?
 }
 
-/// Puts back what the last replace wrote (files changed since are left alone).
+/// Puts back what the last replace wrote (files changed since are left alone;
+/// `skip`, files with unsaved edits in Helm, are kept for a later Undo).
 #[tauri::command]
-pub async fn replace_undo(state: ReplaceState<'_>) -> Result<crate::replace::Applied, String> {
+pub async fn replace_undo(
+    state: ReplaceState<'_>,
+    skip: Vec<String>,
+) -> Result<crate::replace::Applied, String> {
     let st = state.inner().clone();
     blocking(move || {
         timed_with("replace", "undo", OkLevel::Info, |kv| {
-            let a = st.undo();
+            let a = st.undo(&skip);
+            let kept = a.files.iter().filter(|f| f.st == "unsaved" || f.st == "failed").count();
             kv.num("files", a.written)
-                .num("left", a.files.iter().filter(|f| f.st != "done").count());
+                .num("left", a.files.iter().filter(|f| f.st != "done").count())
+                .num("kept", kept);
             Ok(a)
         })
     })

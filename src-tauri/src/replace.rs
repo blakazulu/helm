@@ -39,16 +39,22 @@ use crate::search::rel_of;
 pub const MAX_FILES: usize = 2000;
 /// Changed lines one file may have; past it the file is locked ("too many").
 pub const MAX_LINES: usize = 1000;
-/// Characters of a line the page gets (cut around the first match).
+/// Matches one file may have; past it the file is locked ("too many").
+pub const MAX_MATCHES: usize = 5000;
+/// A line up to this many chars is shown whole; a longer one as a piece around
+/// each match (every match is shown, none is left out).
 const SHOW_CHARS: usize = 400;
-/// Characters of a replacement the page shows (the whole one is written).
-const REP_CHARS: usize = 200;
+/// Chars shown before and after each match of a long line.
+const AROUND: usize = 40;
+/// A match or a replacement longer than this (bytes) locks the file ("long"):
+/// the review shows every match and replacement whole, so it must stay readable.
+const LONG: usize = 1000;
 /// Unchanged lines shown before and after a changed one.
 const CONTEXT: usize = 2;
 
-/// One line the review shows: its number, its text (from the cut, "…" first when
-/// cut), and for a changed line its matches (UTF-16 ranges in `t`) and what each
-/// becomes.
+/// One line the review shows: its number, its text (a long line as the pieces
+/// around its matches, "…" between them), and for a changed line every match
+/// (UTF-16 ranges in `t`) and what each becomes.
 #[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Row {
     pub n: u64,
@@ -64,7 +70,7 @@ pub struct PlanFile {
     pub path: String,
     pub rel: String,
     /// Why it cannot change ("" when it can): readonly, binary, encoding, big,
-    /// gone, outside, many.
+    /// gone, outside, many, long.
     pub lock: &'static str,
     /// Matches in the file.
     pub n: usize,
@@ -92,7 +98,7 @@ pub struct Pick {
 pub struct Done {
     pub path: String,
     /// done, changed (on disk since the plan), readonly, gone, failed, none
-    /// (nothing ticked matched).
+    /// (nothing ticked matched); for undo also unsaved (skipped: edits in Helm).
     pub st: &'static str,
     /// Matches written.
     pub n: usize,
@@ -206,41 +212,68 @@ pub fn apply_hits(bytes: &[u8], hits: &[&Hit]) -> Vec<u8> {
     out
 }
 
-/// A line for the page: at most `SHOW_CHARS` chars, from a little before the first
-/// range when the line is long ("…" first then), the ranges in view in UTF-16
-/// units, and which of `ranges` they are.
-fn show(line: &str, ranges: &[(usize, usize)]) -> (String, Vec<[u32; 2]>, Vec<usize>) {
-    let first = ranges.first().map_or(0, |r| r.0);
-    let mut start = 0usize;
-    if line.len() > SHOW_CHARS && first > 80 {
-        start = first - 60;
-        while !line.is_char_boundary(start) {
-            start -= 1;
-        }
-    }
-    let end = line[start..]
+/// `s` moved back `n` chars from byte `b` (at most to its start).
+fn back(s: &str, b: usize, n: usize) -> usize {
+    s[..b]
         .char_indices()
-        .nth(SHOW_CHARS)
-        .map_or(line.len(), |(i, _)| start + i);
-    let lead = if start > 0 { "…" } else { "" };
-    let text = format!("{lead}{}", &line[start..end]);
-    let base = lead.encode_utf16().count() as u32;
-    let u16_at = |b: usize| -> u32 { base + line[start..b].encode_utf16().count() as u32 };
-    let kept: Vec<usize> = (0..ranges.len())
-        .filter(|&i| ranges[i].0 >= start && ranges[i].1 <= end)
-        .collect();
-    let r = kept
-        .iter()
-        .map(|&i| [u16_at(ranges[i].0), u16_at(ranges[i].1)])
-        .collect();
-    (text, r, kept)
+        .rev()
+        .take(n)
+        .last()
+        .map_or(b, |(i, _)| i)
 }
 
-fn cut_chars(s: &str, n: usize) -> String {
-    match s.char_indices().nth(n) {
-        Some((i, _)) => format!("{}…", &s[..i]),
-        None => s.to_string(),
+/// `s` moved on `n` chars from byte `b` (at most to its end).
+fn fwd(s: &str, b: usize, n: usize) -> usize {
+    s[b..].char_indices().nth(n).map_or(s.len(), |(i, _)| b + i)
+}
+
+/// A line for the page with every one of `ranges` (byte ranges, in order, not
+/// overlapping) in UTF-16 units. A line up to `SHOW_CHARS` chars is whole; a
+/// longer one with matches is the pieces `AROUND` each match (joined when they
+/// touch, "…" where text is left out), so no match is ever left out; a longer one
+/// without matches (context) is its first `SHOW_CHARS` chars and "…".
+fn show(line: &str, ranges: &[(usize, usize)]) -> (String, Vec<[u32; 2]>) {
+    let u16s = |a: usize, b: usize| line[a..b].encode_utf16().count() as u32;
+    if line.chars().nth(SHOW_CHARS).is_none() {
+        return (
+            line.to_string(),
+            ranges
+                .iter()
+                .map(|&(a, b)| [u16s(0, a), u16s(0, b)])
+                .collect(),
+        );
     }
+    if ranges.is_empty() {
+        let end = fwd(line, 0, SHOW_CHARS);
+        return (format!("{}…", &line[..end]), Vec::new());
+    }
+    let mut wins: Vec<(usize, usize)> = Vec::new();
+    for &(a, b) in ranges {
+        let w = (back(line, a, AROUND), fwd(line, b, AROUND));
+        match wins.last_mut() {
+            Some(last) if w.0 <= last.1 => last.1 = last.1.max(w.1),
+            _ => wins.push(w),
+        }
+    }
+    let (mut text, mut at, mut out) = (String::new(), 0u32, Vec::with_capacity(ranges.len()));
+    let mut ri = 0;
+    for (k, &(ws, we)) in wins.iter().enumerate() {
+        if k > 0 || ws > 0 {
+            text.push('…');
+            at += 1;
+        }
+        while ri < ranges.len() && ranges[ri].0 < we {
+            let (a, b) = ranges[ri];
+            out.push([at + u16s(ws, a), at + u16s(ws, b)]);
+            ri += 1;
+        }
+        text.push_str(&line[ws..we]);
+        at += u16s(ws, we);
+    }
+    if wins.last().is_some_and(|w| w.1 < line.len()) {
+        text.push('…');
+    }
+    (text, out)
 }
 
 /// The review's rows: every changed line with `CONTEXT` lines around it.
@@ -274,7 +307,7 @@ fn rows_of(text: &str, hits: &[Hit]) -> Vec<Row> {
         let line = lines[k];
         let mine: Vec<&Hit> = hits.iter().filter(|h| h.line == n).collect();
         if mine.is_empty() {
-            let (t, _, _) = show(line, &[]);
+            let (t, _) = show(line, &[]);
             out.push(Row {
                 n,
                 t,
@@ -287,11 +320,11 @@ fn rows_of(text: &str, hits: &[Hit]) -> Vec<Row> {
             .iter()
             .map(|h| (h.start - starts[k], h.end - starts[k]))
             .collect();
-        let (t, m, kept) = show(line, &ranges);
-        // the replacements of the ranges shown, in order
-        let w = kept
+        let (t, m) = show(line, &ranges);
+        // what each match becomes, in order (each one whole: a long one locks the file)
+        let w = mine
             .iter()
-            .map(|&i| cut_chars(&String::from_utf8_lossy(&mine[i].rep), REP_CHARS))
+            .map(|h| String::from_utf8_lossy(&h.rep).into_owned())
             .collect();
         out.push(Row { n, t, m, w });
     }
@@ -305,6 +338,17 @@ fn bad_path(p: &Path) -> bool {
         Component::Normal(s) => s.eq_ignore_ascii_case(".git"),
         _ => false,
     })
+}
+
+/// The same file, as Windows names it: case and slashes aside.
+fn same_path(a: &Path, b: &Path) -> bool {
+    let k = |p: &Path| {
+        p.to_string_lossy()
+            .replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    };
+    k(a) == k(b)
 }
 
 fn readonly(p: &Path) -> bool {
@@ -367,8 +411,14 @@ fn plan_file(
     let mut ls: Vec<u64> = hits.iter().map(|h| h.line).collect();
     ls.dedup();
     f.lines = ls.len();
-    if f.lock.is_empty() && f.lines > MAX_LINES {
+    if f.lock.is_empty() && (f.lines > MAX_LINES || f.n > MAX_MATCHES) {
         f.lock = "many";
+    } else if f.lock.is_empty()
+        && hits
+            .iter()
+            .any(|h| h.end - h.start > LONG || h.rep.len() > LONG)
+    {
+        f.lock = "long";
     }
     if !f.lock.is_empty() || hits.is_empty() {
         return (f, None);
@@ -435,7 +485,15 @@ impl Replaces {
                 "Too many files to review at once (over {MAX_FILES}). Narrow the search."
             ));
         }
-        let m = matcher(o)?;
+        // the matcher's own error quotes the pattern, and this error is logged:
+        // a fixed sentence instead
+        let m = matcher(o).map_err(|_| {
+            if o.regex {
+                "That is not a valid regular expression.".to_string()
+            } else {
+                "Helm could not search for that text.".to_string()
+            }
+        })?;
         let root = PathBuf::from(if o.root.is_empty() { &o.dir } else { &o.root });
         let mut out = Vec::new();
         let mut held = Vec::new();
@@ -496,7 +554,8 @@ impl Replaces {
                 continue;
             }
             d.st = match fs::read(&p) {
-                Err(_) => "gone",
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => "gone",
+                Err(_) => "failed",
                 Ok(b) if sum(&b) != h.sum => "changed",
                 Ok(_) if readonly(&p) => "readonly",
                 Ok(b) => {
@@ -531,29 +590,45 @@ impl Replaces {
     }
 
     /// Puts back every file the last replace wrote that is still as written; one
-    /// changed since (or gone) is named and left alone. Undo is used up.
-    pub fn undo(&self) -> Applied {
+    /// changed since (or gone) is named and left alone, and dropped. A file in
+    /// `skip` (unsaved edits in Helm) is named "unsaved" and not touched, and one
+    /// that could not be read or written is "failed": both keep their old bytes, so
+    /// a later Undo can still put them back (unless a newer replace wrote meanwhile).
+    pub fn undo(&self, skip: &[String]) -> Applied {
         let t = Instant::now();
         let list = std::mem::take(&mut self.st.lock().unwrap_or_else(|e| e.into_inner()).undo);
         let mut files = Vec::new();
+        let mut keep = Vec::new();
         let mut written = 0;
         for w in list {
-            let st = match fs::read(&w.path) {
-                Err(_) => "gone",
-                Ok(b) if sum(&b) != w.sum => "changed",
-                Ok(_) => match write_atomic(&w.path, &w.orig) {
-                    Ok(()) => {
-                        written += 1;
-                        "done"
-                    }
+            let st = if skip.iter().any(|s| same_path(Path::new(s), &w.path)) {
+                "unsaved"
+            } else {
+                match fs::read(&w.path) {
+                    Err(e) if e.kind() == std::io::ErrorKind::NotFound => "gone",
                     Err(_) => "failed",
-                },
+                    Ok(b) if sum(&b) != w.sum => "changed",
+                    Ok(_) => match write_atomic(&w.path, &w.orig) {
+                        Ok(()) => {
+                            written += 1;
+                            "done"
+                        }
+                        Err(_) => "failed",
+                    },
+                }
             };
             files.push(Done {
                 path: w.path.to_string_lossy().into_owned(),
                 st,
                 n: 0,
             });
+            if st == "unsaved" || st == "failed" {
+                keep.push(w);
+            }
+        }
+        let mut g = self.st.lock().unwrap_or_else(|e| e.into_inner());
+        if g.undo.is_empty() {
+            g.undo = keep;
         }
         Applied {
             files,
@@ -662,17 +737,34 @@ mod tests {
         let r = rows.iter().find(|r| r.n == 10).unwrap();
         assert_eq!(r.m, vec![[3, 6], [7, 10]]);
         assert_eq!(r.w, ["bar", "bar"]);
-        // a long line is cut around its first match, "…" first, the ranges moved with it
-        let long = format!("{}foo{}\n", "x".repeat(1000), "y".repeat(1000));
-        let hits = find_hits(&m, false, &long, "bar");
-        let rows = rows_of(&long, &hits);
-        assert!(rows[0].t.starts_with('…'));
-        let [a, b] = rows[0].m[0];
-        let u: Vec<u16> = rows[0].t.encode_utf16().collect();
-        assert_eq!(
-            String::from_utf16(&u[a as usize..b as usize]).unwrap(),
-            "foo"
+        // a long line shows the pieces around every match, none left out, "…"
+        // where text is left out, the ranges moved with them
+        let long = format!(
+            "{}foo{}é foo{}foo{}\n",
+            "x".repeat(1000),
+            "y".repeat(500),
+            "z".repeat(10),
+            "w".repeat(100)
         );
+        let hits = find_hits(&m, false, &long, "bar");
+        assert_eq!(hits.len(), 3);
+        let rows = rows_of(&long, &hits);
+        assert!(rows[0].t.starts_with('…') && rows[0].t.ends_with('…'));
+        assert!(rows[0].t.chars().count() < 300);
+        assert_eq!(rows[0].m.len(), 3);
+        assert_eq!(rows[0].w, ["bar", "bar", "bar"]);
+        let u: Vec<u16> = rows[0].t.encode_utf16().collect();
+        for [a, b] in &rows[0].m {
+            assert_eq!(
+                String::from_utf16(&u[*a as usize..*b as usize]).unwrap(),
+                "foo"
+            );
+        }
+        // the two near ones share a piece, the far one has its own
+        assert_eq!(rows[0].t.matches('…').count(), 3);
+        // a long line without a match (context) is its start and "…"
+        let (t, r) = show(&"q".repeat(1000), &[]);
+        assert_eq!((t.chars().count(), r.len()), (SHOW_CHARS + 1, 0));
     }
 
     #[test]
@@ -726,13 +818,13 @@ mod tests {
         assert_eq!(r.undo_count(), 2);
         // b.md changed again since: Undo leaves it and puts a.ts back byte for byte
         fs::write(&b, "mine now\n").unwrap();
-        let u = r.undo();
+        let u = r.undo(&[]);
         assert_eq!(u.written, 1);
         assert_eq!(u.files.iter().find(|f| f.path == b).unwrap().st, "changed");
         assert_eq!(fs::read(&a).unwrap(), orig_a);
         assert_eq!(fs::read_to_string(&b).unwrap(), "mine now\n");
         assert_eq!(r.undo_count(), 0);
-        assert_eq!(r.undo().written, 0);
+        assert_eq!(r.undo(&[]).written, 0);
     }
 
     #[test]
@@ -836,5 +928,99 @@ mod tests {
         #[allow(clippy::permissions_set_readonly_false)]
         perm.set_readonly(false);
         fs::set_permissions(&ro, perm).unwrap();
+    }
+
+    #[test]
+    fn undo_skips_a_file_with_unsaved_edits_and_keeps_its_original() {
+        let d = tempfile::tempdir().unwrap();
+        let a = put(d.path(), "a.txt", b"one foo\n");
+        let b = put(d.path(), "b.txt", b"two foo\n");
+        let r = Replaces::default();
+        let plan = r
+            .plan(&opts(d.path(), "foo"), "bar", &[a.clone(), b.clone()])
+            .unwrap();
+        let picks = [a.clone(), b.clone()].map(|p| Pick {
+            path: p,
+            lines: vec![1],
+        });
+        assert_eq!(r.apply(plan.id, &picks).unwrap().written, 2);
+        // a.txt is open with unsaved edits in Helm (named as the page may name it)
+        let u = r.undo(&[a.to_uppercase().replace('\\', "/")]);
+        assert_eq!(u.written, 1);
+        assert_eq!(u.files.iter().find(|f| f.path == a).unwrap().st, "unsaved");
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one bar\n");
+        assert_eq!(fs::read_to_string(&b).unwrap(), "two foo\n");
+        // it is kept: a later Undo puts it back
+        assert_eq!(r.undo_count(), 1);
+        let u = r.undo(&[]);
+        assert_eq!((u.written, u.files.len()), (1, 1));
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one foo\n");
+        assert_eq!(r.undo_count(), 0);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_restore_that_failed_keeps_its_original_for_another_undo() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tempfile::tempdir().unwrap();
+        let a = put(d.path(), "a.txt", b"one foo\n");
+        let r = Replaces::default();
+        let plan = r
+            .plan(&opts(d.path(), "foo"), "bar", std::slice::from_ref(&a))
+            .unwrap();
+        let pick = Pick {
+            path: a.clone(),
+            lines: vec![1],
+        };
+        assert_eq!(r.apply(plan.id, &[pick]).unwrap().written, 1);
+        // another program holds the file with no sharing: neither read nor written
+        let held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&a)
+            .unwrap();
+        let u = r.undo(&[]);
+        assert_eq!((u.written, u.files[0].st), (0, "failed"));
+        assert_eq!(r.undo_count(), 1);
+        drop(held);
+        assert_eq!(r.undo(&[]).written, 1);
+        assert_eq!(fs::read_to_string(&a).unwrap(), "one foo\n");
+    }
+
+    #[test]
+    fn a_bad_pattern_fails_with_a_fixed_sentence_never_the_pattern() {
+        let d = tempfile::tempdir().unwrap();
+        let a = put(d.path(), "a.txt", b"x\n");
+        let mut o = opts(d.path(), "secretWord(");
+        o.regex = true;
+        let e = Replaces::default()
+            .plan(&o, "y", std::slice::from_ref(&a))
+            .unwrap_err();
+        assert_eq!(e, "That is not a valid regular expression.");
+        assert!(!e.contains("secretWord"));
+    }
+
+    #[test]
+    fn a_match_or_replacement_too_long_to_show_locks_the_file() {
+        let d = tempfile::tempdir().unwrap();
+        let a = put(
+            d.path(),
+            "a.txt",
+            format!("{}\n", "k".repeat(2000)).as_bytes(),
+        );
+        let b = put(d.path(), "b.txt", b"short k\n");
+        let mut o = opts(d.path(), "k+");
+        o.regex = true;
+        let r = Replaces::default();
+        let p = r.plan(&o, "v", &[a.clone(), b.clone()]).unwrap();
+        assert_eq!(p.files.iter().find(|f| f.path == a).unwrap().lock, "long");
+        let p = r
+            .plan(
+                &opts(d.path(), "short"),
+                &"v".repeat(2000),
+                std::slice::from_ref(&b),
+            )
+            .unwrap();
+        assert_eq!(p.files[0].lock, "long");
     }
 }

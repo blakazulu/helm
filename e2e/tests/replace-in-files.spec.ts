@@ -7,7 +7,8 @@ import { expect, test, typeText } from '../fixtures';
  * Replace in files (round 60 C, side by side; docs/DECISIONS.md "Replace in files look"). Search in files gets a
  * Replace field; Review reads the search's files again (the app: replace.rs; the demo: rpDemo over FILES) and shows
  * the files on the left with a tick and a count each, Before and After on the right with a tick per changed line, the
- * files that cannot change in a locked "Cannot change" group, and one Apply that counts what is ticked. Apply writes
+ * files that cannot change in a locked "Cannot change" group, and one Apply that counts the matches ticked (every
+ * match of a long line is shown; a line with more than one says how many). Apply writes
  * only the ticked lines of files still as reviewed (a file changed on disk since is named and left alone); the result
  * shows Undo, which puts the exact bytes back. Esc goes back to the matches first. Nova's helm_tool replace_in_files
  * opens the review, asks the spoken approval and then answers counts; undo:true is Undo.
@@ -76,6 +77,13 @@ async function review(page: Page, f: Files, q: string, rep: string) {
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'review', { timeout: 15_000 });
 }
 const apply = (page: Page) => page.locator('.spot .sp-fbar [data-rv=go]');
+/** Opens `full` in a file window and marks it as having unsaved edits (as nova-acts.spec.ts does). */
+async function dirtyWindow(page: Page, full: string) {
+  await js(page, `(()=>{window.__rpf=openFileTile(${JSON.stringify(full)});return true})()`);
+  await expect.poll(() => js<boolean>(page, '!!window.__rpf.view')).toBe(true);
+  await js(page, 'window.__rpf.view.dirty=true;true');
+}
+const closeDirty = (page: Page) => js(page, 'if(window.__rpf){window.__rpf.view.dirty=false;closeTile(window.__rpf);delete window.__rpf;}true');
 const navRow = (page: Page, name: string) => page.locator('.spot .sp-rr').filter({ has: page.locator('.tx b', { hasText: new RegExp('^' + name.replace('.', '\\.') + '$') }) });
 
 bodies.push(['the review shows every changed line side by side; unticking changes the count; Apply writes only the ticked lines and Undo puts the bytes back', async (page, errors, w, f0) => {
@@ -85,20 +93,25 @@ bodies.push(['the review shows every changed line side by side; unticking change
   await f.write('src/a.ts', a);
   await f.write('docs/b.md', b);
   await review(page, f, 'zqUser', 'fetchProfile');
-  // two files, all ticked: a.ts has 3 changed lines (4 matches), b.md 2
+  // two files, all ticked; the count is matches: a.ts 4 on 3 lines, b.md 2
   await expect(page.locator('.spot .sp-rr:not(.blk)')).toHaveCount(2);
-  await expect(apply(page)).toHaveText('Apply 5 changes in 2 files');
+  await expect(apply(page)).toHaveText('Apply 6 changes in 2 files');
+  await expect(navRow(page, 'a.ts').locator('.sp-pill')).toHaveText('4/4');
   await navRow(page, 'a.ts').click();
   await expect(page.locator('.spot .sp-rph b')).toHaveText('a.ts');
   await expect(page.locator('.spot .sp-rw.ch')).toHaveCount(3);
   // Before strikes the match, After shows what it becomes, the unchanged line between them is context
   const row2 = page.locator('.spot .sp-rw.ch[data-n="2"]');
   await expect(row2.locator('.l del')).toHaveCount(2);
+  // a line with two matches says so beside its tick
+  await expect(row2.locator('.g .mc')).toHaveText('×2');
+  await expect(page.locator('.spot .sp-rw.ch[data-n="1"] .g .mc')).toHaveCount(0);
   await expect(row2.locator('.r .c')).toHaveText('const b = fetchProfile + fetchProfile;', { useInnerText: true });
   await expect(page.locator('.spot .sp-rw:not(.ch)').filter({ hasText: '// keep' })).toHaveCount(1);
-  // untick line 2: one change less, the file's tick goes mixed, the row says it stays
+  // untick line 2: its two matches less, the file's tick goes mixed, the row says it stays
   await row2.locator('.sp-cb').click();
   await expect(apply(page)).toHaveText('Apply 4 changes in 2 files');
+  await expect(navRow(page, 'a.ts').locator('.sp-pill')).toHaveText('2/4');
   await expect(navRow(page, 'a.ts').locator('.sp-cb')).toHaveAttribute('aria-checked', 'mixed');
   await expect(page.locator('.spot .sp-rw.off[data-n="2"] .r .kp')).toHaveCount(2);
   // a whole file off and on again from its tick on the left
@@ -128,11 +141,7 @@ bodies.push(['files that cannot change are listed in their own group and never w
   await f.write('ok.txt', 'zqLock here\n');
   await f.write('open.txt', 'zqLock in an open file\n');
   // a file with unsaved edits in Helm
-  const t = await page.evaluate((p) => {
-    const t = (globalThis as any).eval('openFileTile')(p);
-    return t.view.ready.then(() => { t.view.insertText('// mine\n'); return !!t.view.dirty; });
-  }, f.full('open.txt'));
-  expect(t).toBe(true);
+  await dirtyWindow(page, f.full('open.txt'));
   await review(page, f, 'zqLock', 'zqDone');
   await expect(page.locator('.spot .sp-rh')).toHaveText('Cannot change');
   await expect(page.locator('.spot .sp-rr.blk')).toHaveCount(1);
@@ -149,11 +158,13 @@ bodies.push(['files that cannot change are listed in their own group and never w
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done');
   expect(await f.read('ok.txt')).toBe('zqDone here\n');
   expect(await f.read('open.txt')).toBe('zqLock in an open file\n');
+  // the result's hint says what Esc does there
+  await expect(page.locator('.spot .sp-hints')).toContainText('Back to the matches');
   await page.keyboard.press('Escape');
   await expect(page.locator('.spot')).not.toHaveAttribute('data-rv', 'done');
   await page.keyboard.press('Escape');
   await expect(page.locator('.spot')).not.toHaveClass(/\bon\b/);
-  await js(page, "for(const t of [...tiles])if(t.kind==='file'){t.view.dirty=false;closeTile(t);}true");
+  await closeDirty(page);
   expect(errors).toEqual([]);
 }]);
 
@@ -170,6 +181,78 @@ bodies.push(['a file changed on disk after the review is named and left alone; t
   expect(await f.read('b.txt')).toBe('two zqNew\n');
   await navRow(page, 'a.txt').click();
   await expect(page.locator('.spot .sp-rmsg')).toContainText('Changed on disk since the review');
+  await js(page, 'spClose(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a long line shows every match in the review, and the counts are matches', async (page, errors, w, f) => {
+  // three matches on one line of over 1,000 characters, two of them far past the first 400
+  const line = 'zqLong ' + 'a'.repeat(600) + ' zqLong ' + 'b'.repeat(600) + ' zqLong end';
+  await f.write('one.json', line + '\nnext\n');
+  await review(page, f, 'zqLong', 'zqShort');
+  await expect(apply(page)).toHaveText('Apply 3 changes in 1 file');
+  const row = page.locator('.spot .sp-rw.ch[data-n="1"]');
+  await expect(row.locator('.l del')).toHaveCount(3);
+  await expect(row.locator('.r ins')).toHaveCount(3);
+  await expect(row.locator('.g .mc')).toHaveText('×3');
+  // the text left out between them is "…", never a match
+  await expect(row.locator('.l .c')).toContainText('…');
+  await apply(page).click();
+  await expect(page.locator('.spot .sp-rdone b')).toHaveText('Replaced 3 matches in 1 file');
+  expect(await f.read('one.json')).toBe(line.replaceAll('zqLong', 'zqShort') + '\nnext\n');
+  await js(page, 'spClose(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Undo leaves a file with unsaved edits in Helm, names it, and puts it back on a later Undo', async (page, errors, w, f) => {
+  await f.write('u1.txt', 'zqUndo one\n');
+  await f.write('u2.txt', 'zqUndo two\n');
+  await review(page, f, 'zqUndo', 'zqBack');
+  await apply(page).click();
+  await expect(page.locator('.spot .sp-rdone b')).toHaveText('Replaced 2 matches in 2 files');
+  await dirtyWindow(page, f.full('u1.txt'));
+  await page.locator('.spot .sp-rdone [data-undo]').click();
+  await expect(page.locator('#toast')).toContainText('Unsaved edits in Helm, not undone yet: u1.txt');
+  expect(await f.read('u1.txt')).toBe('zqBack one\n');
+  expect(await f.read('u2.txt')).toBe('zqUndo two\n');
+  // the result stays, with Undo for the file left
+  await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done');
+  await expect(page.locator('.spot .sp-rdone [data-undo]')).toContainText('Undo 1 file left');
+  // Nova's undo answers the counts with it
+  const u = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: '{"undo":true}' })})`);
+  expect(u.said).toContain('1 file has unsaved edits in Helm');
+  expect(await f.read('u1.txt')).toBe('zqBack one\n');
+  // once it is saved or closed, Undo puts it back
+  await closeDirty(page);
+  await page.locator('.spot .sp-rdone [data-undo]').click();
+  await expect(page.locator('#toast')).toContainText('Undone: 1 file is back as it was.');
+  expect(await f.read('u1.txt')).toBe('zqUndo one\n');
+  await js(page, 'spClose(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['with a replacement typed, a search that fails shows its error in the bar; Enter in the Replace field is Review', async (page, errors, w, f) => {
+  await f.write('e.txt', 'zqErr here\n');
+  await js(page, 'closePrefs(true);closeMenu(true);spClose(true);true');
+  await page.evaluate((dir) => (globalThis as any).eval('spOpen')('content', { now: true, scope: { type: 'folder', path: dir } }), f.dir);
+  await page.locator('.spot [data-r]').fill('zqOk');
+  // a regex that does not compile
+  await js(page, "SP.st.rx=true;spSyncFilters();true");
+  await page.locator('.spot .sp-in').fill('');
+  await typeText(page, 'zqErr(');
+  await expect(page.locator('.spot .sp-fbar .sum b')).toHaveText('The search failed', { timeout: 15_000 });
+  await expect(page.locator('.spot .sp-fbar .sum')).toHaveClass(/\berr\b/);
+  await expect(page.locator('.spot .sp-fbar .sum small')).not.toHaveText('');
+  await expect(apply(page)).toBeDisabled();
+  // fixed: Enter in the Replace field opens the review, the bar stays
+  await js(page, "SP.st.rx=false;spSyncFilters();true");
+  await page.locator('.spot .sp-in').fill('');
+  await typeText(page, 'zqErr');
+  await expect(apply(page)).toBeEnabled({ timeout: 15_000 });
+  await page.locator('.spot [data-r]').press('Enter');
+  await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'review', { timeout: 15_000 });
+  await expect(page.locator('.spot')).toHaveClass(/\bon\b/);
+  expect(await f.read('e.txt')).toBe('zqErr here\n');
   await js(page, 'spClose(true);true');
   expect(errors).toEqual([]);
 }]);
@@ -199,6 +282,16 @@ bodies.push(['Nova: replace_in_files opens the review and asks first; approved, 
   await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done');
   const undo = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: '{"undo":true}' })})`);
   expect(undo.said).toBe('Put back 1 file.');
+  expect(await f.read('n.txt')).toBe(text);
+  // the user types in the bar while Nova's search runs: the review is theirs, nothing is asked or replaced
+  await js(page, 'spClose(true);NAP.apr=null;true');
+  await f.write('n.txt', text);
+  // (the typing lands just before the review reads the bar: rpOpen wrapped for this call only)
+  const typed = await js<any>(page, `(async()=>{const o=rpOpen;rpOpen=async function(){SP.rpIn.value='zqUserTyped';
+    SP.rpIn.dispatchEvent(new Event('input',{bubbles:true}));return o();};
+    try{return await novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args })});}finally{rpOpen=o;}})()`);
+  expect(typed.error, JSON.stringify(typed)).toContain('changed while the review opened');
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
   expect(await f.read('n.txt')).toBe(text);
   // nothing found: no review, no approval asked
   const none = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'zqNeverThere', replace: 'x', folder }) })})`);

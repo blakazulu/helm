@@ -765,7 +765,9 @@ table.sheet{table-layout:fixed;border-collapse:separate;border-spacing:0;font-si
 .sp-rw>div{display:flex;min-width:0;white-space:pre;overflow:hidden}
 .sp-rw .n{width:calc(34px*var(--k));flex:none;text-align:right;padding-right:10px;color:var(--faint);user-select:none}
 .sp-rw .c{overflow:hidden;text-overflow:ellipsis;min-width:0}
-.sp-rw .g{justify-content:center;align-items:center}
+.sp-rw .g{justify-content:center;align-items:center;flex-direction:column;gap:1px}
+.sp-rw .g .mc{font:600 calc(9px*var(--k))/1 var(--ui);color:var(--faint)}
+.sp-rw.ch>div{white-space:pre-wrap;word-break:break-all}.sp-rw.ch .c{overflow:visible;text-overflow:clip}
 .sp-rw.ch .l{background:rgba(255,69,58,.12)}.sp-rw.ch .r{background:rgba(48,209,88,.12)}
 .sp-rw.ch .l .n{color:#ffb4ae}.sp-rw.ch .r .n{color:#9ff0b5}
 .sp-rw.off .l,.sp-rw.off .r{background:rgba(255,255,255,.03)}
@@ -3495,7 +3497,7 @@ const KEYS=[
   {id:'search.content',k:['Ctrl','Shift','F'],d:'Search in files',s:'Works from a terminal too. Again or Esc closes it'},
   {id:'search.mode',k:['Tab','|','/'],d:'Switch between file names and search in files',s:'Or start with / or #'},
   {id:'search.move',k:['↑','|','↓'],d:'Move through the results'},
-  {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file'},
+  {id:'search.peek',k:['Enter'],d:'Peek the file',s:'At the line, with the match marked, for a match in a file; in the Replace field, Review'},
   {id:'search.pin',k:['Ctrl','Enter'],d:'Pin the highlighted result as a window',s:'In the search box, on the results. In a peek, see Files'},
   {id:'search.at',k:['@'],d:'In a Claude window, at the start of a word: pick a file to add to the prompt',s:'Enter adds it, Ctrl+Enter adds it and stays open. Space or Esc types the @ as written, Backspace in an empty box cancels'},
   {id:'search.toggles',k:['Alt','C'],x:['Alt+KeyW','Alt+KeyR'],d:'Match case',s:'Alt+W whole word, Alt+R regular expression'},
@@ -7984,6 +7986,8 @@ function spBuild(){
     const main=e.target===SP.inp,glob=!!e.target.matches?.('.sp-gl input');if(!main&&!glob)return;
     if(RP.on&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();rpMove(e.key==='ArrowDown'?1:-1);return;}
     if(RP.on&&e.key==='Enter'){e.preventDefault();return;}
+    /* Enter in the Replace field is Review (never a peek that closes the bar) */
+    if(e.target===SP.rpIn&&e.key==='Enter'){e.preventDefault();if(!SP.fbar.querySelector('[data-rv=go]').disabled)rpOpen();return;}
     if(e.key==='Tab'&&main&&SP.mention){e.preventDefault();return;}
     if(e.key===' '&&main&&SP.mention){e.preventDefault();spLiteral(' ');return;}
     if(e.key==='Backspace'&&main&&SP.mention&&!SP.inp.value){e.preventDefault();spClose(true);return;}
@@ -8172,7 +8176,7 @@ function spSnippet(h){const s=h.text,lead=s.length-s.trimStart().length;let cut=
   for(const [a,b] of r){if(b<=p)continue;const aa=Math.max(a,p);out+=esc(s.slice(p,aa))+'<mark>'+esc(s.slice(aa,b))+'</mark>';p=b;if(p-cut>300)break;}
   return out+esc(s.slice(p,p+300));}
 function spContentCtl(){
-  let groups=[],rows=[],token=0,timer=0,files=0,matches=0,searched=0,capped=false,timedOut=false,done=true,t0=0,ms=0,cancel=null,buildRaf=0,first=true;const collapsed=new Set();
+  let groups=[],rows=[],token=0,timer=0,files=0,matches=0,searched=0,capped=false,timedOut=false,done=true,t0=0,ms=0,cancel=null,buildRaf=0,first=true,pend=false,err='';const collapsed=new Set();
   const rowF=()=>Math.round(27*spK()),rowL=()=>Math.round(21*spK());
   const vl=spVList(SP.vs,{h:r=>r.t==='f'?rowF():rowL(),render(r,el,s){
     if(r.t==='f'){const g=r.g,ns=Math.max(g.rel.lastIndexOf('/'),g.rel.lastIndexOf('\\'))+1,name=g.rel.slice(ns);
@@ -8191,10 +8195,10 @@ function spContentCtl(){
     if(first&&rows.length>1&&vl.sel<0){first=false;select(1,'auto');}stat();if(rows.length)novaSearchLanded('content',rows.length);});};
   function stat(){rpBar();const st=SP.st;if(!st.q){spStatus('');return;}
     spStatus(done?`<b>${nf(matches)}${capped?'+':''}</b> matches in <b>${nf(files)}</b> files, ${Math.round(ms)} ms${timedOut?'. Search timed out, so some files were not searched':''}`:`Searching: <b>${nf(matches)}</b> matches in <b>${nf(files)}</b> files`);}
-  function stop(){token++;clearTimeout(timer);cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
+  function stop(){token++;clearTimeout(timer);pend=false;cancelAnimationFrame(buildRaf);buildRaf=0;if(cancel){const c=cancel;cancel=null;if(!done)c();}SP.prog.classList.remove('on');}
   function start(){
     if(RP.on||RP.busy)rpExit();
-    stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;timedOut=false;first=true;collapsed.clear();vl.sel=-1;
+    stop();const my=token,st={...SP.st};groups=[];files=matches=searched=0;capped=false;timedOut=false;first=true;err='';collapsed.clear();vl.sel=-1;
     build(false);vl.top();
     if(!st.q){done=true;setEmpty(EMPTY());spStatus('');spPreview(null);return;}
     setEmpty('');done=false;t0=performance.now();SP.prog.classList.add('on');stat();
@@ -8207,7 +8211,7 @@ function spContentCtl(){
         if(!groups.length){setEmpty(`No results for <b>${esc(st.q)}</b>${st.scope.type!=='root'?' in '+esc(spScopeLabel(st.scope)):''}.${timedOut?' Search timed out before every file was searched.':''}`);spPreview(null);}
         log.debug('search','in files',{files,matches,searched,ms:Math.round(ms),capped,timedOut});
         if(ms>3000)log.info('search','slow search in files',{files,matches,searched,ms:Math.round(ms)});},
-      error(msg){if(my!==token)return;done=true;SP.prog.classList.remove('on');setEmpty('');spPreview(null);spStatus(esc(msg),true);novaSearchLanded('content',0);}});
+      error(msg){if(my!==token)return;done=true;err=String(msg||'The search failed.');SP.prog.classList.remove('on');setEmpty('');spPreview(null);spStatus(esc(msg),true);rpBar();novaSearchLanded('content',0);}});
   }
   function select(i,from){if(i<0||i>=rows.length)return;vl.sel=i;vl.reveal(i);vl.draw();const r=rows[i];spPreview({g:r.g,h:r.t==='l'?r.h:r.g.lines[0]},from);}
   function move(d){if(!rows.length)return;let i=vl.sel;do{i+=d;}while(i>=0&&i<rows.length&&rows[i].t==='f'&&!collapsed.has(rows[i].g.path));if(i<0||i>=rows.length)return;select(i,'key');}
@@ -8222,9 +8226,10 @@ function spContentCtl(){
     hov=setTimeout(()=>{const r=rows[i];if(r&&r.t==='l'&&vl.sel!==i){vl.sel=i;vl.draw();spPreview({g:r.g,h:r.h},'hover');}},70);});
   /* typing: the running search stops at once (its late results are dropped), the next starts after a light
      debounce (100 ms); the bar says it is searching at once, so no old count stays up */
-  return{run(now){clearTimeout(timer);if(RP.on||RP.busy)rpExit();if(now){start();return;}stop();if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}rpBar();timer=setTimeout(start,spBackend().contentDelay||100);},cancel:stop,move,open,vl,get rows(){return rows;},
-    /* for replace: the files found, and whether the search is done, whole (not capped or timed out) */
-    get groups(){return groups;},get state(){return{done,capped,timedOut,files,matches,q:SP.st.q};}};
+  return{run(now){clearTimeout(timer);if(RP.on||RP.busy)rpExit();if(now){start();return;}stop();pend=true;if(SP.st.q){SP.prog.classList.add('on');spStatus('Searching…');}rpBar();timer=setTimeout(start,spBackend().contentDelay||100);},cancel:stop,move,open,vl,get rows(){return rows;},
+    /* for replace: the files found, and whether the search is done (not while a run waits for its debounce), whole
+       (not capped or timed out), or failed (err: a bad regex or glob) */
+    get groups(){return groups;},get state(){return{done:done&&!pend,capped,timedOut,files,matches,q:SP.st.q,err:pend?'':err};}};
 }
 
 /* ---- contents: the preview of the selected match (the lines around it, matches marked) ---- */
@@ -8329,18 +8334,21 @@ const RP_IC={
   done:'<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 6.4l2.4 2.4 4.6-5.2"/></svg>'};
 /* why a file cannot change (plan's lock, or apply's outcome) */
 const RP_WHY={readonly:'Read-only file',binary:'Binary file',encoding:'Not UTF-8 text, so Helm does not change it',big:'Too big to change here (over 4 MB)',
-  gone:'No longer there',outside:'Outside the sidebar folder, or inside .git',many:'Too many changed lines to review in one file (over 1,000)',
+  gone:'No longer there',outside:'Outside the sidebar folder, or inside .git',many:'Too many changes to review in one file (over 1,000 lines or 5,000 matches)',long:'A match or its replacement is too long to show in the review (over 1,000 characters)',
   unsaved:'Unsaved edits in Helm (save or close them first)',changed:'Changed on disk since the review, so it was left as it is',failed:'Helm could not write it'};
 const rpS=(n,one,many)=>nf(n)+' '+(n===1?one:many);
 const rpNameOf=p=>baseName(p);
 const rpDirOf=rel=>{const i=Math.max(rel.lastIndexOf('/'),rel.lastIndexOf('\\'));return i>0?rel.slice(0,i+1):'./';};
+/* the files with unsaved edits in Helm (file windows and the peek), for Undo's skip list */
+const rpDirtyAll=()=>[...tiles.filter(t=>t.kind==='file'&&t.view?.dirty).map(t=>t.path),...(peek&&peek.v?.dirty?[peek.path]:[])];
 /* a file with unsaved edits in Helm (a file window or the peek) */
 function rpDirty(p){const k=FS.norm(p);return tiles.some(t=>t.kind==='file'&&t.view?.dirty&&FS.norm(t.path)===k)||!!(peek&&peek.v?.dirty&&FS.norm(peek.path)===k);}
 
 /* ---- backends: the app's Rust (replace.rs), the demo's FILES; one shape ----
    plan(opts, replace, files) -> {id, files:[{path, rel, lock, n, lines, rows:[{n, t, m?, w?}]}], matches};
-   apply(id, picks:[{path, lines}]) -> {files:[{path, st, n}], written, matches}; undo() -> the same shape */
-const rpTauri={plan:(o,rep,files)=>desktop.helm.replacePlan(o,rep,files),apply:(id,picks)=>desktop.helm.replaceApply(id,picks),undo:()=>desktop.helm.replaceUndo()};
+   apply(id, picks:[{path, lines}]) -> {files:[{path, st, n}], written, matches}; undo(skip) -> the same shape (skip: files
+   with unsaved edits in Helm, answered unsaved and kept for a later Undo, as one that failed) */
+const rpTauri={plan:(o,rep,files)=>desktop.helm.replacePlan(o,rep,files),apply:(id,picks)=>desktop.helm.replaceApply(id,picks),undo:skip=>desktop.helm.replaceUndo(skip)};
 /* the demo: the same rules on the sample files (JavaScript's regex, as the demo's search) */
 function rpHitsJs(re,regex,text,rep){
   const out=[],one=regex?new RegExp(re.source,re.flags.replace('g','')):null;let off=0;
@@ -8349,23 +8357,35 @@ function rpHitsJs(re,regex,text,rep){
       out.push({line:i+1,start:off+m.index,end:off+m.index+m[0].length,rep:regex?m[0].replace(one,rep):rep});}
     off+=raw.length+1;}
   return out;}
+/* a line with every match: whole up to 400 chars, else the pieces 40 chars around each match ("…" between), as
+   replace.rs's show; a long context line is its start */
+function rpShowJs(line,ranges){
+  if(line.length<=400)return{t:line,m:ranges};
+  if(!ranges.length)return{t:line.slice(0,400)+'…',m:[]};
+  const W=[];for(const [a,b] of ranges){const w=[Math.max(0,a-40),Math.min(line.length,b+40)],l=W.at(-1);if(l&&w[0]<=l[1])l[1]=Math.max(l[1],w[1]);else W.push(w);}
+  let t='',ri=0;const m=[];
+  W.forEach(([ws,we],k)=>{if(k||ws)t+='…';while(ri<ranges.length&&ranges[ri][0]<we){const [a,b]=ranges[ri++];m.push([t.length+a-ws,t.length+b-ws]);}t+=line.slice(ws,we);});
+  if(W.at(-1)[1]<line.length)t+='…';
+  return{t,m};}
 function rpRowsJs(text,hits){
   const L=text.split('\n').map(l=>l.endsWith('\r')?l.slice(0,-1):l);if(text.endsWith('\n'))L.pop();
   const starts=[];let off=0;for(const raw of text.split('\n')){starts.push(off);off+=raw.length+1;}
   const want=new Set();for(const h of hits)for(let k=Math.max(0,h.line-3);k<=Math.min(L.length-1,h.line+1);k++)want.add(k);
-  return [...want].sort((a,b)=>a-b).map(k=>{const mine=hits.filter(h=>h.line===k+1),t=L[k].slice(0,400);
-    return mine.length?{n:k+1,t,m:mine.map(h=>[h.start-starts[k],h.end-starts[k]]),w:mine.map(h=>h.rep.slice(0,200))}:{n:k+1,t};});}
+  return [...want].sort((a,b)=>a-b).map(k=>{const mine=hits.filter(h=>h.line===k+1),sh=rpShowJs(L[k],mine.map(h=>[h.start-starts[k],h.end-starts[k]]));
+    return mine.length?{n:k+1,t:sh.t,m:sh.m,w:mine.map(h=>h.rep)}:{n:k+1,t:sh.t};});}
 const rpDemo={st:{next:0,plan:null,undo:[]},
   async plan(o,rep,files){
     let src=o.regex?o.query:spEscRe(o.query);if(o.word)src='\\b(?:'+src+')\\b';
-    let re;try{re=new RegExp(src,o.case?'g':'gi');}catch{throw new Error('Not a valid regular expression');}
+    let re;try{re=new RegExp(src,o.case?'g':'gi');}catch{throw new Error('That is not a valid regular expression.');}
     const out=[],held=[];let matches=0;
     for(const p of files){const r=drel(p),f={path:p,rel:spRel(p),lock:'',n:0,lines:0,rows:[]};
       if(!(r in FILES)){f.lock='gone';out.push(f);continue;}
       if(DEMO_BIN[r]||DEMO_BIG[r]){f.lock='binary';out.push(f);continue;}
       const text=demoText(r)??'',hits=rpHitsJs(re,o.regex,text,rep);
       f.n=hits.length;f.lines=new Set(hits.map(h=>h.line)).size;if(!hits.length)continue;
-      if(text.includes('\u0000'))f.lock='binary';else{f.rows=rpRowsJs(text,hits);held.push({r,path:p,text,hits});}
+      if(text.includes('\u0000'))f.lock='binary';else if(f.lines>1000||f.n>5000)f.lock='many';
+      else if(hits.some(h=>h.end-h.start>1000||h.rep.length>1000))f.lock='long';
+      else{f.rows=rpRowsJs(text,hits);held.push({r,path:p,text,hits});}
       matches+=f.n;out.push(f);}
     this.st.plan={id:++this.st.next,held};
     return{id:this.st.next,files:out,matches};},
@@ -8378,15 +8398,19 @@ const rpDemo={st:{next:0,plan:null,undo:[]},
       let s='',p=0;for(const x of mine){s+=now.slice(p,x.start)+x.rep;p=x.end;}s+=now.slice(p);
       await FS.write(h.path,s);undo.push({r:h.r,orig:now,wrote:s,path:h.path});written++;matches+=mine.length;files.push({path:pk.path,st:'done',n:mine.length});}
     if(undo.length)st.undo=undo;return{files,written,matches};},
-  async undo(){const list=this.st.undo;this.st.undo=[];const files=[];let written=0;
-    for(const u of list){if(FILES[u.r]==null){files.push({path:u.path,st:'gone',n:0});continue;}
+  async undo(skip=[]){const list=this.st.undo;this.st.undo=[];const files=[],keep=[],sk=new Set(skip.map(p=>FS.norm(p)));let written=0;
+    for(const u of list){if(sk.has(FS.norm(u.path))){files.push({path:u.path,st:'unsaved',n:0});keep.push(u);continue;}
+      if(FILES[u.r]==null){files.push({path:u.path,st:'gone',n:0});continue;}
       if(FILES[u.r]!==u.wrote){files.push({path:u.path,st:'changed',n:0});continue;}
       await FS.write(u.path,u.orig);written++;files.push({path:u.path,st:'done',n:0});}
+    if(!this.st.undo.length)this.st.undo=keep;
     return{files,written,matches:0};}};
 const rpBackend=()=>!REAL?rpDemo:rpTauri;
 
 /* ---- the bar's state: '' (search), type (a replacement typed or being typed), review, done ---- */
-function rpTotals(){let m=0,on=0,fs=0;if(RP.plan)for(const f of RP.plan.ok){m+=f.lines;on+=f.on.size;if(f.on.size)fs++;}return{m,on,fs,skipped:m-on};}
+/* counts are matches (a ticked line writes every match on it; f.mc: matches per changed line) */
+const rpOn=f=>{let c=0;for(const n of f.on)c+=f.mc.get(n)||0;return c;};
+function rpTotals(){let m=0,on=0,fs=0;if(RP.plan)for(const f of RP.plan.ok){m+=f.n;const o=rpOn(f);on+=o;if(o)fs++;}return{m,on,fs,skipped:m-on};}
 function rpBar(){
   if(!SP.el||!SP.c)return;
   const v=SP.rpIn.value,foc=document.activeElement===SP.rpIn;
@@ -8394,12 +8418,12 @@ function rpBar(){
   SP.el.dataset.rv=rv;
   const sum=SP.fbar.querySelector('.sum'),b=sum.querySelector('b'),sm=sum.querySelector('small'),go=SP.fbar.querySelector('[data-rv=go]'),esc=SP.fbar.querySelector('[data-rv=esc]');
   sum.classList.toggle('err',!!RP.err);
-  if(rv==='type'){const s=SP.c.state;
-    b.textContent=!s.q?'Type what to find':!s.done?'Searching…':rpS(s.matches,'match','matches')+(s.capped?' or more':'')+' in '+rpS(s.files,'file','files');
-    sm.textContent=RP.err||(!v?'Type a replacement to see Before and After for each one':s.capped||s.timedOut?'Too many matches to replace at once: narrow the search':
+  if(rv==='type'){const s=SP.c.state;sum.classList.toggle('err',!!(RP.err||s.err));
+    b.textContent=!s.q?'Type what to find':s.err?'The search failed':!s.done?'Searching…':rpS(s.matches,'match','matches')+(s.capped?' or more':'')+' in '+rpS(s.files,'file','files');
+    sm.textContent=RP.err||s.err||(!v?'Type a replacement to see Before and After for each one':s.capped||s.timedOut?'Too many matches to replace at once: narrow the search':
       s.done&&!s.matches?'Nothing to replace':'Nothing is written until you review and apply');
     esc.innerHTML='<kbd>Esc</kbd> Close';go.textContent=RP.busy?'Reviewing…':'Review...';
-    go.disabled=RP.busy||!(v&&s.q&&s.done&&s.matches&&!s.capped&&!s.timedOut);}
+    go.disabled=RP.busy||!!s.err||!(v&&s.q&&s.done&&s.matches&&!s.capped&&!s.timedOut);}
   else if(rv==='review'){const t=rpTotals();
     b.textContent='Replace '+RP.find+' with '+RP.rep+' in '+rpS(t.fs,'file','files');
     sm.textContent=RP.err||rpS(t.on,'change','changes')+(t.skipped?', '+nf(t.skipped)+' skipped':'')+'. Nothing is written until you apply. Never inside .git. Undo stays until the next replace.';
@@ -8426,7 +8450,9 @@ async function rpOpen(){
   const s=SP.c.state,rep=SP.rpIn.value;
   if(RP.busy)return{error:'The review is still loading.'};
   if(!rep)return{error:'Type a replacement first.'};
-  if(!s.done||!s.matches)return{error:'Nothing to replace.'};
+  if(s.err)return{error:'The search failed: fix it first.'};
+  if(!s.done)return{error:'The search is still running.'};
+  if(!s.matches)return{error:'Nothing to replace.'};
   if(s.capped||s.timedOut)return{error:'Too many matches to replace at once. Narrow the search.'};
   const st=SP.st;RP.find=st.q;
   RP.opts={dir:spScopeDir(st.scope),root:spRoot(),query:st.q,case:!!st.cs,word:!!st.ww,regex:!!st.rx,include:st.inc,exclude:st.exc};
@@ -8448,7 +8474,7 @@ async function rpPlan(){
   for(const f of p.files){
     if(!f.lock&&rpDirty(f.path)){f.lock='unsaved';f.rows=[];}
     if(f.lock&&!f.n)f.n=RP.gn.get(FS.norm(f.path))||0;
-    f.on=new Set(f.rows.filter(r=>r.m).map(r=>r.n));}
+    f.on=new Set(f.rows.filter(r=>r.m).map(r=>r.n));f.mc=new Map(f.rows.filter(r=>r.m).map(r=>[r.n,r.m.length]));}
   const by=(a,b)=>a.rel.localeCompare(b.rel);
   const ok=p.files.filter(f=>!f.lock).sort(by),blk=p.files.filter(f=>f.lock).sort(by);
   if(!ok.length&&!blk.length){RP.err='Nothing to replace any more: the files changed. Search again.';rpExit(true);return{error:RP.err};}
@@ -8476,16 +8502,16 @@ function rpSides(r){const t=r.t||'';let L='',R='',p=0;
   return [L+esc(t.slice(p)),R+esc(t.slice(p))];}
 function rpHunks(f,applied){
   const hs=[];let cur=null;for(const r of f.rows){if(!cur||r.n-cur.at(-1).n>1){cur=[];hs.push(cur);}cur.push(r);}
-  return hs.map(h=>{const n=h.filter(r=>r.m).length,a=h[0].n,b=h.at(-1).n;
+  return hs.map(h=>{const n=h.reduce((c,r)=>c+(r.m?r.m.length:0),0),a=h[0].n,b=h.at(-1).n;
     return `<div class="sp-rhk"><div class="sp-rhh">lines ${a}${b>a?' to '+b:''} · ${rpS(n,'change','changes')}</div>`+h.map(r=>{
       if(!r.m)return `<div class="sp-rw"><div class="l"><span class="n">${r.n}</span><span class="c">${esc(r.t)}</span></div><div class="g"></div><div class="r"><span class="n">${r.n}</span><span class="c">${esc(r.t)}</span></div></div>`;
-      const on=f.on.has(r.n),[L,R]=rpSides(r);
-      return `<div class="sp-rw ch${on?'':' off'}" data-n="${r.n}"><div class="l"><span class="n">${r.n}</span><span class="c">${L}</span></div><div class="g">${applied?'':rpCb(on,'Change line '+r.n)}</div><div class="r"><span class="n">${r.n}</span><span class="c">${R}</span></div></div>`;}).join('')+'</div>';}).join('');}
-function rpPane(f,applied){const o=f.on.size,name=rpNameOf(f.path);
+      const on=f.on.has(r.n),[L,R]=rpSides(r),k=r.m.length;
+      return `<div class="sp-rw ch${on?'':' off'}" data-n="${r.n}"><div class="l"><span class="n">${r.n}</span><span class="c">${L}</span></div><div class="g">${applied?'':rpCb(on,'Change line '+r.n+(k>1?' ('+k+' matches)':''))}${k>1?`<span class="mc" title="${k} matches on this line">×${k}</span>`:''}</div><div class="r"><span class="n">${r.n}</span><span class="c">${R}</span></div></div>`;}).join('')+'</div>';}).join('');}
+function rpPane(f,applied){const o=rpOn(f),name=rpNameOf(f.path);
   if(applied&&f.st&&f.st!=='done'&&f.st!=='none'&&f.st!=='skip')return rpLockPane(f,f.st);
   return `<div class="sp-rph"><span class="ic">${fileIcon(name,false)}</span><b>${esc(name)}</b><span class="pp">${esc(rpDirOf(f.rel))}</span><span class="acts">`+
-    (applied?`<span class="sp-pill${f.st==='done'?' g':''}">${f.st==='done'?nf(o)+' of '+nf(f.lines)+' replaced':'not changed'}</span>`:
-      `<span class="sp-pill${o?' g':''}">${nf(o)} of ${nf(f.lines)} will change</span><button class="mini" data-all="1">${o===f.lines?'Skip file':'Include all'}</button>`)+
+    (applied?`<span class="sp-pill${f.st==='done'?' g':''}">${f.st==='done'?nf(o)+' of '+nf(f.n)+' replaced':'not changed'}</span>`:
+      `<span class="sp-pill${o?' g':''}">${nf(o)} of ${nf(f.n)} will change</span><button class="mini" data-all="1">${f.on.size===f.lines?'Skip file':'Include all'}</button>`)+
     `</span></div><div class="sp-rcols"><span>${applied?'Was':'Before'}</span><span></span><span>${applied?'Now':'After'}</span></div><div class="sp-rhunks">${rpHunks(f,applied)}</div>`;}
 function rpLockPane(f,why){const name=rpNameOf(f.path),n=f.n||RP.gn.get(FS.norm(f.path))||0;
   return `<div class="sp-rph"><span class="ic">${fileIcon(name,false)}</span><b>${esc(name)}</b><span class="pp">${esc(rpDirOf(f.rel))}</span><span class="acts"><span class="sp-pill o">${rpS(n,'match stays','matches stay')}</span></span></div>`+
@@ -8493,20 +8519,20 @@ function rpLockPane(f,why){const name=rpNameOf(f.path),n=f.n||RP.gn.get(FS.norm(
 function rpDraw(top){
   const P=RP.plan,el=SP.rv;if(!P)return;
   const hk=el.querySelector('.sp-rhunks'),sc=top?0:hk?.scrollTop||0,nl=el.querySelector('.sp-rl'),nsc=nl?.scrollTop||0,done=RP.done;
-  const row=(f,i)=>{const o=f.on.size,st=o===f.lines?'true':o?'mixed':'false',name=rpNameOf(f.path),sel=RP.sel?.k==='f'&&RP.sel.i===i;
+  const row=(f,i)=>{const o=rpOn(f),st=f.on.size===f.lines?'true':f.on.size?'mixed':'false',name=rpNameOf(f.path),sel=RP.sel?.k==='f'&&RP.sel.i===i;
     const lead=done?(f.st==='done'?`<span class="ok">${RP_IC.done}</span>`:f.st&&f.st!=='none'&&f.st!=='skip'?RP_IC.lock:'<span class="ok"></span>'):rpCb(st,'Change '+name);
-    return `<div class="sp-rr${sel?' sel':''}" role="option" aria-selected="${sel}" data-k="f" data-i="${i}">${lead}<span class="ic">${fileIcon(name,false)}</span><span class="tx"><b>${esc(name)}</b><small>${esc(rpDirOf(f.rel))}</small></span><span class="sp-pill${o?' g':''}">${nf(o)}/${nf(f.lines)}</span></div>`;};
+    return `<div class="sp-rr${sel?' sel':''}" role="option" aria-selected="${sel}" data-k="f" data-i="${i}">${lead}<span class="ic">${fileIcon(name,false)}</span><span class="tx"><b>${esc(name)}</b><small>${esc(rpDirOf(f.rel))}</small></span><span class="sp-pill${o?' g':''}">${nf(o)}/${nf(f.n)}</span></div>`;};
   const brow=(f,i)=>{const name=rpNameOf(f.path),sel=RP.sel?.k==='b'&&RP.sel.i===i;
     return `<div class="sp-rr blk${sel?' sel':''}" role="option" aria-selected="${sel}" data-k="b" data-i="${i}">${RP_IC.lock}<span class="ic">${fileIcon(name,false)}</span><span class="tx"><b>${esc(name)}</b><small>${esc(rpDirOf(f.rel))}</small></span><span class="sp-pill o">${nf(f.n||0)}</span></div>`;};
   const t=rpTotals();
-  const sum=done?`<span><b>${nf(done.matches)}</b> ${done.matches===1?'change':'changes'} written in <b>${nf(done.files)}</b> ${done.files===1?'file':'files'}</span><span>${done.skipped?rpS(done.skipped,'line','lines')+' skipped by you':'Nothing skipped'}${done.left?', '+(done.left===1?'1 file left as it was':nf(done.left)+' files left as they were'):''}</span>`:
+  const sum=done?`<span><b>${nf(done.matches)}</b> ${done.matches===1?'change':'changes'} written in <b>${nf(done.files)}</b> ${done.files===1?'file':'files'}</span><span>${done.skipped?rpS(done.skipped,'match','matches')+' skipped by you':'Nothing skipped'}${done.left?', '+(done.left===1?'1 file left as it was':nf(done.left)+' files left as they were'):''}</span>`:
     `<span><b>${nf(t.on)}</b> ${t.on===1?'change':'changes'} in <b>${nf(t.fs)}</b> ${t.fs===1?'file':'files'}</span><span>${nf(t.skipped)} skipped, ${rpS(P.blk.length,'file cannot','files cannot')} change</span>`;
   const f=RP.sel?.k==='f'?P.ok[RP.sel.i]:null,b=RP.sel?.k==='b'?P.blk[RP.sel.i]:null;
   let pane=f?rpPane(f,!!done):b?rpLockPane(b,b.lock):'';
-  if(done)pane=`<div class="sp-rdone-w"><div class="sp-rdone"><span class="dot">${RP_IC.done}</span><div><b>${done.files?'Replaced '+rpS(done.matches,'match','matches')+' in '+rpS(done.files,'file','files'):'Nothing was replaced'}</b><small>${done.files?'The old text is kept until the next replace or until Helm closes':'The files changed since the review. Search again to see them as they are now'}</small></div><span class="sp"></span>${done.files?`<button class="mini undo" data-undo="1">${RP_IC.undo}Undo all ${rpS(done.files,'file','files')}</button>`:''}</div></div>`+pane.replace(/^<div class="sp-rph">[\s\S]*?<\/span><\/span><\/div>/,'');
+  if(done)pane=`<div class="sp-rdone-w"><div class="sp-rdone"><span class="dot">${RP_IC.done}</span><div><b>${done.files?'Replaced '+rpS(done.matches,'match','matches')+' in '+rpS(done.files,'file','files'):'Nothing was replaced'}</b><small>${done.files?'The old text is kept until the next replace or until Helm closes':'The files changed since the review. Search again to see them as they are now'}</small></div><span class="sp"></span>${done.files?`<button class="mini undo" data-undo="1">${RP_IC.undo}${done.kept?'Undo '+rpS(done.kept,'file','files')+' left':'Undo all '+rpS(done.files,'file','files')}</button>`:''}</div></div>`+pane.replace(/^<div class="sp-rph">[\s\S]*?<\/span><\/span><\/div>/,'');
   el.innerHTML=`<div class="sp-rnav"><div class="sp-rl" role="listbox" aria-label="Files to change">${P.ok.map(row).join('')}${P.blk.length?`<div class="sp-rh">${done?'Not changed':'Cannot change'}</div>`+P.blk.map(brow).join(''):''}</div><div class="sp-rsum">${sum}</div></div><div class="sp-rpane">${pane}</div>`;
   const h2=el.querySelector('.sp-rhunks');if(h2)h2.scrollTop=sc;const n2=el.querySelector('.sp-rl');if(n2)n2.scrollTop=nsc;
-  if(done){SP.hints.innerHTML='<span><kbd>Esc</kbd>Close</span>';spStatus(f?esc(rpNameOf(f.path))+': '+(f.st==='done'?nf(f.on.size)+' of '+nf(f.lines)+' replaced':'not changed'):'');}
+  if(done){SP.hints.innerHTML='<span><kbd>Esc</kbd>Back to the matches</span>';spStatus(f?esc(rpNameOf(f.path))+': '+(f.st==='done'?nf(rpOn(f))+' of '+nf(f.n)+' replaced':'not changed'):'');}
 }
 function rpClick(e){
   if(e.target.closest('[data-undo]')){rpUndo();return;}
@@ -8549,20 +8575,27 @@ async function rpApply(via){
   if(!gone){RP.done=res;rpDraw();rpBar();}
   return{ok:true,...res};
 }
-/* puts back what the last replace wrote (files changed since are named and left alone) */
+/* puts back what the last replace wrote: files changed since are named and left alone; files with unsaved edits in
+   Helm are named and skipped (Rust keeps their old text, as for one it could not write, so Undo again puts them back) */
 async function rpUndo(){
   if(RP.busy)return{error:'A replace is still running.'};
   const t0=performance.now();RP.busy=true;
   let u;
-  try{u=await rpBackend().undo();}catch(e){RP.busy=false;const m='Undo failed: '+String(e?.message||e);toast(m);return{error:m};}
+  try{u=await rpBackend().undo(rpDirtyAll());}catch(e){RP.busy=false;const m='Undo failed: '+String(e?.message||e);toast(m);return{error:m};}
   RP.busy=false;
   for(const x of u.files)if(x.st==='done'){SP_TEXT.delete(x.path);fileChanged(x.path);if(REAL)refreshFor(x.path);}
-  const left=u.files.filter(x=>x.st!=='done').map(x=>rpNameOf(x.path));
-  log.info('replace','undone',{files:u.written,left:left.length,ms:Math.round(performance.now()-t0)});
-  if(u.written||left.length)toast((u.written?'Undone: '+rpS(u.written,'file is','files are')+' back as they were.':'Nothing was put back.')+(left.length?' Changed since, left as they are: '+left.slice(0,3).join(', ')+(left.length>3?' and '+(left.length-3)+' more':'')+'.':''),4200);
+  const of=st=>u.files.filter(x=>st.includes(x.st)).map(x=>rpNameOf(x.path));
+  const unsaved=of(['unsaved']),failed=of(['failed']),left=of(['changed','gone']);
+  const names=l=>l.slice(0,3).join(', ')+(l.length>3?' and '+(l.length-3)+' more':'');
+  log.info('replace','undone',{files:u.written,left:left.length,unsaved:unsaved.length,failed:failed.length,ms:Math.round(performance.now()-t0)});
+  if(u.files.length)toast((u.written?'Undone: '+rpS(u.written,'file is','files are')+' back as '+(u.written===1?'it was.':'they were.'):'Nothing was put back.')+
+    (unsaved.length?' Unsaved edits in Helm, not undone yet: '+names(unsaved)+'. Save or close '+(unsaved.length===1?'it':'them')+', then Undo again.':'')+
+    (failed.length?' Helm could not write '+names(failed)+'; Undo again to try once more.':'')+
+    (left.length?' Changed since, left as they are: '+names(left)+'.':''),4200);
   else toast('Nothing to undo.');
-  if(RP.done)rpExit();
-  return{ok:true,written:u.written,left:left.length};
+  const kept=unsaved.length+failed.length;
+  if(RP.done){if(kept){RP.done.kept=kept;rpDraw();}else rpExit();}
+  return{ok:true,written:u.written,left:left.length,unsaved:unsaved.length,failed:failed.length};
 }
 /* Nova's review: the bar filled as asked, the search run to its end, then the review; {} when it is open */
 const NOVA_RP_MS=15000;
@@ -8579,6 +8612,7 @@ async function rpStart(o,rep,ctx){
   if(ctx.cancelled)return novaOff;
   if(!SP.open)return{error:'The search bar was closed.'};
   const s=SP.c.state;
+  if(s.err)return{error:'The search could not run: '+s.err};
   if(!s.done)return{error:'The search is still running; ask again once the search bar shows every match.'};
   if(!s.matches)return{answer:{ok:true,said:'No file'+o.where+' has that text, so nothing to replace.'}};
   if(s.capped||s.timedOut)return{error:'Too many matches to replace at once. Narrow it to a project or a folder.'};
@@ -14611,7 +14645,7 @@ function tauriDesktop(){
       grepCancel:id=>call('grep_cancel',{id}),
       /* replace in files (replace.rs): the review's plan of the search's files, the apply of the ticked lines, Undo */
       replacePlan:(opts,replace,files)=>call('replace_plan',{opts,replace,files}),replaceApply:(id,picks)=>call('replace_apply',{id,picks}),
-      replaceUndo:()=>call('replace_undo'),
+      replaceUndo:skip=>call('replace_undo',{skip:skip||[]}),
       /* clone from GitHub: reading what was typed, a clone (into dest\name; name null: the repo's) streamed over a
          Channel, cancelling it; the wizard's destination checks, the user's repos (gh repo list), one repo (gh repo
          view) and Windows' folder picker (null: closed without a pick) */
@@ -19820,8 +19854,11 @@ Object.assign(NOVA_MAP,{
 async function novaReplace(a,ctx){
   if(a.undo===true){
     const u=await rpUndo();if(u.error)return u;
-    if(!u.written&&!u.left)return{ok:true,said:'Nothing to undo: no replace ran in this run, or it was undone already.'};
-    return{ok:true,said:(u.written?'Put back '+novaS(u.written,'file','files')+'.':'Nothing was put back.')+(u.left?' '+(u.left===1?'1 file was changed since, so it was left as it is.':u.left+' files were changed since, so they were left as they are.'):''),count:u.written};}
+    if(!u.written&&!u.left&&!u.unsaved&&!u.failed)return{ok:true,said:'Nothing to undo: no replace ran in this run, or it was undone already.'};
+    return{ok:true,said:(u.written?'Put back '+novaS(u.written,'file','files')+'.':'Nothing was put back.')+
+      (u.unsaved?' '+(u.unsaved===1?'1 file has unsaved edits in Helm, so it was not undone yet':u.unsaved+' files have unsaved edits in Helm, so they were not undone yet')+'; once saved or closed, undo again.':'')+
+      (u.failed?' '+(u.failed===1?'1 file':u.failed+' files')+' could not be written; undo again to try once more.':'')+
+      (u.left?' '+(u.left===1?'1 file was changed since, so it was left as it is.':u.left+' files were changed since, so they were left as they are.'):''),count:u.written};}
   const find=novaStr(a.find).slice(0,500),rep=typeof a.replace==='string'?a.replace.slice(0,500):'';
   if(!find)return{error:'Say what text to find.'};
   if(!rep)return{error:'Say what to replace it with.'};
@@ -19839,6 +19876,10 @@ async function novaReplace(a,ctx){
     if(NAP.apr&&NAP.apr.key===key)NAP.apr=null;
     if(dialogOpen)return{error:novaBusy};
     const r=await rpStart(o,rep,ctx);if(r.error||r===novaOff)return r;if(r.answer)return r.answer;
+    /* the review must hold what the key was built from: the user may have typed in the bar while it searched */
+    const O=RP.opts||{};
+    if(RP.find!==find||RP.rep!==rep||FS.norm(O.dir||'')!==FS.norm(dir)||!!O.case!==o.cs||!!O.word!==o.ww||!!O.regex!==o.rx||(O.include||'')!==o.inc||(O.exclude||''))
+      return{error:'The search bar was changed while the review opened, so nothing was asked or replaced. The review on screen is the user\'s now.'};
     RP.key=key;}
   const t=rpTotals(),blk=RP.plan.blk.length,cant=blk?' '+novaS(blk,'file cannot','files cannot')+' change and '+(blk===1?'is':'are')+' left out.':'';
   if(!t.on)return{error:(RP.plan.ok.length?'Nothing is ticked in the review.':'No file with that text can change.')+cant};
