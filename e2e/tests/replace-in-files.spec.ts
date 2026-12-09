@@ -84,6 +84,10 @@ async function dirtyWindow(page: Page, full: string) {
   await js(page, 'window.__rpf.view.dirty=true;true');
 }
 const closeDirty = (page: Page) => js(page, 'if(window.__rpf){window.__rpf.view.dirty=false;closeTile(window.__rpf);delete window.__rpf;}true');
+/** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as in nova-see-use.spec.ts). */
+const heard = (page: Page, text: string) =>
+  js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
+    NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
 const navRow = (page: Page, name: string) => page.locator('.spot .sp-rr').filter({ has: page.locator('.tx b', { hasText: new RegExp('^' + name.replace('.', '\\.') + '$') }) });
 
 bodies.push(['the review shows every changed line side by side; unticking changes the count; Apply writes only the ticked lines and Undo puts the bytes back', async (page, errors, w, f0) => {
@@ -296,6 +300,54 @@ bodies.push(['Nova: replace_in_files opens the review and asks first; approved, 
   // nothing found: no review, no approval asked
   const none = await js<any>(page, `novaRunTool('helm_tool',${JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'zqNeverThere', replace: 'x', folder }) })})`);
   expect(none.said).toContain('nothing to replace');
+  expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+  await js(page, 'spClose(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["Nova: use_helm's press on the review's Apply asks first and writes nothing; approved, it applies that review only", async (page, errors, w, f) => {
+  const text = 'zqPress one\nzqPress two\n';
+  await f.write('p.txt', text);
+  await js(page, 'NAP.apr=null;true');
+  const press = () => js<any>(page, `novaRunTool('use_helm',${JSON.stringify({ action: 'press', name: 'Apply 2 changes in 1 file' })})`);
+  // in type mode the same button is Review... and is no Apply: it is not marked
+  await js(page, 'closePrefs(true);closeMenu(true);spClose(true);true');
+  await page.evaluate((dir) => (globalThis as any).eval('spOpen')('content', { now: true, scope: { type: 'folder', path: dir } }), f.dir);
+  await page.locator('.spot .sp-in').fill('');
+  await typeText(page, 'zqPress');
+  await page.locator('.spot [data-r]').fill('zqPressed');
+  await expect(apply(page)).toBeEnabled({ timeout: 15_000 });
+  await expect(apply(page)).not.toHaveAttribute('data-ap');
+  await apply(page).click();
+  await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'review', { timeout: 15_000 });
+  await expect(apply(page)).toHaveText('Apply 2 changes in 1 file');
+  await expect(apply(page)).toHaveAttribute('data-ap', '1');
+  const asked = await press();
+  expect(asked.needs_approval, JSON.stringify(asked)).toBe(true);
+  // the phrase names the counts and the folder, never text from the files
+  expect(asked.phrase).toBe('I approve replacing 2 matches in 1 file in ' + f.dir.split(/[\\/]/).pop());
+  expect(asked.phrase).not.toContain('zqPress');
+  const key = await js<string>(page, 'NAP.apr.key');
+  expect(key.startsWith('replace|use|')).toBe(true);
+  // nothing written, the review stays
+  expect(await f.read('p.txt')).toBe(text);
+  await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'review');
+  // not heard: the same press again writes nothing
+  expect((await press()).error).toContain('I did not hear the approval');
+  expect(await f.read('p.txt')).toBe(text);
+  // the approval is for this review: a new review (the replacement changed) has another key, so it is not spent there
+  await page.locator('.spot [data-r]').fill('zqOther');
+  await expect(apply(page)).toHaveText('Apply 2 changes in 1 file', { timeout: 15_000 });
+  await expect.poll(() => js<string>(page, 'RP.rep')).toBe('zqOther');
+  expect(await js<string>(page, 'rpPressAsk().key')).not.toBe(key);
+  await js(page, 'NAP.apr=null;true');
+  expect((await press()).needs_approval).toBe(true);
+  expect(await f.read('p.txt')).toBe(text);
+  await heard(page, 'I approve replacing');
+  const done = await press();
+  expect(done.ok, JSON.stringify(done)).toBe(true);
+  await expect(page.locator('.spot')).toHaveAttribute('data-rv', 'done', { timeout: 15_000 });
+  expect(await f.read('p.txt')).toBe('zqOther one\nzqOther two\n');
   expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
   await js(page, 'spClose(true);true');
   expect(errors).toEqual([]);

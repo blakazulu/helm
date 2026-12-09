@@ -8418,6 +8418,9 @@ function rpBar(){
   SP.el.dataset.rv=rv;
   const sum=SP.fbar.querySelector('.sum'),b=sum.querySelector('b'),sm=sum.querySelector('small'),go=SP.fbar.querySelector('[data-rv=go]'),esc=SP.fbar.querySelector('[data-rv=esc]');
   sum.classList.toggle('err',!!RP.err);
+  /* data-ap: the button is the review's Apply (NOVA_PRESS_ASK asks Nova for the user's approval); never in type mode,
+     where the same button is Review... */
+  if(rv==='review')go.dataset.ap='1';else delete go.dataset.ap;
   if(rv==='type'){const s=SP.c.state;sum.classList.toggle('err',!!(RP.err||s.err));
     b.textContent=!s.q?'Type what to find':s.err?'The search failed':!s.done?'Searching…':rpS(s.matches,'match','matches')+(s.capped?' or more':'')+' in '+rpS(s.files,'file','files');
     sm.textContent=RP.err||s.err||(!v?'Type a replacement to see Before and After for each one':s.capped||s.timedOut?'Too many matches to replace at once: narrow the search':
@@ -8440,7 +8443,7 @@ function rpBind(){
   i.addEventListener('focus',rpBar);i.addEventListener('blur',()=>setTimeout(rpBar,0));
   SP.fbar.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault();});
   SP.fbar.querySelector('[data-rv=esc]').onclick=()=>{if(RP.on){rpExit();SP.inp.focus({preventScroll:true});}else spClose(false);};
-  SP.fbar.querySelector('[data-rv=go]').onclick=()=>{if(RP.on)rpApply('mouse');else rpOpen();};
+  SP.fbar.querySelector('[data-rv=go]').onclick=()=>{if(RP.on)rpApply(NOVA.pressing?'nova':'mouse');else rpOpen();};
   SP.rv.addEventListener('mousedown',e=>{if(e.target.closest('.sp-rr,.sp-cb,.mini'))e.preventDefault();});
   SP.rv.addEventListener('click',rpClick);
 }
@@ -9393,6 +9396,8 @@ function renderMenu(m,ctx){
     if(sub){b.querySelector('.sub').textContent=sub;b.title=sub;}
     /* fn.keep: the item opens a sub-menu beside it and the menu stays (the window's git menu) */
     if(fn.keep)b.dataset.keep='1';
+    /* fn.path: the file the item acts on, for use_helm's approval key (never shown, never logged) */
+    if(fn.path)b._path=fn.path;
     b.onclick=()=>{if(fn.keep){fn(b);return;}closeMenu();fn();};m.appendChild(b);};
   const hd=t=>{if(!t)return;m.insertAdjacentHTML('beforeend','<div class="hd"></div>');m.lastChild.textContent=t;};
   if(ctx.before){ctx.before.forEach(x=>item(...x));if(!ctx.noShells||ctx.groups?.length)m.insertAdjacentHTML('beforeend','<hr>');}
@@ -9459,7 +9464,9 @@ async function fileRunners(p){
   const ps1=k==='ps'?'& '+q:(win&&!SHELLS.some(s=>s.id==='pwsh')?'powershell -File ':'pwsh -File ')+q;
   const cmd={ps1,py:'python '+q,js:'node '+q,mjs:'node '+q,ts:'npx tsx '+q,sh:'bash '+q,bat:k==='ps'?'& '+q:q,cmd:k==='ps'?'& '+q:q,go:'go run '+q}[e];
   if(!cmd)return null;
-  return{title:'Run',items:[['▶','Run '+baseName(p),'#30D158',()=>runIn(dir,cmd,baseName(p)),cmd]]};
+  /* file.run: Nova's press asks first (NOVA_PRESS_ASK), keyed on the file (fn.path) */
+  const go=()=>runIn(dir,cmd,baseName(p));go.path=p;
+  return{title:'Run',items:[['▶','Run '+baseName(p),'#30D158',go,cmd,'file.run']]};
 }
 function runIn(cwd,cmd,label){
   const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,run:cmd});
@@ -17730,7 +17737,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   opening:['פתח','פתיחה'],deleting:['מחק','מחיקה'],moving:['העבר','העברה'],copying:['העתק','העתקה'],renaming:['שנה','שינוי'],
   resuming:['המשך','חידוש','חדש','פתח'],settings:['הגדרות'],window:['חלון'],windows:['חלונות'],sidebar:['סרגל','צד'],search:['חיפוש'],
   bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
-  pushing:['דחוף','דחיפה','פוש'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
+  pushing:['דחוף','דחיפה','פוש'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],running:['הרץ','הרצה','הפעל','הפעלה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
   removing:['הסר','הסרה'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
   claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
@@ -17741,8 +17748,8 @@ const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling'
   'pasting','saving','hiding','resetting','opening','deleting','moving','copying','renaming','resuming',
   /* use_helm's (NOVA_PRESS_ASK) */
   'pushing','killing','ending','changing','pausing','removing','restarting','discarding','clearing','answering','pulling','switching',
-  /* replace in files (piece 6 of "Nova uses all of Helm") */
-  'replacing']);
+  /* replace in files (piece 6 of "Nova uses all of Helm"); a file's Run through use_helm menu */
+  'replacing','running']);
 function novaWordsOf(act,extra=[]){
   const w=new Set();
   for(const s of [act,...extra]){if(s==null||s==='')continue;const str=String(s);if(str!==act)w.add(str.slice(0,120));
@@ -18991,6 +18998,14 @@ const NOVA_PRESS_ASK=[
   {sel:'[data-mx="wt-rm"],[data-mx="pair-rm"],[data-act="nova-rm-yes"],[data-act="conv-rm"]',verb:'removing'},
   /* pushes: Ship's Ship and Push all, the window git chip's Push */
   {sel:'[data-sh="ship"],[data-sh="pushall"],[data-mid="wg.push"]',verb:'pushing'},
+  /* a Ship step's Retry (runs that step again, the push too) and Hand to Claude (Claude pulls, commits and pushes) */
+  {sel:'[data-sh="hand"],[data-sh="retry"]',verb:'pushing'},
+  /* the review's Apply in the search bar (data-ap: rpBar marks it in the review only): one approval for the whole
+     set, keyed on that review (rpPressAsk), so it is never spent on another */
+  {sel:'[data-rv="go"][data-ap]',verb:'replacing',ask:()=>rpPressAsk()},
+  /* a file's menu item Run <file> (fileRunners): keyed on the file's exact path too, so an approval for one file
+     never runs another; the user's own click runs at once, as ever */
+  {sel:'[data-mid="file.run"]',verb:'running',ask:x=>seeAskOf(x,'running',x.el._path||'')},
   /* Restart now (Start as administrator) and installing an update: Helm restarts and every terminal ends */
   {sel:'[data-act="restart"],[data-up="go"],[data-wn="now"]',verb:'restarting'},
   /* resets that drop the user's own choices: Settings' defaults, shortcuts, Ship's conventions, the models */
@@ -19012,12 +19027,18 @@ function seeNever(el,act){
 }
 /* the approval this press needs (novaApprove's request), or null */
 function seeAsk(x){
-  const el=x.el;let verb=NOVA_PRESS_ASK.find(e=>el.matches(e.sel))?.verb||null;
+  const el=x.el,e=NOVA_PRESS_ASK.find(e=>el.matches(e.sel));let verb=e?.verb||null;
+  /* an entry with its own request (ask: what exactly runs, in its key) */
+  if(e?.ask)return e.ask(x);
   const q=el.closest('.dlg[role=alertdialog]');
   if(!verb&&q&&el.dataset.ans&&el.dataset.ans!=='cancel'&&NOVA_SEE.cover!==q)verb='answering';
   if(!verb)return null;
+  return seeAskOf(x,verb);
+}
+/* the request for x's press: its phrase names the control and its region; also (a path) joins the key only */
+function seeAskOf(x,verb,also){
   const act=(verb+' '+x.name+(x.ctx?' ('+x.ctx+')':'')+' in '+x.g.short).slice(0,140);
-  return{tool:'use_helm',key:['use_helm',verb,x.name,x.g.short].join('|'),act,words:novaSubject(novaWordsOf(act,[x.name]),1)};
+  return{tool:'use_helm',key:['use_helm',verb,x.name,x.g.short,...(also==null?[]:[also])].join('|'),act,words:novaSubject(novaWordsOf(act,[x.name]),1)};
 }
 /* the control a call names: {x} (seeCtrl with its group) or {error, choices?} */
 const SEE_FITS={type:['field'],pick:['select'],toggle:['switch','checkbox'],scroll:['scroll']};
@@ -19891,6 +19912,16 @@ async function novaReplace(a,ctx){
   const left=x.left?' '+(x.left===1?'1 file was changed since the review, so it was left as it is.':x.left+' files were changed since the review, so they were left as they are.'):'';
   if(!x.files)return{error:'Nothing was replaced.'+left};
   return{ok:true,said:'Replaced '+novaS(x.matches,'match','matches')+' in '+novaS(x.files,'file','files')+'.'+left+' Undo is on screen.',count:x.matches};
+}
+/* use_helm's press on the review's Apply (NOVA_PRESS_ASK): one spoken approval for the set, its phrase the counts and
+   the folder's name only (never text from the files). The key starts replace| (rpExit and the user's own Apply drop
+   it) and holds what the review was built from (find, replacement, folder, options) and its plan, so an approval is
+   never spent on another review */
+function rpPressAsk(){
+  const O=RP.opts||{},t=rpTotals(),dir=O.dir||'',where=dir&&FS.norm(dir)!==FS.norm(O.root||spRoot())?' in '+baseName(dir):'';
+  const act='replacing '+novaS(t.on,'match','matches')+' in '+novaS(t.fs,'file','files')+where;
+  return{tool:'use_helm',key:'replace|use|'+JSON.stringify([RP.find,RP.rep,FS.norm(dir),!!O.case,!!O.word,!!O.regex,O.include||'',O.exclude||'',RP.plan?.id??null]),
+    act,words:novaSubject(novaWordsOf(act),t.fs)};
 }
 Object.assign(NOVA_MAP,{
   replace_in_files:{line:'replace text in files after a review the user approves, or undo it',nd:'Replace in files',main:'find',

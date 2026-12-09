@@ -143,6 +143,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Security
 
+- Nova now asks for your spoken approval before she presses the replace review's Apply button, a failed Ship step's Retry or Hand to Claude, or Run on a file's right-click menu. An approval counts only for that one review or that one file. Your own clicks work at once, as before.
 - A folder's name can no longer run a command when a terminal opens in it. Command Prompt, Windows PowerShell and the Developer shells used to get the folder inside their start command, so a folder named like `a&calc` (or, in PowerShell, one with a curly quote in its name) ran what the name said. Every shell now simply starts in the folder, and the folder is never part of a command.
 
 ## [0.15.2] - 2026-12-05

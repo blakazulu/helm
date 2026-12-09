@@ -231,4 +231,47 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     await expect.poll(() => js<boolean>(page, '!menu')).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });
+
+  test("a file's Run in its menu asks first, keyed on that file; approved, it runs", async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    expect((await run(page, 'see_helm', { folder: 'nebula-app/scripts' })).outline).toMatch(/\[b\d+ file seed\.js\]/);
+    const terms = () => js<number>(page, 'tiles.length');
+    const n = await terms();
+    const a = await use(page, { action: 'menu', name: 'seed.js', item: ['Run seed.js'] });
+    expect(a.needs_approval, JSON.stringify(a)).toBe(true);
+    expect(a.phrase).toBe('I approve running Run seed.js in the menu "seed.js"');
+    // nothing runs before the approval; the key holds the file's exact path, so it is never spent on another file
+    expect(await terms()).toBe(n);
+    expect(await js<string>(page, 'NAP.apr.key')).toBe('use_helm|running|Run seed.js|the menu "seed.js"|~/Code/nebula-app/scripts/seed.js');
+    await heard(page, 'I approve running');
+    const ok = await use(page, { action: 'menu', name: 'seed.js', item: ['Run seed.js'] });
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+    await expect.poll(terms).toBe(n + 1);
+    // the user's own click on the item runs at once, as ever
+    await js(page, "(()=>{const r=[...document.querySelectorAll('#tree .row')].find(r=>r.dataset.path?.endsWith('/seed.js'));r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}));return true})()");
+    await expect.poll(() => js<boolean>(page, "!!menu&&!!menu.querySelector('[data-mid=\"file.run\"]')")).toBe(true);
+    await page.locator('.menu [data-mid="file.run"]').click();
+    await expect.poll(terms).toBe(n + 2);
+    expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("a failed Ship step's Retry and Hand to Claude ask first, as pushes", async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    // a failed pull step that offers Hand to Claude, on show in the Ship sheet
+    await js(page, `(()=>{const top=shipList()[0],s=shipOf(top);s.steps=shipSteps(top);const i=s.steps.findIndex(k=>k.id==='pull');
+      s.steps.forEach((k,j)=>{if(j<i)k.st='ok';});Object.assign(s.steps[i],{st:'fail',out:'CONFLICT in a.txt',hand:true});s.i=i;s.st='failed';
+      SHIP_MODE.v='direct';openShip(top);return true})()`);
+    await expect(page.locator('.ck-ship .ck-step.fail [data-sh="hand"]')).toBeAttached();
+    for (const [sel, name] of [['hand', 'Hand to Claude'], ['retry', 'Retry']]) {
+      const ask = await js<{ key: string; act: string } | null>(page, `seeAsk({el:SH.el.querySelector('.ck-step.fail [data-sh="${sel}"]'),name:${JSON.stringify(name)},ctx:'',g:{short:'ship'}})`);
+      expect(ask, sel).not.toBeNull();
+      expect(ask!.key).toBe(`use_helm|pushing|${name}|ship`);
+      expect(ask!.act).toBe(`pushing ${name} in ship`);
+    }
+    await js(page, 'closeShip(true);true');
+    expect(preview.consoleErrors).toEqual([]);
+  });
 });
