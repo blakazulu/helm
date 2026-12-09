@@ -12540,15 +12540,19 @@ function svBrowser(u){
   SV.b.open(u).then(()=>{if(SV.b.kind!=='demo')toast('Opened '+svHostPort(u)+' in your browser');},e=>toast('Could not open: '+String(e?.message||e),5000));
 }
 /* the commands that start a project's dev server: package.json's dev, start, preview and serve scripts (with the
-   folder's package manager), else Python's http.server for a folder with an index.html */
-async function svCommands(dir){
+   folder's package manager), else Python's http.server for a folder with an index.html. {all} (Nova's scripts tool):
+   every package.json script in the file's order, each with its name; one whose name needs quoting in the default shell
+   is listed with bad:true and no command (it is never typed: the menu and Nova do not start it) */
+async function svCommands(dir,{all}={}){
   const out=[],k=shellKind(defaultShell().id);let pkg=null;
   try{const r=await FS.load(dir+FS.sep+'package.json');if(r.kind==='text')pkg=JSON.parse(r.text||'{}');}catch{}
   if(pkg&&pkg.scripts&&typeof pkg.scripts==='object'){
     let pm='npm';if(REAL)for(const [f,m] of [['pnpm-lock.yaml','pnpm'],['yarn.lock','yarn'],['bun.lockb','bun'],['bun.lock','bun']])if(await desktop.fs.exists(dir+FS.sep+f).catch(()=>false)){pm=m;break;}
-    for(const s of ['dev','start','preview','serve'])if(typeof pkg.scripts[s]==='string'&&quoteFor(k,s)===s)out.push({label:pm+' run '+s,cmd:pm+' run '+s,sub:pkg.scripts[s]});}
+    if(all){for(const s of Object.keys(pkg.scripts))if(typeof pkg.scripts[s]==='string'){const ok=quoteFor(k,s)===s;
+      out.push({label:pm+' run '+s,cmd:ok?pm+' run '+s:'',sub:pkg.scripts[s],name:s,pm,bad:!ok});}}
+    else for(const s of ['dev','start','preview','serve'])if(typeof pkg.scripts[s]==='string'&&quoteFor(k,s)===s)out.push({label:pm+' run '+s,cmd:pm+' run '+s,sub:pkg.scripts[s],name:s});}
   if(!out.length){let html=false;try{html=(await FS.list(dir)).some(e=>!e.dir&&/^index\.html?$/i.test(e.name));}catch{}
-    if(html)out.push({label:'python -m http.server',cmd:'python -m http.server --bind 127.0.0.1',sub:'serves this folder on port 8000, this PC only'});}
+    if(html)out.push({label:'python -m http.server',cmd:'python -m http.server --bind 127.0.0.1',sub:'serves this folder on port 8000, this PC only',name:'http.server'});}
   return out;
 }
 function svRun(dir,cmd){
@@ -15449,6 +15453,8 @@ const NOVA_POINT={
   use_helm:(r,c)=>c.win,
   /* ship status or run on one project with a window open (hand's new window pings itself) */
   ship:(r,c)=>c.win,
+  /* scripts stop and running (one server) and a preview that was already open: that server's window; list, run and a new preview never point (a new window pings itself) */
+  scripts:(r,c)=>c.win,
   /* send_to_claude plays the send (novaSend, its shimmer by the answer) instead of a thread */
   send_to_claude:()=>null,
   /* list_windows is a list: no thread */
@@ -16698,6 +16704,7 @@ function ndWords(name,a){
     case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova':"Read Nova's settings",arg:k.join(', ')};}
     case 'nova_usage':return{label:"Today's Gemini use",arg:''};
     case 'ship':return{label:{run:'Ship: commit and push',hand:'Ship: hand to Claude'}[String(a.action??'').toLowerCase()]||'Ship: status',arg:s(a.project)};
+    case 'scripts':return{label:{run:'Scripts: run',stop:'Scripts: stop',running:'Scripts: running',preview:'Scripts: preview'}[String(a.action??'').toLowerCase()]||'Scripts: list',arg:s([a.project,a.script].filter(Boolean).join(', '))};
     case 'see_helm':return{label:'Look at Helm',arg:s(a.where)};
     case 'use_helm':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch',scroll:'Scroll',menu:'Right-click'}[String(a.action??'').toLowerCase()]||'Use Helm',
       arg:s([a.name||a.ref,a.where?'in '+a.where:''].filter(Boolean).join(' ')+(a.text!=null&&a.text!==''?': '+a.text:a.option?': '+a.option:a.on!=null?(a.on===true||a.on==='true'?': on':': off'):
@@ -19119,6 +19126,104 @@ Object.assign(NOVA_TOOLS,{
     decl:{name:'ship',description:"Ship: what is left to push, or commit all, pull and push a project. status: changed files and commits to push (no project: every project with something to push). run without message answers the changes: draft a one-line commit message, then call run with it (asks the user's approval). hand: a Claude window pulls, commits all and pushes (asks approval).",
       parameters:{type:'object',properties:{action:{type:'string',enum:['status','run','hand']},project:NOVA_PROJ,message:{type:'string',description:'The one-line commit message, for run'}},required:['action']}},
     run:(a,ctx)=>novaShip(a,ctx)}});
+
+/* ---- scripts {action: list|run|stop|running|preview, project?, script?} (spec piece 3) ----
+   list: the project's package.json scripts (svCommands {all}: every one, in the file's order, with the package manager),
+   or python -m http.server for a folder with an index.html. The names are the plain items (Nova must match them); what
+   each script runs is text from the repo, so it goes only inside novaUntrusted. A name that needs quoting in the shell
+   is listed and marked, never started. run: every script starts at once, without asking (the user, 2026-12-09), as a
+   click in the menu does, in a terminal you can see; the answer names what ran. "the dev server" is the first of dev,
+   start, preview, serve. stop asks first (verb stopping) and only for a server in a Helm terminal (a port held by
+   something else is Kill port's own question on screen). running: svPoll once, then every server. preview:
+   svPreview. The log: novaRunTool's fixed name, ok and ms (svRun logs the program's name only). */
+const NOVA_SC_NAMES=30,NOVA_SC_CMD=60,NOVA_SC_BAD=' (not startable by voice)',NOVA_SC_DEV=['dev','start','preview','serve'];
+const novaScName=v=>String(v).replace(/[\x00-\x1f\x7f-\x9f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,40);
+/* "npm run build" and "run build" say "build"; "the dev server" and "server" name no script, they mean one of NOVA_SC_DEV */
+const novaScQuery=v=>{const q=novaStr(v).replace(/\s+/g,' ');const m=/^(?:(?:npm|pnpm|yarn|bun)\s+)?(?:run\s+)?(\S.*)$/i.exec(q);return m?m[1]:q;};
+const NOVA_SC_DEVSERVER=/^(?:the\s+)?(?:(?:dev|development)[\s-]*)?server$|^שרת(?:\s+ה?פיתוח)?$/i;
+async function novaScriptsTop(a,ctx){
+  if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;return{dir:m.item,name:m.label};}
+  const t=hkLive(front)?front:null,d=t&&(t.cwd||t.pvTop||(t.path&&FS.parent(t.path)));
+  if(d){const top=svTopOf(d);return{dir:top,name:baseName(top)};}
+  const l=await novaProjects(ctx);return{error:'Say which project.',choices:l.map(c=>c.label).slice(0,10)};
+}
+const novaScLabel=s=>svName(s)+(s.port?' :'+s.port:' starting');
+/* the server a stop or preview call means: the project's (or the only one), told apart by the port in script */
+async function novaScPick(a,ctx,verb){
+  let top=null,name='';
+  if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;top=m.item;name=m.label;}
+  const {servers,other}=svState();
+  let all=[...servers.filter(s=>s.st!=='stopped'),...other];if(top)all=all.filter(s=>s.top&&FS.norm(s.top)===FS.norm(top));
+  if(!all.length)return{error:'No server is running'+(name?' in '+name:'')+'.'};
+  let l=all.filter(verb==='stop'?s=>s.t&&s.t.state!=='dead'&&!s.agent:s=>s.st==='running'&&s.url);
+  if(!l.length)return{error:verb==='stop'?'That server did not start in a Helm terminal, so Nova does not stop it. Kill port in the Servers panel asks first.':'It is still starting.'};
+  if(l.length>1){const w=novaStr(a.script).replace(/^:/,'').toLowerCase();
+    if(w){const f=l.filter(s=>String(s.port)===w||(s.cmd&&s.cmd.toLowerCase().includes(w)));if(f.length)l=f;}}
+  if(l.length>1)return{error:'More than one server runs'+(name?' in '+name:'')+'. Which one?',choices:l.map(novaScLabel).slice(0,10)};
+  return{s:l[0],label:novaScLabel(l[0])};
+}
+async function novaScripts(a,ctx){
+  const act=novaStr(a.action).toLowerCase();
+  if(!['list','run','stop','running','preview'].includes(act))return{error:'Say list, run, stop, running or preview.'};
+  if(act==='running'){
+    if(SV.b)await Promise.race([svPoll(),ckSleep(novaLeft(ctx,4000))]);
+    if(ctx.cancelled)return novaOff;
+    let top=null;if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;top=m.item;}
+    const {servers,other}=svState();
+    let l=[...servers.filter(s=>s.st!=='stopped'),...other];if(top)l=l.filter(s=>s.top&&FS.norm(s.top)===FS.norm(top));
+    if(!l.length)return{ok:true,said:'No servers are running.',count:0};
+    const items=l.map(s=>novaScName(svName(s))+(s.port?' :'+s.port:' starting')+(s.fw?' '+novaScName(String(s.fw).replace(/\s+v?\d[\w.-]*$/,'')):''));
+    if(l.length===1&&l[0].t&&tiles.includes(l[0].t)&&ctx)ctx.win=l[0].t;
+    return{ok:true,said:novaS(l.length,'server','servers')+' running.',items,count:l.length,cap:NOVA_SC_NAMES};}
+  if(act==='stop'||act==='preview'){
+    const p=await novaScPick(a,ctx,act);if(p.error)return p;
+    const s=p.s;
+    if(act==='preview'){const n=tiles.length,w=svPreview(s);
+      /* a new preview pings itself; one that was already open gets the thread */
+      if(w&&ctx&&tiles.length===n)ctx.win=w;
+      return{ok:true,said:'Opened the preview of '+p.label+'.'};}
+    const name=svName(s),words=novaSubject(novaWordsOf('stopping the '+name+' server',[name]),1);
+    if(ctx.cancelled)return novaOff;
+    const g=await novaApprove(ctx,{tool:'scripts',key:'scripts|stop|'+s.k,act:'stopping the '+name+' server',words});if(g)return g;
+    if(dialogOpen)return{error:novaBusy};
+    if(ctx.cancelled)return novaOff;
+    if(ctx)ctx.win=s.t;
+    await Promise.race([svStop(s),ckSleep(novaLeft(ctx,15000))]);
+    if(SV.b)await Promise.race([svPoll(),ckSleep(novaLeft(ctx,3000))]);
+    const now=svFind(s.k);
+    if(now&&now.st!=='stopped')return{error:p.label+' is still running.'};
+    return{ok:true,said:'Stopped '+p.label+'.'};}
+  const p=await novaScriptsTop(a,ctx);if(p.error)return p;
+  const cmds=await svCommands(p.dir,{all:true});
+  if(ctx.cancelled)return novaOff;
+  if(act==='list'){
+    if(!cmds.length)return{ok:true,said:p.name+' has no scripts.',count:0};
+    if(cmds[0].name==='http.server')return{ok:true,said:'There are no package.json scripts. python -m http.server serves '+p.name+'.',items:['python -m http.server: '+cmds[0].sub],count:1};
+    const items=cmds.slice(0,NOVA_SC_NAMES).map(c=>novaScName(c.name)+(c.bad?NOVA_SC_BAD:''));
+    const lines=cmds.slice(0,NOVA_SC_NAMES).map(c=>novaScName(c.name)+': '+String(c.sub).replace(/[\x00-\x1f\x7f-\x9f]+/g,' ').replace(/\s+/g,' ').trim().slice(0,NOVA_SC_CMD)).join('\n');
+    return{ok:true,said:cmds[0].pm+' runs them in '+p.name+'. The block shows what each one runs. '+NOVA_UNTRUSTED_NOTE,items,count:cmds.length,cap:NOVA_SC_NAMES,
+      plan:novaUntrusted(lines.slice(0,NOVA_DIFF_CHARS),'package.json scripts')};}
+  /* run */
+  if(!cmds.length)return{error:p.name+' has no scripts.'};
+  const names=cmds.map(c=>novaScName(c.name)+(c.bad?NOVA_SC_BAD:'')).slice(0,10),q=novaScQuery(a.script);let c;
+  if(!q){if(cmds.length===1&&cmds[0].name==='http.server')c=cmds[0];else return{error:'Say which script.',choices:names};}
+  else if(NOVA_SC_DEVSERVER.test(q)){
+    c=NOVA_SC_DEV.map(n=>cmds.find(x=>x.name===n&&!x.bad)).find(Boolean)||(cmds[0].name==='http.server'?cmds[0]:null);
+    if(!c)return{error:p.name+' has no dev server script (dev, start, preview or serve).',choices:names};}
+  else{const r=novaPick(q,cmds.map(x=>({names:[x.name],label:novaScName(x.name),v:x})));
+    if(r.error)return{error:r.choices?r.error:p.name+' has no script called that.',choices:r.choices||names};
+    c=r.item;}
+  if(c.bad)return{error:'The script "'+novaScName(c.name)+'" has a name Helm cannot type safely into a shell. Start it from a terminal yourself.'};
+  if(dialogOpen)return{error:novaBusy};
+  /* at once, as a click in the menu: the new terminal pings itself */
+  svRun(p.dir,c.cmd);
+  return{ok:true,said:'Started '+c.label+' in '+p.name+'.'};
+}
+Object.assign(NOVA_TOOLS,{
+  scripts:{
+    decl:{name:'scripts',description:"A project's package.json scripts and dev servers. list: its scripts. run: starts a script in a terminal at once, no approval (script 'the dev server' means dev, start, preview or serve). stop: stops its server (asks approval). running: every running server. preview: opens a server's preview window. No project: the front window's.",
+      parameters:{type:'object',properties:{action:{type:'string',enum:['list','run','stop','running','preview']},project:NOVA_PROJ,script:{type:'string',description:'The script, for run; a port, for stop or preview when several servers run'}},required:['action']}},
+    run:(a,ctx)=>novaScripts(a,ctx)}});
 
 /* ==================== Drift: a game behind the windows (round 19) ====================
    A boat on open water behind every window (design: mockups/round19/1-drift.html; spec:

@@ -695,7 +695,7 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   expect(by.send_to_claude.description).toMatch(/already open/);
   expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();
-  // 15,349 with helm_tool, 16,000 with ship (2026-12-09)
+  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts (2026-12-09)
   expect(JSON.stringify(await js(page, 'novaTools(true)')).length).toBeLessThan(20_000);
   expect(errors).toEqual([]);
 }]);
@@ -1296,7 +1296,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(by.delete_items.description).toContain('Recycle Bin (never deletes for good)');
     expect(by.search_in_files.parameters.properties.folder.type).toBe('string');
     expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
-    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship on 2026-12-09
+    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts on 2026-12-09
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
     expect(app.consoleErrors).toEqual([]);
