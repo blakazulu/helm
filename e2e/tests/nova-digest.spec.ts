@@ -1165,6 +1165,7 @@ demoBodies.push(["the demo's night: four invented events, the chip landed quietl
     // the morning: "Good morning" and the chip's label
     await at(page, 8, 0);
     expect(await js<string>(page, 'dgTitle(dgFrom(),nsClock())')).toBe('Good morning');
+    expect(await js<string>(page, "NS_KINDS.digest.label()")).toBe('Morning');
   } finally {
     await reset(page);
   }
