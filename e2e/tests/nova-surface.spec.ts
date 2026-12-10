@@ -102,12 +102,14 @@ bodies.push(['the layout survives a reload', async (page, errors) => {
   await clean(page);
   try {
     await reg(page, ['__t', '__u']);
-    await js(page, "nsChip('__t',{asked:false,by:'nova'});nsChip('__u',{asked:false,by:'nova'});NS.S.order=['__u','__t'];nsSave();true");
+    // new kinds go in at the front, so these two would come as ['__u','__t'] on their own: save the other order
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});nsChip('__u',{asked:false,by:'nova'});NS.S.order=['__t','__u'];nsSave();true");
     await page.reload({ waitUntil: 'load' });
     await ready(page);
+    expect(await js<string[]>(page, 'NS.S.order')).toEqual(['__t', '__u']);
     await reg(page, ['__t', '__u']);
     await js(page, "nsChip('__t',{asked:false,by:'nova'});nsChip('__u',{asked:false,by:'nova'});true");
-    expect(await js<string[]>(page, "[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind)")).toEqual(['__u', '__t']);
+    expect(await js<string[]>(page, "[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind)")).toEqual(['__t', '__u']);
   } finally {
     await clean(page);
   }

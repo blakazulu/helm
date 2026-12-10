@@ -108,16 +108,25 @@ function nsPing(el){
 }
 const nsHidden=k=>NS.S.hide.includes(k);
 const nsLive=k=>!!NS_KINDS[k]?.live;
-/* FLIP: every chip glides from where it was to where it now sits */
+/* FLIP: the dock glides from where it was to its new place, and every chip inside it from where it was in the dock
+   to where it now sits (its own move less the dock's, so nothing moves twice and the chips stay on the glass) */
 function nsFlip(change){
-  const els=NS.el?[...NS.el.querySelectorAll('.ns-chip,.ns-tray,.ns-sep,.ns-grip')]:[],before=new Map(els.map(e=>[e,e.getBoundingClientRect()]));
+  const d=NS.el,d0=d?d.getBoundingClientRect():null;
+  const els=d?[...d.querySelectorAll('.ns-chip,.ns-tray,.ns-sep,.ns-grip')]:[],before=new Map(els.map(e=>[e,e.getBoundingClientRect()]));
   change();nsPlaceDock();
-  if(RM.matches)return;
+  if(RM.matches||!d)return;
+  const o={duration:NS_SP.dur,easing:NS_SP.easing},d1=d.getBoundingClientRect();
+  /* a dock that was not drawn (the first chip) or is not drawn now only appears or goes */
+  const shown=d0.width>0&&d1.width>0,ddx=shown?d0.left-d1.left:0,ddy=shown?d0.top-d1.top:0;
+  /* every new rect is read before anything animates (the dock's own move would show in its children's rects) */
+  const moves=[];
   for(const [e,r] of before){
     if(!e.isConnected||e.hidden||!r.width)continue;
-    const n=e.getBoundingClientRect(),dx=r.left-n.left,dy=r.top-n.top;
-    if(Math.abs(dx)>.5||Math.abs(dy)>.5)e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing});
+    const n=e.getBoundingClientRect(),dx=r.left-n.left-ddx,dy=r.top-n.top-ddy;
+    if(Math.abs(dx)>.5||Math.abs(dy)>.5)moves.push([e,dx,dy]);
   }
+  if(Math.abs(ddx)>.5||Math.abs(ddy)>.5)d.animate([{transform:`translate(${ddx}px,${ddy}px)`},{transform:'none'}],o);
+  for(const [e,dx,dy] of moves)e.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],o);
 }
 /* the chips in the user's order; a leading live group (timers, reminders) keeps a separator after it while it leads;
    the tray "N hidden" at the end while any chip is hidden */
