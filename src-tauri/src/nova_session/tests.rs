@@ -4213,6 +4213,45 @@ async fn a_said_line_is_a_sample_with_the_read_aloud_rule() {
     assert_eq!(say_kind_word("Claude finished in dagi."), "other");
 }
 
+/// Task 6 review: a talk asked for while a said line (or any sample) has the slot takes it: the
+/// sample is stopped and moves beside the talk, which starts held until the sample has ended (a
+/// click on NOVA AI or "Hey Nova" is never refused because a line is being said).
+#[test]
+fn a_talk_takes_the_slot_from_a_sample_and_stops_it() {
+    let n = Nova::default();
+    let s = n.claim(false).unwrap();
+    let t = n.claim(true).expect("the talk starts over the sample");
+    assert!(*s.stop.borrow(), "the sample is stopped");
+    assert!(n.talking());
+    assert!(*t.hold.borrow(), "held until the sample has ended");
+    // a second talk and a second sample are still refused
+    assert_eq!(n.claim(true).err().as_deref(), Some("EBUSY"));
+    assert_eq!(n.claim(false).err().as_deref(), Some("EBUSY"));
+    n.release(s.id);
+    assert!(!*t.hold.borrow(), "the talk goes on");
+    assert!(n.talking());
+    n.release(t.id);
+    assert!(!n.busy());
+}
+
+/// Task 6 review: the said line playing (`play_kept`, as `nova_say` plays) is stopped by a talk
+/// that starts, and the talk goes on once it has ended.
+#[tokio::test(start_paused = true)]
+async fn a_talk_started_while_a_said_line_plays_stops_the_line() {
+    let nova = Arc::new(Nova::default());
+    let run = play_kept(&nova, Arc::new(vec![1; 240_000]), Box::new(FakeSpeaker::draining()), None).unwrap();
+    let line = tokio::spawn(run);
+    assert_eq!(nova.say_ok(), Err("EBUSY"));
+    let (env, _, _) = env_with(&["A"], vec![], NovaPrefs::default());
+    let talk = prepare(&nova, env, Mode::Talk, Some(Box::new(FakeMic::new(Vec::new()))), Box::new(FakeSpeaker::new()), Box::new(|_| true));
+    assert!(talk.is_ok(), "a talk is never refused over a said line");
+    assert!(nova.talking() && nova.held());
+    assert_eq!(line.await.unwrap(), "stopped");
+    assert!(!nova.held(), "the talk goes on once the line has ended");
+    assert!(nova.talking());
+    drop(talk);
+}
+
 /// A say never plays beside a talk (unlike Play in Settings, which holds it) nor over a sample.
 #[tokio::test(start_paused = true)]
 async fn a_said_line_is_refused_beside_a_talk() {

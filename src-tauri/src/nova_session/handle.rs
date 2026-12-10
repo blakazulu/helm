@@ -408,8 +408,10 @@ impl Nova {
 
     /// The one slot for a talk or a sample. A sample asked for while a talk runs plays beside it
     /// (the side slot) and holds the talk until it ends; anything else while the slot is taken,
-    /// or a second sample beside a talk, is `EBUSY`. A talk that starts while a sample plays
-    /// beside nothing is refused too (the slot is the sample's).
+    /// or a second sample beside a talk, is `EBUSY`. A talk asked for while a sample (a Play or a
+    /// said line, `nova_say`) has the slot takes it (Task 6 review: a click on NOVA AI or "Hey
+    /// Nova" is never refused because a line is being said): the sample is stopped and moves
+    /// beside the talk, which starts held until the sample has ended.
     pub(super) fn claim(&self, talk: bool) -> Result<Claimed, String> {
         let mut run = lock(&self.run);
         let id = self.next.fetch_add(1, Ordering::Relaxed) + 1;
@@ -418,6 +420,16 @@ impl Nova {
         let (stx, srx) = mpsc::unbounded_channel();
         let (htx, hrx) = mpsc::unbounded_channel();
         let (ttx, trx) = mpsc::unbounded_channel();
+        if talk && run.as_ref().is_some_and(|r| !r.talk) {
+            let mut side = lock(&self.side);
+            if side.is_none()
+                && let Some(old) = run.take()
+            {
+                let _ = old.stop.send(true);
+                *side = Some(Side { id: old.id, stop: old.stop });
+                tracing::info!(area = "nova", "nova sample stopped for a talk");
+            }
+        }
         if let Some(r) = run.as_ref() {
             let mut side = lock(&self.side);
             if talk || !r.talk || side.is_some() {

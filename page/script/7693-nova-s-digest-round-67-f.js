@@ -39,7 +39,7 @@
    for DG_QUIET_USER. A cue answered after the talk changed (or none, or an item of an older talk) is not trusted and
    goes by the outside rules; busy (and a say's EBUSY) keeps it for the next pump (every DG_RETRY while not empty);
    a say waiting while a talk starts goes in as a cue. Any other error drops it, its code never logged. Only window
-   names and fixed words ever go; logs told {how: cue, say or dropped, kind, n}. The demo has no Rust: the line
+   names and fixed words ever go; logs told aloud {how: cue, say or dropped, kind, n}. The demo has no Rust: the line
    (dgCueText, the page's English copy of Rust's cue_line) shows as Nova's caption. */
 const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],qT:0,gT:0,batch:[],open:null,qt:null,qtT:0};
 const DG_MAX=200,DG_SAME=10000,DG_AWAY=300000;
@@ -522,8 +522,9 @@ function dgCueText(kind,names,n){
   if(kind==='timer')return n===1?'A timer is up.':n+' timers are up.';
   return '';
 }
-/* the told line (fixed words and the count only) */
-const dgTold=(how,it)=>log.info('nova','told',{how,kind:it.kind,n:it.n});
+/* the queue's told line (fixed words and the count only). Its own message beside the quiet form's 'told': the page log
+   folds the same message within 2 s into a count, which would hide a cue that goes right after the chime */
+const dgTold=(how,it)=>log.info('nova','told aloud',{how,kind:it.kind,n:it.n});
 function dgQDel(it){const i=DG.q.indexOf(it);if(i>=0)DG.q.splice(i,1);}
 function dgDrop(it){dgQDel(it);dgTold('dropped',it);}
 /* b goes into a: Claude's windows each once (n is how many, the first 2 names kept), reminders and timers add up; the
@@ -536,10 +537,10 @@ function dgMerge(a,b){
   }else a.n+=b.n;
   a.at=Math.max(a.at,b.at);
 }
-/* an item into the queue: merged into a waiting one of its kind and route, else at the end (the oldest waiting one
+/* an item into the queue: merged into a waiting one of its kind, route and talk, else at the end (the oldest waiting one
    dropped when DG_Q_MAX are held) */
 function dgQPut(it){
-  const o=DG.q.find(x=>x!==it&&!x.fly&&x.kind===it.kind&&x.route===it.route);
+  const o=DG.q.find(x=>x!==it&&!x.fly&&x.kind===it.kind&&x.route===it.route&&x.sess===it.sess);
   if(o){dgMerge(o,it);dgQDel(it);return o;}
   if(!DG.q.includes(it)){
     if(DG.q.length>=DG_Q_MAX){const old=DG.q.find(x=>!x.fly);if(old)dgDrop(old);}
@@ -568,11 +569,12 @@ function dgQueue(item){
   }catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});return null;}
 }
 /* Nova may take a line now. A talk: listening, not starting, not speaking, no tool call in flight (NOVA_CALLS), no
-   approval waiting (NAP.apr), no wake's first turn still open (NOVA.wakeWait) and the user quiet for DG_QUIET_USER.
-   The demo's talk: not speaking. Outside a talk: no sample playing and no talk starting */
+   approval waiting (novaAprOpen: of this talk, not refused, not lapsed), no wake's first turn still open
+   (NOVA.wakeWait) and the user quiet for DG_QUIET_USER.
+   The demo's talk: not speaking. Outside a talk: no sample playing (and in the app no talk starting) */
 function dgReady(){
-  if(!IN_TAURI)return !NOVA.demo||NOVA.state!=='speaking';
-  if(NOVA.live)return NOVA.state==='listening'&&!NOVA.starting&&!novaSpeaking()&&!NOVA_CALLS.size&&!NAP.apr&&!NOVA.wakeWait&&
+  if(!IN_TAURI)return NOVA.demo?NOVA.state!=='speaking':!NOVA.play?.st;
+  if(NOVA.live)return NOVA.state==='listening'&&!NOVA.starting&&!novaSpeaking()&&!NOVA_CALLS.size&&!novaAprOpen()&&!NOVA.wakeWait&&
     nsClock()-(NOVA.heardAt||0)>=DG_QUIET_USER;
   return !NOVA.play?.st&&!NOVA.starting;
 }
@@ -581,20 +583,24 @@ function dgPumpArm(){
   if(!DG.q.length){clearTimeout(DG.qT);DG.qT=0;return;}
   if(!DG.qT)DG.qT=setTimeout(()=>{DG.qT=0;dgPump();},DG_RETRY);
 }
-/* old items go; the front one is fixed to the talk of now (a cue of an older or ended talk by the outside rules, a say
-   while a talk runs into a cue); it goes when Nova may take it, one at a time */
+/* old items go; the front one is fixed to the talk and the choices of now (a cue of an older or ended talk by the
+   outside rules; then the route asked again right before it goes, so Nova switched off, do not disturb, quiet hours or
+   a mode changed while it waited drop it or send it the new way, a say while a talk runs as a cue); it goes when Nova
+   may take it, one at a time */
 function dgPump(){
   try{
     const now=nsClock();
     for(const it of DG.q.slice())if(!it.fly&&now-it.at>DG_Q_TTL)dgDrop(it);
     if(!DG.q.some(x=>x.fly)){
-      let it;
-      for(let i=0;i<=DG_Q_MAX&&(it=DG.q[0]);i++){
-        if(it.route==='cue'&&(!dgTalk()||it.sess!==NOVA.sess))dgReroute(it);
-        else if(it.route==='say'&&dgTalk()){const r=dgRoute(it.kind);if(!r){dgDrop(it);continue;}it.route=r;it.sess=NOVA.sess;dgQPut(it);}
-        else break;
+      let it,ok=false;
+      for(let i=0;i<=2*DG_Q_MAX+1&&(it=DG.q[0]);i++){
+        if(it.route==='cue'&&(!dgTalk()||it.sess!==NOVA.sess)){dgReroute(it);continue;}
+        const r=dgRoute(it.kind);
+        if(!r){dgDrop(it);continue;}
+        if(r!==it.route){it.route=r;it.sess=NOVA.sess;dgQPut(it);continue;}
+        ok=true;break;
       }
-      if(it&&DG.q[0]===it&&dgReady())dgSend(it);
+      if(ok&&DG.q[0]===it&&dgReady())dgSend(it);
     }
   }catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});}
   dgPumpArm();

@@ -166,7 +166,8 @@ function novaEvent(id,m){
       /* a spoken approval Nova waits for (never shown or logged as such) */
       novaHeard(m.text,!!m.done);
       novaCaption(m.text,'You');break;
-    case 'said':NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
+    /* her first finished reply also ends a wake's wait for words (the speak-up queue's hold) */
+    case 'said':if(m.done)NOVA.wakeWait=false;NOVA.saidDone=!!m.done;if(m.done)NOVA.talks.said++;ndSaid(m.text,!!m.done);novaCaption(m.text,'Nova');break;
     case 'notice':NOVA.talks.notices++;log.info('nova','notice',{kind:m.kind});
       /* the focus pause shows beside the NOVA AI button, never as a caption */
       if(m.kind==='paused'||m.kind==='resumed')novaMicNote(m.kind==='paused');

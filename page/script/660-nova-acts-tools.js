@@ -476,8 +476,12 @@ function novaHeard(text,done){
    key (what exactly runs), act (the phrase's words after "I approve"), words, note (said with the request)}. One
    approval at a time:
    while one is pending (not refused, not lapsed, same talk), a call for anything else is answered, never replaces it */
+/* an approval of this talk that has not lapsed (it may be refused); novaAprOpen: one still waiting for the user's words
+   (not refused), which also holds the speak-up queue's cues (7693, dgReady) */
+const novaAprLive=a=>!!a&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPROVE_MS;
+const novaAprOpen=()=>novaAprLive(NAP.apr)&&!NAP.apr.no;
 async function novaApprove(ctx,o){
-  const a=NAP.apr,live=a&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPROVE_MS;
+  const a=NAP.apr,live=novaAprLive(a);
   if(live&&a.key===o.key){
     if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}
     if(ctx.cancelled)return{error:'Called off.',gate:true};

@@ -30,7 +30,7 @@ async function reset(page: Page) {
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
     if(window.__cue0){desktop.helm.novaCue=window.__cue0;delete window.__cue0;}
     if(window.__say0){desktop.helm.novaSay=window.__say0;delete window.__say0;}
-    if(window.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;delete window.__inTalk;}
+    if(window.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang=__inTalk.lang;delete window.__inTalk;}
     const c=NS.chips.get('time');c?.card?.remove();c?.btn.remove();NS.chips.delete('time');if(NS.el)nsRender();return true;})()`);
 }
 /** Counts the chime instead of playing it (window.__ch). */
@@ -561,7 +561,7 @@ appBodies.push(['a due reminder is said in a talk and outside one', async (page,
     await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.helm.novaCue;window.__say0=desktop.helm.novaSay;
       desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
       desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
-      window.__inTalk=true;NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang='en';true`);
+      window.__inTalk={lang:NOVA.lang};NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang='en';true`);
     // in a talk: one cue with no names, the chime as before
     expect((await show(page, { remind: 'Stand-up', in_minutes: 1 })).ok).toBe(true);
     await js(page, 'NS.skew+=61000;timeCatchUp(false);true');

@@ -33,7 +33,10 @@ async function reset(page: Page) {
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
     if(globalThis.__cue0){desktop.helm.novaCue=__cue0;delete globalThis.__cue0;}
     if(globalThis.__say0){desktop.helm.novaSay=__say0;delete globalThis.__say0;}
-    if(globalThis.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;delete globalThis.__inTalk;}
+    if(globalThis.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.sess=__inTalk.sess;NOVA.lang=__inTalk.lang;
+      NAP.apr=null;if(__inTalk.nova===undefined)delete SET.nova;else SET.nova=__inTalk.nova;delete globalThis.__inTalk;}
+    if(globalThis.__ds0){dgSilent=__ds0;delete globalThis.__ds0;}
+    if(globalThis.__tt0){desktop.helm.novaTextTurn=__tt0;delete globalThis.__tt0;}
     if(DG.qt){clearTimeout(DG.qtT);DG.qt.classList.remove('on','inc');}
     for(const e of document.querySelectorAll('.qglow'))e.classList.remove('qglow');
     const c=NS.chips.get('digest');if(c){c.card?.remove();c.btn.remove();NS.chips.delete('digest');if(NS.el)nsRender();}return true;})()`);
@@ -1023,13 +1026,15 @@ const stubCue = (page: Page, answers: string[] = []) =>
 const stubSay = (page: Page, code = '') =>
   js(page, `globalThis.__says=[];if(!globalThis.__say0)globalThis.__say0=desktop.helm.novaSay;
     desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return ${code ? `Promise.reject(new Error(${JSON.stringify(code + ': no usable key')}))` : "Promise.resolve('said')"};};true`);
-/** A live talk as the queue reads it: listening, the user quiet for long (reset ends it). */
-const inTalk = (page: Page) => js(page, "globalThis.__inTalk=true;NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;true");
+/** A live talk as the queue reads it: listening, the user quiet for long (reset ends it and puts NOVA.sess, NOVA.lang,
+ * SET.nova and NAP.apr back). */
+const inTalk = (page: Page) =>
+  js(page, "globalThis.__inTalk||={sess:NOVA.sess,lang:NOVA.lang,nova:SET.nova};NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;true");
 const cues = (page: Page) => js<any[]>(page, '__cues');
 const says = (page: Page) => js<any[]>(page, '__says');
-/** The told lines (told {how, kind, n}) from here on (reset restores log.info). */
+/** The queue's told lines (told aloud {how, kind, n}) from here on (reset restores log.info). */
 const logTold = (page: Page) =>
-  js(page, "globalThis.__tl=[];globalThis.__li0=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='told')__tl.push(d);return __li0(a,m,d);};true");
+  js(page, "globalThis.__tl=[];globalThis.__li0=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='told aloud')__tl.push(d);return __li0(a,m,d);};true");
 const toldLog = (page: Page) => js<any[]>(page, '__tl');
 const nameOf = (page: Page, i: number) => js<string>(page, `ckName(__dgT[${i}])`);
 
@@ -1302,6 +1307,110 @@ appBodies.push(['the digest goes with a restart', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
+appBodies.push(['an approval holds the queue only while it waits: refused or lapsed it does not', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await stubCue(page);
+    await inTalk(page);
+    await js(page, "NOVA.state='speaking';true");
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    // a live approval of this talk holds it
+    await js(page, "NOVA.state='listening';NAP.apr={sess:NOVA.sess,key:'k',at:performance.now(),ok:false,no:false};dgPump();true");
+    expect(await cues(page)).toEqual([]);
+    // refused: no hold any more
+    await js(page, 'NAP.apr.no=true;dgPump();true');
+    await expect.poll(() => js<number>(page, '__cues.length')).toBe(1);
+    // lapsed: no hold either
+    await js(page, "NAP.apr={sess:NOVA.sess,key:'k',at:performance.now()-NOVA_APPROVE_MS-1,ok:false,no:false};NOVA.state='speaking';NS.skew+=11000;true");
+    await notify(page, i, 'failed');
+    await told(page);
+    await js(page, "NOVA.state='listening';dgPump();true");
+    await expect.poll(() => js<number>(page, '__cues.length')).toBe(2);
+    // an approval of an older talk holds nothing
+    await js(page, "NAP.apr={sess:NOVA.sess-1,key:'k',at:performance.now(),ok:false,no:false};true");
+    expect(await js<boolean>(page, 'novaAprOpen()')).toBe(false);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(["an item waiting is dropped when do not disturb, Nova off or Nothing starts before it goes", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await logTold(page);
+    await stubCue(page);
+    await inTalk(page);
+    const i = await newClaude(page);
+    const held = async (kind: string) => {
+      // held behind the user's words
+      await js(page, 'NS.skew+=11000;NOVA.heardAt=nsClock();true');
+      await notify(page, i, kind);
+      await told(page);
+      expect(await js<number>(page, 'DG.q.length')).toBe(1);
+    };
+    await held('done');
+    await js(page, 'globalThis.__ds0=dgSilent;dgSilent=()=>true;dgPump();true');
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'dropped', kind: 'done', n: 1 });
+    await js(page, 'dgSilent=__ds0;delete globalThis.__ds0;true');
+    await held('failed');
+    await js(page, 'SET.nova=false;dgPump();true');
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'dropped', kind: 'failed', n: 1 });
+    await js(page, 'SET.nova=true;true');
+    await held('waiting');
+    await js(page, "SET.novaDone='off';dgPump();true");
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'dropped', kind: 'waiting', n: 1 });
+    // and outside a talk a say waiting while Speak turns into Chime is dropped
+    await js(page, "SET.novaDone='speak';NOVA.live=false;NOVA.play.st='playing';true");
+    await stubSay(page);
+    await js(page, 'NS.skew+=11000;true');
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await js<any[]>(page, 'DG.q.map(x=>x.route)')).toEqual(['say']);
+    await js(page, "SET.novaDone='chime';NOVA.play.st='';dgPump();true");
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await cues(page)).toEqual([]);
+    expect(await says(page)).toEqual([]);
+  } finally {
+    await js(page, "NOVA.play.st='';true");
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(["a wake's first turn holds cues until the user speaks, types or Nova answers, and ends with the talk", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await stubCue(page);
+    await inTalk(page);
+    // the page's own events of this talk: heard, a finished said, a typed turn sent, the talk's end
+    await js(page, "NOVA.wakeWait=true;novaEvent(NOVA.sess,{t:'heard',text:'',done:false});true");
+    expect(await js<any>(page, '({w:NOVA.wakeWait,h:nsClock()-NOVA.heardAt<5000})')).toEqual({ w: false, h: true });
+    await js(page, "NOVA.wakeWait=true;novaEvent(NOVA.sess,{t:'said',text:'Hi',done:false});true");
+    expect(await js<boolean>(page, 'NOVA.wakeWait')).toBe(true);
+    await js(page, "novaEvent(NOVA.sess,{t:'said',text:'Hi',done:true});true");
+    expect(await js<boolean>(page, 'NOVA.wakeWait')).toBe(false);
+    await js(page, "globalThis.__tt0=desktop.helm.novaTextTurn;desktop.helm.novaTextTurn=()=>Promise.resolve('sent');NOVA.wakeWait=true;true");
+    await js(page, "nsTypeToNova('hello').then(()=>true)");
+    expect(await js<boolean>(page, 'NOVA.wakeWait')).toBe(false);
+    await js(page, "NOVA.wakeWait=true;novaEnded('stopped');true");
+    expect(await js<any>(page, '({w:NOVA.wakeWait,l:NOVA.live})')).toEqual({ w: false, l: false });
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
@@ -1355,10 +1464,16 @@ test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit']
       await expect.poll(() => rust(/nova cue/).length, { timeout: 15_000 }).toBeGreaterThan(0);
       expect(rust(/nova cue/)[0]).toMatch(/names=1\b/);
       expect(rust(/nova cue/)[0]).toMatch(/outcome="?none"?/);
+      // the quiet form's told line and the queue's own (its message is told aloud, so the page log never folds it into
+      // the chime's line): Rust answered none, the queue re-routed it by the outside rules (Chime mode: dropped)
       await expect.poll(async () => {
         await js(page, 'log.flush().then(()=>true)');
-        return rust(/\btold\b/).length;
-      }, { timeout: 15_000 }).toBeGreaterThan(1);
+        return rust(/told aloud/).length;
+      }, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(rust(/told aloud/)[0]).toMatch(/how="?dropped"?/);
+      expect(rust(/told aloud/)[0]).toMatch(/kind="?done"?/);
+      expect(rust(/told aloud/)[0]).toMatch(/\bn=1\b/);
+      expect(rust(/\btold\b.*how="?chime"?/).length).toBeGreaterThan(0);
       const all = logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
       expect(all).not.toContain('secretname');
     } finally {

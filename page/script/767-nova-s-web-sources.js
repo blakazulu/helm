@@ -129,6 +129,8 @@ async function nsTypeToNova(text,el=null,onDone=null,ev=null){
     if(out==='queued'&&(NOVA.sess!==id||!NOVA.live))out='none';
   }
   if((out==='sent'||out==='queued')&&NOVA.live){
+    /* a typed turn answers a wake's wait for words too (the speak-up queue's hold, 7693) */
+    NOVA.wakeWait=false;
     const turnEnd=!!(NOVA.saidDone&&NOVA.talks.said);
     ndHeard(t,true,turnEnd);
     if(turnEnd){novaTurn();NOVA.saidDone=false;}

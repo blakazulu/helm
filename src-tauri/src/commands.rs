@@ -2022,7 +2022,8 @@ pub async fn nova_prefs_set(
 /// then runs the session on Tauri's runtime, telling the page through `on_event`. `tools` is the
 /// page's tool catalog (`novaTools()`; checked by `nova_live::tool_list`, at most 32 KB): a catalog
 /// the check refuses starts Nova without tools, talking only (`nova_live::tools_or_talk` logs it).
-/// Errors: `EBUSY` (a session or sample runs), `ENOKEY` (no usable key), `ENOMIC`.
+/// Errors: `EBUSY` (a talk runs; a sample or a said line in the slot is stopped and the talk
+/// starts held until it has ended, `Nova::claim`), `ENOKEY` (no usable key), `ENOMIC`.
 #[tauri::command]
 pub async fn nova_start(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
