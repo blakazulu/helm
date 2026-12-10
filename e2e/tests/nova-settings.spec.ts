@@ -309,8 +309,8 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
     await expect(fold.locator('[data-nv-row=chime] small')).toHaveText('For timers, reminders and finished sessions');
     await expect(fold.locator('[data-nv-row=dnd] small')).toHaveText('No chime and no voice. The glow and the digest stay.');
     await expect(fold.locator('[data-nv-row=quiet] small')).toHaveText('No chime and no voice between these times.');
-    // due timers and reminders are said aloud outside a talk too, one Gemini request each
-    await expect(fold).toContainText('Outside a talk each one uses one Gemini request.');
+    // due timers and reminders are said aloud outside a talk too, one Gemini request each time
+    await expect(fold).toContainText('Outside a talk each time uses one Gemini request.');
     // the choices; the chime row carries its key
     expect(await tellSel(page, 'done').evaluate((s: HTMLSelectElement) => [...s.options].map((o) => o.value + ':' + o.textContent))).toEqual(['chime:Chime and glow', 'speak:Speak', 'off:Nothing']);
     await expect(tellSel(page, 'done')).toHaveAttribute('aria-label', 'When a Claude session finishes');
@@ -336,6 +336,12 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
     await tellSel(page, 'done').selectOption('speak');
     await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Speak, do not disturb, quiet 22:00 to 07:00');
     expect(await js<string[]>(page, 'novaChanged()')).toEqual(['done', 'dnd', 'quiet']);
+    // the Apply bar: a colon after the Finished label
+    await expect(page.locator('.prefs .nv-ab [data-nv-abs]')).toHaveText('When a Claude session finishes: speak, Do not disturb on, Quiet hours on');
+    // From and To the same: never quiet, and the summary says so
+    await tellSel(page, 'qto').selectOption('22:00');
+    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Speak, do not disturb, quiet hours off (same times)');
+    await tellSel(page, 'qto').selectOption('07:00');
     // the chime switch is a draft too
     await page.locator('.prefs [data-sw=novaChime]').click();
     await expect(page.locator('.prefs [data-sw=novaChime]')).toHaveAttribute('aria-checked', 'false');
@@ -379,7 +385,7 @@ bodies.push(['the chime key toggles the chime from a terminal and says so', asyn
   try {
     await js(page, 'closePrefs(true);true');
     expect(await js<string>(page, "hkSub('nova.chime')")).toBe('Ctrl+Shift+;');
-    await js(page, "(tiles.find(t=>t.kind==='term')||createTerm({})).term.focus();true");
+    await js(page, "tiles.find(t=>t.kind==='term').term.focus();true");
     expect(await js<boolean>(page, "!!document.activeElement.closest('.xterm')")).toBe(true);
     await page.keyboard.press('Control+Shift+Semicolon');
     await expect.poll(() => js(page, 'SET.novaChime')).toBe(false);
@@ -406,7 +412,7 @@ bodies.push(['the key while a Settings draft is open is not undone by Apply', as
     await page.locator('.prefs [data-sw=novaChime]').click();
     expect(await js<string[]>(page, 'novaChanged()')).toEqual(['chime', 'dnd']);
     // a close the user did not make keeps the draft; the key works with Settings closed
-    await js(page, "closePrefs(true);(tiles.find(t=>t.kind==='term')||createTerm({})).term.focus();true");
+    await js(page, "closePrefs(true);tiles.find(t=>t.kind==='term').term.focus();true");
     await page.keyboard.press('Control+Shift+Semicolon');
     await expect.poll(() => js(page, 'SET.novaChime')).toBe(false);
     // the key took the chime out of the draft

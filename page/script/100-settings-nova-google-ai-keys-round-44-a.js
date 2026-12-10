@@ -320,7 +320,7 @@ function novaPageHTML(){
     `${novaSwRow('quiet','novaQuiet','Quiet hours','No chime and no voice between these times.')}`+
     `<div class="pf-row" data-nv-row="qfrom"><div class="lb">From<span data-nv-mk></span></div><select data-nv-sel="qfrom" aria-label="Quiet hours from">${qOpts}</select></div>`+
     `<div class="pf-row" data-nv-row="qto"><div class="lb">To<span data-nv-mk></span></div><select data-nv-sel="qto" aria-label="Quiet hours to">${qOpts}</select></div>`+
-    `<div class="pf-row"><div class="lb"><small>Nova also says due timers and reminders aloud, in a talk or outside one. Outside a talk each one uses one Gemini request.</small></div></div></div>`;
+    `<div class="pf-row"><div class="lb"><small>Nova also says due timers and reminders aloud, in a talk or outside one. Outside a talk each time uses one Gemini request.</small></div></div></div>`;
   const keys=`<p class="nv-kn">Key actions happen at once. They are not part of Apply.</p><div class="pf-card"><div data-out="novaKeys">${novaKeysHTML()}</div>${novaAddHTML(false)}`+
     `<div class="nova-msg${NOVA.kcls?' '+NOVA.kcls:''}" data-out="novaMsg" role="status">${esc(NOVA.kmsg)}</div>`+
     `<div class="pf-row top"><div class="lb"><small>Free from AI Studio. Kept in ${IN_TAURI?'':'the Helm app, in '}Windows Credential Manager. Nova uses the next key only when one stops working, never to go past Google's daily free limit. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div>`+
@@ -358,7 +358,7 @@ const NOVA_SUM={
   voice:d=>novaVName(d.voice),persona:d=>novaPName(d.persona)+', humor '+NOVA_HUMOR[d.humor].toLowerCase(),
   listen:d=>`Hey Nova ${d.wake?'on':'off'}. Mic: ${String(d.mic||'Default').replace(/ \(.*/,'')}. Speaker: ${String(d.speaker||'Default').replace(/ \(.*/,'')}.`,
   board:d=>`Nova ${d.show?'shown':'hidden'}, captions ${d.caps?'on':'off'}.`,
-  tell:d=>(NOVA_DONE.find(x=>x[0]===d.done)||NOVA_DONE[0])[1]+(d.dnd?', do not disturb':'')+(d.quiet?`, quiet ${d.qfrom} to ${d.qto}`:''),
+  tell:d=>(NOVA_DONE.find(x=>x[0]===d.done)||NOVA_DONE[0])[1]+(d.dnd?', do not disturb':'')+(d.quiet?(d.qfrom===d.qto?', quiet hours off (same times)':`, quiet ${d.qfrom} to ${d.qto}`):''),
   keys:()=>!NOVA.keys?'':NOVA.keys.length?`${NOVA.keys.length} ${NOVA.keys.length===1?'key':'keys'}, ${NOVA.keys[0].label} used first.`:'No key yet.',
   usage:()=>{const r=NOVA.usage;if(!r||(IN_TAURI&&NOVA.usageErr))return '';return (r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+'.':'Nothing yet today.')+' Resets in '+novaMins(Math.max(0,r.reset_at-r.now))+'.';}};
 const novaMark=(el,use,pick)=>{const m=el.querySelector('[data-nv-mk]');if(!m)return;const h=pick?'<span class="nv-mk draft">Not applied yet</span>':use?'<span class="nv-mk use">In use</span>':'';if(m.innerHTML!==h)m.innerHTML=h;};
@@ -404,7 +404,7 @@ function novaBarPaint(ch){
     s.textContent=style?(talk?'Nova switches when she finishes speaking.':'Nova uses these from her next reply.'):talk&&dev?'The microphone and speaker change from the next talk.':'In use now.';return;}
   NOVA.done=false;ab.classList.remove('done');ab.classList.toggle('on',ch.length>0);ab.setAttribute('aria-hidden',String(!ch.length));
   if(ch.length){const d=novaDraft();t.textContent=ch.length+(ch.length===1?' change':' changes')+' not applied';
-    s.textContent=talk&&ch.some(k=>NOVA_STYLE.includes(k))?'Nova switches when she finishes speaking.':ch.map(k=>NOVA_F[k][0]+' '+novaValText(k,d[k])).join(', ');}
+    s.textContent=talk&&ch.some(k=>NOVA_STYLE.includes(k))?'Nova switches when she finishes speaking.':ch.map(k=>NOVA_F[k][0]+(k==='done'?': ':' ')+novaValText(k,d[k])).join(', ');}
 }
 /* the side list's dot by Nova: purple while the draft has changes (also from another section), orange while there is no key */
 function novaNavDot(){
