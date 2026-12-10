@@ -260,7 +260,7 @@ function ckDoneNote(t,h){
   a.doneT=setTimeout(()=>{if(t.ag===a&&a.st==='done')ckNotify(t,'done',a.last||'');},DONE_WAIT);
 }
 function ckNotify(t,kind,text){
-  const a=t.ag;if(!a||a.muted||ckKeeper(t))return;
+  const a=t.ag;if(!a||ckKeeper(t))return;dgAgent(t,kind);if(a.muted)return;
   ckPing(t,kind);
   const away=document.hidden||!document.hasFocus()||!ckSeen(t);
   if(!away||SET.notify===false)return;

@@ -308,6 +308,8 @@ function ckApply(t,p){
   }
   /* Nova's pad: the to-dos sent to this window follow it (a state change only) */
   if(a.st!==prev)nsAgentState(t,prev,a.st);
+  /* Nova's digest: a question answered marks its row (part 7693) */
+  if(a.st!==prev)dgState(t,prev,a.st);
   /* repaint only when something shown changed */
   if(ckSigOf(a)!==sig0)ckPaint();
 }

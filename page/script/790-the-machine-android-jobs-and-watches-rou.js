@@ -547,7 +547,7 @@ function jbSync(){
 }
 async function jbRefresh(){
   if(!JB.b||JB.loading)return;JB.loading=true;
-  try{const tops=[...new Set([...[...REPOS.values()].map(r=>r.top),rootPath])];JB.data=await JB.b.list(tops);}
+  try{const tops=[...new Set([...[...REPOS.values()].map(r=>r.top),rootPath])];const prev=JB.data?.list,next=await JB.b.list(tops);JB.data=next;dgJobs(prev,next?.list);}
   catch(e){JB.data={list:[],notes:['Could not read the scheduled tasks: '+mxErr(e)]};}
   finally{JB.loading=false;jbPaint();}
 }

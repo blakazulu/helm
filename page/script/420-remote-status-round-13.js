@@ -29,7 +29,8 @@ async function rmPoll(force,only){
   try{
     const list=REAL?await desktop.helm.remoteStatus(due.map(r=>r.top),!!force)
       :due.map(r=>({top:r.top,ci:null,deploy:null,prs:[],release:null,...(DEMO_REMOTE[baseName(r.top)]||{})}));
-    for(const x of list)REM.by.set(FS.norm(x.top),{at:now,okAt:now,...x});
+    /* Nova's digest: CI and deploys that ended since the last read (part 7693) */
+    for(const x of list){const k=FS.norm(x.top),prev=REM.by.get(k),next={at:now,okAt:now,...x};REM.by.set(k,next);dgRemote(x.top,prev,next);}
   }catch(e){log.warn('remote','status failed',{reason:String(e?.message||e).slice(0,120)});}
   finally{REM.busy=false;}
   rmPaint();wgPaintAll();

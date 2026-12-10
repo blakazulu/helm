@@ -41,7 +41,7 @@
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
     "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through",
-    "@novasurface": "Nova's dock and cards: chips, cards, layout, the show tool, the pad, time, web answers and news",
+    "@novasurface": "Nova's dock and cards: chips, cards, layout, the show tool, the pad, time, web answers, news and the digest",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
   "smoke": "@smoke",
@@ -220,6 +220,7 @@
       { "file": "script/769-nova-s-time-round-66-d.js", "tags": ["@novasurface"] },
       { "file": "script/7691-nova-s-answer-round-67-b.js", "tags": ["@novasurface", "@nova"] },
       { "file": "script/7692-nova-s-news-reader-round-67-c.js", "tags": ["@novasurface", "@nova"] },
+      { "file": "script/7693-nova-s-digest-round-67-f.js", "tags": ["@novasurface", "@nova", "@cockpit"] },
       { "file": "script/770-drift-a-game-behind-the-windows.js", "tags": ["@drift"] },
       { "file": "script/780-update-check-a-popup-at-the-bottom-left.js", "tags": ["@update"] },
       { "file": "script/790-the-machine-android-jobs-and-watches-rou.js", "tags": ["@machine"] },

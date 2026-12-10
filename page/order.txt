@@ -117,6 +117,7 @@ script/768-nova-s-pad-round-66-c.js
 script/769-nova-s-time-round-66-d.js
 script/7691-nova-s-answer-round-67-b.js
 script/7692-nova-s-news-reader-round-67-c.js
+script/7693-nova-s-digest-round-67-f.js
 script/770-drift-a-game-behind-the-windows.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js
