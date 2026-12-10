@@ -291,9 +291,10 @@ impl Opts {
         }
     }
 
-    /// The system text the engine would send (with the overrides above).
-    fn system(&self) -> String {
-        let mut system = nova_session::talk_system(&self.prefs, true, self.wake == "1", &self.langs);
+    /// The system text the engine would send for a catalog with these tool names (with the
+    /// overrides above).
+    fn system(&self, tools: &[&str]) -> String {
+        let mut system = nova_session::talk_system(&self.prefs, tools, self.wake == "1", &self.langs);
         if let Some(rules) = &self.rules {
             system = format!("{}{}", system.strip_suffix(ACT_RULES).expect("the system text ends with ACT_RULES"), rules.trim_end());
         }
@@ -370,7 +371,7 @@ async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Op
     let mut setup = nova_live::setup_message(&SetupOpts {
         model: model.to_string(),
         voice: o.prefs.voice.clone(),
-        system: o.system(),
+        system: o.system(&nova_session::tool_names(tools)),
         resume: None,
         tools: tools.to_vec(),
     });
@@ -735,7 +736,7 @@ mod tests {
         assert_eq!(route_langs(Some(" ")), ["English", "Hebrew"]);
         assert_eq!(route_langs(Some("Arabic, english,Hebrew")), ["English", "Arabic", "Hebrew"]);
         let o = Opts { wake: String::new(), rules: None, audio: None, lead: Duration::ZERO, guard: false, alpha: false, setup: None, prefs: NovaPrefs::default(), langs: route_langs(None) };
-        let sys = o.system();
+        let sys = o.system(&["helm_action", "see_helm"]);
         assert!(sys.contains(&nova_session::lang_rule(&o.langs)), "{sys}");
         assert!(sys.contains("The user speaks English or Hebrew."), "{sys}");
         assert!(sys.ends_with(ACT_RULES));

@@ -768,8 +768,7 @@ impl Session {
             };
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
-                    let acts = !self.env.tools.is_empty();
-                    let mut system = talk_system(&self.env.prefs, acts, self.wake, &self.env.langs);
+                    let mut system = talk_system(&self.env.prefs, &tool_names(&self.env.tools), self.wake, &self.env.langs);
                     // a fresh connect in the middle of the talk (a restyle, a refused resume): the
                     // last lines go with it, so the talk goes on
                     if self.handle.is_none() && self.was_live {
@@ -1707,9 +1706,9 @@ impl Session {
         if !matches!(self.mode, Mode::Talk) {
             return;
         }
-        let acts = !self.env.tools.is_empty();
+        let tools = tool_names(&self.env.tools);
         let now_used = &self.env.prefs;
-        if p.voice == now_used.voice && system_text(&p, acts) == system_text(now_used, acts) {
+        if p.voice == now_used.voice && system_text(&p, &tools) == system_text(now_used, &tools) {
             if self.restyle.take().is_some() {
                 tracing::info!(area = "nova", "nova restyle dropped");
             }
@@ -2000,7 +1999,7 @@ pub fn start_sample_as(
     let mode = if kind == "voice" {
         Mode::Sample { voice: env.prefs.voice.clone(), system: SAMPLE_SYSTEM.to_string(), text: text.to_string() }
     } else {
-        Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs, false), text: text.to_string() }
+        Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs, &[]), text: text.to_string() }
     };
     let (claimed, stop) = if warm {
         let (c, s) = nova.loose();

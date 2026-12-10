@@ -45,6 +45,9 @@ impl Voice for TestVoice {
 
 const SAY_EN: &str = include_str!("../../tests/fixtures/nova/say-en.jsonl");
 const NOON: i64 = 1_796_000_000;
+/// Tool names for a system text with tools (`talk_system`): a catalog with see_helm, so the
+/// "what you cannot do" block leaves the screen out.
+const TOOLS: &[&str] = &["helm_action", "see_helm"];
 const LONG: Duration = Duration::from_secs(600);
 
 /// What the fake link does on a connect.
@@ -757,7 +760,6 @@ fn the_act_rules_say_how_nova_acts() {
         "call send_to_claude; for a new one, call open_claude with the instructions",
         "do it by calling the tool that does it; never answer that you cannot before you have looked through your tools",
         "Only when none of your tools does it, say you cannot do that yet.",
-        "You cannot see or control apps outside Helm, browse the web, or remember earlier talks",
         "To see what Helm shows, call see_helm; to press, type into, pick or switch anything in Helm that no other tool does, call use_helm with a ref or name from see_helm.",
         "An ok marked unverified means Helm did it but could not see it take effect",
         "reorganizing a folder or changing code",
@@ -783,8 +785,33 @@ fn the_act_rules_say_how_nova_acts() {
     }
     assert!(!ACT_RULES.contains('\u{2013}') && !ACT_RULES.contains('\u{2014}'));
     let p = NovaPrefs::default();
-    assert!(system_text(&p, true).ends_with(ACT_RULES));
-    assert!(system_text(&p, false).ends_with(TALK_RULE));
+    assert!(system_text(&p, TOOLS).ends_with(ACT_RULES));
+    assert!(system_text(&p, &[]).ends_with(TALK_RULE));
+}
+
+/// What Nova cannot do (Batch 1 item 2): built from the live tool names, so "open Spotify" gets a
+/// clear no; a line drops out once a tool does it, nothing is listed twice, and it stays short.
+#[test]
+fn the_cannot_block_follows_the_tools() {
+    let full = cannot_rule(&["helm_action"]);
+    assert_eq!(full, "You cannot see the screen; open, see or control apps outside Helm (like Spotify, a browser or Word); browse or search the web; remember earlier talks. When asked to, say so in one short sentence, without calling a tool.");
+    // see_helm sees Helm's screen, a recall tool would remember: their lines go
+    let seen = cannot_rule(&["helm_action", "see_helm"]);
+    assert!(!seen.contains("see the screen") && seen.contains("Spotify") && seen.contains("remember earlier talks"), "{seen}");
+    assert!(!cannot_rule(&["see_helm", "recall"]).contains("remember"));
+    assert_eq!(cannot_rule(&[]), "");
+    for r in [&full, &seen] {
+        assert!(r.len() < 400, "{} chars", r.len());
+        assert!(!r.contains('\u{2013}') && !r.contains('\u{2014}'));
+    }
+    // in the talk's text once, just before ACT_RULES; ACT_RULES itself lists none of it
+    let p = NovaPrefs::default();
+    let sys = system_text(&p, TOOLS);
+    assert!(sys.ends_with(&format!("{seen} {ACT_RULES}")), "{sys}");
+    assert_eq!(sys.matches("outside Helm").count(), 1);
+    assert!(!ACT_RULES.contains("browse") && !ACT_RULES.contains("Spotify"));
+    assert!(!system_text(&p, &[]).contains("You cannot"));
+    assert_eq!(tool_names(&sandbox_tools()), ["helm_action"]);
 }
 
 /// The language rule (the user, 2026-12-09): English or the keyboard languages, named; any
@@ -808,10 +835,10 @@ fn the_language_rule_names_english_and_the_keyboard_languages() {
     }
     let p = NovaPrefs::default();
     let langs = l(&["Hebrew"]);
-    let sys = talk_system(&p, true, true, &langs);
-    assert!(sys.contains(&format!("{PHASE2_RULES} {he} {WAKE_RULE} {ACT_RULES}")), "{sys}");
-    assert!(talk_system(&p, false, false, &langs).ends_with(&format!("{he} {TALK_RULE}")));
-    assert!(!system_text(&p, true).contains("The user speaks"));
+    let sys = talk_system(&p, TOOLS, true, &langs);
+    assert!(sys.contains(&format!("{PHASE2_RULES} {he} {WAKE_RULE} {} {ACT_RULES}", cannot_rule(TOOLS))), "{sys}");
+    assert!(talk_system(&p, &[], false, &langs).ends_with(&format!("{he} {TALK_RULE}")));
+    assert!(!system_text(&p, TOOLS).contains("The user speaks"));
     let text = nova_text::system_text(&p, &langs);
     assert!(text.contains(&he), "{text}");
     assert!(!nova_text::system_text(&p, &[]).contains("The user speaks"));
@@ -1084,7 +1111,7 @@ fn no_persona_stops_her_acting() {
                 assert!(!t.contains(bad), "{persona} {humor}: {bad}");
             }
             assert!(t.contains("your style changes only how you talk, never what you do"), "{persona} {humor}");
-            let all = talk_system(&p, true, true, &[]);
+            let all = talk_system(&p, TOOLS, true, &[]);
             assert!(all.ends_with(ACT_RULES));
             if humor == 3 {
                 println!("persona {persona} humor {humor}: persona text {} chars, whole wake talk system text {} chars", t.len(), all.len());
@@ -2276,7 +2303,7 @@ async fn a_wake_talk_chimes_sends_what_was_said_since_the_phrase_and_tells_nova(
     let setup = c.sent().await;
     // Nova is told how the talk started, before what she can do (that comes last)
     let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
-    assert_eq!(sys, talk_system(&NovaPrefs::default(), false, true, &["English".into(), "Hebrew".into()]));
+    assert_eq!(sys, talk_system(&NovaPrefs::default(), &[], true, &["English".into(), "Hebrew".into()]));
     assert!(sys.ends_with(&format!("{WAKE_RULE} {TALK_RULE}")), "{sys}");
     // and which languages the user speaks (env.langs, read at the talk's start)
     assert!(sys.contains("The user speaks English or Hebrew."), "{sys}");
@@ -2516,8 +2543,8 @@ async fn system_instruction_has_persona_and_rules() {
     // no tools from the page: Nova can only talk
     assert!(sys.contains(PHASE2_RULES), "{sys}");
     assert!(sys.ends_with(TALK_RULE), "{sys}");
-    assert_eq!(sys, system_text(&prefs, false));
-    assert!(system_text(&prefs, true).ends_with(ACT_RULES));
+    assert_eq!(sys, system_text(&prefs, &[]));
+    assert!(system_text(&prefs, TOOLS).ends_with(ACT_RULES));
     assert_eq!(setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "Kore");
     r.nova.stop();
     r.end().await;
@@ -2552,7 +2579,7 @@ async fn a_restyle_connects_fresh_with_the_new_voice_after_the_reply_and_says_on
     assert_eq!(s2["setup"]["sessionResumption"], json!({}), "never resumed");
     assert_eq!(voice_of(&s2), "Kore");
     let sys = s2["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
-    assert!(sys.starts_with(&system_text(&kore, false)), "{sys}");
+    assert!(sys.starts_with(&system_text(&kore, &[])), "{sys}");
     assert!(sys.contains(CONTEXT_HEAD), "{sys}");
     assert!(sys.contains("User: \"What time is it\"") && sys.contains("Nova: \"Half past nine.\""), "{sys}");
     // nothing else goes before the setup is answered
@@ -3121,7 +3148,7 @@ async fn live_restyle_resume() {
     let first = NovaPrefs::default();
     let other = NovaPrefs { voice: "kore".into(), persona: "coach".into(), humor: 3, ..NovaPrefs::default() };
     assert_ne!(first.voice, other.voice);
-    assert_ne!(system_text(&first, true), system_text(&other, true));
+    assert_ne!(system_text(&first, TOOLS), system_text(&other, TOOLS));
     let mut bad = Vec::new();
     for (i, (rung, name, _)) in LADDER.iter().enumerate() {
         let Rung::Live(model) = rung else { continue };
@@ -3185,7 +3212,7 @@ async fn live_open(key: &str, model: &str, prefs: &NovaPrefs, extra: &str, resum
     let setup = nova_live::setup_message(&SetupOpts {
         model: model.to_string(),
         voice: prefs.voice.clone(),
-        system: format!("{}{extra}", system_text(prefs, true)),
+        system: format!("{}{extra}", system_text(prefs, TOOLS)),
         resume,
         tools: sandbox_tools(),
     });
@@ -3253,7 +3280,7 @@ async fn live_setup_on_every_rung(key: &str, tools: Vec<Value>) {
                 let setup = nova_live::setup_message(&SetupOpts {
                     model: model.to_string(),
                     voice: "charon".into(),
-                    system: system_text(&NovaPrefs::default(), true),
+                    system: system_text(&NovaPrefs::default(), TOOLS),
                     resume: None,
                     tools: tools.clone(),
                 });
