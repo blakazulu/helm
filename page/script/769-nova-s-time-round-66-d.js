@@ -9,15 +9,16 @@
    (timePaint) runs only while a timer runs and the page is visible. Due (timeDue): the chip pings with its due dot,
    an open card gets the fresh ring, a short chime (nsChime, SET.novaChime), and while Helm is out of sight a Windows
    notification in the app (the demo toasts). Across a restart something that came due while Helm was closed is due
-   now when under TIME_FRESH late, else Missed with no chime. The chip's tip holds counts and mm:ss only and the card
+   now when under TIME_FRESH late, else Missed with no chime (a timer keeps miss and at, the moment it ended, so its
+   row reads "Missed, 09:30" after every start). The data loads from nsInit (the kind's init), once the dock's saved
+   layout is read, so a chip brought back at start lands in the user's dock. The Windows notification follows Settings
+   > Notifications (SET.notify), as the agents' and the watches' do. The chip's tip holds counts and mm:ss only and the card
    body is .ns-q, so see_helm never reads a label or a reminder's text; Nova hears them only in a read, inside
    novaUntrusted. Logs: time {op, timers, reminders} and due {kind, late}, never labels or text. */
 const TIME_KEY='canvas-terminal-nova-time',TIME_MAX_T=20,TIME_MAX_R=100,TIME_FRESH=15*60e3,TIME_SNOOZE=10;
 const TIME_TEXT=300,TIME_READ=5,TIME_PLAN=1600,TIME_LONG=2**31-1;
 const TIME_DEF=()=>({timers:[],rem:[],seq:0});
 let TIME=TIME_DEF();
-/* timers that came due while Helm was closed, over TIME_FRESH late: up, but no due dot (memory only) */
-const TIME_QUIET=new Set();
 /* the items timeDue handled (once each, until they run again) */
 let TIME_FIRED=new WeakSet();
 let TIME_T=0,TIME_PT=0,NS_AC=null;
@@ -47,6 +48,8 @@ function timeLeft(t){
   return Math.max(0,t.left);
 }
 const timeRuns=t=>!t.up&&t.end!=null;
+/* a missed timer running again is a plain one */
+const timeUnmiss=t=>{delete t.miss;delete t.at;};
 /* the soonest running timer, else the soonest paused one */
 function timeLead(){
   const by=(a,b)=>timeLeft(a)-timeLeft(b),open=TIME.timers.filter(t=>!t.up);
@@ -55,14 +58,15 @@ function timeLead(){
 const timeOpenRem=()=>TIME.rem.filter(r=>r.st!=='done');
 const timeHas=()=>TIME.timers.length>0||TIME.rem.some(r=>r.st!=='done');
 const timeRunning=()=>TIME.timers.filter(timeRuns).length;
-const timeDueN=()=>TIME.rem.filter(r=>r.st==='due').length+TIME.timers.filter(t=>t.up&&!TIME_QUIET.has(t.id)).length;
+const timeDueN=()=>TIME.rem.filter(r=>r.st==='due').length+TIME.timers.filter(t=>t.up&&!t.miss).length;
 const timeLog=op=>log.info('nova','time',{op,timers:TIME.timers.length,reminders:timeOpenRem().length});
 
 /* ---- the saved time: a bad value starts empty, a bad timer or reminder is dropped (Review Focus 4) ---- */
 const timeFin=v=>typeof v==='number'&&isFinite(v);
 function timeTimerOk(t){
   return!!t&&typeof t==='object'&&!Array.isArray(t)&&typeof t.id==='string'&&!!t.id&&typeof t.label==='string'&&timeFin(t.total)&&t.total>0&&
-    (t.end===null||timeFin(t.end))&&timeFin(t.left)&&t.left>=0&&typeof t.up==='boolean'&&(t.nova===undefined||typeof t.nova==='boolean');
+    (t.end===null||timeFin(t.end))&&timeFin(t.left)&&t.left>=0&&typeof t.up==='boolean'&&(t.nova===undefined||typeof t.nova==='boolean')&&
+    (t.miss===undefined||typeof t.miss==='boolean')&&(t.at===undefined||timeFin(t.at));
 }
 function timeRemOk(r){
   return!!r&&typeof r==='object'&&!Array.isArray(r)&&typeof r.id==='string'&&!!r.id&&typeof r.text==='string'&&timeFin(r.at)&&
@@ -70,7 +74,7 @@ function timeRemOk(r){
 }
 function timeLoad(){
   const d=TIME_DEF(),reset=()=>log.info('nova','surface',{what:'reset store',kind:'time'});
-  TIME_QUIET.clear();TIME_FIRED=new WeakSet();
+  TIME_FIRED=new WeakSet();
   let r;try{r=store.get(TIME_KEY);}catch{r=null;}
   if(r!=null){
     if(typeof r!=='object'||Array.isArray(r)||!Array.isArray(r.timers)||!Array.isArray(r.rem)){reset();TIME=d;}
@@ -79,7 +83,7 @@ function timeLoad(){
       for(const t of r.timers){
         if(!timeTimerOk(t)||ids.has(t.id)){bad=true;continue;}
         if(d.timers.length>=TIME_MAX_T)break;
-        ids.add(t.id);d.timers.push({id:t.id,label:t.label.slice(0,TIME_TEXT),total:t.total,end:t.up?null:t.end,left:t.left,up:t.up,nova:!!t.nova});
+        ids.add(t.id);d.timers.push({id:t.id,label:t.label.slice(0,TIME_TEXT),total:t.total,end:t.up?null:t.end,left:t.left,up:t.up,nova:!!t.nova,...(t.up&&t.miss?{miss:true,...(t.at!=null?{at:t.at}:{})}:{})});
       }
       /* finished reminders of earlier days are let go */
       for(const x of r.rem){
@@ -130,7 +134,7 @@ function timeCatchUp(atStart){
   for(const t of TIME.timers){
     if(!timeRuns(t)||t.end>now)continue;
     const late=now-t.end;t.end=null;t.left=0;t.up=true;ch=true;
-    if(atStart&&late>TIME_FRESH)TIME_QUIET.add(t.id);else fire.push(['timer',t,late]);
+    if(atStart&&late>TIME_FRESH){t.miss=true;t.at=now-late;}else fire.push(['timer',t,late]);
   }
   for(const r of TIME.rem){
     if(r.st!=='later'||r.at>now)continue;
@@ -153,7 +157,7 @@ function timeDue(kind,item,late=0){
   if(SET.novaChime!==false)nsChime();
   const text=kind==='reminder'?item.text:item.label;
   if(IN_TAURI){
-    if(document.hidden||!document.hasFocus())
+    if((document.hidden||!document.hasFocus())&&SET.notify!==false)
       desktop.helm.notify(kind,kind==='reminder'?'Reminder':'Time is up',text,()=>{log.info('nova','due clicked',{kind});nsOpen('time');})
         .catch(e=>log.warn('nova','notification failed',{reason:e?.message??String(e)}));
   }else toast((kind==='reminder'?'Reminder: ':'Time is up: ')+text,6000);
@@ -233,18 +237,18 @@ function timeSet(k,it,set,minutes){
     }
     if(set==='resume'){
       /* a timer that is up runs again from its full length (the card's Again) */
-      if(it.up){it.up=false;it.left=it.total;TIME_QUIET.delete(it.id);}
+      if(it.up){it.up=false;it.left=it.total;timeUnmiss(it);}
       if(!timeRuns(it))it.end=now+timeLeft(it)*1000;
       TIME_FIRED.delete(it);timeChanged('resume');return{ok:true,said:'Going again.'};
     }
     if(set==='add_minute'){
-      if(it.up){it.up=false;it.left=60;it.end=now+60e3;TIME_QUIET.delete(it.id);TIME_FIRED.delete(it);}
+      if(it.up){it.up=false;it.left=60;it.end=now+60e3;timeUnmiss(it);TIME_FIRED.delete(it);}
       else if(timeRuns(it))it.end+=60e3;else it.left+=60;
       it.total=Math.max(it.total,timeLeft(it));
       timeChanged('add minute');return{ok:true,said:'One more minute.'};
     }
     if(set==='cancel'||set==='done'){
-      TIME.timers=TIME.timers.filter(x=>x!==it);TIME_QUIET.delete(it.id);
+      TIME.timers=TIME.timers.filter(x=>x!==it);
       timeChanged(set);return{ok:true,said:set==='done'?'Done.':'Cancelled.'};
     }
     return{error:'time: '+set+' works on reminders, not timers.'};
@@ -314,7 +318,7 @@ function timeAct(a){
   const said=timeRunning()+' running, '+timeDueN()+' due.';
   const line=(x,cap)=>{
     const cut=s=>s.slice(0,cap)+(s.length>cap?'...':'');
-    if(x.k==='timer'){const t=x.v;return cut(t.label)+(t.up?', time is up':', '+timeFmt(timeLeft(t))+' left'+(timeRuns(t)?'':', paused'));}
+    if(x.k==='timer'){const t=x.v;return cut(t.label)+(t.miss?', missed at '+timeWhen(t.at??nsClock()):t.up?', time is up':', '+timeFmt(timeLeft(t))+' left'+(timeRuns(t)?'':', paused'));}
     const r=x.v;return cut(r.text)+(r.st==='due'?', due now since '+timeWhen(r.at):r.st==='missed'?', missed at '+timeWhen(r.at):timeDays(r.at)===0?' at '+timeWhen(r.at):', '+timeWhen(r.at));
   };
   const top=rows.slice(0,TIME_READ);
@@ -386,7 +390,7 @@ function timeTRow(t,n){
   const run=timeRuns(t),li=timeEl('li','ns-tm-t'+(run?' run':'')+(t.up?' end':''));li.dataset.id=t.id;
   const ring=timeEl('span','ns-tm-ring');ring.innerHTML=timeRing('');
   const m=timeEl('div','ns-tm-m'),lb=timeEl('b',null,t.label);lb.setAttribute('dir','auto');
-  const sm=timeEl('small',null,t.up?'Time is up':run?'Running':'Paused');if(t.nova)sm.append(timeFrom());
+  const sm=timeEl('small',null,t.miss?'Missed, '+timeWhen(t.at??nsClock()):t.up?'Time is up':run?'Running':'Paused');if(t.nova)sm.append(timeFrom());
   m.append(lb,sm);
   const tt=timeEl('span','ns-tm-tt');
   const ac=timeEl('span','ns-tm-ac');
@@ -443,11 +447,11 @@ nsReg('time',{
   params:{type:'object',properties:{minutes:{type:'number',minimum:0.1,maximum:1440},label:{type:'string'},remind:{type:'string'},at:{type:'string'},
     in_minutes:{type:'number',minimum:1,maximum:43200},item:{type:'string'},set:{type:'string',enum:['pause','resume','add_minute','cancel','done','snooze']}}},
   act:(a,ctx)=>timeAct(a,ctx),
+  /* from nsInit, once the dock's saved layout is read (a chip brought back at start lands in the user's dock) */
+  init:()=>{try{timeLoad();}catch(e){TIME=TIME_DEF();log.error('nova','time could not start',{reason:e?.message??String(e)});}},
   /* What Nova did (memory only): what the call did, never a label or a reminder's text */
   nd:a=>a.remind!=null?'Time: reminder':a.set?{pause:'Time: paused',resume:'Time: going again',add_minute:'Time: one more minute',cancel:'Time: cancelled',done:'Time: done',snooze:'Time: snoozed'}[a.set]||'Time':
     a.minutes!=null?'Time: timer '+timeMins(a.minutes)+' min':'Time: read'});
 /* sleep, a minimized Helm or a throttled page: whatever came due meanwhile comes due now, once */
 document.addEventListener('visibilitychange',()=>{try{timeCatchUp(false);timeArm();}catch{}});
 window.addEventListener('focus',()=>{try{timeCatchUp(false);timeArm();}catch{}});
-/* after the page is up (the dock measures the board) */
-setTimeout(()=>{try{timeLoad();}catch(e){TIME=TIME_DEF();log.error('nova','time could not start',{reason:e?.message??String(e)});}},0);

@@ -22,11 +22,11 @@ async function ready(page: Page) {
 }
 /** Nothing kept, the chip and card gone, the clock back to now, the spies and the focus put back. */
 async function reset(page: Page) {
-  await js(page, `(()=>{NS.skew=0;TIME=TIME_DEF();TIME_QUIET.clear();timeSave();timeArm();closeMenu(true);
+  await js(page, `(()=>{NS.skew=0;TIME=TIME_DEF();timeSave();timeArm();closeMenu(true);
     if(window.__nc){nsChime=window.__nc;delete window.__nc;}
     if(window.__on){desktop.helm.notify=window.__on;delete window.__on;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;
-    SET.novaChime=true;
+    SET.novaChime=true;SET.notify=true;
     const c=NS.chips.get('time');c?.card?.remove();c?.btn.remove();NS.chips.delete('time');if(NS.el)nsRender();return true;})()`);
 }
 /** Counts the chime instead of playing it (window.__ch). */
@@ -185,9 +185,11 @@ bodies.push(['missed while closed', async (page, errors) => {
     // loading again changes nothing and chimes nothing
     await js(page, 'timeLoad();true');
     expect(await js<number>(page, 'window.__ch')).toBe(1);
-    // a timer that ended 20 minutes ago is up, quietly; one that ends later keeps its end time
+    // a timer that ended 20 minutes ago is missed (kept with when it ended), quietly; one that ends later keeps its end time
     await js(page, `store.set(TIME_KEY,{timers:[{id:'t1',label:'a',total:60,end:${old},left:60,up:false},{id:'t2',label:'b',total:600,end:${now + 300e3},left:600,up:false}],rem:[],seq:2});timeLoad();true`);
-    expect(await js<any>(page, 'TIME.timers.map(t=>[t.id,t.up,t.end])')).toEqual([['t1', true, null], ['t2', false, now + 300e3]]);
+    expect(await js<any>(page, 'TIME.timers.map(t=>[t.id,t.up,t.end,!!t.miss])')).toEqual([['t1', true, null, true], ['t2', false, now + 300e3, false]]);
+    expect(await js<boolean>(page, `Math.abs(TIME.timers[0].at-${old})<5000`)).toBe(true);
+    expect(await js<any>(page, 'store.get(TIME_KEY).timers[0]')).toMatchObject({ id: 't1', up: true, miss: true });
     expect(await js<number>(page, 'window.__ch')).toBe(1);
     expect(await js<number>(page, 'timeDueN()')).toBe(0);
   } finally {
@@ -370,6 +372,84 @@ bodies.push(['a broken saved time starts empty', async (page, errors) => {
     expect(await js<string>(page, 'TIME.rem[0].id')).toBe('r4');
   } finally {
     await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['due with Notifications off: no Windows notification, the chime and the dot still', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push(k);return window.__on(k,t,b,c);};}
+      document.hasFocus=()=>false;SET.notify=false;true`);
+    await show(page, { remind: 'Quiet', in_minutes: 1 });
+    await js(page, 'NS.skew=61000;timeCatchUp(false);true');
+    expect(await js<string>(page, 'TIME.rem[0].st')).toBe('due');
+    expect(await js<number>(page, 'window.__ch')).toBe(1);
+    await expect(page.locator(`${CHIP} .dot.due`)).toHaveCount(1);
+    // give a wrongly sent notification time to show up
+    await page.waitForTimeout(300);
+    expect(await js<string[]>(page, 'window.__nt')).toEqual([]);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** Nothing of the dock's or time's kept: reloads into a clean page. */
+async function cleanReload(page: Page) {
+  await js(page, "TIME=TIME_DEF();timeSave();clearTimeout(NS.saveT);NS.saveT=0;localStorage.removeItem(NS_KEY);localStorage.removeItem(TIME_KEY);true");
+  await page.reload({ waitUntil: 'load' });
+  await ready(page);
+}
+
+bodies.push(['a hidden dock stays hidden and in its order when a kept timer comes back at start', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const end = await js<number>(page, 'Date.now()+600e3');
+    await js(page, `clearTimeout(NS.saveT);NS.saveT=0;store.set(NS_KEY,{...NS_DEF(),hidden:true,order:['pad','time']});
+      store.set(TIME_KEY,{timers:[{id:'t1',label:'kept',total:900,end:${end},left:900,up:false}],rem:[],seq:1});true`);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('time')"), { timeout: 10_000 }).toBe(true);
+    expect(await js<boolean>(page, 'NS.S.hidden')).toBe(true);
+    expect(await js<string[]>(page, 'NS.S.order')).toEqual(['pad', 'time']);
+    expect(await js<boolean>(page, "NS.el.classList.contains('gone')&&NS.tab.classList.contains('on')")).toBe(true);
+    expect(await js<string[]>(page, 'store.get(NS_KEY).order')).toEqual(['pad', 'time']);
+    expect(await js<string>(page, 'TIME.timers[0].id')).toBe('t1');
+  } finally {
+    await cleanReload(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a timer missed while closed stays missed across reloads', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const old = await js<number>(page, 'Date.now()-20*60e3');
+    await js(page, `store.set(TIME_KEY,{timers:[{id:'t1',label:'bread',total:600,end:${old},left:600,up:false}],rem:[],seq:1});true`);
+    for (let k = 0; k < 2; k++) {
+      const t0 = await js<number>(page, 'Date.now()');
+      await page.reload({ waitUntil: 'load' });
+      await ready(page);
+      await expect.poll(() => js<boolean>(page, "NS.chips.has('time')"), { timeout: 10_000 }).toBe(true);
+      expect(await js<any>(page, 'TIME.timers.map(t=>[t.up,!!t.miss])'), `load ${k + 1}`).toEqual([[true, true]]);
+      // no chime and no notification: timeDue never ran, so no due line; no due dot, nothing counts as due
+      expect(await js<number>(page, `log.entries().filter(e=>e.t>=${t0}&&e.area==='nova'&&e.msg==='due').length`)).toBe(0);
+      expect(await js<number>(page, 'timeDueN()')).toBe(0);
+      await expect(page.locator(`${CHIP} .dot.due`)).toHaveCount(0);
+      await js(page, "nsOpen('time');true");
+      await expect(page.locator(`${CARD} .ns-tm-t small`)).toHaveText(`Missed, ${await js<string>(page, `timeWhen(${old})`)}`);
+      await expect(page.locator(CARD)).toHaveAttribute('aria-label', 'Time, Nothing running');
+    }
+    // running it again makes it a plain timer
+    await page.locator(`${CARD} .ns-tm-t [data-tm=run]`).click();
+    expect(await js<any>(page, '[TIME.timers[0].up,"miss" in TIME.timers[0],timeRuns(TIME.timers[0])]')).toEqual([false, false, true]);
+  } finally {
+    await cleanReload(page);
   }
   expect(errors).toEqual([]);
 }]);

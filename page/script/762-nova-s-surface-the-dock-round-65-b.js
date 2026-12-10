@@ -17,8 +17,9 @@ const NS_MINW=250,NS_MAXW=680,NS_MINH=140,NS_DW=60,NS_GAP=6,NS_SNAP=56;
 const NS_KINDS={};
 const NS={el:null,cs:null,tray:null,tab:null,hint:null,snap:null,drop:null,layer:null,S:NS_DEF(),chips:new Map(),seq:0,z:10,noClick:0,raf:0,dirty:new Set(),saveT:0,skew:0,
   sep:null,tsep:null,db:{l:0,t:0,w:0,h:0},dockAnim:null,hintT:0,trayShut:0};
-/* a kind: {title, icon, color, w, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?}
-   (menu: the chip menu's own items; open: runs when its card opens) */
+/* a kind: {title, icon, color, w, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?}
+   (menu: the chip menu's own items; open: runs when its card opens; init: runs once from nsInit, after the saved
+   layout is read, so a kind that brings its chip back at start lands it in the user's dock) */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
 /* the clock the surface goes by; tests move it with NS.skew */
 const nsClock=()=>Date.now()+NS.skew;
@@ -77,6 +78,7 @@ function nsInit(){
   addEventListener('pagehide',()=>{if(NS.saveT)nsWrite();});
   /* the user hid the dock: its tab shows from the start, also before any chip */
   if(NS.S.hidden){try{nsMount();}catch(e){log.error('nova','surface could not start',{reason:e?.message??String(e)});}}
+  for(const [k,def] of Object.entries(NS_KINDS))if(def.init){try{def.init();}catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}}
 }
 
 /* ---- the elements ---- */
