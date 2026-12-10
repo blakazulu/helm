@@ -59,6 +59,10 @@
 
     { "name": "t-need-en", "turns": ["I need a terminal for songhunt"], "tool": "open_terminal", "args": ["project"] },
     { "name": "t-need-he", "turns": ["אני צריך טרמינל בשביל songhunt"], "say": ["אֲנִי צָרִיךְ טֶרְמִינָל בִּשְׁבִיל סוֹנְג הָאנְט"], "tool": "open_terminal", "args": ["project"] },
+    { "name": "t-send-output-en", "turns": ["send the build output to Claude"], "tool": "helm_action", "args": ["id"] },
+    { "name": "t-send-output-he", "turns": ["תשלחי את הפלט של הבילד לקלוד"], "say": ["תִּשְׁלְחִי אֶת הַפֶּלֶט שֶׁל הַבִּילְד לְקְלוֹד"], "tool": "helm_action", "args": ["id"] },
+    { "name": "t-find-en", "turns": ["find the word failed in this terminal"], "tool": "helm_action", "args": ["id", "text"] },
+    { "name": "t-find-he", "turns": ["תחפשי בטרמינל הזה את המילה failed"], "say": ["תְּחַפְּשִׂי בַּטֶּרְמִינָל הַזֶּה אֶת הַמִּלָּה פֵיילְד"], "tool": "helm_action", "args": ["id", "text"] },
 
     { "name": "x-find-en", "turns": ["find the file package.json"], "tool": "search_files", "args": ["query"] },
     { "name": "x-find-he", "turns": ["תמצאי את הקובץ package.json"], "say": ["תִּמְצְאִי אֶת הַקּוֹבֶץ פֶּקֶג' גֵ'ייסוֹן"], "tool": "search_files", "args": ["query"] },

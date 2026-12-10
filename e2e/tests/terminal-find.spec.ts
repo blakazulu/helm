@@ -521,6 +521,24 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await wrote(page, `__tfT[${c}]`)).toEqual([]);
     });
 
+    t('a working Claude: a prompt the user sends while Send waits calls Send off', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+      const c = await newClaude(page, proj);
+      await put(page, c, screen(working));
+      const i = await ranBuild(page, proj);
+      await click(page, i, 'send');
+      await expect.poll(() => toastText(page)).toBe(`Waiting for Claude in ${pname} to finish`);
+      // the user's own prompt (what ckTyped counts for an Enter on typed text)
+      await js(page, `__tfT[${c}].ckPrompts=(__tfT[${c}].ckPrompts||0)+1`);
+      await expect.poll(() => toastText(page), { timeout: 5000 }).toContain('a prompt yourself');
+      await put(page, c, screen(realIdle));
+      await page.waitForTimeout(900);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([]);
+      expect(await js<boolean>(page, `!__tfT[${i}].tfSending`)).toBe(true);
+    });
+
     t('Copy puts the same text on the clipboard; the log has counts only', async (page) => {
       const i = await ranBuild(page, null);
       const msg = await message(page, i);

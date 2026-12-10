@@ -306,9 +306,11 @@ async function tfGuard(t,f){
    A working Claude is waited for (a permission menu may be coming that Helm has not read yet): until it is idle or done,
    at most TF_WAIT, the screen read again right before the paste */
 async function tfSendTo(t,w){
-  const t0=Date.now();let told=false;
+  const t0=Date.now(),p0=w.ckPrompts||0;let told=false;
   for(;;){
     if(!tiles.includes(t))return tfNo('The terminal has closed, so nothing was sent');
+    /* the user sent Claude a prompt of their own while Send waited: it is called off, as in tfOpenSend */
+    if((w.ckPrompts||0)>p0)return tfNo('You sent Claude in '+ckName(w)+' a prompt yourself, so nothing was typed');
     const out=tfOutput(t);if(!out){tfSync(t);return tfNo(TF_NONE);}
     const r=novaPasteNoEnter(w,tfMessage(out,ckName(t)));
     if(r.ok){
