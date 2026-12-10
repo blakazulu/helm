@@ -1356,6 +1356,10 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     // only delete asks (the user, 2026-12-08); move, copy, rename and closing a panel run at once
     expect(by.files.description).toContain("Only delete asks the user's spoken approval; it goes to the Recycle Bin.");
     expect(by.files.description).toContain('copy keeps the original');
+    // routing lines (2026-12-10, after the merge's eval): a new file is helm_tool's new_file, never a folder;
+    // "make yourself smaller" is Nova's own size, not Helm's text
+    expect(by.files.description).toContain('(a new file: helm_tool new_file)');
+    expect(by.nova_settings.parameters.properties.size.description).toContain('Your own size');
     for (const n of ['close_panel', 'resume_claude']) expect(by[n].description, n).not.toContain('approval');
     expect(by.search_files.parameters.properties.kind.enum).toEqual(['file', 'folder', 'text']);
     expect(by.search_files.parameters.properties.folder.type).toBe('string');
@@ -1363,7 +1367,8 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     const act = by.helm_action;
     expect(act.description).toContain('\nfile.view: Show the open file as Preview, Edit or Diff [option: preview, edit or diff]');
     expect(act.parameters.properties.option.description).toContain('file.view: preview, edit or diff');
-    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files and 18,273 with new_file on 2026-12-09, 18,568 with terminal find; 16,310 with the file tools merged and shorter descriptions (2026-12-10)
+    expect(act.description).toContain('\napp.smaller: Smaller Helm text (not you: nova_settings size)');
+    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files and 18,273 with new_file on 2026-12-09, 18,568 with terminal find; 16,310 with the file tools merged and shorter descriptions and 16,456 with three routing lines (2026-12-10)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
     expect(app.consoleErrors).toEqual([]);

@@ -328,7 +328,7 @@ Object.assign(NOVA_TOOLS,{
      (novaNewItem). Rename and delete need the Helm app. The old tools' argument names are still read (item, new_name,
      parent) */
   files:{
-    decl:{name:'files',description:"Moves, copies, renames or deletes files or folders under the sidebar folder, or makes a new folder. Only delete asks the user's spoken approval; it goes to the Recycle Bin. move, copy: items into the folder to (a taken name: the new one gets a number); copy keeps the original. rename: items[0] to name. new_folder: name, in to, else the front window's project, else the sidebar folder.",
+    decl:{name:'files',description:"Moves, copies, renames or deletes files or folders under the sidebar folder, or makes a new folder (a new file: helm_tool new_file). Only delete asks the user's spoken approval; it goes to the Recycle Bin. move, copy: items into the folder to (a taken name: the new one gets a number); copy keeps the original. rename: items[0] to name. new_folder: name, in to, else the front window's project, else the sidebar folder.",
       parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_FILE_ACTS},items:NOVA_ITEMS,
         to:{type:'string'},name:{type:'string'}},required:['action']}},
     run:async(a,ctx)=>{
@@ -440,7 +440,7 @@ Object.assign(NOVA_TOOLS,{
           humor:{type:'string',enum:['none','a little','plenty','merciless']},
           captions:{type:'boolean',description:'Show what the user and you say on screen'},
           shown:{type:'boolean',description:'Show (true) or hide (false) yourself on the board; hidden, the talk goes on'},
-          size:{type:'string',description:'bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'},
+          size:{type:'string',description:'Your own size ("make yourself smaller"): bigger, smaller, default, biggest, smallest, or pixels from 420 to 1280'},
           wake:{type:'boolean',description:'The wake word: listen in the background for "Hey Nova", which starts a talk without a click'}}}};},
     run:async(a,ctx)=>{
       const has=k=>a[k]!=null&&a[k]!=='',did=[],names=[],out={};
