@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { editPermission, lines, permission, realIdle, working } from '../fixtures/tui-samples';
 
 /**
  * Nova's digest (round 67 F; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Digest glance";
@@ -175,6 +176,9 @@ bodies.push(['a CI run that turns red and a deploy land in the ring; the first r
     expect(await js<any>(page, '({k:DG.ev[0].k,ok:DG.ev[0].ok,url:DG.ev[0].url??null})')).toEqual({ k: 'deploy', ok: true, url: null });
     await js(page, `dgRemote(${top},{deploy:{state:'ok'}},{deploy:{state:'running'}});true`);
     expect(await js<number>(page, 'DG.ev.length')).toBe(2);
+    // a read without CI for a moment, then the same red run again: no second event
+    await js(page, `dgRemote(${top},{ci:null},{ci:{state:'fail'}});true`);
+    expect(await js<number>(page, 'DG.ev.length')).toBe(2);
   } finally {
     await reset(page);
   }
@@ -202,16 +206,102 @@ bodies.push(['a job result lands in the ring after the first read', async (page,
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['an answered question marks its ask row answered', async (page, errors) => {
+/* ---- ask rows: Claude windows cut off from their program (as nova-pad.spec.ts): the test draws Claude Code's screens
+   and records what Helm writes ---- */
+const ESC = '\x1b';
+const screen = (s: string) => `${ESC}[?2004h${ESC}[2J${ESC}[3J${ESC}[H` + lines(s).join('\r\n');
+const OWN = "t=>{t.sent=[];t.sess.write=d=>{t.sent.push(d);};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};return t;}";
+const put = (page: Page, i: number, s: string) =>
+  page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`__dgT[${n}]`).rawWrite(x, ok)), [i, s] as [number, string]);
+const read = (page: Page, i: number) => js<string>(page, `(()=>{const t=__dgT[${i}];ckApply(t,AGP.screen(ckLines(t)));return t.ag.st;})()`);
+/** A Claude window idle at its input box; in the app the start command Helm types first is waited for and forgotten. */
+async function ownClaude(page: Page): Promise<number> {
+  const i = await js<number>(page, `(globalThis.__dgT||=[]).push((${OWN})(openAgent(rootPath,{cmd:CK.agentCmd(),w:900,h:420})))-1`);
+  if (await js<boolean>(page, 'IN_TAURI')) {
+    await expect.poll(() => js<boolean>(page, `__dgT[${i}].sent.some(d=>d.endsWith('\\r')&&!d.startsWith('\\x1b'))`), { timeout: 20_000 }).toBe(true);
+    await js(page, `__dgT[${i}].sent=[];true`);
+  }
+  await put(page, i, screen(realIdle));
+  await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(__dgT[${i}])).box`)).toBe(true);
+  return i;
+}
+/** The window shows a question and the cockpit reads it: the ask lands in the ring through ckApply's own note. */
+async function asks(page: Page, i: number, s: string) {
+  await put(page, i, screen(s));
+  await expect.poll(() => read(page, i)).toBe('waiting');
+}
+const askRows = (page: Page, i: number) => js<boolean[]>(page, `DG.ev.filter(e=>e.k==='ask'&&e.wid===__dgT[${i}].wid).map(e=>e.answered)`);
+
+bodies.push(['an ask keeps no question, option or command text', async (page, errors) => {
   await ready(page);
   await reset(page);
+  await noClaude(page);
   try {
-    const i = await newClaude(page);
-    await js(page, `__dgT[${i}].ag.askKey='["perm","","","q",[],null]';true`);
-    await notify(page, i, 'waiting', 'q');
-    expect(await js<any>(page, '({k:DG.ev[0].k,answered:DG.ev[0].answered})')).toEqual({ k: 'ask', answered: false });
-    await js(page, `dgState(__dgT[${i}],'waiting','working');true`);
-    expect(await js<boolean>(page, 'DG.ev[0].answered')).toBe(true);
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    expect(await askRows(page, i)).toEqual([false]);
+    const ring = await js<string>(page, 'JSON.stringify(DG.ev)');
+    for (const bit of ['git push origin main', 'Push the commit', 'Do you want to proceed', "don't ask again", 'tell Claude what to do'])
+      expect(ring).not.toContain(bit);
+    expect(await js<boolean>(page, `typeof DG.ev[0].askH==='number'&&!('askKey' in DG.ev[0])`)).toBe(true);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['an answer through Helm marks its ask row answered', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    expect(await js<boolean>(page, `ckTryAnswer(__dgT[${i}],__dgT[${i}].ag.askKey,{opt:1})`)).toBe(true);
+    expect(await askRows(page, i)).toEqual([true]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['an answer typed in the terminal marks the row; Esc does not', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    // Esc: the question goes and the window is idle again: no answer was seen, the row stays as it was
+    await asks(page, i, permission);
+    await put(page, i, screen(realIdle));
+    await expect.poll(() => read(page, i)).not.toBe('waiting');
+    expect(await askRows(page, i)).toEqual([false]);
+    // a question answered in the terminal: straight from waiting into work
+    await js(page, 'NS.skew+=11000;true');
+    await asks(page, i, editPermission);
+    await put(page, i, screen(working));
+    await expect.poll(() => read(page, i)).toBe('working');
+    expect(await askRows(page, i)).toEqual([true, false]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a new question 5 s after an answered one is its own row', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    expect(await js<boolean>(page, `ckTryAnswer(__dgT[${i}],__dgT[${i}].ag.askKey,{opt:1})`)).toBe(true);
+    await js(page, 'NS.skew+=5000;true');
+    await asks(page, i, editPermission);
+    expect(await askRows(page, i)).toEqual([false, true]);
   } finally {
     await noClaude(page);
     await reset(page);

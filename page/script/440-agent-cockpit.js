@@ -286,7 +286,7 @@ function ckApply(t,p){
      question and options are still different answers), the question, the options */
   /* what you typed in the tray is yours: the question going away for a moment (Claude starting a turn on its own when a
      background task finished) keeps the picks for it, and the note stays until it is sent (ckAnswer clears both) */
-  const ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;if(ak&&ak!==a.pickKey){a.pickKey=ak;a.picks=[];}}
+  const ak0=a.askKey,ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;if(ak&&ak!==a.pickKey){a.pickKey=ak;a.picks=[];}}
   if(st!==prev){
     a.st=st;a.since=now;clearTimeout(a.doneT);
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}
@@ -309,7 +309,7 @@ function ckApply(t,p){
   /* Nova's pad: the to-dos sent to this window follow it (a state change only) */
   if(a.st!==prev)nsAgentState(t,prev,a.st);
   /* Nova's digest: a question answered marks its row (part 7693) */
-  if(a.st!==prev)dgState(t,prev,a.st);
+  if(a.st!==prev)dgState(t,prev,a.st,ak0);
   /* repaint only when something shown changed */
   if(ckSigOf(a)!==sig0)ckPaint();
 }

@@ -302,6 +302,7 @@ async function ckAnswer(t,ans){
     else{const cur=ask.sel??+ask.opts[0].k,d=want-cur;for(let i=0;i<Math.abs(d);i++)keys.push(d>0?'\x1b[B':'\x1b[A');keys.push('\r');}}
   else{const txt=String(ans.text??ans.opt??'').replace(/[\r\n]+/g,' ').trim();if(!txt)return;keys.push(txt,'\r');}
   a.st='working';a.since=Date.now();a.ask=null;a.src='screen';a.quietUntil=Date.now()+2500;a.answeredKey=a.askKey;a.picks=[];a.note='';a.pickKey='';t.ckFresh='';ckDot(t);ckPaint();
+  dgAnswered(t,a.answeredKey);
   log.info('agents','answered',{kind:ask?.kind||'none',how:ask?.menu?'menu':'text'});
   for(const k of keys){t.sess.write(k);await ckSleep(80);}
   ckSoon(t,500);
