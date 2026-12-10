@@ -14,18 +14,18 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 /* a silenced terminal in cwd (a page expression; the sidebar folder by default) */
 async function newTerm(page: Page, cwd = 'rootPath'): Promise<number> {
   await expect.poll(() => js<boolean>(page, 'tiles.some(t=>t.term)&&typeof tfOutput==="function"'), { timeout: 30_000 }).toBe(true);
-  const i = await js<number>(page, "(()=>{const t=createTerm({cwd:"+cwd+",x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');return tiles.indexOf(t);})()");
+  const i = await js<number>(page, "(()=>{const t=createTerm({cwd:"+cwd+",x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');return (globalThis.__tfT||=[]).push(t)-1;})()");
   await put(page, i, '');
   return i;
 }
 /* the shell's own output (the real one in the app) is dropped before it reaches the screen, so only these writes show */
 /* write to the screen and wait until xterm has parsed it */
 const put = (page: Page, i: number, s: string) =>
-  page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`tiles[${n}]`).rawWrite(x, ok)), [i, s] as [number, string]);
+  page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`__tfT[${n}]`).rawWrite(x, ok)), [i, s] as [number, string]);
 /* the user presses Enter at an idle prompt: type the line, then Enter */
 async function enter(page: Page, i: number, line: string) {
   await put(page, i, line);
-  await js(page, `(()=>{const t=tiles[${i}];t.state='idle';t.term.input('\\r',true);})()`);
+  await js(page, `(()=>{const t=__tfT[${i}];t.state='idle';t.term.input('\\r',true);})()`);
 }
 
 for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
@@ -40,32 +40,32 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await put(page, i, 'PS C:\\x> ');
       await enter(page, i, 'echo one');
       await put(page, i, '\r\none\r\nlast output\r\n');
-      const out = await js<any>(page, `tfOutput(tiles[${i}])`);
+      const out = await js<any>(page, `tfOutput(__tfT[${i}])`);
       expect(out.text.startsWith('PS C:\\x> echo one')).toBe(true);
       expect(out.text.endsWith('last output')).toBe(true);
       expect(out.cmd).toBe('echo one');
       expect(out.fromTop).toBe(false);
       // an Enter typed while the program works does not move the mark
-      await js(page, `(()=>{const t=tiles[${i}];t.state='busy';t.term.input('\\r',true);})()`);
+      await js(page, `(()=>{const t=__tfT[${i}];t.state='busy';t.term.input('\\r',true);})()`);
       await put(page, i, 'later line\r\n');
-      const out2 = await js<any>(page, `tfOutput(tiles[${i}])`);
+      const out2 = await js<any>(page, `tfOutput(__tfT[${i}])`);
       expect(out2.cmd).toBe('echo one');
       expect(out2.text.endsWith('later line')).toBe(true);
     });
 
     t('450 lines: the last 400 are kept and the message says what was left out', async (page) => {
       const i = await newTerm(page);
-      await js(page, `tiles[${i}].term.options.scrollback=5000`);
+      await js(page, `__tfT[${i}].term.options.scrollback=5000`);
       await put(page, i, '$ ');
       await enter(page, i, 'seq 450');
       let s = '\r\n';
       for (let n = 1; n <= 450; n++) s += `row ${n}\r\n`;
       await put(page, i, s);
-      const out = await js<any>(page, `tfOutput(tiles[${i}])`);
+      const out = await js<any>(page, `tfOutput(__tfT[${i}])`);
       expect(out.lines).toBe(400);
       expect(out.dropped).toBe(50);
       expect(out.text.endsWith('row 450')).toBe(true);
-      const msg = await js<string>(page, `tfMessage(tfOutput(tiles[${i}]),'alpha')`);
+      const msg = await js<string>(page, `tfMessage(tfOutput(__tfT[${i}]),'alpha')`);
       expect(msg.startsWith('Output of `seq 450` in alpha:\n```\n(50 earlier lines left out)')).toBe(true);
       expect(msg.endsWith('\n```')).toBe(true);
     });
@@ -77,19 +77,19 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       const long = 'x'.repeat(300);
       const odd = '日本語 😀 C:\\Program Files\\x y';
       await put(page, i, `\r\n${long}\r\n${odd}\r\n`);
-      const out = await js<any>(page, `tfOutput(tiles[${i}])`);
+      const out = await js<any>(page, `tfOutput(__tfT[${i}])`);
       expect(out.lines).toBe(2);
       expect(out.text.split('\n')).toEqual(['$ show', long, odd]);
     });
 
     t('nothing on the alternate screen or before any mark', async (page) => {
       const i = await newTerm(page);
-      expect(await js(page, `tfOutput(tiles[${i}])`)).toBeNull();
+      expect(await js(page, `tfOutput(__tfT[${i}])`)).toBeNull();
       await enter(page, i, '$ vim');
       await put(page, i, '\x1b[?1049h');
-      expect(await js(page, `tfOutput(tiles[${i}])`)).toBeNull();
+      expect(await js(page, `tfOutput(__tfT[${i}])`)).toBeNull();
       await put(page, i, '\x1b[?1049l');
-      expect(await js<boolean>(page, `tfOutput(tiles[${i}])!==null`)).toBe(true);
+      expect(await js<boolean>(page, `tfOutput(__tfT[${i}])!==null`)).toBe(true);
     });
   });
 }
@@ -97,18 +97,18 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
 /* a build's output: three error lines (error TS2339, ERR!, Error ... failed) among plain ones */
 const BUILD = ['$ npm run build', 'compiling', 'src/a.ts(1,1): error TS2339: nope', 'warning only', 'npm ERR! code 1', 'Error: build failed', 'done'];
 const strip = (page: Page, i: number) => js<{ open: boolean; focus: boolean; rows: number; cnt: string; bad: boolean; errs: number[]; ticks: number }>(page,
-  `(()=>{const t=tiles[${i}],f=t.tf||{};return{open:tfIsOpen(t),focus:!!f.inp&&document.activeElement===f.inp,rows:t.term.rows,cnt:f.cnt?.textContent??'',
+  `(()=>{const t=__tfT[${i}],f=t.tf||{};return{open:tfIsOpen(t),focus:!!f.inp&&document.activeElement===f.inp,rows:t.term.rows,cnt:f.cnt?.textContent??'',
     bad:!!f.inp?.classList.contains('bad'),errs:(f.errs||[]).slice(),ticks:f.tk&&!f.tk.hidden?f.tk.querySelectorAll('i').length:0};})()`);
 /* the shell's input is recorded (the shell itself stays silent) */
-const spy = (page: Page, i: number) => js(page, `(()=>{const t=tiles[${i}];t.sent=[];t.sess.write=d=>{t.sent.push(d);};})()`);
-const sent = (page: Page, i: number) => js<string>(page, `tiles[${i}].sent.join('')`);
+const spy = (page: Page, i: number) => js(page, `(()=>{const t=__tfT[${i}];t.sent=[];t.sess.write=d=>{t.sent.push(d);};})()`);
+const sent = (page: Page, i: number) => js<string>(page, `__tfT[${i}].sent.join('')`);
 async function ctrlF(page: Page, i: number) {
-  await js(page, `tiles[${i}].term.focus()`);
+  await js(page, `__tfT[${i}].term.focus()`);
   await page.keyboard.press('Control+KeyF');
 }
 async function openFind(page: Page, i: number) {
   await ctrlF(page, i);
-  await expect.poll(() => js<boolean>(page, `!!tiles[${i}].tf?.addon&&tfIsOpen(tiles[${i}])`), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => js<boolean>(page, `!!__tfT[${i}].tf?.addon&&tfIsOpen(__tfT[${i}])`), { timeout: 10_000 }).toBe(true);
 }
 
 for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
@@ -131,19 +131,19 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await js<boolean>(page, 'INSP.open')).toBe(insp0);
       // Ctrl+F again inside the field selects its text (and is never the browser's find)
       await typeText(page, 'abc');
-      await js(page, `tiles[${i}].tf.inp.setSelectionRange(3,3)`);
+      await js(page, `__tfT[${i}].tf.inp.setSelectionRange(3,3)`);
       await page.keyboard.press('Control+KeyF');
-      expect(await js<number[]>(page, `[tiles[${i}].tf.inp.selectionStart,tiles[${i}].tf.inp.selectionEnd]`)).toEqual([0, 3]);
+      expect(await js<number[]>(page, `[__tfT[${i}].tf.inp.selectionStart,__tfT[${i}].tf.inp.selectionEnd]`)).toEqual([0, 3]);
       expect((await strip(page, i)).focus).toBe(true);
-      expect(await js<number>(page, `tiles[${i}].el.querySelectorAll('.tf-strip').length`)).toBe(1);
+      expect(await js<number>(page, `__tfT[${i}].el.querySelectorAll('.tf-strip').length`)).toBe(1);
       expect(await sent(page, i)).not.toContain('\x06');
       // Send and Copy are there, disabled (with a tooltip) until an Enter in this terminal
-      expect(await js<boolean[]>(page, `[...tiles[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>b.disabled&&!!b.title)`)).toEqual([true, true]);
+      expect(await js<boolean[]>(page, `[...__tfT[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>b.disabled&&!!b.title)`)).toEqual([true, true]);
       await page.keyboard.press('Escape');
       await expect.poll(async () => (await strip(page, i)).open).toBe(false);
       const c = await strip(page, i);
       expect(c.rows).toBe(rows0);
-      expect(await js<boolean>(page, `tiles[${i}].el.querySelector('.xterm').contains(document.activeElement)`)).toBe(true);
+      expect(await js<boolean>(page, `__tfT[${i}].el.querySelector('.xterm').contains(document.activeElement)`)).toBe(true);
       expect(await sent(page, i)).not.toContain('\x06');
     });
 
@@ -159,16 +159,16 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
 
     t('the title bar icon opens and closes it', async (page) => {
       const i = await newTerm(page);
-      await js(page, `tiles[${i}].el.querySelector('.bar .tf-bb').click()`);
-      await expect.poll(() => js<boolean>(page, `!!tiles[${i}].tf?.addon&&tfIsOpen(tiles[${i}])`)).toBe(true);
-      expect(await js(page, `tiles[${i}].el.querySelector('.bar .tf-bb').getAttribute('aria-pressed')`)).toBe('true');
-      await js(page, `tiles[${i}].el.querySelector('.bar .tf-bb').click()`);
+      await js(page, `__tfT[${i}].el.querySelector('.bar .tf-bb').click()`);
+      await expect.poll(() => js<boolean>(page, `!!__tfT[${i}].tf?.addon&&tfIsOpen(__tfT[${i}])`)).toBe(true);
+      expect(await js(page, `__tfT[${i}].el.querySelector('.bar .tf-bb').getAttribute('aria-pressed')`)).toBe('true');
+      await js(page, `__tfT[${i}].el.querySelector('.bar .tf-bb').click()`);
       expect((await strip(page, i)).open).toBe(false);
       // a Claude window has no find icon (one is opened for the check, then closed)
-      const a = await js<number>(page, `tiles.indexOf(openAgent(rootPath))`);
-      expect(await js<string>(page, `tiles[${a}].kind`)).toBe('agent');
-      expect(await js<number>(page, `tiles[${a}].el.querySelectorAll('.tf-bb').length`)).toBe(0);
-      await js(page, `closeTile(tiles[${a}])`);
+      const a = await js<number>(page, `(globalThis.__tfT||=[]).push(openAgent(rootPath))-1`);
+      expect(await js<string>(page, `__tfT[${a}].kind`)).toBe('agent');
+      expect(await js<number>(page, `__tfT[${a}].el.querySelectorAll('.tf-bb').length`)).toBe(0);
+      await js(page, `closeTile(__tfT[${a}])`);
     });
 
     t('find: the count, next and previous, match case, regular expression and a bad pattern', async (page) => {
@@ -178,49 +178,49 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await typeText(page, 'error');
       // "error" without case: the TS line and "Error: build failed"; typing finds from the bottom (the newest first)
       await expect.poll(async () => (await strip(page, i)).cnt).toBe('2 of 2');
-      expect(await js<number>(page, `tiles[${i}].tf.n`)).toBe(2);
+      expect(await js<number>(page, `__tfT[${i}].tf.n`)).toBe(2);
       await page.keyboard.press('Enter');
       await expect.poll(async () => (await strip(page, i)).cnt).toBe('1 of 2');
       await page.keyboard.press('Shift+Enter');
       await expect.poll(async () => (await strip(page, i)).cnt).toBe('2 of 2');
       // the matches are marked (the add-on's decorations)
-      await expect.poll(() => js<number>(page, `tiles[${i}].el.querySelectorAll('.xterm-decoration').length`)).toBeGreaterThan(0);
+      await expect.poll(() => js<number>(page, `__tfT[${i}].el.querySelectorAll('.xterm-decoration').length`)).toBeGreaterThan(0);
       // Alt+C: match case, only the lowercase one
       await page.keyboard.press('Alt+KeyC');
-      expect(await js(page, `tiles[${i}].tf.el.querySelector('[data-tf=case]').getAttribute('aria-pressed')`)).toBe('true');
+      expect(await js(page, `__tfT[${i}].tf.el.querySelector('[data-tf=case]').getAttribute('aria-pressed')`)).toBe('true');
       await expect.poll(async () => (await strip(page, i)).cnt).toBe('1 of 1');
       await page.keyboard.press('Alt+KeyC');
-      expect(await js(page, `tiles[${i}].tf.el.querySelector('[data-tf=case]').getAttribute('aria-pressed')`)).toBe('false');
+      expect(await js(page, `__tfT[${i}].tf.el.querySelector('[data-tf=case]').getAttribute('aria-pressed')`)).toBe('false');
       // Alt+R: a regular expression
       await page.keyboard.press('Alt+KeyR');
-      expect(await js(page, `tiles[${i}].tf.el.querySelector('[data-tf=regex]').getAttribute('aria-pressed')`)).toBe('true');
-      await js(page, `(()=>{const f=tiles[${i}].tf;f.inp.value='ERR!|warn';f.inp.dispatchEvent(new Event('input'));})()`);
+      expect(await js(page, `__tfT[${i}].tf.el.querySelector('[data-tf=regex]').getAttribute('aria-pressed')`)).toBe('true');
+      await js(page, `(()=>{const f=__tfT[${i}].tf;f.inp.value='ERR!|warn';f.inp.dispatchEvent(new Event('input'));})()`);
       await expect.poll(async () => (await strip(page, i)).cnt).toBe('2 of 2');
       // a bad pattern: the field's error state, no toast
       const toast0 = await js<string>(page, `document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''`);
-      await js(page, `(()=>{const f=tiles[${i}].tf;f.inp.value='(err';f.inp.dispatchEvent(new Event('input'));})()`);
+      await js(page, `(()=>{const f=__tfT[${i}].tf;f.inp.value='(err';f.inp.dispatchEvent(new Event('input'));})()`);
       const s = await strip(page, i);
       expect(s.bad).toBe(true);
-      expect(await js(page, `tiles[${i}].tf.inp.getAttribute('aria-invalid')`)).toBe('true');
+      expect(await js(page, `__tfT[${i}].tf.inp.getAttribute('aria-invalid')`)).toBe('true');
       expect(await js<string>(page, `document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''`)).toBe(toast0);
       // nothing found
       await page.keyboard.press('Alt+KeyR');
-      await js(page, `(()=>{const f=tiles[${i}].tf;f.inp.value='zz-nothing-zz';f.inp.dispatchEvent(new Event('input'));})()`);
+      await js(page, `(()=>{const f=__tfT[${i}].tf;f.inp.value='zz-nothing-zz';f.inp.dispatchEvent(new Event('input'));})()`);
       await expect.poll(async () => (await strip(page, i)).cnt).toBe('No results');
     });
 
     t('error lines: a red tick for each, F8 and Shift+F8 move between them', async (page) => {
       const i = await newTerm(page);
       const fill = (n: number) => Array.from({ length: n }, (_, k) => 'line ' + k).join('\r\n');
-      await js(page, `tiles[${i}].term.options.scrollback=5000`);
+      await js(page, `__tfT[${i}].term.options.scrollback=5000`);
       await put(page, i, [BUILD[0], fill(80), BUILD[2], fill(80), BUILD[4], fill(80), BUILD[5], fill(80)].join('\r\n') + '\r\n');
       await openFind(page, i);
       const s = await strip(page, i);
       expect(s.errs.length).toBe(3);
       expect(s.ticks).toBe(3);
-      const shown = (l: number) => js<boolean>(page, `(()=>{const t=tiles[${i}],b=t.term.buffer.active;return ${l}>=b.viewportY&&${l}<b.viewportY+t.term.rows;})()`);
+      const shown = (l: number) => js<boolean>(page, `(()=>{const t=__tfT[${i}],b=t.term.buffer.active;return ${l}>=b.viewportY&&${l}<b.viewportY+t.term.rows;})()`);
       // scrolled to the top first, F8 goes to the first error line, again to the second, Shift+F8 back
-      await js(page, `tiles[${i}].term.scrollToTop()`);
+      await js(page, `__tfT[${i}].term.scrollToTop()`);
       await page.keyboard.press('F8');
       expect(await shown(s.errs[0])).toBe(true);
       await page.keyboard.press('F8');
@@ -228,7 +228,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await shown(s.errs[0])).toBe(false);
       await page.keyboard.press('Shift+F8');
       expect(await shown(s.errs[0])).toBe(true);
-      expect(await js<string>(page, `tiles[${i}].tf.el.querySelector('[data-tf=err] span').textContent`)).toBe('Error 1 of 3');
+      expect(await js<string>(page, `__tfT[${i}].tf.el.querySelector('[data-tf=err] span').textContent`)).toBe('Error 1 of 3');
       // new output while open: rescanned within about a second, never per chunk
       await put(page, i, 'fatal: not a git repository\r\n');
       await expect.poll(async () => (await strip(page, i)).ticks, { timeout: 3000 }).toBe(4);
@@ -276,15 +276,15 @@ async function projects(page: Page): Promise<string[]> {
 const START = "d=>d.endsWith('\\r')&&!d.startsWith('\\x1b')";
 async function started(page: Page, i: number) {
   if (!(await js<boolean>(page, 'IN_TAURI'))) return;
-  await expect.poll(() => js<boolean>(page, `tiles[${i}].sent.some(${START})`), { timeout: 20_000 }).toBe(true);
-  await js(page, `tiles[${i}].sent=[];true`);
+  await expect.poll(() => js<boolean>(page, `__tfT[${i}].sent.some(${START})`), { timeout: 20_000 }).toBe(true);
+  await js(page, `__tfT[${i}].sent=[];true`);
 }
 /* a Claude window in dir, idle at its input box (paste: bracketed paste on, as Claude Code turns it on) */
 async function newClaude(page: Page, dir: string, paste = true): Promise<number> {
-  const i = await js<number>(page, `tiles.indexOf((${OWN})(openAgent(${JSON.stringify(dir)},{cmd:CK.agentCmd(),w:900,h:420})))`);
+  const i = await js<number>(page, `(globalThis.__tfT||=[]).push((${OWN})(openAgent(${JSON.stringify(dir)},{cmd:CK.agentCmd(),w:900,h:420})))-1`);
   await started(page, i);
   await put(page, i, screen(realIdle, paste));
-  await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(tiles[${i}])).box`)).toBe(true);
+  await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(__tfT[${i}])).box`)).toBe(true);
   return i;
 }
 /* a terminal in dir that ran a command with two lines of output, its strip open */
@@ -296,8 +296,8 @@ async function ranBuild(page: Page, dir: string | null): Promise<number> {
   await openFind(page, i);
   return i;
 }
-const message = (page: Page, i: number) => js<string>(page, `tfMessage(tfOutput(tiles[${i}]),ckName(tiles[${i}]))`);
-const click = (page: Page, i: number, k: 'send' | 'copy') => js(page, `tiles[${i}].tf.el.querySelector('[data-tf=${k}]').click()`);
+const message = (page: Page, i: number) => js<string>(page, `tfMessage(tfOutput(__tfT[${i}]),ckName(__tfT[${i}]))`);
+const click = (page: Page, i: number, k: 'send' | 'copy') => js(page, `__tfT[${i}].tf.el.querySelector('[data-tf=${k}]').click()`);
 const menuNames = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.menu .mi .nm')].map(e=>e.textContent)");
 
 for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
@@ -310,7 +310,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
     t('Send and Copy are disabled before any Enter and on the alternate screen', async (page) => {
       const i = await newTerm(page);
       await openFind(page, i);
-      const state = () => js<[boolean, string][]>(page, `[...tiles[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>[b.disabled,b.title])`);
+      const state = () => js<[boolean, string][]>(page, `[...__tfT[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>[b.disabled,b.title])`);
       for (const [off, tip] of await state()) {
         expect(off).toBe(true);
         expect(tip).toContain('Press Enter in this terminal first');
@@ -333,19 +333,19 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       const msg = await message(page, i);
       expect(msg).toBe('Output of `npm run qqbuild` in ' + pname + ':\n```\n$ npm run qqbuild\nqq-secret-out-qq\nbuild done\n```');
       await click(page, i, 'send');
-      await expect.poll(() => wrote(page, `tiles[${c}]`)).toEqual([pasted(msg)]);
+      await expect.poll(() => wrote(page, `__tfT[${c}]`)).toEqual([pasted(msg)]);
       await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
       // Enter is never pressed: nothing more comes
       await page.waitForTimeout(500);
-      expect(await wrote(page, `tiles[${c}]`)).toEqual([pasted(msg)]);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([pasted(msg)]);
       // the Claude window comes to the front with the keys
-      expect(await js<boolean>(page, `front===tiles[${c}]&&tiles[${c}].el.contains(document.activeElement)`)).toBe(true);
+      expect(await js<boolean>(page, `front===__tfT[${c}]&&__tfT[${c}].el.contains(document.activeElement)`)).toBe(true);
       // text already typed in Claude's box: pasted anyway, where the cursor is
       await put(page, c, screen(realIdle.replace('Try "how does <filepath> work?"', 'half typed')));
-      await js(page, `tiles[${c}].ckLine='half typed'`);
-      const r = await js<{ ok?: boolean }>(page, `tfSend(tiles[${i}])`);
+      await js(page, `__tfT[${c}].ckLine='half typed'`);
+      const r = await js<{ ok?: boolean }>(page, `tfSend(__tfT[${i}])`);
       expect(r.ok).toBe(true);
-      expect(await wrote(page, `tiles[${c}]`)).toEqual([pasted(msg), pasted(msg)]);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([pasted(msg), pasted(msg)]);
       // the log has counts only: never the output or the command
       expect(await js<boolean>(page, `log.text().includes('send output')`)).toBe(true);
       expect(await js<boolean>(page, `log.text().includes('qq-secret-out-qq')||log.text().includes('qqbuild')`)).toBe(false);
@@ -357,16 +357,16 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
         const [proj] = await projects(page);
         const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
         const c = await newClaude(page, proj, false);
-        expect(await js<boolean>(page, `tiles[${c}].term.modes.bracketedPasteMode`)).toBe(false);
+        expect(await js<boolean>(page, `__tfT[${c}].term.modes.bracketedPasteMode`)).toBe(false);
         const i = await ranBuild(page, proj);
         const msg = await message(page, i);
         await click(page, i, 'send');
         await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
-        const w = await wrote(page, `tiles[${c}]`);
+        const w = await wrote(page, `__tfT[${c}]`);
         expect(w).toEqual([msg.replace(/\s*\n\s*/g, ' ').trim() + ' ']);
         expect(w[0]).not.toMatch(/[\r\n]/);
         await page.waitForTimeout(500);
-        expect(await wrote(page, `tiles[${c}]`)).toEqual(w);
+        expect(await wrote(page, `__tfT[${c}]`)).toEqual(w);
       });
 
     t('a Claude window showing a question: refused with a toast, nothing written', async (page) => {
@@ -378,9 +378,9 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await click(page, i, 'send');
       await expect.poll(() => toastText(page)).toContain('is asking you something');
       expect(await toastText(page)).toContain('Nothing was typed');
-      expect(await js<string>(page, `tiles[${c}].ag.st`)).toBe('waiting');
+      expect(await js<string>(page, `__tfT[${c}].ag.st`)).toBe('waiting');
       await page.waitForTimeout(500);
-      expect(await wrote(page, `tiles[${c}]`)).toEqual([]);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([]);
     });
 
     t('two Claude windows in the project: the menu lists both, newest first, and the pick gets it', async (page) => {
@@ -395,8 +395,8 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await expect.poll(() => menuNames(page)).toEqual([pname, pname, `Open Claude in ${pname} and send`]);
       // newest first: the second item is the older window
       await page.locator('.menu .mi').nth(1).dispatchEvent('click');
-      await expect.poll(() => wrote(page, `tiles[${c1}]`)).toEqual([pasted(msg)]);
-      expect(await wrote(page, `tiles[${c2}]`)).toEqual([]);
+      await expect.poll(() => wrote(page, `__tfT[${c1}]`)).toEqual([pasted(msg)]);
+      expect(await wrote(page, `__tfT[${c2}]`)).toEqual([]);
       await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
     });
 
@@ -415,7 +415,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
         await expect.poll(() => menuNames(page)).toEqual([`Open Claude in ${pname} and send`]);
         await page.locator('.menu .mi').first().dispatchEvent('click');
         await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(1);
-        expect(await js<boolean>(page, `FS.norm(window.__opened.cwd)===FS.norm(tiles[${i}].cwd)`)).toBe(true);
+        expect(await js<boolean>(page, `FS.norm(window.__opened.cwd)===FS.norm(__tfT[${i}].cwd)`)).toBe(true);
         await expect.poll(() => wrote(page, 'window.__opened'), { timeout: 15_000 }).toEqual([pasted(msg)]);
         await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
       } finally {
@@ -435,8 +435,8 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await click(page, i, 'send');
       await expect.poll(() => menuNames(page)).toEqual([n2, n1, 'Open Claude here and send']);
       await page.locator('.menu .mi').first().dispatchEvent('click');
-      await expect.poll(() => wrote(page, `tiles[${c2}]`)).toEqual([pasted(msg)]);
-      expect(await wrote(page, `tiles[${c1}]`)).toEqual([]);
+      await expect.poll(() => wrote(page, `__tfT[${c2}]`)).toEqual([pasted(msg)]);
+      expect(await wrote(page, `__tfT[${c1}]`)).toEqual([]);
       await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${n2}`);
     });
 
