@@ -109,8 +109,9 @@ test.describe('full screen (app)', { tag: ['@app', '@frame', '@hotkeys'] }, () =
     for (const round of ['as the test window opens', 'the other way round']) {
       const maxBefore = await win(page, 'isMaximized');
       const sizeBefore = await js<number[]>(page, '[innerWidth,innerHeight]');
-      // from inside a terminal: the key is Helm's, the shell never gets it
-      await js(page, "(()=>{window.__f11=[];const t=tiles.find(t=>t.kind==='term');t.term.focus();const d=t.term.onData(d=>window.__f11.push(d));window.__f11off=()=>d.dispose();return 1})()");
+      // from inside a terminal: the key is Helm's, the shell never gets it (the terminal's own replies, a cursor
+      // position report or a focus report while the shell starts, are not keys and are left out)
+      await js(page, "(()=>{window.__f11=[];const t=tiles.find(t=>t.kind==='term');t.term.focus();const d=t.term.onData(d=>{if(!/^\\x1b\\[(\\d+;\\d+R|I|O)$/.test(d))window.__f11.push(d);});window.__f11off=()=>d.dispose();return 1})()");
       await page.keyboard.press('F11');
       await expect.poll(() => win(page, 'isFullscreen'), { message: round }).toBe(true);
       await expect.poll(() => js<boolean>(page, 'FULL.on')).toBe(true);
