@@ -8,7 +8,8 @@ import { lines, permission, realIdle, working } from '../fixtures/tui-samples';
  * clear_done, or a read whose open lines come back only inside an untrusted block); the user through the card (the
  * add field with Enter, nova.cardadd; the tick; the due button's cycle; Send to Claude, which pastes into a Claude
  * window without Enter and then follows that window's state). Kept in canvas-terminal-nova-pad; a broken value starts
- * empty (Review Focus 4). Hebrew and long text wrap inside the card (Review Focus 3); Send to Claude refuses while
+ * empty (Review Focus 4). Keep in a file (the chip menu, padLink) links a Markdown checklist under the sidebar folder:
+ * read before every change and written after, its other lines kept byte for byte, a read error changing nothing. Hebrew and long text wrap inside the card (Review Focus 3); Send to Claude refuses while
  * Claude asks and drops the row's Claude line when the window closes (Review Focus 5). The Claude windows are cut off
  * from their program as in terminal-find.spec.ts (the demo's scripted Claude or the app's fake one): the test draws
  * Claude Code's screens and records what Helm writes. Every test runs in the app and the demo.
@@ -339,6 +340,154 @@ bodies.push(['a broken saved pad starts empty', async (page, errors) => {
     // the next id is new
     await show(page, { add: ['new'] });
     expect(await js<string>(page, 'PAD.items[1].id')).toBe('p4');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** A file under the sidebar folder (made fresh for the test) and what it holds. */
+const padPath = (page: Page, name: string) => js<string>(page, `novaJoin(${JSON.stringify(name)})`);
+const putFile = (page: Page, p: string, text: string) => js(page, `FS.write(${JSON.stringify(p)},${JSON.stringify(text)}).then(()=>true)`);
+const fileText = (page: Page, p: string) => js<string | null>(page, `FS.load(${JSON.stringify(p)}).then(r=>r.text,()=>null)`);
+const link = (page: Page, p: string | null) => js<Answer>(page, `padLink(${JSON.stringify(p)})`);
+const padMenuItem = (page: Page, nm: string) =>
+  page.locator('.menu.on .mi').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) });
+
+bodies.push(['a linked file round-trips its other lines byte for byte', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-roundtrip.md');
+  try {
+    const due = await day(page, 2);
+    const text = `# Sprint\r\n\r\nSome notes, kept as they are.\r\n- [ ] Write the tests\r\n  * [X] Ship it (due ${due})\r\n\r\n## Later\r\n- [ ]\r\n- [ ] Clean up\r\n`;
+    await putFile(page, p, text);
+    expect((await link(page, p)).ok).toBe(true);
+    expect(await js<any>(page, 'PAD.items.map(i=>[i.t,i.done,i.due])')).toEqual([['Write the tests', false, null], ['Ship it', true, due], ['Clean up', false, null]]);
+    // linking an empty pad, opening the card and a read change nothing in the file
+    expect(await fileText(page, p)).toBe(text);
+    await show(page, {}, true);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await expect.poll(() => js<string>(page, `document.querySelector('${CARD} .ns-meta').textContent`)).toBe('2 left · pad-roundtrip.md');
+    expect(await fileText(page, p)).toBe(text);
+    // a tick changes its own line only; the rest stays byte for byte, CRLF kept
+    expect((await show(page, { item: '1', set: 'done' })).said).toBe('Marked done. 1 left.');
+    expect(await fileText(page, p)).toBe(text.replace('- [ ] Write the tests', '- [x] Write the tests'));
+    // the parse and format alone: an untouched text comes back as it was, LF or CRLF
+    for (const t of [text, text.replace(/\r\n/g, '\n'), '', 'no line break at the end', '- [ ] a\n\n\n- [x] b (due 2026-12-12T09:30)'])
+      expect(await js<string>(page, `(()=>{const q=padParse(${JSON.stringify(t)});return padFormat(q.items,q.other);})()`)).toBe(t);
+    // the store keeps the file only
+    expect(await js<any>(page, 'store.get(PAD_KEY)')).toEqual({ file: p });
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a change writes the checklist line, a read error changes nothing', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-new.md');
+  try {
+    // a name without an extension gets .md; a missing file is made on the first change
+    expect((await link(page, 'pad-new')).ok).toBe(true);
+    expect(await js<string>(page, 'PAD.file')).toBe(p);
+    expect(await fileText(page, p)).toBe(null);
+    const due = await day(page, 1);
+    await show(page, { add: ['Buy milk'], due });
+    expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n`);
+    await show(page, { add: ['Call Dana'] });
+    expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n`);
+    // a line added outside Helm shows on the next read
+    await putFile(page, p, `- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n- [ ] From the editor\n`);
+    expect((await show(page)).said).toContain('3 left');
+    // the file cannot be read: nothing changes, the card says so
+    await show(page, {}, true);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await js(page, 'globalThis.__pdLoad=FS.load;FS.load=async()=>{throw new Error("locked")};true');
+    const r = await show(page, { add: ['Lost'] });
+    expect(r.error).toBe('Could not read pad-new.md. Nothing was changed.');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('Could not read pad-new.md. Nothing was changed.');
+    await js(page, 'FS.load=__pdLoad;true');
+    expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n- [ ] From the editor\n`);
+    // read again: the error goes
+    await show(page, { item: '3', set: 'done' });
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toBeHidden();
+    expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n- [x] From the editor\n`);
+    // the log has counts only, never the file's name or a to-do
+    const lg = await js<string>(page, 'log.text()');
+    expect(lg.includes('pad-new')).toBe(false);
+    expect(lg.includes('Buy milk')).toBe(false);
+  } finally {
+    await js(page, 'if(globalThis.__pdLoad){FS.load=__pdLoad;delete globalThis.__pdLoad;}true');
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Keep in Helm unlinks and keeps the items', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-keep.md');
+  try {
+    await putFile(page, p, '# Mine\n- [ ] From the file\n');
+    await show(page, { add: ['From Helm'] }, true);
+    // the chip menu's Keep in a file... turns the card's foot into the file name field; Esc goes back
+    await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
+    await padMenuItem(page, 'Keep in a file...').click();
+    const field = page.locator(`${CARD} input[aria-label="File for the to-dos"]`);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('placeholder', 'TODO.md');
+    await expect(page.locator(`${CARD} input[aria-label="Add a to-do"]`)).toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(field).toBeHidden();
+    await expect(page.locator(CARD)).toHaveCount(1);
+    // again, and Enter links: the file's lines stay, Helm's to-do goes in after them
+    await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
+    await padMenuItem(page, 'Keep in a file...').click();
+    await expect(field).toBeFocused();
+    await typeText(page, 'pad-keep.md');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => js<string | null>(page, 'PAD.file')).toBe(p);
+    await expect(field).toBeHidden();
+    expect(await fileText(page, p)).toBe('# Mine\n- [ ] From the file\n- [ ] From Helm\n');
+    await expect.poll(() => js<string>(page, `document.querySelector('${CARD} .ns-meta').textContent`)).toBe('2 left · pad-keep.md');
+    // Keep in Helm: unlinked, the to-dos stay in Helm's store, the file stays as it was
+    await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
+    await expect(padMenuItem(page, 'Keep in a file...')).toHaveCount(0);
+    await padMenuItem(page, 'Keep in Helm').click();
+    await expect.poll(() => js<string | null>(page, 'PAD.file')).toBe(null);
+    expect(await js<string[]>(page, 'store.get(PAD_KEY).items.map(i=>i.t)')).toEqual(['From the file', 'From Helm']);
+    expect(await js<boolean>(page, "store.get(PAD_KEY).items.every(i=>!('f' in i))")).toBe(true);
+    await expect.poll(() => js<string>(page, `document.querySelector('${CARD} .ns-meta').textContent`)).toBe('2 left');
+    await show(page, { add: ['Only in Helm'] });
+    expect(await fileText(page, p)).toBe('# Mine\n- [ ] From the file\n- [ ] From Helm\n');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a path outside the sidebar folder is refused', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await show(page, { add: ['stay'] });
+    const out = await js<string>(page, 'FS.parent(spRoot())+FS.sep+"outside.md"');
+    const cases = ['../outside.md', 'notes/../../outside.md', '..\\outside.md'];
+    // in the app an absolute path above the sidebar folder too (the demo reads such a name from its folder)
+    if (await js<boolean>(page, 'IN_TAURI')) cases.push(out);
+    for (const c of cases) expect((await link(page, c)).error, c).toBe('The file must be inside the sidebar folder.');
+    expect(await js<string | null>(page, 'PAD.file')).toBe(null);
+    expect(await js<string[]>(page, 'PAD.items.map(i=>i.t)')).toEqual(['stay']);
+    expect(await fileText(page, out)).toBe(null);
+    // the card's field says it and stays open
+    await show(page, {}, true);
+    await js(page, 'padAskFile();true');
+    await typeText(page, '../outside');
+    await page.keyboard.press('Enter');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('The file must be inside the sidebar folder.');
+    await expect(page.locator(`${CARD} input[aria-label="File for the to-dos"]`)).toBeVisible();
   } finally {
     await reset(page);
   }

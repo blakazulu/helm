@@ -84,6 +84,7 @@ function nsOpen(kind,o={}){
   if(c.card){nsFront(c.card);if(o.fresh)nsFresh(c.card);if(o.focus)c.card.focus({preventScroll:true});return;}
   const el=nsCardEl(c);c.card=el;
   nsCardPaint(c);nsFront(el);
+  try{NS_KINDS[kind].open?.();}catch(e){log.warn('nova','surface open failed',{kind:nsKindLog(kind)});}
   NS.layer.append(el);nsChipOn(c,true);nsRender();
   nsLayout();
   if(RM.matches)el.animate([{opacity:0},{opacity:1}],{duration:180});

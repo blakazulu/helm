@@ -8,9 +8,16 @@
    for, a prompt the user sends meanwhile calls it off) and the row then follows that window's state (nsAgentState,
    from ckApply on a state change only). Text is set as text, never as HTML; the card body is .ns-q, so see_helm names
    its controls by their labels only ("Tick to-do 3") and never reads a to-do. Nova hears to-do text only for a read,
-   at most PAD_READ open lines inside novaUntrusted. Logs: pad {op, n} only, never text. */
+   at most PAD_READ open lines inside novaUntrusted. Logs: pad {op, n} only, never text, file names or paths.
+   Keep in a file (the chip menu): the pad links a Markdown checklist under the sidebar folder (padLink; the card's
+   foot turns into a file name field). While linked the store keeps only {file}; the file is read (padRead) when the
+   card opens and before every change and written after it (padWrite), one at a time (padDo, PAD_Q). Lines that are
+   not checklist lines (padParse's other) and checklist lines nothing changed go back byte for byte, line endings
+   kept (padFormat); a read that fails changes nothing and the card says so. */
 const PAD_KEY='canvas-terminal-nova-pad',PAD_MAX=200,PAD_TEXT=300,PAD_READ=5,PAD_PLAN=1600;
-const PAD_DEF=()=>({items:[],file:null,seq:0});
+/* other, src: the linked file's lines that are not to-dos (padParse) and its text as last read or written; err: what
+   the card says when the file could not be read or written; rev: counts changes (padDo writes only after one) */
+const PAD_DEF=()=>({items:[],file:null,seq:0,other:null,src:null,err:null,rev:0});
 let PAD=PAD_DEF();
 /* ids of to-dos whose Send waits for Claude (one at a time per to-do) */
 const PAD_SENDING=new Set();
@@ -54,10 +61,12 @@ function padLoad(){
   const d=PAD_DEF(),reset=()=>log.info('nova','surface',{what:'reset store',kind:'pad'});
   let r;try{r=store.get(PAD_KEY);}catch{r=null;}
   if(r==null){PAD=d;return;}
-  if(typeof r!=='object'||Array.isArray(r)||!Array.isArray(r.items)){reset();PAD=d;return;}
+  /* a linked pad keeps only {file}: its to-dos are in the file */
+  const linked=r&&typeof r==='object'&&!Array.isArray(r)&&r.items===undefined&&typeof r.file==='string'&&!!r.file;
+  if(typeof r!=='object'||Array.isArray(r)||!Array.isArray(r.items)&&!linked){reset();PAD=d;return;}
   let bad=false;
   const ids=new Set();
-  for(const i of r.items){
+  for(const i of r.items||[]){
     if(!padItemOk(i)||ids.has(i.id)){bad=true;continue;}
     ids.add(i.id);
     /* a window id names a window of this run only, so where a to-do went is not kept across a restart */
@@ -71,12 +80,154 @@ function padLoad(){
   if(bad)reset();
   PAD=d;
 }
-function padSave(){store.set(PAD_KEY,PAD);}
+function padSave(){store.set(PAD_KEY,PAD.file?{file:PAD.file}:{items:PAD.items.map(({f,...i})=>i),file:null,seq:PAD.seq});}
 /* after every change: kept, and the chip and an open card repaint in the next frame */
-function padChanged(){padSave();nsPaintSoon('pad');}
+function padChanged(){PAD.rev++;padSave();nsPaintSoon('pad');}
 const padNew=(t,o={})=>({id:'p'+(++PAD.seq),t:String(t).replace(/[\r\n\t]+/g,' ').trim().slice(0,PAD_TEXT),done:false,due:o.due??null,nova:!!o.nova,at:nsClock(),sent:null});
 
-/* ---- names: "3" or "number 3" in the card's order, else the to-do's words (novaPick); two close ones answer the
+/* ---- the pad in a file (Keep in a file...) ---- */
+/* a checklist line: its start (indent and bullet), the box, the text with an optional (due ...) at its end */
+const PAD_LINE=/^(\s*[-*+] )\[([ xX])\] (.*)$/,PAD_DUE_AT=/^(.*?)\s*\(due (\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)\)\s*$/;
+/* a file's text as to-dos ({t, done, due, f: what the line said}) and other: one entry per line, in place, the line
+   with its own ending for every line that is not a to-do (headings, notes, blank lines, the empty last piece after
+   a final line break) and null where a to-do stood. Pure. */
+function padParse(text){
+  const parts=String(text??'').split(/(\r\n|\n)/),items=[],other=[];
+  for(let k=0;k<parts.length;k+=2){
+    const s=parts[k],e=parts[k+1]??'',m=items.length<PAD_MAX?PAD_LINE.exec(s):null;
+    let it=null;
+    if(m){
+      let body=m[3],due=null;const d=PAD_DUE_AT.exec(body);
+      if(d&&padDueOk(d[2])){body=d[1];due=d[2];}
+      const t=body.replace(/\t/g,' ').trim().slice(0,PAD_TEXT),done=m[2]!==' ';
+      if(t)it={t,done,due,f:{raw:s,eol:e,pre:m[1],t,done,due}};
+    }
+    if(it){items.push(it);other.push(null);}else other.push(s+e);
+  }
+  return{items,other};
+}
+/* the same layout back: other lines as they were, the to-dos in the places to-dos stood (a to-do nothing changed is
+   its line as it was), new ones after the last of them (else at the end), the file's own line ending. Pure: an
+   untouched file comes back byte for byte. */
+function padFormat(items,other){
+  const eolOf=s=>s.endsWith('\r\n')?'\r\n':s.endsWith('\n')?'\n':'';
+  let def='';
+  for(const s of other)if(s!=null&&(def=eolOf(s)))break;
+  if(!def)for(const i of items)if(i.f?.eol){def=i.f.eol;break;}
+  def||='\n';
+  const line=i=>{
+    const f=i.f;
+    if(f&&i.t===f.t&&i.done===f.done&&(i.due??null)===f.due)return[f.raw,f.eol];
+    return[(f?.pre??'- ')+'['+(i.done?'x':' ')+'] '+i.t+(i.due?' (due '+i.due+')':''),f?.eol??def];
+  };
+  const out=[];let k=0,last=-1;
+  for(const s of other){
+    if(s==null){if(k<items.length){out.push(line(items[k++]));last=out.length-1;}}
+    else{const e=eolOf(s);out.push([s.slice(0,s.length-e.length),e]);}
+  }
+  if(k<items.length){
+    const end=out.length&&out[out.length-1][0]===''&&out[out.length-1][1]===''?out.length-1:out.length;
+    out.splice(last>=0?last+1:end,0,...items.slice(k).map(line));
+  }
+  /* every line but the last ends with a line break */
+  return out.map(([s,e],n)=>s+(n<out.length-1?e||def:e)).join('');
+}
+/* a file's text: {text}, {missing} (nothing there yet), or {error} (dir: it is a folder) */
+async function padFileText(p){
+  let es;try{es=await FS.list(FS.parent(p));}catch{return{error:true};}
+  const k=FS.norm(p),e=es.find(x=>FS.norm(x.path)===k);
+  if(!e)return{missing:true};
+  if(e.dir)return{error:true,dir:true};
+  try{const r=await FS.load(p);return r.kind==='text'&&!r.lossy?{text:r.text}:{error:true};}catch{return{error:true};}
+}
+/* the file's to-dos become the pad's: one the pad has with the same text keeps its object (id, From Nova, where it
+   went); answers the pad's to-dos the file does not have */
+function padAdopt(q){
+  const pool=PAD.items.slice(),out=[];
+  for(const x of q.items){
+    const k=pool.findIndex(i=>i.t===x.t),o=k>=0?pool.splice(k,1)[0]:{id:'p'+(++PAD.seq),nova:false,at:0,sent:null};
+    Object.assign(o,{t:x.t,done:x.done,due:x.due,f:x.f});out.push(o);
+  }
+  PAD.items=out;PAD.other=q.other;return pool;
+}
+const padCantRead=p=>'Could not read '+baseName(p)+'. Nothing was changed.';
+/* reads the linked file into the pad; a file not there yet keeps the pad as it is (the first change makes it) */
+async function padRead(){
+  const p=PAD.file;if(!p)return{ok:true};
+  const r=await padFileText(p);
+  if(PAD.file!==p)return{error:'pad: the file changed.'};
+  if(r.error){PAD.err=padCantRead(p);nsPaintSoon('pad');log.info('nova','pad',{op:'read failed',n:0});return{error:PAD.err};}
+  PAD.err=null;
+  if(r.missing){PAD.src=null;PAD.other=[''];}
+  else{PAD.src=r.text;padAdopt(padParse(r.text));}
+  nsPaintSoon('pad');
+  return{ok:true};
+}
+/* writes the pad into the linked file (nothing when the text is what the file holds) */
+async function padWrite(){
+  const p=PAD.file;if(!p)return{ok:true};
+  const text=padFormat(PAD.items,PAD.other||['']);
+  if(text===PAD.src)return{ok:true};
+  try{await FS.write(p,text);}
+  catch{PAD.err='Could not write '+baseName(p)+'.';nsPaintSoon('pad');log.info('nova','pad',{op:'write failed',n:0});return{error:PAD.err};}
+  PAD.src=text;PAD.err=null;
+  const q=padParse(text);PAD.other=q.other;q.items.forEach((x,k)=>{if(PAD.items[k])PAD.items[k].f=x.f;});
+  nsPaintSoon('pad');
+  return{ok:true};
+}
+/* one file job at a time */
+let PAD_Q=Promise.resolve();
+function padQueue(fn){const run=PAD_Q.then(fn);PAD_Q=run.catch(()=>{});return run;}
+/* a change: the file read first (a read error refuses it), fn, then the file written when fn changed something */
+function padDo(fn){
+  return padQueue(async()=>{
+    if(PAD.file){const r=await padRead();if(r.error)return r;}
+    const rev=PAD.rev,out=await fn();
+    if(PAD.file&&PAD.rev!==rev&&!out?.error){const w=await padWrite();if(w.error)return w;}
+    return out;
+  });
+}
+const PAD_OUT='The file must be inside the sidebar folder.';
+/* links the pad to a file under the sidebar folder (a relative name is taken from that folder; .md added when the
+   name has no extension) or, with null, unlinks it (Keep in Helm; the to-dos stay). An existing file is read first:
+   its lines stay and the pad's to-dos it does not have go in after its own; a missing one is made on the first
+   change (or now, to hold the pad's to-dos). Answers {ok} or {error} */
+function padLink(path){
+  return padQueue(async()=>{
+    if(path==null){
+      if(!PAD.file)return{ok:true};
+      PAD.file=null;PAD.other=null;PAD.src=null;PAD.err=null;for(const i of PAD.items)delete i.f;
+      padChanged();log.info('nova','pad',{op:'unlink',n:PAD.items.length});
+      return{ok:true};
+    }
+    const raw=String(path).replace(/[\r\n\t]+/g,' ').replace(/^["'`\s]+|["'`\s]+$/g,'');
+    if(!raw)return{error:'Type a file name, like TODO.md.'};
+    if(raw.split(/[\\/]+/).some(x=>/^[. ]+$/.test(x)&&x.includes('..'))||REAL&&/^[a-zA-Z]:(?![\\/])/.test(raw))return{error:PAD_OUT};
+    const p=novaJoin(extOf(raw)?raw:raw+'.md');
+    if(!within(p,spRoot())||isRoot(p))return{error:PAD_OUT};
+    const r=await padFileText(p);
+    if(r.dir)return{error:baseName(p)+' is a folder. Name a file.'};
+    if(r.error)return{error:padCantRead(p)};
+    const was={items:PAD.items.slice(),file:PAD.file,other:PAD.other,src:PAD.src,seq:PAD.seq};
+    for(const i of PAD.items)delete i.f;
+    PAD.file=p;PAD.err=null;
+    let add=PAD.items.length;
+    if(r.missing){PAD.src=null;PAD.other=[''];}
+    else{
+      PAD.src=r.text;const rest=padAdopt(padParse(r.text)).slice(0,Math.max(0,PAD_MAX-PAD.items.length));
+      PAD.items.push(...rest);add=rest.length;
+    }
+    if(add){
+      const w=await padWrite();
+      /* the file could not take the pad's to-dos: nothing changes, so none is lost */
+      if(w.error){Object.assign(PAD,was,{err:null});padChanged();return{error:'Could not write '+baseName(p)+'. Nothing was changed.'};}
+    }
+    padChanged();log.info('nova','pad',{op:'link',n:PAD.items.length});
+    return{ok:true};
+  });
+}
+
+/* ---- names: "3" or "number 3\" in the card's order, else the to-do's words (novaPick); two close ones answer the
    numbers to choose from, never the texts (to-do text reaches Nova only inside an untrusted read) ---- */
 function padFind(ref){
   const s=String(ref??'').trim();
@@ -232,7 +383,8 @@ const PAD_IC={
   check:nsSv('<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2.2"/>'),
   ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),
   mic:nsSv('<rect x="6" y="2" width="4" height="7.5" rx="2"/><path d="M3.8 8a4.2 4.2 0 0 0 8.4 0M8 12.2V14"/>'),
-  cli:nsSv('<path d="M2.5 8h8M7.5 4.5L11 8l-3.5 3.5M13.5 3v10"/>')};
+  cli:nsSv('<path d="M2.5 8h8M7.5 4.5L11 8l-3.5 3.5M13.5 3v10"/>'),
+  file:nsSv('<path d="M4 1.5h5.5L13 5v9a.5.5 0 0 1-.5.5h-8.5A.5.5 0 0 1 3.5 14V2a.5.5 0 0 1 .5-.5z"/><path d="M9.5 1.5V5H13M5.5 8.5h5M5.5 11h3.5"/>')};
 const padEl=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;};
 /* the frame once (the add field keeps its focus and what is typed across repaints), then the ring, the summary and
    the rows */
@@ -241,8 +393,10 @@ function padBody(b){
     b._pd=true;b.classList.add('ns-q');
     b.innerHTML=`<div class="ns-pd-hd"><span class="ns-pd-ring"><svg viewBox="0 0 36 36" aria-hidden="true"><circle class="tr" cx="18" cy="18" r="15.5" pathLength="100"/><circle class="pg" cx="18" cy="18" r="15.5" pathLength="100"/></svg><b></b></span>`+
       `<div class="ns-pd-sum"><b></b><small></small></div></div><ul class="ns-pd-l"></ul>`+
-      `<label class="ns-add"><input type="text" dir="auto" maxlength="${PAD_TEXT}" placeholder="Add a to-do" aria-label="Add a to-do" data-key="nova.cardadd"><span>${PAD_IC.mic}or say it</span></label>`;
-    hkHint(b.querySelector('.ns-add input'));
+      `<p class="ns-pd-err" role="alert" dir="auto" hidden></p>`+
+      `<label class="ns-add"><input type="text" dir="auto" maxlength="${PAD_TEXT}" placeholder="Add a to-do" aria-label="Add a to-do" data-key="nova.cardadd"><span>${PAD_IC.mic}or say it</span></label>`+
+      `<label class="ns-add ns-pd-file" hidden><input type="text" dir="auto" maxlength="400" placeholder="TODO.md" aria-label="File for the to-dos" data-key="nova.cardadd"><span>in the sidebar folder</span></label>`;
+    for(const i of b.querySelectorAll('.ns-add input'))hkHint(i);
     padWire(b);
   }
   padPaint(b);
@@ -264,6 +418,7 @@ function padPaint(b){
   else parts.forEach((p,k)=>{if(k)sm.append(' · ');sm.append(p);});
   const ul=b.querySelector('.ns-pd-l');
   ul.replaceChildren(...PAD.items.map((i,k)=>padRow(i,k+1)));
+  const er=b.querySelector('.ns-pd-err'),et=b._pdErr||PAD.err||'';er.textContent=et;er.hidden=!et;
 }
 function padRow(i,n){
   const li=padEl('li');li.dataset.id=i.id;li.setAttribute('dir','auto');
@@ -293,18 +448,21 @@ function padRow(i,n){
 /* the card's clicks and its add field (once per card body) */
 function padWire(b){
   b.addEventListener('click',e=>{
-    const btn=e.target.closest('[data-pd]'),li=btn?.closest('li'),it=li&&PAD.items.find(i=>i.id===li.dataset.id);if(!it)return;
-    const k=btn.dataset.pd;
+    const btn=e.target.closest('[data-pd]'),li=btn?.closest('li'),id=li?.dataset.id;if(!id||!PAD.items.some(i=>i.id===id))return;
+    const k=btn.dataset.pd,find=()=>PAD.items.find(i=>i.id===id);
     if(k==='tick'){
-      it.done=!it.done;padChanged();log.info('nova','pad',{op:it.done?'done':'open',n:1});
-      /* the tick pops once the row is painted again */
-      if(!RM.matches)requestAnimationFrame(()=>requestAnimationFrame(()=>{
-        const cb=b.querySelector(`li[data-id="${CSS.escape(it.id)}"] .ns-pd-cb`);
-        cb?.animate([{transform:'scale(.8)'},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing});}));
-    }else if(k==='due'){it.due=padCycle(it.due);padChanged();log.info('nova','pad',{op:'due',n:1});}
-    else if(k==='send')padSend(it.id,btn);
+      /* a linked file is read first: the tick applies to that to-do as the file has it now */
+      padDo(()=>{const it=find();if(!it)return{error:'gone'};
+        it.done=!it.done;padChanged();log.info('nova','pad',{op:it.done?'done':'open',n:1});
+        /* the tick pops once the row is painted again */
+        if(!RM.matches)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+          const cb=b.querySelector(`li[data-id="${CSS.escape(id)}"] .ns-pd-cb`);
+          cb?.animate([{transform:'scale(.8)'},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing});}));
+        return{ok:true};}).catch(()=>{});
+    }else if(k==='due')padDo(()=>{const it=find();if(!it)return{error:'gone'};it.due=padCycle(it.due);padChanged();log.info('nova','pad',{op:'due',n:1});return{ok:true};}).catch(()=>{});
+    else if(k==='send')padSend(id,btn);
   });
-  const inp=b.querySelector('.ns-add input');
+  const inp=b.querySelector('.ns-add:not(.ns-pd-file) input'),fin=b.querySelector('.ns-pd-file input');
   /* keys: nova.cardadd
      Enter in the add field adds the to-do; the field keeps the keys for the next one */
   inp.addEventListener('keydown',e=>{
@@ -312,19 +470,54 @@ function padWire(b){
     e.preventDefault();e.stopPropagation();
     const t=inp.value.replace(/[\r\n\t]+/g,' ').trim();if(!t)return;
     if(PAD.items.length>=PAD_MAX){toast('The list holds at most '+PAD_MAX+' to-dos. Clear the done ones first.',4000);return;}
-    const it=padNew(t);PAD.items.push(it);inp.value='';padChanged();log.info('nova','pad',{op:'add',n:1});
-    if(!RM.matches)requestAnimationFrame(()=>requestAnimationFrame(()=>{
-      b.querySelector(`li[data-id="${CSS.escape(it.id)}"]`)?.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:220,easing:NS_OUT});}));
+    inp.value='';
+    padDo(()=>{
+      if(PAD.items.length>=PAD_MAX){toast('The list holds at most '+PAD_MAX+' to-dos. Clear the done ones first.',4000);return{error:'full'};}
+      const it=padNew(t);PAD.items.push(it);padChanged();log.info('nova','pad',{op:'add',n:1});
+      if(!RM.matches)requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        b.querySelector(`li[data-id="${CSS.escape(it.id)}"]`)?.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:220,easing:NS_OUT});}));
+      return{ok:true};
+    }).then(r=>{if(r?.error&&!inp.value)inp.value=t;},()=>{if(!inp.value)inp.value=t;});
   });
+  /* keys: nova.cardadd app.escape
+     the file name field (Keep in a file...): Enter links the pad to that file, Esc goes back to the add field */
+  fin.addEventListener('keydown',e=>{
+    if(e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();padFileMode(b,false,true);return;}
+    if(e.key!=='Enter')return;
+    e.preventDefault();e.stopPropagation();
+    padLink(fin.value).then(r=>{
+      if(r?.error){b._pdErr=r.error;padPaint(b);return;}
+      padFileMode(b,false,true);
+    },()=>{});
+  });
+}
+/* the card's foot: the file name field (on) or the add field; back: the keys go to the add field */
+function padFileMode(b,on,back){
+  const add=b.querySelector('.ns-add:not(.ns-pd-file)'),fl=b.querySelector('.ns-pd-file');if(!add||!fl)return;
+  add.hidden=on;fl.hidden=!on;b._pdErr=null;
+  if(on){const i=fl.querySelector('input');i.value='';i.focus({preventScroll:true});}
+  else if(back)add.querySelector('input').focus({preventScroll:true});
+  padPaint(b);
+}
+/* the chip menu's Keep in a file...: the card opens with its foot as the file name field */
+function padAskFile(){
+  nsOpen('pad');
+  const b=NS.chips.get('pad')?.card?.querySelector('.ns-body');
+  if(b)padFileMode(b,true);
 }
 
 nsReg('pad',{
   title:'To-dos',icon:PAD_IC.pad,color:'var(--yellow)',w:350,
-  label:()=>padLeft()+' left',tip:()=>'To-dos, '+padLeft()+' left',meta:()=>padLeft()+' left',
+  label:()=>padLeft()+' left',tip:()=>'To-dos, '+padLeft()+' left',meta:()=>padLeft()+' left'+(PAD.file?' · '+baseName(PAD.file):''),
   body:b=>padBody(b),
+  /* the chip menu: Keep in a file... or, while linked, Keep in Helm */
+  menu:()=>[PAD.file?[PAD_IC.file,'Keep in Helm',NS_G,()=>{padLink(null).catch(()=>{});}]:[PAD_IC.file,'Keep in a file...',NS_G,()=>padAskFile()]],
+  /* a linked file is read as the card opens */
+  open:()=>{if(PAD.file)padDo(()=>({ok:true})).catch(()=>{});},
   line:'the to-do list. args: add (list), due (YYYY-MM-DD), item (number or words) with set (done, open, remove, due), clear_done',
   params:{type:'object',properties:{add:{type:'array',items:{type:'string'}},due:{type:'string'},item:{type:'string'},set:{type:'string',enum:['done','open','remove','due']},clear_done:{type:'boolean'}}},
-  act:(a,ctx)=>padAct(a,ctx),
+  act:(a,ctx)=>padDo(()=>padAct(a,ctx)),
   /* What Nova did (memory only): what the call did, never a to-do's text */
   nd:a=>Array.isArray(a.add)?'Pad: added '+a.add.length:a.clear_done?'Pad: cleared done':
     a.set?{done:'Pad: marked done',open:'Pad: back on the list',remove:'Pad: removed',due:'Pad: new date'}[a.set]||'Pad':a.due?'Pad: new date':'Pad: read'});

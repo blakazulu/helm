@@ -59,4 +59,7 @@
 .ns-add input::placeholder{color:var(--faint)}
 .ns-add span{display:inline-flex;align-items:center;gap:calc(4px*var(--s));font-size:calc(10px*var(--k));color:var(--faint);white-space:nowrap}
 .ns-add span svg{width:calc(9px*var(--s));height:calc(9px*var(--s))}
+/* Keep in a file: the file name field takes the add field's place; a file that could not be read or written says so */
+.ns-add[hidden],.ns-pd-err[hidden]{display:none}
+.ns-pd-err{margin:calc(8px*var(--s)) 0 0;font-size:calc(10.5px*var(--k));line-height:1.35;color:var(--bad);overflow-wrap:anywhere}
 @media (prefers-reduced-motion:reduce){.ns-pd-cl i{animation:none}.ns-pd-ring .pg,.ns-pd-cb svg{transition:none}}
