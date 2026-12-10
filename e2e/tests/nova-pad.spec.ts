@@ -494,6 +494,77 @@ bodies.push(['a path outside the sidebar folder is refused', async (page, errors
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a removed to-do leaves the others in their own sections', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-sections.md');
+  try {
+    await putFile(page, p, '# A\n- [ ] a1\n- [ ] a2\n# B\n- [ ] b1\n# C\nend\n');
+    expect((await link(page, p)).ok).toBe(true);
+    // a1 goes: b1 stays under B, not one place up under A
+    expect((await show(page, { item: 'a1', set: 'remove' })).said).toBe('Removed.');
+    expect(await fileText(page, p)).toBe('# A\n- [ ] a2\n# B\n- [ ] b1\n# C\nend\n');
+    // clear_done: the done one's line goes, the rest stay where they are; a new one goes after the file's last to-do
+    await show(page, { item: 'a2', set: 'done' });
+    expect((await show(page, { clear_done: true })).said).toBe('Cleared 1 done.');
+    expect(await fileText(page, p)).toBe('# A\n# B\n- [ ] b1\n# C\nend\n');
+    await show(page, { add: ['new one'] });
+    expect(await fileText(page, p)).toBe('# A\n# B\n- [ ] b1\n- [ ] new one\n# C\nend\n');
+    // the same, pure
+    expect(await js<string>(page, `(()=>{const q=padParse('# A\\n- [ ] a1\\n# B\\n- [ ] b1\\n');q.items.splice(0,1);return padFormat(q.items,q.other);})()`))
+      .toBe('# A\n# B\n- [ ] b1\n');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a tick on a long line keeps its whole text', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-long.md');
+  try {
+    const long = 'Long '.repeat(70).trim(); // 349 characters, over the card's 300
+    await putFile(page, p, `- [ ] ${long}\n- [ ] tab\tand  two spaces\n`);
+    expect((await link(page, p)).ok).toBe(true);
+    // the card shows the cut text; the file keeps the whole line
+    expect(await js<number>(page, 'PAD.items[0].t.length')).toBe(300);
+    await show(page, { item: '1', set: 'done' });
+    const due = await day(page, 1);
+    await show(page, { item: '2', set: 'due', due });
+    expect(await fileText(page, p)).toBe(`- [x] ${long}\n- [ ] tab\tand  two spaces (due ${due})\n`);
+    // the same, pure
+    expect(await js<string>(page, `(()=>{const l='x'.repeat(350),q=padParse('- [ ] '+l+'\\n');q.items[0].done=true;return padFormat(q.items,q.other)==='- [x] '+l+'\\n';})()`)).toBe(true);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a link that would pass 200 to-dos is refused and changes nothing', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-full.md');
+  try {
+    // the file: 179 open to-dos and "shared" done; Helm: "shared" open and 50 more, so 30 would not fit
+    const text = Array.from({ length: 179 }, (_, k) => `- [ ] f${k + 1}`).join('\n') + '\n- [x] shared\n';
+    await putFile(page, p, text);
+    await show(page, { add: ['shared'] });
+    await show(page, { add: Array.from({ length: 50 }, (_, k) => `h${k + 1}`) });
+    const before = await js<any>(page, 'PAD.items.map(i=>({id:i.id,t:i.t,done:i.done,nova:i.nova}))');
+    const r = await link(page, p);
+    expect(r.error).toBe("The list holds at most 200 to-dos: 30 of Helm's to-dos would not fit in pad-full.md. Nothing was changed.");
+    expect(await js<string | null>(page, 'PAD.file')).toBe(null);
+    expect(await js<any>(page, 'PAD.items.map(i=>({id:i.id,t:i.t,done:i.done,nova:i.nova}))')).toEqual(before);
+    expect(await js<boolean>(page, "PAD.items.every(i=>!('f' in i))")).toBe(true);
+    expect(await js<number>(page, 'store.get(PAD_KEY).items.length')).toBe(51);
+    expect(await fileText(page, p)).toBe(text);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's pad (app)", { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));

@@ -90,7 +90,8 @@ const padNew=(t,o={})=>({id:'p'+(++PAD.seq),t:String(t).replace(/[\r\n\t]+/g,' '
 const PAD_LINE=/^(\s*[-*+] )\[([ xX])\] (.*)$/,PAD_DUE_AT=/^(.*?)\s*\(due (\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?)\)\s*$/;
 /* a file's text as to-dos ({t, done, due, f: what the line said}) and other: one entry per line, in place, the line
    with its own ending for every line that is not a to-do (headings, notes, blank lines, the empty last piece after
-   a final line break) and null where a to-do stood. Pure. */
+   a final line break) and null where a to-do stood. f keeps the to-do's place (k, its index in other) and its whole
+   text as written (body: t is cut to PAD_TEXT for the card only). Pure. */
 function padParse(text){
   const parts=String(text??'').split(/(\r\n|\n)/),items=[],other=[];
   for(let k=0;k<parts.length;k+=2){
@@ -100,15 +101,22 @@ function padParse(text){
       let body=m[3],due=null;const d=PAD_DUE_AT.exec(body);
       if(d&&padDueOk(d[2])){body=d[1];due=d[2];}
       const t=body.replace(/\t/g,' ').trim().slice(0,PAD_TEXT),done=m[2]!==' ';
-      if(t)it={t,done,due,f:{raw:s,eol:e,pre:m[1],t,done,due}};
+      if(t)it={t,done,due,f:{raw:s,eol:e,pre:m[1],t,done,due,body,k:other.length}};
     }
     if(it){items.push(it);other.push(null);}else other.push(s+e);
   }
   return{items,other};
 }
-/* the same layout back: other lines as they were, the to-dos in the places to-dos stood (a to-do nothing changed is
-   its line as it was), new ones after the last of them (else at the end), the file's own line ending. Pure: an
-   untouched file comes back byte for byte. */
+/* which to-dos stand in which of the file's places (each its own, f.k) and which are new: the file's order is the
+   places in turn, then the new ones */
+function padOrder(items,other){
+  const slot=new Map(),fresh=[];
+  for(const i of items){const k=i.f?.k;if(Number.isInteger(k)&&other[k]===null&&!slot.has(k))slot.set(k,i);else fresh.push(i);}
+  return{slot,fresh,list:[...[...slot.entries()].sort((a,b)=>a[0]-b[0]).map(x=>x[1]),...fresh]};
+}
+/* the same layout back: other lines as they were, each to-do in its own place (a removed one's line goes; one nothing
+   changed is its line as it was; a changed one is rebuilt from its whole text), new ones after the file's last
+   to-do (else at the end), the file's own line ending. Pure: an untouched file comes back byte for byte. */
 function padFormat(items,other){
   const eolOf=s=>s.endsWith('\r\n')?'\r\n':s.endsWith('\n')?'\n':'';
   let def='';
@@ -118,16 +126,17 @@ function padFormat(items,other){
   const line=i=>{
     const f=i.f;
     if(f&&i.t===f.t&&i.done===f.done&&(i.due??null)===f.due)return[f.raw,f.eol];
-    return[(f?.pre??'- ')+'['+(i.done?'x':' ')+'] '+i.t+(i.due?' (due '+i.due+')':''),f?.eol??def];
+    const txt=f&&i.t===f.t&&typeof f.body==='string'?f.body:i.t;
+    return[(f?.pre??'- ')+'['+(i.done?'x':' ')+'] '+txt+(i.due?' (due '+i.due+')':''),f?.eol??def];
   };
-  const out=[];let k=0,last=-1;
-  for(const s of other){
-    if(s==null){if(k<items.length){out.push(line(items[k++]));last=out.length-1;}}
+  const {slot,fresh}=padOrder(items,other),out=[];let at=-1;
+  other.forEach((s,k)=>{
+    if(s==null){const i=slot.get(k);if(i)out.push(line(i));at=out.length;}
     else{const e=eolOf(s);out.push([s.slice(0,s.length-e.length),e]);}
-  }
-  if(k<items.length){
+  });
+  if(fresh.length){
     const end=out.length&&out[out.length-1][0]===''&&out[out.length-1][1]===''?out.length-1:out.length;
-    out.splice(last>=0?last+1:end,0,...items.slice(k).map(line));
+    out.splice(at>=0?at:end,0,...fresh.map(line));
   }
   /* every line but the last ends with a line break */
   return out.map(([s,e],n)=>s+(n<out.length-1?e||def:e)).join('');
@@ -166,6 +175,8 @@ async function padRead(){
 /* writes the pad into the linked file (nothing when the text is what the file holds) */
 async function padWrite(){
   const p=PAD.file;if(!p)return{ok:true};
+  /* the pad in the file's order, so the written to-dos and PAD.items line up again below */
+  PAD.items=padOrder(PAD.items,PAD.other||['']).list;
   const text=padFormat(PAD.items,PAD.other||['']);
   if(text===PAD.src)return{ok:true};
   try{await FS.write(p,text);}
@@ -208,19 +219,28 @@ function padLink(path){
     const r=await padFileText(p);
     if(r.dir)return{error:baseName(p)+' is a folder. Name a file.'};
     if(r.error)return{error:padCantRead(p)};
-    const was={items:PAD.items.slice(),file:PAD.file,other:PAD.other,src:PAD.src,seq:PAD.seq};
+    /* the pad as it was, to put back when the link cannot be made (padAdopt changes the to-dos it matches) */
+    const was={items:PAD.items.slice(),file:PAD.file,other:PAD.other,src:PAD.src,seq:PAD.seq,err:PAD.err},
+      copies=PAD.items.map(i=>({...i}));
+    const back=why=>{
+      was.items.forEach((o,k)=>{for(const key of Object.keys(o))delete o[key];Object.assign(o,copies[k]);});
+      Object.assign(PAD,was);nsPaintSoon('pad');return{error:why};
+    };
     for(const i of PAD.items)delete i.f;
     PAD.file=p;PAD.err=null;
     let add=PAD.items.length;
     if(r.missing){PAD.src=null;PAD.other=[''];}
     else{
-      PAD.src=r.text;const rest=padAdopt(padParse(r.text)).slice(0,Math.max(0,PAD_MAX-PAD.items.length));
+      PAD.src=r.text;const rest=padAdopt(padParse(r.text)),room=Math.max(0,PAD_MAX-PAD.items.length);
+      /* the file and the pad together hold more than PAD_MAX: no link, nothing lost */
+      if(rest.length>room){const n=rest.length-room;
+        return back('The list holds at most '+PAD_MAX+' to-dos: '+n+" of Helm's to-dos would not fit in "+baseName(p)+'. Nothing was changed.');}
       PAD.items.push(...rest);add=rest.length;
     }
     if(add){
       const w=await padWrite();
       /* the file could not take the pad's to-dos: nothing changes, so none is lost */
-      if(w.error){Object.assign(PAD,was,{err:null});padChanged();return{error:'Could not write '+baseName(p)+'. Nothing was changed.'};}
+      if(w.error)return back('Could not write '+baseName(p)+'. Nothing was changed.');
     }
     padChanged();log.info('nova','pad',{op:'link',n:PAD.items.length});
     return{ok:true};
