@@ -4180,3 +4180,57 @@ async fn a_cue_is_never_words_never_a_goodbye_and_never_nudged() {
     r.nova.stop();
     assert_eq!(r.end().await, "stopped");
 }
+
+/// A said line (`nova_say`) is a sample that reads Helm's sentence aloud with `SAMPLE_SYSTEM`,
+/// in the saved voice, never the persona.
+#[tokio::test(start_paused = true)]
+async fn a_said_line_is_a_sample_with_the_read_aloud_rule() {
+    let prefs = NovaPrefs { voice: "kore".into(), persona: "custom".into(), custom: "talk like a pirate".into(), ..NovaPrefs::default() };
+    let (env, mut conns, _) = env_with(&["A"], vec![], prefs);
+    let nova = Arc::new(Nova::default());
+    let spk = FakeSpeaker::new();
+    let st = spk.state.clone();
+    let (run, stop) = start_line_in(&nova, env, "Claude finished in dagi.".into(), Box::new(spk), false).unwrap();
+    assert!(stop.is_none(), "a say claims the slot");
+    assert!(nova.busy());
+    let task = tokio::spawn(run);
+    let mut c = conns.recv().await.unwrap();
+    let setup = c.sent().await;
+    assert_eq!(setup["setup"]["systemInstruction"]["parts"][0]["text"], SAMPLE_SYSTEM);
+    assert_eq!(setup["setup"]["generationConfig"]["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"], "Kore");
+    c.msg(ServerMsg::SetupComplete).await;
+    assert_eq!(c.sent().await["realtimeInput"]["text"], "Claude finished in dagi.");
+    c.msg(ServerMsg::Audio(vec![500; 2400])).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(500).await;
+    st.lock().unwrap().playing = false;
+    assert_eq!(task.await.unwrap(), "goodbye");
+    assert!(!nova.busy());
+    // the log's kind is one of the fixed words, never the string the page sent
+    for k in ["done", "failed", "waiting", "reminder", "timer"] {
+        assert_eq!(say_kind_word(k), k);
+    }
+    assert_eq!(say_kind_word("Claude finished in dagi."), "other");
+}
+
+/// A say never plays beside a talk (unlike Play in Settings, which holds it) nor over a sample.
+#[tokio::test(start_paused = true)]
+async fn a_said_line_is_refused_beside_a_talk() {
+    let nova = Arc::new(Nova::default());
+    assert_eq!(nova.say_ok(), Ok(()));
+    // a sample playing
+    let run = play_kept(&nova, Arc::new(vec![1; 24_000]), Box::new(FakeSpeaker::draining()), None).unwrap();
+    assert_eq!(nova.say_ok(), Err("EBUSY"));
+    let t = tokio::spawn(run);
+    assert!(nova.stop_sample());
+    assert_eq!(t.await.unwrap(), "stopped");
+    assert_eq!(nova.say_ok(), Ok(()));
+    // a talk running: refused and the talk is not held
+    let mut r = rig(vec![]);
+    let _live = r.live().await;
+    assert_eq!(r.nova.say_ok(), Err("EBUSY"));
+    assert!(!r.nova.held(), "a say never holds the talk");
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
+    assert_eq!(r.nova.say_ok(), Ok(()));
+}

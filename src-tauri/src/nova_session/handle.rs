@@ -273,6 +273,12 @@ impl Nova {
         run.is_some() || lock(&self.side).is_some()
     }
 
+    /// Whether a said line (`nova_say`) may play now: never beside a talk (unlike Play in
+    /// Settings, which holds it) nor over a sample. `busy` covers both: a talk holds the slot.
+    pub fn say_ok(&self) -> Result<(), &'static str> {
+        if self.busy() { Err("EBUSY") } else { Ok(()) }
+    }
+
     /// What blocks the wake listener: a sample, or a talk whose microphone is on. A talk whose
     /// microphone is paused (Helm is not in focus) does not: "Hey Nova" then brings Helm to the
     /// front, and the talk listens again with the focus (the user, 2026-12-09).

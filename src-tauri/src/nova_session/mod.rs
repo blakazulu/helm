@@ -2203,13 +2203,51 @@ pub fn start_sample_as(
     warm: bool,
 ) -> Result<(SampleRun, Option<watch::Sender<bool>>), String> {
     let text = sample_text(kind, lang).ok_or("EINVAL: unknown sample")?;
+    let env = line_env(prefs);
+    if kind == "voice" {
+        return start_line_in(nova, env, text.to_string(), spk, warm);
+    }
+    let mode = Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs, &[]), text: text.to_string() };
+    run_sample(nova, env, mode, spk, warm)
+}
+
+/// The app's env for a sample or a said line, with these prefs (the saved microphone kept).
+fn line_env(prefs: NovaPrefs) -> Env {
     let mut env = app_env(false);
     env.prefs = nova::clean_prefs(NovaPrefs { mic: env.prefs.mic.clone(), ..prefs });
-    let mode = if kind == "voice" {
-        Mode::Sample { voice: env.prefs.voice.clone(), system: SAMPLE_SYSTEM.to_string(), text: text.to_string() }
-    } else {
-        Mode::Sample { voice: env.prefs.voice.clone(), system: system_text(&env.prefs, &[]), text: text.to_string() }
-    };
+    env
+}
+
+/// One given line read aloud in `prefs`' voice (`nova_say`, and Play's fixed line): always
+/// `SAMPLE_SYSTEM`, never the persona. `warm` as in `start_sample_as`.
+pub(crate) fn start_line(
+    nova: &Arc<Nova>,
+    text: String,
+    prefs: NovaPrefs,
+    spk: Box<dyn Speaker>,
+    warm: bool,
+) -> Result<(SampleRun, Option<watch::Sender<bool>>), String> {
+    start_line_in(nova, line_env(prefs), text, spk, warm)
+}
+
+pub(super) fn start_line_in(
+    nova: &Arc<Nova>,
+    env: Env,
+    text: String,
+    spk: Box<dyn Speaker>,
+    warm: bool,
+) -> Result<(SampleRun, Option<watch::Sender<bool>>), String> {
+    let mode = Mode::Sample { voice: env.prefs.voice.clone(), system: SAMPLE_SYSTEM.to_string(), text };
+    run_sample(nova, env, mode, spk, warm)
+}
+
+fn run_sample(
+    nova: &Arc<Nova>,
+    env: Env,
+    mode: Mode,
+    spk: Box<dyn Speaker>,
+    warm: bool,
+) -> Result<(SampleRun, Option<watch::Sender<bool>>), String> {
     let (claimed, stop) = if warm {
         let (c, s) = nova.loose();
         (c, Some(s))

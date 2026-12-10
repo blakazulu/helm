@@ -324,6 +324,19 @@ impl MissGuard {
     }
 }
 
+/// A said line's kind for the log (`nova_say`): one of the five fixed words, never the string
+/// the page sent (`other` when it is none of them).
+pub fn say_kind_word(kind: &str) -> &'static str {
+    match kind {
+        "done" => "done",
+        "failed" => "failed",
+        "waiting" => "waiting",
+        "reminder" => "reminder",
+        "timer" => "timer",
+        _ => "other",
+    }
+}
+
 /// A sample's kind for the log: only the known words, never what the page sent.
 pub fn sample_kind_word(kind: &str) -> &'static str {
     match kind {

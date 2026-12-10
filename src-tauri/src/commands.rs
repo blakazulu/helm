@@ -2493,6 +2493,53 @@ pub async fn nova_sample(
     nova_session::sample_result(reason).map(|()| "miss".to_string())
 }
 
+/// One line in Nova's voice outside a talk (Settings > Nova "Tell me when it is done" set to
+/// her voice, a due reminder or timer): the sentence comes from `cue_line`'s fixed table (`lang`
+/// `he` is Hebrew, anything else English; at most 8 window names looked at, each cleaned by
+/// `cue_name`) and plays as a sample with `SAMPLE_SYSTEM` in the saved voice and speaker. Never
+/// cached; one Gemini request a line. Refused with `EBUSY` while a talk or a sample runs (it
+/// never plays beside a talk); `ENOKEY` with no usable key; `EINVAL` for an unknown kind or `n`
+/// 0. Answers `said` when it has played (or was stopped). Sandbox mode plays nothing and answers
+/// `said` after 300 ms. Logs the kind's fixed word, the names' count, ms and the outcome only.
+#[tauri::command]
+pub async fn nova_say(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    kind: String,
+    names: Vec<String>,
+    n: u32,
+    lang: String,
+) -> Result<&'static str, String> {
+    let t0 = Instant::now();
+    let kind_w = nova_session::say_kind_word(&kind);
+    let names: Vec<String> = names.into_iter().take(8).collect();
+    let count = names.len();
+    let r = say_line(state.inner().clone(), &kind, &names, n, &lang).await;
+    // the outcome: `said` or the error's code (`EBUSY`, `ENOKEY`, `EINVAL`, a sample's end word)
+    let outcome = match &r {
+        Ok(w) => w.to_string(),
+        Err(e) => e.split(':').next().unwrap_or("").to_string(),
+    };
+    tracing::info!(area = "nova", kind = kind_w, names = count, ms = t0.elapsed().as_millis() as u64, outcome = outcome.as_str(), "nova say");
+    r
+}
+
+async fn say_line(nova: Arc<nova_session::Nova>, kind: &str, names: &[String], n: u32, lang: &str) -> Result<&'static str, String> {
+    nova.say_ok()?;
+    let text = nova_session::cue_line(kind, names, n, lang)?;
+    if e2e::active() {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        return Ok("said");
+    }
+    // claim(false): a talk that started since `say_ok` refuses it, as a second sample would be
+    // (the accepted gap: one that starts in between is held by it, as by a Play)
+    let (run, _) = blocking(move || {
+        nova_session::start_line(&nova, text, nova::prefs_get(), Box::new(crate::nova_audio::CpalSpeaker::new()), false)
+    })
+    .await??;
+    let reason = tauri::async_runtime::spawn(run).await.map_err(|e| format!("EIO: the sample failed: {e}"))?;
+    nova_session::sample_result(reason).map(|()| "said")
+}
+
 /// Stops the sample playing (Play or Hear it pressed again): never a talk. A Play still waiting
 /// (on a warm-up, the network or the slot) gives up too.
 #[tauri::command]

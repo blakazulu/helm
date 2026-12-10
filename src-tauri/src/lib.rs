@@ -545,6 +545,7 @@ pub fn run() {
             commands::nova_restyle,
             commands::nova_devices,
             commands::nova_sample,
+            commands::nova_say,
             commands::nova_sample_stop,
             commands::nova_sample_warm,
             commands::nova_usage,
