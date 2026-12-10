@@ -52,3 +52,197 @@ function tfMessage(out,project){
   const fence=body.includes('```')?'````':'```';
   return 'Output of '+(out.cmd?'`'+out.cmd+'`':'the last command')+' in '+project+':\n'+fence+'\n'+body+'\n'+fence;
 }
+
+/* ---- find in a terminal's output (round 63 B: a strip docked at the bottom of the terminal window) ----
+   t.tf = {mark (the last Enter, above), el (the strip), addon (xterm's search add-on, loaded on the first find),
+   q, cs, re (the field and its two toggles), errs (the error lines' buffer rows)}. Error lines are scanned when the
+   strip opens, on a find move and at most once a second while it is open and new output came; never per chunk. */
+const TF_ERR=[/\berror\b/i,/ERR!/,/\bfailed\b/i,/Exception\b/,/^Traceback/,/panicked/,/\bfatal\b/i,/\bTS\d{3,5}:/];
+const TF_LIMIT=1000;
+/* the add-on's decorations take #RRGGBB only: Helm's yellow at about 24% over the tile, and the orange current match */
+const TF_DECO={matchBackground:'#4A4219',matchBorder:'#8C7A1E',matchOverviewRuler:'#FFD60A',
+  activeMatchBackground:'#FF9F0A',activeMatchBorder:'#FFB340',activeMatchColorOverviewRuler:'#FF9F0A'};
+const TF_IC={
+  find:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14"/></svg>',
+  prev:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg>',
+  next:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>',
+  err:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.9v3.6M8 11.1h.01"/></svg>',
+  send:'<svg viewBox="0 0 16 16" fill="none" stroke="#D97757" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M8 1.8v12.4M1.8 8h12.4M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8"/></svg>',
+  copy:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="5.5" width="8.5" height="8.5" rx="2"/><path d="M10.5 3.5V3A1.5 1.5 0 0 0 9 1.5H3.5A1.5 1.5 0 0 0 2 3v5.5A1.5 1.5 0 0 0 3.5 10H4"/></svg>',
+  close:'<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>'};
+const tfIsOpen=t=>!!(t?.tf?.el&&!t.tf.el.hidden);
+/* the search icon in a terminal's title bar (left of the state dot) */
+function tfBarBtn(t){
+  const b=document.createElement('button');b.type='button';b.className='tf-bb';b.innerHTML=TF_IC.find;
+  b.dataset.key='term.find';b.dataset.tl='Find in the output';hkHint(b);b.setAttribute('aria-label','Find in the output');b.setAttribute('aria-pressed','false');
+  b.addEventListener('pointerdown',e=>e.stopPropagation());
+  b.addEventListener('click',e=>{e.stopPropagation();if(tfIsOpen(t))tfClose(t);else tfOpen(t);});
+  t.el.querySelector('.bar .state').before(b);t.tfBtn=b;
+}
+/* the strip, built on the first open, kept (hidden) after a close */
+function tfBuild(t){
+  const f=t.tf=t.tf||{};if(f.el)return f;
+  f.q='';f.cs=false;f.re=false;f.errs=[];f.n=0;f.i=-1;
+  const el=document.createElement('div');el.className='tf-strip';el.setAttribute('role','search');el.hidden=true;
+  el.innerHTML=`<div class="tf-box">${TF_IC.find}<input class="tf-q" placeholder="Find in output" spellcheck="false" autocomplete="off" aria-label="Find in terminal" aria-invalid="false"><span class="tf-cnt" aria-live="polite"></span>`+
+    `<button type="button" class="tf-ib tf-tg" data-tf="case" aria-pressed="false" aria-label="Match case"${hkAttrs('tf.case','Match case')}>Aa</button>`+
+    `<button type="button" class="tf-ib tf-tg" data-tf="regex" aria-pressed="false" aria-label="Regular expression"${hkAttrs('tf.regex','Regular expression')}>.*</button></div>`+
+    `<button type="button" class="tf-ib" data-tf="prev" aria-label="Previous match"${hkAttrs('tf.prev','Previous match')}>${TF_IC.prev}</button>`+
+    `<button type="button" class="tf-ib" data-tf="next" aria-label="Next match"${hkAttrs('tf.next','Next match')}>${TF_IC.next}</button>`+
+    `<span class="tf-sep"></span>`+
+    `<button type="button" class="tf-eb" data-tf="err" title="Jump to the next error line (F8, Shift+F8 back)">${TF_IC.err}<span></span></button>`+
+    `<div class="tf-acts">`+
+    `<button type="button" class="tf-act tf-claude" data-tf="send" disabled title="Press Enter in this terminal first: Send takes the output since your last Enter">${TF_IC.send}<span>Send output to Claude</span></button>`+
+    `<button type="button" class="tf-act tf-ghost" data-tf="copy" disabled title="Press Enter in this terminal first: Copy takes the output since your last Enter">${TF_IC.copy}<span>Copy output</span></button>`+
+    `<button type="button" class="tf-ib" data-tf="close" aria-label="Close find"${hkAttrs('tf.close','Close')}>${TF_IC.close}</button></div>`;
+  t.body.querySelector(':scope>.term').after(el);f.el=el;f.inp=el.querySelector('.tf-q');f.cnt=el.querySelector('.tf-cnt');
+  /* the error ticks: a thin layer over the terminal's own scrollbar */
+  const tk=document.createElement('div');tk.className='tf-ticks';tk.hidden=true;t.body.querySelector(':scope>.term').appendChild(tk);f.tk=tk;
+  tk.addEventListener('pointerdown',e=>e.stopPropagation());
+  tk.addEventListener('click',e=>{const i=e.target.closest('i');if(!i)return;e.stopPropagation();tfErrTo(t,+i.dataset.k);});
+  /* typing finds from the bottom (the newest output first); a log line once the typing rests (counts only) */
+  f.inp.addEventListener('input',()=>{f.q=f.inp.value;const t0=performance.now();tfRun(t,-1,true);
+    clearTimeout(f.logT);const ms=Math.round(performance.now()-t0);f.logT=setTimeout(()=>{if(f.q)log.info('term','find',{matches:f.n,ms});},800);});
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-tf]');if(!b||b.disabled)return;const k=b.dataset.tf;
+    if(k==='case'||k==='regex'){tfToggle(t,k==='case'?'cs':'re');f.inp.focus();}
+    else if(k==='prev'||k==='next'){tfFind(t,k==='prev'?-1:1);f.inp.focus();}
+    else if(k==='err')tfErr(t,e.shiftKey?-1:1);
+    else if(k==='close')tfClose(t);});
+  /* keys: tf.next tf.prev tf.case tf.regex tf.err-next tf.err-prev tf.close
+     Only while the field or a strip button has the keys, so the shell never sees them; Enter on a button clicks it. */
+  el.addEventListener('keydown',e=>{
+    const mods=e.ctrlKey||e.metaKey;
+    if(e.key==='Escape'&&!mods&&!e.altKey&&!e.shiftKey)tfClose(t);
+    else if(e.key==='Enter'&&e.target===f.inp&&!mods&&!e.altKey)tfFind(t,e.shiftKey?-1:1);
+    else if(e.altKey&&!mods&&(e.code==='KeyC'||e.code==='KeyR')){tfToggle(t,e.code==='KeyC'?'cs':'re');}
+    else if(e.key==='F8'&&!mods&&!e.altKey)tfErr(t,e.shiftKey?-1:1);
+    else return;
+    e.preventDefault();e.stopPropagation();});
+  return f;
+}
+function tfToggle(t,k){
+  const f=t.tf;f[k]=!f[k];f.el.querySelector(k==='cs'?'[data-tf=case]':'[data-tf=regex]').setAttribute('aria-pressed',String(f[k]));
+  tfRun(t,-1,true);
+}
+/* the count: "3 of 12", "No results", or the field's error state for a bad regular expression (never a toast) */
+function tfCount(t){
+  const f=t.tf,c=f.cnt;
+  f.inp.classList.toggle('bad',!!f.bad);f.inp.setAttribute('aria-invalid',f.bad?'true':'false');
+  let s='',none=false;
+  if(f.bad){s='Bad pattern';none=true;}
+  else if(f.q&&!f.n){s='No results';none=true;}
+  else if(f.q){const all=f.n>=TF_LIMIT?TF_LIMIT+'+':String(f.n);s=f.i>=0?(f.i+1)+' of '+all:all+' matches';}
+  if(c.textContent!==s)c.textContent=s;c.classList.toggle('none',none);
+}
+/* one search: dir -1 from the bottom up, 1 down; fresh starts again from the bottom (a new query or option) */
+function tfRun(t,dir,fresh){
+  const f=t.tf;if(!f)return;
+  f.bad=false;
+  if(f.q&&f.re){try{new RegExp(f.q);}catch{f.bad=true;}}
+  if(!f.addon){tfCount(t);return;}
+  if(!f.q||f.bad){f.addon.clearDecorations();t.term.clearSelection();f.n=0;f.i=-1;tfCount(t);return;}
+  /* fresh: the add-on forgets its last term, so a changed option alone also marks the matches again (0.16 compares the
+     options after it has stored the new ones, so a toggle by itself would keep the old marks and count) */
+  if(fresh){f.addon.clearDecorations();t.term.clearSelection();}
+  const o={regex:f.re,caseSensitive:f.cs,decorations:TF_DECO};
+  try{if(dir<0)f.addon.findPrevious(f.q,o);else f.addon.findNext(f.q,o);}
+  catch{f.bad=true;f.addon.clearDecorations();f.n=0;f.i=-1;}
+  tfCount(t);
+}
+/* Enter, Shift+Enter, the arrows: the next or previous match (and the error lines again if output came) */
+function tfFind(t,dir){
+  const f=t.tf;if(!tfIsOpen(t)||!f.addon)return;
+  const t0=performance.now();if(f.dirty)tfScan(t);
+  tfRun(t,dir<0?-1:1,false);
+  if(f.q&&!f.bad)log.info('term','find',{matches:f.n,ms:Math.round(performance.now()-t0)});
+}
+async function tfOpen(t){
+  if(!t?.term||t.kind!=='term'||!tiles.includes(t))return;
+  const f=tfBuild(t);
+  if(f.el.hidden){
+    f.el.hidden=false;t.tfBtn?.setAttribute('aria-pressed','true');
+    /* the strip comes up like Helm's small panels (160 ms, ease-out; none under reduced motion); the terminal fits once */
+    if(!matchMedia('(prefers-reduced-motion: reduce)').matches){f.el.classList.add('in');void f.el.offsetWidth;f.el.classList.remove('in');}
+    t.onFit();
+  }
+  f.inp.focus({preventScroll:true});f.inp.select();
+  try{await tfLib();}
+  catch(e){log.warn('term','find could not load',{reason:e.message});toast('Find could not load');return;}
+  if(!tfIsOpen(t)||!tiles.includes(t))return;
+  if(!f.addon){f.addon=new SearchAddon.SearchAddon({highlightLimit:TF_LIMIT});t.term.loadAddon(f.addon);
+    f.addon.onDidChangeResults(r=>{f.n=r.resultCount;f.i=r.resultIndex;if(tfIsOpen(t))tfCount(t);});}
+  tfWatch(t,true);tfScan(t);
+  if(f.q)tfRun(t,-1,true);else tfCount(t);
+}
+function tfClose(t,refocus=true){
+  const f=t?.tf;if(!tfIsOpen(t))return;
+  f.el.hidden=true;t.tfBtn?.setAttribute('aria-pressed','false');
+  clearTimeout(f.logT);tfWatch(t,false);tfFlash(t,null);
+  f.addon?.clearDecorations();t.term.clearSelection();
+  f.errs=[];f.eAt=null;f.tk.hidden=true;f.tk.replaceChildren();
+  t.onFit();
+  if(refocus&&tiles.includes(t))t.term.focus();
+}
+/* while the strip is open: new output (or a refit) marks the error lines stale and rescans them at most once a second.
+   The write callback only sets a flag and maybe a timer: no DOM work per chunk. */
+function tfWatch(t,on){
+  const f=t.tf;
+  f.wp?.dispose();f.rs?.dispose();f.wp=f.rs=null;clearTimeout(f.scanT);f.scanT=0;
+  if(!on)return;
+  const soon=()=>{f.dirty=true;if(f.scanT)return;
+    f.scanT=setTimeout(()=>{f.scanT=0;if(tfIsOpen(t)&&tiles.includes(t)&&f.dirty)tfScan(t);},Math.max(0,1000-(performance.now()-(f.scanAt||0))));};
+  f.wp=t.term.onWriteParsed(soon);f.rs=t.term.onResize(soon);
+}
+/* the error lines of the normal buffer (logical lines: wrapped rows joined), then their ticks */
+function tfScan(t){
+  const f=t.tf,b=t.term.buffer.normal,errs=[];
+  f.dirty=false;f.scanAt=performance.now();
+  for(let i=0;i<b.length;i++){
+    const ln=b.getLine(i);if(!ln||ln.isWrapped)continue;
+    let s=ln.translateToString(!b.getLine(i+1)?.isWrapped);
+    for(let j=i+1;j<b.length;j++){const w=b.getLine(j);if(!w?.isWrapped)break;s+=w.translateToString(!b.getLine(j+1)?.isWrapped);}
+    if(s.trim()&&TF_ERR.some(r=>r.test(s)))errs.push(i);
+  }
+  f.errs=errs;f.blen=b.length;
+  if(f.eAt!=null&&!errs.includes(f.eAt))f.eAt=null;
+  tfTicks(t);tfErrLabel(t);
+}
+/* one small red tick per error line, placed by (line / buffer length): rebuilt on a scan only */
+function tfTicks(t){
+  const f=t.tf,n=Math.max(1,f.blen||1);
+  f.tk.replaceChildren(...f.errs.map((l,k)=>{const i=document.createElement('i');i.dataset.k=k;i.style.top=((l+.5)/n*100).toFixed(3)+'%';
+    i.title='Error line '+(k+1)+' of '+f.errs.length;return i;}));
+  f.tk.hidden=!f.errs.length;
+}
+function tfErrLabel(t){
+  const f=t.tf,b=f.el.querySelector('[data-tf=err]'),n=f.errs.length,k=f.eAt!=null?f.errs.indexOf(f.eAt):-1;
+  b.classList.toggle('none',!n);
+  const s=!n?'No errors':k>=0?'Error '+(k+1)+' of '+n:n===1?'1 error':n+' errors';
+  const sp=b.querySelector('span');if(sp.textContent!==s)sp.textContent=s;
+}
+/* F8 / Shift+F8: the next or previous error line, from the last one jumped to, else from what is in view */
+function tfErr(t,dir){
+  const f=t.tf;if(!tfIsOpen(t))return;
+  if(f.dirty||f.blen==null)tfScan(t);
+  const e=f.errs,n=e.length;if(!n){tfErrLabel(t);return;}
+  let k=f.eAt!=null?e.indexOf(f.eAt):-1;
+  if(k>=0)k=(k+(dir<0?-1:1)+n)%n;
+  else{const b=t.term.buffer.normal,top=b.viewportY,bot=top+t.term.rows-1;
+    if(dir<0){k=-1;for(let j=n-1;j>=0;j--)if(e[j]<=bot){k=j;break;}if(k<0)k=n-1;}
+    else{k=e.findIndex(l=>l>=top);if(k<0)k=0;}}
+  tfErrTo(t,k);
+}
+function tfErrTo(t,k){
+  const f=t.tf,line=f.errs[k];if(line==null)return;
+  f.eAt=line;
+  if(t.term.buffer.active.type==='normal'){t.term.scrollToLine(Math.max(0,line-Math.floor(t.term.rows/2)));tfFlash(t,line);}
+  tfErrLabel(t);
+}
+/* the error line just jumped to is tinted red for a moment (an xterm decoration, gone after 900 ms) */
+function tfFlash(t,line){
+  const f=t.tf;clearTimeout(f.flT);f.fl?.dispose();f.flm?.dispose();f.fl=f.flm=null;
+  if(line==null)return;
+  try{const b=t.term.buffer.active,m=t.term.registerMarker(line-(b.baseY+b.cursorY));if(!m)return;
+    f.flm=m;f.fl=t.term.registerDecoration({marker:m,width:t.term.cols,backgroundColor:'#5A1F1B',layer:'bottom'});
+    f.flT=setTimeout(()=>tfFlash(t,null),900);}catch{}
+}

@@ -15,6 +15,8 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   if(agent)ckWindow(t);
   const host=document.createElement('div');host.className='term';t.body.appendChild(host);
   const term=new Terminal({fontFamily:codeFont().css,fontSize:SET.size,lineHeight:1.15,cursorBlink:true,allowTransparency:true,scrollback:SET.history,overviewRuler:{width:8},theme:TERM_THEME,
+    /* the search add-on's match decorations (terminal find) use xterm's decoration API, which is a proposed API */
+    allowProposedApi:true,
     /* links a program prints (OSC 8, as Claude Code does): straight to the browser, no confirm() (xterm's own handler asks,
        then calls window.open, which does nothing in the app) */
     linkHandler:{activate:(e,uri)=>openLink(uri),allowNonHttpProtocols:false}});
@@ -43,7 +45,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
   const tag=document.createElement('span');tag.className='sh';tag.textContent=sh.name;tag.style.color=SHELL_C[shellBase(sh.id)]||'';
   t.el.querySelector('.bar b').after(tag);
   if(t.elevated){const a=document.createElement('span');a.className='adm';a.textContent='ADMIN';a.title='Running as administrator';tag.after(a);}
-  wgChip(t);capWin(t);
+  wgChip(t);capWin(t);if(!agent)tfBarBtn(t);
   sess.onState(s=>setState(t,s));
   /* a "run" command goes in once the shell has printed its first output (after any admin approval) */
   /* each chunk is acknowledged once xterm has parsed it (the Helm app's flow control; elsewhere ack is absent) */
@@ -92,6 +94,11 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     if(agent&&e.key==='@'&&!e.metaKey&&!(e.ctrlKey&&!e.altKey)){
       if(e.type==='keydown'&&!held&&t.state!=='dead'&&!dialogOpen&&!PF.el&&(atPrev===''||/\s/.test(atPrev))){e.preventDefault();atEat=true;spOpen('names',{now:true,mention:t});return false;}
       if(atEat){if(e.type==='keyup')atEat=false;return false;}}
+    /* keys: term.find
+       Ctrl+F in a terminal opens find (round 63 B) and never reaches the shell; on the alternate screen (vim, less,
+       htop) it stays the program's key */
+    if(!agent&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyF'&&term.buffer.active.type==='normal'){
+      if(e.type==='keydown'){e.preventDefault();tfOpen(t);}return false;}
     if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='Slash'&&!'-=+0'.includes(e.key)){e.preventDefault();term.input('');return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     /* Ctrl+C with text selected copies it (as Windows Terminal does); with nothing selected it goes to the shell */

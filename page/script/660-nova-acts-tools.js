@@ -34,7 +34,9 @@ const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone
   'side.all':'selects in the sidebar list','side.toggle':'a click in the sidebar list','side.range':'a click in the sidebar list',
   'side.root':'typing in the folder field; Nova works only inside the sidebar folder','side.purge':'Nova never deletes for good',
   'claude.move':'arrow keys through the Claude list','prev.address':'typing in the preview address',
-  'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do'};
+  'agent.answer':'answers Claude, which only you do','agent.send':'sends your answer to Claude, which only you do',
+  'tf.next':'keys of the find field','tf.prev':'keys of the find field','tf.case':'keys of the find field','tf.regex':'keys of the find field',
+  'tf.err-next':'keys of the find field','tf.err-prev':'keys of the find field','tf.close':'keys of the find field'};
 /* ids that are another id's action (the catalog lists the other one) */
 const NOVA_SAME={'win.fill':'win.max','agent.next-term':'agent.next','win.board-dbl':'win.claude'};
 /* ids a typed tool does (it takes the names the key takes from the selection or the pointer) */
@@ -57,6 +59,7 @@ const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, 
   'app.fullscreen':'Full screen on or off (Helm takes the whole screen; its top bar comes back at the top edge)',
   'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
   'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
+  'term.find':'Open find in a terminal\'s output (text: the words to find)',
   'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
   'file.find':'Search the open PDF','file.next':'Next or previous match of the PDF search','file.page':'Go to page n of the open PDF',
   'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app',
@@ -115,6 +118,7 @@ const NOVA_ACTS={
     prep:x=>novaTermOk(x.t)||(x.t.kind==='agent'?{error:'Nova never pastes into a Claude window. To give Claude text, use send_to_claude.'}:null)},
   'term.ctrlc':{approve:true,verb:x=>x.t.kind==='agent'?'stopping Claude in':'stopping the command in',win:'one',prep:x=>novaTermOk(x.t)||novaClaudeStop(x.t)},
   'term.scroll':{win:'one',dir:['up','down','top','bottom'],prep:x=>novaTermOk(x.t,true)},
+  'term.find':{win:'one',text:true,prep:x=>novaTermOk(x.t,true)||(x.t.kind!=='term'?{error:'Find works in terminals; '+novaWinsSay([x.t])+' is not one.'}:null)},
   'file.save':{need:'file',prep:x=>x.v.dirty?null:{said:'No unsaved changes in '+baseName(x.v.path)+'.'}},
   'file.find':{text:true,need:'pdf'},'file.next':{dir:['next','previous'],need:'pdf'},'file.page':{n:true,needN:'Say which page.',need:'pdf'},
   'file.zoom':{dir:['in','out'],need:'zoom'},'file.zoomfit':{need:'image'},'file.zoom1':{need:'image'},
@@ -257,6 +261,10 @@ const NOVA_RUN={
     return (navigator.clipboard?navigator.clipboard.writeText(s):Promise.reject(new Error('no clipboard'))).then(()=>null,()=>({error:'Copy was blocked'}));},
   'term.paste':x=>Promise.resolve(x.t.clipPaste?.()).then(()=>null),
   'term.ctrlc':x=>{const t=x.t,no=novaTermOk(t)||novaClaudeStop(t);if(no)return no;t.sess.write('\x03');if(t.kind==='agent'){ckTyped(t,'\x03');ckSoon(t,900);}},
+  /* opens the find strip on the named terminal, with the words in its field when Nova was given some */
+  'term.find':x=>{const t=x.t;if(x.named&&(t!==front||away(t)))hkShow(t);
+    return tfOpen(t).then(()=>{const f=t.tf;if(!tfIsOpen(t))return{error:'Find could not open in '+novaWinsSay([t])+'.'};
+      if(x.text){f.inp.value=x.text;f.q=x.text;tfRun(t,-1,true);return{said:f.n?f.n+' matches.':'No results.'};}});},
   'term.scroll':x=>{const tm=x.t.term;if(x.dir==='top')tm.scrollToTop();else if(x.dir==='bottom')tm.scrollToBottom();else tm.scrollPages(x.dir==='up'?-1:1);qsbTermScrolled(x.t);},
   'file.find':x=>{const p=x.p;if(!INSP.open)setInsp(true,null);p.panel?.openSearch?.();
     if(x.text){const inp=p.panel?.querySelector?.('.is-in');if(inp)inp.value=x.text;p.search(x.text);return;}
@@ -296,7 +304,7 @@ const NOVA_TOOLS={
         n:{type:'integer',description:'A number: the window for win.jump (1 to 9), the page for file.page, the result for search.peek'},
         direction:{type:'string',description:'For an action that takes one: next, previous, back, forward, up, down, left, right, in, out, start, end, top, bottom, fold, unfold, minimize or restore'},
         option:{type:'string',description:'For search.toggles: case, word or regex'},
-        text:{type:'string',description:'For file.find: the words to find'}},required:['id']}}),
+        text:{type:'string',description:'For file.find and term.find: the words to find'}},required:['id']}}),
     run:(a,ctx)=>novaAction(a,ctx)},
   /* the user, 2026-12-07: "each open window should get an id and description"; at once, no approval */
   list_windows:{
