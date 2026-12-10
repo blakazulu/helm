@@ -41,6 +41,7 @@
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
     "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through",
+    "@novasurface": "Nova's dock and cards: chips, cards, layout, the show tool, the pad and time",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
   "smoke": "@smoke",
@@ -126,6 +127,7 @@
       { "file": "style/230-dev-servers-and-the-preview-window-round.css", "tags": ["@devservers"] },
       { "file": "style/240-first-run-tour-mockups-onboarding.css", "tags": ["@onboarding"] },
       { "file": "style/250-hold-ctrl-key-tips-round-39-b.css", "tags": ["@hotkeys"] },
+      { "file": "style/260-nova-s-surface-round-65-b.css", "tags": ["@novasurface"] },
       { "file": "body/010-close-style.html", "tags": ["@boot", "@settings"] },
       { "file": "body/020-script-src-lib-xterm-xterm-js.html", "tags": ["@boot"] },
       { "file": "body/030-div-class-app-id-app.html", "tags": ["@boot", "@sidebar", "@rail", "@cockpit"] },
@@ -206,6 +208,7 @@
       { "file": "script/740-the-map-s-entry-new-file.js", "tags": ["@nova", "@sidebar"] },
       { "file": "script/750-the-map-s-entry-replace-in-files.js", "tags": ["@nova", "@replace", "@search"] },
       { "file": "script/760-nova-s-flows-ship-scripts-media.js", "tags": ["@nova", "@ship", "@devservers", "@media"] },
+      { "file": "script/762-nova-s-surface-the-dock-round-65-b.js", "tags": ["@novasurface", "@hotkeys"] },
       { "file": "script/770-drift-a-game-behind-the-windows.js", "tags": ["@drift"] },
       { "file": "script/780-update-check-a-popup-at-the-bottom-left.js", "tags": ["@update"] },
       { "file": "script/790-the-machine-android-jobs-and-watches-rou.js", "tags": ["@machine"] },

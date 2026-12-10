@@ -309,6 +309,8 @@ function novaApply(){
   novaSync();
   /* Nova switched off or held by the tour: the wake word listener holds too */
   novaWakeHold();
+  /* Nova's dock, its tab and cards follow SET.nova */
+  nsApply();
 }
 /* shows or hides Nova and keeps Settings' switch in step; the dots fly into the NOVA AI button or out of it */
 function novaShow(on){
@@ -370,6 +372,8 @@ function novaInit(){
   }catch(e){log.error('nova','could not start',{reason:e?.message??String(e)});}
   /* from now on a change of shown flies */
   NOVA.inited=true;
+  /* Nova's dock and cards: the kept layout (nothing is drawn until a chip comes) */
+  nsInit();
 }
 addEventListener('focus',novaSync);addEventListener('blur',novaSync);document.addEventListener('visibilitychange',novaSync);
 /* back in Helm with Settings > Nova open: the wake word's model files may have been put in their folder meanwhile */

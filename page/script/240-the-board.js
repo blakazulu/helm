@@ -80,7 +80,7 @@ function clampAll(){
   const pull=()=>{for(const t of tiles){if(t.mz)continue;if(t.saved)fillBoard(t);else pullIn(t);}};
   pull();if(boardScroll())pull();boardSize=board.offsetWidth+'x'+board.offsetHeight;
   for(const t of tiles)if(!t.mz)t.onFit();drawLinks();
-  dockPins(true);novaClampAll(true);
+  dockPins(true);novaClampAll(true);nsClampAll();
 }
 /* after a window changed size or place: scrollbars on or off, and filled windows follow the new board size */
 let fitRaf=0;

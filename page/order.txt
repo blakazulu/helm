@@ -24,6 +24,7 @@ style/220-the-machine-android-jobs-and-watches-rou.css
 style/230-dev-servers-and-the-preview-window-round.css
 style/240-first-run-tour-mockups-onboarding.css
 style/250-hold-ctrl-key-tips-round-39-b.css
+style/260-nova-s-surface-round-65-b.css
 body/010-close-style.html
 body/020-script-src-lib-xterm-xterm-js.html
 body/030-div-class-app-id-app.html
@@ -104,6 +105,7 @@ script/730-the-map-s-entries-reopen-terminal-git.js
 script/740-the-map-s-entry-new-file.js
 script/750-the-map-s-entry-replace-in-files.js
 script/760-nova-s-flows-ship-scripts-media.js
+script/762-nova-s-surface-the-dock-round-65-b.js
 script/770-drift-a-game-behind-the-windows.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js
