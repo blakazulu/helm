@@ -290,6 +290,10 @@ pub(super) fn prepare_in(
         s.usage_end();
         s.nova.usage_save();
         drop(slot);
+        // a typed turn still waiting for a setup is gone with the talk
+        if s.typed.take().is_some() {
+            s.typed_resolved("dropped");
+        }
         if has_mic {
             s.emit(NovaEvent::Mic { on: false });
             tracing::info!(area = "nova", floor = round2(s.floor.floor()), "nova noise floor");

@@ -726,6 +726,10 @@ impl Session {
                 // the last rung: a text model and Windows' voice (`nova_text`)
                 Some(Rung::Text(m)) if matches!(self.mode, Mode::Talk) => {
                     self.notice_once("text", nova_ladder::TEXT_TEXT);
+                    // the text rung takes no typed turns: a queued one is gone
+                    if self.typed.take().is_some() {
+                        self.typed_resolved("dropped");
+                    }
                     // a restyle that ends up here: the text rung reads the new style (its voice is
                     // Windows'), so the page hears it is in use
                     if let Some((seq, _)) = self.applying.take() {
@@ -1134,17 +1138,20 @@ impl Session {
                         self.send(link, nova_live::audio_message(&f));
                     }
                 }
-                // then a turn typed while it connected (not once the talk is held or ending)
-                if let Some(t) = self.typed.take()
-                    && matches!(self.mode, Mode::Talk)
-                    && !self.holding
-                    && self.goodbye_at.is_none()
-                {
-                    self.text_send(link, t);
-                }
                 // `thinking`: the text rung's key was refused mid-turn and this is the next key
                 if self.ui.state == "resting" || self.ui.state == "thinking" {
                     self.set_state("listening");
+                }
+                // then a turn typed while it connected (after `listening`, so `thinking` stays);
+                // dropped once the talk is held or ending
+                if let Some(t) = self.typed.take() {
+                    self.sync_hold();
+                    if matches!(self.mode, Mode::Talk) && !self.holding && !self.ending() {
+                        self.text_send(link, t);
+                        self.typed_resolved("sent");
+                    } else {
+                        self.typed_resolved("dropped");
+                    }
                 }
                 // a restyle's fresh connect: the new voice and style are in use, and Nova says so
                 // in one short line
@@ -1810,7 +1817,7 @@ impl Session {
     /// `sent` into the live talk (`text_send`). Helm never cuts her voice for it: Gemini decides.
     fn on_text(&mut self, text: String, link: Option<&Link>) -> &'static str {
         self.sync_hold();
-        if !matches!(self.mode, Mode::Talk) || self.holding || self.goodbye_at.is_some() || self.bye_at.is_some() {
+        if !matches!(self.mode, Mode::Talk) || self.holding || self.ending() {
             return "busy";
         }
         match link {
@@ -1819,17 +1826,33 @@ impl Session {
                 "sent"
             }
             _ => {
-                self.typed = Some(text);
+                // the older one was shown as said: the page hears it is gone
+                if self.typed.replace(text).is_some() {
+                    self.typed_resolved("dropped");
+                }
                 "queued"
             }
         }
+    }
+
+    /// A goodbye is under way (called, counted, or heard and settling): a typed line would be cut
+    /// off with the talk.
+    fn ending(&self) -> bool {
+        self.goodbye_at.is_some() || self.bye_at.is_some() || self.bye_seen.is_some()
+    }
+
+    /// A queued typed turn went (`sent`) or is gone (`dropped`): the page hears it. Logs the word only.
+    pub(super) fn typed_resolved(&mut self, outcome: &'static str) {
+        tracing::info!(area = "nova", outcome, "nova text turn queued");
+        self.emit(NovaEvent::Typed { outcome });
     }
 
     /// Sends a typed turn on the live link. It counts as the user's words of a turn (the guard,
     /// `asked`, the context lines) but never as heard ones (`typed_words`, never `utter`).
     fn text_send(&mut self, link: &Link, text: String) {
         let now = Instant::now();
-        self.send(link, nova_live::text_message(&text));
+        // framed, so it is never taken for Helm's own notes (`TYPED_RULE`)
+        self.send(link, nova_live::text_message(&format!("{TYPED_PREFIX}{text}")));
         self.guard.words();
         self.typed_words.push_str(&text);
         self.typed_words.push(' ');

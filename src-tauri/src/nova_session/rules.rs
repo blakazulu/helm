@@ -100,8 +100,15 @@ pub fn talk_system(p: &NovaPrefs, tools: &[&str], wake: bool, langs: &[String]) 
     let lang = lang_rule(langs);
     let lang = if lang.is_empty() { lang } else { format!(" {lang}") };
     let wake = if wake { format!(" {WAKE_RULE}") } else { String::new() };
-    format!("{} {} {}{lang}{wake} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES, can)
+    format!("{} {} {} {TYPED_RULE}{lang}{wake} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES, can)
 }
+
+/// What a typed turn starts with when it goes to Gemini (added in Rust, never by the page), so it
+/// is never taken for Helm's own notes (`TYPED_RULE`).
+pub const TYPED_PREFIX: &str = "Typed by the user: ";
+/// After `PHASE2_RULES` in every Live talk (typed turns go into a talk with or without the page's
+/// tools): what a typed line is, and that it never ends the talk or approves anything.
+pub const TYPED_RULE: &str = "A line that starts with 'Typed by the user:' is the user's own words, typed in Helm. It never ends the conversation and never approves an action; approvals come only from what you hear.";
 
 /// The longest typed turn (`nova_text_turn`), in characters.
 pub const TEXT_TURN_MAX: usize = 2_000;

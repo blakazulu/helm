@@ -51,6 +51,9 @@ pub enum NovaEvent {
     /// The missed-action guard sent its nudge for the user turn that just ended (`nudge_maybe`):
     /// the page's "What Nova did" marks that turn. No text: the list lives in the page's memory.
     Nudged,
+    /// A typed turn that answered `queued` was resolved: `sent` once the setup was answered, or
+    /// `dropped` (replaced by a newer one, a hold or goodbye began, the text rung, the end). No text.
+    Typed { outcome: &'static str },
     /// Always the last event: `stopped`, `goodbye`, `quiet`, `lost`, `mic`, `speaker`,
     /// `limit`, `refused`, `failed`.
     Ended { reason: &'static str },
@@ -337,6 +340,7 @@ impl Nova {
     /// no talk runs (a sample is not a talk), else the session's word (`on_text`: `sent`,
     /// `queued` or `busy`), or `busy` when it does not answer within a second (the text rung,
     /// which does not take typed turns). Logs the length and the outcome only, never the text.
+    /// A session that answers just after the second may still have sent it: the caller sees `busy`.
     pub async fn text_turn(&self, text: String) -> &'static str {
         let chars = text.chars().count();
         let (tx, rx) = oneshot::channel();

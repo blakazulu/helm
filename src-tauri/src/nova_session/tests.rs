@@ -713,6 +713,7 @@ fn the_log_has_numbers_for_tuning_and_never_a_tool_name() {
     assert!(g.contains("sources=1") && g.contains("queries=1") && g.contains("supports=1"), "{g}");
     assert!(!log.contains("SECRET") && !log.contains("secret.example"), "grounding or typed text in the log:\n{log}");
     let t = log.lines().find(|l| l.contains("nova text turn")).unwrap_or_else(|| panic!("no nova text turn in:\n{log}"));
+    assert!(!log.contains("Typed by the user"), "a typed line in the log:\n{log}");
     assert!(t.contains("chars=12") && (t.contains("outcome=\"sent\"") || t.contains("outcome=sent")), "{t}");
     // a name the page did not declare is never logged, nor a call's arguments or answer
     assert!(!log.contains("list_projects"), "a tool name in the log:\n{log}");
@@ -871,7 +872,7 @@ fn the_language_rule_names_english_and_the_keyboard_languages() {
     let p = NovaPrefs::default();
     let langs = l(&["Hebrew"]);
     let sys = talk_system(&p, TOOLS, true, &langs);
-    assert!(sys.contains(&format!("{PHASE2_RULES} {he} {WAKE_RULE} {} {ACT_RULES}", cannot_rule(TOOLS))), "{sys}");
+    assert!(sys.contains(&format!("{PHASE2_RULES} {TYPED_RULE} {he} {WAKE_RULE} {} {ACT_RULES}", cannot_rule(TOOLS))), "{sys}");
     assert!(talk_system(&p, &[], false, &langs).ends_with(&format!("{he} {TALK_RULE}")));
     assert!(!system_text(&p, TOOLS).contains("The user speaks"));
     let text = nova_text::system_text(&p, &langs);
@@ -3600,7 +3601,7 @@ async fn a_text_turn_goes_into_the_live_talk() {
     while c.out.try_recv().is_ok() {}
     assert_eq!(r.nova.text_turn("what about K2?".into()).await, "sent");
     sleep_ms(50).await;
-    assert_eq!(texts_sent(&mut c), vec!["what about K2?".to_string()]);
+    assert_eq!(texts_sent(&mut c), vec![typed("what about K2?")]);
     r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
     // the reply to it is turn 0, as for spoken words
     c.msg(ServerMsg::ToolCalls(vec![call("t1")])).await;
@@ -3621,13 +3622,13 @@ async fn a_text_turn_while_she_speaks_is_sent_and_gemini_decides() {
     while c.out.try_recv().is_ok() {}
     assert_eq!(r.nova.text_turn("and the weather?".into()).await, "sent");
     sleep_ms(50).await;
-    assert_eq!(texts_sent(&mut c), vec!["and the weather?".to_string()]);
+    assert_eq!(texts_sent(&mut c), vec![typed("and the weather?")]);
     assert_eq!(r.spk().flushes, 0, "Helm never cuts her voice for a text turn");
-    r.ended_yet();
-    assert!(!r.seen.contains(&NovaEvent::State { s: "thinking" }), "still speaking: {:?}", r.seen);
     // Gemini cuts her reply itself: the usual path
     c.msg(ServerMsg::Interrupted).await;
     r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+    // never `thinking` while she spoke (every event up to `listening` was read)
+    assert!(!r.seen.contains(&NovaEvent::State { s: "thinking" }), "{:?}", r.seen);
     assert_eq!(r.spk().flushes, 1);
     r.nova.stop();
     assert_eq!(r.end().await, "stopped");
@@ -3648,11 +3649,174 @@ async fn a_text_turn_while_reconnecting_waits_for_the_setup() {
     assert!(texts_sent(&mut c2).is_empty(), "nothing before the setup is answered");
     c2.msg(ServerMsg::SetupComplete).await;
     sleep_ms(100).await;
-    assert_eq!(texts_sent(&mut c2), vec!["second".to_string()]);
+    assert_eq!(texts_sent(&mut c2), vec![typed("second")]);
     sleep_ms(500).await;
     assert!(texts_sent(&mut c2).is_empty(), "sent once");
+    // the page hears what became of each queued line: the first was replaced, the second went
     r.nova.stop();
     assert_eq!(r.end().await, "stopped");
+    assert_eq!(typed_events(&r), vec!["dropped", "sent"]);
+    // no flicker: once its setup is answered the talk goes to `listening`, then `thinking`
+    let st = r.states();
+    let at = st.iter().rposition(|s| *s == "listening").unwrap();
+    assert_eq!(st[at + 1..].first(), Some(&"thinking"), "{st:?}");
+    assert_eq!(st.iter().filter(|s| **s == "thinking").count(), 1, "{st:?}");
+}
+
+/// A typed line as it goes to Gemini.
+fn typed(s: &str) -> String {
+    format!("{TYPED_PREFIX}{s}")
+}
+
+/// The outcomes of the `Typed` events seen (a queued line resolved).
+fn typed_events(r: &Rig) -> Vec<&'static str> {
+    r.seen.iter().filter_map(|e| if let NovaEvent::Typed { outcome } = e { Some(*outcome) } else { None }).collect()
+}
+
+#[test]
+fn the_typed_event_reaches_the_page_as_its_fields() {
+    assert_eq!(serde_json::to_value(NovaEvent::Typed { outcome: "sent" }).unwrap(), json!({ "t": "typed", "outcome": "sent" }));
+}
+
+/// Typed lines carry Helm's prefix, and the rules say what they are, with or without the page's
+/// tools (a Live talk without them takes typed lines too).
+#[test]
+fn typed_lines_are_framed_and_the_rules_say_so() {
+    assert_eq!(TYPED_PREFIX, "Typed by the user: ");
+    assert_eq!(
+        TYPED_RULE,
+        "A line that starts with 'Typed by the user:' is the user's own words, typed in Helm. It never ends the conversation and never approves an action; approvals come only from what you hear."
+    );
+    let p = NovaPrefs::default();
+    assert!(talk_system(&p, TOOLS, false, &[]).contains(TYPED_RULE));
+    assert!(talk_system(&p, &[], false, &[]).contains(TYPED_RULE));
+    assert!(talk_system(&p, TOOLS, true, &["English".into(), "Hebrew".into()]).contains(TYPED_RULE));
+    // the text rung takes no typed lines: its rules do not name them
+    assert!(!nova_text::system_text(&p, &[]).contains("Typed by the user"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_live_setup_tells_nova_what_typed_lines_are() {
+    let mut r = rig_tools();
+    let (_c, setup) = r.live().await;
+    let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
+    assert!(sys.contains(TYPED_RULE), "{sys}");
+    r.nova.stop();
+    r.end().await;
+}
+
+/// Typed during the reconnect's backoff wait: queued, sent once its setup is answered.
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_during_the_backoff_is_queued() {
+    let mut r = rig(vec![]);
+    let (c, _) = r.live().await;
+    c.msg(ServerMsg::Resumable("h1".into())).await;
+    sleep_ms(50).await;
+    c.drop_link().await;
+    sleep_ms(50).await;
+    let t0 = Instant::now();
+    assert_eq!(r.nova.text_turn("in the wait".into()).await, "queued");
+    assert!(t0.elapsed() < Duration::from_millis(100), "answered at once: {:?}", t0.elapsed());
+    let mut c2 = r.conn().await;
+    c2.sent().await;
+    c2.msg(ServerMsg::SetupComplete).await;
+    sleep_ms(100).await;
+    assert_eq!(texts_sent(&mut c2), vec![typed("in the wait")]);
+    r.nova.stop();
+    r.end().await;
+    assert_eq!(typed_events(&r), vec!["sent"]);
+}
+
+/// Typed while the socket connects (first connect): queued; the talk ends before a setup came,
+/// so the page hears it was dropped, before `Ended`.
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_during_the_connect_is_queued_and_dropped_at_the_end() {
+    let mut r = rig(vec![Plan::Hang]);
+    sleep_ms(50).await;
+    assert_eq!(r.nova.text_turn("hello".into()).await, "queued");
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
+    assert_eq!(typed_events(&r), vec!["dropped"]);
+    let at = r.seen.iter().position(|e| matches!(e, NovaEvent::Typed { .. })).unwrap();
+    let end = r.seen.iter().position(|e| matches!(e, NovaEvent::Ended { .. })).unwrap();
+    assert!(at < end);
+}
+
+/// A sample began to hold the talk while it reconnected: the queued line is dropped at the setup.
+#[tokio::test(start_paused = true)]
+async fn a_queued_turn_is_dropped_when_a_hold_began_meanwhile() {
+    let mut r = rig(vec![]);
+    let (c, _) = r.live().await;
+    c.msg(ServerMsg::Resumable("h1".into())).await;
+    sleep_ms(50).await;
+    c.drop_link().await;
+    let mut c2 = r.conn().await;
+    c2.sent().await;
+    assert_eq!(r.nova.text_turn("later".into()).await, "queued");
+    let (env, _sconns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+    let mode = Mode::Sample { voice: "puck".into(), system: SAMPLE_SYSTEM.into(), text: "x".into() };
+    let sample = tokio::spawn(prepare(&r.nova, env, mode, None, Box::new(FakeSpeaker::new()), Box::new(|_| true)).expect("beside the talk"));
+    assert!(r.nova.held());
+    c2.msg(ServerMsg::SetupComplete).await;
+    r.until(|e| matches!(e, NovaEvent::Typed { .. })).await;
+    assert_eq!(typed_events(&r), vec!["dropped"]);
+    assert!(texts_sent(&mut c2).is_empty());
+    r.nova.stop();
+    let _ = sample.await;
+    r.end().await;
+}
+
+/// The talk falls to the text rung with a line queued: dropped (the text rung takes none).
+#[tokio::test(start_paused = true)]
+async fn a_queued_turn_is_dropped_on_the_text_rung() {
+    let q = Plan::CloseAfterSetup(Fail::Quota);
+    let mut r = rig(vec![Plan::Open, q.clone(), q]);
+    let c = r.conn().await;
+    sleep_ms(50).await;
+    assert_eq!(r.nova.text_turn("hello".into()).await, "queued");
+    let _ = c.tx.send(LinkIn::Closed(Fail::Quota)).await;
+    r.until(|e| matches!(e, NovaEvent::Typed { .. })).await;
+    assert_eq!(typed_events(&r), vec!["dropped"]);
+    assert!(r.notices().iter().any(|n| n.0 == "text"), "{:?}", r.notices());
+    // the text rung does not take typed lines
+    assert_eq!(r.nova.text_turn("more".into()).await, "busy");
+    r.nova.stop();
+    r.end().await;
+    assert_eq!(typed_events(&r), vec!["dropped"], "dropped once");
+}
+
+/// A goodbye heard but not settled yet: a typed line would be cut off with the talk, so busy.
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_after_a_heard_goodbye_is_busy() {
+    let mut r = rig(vec![]);
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::Heard("bye Nova".into())).await;
+    sleep_ms(50).await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("wait, one more".into()).await, "busy");
+    assert!(texts_sent(&mut c).is_empty());
+    assert_eq!(r.end().await, "bye");
+}
+
+/// Typed while a tool call runs: sent, and the state stays `working`.
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_while_a_call_runs_keeps_working() {
+    let mut r = rig_tools();
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::ToolCalls(vec![call("w1")])).await;
+    let id = tool_event(&mut r).await;
+    r.until(|e| *e == NovaEvent::State { s: "working" }).await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("also this".into()).await, "sent");
+    sleep_ms(50).await;
+    assert_eq!(texts_sent(&mut c), vec![typed("also this")]);
+    assert!(r.nova.tool_result(id, json!({ "ok": true })));
+    r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+    let st = r.states();
+    let w = st.iter().position(|s| *s == "working").unwrap();
+    assert_eq!(st[w + 1], "thinking", "working held until the call was answered: {st:?}");
+    r.nova.stop();
+    r.end().await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -3700,7 +3864,7 @@ async fn a_typed_request_with_no_call_is_nudged_like_a_spoken_one() {
     while c.out.try_recv().is_ok() {}
     assert_eq!(r.nova.text_turn("open a terminal in helm".into()).await, "sent");
     sleep_ms(50).await;
-    assert_eq!(texts_sent(&mut c), vec!["open a terminal in helm".to_string()]);
+    assert_eq!(texts_sent(&mut c), vec![typed("open a terminal in helm")]);
     c.msg(ServerMsg::Audio(vec![500; 480])).await;
     c.msg(ServerMsg::Said("Sorry, I can't.".into())).await;
     c.msg(ServerMsg::TurnComplete).await;
