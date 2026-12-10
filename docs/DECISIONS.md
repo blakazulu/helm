@@ -625,3 +625,9 @@ The user picked option C, side by side (`mockups/round60/c-sidebyside.html`, sho
 - **What is sent is the output since the user's last Enter** (the user picked it over shell markers and over "the last N lines"): no shell hooks, so it works in every shell and for a dev server that never ends.
 - **Ctrl+F in a terminal opens find** (the user), as in VS Code's terminal; it no longer reaches the shell as cursor right. Search in files stays Ctrl+Shift+F.
 - Design: `docs/superpowers/specs/2026-12-10-terminal-find-and-send-design.md`.
+
+## Nova's visual surface (round 64, 2026-12-10)
+
+- **The user picked round 64 B, the dock** (`mockups/round64/b-dock.html`): a slim dock with small chips (timer, pad, news and so on) that open into cards. Not A (a column beside Nova) or C (a free pinboard). A card the user asked for opens by itself; a card Nova brings on her own only lands as a chip with a gold ping.
+- **The rule:** Nova says the short version, the card holds the full one; she never reads a list aloud.
+- **Additions the user asked for on top of B:** every card can be moved and resized; the dock's chips can be reordered; the dock can be moved to another edge or place; single chips can be hidden; the whole dock can be hidden (and brought back from Nova's menu and a shortcut). The refined mockup is round 65.
