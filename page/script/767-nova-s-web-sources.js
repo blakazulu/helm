@@ -9,13 +9,14 @@
    opened through nsOpenSource -> openLink(uri, true), so Rust logs no host. Typed turns: nsTypeToNova sends a line
    into the live talk (nova_text_turn) and nsTypeField runs a card's field around it: the text stays in the field until
    the page knows it went out (sent clears it; busy, none and the demo keep it and say why; queued keeps it marked
-   sending until Rust's 'typed' event: sent clears it, dropped gives it back). Typed words never count as a spoken
+   sending until Rust's 'typed' event: sent clears it, dropped leaves it editable with its text). Typed words never count as a spoken
    approval (novaHeard is never called). Logs counts and fixed words only: never a question, answer, title, URI,
    domain, query or typed text. */
 const NG_TURNS=8,NG_SRC=10,NG_SUP=40,NG_Q=5,NG_QLEN=100,NS_TYPE_MAX=2000;
 const NG={turns:new Map()};
-/* wait: typed lines Rust answered 'queued' for, oldest first ({el, text}); each 'typed' event resolves the oldest.
-   early: outcomes of 'typed' events that came before their line's 'queued' answer (the two travel apart) */
+/* wait: typed lines Rust answered 'queued' for, oldest first ({el, text, onDone}); each 'typed' event resolves the
+   oldest. early: {outcome, at} of 'typed' events that came before their line's 'queued' answer (the two travel
+   apart), kept NT_EARLY_MS at most */
 const NT={wait:[],early:[]};
 const NG_URI=/^https?:\/\/\S+$/i,NG_DOMAIN=/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i,NG_REDIRECT='vertexaisearch.cloud.google.com';
 /* a talk's start and end: its sources go, and a typed line still waiting gets its text back */
@@ -108,10 +109,10 @@ function nsTypeSay(outcome){
 }
 /* sends a typed line: sent (in the talk now), queued (the talk is connecting: Rust sends it after the setup and says
    so with a 'typed' event), busy (a sample holds the talk, a goodbye is under way, the text rung, no answer), none (no
-   talk), demo, empty. Sent and queued show it as the user's words (caption and What Nova did); busy, none and demo
-   toast why. Never novaHeard: typed words are no spoken approval. el: the field it came from (nsTypeField), which a
-   queued line marks sending until Rust's 'typed' event */
-async function nsTypeToNova(text,el=null){
+   talk, or it ended while Rust answered), demo, empty. Sent and queued show it as the user's words (caption and What
+   Nova did); busy, none and demo toast why. Never novaHeard: typed words are no spoken approval. el, onDone: the
+   field it came from and its callback (nsTypeField); a queued line marks el sending until Rust's 'typed' event */
+async function nsTypeToNova(text,el=null,onDone=null){
   const t=[...String(text??'').trim()].slice(0,NS_TYPE_MAX).join(''),chars=[...t].length;
   let out;
   if(!t)out='empty';
@@ -130,39 +131,54 @@ async function nsTypeToNova(text,el=null){
     if(turnEnd){novaTurn();NOVA.saidDone=false;}
     novaCaption(t,'You');
   }
-  if(out==='queued'){
-    if(el){el.classList.add('sending');el.readOnly=true;el.setAttribute('aria-busy','true');}
-    NT.wait.push({el,text:String(text??'')});
-    if(NT.early.length)nsTypedDone(NT.early.shift());
-  }
   const say=nsTypeSay(out);if(say)toast(say,4000);
   log.info('nova','typed',{outcome:out,chars});
+  if(out==='queued'){
+    if(el){el.classList.add('sending');el.readOnly=true;el.setAttribute('aria-busy','true');}
+    NT.wait.push({el,text:String(text??''),onDone});
+    const e=nsTypedEarly();if(e)nsTypedDone(e);
+  }
   return out;
 }
-/* a card's field (an input or textarea): its text goes to Nova and stays until the page knows it went out. One line
-   at a time per field: a field marked sending takes no new line (read-only) until Rust's 'typed' event */
-async function nsTypeField(el){
-  if(!el||el.classList.contains('sending')||el.dataset.typing)return'busy';
+/* A card's field (an input or textarea) sends its text to Nova; the text stays until the page knows it went out.
+   Returns the outcome word of nsTypeToNova: sent, queued, busy, none, demo or empty; 'busy' at once, sending nothing,
+   while this field's line is still with Rust (its answer, up to a second, or marked sending). The final state shows
+   on the field itself: sent empties it (unless the user changed it meanwhile); busy, none, demo and empty leave it
+   as it is (with the toast); queued marks it sending (class sending, readOnly, aria-busy) until Rust's 'typed'
+   event: sent empties it, dropped makes it editable again with its text (put back only when the field was emptied
+   meanwhile: any other value is the text itself or the user's own edit, which is never overwritten). o.onDone(word):
+   called once with the final word, never with text: sent, dropped (a queued line that did not go, also at the
+   talk's end), busy, none, demo or empty; so a card need not read classes. Keeping the same field element when the
+   card rebuilds is the card's job: a field taken out of the page is settled all the same, unseen. */
+async function nsTypeField(el,o={}){
+  const done=typeof o.onDone==='function'?o.onDone:null;
+  if(!el||el.classList.contains('sending')||el.dataset.typing){done?.('busy');return'busy';}
   const text=el.value;
-  /* one line at a time while Rust answers (up to a second) */
   el.dataset.typing='1';
-  let out;try{out=await nsTypeToNova(text,el);}finally{delete el.dataset.typing;}
+  let out;try{out=await nsTypeToNova(text,el,done);}finally{delete el.dataset.typing;}
   if(out==='sent'&&el.value===text)el.value='';
+  if(out!=='queued')done?.(out);
   return out;
 }
-/* Rust's 'typed' event: the oldest queued line went (sent: its field empties) or is gone (dropped: the field keeps
-   it, editable again, and says so; quiet at a talk's end) */
+/* the oldest 'typed' outcome that came before its line's queued answer, if it is fresh: typed events carry no id, so
+   one older than NT_EARLY_MS belongs to no line still on its way and is dropped */
+const NT_EARLY_MS=2000;
+function nsTypedPrune(){const now=nsClock();while(NT.early.length&&now-NT.early[0].at>NT_EARLY_MS)NT.early.shift();}
+function nsTypedEarly(){nsTypedPrune();return NT.early.shift()?.outcome??null;}
+/* Rust's 'typed' event: the oldest queued line went (sent: its field empties) or is gone (dropped: the field is
+   editable again and keeps its text, and the toast says so; quiet at a talk's end) */
 function nsTypedDone(outcome,quiet){
-  const w=NT.wait.shift();
   if(outcome!=='sent'&&outcome!=='dropped')outcome='dropped';
+  const w=NT.wait.shift();
   /* no line waits yet: its 'queued' answer is still on the way (quiet: nothing to keep) */
-  if(!w){if(!quiet)NT.early.push(outcome);return;}
-  const {el,text}=w;
+  if(!w){if(!quiet){nsTypedPrune();NT.early.push({outcome,at:nsClock()});}return;}
+  const {el,text,onDone}=w;
   if(el){
     el.classList.remove('sending');el.readOnly=false;el.removeAttribute('aria-busy');
     if(outcome==='sent'){if(el.value===text)el.value='';}
-    else el.value=text;
+    else if(!el.value)el.value=text;
   }
   if(outcome==='dropped'&&!quiet)toast(nsTypeSay('dropped'),4000);
   log.info('nova','typed',{outcome,chars:[...text.trim()].length});
+  try{onDone?.(outcome);}catch{}
 }

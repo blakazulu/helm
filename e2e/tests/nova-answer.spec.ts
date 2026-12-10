@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
  * Nova's answer, part one (slice 2 of Nova's surface, plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md,
@@ -196,12 +197,52 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     // the 'typed' event before the queued answer still settles the field
     await js(page, "__f.value='q3';desktop.helm.novaTextTurn=async()=>{novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});return'queued'};true");
     expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
-    expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending')]")).toEqual(['', false]);
-    // a line still queued at the talk's end gets its text back
-    await js(page, "__f.value='q4';desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();return a};__ans.push('queued');true");
+    expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending'),NT.early.length]")).toEqual(['', false, 0]);
+    await js(page, "desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
+    // a stale early outcome (typed events carry no id) settles no later line: older than NT_EARLY_MS it is dropped
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});true");
+    expect(await js<number>(page, 'NT.early.length')).toBe(1);
+    await js(page, 'NS.skew+=NT_EARLY_MS+500;true');
+    await js(page, "__f.value='q5';__ans.push('queued');true");
     expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
+    expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending'),NT.early.length,NT.wait.length]")).toEqual(['q5', true, 0, 1]);
+    await js(page, "NS.skew=0;novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
+    expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending')]")).toEqual(['q5', false]);
+    // the user's edit while Rust answered is never overwritten when the queued line is dropped (nor cleared when sent)
+    await js(page, "__f.value='q6';desktop.helm.novaTextTurn=async()=>{__f.value='my edit';return'queued'};true");
+    expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
+    expect(await js<unknown[]>(page, "[__f.value,__f.readOnly]")).toEqual(['my edit', false]);
+    await js(page, "__f.value='q7';desktop.helm.novaTextTurn=async()=>{__f.value='other edit';return'queued'};true");
+    expect(await js<string>(page, 'nsTypeField(__f)')).toBe('queued');
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});true");
+    expect(await js<string>(page, '__f.value')).toBe('other edit');
+    await js(page, "desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
+    // onDone: once, with the final word, never with text
+    await js(page, "window.__od=[];window.__odf=w=>__od.push(w);__f.value='q8';__ans.push('queued');true");
+    expect(await js<string>(page, 'nsTypeField(__f,{onDone:__odf})')).toBe('queued');
+    expect(await js<string[]>(page, '__od')).toEqual([]);
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});true");
+    expect(await js<string[]>(page, '__od')).toEqual(['sent']);
+    await js(page, "__od.length=0;__f.value='q9';__ans.push('queued');true");
+    expect(await js<string>(page, 'nsTypeField(__f,{onDone:__odf})')).toBe('queued');
+    expect(await js<string>(page, 'nsTypeField(__f,{onDone:__odf})')).toBe('busy');
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
+    expect(await js<string[]>(page, '__od')).toEqual(['busy', 'dropped']);
+    await js(page, "__od.length=0;__f.value='q10';__ans.push('none');true");
+    expect(await js<string>(page, 'nsTypeField(__f,{onDone:__odf})')).toBe('none');
+    expect(await js<string[]>(page, '__od')).toEqual(['none']);
+    // a line still queued at the talk's end gets its text back (onDone: dropped)
+    await js(page, "__od.length=0;__f.value='q4';__ans.push('queued');true");
+    expect(await js<string>(page, 'nsTypeField(__f,{onDone:__odf})')).toBe('queued');
     await js(page, "novaEnded('stopped');true");
     expect(await js<unknown[]>(page, "[__f.value,__f.classList.contains('sending'),NT.wait.length,NT.early.length]")).toEqual(['q4', false, 0, 0]);
+    expect(await js<string[]>(page, '__od')).toEqual(['dropped']);
+    // a queued answer that comes after the talk ended is none, and nothing waits
+    await js(page, "NOVA.live=true;desktop.helm.novaTextTurn=async()=>{novaEnded('stopped');return'queued'};true");
+    expect(await js<string>(page, "nsTypeToNova('late')")).toBe('none');
+    expect(await js<number>(page, 'NT.wait.length')).toBe(0);
+    await js(page, "desktop.helm.novaTextTurn=async t=>{window.__calls++;const a=__ans.shift();if(a==='throw')throw new Error('x');return a};true");
 
     // no talk: none, without asking Rust
     const n0 = await js<number>(page, '__calls');
@@ -209,28 +250,39 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
     expect(await js<string>(page, "nsTypeToNova('x')")).toBe('none');
     expect(await js<number>(page, '__calls')).toBe(n0);
 
-    // an approval waiting: typing its phrase approves nothing
+    // an approval waiting, with the gate open (Nova spoke after the request and has been quiet NOVA_QUIET_MS, as
+    // novaHeard needs): typing its phrase approves nothing; the same phrase heard does
     const box = path.join(sandbox!, 'nova-typed');
-    const name = 'typed-' + Date.now() + '.txt';
+    const stem = 'typed-' + Date.now(), name = stem + '.txt';
     fs.mkdirSync(box, { recursive: true });
     fs.writeFileSync(path.join(box, name), 'x\n');
-    await js(page, 'NOVA.live=true;NAP.apr=null;true');
+    await js(page, 'NOVA.live=true;NAP.apr=null;NAP.cap=null;NAP.talking=false;true');
     const del = JSON.stringify({ action: 'delete', items: ['nova-typed/' + name] });
     const ask = await js<{ needs_approval?: boolean; phrase?: string }>(page, `novaRunTool('files',${del})`);
     expect(ask.needs_approval).toBe(true);
+    await js(page, "novaSpoke('speaking');novaSpoke('listening');true");
+    expect(await js<boolean>(page, 'NAP.talkEnd>NAP.apr.at')).toBe(true);
+    await expect.poll(() => js<boolean>(page, 'performance.now()-NAP.talkEnd>=NOVA_QUIET_MS')).toBe(true);
     await js(page, "__ans.push('sent');true");
     expect(await js<string>(page, `nsTypeToNova(${JSON.stringify(ask.phrase)})`)).toBe('sent');
     expect(await js<boolean>(page, '!!NAP.apr&&NAP.apr.ok')).toBe(false);
     const again = await js<{ error?: string; needs_approval?: boolean }>(page, `novaRunTool('files',${del})`);
     expect(again.error ?? '').toContain('I did not hear the approval');
     expect(fs.existsSync(path.join(box, name))).toBe(true);
+    // the control: the same phrase spoken (Rust's 'heard' event) approves it, and the call runs
+    await js(page, `novaEvent(NOVA.sess,{t:'heard',text:${JSON.stringify(ask.phrase)},done:true});true`);
+    expect(await js<boolean>(page, '!!NAP.apr&&NAP.apr.ok')).toBe(true);
+    const ran = await js<{ ok?: boolean; error?: string }>(page, `novaRunTool('files',${del})`);
+    expect(ran.error).toBeUndefined();
+    await expect.poll(() => fs.existsSync(path.join(box, name))).toBe(false);
+    expect(takeFromRecycleBin(box, stem)).toBe(1);
 
     // no log line holds the typed text or the phrase
     const logs = await js<string>(page, 'log.text()');
     expect(logs).not.toContain(SECRET);
     expect(logs).not.toContain(ask.phrase!);
   } finally {
-    await js(page, "desktop.helm.novaTextTurn=window.__tt;novaCaption=window.__nc;NOVA.live=false;NAP.apr=null;window.__f?.remove();true");
+    await js(page, "desktop.helm.novaTextTurn=window.__tt;novaCaption=window.__nc;NOVA.live=false;NAP.apr=null;NS.skew=0;window.__f?.remove();true");
   }
   expect(errors).toEqual([]);
 }]);
