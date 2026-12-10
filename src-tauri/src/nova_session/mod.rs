@@ -159,7 +159,7 @@ const DIAG_EVERY: Duration = Duration::from_secs(10);
 /// Google heard the user's words and nothing came back (no reply, no call) this long after
 /// the last of them: `nova turn without reply`.
 const NO_REPLY: Duration = Duration::from_secs(8);
-/* The stall watchdog (2026-12-08, docs/NOVA-ROADMAP.md "Now" 1): a half-dead link takes what is
+/* The stall watchdog (2026-12-08, docs/ROADMAP.md "Now" 1): a half-dead link takes what is
    sent and never answers, and nothing fails. `STALL_WAIT` after the user's last words reached
    the link (at least `STALL_VOICE` of voice since Google's last frame), or after a tool answer or
    a text Helm sent, with no frame of any kind from Google since: the link is dropped and the

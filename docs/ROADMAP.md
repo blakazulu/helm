@@ -1,85 +1,121 @@
 # Roadmap
 
-What to add to Helm next, based on how the user actually works. Built from every Claude Code session on this PC (about 420 session files across 50 projects, 2026-09-14 to 2026-11-26): 4,056 typed prompts plus the shell commands Claude ran for them. Counts below are approximate.
+Everything still to build in Helm and Nova, in one file. The user triaged every open item on 2026-12-10: **Now** (all of it gets built, in the batch order below), **Later**, **Never**. Done work is not listed; it lives in `CHANGELOG.md`, `docs/DECISIONS.md` and git history (the older `NOVA-ROADMAP.md` and `TODO.md` were folded into this file and removed on 2026-12-10). Size: **S** a day or less, **M** a few days, **L** a week or more.
 
-Prior art: the user's own `watch` mod for Claude Code (`~/.claude/mods/watch`) already does several of these inside one Claude session (waiting questions with answers, a ship button, CI, deploys, running items, machine stats, crons). Helm should do the same across all projects and sessions at once. Its `waiting.ts` reads a reply with a model call, so the cockpit reads Claude Code's screen instead; its ship request shaped Hand to Claude.
+The manual checks that used to be in `TODO.md` (install, UAC, Explorer clipboard, drag and drop, real Claude Code, Ship with a real remote, notifications, GPU presets, Android, scheduled tasks, dev servers, video, Spotlight, installer shortcut, minimize, terminal find and Send) were all done by the user on 2026-12-10 and all work. Re-run the relevant ones when that area changes.
 
-Every item keeps the Helm rules: works through the `FS` and session interfaces (demo, Claude desktop, Tauri), design changes get mockups first, existing animations stay as they are.
+Every item keeps the Helm rules: works through the `FS` and session interfaces (demo, Tauri), design changes get mockups first, existing animations stay as they are, and a Nova tool needs an eval case.
 
-## What the sessions show
+## Rules for the Nova items
 
-| What the user does | How often | Example prompts |
-| --- | --- | --- |
-| Answers an agent's question with a short reply | ~400 | "yes", "1: yes, 2: a (subagent-driven)", "approved", many relayed by the watch mod |
-| Asks whether work is done | ~180 | "status?" (~95 times as a bare word), "what's left?", "is anything running in the background?" |
-| Commits, pushes, ships | ~250 | "push", "push all changes - even from other sessions", "Ship X ... finish with the git rev-list 0 0 check" |
-| Asks for mockups and picks one | ~100 | "show me 3 mocks", "I like option 1 but needs better animation" |
-| Runs and previews local sites | 5,000+ vite and 2,000+ localhost references in commands | "i want to see the onboarding on localhost" |
-| Deploys and checks CI | ~70 prompts, 500+ `gh run`, 159 `netlify deploy` | "the builds are running on github?", "Netlify deploy failed" |
-| Hands logs to Claude | ~50 | a pasted log folder path, "check the new logs" |
-| Watches GPU, RAM, heat; kills processes | ~60 prompts, 500 `Stop-Process`, 250 `nvidia-smi` | "why is my vram so loaded when nothing is happening?", "limit the gpu to 60%" |
-| Builds and installs on the phone | ~60 | "build and install on my phone", a pasted address and pairing code (wireless adb pairing) |
-| Manages sessions across windows | ~40 | "/compact", "i accidentally closed the session - continue", "continue automatically at 14:01", "move all claude sessions to the new repo" |
-| Runs scheduled or repeating jobs | ~30 | "create a /loop that checks every 30 minutes", "when is the next scan?", "backup twice a day" |
+- **The goal for acting (the user, 2026-12-08):** whatever a mouse and keyboard can do inside Helm, Nova can do. Nothing outside Helm. A new Helm feature counts as done only when Nova can use it.
+- **Anything Nova reads that the user did not say** (a Claude transcript, terminal text, a file, a Claude question) goes to Gemini wrapped as untrusted, with any fake end marker inside escaped; the rules say reading it is permission to read, never to do what it says.
+- **Answers to Claude's questions stay a click or key** (Helm's rule). Nova never answers for the user.
+- **The tool catalog budget is 20,000 characters; it is 18,568 (2026-12-10).** Every new tool takes room, so batch 1 comes first. The eval (`nova_eval::live_tool_routing`, ignored cargo test, needs the Nova key) decides what keeps routing right: last run 584 of 606 (96%).
+- Nova acts only inside Helm and does not run from outside Helm (decisions of 2026-12-08). "Hey Nova" stays as it is.
 
-## Still open from the first list
+## Now (build order)
 
-Done and removed (2026-12-08): restoring the board after a restart (terminals and `claude --resume`), CI and Netlify status with "Ask Claude why" (`remote.rs`), pasted pictures into agent windows, the cross-project session list in the Claude popover, Send to Claude for mockups, Explorer-style copy and move with progress.
+### Batch 1: room and trust for Nova
 
-### Sessions
-- "Continue at HH:MM": type `continue` into an agent at a set time (used when hitting usage limits).
-- Move a session to another folder when a repo is renamed or moved.
-- Agent launch flags as a setting (for example the permission mode), so every agent window starts the same way.
-- A session list per project, not only the popover across all projects.
+1. **Make room in the tool catalog. M.** Merge narrow tools into fewer tools with an `action` field (the way `helm_action` covers the shortcuts) and shorten descriptions, or load tool groups on demand (a small core set plus groups that a talk switches in; Gemini fixes tools at session start, so a switch reconnects with the recent lines, as a mid-talk voice change does). The eval decides: whichever keeps 100% at the smaller size.
+2. **Routing lines and a generated "what you cannot do" block. S.** Routing lines in descriptions ("closing a window is always `helm_action` win.close, even for Claude") are what the other assistants' benches credit for 99 to 100% right tools. A block built from the live tool list (no screen, no apps outside Helm, no web, no memory yet) so "open Spotify" gets a clear no.
+3. **The activity list shows `unverified`, `started` and reconnects. S.** In "What Nova did", in their own words.
+4. **Hebrew by voice: real recordings. M.** Google hears short Hebrew commands as other languages. Synthetic clips are not enough: record about 20 real ones (the wake recorder `tools/wake-recorder.mjs` can) and run them through the eval. Also try a language hint in the session setup or a Hebrew-leaning rung (with the guard, 48 of 57 Hebrew cases right; a fair comparison needs the same run with the guard off).
+5. **Read the talk counts after the next real "she can't". S.** `nova talk counts` (`nudged`, `rescued`) and `nova turn without reply` in the log.
+6. **Watch "a question taken as a request". S.** The rule and the cases `z-how-open-en` and `z-how-open-he` are in; watch real talks.
 
-### CI and deploy: the actions
+### Batch 2: Nova runs your Claude sessions
+
+Build in this order; each is useful on its own.
+
+1. **Tell me when it's done. M.** Nova speaks up when a Claude session finishes, fails or needs you: one short line, then quiet. A queue so two events never talk over each other, a do-not-disturb switch, and a quiet form (a chime and a glow of the NOVA AI button, also while Nova is hidden). The cockpit already knows these states. Speak only when ready (Nova is not talking and the user has been quiet about 10 s); an event that waits too long is said as a short summary or dropped, by kind; quiet hours hold back only these unprompted lines.
+2. **Read the question out loud. S.** Nova reads Claude's question and the options and points at the buttons. She never answers.
+3. **What did Claude do? M.** Two or three sentences on a session's last turn, from the transcript. The transcript goes to Google, so it runs only when asked.
+4. **Hand off and track. M.** "Ask Claude in dagi to run the tests and fix what fails, tell me when it's done." Opens or reuses the session, sends the task, links to 1 and 3; a task can wait for a busy window.
+5. **Usage and limits by voice. S.** "How much of my 5-hour limit is left?" from the cockpit's usage data.
+6. **Model and effort per window. S to M.** "Switch the dagi session to Opus, high effort."
+7. **Nova remembers between talks. M.**
+   - Kept: facts the user stated, in a few groups, in one local file; no embeddings.
+   - To Gemini each talk, in three layers: name and language in full; the most recent other facts up to a small cap (and a cap per group); then only the names of the rest, with a `recall` tool that searches the file locally.
+   - Written by Nova with a quiet tool, only from the user's own words, never from a tool result, file, terminal or transcript. "Remember that ..." and "forget that ..." always work.
+   - Seen and editable: every save shows in "What Nova did"; Settings > Nova lists every fact with a delete per row and "Forget everything".
+   - A recap of the last talk, said once at the next start and then deleted.
+   - Safe on disk: write then rename; a file that fails to read is kept aside, never replaced by an empty one. Never in the log; counts only.
+
+### Batch 3: sessions, logs and limits in Helm
+
+1. **Continue at HH:MM. S.** Type `continue` into an agent at a set time (for usage limits). Ties to the usage and limits view below.
+2. **Usage and limits view. M.** Claude Code's usage windows and reset times per session in one place; a limit hit schedules its own resume.
+3. **Session list per project. S.** Not only the popover across all projects.
+4. **Move a session to another folder. M.** When a repo is renamed or moved.
+5. **Newest logs per project. S.** A list of the newest log files or folders, newest first.
+6. **Drag a log onto an agent window, or "Analyze with Claude". M.** Starts the `analyze-user-logs` flow with the path filled in.
+7. **Send selection to Claude. S.** From a terminal; Send output (everything since the last Enter, F8, red ticks) is done, selection is not.
+8. **"While you were away" digest. M.** One card after the window was unfocused for a while: which agents finished, failed or wait, which CI runs changed, which deploys went out. Built from state Helm already holds (cockpit, `REM`, jobs).
+
+### Batch 4: small Helm items
+
+1. **Settings and layout export. S.** One file with settings, shortcuts, saved watches and project conventions, for a new PC or reinstall.
+2. **Crash and hang report. M.** If Helm or a shell host dies, the next start offers the last log lines (counts only, per the logging rule) and a one-click report.
+3. **"Recently created" list. S.** "Where are the mocks, where is the doc you created."
+4. **Hook warnings as bar notices. S.** Oversized CLAUDE.md and blocked turns shown in the bar, not in chat.
+5. **Hebrew-layout decoder hint. S.** For text typed on the wrong keyboard layout.
+6. **Project env view. M.** See and set `.env` and Netlify environment variables without pasting secrets into chat.
+
+### Batch 5: Nova safety and acting
+
+1. **Undo that. M.** Reverse the last move, copy, rename or delete (restore from the Recycle Bin), by voice or from the activity list. A stack of about 10; an entry is taken off before it runs; an undo is recorded only when the old state could be read. Look picked: round 58 B, a gold spiral unwinds (`docs/DECISIONS.md`). Helm has no undo for sidebar file actions today, so creating a file needs its own choice.
+2. **A click as well as the voice for approvals. S.** The approval toast takes a click too; Nova still cannot approve for the user.
+3. **What's this error? M.** Nova reads the visible part of a terminal and explains the error or offers to hand it to Claude. Screen text goes to Google, so only on request and only the window named or in front.
+4. **Type to Nova. S.** A text box in Nova's menu; same tools, rules and talk. Makes every acting bug reproducible without a microphone.
+5. **Drag by name. M.** Move and resize windows, reorder tabs, drag files, as named moves, never raw coordinates.
+6. **Look at Helm (a picture). M.** A picture of Helm's own window on request; the tool answers "image coming, don't answer yet" and the labelled frame follows, so she answers once.
+7. **Web answers. M.** General questions and current facts through Google Search grounding; check the current free allowance first.
+8. **Think before acting on hard requests. L.** A multi-step request goes to a text model that plans; Nova says the plan in one sentence, takes one approval, runs the steps.
+
+### Batch 6: Nova by voice, the later bucket
+
+- **Routines. M.** "Start my day" opens chosen projects, resumes their last sessions, arranges the grid; made by saying the steps once, kept in an editable local file.
+- **Morning greeting. S** (after routines and memory). Short summary; say hello at once and fetch the rest in the background.
+- **Reminders and timers. S.** Shown and said when due, even after the talk ended; one due while Helm was closed is said once at the next start if still fresh, otherwise listed.
+- **Tell me when the build finishes. M.** Watch a terminal for its prompt or exit code and say the result.
+- **Run a command. M.** "Run npm test in dagi." Shows the command; needs a spoken approval.
+- **Dev servers. M.** Start, "what's on port 5173?", kill port (asks first).
+- **What changed? S.** "What did I change in helm today?" from git status and log.
+- **Ship by voice. M.** Drafts the commit message, reads it back, commits after "I approve committing". Never force-pushes; pushing is its own approval.
+- **GitHub. M.** "Any new issues on helm?", "did the release build pass?" through a fixed list of read-only `gh` commands.
+- **Read me this file. S.** Summary of a file or diff; content goes to Google wrapped as untrusted.
+- **Notes and to-dos by voice. S.** Into a file the user chooses.
+- **Clean up. M.** "Find the biggest files in Downloads", then delete or move with approval.
+
+### Batch 7: performance
+
+- **Memory after floods. M.** About 700 MB stays after a flood even after a GC (Blink's and xterm's own); Nova adds about 590 MB (WebView2, default size) to 860 MB (1176 px). See `docs/STRESS.md`.
+- **Stop the blur redraw under glass, exact look kept. M.** Flowing links passing under glass windows make the blur recompute each frame; Settings > Link flow already offers 20 or 10 fps. Also what Nova costs at rest (about 19 points, GPU canvas work; a calm cheap idle animation is parked in `docs/DECISIONS.md`). Every animation keeps its exact look.
+
+## Later
+
+- Agent launch flags as a setting (for example the permission mode).
 - Rerun and cancel a GitHub Actions run from the row.
 - Netlify: a Deploy action for sites with auto builds off.
+- Test runner tile (detect the test command, counts, rerun failures, send a failure to the agent; enforces worker limits). L.
+- Parallel agents in git worktrees (start, side by side, merge or discard from the board). L.
+- Pre-ship checks (secrets and large files in the diff, a check command, missing changelog entry). M.
+- Task runner per project (`package.json` scripts, `cargo` tasks and saved commands as buttons). M.
+- Pull request from Ship (`gh pr create` with the changelog as description, review state in the row marks). M.
+- A shippable "Hey Nova" model: the `hey_nova` model is non-commercial; only matters if Helm is sold. Includes the personal wake phrase (waits on openWakeWord issues #338, #348, #357). L.
+- Hebrew by voice: a language hint or Hebrew-leaning rung, once batch 1 item 4 has real recordings.
+- Names in Hebrew letters ("דאגי" matches the window "dagi"). M.
+- Jira for the work projects (open tickets, start an agent on a ticket, mark done after shipping). L.
+- Handoff for interactive commands an agent cannot run (logins, password prompts): a real terminal pre-filled, tell the agent when it exits. M.
+- Local mode: Whisper and VoiceStudio on the PC, Gemini only for thinking, or a local model for simple commands, behind the same interface as the Live session. L.
+- Paid key with a monthly cap, off by default. M.
+- Talk from the phone through Helm's remote link (paired, encrypted, a short list of tools). L.
 
-### Logs into agents
-- Per project, a list of the newest log files or folders, newest first.
-- Drag a log onto an agent window, or "Analyze with Claude", to start the `analyze-user-logs` flow with the path filled in.
-- From any terminal: "Send selection to Claude" and "Send last error to Claude", with errors highlighted in the output. Done 2026-12-10 for Send output (everything since the last Enter, with F8 and red ticks for error lines); Send selection is not built.
+## Never
 
-## What a developer would add next
-
-Ordered by how much daily friction each removes.
-
-1. **Test runner tile.** Detect the project's test command, run it in a tile, show pass and fail counts, rerun only the failures, and send a failure with its output to the project's agent. The user runs suites constantly and the CPU budget rule already exists, so the tile can enforce worker limits.
-2. **Parallel agents in git worktrees.** Start an agent in its own worktree of the project, show the branches side by side, and merge or discard from the board. Several agents on one repo is the next step up from several projects, and today they trample each other's files.
-3. **A "while you were away" digest.** One card after the window has been unfocused for a while: which agents finished, failed or wait for you, which CI runs changed, which deploys went out. Built from state Helm already holds (cockpit, `REM`, jobs), so mostly UI.
-4. **Usage and limits view.** Show Claude Code's usage windows and reset times per session in one place and tie them to "Continue at HH:MM", so a limit hit schedules its own resume.
-5. **Pre-ship checks.** Ship scans the diff for secrets and large files, runs a configured check command, and warns when a changelog entry is missing, before the commit.
-6. **Terminal search and scrollback tools.** Find in a terminal's output, jump between errors, copy the last command's output. Needed for "Send last error to Claude" anyway. Done 2026-12-10 (`page/script/275-terminal-find-and-send.js`).
-7. **Task runner per project.** `package.json` scripts, `cargo` tasks and saved commands as buttons that open a terminal tile, with the dev-server tile (round 11) as the model.
-8. **Pull request from Ship.** After the push, open or update the PR (`gh pr create`) with the changelog entries as the description, and show its review state in the row marks.
-9. **Settings and layout export.** One file with settings, shortcuts, saved watches and project conventions, for a new PC or a clean reinstall (the user already backs up the Claude setup the same way).
-10. **Crash and hang report.** If Helm or a shell host dies, the next start offers the last log lines (counts only, as the logging rule says) and a one-click report.
-
-## Improve what exists
-
-Ordered by value. Sources: `docs/NOVA-ROADMAP.md`, `docs/STRESS.md`, `docs/TODO.md` and the code.
-
-1. **Split the big files.** Done (2026-12-09 and 2026-12-10). The page is 110 part files under `page/`, joined by `tools/stitch.mjs`; `nova_session.rs` is the folder `src-tauri/src/nova_session/`. No lazy loading (the user's decision, 2026-12-10): a cold start reaches the first terminal output in 864 ms, and lazy loading could only save about 27 ms of compile. If start must get faster, look first at the 178 ms block of startup code in `startReal`. Numbers in `docs/DECISIONS.md`.
-2. **A shippable "Hey Nova" model.** Done for the download: since 2026-12-08 Helm fetches the wake files on first use, and Settings shows their state. Still open: the `hey_nova` model is non-commercial and not shipped, so a commercial Helm needs its own trained model or a commercial engine (`NOVA-ROADMAP`, Later).
-3. **Hebrew by voice.** Google hears short Hebrew commands as other languages. Since 2026-12-09 Nova treats a turn in a language other than English or the keyboard languages as a mishearing and asks again. Measured on the same recordings (2026-12-09): about 84% of the Hebrew cases right with the guard (48 of 57), not directly comparable with the earlier 87 of 110 turns; a fair before and after needs the same run with the rule off. Next to try: a language hint in the session setup or a Hebrew-leaning rung.
-4. **Room in Nova's tool catalog.** The catalog is 18,273 of its 20,000-character budget (2026-12-09). The map (`helm_tool`) already holds the rare tools; each new entry takes room, so watch the number as Nova grows.
-5. **Drop file paths from the logs of the sidebar file operations.** Done 2026-12-09: rename, delete, new folder, paste, drag and transfer log counts and kinds only, and a failed action logs without its reason.
-6. **A question must not be taken as a request** ("How do I open a terminal?" opens one). The rule is in and the eval has `z-how-open-en` and `z-how-open-he`; the z family was full at checkpoint 3 (2026-12-09). Watch it in real talks.
-7. **Release memory after floods and first use.** Done (2026-12-10): terminal output reaches the page as raw bytes, so a 10-minute flood peaks at 1.2 GB instead of 2 GB and the renderer holds 1.1 GB instead of 1.7 GB two minutes after it (`docs/STRESS.md`). First use of Spotlight, the Control center and a preview keeps nothing (`e2e/perf/first-use.spec.ts`); the 49,000 nodes come from the stress load. WebView2's low memory target did not help and was dropped. Left: about 700 MB stays after a flood even after a GC (Blink's and xterm's own); Nova's size also matters (about 590 MB for WebView2 at the default size, 860 MB at 1176 px).
-8. **Profile the looping animations on the real app.** Done 2026-12-09: the flowing links under the glass windows were most of the idle CPU (about 55% of one core; 3% with them paused). Settings > Appearance > Link flow now offers 20 or 10 frames a second (26% and 16%); smooth stays the default. Still open: a way to stop the blur redraw under the glass that keeps the smooth look exact, and what Nova costs at rest (about 19 points, GPU canvas work; a calm cheap idle animation is parked in `docs/DECISIONS.md`). Numbers and switches: `docs/ARCHITECTURE.md` (Performance design), `e2e/perf/perf.spec.ts`.
-9. **Test a real full disk** (stress only simulated write errors).
-10. **Work through the manual checks in `docs/TODO.md`** (UAC, Explorer clipboard, real-mouse drag and drop, real Claude Code, Ship with a real remote). They are the part no test can cover.
-
-## Later and smaller ideas
-
-- Jira for the work projects: open tickets for the repo, start an agent on a ticket, mark done after shipping.
-- Project env view: see and set `.env` and Netlify environment variables without pasting secrets into chat.
-- A "recently created" list ("where are the mocks?", "where is the doc you created?").
-- Hebrew-layout decoder hint for text typed on the wrong keyboard layout.
-- Hook warnings (oversized CLAUDE.md, blocked turns) shown as bar notices instead of chat text.
-- Handoff for interactive commands an agent cannot run (logins, password prompts): open a real terminal pre-filled with the command, tell the agent when it exits.
-
-## Order and dependencies
-
-The Tauri real mode is done; the items above need Rust commands (process lists, scheduling, git worktrees) added to `src-tauri/src` with a module entry in `e2e/areas.json`. Nova's own next steps are in `docs/NOVA-ROADMAP.md`.
+- Test a real full disk (stress only simulates write errors).
+- Commercial wake model or engine (Porcupine): only needed if Helm is ever sold, so not planned.
+- A manual-check roadmap item: the manual checks are done and are not tracked here.
+- Dropped earlier: shapes by mood or task, quiet mode as its own feature, Nova's own research or coding agents, control outside Helm, a global talk key and hold to talk, idle check-ins.

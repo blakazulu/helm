@@ -1,6 +1,6 @@
 # Nova next to Mark LVIII and ULTRON: what we can improve
 
-How Nova compares with the two assistants studied in `docs/NOVA-RESEARCH.md` (2026-12-08), area by area, and what to take from them. Each idea we take has a place in `docs/NOVA-ROADMAP.md`. Their license is non-commercial: we rebuild ideas in our own code, never copy theirs.
+How Nova compares with the two assistants studied in `docs/NOVA-RESEARCH.md` (2026-12-08), area by area, and what to take from them. Each idea we take has a place in `docs/ROADMAP.md`. Their license is non-commercial: we rebuild ideas in our own code, never copy theirs.
 
 ## The short version
 

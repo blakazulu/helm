@@ -1,6 +1,6 @@
 # How two other voice assistants work: Mark LVIII and ULTRON
 
-A study of two open desktop voice assistants, read for ideas for Nova (2026-12-08). Both are by the same author (FatihMakes), in Python and PyQt6, on Gemini Live. ULTRON ("MARK 56") is an older fork of the same line; Mark LVIII ("MARK 58", called JARVIS) is newer. They share most of their core, so this doc describes them together and says where they differ. The comparison with Nova and what to take from them are in `docs/NOVA-VS-OTHERS.md`; the plan is in `docs/NOVA-ROADMAP.md`.
+A study of two open desktop voice assistants, read for ideas for Nova (2026-12-08). Both are by the same author (FatihMakes), in Python and PyQt6, on Gemini Live. ULTRON ("MARK 56") is an older fork of the same line; Mark LVIII ("MARK 58", called JARVIS) is newer. They share most of their core, so this doc describes them together and says where they differ. The comparison with Nova and what to take from them are in `docs/NOVA-VS-OTHERS.md`; the plan is in `docs/ROADMAP.md`.
 
 **License: both are CC BY-NC 4.0 (non-commercial). Helm is MIT, so we take ideas, never code.** Nothing here was run; it was read from the source (local copies in `C:\Code\Personal\ai's\`).
 

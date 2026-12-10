@@ -10,7 +10,7 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * folder to move it (Ctrl: copy), Delete to the Recycle Bin and Shift+Delete for
  * good (each after asking), F2 to rename, New folder, and "in use by" when a program
  * holds a file. Drags are dispatched DragEvents (real-mouse drags are a manual
- * check, docs/TODO.md). The clipboard side (Explorer copy, cut and paste) is in
+ * check). The clipboard side (Explorer copy, cut and paste) is in
  * clipboard.spec.ts, which owns the Windows clipboard during the run.
  */
 

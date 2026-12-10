@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- (Docs) One roadmap: `docs/ROADMAP.md` now holds everything still to build as Now (in seven batches), Later and Never; `docs/NOVA-ROADMAP.md` and `docs/TODO.md` are folded into it and removed.
 - Find in a terminal: Ctrl+F (or the search icon in its title bar) opens a strip under the terminal to find text in its output, with match case (Alt+C), regular expressions (Alt+R) and a jump between error lines (F8, Shift+F8), which also show as red ticks on the scrollbar. Its Send output to Claude button sends everything since your last Enter (a whole build, or everything since the dev server started) to the project's Claude window as a paste, without pressing Enter; Copy output copies the same text. Send is refused while that Claude is asking you something, and while it is working Send waits for it to finish (up to 30 seconds). With no Claude window for the project, or several, a menu lets you pick one or open a new one and send. Works in the demo too.
 - A switch in Helm's settings file, `nova_wake.keep_sound`, keeps the sound behind each "Hey Nova" wake (the newest 20, on this PC only), to find what wakes Nova by mistake. Off by default.
 - Settings > Appearance has a Link flow choice: the moving dots on the lines between linked windows can run smooth (as before), at 20 frames a second or at 10. The fewer-frames choices look nearly the same and use far less CPU while Helm sits idle, because the glass blur under the windows is redrawn less often.

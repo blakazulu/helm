@@ -13,7 +13,7 @@ Helm is a desktop terminal built from one self-contained page (CSS, markup, one 
 - Helm was also a Claude artifact until 2026-11-29; that world, its code and the published artifact were removed (`docs/DECISIONS.md`). Do not bring it back.
 - `mockups/` holds only the design round in progress (reference only, not shipped). Code, tests and docs still name past rounds: rounds 1 to 13 (and their screenshots) come back with `git show f668771:mockups/<name>`; the onboarding round and rounds 14, 18 and 19 come back from commit `574bf3d` the same way; rounds 15 to 17 and 20 to 22 were never committed, so `docs/DECISIONS.md` and the specs are the only record of what they showed and what was picked.
 - `site/` is the website (`helm.esekpo.co.il`). **Every push to `master` publishes it** (Netlify, `netlify.toml`), so never push unfinished site work. Site details: `.claude/rules/site.md`.
-- `docs/`: `ARCHITECTURE.md` (how the code works, read it for any area you change), `DECISIONS.md` (the user's decisions: **read it before changing behavior or look**), `ROADMAP.md` (feature roadmap), `TODO.md` (open work), `STRESS.md` (stress findings).
+- `docs/`: `ARCHITECTURE.md` (how the code works, read it for any area you change), `DECISIONS.md` (the user's decisions: **read it before changing behavior or look**), `ROADMAP.md` (everything still to build: Now, Later, Never), `STRESS.md` (stress findings).
 - Code rules per area load from `.claude/rules/` when you touch the files: `architecture.md` (page parts, src-tauri), `e2e.md` (e2e), `site.md` (site), `release.md` (workflow, installer).
 
 ## Commands

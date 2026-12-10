@@ -16,7 +16,7 @@ import { onTop, osDrag, screenPoint, screenPointOf } from '../fixtures/mouse';
  * with Windows SendInput (for about a second, then it goes back). When Windows
  * refuses synthetic input in the session (another program holds the input, or
  * no interactive desktop), they are skipped with the reason, and the manual
- * check in docs/TODO.md covers it.
+ * manual check by the user covers it.
  */
 
 const row = (page: Page, p: string) => page.locator(rowSel(p));
