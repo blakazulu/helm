@@ -21,6 +21,7 @@ function tfMark(t,d){
   if(!t.term||!d||!d.includes('\r')||t.state==='busy'||t.state==='dead'||t.term.buffer.active.type==='alternate')return;
   const f=t.tf=t.tf||{};
   try{const m=t.term.registerMarker(0);if(!m)return;f.mark?.dispose();f.mark=m;}catch{}
+  if(tfIsOpen(t))tfSync(t);
 }
 /* the prompt is dropped from the command line: what follows the last '> ' or '$ ' */
 function tfCmd(line){
@@ -103,10 +104,13 @@ function tfBuild(t){
   /* typing finds from the bottom (the newest output first); a log line once the typing rests (counts only) */
   f.inp.addEventListener('input',()=>{f.q=f.inp.value;const t0=performance.now();tfRun(t,-1,true);
     clearTimeout(f.logT);const ms=Math.round(performance.now()-t0);f.logT=setTimeout(()=>{if(f.q)log.info('term','find',{matches:f.n,ms});},800);});
+  /* keys: term.send term.copy-output (the strip's two buttons) */
   el.addEventListener('click',e=>{const b=e.target.closest('[data-tf]');if(!b||b.disabled)return;const k=b.dataset.tf;
     if(k==='case'||k==='regex'){tfToggle(t,k==='case'?'cs':'re');f.inp.focus();}
     else if(k==='prev'||k==='next'){tfFind(t,k==='prev'?-1:1);f.inp.focus();}
     else if(k==='err')tfErr(t,e.shiftKey?-1:1);
+    else if(k==='send')tfSend(t,b);
+    else if(k==='copy')tfCopy(t);
     else if(k==='close')tfClose(t);});
   /* keys: tf.next tf.prev tf.case tf.regex tf.err-next tf.err-prev tf.close term.find
      Only while the field or a strip button has the keys, so the shell never sees them; Enter on a button clicks it.
@@ -167,6 +171,7 @@ async function tfOpen(t){
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){f.el.classList.add('in');void f.el.offsetWidth;f.el.classList.remove('in');}
     t.onFit();
   }
+  tfSync(t);
   f.inp.focus({preventScroll:true});f.inp.select();
   try{await tfLib();}
   catch(e){log.warn('term','find could not load',{reason:e.message});toast('Find could not load');return;}
@@ -189,11 +194,13 @@ function tfClose(t,refocus=true){
    The write callback only sets a flag and maybe a timer: no DOM work per chunk. */
 function tfWatch(t,on){
   const f=t.tf;
-  f.wp?.dispose();f.rs?.dispose();f.wp=f.rs=null;clearTimeout(f.scanT);f.scanT=0;
+  f.wp?.dispose();f.rs?.dispose();f.bc?.dispose();f.wp=f.rs=f.bc=null;clearTimeout(f.scanT);f.scanT=0;
   if(!on)return;
   const soon=()=>{f.dirty=true;if(f.scanT)return;
     f.scanT=setTimeout(()=>{f.scanT=0;if(tfIsOpen(t)&&tiles.includes(t)&&f.dirty)tfScan(t);},Math.max(0,1000-(performance.now()-(f.scanAt||0))));};
   f.wp=t.term.onWriteParsed(soon);f.rs=t.term.onResize(soon);
+  /* a full-screen program coming up or leaving: Send and Copy follow at once (a buffer switch, not per chunk) */
+  f.bc=t.term.buffer.onBufferChange(()=>{if(tfIsOpen(t))tfSync(t);});
 }
 /* the error lines of the normal buffer (logical lines: wrapped rows joined), then their ticks */
 function tfScan(t){
@@ -207,7 +214,7 @@ function tfScan(t){
   }
   f.errs=errs;f.blen=b.length;
   if(f.eAt!=null&&!errs.includes(f.eAt))f.eAt=null;
-  tfTicks(t);tfErrLabel(t);
+  tfTicks(t);tfErrLabel(t);tfSync(t);
 }
 /* one small red tick per error line, placed by (line / buffer length): rebuilt on a scan only */
 function tfTicks(t){
@@ -247,4 +254,81 @@ function tfFlash(t,line){
   try{const b=t.term.buffer.active,m=t.term.registerMarker(line-(b.baseY+b.cursorY));if(!m)return;
     f.flm=m;f.fl=t.term.registerDecoration({marker:m,width:t.term.cols,backgroundColor:'#5A1F1B',layer:'bottom'});
     f.flT=setTimeout(()=>tfFlash(t,null),900);}catch{}
+}
+
+/* ---- Send output to Claude, Copy output (the strip's two buttons) ----
+   Both take tfOutput as tfMessage words it. Send pastes it into a Claude window of the terminal's project as one
+   bracketed paste and never presses Enter (novaPasteNoEnter: refused, nothing typed, while that Claude asks something
+   or shows a menu). One such window: at once. None or several: a menu to pick, with "Open Claude ... and send". Logs:
+   counts only, never the output, the command, the project or a path. */
+const TF_WAIT=30000;
+const tfLines=n=>n+(n===1?' line':' lines');
+/* Send and Copy work once there was an Enter, and not while a full-screen program is up (tfOutput is then null) */
+const tfCan=t=>!!(t?.term&&t.tf?.mark&&t.term.buffer.active.type==='normal');
+const TF_TIP={send:['Paste the output since your last Enter into Claude. Enter stays yours','Send'],
+  copy:['Copy the output since your last Enter, with the command and project','Copy']};
+function tfSync(t){
+  const f=t.tf;if(!f?.el)return;
+  const ok=tfCan(t),alt=t.term.buffer.active.type!=='normal';
+  for(const k of ['send','copy']){const b=f.el.querySelector('[data-tf='+k+']');if(!b)continue;
+    const tip=ok?TF_TIP[k][0]:alt?'A full-screen program is up: '+TF_TIP[k][1]+' works once it closes':'Press Enter in this terminal first: '+TF_TIP[k][1]+' takes the output since your last Enter';
+    if(b.disabled===ok)b.disabled=!ok;if(b.title!==tip)b.title=tip;}
+}
+/* the Claude windows a terminal's output goes to: its project's, newest first; outside any project, every one */
+const tfLive=o=>o.kind==='agent'&&tiles.includes(o)&&o.state!=='dead'&&o.ag?.st!=='ended'&&!o.el.classList.contains('closing');
+function tfTargets(t){
+  const proj=projOf(t.cwd)?.top||null,k=proj&&FS.norm(proj);
+  return{proj,wins:tiles.filter(o=>tfLive(o)&&(!proj||FS.norm(projOf(o.cwd)?.top||'')===k)).reverse()};
+}
+function tfNo(why){toast(why,4000);return{error:why};}
+const TF_NONE='Nothing to take yet: press Enter in this terminal first, and not while a full-screen program is up';
+/* the answer is also Nova's (helm_action term.send): {ok, said}, {error} or {menu:true} */
+async function tfSend(t,at){
+  if(!tfOutput(t)){tfSync(t);return tfNo(TF_NONE);}
+  const {proj,wins}=tfTargets(t);
+  if(wins.length===1)return tfSendTo(t,wins[0]);
+  tfSendMenu(t,proj,wins,at);return{menu:true};
+}
+/* the output now (it may have grown since the menu opened), into Claude window w; w comes to the front with the keys */
+function tfSendTo(t,w){
+  if(!tiles.includes(t))return tfNo('The terminal has closed, so nothing was sent');
+  const out=tfOutput(t);if(!out){tfSync(t);return tfNo(TF_NONE);}
+  const r=novaPasteNoEnter(w,tfMessage(out,ckName(t)));
+  if(!r.ok)return tfNo(r.why+' Nothing was typed.');
+  log.info('term','send output',{lines:out.lines,dropped:out.dropped});
+  hkShow(w);
+  const said='Sent '+tfLines(out.lines)+' to Claude in '+ckName(w);toast(said);return{ok:true,said};
+}
+function tfSendMenu(t,proj,wins,at){
+  const r=(at?.isConnected&&at.getClientRects().length?at:t.el).getBoundingClientRect(),name=proj?baseName(proj):'';
+  const item=w=>{const n=hkOrder().indexOf(w)+1;
+    return['✻',ckName(w),CLAUDE,()=>tfSendTo(t,w),[CK_LABEL[w.ag?.st]||'',n?'window '+n:''].filter(Boolean).join(', ')];};
+  const groups=[];
+  if(wins.length)groups.push({title:proj?'Claude in '+name:'Claude windows',items:wins.map(item)});
+  groups.push({items:[['✻',proj?'Open Claude in '+name+' and send':'Open Claude here and send',CLAUDE,()=>{tfOpenSend(t).catch(()=>{});}]]});
+  /* none in the project: the other projects' Claude windows too */
+  if(proj&&!wins.length){const others=tiles.filter(tfLive).reverse();if(others.length)groups.push({title:'Other projects',items:others.map(item)});}
+  openMenu(r.left,r.bottom+6,{title:'Send output to Claude',noShells:true,groups});
+}
+/* a new Claude window in the terminal's folder; the output goes in once Claude sits idle at its input box (as
+   novaClaudeReady reads it), at most TF_WAIT, else a toast and nothing typed */
+async function tfOpenSend(t){
+  if(!tfOutput(t))return tfNo(TF_NONE);
+  const w=openAgent(t.cwd,{cmd:CK.agentCmd()});bringToFront(w);ping(w);
+  const name=ckName(w),t0=Date.now(),p0=w.ckPrompts||0;
+  while(Date.now()-t0<TF_WAIT){
+    await ckSleep(400);
+    if((w.ckPrompts||0)>p0)return tfNo('You sent Claude in '+name+' a prompt yourself, so nothing was typed');
+    const r=novaClaudeReady(w);
+    if(r.ok)return tfSendTo(t,w);
+    if(!r.wait)return tfNo(r.why+' Nothing was typed.');
+  }
+  return tfNo('Claude in '+name+' was not ready after 30 seconds, so nothing was typed');
+}
+async function tfCopy(t){
+  const out=tfOutput(t);if(!out){tfSync(t);return tfNo(TF_NONE);}
+  try{if(!navigator.clipboard)throw new Error('no clipboard');await navigator.clipboard.writeText(tfMessage(out,ckName(t)));}
+  catch{return tfNo('Copy was blocked');}
+  log.info('term','copy output',{lines:out.lines,dropped:out.dropped});
+  const said='Copied '+tfLines(out.lines);toast(said);return{ok:true,said};
 }

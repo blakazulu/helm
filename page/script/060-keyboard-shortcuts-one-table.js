@@ -70,6 +70,8 @@ const KEYS=[
   {id:'tf.err-next',k:['F8'],d:'Next error line in the find strip',s:'Error lines show as red ticks by the scrollbar'},
   {id:'tf.err-prev',k:['Shift','F8'],d:'Previous error line in the find strip'},
   {id:'tf.close',k:['Esc'],d:'Close the find strip',s:'The terminal gets the keys back'},
+  {id:'term.send',k:[KM('Click')],d:'Send output to Claude, in the find strip',s:'Pastes the output since your last Enter into the project\'s Claude window, without pressing Enter. Never while Claude asks you something'},
+  {id:'term.copy-output',k:[KM('Click')],d:'Copy output, in the find strip',s:'The output since your last Enter, with the command and project, as Send gives it'},
   {id:'term.rclick',k:[KM('Right-click')],d:'In a terminal: copy the selected text, or paste when nothing is selected',s:'A program that reads the mouse (Claude Code\'s full-screen view) gets the click itself'}]},
  {area:'Files',c:'#FF9F0A',items:[
   {id:'file.save',k:['Ctrl','S'],d:'Save the file',s:'In the editor, in a peek or a file window'},

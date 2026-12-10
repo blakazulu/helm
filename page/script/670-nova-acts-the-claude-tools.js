@@ -43,6 +43,27 @@ function novaType(t,text){
     if(menu){t.novaNoEnter=true;ckTyped(t,line);if(!(t.ckLine||'').trim())t.ckLine=line.slice(0,64);toast('Claude in '+ckName(t)+' showed a menu, so Nova did not press Enter. Look at it first',5000,{untapped:true});ckSoon(t,500);return;}
     t.sess.write('\r');ckTyped(t,line+'\r');ckSoon(t,500);},paste?150:80);
 }
+/* Send output to Claude (a terminal's find strip): the text as one bracketed paste where the cursor is, and never Enter.
+   The screen is read again right before, as novaClaudeReady reads it, but refused (nothing written) only for a closed
+   or ended window, a question or a menu (only the user answers those), one still starting, or Nova's own text still
+   waiting for its Enter (that Enter would send the paste). Text already in the box and a working Claude are fine: it
+   goes in where the cursor is, as a manual paste would, and Claude Code queues it. Where the terminal takes no pastes it
+   goes in as one line, so no line break can act as Enter. No control character from the text reaches Claude. */
+function novaPasteNoEnter(t,text){
+  const n='Claude in '+ckName(t);
+  if(!tiles.includes(t)||t.state==='dead'||!t.sess)return{why:n+' has closed.'};
+  if(!t.term)return{why:n+' is still starting.'};
+  const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
+  if(!a||a.st==='ended')return{why:n+' has ended.'};
+  if(a.st==='waiting'||p.ask?.menu||a.ask)return{why:n+' is asking you something. Only you answer its questions.'};
+  if(a.st!=='working'&&!p.box)return{why:n+' is still starting.'};
+  if(t.novaTyping)return{why:'Nova is still typing into '+n+'.'};
+  const s=String(text).replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,' '),line=s.replace(/\s*\n\s*/g,' ').trim();
+  t.sess.write(picText(t,s.replace(/\n/g,'\r'),line));
+  /* the box has text now: Nova never adds to it (novaClaudeReady), as after the user's own typing */
+  ckTyped(t,line.slice(0,64));ckSoon(t,500);
+  return{ok:true};
+}
 /* waits (briefly) for Nova's own text before to go in */
 async function novaTypingDone(t){for(let i=0;i<20&&t.novaTyping;i++)await ckSleep(25);}
 /* after Nova sent a request: did Claude take it (working, or asking something at once)? The screen is read again, as

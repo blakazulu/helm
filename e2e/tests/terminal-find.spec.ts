@@ -1,17 +1,20 @@
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { lines, permission, realIdle } from '../fixtures/tui-samples';
 
 /*
  * Terminal find and Send to Claude, part 2: the last-Enter mark and the output text (tfMark, tfOutput, tfMessage).
  * Part 3: the find strip (Ctrl+F, the title bar icon, find, the toggles, error lines and their ticks, Esc).
+ * Part 4: Send output to Claude and Copy output (one, several and no Claude windows, a question up, the clipboard).
  * The shell is silenced (sess.write does nothing) and the screen is written directly, so the same steps run in the
  * demo and in the app.
  */
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 
-async function newTerm(page: Page): Promise<number> {
+/* a silenced terminal in cwd (a page expression; the sidebar folder by default) */
+async function newTerm(page: Page, cwd = 'rootPath'): Promise<number> {
   await expect.poll(() => js<boolean>(page, 'tiles.some(t=>t.term)&&typeof tfOutput==="function"'), { timeout: 30_000 }).toBe(true);
-  const i = await js<number>(page, "(()=>{const t=createTerm({cwd:rootPath,x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');return tiles.indexOf(t);})()");
+  const i = await js<number>(page, "(()=>{const t=createTerm({cwd:"+cwd+",x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');return tiles.indexOf(t);})()");
   await put(page, i, '');
   return i;
 }
@@ -134,7 +137,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect((await strip(page, i)).focus).toBe(true);
       expect(await js<number>(page, `tiles[${i}].el.querySelectorAll('.tf-strip').length`)).toBe(1);
       expect(await sent(page, i)).not.toContain('\x06');
-      // Send and Copy are there, disabled until Task 4 wires them, with a tooltip
+      // Send and Copy are there, disabled (with a tooltip) until an Enter in this terminal
       expect(await js<boolean[]>(page, `[...tiles[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>b.disabled&&!!b.title)`)).toEqual([true, true]);
       await page.keyboard.press('Escape');
       await expect.poll(async () => (await strip(page, i)).open).toBe(false);
@@ -243,6 +246,184 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await page.keyboard.press('Enter');
       await expect.poll(() => js<boolean>(page, `log.text().includes('term  find')`), { timeout: 3000 }).toBe(true);
       expect(await js<boolean>(page, `log.text().includes('qq-secret-find-qq')`)).toBe(false);
+    });
+  });
+}
+
+/* ---- Send output to Claude, Copy output ----
+   A Claude window is cut off from its program the same way as the terminals above (the demo's scripted Claude or the
+   app's fake one): the test draws Claude Code's screens (tui-samples, with bracketed paste on, as Claude Code turns it
+   on) and records what Helm writes to it. */
+const ESC = '\x1b';
+const screen = (s: string) => `${ESC}[?2004h${ESC}[2J${ESC}[H` + lines(s).join('\r\n');
+const OWN = "t=>{t.sent=[];t.sess.write=d=>{t.sent.push(d);};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};return t;}";
+/* what Helm wrote to a Claude window, without its redraw requests (Ctrl+L under blank space) */
+const wrote = (page: Page, expr: string) => js<string[]>(page, `(${expr}).sent.filter(d=>d!=='\\x0c')`);
+const pasted = (msg: string) => `${ESC}[200~${msg.replace(/\n/g, '\r')}${ESC}[201~`;
+const toastText = (page: Page) => js<string>(page, "document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''");
+async function noClaude(page: Page) {
+  await js(page, "tiles.filter(t=>t.kind==='agent').forEach(t=>closeTile(t));true");
+  await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(0);
+}
+/* the projects, sorted, as paths */
+async function projects(page: Page): Promise<string[]> {
+  await expect.poll(() => js<number>(page, 'REPOS.size'), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
+  return js<string[]>(page, '[...REPOS.values()].map(r=>r.top).sort()');
+}
+/* a Claude window in dir, idle at its input box */
+async function newClaude(page: Page, dir: string): Promise<number> {
+  const i = await js<number>(page, `tiles.indexOf((${OWN})(openAgent(${JSON.stringify(dir)},{cmd:CK.agentCmd(),w:900,h:420})))`);
+  await put(page, i, screen(realIdle));
+  await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(tiles[${i}])).box`)).toBe(true);
+  return i;
+}
+/* a terminal in dir that ran a command with two lines of output, its strip open */
+async function ranBuild(page: Page, dir: string | null): Promise<number> {
+  const i = await newTerm(page, dir ? JSON.stringify(dir) : 'rootPath');
+  await put(page, i, '$ ');
+  await enter(page, i, 'npm run qqbuild');
+  await put(page, i, '\r\nqq-secret-out-qq\r\nbuild done\r\n');
+  await openFind(page, i);
+  return i;
+}
+const message = (page: Page, i: number) => js<string>(page, `tfMessage(tfOutput(tiles[${i}]),ckName(tiles[${i}]))`);
+const click = (page: Page, i: number, k: 'send' | 'copy') => js(page, `tiles[${i}].tf.el.querySelector('[data-tf=${k}]').click()`);
+const menuNames = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.menu .mi .nm')].map(e=>e.textContent)");
+
+for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
+  test.describe(`terminal Send and Copy (${name})`, { tag: [tag, '@terminal', '@cockpit'] }, () => {
+    const t = (title: string, run: (page: Page) => Promise<void>) =>
+      name === 'demo'
+        ? test(title, async ({ preview }) => run(preview.page))
+        : test(title, async ({ app }) => run(app.page));
+
+    t('Send and Copy are disabled before any Enter and on the alternate screen', async (page) => {
+      const i = await newTerm(page);
+      await openFind(page, i);
+      const state = () => js<[boolean, string][]>(page, `[...tiles[${i}].tf.el.querySelectorAll('[data-tf=send],[data-tf=copy]')].map(b=>[b.disabled,b.title])`);
+      for (const [off, tip] of await state()) {
+        expect(off).toBe(true);
+        expect(tip).toContain('Press Enter in this terminal first');
+      }
+      await put(page, i, '$ ');
+      await enter(page, i, 'ls');
+      expect((await state()).map((x) => x[0])).toEqual([false, false]);
+      await put(page, i, '\x1b[?1049h');
+      await expect.poll(async () => (await state()).map((x) => x[0])).toEqual([true, true]);
+      await put(page, i, '\x1b[?1049l');
+      await expect.poll(async () => (await state()).map((x) => x[0])).toEqual([false, false]);
+    });
+
+    t('one Claude window in the project: one bracketed paste, no Enter, the exact toast; text in its box: still pasted', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+      const c = await newClaude(page, proj);
+      const i = await ranBuild(page, proj);
+      const msg = await message(page, i);
+      expect(msg).toBe('Output of `npm run qqbuild` in ' + pname + ':\n```\n$ npm run qqbuild\nqq-secret-out-qq\nbuild done\n```');
+      await click(page, i, 'send');
+      await expect.poll(() => wrote(page, `tiles[${c}]`)).toEqual([pasted(msg)]);
+      await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
+      // Enter is never pressed: nothing more comes
+      await page.waitForTimeout(500);
+      expect(await wrote(page, `tiles[${c}]`)).toEqual([pasted(msg)]);
+      // the Claude window comes to the front with the keys
+      expect(await js<boolean>(page, `front===tiles[${c}]&&tiles[${c}].el.contains(document.activeElement)`)).toBe(true);
+      // text already typed in Claude's box: pasted anyway, where the cursor is
+      await put(page, c, screen(realIdle.replace('Try "how does <filepath> work?"', 'half typed')));
+      await js(page, `tiles[${c}].ckLine='half typed'`);
+      const r = await js<{ ok?: boolean }>(page, `tfSend(tiles[${i}])`);
+      expect(r.ok).toBe(true);
+      expect(await wrote(page, `tiles[${c}]`)).toEqual([pasted(msg), pasted(msg)]);
+      // the log has counts only: never the output or the command
+      expect(await js<boolean>(page, `log.text().includes('send output')`)).toBe(true);
+      expect(await js<boolean>(page, `log.text().includes('qq-secret-out-qq')||log.text().includes('qqbuild')`)).toBe(false);
+    });
+
+    t('a Claude window showing a question: refused with a toast, nothing written', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const c = await newClaude(page, proj);
+      await put(page, c, screen(permission));
+      const i = await ranBuild(page, proj);
+      await click(page, i, 'send');
+      await expect.poll(() => toastText(page)).toContain('is asking you something');
+      expect(await toastText(page)).toContain('Nothing was typed');
+      expect(await js<string>(page, `tiles[${c}].ag.st`)).toBe('waiting');
+      await page.waitForTimeout(500);
+      expect(await wrote(page, `tiles[${c}]`)).toEqual([]);
+    });
+
+    t('two Claude windows in the project: the menu lists both, newest first, and the pick gets it', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+      const c1 = await newClaude(page, proj);
+      const c2 = await newClaude(page, proj);
+      const i = await ranBuild(page, proj);
+      const msg = await message(page, i);
+      await click(page, i, 'send');
+      await expect.poll(() => menuNames(page)).toEqual([pname, pname, `Open Claude in ${pname} and send`]);
+      // newest first: the second item is the older window
+      await page.locator('.menu .mi').nth(1).dispatchEvent('click');
+      await expect.poll(() => wrote(page, `tiles[${c1}]`)).toEqual([pasted(msg)]);
+      expect(await wrote(page, `tiles[${c2}]`)).toEqual([]);
+      await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
+    });
+
+    t('no Claude window: "Open Claude in <project> and send" opens one and it gets the paste once idle', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+      const i = await ranBuild(page, proj);
+      const msg = await message(page, i);
+      // the new window is cut off from its program like the others, and shows Claude idle a moment later
+      await js(page, `window.__oa=openAgent;openAgent=(...a)=>{const t=(${OWN})(__oa(...a));window.__opened=t;setTimeout(()=>t.rawWrite(${JSON.stringify(screen(realIdle))}),300);return t;};true`);
+      try {
+        await click(page, i, 'send');
+        await expect.poll(() => menuNames(page)).toEqual([`Open Claude in ${pname} and send`]);
+        await page.locator('.menu .mi').first().dispatchEvent('click');
+        await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(1);
+        expect(await js<boolean>(page, `FS.norm(window.__opened.cwd)===FS.norm(tiles[${i}].cwd)`)).toBe(true);
+        await expect.poll(() => wrote(page, 'window.__opened'), { timeout: 15_000 }).toEqual([pasted(msg)]);
+        await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
+      } finally {
+        await js(page, 'openAgent=window.__oa;delete window.__oa;delete window.__opened;true');
+      }
+    });
+
+    t('a terminal outside any project with two Claude windows: the menu lists both plus "Open Claude here and send"', async (page) => {
+      await noClaude(page);
+      const [p1, p2] = await projects(page);
+      const [n1, n2] = await js<string[]>(page, `[baseName(${JSON.stringify(p1)}),baseName(${JSON.stringify(p2)})]`);
+      expect(await js(page, 'projOf(rootPath)')).toBeNull();
+      const c1 = await newClaude(page, p1);
+      const c2 = await newClaude(page, p2);
+      const i = await ranBuild(page, null);
+      const msg = await message(page, i);
+      await click(page, i, 'send');
+      await expect.poll(() => menuNames(page)).toEqual([n2, n1, 'Open Claude here and send']);
+      await page.locator('.menu .mi').first().dispatchEvent('click');
+      await expect.poll(() => wrote(page, `tiles[${c2}]`)).toEqual([pasted(msg)]);
+      expect(await wrote(page, `tiles[${c1}]`)).toEqual([]);
+      await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${n2}`);
+    });
+
+    t('Copy puts the same text on the clipboard; the log has counts only', async (page) => {
+      const i = await ranBuild(page, null);
+      const msg = await message(page, i);
+      // the Windows clipboard is clipboard.spec.ts's alone: the page's clipboard is recorded instead
+      await js(page, "Object.defineProperty(navigator.clipboard,'writeText',{configurable:true,value:s=>{window.__clip=s;return Promise.resolve();}});true");
+      try {
+        await click(page, i, 'copy');
+        await expect.poll(() => js<string>(page, 'window.__clip')).toBe(msg);
+        await expect.poll(() => toastText(page)).toBe('Copied 2 lines');
+        expect(await js<boolean>(page, `log.text().includes('copy output')`)).toBe(true);
+        expect(await js<boolean>(page, `log.text().includes('qq-secret-out-qq')||log.text().includes('qqbuild')`)).toBe(false);
+      } finally {
+        await js(page, "delete navigator.clipboard.writeText;delete window.__clip;true");
+      }
     });
   });
 }
