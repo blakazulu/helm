@@ -21,6 +21,7 @@ const novaLeft=(ctx,ms)=>Math.max(0,Math.min(ms,NOVA_BUDGET-(performance.now()-(
 const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone dialog; it is not a Nova tool yet',
   'clone.next':'Enter inside the clone dialog, which only you fill in','clone.close':'Esc inside the clone dialog','nova.talk':'Nova is already talking; saying goodbye ends the talk',
   'nova.custom':'a key in the box for your own words in Settings (it applies the draft); Nova changes her style with nova_settings',
+  'nova.ask':'typed words to Nova herself, from the answer card',
   'nova.keysave':'a key in the field the user pastes a key into; Nova never handles key secrets',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',

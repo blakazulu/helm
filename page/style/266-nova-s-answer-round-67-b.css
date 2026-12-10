@@ -1,0 +1,69 @@
+/* ---- Nova's answer: the web answer card (round 67 B, mockups/round67/b-page-answer.html, the user's pick; spec
+   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Answer page"). The mockup's .an* rules as .ns-an*,
+   its .fv as .ns-fv, .r66-add as the pad's .ns-add, r64's .lnk and .btn as .ns-an-o and .ns-an-b, its flash as
+   .ns-an-s li.fl. Box sizes the mockup scaled with the text keep var(--k), its plain pixels take var(--s); text sizes
+   var(--k). Text from Nova or the web reads in its own direction (dir="auto", unicode-bidi:plaintext). ---- */
+.ns-card[data-kind=answer]{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13)}
+.ns-an{padding-top:calc(10px*var(--s))}
+.ns-an [hidden]{display:none}
+.ns-an-q{display:flex;align-items:center;gap:calc(7px*var(--s));min-width:0;font-size:calc(11px*var(--k));color:var(--dim)}
+.ns-an-you{display:inline-flex;align-items:center;gap:calc(4px*var(--s));color:var(--blue);font-weight:600;white-space:nowrap;flex:none}
+.ns-an-you svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
+.ns-an-qt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);unicode-bidi:plaintext}
+.ns-an-tm{margin-left:auto;font:calc(10px*var(--k)) var(--mono);color:var(--faint);flex:none}
+.ns-an-back{width:calc(20px*var(--k));height:calc(20px*var(--k));border:0;padding:0;border-radius:6px;background:rgba(255,255,255,.06);color:var(--dim);display:grid;place-items:center;flex:none;transition:background-color 120ms ease-out,color 120ms ease-out}
+.ns-an-back:hover{background:rgba(255,255,255,.13);color:var(--text)}
+.ns-an-back svg{width:calc(11px*var(--s));height:calc(11px*var(--s));transform:rotate(90deg)}
+.ns-an-main{margin:calc(9px*var(--s)) calc(-4px*var(--s)) 0;padding:calc(10px*var(--s)) calc(12px*var(--s));border-radius:13px;background:linear-gradient(160deg,rgba(10,132,255,.16),rgba(10,132,255,.04) 70%);box-shadow:inset 0 0 0 .5px rgba(10,132,255,.3)}
+.ns-an-a{margin:0;font-size:calc(23px*var(--k));line-height:1.12;font-weight:750;letter-spacing:-.022em;text-wrap:balance;user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-an-m{margin:calc(7px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.55;color:rgba(235,235,245,.74);user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-an-c{display:inline-grid;place-items:center;min-width:calc(15px*var(--k));height:calc(15px*var(--k));padding:0 3px;margin:0 1px;border:0;border-radius:5px;vertical-align:1px;
+  background:rgba(10,132,255,.22);color:#8cc4ff;font:700 calc(9px*var(--k))/1 var(--ui);transition:background-color 120ms ease-out,color 120ms ease-out,transform 200ms var(--spring)}
+.ns-an-c:hover,.ns-an-c.hl{background:var(--blue);color:#fff;transform:translateY(-1px)}
+.ns-an-ag{display:flex;align-items:center;gap:calc(7px*var(--s));margin-top:calc(9px*var(--s));font-size:calc(10px*var(--k));color:var(--faint);white-space:nowrap}
+.ns-an-dots{display:flex;gap:calc(3px*var(--s))}
+.ns-an-dots i{width:calc(6px*var(--s));height:calc(6px*var(--s));border-radius:50%;background:var(--ok);box-shadow:0 0 6px rgba(95,224,138,.6)}
+.ns-an-sep{width:3px;height:3px;border-radius:50%;background:var(--faint)}
+/* the Google Search line: the label and each query as plain text */
+.ns-an-g{display:flex;flex-wrap:wrap;align-items:center;gap:calc(4px*var(--s)) calc(6px*var(--s));margin-top:calc(6px*var(--s));font-size:calc(10px*var(--k));color:var(--faint)}
+.ns-an-g b{font-weight:600;color:var(--dim)}
+.ns-an-g span{max-width:100%;padding:0 calc(6px*var(--s));border-radius:6px;background:rgba(255,255,255,.06);color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.ns-an-s{list-style:none;margin:calc(10px*var(--s)) 0 0;padding:0;display:flex;flex-direction:column;gap:calc(4px*var(--s))}
+.ns-an-s li{display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:calc(4px*var(--s)) calc(9px*var(--s));padding:calc(8px*var(--s)) calc(9px*var(--s));border-radius:11px;background-color:rgba(255,255,255,.035);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06);transition:background-color 160ms ease-out,box-shadow 160ms ease-out}
+.ns-an-s li.hl{background-color:rgba(10,132,255,.1);box-shadow:inset 0 0 0 1px rgba(10,132,255,.55)}
+@keyframes ns-an-fl{0%{background-color:rgba(255,200,60,.30);box-shadow:inset 0 0 0 1px rgba(255,200,60,.75),0 0 18px rgba(255,200,60,.4)}
+  100%{background-color:rgba(255,200,60,0);box-shadow:inset 0 0 0 1px rgba(255,200,60,0),0 0 18px rgba(255,200,60,0)}}
+.ns-an-s li.fl{animation:ns-an-fl 1.7s var(--out)}
+.ns-an-n{width:calc(17px*var(--k));height:calc(17px*var(--k));border-radius:6px;display:grid;place-items:center;font:700 calc(9.5px*var(--k))/1 var(--ui);background:rgba(10,132,255,.2);color:#8cc4ff;margin-top:1px}
+.ns-an-s li.hl .ns-an-n{background:var(--blue);color:#fff}
+.ns-an-sb{min-width:0;display:flex;flex-direction:column;gap:calc(2px*var(--s))}
+.ns-an-st{display:flex;align-items:center;gap:calc(6px*var(--s));min-width:0}
+.ns-an-st b{font-size:calc(11.5px*var(--k));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.ns-an-d{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);overflow-wrap:anywhere}
+.ns-an-bk{display:block;margin-top:2px;padding-left:calc(8px*var(--s));border-left:2px solid rgba(255,255,255,.14);font-size:calc(10.5px*var(--k));line-height:1.45;color:var(--dim);font-style:italic;user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-an-o{display:inline-flex;align-items:center;gap:calc(4px*var(--s));height:calc(20px*var(--k));margin-top:-1px;padding:0 calc(8px*var(--s));border-radius:6px;border:0;background:rgba(255,255,255,.07);color:var(--teal);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
+.ns-an-o:hover{background:rgba(255,255,255,.13)}
+.ns-an-o svg{width:calc(9px*var(--s));height:calc(9px*var(--s))}
+.ns-an-more{display:grid;grid-template-rows:0fr;transition:grid-template-rows 380ms var(--spring)}
+.ns-an-more.on{grid-template-rows:1fr}
+.ns-an-mi{min-height:0;overflow:hidden}
+.ns-an-sug{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s));padding-top:calc(10px*var(--s))}
+.ns-an-sug button{max-width:100%;min-height:calc(23px*var(--k));padding:calc(3px*var(--s)) calc(10px*var(--s));border:0;border-radius:999px;background:rgba(10,132,255,.12);color:#8cc4ff;font:600 calc(10.5px*var(--k)) var(--ui);text-align:start;overflow-wrap:anywhere;unicode-bidi:plaintext;box-shadow:inset 0 0 0 .5px rgba(10,132,255,.35);transition:background-color 120ms ease-out}
+.ns-an-sug button:hover{background:rgba(10,132,255,.24)}
+.ns-an-sug button:active{transform:scale(.96)}
+.ns-an-mi .ns-add{margin-bottom:2px}
+.ns-an-ft{display:flex;align-items:center;gap:calc(5px*var(--s));margin-top:calc(10px*var(--s))}
+.ns-an-b{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(22px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(11px*var(--k)) var(--ui);white-space:nowrap;flex:none;transition:background-color 120ms ease-out}
+.ns-an-b:hover{background:rgba(255,255,255,.14)}
+.ns-an-b:active{transform:scale(.97)}
+.ns-an-b:disabled{opacity:.45;pointer-events:none}
+.ns-an-b svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.ns-an-ask.on{background:rgba(10,132,255,.22);color:#8cc4ff}
+.ns-an-b.ok{background:var(--ok-bg);color:var(--ok)}
+.ns-an-note{margin-left:auto;font-size:calc(9.5px*var(--k));color:var(--faint);text-align:right}
+/* the letter marks of the sources (part 767's nsFav) */
+.ns-fv{width:calc(15px*var(--k));height:calc(15px*var(--k));border-radius:5px;display:inline-grid;place-items:center;flex:none;font:800 calc(9px*var(--k))/1 var(--ui);font-style:normal;color:#0b0b14;background:var(--sc,#64D2FF)}
+/* a card's field whose words wait for the talk (part 767's nsTypeField: queued until Rust says they went) */
+.ns-add input.sending{color:var(--dim);cursor:progress}
+.ns-add:has(input.sending){box-shadow:inset 0 0 0 1px rgba(10,132,255,.45)}
+@media (prefers-reduced-motion:reduce){.ns-an-more,.ns-an-c,.ns-an-s li{transition:none}.ns-an-s li.fl{animation:none}}

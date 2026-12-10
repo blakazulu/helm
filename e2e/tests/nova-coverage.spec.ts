@@ -278,6 +278,26 @@ bodies.push(["Nova's dock, its chip menu and an open card", async (page, w) => {
   }
 }]);
 
+bodies.push(['an open answer card, with sources and Ask more open', async (page, w) => {
+  await ready(page, w);
+  // two answers (so Back shows), the shown one with sources, a link-less source and follow-ups; Ask more open
+  await js(
+    page,
+    `(()=>{const src=[{title:'Node.js Releases',uri:'https://nodejs.org/en/about/releases',domain:'nodejs.org'},{title:'endoflife.date',uri:'',domain:'endoflife.date'}];
+      const one=(id,q)=>({id,turn:null,q,a:'Node.js 26 is the Active LTS.',more:'It became LTS in October [1][2].',next:['when does it end?','which should I use?'],at:nsClock(),
+        src:src.map(s=>({...s})),sup:[{text:'It became LTS in October',src:[0,1]}],searched:['node lts']});
+      ANS.list=[one('c1','first'),one('c2','what is the current Node LTS?')];ANS.at=1;ANS.more=true;nsChip('answer',{asked:true});nsOpen('answer');return true})()`,
+  );
+  try {
+    await expect(page.locator('.ns-card[data-kind=answer] .ns-an-s li')).toHaveCount(2);
+    await expect(page.locator('.ns-card[data-kind=answer] .ns-an-back')).toHaveCount(1);
+    await expect(page.locator('.ns-card[data-kind=answer] .ns-an-more.on')).toHaveCount(1);
+    await clean(page, 'an open answer card');
+  } finally {
+    await js(page, "(()=>{const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');ANS.list=[];ANS.at=-1;ANS.more=false;nsRender();return true})()");
+  }
+}]);
+
 bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', async (page, w) => {
   await ready(page, w);
   const rows = await js<{ k: string; line: string; type: string; run: string }[]>(

@@ -795,7 +795,8 @@ bodies.push(['the catalog declares show with its kinds and the time', async (pag
     expect(t.description).toMatch(/Now: \w+ \d{4}-\d{2}-\d{2} \d{2}:\d{2} local\./);
     expect(t.description).toContain('zzshow: a test kind');
     expect(t.description).not.toContain('__t');
-    expect(t.description.length).toBeLessThan(800);
+    // measured 2026-12-10 in the demo with the pad, time and answer kinds: 830 characters (about 851 with this test kind)
+    expect(t.description.length).toBeLessThan(1250);
     // nsNowLine follows the surface's clock
     expect(await js<string>(page, 'nsNowLine()')).toMatch(/^Now: (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{4}-\d{2}-\d{2} \d{2}:\d{2} local\.$/);
   } finally {
@@ -848,6 +849,35 @@ bodies.push(['bad args answer the field and the schema and run nothing', async (
     expect(ok).toEqual({ ok: true, said: 'Ran b.' });
     expect(await showRuns(page)).toBe(1);
   });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a call without args is a read: required fields are for calls that set something', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    // no args, blank args or {}: the act runs (a read), though the schema requires what
+    for (const a of [{ kind: '__s' }, { kind: '__s', args: ' ' }, { kind: '__s', args: '{}' }]) {
+      const r = await show(page, a);
+      expect(r.error, JSON.stringify(a)).toBeUndefined();
+      expect(r.said, JSON.stringify(a)).toBe('Ran undefined.');
+    }
+    expect(await showRuns(page)).toBe(3);
+    // args without a required field are still refused, also when it is sent as null; nothing runs
+    for (const args of ['{"n":2}', '{"what":null}', '{"what":""}']) {
+      const r = await show(page, { kind: '__s', args });
+      expect(r.error, args).toBe('__s: what is needed.');
+    }
+    expect(await showRuns(page)).toBe(3);
+  });
+  // the answer kind the same way: a read answers, a call without q is refused
+  expect((await show(page, { kind: 'answer', args: '{"a":"x"}' })).error).toBe('answer: q is needed.');
+  // pad and time reads answer exactly what their acts answer for no args
+  for (const k of ['pad', 'time']) {
+    const direct = await js<unknown>(page, `(async()=>novaResult(await NS_KINDS.${k}.act({},{cancelled:false})))()`);
+    expect(await show(page, { kind: k }), k).toEqual(direct);
+  }
+  await js(page, "for(const k of ['pad','time']){const c=NS.chips.get(k);c?.card?.remove();c?.btn.remove();NS.chips.delete(k);}nsRender();true");
   expect(errors).toEqual([]);
 }]);
 

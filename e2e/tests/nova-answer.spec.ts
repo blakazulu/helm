@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test, typeText } from '../fixtures';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
@@ -17,6 +17,14 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * Review Focus 1 (grounding that arrives late or twice: the merge, the per-turn store), 2 (what the web can send: bad
  * URIs never kept or opened, sources without a link kept once, citations to a dropped source removed) and 4 (a typed
  * follow-up at the wrong moment: no talk, busy, queued then sent or dropped, the demo, never an approval).
+ *
+ * Task 4, the answer card (round 67 B, part 7691): show {kind:'answer', args:{q, a, more, next}} keeps the answer (ANS,
+ * the shown one and up to six earlier, memory only) with the sources of its turn (the app: nsSources(ctx.turn) and
+ * later ones through ansGround; the demo: Task 6's DEMO_ANSWER) and draws the mockup's card: the question, the short
+ * answer, the longer text with citation buttons ([k] of a source that exists), "N sources agree" or "N sources", the
+ * Google Search line (queries as text), the sources with what they back up and Open source; Back, Ask more (Nova's
+ * follow-ups and the field nova.ask, into the talk) and Copy. A read answers counts only. Review Focus 1 (late
+ * sources), 2 (too much from Nova, citations without a source, reads never carry text) and 3 (Hebrew).
  */
 
 type World = 'app' | 'demo';
@@ -287,6 +295,368 @@ appOnly.push(['typed words: each outcome says why, the field keeps them until th
   expect(errors).toEqual([]);
 }]);
 
+
+/* ---- Task 4: the answer card ---- */
+const cardBodies: [string, Body][] = [];
+const cardApp: [string, Body][] = [];
+const CARD = '.ns-card[data-kind=answer]';
+type Ans = { ok?: boolean; said?: string; error?: string };
+type Ctx = { cancelled: boolean; turn?: number; demo?: boolean };
+const ctxOf = (w: World, turn = 7): Ctx => (w === 'demo' ? { cancelled: false, demo: true } : { cancelled: false, turn });
+/** show answer through the tool, as Nova calls it (open: she was asked to show it). */
+const answer = (page: Page, args: object | null, ctx: Ctx, open = true) =>
+  js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
+/** No answers, no chip or card, no sources. */
+async function cardReset(page: Page) {
+  await js(page, `(()=>{ngReset();ANS.list=[];ANS.at=-1;ANS.more=false;closeMenu(true);
+    const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');if(NS.el)nsRender();return true})()`);
+}
+const NODE = {
+  q: 'what is the current Node LTS?',
+  a: 'Node.js 26 is the Active LTS.',
+  more: 'It became LTS in October 2026 [1][2]. Node 24 gets fixes until April 2028 [3].',
+  next: ['when does Node 26 stop getting fixes?'],
+};
+const THREE = {
+  chunks: [ch('nodejs', 'https://nodejs.org/en/about/releases'), ch('github', 'https://github.com/nodejs/Release'), ch('endoflife', 'https://endoflife.date/nodejs')],
+  supports: [{ text: 'It became LTS in October 2026', chunks: [0] }, { text: 'Node 24 gets fixes until April 2028', chunks: [1] }],
+  queries: ['node lts'],
+};
+/** The sources the demo's answer gets (Task 6's DEMO_ANSWER), 0 before it exists. */
+const demoSrc = (page: Page) => js<number>(page, "typeof DEMO_ANSWER!=='undefined'?DEMO_ANSWER.src.length:0");
+const cardText = (page: Page, sel: string) => js<string>(page, `document.querySelector('${CARD} ${sel}')?.textContent??null`);
+
+cardBodies.push(['an answer by voice: the card from the mockup', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    if (w === 'app') await ground(page, { turn: 7, ...THREE });
+    const r = await answer(page, NODE, ctxOf(w));
+    expect(r.said).toBe('Shown.');
+    const card = page.locator(CARD);
+    await expect(card).toHaveCount(1);
+    expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-body').classList.contains('ns-q')`)).toBe(true);
+    await expect(card.locator('.ns-an-qt')).toHaveText(NODE.q);
+    await expect(card.locator('.ns-an-a')).toHaveText(NODE.a);
+    await expect(card.locator('.ns-an-tm')).toHaveText(/^\d\d:\d\d$/);
+    const n = w === 'app' ? 3 : await demoSrc(page);
+    await expect(card.locator('.ns-an-c')).toHaveCount(Math.min(3, n));
+    await expect(card.locator('.ns-an-s li')).toHaveCount(n);
+    if (w === 'app') {
+      await expect(card.locator('.ns-an-ag')).toHaveText(/^2 sources agree\s*Searched \d\d:\d\d$/);
+      expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-an-d')].map(e=>e.textContent)`)).toEqual(['nodejs.org', 'github.com', 'endoflife.date']);
+      await expect(card.locator('.ns-meta')).toHaveText('Web · 3 sources');
+      // the first support citing a source is what its row backs up
+      await expect(card.locator('.ns-an-s li').first().locator('.ns-an-bk')).toHaveText('Backs up: "It became LTS in October 2026"');
+      await expect(card.locator('.ns-an-s li').nth(2).locator('.ns-an-bk')).toHaveCount(0);
+      await expect(card.locator('.ns-an-note')).toHaveText('Answers can be wrong. Check the sources.');
+    }
+    // the chip's tip: the short answer (the plan's ruling 4); the label fixed
+    expect(await js<string>(page, "NS.chips.get('answer').btn.getAttribute('aria-label')")).toBe('Answer: ' + NODE.a);
+    expect(await js<string>(page, "NS.chips.get('answer').btn.querySelector('.ns-l').textContent")).toBe('Answer');
+    // the log: counts only
+    const l = await js<any[]>(page, "log.entries().filter(e=>e.area==='nova'&&e.msg==='answer').map(e=>e.data)");
+    expect(l.at(-1)).toEqual({ op: 'shown', sources: n });
+    const logs = await js<string>(page, 'log.text()');
+    for (const t of [NODE.q, NODE.a, 'nodejs.org', 'node lts']) expect(logs).not.toContain(t);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['citations: only sources that exist', async (page, errors) => {
+  await ready(page);
+  expect(await js<unknown[]>(page, "ansCites('a [1] b [9] c [2][3]',2)")).toEqual(['a ', 1, ' b  c ', 2]);
+  expect(await js<unknown[]>(page, "ansCites('[1] only',0)")).toEqual([' only']);
+  expect(await js<unknown[]>(page, "ansCites('',3)")).toEqual([]);
+  expect(await js<number>(page, "ansAgree({sup:[{text:'x',src:[0,1]},{text:'y',src:[1]}]})")).toBe(2);
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['an answer without sources', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    expect((await answer(page, NODE, { cancelled: false, turn: 7 })).said).toBe('Shown.');
+    const card = page.locator(CARD);
+    await expect(card).toHaveCount(1);
+    await expect(card.locator('.ns-an-c')).toHaveCount(0);
+    await expect(card.locator('.ns-an-ag')).toBeHidden();
+    await expect(card.locator('.ns-an-g')).toBeHidden();
+    await expect(card.locator('.ns-an-s')).toBeHidden();
+    await expect(card.locator('.ns-an-s li')).toHaveCount(0);
+    await expect(card.locator('.ns-meta')).toHaveText("Nova's answer");
+    await expect(card.locator('.ns-an-note')).toHaveText('Answers can be wrong.');
+    // the text without its markers
+    await expect(card.locator('.ns-an-m')).toHaveText('It became LTS in October 2026 . Node 24 gets fixes until April 2028 .');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['the Google Search line shows the queries as text', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    await ground(page, { turn: 7, chunks: THREE.chunks, supports: [], queries: ['node lts', '<b>x</b>'] });
+    await answer(page, NODE, { cancelled: false, turn: 7 });
+    const g = page.locator(`${CARD} .ns-an-g`);
+    await expect(g).toBeVisible();
+    expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-an-g > *')].map(e=>e.tagName+':'+e.textContent+':'+(e.getAttribute('dir')||''))`)).toEqual([
+      'B:Google Search:',
+      'SPAN:node lts:auto',
+      'SPAN:<b>x</b>:auto',
+    ]);
+    expect(await js<number>(page, `document.querySelectorAll('${CARD} .ns-an-g b').length`)).toBe(1);
+    // with sources but one support: "3 sources", no agree
+    await expect(page.locator(`${CARD} .ns-an-ag`)).toHaveText(/^3 sources\s*Searched/);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['late sources reach the open card and the history', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    await answer(page, { q: 'eight', a: 'Turn 8.' }, { cancelled: false, turn: 8 });
+    const card = page.locator(CARD);
+    await expect(card.locator('.ns-meta')).toHaveText("Nova's answer");
+    await ground(page, { turn: 8, chunks: [ch('a'), ch('b')], supports: [], queries: [] });
+    await expect(card.locator('.ns-meta')).toHaveText('Web · 2 sources');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(2);
+    // another turn's answer shown; turn 8's third source reaches its answer in the history, not the card
+    await answer(page, { q: 'nine', a: 'Turn 9.' }, { cancelled: false, turn: 9 });
+    await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
+    await ground(page, { turn: 8, chunks: [ch('c')], supports: [], queries: [] });
+    await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(0);
+    await card.locator('.ns-an-back').click();
+    await expect(card.locator('.ns-an-a')).toHaveText('Turn 8.');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(3);
+    await expect(card.locator('.ns-meta')).toHaveText('Web · 3 sources');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['back through up to six earlier answers', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    for (let i = 1; i <= 8; i++) await answer(page, { q: 'question ' + i, a: 'Answer ' + i + '.' }, { cancelled: false, turn: 10 + i });
+    expect(await js<number>(page, 'ANS.list.length')).toBe(7);
+    const card = page.locator(CARD);
+    await expect(card.locator('.ns-an-a')).toHaveText('Answer 8.');
+    for (let i = 7; i >= 2; i--) {
+      await card.locator('.ns-an-back').click();
+      await expect(card.locator('.ns-an-a')).toHaveText('Answer ' + i + '.');
+    }
+    // the oldest kept: no way further back
+    await expect(card.locator('.ns-an-back')).toHaveCount(0);
+    // a new answer goes last and is shown
+    await answer(page, { q: 'question 9', a: 'Answer 9.' }, { cancelled: false, turn: 19 });
+    await expect(card.locator('.ns-an-a')).toHaveText('Answer 9.');
+    expect(await js<string[]>(page, 'ANS.list.map(x=>x.a)')).toEqual(['Answer 3.', 'Answer 4.', 'Answer 5.', 'Answer 6.', 'Answer 7.', 'Answer 8.', 'Answer 9.']);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['what Nova sends that is too much', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    // a 300 KB more is kept at 4,000; a q of 1,000 at 300
+    await answer(page, { q: 'q'.repeat(1000), a: 'A.', more: 'm'.repeat(300_000) }, { cancelled: false, turn: 7 });
+    expect(await js<number>(page, 'ANS.list.at(-1).more.length')).toBe(4000);
+    expect(await js<number>(page, 'ANS.list.at(-1).q.length')).toBe(300);
+    // next of 5: refused by the schema (Task 5's maxItems), nothing shown
+    const n0 = await js<number>(page, 'ANS.list.length');
+    const bad = await answer(page, { q: 'x', a: 'y', next: ['1', '2', '3', '4', '5'] }, { cancelled: false, turn: 7 });
+    expect(bad.error).toBe('answer: next must be a list of at most 3.');
+    expect(await js<number>(page, 'ANS.list.length')).toBe(n0);
+    // ansAct called straight keeps 3
+    await js(page, "ansAct({q:'x',a:'y',next:['1','2','3','4','5']},{cancelled:false,turn:7});true");
+    expect(await js<string[]>(page, 'ANS.list.at(-1).next')).toEqual(['1', '2', '3']);
+    // the card's header tools stay inside its rect, with the long question shown
+    await answer(page, { q: 'w'.repeat(1000), a: 'A.' }, { cancelled: false, turn: 7 });
+    await expect(page.locator(CARD)).toHaveCount(1);
+    const inside = await js<boolean>(page, `(()=>{const c=document.querySelector('${CARD}'),r=c.getBoundingClientRect();
+      return [...c.querySelectorAll('.ns-tools button,.ns-an-tm')].every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left-1&&q.right<=r.right+1})})()`);
+    expect(inside).toBe(true);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['Hebrew reads right to left with its citations', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    if (w === 'app') await ground(page, { turn: 7, ...THREE });
+    await answer(page, { q: 'מהי גרסת ה-LTS?', a: 'גרסה 26 של Node היא ה-LTS הפעילה.', more: 'היא הפכה ל-LTS [1] באוקטובר 2026.' }, ctxOf(w));
+    const card = page.locator(CARD);
+    await expect(card).toHaveCount(1);
+    for (const sel of ['.ns-an-a', '.ns-an-m']) {
+      expect(await js<string[]>(page, `(()=>{const e=document.querySelector('${CARD} ${sel}');return[e.getAttribute('dir'),getComputedStyle(e).direction]})()`), sel).toEqual(['auto', 'rtl']);
+    }
+    const n = w === 'app' ? 3 : await demoSrc(page);
+    if (n) {
+      // the citation button sits inside the sentence, between two text nodes
+      expect(await js<string[]>(page, `[...document.querySelector('${CARD} .ns-an-m').childNodes].map(c=>c.nodeType===3?'text':c.tagName+'.'+c.className)`)).toEqual(['text', 'BUTTON.ns-an-c', 'text']);
+    }
+    // the header tools stay inside the card
+    expect(await js<boolean>(page, `(()=>{const c=document.querySelector('${CARD}'),r=c.getBoundingClientRect();return[...c.querySelectorAll('.ns-tools button')].every(b=>{const q=b.getBoundingClientRect();return q.left>=r.left-1&&q.right<=r.right+1})})()`)).toBe(true);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['Open source opens only its own link, quietly', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  const spy = w === 'app' ? "window.__ol=[];window.__olReal=desktop.helm.openLink;desktop.helm.openLink=async(u,q)=>{__ol.push([u,q])};true" : "window.__ol=[];window.__olReal=window.open;window.open=(u,t,f)=>{__ol.push([u,t]);return null};true";
+  const unspy = w === 'app' ? 'desktop.helm.openLink=window.__olReal;true' : 'window.open=window.__olReal;true';
+  await js(page, spy);
+  try {
+    if (w === 'app') await ground(page, { turn: 7, chunks: [ch('one', 'https://one.example/a'), { title: 'two.example', uri: '' }], supports: [], queries: [] });
+    await answer(page, NODE, ctxOf(w));
+    const card = page.locator(CARD);
+    await expect(card).toHaveCount(1);
+    const opens = card.locator('.ns-an-o');
+    const n = await opens.count();
+    if (w === 'app') {
+      // the source without a link has no Open button
+      expect(n).toBe(1);
+      await expect(opens.first()).toHaveAttribute('aria-label', 'Open source 1');
+      await expect(opens.first()).toHaveAttribute('title', 'Opens one.example in your browser');
+    }
+    if (n) {
+      await opens.first().click();
+      const uri = await js<string>(page, 'ansShown().src[0].uri');
+      await expect.poll(() => js<unknown[]>(page, '__ol')).toEqual([[uri, w === 'app' ? true : '_blank']]);
+      expect(await js<string>(page, 'log.text()')).not.toContain(new URL(uri).hostname);
+    }
+  } finally {
+    await js(page, unspy);
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['a follow-up from the card', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  // nsTypeToNova stubbed as it answers (its toast too): the outcome is __out
+  await js(page, "window.__ttn=nsTypeToNova;window.__typed=[];window.__out='sent';nsTypeToNova=async(t,el,od)=>{__typed.push(String(t));const s=nsTypeSay(__out);if(s)toast(s,4000);return __out};true");
+  try {
+    await answer(page, NODE, ctxOf(w));
+    const card = page.locator(CARD);
+    await expect(card).toHaveCount(1);
+    // folded, Ask more's field takes no keys
+    expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-an-mi').inert`)).toBe(true);
+    await card.locator('.ns-an-ask').click();
+    await expect(card.locator('.ns-an-ask')).toHaveAttribute('aria-expanded', 'true');
+    const pill = card.locator('.ns-an-sug button').first();
+    await expect(pill).toHaveText(NODE.next[0]);
+    await expect(pill).toHaveAttribute('dir', 'auto');
+    await pill.click();
+    await expect.poll(() => js<string[]>(page, '__typed')).toEqual([NODE.next[0]]);
+    const field = card.locator('.ns-add input');
+    await expect(field).toHaveAttribute('aria-label', 'Ask a follow-up');
+    await expect(field).toHaveAttribute('placeholder', 'Ask a follow-up');
+    await expect(field).toHaveAttribute('data-key', 'nova.ask');
+    await field.focus();
+    await typeText(page, 'and node 24?');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => js<string[]>(page, '__typed')).toEqual([NODE.next[0], 'and node 24?']);
+    await expect(field).toHaveValue('');
+    // none: the text stays and the toast says why
+    await js(page, "__out='none';true");
+    await typeText(page, 'keep me');
+    await page.keyboard.press('Enter');
+    await expect.poll(() => js<number>(page, '__typed.length')).toBe(3);
+    await expect(field).toHaveValue('keep me');
+    expect(await toastText(page)).toBe('Nova is not in a talk. Click Nova, then ask again.');
+    // the field's Esc folds the card
+    await page.keyboard.press('Escape');
+    await expect(page.locator(CARD)).toHaveCount(0);
+    expect(await js<boolean>(page, "NS.chips.has('answer')")).toBe(true);
+  } finally {
+    await js(page, 'nsTypeToNova=window.__ttn;true');
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['Copy copies the answer and its sources', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  await js(page, "window.__cb=[];window.__cbReal=navigator.clipboard;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{__cb.push(t)}}});true");
+  try {
+    if (w === 'app') await ground(page, { turn: 7, ...THREE });
+    await answer(page, NODE, ctxOf(w));
+    const card = page.locator(CARD);
+    await card.locator('.ns-an-cp').click();
+    await expect(card.locator('.ns-an-cp')).toHaveText('Copied');
+    const want = await js<string>(page, 'ansCopy(ansShown())');
+    await expect.poll(() => js<string[]>(page, '__cb')).toEqual([want]);
+    if (w === 'app') {
+      expect(want).toBe(
+        'Node.js 26 is the Active LTS.\nIt became LTS in October 2026. Node 24 gets fixes until April 2028.\n\n' +
+          '[1] nodejs (nodejs.org)\n[2] github (github.com)\n[3] endoflife (endoflife.date)',
+      );
+    }
+    await expect(card.locator('.ns-an-cp')).toHaveText('Copy', { timeout: 4000 });
+    expect(await js<string>(page, 'log.text()')).not.toContain(NODE.a);
+  } finally {
+    await js(page, "Object.defineProperty(navigator,'clipboard',{configurable:true,value:window.__cbReal});true");
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['a read of the card never returns its text', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    if (w === 'app') await ground(page, { turn: 7, chunks: [ch('SECRET-T', 'https://secret.example/')], supports: [], queries: [] });
+    expect((await answer(page, { q: 'SECRET-Q', a: 'SECRET-A' }, ctxOf(w))).said).toBe('Shown.');
+    const n = w === 'app' ? 1 : await demoSrc(page);
+    const r = await answer(page, null, ctxOf(w), false);
+    expect(r).toEqual({ ok: true, said: 'Answers kept: 1. Sources of the one shown: ' + n + '.' });
+    expect(JSON.stringify(r)).not.toContain('SECRET');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['answer and what Nova did', async (page, errors) => {
+  await ready(page);
+  expect((await js<{ label: string }>(page, `ndWords('show',{kind:'answer',args:${JSON.stringify(JSON.stringify(NODE))}})`)).label).toBe('Web answer');
+  expect((await js<{ label: string }>(page, "ndWords('show',{kind:'answer'})")).label).toBe('Showed the answer');
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['no answer yet shows nothing', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  const r = await answer(page, null, ctxOf(w), false);
+  expect(r).toEqual({ ok: true, said: 'No answer yet.' });
+  expect(await js<boolean>(page, "NS.chips.has('answer')")).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's answer: sources and typed turns (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
@@ -305,6 +675,39 @@ test.describe("Nova's answer: sources and typed turns (demo)", { tag: ['@demo', 
     expect(await js<string>(page, '__f.value')).toBe('keep me');
     await js(page, '__f.remove();true');
     expect(await js<string>(page, 'log.text()')).not.toContain(SECRET);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+});
+
+test.describe("Nova's answer card (app)", { tag: ['@app', '@novasurface'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  for (const [name, body] of cardBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+  for (const [name, body] of cardApp) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+});
+
+test.describe("Nova's answer card (demo)", { tag: ['@demo', '@novasurface'] }, () => {
+  for (const [name, body] of cardBodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+  test("show answer in the demo is the app's", async ({ preview }) => {
+    const page = preview.page;
+    await ready(page);
+    await cardReset(page);
+    expect((await answer(page, NODE, { cancelled: false })).error).toBe(await js<string>(page, 'NOVA_APP_ONLY'));
+    expect(await js<number>(page, 'ANS.list.length')).toBe(0);
+    expect(await js<boolean>(page, "NS.chips.has('answer')")).toBe(false);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+  test('a replay of the demo replaces its answer', async ({ preview }) => {
+    const page = preview.page;
+    await ready(page);
+    await cardReset(page);
+    try {
+      await answer(page, NODE, { cancelled: false, demo: true });
+      await answer(page, NODE, { cancelled: false, demo: true });
+      expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+      await expect(page.locator(`${CARD} .ns-an-back`)).toHaveCount(0);
+    } finally {
+      await cardReset(page);
+    }
     expect(preview.consoleErrors).toEqual([]);
   });
 });

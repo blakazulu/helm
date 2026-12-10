@@ -26,12 +26,14 @@ async function nsShowTool(a,ctx){
   let args=a.args;
   if(args==null||(typeof args==='string'&&!args.trim()))args={};
   else if(typeof args==='string'){try{args=JSON.parse(args);}catch{return{error:'show: args must be a JSON object.',parameters:text};}}
+  /* a call without args is a read: its required fields are for calls that set something (one sent as null still asks) */
+  const read=!!args&&typeof args==='object'&&!Array.isArray(args)&&!Object.keys(args).length;
   /* fields sent as null count as left out, so a kind never sees null */
   if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
-  const bad=novaSchemaCheck(kind,schema,args);if(bad)return{error:bad,parameters:text};
+  const bad=read?null:novaSchemaCheck(kind,schema,args);if(bad)return{error:bad,parameters:text};
   const r=def.act?await def.act(args,ctx):{ok:true};
-  /* a failed act, or one waiting for the user's approval, shows nothing */
-  if(r&&typeof r==='object'&&(r.error!=null||r.needs_approval))return r;
+  /* a failed act, or one waiting for the user's approval, shows nothing; so does an act that says shown:false */
+  if(r&&typeof r==='object'&&(r.error!=null||r.needs_approval||r.shown===false))return r;
   const open=NS.chips.get(kind);
   if(open?.card&&!open.closing){
     /* its card is open: the user sees the change there, so the chip gets no gold dot and no ping, only the fresh ring */
