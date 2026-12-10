@@ -1,0 +1,49 @@
+/* ---- Nova's time: the chip is the timer (round 66 D, mockups/round66/d-time-chip.html, the user's pick; spec
+   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Time"). The chip's ring (.ns-i .rg, the dock's
+   rules) and mm:ss (.ns-l.mono), dimmed while paused, a count badge; the card lists every timer and reminder. The
+   mockup's .dt* and .dx-n rules as .ns-tm*, its .ib and .btn as .ns-tm-ib and .ns-tm-btn. Box sizes the mockup scaled
+   with the text keep var(--k), its plain pixels take var(--s); text sizes var(--k). ---- */
+.ns-card[data-kind=time]{--ask:#ffb340;--ask-bg:rgba(255,159,10,.15)}
+.ns-tm-n{position:absolute;right:calc(-6px*var(--s));bottom:calc(-4px*var(--s));min-width:calc(14px*var(--s));height:calc(14px*var(--s));padding:0 calc(3px*var(--s));border-radius:7px;display:grid;place-items:center;
+  font:700 calc(8.5px*var(--k))/1 var(--ui);color:#1a1000;background:var(--orange);box-shadow:0 0 0 2px rgba(26,26,34,.95)}
+.ns-tm-n[hidden]{display:none}
+.ns-chip.paused .ns-l.mono{color:var(--dim)}
+.ns-chip.paused .ns-i .rg .pg{stroke:rgba(255,159,10,.5)}
+.ns-tm-h{display:flex;align-items:baseline;gap:calc(8px*var(--s));margin:calc(11px*var(--s)) calc(2px*var(--s)) calc(4px*var(--s));font-size:calc(10.5px*var(--k));font-weight:600;color:var(--faint);letter-spacing:.02em}
+.ns-tm-h em{margin-left:auto;font-style:normal;font-weight:500}
+.ns-tm-h em.hot{color:var(--ask)}
+.ns-tm-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:calc(4px*var(--s))}
+.ns-tm-l>li{display:flex;align-items:center;flex-wrap:wrap;row-gap:calc(6px*var(--s));gap:calc(10px*var(--s));padding:calc(7px*var(--s)) calc(8px*var(--s));border-radius:11px;background-color:rgba(255,255,255,.035);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.06)}
+.ns-tm-t.run{background-color:rgba(255,159,10,.07);box-shadow:inset 0 0 0 .5px rgba(255,159,10,.25)}
+.ns-tm-t.end{background-color:rgba(255,159,10,.13);box-shadow:inset 0 0 0 1px rgba(255,159,10,.55)}
+.ns-tm-ring{width:calc(28px*var(--k));height:calc(28px*var(--k));flex:none;position:relative}
+.ns-tm-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ns-tm-ring circle{fill:none;stroke-width:3}
+.ns-tm-ring .tr{stroke:rgba(255,159,10,.18)}
+.ns-tm-ring .pg{stroke:var(--orange);stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset 1s linear}
+.ns-tm-t:not(.run) .ns-tm-ring .pg{stroke:rgba(255,159,10,.45)}
+.ns-tm-m{flex:1;min-width:0}
+/* long and unbroken text wraps inside the card, never widening it (Review Focus 3) */
+.ns-tm-m b{display:block;font-size:calc(12px*var(--k));font-weight:600;line-height:1.3;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-tm-m small{display:flex;align-items:center;flex-wrap:wrap;gap:calc(6px*var(--s));font-size:calc(10.5px*var(--k));color:var(--dim)}
+.ns-tm-r.hot .ns-tm-m small{color:var(--ask)}
+.ns-tm-tt{font:600 calc(15px*var(--k))/1 var(--mono);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ns-tm-t:not(.run) .ns-tm-tt{color:var(--dim)}
+.ns-tm-tt.last{color:var(--orange)}
+.ns-tm-ac{display:flex;gap:calc(3px*var(--s));flex:none;margin-left:auto}
+.ns-tm-ib{width:calc(22px*var(--k));height:calc(22px*var(--k));border:0;padding:0;border-radius:7px;background:rgba(255,255,255,.06);color:var(--dim);display:grid;place-items:center;flex:none;
+  transition:background-color 120ms ease-out,color 120ms ease-out}
+.ns-tm-ib:hover{background:rgba(255,255,255,.13);color:var(--text)}
+.ns-tm-ib:active{transform:scale(.92)}
+.ns-tm-ib svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.ns-tm-ib b{font:700 calc(9.5px*var(--k)) var(--ui)}
+.ns-tm-ib.go{background:rgba(255,159,10,.18);color:var(--orange)}
+.ns-tm-bell{width:calc(26px*var(--k));height:calc(26px*var(--k));border-radius:8px;display:grid;place-items:center;background:rgba(255,255,255,.06);color:var(--dim);flex:none;position:relative}
+.ns-tm-r.hot .ns-tm-bell{background:var(--ask-bg);color:var(--ask)}
+.ns-tm-bell svg{width:calc(13px*var(--s));height:calc(13px*var(--s))}
+.ns-tm-btn{display:inline-flex;align-items:center;height:calc(21px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;transition:background-color 120ms ease-out}
+.ns-tm-btn:hover{background:rgba(255,255,255,.14)}
+.ns-tm-btn:active{transform:scale(.97)}
+.ns-tm-btn.pri{background:color-mix(in srgb,var(--kc) 22%,transparent);color:color-mix(in srgb,var(--kc) 70%,#fff)}
+.ns-tm-l>li.ns-tm-dn,.ns-tm-l>li.ns-tm-empty{justify-content:center;font-size:calc(10.5px*var(--k));color:var(--faint);background:none;box-shadow:none;padding:calc(4px*var(--s))}
+@media (prefers-reduced-motion:reduce){.ns-tm-ring .pg{transition:none}}

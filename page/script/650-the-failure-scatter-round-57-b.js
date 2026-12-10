@@ -321,8 +321,8 @@ function novaShow(on){
   novaApply();
 }
 /* Nova's menu (the user, 2026-12-07): a right-click on Nova (from 'nova') or on NOVA AI (from 'btn'), or the menu key
-   or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, hide or show Nova, the captions
-   and the wake word as checked items (the wake word only once its model is installed), her dock (show or hide it,
+   or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, hide or show Nova, the captions,
+   the chime for timers and reminders and the wake word as checked items (the wake word only once its model is installed), her dock (show or hide it,
    reset its layout) and Settings > Nova. The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
    key of its own. The keys move through it as in every menu */
 function novaMenu(x,y,from){
@@ -334,7 +334,10 @@ function novaMenu(x,y,from){
   const items=[[live?'■':'●',live?'End the talk':'Start a talk',live?'#FF5F57':C,talk,hkSub('nova.talk'),'nova.talk'],
     ['◐',from==='btn'&&!shown?'Show Nova':'Hide Nova',G,()=>novaKey(),hkSub('app.nova')]];
   const checks=[['❝','Show what you and Nova say',SET.novaCaps!==false,()=>{SET.novaCaps=SET.novaCaps===false;store.set('canvas-terminal-settings',SET);pfSync();novaApply();
-    log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}]];
+    log.info('nova','captions',{on:SET.novaCaps!==false,from:'menu'});}],
+    /* the chime of Nova's timers and reminders (nsChime); slice 3 moves it into Settings > Nova */
+    ['♪','Chime for timers and reminders',SET.novaChime!==false,()=>{SET.novaChime=SET.novaChime===false;store.set('canvas-terminal-settings',SET);pfSync();
+      log.info('nova','chime',{on:SET.novaChime!==false,from:'menu'});}]];
   if(IN_TAURI&&NWK.known&&NWK.installed)checks.push(['◉',NWK_LABEL,NWK.on,()=>novaWakeSet(!NWK.on)]);
   /* What Nova did (round 47 A): the activity list beside her, its hint this talk's turns */
   /* Nova's dock (the visual surface): show or hide it, and put its layout back */

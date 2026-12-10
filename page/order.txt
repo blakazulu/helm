@@ -26,6 +26,7 @@ style/240-first-run-tour-mockups-onboarding.css
 style/250-hold-ctrl-key-tips-round-39-b.css
 style/260-nova-s-surface-round-65-b.css
 style/262-nova-s-pad-round-66-c.css
+style/264-nova-s-time-round-66-d.css
 body/010-close-style.html
 body/020-script-src-lib-xterm-xterm-js.html
 body/030-div-class-app-id-app.html
@@ -110,6 +111,7 @@ script/762-nova-s-surface-the-dock-round-65-b.js
 script/764-nova-s-surface-the-cards.js
 script/766-nova-s-surface-the-show-tool.js
 script/768-nova-s-pad-round-66-c.js
+script/769-nova-s-time-round-66-d.js
 script/770-drift-a-game-behind-the-windows.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js
