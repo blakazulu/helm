@@ -1159,6 +1159,8 @@ bodies.push(['opening a card from the chip menu by keyboard moves the focus into
     await expect(card).toHaveCount(0);
     // Nova's use_helm press (a click with detail 0 inside NOVA.pressing): no focus either
     await js(page, 'nsChipMenu("__t",300,300);true');
+    // the menu takes .on in the next frame: wait for the open menu's item before the in-page press
+    await expect(menuItem(page, 'Open the card')).toHaveCount(1);
     await js(page, `(()=>{const b=[...document.querySelectorAll('.menu.on .mi')].find(b=>b.querySelector('.nm').textContent==='Open the card');
       NOVA.pressing=(NOVA.pressing||0)+1;try{b.click();}finally{NOVA.pressing--;}return true;})()`);
     await expect(card).toBeVisible();
