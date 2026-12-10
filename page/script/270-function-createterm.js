@@ -72,7 +72,7 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     gapAt=Date.now();gapY=b.baseY;sess.write('\x0c');log.debug('term','redraw asked for blank space under the prompt');};
   const gapSoon=ms=>{clearTimeout(gapT);gapT=setTimeout(gapCheck,ms);};
   /* what the user types into an agent window is an edge too: one coalesced read soon after (never the text itself) */
-  term.onData(d=>{held?held.push(d):sess.write(d);if(agent){gapSoon(GAP_WAIT);ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
+  term.onData(d=>{held?held.push(d):sess.write(d);if(!agent)tfMark(t,d);if(agent){gapSoon(GAP_WAIT);ckSoon(t,900);ckTyped(t,d);if(d.includes('\r'))picSent(t);
     if(d==='\r'||d==='\x03'||d==='\x15')atPrev='';else if(d==='\x7f')atPrev=' ';else if(d[0]!=='\x1b'&&d>=' ')atPrev=d[d.length-1];}});
   const pasteKey=()=>{if(held)return;held=[];
     desktop.helm.clipRead().then(async c=>{if(!c.paths.length){const ip=await pasteImage(t,agent);if(ip!=null)return ip;}if(!c.paths.length)return '';const q=quotePaths(t,c.paths);return q==null?'':q+' ';},e=>{log.warn('clip','terminal paste could not read the clipboard',{reason:e.message});return '';})
