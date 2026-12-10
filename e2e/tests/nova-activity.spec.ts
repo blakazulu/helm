@@ -316,7 +316,9 @@ test.describe('What Nova did (demo)', { tag: ['@demo', '@nova'] }, () => {
     expect(await js(page, 'NOVA.demo')).toBeNull();
     await js(page, 'ndOpen();true');
     const p = panel(page);
-    await expect(p.locator('.nd-turn')).toHaveCount(7);
+    // seven turns, then slice 3's digest turn (round 67 F) at the end
+    await expect(p.locator('.nd-turn')).toHaveCount(8);
+    await expect(p.locator('.nd-turn').last().locator('.nd-you')).toContainText('What happened while I was away?');
     await expect(p.locator('.nd-turn').nth(1).locator('.nd-tool.ok .nm')).toHaveText('Send to Claude: helm');
     expect(await js<boolean>(page, "ND.el.querySelectorAll('.nd-turn')[1].querySelector('.nd-you').matches(':dir(rtl)')")).toBe(true);
     await expect(p.locator('.nd-ev').last()).toContainText('The demo talk ended');

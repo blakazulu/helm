@@ -940,12 +940,19 @@ bodies.push(["NOVA AI's talk, landing and failure looks stay as they are under t
     let w = -900;
     for (const cls of ['on', 'land', 'fail']) {
       await js(page, `(()=>{const b=document.getElementById('nova-ai');b.classList.remove('qglow');b.classList.add(${JSON.stringify(cls)});return true;})()`);
+      // the talk's red shadow comes in over a .2s transition: read it once it has settled
+      if (cls === 'on') {
+        let prev = '';
+        await expect.poll(async () => { const b = (await look()).b; const same = b === prev && b.includes('255, 59, 48'); prev = b; return same; }).toBe(true);
+      }
       const before = await look();
       // the form straight from dgQuiet (no gather): NOVA AI gets qglow while it is in that state
       await js(page, `dgQuiet([{k:'done',src:'agent',wid:${w--},name:'x'}]);true`);
       expect(await glowing(page, '#nova-ai')).toBe(true);
       const during = await look();
       expect(during.a).toBe(before.a);
+      // the glow lives on ::after: NOVA AI's own shadow never takes the green
+      expect(during.b).not.toContain('95, 224, 138');
       // a running animation moves its box-shadow from frame to frame: compared only for the talk's steady look
       if (cls === 'on') expect(during.b).toBe(before.b);
       expect(await js<string>(page, "getComputedStyle(document.getElementById('nova-ai'),'::after').animationName")).toBe('qglow');
@@ -1029,7 +1036,8 @@ bodies.push(['quiet hours across midnight hold the chime and the voice', async (
     await js(page, 'SET.novaDnd=false;SET.novaQuiet=true;true');
     // at 23:00 a finished session glows and shows its line, with no chime; in Speak mode nothing is said
     await spyChime(page);
-    await js(page, "globalThis.__dq0=dgQueue;globalThis.__dqr=[];dgQueue=x=>{const r=__dq0(x);__dqr.push(r);return r;};true");
+    // only the test's own done items count: the demo's own Claude window reaches its question by itself (a 'waiting' item)
+    await js(page, "globalThis.__dq0=dgQueue;globalThis.__dqr=[];dgQueue=x=>{const r=__dq0(x);if(x?.kind==='done')__dqr.push(r);return r;};true");
     await at(page, 23, 0);
     expect(await js<boolean>(page, 'dgSilent()')).toBe(true);
     const i = await newClaude(page);

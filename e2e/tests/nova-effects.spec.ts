@@ -778,6 +778,11 @@ test.describe('Nova effects: the search ripple (app)', { tag: ['@app', '@nova', 
     test.setTimeout(60_000);
     const { page } = app;
     await novaReady(page, true);
+    // the log's flood guard counts the same level+area+message within 2 s instead of writing it: the move test before
+    // (this file's app is shared) leaves an 'effect' line that would swallow this search's own, so start once it is older
+    await expect
+      .poll(() => js<number>(page, "Date.now()-Math.max(0,...log.entries().filter(e=>e.area==='nova'&&e.msg.startsWith('effect')).map(e=>e.t))"), { timeout: 5000 })
+      .toBeGreaterThan(2100);
     const n0 = await js<number>(page, 'NOVA.fxN');
     const r = await searchRun(page, 'search_files', { query: 'app.js' });
     expect(r.a.ok).toBe(true);
