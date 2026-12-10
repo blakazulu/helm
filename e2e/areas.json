@@ -242,6 +242,7 @@
     { "glob": "tools/nova-check/**", "tags": "none" },
     { "glob": "tools/wake-parity.py", "tags": "none" },
     { "glob": "src-tauri/tests/fixtures/wake/**", "tags": "none" },
+    { "glob": "src-tauri/tests/fixtures/nova/**", "tags": "none" },
     { "glob": "netlify.toml", "tags": "none" },
     { "glob": "video/site-media.mjs", "tags": "none" },
     { "glob": ".claude/**", "tags": "none" },
