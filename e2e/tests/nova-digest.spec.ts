@@ -189,6 +189,25 @@ bodies.push(['coming back with no events brings nothing', async (page, errors) =
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a blur while the page still has the focus (a preview frame took it) starts no absence', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const tick = () => js<number>(page, 'new Promise(r=>setTimeout(()=>r(DG.awayAt),30))');
+  try {
+    expect(await js<boolean>(page, 'document.hidden')).toBe(false);
+    // the focus moved into a frame of Helm's own: document.hasFocus() is true again one tick later
+    await js(page, "document.hasFocus=()=>true;DG.awayAt=0;dispatchEvent(new Event('blur'));true");
+    expect(await tick()).toBe(0);
+    // the focus left Helm: an absence starts
+    await js(page, "document.hasFocus=()=>false;dispatchEvent(new Event('blur'));true");
+    expect(await tick()).toBeGreaterThan(0);
+  } finally {
+    await js(page, 'delete document.hasFocus;DG.awayAt=0;true');
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['a CI run that turns red and a deploy land in the ring; the first read only seeds', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -359,11 +378,15 @@ bodies.push(['the digest card shows tiles by kind and opens their rows', async (
     const j = await newClaude(page);
     await fiveEvents(page, i, j);
     await openDigest(page);
-    await expect(tilesOf(page).locator('.ns-dg-n')).toHaveText(['2', '1', '1', '1', '0', '5']);
+    // the question of window j is not on its screen (no window waits on it): a plain row, not counted as waiting
+    await expect(tilesOf(page).locator('.ns-dg-n')).toHaveText(['2', '1', '0', '1', '0', '5']);
     expect(await tilesOf(page).evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')))).toEqual(
-      ['Finished, 2', 'Failed, 1', 'Waiting for you, 1', 'CI changed, 1', 'Deploys, 0', 'All, 5']);
+      ['Finished, 2', 'Failed, 1', 'Waiting for you, 0', 'CI changed, 1', 'Deploys, 0', 'All, 5']);
     // a tile with nothing is no button
-    expect(await tilesOf(page).evaluateAll((l) => l.map((b) => b.tagName))).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'DIV', 'BUTTON']);
+    expect(await tilesOf(page).evaluateAll((l) => l.map((b) => b.tagName))).toEqual(['BUTTON', 'BUTTON', 'DIV', 'BUTTON', 'DIV', 'BUTTON']);
+    await card(page).locator('.ns-dg-tile[aria-label="All, 5"]').click();
+    await expect(card(page).locator('.ns-dg-rl > li .ns-dg-row b').filter({ hasText: 'Claude ask' })).toHaveText([/Claude asked$/]);
+    await card(page).getByRole('button', { name: 'Close the rows' }).click();
     await card(page).locator('.ns-dg-tile[aria-label="Finished, 2"]').click();
     await expect(card(page).locator('.ns-dg-x')).toHaveClass(/\bon\b/);
     const rows = card(page).locator('.ns-dg-rl > li .ns-dg-row');
@@ -539,14 +562,69 @@ bodies.push(['an answer typed in the terminal takes the buttons out of the open 
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a question that went with Esc no longer counts or pulses; its row stays, not answered', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    await askRow(page);
+    const tile = card(page).locator('.ns-dg-tile[data-k=ask]');
+    await expect(tile).toHaveClass(/\bhot\b/);
+    expect(await js<string>(page, 'dgShow().said')).toBe('1 new: 1 waiting for you.');
+    // Esc (or an interrupt): the question goes and the window is idle again; the open card repaints (dgState)
+    await put(page, i, screen(realIdle));
+    await expect.poll(() => read(page, i)).not.toBe('waiting');
+    await expect(tile).toHaveAttribute('aria-label', 'Waiting for you, 0');
+    await expect(tile).not.toHaveClass(/\bhot\b/);
+    await expect(card(page).locator('[data-ck=answer]')).toHaveCount(0);
+    expect(await js<string>(page, 'dgShow().said')).toBe('1 new: 1 question no longer waiting.');
+    // the row stays, as a plain row, and is not marked answered
+    expect(await askRows(page, i)).toEqual([false]);
+    await card(page).locator('.ns-dg-tile[aria-label="All, 1"]').click();
+    await expect(card(page).locator('.ns-dg-rl > li .ns-dg-row b')).toHaveText([/Claude asked$/]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["a closed window's question no longer counts or pulses; its row stays", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    await askRow(page);
+    const tile = card(page).locator('.ns-dg-tile[data-k=ask]');
+    await expect(tile).toHaveClass(/\bhot\b/);
+    // the window closes: the open card repaints once it left the board (dgGone)
+    await js(page, `closeTile(__dgT[${i}]);true`);
+    await expect.poll(() => js<boolean>(page, `tiles.includes(__dgT[${i}])`)).toBe(false);
+    await expect(tile).toHaveAttribute('aria-label', 'Waiting for you, 0');
+    await expect(tile).not.toHaveClass(/\bhot\b/);
+    expect(await js<string>(page, 'dgShow().said')).toBe('1 new: 1 question no longer waiting.');
+    expect(await js<any>(page, "DG.ev.filter(e=>e.k==='ask').map(e=>e.answered)")).toEqual([false]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['the arrow keys move between the tiles and skip the dimmed ones', async (page, errors) => {
   await ready(page);
   await reset(page);
+  await noClaude(page);
   try {
-    // done, ask and deploy: Failed and CI changed are 0 (dimmed, no buttons)
+    // done, ask (a question on a window's screen) and deploy: Failed and CI changed are 0 (dimmed, no buttons)
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
     await js(page, `(()=>{const now=nsClock();DG.from=now-60000;
       dgPush({k:'done',at:now-3000,wid:-1,name:'x',src:'agent',dur:1000,answered:false},false);
-      dgPush({k:'ask',at:now-2000,wid:-2,name:'x',src:'agent',askH:dgHash('q'),answered:false},false);
       dgPush({k:'deploy',at:now-1000,name:'x',ok:true,src:'remote',top:'x',answered:false},false);return true;})()`);
     await openDigest(page);
     const focused = () => js<string>(page, "document.activeElement?.getAttribute('aria-label')||''");
@@ -575,6 +653,7 @@ bodies.push(['the arrow keys move between the tiles and skip the dimmed ones', a
     await page.keyboard.press('ArrowLeft');
     expect(await focused()).toBe('Finished, 1');
   } finally {
+    await noClaude(page);
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -609,12 +688,14 @@ bodies.push(['use_helm refuses the digest\'s answer buttons and see_helm counts 
 bodies.push(['show digest answers counts only', async (page, errors) => {
   await ready(page);
   await reset(page);
+  await noClaude(page);
   try {
-    const i = await newClaude(page);
+    // window i asks (its question on screen), then two windows finished
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
     const j = await newClaude(page);
     await js(page, `(()=>{const now=nsClock();DG.from=now-60000;
-      for(const [w,k] of [[__dgT[${i}],'done'],[__dgT[${j}],'done'],[__dgT[${i}],'ask']])
-        dgPush({k,at:now-1000,wid:w.wid,name:ckName(w),src:'agent',answered:false,...(k==='ask'?{askH:dgHash('q')}:{})},false);return true;})()`);
+      for(const w of [__dgT[${i}],__dgT[${j}]])dgPush({k:'done',at:now-1000,wid:w.wid,name:ckName(w),src:'agent',answered:false},false);return true;})()`);
     const r = await js<any>(page, "nsShowTool({kind:'digest'})");
     expect(r).toEqual({ ok: true, said: '3 new: 2 finished, 1 waiting for you.' });
     expect(JSON.stringify(r)).not.toContain(await js<string>(page, `ckName(__dgT[${i}])`));
@@ -685,9 +766,13 @@ bodies.push(['the card\'s bell turns the chime off and an open Settings draft fo
 bodies.push(['reduced motion: no pulse and no expand spring', async (page, errors) => {
   await ready(page);
   await reset(page);
+  await noClaude(page);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   try {
-    await js(page, "DG.from=nsClock()-60000;dgPush({k:'ask',at:nsClock(),wid:-1,name:'x',src:'agent',askH:dgHash('q'),answered:false},false);true");
+    // a question on a window's screen (only such an ask pulses)
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    await js(page, 'DG.from=nsClock()-60000;true');
     await openDigest(page);
     const hot = card(page).locator('.ns-dg-tile.hot');
     await expect(hot).toHaveCount(1);
@@ -696,6 +781,7 @@ bodies.push(['reduced motion: no pulse and no expand spring', async (page, error
     expect(await card(page).locator('.ns-dg-x').evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.001);
   } finally {
     await page.emulateMedia({ reducedMotion: null });
+    await noClaude(page);
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -1134,6 +1220,34 @@ bodies.push(["the page's cue text matches Rust's table", async (page, errors) =>
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(["outside a talk a said line waits while a Claude window dictates, and goes once dictation ends", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await logTold(page);
+    if (await js<boolean>(page, 'IN_TAURI')) await stubSay(page);
+    const i = await newClaude(page);
+    // Helm's Talk button records in window i (the demo has no microphone: a stand-in for t.mic)
+    await js(page, `(()=>{const t=__dgT[${i}];if(!t.mic)t.mic={b:document.createElement('button'),st:'idle',timer:0,since:0,asked:0,down:null,upAt:-1e9,nova:false};
+      t.mic.st='rec';return true;})()`);
+    expect(await js<boolean>(page, 'novaDictating()')).toBe(true);
+    await js(page, "dgQueue({kind:'timer',names:[],n:1});dgPump();true");
+    expect(await js<any[]>(page, 'DG.q.map(x=>[x.kind,x.route,x.fly])')).toEqual([['timer', 'say', false]]);
+    expect(await toldLog(page)).toEqual([]);
+    if (await js<boolean>(page, 'IN_TAURI')) expect(await says(page)).toEqual([]);
+    // dictation ends: the next pump says it
+    await js(page, `__dgT[${i}].mic.st='idle';true`);
+    await expect.poll(() => js<number>(page, 'DG.q.length'), { timeout: 5000 }).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'say', kind: 'timer', n: 1 });
+    if (await js<boolean>(page, 'IN_TAURI')) expect((await says(page)).map((x) => x.slice(0, 3))).toEqual([['timer', [], 1]]);
+  } finally {
+    await js(page, "for(const t of globalThis.__dgT||[])if(t.mic)t.mic.st='idle';true");
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 /* demo only: the demo's talk says the cue as Nova's caption */
 const demoBodies: [string, Body][] = [];
 demoBodies.push(["the demo says the line as Nova's caption", async (page, errors) => {
@@ -1168,7 +1282,8 @@ demoBodies.push(["the demo's night: four invented events, the chip landed quietl
       fromOk:DG.ev.every(e=>e.at>DG.from&&e.at<nsClock()),isNew:c.btn.classList.contains('new'),unseen:c.unseen,tab:!!NS.tab?.classList.contains('new'),
       batch:DG.batch.length,q:DG.q.length,said:dgShow().said};})()`);
     expect(r).toEqual({ kinds: ['ask', 'done', 'fail', 'done'], names: true, fromOk: true, isNew: false, unseen: false, tab: false, batch: 0, q: 0,
-      said: '4 new: 2 finished, 1 failed, 1 waiting for you.' });
+      // its question has no window (the night's sessions are closed): no longer waiting
+      said: '4 new: 2 finished, 1 failed, 1 question no longer waiting.' });
     expect(await js<number>(page, '__chimes')).toBe(0);
     // the morning: "Good morning" and the chip's label
     await at(page, 8, 0);
@@ -1548,6 +1663,10 @@ test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit']
       logFiles(sandboxLogs(sandbox))
         .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
         .filter((l) => re.test(l));
+    // the told aloud lines of this test only: the earlier tests of this file's app logged theirs into the same files
+    await js(page, 'log.flush().then(()=>true)');
+    const toldBefore = rust(/told aloud/).length;
+    const toldNow = () => rust(/told aloud/).slice(toldBefore);
     try {
       // the real nova_cue in sandbox mode with only NOVA.live set: Rust has no talk and answers none, which the queue
       // re-routes by the outside rules (Chime mode: dropped)
@@ -1562,13 +1681,16 @@ test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit']
       // the chime's line): Rust answered none, the queue re-routed it by the outside rules (Chime mode: dropped)
       await expect.poll(async () => {
         await js(page, 'log.flush().then(()=>true)');
-        return rust(/told aloud/).length;
+        return toldNow().length;
       }, { timeout: 15_000 }).toBeGreaterThan(0);
-      expect(rust(/told aloud/)[0]).toMatch(/how="?dropped"?/);
-      expect(rust(/told aloud/)[0]).toMatch(/kind="?done"?/);
-      expect(rust(/told aloud/)[0]).toMatch(/\bn=1\b/);
+      expect(toldNow()[0]).toMatch(/how="?dropped"?/);
+      expect(toldNow()[0]).toMatch(/kind="?done"?/);
+      expect(toldNow()[0]).toMatch(/\bn=1\b/);
       expect(rust(/\btold\b.*how="?chime"?/).length).toBeGreaterThan(0);
-      const all = logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+      // Nova's lines (the cue, the said line, the told lines): the window's name never; the terminal's own spawn line
+      // carries its folder (pty, cwd) and is not Nova's, so it is left out here
+      const all = rust(/^\S+\s+\w+\s+nova\s/).join('\n');
+      expect(all).toMatch(/told aloud/);
       expect(all).not.toContain('secretname');
     } finally {
       await noClaude(page);

@@ -122,6 +122,9 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- A line Nova says aloud outside a talk (a due timer or reminder, or a finished session in Speak mode) now waits while you dictate to Claude with Talk, so the microphone no longer writes it into Claude's prompt. It is said once dictation ends.
+- Nova's digest counts a Claude question as waiting for you only while the window still shows it. A question that went away without an answer (Esc, an interrupt, a closed window) stays in the list as "Claude asked", but the Waiting for you tile no longer counts it or pulses, and Nova no longer says it is waiting.
+- Clicking into an HTML or dev preview no longer counts as being away from Helm for the digest.
 - Nova's dock no longer shows a gold dot on its tab at start for a chip that came back by itself.
 - Nova's to-do pad: when its Markdown file is gone it says how to go on (Keep in Helm, then keep it in a file again), and when the file could not be written Nova hears that nothing was changed.
 - Esc in the to-do pad's Send menu goes back to the row it was opened from.

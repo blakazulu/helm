@@ -16,6 +16,7 @@
 //
 // Keep the audio out of the repo. Files that are there already are kept unless --force.
 // Hebrew lines are spoken from `say` with points (nikud): without them the voice misreads them.
+// A turn that starts with "Helm notes: " (a cue) gets no file: the eval sends it as text.
 
 import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { Blob } from 'node:buffer';
@@ -104,6 +105,8 @@ for (const c of cases) {
   for (let i = 0; i < c.turns.length; i++) {
     const file = join(out, `${c.name}.${i}.wav`);
     const text = (c.say && c.say[i]) || c.turns[i];
+    // a cue (Rust's CUE_PREFIX, the n-cue-name cases) is Helm's note, never spoken: the eval sends it as text
+    if (c.turns[i].startsWith('Helm notes: ')) continue;
     if (!force && (await exists(file))) {
       if (!check || (await heard(await readFile(file), text, lang)) >= 0.5) { kept++; continue; }
     }

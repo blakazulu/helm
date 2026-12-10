@@ -91,6 +91,11 @@ function dgState(t,prev,st,prevKey){
      state change only, never per output chunk) */
   else if(prev==='waiting'&&NS.chips.get('digest')?.card)nsPaintSoon('digest');
 }
+/* a window left the board (closeTile, once it is out of tiles): an open digest card with an ask row of it repaints, so a
+   question that went with the window no longer counts or pulses */
+function dgGone(t){
+  if(t?.wid!=null&&NS.chips.get('digest')?.card&&DG.ev.some(e=>e.k==='ask'&&e.wid===t.wid))nsPaintSoon('digest');
+}
 /* a project's remote status read: CI or a deploy that ended (ok or fail) since the last read; the first read seeds; a
    read without CI or a deploy keeps the last state it had (DG_REM), so its return is no new event */
 function dgRemote(top,prev,next){
@@ -137,7 +142,9 @@ function dgLand(){
   log.info('nova','digest',{op:'landed',n});
 }
 function dgAwayCheck(){if(document.hidden||!document.hasFocus())dgAway(nsClock());else dgBack(nsClock());}
-addEventListener('blur',dgAwayCheck);
+/* blur: read one tick later, so the focus moving into a frame of Helm's own (an HTML or dev preview, where
+   document.hasFocus() is true again) is not an absence */
+addEventListener('blur',()=>setTimeout(dgAwayCheck,0));
 addEventListener('focus',dgAwayCheck);
 document.addEventListener('visibilitychange',dgAwayCheck);
 
@@ -147,7 +154,10 @@ const DG_SPAN=12*3600e3;
 const dgFrom=()=>DG.from||nsClock()-DG_SPAN;
 /* the events the digest shows, newest first */
 const dgShown=()=>dgSince(dgFrom());
-const dgOpenAsk=e=>e.k==='ask'&&!e.answered;
+/* an ask is open (counted, its tile pulsing, said in show digest) only while its window still waits on that question
+   (dgLiveAsk); one that went (Esc, an interrupt, a closed window, another question) stays a plain row, not marked
+   answered */
+const dgOpenAsk=e=>!!dgLiveAsk(e);
 const dgTile=e=>e.wid!=null?tiles.find(x=>x.wid===e.wid)||null:null;
 const DG_IC={
   ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),
@@ -204,7 +214,7 @@ function dgTitle(from,to){
   return h>=5&&h<12&&from<=new Date(y,m,d).getTime()&&to>=new Date(y,m,d,5).getTime()?'Good morning':'While you were away';
 }
 const dgMorning=()=>dgTitle(dgFrom(),nsClock())==='Good morning';
-/* a tile's count: an ask only while unanswered */
+/* a tile's count: an ask only while its window still waits on it (dgOpenAsk) */
 const dgCount=(k,ev)=>k==='all'?ev.length:k==='ask'?ev.filter(dgOpenAsk).length:ev.filter(e=>e.k===k).length;
 /* a row's badge and words: fixed words, the window's or the job's name as the badge */
 function dgWords(e){
@@ -213,7 +223,7 @@ function dgWords(e){
   if(e.k==='deploy')return{w:e.name,t:e.ok?'Deployed':'Deploy failed'};
   if(e.k==='done')return{w:e.name,t:'Claude finished',sub:e.dur!=null?'after '+ckFmt(e.dur/1000):''};
   if(e.k==='fail')return{w:e.name,t:'Claude stopped on an error'};
-  return{w:e.name,t:e.answered?'Answered':'Claude asks'};
+  return{w:e.name,t:e.answered?'Answered':dgOpenAsk(e)?'Claude asks':'Claude asked'};
 }
 /* a row's aria-label: the tile's word and the row's number only */
 function dgRowLabel(e,i){
@@ -257,9 +267,10 @@ function dgRowsEl(k){
   return [ph,ul];
 }
 /* a tile: a button while it counts something, else a dimmed box; the ask tile pulses while one waits, and reads
-   Answered once all are */
+   Answered once every ask is answered (a question that went unanswered keeps the tile's own word) */
 function dgTileEl(k,ev){
-  const kd=DG_KD[k],n=dgCount(k,ev),word=k==='ask'&&!n&&ev.some(e=>e.k==='ask')?'Answered':kd.l,on=DG.open===k;
+  const kd=DG_KD[k],n=dgCount(k,ev),asks=k==='ask'?ev.filter(e=>e.k==='ask'):[];
+  const word=!n&&asks.length&&asks.every(e=>e.answered)?'Answered':kd.l,on=DG.open===k;
   const el=padEl(n?'button':'div','ns-dg-tile'+(n?'':' off')+(k==='all'?' all':'')+(k==='ask'&&n?' hot':'')+(on?' on':''));
   el.dataset.k=k;el.style.setProperty('--dc',kd.c);
   if(n){el.type='button';el.dataset.dg='tile';el.setAttribute('aria-expanded',String(on));}else el.setAttribute('role','group');
@@ -399,8 +410,10 @@ function dgClose(){
 function dgShow(){
   const ev=dgShown();
   if(!ev.length)return{ok:true,said:'Nothing new.',shown:false};
-  const c=k=>ev.filter(e=>e.k===k).length,open=ev.filter(dgOpenAsk).length;
-  const parts=[[c('done'),'finished'],[c('fail'),'failed'],[open,'waiting for you'],[c('ask')-open,'answered'],
+  const c=k=>ev.filter(e=>e.k===k).length,open=ev.filter(dgOpenAsk).length,ans=ev.filter(e=>e.k==='ask'&&e.answered).length;
+  /* an ask neither open nor answered (Esc, an interrupt, a closed window): a question no longer waiting */
+  const parts=[[c('done'),'finished'],[c('fail'),'failed'],[open,'waiting for you'],[ans,'answered'],
+    [c('ask')-open-ans,'question no longer waiting','questions no longer waiting'],
     [c('ci'),'CI change','CI changes'],[c('deploy'),'deploy','deploys']].filter(p=>p[0]>0).map(([n,one,more])=>n+' '+(n===1||!more?one:more));
   return{ok:true,said:ev.length+' new: '+parts.join(', ')+'.'};
 }
@@ -613,12 +626,14 @@ function dgQueue(item){
 /* Nova may take a line now. A talk: listening, not starting, not speaking, no tool call in flight (NOVA_CALLS), no
    approval waiting (novaAprOpen: of this talk, not refused, not lapsed), no wake's first turn still open
    (NOVA.wakeWait) and the user quiet for DG_QUIET_USER.
-   The demo's talk: not speaking. Outside a talk: no sample playing (and in the app no talk starting) */
+   The demo's talk: not speaking. Outside a talk: no sample playing (and in the app no talk starting) and no Claude
+   window dictating (novaDictating: the microphone would write the said line into Claude's prompt); a held item waits
+   for the next pump, at most DG_Q_TTL */
 function dgReady(){
-  if(!IN_TAURI)return NOVA.demo?NOVA.state!=='speaking':!NOVA.play?.st;
+  if(!IN_TAURI)return NOVA.demo?NOVA.state!=='speaking':!NOVA.play?.st&&!novaDictating();
   if(NOVA.live)return NOVA.state==='listening'&&!NOVA.starting&&!novaSpeaking()&&!NOVA_CALLS.size&&!novaAprOpen()&&!NOVA.wakeWait&&
     nsClock()-(NOVA.heardAt||0)>=DG_QUIET_USER;
-  return !NOVA.play?.st&&!NOVA.starting;
+  return !NOVA.play?.st&&!NOVA.starting&&!novaDictating();
 }
 /* the next pump while something is held (none when the queue is empty) */
 function dgPumpArm(){

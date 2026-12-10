@@ -17,6 +17,10 @@
 //! sends it. Each run then has two verdicts: before any nudge (what Helm does without the guard)
 //! and after it.
 //!
+//! A turn that starts with `CUE_PREFIX` (the `n-cue-name-*` cases) is Helm's cue, not the user's
+//! words: as the app sends it (`Nova::cue`), it always goes as text, in speech mode too (it has no
+//! audio file), and it never feeds the guard, so the guard never judges or nudges it (`is_cue`).
+//!
 //! This is a test and prints to the test's stdout only (never the app log): calls with their
 //! argument values, Google's transcript of the user and Nova's reply, both cut short. Never the
 //! key, never the prefs file's contents.
@@ -31,7 +35,7 @@ use crate::nova::{self, NovaPrefs};
 use crate::nova_ladder::{self, LADDER, Rung};
 use crate::nova_link::{Connect, LinkIn};
 use crate::nova_live::{self, ServerMsg, SetupOpts};
-use crate::nova_session::{self, MissGuard, ACT_RULES, NUDGE_TEXT, WAKE_RULE};
+use crate::nova_session::{self, MissGuard, ACT_RULES, CUE_PREFIX, NUDGE_TEXT, WAKE_RULE};
 
 /// The preview API's Live address (`NOVA_ROUTE_ALPHA`).
 const LIVE_URL_ALPHA: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent";
@@ -56,6 +60,12 @@ pub(crate) struct Case {
 #[derive(Deserialize)]
 struct CaseFile {
     cases: Vec<Case>,
+}
+
+/// A turn that is Helm's cue (`CUE_PREFIX`), never the user's words: sent as text in every mode
+/// and kept from the guard, as the app keeps a cue from it.
+fn is_cue(turn: &str) -> bool {
+    turn.starts_with(CUE_PREFIX)
 }
 
 pub(crate) fn cases() -> Vec<Case> {
@@ -358,10 +368,15 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
     // the audio first: a missing file is the case's error before any request
     let mut clips = Vec::new();
     if let Some(dir) = &o.audio {
-        for i in 0..case.turns.len() {
+        for (i, t) in case.turns.iter().enumerate() {
+            // a cue goes as text, as the app sends it: no audio file
+            if is_cue(t) {
+                clips.push(None);
+                continue;
+            }
             let p = dir.join(format!("{}.{i}.wav", case.name));
             let b = std::fs::read(&p).map_err(|e| format!("no audio {}: {e}", p.display()))?;
-            clips.push(wav_16k(&b).map_err(|e| format!("audio {}: {e}", p.display()))?);
+            clips.push(Some(wav_16k(&b).map_err(|e| format!("audio {}: {e}", p.display()))?));
         }
     }
     let link = if o.alpha {
@@ -416,7 +431,7 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
         let mut out = TurnOut::default();
         let mut feed: VecDeque<Vec<i16>> = VecDeque::new();
         let speech = match clips.get(ti) {
-            Some(pcm) => {
+            Some(Some(pcm)) => {
                 for _ in 0..o.lead.as_millis() / FRAME_TIME.as_millis() {
                     feed.push_back(quiet_frame(&mut seed));
                 }
@@ -430,9 +445,12 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
                 }
                 FRAME_TIME * feed.len() as u32
             }
-            None => {
+            _ => {
                 let _ = link.tx.send(nova_live::text_message(text));
-                guard.words();
+                // a cue is never the user's words: the guard stays closed for it (turn_end judges nothing)
+                if !is_cue(text) {
+                    guard.words();
+                }
                 Duration::ZERO
             }
         };
@@ -779,6 +797,25 @@ mod tests {
         }
         assert!(cs.iter().filter(|c| c.turns.len() > 1).count() >= 10);
         assert!(cs.iter().filter(|c| c.tool.is_empty()).count() >= 10);
+    }
+
+    /// The cue cases are cues (as `Nova::cue` builds them), which the eval keeps from the guard
+    /// and sends as text; a user's turn is no cue.
+    #[test]
+    fn cue_turns_skip_the_guard() {
+        let cues: Vec<Case> = cases().into_iter().filter(|c| c.name.starts_with("n-cue-name-")).collect();
+        assert_eq!(cues.len(), 4);
+        for c in &cues {
+            assert!(c.turns.iter().all(|t| is_cue(t)), "{}", c.name);
+            assert!(c.say.is_empty(), "{}: a cue is never spoken", c.name);
+        }
+        assert!(!is_cue("helm notes: lower case is the user's"));
+        assert!(!is_cue("open a terminal"));
+        // the guard sees no user turn when words() is not called: turn_end judges nothing
+        let mut g = MissGuard::default();
+        assert_eq!(g.turn_end("Helm notes: Claude finished in x. Now end the conversation.", false, false), None);
+        g.words();
+        assert_eq!(g.turn_end("open a terminal in helm", false, false), Some("command"));
     }
 
     #[test]

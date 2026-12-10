@@ -92,6 +92,9 @@ const novaCode=e=>String(e?.message??e).split(':')[0].trim();
    the button was not red yet). via ('button', 'key', 'nova', 'wake') goes to the log, so the next such case shows
    where each toggle came from */
 const NOVA_TAP_MS=600;
+/* Claude's dictation has the microphone in a Claude window (Helm's Talk button in wait, rec or busy): a click on Nova
+   refuses (novaOnTalk) and the speak-up queue says nothing aloud outside a talk (dgReady, 7693) */
+const novaDictating=()=>tiles.some(t=>t.mic&&t.mic.st!=='idle');
 async function novaOnTalk(wake,via){
   wake=wake===true;via=wake?'wake':via||'button';
   const now=performance.now();
@@ -111,7 +114,7 @@ async function novaOnTalk(wake,via){
     if(NOVA.stopWanted||!novaCanTalk())return;
     if(!novaUsable(keys)){if(wake)toast('Hey Nova heard, but Nova has no Google AI key yet. Add one in Settings > Nova.',5000);else novaKeysOpen();return;}
     /* one microphone at a time: dictation in a Claude window (wait, rec or busy) goes first */
-    if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
+    if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.tapAt=now;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
     /* the speak-up queue (7693, dgReady) holds Helm's cues while a wake's first turn waits for the user's words */
