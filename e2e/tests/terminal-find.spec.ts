@@ -255,7 +255,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
    app's fake one): the test draws Claude Code's screens (tui-samples, with bracketed paste on, as Claude Code turns it
    on) and records what Helm writes to it. */
 const ESC = '\x1b';
-const screen = (s: string) => `${ESC}[?2004h${ESC}[2J${ESC}[H` + lines(s).join('\r\n');
+const screen = (s: string, paste = true) => (paste ? `${ESC}[?2004h` : '') + `${ESC}[2J${ESC}[H` + lines(s).join('\r\n');
 const OWN = "t=>{t.sent=[];t.sess.write=d=>{t.sent.push(d);};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};return t;}";
 /* what Helm wrote to a Claude window, without its redraw requests (Ctrl+L under blank space) */
 const wrote = (page: Page, expr: string) => js<string[]>(page, `(${expr}).sent.filter(d=>d!=='\\x0c')`);
@@ -270,10 +270,20 @@ async function projects(page: Page): Promise<string[]> {
   await expect.poll(() => js<number>(page, 'REPOS.size'), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
   return js<string[]>(page, '[...REPOS.values()].map(r=>r.top).sort()');
 }
-/* a Claude window in dir, idle at its input box */
-async function newClaude(page: Page, dir: string): Promise<number> {
+/* In the app, makeAgent types the Claude start command into the window's shell 600 ms after its first output, through
+   the same sess.write the test records (the demo has no such write): wait for it (bounded), then forget it, so what is
+   recorded is Helm's own writes only. */
+const START = "d=>d.endsWith('\\r')&&!d.startsWith('\\x1b')";
+async function started(page: Page, i: number) {
+  if (!(await js<boolean>(page, 'IN_TAURI'))) return;
+  await expect.poll(() => js<boolean>(page, `tiles[${i}].sent.some(${START})`), { timeout: 20_000 }).toBe(true);
+  await js(page, `tiles[${i}].sent=[];true`);
+}
+/* a Claude window in dir, idle at its input box (paste: bracketed paste on, as Claude Code turns it on) */
+async function newClaude(page: Page, dir: string, paste = true): Promise<number> {
   const i = await js<number>(page, `tiles.indexOf((${OWN})(openAgent(${JSON.stringify(dir)},{cmd:CK.agentCmd(),w:900,h:420})))`);
-  await put(page, i, screen(realIdle));
+  await started(page, i);
+  await put(page, i, screen(realIdle, paste));
   await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(tiles[${i}])).box`)).toBe(true);
   return i;
 }
@@ -341,6 +351,24 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await js<boolean>(page, `log.text().includes('qq-secret-out-qq')||log.text().includes('qqbuild')`)).toBe(false);
     });
 
+    if (name === 'demo')
+      t('a Claude window that takes no pastes: one line, no line break, the same toast', async (page) => {
+        await noClaude(page);
+        const [proj] = await projects(page);
+        const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+        const c = await newClaude(page, proj, false);
+        expect(await js<boolean>(page, `tiles[${c}].term.modes.bracketedPasteMode`)).toBe(false);
+        const i = await ranBuild(page, proj);
+        const msg = await message(page, i);
+        await click(page, i, 'send');
+        await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
+        const w = await wrote(page, `tiles[${c}]`);
+        expect(w).toEqual([msg.replace(/\s*\n\s*/g, ' ').trim() + ' ']);
+        expect(w[0]).not.toMatch(/[\r\n]/);
+        await page.waitForTimeout(500);
+        expect(await wrote(page, `tiles[${c}]`)).toEqual(w);
+      });
+
     t('a Claude window showing a question: refused with a toast, nothing written', async (page) => {
       await noClaude(page);
       const [proj] = await projects(page);
@@ -378,8 +406,10 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
       const i = await ranBuild(page, proj);
       const msg = await message(page, i);
-      // the new window is cut off from its program like the others, and shows Claude idle a moment later
-      await js(page, `window.__oa=openAgent;openAgent=(...a)=>{const t=(${OWN})(__oa(...a));window.__opened=t;setTimeout(()=>t.rawWrite(${JSON.stringify(screen(realIdle))}),300);return t;};true`);
+      // the new window is cut off from its program like the others, and shows Claude idle a moment later: in the app
+      // only once the start command went in (then forgotten, as started() does), at most 20 s; the demo after 300 ms
+      await js(page, `window.__oa=openAgent;openAgent=(...a)=>{const t=(${OWN})(__oa(...a));window.__opened=t;const t0=Date.now();
+        const iv=setInterval(()=>{if(IN_TAURI&&!t.sent.some(${START})&&Date.now()-t0<20000)return;clearInterval(iv);t.sent=[];t.rawWrite(${JSON.stringify(screen(realIdle))});},300);return t;};true`);
       try {
         await click(page, i, 'send');
         await expect.poll(() => menuNames(page)).toEqual([`Open Claude in ${pname} and send`]);
