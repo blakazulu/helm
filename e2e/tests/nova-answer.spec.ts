@@ -740,6 +740,28 @@ cardApp.push(['a line still with Rust survives a fold, and dropped puts it back 
   expect(errors).toEqual([]);
 }]);
 
+cardBodies.push(['every control of an open answer card with follow-ups has a name', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    if (w === 'app') await ground(page, { turn: 7, ...THREE });
+    await answer(page, { ...NODE, next: ['first follow-up?', 'second follow-up?'] }, ctxOf(w));
+    const card = page.locator(CARD);
+    await card.locator('.ns-an-ask').click();
+    await expect(card.locator('.ns-an-ask')).toHaveAttribute('aria-expanded', 'true');
+    // the pills are named by fixed words and their number, never by Nova's text
+    expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-an-sug button')].map(b=>b.getAttribute('aria-label'))`)).toEqual([
+      'Suggested follow-up 1',
+      'Suggested follow-up 2',
+    ]);
+    expect(await js<string[]>(page, `seeScan({rows:true}).bare.filter(b=>b.el.closest('${CARD}')).map(b=>b.el.outerHTML.slice(0,80))`)).toEqual([]);
+    expect(await js<string>(page, `JSON.stringify(seeScan({rows:true}).groups.flatMap(g=>g.ctrls).filter(x=>x.el.closest('${CARD}')).map(x=>x.name))`)).not.toContain('follow-up?');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 cardBodies.push(['answer and what Nova did', async (page, errors) => {
   await ready(page);
   expect((await js<{ label: string }>(page, `ndWords('show',{kind:'answer',args:${JSON.stringify(JSON.stringify(NODE))}})`)).label).toBe('Web answer');

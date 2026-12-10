@@ -7,7 +7,7 @@
    placed and Nova's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
    to fit (Review Focus 1). A press outside the cards, the dock, the tab and menus, Esc at the end of Helm's chain
    (nsEscEnd) and the end of a talk (nsTalkEnded) fold or close what is not pinned (a card the user is in stays,
-   NS.held, until the focus leaves it). A drag writes one translate per
+   NS.held, until the user leaves it). A drag writes one translate per
    frame (nsTrack). Logs fixed words and kind keys only. */
 Object.assign(NS_IC,{
   fold:nsSv('<path d="M4 6l4 4 4-4"/>'),
@@ -38,12 +38,16 @@ function nsCardEl(c){
     if(nsPinned(c.kind)){if(el.contains(document.activeElement))document.activeElement.blur();return;}
     nsFold(c.kind,{refocus:true});
   });
-  /* a card held open at the end of a talk (the user was in it, nsTalkEnded) goes once the focus leaves it, unless
-     another talk is live (its own end decides): nsTalkEnded runs once more */
-  el.addEventListener('focusout',e=>{
-    if(NS.held!==c.kind||NOVA.live)return;
-    const to=e.relatedTarget;if(to&&el.contains(to))return;
-    NS.held=null;nsTalkEnded();
+  /* a card held open at the end of a talk (the user was in it, nsTalkEnded) goes once the user leaves it: nsTalkEnded
+     runs once more. A focusout alone is not leaving: Helm's window losing the focus (Open in browser, Alt+Tab) fires
+     one with relatedTarget null, and so does a focused control the card repaints. So it is judged a moment later: Helm
+     has the focus, it is outside the card, and no other talk is live (that talk's own end decides) */
+  el.addEventListener('focusout',()=>{
+    if(NS.held!==c.kind)return;
+    setTimeout(()=>{
+      if(NS.held!==c.kind||NOVA.live||!document.hasFocus()||el.contains(document.activeElement))return;
+      NS.held=null;nsTalkEnded();
+    },0);
   });
   return el;
 }
@@ -123,10 +127,13 @@ function nsFold(kind,o={},then){
   const c=NS.chips.get(kind);
   if(!c?.card){then?.();return;}
   const el=c.card,had=el.contains(document.activeElement);c.card=null;nsChipOn(c,false);
+  /* a card held after its talk, folded: the user left it, so the talk's end takes its chip too */
+  const left=NS.held===kind;if(left)NS.held=null;
   if(had&&o.refocus&&c.btn.isConnected&&!nsHidden(kind)&&!NS.S.hidden)c.btn.focus({preventScroll:true});
   else if(had)document.activeElement.blur();
   log.info('nova','surface',{what:'folded',kind:nsKindLog(kind)});
   const done=()=>{el.remove();nsLayout();then?.();};
+  if(left&&!NOVA.live)nsTalkEnded();
   if(RM.matches||SET.nova===false){done();return;}
   el.classList.remove('placed');
   el.animate([{opacity:1,transform:'none'},{opacity:0,transform:nsToward(c,el,.6)}],{duration:190,easing:NS_OUT,fill:'forwards'}).onfinish=done;
@@ -135,6 +142,7 @@ function nsFold(kind,o={},then){
    something in it only folds */
 function nsClose(kind){
   const c=NS.chips.get(kind);if(!c)return;
+  if(NS.held===kind)NS.held=null;
   if(nsKeeps(kind)){nsFold(kind);return;}
   const tok=c.closing=++NS.seq;
   nsFold(kind,{},()=>{
@@ -160,7 +168,7 @@ function nsPin(kind,on){
   log.info('nova','surface',{what:'pinned',kind:nsKindLog(kind),n:now?1:0});
 }
 /* the end of a talk: the chips of kinds that are neither live nor pinned go (their data stays). A card the user is in
-   (it holds the focus: reading a story) stays open as NS.held until the focus leaves it (its focusout, nsCardEl) */
+   (it holds the focus: reading a story) stays open as NS.held until the user leaves it (its focusout, nsCardEl; a fold) */
 NS.held=null;
 function nsTalkEnded(){
   NS.held=null;

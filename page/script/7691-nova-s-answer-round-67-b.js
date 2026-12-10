@@ -99,8 +99,8 @@ function ansBody(b){
       `<div class="ns-an-main"><p class="ns-an-a" dir="auto"></p><p class="ns-an-m" dir="auto"></p><div class="ns-an-ag"></div><div class="ns-an-g"></div></div>`+
       `<ol class="ns-an-s"></ol>`+
       `<div class="ns-an-more"><div class="ns-an-mi"><div class="ns-an-sug"></div></div></div>`+
-      `<div class="ns-an-ft"><button type="button" class="ns-an-b ns-an-ask" data-an="more" aria-expanded="false">${ANS_IC.plus}<span>Ask more</span></button>`+
-      `<button type="button" class="ns-an-b ns-an-cp" data-an="copy">${ANS_IC.copy}<span>Copy</span></button><span class="ns-an-note"></span></div></div>`;
+      `<div class="ns-an-ft"><button type="button" class="ns-an-b ns-an-ask" data-an="more" aria-expanded="false" aria-label="Ask more">${ANS_IC.plus}<span>Ask more</span></button>`+
+      `<button type="button" class="ns-an-b ns-an-cp" data-an="copy" aria-label="Copy">${ANS_IC.copy}<span>Copy</span></button><span class="ns-an-note"></span></div></div>`;
     b.querySelector('.ns-an-mi').append(ansField());
     ansWire(b);
   }
@@ -180,7 +180,7 @@ function ansFill(b,x){
   ol.hidden=!n;
   ol.replaceChildren(...(n?x.src.map((s,i)=>ansSrc(x,s,i)):[]));
   /* Ask more: Nova's follow-up questions and the field; folded, nothing in it takes the keys */
-  sug.replaceChildren(...(x?x.next:[]).map((t,i)=>{const p=ansEl('button',null,t);p.type='button';p.dataset.an='next';p.dataset.n=String(i);p.setAttribute('dir','auto');p.disabled=ANS.asking.has(t);return p;}));
+  sug.replaceChildren(...(x?x.next:[]).map((t,i)=>{const p=ansEl('button',null,t);p.type='button';p.dataset.an='next';p.dataset.n=String(i);p.setAttribute('dir','auto');p.setAttribute('aria-label','Suggested follow-up '+(i+1));p.disabled=ANS.asking.has(t);return p;}));
   sug.hidden=!sug.childNodes.length;
   more.classList.toggle('on',ANS.more);mi.inert=!ANS.more;
   ask.classList.toggle('on',ANS.more);ask.setAttribute('aria-expanded',String(ANS.more));

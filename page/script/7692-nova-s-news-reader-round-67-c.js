@@ -177,11 +177,11 @@ function newsBody(b){
 function newsKeep(b,fn){
   const a=document.activeElement;
   if(!a||!b.contains(a)){fn();return;}
-  const id=a.closest('li[data-id]')?.dataset.id,k=a.dataset?.nw,v=a.dataset?.v,tp=a.dataset?.tp;
+  const id=a.closest('li[data-id]')?.dataset.id,k=a.dataset?.nw,v=a.dataset?.v,tp=a._tp;
   fn();
   if(a.isConnected&&document.activeElement===a)return;
   const root=b.querySelector('.ns-nw');
-  const to=id?b.querySelector(`li[data-id="${CSS.escape(id)}"]`):tp!=null?b.querySelector(`[data-tp="${CSS.escape(tp)}"]`):
+  const to=id?b.querySelector(`li[data-id="${CSS.escape(id)}"]`):tp!=null?[...b.querySelectorAll('[data-nw=sec]')].find(p=>p._tp===tp):
     k?b.querySelector(`[data-nw="${CSS.escape(k)}"]`+(v!=null?`[data-v="${CSS.escape(v)}"]`:'')):null;
   (to&&to.offsetParent!==null?to:root)?.focus({preventScroll:true});
 }
@@ -197,7 +197,7 @@ function newsPaint(b){
   root.classList.toggle('reading',NEWS.reading);
   root.querySelector('.ns-nw-un').textContent=newsUnread()+' unread';
   root.querySelector('.ns-nw-tp').replaceChildren(...['All',...tops].map((t,i)=>{
-    const p=ansEl('button',t===NEWS.sec?'on':null,t);p.type='button';p.dataset.nw='sec';p.dataset.tp=String(i);p.setAttribute('dir','auto');
+    const p=ansEl('button',t===NEWS.sec?'on':null,t);p.type='button';p.dataset.nw='sec';p._tp=t;p.setAttribute('dir','auto');
     p.setAttribute('aria-label',i?'Topic '+t:'All topics');p.setAttribute('aria-pressed',String(t===NEWS.sec));return p;}));
   const ul=root.querySelector('.ns-nw-ul'),top=ul.scrollTop;
   ul.replaceChildren(...l.map(newsRow));
@@ -294,7 +294,8 @@ function newsWire(b){
     else if(k==='open')newsOpen();
     else if(k==='back'){NEWS.reading=false;root.classList.remove('reading');root.focus({preventScroll:true});}
     else if(k==='sec'){
-      const t=+btn.dataset.tp?newsTopics()[+btn.dataset.tp-1]:'All';if(!t)return;
+      /* the pill's own topic, kept on it when it was drawn (a call landing since cannot make it another) */
+      const t=btn._tp;if(typeof t!=='string')return;
       NEWS.sec=t;const l=newsList();
       if(l.length&&!l.some(s=>s.id===NEWS.sel)){NEWS.sel=l[0].id;l[0].seen=true;}
       newsKeep(b,()=>newsPaint(b));newsRelabel();
@@ -302,13 +303,19 @@ function newsWire(b){
   });
   /* keys: nova.next nova.prev nova.open
      inside the reader, never with a modifier or from a field: J or Down the next story, K or Up the previous, Enter on
-     the reader or a row opens the story (a focused button keeps its own Enter); Esc is the card's (it folds) */
+     the reader or a row opens the story, or shows it while the narrow reader shows the list (a focused button keeps
+     its own Enter); Esc is the card's (it folds) */
   b.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented||e.isComposing)return;
     const t=e.target;if(!t?.closest?.('.ns-nw')||t.closest('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
     if(e.key==='ArrowDown'||e.key==='j'||e.code==='KeyJ'){e.preventDefault();newsStep(1);}
     else if(e.key==='ArrowUp'||e.key==='k'||e.code==='KeyK'){e.preventDefault();newsStep(-1);}
-    else if(e.key==='Enter'&&(t.classList.contains('ns-nw')||t.matches('.ns-nw-ul li[data-id]'))){e.preventDefault();newsOpen();}
+    else if(e.key==='Enter'&&(t.classList.contains('ns-nw')||t.matches('.ns-nw-ul li[data-id]'))){
+      e.preventDefault();
+      /* narrow, on the list: no story on screen, so Enter shows it (a row's own story, else the selected one) */
+      const root=t.closest('.ns-nw'),p=root.querySelector('.ns-nw-p');
+      if(p&&getComputedStyle(p).display==='none'){newsSelect(t.dataset.id||NEWS.sel);return;}
+      newsOpen();}
   });
 }
 
@@ -322,4 +329,4 @@ nsReg('news',{
   params:{type:'object',properties:{topic:{type:'string'},stories:{type:'array',maxItems:12,items:{type:'object',properties:{h:{type:'string'},src:{type:'string'},dek:{type:'string'},body:{type:'string'},n:{type:'integer',minimum:1}},required:['h']}}}},
   act:(a,ctx)=>newsAct(a,ctx),
   ground:turn=>newsGround(turn),
-  nd:a=>Array.isArray(a.stories)?'News: '+a.stories.length+' stories':'News'});
+  nd:a=>Array.isArray(a.stories)?'News: '+newsStories(a.stories.length):'News'});

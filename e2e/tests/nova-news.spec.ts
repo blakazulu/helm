@@ -13,7 +13,8 @@ import { expect, test } from '../fixtures';
  *
  * Review Focus 2 (what Nova sends that is too much: 13 stories, a 300 KB body, an empty headline; a read never returns
  * story text), 3 (Hebrew stories read right to left) and 5 (the reader at the end of a talk: held while the user is in
- * it, closed by its focusout once the focus leaves; no stories, no empty reader).
+ * it, closed once the user leaves it (its focusout, judged a moment later: Helm still has the focus and it is outside
+ * the card; Helm's window losing the focus, Open in browser or a repaint is not leaving); no stories, no empty reader).
  *
  * Both worlds unless marked: the demo's calls pass ctx.demo (the demo reads args.stories as the app does; its stories
  * have no links), the app's calls a turn whose grounding the test sends.
@@ -327,21 +328,34 @@ bodies.push(['no stories, no empty reader', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
+/** Helm's window has the focus (true) or not (false): document.hasFocus as the held card's focusout reads it (the app's
+ * test window never takes the focus, so the tests set it); null puts the real one back. */
+const winFocus = (page: Page, on: boolean | null) =>
+  js(page, on == null ? 'delete document.hasFocus;true' : `document.hasFocus=()=>${on};true`);
+/** Counts nsTalkEnded's runs from here on (__te). */
+const countEnds = (page: Page) => js(page, 'window.__te=0;window.__teReal=nsTalkEnded;nsTalkEnded=function(){__te++;return __teReal.apply(this,arguments)};true');
+const uncountEnds = (page: Page) => js(page, 'if(window.__teReal)nsTalkEnded=window.__teReal;window.__teReal=null;true');
+/** The reader open with the focus on its root, the talk ended: held. */
+async function heldReader(page: Page, w: World) {
+  await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
+  const card = page.locator(CARD);
+  await expect(card).toHaveCount(1);
+  await card.locator('.ns-nw').focus();
+  await js(page, 'NOVA.live=false;nsTalkEnded();true');
+  expect(await js<string | null>(page, 'NS.held')).toBe('news');
+  return card;
+}
+
 bodies.push(['the reader the user is reading stays when the talk ends', async (page, errors, w) => {
   await ready(page);
   await reset(page);
   const live0 = await js<boolean>(page, 'NOVA.live');
+  await winFocus(page, true);
   try {
-    await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
-    const card = page.locator(CARD);
-    await expect(card).toHaveCount(1);
-    // the focus inside: the talk ends, the reader stays and is held
-    await card.locator('.ns-nw').focus();
-    await js(page, 'NOVA.live=false;nsTalkEnded();true');
+    const card = await heldReader(page, w);
     await frame(page);
     await expect(card).toHaveCount(1);
-    expect(await js<string | null>(page, 'NS.held')).toBe('news');
-    // the focus leaves while another talk is live: it stays (that talk's end decides)
+    // the focus leaves while another talk is live: it stays (that talk's own end decides)
     await js(page, 'NOVA.live=true;document.activeElement.blur();true');
     await frame(page);
     await expect(card).toHaveCount(1);
@@ -353,15 +367,12 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     await expect(card).toHaveCount(0);
     await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
-    // the same by a click on the board
-    await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
-    await expect(card).toHaveCount(1);
-    await card.locator('.ns-nw').focus();
-    await js(page, 'nsTalkEnded();true');
-    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    // the same by a click on the board (it folds the reader: the user left it)
+    await heldReader(page, w);
     await js(page, "(()=>{const b=board.getBoundingClientRect();const el=document.elementFromPoint(b.left+8,b.top+8)||board;for(const t of ['pointerdown','mousedown','pointerup','mouseup','click'])el.dispatchEvent(new (t.startsWith('pointer')?PointerEvent:MouseEvent)(t,{bubbles:true,button:0,clientX:b.left+8,clientY:b.top+8}));document.activeElement?.blur();return true})()");
     await expect(card).toHaveCount(0);
     await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+    expect(await js<string | null>(page, 'NS.held')).toBe(null);
     // an unfocused, unpinned reader closes at once
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
     await expect(card).toHaveCount(1);
@@ -372,7 +383,145 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     // the stories stay in memory
     expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
   } finally {
+    await winFocus(page, null);
     await js(page, `NOVA.live=${live0};true`);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a held reader is not left when Helm loses the focus or repaints', async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  const live0 = await js<boolean>(page, 'NOVA.live');
+  await winFocus(page, true);
+  try {
+    const card = await heldReader(page, w);
+    // a focusout with no relatedTarget (as Chromium fires when the window loses the focus) while the focus is still
+    // inside the card, and the window's blur: it stays
+    await js(page, "document.activeElement.dispatchEvent(new FocusEvent('focusout',{bubbles:true,relatedTarget:null}));window.dispatchEvent(new Event('blur'));true");
+    await frame(page);
+    await expect(card).toHaveCount(1);
+    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    // Helm's window loses the focus (Alt+Tab, the browser opening): the element loses it too; it stays
+    await winFocus(page, false);
+    await js(page, 'document.activeElement.blur();true');
+    await frame(page);
+    await expect(card).toHaveCount(1);
+    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    await winFocus(page, true);
+    // Open in browser: the press and the browser taking the focus leave it open
+    await js(page, "NEWS.list.find(s=>s.id===NEWS.sel).link={uri:'https://one.example/',domain:'one.example'};newsPaint(document.querySelector('" + CARD + " .ns-body'));window.__ol=[];window.__olReal=openLink;openLink=(u,q)=>{__ol.push([u,q])};true");
+    try {
+      await card.locator('.ns-nw-open').focus();
+      await card.locator('.ns-nw-open').click();
+      expect(await js<unknown[]>(page, '__ol')).toEqual([['https://one.example/', true]]);
+      await winFocus(page, false);
+      await js(page, 'document.activeElement.blur();true');
+      await frame(page);
+      await expect(card).toHaveCount(1);
+      expect(await js<string | null>(page, 'NS.held')).toBe('news');
+      await winFocus(page, true);
+    } finally {
+      await js(page, 'openLink=window.__olReal;true');
+    }
+    // a topic pill with the focus, repainted (the pill is replaced): the focus comes back to its topic, the reader stays
+    await js(page, "NEWS.list.push({id:'sci1',topic:'Science',h:'Science one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});newsPaint(document.querySelector('" + CARD + " .ns-body'));true");
+    const sci = card.locator('.ns-nw-tp button', { hasText: 'Science' });
+    await sci.focus();
+    await js(page, "nsPaintSoon('news');true");
+    await frame(page);
+    await frame(page);
+    await expect(card).toHaveCount(1);
+    expect(await js<string | null>(page, 'NS.held')).toBe('news');
+    expect(await js<string>(page, 'document.activeElement.textContent')).toBe('Science');
+    // real leaving: the focus moves out of the card (to a field on the board, as a terminal takes it): it closes, once
+    await countEnds(page);
+    try {
+      await js(page, "window.__out=document.createElement('textarea');__out.setAttribute('aria-label','x');board.append(__out);__out.focus();true");
+      await expect(card).toHaveCount(0);
+      await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+      await frame(page);
+      expect(await js<number>(page, '__te')).toBe(1);
+      expect(await js<string | null>(page, 'NS.held')).toBe(null);
+    } finally {
+      await uncountEnds(page);
+      await js(page, 'window.__out?.remove();true');
+    }
+  } finally {
+    await winFocus(page, null);
+    await js(page, `NOVA.live=${live0};true`);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a held card folded or closed is no longer held', async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  const live0 = await js<boolean>(page, 'NOVA.live');
+  await winFocus(page, true);
+  try {
+    // closed: held cleared
+    await heldReader(page, w);
+    await js(page, "nsClose('news');true");
+    expect(await js<string | null>(page, 'NS.held')).toBe(null);
+    await expect(page.locator(CARD)).toHaveCount(0);
+    // folded (Esc): held cleared, and the ended talk takes its chip
+    await heldReader(page, w);
+    await page.keyboard.press('Escape');
+    await expect(page.locator(CARD)).toHaveCount(0);
+    expect(await js<string | null>(page, 'NS.held')).toBe(null);
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
+  } finally {
+    await winFocus(page, null);
+    await js(page, `NOVA.live=${live0};true`);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a topic pill picks the topic it showed', async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await news(page, { topic: 'Tech', stories: SIX.slice(0, 2) }, ctxOf(w));
+    await js(page, "NEWS.list.push({id:'sci1',topic:'Science',h:'Science one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});newsPaint(document.querySelector('" + CARD + " .ns-body'));true");
+    await expect(page.locator(`${CARD} .ns-nw-tp button`)).toHaveText(['All', 'Tech', 'Science']);
+    // a new topic lands first between the paint and the click: the Science pill still picks Science
+    const sec = await js<string>(page, `(()=>{const p=[...document.querySelectorAll('${CARD} .ns-nw-tp button')].find(b=>b.textContent==='Science');
+      NEWS.list.unshift({id:'art1',topic:'Art',h:'Art one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});
+      p.click();return NEWS.sec})()`);
+    expect(sec).toBe('Science');
+    await expect(page.locator(`${CARD} .ns-nw-ul li b`)).toHaveText(['Science one']);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['narrow: Enter on the list shows the story', async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  await js(page, "window.__ol=[];window.__olReal=openLink;openLink=(u,q)=>{__ol.push([u,q])};true");
+  try {
+    await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
+    const card = page.locator(CARD);
+    await js(page, "NEWS.list.forEach(s=>{s.link={uri:'https://one.example/',domain:'one.example'}});nsKeepGeo('news',{w:500});nsLayout();true");
+    await expect.poll(() => js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBe(500);
+    await expect(card.locator('.ns-nw-p')).toBeHidden();
+    await card.locator('.ns-nw').focus();
+    await page.keyboard.press('Enter');
+    // the selected story shows; nothing opens
+    await expect(card.locator('.ns-nw-p')).toBeVisible();
+    await expect(card.locator('.ns-nw-in h2')).toHaveText('Headline 1');
+    expect(await js<unknown[]>(page, '__ol')).toEqual([]);
+    // on the story, Enter opens it
+    await card.locator('.ns-nw').focus();
+    await page.keyboard.press('Enter');
+    expect(await js<unknown[]>(page, '__ol')).toEqual([['https://one.example/', true]]);
+  } finally {
+    await js(page, 'openLink=window.__olReal;true');
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -498,6 +647,7 @@ bodies.push(['news and what Nova did', async (page, errors) => {
   await ready(page);
   expect((await js<{ label: string }>(page, `ndWords('show',{kind:'news',args:${JSON.stringify(JSON.stringify({ stories: SIX }))}})`)).label).toBe('News: 6 stories');
   expect((await js<{ label: string }>(page, "ndWords('show',{kind:'news'})")).label).toBe('Showed the news');
+  expect((await js<{ label: string }>(page, `ndWords('show',{kind:'news',args:${JSON.stringify(JSON.stringify({ stories: [{ h: 'x' }] }))}})`)).label).toBe('News: 1 story');
   expect(errors).toEqual([]);
 }]);
 
