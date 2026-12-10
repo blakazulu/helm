@@ -114,6 +114,8 @@ async function novaOnTalk(wake,via){
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.tapAt=now;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
+    /* the web sources of an earlier talk go (Nova's surface, ngReset) */
+    ngReset();
     /* Settings > Nova open: its strip and bar say a talk runs; a warm-up gives way (Rust stops it) */
     if(PF.el&&PF.cur==='nova')novaPaint();
     novaCapHide();
@@ -175,6 +177,10 @@ function novaEvent(id,m){
     case 'nudged':ndNudged();break;
     /* a voice or style saved mid-talk is in use now (Nova says one line in it) */
     case 'restyled':log.info('nova','restyled',{changed:m.changed!==false});break;
+    /* what Google Search found for a reply (kept per turn for Nova's cards, nsSources) */
+    case 'grounding':novaGrounding(m);break;
+    /* a typed line that waited for the talk's setup went or is gone (its field, nsTypeField) */
+    case 'typed':nsTypedDone(m.outcome);break;
     case 'ended':novaMicNote(null);novaEnded(m.reason);break;
   }
 }
@@ -189,6 +195,8 @@ function novaEnded(reason){
   ndEnd(reason);
   /* Nova's surface: the chips of kinds that are neither live nor pinned go with the talk */
   nsTalkEnded();
+  /* the talk's web sources go; a typed line still waiting gets its text back */
+  ngReset();
   /* Settings > Nova open: its strip and bar no longer say a talk runs */
   if(PF.el&&PF.cur==='nova')novaPaint();
   log.info('nova','session ended',{reason,...NOVA.talks});

@@ -619,7 +619,8 @@ function novaResult(r){
    time (NOVA_TQ), so one call's toast tap never catches another call's toast; a call called off while it waits never runs */
 let NOVA_TQ=Promise.resolve();
 function novaToolCall(m){
-  const ctx={cancelled:false,t0:performance.now()};NOVA_CALLS.set(m.id,ctx);
+  /* turn: the reply the call came in (Rust's reply_turn), so a card gets that turn's web sources (nsSources) */
+  const ctx={cancelled:false,t0:performance.now(),turn:Number.isInteger(m.turn)?m.turn:null};NOVA_CALLS.set(m.id,ctx);
   /* What Nova did (memory only): the call in plain words, then its result */
   ndTool(m);
   NOVA_TQ=NOVA_TQ.then(async()=>{

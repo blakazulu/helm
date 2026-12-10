@@ -1,0 +1,168 @@
+/* ==================== Nova's surface: the talk's web sources, typed turns and quiet links ====================
+   (plan docs/superpowers/plans/2026-12-10-nova-surface-slice-2.md, Task 3.) On the grounded rungs Google Search backs
+   Nova's answers: Rust sends one 'grounding' event per frame's groundingMetadata, stamped with the reply's turn (the
+   same number its 'tool' events carry, ctx.turn), and novaGrounding keeps them per turn in memory only (NG, the newest
+   NG_TURNS turns): sources {title, uri, domain} merged across frames (a turn's metadata can come in two frames, before
+   or after its show call), supports {text, src} whose src are indexes into the turn's merged list (each once), and the Google
+   queries as plain text (searched). Every kind hears of a turn's new sources through its ground(turn) hook and reads
+   them with nsSources(turn), a copy. Links: only http and https (URIs Rust already checked are checked again here),
+   opened through nsOpenSource -> openLink(uri, true), so Rust logs no host. Typed turns: nsTypeToNova sends a line
+   into the live talk (nova_text_turn) and nsTypeField runs a card's field around it: the text stays in the field until
+   the page knows it went out (sent clears it; busy, none and the demo keep it and say why; queued keeps it marked
+   sending until Rust's 'typed' event: sent clears it, dropped gives it back). Typed words never count as a spoken
+   approval (novaHeard is never called). Logs counts and fixed words only: never a question, answer, title, URI,
+   domain, query or typed text. */
+const NG_TURNS=8,NG_SRC=10,NG_SUP=40,NG_Q=5,NG_QLEN=100,NS_TYPE_MAX=2000;
+const NG={turns:new Map()};
+/* wait: typed lines Rust answered 'queued' for, oldest first ({el, text}); each 'typed' event resolves the oldest.
+   early: outcomes of 'typed' events that came before their line's 'queued' answer (the two travel apart) */
+const NT={wait:[],early:[]};
+const NG_URI=/^https?:\/\/\S+$/i,NG_DOMAIN=/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i,NG_REDIRECT='vertexaisearch.cloud.google.com';
+/* a talk's start and end: its sources go, and a typed line still waiting gets its text back */
+function ngReset(){
+  NG.turns.clear();
+  while(NT.wait.length)nsTypedDone('dropped',true);
+  NT.early.length=0;
+}
+/* the name shown for a source: its URI's host without www., else (no URI, or Google's grounding redirect) the title
+   when it looks like a domain, else '' */
+function nsDomain(title,uri){
+  let host='';
+  if(uri){try{host=new URL(String(uri)).hostname.toLowerCase();}catch{host='';}}
+  if(host&&host!==NG_REDIRECT)return host.replace(/^www\./,'');
+  const t=String(title??'').trim();
+  return NG_DOMAIN.test(t)?t.toLowerCase().replace(/^www\./,''):'';
+}
+/* a source's mark: the domain's first letter on its own color */
+function nsFav(domain){
+  const d=String(domain??''),i=document.createElement('i');
+  i.className='ns-fv';i.setAttribute('aria-hidden','true');
+  i.textContent=(d[0]||'?').toUpperCase();i.style.setProperty('--sc',hashColor(d||'?'));
+  return i;
+}
+/* one 'grounding' event (Rust's NovaEvent::Grounding: {turn, chunks: [{title, uri}], supports: [{text, chunks}],
+   queries}) merged into its turn. Support.chunks index the frame's chunks; the page keeps them as src, indexes into
+   the turn's merged list */
+function novaGrounding(m){
+  if(!m||typeof m!=='object'||!Number.isInteger(m.turn)||!Array.isArray(m.chunks))return;
+  const turn=m.turn;
+  let e=NG.turns.get(turn);
+  if(!e){
+    e={src:[],sup:[],searched:[]};NG.turns.set(turn,e);
+    /* the oldest turn goes first */
+    while(NG.turns.size>NG_TURNS)NG.turns.delete(Math.min(...NG.turns.keys()));
+  }
+  const map=m.chunks.map(c=>{
+    if(!c||typeof c!=='object')return -1;
+    const title=typeof c.title==='string'?c.title:'';
+    const uri=typeof c.uri==='string'&&NG_URI.test(c.uri)?c.uri:'';
+    if(!uri&&!title.trim())return -1;
+    let i=uri?e.src.findIndex(s=>s.uri===uri):e.src.findIndex(s=>!s.uri&&s.title===title);
+    if(i<0){
+      if(e.src.length>=NG_SRC)return -1;
+      e.src.push({title,uri,domain:nsDomain(title,uri)});i=e.src.length-1;
+    }
+    return i;
+  });
+  for(const s of Array.isArray(m.supports)?m.supports:[]){
+    if(e.sup.length>=NG_SUP)break;
+    if(!s||typeof s!=='object'||typeof s.text!=='string'||!Array.isArray(s.chunks))continue;
+    const src=[...new Set(s.chunks.filter(Number.isInteger).map(k=>map[k]??-1).filter(k=>k>=0))];
+    /* a frame sent twice adds nothing */
+    if(!src.length||e.sup.some(x=>x.text===s.text&&x.src.join()===src.join()))continue;
+    e.sup.push({text:s.text,src});
+  }
+  for(const q of Array.isArray(m.queries)?m.queries:[]){
+    if(typeof q!=='string')continue;
+    const t=q.slice(0,NG_QLEN);
+    if(!t.trim()||e.searched.includes(t))continue;
+    if(e.searched.length>=NG_Q)break;
+    e.searched.push(t);
+  }
+  for(const k of Object.keys(NS_KINDS)){
+    try{NS_KINDS[k].ground?.(turn);}catch(err){log.warn('nova','surface',{what:'ground failed',kind:nsKindLog(k),reason:err?.name??'error'});}
+  }
+  log.info('nova','grounding',{sources:e.src.length,supports:e.sup.length,queries:e.searched.length});
+}
+/* a turn's sources as copies (a card keeps them after the talk ends); empty for null or a turn not kept */
+function nsSources(turn){
+  const e=turn==null?null:NG.turns.get(turn);
+  if(!e)return{src:[],sup:[],searched:[]};
+  return{src:e.src.map(s=>({...s})),sup:e.sup.map(s=>({text:s.text,src:[...s.src]})),searched:[...e.searched]};
+}
+/* opens a source in the browser, quietly (Rust logs no host): http and https only */
+function nsOpenSource(uri,kind){
+  if(typeof uri!=='string'||!/^https?:\/\//i.test(uri))return false;
+  openLink(uri,true);
+  log.info('nova','surface',{what:'opened link',kind:nsKindLog(kind)});
+  return true;
+}
+
+/* ---- typed turns into the live talk (nova_text_turn) ---- */
+/* the toast for a line that did not go (or went missing after queued: dropped) */
+function nsTypeSay(outcome){
+  return outcome==='none'?'Nova is not in a talk. Click Nova, then ask again.':
+    outcome==='busy'?"Nova can't take typed words right now. Try again in a moment.":
+    outcome==='demo'?'In the demo Nova only plays her script. In the Helm app this goes to Nova.':
+    outcome==='dropped'?'Nova did not get your typed words. Send them again.':'';
+}
+/* sends a typed line: sent (in the talk now), queued (the talk is connecting: Rust sends it after the setup and says
+   so with a 'typed' event), busy (a sample holds the talk, a goodbye is under way, the text rung, no answer), none (no
+   talk), demo, empty. Sent and queued show it as the user's words (caption and What Nova did); busy, none and demo
+   toast why. Never novaHeard: typed words are no spoken approval. el: the field it came from (nsTypeField), which a
+   queued line marks sending until Rust's 'typed' event */
+async function nsTypeToNova(text,el=null){
+  const t=[...String(text??'').trim()].slice(0,NS_TYPE_MAX).join(''),chars=[...t].length;
+  let out;
+  if(!t)out='empty';
+  else if(!IN_TAURI)out='demo';
+  else if(!NOVA.live)out='none';
+  else{
+    const id=NOVA.sess;
+    try{out=await desktop.helm.novaTextTurn(t);}catch{out='busy';}
+    if(!['sent','queued','busy','none'].includes(out))out='busy';
+    /* the talk ended while Rust answered: a queued line went with it */
+    if(out==='queued'&&(NOVA.sess!==id||!NOVA.live))out='none';
+  }
+  if((out==='sent'||out==='queued')&&NOVA.live){
+    const turnEnd=!!(NOVA.saidDone&&NOVA.talks.said);
+    ndHeard(t,true,turnEnd);
+    if(turnEnd){novaTurn();NOVA.saidDone=false;}
+    novaCaption(t,'You');
+  }
+  if(out==='queued'){
+    if(el){el.classList.add('sending');el.readOnly=true;el.setAttribute('aria-busy','true');}
+    NT.wait.push({el,text:String(text??'')});
+    if(NT.early.length)nsTypedDone(NT.early.shift());
+  }
+  const say=nsTypeSay(out);if(say)toast(say,4000);
+  log.info('nova','typed',{outcome:out,chars});
+  return out;
+}
+/* a card's field (an input or textarea): its text goes to Nova and stays until the page knows it went out. One line
+   at a time per field: a field marked sending takes no new line (read-only) until Rust's 'typed' event */
+async function nsTypeField(el){
+  if(!el||el.classList.contains('sending')||el.dataset.typing)return'busy';
+  const text=el.value;
+  /* one line at a time while Rust answers (up to a second) */
+  el.dataset.typing='1';
+  let out;try{out=await nsTypeToNova(text,el);}finally{delete el.dataset.typing;}
+  if(out==='sent'&&el.value===text)el.value='';
+  return out;
+}
+/* Rust's 'typed' event: the oldest queued line went (sent: its field empties) or is gone (dropped: the field keeps
+   it, editable again, and says so; quiet at a talk's end) */
+function nsTypedDone(outcome,quiet){
+  const w=NT.wait.shift();
+  if(outcome!=='sent'&&outcome!=='dropped')outcome='dropped';
+  /* no line waits yet: its 'queued' answer is still on the way (quiet: nothing to keep) */
+  if(!w){if(!quiet)NT.early.push(outcome);return;}
+  const {el,text}=w;
+  if(el){
+    el.classList.remove('sending');el.readOnly=false;el.removeAttribute('aria-busy');
+    if(outcome==='sent'){if(el.value===text)el.value='';}
+    else el.value=text;
+  }
+  if(outcome==='dropped'&&!quiet)toast(nsTypeSay('dropped'),4000);
+  log.info('nova','typed',{outcome,chars:[...text.trim()].length});
+}

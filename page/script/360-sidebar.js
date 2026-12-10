@@ -435,10 +435,11 @@ function termLinks(t,term,host){
 }
 /* Ctrl+click: a folder is shown in the sidebar (else in Explorer); a file opens */
 function linkDefault(p,kind){if(kind==='dir'){if(!sideShow(p))explorerShow(p,true);}else linkOpen(p);}
-/* a web link from a terminal: http and https only, in the browser (the demo: a new tab) */
-function openLink(uri){
+/* a web link from a terminal: http and https only, in the browser (the demo: a new tab). quiet: a source on one of
+   Nova's cards, whose host Rust does not log (open_link's quiet) */
+function openLink(uri,quiet=false){
   if(!/^https?:\/\//i.test(uri||''))return;
-  if(IN_TAURI)desktop.helm.openLink(uri).catch(e=>toast('Could not open: '+e.message));
+  if(IN_TAURI)desktop.helm.openLink(uri,quiet).catch(e=>toast('Could not open: '+e.message));
   else window.open(uri,'_blank','noopener,noreferrer');
 }
 async function linkOpen(p){

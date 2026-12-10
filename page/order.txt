@@ -110,6 +110,7 @@ script/760-nova-s-flows-ship-scripts-media.js
 script/762-nova-s-surface-the-dock-round-65-b.js
 script/764-nova-s-surface-the-cards.js
 script/766-nova-s-surface-the-show-tool.js
+script/767-nova-s-web-sources.js
 script/768-nova-s-pad-round-66-c.js
 script/769-nova-s-time-round-66-d.js
 script/770-drift-a-game-behind-the-windows.js

@@ -84,7 +84,7 @@ function tauriDesktop(){
       updateCheck:manual=>call('update_check',{manual}),updateDownload:onProgress=>{const ch=new Channel();ch.onmessage=onProgress;return call('update_download',{onProgress:ch});},updateCancel:()=>call('update_cancel'),updateInstall:now=>call('update_install',{now}),updateUnschedule:()=>call('update_unschedule'),changelog:()=>call('changelog'),updateSettings:on=>call('update_settings',{on:on??null}),
       setTitle:title=>window.__TAURI__.window.getCurrentWindow().setTitle(title),
       /* the Windows file clipboard (Explorer's copy and cut) and pasting files into a folder, with progress */
-      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),openLink:url=>call('open_link',{url}),clipText:()=>call('clip_text'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
+      clipRead:()=>call('clip_read'),clipImage:()=>call('clip_image_save'),remoteStatus:(tops,force)=>call('remote_status',{tops,force}),openWeb:url=>call('open_web',{url}),openLink:(url,quiet)=>call('open_link',{url,quiet:!!quiet}),clipText:()=>call('clip_text'),clipWrite:(paths,cut)=>call('clip_write',{paths,cut}),
       /* sidebar file actions: Recycle Bin, permanent delete, rename (returns the new path), New folder (returns
          its path), and the programs holding files open ([{name,pid}]) */
       recycle:path=>call('fs_recycle',{path}),deletePermanent:path=>call('fs_delete',{path}),

@@ -17,10 +17,12 @@ const NS_MINW=250,NS_MAXW=680,NS_MINH=140,NS_DW=60,NS_GAP=6,NS_SNAP=56;
 const NS_KINDS={};
 const NS={el:null,cs:null,tray:null,tab:null,hint:null,snap:null,drop:null,layer:null,S:NS_DEF(),chips:new Map(),seq:0,z:10,noClick:0,raf:0,dirty:new Set(),saveT:0,skew:0,
   sep:null,tsep:null,db:{l:0,t:0,w:0,h:0},dockAnim:null,hintT:0,trayShut:0};
-/* a kind: {title, icon, color, w, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?, hand?}
-   (menu: the chip menu's own items; open: runs when its card opens; init: runs once from nsInit, after the saved
-   layout is read, so a kind that brings its chip back at start lands it in the user's dock; hand: the label of the
-   item that opens its card from Nova's menu and the dock's, nsHandItems) */
+/* a kind: {title, icon, color, w, h?, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?,
+   hand?, ground?} (h: an auto-placed card's height at the 16 px text size; ground(turn): web sources came for that
+   reply's turn (novaGrounding), so a card showing it can take them through nsSources; menu: the chip menu's own
+   items; open: runs when its card opens; init: runs once from nsInit, after the saved layout is read, so a kind that
+   brings its chip back at start lands it in the user's dock; hand: the label of the item that opens its card from
+   Nova's menu and the dock's, nsHandItems) */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
 /* the clock the surface goes by; tests move it with NS.skew */
 const nsClock=()=>Date.now()+NS.skew;

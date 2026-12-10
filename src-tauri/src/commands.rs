@@ -552,17 +552,29 @@ pub async fn clip_text() -> Result<Option<String>, String> {
     .await?
 }
 
-/// Opens a web link a terminal printed (a click on it) in the browser: http or https only, no user name or password
-/// in it. Logged: the host only.
+/// The host `open_link` logs: none for a quiet open (a source of Nova's answer, whose host says what the user asked).
+fn link_log_host(u: &tauri::Url, quiet: bool) -> Option<&str> {
+    if quiet {
+        None
+    } else {
+        Some(u.host_str().unwrap_or(""))
+    }
+}
+
+/// Opens a web link in the browser (a click on one a terminal printed, or `quiet`: a source on one of Nova's cards):
+/// http or https only, no user name or password in it. Logged: the host only, and nothing of the link when quiet.
 #[tauri::command]
-pub async fn open_link(url: String) -> Result<(), String> {
+pub async fn open_link(url: String, quiet: Option<bool>) -> Result<(), String> {
+    let quiet = quiet.unwrap_or(false);
     blocking(move || {
         timed_with("terminal", "open link", OkLevel::Info, |kv| {
             let u = tauri::Url::parse(&url).map_err(|e| e.to_string())?;
             if !matches!(u.scheme(), "http" | "https") || !u.username().is_empty() || u.password().is_some() {
                 return Err("Helm only opens http and https links".into());
             }
-            kv.str("host", u.host_str().unwrap_or(""));
+            if let Some(h) = link_log_host(&u, quiet) {
+                kv.str("host", h);
+            }
             if e2e::active() {
                 return Ok(());
             }
@@ -1205,6 +1217,13 @@ mod tests {
             "git.exe"
         );
         assert_eq!(program_of(""), "");
+    }
+
+    #[test]
+    fn open_link_quiet_logs_no_host() {
+        let u = tauri::Url::parse("https://a.example/x").unwrap();
+        assert_eq!(link_log_host(&u, false), Some("a.example"));
+        assert_eq!(link_log_host(&u, true), None);
     }
 }
 
