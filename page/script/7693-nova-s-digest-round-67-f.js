@@ -22,8 +22,8 @@
    window's are) gather for DG_GATHER from the first one (DG.gT, DG.batch); then dgTell runs once for them all. Only a
    Claude window that finished or failed gets the form, with dgDone() chime or speak (a waiting question never: the
    cockpit's amber ping marks it; CI, deploys and jobs stay in the ring): one nsChime (not in speak mode, do not disturb
-   or with the chime off), the digest chip (landed when it is not there) and NOVA AI glow green for 2.6 s (.qglow, on
-   nsAnchorEl: the tab while the dock hides, the tray while the chip hides), one line beside the anchor (DG.qt, .ns-qt,
+   or with the chime off), the digest chip (landed by dgLand unless its card is open) and NOVA AI glow green for 2.6 s
+   (.qglow, on nsAnchorEl: the tab while the dock hides, the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
    outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
    3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
    chime sounds. Logs told {how, kind, n}. */
@@ -421,10 +421,10 @@ function dgQuiet(batch){
   if(chime)nsChime();
   const L=dgLine(batch);
   log.info('nova','told',{how:chime?'chime':'quiet',kind:L.k,n:batch.length});
-  /* the digest chip: landed (unasked, the gold dot) when it is not there; a closed card's chip is new again */
+  /* the digest lands as on a return (dgLand: the chip unasked with its gold dot, the tab's mark while the dock hides,
+     the landed log); an open card only repaints, and its tile's count pops below */
   let c=NS.chips.get('digest');
-  if(!c||c.closing)c=nsChip('digest');
-  else if(!c.card){c.btn.classList.add('new');c.unseen=true;nsRender();}
+  if(!(c?.card&&!c.closing)){dgLand();c=NS.chips.get('digest');}
   if(!c||document.hidden)return;
   dgGlow(nsAnchorEl(c));dgGlow(document.getElementById('nova-ai'));
   const open=c.card&&!c.closing?c.card:null;
@@ -451,7 +451,8 @@ function dgQtShow(c,L,open){
     q.style.left=Math.round(clamp(6,x,Math.max(6,bw-w-6)))+'px';q.style.top=Math.round(clamp(6,y,Math.max(6,bh-h-6)))+'px';q.dataset.side=sd;
   }
   void q.offsetWidth;q.classList.add('on');
-  clearTimeout(DG.qtT);DG.qtT=setTimeout(()=>q.classList.remove('on'),3600);
+  /* faded: its words go too, so a screen reader never reaches a stale line */
+  clearTimeout(DG.qtT);DG.qtT=setTimeout(()=>{q.classList.remove('on');DG.qtT=setTimeout(()=>{if(!q.classList.contains('on'))q.replaceChildren();},800);},3600);
 }
 /* the gather: a quiet event (a muted window) stays in the ring only */
 dgOnNew(({e,quiet})=>{

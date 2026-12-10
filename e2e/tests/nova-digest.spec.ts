@@ -905,11 +905,100 @@ bodies.push(['reduced motion: a steady ring instead of the glow animation', asyn
     const i = await newClaude(page);
     await notify(page, i, 'done');
     await told(page);
-    const st = await js<any>(page, "(()=>{const s=getComputedStyle(document.getElementById('nova-ai'));return {a:s.animationName,b:s.boxShadow};})()");
+    // NOVA AI's glow is its ::after layer; the chip's is its own box
+    const st = await js<any>(page, `(()=>{const s=getComputedStyle(document.getElementById('nova-ai'),'::after'),c=getComputedStyle(NS.chips.get('digest').btn);
+      return {a:s.animationName,b:s.boxShadow,ca:c.animationName,cb:c.boxShadow};})()`);
     expect(st.a).toBe('none');
     expect(st.b).toContain('95, 224, 138');
+    expect(st.ca).toBe('none');
+    expect(st.cb).toContain('95, 224, 138');
   } finally {
     await page.emulateMedia({ reducedMotion: null });
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["NOVA AI's talk, landing and failure looks stay as they are under the glow", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const look = () => js<any>(page, "(()=>{const s=getComputedStyle(document.getElementById('nova-ai'));return {a:s.animationName,b:s.boxShadow};})()");
+    let w = -900;
+    for (const cls of ['on', 'land', 'fail']) {
+      await js(page, `(()=>{const b=document.getElementById('nova-ai');b.classList.remove('qglow');b.classList.add(${JSON.stringify(cls)});return true;})()`);
+      const before = await look();
+      // the form straight from dgQuiet (no gather): NOVA AI gets qglow while it is in that state
+      await js(page, `dgQuiet([{k:'done',src:'agent',wid:${w--},name:'x'}]);true`);
+      expect(await glowing(page, '#nova-ai')).toBe(true);
+      const during = await look();
+      expect(during.a).toBe(before.a);
+      // a running animation moves its box-shadow from frame to frame: compared only for the talk's steady look
+      if (cls === 'on') expect(during.b).toBe(before.b);
+      expect(await js<string>(page, "getComputedStyle(document.getElementById('nova-ai'),'::after').animationName")).toBe('qglow');
+      await js(page, `document.getElementById('nova-ai').classList.remove(${JSON.stringify(cls)});true`);
+    }
+  } finally {
+    await js(page, "document.getElementById('nova-ai')?.classList.remove('on','land','fail');true");
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Speak mode shows the glow and the line without the chime', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, "SET.novaDone='speak';true");
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await anchorGlows(page)).toBe(true);
+    expect(await lineOn(page)).toBe(true);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['do not disturb keeps the glow and the line and drops the chime', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, 'globalThis.__ds0=dgSilent;dgSilent=()=>true;true');
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await anchorGlows(page)).toBe(true);
+    expect(await lineOn(page)).toBe(true);
+  } finally {
+    await js(page, 'if(globalThis.__ds0){dgSilent=__ds0;delete globalThis.__ds0;}true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the faded line keeps no words', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await lineText(page)).toContain('Claude finished');
+    await expect.poll(() => lineText(page), { timeout: 8000 }).toBe('');
+  } finally {
     await noClaude(page);
     await reset(page);
   }
