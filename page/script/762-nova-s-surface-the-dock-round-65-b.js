@@ -86,7 +86,8 @@ function nsInit(){
   if(NS.S.hidden){try{nsMount();}catch(e){log.error('nova','surface could not start',{reason:e?.message??String(e)});}}
   for(const [k,def] of Object.entries(NS_KINDS))if(def.init){try{def.init();}catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}}
   /* a pinned kind with no init of its own (the pad) gets its chip back at start, with no voice session and no gold
-     dot (nothing new: quiet); a kind with nothing in it (has() false: the digest, whose ring starts empty) gets none */
+     dot (nothing new: quiet); a kind with nothing in it (has() false) gets none. The digest has an init (the demo's
+     night) and its ring starts empty in the app, so a pinned digest brings no chip back there */
   for(const k of NS.S.pinned){
     const def=Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def||def.init||NS.chips.has(k))continue;
     if(def.has&&!def.has())continue;

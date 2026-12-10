@@ -1149,6 +1149,28 @@ demoBodies.push(["the demo says the line as Nova's caption", async (page, errors
   expect(errors).toEqual([]);
 }]);
 
+demoBodies.push(["the demo's night: four invented events, the chip landed quietly, show digest says the counts", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // under automation the demo starts with an empty ring (no seed at start); a test seeds it
+    expect(await js<number>(page, 'DG.ev.length')).toBe(0);
+    await js(page, 'globalThis.__nc=nsChime;globalThis.__chimes=0;nsChime=()=>{__chimes++;};dgDemoSeed();true');
+    const r = await js<any>(page, `(()=>{const c=NS.chips.get('digest');return {kinds:DG.ev.map(e=>e.k),names:DG.ev.every(e=>!!e.name&&e.wid==null),
+      fromOk:DG.ev.every(e=>e.at>DG.from&&e.at<nsClock()),isNew:c.btn.classList.contains('new'),unseen:c.unseen,tab:!!NS.tab?.classList.contains('new'),
+      batch:DG.batch.length,q:DG.q.length,said:dgShow().said};})()`);
+    expect(r).toEqual({ kinds: ['ask', 'done', 'fail', 'done'], names: true, fromOk: true, isNew: false, unseen: false, tab: false, batch: 0, q: 0,
+      said: '4 new: 2 finished, 1 failed, 1 waiting for you.' });
+    expect(await js<number>(page, '__chimes')).toBe(0);
+    // the morning: "Good morning" and the chip's label
+    await at(page, 8, 0);
+    expect(await js<string>(page, 'dgTitle(dgFrom(),nsClock())')).toBe('Good morning');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 /* app only: a restart of Helm, and the speak-up queue through the stubbed shims */
 const appBodies: [string, Body][] = [];
 appBodies.push(['in a talk a finished session goes to Nova as a cue with window names only', async (page, errors) => {

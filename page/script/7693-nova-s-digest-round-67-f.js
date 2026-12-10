@@ -408,7 +408,8 @@ function dgShow(){
 dgOnNew(()=>{if(NS.chips.has('digest'))nsPaintSoon('digest');});
 nsReg('digest',{
   title:()=>dgTitle(dgFrom(),nsClock()),icon:NS_IC.sun,color:'var(--purple)',w:360,
-  /* the ring is memory only: a pinned digest brings no chip back at start (nsInit) */
+  /* the ring is memory only: a pinned digest brings no chip back at start (nsInit skips a kind with an init; only the
+     demo's init lands one) */
   has:()=>DG.ev.length>0,
   label:()=>dgMorning()?'Morning':dgShown().length+' new',
   tip:()=>dgTitle(dgFrom(),nsClock())+': '+dgShown().length+' new',
@@ -418,7 +419,27 @@ nsReg('digest',{
   line:'what happened while the user was away (finished, failed, waiting, CI, deploys). No args.',
   params:{type:'object',properties:{}},
   act:(a,ctx)=>dgShow(a,ctx),
+  /* from nsInit: the demo's invented night (dgDemoSeed); the app's ring starts empty */
+  init:()=>{if(!IN_TAURI&&!navigator.webdriver)dgDemoSeed();},
   nd:()=>'Digest'});
+/* the demo world (plan Task 9): invented events of last night, two finished, one failed and one waiting, in the demo's
+   project names (no window: those sessions are closed, so a row says so and the ask row has no buttons), the digest
+   from 23:00 (or 6 hours before the last event when the night is too short), the chip landed quietly (no gold dot at
+   start). Not under automation (as the tour and Nova's start), so the demo's tests start with an empty ring; a test
+   calls it. Pushed quiet: no chime, no line, no cue */
+function dgDemoSeed(){
+  const now=nsClock(),mid=new Date(now);mid.setHours(0,0,0,0);
+  const end=now-15*60e3;let from=mid.getTime()-3600e3;if(end-from<3600e3)from=end-6*3600e3;
+  const at=f=>Math.round(from+(end-from)*f);
+  for(const [f,k,name,dur] of [[.2,'done','nebula-app',18*60e3],[.45,'fail','pixel-notes',0],[.7,'done','orbit-api',42*60e3],[.9,'ask','nebula-app',0]]){
+    const e={id:0,k,at:at(f),name,src:'agent',answered:false};
+    if(k==='done')e.dur=dur;if(k==='ask')e.askH=dgHash('demo');
+    dgPush(e,true);
+  }
+  DG.from=from;
+  nsChip('digest',{quiet:true});
+  log.info('nova','digest',{op:'landed',n:dgShown().length});
+}
 
 /* ---- the quiet done form (plan Task 5) ---- */
 const DG_GATHER=1500;

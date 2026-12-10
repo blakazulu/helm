@@ -70,7 +70,7 @@ Slices 2 to 5 depend only on slice 1 and may be built in any order; the suggeste
 | now | none | 16,456 |
 | 1 | about 700 | about 17,150 |
 | 2 | about 1,050 (measured 1,008) | about 17,500 (measured 17,717 with the app-only tools, 17,613 in the demo) |
-| 3 | about 1,200 | about 17,650 |
+| 3 | about 1,200 (measured 1,104) | about 17,650 (measured 17,834 in the demo, with the `nova.chime` key) |
 | 4 | about 1,550 | about 18,000 |
 | 5 | about 1,800 | about 18,250 |
 | 6 | about 1,900 | about 18,350 |

@@ -18,8 +18,8 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 
 Nova shows things instead of only saying them. **The rule: she says the short version, the card holds the full one; she never reads a list aloud.** One shared surface (where cards appear, stack, close and pin) is designed first, then one mockup round per family: pads (notes, to-dos), time (reminders, timers), pages (news, web answers), digests (greeting, away, done), pictures and plans. Mockups first, the user picks, then build. No Nova item below that needs a visual is built before its design is picked.
 
-- **Needs a visual:** web answers and news (built, rounds 67 B and C); notes and to-dos (a sticky pad next to Nova); reminders and timers (countdown chip and list); morning greeting and "while you were away" (one card); read the question (options and the buttons she points at); what did Claude do and what's this error (files and error lines); look at Helm (the picture); think before acting (the plan to approve); type to Nova (a text box); undo (round 58 B); the activity list; memory (facts list in Settings); routines (editable list, steps shown as they run); usage and limits (bars); clean up (biggest files, ticked before anything is deleted).
-- **Better with a visual:** tell me when it's done (chime, glow, one-line card); hand off and track (a task card with its state); what changed, GitHub and ship by voice (file list, issues and runs, commit message and diff before approval); dev servers (port list); tell me when the build finishes (pass or fail card); run a command (shown before approval); model and effort per window (a badge); talk from the phone (the same cards); read me this file (summary card); Hebrew by voice (a "did you mean" card); approvals by click.
+- **Needs a visual:** web answers and news (built, rounds 67 B and C); notes and to-dos (a sticky pad next to Nova); reminders and timers (built, round 66 D); morning greeting and "while you were away" (built, round 67 F); read the question (options and the buttons she points at); what did Claude do and what's this error (files and error lines); look at Helm (the picture); think before acting (the plan to approve); type to Nova (a text box); undo (round 58 B); the activity list; memory (facts list in Settings); routines (editable list, steps shown as they run); usage and limits (bars); clean up (biggest files, ticked before anything is deleted).
+- **Better with a visual:** tell me when it's done (built, round 67 F); hand off and track (a task card with its state); what changed, GitHub and ship by voice (file list, issues and runs, commit message and diff before approval); dev servers (port list); tell me when the build finishes (pass or fail card); run a command (shown before approval); model and effort per window (a badge); talk from the phone (the same cards); read me this file (summary card); Hebrew by voice (a "did you mean" card); approvals by click.
 - **Voice only is fine:** catalog room, routing lines, "what you cannot do", reading the talk counts, watching "question as request", names in Hebrew letters, local mode, paid key, wake model and phrase, drag by name.
 
 ## Now (build order)
@@ -37,7 +37,7 @@ Catalog room and the "what you cannot do" block are built (2026-12-10): 22 tools
 
 Build in this order; each is useful on its own.
 
-1. **Tell me when it's done. M.** Nova speaks up when a Claude session finishes, fails or needs you: one short line, then quiet. A queue so two events never talk over each other, a do-not-disturb switch, and a quiet form (a chime and a glow of the NOVA AI button, also while Nova is hidden). The cockpit already knows these states. Speak only when ready (Nova is not talking and the user has been quiet about 10 s); an event that waits too long is said as a short summary or dropped, by kind; quiet hours hold back only these unprompted lines.
+1. **Tell me when it's done. S.** Built (2026-12-11, round 67 F, slice 3 of Nova's surface): the quiet form (chime, green glow, one fading line), Nova's cue in a talk and a said line outside one (Speak mode), the queue, do not disturb, quiet hours and the chime key. Left: an event that waits too long (2 minutes) is dropped, not said as a short summary; the checks with a real key (a cue in a live talk, a said line, the Nova eval with `CUE_RULE`).
 2. **Read the question out loud. S.** Nova reads Claude's question and the options and points at the buttons. She never answers.
 3. **What did Claude do? M.** Two or three sentences on a session's last turn, from the transcript. The transcript goes to Google, so it runs only when asked.
 4. **Hand off and track. M.** "Ask Claude in dagi to run the tests and fix what fails, tell me when it's done." Opens or reuses the session, sends the task, links to 1 and 3; a task can wait for a busy window.
@@ -60,7 +60,7 @@ Build in this order; each is useful on its own.
 5. **Newest logs per project. S.** A list of the newest log files or folders, newest first.
 6. **Drag a log onto an agent window, or "Analyze with Claude". M.** Starts the `analyze-user-logs` flow with the path filled in.
 7. **Send selection to Claude. S.** From a terminal; Send output (everything since the last Enter, F8, red ticks) is done, selection is not.
-8. **"While you were away" digest. M.** One card after the window was unfocused for a while: which agents finished, failed or wait, which CI runs changed, which deploys went out. Built from state Helm already holds (cockpit, `REM`, jobs).
+8. **"While you were away" digest. S.** Built (2026-12-11, round 67 F): the digest card after 5 minutes away, with Claude sessions, CI runs, deploys and scheduled jobs. Left: jobs reach it only while the jobs view is open (no polling of its own), so a run that ended while the view was closed lands only when it opens again.
 
 ### Batch 4: small Helm items
 
@@ -85,8 +85,8 @@ Build in this order; each is useful on its own.
 ### Batch 6: Nova by voice, the later bucket
 
 - **Routines. M.** "Start my day" opens chosen projects, resumes their last sessions, arranges the grid; made by saying the steps once, kept in an editable local file.
-- **Morning greeting. S** (after routines and memory). Short summary; say hello at once and fetch the rest in the background.
-- **Reminders and timers. S.** Shown (round 66 D: the dock's time card, chime and notification); still to build in slice 3: said when due, even after the talk ended; one due while Helm was closed is said once at the next start if still fresh, otherwise listed.
+- **Morning greeting. S** (after routines and memory). The card is built (the digest's "Good morning", round 67 F). Left: Nova says hello with a short summary at the morning's first talk and fetches the rest in the background.
+- **Reminders and timers. S.** Built (rounds 66 D and 67 F): shown, chimed, notified and said when due, in a talk or outside one; one due while Helm was closed is said at the next start when under 10 minutes late. Left: the user's call whether a said line outside a talk follows Speak mode (today it is said in every mode, one Gemini request each).
 - **Tell me when the build finishes. M.** Watch a terminal for its prompt or exit code and say the result.
 - **Run a command. M.** "Run npm test in dagi." Shows the command; needs a spoken approval.
 - **Dev servers. M.** Start, "what's on port 5173?", kill port (asks first).

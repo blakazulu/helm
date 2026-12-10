@@ -53,7 +53,11 @@ const NOVA_DEMO=[
  {s:'speaking',d:2.6,w:'Nova',c:'Node 26 is the active LTS. The sources are on the card.'},
  {s:'listening',d:2.0,w:'You',c:'And the tech news?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:()=>({kind:'news',args:JSON.stringify({topic:'Tech',stories:DEMO_NEWS})}),run:true}},
- {s:'speaking',d:3.0,w:'Nova',c:'Six stories. The top one: chip makers agree on one standard.'}];
+ {s:'speaking',d:3.0,w:'Nova',c:'Six stories. The top one: chip makers agree on one standard.'},
+ /* round 67 F: the digest of last night (the demo's invented events, dgDemoSeed in 7693; none under automation) */
+ {s:'listening',d:2.2,w:'You',c:'What happened while I was away?'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'digest',open:true},run:true}},
+ {s:'speaking',d:2.6,w:'Nova',c:'Two sessions finished, one failed and one is waiting for you. It is all on the card.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
