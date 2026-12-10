@@ -65,6 +65,8 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
   frames:0,raf:0,tm:0,last:0,lastTs:0,ready:false,auto:false,held:false,byHold:false,sig:'',drag:null,demo:null,placeT:0,capT:0,capAt:0,introT:0,
   /* the voice session (phase 2): live from the start until its ended event, sess the running session's number */
   live:false,starting:false,stopWanted:false,sess:0,micOn:false,btn:null,btnRO:null,btnOn:false,saidDone:true,talks:{heard:0,said:0,notices:0},
+  /* the speak-up queue (7693): when the user's words last came (nsClock), and a wake's first turn still waiting for them */
+  heardAt:0,wakeWait:false,
   /* round 43 A: the hide and show flight (novaFly), the captions' place while hidden, whether a change of shown may fly */
   fly:null,capDock:null,inited:false,
   /* round 51 A: the black hole delete (novaHole): its amount on the swarm (bh), the run now (fx) and the ones waiting

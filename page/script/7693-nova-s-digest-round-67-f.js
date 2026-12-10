@@ -26,8 +26,22 @@
    (.qglow, on nsAnchorEl: the tab while the dock hides, the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
    outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
    3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
-   chime sounds. Logs told {how, kind, n}. */
-const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],gT:0,batch:[],open:null,qt:null,qtT:0};
+   chime sounds. Logs told {how, kind, n}.
+   The speak-up queue (plan Task 6, DG.q): what is said aloud. dgTell hands the gathered Claude events (DG_CUE: done,
+   failed, waiting; never CI, deploys or jobs) and timeDue the due reminders and timers to dgQueue, which routes them
+   (dgRoute): in a live talk a cue (nova_cue: the kind, at most 2 window names and how many; Rust builds the sentence
+   from its fixed table, CUE_PREFIX) unless Nothing is chosen; outside one a said line (nova_say, one Gemini request)
+   in Speak mode, and always for reminders and timers; never with Nova off or under do not disturb or quiet hours
+   (dgSilent). A waiting question is said but never gets the quiet form. Items carry the talk's NOVA.sess; one of the
+   same kind and route that waits takes the new one in (a window counted once, at most 2 names kept); at most
+   DG_Q_MAX, an item older than DG_Q_TTL is dropped. One item is in flight at a time, and a talk's cue waits until
+   dgReady: Nova listening (not speaking, no tool call, no approval and no wake's first turn open) and the user quiet
+   for DG_QUIET_USER. A cue answered after the talk changed (or none, or an item of an older talk) is not trusted and
+   goes by the outside rules; busy (and a say's EBUSY) keeps it for the next pump (every DG_RETRY while not empty);
+   a say waiting while a talk starts goes in as a cue. Any other error drops it, its code never logged. Only window
+   names and fixed words ever go; logs told {how: cue, say or dropped, kind, n}. The demo has no Rust: the line
+   (dgCueText, the page's English copy of Rust's cue_line) shows as Nova's caption. */
+const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],qT:0,gT:0,batch:[],open:null,qt:null,qtT:0};
 const DG_MAX=200,DG_SAME=10000,DG_AWAY=300000;
 /* the ring's agent kinds to the cue and say kinds; ci, deploy and jobs have none and are never said */
 const DG_CUE={done:'done',fail:'failed',ask:'waiting'};
@@ -409,11 +423,18 @@ function dgGlow(el){
   el.classList.remove('qglow');void el.offsetWidth;el.classList.add('qglow');
   clearTimeout(el._qgT);el._qgT=setTimeout(()=>el.classList.remove('qglow'),2600);
 }
-/* one gather window's events: the quiet form for the Claude windows that finished or failed (Task 6 adds the queue) */
+/* one gather window's events: the quiet form for the Claude windows that finished or failed, then the speak-up queue
+   for every Claude event (one item a kind: its windows, each once, in the order they came) */
 function dgTell(batch){
   const mode=dgDone();if(mode==='off')return;
   const told=batch.filter(e=>e.src==='agent'&&(e.k==='done'||e.k==='fail'));
   if(told.length)dgQuiet(told);
+  const by=new Map();
+  for(const e of batch){
+    const k=e.src==='agent'&&DG_CUE[e.k];if(!k)continue;
+    if(!by.has(k))by.set(k,new Map());by.get(k).set(e.wid??-e.id,String(e.name||''));
+  }
+  for(const [kind,m] of by)dgQueue({kind,names:[...m.values()],n:m.size,win:[...m.entries()]});
 }
 function dgQuiet(batch){
   if(SET.nova===false)return;
@@ -465,3 +486,141 @@ dgOnNew(({e,quiet})=>{
     try{dgTell(b);}catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});}
   },DG_GATHER);
 });
+
+/* ---- the speak-up queue (plan Task 6) ---- */
+const DG_Q_MAX=5,DG_Q_TTL=120000,DG_QUIET_USER=10000,DG_RETRY=1000;
+const DG_SAY_KINDS=['done','failed','waiting','reminder','timer'];
+const dgAgentKind=k=>k==='done'||k==='failed'||k==='waiting';
+/* a talk the queue speaks into: the app's live talk, the demo's scripted one */
+const dgTalk=()=>IN_TAURI?!!NOVA.live:!!NOVA.demo;
+/* how an item goes outside a talk: a said line (Speak mode for Claude's events; reminders and timers always), or null */
+function dgRouteOut(kind){
+  if(SET.nova===false||dgSilent())return null;
+  return !dgAgentKind(kind)||dgDone()==='speak'?'say':null;
+}
+/* how an item goes now: a cue in a talk (never in Nothing mode for Claude's events), else by the outside rules */
+function dgRoute(kind){
+  if(!dgTalk())return dgRouteOut(kind);
+  if(SET.nova===false||dgSilent())return null;
+  return dgAgentKind(kind)&&dgDone()==='off'?null:'cue';
+}
+/* the page's English copy of Rust's cue_line (src-tauri/src/nova_session/rules.rs; the demo's caption only): a name as
+   cue_name keeps it (letters, digits, space and -_. only, runs of spaces one, 40 characters) */
+function dgCueName(s){
+  const kept=[...String(s??'')].filter(c=>/[\p{Alphabetic}\p{N}]/u.test(c)||c===' '||c==='-'||c==='_'||c==='.').join('');
+  return [...kept.split(' ').filter(Boolean).join(' ')].slice(0,40).join('').trimEnd()||null;
+}
+function dgCueText(kind,names,n){
+  n=Math.floor(+n||0);if(n<1)return '';
+  const clean=(Array.isArray(names)?names:[]).map(dgCueName).filter(Boolean).slice(0,2);
+  const named=(n===1||n===2)&&clean.length===n;
+  const place=named?'in '+clean.join(' and '):n===1?'in 1 window':'in '+n+' windows';
+  if(kind==='done')return 'Claude finished '+place+'.';
+  if(kind==='failed')return 'Claude stopped on an error '+place+'.';
+  if(kind==='waiting')return 'Claude is waiting for you '+place+'.';
+  if(kind==='reminder')return n===1?'A reminder is due. It is on the time card.':n+' reminders are due. They are on the time card.';
+  if(kind==='timer')return n===1?'A timer is up.':n+' timers are up.';
+  return '';
+}
+/* the told line (fixed words and the count only) */
+const dgTold=(how,it)=>log.info('nova','told',{how,kind:it.kind,n:it.n});
+function dgQDel(it){const i=DG.q.indexOf(it);if(i>=0)DG.q.splice(i,1);}
+function dgDrop(it){dgQDel(it);dgTold('dropped',it);}
+/* b goes into a: Claude's windows each once (n is how many, the first 2 names kept), reminders and timers add up; the
+   newer time counts */
+function dgMerge(a,b){
+  if(a.win){
+    const seen=new Set(a.win.map(w=>w[0]));
+    for(const w of b.win||[])if(!seen.has(w[0])){seen.add(w[0]);a.win.push(w);}
+    a.n=a.win.length;a.names=a.win.slice(0,2).map(w=>w[1]);
+  }else a.n+=b.n;
+  a.at=Math.max(a.at,b.at);
+}
+/* an item into the queue: merged into a waiting one of its kind and route, else at the end (the oldest waiting one
+   dropped when DG_Q_MAX are held) */
+function dgQPut(it){
+  const o=DG.q.find(x=>x!==it&&!x.fly&&x.kind===it.kind&&x.route===it.route);
+  if(o){dgMerge(o,it);dgQDel(it);return o;}
+  if(!DG.q.includes(it)){
+    if(DG.q.length>=DG_Q_MAX){const old=DG.q.find(x=>!x.fly);if(old)dgDrop(old);}
+    DG.q.push(it);
+  }
+  return it;
+}
+/* an item that cannot go as it is: by the outside rules, stamped with the talk of now, or dropped */
+function dgReroute(it){
+  const r=dgRouteOut(it.kind);
+  if(!r){dgDrop(it);return;}
+  it.route=r;it.sess=NOVA.sess;dgQPut(it);
+}
+/* something to say: {kind, names, n} (Claude's events also win: [[wid, name], ...]); only window names and fixed words */
+function dgQueue(item){
+  try{
+    const kind=String(item?.kind||''),n=Math.floor(+item?.n||0);
+    if(!DG_SAY_KINDS.includes(kind)||n<1)return null;
+    const route=dgRoute(kind);if(!route)return null;
+    const it={kind,names:(Array.isArray(item.names)?item.names:[]).map(x=>String(x??'')).slice(0,2),n,at:nsClock(),sess:NOVA.sess,route,fly:false};
+    if(dgAgentKind(kind))it.win=Array.isArray(item.win)?item.win.map(w=>[w[0],String(w[1]??'')]):it.names.map((x,i)=>[-1-i,x]);
+    if(it.win){it.n=Math.max(1,it.win.length);it.names=it.win.slice(0,2).map(w=>w[1]);}
+    const q=dgQPut(it);
+    dgPump();
+    return q;
+  }catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});return null;}
+}
+/* Nova may take a line now. A talk: listening, not starting, not speaking, no tool call in flight (NOVA_CALLS), no
+   approval waiting (NAP.apr), no wake's first turn still open (NOVA.wakeWait) and the user quiet for DG_QUIET_USER.
+   The demo's talk: not speaking. Outside a talk: no sample playing and no talk starting */
+function dgReady(){
+  if(!IN_TAURI)return !NOVA.demo||NOVA.state!=='speaking';
+  if(NOVA.live)return NOVA.state==='listening'&&!NOVA.starting&&!novaSpeaking()&&!NOVA_CALLS.size&&!NAP.apr&&!NOVA.wakeWait&&
+    nsClock()-(NOVA.heardAt||0)>=DG_QUIET_USER;
+  return !NOVA.play?.st&&!NOVA.starting;
+}
+/* the next pump while something is held (none when the queue is empty) */
+function dgPumpArm(){
+  if(!DG.q.length){clearTimeout(DG.qT);DG.qT=0;return;}
+  if(!DG.qT)DG.qT=setTimeout(()=>{DG.qT=0;dgPump();},DG_RETRY);
+}
+/* old items go; the front one is fixed to the talk of now (a cue of an older or ended talk by the outside rules, a say
+   while a talk runs into a cue); it goes when Nova may take it, one at a time */
+function dgPump(){
+  try{
+    const now=nsClock();
+    for(const it of DG.q.slice())if(!it.fly&&now-it.at>DG_Q_TTL)dgDrop(it);
+    if(!DG.q.some(x=>x.fly)){
+      let it;
+      for(let i=0;i<=DG_Q_MAX&&(it=DG.q[0]);i++){
+        if(it.route==='cue'&&(!dgTalk()||it.sess!==NOVA.sess))dgReroute(it);
+        else if(it.route==='say'&&dgTalk()){const r=dgRoute(it.kind);if(!r){dgDrop(it);continue;}it.route=r;it.sess=NOVA.sess;dgQPut(it);}
+        else break;
+      }
+      if(it&&DG.q[0]===it&&dgReady())dgSend(it);
+    }
+  }catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});}
+  dgPumpArm();
+}
+/* one line out: the demo's caption, the app's cue or said line; the answer decides what becomes of it */
+async function dgSend(it){
+  it.fly=true;
+  const cue=it.route==='cue',id=NOVA.sess;let out;
+  try{
+    if(!IN_TAURI){novaCaption(dgCueText(it.kind,it.names,it.n),'Nova');out=cue?'sent':'said';}
+    else if(cue){
+      try{out=await desktop.helm.novaCue(it.kind,it.names,it.n);}catch{out='error';}
+      /* the talk changed or ended while Rust answered: not trusted (the nova_text_turn pattern) */
+      if(NOVA.sess!==id||!NOVA.live)out='none';
+    }else{
+      try{out=await desktop.helm.novaSay(it.kind,it.names,it.n,NOVA.lang==='he'?'he':'en');}
+      catch(e){out=novaCode(e)==='EBUSY'?'busy':'error';}
+    }
+  }catch{out='error';}
+  it.fly=false;
+  /* gone meanwhile (a reset): nothing more */
+  if(DG.q.includes(it)){
+    if(out==='sent'&&cue||out==='said'&&!cue){dgQDel(it);dgTold(cue?'cue':'say',it);}
+    else if(out==='busy')dgQPut(it);
+    else if(out==='none'&&cue)dgReroute(it);
+    else dgDrop(it);
+  }
+  dgPumpArm();
+}

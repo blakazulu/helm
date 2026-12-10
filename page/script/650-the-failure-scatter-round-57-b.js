@@ -114,6 +114,8 @@ async function novaOnTalk(wake,via){
     if(tiles.some(t=>t.mic&&t.mic.st!=='idle')){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.tapAt=now;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
+    /* the speak-up queue (7693, dgReady) holds Helm's cues while a wake's first turn waits for the user's words */
+    NOVA.wakeWait=wake;
     /* the web sources of an earlier talk go (Nova's surface, ngReset) */
     ngReset();
     /* Settings > Nova open: its strip and bar say a talk runs; a warm-up gives way (Rust stops it) */
@@ -154,6 +156,8 @@ function novaEvent(id,m){
     case 'mic':novaMic(m.on&&!NOVA.stopWanted);break;
     case 'state':novaSpoke(m.s);novaSetState(m.s);break;
     case 'heard':
+      /* the user spoke: the speak-up queue waits DG_QUIET_USER from here (dgReady), and a wake's first turn is answered */
+      NOVA.heardAt=nsClock();NOVA.wakeWait=false;
       /* What Nova did (memory only): the same turn rule, read before it changes */
       ndHeard(m.text,!!m.done,!!(NOVA.saidDone&&NOVA.talks.said));
       /* your words after Nova's finished answer start a new turn */
@@ -190,7 +194,7 @@ function novaEnded(reason){
   for(const c of NOVA_CALLS.values())c.cancelled=true;NOVA_CALLS.clear();
   /* an approval Nova waited for goes with the talk (also after a goodbye, reason bye) */
   NAP.apr=null;NAP.cap=null;
-  NOVA.live=false;NOVA.stopWanted=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
+  NOVA.live=false;NOVA.stopWanted=false;NOVA.wakeWait=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   /* What Nova did: the talk's last line (its calls still running are called off) */
   ndEnd(reason);
   /* Nova's surface: the chips of kinds that are neither live nor pinned go with the talk */

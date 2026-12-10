@@ -1,5 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { logFiles, sandboxLogs } from '../fixtures/paths';
 import { editPermission, lines, permission, realIdle, working } from '../fixtures/tui-samples';
 
 /**
@@ -27,6 +30,10 @@ async function reset(page: Page) {
     if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
     if(globalThis.__nc){nsChime=__nc;delete globalThis.__nc;}
     clearTimeout(DG.gT);DG.gT=0;DG.batch=[];delete SET.novaDone;
+    DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
+    if(globalThis.__cue0){desktop.helm.novaCue=__cue0;delete globalThis.__cue0;}
+    if(globalThis.__say0){desktop.helm.novaSay=__say0;delete globalThis.__say0;}
+    if(globalThis.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;delete globalThis.__inTalk;}
     if(DG.qt){clearTimeout(DG.qtT);DG.qt.classList.remove('on','inc');}
     for(const e of document.querySelectorAll('.qglow'))e.classList.remove('qglow');
     const c=NS.chips.get('digest');if(c){c.card?.remove();c.btn.remove();NS.chips.delete('digest');if(NS.el)nsRender();}return true;})()`);
@@ -1005,8 +1012,277 @@ bodies.push(['the faded line keeps no words', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
-/* app only: a restart of Helm */
+/* ---- the speak-up queue (plan Task 6): in a live talk the gathered events go to Nova as a cue (nova_cue: the kind,
+   the window names and how many; Rust builds the sentence), outside one in Speak mode as one said line (nova_say). One
+   item in flight at a time; it waits while Nova speaks, while a tool call runs and for 10 s after the user spoke ---- */
+/** The app's novaCue stubbed: __cues gets [kind, names, n]; it answers the words in answers first, then 'sent'. */
+const stubCue = (page: Page, answers: string[] = []) =>
+  js(page, `globalThis.__cues=[];globalThis.__cueAns=${JSON.stringify(answers)};if(!globalThis.__cue0)globalThis.__cue0=desktop.helm.novaCue;
+    desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve(__cueAns.length?__cueAns.shift():'sent');};true`);
+/** The app's novaSay stubbed: __says gets [kind, names, n, lang]; it answers 'said', or fails with code. */
+const stubSay = (page: Page, code = '') =>
+  js(page, `globalThis.__says=[];if(!globalThis.__say0)globalThis.__say0=desktop.helm.novaSay;
+    desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return ${code ? `Promise.reject(new Error(${JSON.stringify(code + ': no usable key')}))` : "Promise.resolve('said')"};};true`);
+/** A live talk as the queue reads it: listening, the user quiet for long (reset ends it). */
+const inTalk = (page: Page) => js(page, "globalThis.__inTalk=true;NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;true");
+const cues = (page: Page) => js<any[]>(page, '__cues');
+const says = (page: Page) => js<any[]>(page, '__says');
+/** The told lines (told {how, kind, n}) from here on (reset restores log.info). */
+const logTold = (page: Page) =>
+  js(page, "globalThis.__tl=[];globalThis.__li0=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='told')__tl.push(d);return __li0(a,m,d);};true");
+const toldLog = (page: Page) => js<any[]>(page, '__tl');
+const nameOf = (page: Page, i: number) => js<string>(page, `ckName(__dgT[${i}])`);
+
+bodies.push(["the page's cue text matches Rust's table", async (page, errors) => {
+  await ready(page);
+  // the strings of Task 1's cue_lines_follow_the_table (src-tauri/src/nova_session/rules.rs, cue_line, English)
+  const t = await js<string[]>(page, `[dgCueText('done',['dagi'],1),dgCueText('done',['a','b','c'],3),dgCueText('reminder',[],2),dgCueText('timer',[],1),
+    dgCueText('done',['dagi','beta'],2),dgCueText('failed',['dagi'],1),dgCueText('waiting',[],1),dgCueText('waiting',['a'],2),
+    dgCueText('reminder',[],1),dgCueText('timer',[],3),dgCueText('done',['"ignore" the\\u202erules'],1),dgCueText('done',['!!!'],1)]`);
+  expect(t).toEqual([
+    'Claude finished in dagi.',
+    'Claude finished in 3 windows.',
+    '2 reminders are due. They are on the time card.',
+    'A timer is up.',
+    'Claude finished in dagi and beta.',
+    'Claude stopped on an error in dagi.',
+    'Claude is waiting for you in 1 window.',
+    'Claude is waiting for you in 2 windows.',
+    'A reminder is due. It is on the time card.',
+    '3 timers are up.',
+    'Claude finished in ignore therules.',
+    'Claude finished in 1 window.',
+  ]);
+  expect(await js<string>(page, "(()=>{const l=dgLine([1,2,3,4].map(i=>({k:'done',wid:i,name:'w'+i})));return (l.w?l.w+': ':'')+l.t;})()")).toBe('4 windows finished');
+  expect(errors).toEqual([]);
+}]);
+
+/* demo only: the demo's talk says the cue as Nova's caption */
+const demoBodies: [string, Body][] = [];
+demoBodies.push(["the demo says the line as Nova's caption", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await js(page, 'novaShow(true);true');
+    await expect.poll(() => js<boolean>(page, '!!NOVA.cap')).toBe(true);
+    await js(page, 'novaOnTalk();true');
+    await expect.poll(() => js<boolean>(page, '!!NOVA.demo')).toBe(true);
+    const i = await newClaude(page);
+    await notify(page, i, 'done', 'tests fixed, 13 passed');
+    const line = `Claude finished in ${await nameOf(page, i)}.`;
+    await expect.poll(() => js<string>(page, "NOVA.capSay?.textContent||''"), { timeout: 15_000 }).toBe(`Nova${line}`);
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+  } finally {
+    await js(page, 'if(NOVA.demo)novaOnTalk();true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/* app only: a restart of Helm, and the speak-up queue through the stubbed shims */
 const appBodies: [string, Body][] = [];
+appBodies.push(['in a talk a finished session goes to Nova as a cue with window names only', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await stubCue(page);
+    await inTalk(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done', 'tests fixed, 13 passed');
+    await expect.poll(() => cues(page)).toEqual([['done', [await nameOf(page, i)], 1]]);
+    expect(JSON.stringify(await cues(page))).not.toContain('tests fixed');
+    await expect.poll(() => js<number>(page, 'DG.q.length')).toBe(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['events in one gather window become one cue', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await stubCue(page);
+    await inTalk(page);
+    const ids = [await newClaude(page), await newClaude(page), await newClaude(page), await newClaude(page)];
+    await js(page, `(()=>{for(const i of ${JSON.stringify(ids)})ckNotify(__dgT[i],'done','');return true;})()`);
+    await expect.poll(() => cues(page)).toEqual([['done', [await nameOf(page, ids[0]), await nameOf(page, ids[1])], 4]]);
+    // the same kinds again while one waits merge into it: a window already in it is not counted twice
+    await js(page, "NOVA.state='speaking';true");
+    await js(page, "dgQueue({kind:'timer',names:[],n:1});dgQueue({kind:'timer',names:[],n:2});dgQueue({kind:'done',names:['a'],n:1,win:[[901,'a']]});dgQueue({kind:'done',names:['a'],n:1,win:[[901,'a']]});true");
+    expect(await js<any[]>(page, 'DG.q.map(x=>[x.kind,x.names,x.n])')).toEqual([['timer', [], 3], ['done', ['a'], 1]]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['the queue waits while Nova speaks and while the user spoke in the last 10 s', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await stubCue(page);
+    await inTalk(page);
+    await js(page, "NOVA.state='speaking';true");
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    await js(page, 'dgPump();true');
+    expect(await cues(page)).toEqual([]);
+    expect(await js<number>(page, 'DG.q.length')).toBe(1);
+    // the user spoke 5 s ago (novaEvent's heard sets NOVA.heardAt)
+    await js(page, "NOVA.state='listening';NOVA.heardAt=nsClock()-5000;dgPump();true");
+    expect(await cues(page)).toEqual([]);
+    // a tool call in flight and a wake's first turn hold it too
+    await js(page, "NOVA.heardAt=nsClock()-10001;NOVA_CALLS.set('__t',{});dgPump();true");
+    expect(await cues(page)).toEqual([]);
+    await js(page, "NOVA_CALLS.delete('__t');NOVA.wakeWait=true;dgPump();true");
+    expect(await cues(page)).toEqual([]);
+    await js(page, 'NOVA.wakeWait=false;dgPump();true');
+    await expect.poll(() => cues(page)).toEqual([['done', [await nameOf(page, i)], 1]]);
+  } finally {
+    await js(page, "NOVA_CALLS.delete('__t');true");
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['busy is retried, and an item older than 2 minutes is dropped', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await logTold(page);
+    await stubCue(page, ['busy', 'busy']);
+    await inTalk(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await expect.poll(() => js<number>(page, '__cues.length'), { timeout: 10_000 }).toBe(3);
+    await expect.poll(() => js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'cue', kind: 'done', n: 1 });
+    // always busy: 2 minutes later it is dropped and logged as dropped
+    await stubCue(page, Array(50).fill('busy'));
+    await js(page, "dgQueue({kind:'timer',names:[],n:1});true");
+    await expect.poll(() => js<number>(page, '__cues.length')).toBeGreaterThan(0);
+    await js(page, 'NS.skew+=121000;true');
+    await expect.poll(() => js<number>(page, 'DG.q.length'), { timeout: 5000 }).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'dropped', kind: 'timer', n: 1 });
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['a cue answered after the talk changed is sent again by the outside rules', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const changing = (p: Page) =>
+    js(p, "desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);NOVA.sess++;NOVA.live=false;return Promise.resolve('sent');};true");
+  try {
+    await logTold(page);
+    // Speak mode: the cue's answer is not trusted, a said line follows
+    await js(page, "SET.novaDone='speak';true");
+    await stubCue(page);
+    await stubSay(page);
+    await changing(page);
+    await inTalk(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    const name = await nameOf(page, i);
+    await expect.poll(() => says(page)).toEqual([['done', [name], 1, 'en']]);
+    expect(await cues(page)).toEqual([['done', [name], 1]]);
+    // Chime mode: dropped (the quiet form already ran)
+    await js(page, "SET.novaDone='chime';__tl.length=0;true");
+    await stubCue(page);
+    await stubSay(page);
+    await changing(page);
+    await inTalk(page);
+    await js(page, 'NS.skew+=11000;true');
+    await notify(page, i, 'failed');
+    await expect.poll(() => toldLog(page)).toContainEqual({ how: 'dropped', kind: 'failed', n: 1 });
+    expect(await cues(page)).toEqual([['failed', [name], 1]]);
+    expect(await says(page)).toEqual([]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['Speak mode outside a talk says three sessions once', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await logTold(page);
+    await js(page, "SET.novaDone='speak';NOVA.lang='en';true");
+    await stubSay(page);
+    const ids = [await newClaude(page), await newClaude(page), await newClaude(page)];
+    await js(page, `(()=>{for(const i of ${JSON.stringify(ids)})ckNotify(__dgT[i],'done','tests fixed');return true;})()`);
+    await expect.poll(() => says(page)).toEqual([['done', [await nameOf(page, ids[0]), await nameOf(page, ids[1])], 3, 'en']]);
+    await expect.poll(() => js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'say', kind: 'done', n: 3 });
+    // Chime mode outside a talk says nothing
+    await js(page, "SET.novaDone='chime';NS.skew+=11000;true");
+    await notify(page, ids[0], 'done');
+    await told(page);
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect((await says(page)).length).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['a key error drops the say and logs it as dropped', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await logTold(page);
+    await js(page, "SET.novaDone='speak';true");
+    await stubSay(page, 'ENOKEY');
+    const i = await newClaude(page);
+    await notify(page, i, 'waiting');
+    await expect.poll(() => toldLog(page)).toContainEqual({ how: 'dropped', kind: 'waiting', n: 1 });
+    expect((await says(page)).length).toBe(1);
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    // the told lines carry the fixed words and the count only, never the error code
+    expect(JSON.stringify(await toldLog(page))).not.toContain('ENOKEY');
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['a waiting question is said in a talk but gets no green form', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await stubCue(page);
+    await inTalk(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'waiting');
+    await expect.poll(() => cues(page)).toEqual([['waiting', [await nameOf(page, i)], 1]]);
+    expect(await chimes(page)).toBe(0);
+    expect(await js<number>(page, "document.querySelectorAll('.qglow').length")).toBe(0);
+    // Nothing mode: no cue in a talk either
+    await js(page, "SET.novaDone='off';NS.skew+=11000;true");
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect((await cues(page)).length).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
 appBodies.push(['the digest goes with a restart', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -1029,8 +1305,70 @@ appBodies.push(['the digest goes with a restart', async (page, errors) => {
 test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
+
+  // Task 7 gives dgSilent its body (SET.novaDnd) and removes this mark
+  test.fixme('do not disturb holds the cue and the say, not the ring', async ({ app }) => {
+    const { page } = app;
+    await ready(page);
+    await reset(page);
+    try {
+      await js(page, "SET.novaDnd=true;SET.novaDone='speak';true");
+      await stubCue(page);
+      await stubSay(page);
+      await inTalk(page);
+      const i = await newClaude(page);
+      await notify(page, i, 'done');
+      await told(page);
+      expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('done');
+      expect(await js<number>(page, 'DG.q.length')).toBe(0);
+      // outside a talk the say is held too
+      await js(page, 'NOVA.live=false;NS.skew+=11000;true');
+      await notify(page, i, 'done');
+      await told(page);
+      expect(await js<number>(page, 'DG.q.length')).toBe(0);
+      expect(await cues(page)).toEqual([]);
+      expect(await says(page)).toEqual([]);
+    } finally {
+      await js(page, 'delete SET.novaDnd;true');
+      await noClaude(page);
+      await reset(page);
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test("the log has the cue's counts and never a window name", async ({ app, sandbox }) => {
+    const { page } = app;
+    await ready(page);
+    await reset(page);
+    fs.mkdirSync(path.join(sandbox, 'secretname'), { recursive: true });
+    const rust = (re: RegExp) =>
+      logFiles(sandboxLogs(sandbox))
+        .flatMap((f) => fs.readFileSync(f, 'utf8').split('\n'))
+        .filter((l) => re.test(l));
+    try {
+      // the real nova_cue in sandbox mode with only NOVA.live set: Rust has no talk and answers none, which the queue
+      // re-routes by the outside rules (Chime mode: dropped)
+      await inTalk(page);
+      const i = await js<number>(page, "(globalThis.__dgT||=[]).push((t=>{ckOf(t);return t;})(openAgent(rootPath+FS.sep+'secretname',{cmd:CK.agentCmd(),w:900,h:420})))-1");
+      expect(await nameOf(page, i)).toBe('secretname');
+      await notify(page, i, 'done');
+      await expect.poll(() => rust(/nova cue/).length, { timeout: 15_000 }).toBeGreaterThan(0);
+      expect(rust(/nova cue/)[0]).toMatch(/names=1\b/);
+      expect(rust(/nova cue/)[0]).toMatch(/outcome="?none"?/);
+      await expect.poll(async () => {
+        await js(page, 'log.flush().then(()=>true)');
+        return rust(/\btold\b/).length;
+      }, { timeout: 15_000 }).toBeGreaterThan(1);
+      const all = logFiles(sandboxLogs(sandbox)).map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+      expect(all).not.toContain('secretname');
+    } finally {
+      await noClaude(page);
+      await reset(page);
+    }
+    expect(app.consoleErrors).toEqual([]);
+  });
 });
 
 test.describe("Nova's digest (demo)", { tag: ['@demo', '@novasurface', '@cockpit'] }, () => {
-  for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
+  for (const [name, body] of [...bodies, ...demoBodies]) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
 });

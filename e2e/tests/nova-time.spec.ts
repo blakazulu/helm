@@ -27,6 +27,10 @@ async function reset(page: Page) {
     if(window.__on){desktop.helm.notify=window.__on;delete window.__on;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;
     SET.novaChime=true;SET.notify=true;SET.notifyText=false;
+    DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
+    if(window.__cue0){desktop.helm.novaCue=window.__cue0;delete window.__cue0;}
+    if(window.__say0){desktop.helm.novaSay=window.__say0;delete window.__say0;}
+    if(window.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;delete window.__inTalk;}
     const c=NS.chips.get('time');c?.card?.remove();c?.btn.remove();NS.chips.delete('time');if(NS.el)nsRender();return true;})()`);
 }
 /** Counts the chime instead of playing it (window.__ch). */
@@ -546,9 +550,44 @@ bodies.push(['a timer missed while closed stays missed across reloads', async (p
   expect(errors).toEqual([]);
 }]);
 
+/* app only: the speak-up queue through the stubbed shims (plan slice 3, Task 6) */
+const appBodies: [string, Body][] = [];
+appBodies.push(['a due reminder is said in a talk and outside one', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await monday(page);
+    await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.helm.novaCue;window.__say0=desktop.helm.novaSay;
+      desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
+      desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
+      window.__inTalk=true;NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang='en';true`);
+    // in a talk: one cue with no names, the chime as before
+    expect((await show(page, { remind: 'Stand-up', in_minutes: 1 })).ok).toBe(true);
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);true');
+    await expect.poll(() => js<any[]>(page, '__cues')).toEqual([['reminder', [], 1]]);
+    expect(await js<number>(page, 'window.__ch')).toBe(1);
+    // with no talk: one said line; the text never goes
+    await js(page, "NOVA.live=false;NOVA.state='resting';true");
+    expect((await show(page, { minutes: 1, label: 'tea' })).ok).toBe(true);
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);true');
+    await expect.poll(() => js<any[]>(page, '__says')).toEqual([['timer', [], 1, 'en']]);
+    expect(JSON.stringify(await js<any[]>(page, '[__cues,__says]'))).not.toMatch(/Stand-up|tea/);
+    // at start: a reminder 5 minutes late is said once, one 12 minutes late is due but not said
+    await js(page, '__says.length=0;true');
+    const now = await js<number>(page, 'nsClock()');
+    await js(page, `store.set(TIME_KEY,{timers:[],rem:[{id:'r1',text:'Late',at:${now - 12 * 60e3},st:'later'},{id:'r2',text:'Fresh',at:${now - 5 * 60e3},st:'later'}],seq:2});timeLoad();true`);
+    expect(await js<string[]>(page, 'TIME.rem.map(r=>r.id+":"+r.st)')).toEqual(['r1:due', 'r2:due']);
+    await expect.poll(() => js<any[]>(page, '__says')).toEqual([['reminder', [], 1, 'en']]);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's time (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
-  for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
+  for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
 test.describe("Nova's time (demo)", { tag: ['@demo', '@novasurface'] }, () => {

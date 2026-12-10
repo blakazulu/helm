@@ -18,6 +18,8 @@
    in a read, inside novaUntrusted. Logs: time {op, timers, reminders} and due {kind, n, late}, never labels or text. */
 const TIME_KEY='canvas-terminal-nova-time',TIME_MAX_T=20,TIME_MAX_R=100,TIME_FRESH=15*60e3,TIME_SNOOZE=10;
 const TIME_TEXT=300,TIME_READ=5,TIME_PLAN=1600,TIME_LONG=2**31-1;
+/* due at start: said aloud only when under this late (the card's own late chime keeps TIME_FRESH) */
+const TIME_SAY=10*60e3;
 const TIME_DEF=()=>({timers:[],rem:[],seq:0});
 let TIME=TIME_DEF();
 /* the items timeDue handled (once each, until they run again) */
@@ -144,13 +146,15 @@ function timeCatchUp(atStart){
   }
   if(!ch)return;
   timeSave();nsPaintSoon('time');
-  timeDue(fire);
+  timeDue(fire,atStart);
 }
 /* what came due in one catch-up ([kind, item, late] each; an item fires once): the chip (made if needed) pings with
    its due dot, an open card gets the fresh ring, one chime, and out of sight one Windows notification for them all
    (the app) or a toast (the demo). The notification's body holds the label or text only with Settings > Agents >
-   Show the message (SET.notifyText), as the agents' and the watches' do */
-function timeDue(fire){
+   Show the message (SET.notifyText), as the agents' and the watches' do. Said aloud (Nova's surface slice 3): one item a
+   kind for the speak-up queue (dgQueue: a cue in a talk, else a said line; counts only, never a label or text); at
+   start only what is under TIME_SAY late */
+function timeDue(fire,atStart){
   const now=fire.filter(([,it])=>!TIME_FIRED.has(it));
   if(!now.length)return;
   for(const [,it] of now)TIME_FIRED.add(it);
@@ -159,6 +163,8 @@ function timeDue(fire){
   else nsChip('time');
   nsPaintSoon('time');
   if(SET.novaChime!==false)nsChime();
+  const said=atStart?now.filter(([,,l])=>l<TIME_SAY):now;
+  for(const k of ['reminder','timer']){const n=said.filter(([x])=>x===k).length;if(n)dgQueue({kind:k,names:[],n});}
   const rn=now.filter(([k])=>k==='reminder').length,tn=now.length-rn,kind=rn?'reminder':'timer';
   const title=now.length===1?(rn?'Reminder':'Time is up'):!tn?rn+' reminders':!rn?tn+' timers are up':now.length+' timers and reminders due';
   const text=now.map(([k,it])=>k==='reminder'?it.text:it.label).join(' · ');
