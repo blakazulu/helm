@@ -345,7 +345,7 @@ impl Nova {
         let chars = text.chars().count();
         let (tx, rx) = oneshot::channel();
         let sent = match lock(&self.run).as_ref() {
-            Some(r) if r.talk => r.text.send((text, tx)).is_ok(),
+            Some(r) if r.talk => r.text.send((Line::Typed(text), tx)).is_ok(),
             _ => false,
         };
         let outcome = if !sent {
@@ -359,6 +359,30 @@ impl Nova {
             }
         };
         tracing::info!(area = "nova", chars, outcome, "nova text turn");
+        outcome
+    }
+
+    /// Helm's own cue for the running talk (`line`: a sentence of `cue_line`'s table, `names`:
+    /// how many window names the page sent). Answers `none` when no talk runs, else the
+    /// session's word (`on_cue`: `sent` or `busy`), or `busy` when it does not answer within a
+    /// second. Never queued. Logs the counts and the outcome only, never the line or a name.
+    pub async fn cue(&self, line: String, names: usize) -> &'static str {
+        let chars = line.chars().count();
+        let (tx, rx) = oneshot::channel();
+        let sent = match lock(&self.run).as_ref() {
+            Some(r) if r.talk => r.text.send((Line::Cue(line), tx)).is_ok(),
+            _ => false,
+        };
+        let outcome = if !sent {
+            "none"
+        } else {
+            match tokio::time::timeout(Duration::from_secs(1), rx).await {
+                Ok(Ok(w)) => w,
+                Ok(Err(_)) => "none",
+                Err(_) => "busy",
+            }
+        };
+        tracing::info!(area = "nova", names, chars, outcome, "nova cue");
         outcome
     }
 

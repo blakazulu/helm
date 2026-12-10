@@ -183,7 +183,7 @@ pub struct Grounding {
 /// Bidirectional control characters (embeddings, overrides, isolates, marks): text from the web
 /// never steers how the card lays out the text around it.
 fn bidi_control(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}')
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{2028}' | '\u{2029}')
 }
 
 /// Web text as the card may show it: control and bidi control characters become spaces, the ends
@@ -803,5 +803,11 @@ mod tests {
         assert_eq!(classify_close(1008, "Operation is not supported."), Fail::Other);
         assert_eq!(classify_close(1007, "models/x is not found"), Fail::Other);
         assert_eq!(classify_close(1011, "Internal error: not found"), Fail::Network);
+    }
+
+    #[test]
+    fn clean_text_turns_every_bidi_and_line_mark_into_space() {
+        assert!(bidi_control('\u{061C}') && bidi_control('\u{2028}') && bidi_control('\u{2029}'));
+        assert_eq!(clean_text("a\u{061C}b\u{2028}c\u{2029}d", 100), "a b c d");
     }
 }

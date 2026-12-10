@@ -2101,6 +2101,18 @@ pub async fn nova_text_turn(state: tauri::State<'_, Arc<nova_session::Nova>>, te
     Ok(state.text_turn(t).await)
 }
 
+/// Helm's own cue into the running talk (a Claude window finished, failed or waits, a reminder
+/// or a timer is due): Rust builds the sentence from its fixed table (`cue_line`, always
+/// English: `CUE_RULE` tells Nova to say it in the talk's language) with at most 8 window names
+/// looked at, each cleaned by `cue_name`; an unknown kind or `n` 0 is `EINVAL`. Then `sent`,
+/// `busy` (never queued: the page retries) or `none` (no talk). Logs counts only.
+#[tauri::command]
+pub async fn nova_cue(state: tauri::State<'_, Arc<nova_session::Nova>>, kind: String, names: Vec<String>, n: u32) -> Result<&'static str, String> {
+    let names: Vec<String> = names.into_iter().take(8).collect();
+    let line = nova_session::cue_line(&kind, &names, n, "en")?;
+    Ok(state.cue(line, names.len()).await)
+}
+
 /// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers
 /// whether one was running: false tells the page no `ended` will come, so it clears itself.
 #[tauri::command]

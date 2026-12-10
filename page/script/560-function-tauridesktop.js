@@ -112,7 +112,7 @@ function tauriDesktop(){
          once it has played, its stop (never a talk) and a warm-up of the draft's sample (a word: warmed, kept, busy...) */
       novaStart:(onEvent,tools,wake)=>{const ch=new Channel();ch.onmessage=onEvent;return call('nova_start',{onEvent:ch,tools:tools||null,wake:wake===true});},
       novaToolResult:(id,result)=>call('nova_tool_result',{id,result}),novaRestyle:seq=>call('nova_restyle',{seq}),
-      novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaTextTurn:text=>call('nova_text_turn',{text}),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang,prefs,on)=>{const ch=new Channel();ch.onmessage=m=>on?.(m);return call('nova_sample',{kind,voice,lang,prefs:prefs||null,on:ch});},
+      novaStop:()=>call('nova_stop'),novaHush:()=>call('nova_hush'),novaTextTurn:text=>call('nova_text_turn',{text}),novaCue:(kind,names,n)=>call('nova_cue',{kind,names,n}),novaUsage:()=>call('nova_usage'),novaDevices:()=>call('nova_devices'),novaSample:(kind,voice,lang,prefs,on)=>{const ch=new Channel();ch.onmessage=m=>on?.(m);return call('nova_sample',{kind,voice,lang,prefs:prefs||null,on:ch});},
       novaSampleStop:()=>call('nova_sample_stop'),novaSampleWarm:(prefs,lang)=>call('nova_sample_warm',{prefs,lang}),
       /* "Hey Nova" (nova_wake.rs): the page's channel for wakes ({t:'wake'}; the call also starts the listener when its
          switch is on, and the model files' download a moment later when one is missing; the download's progress and end

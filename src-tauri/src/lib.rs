@@ -540,6 +540,7 @@ pub fn run() {
             commands::nova_stop,
             commands::nova_hush,
             commands::nova_text_turn,
+            commands::nova_cue,
             commands::nova_tool_result,
             commands::nova_restyle,
             commands::nova_devices,

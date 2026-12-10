@@ -254,8 +254,15 @@ pub(crate) async fn hush_next(rx: &mut Option<mpsc::UnboundedReceiver<Hush>>) ->
     }
 }
 
-/// A typed turn (`Nova::text_turn`) and where the session's word for it goes (`on_text`).
-pub(crate) type Typed = (String, oneshot::Sender<&'static str>);
+/// A line for the live talk: the user's typed turn (`Nova::text_turn`) or Helm's own cue
+/// (`Nova::cue`, already a sentence of `cue_line`'s table).
+pub(super) enum Line {
+    Typed(String),
+    Cue(String),
+}
+
+/// A line for the talk and where the session's word for it goes (`on_text`, `on_cue`).
+pub(crate) type Typed = (Line, oneshot::Sender<&'static str>);
 
 /// The next typed turn; never while there is no channel.
 pub(crate) async fn text_next(rx: &mut Option<TypedRx>) -> Option<Typed> {
@@ -1800,18 +1807,47 @@ impl Session {
         true
     }
 
-    /// A typed turn from the channel (`None`: closed): the session's word goes back (`on_text`).
-    /// One whose asker stopped waiting (it answered `busy` already) is dropped, never sent late.
+    /// A typed turn or a cue from the channel (`None`: closed): the session's word goes back
+    /// (`on_text`, `on_cue`). One whose asker stopped waiting (it answered `busy` already) is
+    /// dropped, never sent late.
     fn on_typed(&mut self, t: Option<Typed>, link: Option<&Link>) {
-        let Some((text, tx)) = t else {
+        let Some((line, tx)) = t else {
             self.text_rx = None;
             return;
         };
         if tx.is_closed() {
             return;
         }
-        let w = self.on_text(text, link);
+        let w = match line {
+            Line::Typed(text) => self.on_text(text, link),
+            Line::Cue(line) => self.on_cue(line, link),
+        };
         let _ = tx.send(w);
+    }
+
+    /// Helm's own cue (`Nova::cue`): `none` outside a talk; `busy` while a sample holds the talk,
+    /// a goodbye is under way, the link is not live, she speaks or a reply goes on, the user is
+    /// mid-sentence, a call runs or an approval is awaited (`APPROVE_WAIT`); else `sent` under
+    /// `CUE_PREFIX`. Never queued, never the user's words: it touches no guard, typed words,
+    /// `asked`, `addressed`, context lines, goodbye check or stall timer.
+    fn on_cue(&mut self, line: String, link: Option<&Link>) -> &'static str {
+        if !matches!(self.mode, Mode::Talk) {
+            return "none";
+        }
+        self.sync_hold();
+        if self.holding || self.ending() {
+            return "busy";
+        }
+        let Some(l) = link else { return "busy" };
+        if !self.live {
+            return "busy";
+        }
+        let waiting = self.approval_at.is_some_and(|a| Instant::now() - a < APPROVE_WAIT);
+        if self.spk.playing() || self.in_turn || !self.utter.is_empty() || !self.pending.is_empty() || waiting {
+            return "busy";
+        }
+        self.send(l, nova_live::text_message(&format!("{CUE_PREFIX}{line}")));
+        "sent"
     }
 
     /// A typed turn: `busy` while a sample holds the talk or after a goodbye; `queued` while the
@@ -1845,7 +1881,11 @@ impl Session {
 
     /// A queued typed turn went (`sent`) or is gone (`dropped`): the page hears it. Logs the word only.
     pub(super) fn typed_resolved(&mut self, outcome: &'static str) {
-        tracing::info!(area = "nova", outcome, "nova text turn queued");
+        if outcome == "sent" {
+            tracing::info!(area = "nova", outcome, "nova queued text turn sent");
+        } else {
+            tracing::info!(area = "nova", outcome, "nova queued text turn dropped");
+        }
         self.emit(NovaEvent::Typed { outcome });
     }
 
