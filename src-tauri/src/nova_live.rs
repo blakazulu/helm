@@ -2,6 +2,7 @@
 //! Pure: no sockets, no logging of message contents (they are speech and transcripts).
 
 use base64::Engine;
+use serde::Serialize;
 use serde_json::{json, Value};
 
 pub const LIVE_URL: &str = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
@@ -15,7 +16,14 @@ pub struct SetupOpts {
     pub resume: Option<String>,
     /// The page's tool declarations (`tool_list`), sent after `end_conversation`.
     pub tools: Vec<Value>,
+    /// Google Search grounds the answers (`nova_ladder::grounded`): `googleSearch` goes before
+    /// the function declarations.
+    pub search: bool,
 }
+
+/// The name the system text and the eval give Google Search among the tool names when it is on
+/// (`talk_system`'s web rule, `CANNOT`). Never declared to Gemini as a function.
+pub const SEARCH_TOOL: &str = "google_search";
 
 /// The most bytes the page's tool declarations may take (the catalog goes into every setup).
 pub const TOOLS_MAX_BYTES: usize = 32 * 1024;
@@ -134,7 +142,105 @@ pub enum ServerMsg {
     /// The tokens Gemini counted for a reply (`usageMetadata.totalTokenCount`; it comes with the
     /// turn's end, one count per reply, not a running total).
     Usage(u64),
+    /// What Google Search found for the reply going on (`groundingMetadata`, `grounding_of`).
+    Grounding(Grounding),
     Other,
+}
+
+/// The most sources, supports and queries kept of one `groundingMetadata`, and the lengths
+/// their texts are cut to (titles, support texts and queries in characters, URIs in bytes).
+pub const GROUND_CHUNKS: usize = 10;
+pub const GROUND_SUPPORTS: usize = 40;
+pub const GROUND_TITLE: usize = 200;
+pub const GROUND_URI: usize = 2_048;
+pub const GROUND_TEXT: usize = 300;
+pub const GROUND_QUERIES: usize = 5;
+pub const GROUND_QUERY: usize = 100;
+
+/// One source of a grounded answer: its title and its http or https address (`""` when it had
+/// none Helm would open, `web_uri`).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Source {
+    pub title: String,
+    pub uri: String,
+}
+
+/// A piece of Nova's answer and the sources (indices into `Grounding::chunks`) that back it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Support {
+    pub text: String,
+    pub chunks: Vec<u32>,
+}
+
+/// One frame's `groundingMetadata`, checked and capped. Never logged but as counts.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Grounding {
+    pub chunks: Vec<Source>,
+    pub supports: Vec<Support>,
+    pub queries: Vec<String>,
+}
+
+fn cut_chars(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// A source's address as Helm may open it: `s` when it is http or https (any case), at most
+/// `GROUND_URI` bytes, with no whitespace or control characters; else `""`.
+fn web_uri(s: &str) -> String {
+    let b = s.as_bytes();
+    let web = |p: &str| b.len() >= p.len() && b[..p.len()].eq_ignore_ascii_case(p.as_bytes());
+    let ok = (web("http://") || web("https://"))
+        && s.len() <= GROUND_URI
+        && !s.chars().any(|c| c.is_whitespace() || c.is_control());
+    if ok { s.to_string() } else { String::new() }
+}
+
+/// A `groundingMetadata` object into a `Grounding`: every chunk up to `GROUND_CHUNKS` keeps its
+/// place (one without `web` is empty), supports with text that cite a kept chunk, and the
+/// search queries as plain text. `searchEntryPoint` (HTML and CSS) is never read. `None` when
+/// there are neither chunks nor queries.
+pub fn grounding_of(meta: &Value) -> Option<Grounding> {
+    let list = |k: &str| meta.get(k).and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+    let chunks: Vec<Source> = list("groundingChunks")
+        .iter()
+        .take(GROUND_CHUNKS)
+        .map(|c| {
+            let web = c.get("web");
+            let field = |k: &str| web.and_then(|w| w.get(k)).and_then(Value::as_str).unwrap_or_default();
+            Source { title: cut_chars(field("title"), GROUND_TITLE), uri: web_uri(field("uri")) }
+        })
+        .collect();
+    let supports: Vec<Support> = list("groundingSupports")
+        .iter()
+        .filter_map(|s| {
+            let text = s.pointer("/segment/text").and_then(Value::as_str).filter(|t| !t.is_empty())?;
+            let refs: Vec<u32> = s
+                .get("groundingChunkIndices")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_u64)
+                .filter(|&i| (i as usize) < chunks.len())
+                .map(|i| i as u32)
+                .collect();
+            (!refs.is_empty()).then(|| Support { text: cut_chars(text, GROUND_TEXT), chunks: refs })
+        })
+        .take(GROUND_SUPPORTS)
+        .collect();
+    let queries: Vec<String> = list("webSearchQueries")
+        .iter()
+        .filter_map(Value::as_str)
+        .filter_map(|q| {
+            let q: String = q.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+            let q = cut_chars(q.trim(), GROUND_QUERY).trim_end().to_string();
+            (!q.is_empty()).then_some(q)
+        })
+        .take(GROUND_QUERIES)
+        .collect();
+    if chunks.is_empty() && queries.is_empty() {
+        return None;
+    }
+    Some(Grounding { chunks, supports, queries })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -165,6 +271,11 @@ pub fn setup_message(o: &SetupOpts) -> Value {
         "description": "Ends this talk. Only when the user says goodbye, says they are done talking, or asks you to stop listening; never because a task or an action is done (a talk the wake phrase started also as its rule says)."
     })];
     decls.extend(o.tools.iter().cloned());
+    let mut tools = Vec::new();
+    if o.search {
+        tools.push(json!({ "googleSearch": {} }));
+    }
+    tools.push(json!({ "functionDeclarations": decls }));
     json!({
         "setup": {
             "model": format!("models/{}", o.model),
@@ -177,7 +288,7 @@ pub fn setup_message(o: &SetupOpts) -> Value {
             "outputAudioTranscription": {},
             "sessionResumption": resumption,
             "contextWindowCompression": { "slidingWindow": {} },
-            "tools": [{ "functionDeclarations": decls }]
+            "tools": tools
         }
     })
 }
@@ -233,6 +344,9 @@ pub fn parse_server(frame: &[u8]) -> Result<Vec<ServerMsg>, String> {
         }
         if let Some(t) = sc.pointer("/outputTranscription/text").and_then(Value::as_str) {
             out.push(ServerMsg::Said(t.to_string()));
+        }
+        if let Some(g) = sc.get("groundingMetadata").and_then(grounding_of) {
+            out.push(ServerMsg::Grounding(g));
         }
         if sc.get("turnComplete").and_then(Value::as_bool) == Some(true) {
             out.push(ServerMsg::TurnComplete);
@@ -346,7 +460,7 @@ mod tests {
 
     #[test]
     fn setup_has_voice_persona_resume_and_compression() {
-        let o = SetupOpts { model: "gemini-4-live".into(), voice: "charon".into(), system: "S".into(), resume: Some("h1".into()), tools: vec![] };
+        let o = SetupOpts { model: "gemini-4-live".into(), voice: "charon".into(), system: "S".into(), resume: Some("h1".into()), tools: vec![], search: false };
         let s = &setup_message(&o)["setup"];
         assert_eq!(s["model"], "models/gemini-4-live");
         assert_eq!(s["generationConfig"]["responseModalities"], json!(["AUDIO"]));
@@ -371,12 +485,87 @@ mod tests {
             { "name": "list_projects", "description": "Names the projects." }
         ]))
         .unwrap();
-        let o = SetupOpts { model: "m".into(), voice: "puck".into(), system: "S".into(), resume: None, tools };
+        let o = SetupOpts { model: "m".into(), voice: "puck".into(), system: "S".into(), resume: None, tools, search: false };
         let d = setup_message(&o)["setup"]["tools"][0]["functionDeclarations"].as_array().unwrap().clone();
         let names: Vec<&str> = d.iter().map(|x| x["name"].as_str().unwrap()).collect();
         assert_eq!(names, vec!["end_conversation", "helm_action", "list_projects"]);
         assert_eq!(d[1]["parameters"]["required"], json!(["id"]));
         assert!(d[2].get("parameters").is_none());
+    }
+
+    #[test]
+    fn setup_adds_google_search_only_when_asked() {
+        let tools = tool_list(json!([{ "name": "show", "description": "Shows a card." }])).unwrap();
+        let o = SetupOpts { model: "m".into(), voice: "puck".into(), system: "S".into(), resume: None, tools, search: true };
+        let s = &setup_message(&o)["setup"];
+        assert_eq!(s["tools"][0], json!({ "googleSearch": {} }));
+        assert_eq!(s["tools"][1]["functionDeclarations"][0]["name"], "end_conversation");
+        assert_eq!(s["tools"].as_array().unwrap().len(), 2);
+        let o = SetupOpts { search: false, ..o };
+        let m = setup_message(&o);
+        assert_eq!(m["setup"]["tools"].as_array().unwrap().len(), 1);
+        assert_eq!(m["setup"]["tools"][0]["functionDeclarations"][0]["name"], "end_conversation");
+        assert!(!m.to_string().contains("googleSearch"));
+    }
+
+    #[test]
+    fn parses_grounding_metadata() {
+        let m = parse_server(br#"{"serverContent":{"outputTranscription":{"text":"x"},"groundingMetadata":{"groundingChunks":[{"web":{"uri":"https://a.example/1","title":"a.example"}},{"web":{"uri":"javascript:alert(1)","title":"bad"}},{"retrievedContext":{"uri":"gs://x"}}],"groundingSupports":[{"segment":{"startIndex":0,"endIndex":7,"text":"Node 26"},"groundingChunkIndices":[0,1,7]},{"segment":{"startIndex":8,"endIndex":9},"groundingChunkIndices":[0]},{"segment":{"text":"only bad"},"groundingChunkIndices":[9]}],"webSearchQueries":["node lts"],"searchEntryPoint":{"renderedContent":"<style></style>"}},"turnComplete":true}}"#).unwrap();
+        let src = |t: &str, u: &str| Source { title: t.into(), uri: u.into() };
+        assert_eq!(
+            m,
+            vec![
+                ServerMsg::Said("x".into()),
+                ServerMsg::Grounding(Grounding {
+                    chunks: vec![src("a.example", "https://a.example/1"), src("bad", ""), src("", "")],
+                    supports: vec![Support { text: "Node 26".into(), chunks: vec![0, 1] }],
+                    queries: vec!["node lts".into()],
+                }),
+                ServerMsg::TurnComplete,
+            ]
+        );
+        // the Search Suggestions' HTML is never read
+        assert!(!format!("{m:?}").contains("style"));
+    }
+
+    #[test]
+    fn grounding_is_capped_and_uris_checked() {
+        let web = |uri: &str, title: &str| json!({ "web": { "uri": uri, "title": title } });
+        // 15 chunks give 10
+        let many: Vec<Value> = (0..15).map(|i| web(&format!("https://a.example/{i}"), "t")).collect();
+        let g = grounding_of(&json!({ "groundingChunks": many })).unwrap();
+        assert_eq!(g.chunks.len(), GROUND_CHUNKS);
+        assert_eq!(g.chunks[9].uri, "https://a.example/9");
+        // a long Hebrew title is cut by characters, never inside one
+        let he = "\u{05e9}".repeat(500);
+        let g = grounding_of(&json!({ "groundingChunks": [web("https://a.example/", &he)] })).unwrap();
+        assert_eq!(g.chunks[0].title.chars().count(), GROUND_TITLE);
+        assert!(g.chunks[0].title.chars().all(|c| c == '\u{05e9}'));
+        // addresses: http or https only, at most GROUND_URI bytes, no spaces
+        let long = format!("https://a.example/{}", "x".repeat(3_000));
+        let uris = [long.as_str(), "HTTPS://A.EXAMPLE/", "https://a.example/x y", "ftp://a"];
+        let g = grounding_of(&json!({ "groundingChunks": uris.iter().map(|u| web(u, "t")).collect::<Vec<_>>() })).unwrap();
+        assert_eq!(g.chunks.iter().map(|c| c.uri.as_str()).collect::<Vec<_>>(), vec!["", "HTTPS://A.EXAMPLE/", "", ""]);
+        assert_eq!(web_uri("http://a.example/"), "http://a.example/");
+        assert_eq!(web_uri("https://a.example/\u{7}"), "");
+        assert_eq!(web_uri("https:"), "");
+        // 60 supports give 40, each text cut
+        let sup: Vec<Value> = (0..60).map(|_| json!({ "segment": { "text": "y".repeat(500) }, "groundingChunkIndices": [0] })).collect();
+        let g = grounding_of(&json!({ "groundingChunks": [web("https://a.example/", "t")], "groundingSupports": sup })).unwrap();
+        assert_eq!(g.supports.len(), GROUND_SUPPORTS);
+        assert_eq!(g.supports[0].text.chars().count(), GROUND_TEXT);
+        // queries: 8 give 5, a long one is cut, blank, non-text and control characters
+        let g = grounding_of(&json!({ "webSearchQueries": (0..8).map(|i| format!("q{i}")).collect::<Vec<_>>() })).unwrap();
+        assert_eq!(g.queries, vec!["q0", "q1", "q2", "q3", "q4"]);
+        let g = grounding_of(&json!({ "webSearchQueries": ["z".repeat(300), "  ", 3, "a\u{7}b"] })).unwrap();
+        assert_eq!(g.queries, vec!["z".repeat(GROUND_QUERY), "a b".to_string()]);
+        // only queries: a grounding with no chunks; neither: none
+        let g = grounding_of(&json!({ "webSearchQueries": ["node lts"] })).unwrap();
+        assert!(g.chunks.is_empty() && g.supports.is_empty());
+        assert_eq!(grounding_of(&json!({ "groundingSupports": [], "searchEntryPoint": { "renderedContent": "x" } })), None);
+        let p = |s: &str| parse_server(s.as_bytes()).unwrap();
+        assert_eq!(p(r#"{"serverContent":{"groundingMetadata":{"searchEntryPoint":{"renderedContent":"x"}},"turnComplete":true}}"#), vec![ServerMsg::TurnComplete]);
+        assert!(matches!(&p(r#"{"serverContent":{"groundingMetadata":{"webSearchQueries":["q"]}}}"#)[..], [ServerMsg::Grounding(g)] if g.chunks.is_empty()));
     }
 
     #[test]

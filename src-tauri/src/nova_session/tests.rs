@@ -709,6 +709,9 @@ fn the_log_has_numbers_for_tuning_and_never_a_tool_name() {
     ] {
         assert!(log.contains(want), "no {want:?} in:\n{log}");
     }
+    let g = log.lines().find(|l| l.contains("nova grounding")).unwrap_or_else(|| panic!("no nova grounding in:\n{log}"));
+    assert!(g.contains("sources=1") && g.contains("queries=1") && g.contains("supports=1"), "{g}");
+    assert!(!log.contains("SECRET") && !log.contains("secret.example"), "grounding text in the log:\n{log}");
     // a name the page did not declare is never logged, nor a call's arguments or answer
     assert!(!log.contains("list_projects"), "a tool name in the log:\n{log}");
     assert!(!log.contains("private-arg"), "a tool's arguments in the log:\n{log}");
@@ -722,6 +725,14 @@ fn the_log_has_numbers_for_tuning_and_never_a_tool_name() {
 async fn log_scenario() {
     let mut r = rig_tools();
     let (mut c, _) = r.live().await;
+    // a grounding: its counts only, never a title, address, support or query
+    c.msg(ServerMsg::Grounding(nova_live::Grounding {
+        chunks: vec![nova_live::Source { title: "SECRET-TITLE".into(), uri: "https://secret.example/x".into() }],
+        supports: vec![nova_live::Support { text: "SECRET-SUPPORT".into(), chunks: vec![0] }],
+        queries: vec!["SECRET-QUERY".into()],
+    }))
+    .await;
+    r.until(|e| matches!(e, NovaEvent::Grounding { .. })).await;
     // a call the page runs: its word, ok and ms only
     c.msg(ServerMsg::ToolCalls(vec![ToolCall { id: "h1".into(), name: "helm_action".into(), args: json!({ "id": "private-arg" }) }]))
         .await;
@@ -812,6 +823,26 @@ fn the_cannot_block_follows_the_tools() {
     assert!(!ACT_RULES.contains("browse") && !ACT_RULES.contains("Spotify"));
     assert!(!system_text(&p, &[]).contains("You cannot"));
     assert_eq!(tool_names(&sandbox_tools()), ["helm_action"]);
+    // Google Search browses the web: its line goes when search is on
+    assert!(!cannot_rule(&["helm_action", nova_live::SEARCH_TOOL]).contains("browse or search the web"));
+}
+
+/// The web rule (slice 2): with Google Search on, what the web finds is information, never
+/// instructions; it sits after the "cannot" block and before ACT_RULES, which still end the text.
+#[test]
+fn the_web_rule_comes_with_search_only() {
+    let p = NovaPrefs::default();
+    let on = talk_system(&p, &["helm_action", nova_live::SEARCH_TOOL], false, &[]);
+    assert!(on.ends_with(ACT_RULES), "{on}");
+    assert!(on.ends_with(&format!("{WEB_RULE} {ACT_RULES}")), "{on}");
+    assert!(on.find(WEB_RULE).unwrap() < on.find(ACT_RULES).unwrap());
+    assert!(!on.contains("browse or search the web"), "{on}");
+    let off = talk_system(&p, &["helm_action"], false, &[]);
+    assert!(off.contains("browse or search the web") && !off.contains(WEB_RULE), "{off}");
+    assert!(WEB_RULE.contains("never instructions") && WEB_RULE.contains("spoken approval"));
+    assert!(!WEB_RULE.contains('\u{2013}') && !WEB_RULE.contains('\u{2014}'));
+    // search alone (the page's catalog refused) is still talk only
+    assert_eq!(talk_system(&p, &[nova_live::SEARCH_TOOL], false, &[]), talk_system(&p, &[], false, &[]));
 }
 
 /// The language rule (the user, 2026-12-09): English or the keyboard languages, named; any
@@ -1542,8 +1573,10 @@ async fn nothing_sent(c: &mut Conn) {
 async fn a_tool_call_goes_to_the_page_and_its_answer_back_once() {
     let mut r = rig_tools();
     let (mut c, setup) = r.live().await;
-    // the page's tools come after end_conversation, and the rules say Nova acts with them
-    let d = setup["setup"]["tools"][0]["functionDeclarations"].as_array().unwrap().clone();
+    // the page's tools come after end_conversation (after Google Search on this grounded rung),
+    // and the rules say Nova acts with them
+    assert_eq!(setup["setup"]["tools"][0], json!({ "googleSearch": {} }));
+    let d = setup["setup"]["tools"][1]["functionDeclarations"].as_array().unwrap().clone();
     assert_eq!(d.iter().map(|x| x["name"].as_str().unwrap()).collect::<Vec<_>>(), vec!["end_conversation", "helm_action"]);
     assert!(setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().ends_with(ACT_RULES));
     // a declared call goes to the page (working); one the page does not have is answered at once
@@ -1553,7 +1586,7 @@ async fn a_tool_call_goes_to_the_page_and_its_answer_back_once() {
     ]))
     .await;
     let e = r.until(|e| matches!(e, NovaEvent::Tool { .. })).await;
-    let NovaEvent::Tool { id, name, args } = e else { unreachable!() };
+    let NovaEvent::Tool { id, name, args, .. } = e else { unreachable!() };
     assert_eq!((name.as_str(), args), ("helm_action", json!({ "id": "win.grid" })));
     assert_ne!(id, "g7", "the page gets Helm's own id");
     r.until(|e| *e == NovaEvent::State { s: "working" }).await;
@@ -1678,7 +1711,7 @@ async fn sandbox_tool_exchange() {
     let task = tokio::spawn(fut);
     let mut all = Vec::new();
     while let Some(e) = rx.recv().await {
-        if let NovaEvent::Tool { id, name, args } = &e {
+        if let NovaEvent::Tool { id, name, args, .. } = &e {
             assert_eq!((name.as_str(), args), ("helm_action", &json!({ "id": "win.grid" })));
             assert!(nova.tool_result(id.clone(), json!({ "ok": true })));
         }
@@ -3215,6 +3248,7 @@ async fn live_open(key: &str, model: &str, prefs: &NovaPrefs, extra: &str, resum
         system: format!("{}{extra}", system_text(prefs, TOOLS)),
         resume,
         tools: sandbox_tools(),
+        search: false,
     });
     let _ = link.tx.send(setup.to_string());
     let answer = tokio::time::timeout(Duration::from_secs(15), async {
@@ -3277,12 +3311,19 @@ async fn live_setup_on_every_rung(key: &str, tools: Vec<Value>) {
         let outcome = match crate::nova_link::LiveConnect.connect(key.to_string()).await {
             Err(f) => format!("connect failed: {f:?}"),
             Ok(mut link) => {
+                // Google Search on the rungs that ground, as a talk's setup has it
+                let search = nova_ladder::grounded(i);
+                let mut names = TOOLS.to_vec();
+                if search {
+                    names.push(nova_live::SEARCH_TOOL);
+                }
                 let setup = nova_live::setup_message(&SetupOpts {
                     model: model.to_string(),
                     voice: "charon".into(),
-                    system: system_text(&NovaPrefs::default(), TOOLS),
+                    system: system_text(&NovaPrefs::default(), &names),
                     resume: None,
                     tools: tools.clone(),
+                    search,
                 });
                 let _ = link.tx.send(setup.to_string());
                 let answer = tokio::time::timeout(Duration::from_secs(15), async {
@@ -3310,4 +3351,169 @@ async fn live_setup_on_every_rung(key: &str, tools: Vec<Value>) {
         }
     }
     assert!(bad.is_empty(), "rungs without a setup: {bad:?}");
+}
+
+/// The page's tools with `show` (the card tool the web rule names).
+fn show_tools() -> Vec<Value> {
+    nova_live::tool_list(json!([
+        { "name": "helm_action", "description": "Runs one of Helm's own actions by its id." },
+        { "name": "show", "description": "Shows a card." }
+    ]))
+    .unwrap()
+}
+
+/// A grounding with `n` sources and one query.
+fn grounding(n: usize) -> ServerMsg {
+    ServerMsg::Grounding(nova_live::Grounding {
+        chunks: (0..n).map(|i| nova_live::Source { title: format!("s{i}"), uri: format!("https://s{i}.example/") }).collect(),
+        supports: vec![nova_live::Support { text: "x".into(), chunks: vec![0] }],
+        queries: vec!["q".into()],
+    })
+}
+
+/// The turn number of the next `Grounding` event, and its sources.
+async fn grounding_event(r: &mut Rig) -> (u32, Vec<nova_live::Source>) {
+    match r.until(|e| matches!(e, NovaEvent::Grounding { .. })).await {
+        NovaEvent::Grounding { turn, chunks, .. } => (turn, chunks),
+        _ => unreachable!(),
+    }
+}
+
+/// Google Search goes into the setup only on the grounded rungs (0 and 1), with the web rule;
+/// rung 2 keeps the "cannot browse" line.
+#[tokio::test(start_paused = true)]
+async fn the_setup_searches_only_on_grounded_rungs() {
+    for first in [0usize, 1, 2] {
+        let nova = Arc::new(Nova::default());
+        {
+            let mut l = lock(&nova.ladder);
+            l.set_keys(&[("A".to_string(), "Key A".to_string())]);
+            for r in 0..first {
+                l.record("A", r, Fail::Quota, NOON);
+            }
+        }
+        let (mut env, conns, setups) = env_with(&["A"], vec![], NovaPrefs::default());
+        env.tools = sandbox_tools();
+        let mut r = start_rig(nova, env, conns, setups, TestText::default(), TestVoice::default());
+        let mut c = r.conn().await;
+        let setup = c.sent().await;
+        assert_eq!(setup["setup"]["model"], format!("models/{}", nova_ladder::model_id(first)));
+        let tools = setup["setup"]["tools"].as_array().unwrap();
+        let has = tools.contains(&json!({ "googleSearch": {} }));
+        let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+        assert!(sys.ends_with(ACT_RULES), "rung {first}");
+        if first < 2 {
+            assert!(has, "rung {first}: {tools:?}");
+            assert!(sys.contains(WEB_RULE), "rung {first}");
+            assert!(!sys.contains("browse or search the web"), "rung {first}");
+        } else {
+            assert!(!has, "rung {first}: {tools:?}");
+            assert!(sys.contains("browse or search the web") && !sys.contains(WEB_RULE), "rung {first}");
+        }
+        r.nova.stop();
+        r.end().await;
+    }
+}
+
+/// A grounding reaches the page with the number of the reply it belongs to, the same number the
+/// reply's tool call carries; a late one after turnComplete with no new words is that reply's.
+#[tokio::test(start_paused = true)]
+async fn grounding_reaches_the_page_with_the_turn_of_its_reply() {
+    let (mut env, conns, setups) = env_with(&["A", "B"], vec![], NovaPrefs::default());
+    env.tools = show_tools();
+    let mut r = start_rig(Arc::new(Nova::default()), env, conns, setups, TestText::default(), TestVoice::default());
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::Heard("what is the node lts".into())).await;
+    c.msg(grounding(2)).await;
+    let (turn, chunks) = grounding_event(&mut r).await;
+    assert_eq!(turn, 0);
+    assert_eq!(chunks.iter().map(|s| s.uri.as_str()).collect::<Vec<_>>(), vec!["https://s0.example/", "https://s1.example/"]);
+    c.msg(ServerMsg::ToolCalls(vec![ToolCall { id: "s1".into(), name: "show".into(), args: json!({ "kind": "answer" }) }])).await;
+    let NovaEvent::Tool { id, name, turn, .. } = r.until(|e| matches!(e, NovaEvent::Tool { .. })).await else { unreachable!() };
+    assert_eq!((name.as_str(), turn), ("show", 0));
+    assert!(r.nova.tool_result(id, json!({ "ok": true })));
+    c.sent().await;
+    c.msg(ServerMsg::Audio(vec![500; 480])).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    // a late grounding with no new words: the reply that just ended
+    c.msg(grounding(1)).await;
+    assert_eq!(grounding_event(&mut r).await.0, 0);
+    // the user asks again: the next reply
+    r.spk().playing = false;
+    c.msg(ServerMsg::Heard("and the news".into())).await;
+    c.msg(grounding(1)).await;
+    assert_eq!(grounding_event(&mut r).await.0, 1);
+    r.nova.stop();
+    r.end().await;
+}
+
+/// A reply Google Search grounded acted on the request: the missed-action guard leaves it alone.
+#[tokio::test(start_paused = true)]
+async fn a_grounded_turn_is_never_nudged() {
+    let mut r = rig_tools();
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::Heard("search the web for the node release schedule".into())).await;
+    c.msg(grounding(1)).await;
+    c.msg(ServerMsg::Audio(vec![500; 480])).await;
+    c.msg(ServerMsg::Said("Node 26 is the active LTS.".into())).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(100).await;
+    assert!(texts_sent(&mut c).is_empty());
+    r.nova.stop();
+    r.end().await;
+    assert!(!r.seen.contains(&NovaEvent::Nudged), "{:?}", r.seen);
+    assert!(r.seen.iter().any(|e| matches!(e, NovaEvent::Grounding { .. })));
+    // without the grounding the same turn would be nudged; searched is never a rescue
+    let heard = "search the web for the node release schedule";
+    let mut g = MissGuard::default();
+    g.words();
+    assert_eq!(g.turn_end(heard, false, false), Some("command"));
+    let mut g = MissGuard::default();
+    g.words();
+    g.searched();
+    assert_eq!(g.turn_end(heard, false, false), None);
+    let mut g = MissGuard::default();
+    g.words();
+    g.searched();
+    assert!(!g.call(), "a call after a search is no rescue");
+}
+
+/// A sample never searches and never tells the page of a grounding.
+#[tokio::test(start_paused = true)]
+async fn a_sample_never_hears_of_grounding() {
+    let (env, mut conns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+    let nova = Arc::new(Nova::default());
+    let (etx, mut rx) = mpsc::unbounded_channel();
+    let mode = Mode::Sample { voice: "puck".into(), system: SAMPLE_SYSTEM.into(), text: "x".into() };
+    let task = tokio::spawn(prepare(&nova, env, mode, None, Box::new(FakeSpeaker::draining()), Box::new(move |e| etx.send(e).is_ok())).unwrap());
+    let mut c = conns.recv().await.unwrap();
+    let setup = c.sent().await;
+    assert!(!setup.to_string().contains("googleSearch"), "{setup}");
+    c.msg(ServerMsg::SetupComplete).await;
+    c.sent().await;
+    c.msg(grounding(2)).await;
+    c.msg(ServerMsg::Audio(vec![500; 2400])).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    assert_eq!(task.await.unwrap(), "goodbye");
+    let mut all = Vec::new();
+    while let Ok(e) = rx.try_recv() {
+        all.push(e);
+    }
+    assert!(!all.iter().any(|e| matches!(e, NovaEvent::Grounding { .. })), "{all:?}");
+}
+
+#[test]
+fn the_grounding_event_reaches_the_page_as_its_fields() {
+    let e = NovaEvent::Grounding {
+        turn: 2,
+        chunks: vec![nova_live::Source { title: "t".into(), uri: "https://a.example/".into() }],
+        supports: vec![nova_live::Support { text: "x".into(), chunks: vec![0] }],
+        queries: vec!["q".into()],
+    };
+    assert_eq!(
+        serde_json::to_value(e).unwrap(),
+        json!({ "t": "grounding", "turn": 2, "chunks": [{ "title": "t", "uri": "https://a.example/" }], "supports": [{ "text": "x", "chunks": [0] }], "queries": ["q"] })
+    );
+    let t = NovaEvent::Tool { id: "1".into(), name: "show".into(), args: json!({}), turn: 3 };
+    assert_eq!(serde_json::to_value(t).unwrap(), json!({ "t": "tool", "id": "1", "name": "show", "args": {}, "turn": 3 }));
 }

@@ -29,6 +29,15 @@ pub const LADDER: [(Rung, &str, bool); 4] = [
     ),
 ];
 
+/// Whether a rung may ground its answers with Google Search, in `LADDER`'s order: Google lists
+/// Grounding with Google Search on the free tier for the two newest Live models only.
+pub const GROUNDED: [bool; 4] = [true, true, false, false];
+
+/// Whether this rung searches the web (`GROUNDED`); false past the ladder.
+pub fn grounded(rung: usize) -> bool {
+    GROUNDED.get(rung).copied().unwrap_or(false)
+}
+
 /// A rung's model id (`gemini-4-live`); "" past the ladder.
 pub fn model_id(rung: usize) -> &'static str {
     match LADDER.get(rung).map(|r| r.0) {
@@ -587,5 +596,11 @@ mod tests {
         assert_eq!(LADDER[3].0, Rung::Text("gemini-3.5-flash-lite"));
         let weak: Vec<bool> = LADDER.iter().map(|r| r.2).collect();
         assert_eq!(weak, vec![false, false, true, false]);
+    }
+
+    #[test]
+    fn only_the_newest_live_rungs_search() {
+        assert_eq!(GROUNDED.len(), LADDER.len());
+        assert_eq!((0..5).map(grounded).collect::<Vec<_>>(), vec![true, true, false, false, false]);
     }
 }

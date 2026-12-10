@@ -222,6 +222,7 @@ pub(super) fn prepare_in(
         shown_level: 0.0,
         handle: None,
         turns: 0,
+        asked: false,
         first_audio: false,
         floor: NoiseFloor::new(),
         early: VecDeque::new(),

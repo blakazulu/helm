@@ -279,6 +279,11 @@ impl MissGuard {
         rescued
     }
 
+    /// Google Search grounded the reply: the turn was acted on (no nudge), never a rescue.
+    pub fn searched(&mut self) {
+        self.called = true;
+    }
+
     /// A reply begins to play.
     pub fn audio(&mut self) {
         self.spoke = true;

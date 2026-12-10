@@ -507,6 +507,9 @@ struct Session {
     shown_level: f32,
     handle: Option<String>,
     turns: u32,
+    /// The user spoke (or typed) since the last `turnComplete`: the reply going on or coming is
+    /// `turns`, not the one that just ended (`reply_turn`).
+    asked: bool,
     first_audio: bool,
     /// The microphone's noise floor (what counts as a voice).
     floor: NoiseFloor,
@@ -567,6 +570,13 @@ impl Session {
 
     fn emit(&mut self, e: NovaEvent) {
         self.ui.emit(e);
+    }
+
+    /// The number of the reply a tool call or a grounding belongs to: `turns` while a reply goes
+    /// on or the user spoke since the last `turnComplete`; else the reply that just ended (a late
+    /// frame with no new words belongs to it).
+    fn reply_turn(&self) -> u32 {
+        if self.in_turn || self.asked { self.turns } else { self.turns.saturating_sub(1) }
     }
 
     /// Sends on the link; a failure (the writer is gone) marks the link dropped.
@@ -766,9 +776,15 @@ impl Session {
                     Step::End(r) => return r,
                 },
             };
+            // Google Search only in a talk, and only on the rungs that allow it
+            let search = matches!(self.mode, Mode::Talk) && nova_ladder::grounded(rung);
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
-                    let mut system = talk_system(&self.env.prefs, &tool_names(&self.env.tools), self.wake, &self.env.langs);
+                    let mut names = tool_names(&self.env.tools);
+                    if search {
+                        names.push(nova_live::SEARCH_TOOL);
+                    }
+                    let mut system = talk_system(&self.env.prefs, &names, self.wake, &self.env.langs);
                     // a fresh connect in the middle of the talk (a restyle, a refused resume): the
                     // last lines go with it, so the talk goes on
                     if self.handle.is_none() && self.was_live {
@@ -784,6 +800,7 @@ impl Session {
                 system,
                 resume: self.handle.clone(),
                 tools,
+                search,
             });
             self.send(&link, setup.to_string());
             let out = self.pump(&mut link).await;
@@ -1187,6 +1204,9 @@ impl Session {
                 self.utter.push_str(&t);
                 self.utter.push(' ');
                 let words = t.split_whitespace().count() as u32;
+                if words > 0 {
+                    self.asked = true;
+                }
                 self.diag.heard += 1;
                 self.diag.words += words;
                 // only words of a new turn (not a late piece of one already answered)
@@ -1268,6 +1288,7 @@ impl Session {
                 self.in_turn = false;
                 self.heard_at = None;
                 self.turns += 1;
+                self.asked = false;
                 self.turn_end = Some(now);
                 if self.goodbye_at.is_some() && self.bye_audio {
                     self.bye_done = true;
@@ -1303,7 +1324,8 @@ impl Session {
                         let id = (self.nova.calls.fetch_add(1, Ordering::Relaxed) + 1).to_string();
                         self.pending.insert(id.clone(), Pending { call_id: c.id, name: c.name.clone(), at: now });
                         self.heard_at = None;
-                        self.emit(NovaEvent::Tool { id, name: c.name, args: c.args });
+                        let turn = self.reply_turn();
+                        self.emit(NovaEvent::Tool { id, name: c.name, args: c.args, turn });
                         self.set_state("working");
                         continue;
                     } else {
@@ -1324,6 +1346,22 @@ impl Session {
             // a reply's tokens (samples too: they use the same free tier): only its last report
             // counts, at its end (`usage_turn`)
             ServerMsg::Usage(n) => self.turn_tokens = n,
+            ServerMsg::Grounding(g) => {
+                self.sync_hold();
+                // a sample never searches; a reply the hold drops is never shown
+                if matches!(self.mode, Mode::Talk) && !self.holding {
+                    self.guard.searched();
+                    tracing::info!(
+                        area = "nova",
+                        sources = g.chunks.len(),
+                        supports = g.supports.len(),
+                        queries = g.queries.len(),
+                        "nova grounding"
+                    );
+                    let turn = self.reply_turn();
+                    self.emit(NovaEvent::Grounding { turn, chunks: g.chunks, supports: g.supports, queries: g.queries });
+                }
+            }
             ServerMsg::ToolCancel(ids) => {
                 let off: Vec<String> =
                     self.pending.iter().filter(|(_, p)| ids.contains(&p.call_id)).map(|(id, _)| id.clone()).collect();

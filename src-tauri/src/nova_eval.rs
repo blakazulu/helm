@@ -28,7 +28,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::nova::{self, NovaPrefs};
-use crate::nova_ladder::{LADDER, Rung};
+use crate::nova_ladder::{self, LADDER, Rung};
 use crate::nova_link::{Connect, LinkIn};
 use crate::nova_live::{self, ServerMsg, SetupOpts};
 use crate::nova_session::{self, MissGuard, ACT_RULES, NUDGE_TEXT, WAKE_RULE};
@@ -354,7 +354,7 @@ fn cut(s: &str, n: usize) -> String {
 }
 
 /// One case on one model, as text or as speech.
-async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Opts) -> Result<Vec<TurnOut>, String> {
+async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case: &Case, o: &Opts) -> Result<Vec<TurnOut>, String> {
     // the audio first: a missing file is the case's error before any request
     let mut clips = Vec::new();
     if let Some(dir) = &o.audio {
@@ -370,12 +370,18 @@ async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Op
         crate::nova_link::LiveConnect.connect(key.to_string()).await
     };
     let mut link = link.map_err(|f| format!("connect failed: {f:?}"))?;
+    // Google Search on the rungs that ground, as the engine does (`nova_ladder::grounded`)
+    let mut names = nova_session::tool_names(tools);
+    if search {
+        names.push(nova_live::SEARCH_TOOL);
+    }
     let mut setup = nova_live::setup_message(&SetupOpts {
         model: model.to_string(),
         voice: o.prefs.voice.clone(),
-        system: o.system(&nova_session::tool_names(tools)),
+        system: o.system(&names),
         resume: None,
         tools: tools.to_vec(),
+        search,
     });
     // fields to try (`NOVA_ROUTE_SETUP`), merged into the setup
     if let (Some(extra), Some(s)) = (o.setup.as_ref().and_then(|v| v.as_object()), setup["setup"].as_object_mut()) {
@@ -468,6 +474,8 @@ async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Op
                     }
                     out.heard.push_str(&t);
                 }
+                // a grounded reply acted (the engine's rule: never nudged)
+                Some(LinkIn::Msg(ServerMsg::Grounding(_))) => guard.searched(),
                 Some(LinkIn::Msg(ServerMsg::Said(t))) => {
                     guard.said(&t);
                     out.said.push_str(&t);
@@ -649,7 +657,7 @@ async fn live_tool_routing() {
                     if !pace.is_zero() {
                         tokio::time::sleep(pace).await;
                     }
-                    let r = route_once(&key, model, &tools, case, &o).await;
+                    let r = route_once(&key, model, nova_ladder::grounded(i), &tools, case, &o).await;
                     match &r {
                         Err(e) if e.contains("Quota") && tries < 3 => {
                             tries += 1;

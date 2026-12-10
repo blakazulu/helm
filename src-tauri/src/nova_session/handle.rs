@@ -29,8 +29,17 @@ pub enum NovaEvent {
     /// `resting`): the page's "Mic on" chip.
     Mic { on: bool },
     /// A tool call for the page to run (`id` is Helm's own, unique for the run); the page
-    /// answers it with `nova_tool_result`.
-    Tool { id: String, name: String, args: serde_json::Value },
+    /// answers it with `nova_tool_result`. `turn` is the reply it came in (`Session::reply_turn`),
+    /// the number its `Grounding` carries too.
+    Tool { id: String, name: String, args: serde_json::Value, turn: u32 },
+    /// What Google Search found for the reply `turn` (one frame's `groundingMetadata`, checked and
+    /// capped in `nova_live::grounding_of`; a reply can have several). Never logged but as counts.
+    Grounding {
+        turn: u32,
+        chunks: Vec<crate::nova_live::Source>,
+        supports: Vec<crate::nova_live::Support>,
+        queries: Vec<String>,
+    },
     /// These calls are off (Gemini cancelled them, they timed out, or the link dropped): the
     /// page stops them where it can, and their answers are ignored.
     #[serde(rename = "toolcancel")]
