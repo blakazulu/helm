@@ -39,7 +39,7 @@ Done and removed (2026-12-08): restoring the board after a restart (terminals an
 ### Logs into agents
 - Per project, a list of the newest log files or folders, newest first.
 - Drag a log onto an agent window, or "Analyze with Claude", to start the `analyze-user-logs` flow with the path filled in.
-- From any terminal: "Send selection to Claude" and "Send last error to Claude", with errors highlighted in the output.
+- From any terminal: "Send selection to Claude" and "Send last error to Claude", with errors highlighted in the output. Done 2026-12-10 for Send output (everything since the last Enter, with F8 and red ticks for error lines); Send selection is not built. Done 2026-12-10 for Send output (everything since the last Enter, with F8 and red ticks for error lines); Send selection is not built.
 
 ## What a developer would add next
 
@@ -50,7 +50,7 @@ Ordered by how much daily friction each removes.
 3. **A "while you were away" digest.** One card after the window has been unfocused for a while: which agents finished, failed or wait for you, which CI runs changed, which deploys went out. Built from state Helm already holds (cockpit, `REM`, jobs), so mostly UI.
 4. **Usage and limits view.** Show Claude Code's usage windows and reset times per session in one place and tie them to "Continue at HH:MM", so a limit hit schedules its own resume.
 5. **Pre-ship checks.** Ship scans the diff for secrets and large files, runs a configured check command, and warns when a changelog entry is missing, before the commit.
-6. **Terminal search and scrollback tools.** Find in a terminal's output, jump between errors, copy the last command's output. Needed for "Send last error to Claude" anyway.
+6. **Terminal search and scrollback tools.** Find in a terminal's output, jump between errors, copy the last command's output. Needed for "Send last error to Claude" anyway. Done 2026-12-10 (`page/script/275-terminal-find-and-send.js`). Done 2026-12-10 (`page/script/275-terminal-find-and-send.js`).
 7. **Task runner per project.** `package.json` scripts, `cargo` tasks and saved commands as buttons that open a terminal tile, with the dev-server tile (round 11) as the model.
 8. **Pull request from Ship.** After the push, open or update the PR (`gh pr create`) with the changelog entries as the description, and show its review state in the row marks.
 9. **Settings and layout export.** One file with settings, shortcuts, saved watches and project conventions, for a new PC or a clean reinstall (the user already backs up the Claude setup the same way).
