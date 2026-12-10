@@ -132,7 +132,7 @@ function demoServe(name,script,port,fw,host){
 }
 function typer(s){return cmd=>{let i=0;const step=()=>{if(i<cmd.length){s.write(cmd[i++]);setTimeout(step,26);}else s.write('\r');};setTimeout(step,500);};}
 /* Nova's demo talk (round 67 B and C, invented sample data, demo only): the web answer's sources and the six stories.
-   newsAct and ansAct read them for the demo only; the links are samples and are never opened (no uri on a story) */
+   newsAct and ansAct read them for the demo only; the stories have no link (no uri), and the answer's three sources are samples that open only when a user clicks one */
 const DEMO_ANSWER={
   src:[{title:'Node.js Releases',uri:'https://nodejs.org/en/about/previous-releases',domain:'nodejs.org'},
     {title:'nodejs/Release: release schedule',uri:'https://github.com/nodejs/Release',domain:'github.com'},

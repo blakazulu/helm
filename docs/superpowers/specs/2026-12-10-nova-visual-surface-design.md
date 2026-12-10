@@ -211,6 +211,14 @@ Everything works in the demo: the dock, every card shell interaction, `show` thr
 - Data: the cockpit's state of the target window (`ckApply`), the task queue (memory, plus waiting tasks kept in `localStorage` so a busy window's task survives a reload).
 - Roadmap: Batch 2 item 4 "Hand off and track" (and it links items 1 and 3).
 
+### Slice 2: accepted deviations
+
+- The fixed `surface` log words gain `what:'opened link'` (a source or story link opened), with the kind.
+- The catalog budget is 25,000 characters, not 20,000 (`nova-acts.spec.ts`). Measured after slice 2: 17,717 characters (`novaTools(true)`), the `show` description 1,008.
+- The answer chip's tip carries the short answer ("Answer: <short answer>"), which `see_helm` reads.
+- The answer card shows a "Google Search" line with the queries Google ran, in place of Google's Search Suggestions chip (a possible gap in Google's terms; the user's call after seeing the real card).
+- Extras the reviews accepted: a toast when a queued typed line is dropped, a cap of 40 supports per turn, and a held card leaving on `focusout` for every kind.
+
 ## What each slice delivers (roadmap)
 
 | Slice | Kinds | Roadmap items |

@@ -10,6 +10,9 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Nova answers web questions on a card with numbered sources you can open, and you can type a follow-up into the talk from the card.
+- Nova's news reader: ask for the news and read Nova's summaries in a wide window, with J and K to move between stories and Open in browser for the source.
+- Typing to Nova from the answer card goes into the talk as your own words (marked as typed): it never ends the talk and never counts as an approval.
 - Nova's dock: Nova shows to-dos, timers and reminders as chips that open into cards you can move, resize, pin, reorder and hide; Ctrl+Shift+, shows or hides the dock.
 - Nova's to-do pad and timers by voice or by hand, with Send to Claude per to-do and an optional Markdown file.
 - A timer or reminder that comes due chimes (Nova's right-click menu has a switch for the chime) and, when Helm is out of sight, shows a Windows notification if Settings > Notifications is on. The notification names the timer or reminder only when Settings > Agents > Show the message is on, and several that come due at once chime and notify once.

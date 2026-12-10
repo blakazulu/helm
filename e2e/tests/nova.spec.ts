@@ -2111,7 +2111,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     const said = await js<string[]>(page, 'ND.talks.flatMap(t=>t.items).flatMap(u=>u.tools||[]).map(x=>x.label)');
     expect(said).toContain('Pad: added 1');
     expect(said).toContain('Time: timer 10 min');
-    // the timer is live, so its chip stays after the talk; the to-do's chip goes, its to-do stays
+    // the demo's end never calls nsTalkEnded, so both chips are still there; the timer is live and the to-do stays in the pad
     await expect(page.locator('.ns-chip[data-kind=time]')).toHaveCount(1);
     expect(await js<number>(page, 'PAD.items.length')).toBeGreaterThanOrEqual(1);
     // a click while it plays stops it
@@ -2145,6 +2145,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await expect(page.locator('.ns-chip[data-kind=news]')).toHaveCount(1);
     expect(await js<number>(page, 'ANS.list.length')).toBe(1);
     expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
+    // a sample story has no uri and no link: newsLinkNow answers null for every one
+    expect(await js<boolean>(page, 'NEWS.list.every(s=>!s.uri&&newsLinkNow(s)===null)')).toBe(true);
     await js(page, 'nsOpen("answer");true');
     const card = page.locator('.ns-card[data-kind=answer]');
     await expect(card.locator('.ns-an-s li')).toHaveCount(3);
