@@ -1,6 +1,6 @@
 /* ---- the map's entry new_file (the user, 2026-12-09: "just create it") ----
    A new file with a name, and its first text when given, at once and with no approval; never over a taken name. The
-   work is novaNewItem's (Nova acts: search and files), which the new_folder tool shares. Logs: helm_tool's line and
+   work is novaNewItem's (Nova acts: search and files), which the files tool's new_folder shares. Logs: helm_tool's line and
    novaNewItem's (kind, size, ok, ms); never the name, the folder or the text. */
 Object.assign(NOVA_MAP,{
   new_file:{line:'create a new file with a name and, if given, its first text',nd:'New file',main:'name',

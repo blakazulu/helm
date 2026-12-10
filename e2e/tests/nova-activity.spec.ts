@@ -48,7 +48,7 @@ async function talk(page: Page) {
   await js(
     page,
     "__tr.open_claude={error:'No project called \"help\" in C:\\\\Code'};__tr.open_terminal={ok:true};" +
-      "__tr.delete_items={needs_approval:true,phrase:'I approve deleting old.log',said:'Ask.'};true",
+      "__tr.files={needs_approval:true,phrase:'I approve deleting old.log',said:'Ask.'};true",
   );
   await ev(page, { t: 'heard', text: 'open cloud', done: false });
   await ev(page, { t: 'heard', text: 'open cloud in help', done: true });
@@ -58,13 +58,13 @@ async function talk(page: Page) {
   await ev(page, { t: 'said', text: "I couldn't find a project called help.", done: true });
 
   await ev(page, { t: 'heard', text: 'delete old.log', done: true });
-  await ev(page, { t: 'tool', id: 'c2', name: 'delete_items', args: { items: ['old.log'] } });
+  await ev(page, { t: 'tool', id: 'c2', name: 'files', args: { action: 'delete', items: ['old.log'] } });
   await settle(page);
   await ev(page, { t: 'said', text: 'Say I approve deleting old.log.', done: true });
 
-  await js(page, '__tr.delete_items={ok:true};true');
+  await js(page, '__tr.files={ok:true};true');
   await ev(page, { t: 'heard', text: 'I approve deleting old.log', done: true });
-  await ev(page, { t: 'tool', id: 'c3', name: 'delete_items', args: { items: ['old.log'] } });
+  await ev(page, { t: 'tool', id: 'c3', name: 'files', args: { action: 'delete', items: ['old.log'] } });
   await settle(page);
   await ev(page, { t: 'said', text: 'Done.', done: true });
 
@@ -168,8 +168,8 @@ bodies.push(['Copy is plain text for a bug report; This talk and Last talk; Clea
   const txt = await js<string>(page, '__clip');
   expect(txt).toMatch(/^Nova, this talk \(started \d\d:\d\d, still on\)\n/);
   expect(txt).toMatch(/\d\d:\d\d:\d\d {2}Heard: "open cloud in help"\n {10}Open Claude: help \(open_claude\) - failed: No project called "help" in C:\\Code\n {10}Said: "I couldn't find a project called help\."/);
-  expect(txt).toContain('Delete to Recycle Bin: old.log (delete_items) - needs your approval: Waiting for you to say "I approve deleting old.log"');
-  expect(txt).toContain('Delete to Recycle Bin: old.log (delete_items) - done: Approved by you');
+  expect(txt).toContain('Delete to Recycle Bin: old.log (files) - needs your approval: Waiting for you to say "I approve deleting old.log"');
+  expect(txt).toContain('Delete to Recycle Bin: old.log (files) - done: Approved by you');
   expect(txt).toMatch(/\[Mic paused for \d+ s: Helm was not in front\]/);
   expect(txt).toContain('[nudged to act]');
   expect(txt).toContain('Heard: "how are you"\n          (no action)');

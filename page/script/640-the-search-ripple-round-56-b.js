@@ -1,5 +1,5 @@
 /* ---- the search ripple (round 56 B, mockups/round56/b-ripple.html + fx.js; the user, 2026-12-09) ----
-   When Nova searches (search_files and search_in_files, the two tools that open Helm's search bar: novaShowSearch), a
+   When Nova searches (search_files, by name or text, the tool that opens Helm's search bar: novaShowSearch), a
    thread of flowing gold dots (round 52 A's look, on a curve as the mockup's) reaches from her into the bar's result
    list, and its tip steps down the results as each lands, NOVA_SR_STAG (40 ms) apart, the first at once: the row
    rises 4 px as it fades in (140 ms), its gold ring and wash come and go (--hl on its ::after, .spot.nova-sr; the top

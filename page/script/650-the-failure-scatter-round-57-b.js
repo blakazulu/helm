@@ -408,8 +408,9 @@ const ND_IC={
   mem:'<svg viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.2" width="8" height="5.4" rx="1.3" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M4 5.2V3.8a2 2 0 0 1 4 0v1.4" fill="none" stroke="currentColor" stroke-width="1.2"/></svg>',
   x:'<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3 3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>'};
 const ND_RS={ok:'Done',sent:'Sent, not confirmed',fail:'Failed',ask:'Needs your approval',run:'Running'};
-/* the tools whose success "Undo that" will reverse (shown now as a dashed, inactive "Undo later") */
-const ND_UNDO=new Set(['move_items','copy_items','rename_item','delete_items']);
+/* the tools whose success "Undo that" will reverse (shown now as a dashed, inactive "Undo later"): the sidebar's file
+   actions (files; only its delete is approved, and the button shows on an approved success) */
+const ND_UNDO=new Set(['files']);
 /* why a talk ended, in plain words (Rust's end reasons; 'demo' is the demo's script running out) */
 const ND_END={bye:'You said goodbye',goodbye:'You said goodbye',stopped:'You ended it',quiet:'Nobody spoke for a while',lost:'The connection dropped',
   limit:"Today's free use ran out",refused:'Google refused the key',mic:'The microphone stopped',speaker:'The speaker stopped',failed:'Nova could not go on',demo:'The demo talk ended'};
@@ -524,16 +525,19 @@ function ndWords(name,a){
     case 'resume_claude':return{label:'Resume Claude',arg:s([a.project,Array.isArray(a.which)?a.which.join(', '):'',a.count?a.count+' newest':''].filter(Boolean).join(', '))};
     case 'send_to_claude':return{label:'Send to Claude',arg:s(a.target)};
     case 'claude_status':return{label:'Claude status',arg:''};
-    case 'search_files':return{label:a.kind==='folder'?'Find folders':'Find files',arg:s(a.query)};
-    case 'search_in_files':return{label:'Search in files',arg:s(a.text)};
+    case 'search_files':{const k=novaStr(a.kind).toLowerCase();
+      return k==='text'||(!k&&!novaStr(a.query)&&novaStr(a.text))?{label:'Search in files',arg:s(a.query||a.text)}:{label:k==='folder'?'Find folders':'Find files',arg:s(a.query)};}
     case 'open_file':return{label:'Open file',arg:s(a.path_or_name)};
     case 'project_status':return{label:'Project status',arg:s(a.project)};
-    case 'move_items':return{label:'Move to '+(a.to?baseName(String(a.to)):'a folder'),arg:ndItems(a.items)};
-    case 'copy_items':return{label:'Copy to '+(a.to?baseName(String(a.to)):'a folder'),arg:ndItems(a.items)};
-    case 'rename_item':return{label:'Rename',arg:s(a.item!=null&&a.new_name!=null?baseName(String(a.item))+' to '+a.new_name:a.item)};
-    case 'new_folder':return{label:'New folder',arg:s(a.name)};
-    case 'delete_items':return{label:'Delete to Recycle Bin',arg:ndItems(a.items)};
-    case 'file_view':return{label:'Switch the file view',arg:s(a.tab)};
+    /* the sidebar's file actions, each in its own words (one tool, files, since 2026-12-10) */
+    case 'files':{const its=a.items??a.item,to=a.to??a.parent,nm=a.name??a.new_name;
+      switch(novaStr(a.action).toLowerCase().replace(/[\s-]+/g,'_')){
+        case 'move':return{label:'Move to '+(to?baseName(String(to)):'a folder'),arg:ndItems(its)};
+        case 'copy':return{label:'Copy to '+(to?baseName(String(to)):'a folder'),arg:ndItems(its)};
+        case 'rename':{const it=[its].flat()[0];return{label:'Rename',arg:s(it!=null&&nm!=null?baseName(String(it))+' to '+nm:it)};}
+        case 'new_folder':return{label:'New folder',arg:s(nm)};
+        case 'delete':return{label:'Delete to Recycle Bin',arg:ndItems(its)};}
+      return{label:'Files',arg:ndItems(its)};}
     case 'close_panel':return{label:'Close',arg:s(NOVA_PANELS[a.what]?.name||a.what)};
     case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova':"Read Nova's settings",arg:k.join(', ')};}
     case 'nova_usage':return{label:"Today's Gemini use",arg:''};

@@ -16,7 +16,7 @@
    outside press sees an inside one. type sets a field's value with the input events typing sends (+ Enter), never
    into a terminal, the editor or a key field. Afterwards Helm reads the page again (two frames, then up to
    NOVA_USE_WAIT): when nothing changed the answer is ok + unverified. Approvals: NOVA_PRESS_NEVER is refused with its
-   reason, NOVA_PRESS_ASK needs the user's spoken approval (novaApprove, as delete_items), both by Helm's own ids; an
+   reason, NOVA_PRESS_ASK needs the user's spoken approval (novaApprove, as files delete), both by Helm's own ids; an
    answer to Helm's own question on screen (askChoice) other than its cancel asks too, unless the approved press
    opened that question just now (NOVA_SEE.cover). While a question is up only its own controls take presses. The log
    gets counts, sizes, times, the action kind and the outcome; never a name, typed text or the outline. */

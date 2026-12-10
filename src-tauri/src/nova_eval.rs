@@ -40,8 +40,9 @@ const LIVE_URL_ALPHA: &str = "wss://generativelanguage.googleapis.com/ws/google.
 const CASES: &str = include_str!("../tests/fixtures/nova/eval-cases.json");
 
 /// One case: the user's turns (earlier turns set the scene), the tool the last turn must call
-/// (`a|b`: either; `""`: none at all) and the argument names it must pass. `say` is what the
-/// audio files speak when it differs from the text.
+/// (`a|b`: either; `""`: none at all) and the arguments it must pass: a name, or `name=value`
+/// for a value too (`action=copy`; `name=a|b`: either; case ignored), which tells the actions of
+/// one tool apart. `say` is what the audio files speak when it differs from the text.
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Case {
     pub name: String,
@@ -109,7 +110,8 @@ impl Answers {
         let entry_action = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok())
             .and_then(|v| v.get("action").and_then(Value::as_str).map(str::to_string)).unwrap_or_default();
         let approve = match name {
-            "delete_items" => true,
+            // the sidebar's file actions: only delete asks first
+            "files" => action == "delete",
             "helm_action" => APPROVE_ACTS.contains(&id),
             // ship pushes: run with a message and hand ask first (run without one only answers the changes)
             "ship" => action == "hand" || (action == "run" && message),
@@ -136,6 +138,7 @@ impl Answers {
                 "helm_tool" => "stopping the command in the helm window".to_string(),
                 "ship" => "pushing helm".to_string(),
                 "scripts" => "stopping the helm server".to_string(),
+                "files" => "deleting old.log".to_string(),
                 _ => name.replace('_', " "),
             });
             return json!({ "needs_approval": true, "phrase": phrase,
@@ -151,8 +154,8 @@ impl Answers {
             "list_projects" => json!({ "ok": true, "said": "4 projects", "items": ["helm", "songhunt", "paamon", "dagi"], "count": 4 }),
             "claude_status" => json!({ "ok": true, "said": "2 Claude windows: 2 idle", "items": ["helm: idle", "dagi: idle"], "count": 2 }),
             "send_to_claude" => json!({ "ok": true, "said": "Claude started on it." }),
+            "search_files" if text_arg(args, "kind") == "text" => json!({ "ok": true, "said": "4 matches in 3 files, shown in the search bar", "count": 4 }),
             "search_files" => json!({ "ok": true, "said": "1 match, shown in the search bar", "items": ["package.json"], "count": 1 }),
-            "search_in_files" => json!({ "ok": true, "said": "4 matches in 3 files, shown in the search bar", "count": 4 }),
             "project_status" => json!({ "ok": true, "said": "On master, 2 changed files, nothing to push or pull." }),
             "recent_sessions" => json!({ "ok": true, "items": ["1: fix the parser (helm)", "2: release notes (helm)"], "count": 2 }),
             "nova_usage" => json!({ "ok": true, "said": "Today: 2 talks, 9 minutes, 41000 tokens on one key; no limit hit." }),
@@ -302,11 +305,13 @@ impl Opts {
     }
 }
 
-/// One call: the tool, its argument names (sorted) and its arguments as JSON (cut short).
+/// One call: the tool, its argument names (sorted), its text arguments (name, value) and its
+/// arguments as JSON (cut short).
 #[derive(Debug, Clone)]
 struct Call {
     tool: String,
     names: Vec<String>,
+    vals: Vec<(String, String)>,
     args: String,
     /// It came after the guard's nudge.
     nudged: bool,
@@ -447,10 +452,11 @@ async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Op
                     for c in cs {
                         let mut names: Vec<String> = c.args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
                         names.sort();
+                        let vals = text_args(&c.args);
                         let a = answers.answer(&c.name, &c.args);
                         approval |= a.get("needs_approval").is_some();
                         let _ = link.tx.send(nova_live::tool_response(&c.id, &c.name, a));
-                        out.calls.push(Call { tool: c.name, names, args: cut(&c.args.to_string(), 120), nudged: out.nudged });
+                        out.calls.push(Call { tool: c.name, names, vals, args: cut(&c.args.to_string(), 120), nudged: out.nudged });
                     }
                 }
                 Some(LinkIn::Msg(ServerMsg::Heard(t))) => {
@@ -497,6 +503,33 @@ async fn route_once(key: &str, model: &str, tools: &[Value], case: &Case, o: &Op
     Ok(turns)
 }
 
+/// A call's text arguments (name, value), for `arg_hit`.
+fn text_args(args: &Value) -> Vec<(String, String)> {
+    args.as_object()
+        .map(|o| o.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.trim().to_string()))).collect())
+        .unwrap_or_default()
+}
+
+/// A case's argument against a call: `name` is passed, `name=value` is passed with that value
+/// (`a|b`: either; case ignored; an empty one also takes the argument left out: `kind=|file`).
+fn arg_hit(c: &Call, want: &str) -> bool {
+    match want.split_once('=') {
+        None => c.names.iter().any(|x| x == want),
+        Some((k, v)) => {
+            let has = c.vals.iter().find(|(n, _)| n == k);
+            match has {
+                Some((_, x)) => v.split('|').any(|v| x.eq_ignore_ascii_case(v)),
+                None => !c.names.iter().any(|x| x == k) && v.split('|').any(str::is_empty),
+            }
+        }
+    }
+}
+
+/// A text argument's value, or "" (lower case).
+fn text_arg(args: &Value, name: &str) -> String {
+    args.get(name).and_then(Value::as_str).unwrap_or_default().trim().to_lowercase()
+}
+
 /// A run's verdicts: before any nudge (what Helm does without the guard) and with it.
 fn verdicts(case: &Case, turns: &[TurnOut]) -> (bool, bool) {
     let Some(last) = turns.last() else { return (false, false) };
@@ -505,7 +538,7 @@ fn verdicts(case: &Case, turns: &[TurnOut]) -> (bool, bool) {
         if case.tool.is_empty() {
             return calls.is_empty();
         }
-        calls.iter().any(|c| case.tool.split('|').any(|w| w == c.tool) && case.args.iter().all(|w| c.names.iter().any(|x| x == w)))
+        calls.iter().any(|c| case.tool.split('|').any(|w| w == c.tool) && case.args.iter().all(|w| arg_hit(c, w)))
     };
     // a negative fails before the nudge only on calls made before it
     (hit(&mut last.calls.iter().filter(|c| !c.nudged)), hit(&mut last.calls.iter()))
@@ -740,9 +773,11 @@ mod tests {
     #[test]
     fn canned_answers_ask_approval_once_then_run() {
         let mut a = Answers::default();
-        let args = json!({ "items": ["old.log"] });
-        assert_eq!(a.answer("delete_items", &args)["needs_approval"], true);
-        assert_eq!(a.answer("delete_items", &args), json!({ "ok": true }));
+        let args = json!({ "action": "delete", "items": ["old.log"] });
+        let asked = a.answer("files", &args);
+        assert_eq!(asked["needs_approval"], true);
+        assert_eq!(asked["phrase"], "I approve deleting old.log");
+        assert_eq!(a.answer("files", &args), json!({ "ok": true }));
         assert_eq!(a.answer("helm_action", &json!({ "id": "win.grid" })), json!({ "ok": true }));
         assert_eq!(a.answer("helm_action", &json!({ "id": "term.ctrlc", "window": ["2"] }))["needs_approval"], true);
         // closing, moving, copying, renaming and saving run at once (the user, 2026-12-08)
@@ -750,9 +785,12 @@ mod tests {
         assert_eq!(a.answer("helm_action", &json!({ "id": "file.save" })), json!({ "ok": true }));
         assert_eq!(a.answer("close_panel", &json!({ "what": "menu" })), json!({ "ok": true }));
         assert_eq!(a.answer("close_panel", &json!({ "what": "settings" })), json!({ "ok": true }));
-        for t in ["move_items", "copy_items", "rename_item"] {
-            assert_eq!(a.answer(t, &json!({ "items": ["notes.txt"], "to": "docs" })), json!({ "ok": true }), "{t}");
+        for act in ["move", "copy", "rename", "new_folder"] {
+            assert_eq!(a.answer("files", &json!({ "action": act, "items": ["notes.txt"], "to": "docs" })), json!({ "ok": true }), "{act}");
         }
+        // search: names and text inside files answer each their own way
+        assert_eq!(a.answer("search_files", &json!({ "query": "package.json" }))["items"][0], "package.json");
+        assert_eq!(a.answer("search_files", &json!({ "query": "TODO", "kind": "text" }))["count"], 4);
         assert_eq!(a.answer("list_windows", &json!({}))["items"][2]["project"], "dagi");
         assert!(a.answer("nova_settings", &json!({}))["said"].is_string());
         assert_eq!(a.answer("nova_settings", &json!({ "captions": false })), json!({ "ok": true }));
@@ -840,7 +878,7 @@ mod tests {
     #[test]
     fn a_runs_verdicts_before_and_after_the_nudge() {
         let case = |tool: &str, args: &[&str]| Case { name: "x-en".into(), turns: vec!["t".into()], say: vec![], tool: tool.into(), args: args.iter().map(|s| s.to_string()).collect() };
-        let call = |tool: &str, names: &[&str], nudged| Call { tool: tool.into(), names: names.iter().map(|s| s.to_string()).collect(), args: String::new(), nudged };
+        let call = |tool: &str, names: &[&str], nudged| Call { tool: tool.into(), names: names.iter().map(|s| s.to_string()).collect(), vals: vec![], args: String::new(), nudged };
         let turn = |calls| vec![TurnOut { calls, ..TurnOut::default() }];
         let c = case("open_terminal|helm_action", &["project"]);
         assert_eq!(verdicts(&c, &turn(vec![call("open_terminal", &["project"], false)])), (true, true));
@@ -849,5 +887,18 @@ mod tests {
         let neg = case("", &[]);
         assert_eq!(verdicts(&neg, &turn(vec![])), (true, true));
         assert_eq!(verdicts(&neg, &turn(vec![call("helm_action", &["id"], true)])), (true, false));
+        // a value tells one tool's actions apart: a move is no copy
+        let copy = case("files", &["action=copy", "items"]);
+        let files = |action: &str| Call { vals: vec![("action".into(), action.into())], ..call("files", &["action", "items", "to"], false) };
+        assert_eq!(verdicts(&copy, &turn(vec![files("Copy")])), (true, true));
+        assert_eq!(verdicts(&copy, &turn(vec![files("move")])), (false, false));
+        let either = case("helm_action", &["option=diff|preview"]);
+        let opt = Call { vals: vec![("option".into(), "diff".into())], ..call("helm_action", &["id", "option"], false) };
+        assert_eq!(verdicts(&either, &turn(vec![opt])), (true, true));
+        // an empty value takes the argument left out: a file search names no kind, or file
+        let names = case("search_files", &["query", "kind=|file"]);
+        assert_eq!(verdicts(&names, &turn(vec![call("search_files", &["query"], false)])), (true, true));
+        let text = Call { vals: vec![("kind".into(), "text".into())], ..call("search_files", &["kind", "query"], false) };
+        assert_eq!(verdicts(&names, &turn(vec![text])), (false, false));
     }
 }

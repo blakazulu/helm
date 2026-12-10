@@ -40,29 +40,29 @@ const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone
 /* ids that are another id's action (the catalog lists the other one) */
 const NOVA_SAME={'win.fill':'win.max','agent.next-term':'agent.next','win.board-dbl':'win.claude'};
 /* ids a typed tool does (it takes the names the key takes from the selection or the pointer) */
-const NOVA_BY_TOOL={'app.escape':'close_panel','file.view':'file_view','file.peek':'open_file','file.window':'open_file','side.open':'open_file',
-  'search.folder':'search_in_files','side.rename':'rename_item','side.newdir':'new_folder','side.delete':'delete_items',
-  'side.copy':'copy_items','side.cut':'move_items','side.paste':'move_items or copy_items','side.drag':'move_items','side.dragcopy':'copy_items',
+const NOVA_BY_TOOL={'app.escape':'close_panel','file.peek':'open_file','file.window':'open_file','side.open':'open_file',
+  'search.folder':'search_files','side.rename':'files','side.newdir':'files','side.delete':'files',
+  'side.copy':'files','side.cut':'files','side.paste':'files','side.drag':'files','side.dragcopy':'files',
   'side.term':'open_claude','claude.drop':'open_claude'};
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
 const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, never in a project (Claude in a project: open_claude)',
   'win.new':'New terminal in the sidebar folder itself (a terminal in a project: open_terminal)',
-  'win.jump':'Show a window (n: 1 to 9 in the bar\'s order, or window)',
+  'win.jump':'Show a window (n: its place in the bar, 1 to 9)',
   'win.layouts':'Open the bar\'s menu: show, minimize, fold or close windows, and layouts',
-  'win.close':'Close windows (Claude and terminal windows too)','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back (direction restore)',
+  'win.close':'Close windows (Claude and terminal windows too)','win.fold':'Fold or unfold windows','win.minimize':'Minimize windows, or bring minimized ones back',
   'win.max':'Fill the board with a window, again to restore it','win.focus':'Arrange: one window big on the left, the others beside it',
   'win.foldall':'Fold or unfold all windows','win.git':'Open a window\'s git menu','win.mockups':'Open the mockups of a window\'s project',
   'ship.open':'Open Ship: commit, push and merge each project by its convention','app.drift':'Start or stop Drift, a game behind the windows',
   'app.tour':'Start the welcome tour (it starts once this talk ends)','app.sections':'Next or previous section of the open Settings or Control center',
   'side.focus-list':'Show the sidebar file list and put the keys in it',
   'app.side-hide':'Hide the sidebar completely (no rail either), or bring a hidden sidebar back as it was',
-  'app.fullscreen':'Full screen on or off (Helm takes the whole screen; its top bar comes back at the top edge)',
+  'app.fullscreen':'Full screen on or off',
   'term.copy':'Copy the selected text of a terminal','term.paste':'Paste the clipboard into a terminal',
   'term.ctrlc':'Send Ctrl+C to a terminal: stops its running command','term.scroll':'Scroll a terminal a page, or to its top or bottom',
-  'term.find':'Open find in a terminal\'s output (text: the words to find)',
+  'term.find':'Find words in a terminal\'s output',
   'term.send':'Send a terminal\'s output since its last Enter to its project\'s Claude (no Enter)',
-  'term.copy-output':'Copy a terminal\'s output since its last Enter, as term.send words it',
-  'file.save':'Save the open file (the peek, else the front file window)','file.inspector':'Show or hide the Inspector of the open preview',
+  'term.copy-output':'Copy a terminal\'s output since its last Enter',
+  'file.save':'Save the open file (the peek, else the front file window)','file.view':'Show the open file as Preview, Edit or Diff','file.inspector':'Show or hide the Inspector of the open preview',
   'file.find':'Search the open PDF','file.next':'Next or previous match of the PDF search','file.page':'Go to page n of the open PDF',
   'file.pin':'Pin the open peek as a window','file.app':'Open the open file in its own app',
   'file.wrap':'Word wrap on or off in the open file\'s editor (the Edit view)',
@@ -72,7 +72,7 @@ const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, 
   'file.loop':'Loop the open video or audio on or off','file.mute':'Sound of the open video or audio on or off',
   'search.close':'Close the search bar','search.mode':'Switch the open search bar between file names and search in files',
   'search.toggles':'Match case, Whole word or Regular expression on or off in search in files',
-  'search.peek':'Peek the highlighted search result (n: result n of the file names)','search.pin':'Open the highlighted search result as a window (n as search.peek)',
+  'search.peek':'Peek the highlighted search result (n: that file name result)','search.pin':'Open the highlighted search result as a window (n as in search.peek)',
   'search.next':'Next or previous matching line in a peek opened from search',
   'side.edge':'Reset the sidebar to its default width','claude.open':'Open the highlighted session of the Claude list',
   'claude.close':'Close the Claude list','agent.tabs':'Next or previous tab of the agent panel',
@@ -91,7 +91,7 @@ const novaActs=all=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it
    (several, or "all"); dir: the directions it takes (the first is the default unless needDir; free: prep picks it);
    n / needN: a number; opt: one of these options; text: some words; need: the open file view it works on ('file',
    'pdf', 'image', 'zoom', 'media'); prep(x): checks and settles the call before any approval, answers an error (or a
-   said) to stop. Approval only for (the user, 2026-12-08): delete (delete_items), paste into a terminal and Ctrl+C
+   said) to stop. Approval only for (the user, 2026-12-08): delete (files delete), paste into a terminal and Ctrl+C
    in a terminal. Closing windows and panels, move, copy, rename and saving a file run at once. */
 const NOVA_ACTS={
   'app.sections':{dir:['next','previous']},
@@ -125,6 +125,7 @@ const NOVA_ACTS={
      is a terminal, else the topmost terminal that has some */
   'term.send':{win:'one',def:()=>novaTfDef(),prep:x=>novaTfOk(x.t)},
   'term.copy-output':{win:'one',def:()=>novaTfDef(),prep:x=>novaTfOk(x.t)},
+  'file.view':{opt:['preview','edit','diff']},
   'file.save':{need:'file',prep:x=>x.v.dirty?null:{said:'No unsaved changes in '+baseName(x.v.path)+'.'}},
   'file.find':{text:true,need:'pdf'},'file.next':{dir:['next','previous'],need:'pdf'},'file.page':{n:true,needN:'Say which page.',need:'pdf'},
   'file.zoom':{dir:['in','out'],need:'zoom'},'file.zoomfit':{need:'image'},'file.zoom1':{need:'image'},
@@ -279,6 +280,12 @@ const NOVA_RUN={
   'term.send':x=>tfSend(x.t).then(r=>r?.menu?{said:'Helm shows the Claude windows to send it to. Pick one on screen.'}:r),
   'term.copy-output':x=>tfCopy(x.t),
   'term.scroll':x=>{const tm=x.t.term;if(x.dir==='top')tm.scrollToTop();else if(x.dir==='bottom')tm.scrollToBottom();else tm.scrollPages(x.dir==='up'?-1:1);qsbTermScrolled(x.t);},
+  /* the file_view tool before 2026-12-10: the peek, else the front file window (folded too), once it has loaded */
+  'file.view':x=>{const v=peek?peek.v:hkLive(front)&&front.kind==='file'&&!front.mz&&front.view?front.view:null,n={preview:'Preview',edit:'Edit',diff:'Diff'}[x.opt];
+    if(!v)return{error:'No file is open in front.'};
+    return Promise.race([Promise.resolve(v.ready).catch(()=>{}),ckSleep(NOVA_SETTLE_MS-500)]).then(()=>{
+      if(!(v.tabs?.()||[]).includes(n))return{error:baseName(v.path)+' has no '+n+' view'+(n==='Diff'?': it has no changes since the last commit.':'.')};
+      if(v.tab!==n)v.show(n);});},
   'file.find':x=>{const p=x.p;if(!INSP.open)setInsp(true,null);p.panel?.openSearch?.();
     if(x.text){const inp=p.panel?.querySelector?.('.is-in');if(inp)inp.value=x.text;p.search(x.text);return;}
     return{said:'The search of '+baseName(x.v.path)+' is open.'};},
@@ -313,15 +320,13 @@ const NOVA_TOOLS={
         novaActs(all).filter(it=>!NOVA_RARE.has(it.id)).map(it=>{const s=NOVA_ACTS[it.id],n=s?NOVA_CATALOG_NOTE(s):'';return it.id+': '+(NOVA_LABEL[it.id]||it.d)+(n?' ['+n+']':'');}).join('\n')+
         '\nAlso, by id (each does what its id says; direction or option as the id suggests; helm_tool with tool:<id> and details:true says what one takes): '+novaActs(all).filter(it=>NOVA_RARE.has(it.id)).map(it=>it.id).join(', '),
       parameters:{type:'object',properties:{id:{type:'string',description:'The id of the action, from the list'},
-        window:{type:'array',items:{type:'string'},description:'Which windows: ids from list_windows ("w3"), names (a project, a file, claude, terminal) or numbers in the bar ("2"), or ["all"]. Leave out for the front window'},
-        n:{type:'integer',description:'A number: the window for win.jump (1 to 9), the page for file.page, the result for search.peek'},
-        direction:{type:'string',description:'For an action that takes one: next, previous, back, forward, up, down, left, right, in, out, start, end, top, bottom, fold, unfold, minimize or restore'},
-        option:{type:'string',description:'For search.toggles: case, word or regex'},
-        text:{type:'string',description:'For file.find and term.find: the words to find'}},required:['id']}}),
+        window:{type:'array',items:{type:'string'},description:'Ids from list_windows ("w3"), names (a project, a file, claude, terminal), bar numbers ("2"), or ["all"]. Leave out for the front window'},
+        n:{type:'integer'},direction:{type:'string',description:'next, previous, back, forward, up, down, left, right, in, out, start, end, top, bottom, fold, unfold, minimize or restore'},
+        option:{type:'string',description:'search.toggles: case, word or regex; file.view: preview, edit or diff'},text:{type:'string'}},required:['id']}}),
     run:(a,ctx)=>novaAction(a,ctx)},
   /* the user, 2026-12-07: "each open window should get an id and description"; at once, no approval */
   list_windows:{
-    decl:{name:'list_windows',description:"Lists the open windows, each with its id (for helm_action's window; a claude window's id is also send_to_claude's target), kind, title, project, state (a Claude window: working, waiting, idle or done; a terminal: running or idle), place in the bar, and whether it is in front, minimized or folded."},
+    decl:{name:'list_windows',description:"Lists the open windows: id (helm_action's window; a Claude window's is send_to_claude's target), kind, title, project, state (working, waiting, idle, done, running), place in the bar, and front, minimized or folded."},
     run:()=>{const order=hkOrder(),ts=tiles.filter(t=>hkLive(t));
       if(!ts.length)return{ok:true,said:'No windows are open.',count:0};
       const items=ts.map(novaWinInfo).sort((x,y)=>(x.bar??99)-(y.bar??99));
@@ -343,7 +348,7 @@ function novaWinInfo(t){
 function novaTools(all){return Object.values(NOVA_TOOLS).map(t=>typeof t.decl==='function'?t.decl(all):t.decl);}
 
 /* ---- spoken approval (the user, 2026-12-07: "if an action requires user approval - ask for it specifically") ----
-   Only three actions need it (the user, 2026-12-08): delete (delete_items), paste into a terminal and Ctrl+C in a
+   Only three actions need it (the user, 2026-12-08): delete (files delete), paste into a terminal and Ctrl+C in a
    terminal (NOVA_ACTS' approve). Closing windows, terminals, previews and panels, move, copy, rename and saving a
    file run at once (their own checks stay: unsaved changes, a running window's question, never over a taken name).
    An action that needs approval never runs on its first call: novaApprove answers {needs_approval, phrase, said}
@@ -585,7 +590,7 @@ async function novaRunTool(name,args,ctx={cancelled:false}){
 }
 /* (the user, 2026-12-08) the search bar Nova opened closes once she did something with what she found: any call but
    a search, a listing or one still waiting for the user's approval. One the user typed in stays theirs */
-const NOVA_SP_KEEP=new Set(['search_files','search_in_files','project_status','list_windows','list_projects','claude_status','nova_usage','see_helm']);
+const NOVA_SP_KEEP=new Set(['search_files','project_status','list_windows','list_projects','claude_status','nova_usage','see_helm']);
 function novaSearchDone(name,r){
   if(!NOVA.spMine||NOVA_SP_KEEP.has(name)||r.needs_approval)return;
   NOVA.spMine=false;if(SP.open&&!SP.mention)spClose(false,true);

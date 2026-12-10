@@ -26,7 +26,7 @@ import { expect, test } from '../fixtures';
  * first, keyed with the project and the branch; the sandbox's beta gets a bare remote of its own, hidden, so git never
  * leaves the sandbox).
  *
- * new_file (and the new_folder tool, which shares novaNewItem): creates at once with no question or approval, the
+ * new_file (and the files tool's new_folder, which shares novaNewItem): creates at once with no question or approval, the
  * file's text as given, its row shown and selected in the sidebar, never opened; a taken name (any case, a file or a
  * folder), a name that is not one plain name and a folder not under the sidebar folder are refused with nothing made;
  * no folder named: the front window's project, else the sidebar folder; the log never names the item or its text.
@@ -474,12 +474,13 @@ bodies.push(['terminal stop asks first', async (page, errors, w, sandbox) => {
   expect(errors).toEqual([]);
 }]);
 
-/* new_file (a map entry) and the new_folder tool share novaNewItem: they create at once, never over anything */
+/* new_file (a map entry) and the files tool's new_folder share novaNewItem: they create at once, never over anything */
 /** What is at a sidebar path (from the sidebar folder) in this world: there, a folder, and a file's text. */
 const at = (page: Page, rel: string) => js<{ there: boolean; dir: boolean; text: string | null }>(page,
   `(async()=>{const p=novaJoin(${JSON.stringify(rel)}),e=await novaEntry(p);let text=null;
     if(e&&!e.dir){const l=await FS.load(e.path);text=l.kind==='text'?l.text:null;}return{there:!!e,dir:!!e?.dir,text};})()`);
-const newFolder = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('new_folder',${JSON.stringify(args)})`);
+/** The files tool's new_folder (the new_folder tool before 2026-12-10). */
+const newFolder = (page: Page, args: Record<string, unknown>) => js<Answer>(page, `novaRunTool('files',${JSON.stringify({ action: 'new_folder', ...args })})`);
 bodies.push(['new_file and new_folder create at once and show the row; taken and bad names, unknown folders refused; nothing named in the log', async (page, errors, w, sandbox) => {
   await ready(page);
   await clean(page);
@@ -499,17 +500,17 @@ bodies.push(['new_file and new_folder create at once and show the row; taken and
   expect((await at(page, `${plain}/${f}`)).text).toBe(text);
   // a folder; then a file of its name is refused, and so is the folder again
   const d = `${stamp}-dir`;
-  expect(await newFolder(page, { parent: plain, name: d })).toEqual({ ok: true, said: `Created ${d} in ${plain}.` });
+  expect(await newFolder(page, { to: plain, name: d })).toEqual({ ok: true, said: `Created ${d} in ${plain}.` });
   expect(await at(page, `${plain}/${d}`)).toEqual({ there: true, dir: true, text: null });
   expect((await entry(page, 'new_file', { name: d, folder: plain })).error).toContain('(a folder)');
-  expect((await newFolder(page, { parent: plain, name: d })).error).toContain('already there');
+  expect((await newFolder(page, { to: plain, name: d })).error).toContain('already there');
   // a file in the new, empty folder (no text: empty)
   expect(await entry(page, 'new_file', { name: 'empty.md', folder: `${plain}/${d}` })).toEqual({ ok: true, said: `Created empty.md in ${plain}${w === 'app' ? '\\' : '/'}${d}.` });
   expect(await at(page, `${plain}/${d}/empty.md`)).toEqual({ there: true, dir: false, text: '' });
   // bad names: refused before anything is made
   for (const name of ['a/b.txt', 'a\\b.txt', '..', '.', 'nul', 'CON.txt', 'lpt1.log', 'bad?.txt', 'a:b', 'ends.', 'ends ', 'x'.repeat(256), ''])
     expect((await entry(page, 'new_file', { name, folder: plain })).error, JSON.stringify(name)).toBeTruthy();
-  expect((await newFolder(page, { parent: plain, name: '..' })).error).toBeTruthy();
+  expect((await newFolder(page, { to: plain, name: '..' })).error).toBeTruthy();
   // unknown folder, a folder outside the sidebar folder, "..": refused
   expect((await entry(page, 'new_file', { name: 'x.txt', folder: `no-such-folder-${stamp}` })).error).toContain('No folder');
   expect((await entry(page, 'new_file', { name: 'x.txt', folder: '..' })).error).toContain('..');

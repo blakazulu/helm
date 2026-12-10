@@ -143,7 +143,7 @@ bodies.push(['the catalog: helm_action lists the runnable actions by id and labe
   const cp = tools.find((t) => t.name === 'close_panel')!;
   expect(cp.parameters.properties.what.enum).toEqual(expect.arrayContaining(['settings', 'ship', 'control_center', 'search', 'peek']));
   // compact: the whole catalog stays far under Rust's 32 KB cap. Measured as the app sends it (its app-only actions
-  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE, 14,418 with see_helm and use_helm, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool (its map empty; the limit rose to 20,000 for the map, 2026-12-09), 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the first map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files
+  // too, also in the demo): 13,286 characters on 2026-12-07, 14,640 on 2026-12-08, 13,134 with NOVA_RARE, 14,418 with see_helm and use_helm, 14,833 with scroll and folder, 14,932 with menu, 15,349 with helm_tool (its map empty; the limit rose to 20,000 for the map, 2026-12-09), 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the first map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,568 with terminal find, 16,310 with the file tools merged (files, search_files, file.view) and shorter descriptions (2026-12-10)
   const appTools = await js<{ name: string }[]>(page, 'novaTools(true)');
   expect(JSON.stringify(appTools).length).toBeLessThan(20_000);
   expect(JSON.stringify(appTools).length).toBeGreaterThanOrEqual(JSON.stringify(tools).length);
@@ -178,7 +178,7 @@ bodies.push(['every KEYS id is runnable by helm_action, the same as another, don
     'app.sections', 'agent.tabs', 'prev.nav', 'app.tour'])
     expect(await js<boolean>(page, `novaActable(${JSON.stringify(id)})`), id).toBe(true);
   expect(await js<boolean>(page, "novaActable('win.fill')")).toBe(false);
-  // the approval table (the user, 2026-12-08): only paste and Ctrl+C in a terminal ask (and delete_items, a tool);
+  // the approval table (the user, 2026-12-08): only paste and Ctrl+C in a terminal ask (and the files tool's delete);
   // closing windows and panels, saving, arranging, folding, filling, minimizing, opening and showing run at once
   const asks = (id: string) => js<boolean | string>(page, `(()=>{const a=NOVA_ACTS[${JSON.stringify(id)}]?.approve;return typeof a==='function'?'fn':!!a})()`);
   for (const id of ['term.paste', 'term.ctrlc'])
@@ -187,6 +187,47 @@ bodies.push(['every KEYS id is runnable by helm_action, the same as another, don
   for (const id of ['win.close', 'file.save', 'app.control', 'search.close', 'claude.list', 'claude.close', 'agent.panel', 'file.inspector', 'win.fold', 'win.max', 'win.grid', 'win.cols', 'win.rows', 'win.cascade', 'win.focus', 'win.foldall', 'win.minimize', 'side.edge',
     'claude.open', 'app.sidebar', 'app.drift', 'win.jump', 'win.git', 'term.copy', 'term.scroll', 'file.zoom', 'search.mode', 'agent.tabs', 'app.settings', 'win.next'])
     expect(await asks(id), id).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['one files tool for the sidebar file actions, one search_files for names and text, the file view in helm_action: each in its own words', async (page, errors, w) => {
+  await ready(page, w);
+  // 2026-12-10 (Batch 1 item 1): move_items, copy_items, rename_item, new_folder and delete_items are files' actions,
+  // search_in_files is search_files' kind text, file_view is helm_action file.view
+  const names = await js<string[]>(page, 'novaTools(true).map(t=>t.name)');
+  expect(names).toEqual(expect.arrayContaining(['files', 'search_files', 'open_file', 'helm_action']));
+  for (const n of ['move_items', 'copy_items', 'rename_item', 'new_folder', 'delete_items', 'search_in_files', 'file_view']) expect(names, n).not.toContain(n);
+  // the keys a typed tool does name the tool
+  expect(await js<string[]>(page, "['side.rename','side.newdir','side.delete','side.copy','side.cut','side.paste','side.drag','side.dragcopy'].map(id=>NOVA_BY_TOOL[id])"))
+    .toEqual(Array(8).fill('files'));
+  expect(await js<string>(page, "NOVA_BY_TOOL['search.folder']")).toBe('search_files');
+  expect(await js<boolean>(page, "novaActable('file.view')&&!NOVA_BY_TOOL['file.view']&&!NOVA_ACTS['file.view'].approve")).toBe(true);
+  // "What Nova did" says each action in its own words, as the old tools' rows did
+  const words = (name: string, args: unknown) => js<{ label: string; arg: string }>(page, `ndWords(${JSON.stringify(name)},${JSON.stringify(args)})`);
+  expect(await words('files', { action: 'move', items: ['a/b.txt'], to: 'x/docs' })).toEqual({ label: 'Move to docs', arg: 'b.txt' });
+  expect(await words('files', { action: 'copy', items: ['logo.png'], to: 'assets' })).toEqual({ label: 'Copy to assets', arg: 'logo.png' });
+  expect(await words('files', { action: 'rename', items: ['a/notes.txt'], name: 'todo.txt' })).toEqual({ label: 'Rename', arg: 'notes.txt to todo.txt' });
+  expect(await words('files', { action: 'new_folder', name: 'drafts' })).toEqual({ label: 'New folder', arg: 'drafts' });
+  expect(await words('files', { action: 'delete', items: ['old.log'] })).toEqual({ label: 'Delete to Recycle Bin', arg: 'old.log' });
+  expect(await words('search_files', { query: 'TODO', kind: 'text' })).toEqual({ label: 'Search in files', arg: 'TODO' });
+  expect(await words('search_files', { query: 'src', kind: 'folder' })).toEqual({ label: 'Find folders', arg: 'src' });
+  expect(await words('search_files', { query: 'app.js' })).toEqual({ label: 'Find files', arg: 'app.js' });
+  // the old argument names still work (a model may send them): rename's item and new_name, new_folder's parent
+  expect(await words('files', { action: 'rename', item: 'notes.txt', new_name: 'todo.txt' })).toEqual({ label: 'Rename', arg: 'notes.txt to todo.txt' });
+  // "Undo later" shows on an approved success of the file actions (only delete asks)
+  expect(await js<string[]>(page, '[...ND_UNDO]')).toEqual(['files']);
+  // a call that names no action, or one files does not have, names the actions; rename takes one item
+  expect(await run(page, 'files', { items: ['x'] })).toEqual({ error: 'Say move, copy, rename, delete or new_folder.' });
+  if (w === 'app') expect(await run(page, 'files', { action: 'rename', items: ['a.txt', 'b.txt'], name: 'c.txt' })).toEqual({ error: 'Rename one item at a time.' });
+  // search_in_files' text argument is read as a text search
+  const t = await run(page, 'search_files', { text: 'zzqq-no-such-text-xx' });
+  expect(t.ok).toBe(true);
+  expect(t.said).toMatch(/^No file has that text\.|^Nothing found yet/);
+  await js(page, 'spClose(true);true');
+  // file.view: the option names the view; none open answers so
+  await js(page, "closePeek(true);for(const t of tiles.filter(t=>t.kind==='file'))closeTile(t);true");
+  expect(await run(page, 'helm_action', { id: 'file.view' })).toEqual({ error: 'Say preview, edit or diff.' });
+  expect(await run(page, 'helm_action', { id: 'file.view', option: 'diff' })).toEqual({ error: 'No file is open in front.' });
   expect(errors).toEqual([]);
 }]);
 
@@ -576,7 +617,7 @@ bodies.push(['a skipped, an unknown or a missing id is an error, and nothing run
     }
     expect((await run(page, 'helm_action', { id: 'term.undo' })).error).toContain("the shell's own line editing");
     // an id a typed tool does names the tool
-    expect((await run(page, 'helm_action', { id: 'side.delete' })).error).toBe('helm_action does not do side.delete; the delete_items tool does.');
+    expect((await run(page, 'helm_action', { id: 'side.delete' })).error).toBe('helm_action does not do side.delete; the files tool does.');
     expect((await run(page, 'helm_action', { id: 'app.escape' })).error).toContain('the close_panel tool does');
     // win.jump needs its number
     expect((await run(page, 'helm_action', { id: 'win.jump' })).error).toBe('Say which window, 1 to 9.');
@@ -695,7 +736,7 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   expect(by.send_to_claude.description).toMatch(/already open/);
   expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();
-  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09)
+  // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09), 16,310 with the file tools merged (2026-12-10)
   expect(JSON.stringify(await js(page, 'novaTools(true)')).length).toBeLessThan(20_000);
   expect(errors).toEqual([]);
 }]);
@@ -1303,18 +1344,26 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await ready(page, 'app');
     const tools = await js<{ name: string; description: string; parameters?: any }[]>(page, 'novaTools()');
     const by = Object.fromEntries(tools.map((t) => [t.name, t]));
-    for (const n of ['search_files', 'search_in_files', 'open_file', 'project_status', 'move_items', 'copy_items', 'rename_item', 'new_folder', 'delete_items', 'file_view'])
+    for (const n of ['search_files', 'open_file', 'project_status', 'files'])
       expect(by[n]?.description, n).toBeTruthy();
-    expect(by.move_items.parameters.required).toEqual(['items', 'to']);
-    expect(by.move_items.parameters.properties).not.toHaveProperty('confirmed');
+    // one tool for the sidebar's file actions (2026-12-10: move_items, copy_items, rename_item, new_folder and
+    // delete_items before), one search for names and text, the file view in helm_action
+    for (const n of ['search_in_files', 'move_items', 'copy_items', 'rename_item', 'new_folder', 'delete_items', 'file_view']) expect(by[n], n).toBeUndefined();
+    expect(by.files.parameters.required).toEqual(['action']);
+    expect(by.files.parameters.properties.action.enum).toEqual(['move', 'copy', 'rename', 'delete', 'new_folder']);
+    expect(by.files.parameters.properties.items.type).toBe('array');
+    expect(by.files.parameters.properties).not.toHaveProperty('confirmed');
     // only delete asks (the user, 2026-12-08); move, copy, rename and closing a panel run at once
-    expect(by.delete_items.description).toContain('spoken approval');
-    for (const n of ['move_items', 'copy_items', 'rename_item', 'close_panel']) expect(by[n].description, n).not.toContain('approval');
-    expect(by.resume_claude.description).not.toContain('approval');
-    expect(by.delete_items.description).toContain('Recycle Bin (never deletes for good)');
-    expect(by.search_in_files.parameters.properties.folder.type).toBe('string');
-    expect(by.file_view.parameters.properties.tab.enum).toEqual(['preview', 'edit', 'diff']);
-    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files and 18,273 with new_file on 2026-12-09
+    expect(by.files.description).toContain("Only delete asks the user's spoken approval; it goes to the Recycle Bin.");
+    expect(by.files.description).toContain('copy keeps the original');
+    for (const n of ['close_panel', 'resume_claude']) expect(by[n].description, n).not.toContain('approval');
+    expect(by.search_files.parameters.properties.kind.enum).toEqual(['file', 'folder', 'text']);
+    expect(by.search_files.parameters.properties.folder.type).toBe('string');
+    expect(by.search_files.parameters.required).toEqual(['query']);
+    const act = by.helm_action;
+    expect(act.description).toContain('\nfile.view: Show the open file as Preview, Edit or Diff [option: preview, edit or diff]');
+    expect(act.parameters.properties.option.description).toContain('file.view: preview, edit or diff');
+    // the app's catalog as sent (its app-only actions in): measured 13,286 characters on 2026-12-07, 15,349 with helm_tool and 16,000 with ship and 16,685 with scripts and 17,452 with media and 17,868 with the first map entries and 18,070 with reopen, terminal and git and 18,156 with replace_in_files and 18,273 with new_file on 2026-12-09, 18,568 with terminal find; 16,310 with the file tools merged and shorter descriptions (2026-12-10)
     expect(JSON.stringify(tools).length).toBeLessThan(20_000);
     expect(new RegExp('[' + String.fromCharCode(0x2013, 0x2014) + ']').test(JSON.stringify(tools))).toBe(false);
     expect(app.consoleErrors).toEqual([]);
@@ -1344,7 +1393,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('project_status, search by name and by kind, search in files, open_file and file_view', async ({ app, sandbox }) => {
+  test('project_status, search by name and by kind, search in files, open_file and helm_action file.view', async ({ app, sandbox }) => {
     test.setTimeout(90_000);
     const { page } = app;
     await ready(page, 'app');
@@ -1363,7 +1412,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
       const amb = await run(page, 'project_status', { project: 'gamma' });
       expect(amb.ok).toBeUndefined();
       expect(amb.choices).toEqual(['gamma-one', 'gamma-two']);
-      expect((await run(page, 'search_in_files', { text: 'x', project: 'gamma' })).choices).toEqual(['gamma-one', 'gamma-two']);
+      expect((await run(page, 'search_files', { kind: 'text', query: 'x', project: 'gamma' })).choices).toEqual(['gamma-one', 'gamma-two']);
     } finally {
       fs.rmSync(path.join(sandbox, 'gamma-one'), { recursive: true, force: true });
       fs.rmSync(path.join(sandbox, 'gamma-two'), { recursive: true, force: true });
@@ -1389,13 +1438,13 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await js(page, 'spClose(true);true');
 
     // text in files: README.md line 3, in alpha only; the bar shows it
-    const g = await runL(page, 'search_in_files', { text: 'A test project', project: 'alpha' });
+    const g = await runL(page, 'search_files', { kind: 'text', query: 'A test project', project: 'alpha' });
     expect(g.ok).toBe(true);
     expect(g.said).toBe('1 match in 1 file in alpha');
     expect(g.items).toEqual([path.join('alpha', 'README.md') + ':3: A test project, changed.']);
     expect(await js<string>(page, "SP.open&&SP.mode==='content'&&SP.st.q")).toBe('A test project');
     await js(page, 'spClose(true);true');
-    expect((await runL(page, 'search_in_files', { text: 'A test project', project: 'beta' })).said).toBe('No file in beta has that text.');
+    expect((await runL(page, 'search_files', { kind: 'text', query: 'A test project', project: 'beta' })).said).toBe('No file in beta has that text.');
     await js(page, 'spClose(true);true');
     // the log never has the words searched for
     expect(await js<boolean>(page, "log.text().includes('zzqqxx')||log.text().includes('A test project')")).toBe(false);
@@ -1406,12 +1455,12 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     const readme = path.join(sandbox, 'alpha', 'README.md');
     const tile = `tiles.find(t=>t.kind==='file'&&FS.norm(t.path)===FS.norm(${JSON.stringify(readme)}))`;
     await expect.poll(() => js<boolean>(page, `!!${tile}?.view?.tab`)).toBe(true);
-    // file_view switches the front file window's tab
-    expect(await run(page, 'file_view', { tab: 'edit' })).toEqual({ ok: true });
+    // file.view switches the front file window's tab (the file_view tool before 2026-12-10)
+    expect(await run(page, 'helm_action', { id: 'file.view', option: 'edit' })).toEqual({ ok: true });
     expect(await js<string>(page, `${tile}.view.tab`)).toBe('Edit');
-    expect((await run(page, 'file_view', { tab: 'diff' })).ok).toBe(true);
+    expect((await run(page, 'helm_action', { id: 'file.view', option: 'diff' })).ok).toBe(true);
     expect(await js<string>(page, `${tile}.view.tab`)).toBe('Diff');
-    expect((await run(page, 'file_view', { tab: 'sideways' })).error).toBeTruthy();
+    expect((await run(page, 'helm_action', { id: 'file.view', option: 'sideways' })).error).toBeTruthy();
     await js(page, `closeTile(${tile});true`);
     expect((await run(page, 'open_file', { path_or_name: 'app.js' })).said).toBe(`Opened ${app_js}.`);
     expect((await run(page, 'open_file', { path_or_name: 'alpha/src' })).error).toContain('is a folder');
@@ -1426,28 +1475,28 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     write(path.join(box, 'a.txt'), 'a\n');
     fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
     const refused: [string, Record<string, unknown>][] = [
-      ['move_items', { items: ['nova-out/../alpha/README.md'], to: 'nova-out/dest' }],
-      ['move_items', { items: ['nova-out/a.txt'], to: '..' }],
-      ['move_items', { items: ['nova-out/a.txt'], to: 'nova-out/dest/...' }],
-      ['move_items', { items: ['nova-out/a.txt'], to: path.dirname(sandbox) }],
-      ['copy_items', { items: [path.join(path.dirname(sandbox), 'x.txt')], to: 'nova-out/dest' }],
-      ['copy_items', { items: ['C:\\Windows\\win.ini'], to: 'nova-out/dest' }],
-      ['copy_items', { items: ['C:win.ini'], to: 'nova-out/dest' }],
+      ['files', { action: 'move', items: ['nova-out/../alpha/README.md'], to: 'nova-out/dest' }],
+      ['files', { action: 'move', items: ['nova-out/a.txt'], to: '..' }],
+      ['files', { action: 'move', items: ['nova-out/a.txt'], to: 'nova-out/dest/...' }],
+      ['files', { action: 'move', items: ['nova-out/a.txt'], to: path.dirname(sandbox) }],
+      ['files', { action: 'copy', items: [path.join(path.dirname(sandbox), 'x.txt')], to: 'nova-out/dest' }],
+      ['files', { action: 'copy', items: ['C:\\Windows\\win.ini'], to: 'nova-out/dest' }],
+      ['files', { action: 'copy', items: ['C:win.ini'], to: 'nova-out/dest' }],
       ['open_file', { path_or_name: '..\\..\\x.txt' }],
       ['open_file', { path_or_name: path.join(path.dirname(sandbox), 'x.txt') }],
-      ['delete_items', { items: [sandbox] }],
-      ['delete_items', { items: ['nova-out/a.txt/..'] }],
-      ['rename_item', { item: sandbox, new_name: 'x' }],
-      ['rename_item', { item: 'nova-out/a.txt', new_name: '../b.txt' }],
-      ['new_folder', { parent: '..', name: 'x' }],
+      ['files', { action: 'delete', items: [sandbox] }],
+      ['files', { action: 'delete', items: ['nova-out/a.txt/..'] }],
+      ['files', { action: 'rename', items: [sandbox], name: 'x' }],
+      ['files', { action: 'rename', items: ['nova-out/a.txt'], name: '../b.txt' }],
+      ['files', { action: 'new_folder', to: '..', name: 'x' }],
     ];
     for (const [tool, args] of refused) {
       const r = await run(page, tool, args);
       expect(r.ok, tool + ' ' + JSON.stringify(args)).toBeUndefined();
       expect(r.error, tool + ' ' + JSON.stringify(args)).toBeTruthy();
     }
-    expect((await run(page, 'move_items', { items: ['nova-out/a.txt'], to: '..' })).error).toContain('..');
-    expect((await run(page, 'move_items', { items: ['nova-out/a.txt'], to: path.dirname(sandbox) })).error).toContain('only inside the sidebar folder');
+    expect((await run(page, 'files', { action: 'move', items: ['nova-out/a.txt'], to: '..' })).error).toContain('..');
+    expect((await run(page, 'files', { action: 'move', items: ['nova-out/a.txt'], to: path.dirname(sandbox) })).error).toContain('only inside the sidebar folder');
     // no question came up and nothing moved
     expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.readdirSync(box).sort()).toEqual(['a.txt', 'dest']);
@@ -1456,7 +1505,7 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('move_items and copy_items run at once, with no approval and nothing asked on screen; a taken name keeps both', async ({ app, sandbox }) => {
+  test('files move and copy run at once, with no approval and nothing asked on screen; a taken name keeps both', async ({ app, sandbox }) => {
     test.setTimeout(90_000);
     const { page } = app;
     await ready(page, 'app');
@@ -1468,38 +1517,38 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
 
     // the first call moves it (a toast from something else before it is not the answer); no question on screen
     await js(page, "toast('Unrelated note');true");
-    expect(await run(page, 'move_items', mv)).toEqual({ ok: true });
+    expect(await run(page, 'files', { action: 'move', ...mv })).toEqual({ ok: true });
     expect(await js<boolean>(page, 'dialogOpen||!!NAP.apr')).toBe(false);
     expect(fs.existsSync(path.join(box, 'a.txt'))).toBe(false);
     expect(fs.readFileSync(path.join(box, 'dest', 'a.txt'), 'utf8')).toBe('a\n');
     // the same move again: refused, it is there already
-    expect((await run(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
+    expect((await run(page, 'files', { action: 'move', items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
 
     // copy
     const cp = { items: ['nova-move/b.txt'], to: 'nova-move/dest' };
-    expect(await run(page, 'copy_items', cp)).toEqual({ ok: true });
+    expect(await run(page, 'files', { action: 'copy', ...cp })).toEqual({ ok: true });
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
     expect(fs.readFileSync(path.join(box, 'dest', 'b.txt'), 'utf8')).toBe('b\n');
 
     // a name already there: both are kept, and the answer says so
-    expect(await run(page, 'copy_items', cp)).toEqual({ ok: true, said: 'b.txt was already in dest, so the copied one got a number added; both are kept.' });
+    expect(await run(page, 'files', { action: 'copy', ...cp })).toEqual({ ok: true, said: 'b.txt was already in dest, so the copied one got a number added; both are kept.' });
     expect(fs.readdirSync(path.join(box, 'dest')).filter((n) => n.startsWith('b')).length).toBe(2);
 
     // a call called off: nothing moves
-    const off = await js<Answer>(page, "novaRunTool('move_items',{items:['nova-move/b.txt'],to:'nova-move/dest'},{cancelled:true})");
+    const off = await js<Answer>(page, "novaRunTool('files',{ action: 'move', items:['nova-move/b.txt'],to:'nova-move/dest' },{cancelled:true})");
     expect(off.error).toBeTruthy();
     expect(fs.existsSync(path.join(box, 'b.txt'))).toBe(true);
 
     // a folder into itself, and a move to where it is already: refused
-    expect((await run(page, 'move_items', { items: ['nova-move/dest'], to: 'nova-move/dest' })).error).toContain('into itself');
-    expect((await run(page, 'move_items', { items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
+    expect((await run(page, 'files', { action: 'move', items: ['nova-move/dest'], to: 'nova-move/dest' })).error).toContain('into itself');
+    expect((await run(page, 'files', { action: 'move', items: ['nova-move/dest/a.txt'], to: 'nova-move/dest' })).error).toContain('already');
     expect(await js<boolean>(page, 'dialogOpen||!!NAP.apr')).toBe(false);
     // Nova's log lines never have the names
     expect(await js<boolean>(page, "JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes('a.txt')")).toBe(false);
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('delete_items sends to the Recycle Bin only after the spoken approval, with no question on screen; unsaved changes stop it', async ({ app, sandbox }) => {
+  test('files delete sends to the Recycle Bin only after the spoken approval, with no question on screen; unsaved changes stop it', async ({ app, sandbox }) => {
     test.setTimeout(60_000);
     const { page } = app;
     await ready(page, 'app');
@@ -1508,33 +1557,33 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     write(file, 'bin\n');
     const del = { items: ['nova-del/' + name] };
 
-    const ask = await run(page, 'delete_items', del);
+    const ask = await run(page, 'files', { action: 'delete', ...del });
     expect(ask.needs_approval).toBe(true);
     expect(ask.phrase).toBe(`I approve deleting ${name}`);
     expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.existsSync(file)).toBe(true);
     // not heard: nothing deleted
-    expect((await run(page, 'delete_items', del)).error).toContain('I did not hear the approval');
+    expect((await run(page, 'files', { action: 'delete', ...del })).error).toContain('I did not hear the approval');
     // "approve" with another subject, or taken back: nothing deleted
     await heard(page, 'I approve closing settings');
-    expect((await run(page, 'delete_items', del)).error).toContain('I did not hear the approval');
+    expect((await run(page, 'files', { action: 'delete', ...del })).error).toContain('I did not hear the approval');
     await heard(page, `I approve deleting ${name}`);
     await heard(page, 'no, cancel that');
-    expect((await run(page, 'delete_items', del)).error).toContain('I did not hear the approval');
+    expect((await run(page, 'files', { action: 'delete', ...del })).error).toContain('I did not hear the approval');
     expect(fs.existsSync(file)).toBe(true);
 
     // two items are named back: "2 items" or "the files" is no approval; from 3 the count and "items" are enough
     for (const g of ['g1.txt', 'g2.txt', 'g3.txt']) write(path.join(box, g), 'g\n');
     await js(page, 'NAP.apr=null;true');
     const two = { items: ['nova-del/g1.txt', 'nova-del/g2.txt'] };
-    expect((await run(page, 'delete_items', two)).phrase).toBe('I approve deleting g1.txt and g2.txt');
+    expect((await run(page, 'files', { action: 'delete', ...two })).phrase).toBe('I approve deleting g1.txt and g2.txt');
     await heard(page, 'I approve deleting 2 items');
-    expect((await run(page, 'delete_items', two)).error).toContain('I did not hear the approval');
+    expect((await run(page, 'files', { action: 'delete', ...two })).error).toContain('I did not hear the approval');
     await heard(page, 'I approve deleting the files');
-    expect((await run(page, 'delete_items', two)).error).toContain('I did not hear the approval');
+    expect((await run(page, 'files', { action: 'delete', ...two })).error).toContain('I did not hear the approval');
     await js(page, 'NAP.apr=null;true');
     const three = { items: ['nova-del/g1.txt', 'nova-del/g2.txt', 'nova-del/g3.txt'] };
-    expect((await run(page, 'delete_items', three)).phrase).toBe('I approve deleting 3 items');
+    expect((await run(page, 'files', { action: 'delete', ...three })).phrase).toBe('I approve deleting 3 items');
     expect(await js<boolean>(page, "NAP.apr.words.includes('3')&&NAP.apr.words.includes('items')")).toBe(true);
     await js(page, 'NAP.apr=null;true');
     expect(['g1.txt', 'g2.txt', 'g3.txt'].every((g) => fs.existsSync(path.join(box, g)))).toBe(true);
@@ -1544,37 +1593,37 @@ test.describe('Nova acts: search and files (app)', { tag: ['@app', '@nova', '@si
     await js(page, `(()=>{const t=openFileTile(${JSON.stringify(file)});window.__ft=t;return true})()`);
     await expect.poll(() => js<boolean>(page, '!!window.__ft.view')).toBe(true);
     await js(page, 'window.__ft.view.dirty=true;NAP.apr=null;true');
-    expect((await run(page, 'delete_items', del)).error).toBe(`${name} has unsaved changes. Save or close it first; nothing was deleted.`);
+    expect((await run(page, 'files', { action: 'delete', ...del })).error).toBe(`${name} has unsaved changes. Save or close it first; nothing was deleted.`);
     expect(await js<boolean>(page, '!!NAP.apr')).toBe(false);
     await js(page, 'window.__ft.view.dirty=false;closeTile(window.__ft);delete window.__ft;true');
 
     // approved: to the Recycle Bin, no question on screen (a toast from something else meanwhile is not the answer)
-    await heard(page, (await run(page, 'delete_items', del)).phrase!);
+    await heard(page, (await run(page, 'files', { action: 'delete', ...del })).phrase!);
     await js(page, "toast('Unrelated note');true");
-    expect(await run(page, 'delete_items', del)).toEqual({ ok: true });
+    expect(await run(page, 'files', { action: 'delete', ...del })).toEqual({ ok: true });
     expect(await js<boolean>(page, 'dialogOpen')).toBe(false);
     expect(fs.existsSync(file)).toBe(false);
     expect(takeFromRecycleBin(box, name.replace('.txt', ''))).toBe(1);
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('new_folder and rename_item: a named folder and a rename at once, never over a taken name', async ({ app, sandbox }) => {
+  test('files new_folder and rename: a named folder and a rename at once, never over a taken name', async ({ app, sandbox }) => {
     const { page } = app;
     await ready(page, 'app');
     const box = path.join(sandbox, 'nova-names');
     fs.mkdirSync(box, { recursive: true });
-    expect(await run(page, 'new_folder', { parent: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true, said: 'Created made-by-nova in nova-names.' });
+    expect(await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'made-by-nova' })).toEqual({ ok: true, said: 'Created made-by-nova in nova-names.' });
     expect(fs.statSync(path.join(box, 'made-by-nova')).isDirectory()).toBe(true);
-    expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'Made-By-Nova' })).error).toContain('already there');
-    expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a/b' })).error).toBeTruthy();
-    expect((await run(page, 'new_folder', { parent: 'nova-names', name: 'a:b' })).error).toBeTruthy();
+    expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'Made-By-Nova' })).error).toContain('already there');
+    expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'a/b' })).error).toBeTruthy();
+    expect((await run(page, 'files', { action: 'new_folder', to: 'nova-names', name: 'a:b' })).error).toBeTruthy();
     expect(fs.readdirSync(box)).toEqual(['made-by-nova']);
     write(path.join(box, 'taken.txt'), 't\n');
-    expect(await run(page, 'rename_item', { item: 'nova-names/made-by-nova', new_name: 'renamed' })).toEqual({ ok: true });
+    expect(await run(page, 'files', { action: 'rename', items: ['nova-names/made-by-nova'], name: 'renamed' })).toEqual({ ok: true });
     expect(fs.readdirSync(box).sort()).toEqual(['renamed', 'taken.txt']);
     // a taken name and a bad one are refused
-    expect((await run(page, 'rename_item', { item: 'nova-names/renamed', new_name: 'taken.txt' })).error).toContain('already there');
-    expect((await run(page, 'rename_item', { item: 'nova-names/renamed', new_name: '..' })).error).toBeTruthy();
+    expect((await run(page, 'files', { action: 'rename', items: ['nova-names/renamed'], name: 'taken.txt' })).error).toContain('already there');
+    expect((await run(page, 'files', { action: 'rename', items: ['nova-names/renamed'], name: '..' })).error).toBeTruthy();
     expect(await js<boolean>(page, '!!NAP.apr')).toBe(false);
     expect(fs.readdirSync(box).sort()).toEqual(['renamed', 'taken.txt']);
     expect(app.consoleErrors).toEqual([]);
@@ -1604,7 +1653,7 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     await js(page, "spClose(true);tiles.filter(t=>t.kind==='file').forEach(t=>closeTile(t));true");
   });
 
-  test('search, open_file, file_view, project_status and a move on the fake folder (at once); the app-only tools say so', async ({ preview }) => {
+  test('search, open_file, file.view, project_status and a move on the fake folder (at once); the app-only actions say so', async ({ preview }) => {
     const { page } = preview;
     await ready(page, 'demo');
     const names = await runL(page, 'search_files', { query: 'server.ts' });
@@ -1615,7 +1664,7 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     expect((await runL(page, 'search_files', { query: 'components', kind: 'folder' })).items).toEqual(['nebula-app/src/components']);
     expect(await js<string>(page, "SP.open&&SP.mode==='names'&&SP.inp.value")).toBe('nebula-app/src/components/');
     await js(page, 'spClose(true);true');
-    const g = await runL(page, 'search_in_files', { text: 'createServer', project: 'nebula' });
+    const g = await runL(page, 'search_files', { kind: 'text', query: 'createServer', project: 'nebula' });
     expect(g.ok).toBe(true);
     expect(g.items).toContain('nebula-app/src/server.ts:5: export function createServer() {');
     await js(page, 'spClose(true);true');
@@ -1623,9 +1672,9 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
     expect(await run(page, 'open_file', { path_or_name: 'server.ts' })).toEqual({ ok: true, said: 'Opened nebula-app/src/server.ts.' });
     const tile = "tiles.find(t=>t.kind==='file'&&t.path==='~/Code/nebula-app/src/server.ts')";
     await expect.poll(() => js<boolean>(page, `!!${tile}?.view?.tab`)).toBe(true);
-    expect((await run(page, 'file_view', { tab: 'diff' })).ok).toBe(true);
+    expect((await run(page, 'helm_action', { id: 'file.view', option: 'diff' })).ok).toBe(true);
     expect(await js<string>(page, `${tile}.view.tab`)).toBe('Diff');
-    expect(await run(page, 'file_view', { tab: 'preview' })).toEqual({ error: 'server.ts has no Preview view.' });
+    expect(await run(page, 'helm_action', { id: 'file.view', option: 'preview' })).toEqual({ error: 'server.ts has no Preview view.' });
     await js(page, `closeTile(${tile});true`);
     // a name that fits two files asks
     expect((await run(page, 'open_file', { path_or_name: 'README.md' })).choices?.length).toBeGreaterThan(1);
@@ -1636,14 +1685,17 @@ test.describe('Nova acts: search and files (demo)', { tag: ['@demo', '@nova', '@
 
     // move: at once, no approval, no question on screen
     const mv = { items: ['scripts/notes.md'], to: 'pixel-notes' };
-    expect(await run(page, 'move_items', mv)).toEqual({ ok: true });
+    expect(await run(page, 'files', { action: 'move', ...mv })).toEqual({ ok: true });
     expect(await js<boolean>(page, '!dialogOpen&&!NAP.apr')).toBe(true);
     expect(await js<boolean[]>(page, "['scripts/notes.md' in FILES,'pixel-notes/notes.md' in FILES]")).toEqual([false, true]);
-    expect((await run(page, 'move_items', { items: ['../x'], to: 'pixel-notes' })).error).toContain('..');
-    for (const tool of ['rename_item', 'delete_items'])
-      expect(await run(page, tool, { item: 'pixel-notes', items: ['pixel-notes'], name: 'x', new_name: 'x' })).toEqual({ error: 'Only in the Helm app.' });
+    expect((await run(page, 'files', { action: 'move', items: ['../x'], to: 'pixel-notes' })).error).toContain('..');
+    for (const action of ['rename', 'delete'])
+      expect(await run(page, 'files', { action, items: ['pixel-notes'], name: 'x' })).toEqual({ error: 'Only in the Helm app.' });
+    // a call with no action, or an unknown one, names the actions
+    expect(await run(page, 'files', { items: ['pixel-notes'] })).toEqual({ error: 'Say move, copy, rename, delete or new_folder.' });
+    expect(await run(page, 'files', { action: 'zap', items: ['pixel-notes'] })).toEqual({ error: 'Say move, copy, rename, delete or new_folder.' });
     // new_folder works in the demo too (its fake folder; nova-map.spec.ts has more)
-    expect(await run(page, 'new_folder', { parent: 'pixel-notes', name: 'drafts' })).toEqual({ ok: true, said: 'Created drafts in pixel-notes.' });
+    expect(await run(page, 'files', { action: 'new_folder', to: 'pixel-notes', name: 'drafts' })).toEqual({ ok: true, said: 'Created drafts in pixel-notes.' });
     expect(await js<boolean>(page, "DEMO_DIRS.has('pixel-notes/drafts')")).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });

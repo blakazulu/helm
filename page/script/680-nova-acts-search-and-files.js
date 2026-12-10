@@ -1,6 +1,6 @@
 /* ==================== Nova acts: search and files ====================
-   search_files, search_in_files, open_file, project_status, move_items, copy_items, rename_item, new_folder,
-   delete_items, file_view (spec: "Nova acts", its safety rules binding). Files only under the sidebar folder (spRoot):
+   search_files (names, or text in files), open_file, project_status, files (move, copy, rename, delete, new_folder)
+   (spec: "Nova acts", its safety rules binding). Files only under the sidebar folder (spRoot):
    a path is taken from that folder, or absolute inside it; a ".." anywhere in it is refused before anything is looked
    up, and the joined path must be within() the root (Windows: case ignored, FS.norm). A word that is not a path is
    matched (novaMatch) against the search index's files and the folders under the root; two good matches ask.
@@ -183,7 +183,7 @@ async function novaTransfer(a,ctx,cut){
   /* a name that was there already: both are kept, the new one with a number added */
   return clashes.length?{ok:true,said:novaNames(clashes)+(clashes.length>1?' were':' was')+' already in '+dn+', so the '+done+' one got a number added; both are kept.'}:{ok:true};
 }
-/* Nova's New file and New folder (helm_tool's new_file, the new_folder tool; the user, 2026-12-09: "just create
+/* Nova's New file and New folder (helm_tool's new_file, the files tool's new_folder; the user, 2026-12-09: "just create
    it"): they only create, at once, with no question and no approval. Refused, with nothing made: a name that is not
    one plain name (empty, a \ or /, dots and spaces only such as "..", over 255 characters, a dot or space at its end,
    < > : " | ? * or a control character, a name Windows keeps such as CON or nul.txt), a name taken in that folder
@@ -243,6 +243,7 @@ async function novaMakeItem(kind,name,folder,text,ctx){
   await reloadDir(dir);refreshFor(dir);sideShow(p);
   return{ok:true,said:'Created '+baseName(p)+' in '+dn+'.'};
 }
+const NOVA_FILE_ACTS=['move','copy','rename','delete','new_folder'];
 const NOVA_ITEMS={type:'array',items:{type:'string'},description:'The files or folders: paths from the sidebar folder, or their names'};
 /* close_panel's panels: the name, open, close, and what stops it */
 const NOVA_PANELS={
@@ -260,12 +261,29 @@ const NOVA_PANELS={
   machine:{name:'the Machine dropdown',open:()=>!!MC.drop,close:()=>mdClose(true)},
   menu:{name:'the menu',open:()=>!!menu,close:()=>closeMenu(true)}};
 Object.assign(NOVA_TOOLS,{
+  /* file and folder names (fuzzy), or text inside files (kind text; search_in_files before 2026-12-10) */
   search_files:{
-    decl:{name:'search_files',description:"Finds files (or folders) under the sidebar folder by name, fuzzy, and shows them in Helm's search bar.",
-      parameters:{type:'object',properties:{query:{type:'string',description:'The name or part of it'},kind:{type:'string',enum:['file','folder'],description:'file (the default) or folder'}},required:['query']}},
+    decl:{name:'search_files',description:"Finds files or folders by name (fuzzy), or text inside files (kind text), under the sidebar folder, and shows them in Helm's search bar.",
+      parameters:{type:'object',properties:{query:{type:'string',description:'The name or part of it; for text, the text to find (case ignored)'},
+        kind:{type:'string',enum:['file','folder','text'],description:'file (the default), folder, or text inside files'},
+        project:{...NOVA_PROJ,description:'text: only this project'},folder:{type:'string',description:'text: only this folder'}},required:['query']}},
     run:async(a,ctx)=>{
+      const kind=novaStr(a.kind).toLowerCase();
+      /* the text search (search_in_files' old text argument is still read) */
+      if(kind==='text'||(!kind&&!novaStr(a.query)&&novaStr(a.text))){
+        const q=novaStr(a.query||a.text).slice(0,500);if(!q)return{error:'Say what text to look for.'};
+        let dir=spRoot(),where='',scope={type:'root'};
+        if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;dir=m.item;where=' in '+m.label;scope={type:'project',path:m.item};}
+        else if(novaStr(a.folder)){const f=await novaItem(a.folder,'folder',ctx,{root:true});if(f.error)return f;
+          if(!isRoot(f.item.path)){dir=f.item.path;where=' in '+f.label;scope={type:'folder',path:dir};}}
+        const r=await novaGrep({dir,root:spRoot(),query:q,case:false,word:false,regex:false,include:'',exclude:''},ctx);
+        if(r.error)return r;
+        novaShowSearch('content',q,scope);
+        if(!r.files)return{ok:true,said:r.late?'Nothing found'+where+' yet; the search bar goes on searching.':'No file'+where+' has that text.'};
+        const items=[];for(const g of r.groups){for(const l of g.lines){items.push(novaRel(g.path)+':'+l.n+': '+String(l.text).trim().slice(0,120));if(items.length>=10)break;}if(items.length>=10)break;}
+        return{ok:true,said:novaS(r.matches,'match','matches')+(r.capped?' or more':'')+' in '+novaS(r.files,'file','files')+where+(r.late?' so far':''),items,count:r.matches};}
       const q=novaStr(a.query).slice(0,200);if(!q)return{error:'Say what to look for.'};
-      if(a.kind==='folder'){
+      if(kind==='folder'){
         const cs=await novaCands(q,'folder',ctx);if(ctx.cancelled)return novaOff;
         const hit=cs.map(c=>({c,s:novaScore(q,baseName(c.path))})).filter(x=>x.s>=NOVA_GOOD).sort((x,y)=>y.s-x.s||x.c.path.length-y.c.path.length);
         if(!hit.length)return{ok:true,said:'No folder under the sidebar folder is called that.'};
@@ -278,24 +296,8 @@ Object.assign(NOVA_TOOLS,{
       novaShowSearch('names',q);
       if(!r.items?.length)return{ok:true,said:'No file names match that.'};
       return{ok:true,said:novaS(r.total,'file matches','files match')+(r.total>10?'; the best 10:':''),items:r.items.map(x=>novaRel(x.path)),count:r.total};}},
-  search_in_files:{
-    decl:{name:'search_in_files',description:"Finds text inside the files under the sidebar folder (or one project's, or one folder's), and shows the matches in Helm's search bar.",
-      parameters:{type:'object',properties:{text:{type:'string',description:'The text to find (case ignored)'},project:{...NOVA_PROJ,description:'Only this project (optional)'},
-        folder:{type:'string',description:'Only this folder: its path from the sidebar folder, or its name (optional)'}},required:['text']}},
-    run:async(a,ctx)=>{
-      const q=novaStr(a.text).slice(0,500);if(!q)return{error:'Say what text to look for.'};
-      let dir=spRoot(),where='',scope={type:'root'};
-      if(novaStr(a.project)){const m=await novaMatch('project',a.project,null,ctx);if(m.error)return m;dir=m.item;where=' in '+m.label;scope={type:'project',path:m.item};}
-      else if(novaStr(a.folder)){const f=await novaItem(a.folder,'folder',ctx,{root:true});if(f.error)return f;
-        if(!isRoot(f.item.path)){dir=f.item.path;where=' in '+f.label;scope={type:'folder',path:dir};}}
-      const r=await novaGrep({dir,root:spRoot(),query:q,case:false,word:false,regex:false,include:'',exclude:''},ctx);
-      if(r.error)return r;
-      novaShowSearch('content',q,scope);
-      if(!r.files)return{ok:true,said:r.late?'Nothing found'+where+' yet; the search bar goes on searching.':'No file'+where+' has that text.'};
-      const items=[];for(const g of r.groups){for(const l of g.lines){items.push(novaRel(g.path)+':'+l.n+': '+String(l.text).trim().slice(0,120));if(items.length>=10)break;}if(items.length>=10)break;}
-      return{ok:true,said:novaS(r.matches,'match','matches')+(r.capped?' or more':'')+' in '+novaS(r.files,'file','files')+where+(r.late?' so far':''),items,count:r.matches};}},
   open_file:{
-    decl:{name:'open_file',description:'Opens a file under the sidebar folder in a Helm window.',
+    decl:{name:'open_file',description:'Opens a file under the sidebar folder in a Helm window, by its name or path (no search needed first).',
       parameters:{type:'object',properties:{path_or_name:{type:'string',description:'Its path from the sidebar folder, or its name'}},required:['path_or_name']}},
     run:async(a,ctx)=>{
       const m=await novaItem(a.path_or_name,'file',ctx,{verb:'open'});if(m.error)return m;
@@ -320,54 +322,55 @@ Object.assign(NOVA_TOOLS,{
       const sync=s.upstream?(s.ahead?', '+novaS(s.ahead,'commit','commits')+' to push':'')+(s.behind?', '+novaS(s.behind,'commit','commits')+' to pull':''):'';
       return{ok:true,said:m.label+(s.branch?', branch '+s.branch:'')+': '+(n?novaS(n,'changed file','changed files'):'nothing to commit')+sync+'.',
         items:s.ch.map(c=>(W[c.st]||'changed')+': '+novaRel(c.path)),count:n};}},
-  move_items:{
-    decl:{name:'move_items',description:"Moves files or folders into a folder under the sidebar folder. A name already there is kept: the moved one gets a number added.",
-      parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to move them into'}},required:['items','to']}},
-    run:(a,ctx)=>novaTransfer(a,ctx,true)},
-  copy_items:{
-    decl:{name:'copy_items',description:"Copies files or folders into a folder under the sidebar folder. A name already there is kept: the copy gets a number added.",
-      parameters:{type:'object',properties:{items:NOVA_ITEMS,to:{type:'string',description:'The folder to copy them into'}},required:['items','to']}},
-    run:(a,ctx)=>novaTransfer(a,ctx,false)},
-  rename_item:{app:true,
-    decl:{name:'rename_item',description:"Renames a file or folder under the sidebar folder (never over a name that is taken).",
-      parameters:{type:'object',properties:{item:{type:'string',description:'Its path from the sidebar folder, or its name'},new_name:{type:'string',description:'The new name'}},required:['item','new_name']}},
+  /* the sidebar's file actions in one tool (move_items, copy_items, rename_item, new_folder and delete_items before
+     2026-12-10; each action runs as its own tool did): move and copy as a drag (novaTransfer), rename never over a
+     taken name, delete to the Recycle Bin after the user's spoken approval (novaApprove), new_folder at once
+     (novaNewItem). Rename and delete need the Helm app. The old tools' argument names are still read (item, new_name,
+     parent) */
+  files:{
+    decl:{name:'files',description:"Moves, copies, renames or deletes files or folders under the sidebar folder, or makes a new folder. Only delete asks the user's spoken approval; it goes to the Recycle Bin. move, copy: items into the folder to (a taken name: the new one gets a number); copy keeps the original. rename: items[0] to name. new_folder: name, in to, else the front window's project, else the sidebar folder.",
+      parameters:{type:'object',properties:{action:{type:'string',enum:NOVA_FILE_ACTS},items:NOVA_ITEMS,
+        to:{type:'string'},name:{type:'string'}},required:['action']}},
     run:async(a,ctx)=>{
-      const nn=novaStr(a.new_name).slice(0,260);if(!nn)return{error:'Say the new name.'};
-      if(/[\\/]/.test(nn))return{error:'A name has no \\ or / in it. To put it in another folder, move it.'};
-      /* a name Windows refuses is refused before anything is looked up */
-      if(/^[. ]+$|[<>:"|?*\x00-\x1f]|[. ]$/.test(nn))return{error:'Windows does not take that name.'};
-      const m=await novaItem(a.item,'any',ctx,{verb:'rename'});if(m.error)return m;
-      if(ctx.cancelled)return novaOff;
-      if(dialogOpen)return{error:novaBusy};
-      if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
-      const p=m.item.path;
-      if(baseName(p)===nn)return{ok:true,said:'It is called '+nn+' already.'};
-      const taken=await novaEntry(inDir(FS.parent(p),nn));
-      if(taken&&FS.norm(taken.path)!==FS.norm(p))return{error:nn+' is already there. Pick another name.'};
-      if(ctx.cancelled)return novaOff;
-      if(dialogOpen)return{error:novaBusy};
-      if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
-      let x;
-      try{x=await novaTapped(()=>withBusy([deepOp(p)],()=>desktop.helm.rename(p,nn)));}catch(e){return{error:e?.message||String(e)};}
-      const np=x.r;if(!np)return{error:x.tap[x.tap.length-1]||'Nothing was renamed.'};
-      if(np!==p){followMove(p,np);await reloadDir(FS.parent(p));refreshFor(FS.parent(p));}
-      return{ok:true};}},
-  new_folder:{
-    decl:{name:'new_folder',description:"Makes a new folder with a name, at once, never over a taken name: in parent (a folder under the sidebar folder), else the front window's project, else the sidebar folder.",
-      parameters:{type:'object',properties:{parent:{type:'string',description:'The folder to make it in (optional)'},name:{type:'string',description:"The new folder's name"}},required:['name']}},
-    run:(a,ctx)=>novaNewItem('folder',a.name,a.parent,'',ctx)},
-  delete_items:{app:true,
-    decl:{name:'delete_items',description:"Moves files or folders to the Recycle Bin (never deletes for good), after the user's spoken approval.",
-      parameters:{type:'object',properties:{items:NOVA_ITEMS},required:['items']}},
-    run:async(a,ctx)=>{
-      const r=await novaItems(a.items,ctx,'delete');if(r.error)return r;
+      const act=novaStr(a.action).toLowerCase().replace(/[\s-]+/g,'_');
+      if(!NOVA_FILE_ACTS.includes(act))return{error:'Say '+novaOr(NOVA_FILE_ACTS)+'.'};
+      if((act==='rename'||act==='delete')&&!IN_TAURI)return{error:NOVA_APP_ONLY};
+      const items=a.items??a.item;
+      if(act==='move'||act==='copy')return novaTransfer({items,to:a.to},ctx,act==='move');
+      if(act==='new_folder')return novaNewItem('folder',a.name,a.to??a.parent,'',ctx);
+      if(act==='rename'){
+        const l=(Array.isArray(items)?items:[items]).filter(x=>typeof x==='string'&&x.trim());
+        if(l.length>1)return{error:'Rename one item at a time.'};
+        const it=l[0];
+        const nn=novaStr(a.name??a.new_name).slice(0,260);if(!nn)return{error:'Say the new name.'};
+        if(/[\\/]/.test(nn))return{error:'A name has no \\ or / in it. To put it in another folder, move it.'};
+        /* a name Windows refuses is refused before anything is looked up */
+        if(/^[. ]+$|[<>:"|?*\x00-\x1f]|[. ]$/.test(nn))return{error:'Windows does not take that name.'};
+        const m=await novaItem(it,'any',ctx,{verb:'rename'});if(m.error)return m;
+        if(ctx.cancelled)return novaOff;
+        if(dialogOpen)return{error:novaBusy};
+        if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
+        const p=m.item.path;
+        if(baseName(p)===nn)return{ok:true,said:'It is called '+nn+' already.'};
+        const taken=await novaEntry(inDir(FS.parent(p),nn));
+        if(taken&&FS.norm(taken.path)!==FS.norm(p))return{error:nn+' is already there. Pick another name.'};
+        if(ctx.cancelled)return novaOff;
+        if(dialogOpen)return{error:novaBusy};
+        if(renaming)return{error:'A rename is open in the sidebar. Finish it first.'};
+        let x;
+        try{x=await novaTapped(()=>withBusy([deepOp(p)],()=>desktop.helm.rename(p,nn)));}catch(e){return{error:e?.message||String(e)};}
+        const np=x.r;if(!np)return{error:x.tap[x.tap.length-1]||'Nothing was renamed.'};
+        if(np!==p){followMove(p,np);await reloadDir(FS.parent(p));refreshFor(FS.parent(p));}
+        return{ok:true};}
+      /* delete */
+      const r=await novaItems(items,ctx,'delete');if(r.error)return r;
       if(ctx.cancelled)return novaOff;
       if(dialogOpen)return{error:novaBusy};
       const paths=r.items.map(x=>x.path),what=paths.length===1?novaRel(paths[0]):itemsText(paths.length);
       const dirty=novaDirty(paths);if(dirty)return{error:dirty+' has unsaved changes. Save or close it first; nothing was deleted.'};
-      const act='deleting '+novaItemsSay(paths);
-      const g=await novaApprove(ctx,{tool:'delete_items',key:'delete_items|'+paths.map(p=>FS.norm(p)).sort().join('|'),act,
-        words:novaSubject(novaWordsOf(act,[...novaFileWords(paths),'items','files',String(paths.length)]),paths.length)});
+      const say='deleting '+novaItemsSay(paths);
+      const g=await novaApprove(ctx,{tool:'files',key:'files|delete|'+paths.map(p=>FS.norm(p)).sort().join('|'),act:say,
+        words:novaSubject(novaWordsOf(say,[...novaFileWords(paths),'items','files',String(paths.length)]),paths.length)});
       if(g)return g;
       if(dialogOpen)return{error:novaBusy};
       /* to the Recycle Bin with no question (the user approved it); toasts count only while it starts (busy) and its own result (out) */
@@ -382,18 +385,6 @@ Object.assign(NOVA_TOOLS,{
       /* what is still there (it failed): its row shows again */
       novaHoleKeep(paths.filter((q,i)=>left[i]));
       if(!gone)return{error:said||'Nothing was deleted.'};
-      return{ok:true};}},
-  file_view:{
-    decl:{name:'file_view',description:'Switches the open file (the peek, else the file window in front) to its Preview, Edit or Diff view.',
-      parameters:{type:'object',properties:{tab:{type:'string',enum:['preview','edit','diff']}},required:['tab']}},
-    run:async(a,ctx)=>{
-      const n={preview:'Preview',edit:'Edit',diff:'Diff'}[String(a.tab??'').trim().toLowerCase()];if(!n)return{error:'Say preview, edit or diff.'};
-      if(dialogOpen)return{error:novaBusy};
-      const v=peek?peek.v:hkLive(front)&&front.kind==='file'&&!front.mz&&front.view?front.view:null;
-      if(!v)return{error:'No file is open in front.'};
-      await novaWait(v.ready,novaLeft(ctx,5000),ctx);if(ctx.cancelled)return novaOff;
-      if(!(v.tabs?.()||[]).includes(n))return{error:baseName(v.path)+' has no '+n+' view'+(n==='Diff'?': it has no changes since the last commit.':'.')};
-      if(v.tab!==n)v.show(n);
       return{ok:true};}},
   /* what Esc closes, by name (the user: "close the settings window"); windows close with helm_action win.close */
   close_panel:{
@@ -504,7 +495,7 @@ Object.assign(NOVA_TOOLS,{
      novaUsageSay). Never a key or its label: keys by place ("Key 1") */
   nova_usage:{
     decl:{name:'nova_usage',
-      description:"Says how much Gemini Helm used today (since midnight Pacific time, Google's day): talks, minutes and tokens per key and model, any free limit hit today, and Google's free limits (approximate). Google has no way to ask how much is left. Read only, runs at once."},
+      description:"Today's Gemini use in Helm (Google's day, from midnight Pacific): talks, minutes and tokens per key and model, limits hit, and the free limits (approximate). Google cannot say how much is left."},
     run:async(a,ctx)=>{
       const r=await novaUsageRead();
       if(ctx.cancelled)return novaOff;

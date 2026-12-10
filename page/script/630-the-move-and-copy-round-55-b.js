@@ -1,5 +1,5 @@
 /* ---- the move and copy (round 55 B, mockups/round55/b-thread.html + fx.js; the user, 2026-12-09) ----
-   When Nova moves or copies files (move_items, copy_items), a thread of flowing gold dots (round 52 A's look) grows from
+   When Nova moves or copies files (files move and copy), a thread of flowing gold dots (round 52 A's look) grows from
    her and splits in two, one end at the file's row and one at the target folder's row; a copy of the row
    (.nova-ghost.nova-mv, as the black hole's copies) slides along the thread to the folder, shrinking a little, and
    sinks into it: about 1.15 s. A copy slides a translucent twin while the original stays (it glows gold for a moment).

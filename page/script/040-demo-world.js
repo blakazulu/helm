@@ -41,7 +41,7 @@ const INIT={...pre(INIT0,NP),...OTHER},ORIG={...pre(ORIG0,NP),...OTHER,'pixel-no
 const FILES={...INIT};
 const drel=p=>p===DEMO_TOP?'':p.slice(DEMO_TOP.length+1);
 const dfull=r=>r?DEMO_TOP+'/'+r:DEMO_TOP;
-/* empty folders made while the demo runs (Nova's new_folder); a folder with files is known by its files */
+/* empty folders made while the demo runs (Nova's files new_folder); a folder with files is known by its files */
 const DEMO_DIRS=new Set();
 const demoIsDir=r=>r===''||DEMO_DIRS.has(r)||Object.keys(FILES).some(k=>k.startsWith(r+'/'));
 const DEMO_AT={}; /* when a file was made while the demo runs */

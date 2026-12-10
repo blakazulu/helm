@@ -1,5 +1,5 @@
 /* ---- the black hole delete (round 51 A, mockups/round51/a-fly-over.html + fx.js; the user, 2026-12-08) ----
-   When Nova deletes (delete_items, after the spoken approval) she flies to the file's row on a slight arc while
+   When Nova deletes (files delete, after the spoken approval) she flies to the file's row on a slight arc while
    shrinking to 56%, becomes a dark core with a gold accretion ring of her own dots (NOVA.bh, drawn by novaRender), the
    row spirals into her, and she flies home and reforms: 1.65 s, several rows one after another (NOVA_HOLE_STEP apart,
    under 2 s in all). The delete never waits for it: it starts with the delete and only follows it. A copy of the row

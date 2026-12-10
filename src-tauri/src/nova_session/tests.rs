@@ -775,7 +775,7 @@ fn the_act_rules_say_how_nova_acts() {
         "Never say the phrase as the user's.",
         "Ask for one approval at a time: when several actions need approval, ask for them one after another.",
         // the eval's misses (2026-12-09)
-        "To copy, call copy_items, never move_items: the original stays.",
+        "To copy, call files with action copy, never move: the original stays.",
         "To continue Claude's last conversation in a project, call resume_claude with that project.",
         "A question about how to do something in Helm (\"how do I open a terminal?\") is answered in words, without acting.",
     ] {

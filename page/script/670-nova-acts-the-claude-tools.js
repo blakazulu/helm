@@ -164,9 +164,9 @@ Object.assign(NOVA_TOOLS,{
       const t=createTerm({cwd,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});bringToFront(t);ping(t);
       return{ok:true,said:'Opened a terminal in '+label+'.'};}},
   resume_claude:{
-    decl:{name:'resume_claude',description:"Reopens past Claude Code sessions, each in its own window (one already open comes to the front), of one project or of all projects. The newest if neither which nor count is given.",
-      parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Project name (optional; all projects if not given)'},
-        which:{type:'array',items:{type:'string'},description:'Which sessions (optional): numbers as recent_sessions numbers them ("2" is the one before the newest), or words of a title'},
+    decl:{name:'resume_claude',description:"Reopens past Claude Code sessions, each in its own window, of one project or all. The newest if neither which nor count is given.",
+      parameters:{type:'object',properties:{project:{...NOVA_PROJ,description:'Optional; all projects if left out'},
+        which:{type:'array',items:{type:'string'},description:'Optional: numbers as recent_sessions gives them ("2" is the one before the newest), or words of a title'},
         count:{type:'integer',description:'Resume the newest this many (1 to 8)'}}}},
     run:async(a,ctx)=>{
       let top=null,where='';
@@ -206,8 +206,8 @@ Object.assign(NOVA_TOOLS,{
       const already=!open.length?'':' '+(open.length===1?'One was':open.length+' were')+' already open.';
       return{ok:true,said:(go.length===1?'Resumed '+novaSessName(go[0].s).slice(0,60)+'.':'Resumed '+go.length+' sessions.')+already};}},
   send_to_claude:{
-    decl:{name:'send_to_claude',description:'When the user says to write, type, tell, ask or send something to Claude: types it into a Claude window that is already open (also one open_claude just opened) and presses Enter. Only when Claude is idle at its input box; never answers its questions.',
-      parameters:{type:'object',properties:{target:{type:'string',description:'Which Claude window (optional): its project, its id from list_windows ("w3") or "window 2". Leave out for the front or only one'},instructions:{type:'string',description:'What to tell Claude, in the user\'s words'}},required:['instructions']}},
+    decl:{name:'send_to_claude',description:'When the user says to write, type, tell, ask or send something to Claude: types it into a Claude window that is already open (also one open_claude just opened) and presses Enter, once Claude is idle. Never answers its questions.',
+      parameters:{type:'object',properties:{target:{type:'string',description:'Optional: a project, an id from list_windows ("w3") or "window 2"; left out, the front or only one'},instructions:{type:'string',description:'What to tell Claude, in the user\'s words'}},required:['instructions']}},
     run:async(a,ctx)=>{
       const text=novaClean(a.instructions);if(!text)return{error:'Say what to send.'};
       const w=await novaWindow(a.target,ctx);if(w.error)return w;const t=w.item;

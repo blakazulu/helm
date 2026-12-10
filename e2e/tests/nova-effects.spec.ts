@@ -6,7 +6,7 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
  * Nova's effects on the screen. The black hole delete (round 51 A, mockups/round51/a-fly-over.html; the user,
- * 2026-12-08): when Nova deletes (delete_items, after the spoken approval) she flies to the file's row, becomes a black
+ * 2026-12-08): when Nova deletes (files delete, after the spoken approval) she flies to the file's row, becomes a black
  * hole, swallows a copy of the row (.nova-ghost) and flies home. The delete never waits for it. NOVA.fx is the run now
  * ({kind:'hole'|'fade', from:'nova'|'button'|'here'|'row', t, n}), NOVA.fxLast the last one and NOVA.fxN how many ran;
  * NOVA.bh the black hole's amount on the swarm. The demo has no delete, so its tests play the effect through the
@@ -24,7 +24,7 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * how much she brightens as they land. Reduced motion: no run, the window only fades (NOVA.fxLast {from:'window', rm}).
  * The user's own close is Helm's as before. Both worlds close through the real tools, so no hook is needed.
  *
- * The search ripple (round 56 B, mockups/round56/b-ripple.html): Nova's search_files and search_in_files open the search
+ * The search ripple (round 56 B, mockups/round56/b-ripple.html): Nova's search_files (by name or text) opens the search
  * bar; its rows are there when she answers, and the run (NOVA.fx {kind:'search', from, mode, n, land, rm}) starts with
  * them: a thread from her steps down the rows 40 ms apart, each lands (opacity, translate) and rings (--hl). Reduced
  * motion: only the top row's highlight. The failure scatter (round 57 B, mockups/round57/b-scatter.html): an error
@@ -82,12 +82,12 @@ test.describe('Nova effects: the black hole delete (app)', { tag: ['@app', '@nov
     const before = await place(page);
     const n0 = await js<number>(page, 'NOVA.fxN');
 
-    const del = { items: ['nova-fx/' + name] };
-    await heard(page, (await run(page, 'delete_items', del)).phrase!);
+    const del = { action: 'delete', items: ['nova-fx/' + name] };
+    await heard(page, (await run(page, 'files', del)).phrase!);
     // the answer comes once the file is in the Recycle Bin, while the effect still plays (it never holds the delete up)
     const r = await js<{ a: Answer; fx: { kind: string; from: string; n: number; t: number; dur: number } | null; ghosts: number; canvas: boolean }>(
       page,
-      `(async()=>{const a=await novaRunTool('delete_items',${JSON.stringify(del)});const E=NOVA.fx;
+      `(async()=>{const a=await novaRunTool('files',${JSON.stringify(del)});const E=NOVA.fx;
         return{a,fx:E&&{kind:E.kind,from:E.from,n:E.n,t:E.t,dur:E.dur},ghosts:document.querySelectorAll('.row.nova-ghost').length,canvas:!!document.querySelector('canvas.nova-hole')}})()`,
     );
     expect(r.a).toEqual({ ok: true });
@@ -527,7 +527,7 @@ test.describe('Nova effects: the close into Nova (demo)', { tag: ['@demo', '@nov
 
 /**
  * The move and copy (round 55 B, mockups/round55/b-thread.html; the user, 2026-12-09): when Nova moves or copies files
- * (move_items, copy_items), a thread of gold dots from her (hidden: from NOVA AI) splits to the file's row and the
+ * (files move and copy), a thread of gold dots from her (hidden: from NOVA AI) splits to the file's row and the
  * target folder's row, and a copy of the row (.nova-ghost.nova-mv) slides along it into the folder; a copy keeps the
  * original row. The files move at once; the run only follows. NOVA.fx {kind:'move'|'copy', from:'nova'|'button'|'row',
  * n, rm, gs:[{d}], to, dur}. Reduced motion: no thread, the row fades out (a copy keeps it) and fades in at the target
@@ -555,10 +555,10 @@ const moveNow = (page: Page) =>
     "(E=>E&&{kind:E.kind,from:E.from,n:E.n,rm:E.rm,d:E.gs.map(g=>Math.round(g.d*100)/100),t:E.t,dur:E.dur,to:E.to,canvas:document.querySelector('canvas.nova-move')?.className??null,ghosts:document.querySelectorAll('.row.nova-ghost.nova-mv').length})(NOVA.fx)",
   );
 /** Starts a move or copy by Nova and reads its answer and the run right after it. */
-const moveRun = (page: Page, tool: 'move_items' | 'copy_items', files: string[], dest: string) =>
+const moveRun = (page: Page, action: 'move' | 'copy', files: string[], dest: string) =>
   js<{ a: Answer; fx: Awaited<ReturnType<typeof moveNow>> }>(
     page,
-    `(async()=>{const a=await novaRunTool(${JSON.stringify(tool)},${JSON.stringify({ items: files, to: dest })});const E=NOVA.fx;
+    `(async()=>{const a=await novaRunTool('files',${JSON.stringify({ action, items: files, to: dest })});const E=NOVA.fx;
       return{a,fx:E&&{kind:E.kind,from:E.from,n:E.n,rm:E.rm,d:E.gs.map(g=>Math.round(g.d*100)/100),t:E.t,dur:E.dur,to:E.to,
         canvas:document.querySelector('canvas.nova-move')?.className??null,ghosts:document.querySelectorAll('.row.nova-ghost.nova-mv').length}}})()`,
   );
@@ -589,7 +589,7 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
       .toBeGreaterThan(2100);
     const r = await js<{ a: Answer; kind: string | null }>(
       page,
-      `(async()=>{const a=await novaRunTool('move_items',${JSON.stringify({ items: ['nova-mv/' + name], to: 'nova-mv/dest' })});return{a,kind:NOVA.fx?.kind??null}})()`,
+      `(async()=>{const a=await novaRunTool('files',${JSON.stringify({ action: 'move', items: ['nova-mv/' + name], to: 'nova-mv/dest' })});return{a,kind:NOVA.fx?.kind??null}})()`,
     );
     expect(r.a).toEqual({ ok: true });
     // the move is done when Nova answers; the effect plays on (or has just ended on a slow machine)
@@ -618,7 +618,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     const [a] = pick!.files, dest = pick!.dest, moved = into(dest, a);
     const before = await place(page);
     const n0 = await js<number>(page, 'NOVA.fxN');
-    const r = await moveRun(page, 'move_items', [a], dest);
+    const r = await moveRun(page, 'move', [a], dest);
     expect(r.a).toEqual({ ok: true });
     // the file moved at once; the effect only follows
     expect(await inFiles(page, a)).toBe(false);
@@ -645,7 +645,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     await novaReady(page, true);
     const pick = await pickMove(page, 1);
     const [a] = pick!.files, dest = pick!.dest, copied = into(dest, a);
-    const r = await moveRun(page, 'copy_items', [a], dest);
+    const r = await moveRun(page, 'copy', [a], dest);
     expect(r.a).toEqual({ ok: true });
     expect(await inFiles(page, a)).toBe(true);
     expect(await inFiles(page, copied)).toBe(true);
@@ -666,7 +666,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     await novaReady(page, true);
     const pick = await pickMove(page, 3);
     expect(pick).toBeTruthy();
-    const r = await moveRun(page, 'move_items', pick!.files, pick!.dest);
+    const r = await moveRun(page, 'move', pick!.files, pick!.dest);
     expect(r.a).toEqual({ ok: true });
     for (const f of pick!.files) {
       expect(await inFiles(page, f)).toBe(false);
@@ -690,7 +690,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
       const before = await place(page);
       let pick = await pickMove(page, 1);
       const [a] = pick!.files;
-      const r = await moveRun(page, 'move_items', [a], pick!.dest);
+      const r = await moveRun(page, 'move', [a], pick!.dest);
       expect(r.a).toEqual({ ok: true });
       expect(r.fx).toMatchObject({ kind: 'move', from: 'row', rm: true, n: 1, canvas: null, ghosts: 1 });
       expect(await js<string>(page, `rowFor(${JSON.stringify(a)})?.parentElement.style.opacity??'gone'`)).toMatch(/^(0|gone)$/);
@@ -701,7 +701,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
       // a copy only fades in at the target: the original stays as it is
       pick = await pickMove(page, 1);
       const [b] = pick!.files;
-      const c = await moveRun(page, 'copy_items', [b], pick!.dest);
+      const c = await moveRun(page, 'copy', [b], pick!.dest);
       expect(c.fx).toMatchObject({ kind: 'copy', from: 'row', rm: true, canvas: null, ghosts: 1 });
       expect(await rowShown(page, b)).toBe(true);
       await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 3000 }).toBe(true);
@@ -717,7 +717,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     const { page } = preview;
     await novaReady(page, false);
     let pick = await pickMove(page, 1);
-    const r = await moveRun(page, 'copy_items', pick!.files, pick!.dest);
+    const r = await moveRun(page, 'copy', pick!.files, pick!.dest);
     expect(r.a).toEqual({ ok: true });
     expect(r.fx).toMatchObject({ kind: 'copy', from: 'button', canvas: 'nova-move top' });
     // it starts at the button: the thread's first point is within a few px of the button's middle
@@ -729,7 +729,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     // a show while a move plays ends it at once: the row is gone, the folder opens with it
     pick = await pickMove(page, 1);
     const [a] = pick!.files;
-    expect((await moveRun(page, 'move_items', [a], pick!.dest)).fx).toMatchObject({ kind: 'move', from: 'button' });
+    expect((await moveRun(page, 'move', [a], pick!.dest)).fx).toMatchObject({ kind: 'move', from: 'button' });
     await js(page, 'novaShow(true);true');
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'button', rows: 1, rm: false, cut: true });
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
@@ -745,7 +745,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     const [a] = pick!.files;
     await js(page, 'setHidden(true);true');
     try {
-      const r = await moveRun(page, 'move_items', [a], pick!.dest);
+      const r = await moveRun(page, 'move', [a], pick!.dest);
       expect(r.a).toEqual({ ok: true });
       expect(r.fx).toBeNull();
       expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'button', rows: 0, rm: false, cut: false });
@@ -758,7 +758,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
   });
 });
 
-/** Nova's search (search_files, search_in_files) and, in the same task as its answer, the search bar's rows and the run. */
+/** Nova's search (search_files: names, or text with kind text) and, in the same task as its answer, the search bar's rows and the run. */
 const searchRun = (page: Page, name: string, args: unknown) =>
   js<{ a: Answer; open: boolean; rows: number; fx: { kind: string; from: string; mode: string; n: number; land: boolean; rm: boolean; canvas: string | null } | null }>(
     page,
@@ -812,7 +812,7 @@ test.describe('Nova effects: the search ripple (demo)', { tag: ['@demo', '@nova'
     expect(await js<number>(page, "[...SP.nl.querySelectorAll('.sp-nr')].filter(r=>getComputedStyle(r).opacity==='1').length")).toBe(r.rows);
     // search in files too: the matches' rows ripple (they come in a frame later, streamed)
     const n0 = await js<number>(page, 'NOVA.fxN');
-    const c = await searchRun(page, 'search_in_files', { text: 'import' });
+    const c = await searchRun(page, 'search_files', { query: 'import', kind: 'text' });
     expect(c.a.ok).toBe(true);
     await expect.poll(() => js<number>(page, 'NOVA.fxN'), { timeout: 4000 }).toBe(n0 + 1);
     expect(await js(page, 'NOVA.fxLast')).toMatchObject({ kind: 'search', from: 'nova', mode: 'content', rm: false, cut: false });

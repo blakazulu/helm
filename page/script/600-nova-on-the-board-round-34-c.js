@@ -58,10 +58,10 @@ Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null
   fxW:null,fxShim:0,point:(...a)=>novaPointHook(...a),send:(...a)=>novaSendHook(...a),
   /* round 54 A: the close into Nova: how much she brightens as the dots arrive (bright, 0 to 1), the windows closed in
      this task and not yet started (clP), whether their start is queued (clT), reduced-motion fades in this task (clRm).
-     Round 55 B: the move and copy (novaMove, kinds 'move' and 'copy') use fx, fxW and bright too; move_items and
-     copy_items run in both worlds, so they need no hook. Round 56 B: the search ripple (kind 'search') uses fx, fxW and
-     bright too; srWant notes that Nova's search opened the bar (its first rows start the run); search_files and
-     search_in_files run in both worlds, so they need no hook */
+     Round 55 B: the move and copy (novaMove, kinds 'move' and 'copy') use fx, fxW and bright too; files move and
+     copy run in both worlds, so they need no hook. Round 56 B: the search ripple (kind 'search') uses fx, fxW and
+     bright too; srWant notes that Nova's search opened the bar (its first rows start the run); search_files (names
+     and text) runs in both worlds, so they need no hook */
   bright:0,clP:null,clT:false,clRm:0,srWant:null,
   /* round 57 B: the failure scatter (novaFail), outside the queue: its run (ff), how many ran and the last one (ffN,
      ffLast; tests), and what it does to the swarm this frame: the warm tint (tint), the drift outward (spread) and

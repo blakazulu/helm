@@ -33,15 +33,9 @@ pub const TOOL_NAMES: &[&str] = &[
     "send_to_claude",
     "claude_status",
     "search_files",
-    "search_in_files",
     "open_file",
     "project_status",
-    "move_items",
-    "copy_items",
-    "rename_item",
-    "new_folder",
-    "delete_items",
-    "file_view",
+    "files",
     "nova_settings",
     "nova_usage",
     "list_windows",
@@ -453,7 +447,7 @@ mod tests {
     #[test]
     fn every_page_tool_is_a_log_word() {
         let names = page_tool_names();
-        for want in ["helm_action", "list_windows", "close_panel", "nova_settings", "delete_items", "ship", "scripts", "media"] {
+        for want in ["helm_action", "list_windows", "close_panel", "nova_settings", "files", "ship", "scripts", "media"] {
             assert!(names.iter().any(|n| n == want), "the scan did not find {want}: {names:?}");
         }
         let missing: Vec<&String> = names.iter().filter(|n| tool_word(n) == "other").collect();
