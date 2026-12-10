@@ -251,7 +251,7 @@ test.describe('Nova sees and uses Helm (demo)', { tag: ['@demo', '@nova', '@dial
     // the user's own click on the item runs at once, as ever
     await js(page, "(()=>{const r=[...document.querySelectorAll('#tree .row')].find(r=>r.dataset.path?.endsWith('/seed.js'));r.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:200,clientY:200}));return true})()");
     await expect.poll(() => js<boolean>(page, "!!menu&&!!menu.querySelector('[data-mid=\"file.run\"]')")).toBe(true);
-    await page.locator('.menu [data-mid="file.run"]').click();
+    await page.locator('.menu.on [data-mid="file.run"]').click();
     await expect.poll(terms).toBe(n + 2);
     expect(await js<boolean>(page, '!NAP.apr')).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
