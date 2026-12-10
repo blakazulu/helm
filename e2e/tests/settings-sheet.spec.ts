@@ -670,6 +670,18 @@ bodies.push(['the board behind is inert, a closing sheet reopens in place, and t
       expect(errors).toEqual([]);
 }]);
 
+bodies.push(["hkCheck takes nova.chime's default", async (page, errors) => {
+      await ready(page);
+      // Ctrl+Shift+; is free: no other shortcut, a key Helm can bind, and nothing a terminal needs
+      expect(await read<object>(page, "hkCheck('nova.chime','Ctrl+Shift+Semicolon')")).toEqual({});
+      expect(await read<string>(page, "hkItem('nova.chime').def")).toBe('Ctrl+Shift+Semicolon');
+      expect(await read<string>(page, "hkTermNeeds('Ctrl+Shift+Semicolon')")).toBe('');
+      expect(await read<boolean>(page, "HK_CODE.test('Semicolon')")).toBe(true);
+      // another shortcut cannot take it
+      expect(await read<string>(page, "hkCheck('win.new','Ctrl+Shift+Semicolon').err||''")).toBe("Ctrl+Shift+; is taken: Nova's chime on or off. Pick other keys");
+      expect(errors).toEqual([]);
+}]);
+
 test.describe('settings sheet (app)', { tag: ['@app', '@settings'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));

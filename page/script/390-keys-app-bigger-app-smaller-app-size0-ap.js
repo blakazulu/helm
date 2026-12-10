@@ -61,6 +61,8 @@ const HK_RUN={
   'nova.talk':()=>novaTalkKey(),
   /* keys: nova.dock */
   'nova.dock':()=>nsDockKey(),
+  /* keys: nova.chime */
+  'nova.chime':()=>nsChimeKey(),
   /* The fixed keys' actions that need no input, here so Nova runs them too (helm_action; "Nova acts" below). Their
      key handlers call them and keep their own "keys:" comments; ones that act on what has the keys (a file view, the
      preview window) use the peek or the front window here. A failure toasts, as from the keys (Nova says the toast) */

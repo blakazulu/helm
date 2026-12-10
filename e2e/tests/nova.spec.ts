@@ -105,7 +105,7 @@ async function studioShows(page: Page) {
   await expect(board.locator('.pf-row .lb')).toContainText(['Show Nova on the board', 'Show what you and Nova say']);
   await expect(board.locator('[data-sw=novaCaps]')).toHaveAttribute('aria-checked', 'true');
   // the four lower groups, one line each
-  await expect(page.locator('.prefs .nv-low [data-nv-fh] .ft')).toHaveText(['Listening', 'On the board', 'Google AI keys', "Today's Gemini use"]);
+  await expect(page.locator('.prefs .nv-low [data-nv-fh] .ft')).toHaveText(['Listening', 'On the board', 'Tell me when it is done', 'Google AI keys', "Today's Gemini use"]);
   await expect(page.locator('.prefs [data-nv-dev=mic] option').first()).toHaveText('Default');
   // the voice no longer "comes in the next update"
   expect(await js<boolean>(page, "document.body.innerText.includes('next update')")).toBe(false);

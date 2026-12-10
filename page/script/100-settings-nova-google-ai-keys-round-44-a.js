@@ -133,7 +133,7 @@ function novaKeysOpen(){
    group), the try-out row (the phrase, what plays, Hear it), Voice and Personality side by side, and four folded groups with a
    one-line summary each (Listening, On the board, Google AI keys, Today's Gemini use; one open at a time, NOVA.low).
    Draft and Apply: a pick changes only NOVA.edit (the fields the user touched: voice, persona, humor, custom, mic, speaker,
-   wake, show, caps). The draft is what is in use (novaInUse: the saved prefs, the wake switch, SET.novaShow, SET.novaCaps)
+   wake, show, caps, and Tell me when it is done's done, chime, dnd, quiet, qfrom, qto: SET.novaDone and the rest). The draft is what is in use (novaInUse: the saved prefs, the wake switch, SET.novaShow, SET.novaCaps)
    with NOVA.edit on top, so a change from outside (the right-click menu, NOVA AI, Nova's nova_settings, app.nova) shows at
    once in every field the user did not touch, and a touched field keeps its draft value. Apply (novaApplyDraft) saves the
    prefs once, sets the switches and, during a talk, asks Rust for one restyle (a voice change speaks her line, a style-only
@@ -172,7 +172,12 @@ const NOVA_PLAY='<svg class="gp" viewBox="0 0 12 12" aria-hidden="true"><path d=
 const NOVA_CHEV='<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 /* the fields of the draft: label (the bar, the question) and group (the purple dots on the folds) */
 const NOVA_F={voice:['Voice','voice'],persona:['Personality','persona'],humor:['Humor','persona'],custom:['Own words','persona'],
-  wake:['Wake on Hey Nova','listen'],mic:['Microphone','listen'],speaker:['Speaker','listen'],show:['Show Nova on the board','board'],caps:['Captions','board']};
+  wake:['Wake on Hey Nova','listen'],mic:['Microphone','listen'],speaker:['Speaker','listen'],show:['Show Nova on the board','board'],caps:['Captions','board'],
+  done:['When a Claude session finishes','tell'],chime:['Chime','tell'],dnd:['Do not disturb','tell'],quiet:['Quiet hours','tell'],qfrom:['Quiet from','tell'],qto:['Quiet to','tell']};
+/* Tell me when it is done (slice 3, Task 7): the choices of what happens when a Claude session finishes, and the quiet
+   hours' times, every 30 minutes */
+const NOVA_DONE=[['chime','Chime and glow'],['speak','Speak'],['off','Nothing']];
+const NOVA_HM=Array.from({length:48},(_,i)=>String(Math.floor(i/2)).padStart(2,'0')+(i%2?':30':':00'));
 const NOVA_STYLE=['voice','persona','humor','custom'];
 /* prefsState (the app): '' not read yet, 'reading', 'read', 'failed'. Until it is 'read' the page takes no picks and
    applies nothing, so the saved prefs are never overwritten with the defaults it shows meanwhile */
@@ -199,7 +204,9 @@ const novaPName=id=>(NOVA_PERSONAS.find(p=>p.id===id)||NOVA_PERSONAS[0]).name;
 function novaInUse(){
   const p=novaPrefs();
   return {voice:p.voice,persona:p.persona,humor:p.humor,custom:p.custom,mic:p.mic,speaker:p.speaker,
-    wake:IN_TAURI?!!NWK.on:false,show:SET.novaShow!==false,caps:SET.novaCaps!==false};
+    wake:IN_TAURI?!!NWK.on:false,show:SET.novaShow!==false,caps:SET.novaCaps!==false,
+    done:dgDone(),chime:SET.novaChime!==false,dnd:SET.novaDnd===true,quiet:SET.novaQuiet===true,
+    qfrom:dgHmText(SET.novaQFrom,'22:00'),qto:dgHmText(SET.novaQTo,'07:00')};
 }
 /* the fields of `edit` that differ from `use`, in NOVA_F's order */
 const novaDiff=(use,edit)=>Object.keys(NOVA_F).filter(k=>Object.hasOwn(edit,k)&&edit[k]!==use[k]);
@@ -207,7 +214,8 @@ const novaDraft=()=>({...novaInUse(),...NOVA.edit});
 const novaChanged=()=>novaDiff(novaInUse(),NOVA.edit);
 /* a value as the bar and the question say it */
 const novaValText=(k,v)=>k==='voice'?novaVName(v):k==='persona'?novaPName(v):k==='humor'?NOVA_HUMOR[v].toLowerCase():k==='custom'?'edited':
-  (k==='mic'||k==='speaker')?(v||'Default'):(v?'on':'off');
+  (k==='mic'||k==='speaker')?(v||'Default'):k==='done'?(NOVA_DONE.find(x=>x[0]===v)||NOVA_DONE[0])[1].toLowerCase():
+  (k==='qfrom'||k==='qto')?String(v):(v?'on':'off');
 /* a pick: into the draft only (back to what is in use: out of it). Voice, personality and humor warm their sample */
 function novaEdit(k,v){
   if(!Object.hasOwn(NOVA_F,k))return;
@@ -234,7 +242,11 @@ function novaApplyDraft(){
       saved=await novaPrefsSave();if(!saved)Object.assign(novaPrefs(),was);}
     if(saved&&pk.some(k=>NOVA_STYLE.includes(k))&&IN_TAURI&&NOVA.live)novaRestyleSend();
     if(ch.includes('wake'))await novaWakeSet(d.wake);
-    if(ch.includes('show')||ch.includes('caps')){if(ch.includes('show'))SET.novaShow=d.show;if(ch.includes('caps'))SET.novaCaps=d.caps;applySettings(true);}
+    /* the chime as the card's bell and the key set it (dgChimeSet), so all three stay in step */
+    if(ch.includes('chime'))dgChimeSet(d.chime,'settings');
+    const sk={show:'novaShow',caps:'novaCaps',done:'novaDone',dnd:'novaDnd',quiet:'novaQuiet',qfrom:'novaQFrom',qto:'novaQTo'};
+    const sc=ch.filter(k=>Object.hasOwn(sk,k));
+    if(sc.length){for(const k of sc)SET[sk[k]]=d[k];applySettings(true);}
     const left=novaChanged();for(const k of ch)if(!left.includes(k))delete NOVA.edit[k];
     NOVA.doneCh=ch.filter(k=>!left.includes(k));
     if(left.length)toast('Could not apply: '+left.map(k=>NOVA_F[k][0]).join(', ')+'. It stays in your changes.',5000);
@@ -300,6 +312,15 @@ function novaPageHTML(){
     `<div class="pf-row" data-nv-row="speaker"><div class="lb">Speaker<span data-nv-mk></span></div><select data-nv-dev="speaker" aria-label="Speaker"${ok?'':' disabled'}>${novaDevOpts('speaker')}</select></div>`+
     `<div class="pf-row"><div class="lb"><small>${IN_TAURI?'Nova lists the devices Windows has now.':'The demo has no audio devices.'}</small></div>${IN_TAURI?'<button class="mini" data-act="nova-devices">Detect again</button>':''}</div></div>`;
   const board=`<div class="pf-card">${novaSwRow('show','novaShow','Show Nova on the board','',hkAttrs('app.nova','Show Nova on the board'))}${novaSwRow('caps','novaCaps','Show what you and Nova say','Captions under Nova while you talk')}</div>`;
+  const qOpts=NOVA_HM.map(t=>`<option value="${t}">${t}</option>`).join('');
+  const tell=`<div class="pf-card"><div class="pf-row top" data-nv-row="done"><div class="lb">When a Claude session finishes<span data-nv-mk></span><small>In a talk Nova says it, unless this is Nothing. Speak outside a talk uses one Gemini request each time.</small></div>`+
+    `<select data-nv-sel="done" aria-label="When a Claude session finishes">${NOVA_DONE.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select></div>`+
+    `${novaSwRow('chime','novaChime','Chime','For timers, reminders and finished sessions',hkAttrs('nova.chime','Chime'))}`+
+    `${novaSwRow('dnd','novaDnd','Do not disturb','No chime and no voice. The glow and the digest stay.')}`+
+    `${novaSwRow('quiet','novaQuiet','Quiet hours','No chime and no voice between these times.')}`+
+    `<div class="pf-row" data-nv-row="qfrom"><div class="lb">From<span data-nv-mk></span></div><select data-nv-sel="qfrom" aria-label="Quiet hours from">${qOpts}</select></div>`+
+    `<div class="pf-row" data-nv-row="qto"><div class="lb">To<span data-nv-mk></span></div><select data-nv-sel="qto" aria-label="Quiet hours to">${qOpts}</select></div>`+
+    `<div class="pf-row"><div class="lb"><small>Nova also says due timers and reminders aloud, in a talk or outside one. Outside a talk each one uses one Gemini request.</small></div></div></div>`;
   const keys=`<p class="nv-kn">Key actions happen at once. They are not part of Apply.</p><div class="pf-card"><div data-out="novaKeys">${novaKeysHTML()}</div>${novaAddHTML(false)}`+
     `<div class="nova-msg${NOVA.kcls?' '+NOVA.kcls:''}" data-out="novaMsg" role="status">${esc(NOVA.kmsg)}</div>`+
     `<div class="pf-row top"><div class="lb"><small>Free from AI Studio. Kept in ${IN_TAURI?'':'the Helm app, in '}Windows Credential Manager. Nova uses the next key only when one stops working, never to go past Google's daily free limit. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div>`+
@@ -311,7 +332,7 @@ function novaPageHTML(){
     `<span class="nv-who" data-nv="who"></span><button class="nv-hear" data-act="nova-hear"><span class="nv-play">${NOVA_PLAY}</span><span class="hl">Hear it</span><span class="nv-pg"></span></button></div></div>`+
     `<p class="nv-err" data-nv="err" role="status" hidden>Could not read Nova's settings, so nothing here can change yet. <button class="mini" data-act="nova-reread">Try again</button></p>`+
     `<div class="nv-vp${ok?'':' wait'}" data-nv="cols">${novaFoldHTML('voice','Voice',voice,{open:true,hideOpen:true,hint:'how Nova sounds'})}${novaFoldHTML('persona','Personality',persona,{open:true,hideOpen:true,hint:'how Nova talks'})}</div>`+
-    `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}`+
+    `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}`+
     `${novaFoldHTML('keys','Google AI keys',keys,{open:low('keys'),dot:false,hint:'act at once'})}${novaFoldHTML('usage',"Today's Gemini use",usage,{open:low('usage'),dot:false})}</div></div>`;
 }
 /* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group */
@@ -337,6 +358,7 @@ const NOVA_SUM={
   voice:d=>novaVName(d.voice),persona:d=>novaPName(d.persona)+', humor '+NOVA_HUMOR[d.humor].toLowerCase(),
   listen:d=>`Hey Nova ${d.wake?'on':'off'}. Mic: ${String(d.mic||'Default').replace(/ \(.*/,'')}. Speaker: ${String(d.speaker||'Default').replace(/ \(.*/,'')}.`,
   board:d=>`Nova ${d.show?'shown':'hidden'}, captions ${d.caps?'on':'off'}.`,
+  tell:d=>(NOVA_DONE.find(x=>x[0]===d.done)||NOVA_DONE[0])[1]+(d.dnd?', do not disturb':'')+(d.quiet?`, quiet ${d.qfrom} to ${d.qto}`:''),
   keys:()=>!NOVA.keys?'':NOVA.keys.length?`${NOVA.keys.length} ${NOVA.keys.length===1?'key':'keys'}, ${NOVA.keys[0].label} used first.`:'No key yet.',
   usage:()=>{const r=NOVA.usage;if(!r||(IN_TAURI&&NOVA.usageErr))return '';return (r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+'.':'Nothing yet today.')+' Resets in '+novaMins(Math.max(0,r.reset_at-r.now))+'.';}};
 const novaMark=(el,use,pick)=>{const m=el.querySelector('[data-nv-mk]');if(!m)return;const h=pick?'<span class="nv-mk draft">Not applied yet</span>':use?'<span class="nv-mk use">In use</span>':'';if(m.innerHTML!==h)m.innerHTML=h;};
@@ -362,10 +384,12 @@ function novaPaint(){
   if(who)who.textContent=!ok?(NOVA.prefsState==='failed'?'':"Reading Nova's settings..."):`${novaVName(d.voice)}, ${novaPName(d.persona)}, humor ${NOVA_HUMOR[d.humor].toLowerCase()}`+(ch.some(k=>NOVA_STYLE.includes(k))?' (not applied yet)':'');
   for(const h of el.querySelectorAll('[data-act=nova-hear]')){h.disabled=!key;h.title=key?'Plays the voice and personality picked here, applied or not':'Samples need a Google AI key';}
   /* the switches and pickers of the lower groups show the draft */
-  for(const b of el.querySelectorAll('[data-nv-row] [data-sw]')){const k={novaShow:'show',novaCaps:'caps',novaWake:'wake'}[b.dataset.sw];if(k)b.setAttribute('aria-checked',String(!!d[k]));}
+  for(const b of el.querySelectorAll('[data-nv-row] [data-sw]')){const k={novaShow:'show',novaCaps:'caps',novaWake:'wake',novaChime:'chime',novaDnd:'dnd',novaQuiet:'quiet'}[b.dataset.sw];if(k)b.setAttribute('aria-checked',String(!!d[k]));}
   for(const r of el.querySelectorAll('[data-nv-row]')){const k=r.dataset.nvRow,c=ok&&ch.includes(k);novaMark(r,false,c);}
   for(const s of el.querySelectorAll('[data-nv-dev]')){const h=novaDevOpts(s.dataset.nvDev);if(s._opts!==h){s._opts=h;s.innerHTML=h;}
     const v=d[s.dataset.nvDev]??'';if(s.value!==v)s.value=v;s.disabled=!ok;}
+  /* Tell me when it is done: the mode and the quiet hours' times (off while quiet hours are off) */
+  for(const s of el.querySelectorAll('[data-nv-sel]')){const k=s.dataset.nvSel,v=String(d[k]??'');if(s.value!==v)s.value=v;s.disabled=k!=='done'&&!d.quiet;}
   for(const x of el.querySelectorAll('[data-nv-dot]'))x.classList.toggle('has',groups.has(x.dataset.nvDot));
   for(const x of el.querySelectorAll('[data-nv-sum]')){const t=NOVA_SUM[x.dataset.nvSum]?.(d)||'';if(x.textContent!==t)x.textContent=t;}
   novaWakePaint();novaStripPaint();novaPlayPaint();novaBarPaint(ch);

@@ -29,7 +29,8 @@ async function reset(page: Page) {
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
     if(globalThis.__nc){nsChime=__nc;delete globalThis.__nc;}
-    clearTimeout(DG.gT);DG.gT=0;DG.batch=[];delete SET.novaDone;
+    clearTimeout(DG.gT);DG.gT=0;DG.batch=[];delete SET.novaDone;SET.novaDnd=false;SET.novaQuiet=false;SET.novaQFrom='22:00';SET.novaQTo='07:00';
+    if(globalThis.__dq0){dgQueue=__dq0;delete globalThis.__dq0;}
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
     if(globalThis.__cue0){desktop.helm.novaCue=__cue0;delete globalThis.__cue0;}
     if(globalThis.__say0){desktop.helm.novaSay=__say0;delete globalThis.__say0;}
@@ -998,6 +999,69 @@ bodies.push(['do not disturb keeps the glow and the line and drops the chime', a
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['quiet hours across midnight hold the chime and the voice', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // minutes of the local day; from===to is never quiet; a range wraps past midnight
+    const q = (m: number, f: number, t: number) => js<boolean>(page, `dgQuietAt(${m},${f},${t})`);
+    expect(await q(23 * 60, 22 * 60, 7 * 60)).toBe(true);
+    expect(await q(6 * 60 + 59, 22 * 60, 7 * 60)).toBe(true);
+    expect(await q(7 * 60, 22 * 60, 7 * 60)).toBe(false);
+    expect(await q(12 * 60, 22 * 60, 7 * 60)).toBe(false);
+    expect(await q(10 * 60, 10 * 60, 10 * 60)).toBe(false);
+    expect(await q(13 * 60, 9 * 60, 17 * 60)).toBe(true);
+    // dgSilent reads the local wall clock: 22:00 to 07:00 at 23:30, 06:59 and 07:00, also across both DST nights
+    // (Europe 2026-03-29, the US 2026-03-08) and the night the clocks go back (2026-10-25)
+    await js(page, "SET.novaQuiet=true;SET.novaQFrom='22:00';SET.novaQTo='07:00';true");
+    for (const [y, mo, d] of [[2026, 11, 10], [2026, 2, 28], [2026, 2, 7], [2026, 9, 24]]) {
+      const at = (dd: number, h: number, m: number) => js<boolean>(page, `dgSilent(new Date(${y},${mo},${dd},${h},${m}).getTime())`);
+      expect(await at(d, 23, 30), `${y}-${mo + 1}-${d} 23:30`).toBe(true);
+      expect(await at(d + 1, 6, 59), `${y}-${mo + 1}-${d + 1} 06:59`).toBe(true);
+      expect(await at(d + 1, 7, 0), `${y}-${mo + 1}-${d + 1} 07:00`).toBe(false);
+      expect(await at(d, 21, 59), `${y}-${mo + 1}-${d} 21:59`).toBe(false);
+    }
+    // off, it is never quiet; do not disturb is quiet at any time
+    await js(page, 'SET.novaQuiet=false;true');
+    expect(await js<boolean>(page, 'dgSilent(new Date(2026,11,10,23,30).getTime())')).toBe(false);
+    await js(page, 'SET.novaDnd=true;true');
+    expect(await js<boolean>(page, 'dgSilent(new Date(2026,11,10,12,0).getTime())')).toBe(true);
+    await js(page, 'SET.novaDnd=false;SET.novaQuiet=true;true');
+    // at 23:00 a finished session glows and shows its line, with no chime; in Speak mode nothing is said
+    await spyChime(page);
+    await js(page, "globalThis.__dq0=dgQueue;globalThis.__dqr=[];dgQueue=x=>{const r=__dq0(x);__dqr.push(r);return r;};true");
+    await at(page, 23, 0);
+    expect(await js<boolean>(page, 'dgSilent()')).toBe(true);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await anchorGlows(page)).toBe(true);
+    expect(await lineOn(page)).toBe(true);
+    expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('done');
+    await js(page, "SET.novaDone='speak';__dqr.length=0;true");
+    const k = await newClaude(page);
+    await notify(page, k, 'done');
+    await told(page);
+    expect(await js<any[]>(page, '__dqr')).toEqual([null]);
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await lineOn(page)).toBe(true);
+    // at noon the same chimes again (Chime mode)
+    await js(page, "SET.novaDone='chime';true");
+    await at(page, 12, 0);
+    expect(await js<boolean>(page, 'dgSilent()')).toBe(false);
+    const j = await newClaude(page);
+    await notify(page, j, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['the faded line keeps no words', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -1415,8 +1479,7 @@ test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit']
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 
-  // Task 7 gives dgSilent its body (SET.novaDnd) and removes this mark
-  test.fixme('do not disturb holds the cue and the say, not the ring', async ({ app }) => {
+  test('do not disturb holds the cue and the say, not the ring', async ({ app }) => {
     const { page } = app;
     await ready(page);
     await reset(page);
@@ -1438,7 +1501,7 @@ test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit']
       expect(await cues(page)).toEqual([]);
       expect(await says(page)).toEqual([]);
     } finally {
-      await js(page, 'delete SET.novaDnd;true');
+      await js(page, 'SET.novaDnd=false;true');
       await noClaude(page);
       await reset(page);
     }

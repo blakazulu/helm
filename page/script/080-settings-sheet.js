@@ -29,7 +29,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes wake word hey nova hands free background listening google ai key keys api free credential manager studio apply sample samples'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes wake word hey nova hands free background listening google ai key keys api free credential manager studio apply sample samples chime done finished tell do not disturb quiet hours'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
  {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
@@ -285,8 +285,11 @@ function pfInput(e){
   if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
   SET[k]=k==='history'?+t.value:t.value;applySettings(true);
 }
-/* a device picked (Settings > Nova's Listening): into the draft */
-function pfChange(e){const t=e.target;if(t.matches?.('[data-nv-dev]')&&novaReady())novaEdit(t.dataset.nvDev,novaDevName(t.value));}
+/* a device picked (Settings > Nova's Listening), or Tell me when it is done's mode and quiet hours' times: into the draft */
+function pfChange(e){const t=e.target;
+  if(t.matches?.('[data-nv-dev]')&&novaReady())novaEdit(t.dataset.nvDev,novaDevName(t.value));
+  else if(t.matches?.('[data-nv-sel]')){const k=t.dataset.nvSel;
+    if(k==='done'?NOVA_DONE.some(x=>x[0]===t.value):NOVA_HM.includes(t.value))novaEdit(k,t.value);}}
 function pfClick(e){
   const t=e.target;
   if(t.closest('[data-close]')){pfTryClose();return;}
@@ -306,6 +309,7 @@ function pfClick(e){
     else if(k==='nova'){SET.nova=SET.nova===false;applySettings(true);}
     /* Nova's page: into the draft (Apply sets them) */
     else if(k==='novaShow'||k==='novaCaps'){const f=k==='novaShow'?'show':'caps';novaEdit(f,!novaDraft()[f]);}
+    else if(k==='novaChime'||k==='novaDnd'||k==='novaQuiet'){const f={novaChime:'chime',novaDnd:'dnd',novaQuiet:'quiet'}[k];novaEdit(f,!novaDraft()[f]);}
     else if(k==='novaWake'){if(!sw.disabled)novaEdit('wake',!novaDraft().wake);}
     else if(k==='keytips'){KT.off=!KT.off;store.set(KT_KEY,KT.off?'0':'1');if(KT.off)keyTipsHide(true);pfSync();}
     else if(k==='updateStart'){const on=!UPS.on;UPS.on=on;pfSync();

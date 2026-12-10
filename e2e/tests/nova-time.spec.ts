@@ -26,7 +26,7 @@ async function reset(page: Page) {
     if(window.__nc){nsChime=window.__nc;delete window.__nc;}
     if(window.__on){desktop.helm.notify=window.__on;delete window.__on;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;
-    SET.novaChime=true;SET.notify=true;SET.notifyText=false;
+    SET.novaChime=true;SET.novaDnd=false;SET.novaQuiet=false;SET.notify=true;SET.notifyText=false;
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
     if(window.__cue0){desktop.helm.novaCue=window.__cue0;delete window.__cue0;}
     if(window.__say0){desktop.helm.novaSay=window.__say0;delete window.__say0;}
@@ -332,28 +332,53 @@ bodies.push(['the time card cannot be closed while it holds something', async (p
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the chime item in Nova\'s menu turns the chime off', async (page, errors) => {
+bodies.push(["the chime item left Nova's menu; the Settings switch does it", async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
     await spyChime(page);
+    // ruling 8: the chime moved to Settings > Nova
     await js(page, "novaMenu(200,200,'btn');true");
-    const it = menuItem(page, 'Chime for timers and reminders');
-    await expect(it).toHaveCount(1);
-    await expect(it).toHaveAttribute('aria-checked', 'true');
-    await it.click();
-    expect(await js<boolean>(page, 'SET.novaChime')).toBe(false);
+    await expect(page.locator('.menu.on')).toHaveCount(1);
+    await expect(menuItem(page, 'Chime for timers and reminders')).toHaveCount(0);
+    await js(page, 'closeMenu(true);true');
+    // the Settings switch is a draft; Apply turns the chime off and keeps it
+    await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('nova',false);novaFoldGo('tell');true");
+    await page.locator('.prefs [data-sw=novaChime]').click();
+    expect(await js<boolean>(page, 'SET.novaChime')).toBe(true);
+    await page.locator('.prefs [data-act=nova-apply]').click();
+    await expect.poll(() => js<boolean>(page, 'SET.novaChime')).toBe(false);
     expect(await js<boolean>(page, "store.get('canvas-terminal-settings').novaChime")).toBe(false);
+    await js(page, 'closePrefs(true);true');
     await show(page, { remind: 'Quiet one', in_minutes: 1 });
     await js(page, 'NS.skew=61000;timeCatchUp(false);true');
     expect(await js<string>(page, 'TIME.rem[0].st')).toBe('due');
     expect(await js<number>(page, 'window.__ch')).toBe(0);
-    await js(page, "novaMenu(200,200,'btn');true");
-    await expect(menuItem(page, 'Chime for timers and reminders')).toHaveAttribute('aria-checked', 'false');
-    await menuItem(page, 'Chime for timers and reminders').click();
-    expect(await js<boolean>(page, 'SET.novaChime')).toBe(true);
   } finally {
-    await js(page, "SET.novaChime=true;store.set('canvas-terminal-settings',SET);true");
+    await js(page, "novaDiscard();closePrefs(true);SET.novaChime=true;store.set('canvas-terminal-settings',SET);true");
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["do not disturb also silences the time card's chime", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, 'SET.novaDnd=true;true');
+    await show(page, { remind: 'Hush', in_minutes: 1 });
+    await js(page, 'NS.skew=61000;timeCatchUp(false);true');
+    // due as always: the chip and its dot stay, only the chime is held
+    expect(await js<string>(page, 'TIME.rem[0].st')).toBe('due');
+    await expect(page.locator(CHIP)).toHaveCount(1);
+    expect(await js<number>(page, 'window.__ch')).toBe(0);
+    // with it off the next one chimes
+    await js(page, 'SET.novaDnd=false;true');
+    await show(page, { remind: 'Loud', in_minutes: 1 });
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);true');
+    expect(await js<number>(page, 'window.__ch')).toBe(1);
+  } finally {
     await reset(page);
   }
   expect(errors).toEqual([]);

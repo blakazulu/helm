@@ -165,16 +165,37 @@ const DG_ORD=['done','fail','ask','ci','deploy','all'];
 const DG_DONE={chime:'When something finishes: chime and glow, Nova says it in a talk',speak:'When something finishes: Nova says it',
   off:'When something finishes: nothing, the digest only'};
 /* the user's choice of what happens when something finishes: chime, speak or off (Settings > Nova, Task 7) */
-function dgDone(){return SET.novaDone||'chime';}
-/* do not disturb or quiet hours now (Task 7 gives it its body) */
-function dgSilent(){return false;}
-/* the chime on or off (the card's bell: from 'card'; the key: 'key'): kept, Settings follows, an open Settings draft
+function dgDone(){const d=SET.novaDone;return d==='speak'||d==='off'?d:'chime';}
+/* a kept "HH:MM" as minutes of the day (def when it is not one) */
+function dgHm(s,def){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s??''));return m?+m[1]*60+ +m[2]:def;}
+function dgHmText(s,def){return dgHm(s,-1)<0?def:String(s);}
+/* is the minute of the local day `min` inside quiet hours from..to (minutes)? from===to is never quiet; a range whose
+   end comes before its start wraps past midnight (22:00 to 07:00: 23:30 and 06:59 are quiet, 07:00 is not) */
+function dgQuietAt(min,from,to){
+  if(from===to)return false;
+  return from<to?min>=from&&min<to:min>=from||min<to;
+}
+/* do not disturb or quiet hours at `at` (Settings > Nova): no chime and no voice; the glow, the line, the digest, the
+   time card and Windows notifications stay. Quiet hours read the local wall clock of nsClock() (a DST night only moves
+   the wall clock, which is what the user set) */
+function dgSilent(at=nsClock()){
+  if(SET.novaDnd===true)return true;
+  if(SET.novaQuiet!==true)return false;
+  const d=new Date(at);
+  return dgQuietAt(d.getHours()*60+d.getMinutes(),dgHm(SET.novaQFrom,1320),dgHm(SET.novaQTo,420));
+}
+/* the chime on or off (the card's bell: from 'card'; the key: 'key'; Settings' Apply: 'settings'): kept, Settings follows, an open Settings draft
    drops its own chime pick (so Apply never turns it back), the card's bell repaints */
 function dgChimeSet(on,from){
   on=!!on;SET.novaChime=on;store.set('canvas-terminal-settings',SET);pfSync();
   if(NOVA.edit)delete NOVA.edit.chime;
   log.info('nova','chime',{on,from});
   const b=NS.chips.get('digest')?.card?.querySelector('.ns-body');if(b?._dg)dgFoot(b);
+}
+/* the key (nova.chime) and Nova's helm_action: the chime on or off at once, with a toast */
+function nsChimeKey(){
+  /* keys: nova.chime */
+  const on=SET.novaChime===false;dgChimeSet(on,'key');toast(on?'Chime on':'Chime off');
 }
 /* "Good morning" when the span covers the night (00:00 to 05:00 of the day it ends) and it ends in the morning (05:00
    to 11:59), else "While you were away" */
