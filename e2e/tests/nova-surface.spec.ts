@@ -296,12 +296,15 @@ bodies.push(['moving and resizing are kept, within 250 to 680 by at least 140', 
     await js(page, "nsChip('__t',{asked:false,by:'nova'});nsOpen('__t');true");
     await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
     await settled(page);
-    const p0 = await js<{ x: number; y: number }>(page, "(()=>{const c=NS.chips.get('__t');return {x:c.px,y:c.py};})()");
-    // the header, on the title (not a tool button)
-    await drag(page, '.ns-card[data-kind=__t] .ns-t', -120, 40, 0.2, 0.5);
+    const p0 = await js<{ x: number; y: number; w: number; h: number }>(page, "(()=>{const c=NS.chips.get('__t');return {x:c.px,y:c.py,w:c.card.offsetWidth,h:c.card.offsetHeight};})()");
+    // the header, on the title (not a tool button), by a move that stays on the board wherever the card opened
+    // (Nova's ball left by an earlier test pushes it into another lane, near an edge)
+    const b0 = await boardSize(page);
+    const dx = p0.x >= 120 ? -120 : 120, dy = p0.y + p0.h + 40 <= b0.h ? 40 : -40;
+    await drag(page, '.ns-card[data-kind=__t] .ns-t', dx, dy, 0.2, 0.5);
     const g1 = await js<{ x: number; y: number; w: number; h: number | null }>(page, 'NS.S.geo.__t');
-    expect(Math.abs(g1.x - (p0.x - 120))).toBeLessThanOrEqual(1);
-    expect(Math.abs(g1.y - (p0.y + 40))).toBeLessThanOrEqual(1);
+    expect(Math.abs(g1.x - (p0.x + dx))).toBeLessThanOrEqual(1);
+    expect(Math.abs(g1.y - (p0.y + dy))).toBeLessThanOrEqual(1);
     expect(g1.h).toBeNull();
     // the bottom right corner, far past the board: the widest a card may be, the board's height at most
     await drag(page, '.ns-card[data-kind=__t] .ns-rz[data-rz=se]', 1000, 1000);
@@ -579,8 +582,10 @@ bodies.push(['the snap outline is where the dock lands', async (page, errors) =>
       const dock = await relBox(page, '.ns-dock');
       for (const f of ['l', 't', 'w', 'h'] as const) expect(Math.abs(dock[f] - snap[f]), `${edge} ${f}: ${dock[f]} vs ${snap[f]}`).toBeLessThanOrEqual(1);
     }
-    // anywhere else it stays where it was let go
-    await press(page, '.ns-dock .ns-dots', -200, 0);
+    // anywhere else it stays where it was let go: the board's middle (Nova's ball, when an earlier test left it on the
+    // right, pushes the right edge's dock down near the bottom, so a plain move left would still be within the snap)
+    const mid = await js<{ dx: number; dy: number }>(page, "(()=>{const {w,h}=nsDims(),db=NS.db;return {dx:(w-NS.el.offsetWidth)/2-db.l,dy:(h-NS.el.offsetHeight)/2-db.t};})()");
+    await press(page, '.ns-dock .ns-dots', mid.dx, mid.dy);
     await expect(page.locator('.ns-snap.on')).toHaveCount(0);
     await release(page);
     expect(await js<string>(page, 'NS.S.edge')).toBe('free');

@@ -244,7 +244,11 @@ bodies.push(['+1, pause and remove on a timer', async (page, errors) => {
     await expect(row.locator('small')).toContainText('Running');
     await expect(row.locator('.ns-pd-from')).toHaveText('From Nova');
     await row.locator('[data-tm=plus]').click();
-    expect(await js<number>(page, 'TIME.timers[0].total')).toBe(360);
+    // a minute more left; the ring's whole is never less than what is left (it may have ticked a second already)
+    const [total, left] = await js<[number, number]>(page, '[TIME.timers[0].total,timeLeft(TIME.timers[0])]');
+    expect(total).toBeGreaterThan(355);
+    expect(total).toBeLessThanOrEqual(360);
+    expect(total).toBeGreaterThanOrEqual(left);
     expect(await js<number>(page, 'timeLeft(TIME.timers[0])')).toBeGreaterThan(355);
     await row.locator('[data-tm=run]').click();
     expect(await js<boolean>(page, 'timeRuns(TIME.timers[0])')).toBe(false);
@@ -296,7 +300,7 @@ bodies.push(['the add field parses "10 min tea" and "14:00 call Dana"', async (p
     expect(await js<any>(page, 'TIME.rem[0]')).toMatchObject({ text: 'call Dana', st: 'later', nova: false });
     expect(await js<boolean>(page, 'TIME.rem[0].at===new Date(2026,11,7,14,0).getTime()')).toBe(true);
     await expect(page.locator(`${CARD} .ns-tm-r small`)).toHaveText('14:00');
-    await expect(page.locator(`${CARD} .ns-tm-t b`)).toHaveText('tea');
+    await expect(page.locator(`${CARD} .ns-tm-t .ns-tm-m b`)).toHaveText('tea');
   } finally {
     await reset(page);
   }
@@ -359,11 +363,14 @@ bodies.push(['a broken saved time starts empty', async (page, errors) => {
       '{"timers":[{"id":1,"label":"x","total":60,"end":null,"left":60,"up":false}],"rem":[]}',
       '{"timers":[],"rem":[{"id":"r1","text":"x","at":"soon","st":"later"}]}',
       '{"timers":[{"id":"t1","label":"x","total":null,"end":null,"left":60,"up":false}],"rem":[]}'];
+    // the calls themselves: the log's flood guard folds a second "nova surface" line within 2 s (page start logs one)
+    await js(page, "window.__ri=[];window.__li=log.info;log.info=(a,m,d)=>{window.__ri.push({a,m,d});return window.__li(a,m,d);};true");
     for (const b of bad) {
       await js(page, `localStorage.setItem(TIME_KEY,${JSON.stringify(b)});TIME={timers:[{id:'z'}],rem:[],seq:0};timeLoad();true`);
       expect(await js<number>(page, 'TIME.timers.length+TIME.rem.length'), b).toBe(0);
     }
-    expect(await js<boolean>(page, "log.entries().some(e=>e.msg==='reset store'&&e.data?.kind==='time')")).toBe(true);
+    expect(await js<number>(page, "window.__ri.filter(e=>e.a==='nova'&&e.m==='surface'&&e.d?.what==='reset store'&&e.d?.kind==='time').length")).toBe(bad.length);
+    await js(page, 'log.info=window.__li;delete window.__li;delete window.__ri;true');
     // a good timer beside a broken reminder stays; the next id is new
     const end = await js<number>(page, 'nsClock()+600e3');
     await js(page, `store.set(TIME_KEY,{timers:[{id:'t3',label:'keep',total:600,end:${end},left:600,up:false,nova:true}],rem:[{id:'r4',text:5,at:1,st:'later'}],seq:3});timeLoad();true`);
@@ -371,6 +378,7 @@ bodies.push(['a broken saved time starts empty', async (page, errors) => {
     await show(page, { remind: 'new', in_minutes: 5 });
     expect(await js<string>(page, 'TIME.rem[0].id')).toBe('r4');
   } finally {
+    await js(page, 'if(window.__li){log.info=window.__li;delete window.__li;delete window.__ri;}true');
     await reset(page);
   }
   expect(errors).toEqual([]);

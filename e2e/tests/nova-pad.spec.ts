@@ -151,7 +151,7 @@ bodies.push(['the card: ring, summary, add with Enter, the due cycle', async (pa
     expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-body').classList.contains('ns-q')`)).toBe(true);
     await expect(card.locator('.ns-pd-sum b')).toHaveText('0 of 0 done');
     await expect(card.locator('.ns-pd-sum small')).toHaveText('Nothing due');
-    const input = card.locator('.ns-add input');
+    const input = card.locator('.ns-add:not(.ns-pd-file) input');
     await expect(input).toHaveAttribute('aria-label', 'Add a to-do');
     await expect(input).toHaveAttribute('data-key', 'nova.cardadd');
     await input.focus();
@@ -159,7 +159,7 @@ bodies.push(['the card: ring, summary, add with Enter, the due cycle', async (pa
     await page.keyboard.press('Enter');
     await expect.poll(() => rows(page)).toBe(1);
     // the field keeps the keys for the next one, empty
-    expect(await js<boolean>(page, `document.activeElement===document.querySelector('${CARD} .ns-add input')`)).toBe(true);
+    expect(await js<boolean>(page, `document.activeElement===document.querySelector('${CARD} .ns-add:not(.ns-pd-file) input')`)).toBe(true);
     await expect(input).toHaveValue('');
     await expect(card.locator('.ns-pd-ring b')).toHaveText('0/1');
     await expect(card.locator('.ns-pd-sum b')).toHaveText('0 of 1 done');
@@ -329,11 +329,15 @@ bodies.push(['a broken saved pad starts empty', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
-    for (const bad of ['[]', '42', '"pad"', '{"items":"x"}', '{"items":[{"id":1,"t":"x"}]}']) {
+    // the calls themselves: the log's flood guard folds a second "nova surface" line within 2 s (an earlier test's)
+    await js(page, "window.__ri=[];window.__li=log.info;log.info=(a,m,d)=>{window.__ri.push({a,m,d});return window.__li(a,m,d);};true");
+    const bads = ['[]', '42', '"pad"', '{"items":"x"}', '{"items":[{"id":1,"t":"x"}]}'];
+    for (const bad of bads) {
       await js(page, `localStorage.setItem(PAD_KEY,${JSON.stringify(bad)});PAD={items:[{id:'z',t:'old',done:false}]};padLoad();true`);
       expect(await js<number>(page, 'PAD.items.length'), bad).toBe(0);
     }
-    expect(await js<boolean>(page, "log.text().includes('reset store')")).toBe(true);
+    expect(await js<number>(page, "window.__ri.filter(e=>e.a==='nova'&&e.m==='surface'&&e.d?.what==='reset store'&&e.d?.kind==='pad').length")).toBe(bads.length);
+    await js(page, 'log.info=window.__li;delete window.__li;delete window.__ri;true');
     // a good to-do beside a broken one stays; the bad one goes; where it was sent is not kept across a start
     await js(page, `localStorage.setItem(PAD_KEY,JSON.stringify({items:[{id:'p3',t:'keep',done:true,due:'2026-12-12',nova:true,at:1,sent:{wid:'w1',p0:0,st:'input'}},{id:'p4',t:5,done:false}],file:null,seq:3}));padLoad();true`);
     expect(await js<any>(page, 'PAD')).toMatchObject({ items: [{ id: 'p3', t: 'keep', done: true, due: '2026-12-12', nova: true, sent: null }], file: null });
@@ -341,6 +345,7 @@ bodies.push(['a broken saved pad starts empty', async (page, errors) => {
     await show(page, { add: ['new'] });
     expect(await js<string>(page, 'PAD.items[1].id')).toBe('p4');
   } finally {
+    await js(page, 'if(window.__li){log.info=window.__li;delete window.__li;delete window.__ri;}true');
     await reset(page);
   }
   expect(errors).toEqual([]);
