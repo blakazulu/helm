@@ -17,9 +17,10 @@ const NS_MINW=250,NS_MAXW=680,NS_MINH=140,NS_DW=60,NS_GAP=6,NS_SNAP=56;
 const NS_KINDS={};
 const NS={el:null,cs:null,tray:null,tab:null,hint:null,snap:null,drop:null,layer:null,S:NS_DEF(),chips:new Map(),seq:0,z:10,noClick:0,raf:0,dirty:new Set(),saveT:0,skew:0,
   sep:null,tsep:null,db:{l:0,t:0,w:0,h:0},dockAnim:null,hintT:0,trayShut:0};
-/* a kind: {title, icon, color, w, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?}
+/* a kind: {title, icon, color, w, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?, hand?}
    (menu: the chip menu's own items; open: runs when its card opens; init: runs once from nsInit, after the saved
-   layout is read, so a kind that brings its chip back at start lands it in the user's dock) */
+   layout is read, so a kind that brings its chip back at start lands it in the user's dock; hand: the label of the
+   item that opens its card from Nova's menu and the dock's, nsHandItems) */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
 /* the clock the surface goes by; tests move it with NS.skew */
 const nsClock=()=>Date.now()+NS.skew;
@@ -79,6 +80,13 @@ function nsInit(){
   /* the user hid the dock: its tab shows from the start, also before any chip */
   if(NS.S.hidden){try{nsMount();}catch(e){log.error('nova','surface could not start',{reason:e?.message??String(e)});}}
   for(const [k,def] of Object.entries(NS_KINDS))if(def.init){try{def.init();}catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}}
+  /* a pinned kind with no init of its own (the pad) gets its chip back at start, with no voice session and no gold
+     dot (nothing new) */
+  for(const k of NS.S.pinned){
+    const def=Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def||def.init||NS.chips.has(k))continue;
+    try{const c=nsChip(k);if(c){c.btn.classList.remove('new');c.unseen=false;nsRender();}}
+    catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
+  }
 }
 
 /* ---- the elements ---- */
@@ -545,6 +553,9 @@ const NS_G='#98989D';
 function nsMenuAt(e,el){let x=e.clientX,y=e.clientY;if(!x&&!y){const r=el.getBoundingClientRect();x=r.left+r.width/2;y=r.bottom+4;}return[x,y];}
 const nsDockItems=()=>[[NS_IC.dock,NS.S.hidden?'Show the dock':'Hide the dock',NS_G,()=>nsSetHidden(!NS.S.hidden,'menu'),hkSub('nova.dock')],
   [NS_IC.reset,'Reset layout',NS_G,()=>nsReset()]];
+/* the way by hand to a kind's card (Nova's menu and the dock's): the kinds with a hand label (To-dos, Timers and
+   reminders); nsOpen makes the chip first when there is none, so no voice session is needed */
+const nsHandItems=()=>Object.entries(NS_KINDS).filter(([,d])=>d.hand).map(([k,d])=>[d.icon||'●',d.hand,d.color||NS_G,()=>{if(SET.nova!==false)nsOpen(k);}]);
 function nsChipMenu(kind,x,y){
   const c=NS.chips.get(kind),def=NS_KINDS[kind];if(!c||!def)return null;
   const items=[[NS_IC.open,c.card?'Fold the card':'Open the card',NS_G,()=>{const o=NS.chips.get(kind);if(!o)return;if(o.card)nsFold(kind);else nsOpen(kind);}],
@@ -558,9 +569,11 @@ function nsChipMenu(kind,x,y){
   const own=def.menu?.()||[];
   const groups=[{items}];if(own.length)groups.push({items:own});if(mv.length)groups.push({items:mv});groups.push({items:nsDockItems()});
   const m=openMenu(x,y,{title:String(def.tip?.()??nsTitle(def)),noShells:true,groups});m.dataset.from='ns-chip';
+  /* Esc gives the keys back to the chip */
+  m._back=c.btn;
   return m;
 }
-function nsDockMenu(x,y){const m=openMenu(x,y,{title:'Dock',noShells:true,groups:[{items:nsDockItems()}]});m.dataset.from='ns-dock';return m;}
+function nsDockMenu(x,y){const h=nsHandItems(),m=openMenu(x,y,{title:'Dock',noShells:true,groups:[...(h.length?[{items:h}]:[]),{items:nsDockItems()}]});m.dataset.from='ns-dock';return m;}
 /* the hidden chips (a click shows one: "new" when Nova brought it while hidden) and Show all, beside the tray on the
    side the cards open on */
 function nsTrayMenu(){
@@ -577,7 +590,7 @@ function nsTrayMenu(){
   else if(sd==='below'){x=r.right-mw;y=r.bottom+8;o='top right';}
   else{x=r.right-mw;y=r.top-mh-8;o='bottom right';}
   m.style.left=Math.round(clamp(8,x-ar.left,Math.max(8,ar.width-mw-8)))+'px';m.style.top=Math.round(clamp(8,y-ar.top,Math.max(8,ar.height-mh-8)))+'px';m.style.transformOrigin=o;
-  NS.tray.setAttribute('aria-expanded','true');
+  NS.tray.setAttribute('aria-expanded','true');m._back=NS.tray;
   m._closed=()=>{NS.tray.setAttribute('aria-expanded','false');NS.trayShut=performance.now();};
   return m;
 }

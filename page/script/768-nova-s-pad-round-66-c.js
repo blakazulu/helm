@@ -55,7 +55,8 @@ const padLeft=()=>PAD.items.filter(i=>!i.done).length;
 /* ---- the saved pad: a bad value starts empty, a bad to-do is dropped (Review Focus 4) ---- */
 function padItemOk(i){
   return!!i&&typeof i==='object'&&!Array.isArray(i)&&typeof i.id==='string'&&!!i.id&&typeof i.t==='string'&&typeof i.done==='boolean'&&
-    (i.due===null||i.due===undefined||padDueOk(i.due))&&(i.nova===undefined||typeof i.nova==='boolean')&&(i.at===undefined||typeof i.at==='number'&&isFinite(i.at));
+    (i.due===null||i.due===undefined||padDueOk(i.due))&&(i.nova===undefined||typeof i.nova==='boolean')&&(i.at===undefined||typeof i.at==='number'&&isFinite(i.at))&&
+    (i.demo===undefined||typeof i.demo==='boolean');
 }
 function padLoad(){
   const d=PAD_DEF(),reset=()=>log.info('nova','surface',{what:'reset store',kind:'pad'});
@@ -70,7 +71,7 @@ function padLoad(){
     if(!padItemOk(i)||ids.has(i.id)){bad=true;continue;}
     ids.add(i.id);
     /* a window id names a window of this run only, so where a to-do went is not kept across a restart */
-    d.items.push({id:i.id,t:i.t.slice(0,PAD_TEXT),done:i.done,due:i.due??null,nova:!!i.nova,at:i.at??0,sent:null});
+    d.items.push({id:i.id,t:i.t.slice(0,PAD_TEXT),done:i.done,due:i.due??null,nova:!!i.nova,at:i.at??0,sent:null,...(i.demo?{demo:true}:{})});
     if(d.items.length>=PAD_MAX)break;
   }
   if(r.file===null||r.file===undefined||typeof r.file==='string')d.file=r.file??null;else bad=true;
@@ -83,7 +84,8 @@ function padLoad(){
 function padSave(){store.set(PAD_KEY,PAD.file?{file:PAD.file}:{items:PAD.items.map(({f,...i})=>i),file:null,seq:PAD.seq});}
 /* after every change: kept, and the chip and an open card repaint in the next frame */
 function padChanged(){PAD.rev++;padSave();nsPaintSoon('pad');}
-const padNew=(t,o={})=>({id:'p'+(++PAD.seq),t:String(t).replace(/[\r\n\t]+/g,' ').trim().slice(0,PAD_TEXT),done:false,due:o.due??null,nova:!!o.nova,at:nsClock(),sent:null});
+/* o.demo: added by the demo's scripted talk (demo, kept), which takes its earlier ones away before it adds again */
+const padNew=(t,o={})=>({id:'p'+(++PAD.seq),t:String(t).replace(/[\r\n\t]+/g,' ').trim().slice(0,PAD_TEXT),done:false,due:o.due??null,nova:!!o.nova,at:nsClock(),sent:null,...(o.demo?{demo:true}:{})});
 
 /* ---- the pad in a file (Keep in a file...) ---- */
 /* a checklist line: its start (indent and bullet), the box, the text with an optional (due ...) at its end */
@@ -159,16 +161,20 @@ function padAdopt(q){
   }
   PAD.items=out;PAD.other=q.other;return pool;
 }
-const padCantRead=p=>'Could not read '+baseName(p)+'. Nothing was changed.';
-/* reads the linked file into the pad; a file not there yet keeps the pad as it is (the first change makes it) */
+/* what the card says names the file; what Gemini hears (an act's error) says "the file" only (a name is data, never
+   outside an untrusted block) */
+const padCantRead=p=>'Could not read '+baseName(p)+'. Nothing was changed.',PAD_CANT_READ='Could not read the file. Nothing was changed.';
+const padGoneSay=p=>baseName(p)+' is gone. Link it again or Keep in Helm.',PAD_GONE='The file is gone. Link it again or Keep in Helm.';
+/* reads the linked file into the pad. A linked file that is not there (gone since it was read or linked: padLink
+   always makes it) refuses: the pad stays as it was and nothing writes it again, so only padLink makes a file */
 async function padRead(){
   const p=PAD.file;if(!p)return{ok:true};
   const r=await padFileText(p);
   if(PAD.file!==p)return{error:'pad: the file changed.'};
-  if(r.error){PAD.err=padCantRead(p);nsPaintSoon('pad');log.info('nova','pad',{op:'read failed',n:0});return{error:PAD.err};}
+  if(r.error){PAD.err=padCantRead(p);nsPaintSoon('pad');log.info('nova','pad',{op:'read failed',n:0});return{error:PAD_CANT_READ};}
+  if(r.missing){PAD.err=padGoneSay(p);nsPaintSoon('pad');log.info('nova','pad',{op:'file gone',n:0});return{error:PAD_GONE};}
   PAD.err=null;
-  if(r.missing){PAD.src=null;PAD.other=[''];}
-  else{PAD.src=r.text;padAdopt(padParse(r.text));}
+  PAD.src=r.text;padAdopt(padParse(r.text));
   nsPaintSoon('pad');
   return{ok:true};
 }
@@ -201,8 +207,8 @@ function padDo(fn){
 const PAD_OUT='The file must be inside the sidebar folder.';
 /* links the pad to a file under the sidebar folder (a relative name is taken from that folder; .md added when the
    name has no extension) or, with null, unlinks it (Keep in Helm; the to-dos stay). An existing file is read first:
-   its lines stay and the pad's to-dos it does not have go in after its own; a missing one is made on the first
-   change (or now, to hold the pad's to-dos). Answers {ok} or {error} */
+   its lines stay and the pad's to-dos it does not have go in after its own; a missing one is made now (empty, or
+   holding the pad's to-dos): padLink is the only way a file is made. Answers {ok} or {error} */
 function padLink(path){
   return padQueue(async()=>{
     if(path==null){
@@ -237,7 +243,7 @@ function padLink(path){
         return back('The list holds at most '+PAD_MAX+' to-dos: '+n+" of Helm's to-dos would not fit in "+baseName(p)+'. Nothing was changed.');}
       PAD.items.push(...rest);add=rest.length;
     }
-    if(add){
+    if(add||r.missing){
       const w=await padWrite();
       /* the file could not take the pad's to-dos: nothing changes, so none is lost */
       if(w.error)return back('Could not write '+baseName(p)+'. Nothing was changed.');
@@ -263,15 +269,18 @@ function padFind(ref){
 
 /* ---- what Nova does (show pad) ---- */
 const PAD_DUE_BAD='pad: due must be a date like 2026-12-12.';
-function padAct(a){
+function padAct(a,ctx){
   const left=()=>' '+padLeft()+' left.',dueSay=d=>' Due '+padDueWord(d).text+'.';
   if(a.due!=null&&!padDueOk(a.due))return{error:PAD_DUE_BAD};
   if(a.add!=null){
     if(a.item!=null||a.set!=null||a.clear_done)return{error:'pad: add new to-dos in a call of its own.'};
     const ts=a.add.map(t=>String(t).replace(/[\r\n\t]+/g,' ').trim()).filter(Boolean);
     if(!ts.length)return{error:'pad: add needs the to-do text.'};
-    if(PAD.items.length+ts.length>PAD_MAX)return{error:'pad: the list holds at most '+PAD_MAX+' to-dos. Clear the done ones first.'};
-    for(const t of ts)PAD.items.push(padNew(t,{due:a.due??null,nova:true}));
+    /* the demo's talk played again: its own earlier to-dos go first, so they never pile up (the user's stay) */
+    const demo=!!ctx?.demo,keep=demo?PAD.items.filter(i=>!i.demo):PAD.items;
+    if(keep.length+ts.length>PAD_MAX)return{error:'pad: the list holds at most '+PAD_MAX+' to-dos. Clear the done ones first.'};
+    PAD.items=keep;
+    for(const t of ts)PAD.items.push(padNew(t,{due:a.due??null,nova:true,demo}));
     padChanged();log.info('nova','pad',{op:'add',n:ts.length});
     return{ok:true,said:ts.length===1?'Added.'+(a.due?dueSay(a.due):'')+left():'Added '+ts.length+'.'};
   }
@@ -338,8 +347,12 @@ function padSend(id,at){
   if(wins.length)groups.push({items:wins.map(item)});
   groups.push({items:[['✻','New Claude window in '+baseName(rootPath),CLAUDE,()=>{padOpenSend(it).catch(()=>{});}]]});
   const m=openMenu(r.left,r.bottom+6,{title:'Send to Claude',noShells:true,groups});m.dataset.from='ns-pad';
+  /* Esc gives the keys back to the row's Send */
+  if(at?.isConnected)m._back=at;
 }
 const padNo=why=>{toast(why,4000);return{error:why};};
+/* the Waiting for Claude note goes when the wait ends with nothing to say (the to-do was ticked or removed) */
+function padUntoast(msg){for(const t of document.querySelectorAll('.toast.on,#toast.on'))if(t.textContent===msg){clearTimeout(toastTimer);t.classList.remove('on');}}
 /* the to-do into Claude window w's input as one paste, never Enter (novaPasteNoEnter). A working Claude is waited for
    (TF_WAIT, the screen read again right before); a prompt the user sends there meanwhile, the to-do ticked or removed,
    or the window closing calls it off */
@@ -347,9 +360,9 @@ async function padSendTo(it,w){
   if(PAD_SENDING.has(it.id))return padNo('Helm is still sending this to-do.');
   PAD_SENDING.add(it.id);
   try{
-    const t0=Date.now(),p0=w.ckPrompts||0;let told=false;
+    const t0=Date.now(),p0=w.ckPrompts||0,wait='Waiting for Claude in '+ckName(w)+' to finish';let told=false;
     for(;;){
-      if(!PAD.items.includes(it)||it.done)return{error:'gone'};
+      if(!PAD.items.includes(it)||it.done){if(told)padUntoast(wait);return{error:'gone'};}
       if((w.ckPrompts||0)>p0)return padNo('You sent Claude in '+ckName(w)+' a prompt yourself, so nothing was typed');
       const r=novaPasteNoEnter(w,it.t);
       if(r.ok){
@@ -363,7 +376,7 @@ async function padSendTo(it,w){
       }
       if(!r.wait)return padNo(r.why+' Nothing was typed.');
       if(Date.now()-t0>=TF_WAIT)return padNo('Claude in '+ckName(w)+' was not done after 30 seconds, so nothing was typed');
-      if(!told){told=true;toast('Waiting for Claude in '+ckName(w)+' to finish',TF_WAIT,{untapped:true});}
+      if(!told){told=true;toast(wait,TF_WAIT,{untapped:true});}
       await ckSleep(400);
     }
   }finally{PAD_SENDING.delete(it.id);}
@@ -437,7 +450,8 @@ function padPaint(b){
   if(!parts.length)sm.textContent='Nothing due';
   else parts.forEach((p,k)=>{if(k)sm.append(' · ');sm.append(p);});
   const ul=b.querySelector('.ns-pd-l');
-  ul.replaceChildren(...PAD.items.map((i,k)=>padRow(i,k+1)));
+  /* a row's control that had the keys has them again after the rebuild */
+  nsKeepFocus(ul,'pd',()=>ul.replaceChildren(...PAD.items.map((i,k)=>padRow(i,k+1))));
   const er=b.querySelector('.ns-pd-err'),et=b._pdErr||PAD.err||'';er.textContent=et;er.hidden=!et;
 }
 function padRow(i,n){
@@ -459,7 +473,8 @@ function padRow(i,n){
     meta.append(c);
   }
   m.append(tx,meta);li.append(cb,m);
-  if(!i.done&&cs!=='working'){
+  /* no Send while the to-do sits in that Claude's input or Claude works on it (a second Send would paste it twice) */
+  if(!i.done&&cs!=='working'&&cs!=='input'){
     const s=padEl('button','ns-pd-send');s.type='button';s.dataset.pd='send';s.title='Send to Claude';s.setAttribute('aria-label','Send to-do '+n+' to Claude');
     s.innerHTML=PAD_IC.cli;s.append(padEl('span',null,'Send to Claude'));li.append(s);
   }
@@ -528,7 +543,7 @@ function padAskFile(){
 }
 
 nsReg('pad',{
-  title:'To-dos',icon:PAD_IC.pad,color:'var(--yellow)',w:350,
+  title:'To-dos',icon:PAD_IC.pad,color:'var(--yellow)',w:350,hand:'To-dos',
   label:()=>padLeft()+' left',tip:()=>'To-dos, '+padLeft()+' left',meta:()=>padLeft()+' left'+(PAD.file?' · '+baseName(PAD.file):''),
   body:b=>padBody(b),
   /* the chip menu: Keep in a file... or, while linked, Keep in Helm */

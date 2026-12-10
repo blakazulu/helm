@@ -431,7 +431,8 @@ function novaTick(now,dt){
       const st=s.tool&&typeof s.tool.args==='function'?{...s,tool:{...s.tool,args:s.tool.args()}}:s;
       /* What Nova did fills from the script too */
       ndDemo(st);
-      if(st.tool?.run)novaRunTool(st.tool.name,st.tool.args).catch(()=>{});
+      /* demo:true: the kinds take away what an earlier play of the script added, so a replay never piles up */
+      if(st.tool?.run)novaRunTool(st.tool.name,st.tool.args,{cancelled:false,demo:true}).catch(()=>{});
       /* round 53 C: the script's send to Claude plays the send when that Claude window is open */
       if(s.tool?.name==='send_to_claude')novaDemoSend(s.tool.args);}}
   const w=NOVA.w,k=1-Math.exp(-dt/.18),col=NOVA.col,hot=NOVA.hot;let sum=0;

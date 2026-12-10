@@ -70,6 +70,18 @@ function nsSetPos(c,x,y){c.px=x;c.py=y;c.card.style.translate=`${Math.round(x)}p
 function nsFresh(el){if(!el)return;el.classList.remove('fresh');void el.offsetWidth;el.classList.add('fresh');clearTimeout(el._freshT);el._freshT=setTimeout(()=>el.classList.remove('fresh'),1400);}
 function nsFront(card){if(card)card.style.zIndex=++NS.z;}
 function nsChipOn(c,on){c.btn.classList.toggle('on',on);c.btn.setAttribute('aria-expanded',String(on));}
+/* a card's rows rebuilt (fn) keep the keys where they were: the same control (attr: its data attribute, data-pd or
+   data-tm) on the same row (li data-id); a row that went gives them to the row now in its place, else to the card */
+function nsKeepFocus(box,attr,fn){
+  const a=document.activeElement,li=a&&a!==box&&box.contains(a)?a.closest('li[data-id]'):null;
+  if(!li){fn();return;}
+  const id=li.dataset.id,k=a.dataset?.[attr],at=[...box.querySelectorAll('li[data-id]')].indexOf(li);
+  fn();
+  if(a.isConnected&&document.activeElement===a)return;
+  const rows=[...box.querySelectorAll('li[data-id]')],row=box.querySelector(`li[data-id="${CSS.escape(id)}"]`)||rows[Math.min(at,rows.length-1)];
+  const to=row&&(k&&row.querySelector(`[data-${attr}="${CSS.escape(k)}"]`)||row.querySelector('button'))||box.closest('.ns-card');
+  to?.focus({preventScroll:true});
+}
 
 /* opens a kind's card out of its chip (the chip is made first when there is none); an open card comes to the front
    (with the fresh ring when o.fresh). Never takes the focus unless o.focus */
@@ -304,9 +316,9 @@ function nsWire(){
     else if(e.target.closest('.ns-tools .pin'))nsPin(c.kind);
   });
 }
-/* a press anywhere else folds the open cards that are not pinned */
+/* a press (the main button) anywhere else folds the open cards that are not pinned; a right-click (a menu) does not */
 document.addEventListener('pointerdown',e=>{
-  if(!NS.layer||!nsOpenCards().some(c=>!nsPinned(c.kind)))return;
+  if(e.button!==0||!NS.layer||!nsOpenCards().some(c=>!nsPinned(c.kind)))return;
   if(e.target.closest?.('.ns-card,.ns-dock,.ns-tab,.menu,#nova .nova-hit'))return;
   nsFoldLoose();
 },true);

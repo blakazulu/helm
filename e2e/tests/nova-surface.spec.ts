@@ -930,6 +930,116 @@ bodies.push(['What Nova did words show calls', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
+/* ---- the final review's fixes ---- */
+/** No pad or time chip, card or data; the dock's layout back to its defaults. */
+async function noKinds(page: Page) {
+  await js(page, `(()=>{PAD=PAD_DEF();padSave();TIME=TIME_DEF();timeSave();timeArm();closeMenu(true);
+    for(const k of ['pad','time']){const c=NS.chips.get(k);c?.card?.remove();c?.btn.remove();NS.chips.delete(k);}
+    clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);if(NS.el)nsRender();return true;})()`);
+}
+const menuNames = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.menu.on .mi .nm')].map(e=>e.textContent)");
+
+bodies.push(["Nova's menu and the dock's open To-dos and Timers and reminders by hand", async (page, errors) => {
+  await ready(page);
+  await noKinds(page);
+  try {
+    // Nova's menu: the two items, then a click opens the card with its chip made first (no talk)
+    await js(page, 'novaMenu(300,300,"btn");true');
+    await expect(page.locator('.menu.on')).toBeVisible();
+    const names = await menuNames(page);
+    expect(names).toContain('To-dos');
+    expect(names).toContain('Timers and reminders');
+    expect(names.indexOf('To-dos')).toBeLessThan(names.indexOf('Dock: show or hide'));
+    await menuItem(page, 'To-dos').click();
+    await expect(page.locator('.ns-card[data-kind=pad]')).toHaveCount(1);
+    expect(await js<boolean>(page, "NS.chips.has('pad')&&!NS.chips.get('pad').btn.classList.contains('new')")).toBe(true);
+    expect(await js<boolean>(page, 'NOVA.live')).toBe(false);
+    // the dock's menu (right-click on the dock's grip): the same two items
+    await page.locator('.ns-dock .ns-grip').click({ button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js<string>(page, 'menu.dataset.from')).toBe('ns-dock');
+    expect((await menuNames(page)).slice(0, 2)).toEqual(['To-dos', 'Timers and reminders']);
+    await menuItem(page, 'Timers and reminders').click();
+    await expect(page.locator('.ns-card[data-kind=time]')).toHaveCount(1);
+  } finally {
+    await noKinds(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a right-click outside the cards keeps them open; Esc in a chip menu gives the keys back to the chip', async (page, errors) => {
+  await ready(page);
+  await noKinds(page);
+  try {
+    await js(page, "nsOpen('pad');true");
+    await expect(page.locator('.ns-card[data-kind=pad]')).toHaveCount(1);
+    // a right-click (the board's menu) leaves the card open; a main-button press folds it
+    await js(page, "document.body.dispatchEvent(new PointerEvent('pointerdown',{button:2,bubbles:true}));true");
+    expect(await js<boolean>(page, "!!NS.chips.get('pad').card")).toBe(true);
+    // the chip's menu, then Esc: the menu goes and the chip has the keys
+    await page.locator('.ns-chip[data-kind=pad]').click({ button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
+    await expect.poll(() => js<boolean>(page, "!!document.activeElement?.closest('.menu')")).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu.on')).toHaveCount(0);
+    expect(await js<boolean>(page, "document.activeElement===NS.chips.get('pad').btn")).toBe(true);
+    await js(page, "document.body.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true}));true");
+    await expect(page.locator('.ns-card[data-kind=pad]')).toHaveCount(0);
+  } finally {
+    await noKinds(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["the demo's talk played again never piles up its to-do and timer", async (page, errors) => {
+  await ready(page);
+  await noKinds(page);
+  try {
+    const run = (kind: string, args: object) =>
+      js(page, `novaRunTool('show',${JSON.stringify({ kind, args: JSON.stringify(args) })},{cancelled:false,demo:true})`);
+    // the user's own to-do and timer, then three plays of the demo's two steps
+    await js(page, "PAD.items.push(padNew('Mine'));padChanged();timeAddTimer(5,'Tea',false);true");
+    for (let k = 0; k < 3; k++) {
+      await run('pad', { add: ['Renew the TLS certificate'] });
+      await run('time', { minutes: 10, label: 'Tea' });
+    }
+    expect(await js<string[]>(page, "PAD.items.map(i=>i.t+(i.demo?' (demo)':''))")).toEqual(['Mine', 'Renew the TLS certificate (demo)']);
+    expect(await js<string[]>(page, "TIME.timers.map(t=>t.label+' '+t.total+(t.demo?' (demo)':''))")).toEqual(['Tea 300', 'Tea 600 (demo)']);
+    // the mark is kept, so a play after a restart still finds them
+    await js(page, 'padLoad();timeLoad();true');
+    await run('pad', { add: ['Renew the TLS certificate'] });
+    await run('time', { minutes: 10, label: 'Tea' });
+    expect(await js<number>(page, 'PAD.items.length')).toBe(2);
+    expect(await js<number>(page, 'TIME.timers.length')).toBe(2);
+    // the script's steps pass the mark
+    expect(await js<boolean>(page, "NOVA_DEMO.filter(s=>s.tool?.run).length===2&&/demo:true/.test(String(novaTick))")).toBe(true);
+  } finally {
+    await noKinds(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a pinned to-do list keeps its chip after a restart', async (page, errors) => {
+  await ready(page);
+  await noKinds(page);
+  try {
+    await js(page, `clearTimeout(NS.saveT);NS.saveT=0;store.set(NS_KEY,{...NS_DEF(),pinned:['pad']});
+      store.set(PAD_KEY,{items:[{id:'p1',t:'kept',done:false,due:null}],file:null,seq:1});true`);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('pad')"), { timeout: 10_000 }).toBe(true);
+    // nothing new: no gold dot; no talk
+    expect(await js<boolean>(page, "NS.chips.get('pad').btn.classList.contains('new')")).toBe(false);
+    expect(await js<string>(page, "NS.chips.get('pad').btn.getAttribute('aria-label')")).toBe('To-dos, 1 left');
+    expect(await js<boolean>(page, 'NOVA.live')).toBe(false);
+  } finally {
+    await noKinds(page);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's surface: the dock (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));

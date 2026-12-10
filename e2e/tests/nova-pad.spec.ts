@@ -258,6 +258,8 @@ bodies.push(['Send to Claude pastes without Enter and follows the window', async
     expect(await wrote(page, c)).toEqual([`${ESC}[200~Fix the flaky expiry test${ESC}[201~`]);
     await expect.poll(() => line(page)).toBe(`In Claude's input in ${name}`);
     await expect(page.locator(`${CARD} .ns-pd-sum small`)).toHaveText('1 with Claude');
+    // in Claude's input: no Send, so it is never pasted twice
+    await expect(page.locator(`${CARD} .ns-pd-send`)).toHaveCount(0);
     // filling, minimizing and arranging the window, and what a bar drag or a resize does first (its springs stopped),
     // keep the line: they run the window's stop list, never its close
     await js(page, `(()=>{const t=__pdT[${c}];t.el.querySelector('.l-max').click();t.el.querySelector('.l-max').click();
@@ -306,6 +308,14 @@ bodies.push(['Send to Claude refuses when Claude asks or the window closed', asy
     await js(page, `__pdT[${c}].ckPrompts=(__pdT[${c}].ckPrompts||0)+1;true`);
     await expect.poll(() => toastText(page)).toContain('a prompt yourself');
     expect(await wrote(page, c)).toEqual([]);
+    // waiting again, the to-do is ticked meanwhile: the wait ends with nothing typed and its Waiting note goes
+    await js(page, `globalThis.__pdR=padSendTo(PAD.items[0],__pdT[${c}]);true`);
+    await expect.poll(() => toastText(page)).toContain('Waiting for Claude');
+    await js(page, 'PAD.items[0].done=true;true');
+    expect(await js<Answer>(page, '__pdR')).toEqual({ error: 'gone' });
+    expect(await toastText(page)).toBe('');
+    expect(await wrote(page, c)).toEqual([]);
+    await js(page, 'PAD.items[0].done=false;true');
     // idle again: it goes in; then the window closes and the row drops its Claude line
     await put(page, c, screen(realIdle));
     await read(page, c);
@@ -394,10 +404,10 @@ bodies.push(['a change writes the checklist line, a read error changes nothing',
   await reset(page);
   const p = await padPath(page, 'pad-new.md');
   try {
-    // a name without an extension gets .md; a missing file is made on the first change
+    // a name without an extension gets .md; a missing file is made at once (the only way a file is made)
     expect((await link(page, 'pad-new')).ok).toBe(true);
     expect(await js<string>(page, 'PAD.file')).toBe(p);
-    expect(await fileText(page, p)).toBe(null);
+    expect(await fileText(page, p)).toBe('');
     const due = await day(page, 1);
     await show(page, { add: ['Buy milk'], due });
     expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n`);
@@ -411,7 +421,8 @@ bodies.push(['a change writes the checklist line, a read error changes nothing',
     await expect(page.locator(CARD)).toHaveCount(1);
     await js(page, 'globalThis.__pdLoad=FS.load;FS.load=async()=>{throw new Error("locked")};true');
     const r = await show(page, { add: ['Lost'] });
-    expect(r.error).toBe('Could not read pad-new.md. Nothing was changed.');
+    // what Gemini hears says "the file" (a name is never outside an untrusted block); the card names it
+    expect(r.error).toBe('Could not read the file. Nothing was changed.');
     await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('Could not read pad-new.md. Nothing was changed.');
     await js(page, 'FS.load=__pdLoad;true');
     expect(await fileText(page, p)).toBe(`- [ ] Buy milk (due ${due})\n- [ ] Call Dana\n- [ ] From the editor\n`);
@@ -564,6 +575,63 @@ bodies.push(['a link that would pass 200 to-dos is refused and changes nothing',
     expect(await js<boolean>(page, "PAD.items.every(i=>!('f' in i))")).toBe(true);
     expect(await js<number>(page, 'store.get(PAD_KEY).items.length')).toBe(51);
     expect(await fileText(page, p)).toBe(text);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a linked file that is gone refuses every change and is never made again', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-gone.md');
+  try {
+    await putFile(page, p, '# Mine\n- [ ] one\n- [ ] two\n');
+    expect((await link(page, p)).ok).toBe(true);
+    await show(page, {}, true);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    // the file goes outside Helm
+    await js(page, `(async()=>{const p=${JSON.stringify(p)};if(IN_TAURI)await desktop.helm.deletePermanent(p);else delete FILES[drel(p)];return true;})()`);
+    expect(await fileText(page, p)).toBe(null);
+    // Nova's change: refused, the file never made again, the pad as it was; the card names the file, Gemini hears "the file"
+    const r = await show(page, { add: ['Lost'] });
+    expect(r.error).toBe('The file is gone. Link it again or Keep in Helm.');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('pad-gone.md is gone. Link it again or Keep in Helm.');
+    expect(await js<string[]>(page, 'PAD.items.map(i=>i.t)')).toEqual(['one', 'two']);
+    expect(await fileText(page, p)).toBe(null);
+    // a tick on the card: the same
+    await js(page, `document.querySelector('${CARD} .ns-pd-cb').click();true`);
+    await page.waitForTimeout(300);
+    expect(await js<boolean>(page, 'PAD.items[0].done')).toBe(false);
+    expect(await fileText(page, p)).toBe(null);
+    // linking it again makes it, with the pad's to-dos
+    expect((await link(page, p)).ok).toBe(true);
+    expect(await fileText(page, p)).toBe('- [ ] one\n- [ ] two\n');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toBeHidden();
+    // the log has the operation only
+    expect(await js<boolean>(page, "log.text().includes('pad-gone')")).toBe(false);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the keys stay on a row control when the card repaints', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await show(page, { add: ['a', 'b', 'c'] }, true);
+    await expect.poll(() => rows(page)).toBe(3);
+    const focused = () => js<string>(page, "(()=>{const a=document.activeElement;return (a?.closest('li')?.dataset.id??'none')+':'+(a?.dataset?.pd??a?.tagName)})()");
+    const id = (k: number) => js<string>(page, `PAD.items[${k}].id`);
+    // the due button of row 2, pressed: the row is drawn again and the new due button has the keys
+    await js(page, `(()=>{const b=document.querySelector('${CARD} li[data-id="'+PAD.items[1].id+'"] [data-pd=due]');b.focus();b.click();return true;})()`);
+    await expect.poll(() => js<string | null>(page, 'PAD.items[1].due')).not.toBe(null);
+    await expect.poll(focused).toBe(`${await id(1)}:due`);
+    // its tick; then row 2 goes (Nova removes it): the keys go to the row now in its place
+    await js(page, `document.querySelector('${CARD} li[data-id="'+PAD.items[1].id+'"] [data-pd=tick]').focus();true`);
+    expect((await show(page, { item: '2', set: 'remove' })).said).toBe('Removed.');
+    await expect.poll(focused).toBe(`${await id(1)}:tick`);
   } finally {
     await reset(page);
   }

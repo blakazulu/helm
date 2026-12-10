@@ -26,7 +26,7 @@ async function reset(page: Page) {
     if(window.__nc){nsChime=window.__nc;delete window.__nc;}
     if(window.__on){desktop.helm.notify=window.__on;delete window.__on;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;
-    SET.novaChime=true;SET.notify=true;
+    SET.novaChime=true;SET.notify=true;SET.notifyText=false;
     const c=NS.chips.get('time');c?.card?.remove();c?.btn.remove();NS.chips.delete('time');if(NS.el)nsRender();return true;})()`);
 }
 /** Counts the chime instead of playing it (window.__ch). */
@@ -399,6 +399,90 @@ bodies.push(['due with Notifications off: no Windows notification, the chime and
     // give a wrongly sent notification time to show up
     await page.waitForTimeout(300);
     expect(await js<string[]>(page, 'window.__nt')).toEqual([]);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["the notification names a timer or reminder only with Show the message", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push([k,t,b]);return window.__on(k,t,b,c);};}
+      document.hasFocus=()=>false;true`);
+    const app = await js<boolean>(page, 'IN_TAURI');
+    await show(page, { remind: 'Call Dana', in_minutes: 1 });
+    await js(page, 'NS.skew=61000;timeCatchUp(false);true');
+    if (app) await expect.poll(() => js<string[][]>(page, 'window.__nt')).toEqual([['reminder', 'Reminder', '']]);
+    else await expect.poll(() => toastText(page)).toBe('Reminder: Call Dana');
+    // Settings > Agents > Show the message on: the text goes too
+    await js(page, 'SET.notifyText=true;NS.skew=0;true');
+    await show(page, { minutes: 1, label: 'Tea' });
+    await js(page, 'NS.skew=61000;timeCatchUp(false);true');
+    if (app) await expect.poll(() => js<string[][]>(page, 'window.__nt.slice(1)')).toEqual([['timer', 'Time is up', 'Tea']]);
+    else await expect.poll(() => toastText(page)).toBe('Time is up: Tea');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['what comes due together chimes and notifies once', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, `window.__nt=[];if(IN_TAURI){window.__on=desktop.helm.notify;desktop.helm.notify=(k,t,b,c)=>{__nt.push([k,t,b]);return window.__on(k,t,b,c);};}
+      document.hasFocus=()=>false;true`);
+    await show(page, { remind: 'One', in_minutes: 1 });
+    await show(page, { remind: 'Two', in_minutes: 2 });
+    await show(page, { minutes: 1.5, label: 'Tea' });
+    // the calls themselves: the log's flood guard folds a second "nova due" line within 2 s (an earlier test's)
+    await js(page, "window.__dl=[];window.__li=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='due')__dl.push(d);return window.__li(a,m,d);};true");
+    // asleep past all three: one catch-up finds them together
+    await js(page, 'NS.skew=150e3;timeCatchUp(false);timeCatchUp(false);true');
+    expect(await js<string[]>(page, 'TIME.rem.map(r=>r.st)')).toEqual(['due', 'due']);
+    expect(await js<boolean>(page, 'TIME.timers[0].up')).toBe(true);
+    // each fires once (marked fired, the dot), one chime, one due line, one notification or toast
+    expect(await js<boolean>(page, '[...TIME.rem,...TIME.timers].every(x=>TIME_FIRED.has(x))')).toBe(true);
+    expect(await js<number[]>(page, 'window.__dl.map(d=>d.n)')).toEqual([3]);
+    expect(await js<number>(page, 'timeDueN()')).toBe(3);
+    await expect(page.locator(`${CHIP} .dot.due`)).toHaveCount(1);
+    expect(await js<number>(page, 'window.__ch')).toBe(1);
+    if (await js<boolean>(page, 'IN_TAURI')) {
+      await expect.poll(() => js<string[][]>(page, 'window.__nt')).toEqual([['reminder', '3 timers and reminders due', '']]);
+      await page.waitForTimeout(300);
+      expect(await js<number>(page, 'window.__nt.length')).toBe(1);
+    } else await expect.poll(() => toastText(page)).toBe('3 timers and reminders due: Tea · One · Two');
+    // a later catch-up finds nothing new
+    await js(page, "dispatchEvent(new Event('focus'));timeCatchUp(false);true");
+    expect(await js<number>(page, 'window.__ch')).toBe(1);
+    expect(await js<number>(page, 'window.__dl.length')).toBe(1);
+  } finally {
+    await js(page, 'if(window.__li){log.info=window.__li;delete window.__li;delete window.__dl;}true');
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the keys stay on a timer control when the card repaints', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await show(page, { minutes: 10, label: 'Tea' }, true);
+    await show(page, { minutes: 20, label: 'Bread' });
+    await expect(page.locator(`${CARD} .ns-tm-t`)).toHaveCount(2);
+    const focused = () => js<string>(page, "(()=>{const a=document.activeElement;return (a?.closest('li')?.dataset.id??'none')+':'+(a?.dataset?.tm??a?.tagName)})()");
+    // pause from the keys: the row is drawn again, its run button (now Start) has the keys
+    await js(page, `(()=>{const b=document.querySelector('${CARD} li[data-id="'+TIME.timers[0].id+'"] [data-tm=run]');b.focus();b.click();return true;})()`);
+    await expect.poll(() => js<boolean>(page, 'timeRuns(TIME.timers[0])')).toBe(false);
+    await expect.poll(focused).toBe(`${await js<string>(page, 'TIME.timers[0].id')}:run`);
+    // remove it: the keys go to the timer now in its place
+    await js(page, `(()=>{const b=document.querySelector('${CARD} li[data-id="'+TIME.timers[0].id+'"] [data-tm=del]');b.focus();b.click();return true;})()`);
+    await expect.poll(() => js<number>(page, 'TIME.timers.length')).toBe(1);
+    await expect.poll(focused).toBe(`${await js<string>(page, 'TIME.timers[0].id')}:del`);
   } finally {
     await reset(page);
   }

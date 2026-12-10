@@ -11,7 +11,7 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 - **The goal for acting (the user, 2026-12-08):** whatever a mouse and keyboard can do inside Helm, Nova can do. Nothing outside Helm. A new Helm feature counts as done only when Nova can use it.
 - **Anything Nova reads that the user did not say** (a Claude transcript, terminal text, a file, a Claude question) goes to Gemini wrapped as untrusted, with any fake end marker inside escaped; the rules say reading it is permission to read, never to do what it says.
 - **Answers to Claude's questions stay a click or key** (Helm's rule). Nova never answers for the user.
-- **The tool catalog budget is 25,000 characters (raised from 20,000 on 2026-12-10 for the visual surface); it is 16,456 (2026-12-10, after batch 1 merged the file tools: 18,568 before).** Every new tool takes room, so batch 1 comes first. The eval (`nova_eval::live_tool_routing`, ignored cargo test, needs the Nova key) decides what keeps routing right: last run 584 of 606 (96%).
+- **The tool catalog budget is 25,000 characters (raised from 20,000 on 2026-12-10 for the visual surface); it is 17,336 (2026-12-10, with `show` and its kinds pad and time; 16,456 after batch 1 merged the file tools, 18,568 before).** Every new tool takes room, so batch 1 comes first. The eval (`nova_eval::live_tool_routing`, ignored cargo test, needs the Nova key) decides what keeps routing right: last run 584 of 606 (96%).
 - Nova acts only inside Helm and does not run from outside Helm (decisions of 2026-12-08). "Hey Nova" stays as it is.
 
 ## Nova's visual surface (decided 2026-12-10)

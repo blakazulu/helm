@@ -322,8 +322,8 @@ function novaShow(on){
 }
 /* Nova's menu (the user, 2026-12-07): a right-click on Nova (from 'nova') or on NOVA AI (from 'btn'), or the menu key
    or Shift+F10 on NOVA AI, opens Helm's usual menu at that spot: start or end a talk, hide or show Nova, the captions,
-   the chime for timers and reminders and the wake word as checked items (the wake word only once its model is installed), her dock (show or hide it,
-   reset its layout) and Settings > Nova. The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
+   the chime for timers and reminders and the wake word as checked items (the wake word only once its model is installed), her cards by
+   hand (To-dos, Timers and reminders: nsHandItems), her dock (show or hide it, reset its layout) and Settings > Nova. The key hints are nova.talk's, app.nova's and nova.dock's; the menu adds no
    key of its own. The keys move through it as in every menu */
 function novaMenu(x,y,from){
   if(ONB||SET.nova===false)return;
@@ -342,7 +342,9 @@ function novaMenu(x,y,from){
   /* What Nova did (round 47 A): the activity list beside her, its hint this talk's turns */
   /* Nova's dock (the visual surface): show or hide it, and put its layout back */
   const dock=[[NS_IC.dock,'Dock: show or hide',G,()=>nsSetHidden(!NS.S.hidden,'nova'),hkSub('nova.dock')],[NS_IC.reset,'Reset the dock layout',G,()=>nsReset()]];
-  const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},{items:dock},
+  /* her cards by hand (To-dos, Timers and reminders): no talk needed to reach them */
+  const hand=nsHandItems();
+  const m=openMenu(x,y,{title:'Nova',noShells:true,groups:[{items},{items:checks.map(([g,l,on,fn])=>[g,l,G,fn,on?'✓':''])},...(hand.length?[{items:hand}]:[]),{items:dock},
     {items:[['◷','What Nova did',G,()=>ndOpen(),ndSub()],['☰','Nova settings',G,()=>{PF.last='nova';openPrefs();}]]}]});
   m.dataset.from='nova-'+from;
   /* the checked items say so to a screen reader too */

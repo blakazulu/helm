@@ -20,7 +20,7 @@
 .ns-tm-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
 .ns-tm-ring circle{fill:none;stroke-width:3}
 .ns-tm-ring .tr{stroke:rgba(255,159,10,.18)}
-.ns-tm-ring .pg{stroke:var(--orange);stroke-linecap:round;stroke-dasharray:100;transition:stroke-dashoffset 1s linear}
+.ns-tm-ring .pg{stroke:var(--orange);stroke-linecap:round;stroke-dasharray:100}
 .ns-tm-t:not(.run) .ns-tm-ring .pg{stroke:rgba(255,159,10,.45)}
 .ns-tm-m{flex:1;min-width:0}
 /* long and unbroken text wraps inside the card, never widening it (Review Focus 3) */
@@ -46,4 +46,4 @@
 .ns-tm-btn:active{transform:scale(.97)}
 .ns-tm-btn.pri{background:color-mix(in srgb,var(--kc) 22%,transparent);color:color-mix(in srgb,var(--kc) 70%,#fff)}
 .ns-tm-l>li.ns-tm-dn,.ns-tm-l>li.ns-tm-empty{justify-content:center;font-size:calc(10.5px*var(--k));color:var(--faint);background:none;box-shadow:none;padding:calc(4px*var(--s))}
-@media (prefers-reduced-motion:reduce){.ns-tm-ring .pg{transition:none}}
+@media (prefers-reduced-motion:reduce){.ns-i .rg .pg,.ns-tm-ring .pg{transition:none}}
