@@ -2102,8 +2102,18 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await expect(capLine(page, 'ntc')).toContainText('נשלח ל-Claude');
     // the demo's talk lights NOVA AI as a real one does
     await expect(page.locator('#nova-ai.on')).toBeVisible();
+    // round 65 B: the talk then adds a to-do and a timer through the show tool: their chips are in Nova's dock
+    await expect(page.locator('.ns-chip[data-kind=pad]')).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator('.ns-chip[data-kind=time]')).toHaveCount(1, { timeout: 20_000 });
     // at the end it rests again
-    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 30_000 }).toBe('resting:false');
+    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 40_000 }).toBe('resting:false');
+    // What Nova did lists both calls in the kinds' own words
+    const said = await js<string[]>(page, 'ND.talks.flatMap(t=>t.items).flatMap(u=>u.tools||[]).map(x=>x.label)');
+    expect(said).toContain('Pad: added 1');
+    expect(said).toContain('Time: timer 10 min');
+    // the timer is live, so its chip stays after the talk; the to-do's chip goes, its to-do stays
+    await expect(page.locator('.ns-chip[data-kind=time]')).toHaveCount(1);
+    expect(await js<number>(page, 'PAD.items.length')).toBeGreaterThanOrEqual(1);
     // a click while it plays stops it
     await page.mouse.click(m.x, m.y);
     await expect.poll(() => js(page, 'NOVA.state')).toBe('listening');

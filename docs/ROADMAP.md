@@ -86,7 +86,7 @@ Build in this order; each is useful on its own.
 
 - **Routines. M.** "Start my day" opens chosen projects, resumes their last sessions, arranges the grid; made by saying the steps once, kept in an editable local file.
 - **Morning greeting. S** (after routines and memory). Short summary; say hello at once and fetch the rest in the background.
-- **Reminders and timers. S.** Shown and said when due, even after the talk ended; one due while Helm was closed is said once at the next start if still fresh, otherwise listed.
+- **Reminders and timers. S.** Shown (round 66 D: the dock's time card, chime and notification); still to build in slice 3: said when due, even after the talk ended; one due while Helm was closed is said once at the next start if still fresh, otherwise listed.
 - **Tell me when the build finishes. M.** Watch a terminal for its prompt or exit code and say the result.
 - **Run a command. M.** "Run npm test in dagi." Shows the command; needs a spoken approval.
 - **Dev servers. M.** Start, "what's on port 5173?", kill port (asks first).
@@ -94,7 +94,7 @@ Build in this order; each is useful on its own.
 - **Ship by voice. M.** Drafts the commit message, reads it back, commits after "I approve committing". Never force-pushes; pushing is its own approval.
 - **GitHub. M.** "Any new issues on helm?", "did the release build pass?" through a fixed list of read-only `gh` commands.
 - **Read me this file. S.** Summary of a file or diff; content goes to Google wrapped as untrusted.
-- **Notes and to-dos by voice. S.** Into a file the user chooses.
+- **Notes and to-dos by voice. S.** Built (round 66 C): Nova's pad, kept in the app or in a Markdown file the user chooses.
 - **Clean up. M.** "Find the biggest files in Downloads", then delete or move with approval.
 
 ### Batch 7: performance

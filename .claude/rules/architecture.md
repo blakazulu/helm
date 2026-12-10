@@ -161,3 +161,4 @@ All page code is the one inline script, built from the parts in `page/script/` (
 - Mouse only: the canvas's press calls `preventDefault` so the focus never moves; double-click on the water does nothing (the board's `dblclick` checks its target); right-click opens the board menu.
 - Starting folds the sidebar (`DR.folded`; a `setCollapsed` from anyone else clears it).
 - Toggle: `#drift-btn` at the end of the bar (the bar stays while on) and `app.drift` (Ctrl+Shift+G) in `KEYS`. Best score: `canvas-terminal-drift`. Tests: `e2e/tests/drift.spec.ts` (`@drift`).
+- A Nova card is a row of `NS_KINDS` registered through `nsReg` (dock and cards: `page/script/762` to `769`); never a new panel.

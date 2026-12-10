@@ -10,6 +10,10 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Nova's dock: Nova shows to-dos, timers and reminders as chips that open into cards you can move, resize, pin, reorder and hide; Ctrl+Shift+, shows or hides the dock.
+- Nova's to-do pad and timers by voice or by hand, with Send to Claude per to-do and an optional Markdown file.
+- A timer or reminder that comes due chimes (the dock's menu has a switch for the chime) and, when Helm is out of sight, shows a Windows notification if Settings > Notifications is on.
+- The demo's talk with Nova now ends by adding a to-do and a ten-minute timer.
 - (Docs) One roadmap: `docs/ROADMAP.md` now holds everything still to build as Now (in seven batches), Later and Never; `docs/NOVA-ROADMAP.md` and `docs/TODO.md` are folded into it and removed.
 - Find in a terminal: Ctrl+F (or the search icon in its title bar) opens a strip under the terminal to find text in its output, with match case (Alt+C), regular expressions (Alt+R) and a jump between error lines (F8, Shift+F8), which also show as red ticks on the scrollbar. Its Send output to Claude button sends everything since your last Enter (a whole build, or everything since the dev server started) to the project's Claude window as a paste, without pressing Enter; Copy output copies the same text. Send is refused while that Claude is asking you something, and while it is working Send waits for it to finish (up to 30 seconds). With no Claude window for the project, or several, a menu lets you pick one or open a new one and send. Works in the demo too.
 - A switch in Helm's settings file, `nova_wake.keep_sound`, keeps the sound behind each "Hey Nova" wake (the newest 20, on this PC only), to find what wakes Nova by mistake. Off by default.

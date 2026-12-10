@@ -39,7 +39,17 @@ const NOVA_DEMO=[
  {s:'working',d:3.6,c:'נשלח ל-Claude ב-helm: "להריץ את הטסטים"',tool:{name:'send_to_claude',args:{target:'helm'}}},
  {s:'speaking',d:3.0,w:'Nova',c:'בוצע. Claude מריץ עכשיו את הטסטים ב-helm.'},
  {s:'listening',d:2.2,w:'You',c:'Switch back to English.'},
- {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'}];
+ {s:'speaking',d:2.4,w:'Nova',c:'Sure, English from here on.'},
+ /* round 65 B: Nova's surface; run:true makes the step call the tool for real (the to-do's due date is the coming Friday) */
+ {s:'listening',d:2.4,w:'You',c:'Add renew the TLS certificate to my list, due Friday.'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:()=>({kind:'pad',args:JSON.stringify({add:['Renew the TLS certificate'],due:novaDemoFriday()})}),run:true}},
+ {s:'speaking',d:2.2,w:'Nova',c:'Added, due Friday.'},
+ {s:'listening',d:2.0,w:'You',c:'Timer, ten minutes for tea.'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'time',args:'{"minutes":10,"label":"Tea"}'},run:true}},
+ {s:'speaking',d:2.2,w:'Nova',c:'Ten minutes, starting now.'}];
+/* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
+function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
 Object.assign(NOVA,{el:null,cv:null,tv:null,hit:null,cap:null,ctx:null,tctx:null,geo:null,cols:NOVA_COL,
   x:null,y:null,size:NOVA_SIZE,want:NOVA_SIZE,ease:NOVA_SIZE,cur:0,dpr:0,tf:'',org:null,state:'resting',morph:novaMorphHook,
   w:{resting:1,listening:0,thinking:0,working:0,speaking:0},col:NOVA_COL.resting.slice(),hot:NOVA_HOT.resting.slice(),level:0,lvIn:0,mic:null,tts:null,
@@ -417,8 +427,11 @@ function novaTick(now,dt){
       /* your new words start a turn: Nova's answer and a notice from the last one go */
       if(s.w==='You')novaTurn();
       if(s.c)novaCaption(s.c,s.w);
+      /* the step's tool args may be made when the step runs (a date); run:true calls the tool for real, in the demo too */
+      const st=s.tool&&typeof s.tool.args==='function'?{...s,tool:{...s.tool,args:s.tool.args()}}:s;
       /* What Nova did fills from the script too */
-      ndDemo(s);
+      ndDemo(st);
+      if(st.tool?.run)novaRunTool(st.tool.name,st.tool.args).catch(()=>{});
       /* round 53 C: the script's send to Claude plays the send when that Claude window is open */
       if(s.tool?.name==='send_to_claude')novaDemoSend(s.tool.args);}}
   const w=NOVA.w,k=1-Math.exp(-dt/.18),col=NOVA.col,hot=NOVA.hot;let sum=0;
