@@ -16,6 +16,12 @@ import { expect, test } from '../fixtures';
  * the user's cards; a small board shrinks every card into it (Review Focus 1); a press outside or Esc folds the
  * unpinned ones, Esc in a terminal never does; the end of a talk closes the chips that are neither pinned nor live.
  * Drags are pointer events sent in the page (nsTrack listens on the window), so a drag may end past the board.
+ *
+ * Task 3, moving and hiding: the dots move the dock (a dashed gold slot shows where it snaps within 56 px of an edge,
+ * and the drop lands exactly there), a chip dragged along the dock lands where the gold line showed, the chip menu
+ * hides a chip into the tray ("N hidden") and moves it up or down, the tray's menu shows it again, Reset layout puts
+ * everything back, and the key nova.dock (Ctrl+Shift+Comma), Nova's helm_action and the menus hide and show the whole
+ * dock behind its tab, with a hint that never covers a card's title bar.
  */
 
 type World = 'app' | 'demo';
@@ -38,7 +44,8 @@ async function reg(page: Page, kinds = ['__t']) {
 async function clean(page: Page) {
   await js(page, `(()=>{for(const k of Object.keys(NS_KINDS))if(k.startsWith('__')){const c=NS.chips.get(k);c?.card?.remove();c?.btn.remove();NS.chips.delete(k);delete NS_KINDS[k];}
     NS.layer?.querySelectorAll('.ns-card').forEach(e=>e.remove());
-    clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);nsRender();return true;})()`);
+    clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);nsRender();
+    NS.dockAnim?.cancel();NS.dockAnim=null;if(NS.el){NS.el.style.translate='';NS.el.classList.remove('gone','moving','drag');nsPlaceDock();}nsHintHide();closeMenu(true);return true;})()`);
 }
 async function withKinds(page: Page, kinds: string[], body: () => Promise<void>) {
   await reg(page, kinds);
@@ -61,6 +68,28 @@ async function drag(page: Page, sel: string, dx: number, dy: number, fx = 0.5, f
     for(let i=1;i<=6;i++)window.dispatchEvent(new PointerEvent('pointermove',o(x+${dx}*i/6,y+${dy}*i/6)));
     window.dispatchEvent(new PointerEvent('pointerup',{...o(x+${dx},y+${dy}),buttons:0}));return true;})()`);
 }
+/** A drag held down: press on sel at its point (fx, fy of its box) and move by dx, dy in steps; release() lets go. */
+async function press(page: Page, sel: string, dx: number, dy: number, fx = 0.5, fy = 0.5) {
+  await js(page, `(()=>{const el=document.querySelector(${JSON.stringify(sel)}),r=el.getBoundingClientRect();
+    const x=r.left+r.width*${fx},y=r.top+r.height*${fy},o=(cx,cy)=>({clientX:cx,clientY:cy,button:0,buttons:1,pointerId:1,pointerType:'mouse',bubbles:true,cancelable:true,composed:true});
+    el.dispatchEvent(new PointerEvent('pointerdown',o(x,y)));
+    for(let i=1;i<=6;i++)window.dispatchEvent(new PointerEvent('pointermove',o(x+${dx}*i/6,y+${dy}*i/6)));
+    window.__dragAt=[x+${dx},y+${dy}];return true;})()`);
+  // the drag moves once a frame
+  await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>r(true))))');
+}
+async function release(page: Page) {
+  await js(page, "(()=>{const [x,y]=window.__dragAt;window.dispatchEvent(new PointerEvent('pointerup',{clientX:x,clientY:y,button:0,buttons:0,pointerId:1,pointerType:'mouse',bubbles:true}));return true;})()");
+}
+/** An element's box in board pixels. */
+const relBox = (page: Page, sel: string) =>
+  js<{ l: number; t: number; w: number; h: number }>(page, `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(),b=board.getBoundingClientRect();
+    return {l:r.left-b.left,t:r.top-b.top,w:r.width,h:r.height};})()`);
+/** The kinds in the dock, in the order it shows them. */
+const dockOrder = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind)");
+/** Waits until the dock stands still (its own glides and the moving scale done). */
+const dockStill = (page: Page) => expect.poll(() => js<number>(page, 'NS.el.getAnimations().length')).toBe(0);
+const menuItem = (page: Page, nm: string) => page.locator('.menu.on .mi').filter({ has: page.locator('.nm', { hasText: new RegExp(`^${nm}$`) }) });
 type Box = { l: number; t: number; r: number; b: number };
 /** A card's box in board pixels. */
 const cardBox = (page: Page, kind: string) =>
@@ -483,6 +512,242 @@ bodies.push(['a card whose content grows stays inside the board', async (page, e
     await js(page, 'delete window.__nsLines;true');
     await clean(page);
   }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the dock key hides and shows the dock, and so does Nova', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t'], async () => {
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});true");
+    await expect(page.locator('.ns-dock')).toBeVisible();
+    // the hide button and the tab carry the key (hold-Ctrl key tips and their own tips)
+    const key = await js<string>(page, "hkSub('nova.dock')");
+    expect(key).toBe('Ctrl+Shift+,');
+    await expect(page.locator('.ns-hide')).toHaveAttribute('data-key', 'nova.dock');
+    await expect(page.locator('.ns-tab')).toHaveAttribute('data-key', 'nova.dock');
+    await js(page, 'document.activeElement?.blur();true');
+    await page.keyboard.press('Control+Shift+Comma');
+    await expect(page.locator('.ns-tab.on')).toHaveCount(1);
+    await expect.poll(() => js<string>(page, 'getComputedStyle(NS.el).visibility')).toBe('hidden');
+    expect(await js<boolean>(page, 'NS.S.hidden')).toBe(true);
+    // the hint names the key and the way back
+    await expect(page.locator('.ns-hint')).toHaveText(`Dock hidden. Bring it back from this tab, ${key} or Nova's right-click menu.`);
+    await page.keyboard.press('Control+Shift+Comma');
+    await expect(page.locator('.ns-tab.on')).toHaveCount(0);
+    await expect.poll(() => js<string>(page, 'getComputedStyle(NS.el).visibility')).toBe('visible');
+    await expect(page.locator('.ns-hint.on')).toHaveCount(0);
+    // Nova's helm_action runs the same key and says where it left the dock
+    const a = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('helm_action',{id:'nova.dock'})");
+    expect(a).toMatchObject({ ok: true, said: 'The dock is hidden.' });
+    await expect(page.locator('.ns-tab.on')).toHaveCount(1);
+    // the tab brings it back
+    await page.locator('.ns-tab').click();
+    await expect.poll(() => js<string>(page, 'getComputedStyle(NS.el).visibility')).toBe('visible');
+    const b = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('helm_action',{id:'nova.dock'})");
+    expect(b).toMatchObject({ ok: true, said: 'The dock is hidden.' });
+    const c = await js<{ ok?: boolean; said?: string }>(page, "novaRunTool('helm_action',{id:'nova.dock'})");
+    expect(c).toMatchObject({ ok: true, said: 'The dock is shown.' });
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the snap outline is where the dock lands', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  try {
+    for (const k of ['__a', '__b', '__c']) await regWith(page, k);
+    await js(page, "for(const k of ['__a','__b','__c'])nsChip(k,{asked:true,by:'nova'});true");
+    await expect(page.locator('.ns-dock')).toBeVisible();
+    await dockStill(page);
+    for (const edge of ['left', 'top', 'bottom', 'right']) {
+      // the dock's near side 20 px from that edge, its middle in the middle of the other way
+      const m = await js<{ dx: number; dy: number }>(page, `(()=>{const {w,h}=nsDims(),db=NS.db,dw=NS.el.offsetWidth,dh=NS.el.offsetHeight,e=${JSON.stringify(edge)};
+        const x=e==='left'?20:e==='right'?w-dw-20:(w-dw)/2,y=e==='top'?20:e==='bottom'?h-dh-20:(h-dh)/2;return {dx:x-db.l,dy:y-db.t};})()`);
+      await press(page, '.ns-dock .ns-dots', m.dx, m.dy);
+      await expect(page.locator('.ns-snap.on')).toHaveCount(1);
+      await expect.poll(() => js<number>(page, "NS.snap.getAnimations().filter(a=>a.transitionProperty!=='opacity').length")).toBe(0);
+      const snap = await relBox(page, '.ns-snap');
+      await release(page);
+      await expect(page.locator('.ns-snap.on')).toHaveCount(0);
+      await dockStill(page);
+      expect(await js<string>(page, 'NS.S.edge'), edge).toBe(edge);
+      const dock = await relBox(page, '.ns-dock');
+      for (const f of ['l', 't', 'w', 'h'] as const) expect(Math.abs(dock[f] - snap[f]), `${edge} ${f}: ${dock[f]} vs ${snap[f]}`).toBeLessThanOrEqual(1);
+    }
+    // anywhere else it stays where it was let go
+    await press(page, '.ns-dock .ns-dots', -200, 0);
+    await expect(page.locator('.ns-snap.on')).toHaveCount(0);
+    await release(page);
+    expect(await js<string>(page, 'NS.S.edge')).toBe('free');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the hide hint never covers a card title', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t'], async () => {
+    for (const edge of ['right', 'left', 'top', 'bottom']) {
+      await js(page, `nsSetHidden(false);NS.S.edge=${JSON.stringify(edge)};NS.S.orient=${JSON.stringify(edge === 'top' || edge === 'bottom' ? 'h' : 'v')};NS.S.along=null;
+        nsChip('__t',{asked:true,by:'nova'});nsOpen('__t');nsPin('__t',true);true`);
+      await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+      await settled(page);
+      // hidden: the pinned card stays open, beside the tab
+      await js(page, "nsSetHidden(true,'key');true");
+      await settled(page);
+      await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+      const r = await js<{ on: boolean; h: DOMRect; c: DOMRect }>(page, "({on:NS.hint.classList.contains('on'),h:NS.hint.getBoundingClientRect().toJSON(),c:document.querySelector('.ns-card[data-kind=__t] .ns-h').getBoundingClientRect().toJSON()})");
+      if (r.on) {
+        const hit = r.h.left < r.c.right && r.h.right > r.c.left && r.h.top < r.c.bottom && r.h.bottom > r.c.top;
+        expect(hit, `${edge}: the hint covers the card's title bar`).toBe(false);
+        // inside the board
+        const b = await js<DOMRect>(page, 'board.getBoundingClientRect().toJSON()');
+        expect(r.h.left).toBeGreaterThanOrEqual(b.left);
+        expect(r.h.right).toBeLessThanOrEqual(b.right);
+        expect(r.h.top).toBeGreaterThanOrEqual(b.top);
+        expect(r.h.bottom).toBeLessThanOrEqual(b.bottom);
+      }
+      await js(page, "nsSetHidden(false);nsPin('__t',false);nsFold('__t');true");
+      await expect(page.locator('.ns-card[data-kind=__t]')).toHaveCount(0);
+    }
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a chip dragged along the dock lands where the line showed and stays after reload', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  try {
+    for (const k of ['__a', '__b', '__c']) await regWith(page, k);
+    await js(page, "for(const k of ['__a','__b','__c'])nsChip(k,{asked:true,by:'nova'});true");
+    await dockStill(page);
+    const before = await dockOrder(page);
+    const first = before[0];
+    // down past the last chip's middle
+    const dy = await js<number>(page, `(()=>{const cs=[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.getBoundingClientRect());return cs[2].top+cs[2].height/2-(cs[0].top+cs[0].height/2)+8;})()`);
+    await press(page, `.ns-chip[data-kind=${first}]`, 0, dy);
+    await expect(page.locator('.ns-drop.on')).toHaveCount(1);
+    await expect.poll(() => js<number>(page, 'NS.drop.getAnimations().length')).toBe(0);
+    // where the line is: after this many of the other chips
+    const n = await js<number>(page, `(()=>{const r=NS.drop.getBoundingClientRect(),y=r.top+r.height/2;
+      return [...document.querySelectorAll('.ns-cs .ns-chip')].filter(b=>b.dataset.kind!==${JSON.stringify(first)}).filter(b=>{const q=b.getBoundingClientRect();return q.top+q.height/2<y;}).length;})()`);
+    expect(n).toBe(2);
+    await release(page);
+    await expect(page.locator('.ns-drop.on')).toHaveCount(0);
+    const others = before.filter((k) => k !== first);
+    const want = [...others.slice(0, n), first, ...others.slice(n)];
+    await expect.poll(() => dockOrder(page)).toEqual(want);
+    await expect(page.locator('.ns-chip.lift')).toHaveCount(0);
+    // kept (300 ms after the change), and so after a reload
+    await expect.poll(() => js<string[]>(page, 'JSON.parse(localStorage.getItem(NS_KEY)||"{}").order||[]')).toEqual(want);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    for (const k of ['__a', '__b', '__c']) await regWith(page, k);
+    await js(page, "for(const k of ['__a','__b','__c'])nsChip(k,{asked:true,by:'nova'});true");
+    expect(await dockOrder(page)).toEqual(want);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['hide a chip, find it in the tray, show it again', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t', '__u'], async () => {
+    await js(page, "nsChip('__t',{asked:true,by:'nova'});nsChip('__u',{asked:true,by:'nova'});true");
+    const chip = page.locator('.ns-cs .ns-chip[data-kind=__t]');
+    await expect(chip).toBeVisible();
+    await chip.click({ button: 'right' });
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js(page, 'menu.dataset.from')).toBe('ns-chip');
+    await menuItem(page, 'Hide this chip').click();
+    await expect(page.locator('.ns-cs .ns-chip[data-kind=__t]')).toHaveCount(0);
+    const tray = page.locator('.ns-tray');
+    await expect(tray).toBeVisible();
+    await expect(tray.locator('.ns-l')).toHaveText('1 hidden');
+    expect(await js<string[]>(page, 'NS.S.hide')).toEqual(['__t']);
+    await tray.click();
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js(page, 'menu.dataset.from')).toBe('ns-tray');
+    const item = menuItem(page, 'Test tip');
+    await expect(item).toHaveCount(1);
+    await expect(item.locator('.sub')).toHaveText('Show');
+    // one hidden chip: no Show all
+    await expect(menuItem(page, 'Show all')).toHaveCount(0);
+    await item.click();
+    await expect(page.locator('.ns-cs .ns-chip[data-kind=__t]')).toHaveCount(1);
+    await expect(tray).toBeHidden();
+    expect(await js<string[]>(page, 'NS.S.hide')).toEqual([]);
+    // two hidden: Show all brings both back
+    await js(page, "nsHideChip('__t');nsHideChip('__u');true");
+    await expect(tray.locator('.ns-l')).toHaveText('2 hidden');
+    await tray.click();
+    await menuItem(page, 'Show all').click();
+    await expect(page.locator('.ns-cs .ns-chip')).toHaveCount(2);
+    await expect(tray).toBeHidden();
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Reset layout puts the dock, order, hidden chips and cards back', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t', '__u'], async () => {
+    await js(page, "nsChip('__t',{asked:true,by:'nova'});nsChip('__u',{asked:true,by:'nova'});nsOpen('__t');true");
+    await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+    await settled(page);
+    // the user's layout: the left edge, the old order, a hidden chip, a card moved and sized by hand
+    await js(page, `(()=>{NS.S.edge='left';NS.S.order=['__t','__u'];NS.S.geo.__t={x:300,y:120,w:Math.round(420*nsK()),h:Math.round(260*nsK())};
+      nsFlip(()=>nsRender());nsHideChip('__u');nsSave();return true;})()`);
+    await expect(page.locator('.ns-tray')).toBeVisible();
+    await settled(page);
+    await dockStill(page);
+    // the dock's own menu, on its grip
+    await page.locator('.ns-dock .ns-dots').click({ button: 'right' });
+    expect(await js(page, 'menu.dataset.from')).toBe('ns-dock');
+    await menuItem(page, 'Reset layout').click();
+    const S = await js<{ edge: string; hide: string[]; geo: object; order: string[] }>(page, 'NS.S');
+    expect(S.edge).toBe('right');
+    expect(S.hide).toEqual([]);
+    expect(S.geo).toEqual({});
+    // the newest first
+    expect(S.order).toEqual(['__u', '__t']);
+    await expect(page.locator('.ns-tray')).toBeHidden();
+    await expect.poll(() => dockOrder(page)).toEqual(['__u', '__t']);
+    await dockStill(page);
+    const d = await js<{ d: DOMRect; b: DOMRect }>(page, "({d:NS.el.getBoundingClientRect().toJSON(),b:board.getBoundingClientRect().toJSON()})");
+    expect(d.b.right - d.d.right).toBeLessThanOrEqual(8);
+    // the card is back beside the dock, at its own width
+    await settled(page);
+    await expect.poll(() => js<number>(page, "document.querySelector('.ns-card[data-kind=__t]').offsetWidth")).toBe(await js<number>(page, 'Math.round(300*nsK())'));
+    const c = await cardBox(page, '__t');
+    expect(c.r).toBeLessThanOrEqual(d.d.left - d.b.left + 1);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Move up from the chip menu reorders without a mouse drag', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t', '__u'], async () => {
+    await js(page, "nsChip('__t',{asked:true,by:'nova'});nsChip('__u',{asked:true,by:'nova'});true");
+    const before = await dockOrder(page);
+    const second = before[1];
+    await page.locator(`.ns-chip[data-kind=${second}]`).click({ button: 'right' });
+    await expect(menuItem(page, 'Move up')).toHaveCount(1);
+    // the last chip cannot go further down
+    await expect(menuItem(page, 'Move down')).toHaveCount(0);
+    await menuItem(page, 'Move up').click();
+    await expect.poll(() => dockOrder(page)).toEqual([second, before[0]]);
+    // the keys stay on the chip that moved
+    expect(await js<string>(page, 'document.activeElement?.dataset?.kind')).toBe(second);
+    await expect.poll(() => js<string[]>(page, 'JSON.parse(localStorage.getItem(NS_KEY)||"{}").order||[]')).toEqual(expect.arrayContaining([second]));
+    expect((await js<string[]>(page, 'NS.S.order')).filter((k) => k.startsWith('__'))).toEqual([second, before[0]]);
+  });
   expect(errors).toEqual([]);
 }]);
 

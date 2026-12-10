@@ -82,7 +82,7 @@ const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, 
    catalog names them by id only, in one line, to keep its size down; every other action gets its labelled line */
 const NOVA_RARE=new Set(['app.size0','app.sections','app.side-hide','win.layouts','file.zoomfit','file.zoom1','file.pan','file.frame',
   'file.ends','file.loop','file.play','file.seek','file.mute','file.wrap','file.pin','search.mode','search.toggles','search.next','search.close','side.edge','side.focus-list',
-  'claude.open','claude.close','agent.tabs']);
+  'claude.open','claude.close','agent.tabs','nova.dock']);
 /* An id helm_action runs (in this world: app-only ones need the Helm app); NOVA_RUN wins over HK_RUN for Nova */
 const novaActable=id=>!!(NOVA_RUN[id]||HK_RUN[id])&&!NOVA_SKIP[id]&&!NOVA_SAME[id]&&!NOVA_BY_TOOL[id];
 const novaActs=all=>KEYS.flatMap(g=>g.items).filter(it=>novaActable(it.id)&&(!it.app||IN_TAURI||all));
@@ -513,7 +513,8 @@ const NOVA_WHY={
   'search.content':()=>PF.el?'Settings is open, and the search bar never opens over it. Close Settings first.':'',
   'app.sidebar':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
   'app.side-hide':()=>renaming?'A rename is open in the sidebar. Finish it first.':'',
-  'app.nova':()=>ONB?'The welcome tour is open and shows Nova until it ends.':''};
+  'app.nova':()=>ONB?'The welcome tour is open and shows Nova until it ends.':'',
+  'nova.dock':()=>ONB?'The welcome tour is open. Try again once it ends.':''};
 /* toggles say where they left things, so Nova tells the user the new state */
 const NOVA_NOW={
   'app.sidebar':()=>sideGone()?'The sidebar is hidden.':SIDE.collapsed&&!rp.on?'The sidebar is folded.':'The sidebar is shown.',
@@ -527,7 +528,8 @@ const NOVA_NOW={
   'win.max':()=>hkLive(front)?(front.saved?'The front window fills the board.':'The front window is back to its own size.'):'',
   'file.inspector':()=>INSP.open?'The Inspector is shown.':'The Inspector is hidden.',
   'file.wrap':()=>WRAP.on?'Word wrap is on.':'Word wrap is off.',
-  'app.fullscreen':()=>FULL.on?'Helm is in full screen. F11 leaves it.':'Helm is not in full screen.'};
+  'app.fullscreen':()=>FULL.on?'Helm is in full screen. F11 leaves it.':'Helm is not in full screen.',
+  'nova.dock':()=>NS.S.hidden?'The dock is hidden.':'The dock is shown.'};
 async function novaAction(a,ctx){
   let id=typeof a?.id==='string'?a.id.trim():'';
   if(Object.hasOwn(NOVA_SAME,id))id=NOVA_SAME[id];

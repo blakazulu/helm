@@ -3,9 +3,12 @@
    the look mockups/round65/b-dock.html): a glass dock of chips, one per kind (NS_KINDS, nsReg), each opening its card.
    This part holds the dock: its parts (grip, chips, the tray of hidden chips, the tab left when the dock hides, the hint,
    the snap slot, the drop line), its saved layout (canvas-terminal-nova-dock, nsLoad / nsSave) and where it sits
-   (nsPlaceDock). The dock is built on the first chip (nsChip) and not drawn while there is none. Places are board
-   pixels in the board's visible box, as Nova's; clampAll re-places it (nsClampAll). SET.nova off takes it all out of
-   view (nsApply). Repaints coalesce in one frame (nsPaintSoon). Logs fixed words and kind keys only. */
+   (nsPlaceDock), how the user moves it and its chips (nsDockDrag, nsChipDrag), hides chips or the whole dock
+   (nsHideChip, nsSetHidden, the key nova.dock: nsDockKey), resets it (nsReset) and its menus (nsChipMenu, nsTrayMenu,
+   nsDockMenu, Helm's openMenu). The dock is built on the first chip (nsChip) and not drawn while there is none (the
+   tab still shows when the user hid it). Places are board pixels in the board's visible box, as Nova's; clampAll
+   re-places it (nsClampAll). SET.nova off takes it all out of view (nsApply). Repaints coalesce in one frame
+   (nsPaintSoon). Logs fixed words and kind keys only. */
 const NS_KEY='canvas-terminal-nova-dock';
 const NS_DEF=()=>({edge:'right',along:null,fx:.5,fy:.5,orient:'v',hidden:false,order:[],hide:[],geo:{},pinned:[]});
 const NS_EDGES=['right','left','top','bottom','free'];
@@ -13,7 +16,7 @@ const NS_EDGES=['right','left','top','bottom','free'];
 const NS_MINW=250,NS_MAXW=680,NS_MINH=140,NS_DW=60,NS_GAP=6,NS_SNAP=56;
 const NS_KINDS={};
 const NS={el:null,cs:null,tray:null,tab:null,hint:null,snap:null,drop:null,layer:null,S:NS_DEF(),chips:new Map(),seq:0,z:10,noClick:0,raf:0,dirty:new Set(),saveT:0,skew:0,
-  sep:null,tsep:null,db:{l:0,t:0,w:0,h:0}};
+  sep:null,tsep:null,db:{l:0,t:0,w:0,h:0},dockAnim:null,hintT:0,trayShut:0};
 /* a kind: {title, icon, color, w, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?} */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
 /* the clock the surface goes by; tests move it with NS.skew */
@@ -30,7 +33,12 @@ const nsSv=p=>`<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke
 const NS_IC={chev:nsSv('<path d="M6 3.5l4.5 4.5L6 12.5"/>'),
   dots:'<svg viewBox="0 0 16 10" fill="currentColor" aria-hidden="true"><circle cx="3" cy="2.5" r="1.3"/><circle cx="8" cy="2.5" r="1.3"/><circle cx="13" cy="2.5" r="1.3"/><circle cx="3" cy="7.5" r="1.3"/><circle cx="8" cy="7.5" r="1.3"/><circle cx="13" cy="7.5" r="1.3"/></svg>',
   eyeoff:nsSv('<path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="1.8"/><path d="M2.5 13.5l11-11"/>'),
-  pin:nsSv('<path d="M5.8 2h4.4l-.6 4.2 2.2 2.1v1.2H4.2V8.3l2.2-2.1z"/><path d="M8 9.5V14"/>')};
+  pin:nsSv('<path d="M5.8 2h4.4l-.6 4.2 2.2 2.1v1.2H4.2V8.3l2.2-2.1z"/><path d="M8 9.5V14"/>'),
+  eye:nsSv('<path d="M2 8s2.2-4.5 6-4.5S14 8 14 8s-2.2 4.5-6 4.5S2 8 2 8z"/><circle cx="8" cy="8" r="1.8"/>'),
+  reset:nsSv('<path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3.2 2.6v2.6h2.6"/>'),
+  dock:nsSv('<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M10.5 2.5v11"/>'),
+  open:nsSv('<rect x="2.5" y="3.5" width="11" height="9" rx="2"/><path d="M2.5 6.5h11"/>'),
+  fit:nsSv('<path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/>')};
 
 /* ---- the saved layout: every field checked by type, a bad one falls back to its default (Review Focus 4) ---- */
 function nsLoad(){
@@ -66,13 +74,15 @@ function nsSave(){clearTimeout(NS.saveT);NS.saveT=setTimeout(nsWrite,300);}
 function nsInit(){
   try{NS.S=nsLoad();}catch(e){NS.S=NS_DEF();log.error('nova','surface could not start',{reason:e?.message??String(e)});}
   addEventListener('pagehide',()=>{if(NS.saveT)nsWrite();});
+  /* the user hid the dock: its tab shows from the start, also before any chip */
+  if(NS.S.hidden){try{nsMount();}catch(e){log.error('nova','surface could not start',{reason:e?.message??String(e)});}}
 }
 
 /* ---- the elements ---- */
 function nsMount(){
   if(NS.el)return;
   const dock=document.createElement('nav');dock.className='ns-dock ns-none';dock.setAttribute('aria-label','What Nova shows');
-  dock.innerHTML=`<div class="ns-grip"><span class="ns-dots" title="Drag to move the dock">${NS_IC.dots}</span><button class="ns-hide" type="button" aria-label="Hide the dock">${NS_IC.chev}<span class="ns-tip">Hide the dock</span></button></div>`+
+  dock.innerHTML=`<div class="ns-grip"><span class="ns-dots" title="Drag to move the dock">${NS_IC.dots}</span><button class="ns-hide" type="button" aria-label="Hide the dock" data-key="nova.dock" data-tip="Hide the dock">${NS_IC.chev}<span class="ns-tip">Hide the dock<kbd></kbd></span></button></div>`+
     `<span class="ns-sep"></span><div class="ns-cs"></div><span class="ns-sep" data-tray hidden></span>`+
     `<button class="ns-tray" type="button" hidden aria-label="Hidden chips" aria-haspopup="menu"><span class="ns-i">${NS_IC.eyeoff}</span><span class="ns-l">0 hidden</span><span class="dot"></span><span class="ns-tip">Hidden chips</span></button><i class="ns-drop"></i>`;
   NS.el=dock;NS.cs=dock.querySelector('.ns-cs');NS.tray=dock.querySelector('.ns-tray');NS.tsep=dock.querySelector('[data-tray]');NS.drop=dock.querySelector('.ns-drop');
@@ -80,10 +90,13 @@ function nsMount(){
   NS.layer=document.createElement('div');NS.layer.className='ns-layer';
   NS.snap=document.createElement('div');NS.snap.className='ns-snap';
   NS.tab=document.createElement('button');NS.tab.type='button';NS.tab.className='ns-tab';NS.tab.setAttribute('aria-label','Show the dock');
-  NS.tab.innerHTML=`${NS_IC.chev}<span class="dot"></span><span class="ns-tip">Show the dock</span>`;
+  NS.tab.dataset.key='nova.dock';NS.tab.dataset.tip='Show the dock';
+  NS.tab.innerHTML=`${NS_IC.chev}<span class="dot"></span><span class="ns-tip">Show the dock<kbd></kbd></span>`;
   NS.hint=document.createElement('div');NS.hint.className='ns-hint';NS.hint.setAttribute('role','status');
+  NS.hint.dataset.key='nova.dock';NS.hint.dataset.tl="Dock hidden. Bring it back from this tab, {k} or Nova's right-click menu.";
   surface.append(NS.layer,NS.snap,dock,NS.tab,NS.hint);
-  nsWire();
+  for(const e of [dock.querySelector('.ns-hide'),NS.tab,NS.hint])hkHint(e);
+  nsWire();nsWireDock();
   nsApply();
 }
 function nsChipEl(kind){
@@ -219,26 +232,31 @@ function nsSlot(ed,dw,dh,along){
 function nsPlaceDock(){
   if(!NS.el)return;
   const d=NS.el,S=NS.S;
-  d.classList.toggle('h',nsIsH());d.dataset.edge=S.edge;d.classList.toggle('gone',S.hidden);
-  if(NS.chips.size){
-    const {w,h}=nsDims(),dw=d.offsetWidth,dh=d.offsetHeight;
-    const p=S.edge==='free'?{x:clamp(0,S.fx,1)*Math.max(0,w-dw),y:clamp(0,S.fy,1)*Math.max(0,h-dh)}:nsSlot(S.edge,dw,dh,S.along);
-    const x=Math.round(p.x),y=Math.round(p.y);
-    d.style.left=x+'px';d.style.top=y+'px';NS.db={l:x,t:y,w:dw,h:dh};
-  }
+  /* while the dock slides away (nsSetHidden) it turns gone when the slide ends */
+  d.classList.toggle('h',nsIsH());d.dataset.edge=S.edge;if(!NS.dockAnim)d.classList.toggle('gone',S.hidden);
+  /* with no chip the dock is not drawn: the tab goes where a small dock would sit */
+  const on=NS.chips.size>0,{w,h}=nsDims(),k=nsK(),dw=on?d.offsetWidth:(nsIsH()?120*k:NS_DW*k),dh=on?d.offsetHeight:(nsIsH()?NS_DW*k:120*k);
+  const p=S.edge==='free'?{x:clamp(0,S.fx,1)*Math.max(0,w-dw),y:clamp(0,S.fy,1)*Math.max(0,h-dh)}:nsSlot(S.edge,dw,dh,S.along);
+  const x=Math.round(p.x),y=Math.round(p.y);
+  if(on){d.style.left=x+'px';d.style.top=y+'px';}
+  NS.db={l:x,t:y,w:dw,h:dh};
   const sd=nsSide();d.dataset.side=sd;NS.layer.dataset.side=sd;
   nsPlaceTab();
 }
 /* the edge the tab sits at: the dock's, or for a free dock the nearest */
 function nsTabEdge(){
   if(NS.S.edge!=='free')return NS.S.edge;
-  const {w,h}=nsDims(),d=NS.el,cx=d.offsetLeft+d.offsetWidth/2,cy=d.offsetTop+d.offsetHeight/2;
+  const {w,h}=nsDims(),db=NS.db,cx=db.l+db.w/2,cy=db.t+db.h/2;
   const m={right:w-cx,left:cx,bottom:h-cy,top:cy};return Object.keys(m).reduce((a,b)=>m[a]<=m[b]?a:b);
 }
 const NS_ROT={right:0,bottom:90,left:180,top:-90};
 function nsPlaceTab(){
   const tab=NS.tab,ed=nsTabEdge(),{w,h}=nsDims(),v=ed==='left'||ed==='right',d=NS.el,k=nsK();
   tab.dataset.edge=ed;tab.classList.toggle('v',v);tab.classList.toggle('hz',!v);tab.classList.toggle('on',NS.S.hidden);
+  /* out of the keys' way while the dock is shown */
+  tab.tabIndex=NS.S.hidden?0:-1;if(NS.S.hidden)tab.removeAttribute('aria-hidden');else tab.setAttribute('aria-hidden','true');
+  /* the tips name the key as it is bound now */
+  const key=hkSub('nova.dock');for(const kb of [tab.querySelector('kbd'),d.querySelector('.ns-hide kbd')])if(kb.textContent!==key){kb.textContent=key;kb.hidden=!key;}
   const db=NS.db,cx=db.l+db.w/2,cy=db.t+db.h/2,half=28*k;
   tab.style.left=tab.style.right=tab.style.top=tab.style.bottom='';
   if(v)tab.style.top=Math.round(clamp(4,cy-half,Math.max(4,h-2*half-4)))+'px';else tab.style.left=Math.round(clamp(4,cx-half,Math.max(4,w-2*half-4)))+'px';
@@ -278,4 +296,310 @@ function nsClampAll(){
   if(!NS.el||SET.nova===false)return;
   nsPlaceDock();
   nsLayout();
+}
+
+/* ---- moving the chips and the dock (round 65 B) ---- */
+/* the kinds in the dock as it shows them now */
+const nsVisKinds=()=>[...NS.cs.querySelectorAll('.ns-chip')].map(b=>b.dataset.kind);
+/* the shown chips in a new sequence: they take the places the shown kinds had in S.order, so hidden kinds and kinds
+   with no chip now keep theirs */
+function nsReorder(vis){
+  const S=NS.S;for(const k of vis)if(!S.order.includes(k))S.order.push(k);
+  const at=[];S.order.forEach((k,i)=>{if(vis.includes(k))at.push(i);});
+  at.forEach((p,j)=>{S.order[p]=vis[j];});
+}
+/* a chip dragged along the dock (past 5 px): it lifts and follows the pointer along the dock, a gold line shows where it
+   lands, the others glide to their places on the drop (FLIP) */
+function nsChipDrag(c,e){
+  const ch=c.btn;let others=[],v=true,idx=null,from=0;
+  nsTrack(e,{th:5,
+    start(){v=!nsIsH();const all=[...NS.cs.querySelectorAll('.ns-chip')];from=all.indexOf(ch);
+      others=all.filter(o=>o!==ch).map(o=>({o,r:o.getBoundingClientRect()}));
+      ch.classList.add('lift');NS.el.classList.add('drag');},
+    move(dx,dy,ev){
+      if(!ch.isConnected)return;
+      ch.style.transform=v?`translate(0,${Math.round(dy)}px) scale(1.06)`:`translate(${Math.round(dx)}px,0) scale(1.06)`;
+      if(!others.length){NS.drop.classList.remove('on');return;}
+      const p=v?ev.clientY:ev.clientX;idx=others.filter(({r})=>(v?r.top+r.height/2:r.left+r.width/2)<p).length;
+      const dk=NS.el.getBoundingClientRect();let at;
+      if(idx===0){const r=others[0].r;at=(v?r.top-dk.top:r.left-dk.left)-4;}
+      else{const r=others[idx-1].r;at=(v?r.bottom-dk.top:r.right-dk.left)+2;}
+      const dr=NS.drop;
+      dr.style.translate=v?`${Math.round((NS.el.clientWidth-dr.offsetWidth)/2)}px ${Math.round(at)}px`:`${Math.round(at)}px ${Math.round((NS.el.clientHeight-dr.offsetHeight)/2)}px`;
+      dr.classList.toggle('on',idx!==from);},
+    end(){
+      NS.drop.classList.remove('on');NS.el.classList.remove('drag');
+      const moved=idx!=null&&idx!==from&&NS.chips.get(c.kind)===c&&ch.isConnected;
+      nsFlip(()=>{
+        ch.style.transform='';ch.classList.remove('lift');
+        if(moved){const vis=others.filter(x=>x.o.isConnected).map(x=>x.o.dataset.kind);vis.splice(Math.min(idx,vis.length),0,c.kind);nsReorder(vis);nsRender();}
+      });
+      if(moved){nsSave();log.info('nova','surface',{what:'chip moved',kind:nsKindLog(c.kind)});}}});
+}
+/* the keyboard's way to reorder (the chip menu's Move up / Move down, left / right in a row) */
+function nsMoveChip(kind,dir){
+  const vis=nsVisKinds(),i=vis.indexOf(kind),j=i+dir;if(i<0||j<0||j>=vis.length)return;
+  [vis[i],vis[j]]=[vis[j],vis[i]];
+  nsFlip(()=>{nsReorder(vis);nsRender();});nsSave();
+  NS.chips.get(kind)?.btn.focus({preventScroll:true});
+  log.info('nova','surface',{what:'chip moved',kind:nsKindLog(kind)});
+}
+/* the dock's size as a column (v) and as a row (h), for the slot it will take on an edge: one class switch, read,
+   switched back, all before the next paint */
+function nsDockSizes(){
+  const d=NS.el,was=d.classList.contains('h');
+  d.classList.add('h');const h={w:d.offsetWidth,h:d.offsetHeight};
+  d.classList.remove('h');const v={w:d.offsetWidth,h:d.offsetHeight};
+  d.classList.toggle('h',was);return{v,h};
+}
+/* along (0 to 1) on an edge for a dock of dw x dh whose middle is at center: nsSlot's inverse */
+function nsAlongFor(ed,dw,dh,center){const R=nsRange(ed,dw,dh),span=R.hi-R.lo-R.size;return span<=0?0:clamp(0,(center-R.size/2-R.lo)/span,1);}
+/* the edge within the snap distance of a dock at x, y of dw x dh, else null */
+function nsNearEdge(x,y,dw,dh){
+  const {w,h}=nsDims(),m={left:x,right:w-x-dw,top:y,bottom:h-y-dh};let best=null,bv=NS_SNAP*nsK();
+  for(const k in m)if(m[k]<bv){bv=m[k];best=k;}return best;
+}
+/* the dock follows its dots (past 3 px, one translate a frame); within 56 px of an edge a dashed gold slot shows where it
+   snaps, sized as the dock will be there (a column on the sides, a row on top and bottom), and the drop lands in that
+   very slot; anywhere else it stays where it was let go (edge 'free') */
+function nsDockDrag(e){
+  const d=NS.el;let r0,ed=null,sz,slot=null,x=0,y=0;
+  nsTrack(e,{th:3,
+    start(){r0={l:NS.db.l,t:NS.db.t,w:d.offsetWidth,h:d.offsetHeight};sz=nsDockSizes();x=r0.l;y=r0.t;d.classList.add('moving');closeMenu(true);},
+    move(dx,dy){
+      const {w,h}=nsDims();x=clamp(0,r0.l+dx,Math.max(0,w-r0.w));y=clamp(0,r0.t+dy,Math.max(0,h-r0.h));
+      d.style.translate=`${Math.round(x-r0.l)}px ${Math.round(y-r0.t)}px`;
+      ed=nsNearEdge(x,y,r0.w,r0.h);const sn=NS.snap;
+      if(!ed){slot=null;sn.classList.remove('on');return;}
+      const v=ed==='left'||ed==='right',g=v?sz.v:sz.h,along=nsAlongFor(ed,g.w,g.h,v?y+r0.h/2:x+r0.w/2),p=nsSlot(ed,g.w,g.h,along);
+      slot={ed,along,v};
+      /* the first showing appears in place; later ones glide */
+      const first=!sn.classList.contains('on');if(first)sn.style.transition='opacity 160ms var(--out)';
+      sn.style.translate=`${Math.round(p.x)}px ${Math.round(p.y)}px`;sn.style.width=g.w+'px';sn.style.height=g.h+'px';
+      if(first){void sn.offsetWidth;sn.style.transition='';}
+      sn.classList.add('on');},
+    end(){
+      NS.snap.classList.remove('on');d.classList.remove('moving');
+      const S=NS.S,{w,h}=nsDims();
+      nsFlip(()=>{
+        d.style.translate='';
+        if(slot){S.edge=slot.ed;S.orient=slot.v?'v':'h';S.along=slot.along;}
+        else{S.edge='free';S.fx=w>r0.w?x/(w-r0.w):0;S.fy=h>r0.h?y/(h-r0.h):0;}
+      });
+      nsSave();
+      log.info('nova','surface',{what:'dock moved',edge:S.edge});}});
+}
+
+/* ---- hiding: one chip into the tray, or the whole dock behind its tab ---- */
+/* a chip shrinks into the tray (its card folds first); the tray pings */
+function nsHideChip(kind){
+  const c=NS.chips.get(kind);if(!c||nsHidden(kind))return;
+  nsFold(kind,{},()=>{
+    if(NS.chips.get(kind)!==c||nsHidden(kind))return;
+    let a=null;
+    const go=()=>{a?.cancel();if(NS.chips.get(kind)!==c||nsHidden(kind))return;
+      nsFlip(()=>{NS.S.hide.push(kind);nsRender();});nsPing(NS.tray);nsSave();
+      log.info('nova','surface',{what:'chip hidden',kind:nsKindLog(kind)});};
+    if(RM.matches||NS.S.hidden||!c.btn.isConnected){go();return;}
+    a=c.btn.animate([{transform:'none',opacity:1},{transform:'scale(.3)',opacity:0}],{duration:180,easing:NS_OUT,fill:'forwards'});
+    a.onfinish=go;
+  });
+}
+/* a chip springs back into the dock where its order puts it */
+function nsSpringIn(c){
+  if(NS.S.hidden||!c.btn.isConnected)return;
+  if(RM.matches)c.btn.animate([{opacity:0},{opacity:1}],{duration:180});
+  else{c.btn.animate([{transform:'scale(.2)',opacity:0},{transform:'none',opacity:1}],{duration:NS_SP.dur,easing:NS_SP.easing});nsPing(c.btn);}
+}
+function nsShowChip(kind){
+  const c=NS.chips.get(kind);if(!c||!nsHidden(kind))return;
+  nsFlip(()=>{NS.S.hide=NS.S.hide.filter(k=>k!==kind);nsRender();});
+  nsSpringIn(c);nsSave();
+  log.info('nova','surface',{what:'chip shown',kind:nsKindLog(kind)});
+}
+function nsShowAll(){
+  const back=[...NS.chips.values()].filter(c=>nsHidden(c.kind));
+  nsFlip(()=>{NS.S.hide=[];nsRender();});
+  for(const c of back)nsSpringIn(c);nsSave();
+  log.info('nova','surface',{what:'chips shown',n:back.length});
+}
+const NS_VEC={right:[1,0],left:[-1,0],top:[0,-1],bottom:[0,1]};
+/* hides or shows the whole dock (from the grip's arrow, the tab, the key, a menu or Nova). Hiding folds the cards that
+   are not pinned, leaves the gold tab at the nearest edge and shows the hint once; showing brings it back from there */
+function nsSetHidden(on,from){
+  on=!!on;nsMount();
+  const S=NS.S;if(S.hidden===on)return;
+  S.hidden=on;nsSave();
+  const d=NS.el,ed=nsTabEdge(),[ex,ey]=NS_VEC[ed],had=d.contains(document.activeElement),k=nsK();
+  NS.dockAnim?.cancel();NS.dockAnim=null;
+  d.style.transformOrigin=`${50+ex*50}% ${50+ey*50}%`;
+  const away=`translate(${ex*24*k}px,${ey*24*k}px) scale(.8)`;
+  if(on){
+    for(const c of nsOpenCards())if(!nsPinned(c.kind))nsFold(c.kind);
+    nsPlaceTab();
+    if(RM.matches||!NS.chips.size)d.classList.add('gone');
+    else{const a=NS.dockAnim=d.animate([{transform:'none',opacity:1},{transform:away,opacity:0}],{duration:200,easing:NS_OUT});
+      a.onfinish=()=>{if(NS.dockAnim!==a)return;NS.dockAnim=null;if(NS.S.hidden)d.classList.add('gone');};}
+    nsLayout();nsHintShow();
+    if(had)NS.tab.focus({preventScroll:true});
+  }else{
+    d.classList.remove('gone');NS.tab.classList.remove('new');nsPlaceTab();nsHintHide();
+    if(NS.chips.size){
+      if(RM.matches)d.animate([{opacity:0},{opacity:1}],{duration:180});
+      else{NS.dockAnim=d.animate([{transform:away},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing});
+        const a=NS.dockAnim;a.onfinish=()=>{if(NS.dockAnim===a)NS.dockAnim=null;};
+        d.animate([{opacity:0},{opacity:1}],{duration:220,easing:NS_OUT});}
+    }
+    nsLayout();
+    if(from==='tab'&&NS.chips.size)d.querySelector('.ns-hide').focus({preventScroll:true});
+  }
+  log.info('nova','surface',{what:on?'dock hidden':'dock shown',edge:ed});
+}
+/* the key (nova.dock) and Nova's helm_action */
+function nsDockKey(){
+  if(SET.nova===false){toast('Nova is off. Turn it on in Settings > Nova');return;}
+  /* the tour holds the board as it is */
+  if(ONB)return;
+  nsSetHidden(!NS.S.hidden,'key');
+}
+/* the hint: what it says, with the key as it is bound now (as text) */
+function nsHintText(){
+  const h=NS.hint,key=hkSub('nova.dock');h.textContent='';
+  if(!key){h.append("Dock hidden. Bring it back from this tab or Nova's right-click menu.");return;}
+  const b=document.createElement('b');b.textContent=key;
+  h.append('Dock hidden. Bring it back from this tab, ',b," or Nova's right-click menu.");
+}
+/* where the hint goes: beside the tab, else above or below it (left or right of a tab on the top or bottom edge);
+   never over the tab or an open card's title bar, inside the board. False when no place is free */
+function nsHintPlace(){
+  const h=NS.hint,tab=NS.tab,{w,h:H}=nsDims(),k=nsK(),g=10,grow=(26-12)*k,ed=tab.dataset.edge;
+  const hw=h.offsetWidth,hh=h.offsetHeight;
+  /* the tab as wide as it grows under the pointer */
+  const t={l:tab.offsetLeft,t:tab.offsetTop,r:tab.offsetLeft+tab.offsetWidth,b:tab.offsetTop+tab.offsetHeight};
+  if(ed==='right')t.l-=grow;else if(ed==='left')t.r+=grow;else if(ed==='top')t.b+=grow;else t.t-=grow;
+  const cx=(t.l+t.r)/2,cy=(t.t+t.b)/2;
+  const spots=ed==='right'?[[t.l-g-hw,cy-hh/2],[t.r-hw,t.t-g-hh],[t.r-hw,t.b+g]]:
+    ed==='left'?[[t.r+g,cy-hh/2],[t.l,t.t-g-hh],[t.l,t.b+g]]:
+    ed==='top'?[[cx-hw/2,t.b+g],[t.l-g-hw,t.t],[t.r+g,t.t]]:
+    [[cx-hw/2,t.t-g-hh],[t.l-g-hw,t.b-hh],[t.r+g,t.b-hh]];
+  /* every open card's title bar, where the layout puts it */
+  const heads=nsOpenCards().map(c=>{const e=c.card.querySelector('.ns-h');return{l:c.px,t:c.py+e.offsetTop,r:c.px+c.card.offsetWidth,b:c.py+e.offsetTop+e.offsetHeight};});
+  if(hw+8>w||hh+8>H)return false;
+  for(const [sx,sy] of spots){
+    const x=Math.round(clamp(4,sx,w-hw-4)),y=Math.round(clamp(4,sy,H-hh-4)),r={l:x,t:y,r:x+hw,b:y+hh};
+    if(nsHit(r,t,2)||heads.some(o=>nsHit(r,o,4)))continue;
+    h.style.translate=`${x}px ${y}px`;return true;
+  }
+  return false;
+}
+/* once per hide, for 5 s; skipped when no place is free */
+function nsHintShow(){
+  clearTimeout(NS.hintT);nsHintText();hkHint(NS.hint);
+  if(!nsHintPlace()){NS.hint.classList.remove('on');return;}
+  NS.hint.classList.add('on');NS.hintT=setTimeout(nsHintHide,5000);
+}
+function nsHintHide(){clearTimeout(NS.hintT);NS.hintT=0;NS.hint?.classList.remove('on');}
+/* the cards moved while the hint shows (a card Nova brings, a pinned card placed again): it moves or goes */
+function nsHintKeep(){if(NS.hint?.classList.contains('on')&&!nsHintPlace())nsHintHide();}
+
+/* ---- reset ---- */
+/* the default order of the chips there are: live kinds by arrival, then the rest newest first */
+function nsDefOrder(){
+  const all=[...NS.chips.values()];
+  return [...all.filter(c=>nsLive(c.kind)).sort((a,b)=>a.seq-b.seq),...all.filter(c=>!nsLive(c.kind)).sort((a,b)=>b.seq-a.seq)].map(c=>c.kind);
+}
+/* sizes glide too: each open card from the size it had to the one change() gave it */
+function nsSizeFlip(change){
+  const before=new Map(nsOpenCards().map(c=>[c,[c.card,c.card.offsetWidth,c.card.offsetHeight]]));
+  change();
+  if(RM.matches)return;
+  for(const [c,[el,w0,h0]] of before){
+    if(c.card!==el)continue;const w1=el.offsetWidth,h1=el.offsetHeight;
+    if(Math.abs(w1-w0)>1||Math.abs(h1-h0)>1)el.animate([{width:w0+'px',height:h0+'px'},{width:w1+'px',height:h1+'px'}],{duration:NS_SP.dur,easing:NS_SP.easing});
+  }
+}
+/* edge, place, order, hidden chips and every card's place and size back to the defaults; whether the dock hides and
+   what is pinned stay. Everything glides there */
+function nsReset(){
+  const old=NS.S;
+  if(!NS.el){NS.S=Object.assign(NS_DEF(),{hidden:old.hidden,pinned:old.pinned});nsSave();log.info('nova','surface',{what:'reset'});return;}
+  const back=[...NS.chips.values()].filter(c=>nsHidden(c.kind));
+  nsSizeFlip(()=>nsFlip(()=>{NS.S=Object.assign(NS_DEF(),{hidden:old.hidden,pinned:old.pinned});NS.S.order=nsDefOrder();nsRender();}));
+  for(const c of back)nsSpringIn(c);
+  nsHintKeep();nsSave();
+  log.info('nova','surface',{what:'reset',n:NS.chips.size});
+}
+/* a card the user placed goes back to where the dock puts it */
+function nsUnplace(kind){
+  if(!NS.S.geo[kind])return;
+  nsSizeFlip(()=>{delete NS.S.geo[kind];nsLayout();});nsSave();
+  log.info('nova','surface',{what:'unplaced',kind:nsKindLog(kind)});
+}
+
+/* ---- menus (Helm's openMenu) ---- */
+const NS_G='#98989D';
+/* a menu from the keyboard (the menu key, Shift+F10) opens under the element, not at the screen's corner */
+function nsMenuAt(e,el){let x=e.clientX,y=e.clientY;if(!x&&!y){const r=el.getBoundingClientRect();x=r.left+r.width/2;y=r.bottom+4;}return[x,y];}
+const nsDockItems=()=>[[NS_IC.dock,NS.S.hidden?'Show the dock':'Hide the dock',NS_G,()=>nsSetHidden(!NS.S.hidden,'menu'),hkSub('nova.dock')],
+  [NS_IC.reset,'Reset layout',NS_G,()=>nsReset()]];
+function nsChipMenu(kind,x,y){
+  const c=NS.chips.get(kind),def=NS_KINDS[kind];if(!c||!def)return null;
+  const items=[[NS_IC.open,c.card?'Fold the card':'Open the card',NS_G,()=>{const o=NS.chips.get(kind);if(!o)return;if(o.card)nsFold(kind);else nsOpen(kind);}],
+    [NS_IC.pin,nsPinned(kind)?'Unpin':'Pin: keep it after the talk',NS_G,()=>nsPin(kind)],
+    [NS_IC.eyeoff,'Hide this chip',NS_G,()=>nsHideChip(kind)]];
+  if(NS.S.geo[kind])items.push([NS_IC.fit,'Card back to its spot',NS_G,()=>nsUnplace(kind)]);
+  const vis=nsVisKinds(),i=vis.indexOf(kind),row=nsIsH(),mv=[];
+  if(i>0)mv.push([row?'←':'↑',row?'Move left':'Move up',NS_G,()=>nsMoveChip(kind,-1)]);
+  if(i>=0&&i<vis.length-1)mv.push([row?'→':'↓',row?'Move right':'Move down',NS_G,()=>nsMoveChip(kind,1)]);
+  const groups=[{items}];if(mv.length)groups.push({items:mv});groups.push({items:nsDockItems()});
+  const m=openMenu(x,y,{title:String(def.tip?.()??nsTitle(def)),noShells:true,groups});m.dataset.from='ns-chip';
+  return m;
+}
+function nsDockMenu(x,y){const m=openMenu(x,y,{title:'Dock',noShells:true,groups:[{items:nsDockItems()}]});m.dataset.from='ns-dock';return m;}
+/* the hidden chips (a click shows one: "new" when Nova brought it while hidden) and Show all, beside the tray on the
+   side the cards open on */
+function nsTrayMenu(){
+  const S=NS.S,at=k=>{const i=S.order.indexOf(k);return i<0?1e9:i;};
+  const hid=[...NS.chips.values()].filter(c=>nsHidden(c.kind)).sort((a,b)=>at(a.kind)-at(b.kind));
+  if(!hid.length)return null;
+  const items=hid.map(c=>{const def=NS_KINDS[c.kind];return[def.icon||'●',String(def.tip?.()??''),def.color||'var(--gold)',()=>nsShowChip(c.kind),c.unseen?'new':'Show'];});
+  const groups=[{items}];if(hid.length>1)groups.push({items:[[NS_IC.eye,'Show all',NS_G,()=>nsShowAll()]]});
+  const r=NS.tray.getBoundingClientRect(),m=openMenu(r.left,r.top,{title:'Hidden chips',noShells:true,groups});m.dataset.from='ns-tray';
+  const ar=$('#app').getBoundingClientRect(),mw=m.offsetWidth,mh=m.offsetHeight,sd=NS.el.dataset.side;
+  let x,y,o;
+  if(sd==='left'){x=r.left-mw-8;y=r.bottom-mh;o='bottom right';}
+  else if(sd==='right'){x=r.right+8;y=r.bottom-mh;o='bottom left';}
+  else if(sd==='below'){x=r.right-mw;y=r.bottom+8;o='top right';}
+  else{x=r.right-mw;y=r.top-mh-8;o='bottom right';}
+  m.style.left=Math.round(clamp(8,x-ar.left,Math.max(8,ar.width-mw-8)))+'px';m.style.top=Math.round(clamp(8,y-ar.top,Math.max(8,ar.height-mh-8)))+'px';m.style.transformOrigin=o;
+  NS.tray.setAttribute('aria-expanded','true');
+  m._closed=()=>{NS.tray.setAttribute('aria-expanded','false');NS.trayShut=performance.now();};
+  return m;
+}
+
+/* ---- the dock's input: from nsMount ---- */
+function nsWireDock(){
+  const d=NS.el;
+  d.addEventListener('pointerdown',e=>{
+    if(e.button!==0)return;
+    if(e.target.closest('.ns-dots')){e.preventDefault();nsDockDrag(e);return;}
+    const b=e.target.closest('.ns-chip'),c=b&&NS.chips.get(b.dataset.kind);
+    if(c&&c.btn===b)nsChipDrag(c,e);
+  });
+  d.addEventListener('click',e=>{
+    if(performance.now()<NS.noClick)return;
+    if(e.target.closest('.ns-hide')){nsSetHidden(true,'grip');return;}
+    /* a press on the tray while its menu was open closed it: that press does not open it again */
+    if(e.target.closest('.ns-tray')&&performance.now()-NS.trayShut>400)nsTrayMenu();
+  });
+  /* right-click, the menu key or Shift+F10: a chip's menu, the tray's, or the dock's */
+  d.addEventListener('contextmenu',e=>{
+    e.preventDefault();e.stopPropagation();
+    const b=e.target.closest('.ns-chip'),c=b&&NS.chips.get(b.dataset.kind),[x,y]=nsMenuAt(e,b||e.target);
+    if(c&&c.btn===b)nsChipMenu(c.kind,x,y);
+    else if(e.target.closest('.ns-tray'))nsTrayMenu();
+    else nsDockMenu(x,y);
+  });
+  NS.tab.addEventListener('click',()=>nsSetHidden(false,'tab'));
+  NS.tab.addEventListener('contextmenu',e=>{e.preventDefault();e.stopPropagation();const [x,y]=nsMenuAt(e,NS.tab);nsDockMenu(x,y);});
 }

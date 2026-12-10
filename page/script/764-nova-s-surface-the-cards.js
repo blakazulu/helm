@@ -160,7 +160,9 @@ function nsPack(ps,lo,hi){
   let b=hi;for(let i=ps.length-1;i>=0;i--){const p=ps[i];if(p.a+p.s>b)p.a=b-p.s;b=p.a-10;}
   for(const p of ps)p.a=Math.max(lo,p.a);
 }
-function nsLayout(){
+/* the cards' layout, then the hide hint keeps clear of their title bars (it moves or goes) */
+function nsLayout(){nsLayoutCards();nsHintKeep();}
+function nsLayoutCards(){
   if(!NS.el||!NS.layer)return;
   const open=nsOpenCards();if(!open.length)return;
   const {w,h}=nsDims(),k=nsK(),S=NS.S,minW=NS_MINW*k,minH=NS_MINH*k,maxH=Math.max(40,h-16);

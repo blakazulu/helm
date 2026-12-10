@@ -59,6 +59,8 @@ const HK_RUN={
     if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),
   /* keys: nova.talk */
   'nova.talk':()=>novaTalkKey(),
+  /* keys: nova.dock */
+  'nova.dock':()=>nsDockKey(),
   /* The fixed keys' actions that need no input, here so Nova runs them too (helm_action; "Nova acts" below). Their
      key handlers call them and keep their own "keys:" comments; ones that act on what has the keys (a file view, the
      preview window) use the peek or the front window here. A failure toasts, as from the keys (Nova says the toast) */
