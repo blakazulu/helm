@@ -30,11 +30,19 @@ async function nsShowTool(a,ctx){
   if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
   const bad=novaSchemaCheck(kind,schema,args);if(bad)return{error:bad,parameters:text};
   const r=def.act?await def.act(args,ctx):{ok:true};
-  if(r&&typeof r==='object'&&r.error!=null)return r;
-  const asked=novaBool(a.open)===true&&!dialogOpen&&!ONB;
-  const c=nsChip(kind,{asked,by:'nova'});
-  if(asked)nsOpen(kind,{fresh:true});
-  else if(c?.card){nsFront(c.card);nsFresh(c.card);}
+  /* a failed act, or one waiting for the user's approval, shows nothing */
+  if(r&&typeof r==='object'&&(r.error!=null||r.needs_approval))return r;
+  const open=NS.chips.get(kind);
+  if(open?.card&&!open.closing){
+    /* its card is open: the user sees the change there, so the chip gets no gold dot and no ping, only the fresh ring */
+    open.btn.classList.remove('new');open.unseen=false;nsRender();
+    nsFront(open.card);nsFresh(open.card);
+    log.info('nova','surface',{what:'shown',kind:nsKindLog(kind),asked:true});
+  }else{
+    const asked=novaBool(a.open)===true&&!dialogOpen&&!ONB;
+    nsChip(kind,{asked,by:'nova'});
+    if(asked)nsOpen(kind,{fresh:true});
+  }
   /* what the act changed: the chip and an open card repaint in the next frame */
   nsPaintSoon(kind);
   return r;

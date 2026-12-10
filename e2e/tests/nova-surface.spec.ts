@@ -863,10 +863,24 @@ bodies.push(['open:true opens the card; without it the chip lands with the gold 
     await expect(chip).not.toHaveClass(/\bnew\b/);
     expect(await showRuns(page)).toBe(2);
     // shown again while open: the card comes to the front with the fresh ring, no second card
-    await js(page, "document.querySelector('.ns-card[data-kind=__s]').classList.remove('fresh');true");
+    // (the ring and the ping from the open above taken off, so what follows is this call's own)
+    await js(page, "document.querySelector('.ns-card[data-kind=__s]').classList.remove('fresh');document.querySelector('.ns-chip[data-kind=__s]').classList.remove('ping');true");
     expect((await show(page, { kind: '__s', args: '{"what":"a"}' })).ok).toBe(true);
     await expect(card).toHaveClass(/\bfresh\b/);
     await expect(card).toHaveCount(1);
+    // the user is looking at the card: the chip gets no gold dot and no ping, and folding leaves none behind
+    await expect(chip).not.toHaveClass(/\bnew\b/);
+    await expect(chip).not.toHaveClass(/\bping\b/);
+    expect(await js<boolean>(page, "NS.chips.get('__s').unseen")).toBe(false);
+    await js(page, "nsFold('__s');true");
+    await expect(card).toHaveCount(0);
+    await expect(chip).not.toHaveClass(/\bnew\b/);
+    // an act waiting for the user's approval shows nothing and passes the answer through
+    await js(page, "NS_KINDS.__s.act=()=>({needs_approval:true,phrase:'I approve it',said:'Ask.'});true");
+    const ap = await js<{ needs_approval?: boolean }>(page, `novaRunTool('show',{kind:'__s',open:true,args:'{"what":"a"}'})`);
+    expect(ap.needs_approval).toBe(true);
+    await expect(card).toHaveCount(0);
+    await expect(chip).not.toHaveClass(/\bnew\b/);
     // a failed act shows nothing new
     await js(page, "NS_KINDS.__s.act=()=>({error:'It broke.'});nsClose('__s');true");
     await expect(chip).toHaveCount(0);
