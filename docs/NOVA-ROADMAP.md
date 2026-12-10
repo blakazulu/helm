@@ -4,9 +4,9 @@ What Nova needs to become the assistant you reach for first, ordered by what mus
 
 Ideas marked *(from the study)* come from two other Gemini Live assistants, Mark LVIII and ULTRON: how they work is in `docs/NOVA-RESEARCH.md`, and how Nova compares in `docs/NOVA-VS-OTHERS.md`. Their license is non-commercial, so we rebuild ideas, never copy code.
 
-## Where Nova is today (2026-12-08)
+## Where Nova is today (2026-12-10)
 
-A Gemini Live voice assistant on the board, in Hebrew and English, with an echo canceller so it works on speakers and can be interrupted by voice. It runs almost every Helm shortcut by voice (windows by id, name or number, several at once), opens terminals and Claude Code sessions, types a request into an open Claude window and sends it, searches files and folders, and moves, copies, renames and saves at once. Only deleting, pasting into a terminal and Ctrl+C wait for a spoken approval ("I approve deleting" is enough), which Helm checks against what the user said. It changes its own voice, tone, captions and size, hides into the NOVA AI button, ends on "Bye Nova", pauses the microphone while Helm is not in front, and shows "What Nova did" from its right-click menu. Settings > Nova is one page with Apply, the Google AI keys (with failover) and today's Gemini use. "Hey Nova" is on by default, but it only listens where the trained model files are on the PC (today: only the developer's PC).
+A Gemini Live voice assistant on the board, in Hebrew and English, with an echo canceller so it works on speakers and can be interrupted by voice. It runs almost every Helm shortcut by voice (windows by id, name or number, several at once), opens terminals and Claude Code sessions, types a request into an open Claude window and sends it, searches files and folders, and moves, copies, renames and saves at once. Only deleting, pasting into a terminal and Ctrl+C wait for a spoken approval ("I approve deleting" is enough), which Helm checks against what the user said. It changes its own voice, tone, captions and size, hides into the NOVA AI button, ends on "Bye Nova", pauses the microphone while Helm is not in front, and shows "What Nova did" from its right-click menu. Settings > Nova is one page with Apply, the Google AI keys (with failover) and today's Gemini use. "Hey Nova" is on by default and works on any PC: Helm downloads the model files on first use, and it also wakes Helm when a talk is open and Helm is in the background.
 
 Nova remembers nothing between talks.
 
@@ -43,7 +43,7 @@ To do now:
 Still open:
 
 - **Hebrew by voice is the weak spot.** Google often hears short Hebrew commands as Dutch, German, Arabic or Portuguese and Nova answers in that language. A line in the rules telling her the user speaks only English or Hebrew did not help (it changes what she says, not what Google hears). The clips are synthetic Hebrew, so the next step is about 20 real recordings of the user (the wake recorder can make them) run through the same eval. Once memory lands (Next), the user's language is kept the way the study does it: as an observation ("has spoken to you in Hebrew"), with "answer in the language of the current message".
-- **Built 2026-12-09: English or the keyboard languages** (the user's rule). On the user's own voice the eval had 87 of 110 Hebrew turns right; about half the misses were Hebrew that Google heard as another language (Spanish, Portuguese, French, Polish, Japanese), and Nova answered in it and acted on it. Nova's instructions now name English and the Windows keyboard languages, and a turn in any other language is a mishearing she asks to hear again; another language only when the user asks for it. The eval sends the same rule (`NOVA_ROUTE_LANGS`, default Hebrew). Three more rule clauses from the same run: copy is `copy_items`, never `move_items`; continuing Claude's last conversation is `resume_claude`; a how-to question is answered in words. To measure: the same recordings again.
+- **Built 2026-12-09: English or the keyboard languages** (the user's rule). On the user's own voice the eval had 87 of 110 Hebrew turns right; about half the misses were Hebrew that Google heard as another language (Spanish, Portuguese, French, Polish, Japanese), and Nova answered in it and acted on it. Nova's instructions now name English and the Windows keyboard languages, and a turn in any other language is a mishearing she asks to hear again; another language only when the user asks for it. The eval sends the same rule (`NOVA_ROUTE_LANGS`, default Hebrew). Three more rule clauses from the same run: copy is `copy_items`, never `move_items`; continuing Claude's last conversation is `resume_claude`; a how-to question is answered in words. Measured on the same recordings (2026-12-09): about 84% of the Hebrew cases right with the guard (48 of 57). Not directly comparable with the 87 of 110 turns above; a fair before and after needs the same run with the rule off. Google still hears some Hebrew as other languages.
 - "How do I open a terminal?" makes her open one (a question taken as a request). Proactive audio above is one thing to try; a rule with eval cases is the other (the rule is in, 2026-12-09).
 - **Read the counts the log already has** (`nova talk counts` now with `nudged`, `rescued`; `nova turn without reply`) after the next real "she can't".
 
@@ -55,7 +55,7 @@ Next for it: show `unverified` and `started` (1) in their own words, and the rec
 
 ### 3. Room for more tools **M**
 
-The tool catalog is about 14.8 KB of a 16 KB budget. Every item below needs tools, so this blocks almost everything.
+The tool catalog is 18,273 characters of its 20,000 budget (2026-12-09), with the rarer tools behind the map (`helm_tool`, below). Every item below needs tools, so watch the number.
 
 - Merge narrow tools into fewer tools with an `action` field (the way `helm_action` already covers the shortcuts), and shorten descriptions without losing what the eval set needs.
 - Or load tool groups on demand: a small core set, plus groups (files, git, servers, memory) that a talk switches in. Gemini fixes the tools when a session starts, so a switch reconnects fresh with the recent lines as context, the same way a mid-talk voice change does today.
@@ -175,6 +175,7 @@ Eval checkpoint 3 (2026-12-09, all map entries and full tools): catalog 18,070 c
 
 ## Done
 
+- **Nova's session code in smaller files** (2026-12-10): `nova_session.rs` is the folder `nova_session/` (session loop, rules text, word lists, the handle, the talk setup, tests). Internal only, nothing changes for the user.
 - **"Hey Nova" with a talk open and Helm in the background** (2026-12-09): the paused talk no longer holds the wake listener, so the wake brings Helm to the front and the talk listens again.
 - **Fewer shapes** (2026-12-09): the galaxy, the knot and the atom are gone (round 62).
 

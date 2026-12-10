@@ -23,7 +23,9 @@ function tauriDesktop(){
     const attach=k=>f=>{on[k]=f;flush();};
     const ch=new Channel();
     ch.onmessage=m=>{
-      if(m.event==='data')emit('data',m.data.text);
+      /* Rust sends a batch of output as raw bytes (an ArrayBuffer), xterm decodes the UTF-8;
+         exit and error stay JSON. The flow-control unit is a byte (createTerm acks byteLength). */
+      if(m instanceof ArrayBuffer)emit('data',new Uint8Array(m));
       else if(m.event==='exit'){dead=true;live.delete(p);emit('exit',{exitCode:m.data.exitCode});}
       /* a problem while the shell runs (Rust could not read, write or resize): logged and shown as the window's
          Problem badge (termProblem); it does not end the window. Only a shell that could not start reaches onError.

@@ -136,7 +136,10 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
       await sleep(1000);
       let out = '';
       let exit: any = null;
-      p.onData((t: string) => {
+      // output arrives as raw bytes (a Uint8Array) and is decoded as xterm does
+      const dec = new TextDecoder();
+      p.onData((c: Uint8Array) => {
+        const t = dec.decode(c, { stream: true });
         out += t;
         // what xterm would do: answer ConPTY's cursor position query
         if (t.includes('\x1b[6n')) p.write('\x1b[1;1R');

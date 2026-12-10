@@ -68,6 +68,21 @@ The jump of the GPU process in the detached "after" hour (568 to about 1,000 MB 
 
 The JS heap climbs during a flood (to 200 to 500 MB) because V8 collects lazily while allocation is high; a forced GC brings it back to 28 MB, so it is garbage, not kept data.
 
+**Raw output (2026-12-10).** Output used to reach the page as a JSON string per batch; it now goes as raw bytes (an ArrayBuffer) that xterm decodes itself. The same 10-minute flood on a release build, text then raw bytes:
+
+| Renderer private bytes | Text | Raw bytes |
+| --- | --- | --- |
+| Peak during the flood | 1,958 MB | 1,156 MB |
+| When the flood stopped (JS heap) | 1,328 MB (299 MB) | 1,028 MB (56 MB) |
+| 2 idle minutes later (JS heap) | 1,717 MB (117 MB) | 1,106 MB (40 MB) |
+| After a forced GC | 660 MB | 778 MB (earlier text runs: 660 to 748 MB) |
+| Typing into a fifth terminal, p50 / p95 | 15.3 / 27.6 ms | 15.5 / 27.5 ms |
+| Longest page task | 176 ms | 134 ms |
+
+The string garbage is gone (and memory no longer climbs while idle after a flood); the floor after a GC is Blink's and xterm's own, mostly `partition_alloc` (about 240 MB) and `blink_gc` (about 250 MB) in the mid-flood memory dump. Tried and dropped: WebView2's `MemoryUsageTargetLevel` Low right after the flood (1,964 MB two idle minutes later, 748 MB after a GC; no help).
+
+**First use (2026-12-10, `e2e/perf/first-use.spec.ts`, release build).** Opening and closing Spotlight, the Control center and a preview keeps nothing: 321 document elements and 932 live DOM nodes at the start, 392 and 612 after the three and a forced GC (JS heap 8.7 then 6 MB; WebView2 496 then 475 MB private).
+
 ### Churn (528 windows)
 
 Every page counter came back to its baseline after closing (measured after a GC): DOM nodes in the document 1,219 and 1,219, listeners 800 and 800, observers 6, intervals 3, pending timeouts 1, WebGL contexts in the document 1, file views 0, scrollbar overlays 0, link paths 0. JS heap after GC 11.4 MB then 13.1, 13.6, 13.8 and 13.9 MB every 4 rounds (bounded caches: libraries, recent files). Shell processes 2 and 2; helm.exe threads 50 then 48, handles 369 then 395 (max 451). No long task over 200 ms (longest 151 ms). Per file type (a separate check, after a GC): opening and closing a pinned window or a peek of each type leaves 0 to 5 nodes.
@@ -105,6 +120,6 @@ Log rotation: 64 MB of log lines went into `helm-<day>.log`, `.1`, `.2`, `.3` (2
 ## Not fixed, and why
 
 - The soak with a DevTools client attached (as Playwright is) shows the renderer growing (114 MB an hour before the fixes); DevTools' own agents most likely keep data for every IPC message while attached (detached, the same load stays flat). The detached soaks above are the numbers that matter for real use; attached, the after-fixes renderer reached 1.16 GB in 22 minutes, so the harness has a `--detached` mode and the soak checks memory after a forced GC and with memory-infra dumps.
-- WebView2 keeps much of a flood's garbage until it needs the room: during a 10-minute flood the renderer peaked at 1.5 GB (JS heap after a forced GC: 28 MB), 984 MB two idle minutes after it and 663 MB after a GC, from about 90 MB at the start. Chromium's allocators keep freed memory for reuse rather than returning it to Windows at once. Back-to-back floods were not measured.
-- About 49,000 DOM nodes stay alive outside the document after the first use of Spotlight, the Control center and the previews (the same before and after 500 more windows, so not a leak); likely the parts built once and kept for reuse.
+- After a flood the renderer keeps about 700 MB even after a GC (Blink's and xterm's allocators keep freed memory for reuse rather than returning it to Windows). Raw output (above) removed the string garbage on top of it; back-to-back floods were not measured.
+- About 49,000 DOM nodes stayed alive in the stress runs (the same before and after 500 more windows, so not a leak). First use alone does not reproduce it (612 live nodes after Spotlight, the Control center, a preview and a GC), so it comes from the stress load itself, not from those features.
 - The first content search on a freshly written 100,000-file tree took 43 s under a flood; that is the disk and Windows Defender scanning new files, not Helm (later searches: 0.2 to 1.9 s).

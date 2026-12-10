@@ -137,7 +137,7 @@ test.describe('Wake on Hey Nova: the switch and the model files (app)', { tag: [
     // on: saved in Helm's settings file with the default numbers; these files are no models, and the row says so
     await flip(page);
     await expect(sw(page)).toHaveAttribute('aria-checked', 'true');
-    await expect.poll(() => wakeOf(sandbox)).toEqual({ on: true, chosen: true, threshold: 50, patience: 3, refractory_ms: 2000 });
+    await expect.poll(() => wakeOf(sandbox)).toEqual({ on: true, chosen: true, threshold: 50, patience: 3, refractory_ms: 2000, keep_sound: false });
     // no Google AI key yet: nothing listens, and the row says when it will
     expect((await info(page)).state).toBe('nokey');
     await expect(row(page).locator('[data-nw=note]')).toHaveText('Helm listens once a Google AI key is saved.');

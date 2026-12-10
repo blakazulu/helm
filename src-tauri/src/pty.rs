@@ -2,9 +2,9 @@
 //!
 //! Each terminal has threads of its own:
 //! - the reader, which reads the console output and hands it to the pump;
-//! - the pump, which batches that output into `Data` events (at most one per
-//!   8 ms, or one per 256 KiB, whichever comes first), keeps UTF-8 characters
-//!   split across reads whole, and sends `Exit` after the last `Data`;
+//! - the pump, which batches that output into `Output` events (raw bytes) (at most one per
+//!   8 ms, or one per 256 KiB, whichever comes first; raw bytes, the
+//!   page's xterm decodes the UTF-8), and sends `Exit` after the last `Output`;
 //! - the waiter, which waits for the shell to end and then closes the console,
 //!   so the reader reaches the end of the output;
 //! - the input thread, which applies writes and resizes in the order they
@@ -31,14 +31,14 @@ use std::time::{Duration, Instant};
 
 use portable_pty::{ChildKiller, CommandBuilder, MasterPty, PtySize, native_pty_system};
 use serde::Serialize;
-use tauri::ipc::Channel;
+use tauri::ipc::{Channel, InvokeResponseBody};
 
 use crate::job::{self, Job};
 use crate::logging::{OkLevel, timed_with};
 
-/// Longest a `Data` event waits to collect more output.
+/// Longest an `Output` event waits to collect more output.
 const BATCH_INTERVAL: Duration = Duration::from_millis(8);
-/// Most bytes in one `Data` event. Large on purpose: each event costs the
+/// Most bytes in one `Output` event. Large on purpose: each event costs the
 /// page an IPC round trip whose garbage (Blink and V8) grows with the number
 /// of events, not their size. In a 4-terminal flood, 256 KiB against 64 KiB
 /// cut the renderer's peak from 930 to 730 MB and its CPU by half; 16 KiB
@@ -122,8 +122,12 @@ impl Flow {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "event", content = "data", rename_all = "camelCase")]
 pub enum PtyEvent {
-    #[serde(rename_all = "camelCase")]
-    Data { text: String },
+    /// A batch of the shell's output as bytes. It never
+    /// goes through serde: the Tauri sink sends it as a raw `ArrayBuffer`, and
+    /// the page's xterm decodes the UTF-8 itself (even a character split
+    /// across two batches). Flow control counts these bytes.
+    #[serde(skip_serializing)]
+    Output(Vec<u8>),
     #[serde(rename_all = "camelCase")]
     Exit { exit_code: i32 },
     #[serde(rename_all = "camelCase")]
@@ -463,18 +467,16 @@ fn read_loop(mut reader: Box<dyn Read + Send>, out: SyncSender<Vec<u8>>, sink: S
     }
 }
 
-/// Batches output into `Data` events, then sends `Exit` once the reader is
+/// Batches output into `Output` events, then sends `Exit` once the reader is
 /// done and the shell has ended.
 fn pump(chunks: Receiver<Vec<u8>>, exit: Receiver<i32>, sink: Sink, flow: Option<Arc<Flow>>) {
     let mut pending: Vec<u8> = Vec::new();
-    let mut carry = Utf8Carry::default();
-    // When the last Data went out; None means long enough ago.
+    // When the last Output went out; None means long enough ago.
     let mut last: Option<Instant> = None;
     let mut stalled = false;
 
-    let mut send = |bytes: &[u8], carry: &mut Utf8Carry| {
-        let text = carry.push(bytes);
-        if text.is_empty() {
+    let mut send = |bytes: &[u8]| {
+        if bytes.is_empty() {
             return;
         }
         if let Some(f) = &flow {
@@ -485,17 +487,18 @@ fn pump(chunks: Receiver<Vec<u8>>, exit: Receiver<i32>, sink: Sink, flow: Option
                     "the page stopped acknowledging output; sending anyway"
                 );
             }
+            // the unit is a byte (the page acknowledges `byteLength`);
             // counted before it goes, so an acknowledgement never comes first
-            f.sent(text.encode_utf16().count());
+            f.sent(bytes.len());
         }
-        sink(PtyEvent::Data { text });
+        sink(PtyEvent::Output(bytes.to_vec()));
     };
 
     loop {
         // A full batch goes out at once.
         while pending.len() >= BATCH_BYTES {
             let rest = pending.split_off(BATCH_BYTES);
-            send(&pending, &mut carry);
+            send(&pending);
             pending = rest;
             last = Some(Instant::now());
         }
@@ -513,7 +516,7 @@ fn pump(chunks: Receiver<Vec<u8>>, exit: Receiver<i32>, sink: Sink, flow: Option
         match got {
             Ok(bytes) => pending.extend_from_slice(&bytes),
             Err(RecvTimeoutError::Timeout) => {
-                send(&pending, &mut carry);
+                send(&pending);
                 pending.clear();
                 last = Some(Instant::now());
             }
@@ -523,12 +526,8 @@ fn pump(chunks: Receiver<Vec<u8>>, exit: Receiver<i32>, sink: Sink, flow: Option
 
     while !pending.is_empty() {
         let rest = pending.split_off(pending.len().min(BATCH_BYTES));
-        send(&pending, &mut carry);
+        send(&pending);
         pending = rest;
-    }
-    let tail = carry.finish();
-    if !tail.is_empty() {
-        sink(PtyEvent::Data { text: tail });
     }
     // The waiter sends the code once the shell has ended (the output only
     // ends after that, when it closes the console).
@@ -598,7 +597,7 @@ impl Meter {
         }
     }
 
-    /// Counts one `Data` event. Once a minute has passed since the window
+    /// Counts one `Output` event. Once a minute has passed since the window
     /// started, returns the window's (bytes, messages) and starts a new one.
     fn data(&mut self, bytes: usize, now: Instant) -> Option<(u64, u64)> {
         self.win_bytes += bytes as u64;
@@ -623,47 +622,6 @@ impl Meter {
             now.duration_since(self.started).as_secs(),
         )
     }
-}
-
-/// Turns a byte stream into text, holding back a character split across
-/// reads until the rest of it arrives.
-#[derive(Default)]
-struct Utf8Carry {
-    held: Vec<u8>,
-}
-
-impl Utf8Carry {
-    fn push(&mut self, bytes: &[u8]) -> String {
-        let mut buf = std::mem::take(&mut self.held);
-        buf.extend_from_slice(bytes);
-        let keep = incomplete_tail(&buf);
-        self.held = buf.split_off(buf.len() - keep);
-        match String::from_utf8(buf) {
-            Ok(s) => s,
-            Err(e) => String::from_utf8_lossy(e.as_bytes()).into_owned(),
-        }
-    }
-
-    /// Whatever is still held at the end of the stream.
-    fn finish(&mut self) -> String {
-        let held = std::mem::take(&mut self.held);
-        String::from_utf8_lossy(&held).into_owned()
-    }
-}
-
-/// How many bytes at the end of `b` are the start of a valid UTF-8 character
-/// still missing its last bytes (0 to 3).
-fn incomplete_tail(b: &[u8]) -> usize {
-    for back in 1..=b.len().min(3) {
-        if b[b.len() - back] & 0xC0 == 0x80 {
-            continue; // a continuation byte; keep looking for the lead byte
-        }
-        return match std::str::from_utf8(&b[b.len() - back..]) {
-            Err(e) if e.valid_up_to() == 0 && e.error_len().is_none() => back,
-            _ => 0,
-        };
-    }
-    0
 }
 
 // ---- Tauri commands -------------------------------------------------------
@@ -707,8 +665,8 @@ fn log_event(id: u32, event: &PtyEvent, meter: &Mutex<Meter>) {
     let now = Instant::now();
     let mut m = meter.lock().unwrap_or_else(|e| e.into_inner());
     match event {
-        PtyEvent::Data { text } => {
-            if let Some((bytes, msgs)) = m.data(text.len(), now) {
+        PtyEvent::Output(raw) => {
+            if let Some((bytes, msgs)) = m.data(raw.len(), now) {
                 tracing::info!(
                     area = "pty",
                     id = id,
@@ -814,7 +772,7 @@ pub async fn pty_spawn(
     cols: u16,
     rows: u16,
     env: Option<std::collections::HashMap<String, String>>,
-    on_event: Channel<PtyEvent>,
+    on_event: Channel<InvokeResponseBody>,
 ) -> Result<u32, String> {
     let id = state.next.fetch_add(1, Ordering::Relaxed) + 1;
     let live = state.live.clone();
@@ -841,7 +799,16 @@ pub async fn pty_spawn(
                 .num("cols", opts.cols)
                 .num("rows", opts.rows);
             start_tracked(&live, id, &opts, job::global(), move |event| {
-                on_event.send(event).is_ok()
+                // output goes as raw bytes (an ArrayBuffer in the page),
+                // exit and error as the same JSON as before
+                let body = match event {
+                    PtyEvent::Output(bytes) => InvokeResponseBody::Raw(bytes),
+                    other => match serde_json::to_string(&other) {
+                        Ok(json) => InvokeResponseBody::Json(json),
+                        Err(_) => return true,
+                    },
+                };
+                on_event.send(body).is_ok()
             })?;
             Ok(id)
         })
@@ -990,7 +957,7 @@ mod tests {
         let sent = |rx: &Receiver<PtyEvent>| -> usize {
             rx.try_iter()
                 .map(|e| match e {
-                    PtyEvent::Data { text } => text.len(),
+                    PtyEvent::Output(b) => b.len(),
                     _ => 0,
                 })
                 .sum()
@@ -1051,6 +1018,7 @@ mod tests {
     /// What a pty sent until it exited (or `limit` passed).
     #[derive(Default, Debug)]
     struct Seen {
+        bytes: Vec<u8>,
         text: String,
         data_count: usize,
         exit: Option<i32>,
@@ -1079,13 +1047,14 @@ mod tests {
                 left
             };
             match rx.recv_timeout(wait) {
-                Ok(PtyEvent::Data { text }) => {
+                Ok(PtyEvent::Output(b)) => {
+                    let text = String::from_utf8_lossy(&b);
                     answer(pty, &text);
                     if seen.exit.is_some() {
                         seen.after_exit += 1;
                     }
                     seen.data_count += 1;
-                    seen.text.push_str(&text);
+                    seen.bytes.extend_from_slice(&b);
                 }
                 Ok(PtyEvent::Exit { exit_code }) => {
                     if seen.exit.is_some() {
@@ -1094,7 +1063,10 @@ mod tests {
                     seen.exit = Some(exit_code);
                 }
                 Ok(PtyEvent::Error { message }) => seen.errors.push(message),
-                Err(_) => return seen,
+                Err(_) => {
+                    seen.text = String::from_utf8_lossy(&seen.bytes).into_owned();
+                    return seen;
+                }
             }
         }
     }
@@ -1105,7 +1077,8 @@ mod tests {
         let mut text = String::new();
         while Instant::now() < until {
             let left = until.saturating_duration_since(Instant::now());
-            if let Ok(PtyEvent::Data { text: t }) = rx.recv_timeout(left) {
+            if let Ok(PtyEvent::Output(b)) = rx.recv_timeout(left) {
+                let t = String::from_utf8_lossy(&b);
                 answer(pty, &t);
                 text.push_str(&t);
                 if strip_vt(&text).contains(needle) {
@@ -1215,10 +1188,6 @@ mod tests {
     fn events_serialize_as_contract() {
         let j = |e: PtyEvent| serde_json::to_value(e).unwrap();
         assert_eq!(
-            j(PtyEvent::Data { text: "a".into() }),
-            serde_json::json!({"event": "data", "data": {"text": "a"}})
-        );
-        assert_eq!(
             j(PtyEvent::Exit { exit_code: 3 }),
             serde_json::json!({"event": "exit", "data": {"exitCode": 3}})
         );
@@ -1237,25 +1206,6 @@ mod tests {
             s.ends_with("pwsh.exe") || s.ends_with("powershell.exe"),
             "{s}"
         );
-    }
-
-    #[test]
-    fn utf8_carry_keeps_split_characters() {
-        let bytes = "שלום, a€\u{1F600}".as_bytes();
-        // Every possible split point, fed one piece at a time.
-        for cut in 0..=bytes.len() {
-            let mut c = Utf8Carry::default();
-            let mut out = c.push(&bytes[..cut]);
-            out.push_str(&c.push(&bytes[cut..]));
-            assert_eq!(out, "שלום, a€\u{1F600}", "cut at {cut}");
-        }
-        // One byte at a time.
-        let mut c = Utf8Carry::default();
-        let out: String = bytes.iter().map(|b| c.push(&[*b])).collect();
-        assert_eq!(out, "שלום, a€\u{1F600}");
-        // Truly invalid bytes are replaced, not held forever.
-        let mut c = Utf8Carry::default();
-        assert_eq!(c.push(b"a\xffb"), "a\u{fffd}b");
     }
 
     #[test]
@@ -1510,7 +1460,7 @@ mod tests {
     // in 7-byte reads (splitting most characters), fast enough to fill whole
     // batches, which split characters too.
     #[test]
-    fn pump_keeps_characters_split_across_reads_and_batches() {
+    fn pump_passes_every_byte_in_order_across_reads_and_batches() {
         let original: String = (0..40_000).map(|i| format!("שלום{i} ")).collect();
         let (chunk_tx, chunk_rx) = mpsc::sync_channel::<Vec<u8>>(QUEUE_DEPTH);
         let (exit_tx, exit_rx) = mpsc::channel::<i32>();
@@ -1525,16 +1475,16 @@ mod tests {
 
         let events: Vec<PtyEvent> = rx.try_iter().collect();
         assert_eq!(events.last(), Some(&PtyEvent::Exit { exit_code: 0 }));
-        let mut text = String::new();
+        let mut bytes = Vec::new();
         for e in &events[..events.len() - 1] {
-            let PtyEvent::Data { text: t } = e else {
+            let PtyEvent::Output(b) = e else {
                 panic!("unexpected {e:?}")
             };
-            assert!(t.len() <= BATCH_BYTES + 3, "batch of {} bytes", t.len());
-            text.push_str(t);
+            assert!(b.len() <= BATCH_BYTES, "batch of {} bytes", b.len());
+            bytes.extend_from_slice(b);
         }
-        assert!(!text.contains('\u{fffd}'));
-        assert_eq!(text, original);
+        // raw bytes: a character may be split between batches, the page's xterm joins it
+        assert_eq!(bytes, original.as_bytes());
         assert!(events.len() < 200, "{} events", events.len());
     }
 
