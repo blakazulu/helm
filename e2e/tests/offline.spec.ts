@@ -18,7 +18,12 @@ const FILES: Record<string, string> = {
   'xterm.js': 'f/1U6Z9wM4D71a5eRXEZnyOTMOvjqxr2XLwh+Go1OvIl3L3tOcvUrzudnhbECwl4',
   'addon-fit.js': 'txoiwu4RR2GD3qySbaj+BbzibkLbSJRcfqGYMu6z1EqHil4A2dyBiBW5dlacG6OR',
   'addon-webgl.js': '8/2DNT7OeuMQVc7wBPoMHAQ+NmEoYSx27k7IdbsItiomGC5D9+LTrbo8jtY6YZv8',
+  'addon-search.js': 'dj0JnorfKQCQPwELv9I4mHsG6e1V3oaf+DLu0hmYSx6DJ+meQBPtk42UbmpNKOAg',
 };
+
+/** Loaded on first use (tfLib), not at start: not among the page's script tags. */
+const LAZY = ['addon-search.js'];
+const AT_START = Object.keys(FILES).filter((n) => !LAZY.includes(n));
 
 /** Blocks every request that leaves this PC; returns the hosts that were asked for. */
 async function offline(page: Page): Promise<string[]> {
