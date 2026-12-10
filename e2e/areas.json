@@ -156,6 +156,7 @@
       { "file": "script/250-a-claude-session-s-place.js", "tags": ["@windows", "@rail", "@cockpit"] },
       { "file": "script/260-function-makewindow.js", "tags": ["@windows"] },
       { "file": "script/270-function-createterm.js", "tags": ["@terminal", "@windows"], "stress": true },
+      { "file": "script/275-terminal-find-and-send.js", "tags": ["@terminal"] },
       { "file": "script/280-peek-then-pin.js", "tags": ["@files"] },
       { "file": "script/290-search-spotlight.js", "tags": ["@search"], "stress": true },
       { "file": "script/300-replace-in-files-round-60-c.js", "tags": ["@replace", "@search"] },

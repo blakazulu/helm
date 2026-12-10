@@ -54,6 +54,7 @@ script/240-the-board.js
 script/250-a-claude-session-s-place.js
 script/260-function-makewindow.js
 script/270-function-createterm.js
+script/275-terminal-find-and-send.js
 script/280-peek-then-pin.js
 script/290-search-spotlight.js
 script/300-replace-in-files-round-60-c.js

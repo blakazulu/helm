@@ -42,7 +42,7 @@ test.describe('offline (files)', { tag: ['@demo', '@boot'] }, () => {
     expect(fs.readFileSync(path.join(REPO, 'lib', 'xterm', 'LICENSE'), 'utf8')).toContain('xterm.js authors');
     // the page loads nothing from elsewhere at the start
     const html = pageSource();
-    expect([...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1])).toEqual(Object.keys(FILES).map((n) => 'lib/xterm/' + n));
+    expect([...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1])).toEqual(AT_START.map((n) => 'lib/xterm/' + n));
   });
 });
 
@@ -60,6 +60,17 @@ test.describe('offline (demo)', { tag: ['@demo', '@boot', '@terminal'] }, () => 
   });
 });
 
+test.describe('offline (find add-on)', { tag: ['@demo', '@boot', '@terminal'] }, () => {
+  test('the search add-on loads from Helm\'s own files on first use, without the network', async ({ page, previewServer }) => {
+    const asked = await offline(page);
+    await page.goto(previewServer + '/_preview.html', { waitUntil: 'load' });
+    expect(await js(page, `typeof window.SearchAddon`)).toBe('undefined');
+    await js(page, `tfLib()`);
+    expect(await js(page, `typeof SearchAddon.SearchAddon`)).toBe('function');
+    expect(asked).toEqual([]);
+  });
+});
+
 test.describe('offline (app)', { tag: ['@app', '@boot', '@terminal'] }, () => {
   test('the app starts and opens a terminal', async ({ app }) => {
     const { page } = app;
@@ -70,7 +81,7 @@ test.describe('offline (app)', { tag: ['@app', '@boot', '@terminal'] }, () => {
     await page.reload({ waitUntil: 'load' });
     await expect.poll(() => js(page, `typeof REAL!=='undefined'&&REAL`), { timeout: 30_000 }).toBe(true);
     const src = await page.locator('script[src]').evaluateAll((l) => l.map((s) => new URL((s as HTMLScriptElement).src)).map((u) => u.origin === location.origin && u.pathname));
-    expect(src).toEqual(Object.keys(FILES).map((n) => '/lib/xterm/' + n));
+    expect(src).toEqual(AT_START.map((n) => '/lib/xterm/' + n));
     await expect.poll(() => js(page, `tiles.filter(t=>t.term).length`), { timeout: 30_000 }).toBeGreaterThan(0);
     // a real shell draws its prompt in it
     await expect
