@@ -57,7 +57,7 @@ const NOVA_DEMO=[
  /* round 67 F: the digest of last night (the demo's invented events, dgDemoSeed in 7693; none under automation) */
  {s:'listening',d:2.2,w:'You',c:'What happened while I was away?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'digest',open:true},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'Two sessions finished, one failed and one is waiting for you. It is all on the card.'}];
+ {s:'speaking',d:2.6,w:'Nova',c:'Two sessions finished and one failed. It is all on the card.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
