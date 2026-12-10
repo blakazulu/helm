@@ -18,7 +18,7 @@ function tfLib(){
    command that started the program. Reading happens on demand only, never per output chunk. */
 const TF_CAP=400;
 function tfMark(t,d){
-  if(!t.term||!d||!d.includes('\r')||t.state==='busy'||t.state==='dead')return;
+  if(!t.term||!d||!d.includes('\r')||t.state==='busy'||t.state==='dead'||t.term.buffer.active.type==='alternate')return;
   const f=t.tf=t.tf||{};
   try{const m=t.term.registerMarker(0);if(!m)return;f.mark?.dispose();f.mark=m;}catch{}
 }
@@ -45,10 +45,10 @@ function tfOutput(t){
   if(!logical.length)return null;
   const first=logical[0],rest=logical.slice(1);
   const dropped=Math.max(0,rest.length-TF_CAP),kept=dropped?rest.slice(dropped):rest;
-  return{text:[first.trimEnd(),...kept.map(s=>s.trimEnd())].join('\n'),lines:kept.length,dropped,fromTop,cmd:tfCmd(first)};
+  return{text:[first.trimEnd(),...kept.map(s=>s.trimEnd())].join('\n'),lines:kept.length,dropped,fromTop,cmd:fromTop?'':tfCmd(first)};
 }
 function tfMessage(out,project){
   const body=(out.dropped?'('+out.dropped+' earlier lines left out)\n':'')+out.text;
   const fence=body.includes('```')?'````':'```';
-  return 'Output of `'+(out.cmd||'the last command')+'` in '+project+':\n'+fence+'\n'+body+'\n'+fence;
+  return 'Output of '+(out.cmd?'`'+out.cmd+'`':'the last command')+' in '+project+':\n'+fence+'\n'+body+'\n'+fence;
 }

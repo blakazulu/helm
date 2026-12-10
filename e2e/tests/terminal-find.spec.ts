@@ -10,13 +10,14 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 
 async function newTerm(page: Page): Promise<number> {
   await expect.poll(() => js<boolean>(page, 'tiles.some(t=>t.term)&&typeof tfOutput==="function"'), { timeout: 30_000 }).toBe(true);
-  const i = await js<number>(page, "(()=>{const t=createTerm({cwd:rootPath,x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};return tiles.indexOf(t);})()");
-  await expect.poll(() => js<boolean>(page, `!!tiles[${i}].term.buffer.active`)).toBe(true);
+  const i = await js<number>(page, "(()=>{const t=createTerm({cwd:rootPath,x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');return tiles.indexOf(t);})()");
+  await put(page, i, '');
   return i;
 }
+/* the shell's own output (the real one in the app) is dropped before it reaches the screen, so only these writes show */
 /* write to the screen and wait until xterm has parsed it */
 const put = (page: Page, i: number, s: string) =>
-  page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`tiles[${n}]`).term.write(x, ok)), [i, s] as [number, string]);
+  page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`tiles[${n}]`).rawWrite(x, ok)), [i, s] as [number, string]);
 /* the user presses Enter at an idle prompt: type the line, then Enter */
 async function enter(page: Page, i: number, line: string) {
   await put(page, i, line);
