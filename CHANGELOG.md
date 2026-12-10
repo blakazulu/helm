@@ -106,6 +106,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- The preview window that opens by itself when Claude saves a mockup is now the same window the mockup button in a Claude window's title bar opens: the whole mockups folder with the round chooser, the new round shown, Send to Claude pinned at the bottom of the strip, covering the board. It used to open on the new round's own folder only, without the round chooser, and the next round opened yet another window.
 - A dev server you stop (from its card, the Servers tab, the project's right-click menu or by asking Nova) no longer stays listed as running with its port in the sidebar. Helm now checks the ports again right after the stop.
 - Opening a file again right after closing its window (within the window's short fade) now opens it. Helm used to bring back the window that was closing, so nothing showed.
 - An answer you are typing or dictating (Windows voice typing, Win+H) in a Claude window's answer tray is no longer lost when a background agent finishes. Claude starts a short turn of its own then, and the tray used to close for it, which stopped the dictation and threw your text away. Now the tray stays open while you are in its answer box, you can keep typing or dictating, and you send it once Claude asks again. If you had clicked away, the tray still closes for the turn, and your text is back in the box when the question returns. Text is cleared only once it is sent.

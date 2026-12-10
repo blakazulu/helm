@@ -489,7 +489,8 @@ function openPreview(o={}){
   t.onClose=()=>{ro.disconnect();pv.io?.disconnect();pv.rdAc?.abort();clearTimeout(pv.saveT);clearTimeout(pv.busyT);clearTimeout(pv.noteT);pv.gen++;if(pv.pid&&IN_TAURI)desktop.helm.previewDrop(pv.pid).catch(()=>{});
     for(const id of pv.thumbs.values())if(id&&IN_TAURI)desktop.helm.previewDrop(id).catch(()=>{});requestAnimationFrame(()=>{svSync();watchSoon();});};
   if(o.mock||o.fill){t.saved={x:t.x,y:t.y,w:t.w,h:t.h};board.scrollLeft=board.scrollTop=0;fillBoard(t);}
-  if(o.mock)svPvMocks(t,o.mock,true);else if(o.url)svPvGo(t,o.url,true);else svPvChrome(t);
+  /* o.file: the mockup the caller shows (svMockOpen), so the newest is not loaded first; pv.mocked: the list is in */
+  if(o.mock){pv.mock=o.file||null;pv.mocked=svPvMocks(t,o.mock,true);}else if(o.url)svPvGo(t,o.url,true);else svPvChrome(t);
   svPvStrip(t);renderStrip();svSync();watchSoon();svLanSoon();ping(t);
   log.info('servers','preview opened',{at:o.url?svHostPort(o.url):'mockups'});
   return t;
@@ -633,20 +634,37 @@ function svChanged(p){
 
 /* mockups made by an agent open themselves: an HTML file written in a "mockups" or "mocks" folder (Helm's hook tells
    Claude to save them there: MOCKUPS_NOTE in agents.rs) while a terminal or Claude window
-   in that project is working shows in the preview window's Mockups strip (a window for that folder is reused). Files that
+   in that project is working shows in the preview window's Mockups strip (the mockup button's window, svMockOpen). Files that
    change while nothing in the project works (git pull, an editor) are left alone. Only the path is read, never logged. */
 const MOCK_RE=/[\\/](?:mockups?|mocks)[\\/](?:[^\\/]+[\\/])*[^\\/]+\.html?$/i,mockT=new Map();
 function mockWritten(p){
   if(!p||!MOCK_RE.test(p)||SV_SKIP.test(p))return;const k=FS.norm(p);clearTimeout(mockT.get(k));
   mockT.set(k,setTimeout(async()=>{mockT.delete(k);
     const top=svTopOf(p);if(!top||!tiles.some(x=>(x.kind==='term'||x.kind==='agent')&&x.cwd&&within(x.cwd,top)&&(x.state==='busy'||x.ag?.st==='working')))return;
-    const dir=FS.parent(p);let there=false;try{there=(await FS.list(dir)).some(e=>!e.dir&&FS.norm(e.path)===k);}catch{}
+    let there=false;try{there=(await FS.list(FS.parent(p))).some(e=>!e.dir&&FS.norm(e.path)===k);}catch{}
     if(!there)return;
-    const ps=svPreviews().filter(x=>x.pv.mockDir);let show=dir;
-    let t=ps.find(x=>FS.norm(x.pv.mockDir)===FS.norm(dir))||ps.find(x=>MOCK_DIR.test(baseName(x.pv.mockDir))&&within(dir,x.pv.mockDir));
-    if(t){show=t.pv.mockDir;if(t.pv.mock===p||t.pv.mockFiles.some(f=>FS.norm(f)===k))return;}
-    else t=openPreview({top,fill:true});
-    t.pv.mock=p;await svPvMocks(t,show,true);if(!tiles.includes(t))return;
-    svPvMockClick(t,p,true);jump(t);log.info('servers','mockup preview opened',{});},600));
+    /* a mockup a window knows already was saved again: reload on save shows it */
+    if(svPreviews().some(x=>x.pv.mockDir&&(x.pv.mock===p||x.pv.mockFiles.some(f=>FS.norm(f)===k))))return;
+    /* the same window as the title bar's mockup button (svMockOpen), on the whole folder of mockups with its rounds */
+    if(await svMockOpen(top,svMockRoot(p),p))log.info('servers','mockup preview opened',{});},600));
+}
+/* the folder of mockups a mockup belongs to: its nearest mockups (or mocks) folder, as deep as the strip lists
+   (three subfolders, svMockFiles); a file deeper than that gets its own folder */
+function svMockRoot(p){
+  let d=FS.parent(p);for(let i=0;i<4&&d;i++){if(MOCK_DIR.test(baseName(d)))return d;const u=FS.parent(d);if(!u||u===d)break;d=u;}
+  return FS.parent(p);
+}
+/* the one way Helm opens a project's mockups, for the title bar's mockup button (ckMockups) and for a mockup an agent
+   saved (mockWritten), so both give the same window: the whole folder of mockups with its rounds (the round chooser,
+   round 59 A), on the board's full size. The window that shows that folder or the project's mockups already is reused
+   (one on a dev server keeps its page). file: the mockup to show, else the newest. Answers the window, or null */
+async function svMockOpen(top,dir,file){
+  const ok=x=>x.pv.mock||x.pv.sm||!x.pv.url,ps=svPreviews();
+  let t=ps.find(x=>ok(x)&&x.pv.mockDir&&FS.norm(x.pv.mockDir)===FS.norm(dir))||ps.find(x=>ok(x)&&x.pv.top&&FS.norm(x.pv.top)===FS.norm(top));
+  if(t){if(file)t.pv.mock=file;else if(t.pv.mock&&!within(t.pv.mock,dir))t.pv.mock=null;await svPvMocks(t,dir,true);}
+  else{t=openPreview({top,mock:dir,file});await t.pv.mocked;}
+  if(!tiles.includes(t))return null;
+  if(file)svPvMockClick(t,file,true);else svPvChrome(t);
+  jump(t);return t;
 }
 

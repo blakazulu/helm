@@ -346,10 +346,7 @@ const CK_MOCK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke
 async function ckMockups(t){
   const cwd=t.cwd,top=svTopOf(cwd);if(!top)return;
   const dir=await svMockDir(cwd)||(FS.norm(cwd)!==FS.norm(top)&&await svMockDir(top))||top+FS.sep+'mockups';
-  let p=svPreviews().find(x=>x.pv.top&&FS.norm(x.pv.top)===FS.norm(top)&&(x.pv.mock||!x.pv.url));
-  if(p){if(p.pv.mock&&!within(p.pv.mock,dir))p.pv.mock=null;await svPvMocks(p,dir,true);if(!tiles.includes(p))return;svPvChrome(p);}
-  else p=openPreview({top,mock:dir});
-  jump(p);log.info('agents','mockups opened',{});
+  if(await svMockOpen(top,dir))log.info('agents','mockups opened',{});
 }
 const CK_SHIP='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>';
 const CK_PANEL='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="3.5"/><path d="M14.5 4.5v15"/><path d="M17 9h1.5M17 12h1.5"/></svg>';
