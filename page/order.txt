@@ -107,6 +107,7 @@ script/750-the-map-s-entry-replace-in-files.js
 script/760-nova-s-flows-ship-scripts-media.js
 script/762-nova-s-surface-the-dock-round-65-b.js
 script/764-nova-s-surface-the-cards.js
+script/766-nova-s-surface-the-show-tool.js
 script/770-drift-a-game-behind-the-windows.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js

@@ -246,6 +246,38 @@ bodies.push(["the window bar's right-click menu and the board's", async (page, w
   }
 }]);
 
+bodies.push(["Nova's dock, its chip menu and an open card", async (page, w) => {
+  await ready(page, w);
+  // a kind of the test's own (names starting __ are never declared), its card long enough to scroll
+  await js(
+    page,
+    `nsReg('__cov',{title:'Coverage',icon:'',color:'var(--gold)',w:300,label:()=>'Cov',tip:()=>'Coverage card',meta:()=>'3 lines',
+      body:b=>{b.replaceChildren(...Array.from({length:120},(_,i)=>{const d=document.createElement('div');d.textContent='Line '+(i+1);return d;}))},
+      line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true}),nd:()=>'Coverage'});nsChip('__cov',{asked:false,by:'nova'});true`,
+  );
+  try {
+    await expect(page.locator('.ns-chip[data-kind=__cov]')).toBeVisible();
+    await clean(page, "Nova's dock with a chip");
+    const items = await call<{ error?: string; n: number; text: string }>(
+      page,
+      `async()=>{const el=document.querySelector('.ns-chip[data-kind=__cov]');const m=await seeMenuOpen(el,{cancelled:false},'');
+        if(m.error)return{error:m.error,n:0,text:''};
+        return{n:seeMenuGroup(m).ctrls.length,text:seeText(null,[seeMenuGroup(m)],true).text}}`,
+    );
+    expect(items.error, 'the chip menu can be opened by Nova').toBeUndefined();
+    expect(items.n, 'the chip menu lists no item: ' + items.text).toBeGreaterThan(0);
+    await clean(page, 'the chip menu');
+    await js(page, "closeMenu(true);nsOpen('__cov');true");
+    await expect(page.locator('.ns-card[data-kind=__cov]')).toBeVisible();
+    // the card's body scrolls, so its scroll area is in the audit too
+    await expect.poll(() => js<boolean>(page, "(()=>{const b=document.querySelector('.ns-card[data-kind=__cov] .ns-bi');return b.scrollHeight>b.clientHeight+4})()")).toBe(true);
+    await clean(page, 'an open card');
+    expect(await js<string>(page, "seeScrollAreas().find(a=>a.el.matches('.ns-bi'))?.name||''")).toBe('Nova card');
+  } finally {
+    await js(page, "closeMenu(true);(()=>{const c=NS.chips.get('__cov');c?.card?.remove();c?.btn.remove();NS.chips.delete('__cov');delete NS_KINDS.__cov;NS.S.order=NS.S.order.filter(k=>k!=='__cov');nsRender();return true})()");
+  }
+}]);
+
 bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', async (page, w) => {
   await ready(page, w);
   const rows = await js<{ k: string; line: string; type: string; run: string }[]>(
@@ -261,11 +293,11 @@ bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', 
   }
 }]);
 
-test.describe('Nova coverage (app)', { tag: ['@app', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search'] }, () => {
+test.describe('Nova coverage (app)', { tag: ['@app', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app, sandbox }) => body(app.page, 'app', sandbox));
 });
 
-test.describe('Nova coverage (demo)', { tag: ['@demo', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search'] }, () => {
+test.describe('Nova coverage (demo)', { tag: ['@demo', '@nova', '@windows', '@sidebar', '@settings', '@machine', '@ship', '@cockpit', '@media', '@previews', '@devservers', '@search', '@novasurface'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, 'demo', ''));
 });

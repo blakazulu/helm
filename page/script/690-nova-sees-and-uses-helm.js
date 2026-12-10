@@ -28,7 +28,7 @@ const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
 /* Claude's own words (its question, its last lines, what runs under it, Ship's steps): named by their label only */
-const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x';
+const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q';
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
 const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note]';
 /* fields whose value is never said */
@@ -56,6 +56,9 @@ const SEE_REGIONS=[
   {id:'peek',sel:'.peek',name:el=>ndCut(el.getAttribute('aria-label')||'peek',60),short:()=>'the peek'},
   {id:'toast',sel:'#ck-notes,.toast',name:el=>el.id==='ck-notes'?'notifications':'toast',short:el=>el.id==='ck-notes'?'the notification':'the toast',
     info:el=>el.id==='ck-notes'?'':seeQ(el.textContent)},
+  /* Nova's dock, its tab and her cards (a card by its title; what a card holds is the user's: .ns-q, label only) */
+  {id:'cards',sel:'.ns-dock,.ns-tab,.ns-card',name:el=>el.matches('.ns-card')?'card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock",
+    short:el=>el.matches('.ns-card')?'the card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock"},
   {id:'window',sel:'.tile',
     name:el=>{const t=seeWin(el);if(!t)return 'window';const i=novaWinInfo(t);return 'window '+i.id+' '+i.kind+' '+seeQ(i.title)+(i.state?' '+i.state:'')+(i.front?' (front)':'')+(i.folded?' (folded)':'');},
     short:el=>{const t=seeWin(el);return t?novaWinsSay([t]):'a window';}},
@@ -69,7 +72,7 @@ const SEE_REGIONS=[
 /* what "where" may name (see_helm and use_helm): a region id, or a test on a group */
 const SEE_WHERE={dialog:'dialog',question:'dialog',gate:'gate',menu:'menu',tour:'tour',settings:'settings','control center':g=>g.label.startsWith('control center'),
   ship:g=>g.label.startsWith('ship'),update:'update',"what's new":'update',search:'search','search bar':'search',popover:'popover',peek:'peek',
-  toast:'toast',toasts:'toast',notification:'toast',notifications:'toast',window:'window',windows:'window',cockpit:'cockpit','agent panel':'cockpit',
+  toast:'toast',toasts:'toast',notification:'toast',notifications:'toast',dock:'cards',cards:'cards',card:'cards',window:'window',windows:'window',cockpit:'cockpit','agent panel':'cockpit',
   sidebar:'sidebar',files:'sidebar',bar:'bars',bars:'bars','top bar':'bars','window bar':'bars',other:'other'};
 /* on the way out (or not in yet): a layer without its shown class, a window closing. By class, not by opacity: a menu
    or a question fading in is still at opacity 0 in its first frames, and a window's hover buttons are see-through

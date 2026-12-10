@@ -22,6 +22,10 @@ import { expect, test } from '../fixtures';
  * hides a chip into the tray ("N hidden") and moves it up or down, the tray's menu shows it again, Reset layout puts
  * everything back, and the key nova.dock (Ctrl+Shift+Comma), Nova's helm_action and the menus hide and show the whole
  * dock behind its tab, with a hint that never covers a card's title bar.
+ *
+ * Task 4, the show tool: one declared tool for every kind (show {kind, args?, open?, details?}); its kind enum and its
+ * 'kind: line' list skip the test kinds (__), its description carries the time now; details and bad args run nothing;
+ * open:true opens the card unless a question is on screen, otherwise the chip lands with the gold dot.
  */
 
 type World = 'app' | 'demo';
@@ -747,6 +751,162 @@ bodies.push(['Move up from the chip menu reorders without a mouse drag', async (
     expect(await js<string>(page, 'document.activeElement?.dataset?.kind')).toBe(second);
     await expect.poll(() => js<string[]>(page, 'JSON.parse(localStorage.getItem(NS_KEY)||"{}").order||[]')).toEqual(expect.arrayContaining([second]));
     expect((await js<string[]>(page, 'NS.S.order')).filter((k) => k.startsWith('__'))).toEqual([second, before[0]]);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+/** A kind with fields for the show tool: what (a or b, needed), n (1 to 5); its act counts its runs in __showRuns. */
+const SHOW_KIND =
+  `Object.assign(${KIND('S')},{params:{type:'object',properties:{what:{type:'string',enum:['a','b']},n:{type:'integer',minimum:1,maximum:5}},required:['what']},` +
+  `act:a=>{globalThis.__showRuns=(globalThis.__showRuns||0)+1;return{ok:true,said:'Ran '+a.what+'.'};},nd:a=>'S: '+a.what})`;
+async function withShowKind(page: Page, body: () => Promise<void>) {
+  await js(page, `globalThis.__showRuns=0;nsReg('__s',${SHOW_KIND});true`);
+  try {
+    await body();
+  } finally {
+    await js(page, 'delete globalThis.__showRuns;true');
+    await clean(page);
+  }
+}
+const showRuns = (page: Page) => js<number>(page, 'globalThis.__showRuns');
+type Answer = { ok?: boolean; error?: string; said?: string; tool?: string; description?: string; parameters?: string; choices?: string[] };
+const show = (page: Page, a: object) => js<Answer>(page, `novaRunTool('show',${JSON.stringify(a)})`);
+
+bodies.push(['the catalog declares show with its kinds and the time', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  // a kind the catalog declares (no __), and a test kind it never does
+  await js(page, `nsReg('zzshow',${KIND('Z')});nsReg('__t',${KIND('T')});true`);
+  try {
+    const t = await js<{ name: string; description: string; parameters: any }>(page, "novaTools(true).find(t=>t.name==='show')");
+    expect(t, 'show is declared').toBeTruthy();
+    const kinds = await js<string[]>(page, "Object.keys(NS_KINDS).filter(k=>!k.startsWith('__'))");
+    expect(t.parameters.properties.kind.enum).toEqual(kinds);
+    expect(t.parameters.properties.kind.enum).toContain('zzshow');
+    expect(t.parameters.properties.kind.enum).not.toContain('__t');
+    expect(t.parameters.required).toEqual(['kind']);
+    for (const p of ['args', 'open', 'details']) expect(t.parameters.properties[p], p).toBeTruthy();
+    expect(t.description.startsWith(await js<string>(page, 'NS_SHOW_HEAD'))).toBe(true);
+    expect(t.description).toMatch(/Now: \w+ \d{4}-\d{2}-\d{2} \d{2}:\d{2} local\./);
+    expect(t.description).toContain('zzshow: a test kind');
+    expect(t.description).not.toContain('__t');
+    expect(t.description.length).toBeLessThan(800);
+    // nsNowLine follows the surface's clock
+    expect(await js<string>(page, 'nsNowLine()')).toMatch(/^Now: (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{4}-\d{2}-\d{2} \d{2}:\d{2} local\.$/);
+  } finally {
+    await js(page, 'delete NS_KINDS.zzshow;true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["details answers the kind's fields and runs nothing", async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    const r = await show(page, { kind: '__s', details: true });
+    expect(r.ok).toBe(true);
+    expect(r.tool).toBe('__s');
+    expect(r.description).toBe('a test kind');
+    expect(JSON.parse(r.parameters!).required).toEqual(['what']);
+    expect(await showRuns(page)).toBe(0);
+    // nothing shown either
+    await expect(page.locator('.ns-chip[data-kind=__s]')).toHaveCount(0);
+    // an unknown kind answers the kinds, never runs
+    const u = await show(page, { kind: 'nope' });
+    expect(u.error).toMatch(/^No such card\./);
+    expect(await showRuns(page)).toBe(0);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['bad args answer the field and the schema and run nothing', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    for (const [args, want] of [
+      ['not json', /^show: args must be a JSON object\.$/],
+      ['{"n":2}', /^__s: what is needed\.$/],
+      ['{"what":"c"}', /^__s: what must be one of a, b\.$/],
+      ['{"what":"a","n":9}', /^__s: n must be a number from 1 to 5\.$/],
+      ['{"what":"a","x":1}', /^__s: x is not one of its arguments\.$/],
+      ['[1]', /^__s: args must be a JSON object\.$/],
+    ] as const) {
+      const r = await show(page, { kind: '__s', args });
+      expect(r.error, args).toMatch(want);
+      expect(JSON.parse(r.parameters!).properties.what.enum, args).toEqual(['a', 'b']);
+    }
+    expect(await showRuns(page)).toBe(0);
+    await expect(page.locator('.ns-chip[data-kind=__s]')).toHaveCount(0);
+    // nulls count as left out; a good call runs once
+    const ok = await show(page, { kind: '__s', args: '{"what":"b","n":null}' });
+    expect(ok).toEqual({ ok: true, said: 'Ran b.' });
+    expect(await showRuns(page)).toBe(1);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['open:true opens the card; without it the chip lands with the gold dot', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    expect((await show(page, { kind: '__s', args: '{"what":"a"}' })).ok).toBe(true);
+    const chip = page.locator('.ns-chip[data-kind=__s]');
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toHaveClass(/\bnew\b/);
+    await expect(page.locator('.ns-card[data-kind=__s]')).toHaveCount(0);
+    // asked to see it: the card opens with the fresh ring, the dot goes
+    expect((await show(page, { kind: '__s', open: true, args: '{"what":"b"}' })).ok).toBe(true);
+    const card = page.locator('.ns-card[data-kind=__s]');
+    await expect(card).toBeVisible();
+    await expect(card).toHaveClass(/\bfresh\b/);
+    await expect(chip).not.toHaveClass(/\bnew\b/);
+    expect(await showRuns(page)).toBe(2);
+    // shown again while open: the card comes to the front with the fresh ring, no second card
+    await js(page, "document.querySelector('.ns-card[data-kind=__s]').classList.remove('fresh');true");
+    expect((await show(page, { kind: '__s', args: '{"what":"a"}' })).ok).toBe(true);
+    await expect(card).toHaveClass(/\bfresh\b/);
+    await expect(card).toHaveCount(1);
+    // a failed act shows nothing new
+    await js(page, "NS_KINDS.__s.act=()=>({error:'It broke.'});nsClose('__s');true");
+    await expect(chip).toHaveCount(0);
+    expect((await show(page, { kind: '__s', open: true, args: '{"what":"a"}' })).error).toBe('It broke.');
+    await expect(chip).toHaveCount(0);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a question on screen keeps the card closed', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    await js(page, "window.__q=askChoice('A question','Its body',[['a','First'],['b','Second',true]]);true");
+    await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(true);
+    try {
+      expect((await show(page, { kind: '__s', open: true, args: '{"what":"a"}' })).ok).toBe(true);
+      const chip = page.locator('.ns-chip[data-kind=__s]');
+      await expect(chip).toHaveCount(1);
+      await expect(chip).toHaveClass(/\bnew\b/);
+      await expect(page.locator('.ns-card[data-kind=__s]')).toHaveCount(0);
+    } finally {
+      await page.keyboard.press('Escape');
+      await expect.poll(() => js<boolean>(page, 'dialogOpen')).toBe(false);
+    }
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['What Nova did words show calls', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withShowKind(page, async () => {
+    const words = (a: object) => js<{ label: string; arg: string }>(page, `ndWords('show',${JSON.stringify(a)})`);
+    // the kind's own words for what its args do
+    expect((await words({ kind: '__s', args: '{"what":"a"}' })).label).toBe('S: a');
+    // no args: the card shown, by its title
+    expect((await words({ kind: '__s' })).label).toBe('Showed the test');
+    expect((await words({ kind: '__s', args: 'not json' })).label).toBe('Showed the test');
+    expect((await words({ kind: 'nope' })).label).toBe('Show a card');
   });
   expect(errors).toEqual([]);
 }]);

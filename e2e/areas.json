@@ -210,6 +210,7 @@
       { "file": "script/760-nova-s-flows-ship-scripts-media.js", "tags": ["@nova", "@ship", "@devservers", "@media"] },
       { "file": "script/762-nova-s-surface-the-dock-round-65-b.js", "tags": ["@novasurface", "@hotkeys"] },
       { "file": "script/764-nova-s-surface-the-cards.js", "tags": ["@novasurface"] },
+      { "file": "script/766-nova-s-surface-the-show-tool.js", "tags": ["@novasurface", "@nova"] },
       { "file": "script/770-drift-a-game-behind-the-windows.js", "tags": ["@drift"] },
       { "file": "script/780-update-check-a-popup-at-the-bottom-left.js", "tags": ["@update"] },
       { "file": "script/790-the-machine-android-jobs-and-watches-rou.js", "tags": ["@machine"] },

@@ -554,6 +554,12 @@ function ndWords(name,a){
     case 'scripts':return{label:{run:'Scripts: run',stop:'Scripts: stop',running:'Scripts: running',preview:'Scripts: preview'}[String(a.action??'').toLowerCase()]||'Scripts: list',arg:s([a.project,a.script].filter(Boolean).join(', '))};
     case 'media':{const w=Array.isArray(a.window)?a.window.join(', '):a.window;
       return{label:'Media: '+(novaStr(a.action).toLowerCase()||'play'),arg:s(w||a.to||(a.rate!=null?a.rate+'x':''))};}
+    /* Nova's cards: the kind's own words for what its args did ("Pad: added 2"), else "Showed the pad" */
+    case 'show':{const k=novaStr(a.kind),def=k&&Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def)return{label:'Show a card',arg:s(k)};
+      let x={};try{x=typeof a.args==='string'&&a.args.trim()?JSON.parse(a.args):a.args&&typeof a.args==='object'?a.args:{};}catch{x={};}
+      const has=x&&typeof x==='object'&&!Array.isArray(x)&&Object.values(x).some(v=>v!=null);let w='';
+      if(has)try{w=String(def.nd?.(x)??'');}catch{w='';}
+      return{label:w?ndCut(w,80):'Showed the '+nsTitle(def).toLowerCase(),arg:''};}
     case 'see_helm':return{label:'Look at Helm',arg:s(a.where)};
     case 'use_helm':return{label:{press:'Press',type:'Type into',pick:'Pick in',toggle:'Switch',scroll:'Scroll',menu:'Right-click'}[String(a.action??'').toLowerCase()]||'Use Helm',
       arg:s([a.name||a.ref,a.where?'in '+a.where:''].filter(Boolean).join(' ')+(a.text!=null&&a.text!==''?': '+a.text:a.option?': '+a.option:a.on!=null?(a.on===true||a.on==='true'?': on':': off'):

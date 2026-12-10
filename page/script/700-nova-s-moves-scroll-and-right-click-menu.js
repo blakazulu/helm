@@ -14,6 +14,7 @@ const SEE_SCROLLS=[
   {sel:'.nv-list',minor:true,name:()=>'voices'},
   {sel:'[data-nv=personas]',minor:true,name:()=>'personas'},
   {sel:'.cp-list',name:()=>'recent Claude sessions'},
+  {sel:'.ns-bi',name:()=>'Nova card'},
   {sel:'.menu',name:()=>'menu items'},
   {sel:'.dlg p',name:()=>'question text'},
   {sel:'.dlg pre',minor:true,name:()=>'question detail'},

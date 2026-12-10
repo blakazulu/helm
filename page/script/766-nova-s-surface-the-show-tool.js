@@ -1,0 +1,47 @@
+/* ==================== Nova's surface: the show tool ====================
+   One declared tool for every card kind (spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "How
+   Nova shows a card"), built like helm_tool's map: show {kind, args?, open?, details?}. kind is an enum of the
+   registered kinds (NS_KINDS; test kinds, whose names start with __, run but are never declared); its description is
+   one head sentence, the time now (nsNowLine, so Gemini can turn "Friday" or "at three" into a date) and one
+   'kind: line' per kind. details:true answers the kind's line and schema and runs nothing; args (a JSON object as a
+   string, nulls dropped) is checked with novaSchemaCheck against the kind's params and a bad call answers the error
+   and the schema and runs nothing; then the kind's act runs and, when it did not fail, the kind is shown: open:true
+   (the user asked to see it) opens its card with the fresh ring, unless a question (dialogOpen) or the tour is on
+   screen; otherwise its chip lands with the gold dot and a ping (nsChip). The log: nsChip's surface shown line
+   (the kind's key, asked); never arguments or answers. */
+const NS_SHOW_HEAD="Shows Nova's cards in her dock and changes what they hold. kind picks the card; args is a JSON object of the kind's fields, as its line says (leave it out to just show the card); open:true only when the user asked to see it. details:true answers a kind's fields.";
+const NS_DAYS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+/* "Now: Thursday 2026-12-10 14:05 local." from the surface's clock, in the PC's own time zone */
+function nsNowLine(){
+  const d=new Date(nsClock()),p=n=>String(n).padStart(2,'0');
+  return 'Now: '+NS_DAYS[d.getDay()]+' '+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+' '+p(d.getHours())+':'+p(d.getMinutes())+' local.';
+}
+/* the kinds the catalog declares: registered, never a test kind */
+const nsShowKinds=()=>Object.keys(NS_KINDS).filter(k=>!k.startsWith('__'));
+async function nsShowTool(a,ctx){
+  const kind=novaStr(a.kind),def=kind&&Object.hasOwn(NS_KINDS,kind)?NS_KINDS[kind]:null;
+  if(!def){const ks=nsShowKinds();return{error:'No such card.'+(ks.length?' Kinds: '+ks.join(', ')+'.':''),choices:ks};}
+  const schema=def.params||{type:'object',properties:{}},text=JSON.stringify(schema);
+  if(novaBool(a.details)===true)return{ok:true,tool:kind,description:def.line,parameters:text};
+  let args=a.args;
+  if(args==null||(typeof args==='string'&&!args.trim()))args={};
+  else if(typeof args==='string'){try{args=JSON.parse(args);}catch{return{error:'show: args must be a JSON object.',parameters:text};}}
+  /* fields sent as null count as left out, so a kind never sees null */
+  if(args&&typeof args==='object'&&!Array.isArray(args))args=Object.fromEntries(Object.entries(args).filter(([,v])=>v!=null));
+  const bad=novaSchemaCheck(kind,schema,args);if(bad)return{error:bad,parameters:text};
+  const r=def.act?await def.act(args,ctx):{ok:true};
+  if(r&&typeof r==='object'&&r.error!=null)return r;
+  const asked=novaBool(a.open)===true&&!dialogOpen&&!ONB;
+  const c=nsChip(kind,{asked,by:'nova'});
+  if(asked)nsOpen(kind,{fresh:true});
+  else if(c?.card){nsFront(c.card);nsFresh(c.card);}
+  /* what the act changed: the chip and an open card repaint in the next frame */
+  nsPaintSoon(kind);
+  return r;
+}
+Object.assign(NOVA_TOOLS,{
+  show:{
+    decl:all=>{const ks=nsShowKinds(),lines=ks.map(k=>k+': '+NS_KINDS[k].line).join('; ');
+      return{name:'show',description:NS_SHOW_HEAD+' '+nsNowLine()+(lines?' Kinds: '+lines:''),
+        parameters:{type:'object',properties:{kind:ks.length?{type:'string',enum:ks}:{type:'string'},args:{type:'string'},open:{type:'boolean'},details:{type:'boolean'}},required:['kind']}};},
+    run:(a,ctx)=>nsShowTool(a,ctx)}});

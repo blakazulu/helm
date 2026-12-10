@@ -46,6 +46,7 @@ pub const TOOL_NAMES: &[&str] = &[
     "ship",
     "scripts",
     "media",
+    "show",
 ];
 
 /// A tool's name for the log: Helm's fixed word, never what the model or the page sent.

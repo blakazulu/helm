@@ -158,6 +158,8 @@ impl Answers {
             "search_files" => json!({ "ok": true, "said": "1 match, shown in the search bar", "items": ["package.json"], "count": 1 }),
             "project_status" => json!({ "ok": true, "said": "On master, 2 changed files, nothing to push or pull." }),
             "recent_sessions" => json!({ "ok": true, "items": ["1: fix the parser (helm)", "2: release notes (helm)"], "count": 2 }),
+            // a card shown (or changed) in Nova's dock
+            "show" => json!({ "ok": true, "said": "Shown." }),
             "nova_usage" => json!({ "ok": true, "said": "Today: 2 talks, 9 minutes, 41000 tokens on one key; no limit hit." }),
             // the front of Helm with Settings open at Appearance (a section with switches nova_settings does not
             // cover), a notification and the top bar
@@ -829,6 +831,8 @@ mod tests {
         assert_eq!(asked["needs_approval"], true);
         assert!(asked["phrase"].as_str().is_some_and(|p| p.starts_with("I approve stopping")));
         assert_eq!(a.answer("scripts", &stop), json!({ "ok": true }));
+        // show: a card shown or changed, at once
+        assert_eq!(a.answer("show", &json!({ "kind": "pad", "args": "{\"add\":[\"x\"]}" }))["ok"], true);
         // media: every action runs at once and answers ok
         for act in ["play", "pause", "seek", "speed", "next", "compare"] {
             assert_eq!(a.answer("media", &json!({ "action": act })), json!({ "ok": true }), "{act}");
