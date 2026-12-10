@@ -1108,6 +1108,33 @@ bodies.push(['a chip brought back at start while the dock is hidden puts no dot 
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['while the dock hides, opening the last unseen chip takes the dot off the tab; a quiet hidden chip leaves it clean', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t', '__u'], async () => {
+    const tabNew = () => js<boolean>(page, "NS.tab.classList.contains('new')");
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});nsSetHidden(true,'menu');NS.tab.classList.remove('new');true");
+    // a real new chip while the dock hides lights the tab; opening its card takes the dot away
+    await js(page, "nsChip('__u',{asked:false,by:'nova'});true");
+    expect(await tabNew()).toBe(true);
+    await js(page, "NS.chips.get('__t').unseen=false;NS.chips.get('__t').btn.classList.remove('new');nsOpen('__u');true");
+    expect(await tabNew()).toBe(false);
+    // two unseen: opening one keeps the dot for the other
+    await js(page, "nsFold('__u');NS.tab.classList.remove('new');nsChip('__t',{asked:false,by:'nova'});nsChip('__u',{asked:false,by:'nova'});true");
+    expect(await tabNew()).toBe(true);
+    await js(page, "nsOpen('__u');true");
+    expect(await tabNew()).toBe(true);
+    await js(page, "nsOpen('__t');true");
+    expect(await tabNew()).toBe(false);
+    // a hidden chip (in the tray) brought back quiet: nothing unseen, no dot on the tab or the tray
+    await js(page, "nsFold('__t');nsFold('__u');const c=NS.chips.get('__t');c.btn.remove();NS.chips.delete('__t');NS.S.hide.push('__t');nsChip('__t',{quiet:true});true");
+    expect(await js<boolean>(page, "NS.chips.get('__t').unseen||NS.tray.classList.contains('new')")).toBe(false);
+    expect(await tabNew()).toBe(false);
+    await js(page, 'nsSetHidden(false,"menu");true');
+  });
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['opening a card from the chip menu by keyboard moves the focus into it; a mouse click and a use_helm press do not', async (page, errors) => {
   await ready(page);
   await clean(page);

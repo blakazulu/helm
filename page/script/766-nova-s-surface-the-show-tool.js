@@ -37,7 +37,7 @@ async function nsShowTool(a,ctx){
   const open=NS.chips.get(kind);
   if(open?.card&&!open.closing){
     /* its card is open: the user sees the change there, so the chip gets no gold dot and no ping, only the fresh ring */
-    open.btn.classList.remove('new');open.unseen=false;nsRender();
+    open.btn.classList.remove('new');open.unseen=false;nsTabSync();nsRender();
     nsFront(open.card);nsFresh(open.card);
     log.info('nova','surface',{what:'shown',kind:nsKindLog(kind),asked:true});
   }else{

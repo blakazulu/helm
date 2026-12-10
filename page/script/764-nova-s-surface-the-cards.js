@@ -104,7 +104,7 @@ function nsOpen(kind,o={}){
   if(!c)return;
   /* opened again while its Close was shrinking the chip: the chip stays, whole */
   if(c.closing){c.closing=0;c.shrink?.cancel();c.shrink=null;}
-  c.btn.classList.remove('new');c.unseen=false;
+  c.btn.classList.remove('new');c.unseen=false;nsTabSync();
   if(c.card){nsFront(c.card);if(o.fresh)nsFresh(c.card);if(o.focus)c.card.focus({preventScroll:true});return;}
   const el=nsCardEl(c);c.card=el;
   nsCardPaint(c);nsFront(el);
@@ -149,7 +149,7 @@ function nsClose(kind){
     if(NS.chips.get(kind)!==c||c.closing!==tok)return;
     const go=()=>{
       if(NS.chips.get(kind)!==c||c.closing!==tok)return;
-      c.shrink=null;nsFlip(()=>{NS.chips.delete(kind);c.btn.remove();nsRender();});
+      c.shrink=null;nsFlip(()=>{NS.chips.delete(kind);c.btn.remove();nsRender();});nsTabSync();
       log.info('nova','surface',{what:'closed',kind:nsKindLog(kind)});
     };
     if(RM.matches||nsHidden(kind)||NS.S.hidden||!c.btn.isConnected){go();return;}

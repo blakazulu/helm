@@ -201,7 +201,7 @@ function nsChip(kind,o={}){
     else if((fresh||wasHidden)&&RM.matches)c.btn.animate([{opacity:0},{opacity:1}],{duration:180});
     if(!quiet)nsPing(c.btn);
   }
-  if(asked){c.btn.classList.remove('new');c.unseen=false;}
+  if(asked){c.btn.classList.remove('new');c.unseen=false;nsTabSync();}
   else if(!quiet){c.btn.classList.add('new');c.unseen=true;if(S.hidden&&NS.tab){NS.tab.classList.add('new');nsPing(NS.tab);}}
   nsRender();
   if(changed)nsSave();
