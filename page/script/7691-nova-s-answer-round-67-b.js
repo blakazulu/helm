@@ -11,8 +11,10 @@
    see_helm names its controls by their labels only. A read without args answers counts only. Logs answer {op, sources}
    only: never a question, answer, title, URI, domain or query. */
 const ANS_KEEP=7,ANS_Q=300,ANS_A=300,ANS_MORE=4000,ANS_NEXT=120,ANS_BACKS=200;
-/* list: the answers kept, oldest first; at: the index of the one shown; more: Ask more is open */
-const ANS={list:[],at:-1,more:false,seq:0};
+/* list: the answers kept, oldest first; at: the index of the one shown; more: Ask more is open; field: the follow-up
+   field (its label), made once and moved into each new card body, so a line still with Rust (nsTypeField's sending
+   state and busy guard) and words typed but not sent survive a fold and a reopen; asking: pill texts on their way */
+const ANS={list:[],at:-1,more:false,seq:0,field:null,asking:new Set()};
 const ANS_IC={
   web:nsSv('<circle cx="8" cy="8" r="5.8"/><path d="M2.4 8h11.2M8 2.2c1.7 1.6 2.5 3.6 2.5 5.8S9.7 12.2 8 13.8C6.3 12.2 5.5 10.2 5.5 8S6.3 3.8 8 2.2z"/>'),
   open:nsSv('<path d="M6 3.5H3.5v9h9V10M9 2.5h4.5V7M13.5 2.5L7.5 8.5"/>'),
@@ -66,19 +68,21 @@ function ansAct(a,ctx){
     if(d)s={src:(d.src||[]).map(x=>({...x})),sup:(d.sup||[]).map(x=>({text:x.text,src:[...x.src]})),searched:[...(d.searched||[])]};
     ANS.list=ANS.list.filter(x=>!x.demo);
   }else{turn=Number.isInteger(ctx?.turn)?ctx.turn:null;s=nsSources(turn);}
-  const x={id:'a'+(++ANS.seq),turn,q,a:ans,more,next,at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,...(demo?{demo:true}:{})};
+  /* sess: the talk the turn number belongs to (Rust counts turns from 0 in every talk) */
+  const x={id:'a'+(++ANS.seq),sess:demo?null:NOVA.sess,turn,q,a:ans,more,next,at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,...(demo?{demo:true}:{})};
   ANS.list.push(x);
   while(ANS.list.length>ANS_KEEP)ANS.list.shift();
-  ANS.at=ANS.list.length-1;ANS.more=false;
+  ANS.at=ANS.list.length-1;ANS.more=ansFieldBusy();
   log.info('nova','answer',{op:'shown',sources:x.src.length});
   return{ok:true,said:'Shown.'};
 }
-/* web sources came for a reply's turn: every answer of that turn takes them; the open card repaints when it shows one */
+/* web sources came for a reply's turn of this talk: every answer of that turn in this talk takes them (an answer kept
+   from an earlier talk never does: its turn numbers were another talk's); the open card repaints when it shows one */
 function ansGround(turn){
   if(!NG.turns.has(turn))return;
   let shown=false;
   for(const x of ANS.list){
-    if(x.turn!==turn)continue;
+    if(x.sess!==NOVA.sess||x.turn!==turn)continue;
     const s=nsSources(turn);x.src=s.src;x.sup=s.sup;x.searched=s.searched;
     if(x===ansShown())shown=true;
   }
@@ -94,14 +98,36 @@ function ansBody(b){
     b.innerHTML=`<div class="ns-an"><div class="ns-an-q"><span class="ns-an-you">${PAD_IC.mic}You asked</span><span class="ns-an-qt" dir="auto"></span><span class="ns-an-tm"></span></div>`+
       `<div class="ns-an-main"><p class="ns-an-a" dir="auto"></p><p class="ns-an-m" dir="auto"></p><div class="ns-an-ag"></div><div class="ns-an-g"></div></div>`+
       `<ol class="ns-an-s"></ol>`+
-      `<div class="ns-an-more"><div class="ns-an-mi"><div class="ns-an-sug"></div>`+
-      `<label class="ns-add"><input type="text" dir="auto" maxlength="${NS_TYPE_MAX}" placeholder="Ask a follow-up" aria-label="Ask a follow-up" data-key="nova.ask"><span>${PAD_IC.mic}or say it</span></label></div></div>`+
+      `<div class="ns-an-more"><div class="ns-an-mi"><div class="ns-an-sug"></div></div></div>`+
       `<div class="ns-an-ft"><button type="button" class="ns-an-b ns-an-ask" data-an="more" aria-expanded="false">${ANS_IC.plus}<span>Ask more</span></button>`+
       `<button type="button" class="ns-an-b ns-an-cp" data-an="copy">${ANS_IC.copy}<span>Copy</span></button><span class="ns-an-note"></span></div></div>`;
-    hkHint(b.querySelector('.ns-add input'));
+    b.querySelector('.ns-an-mi').append(ansField());
     ansWire(b);
   }
   ansPaint(b);
+}
+/* the follow-up field, made once (see ANS.field) */
+function ansField(){
+  if(ANS.field)return ANS.field;
+  const l=document.createElement('label');l.className='ns-add';
+  l.innerHTML=`<input type="text" dir="auto" maxlength="${NS_TYPE_MAX}" placeholder="Ask a follow-up" aria-label="Ask a follow-up" data-key="nova.ask"><span>${PAD_IC.mic}or say it</span>`;
+  const inp=l.querySelector('input');hkHint(inp);
+  /* keys: nova.ask
+     Enter in the follow-up field sends its words into the talk; they stay in the field until they went */
+  inp.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+    e.preventDefault();e.stopPropagation();
+    if(!inp.value.trim())return;
+    nsTypeField(inp,{onDone:ansFieldDone}).catch(()=>{});
+  });
+  return ANS.field=l;
+}
+/* the field holds words (typed, or still with Rust): Ask more stays open for them */
+function ansFieldBusy(){const i=ANS.field?.querySelector('input');return !!i&&(!!i.value.trim()||i.classList.contains('sending'));}
+/* nsTypeField's final word: a line that did not go is back in the field, so Ask more opens to show it */
+function ansFieldDone(word){
+  if(word==='sent'||!ansFieldBusy()||ANS.more)return;
+  ANS.more=true;nsPaintSoon('answer');
 }
 /* the controls that had the keys have them again after a repaint: a source row's through nsKeepFocus, any other by its
    data-an and data-n */
@@ -120,7 +146,7 @@ function ansPaint(b){
   ansKeep(b,()=>ansFill(b,x));
 }
 function ansFill(b,x){
-  const qrow=b.querySelector('.ns-an-q'),main=b.querySelector('.ns-an-main'),ol=b.querySelector('.ns-an-s');
+  const qrow=b.querySelector('.ns-an-q'),ol=b.querySelector('.ns-an-s');
   const ag=b.querySelector('.ns-an-ag'),g=b.querySelector('.ns-an-g'),sug=b.querySelector('.ns-an-sug');
   const more=b.querySelector('.ns-an-more'),mi=b.querySelector('.ns-an-mi'),ask=b.querySelector('.ns-an-ask'),note=b.querySelector('.ns-an-note');
   /* Back: only while an earlier answer is kept */
@@ -133,11 +159,12 @@ function ansFill(b,x){
   b.querySelector('.ns-an-tm').textContent=x?ansHm(x.at):'';
   b.querySelector('.ns-an-a').textContent=x?x.a:'No answer yet.';
   const n=x?x.src.length:0,m=b.querySelector('.ns-an-m');
-  m.replaceChildren(...(x?ansCites(x.more,n):[]).map(p=>{
-    if(typeof p==='string')return document.createTextNode(p);
+  const parts=x?ansCites(x.more,n):[];
+  m.replaceChildren(...parts.map((p,i)=>{
+    /* a space a removed marker left before punctuation goes, unless a citation follows it */
+    if(typeof p==='string')return document.createTextNode(typeof parts[i+1]==='number'?p:p.replace(/ +([.,;:!?،])/g,'$1'));
     const c=ansEl('button','ns-an-c',String(p));c.type='button';c.dataset.an='cite';c.dataset.n=String(p);c.setAttribute('aria-label','Source '+p);return c;}));
   m.hidden=!m.childNodes.length;
-  main.classList.toggle('none',!n);
   /* the sources line, the Google Search line and the list: only with sources */
   ag.hidden=!n;ag.replaceChildren();
   if(n){
@@ -153,7 +180,7 @@ function ansFill(b,x){
   ol.hidden=!n;
   ol.replaceChildren(...(n?x.src.map((s,i)=>ansSrc(x,s,i)):[]));
   /* Ask more: Nova's follow-up questions and the field; folded, nothing in it takes the keys */
-  sug.replaceChildren(...(x?x.next:[]).map((t,i)=>{const p=ansEl('button',null,t);p.type='button';p.dataset.an='next';p.dataset.n=String(i);p.setAttribute('dir','auto');return p;}));
+  sug.replaceChildren(...(x?x.next:[]).map((t,i)=>{const p=ansEl('button',null,t);p.type='button';p.dataset.an='next';p.dataset.n=String(i);p.setAttribute('dir','auto');p.disabled=ANS.asking.has(t);return p;}));
   sug.hidden=!sug.childNodes.length;
   more.classList.toggle('on',ANS.more);mi.inert=!ANS.more;
   ask.classList.toggle('on',ANS.more);ask.setAttribute('aria-expanded',String(ANS.more));
@@ -184,9 +211,14 @@ function ansHl(b,k){
   for(const e of b.querySelectorAll('.ns-an-s li'))e.classList.toggle('hl',e.dataset.src===k);
   for(const e of b.querySelectorAll('.ns-an-c'))e.classList.toggle('hl',e.dataset.n===k);
 }
-/* a pill's words go into the talk (the outcome's toast is nsTypeToNova's) */
-function ansAsk(t){nsTypeToNova(t).catch(()=>{});}
-/* the card's clicks, hovers and its field (once per card body) */
+/* a pill's words go into the talk (the outcome's toast is nsTypeToNova's); the pill stays off until Rust answered, so
+   a second click never sends them twice */
+function ansAsk(t,btn){
+  if(ANS.asking.has(t))return;
+  ANS.asking.add(t);if(btn)btn.disabled=true;
+  nsTypeToNova(t).catch(()=>{}).finally(()=>{ANS.asking.delete(t);if(btn?.isConnected)btn.disabled=false;nsPaintSoon('answer');});
+}
+/* the card's clicks and hovers (once per card body; the field has its own keys, ansField) */
 function ansWire(b){
   const hit=e=>e.target.closest?.('.ns-an-c,.ns-an-s li');
   b.addEventListener('pointerover',e=>{const t=hit(e);ansHl(b,t?(t.dataset.n&&t.classList.contains('ns-an-c')?t.dataset.n:t.dataset.src):'');});
@@ -194,10 +226,10 @@ function ansWire(b){
   b.addEventListener('click',e=>{
     const btn=e.target.closest('[data-an]');if(!btn||!b.contains(btn))return;
     const x=ansShown(),k=btn.dataset.an;
-    if(k==='back'){if(ANS.at>0){ANS.at--;ANS.more=false;nsPaintSoon('answer');}return;}
+    if(k==='back'){if(ANS.at>0){ANS.at--;ANS.more=ansFieldBusy();nsPaintSoon('answer');}return;}
     if(k==='more'){
       ANS.more=!ANS.more;ansPaint(b);
-      if(ANS.more)setTimeout(()=>{if(ANS.more&&b.isConnected)b.querySelector('.ns-add input')?.focus({preventScroll:true});},120);
+      if(ANS.more)setTimeout(()=>{if(ANS.more&&b.isConnected&&b.contains(ANS.field))ANS.field.querySelector('input').focus({preventScroll:true});},120);
       /* the card grew or shrank: placed again once the fold settles */
       setTimeout(()=>{if(b.isConnected)nsLayout();},RM.matches?0:400);
       return;
@@ -210,21 +242,12 @@ function ansWire(b){
       return;
     }
     if(k==='open'){const s=x.src[+btn.dataset.n-1];if(s?.uri)nsOpenSource(s.uri,'answer');return;}
-    if(k==='next'){const t=x.next[+btn.dataset.n];if(t)ansAsk(t);return;}
+    if(k==='next'){const t=x.next[+btn.dataset.n];if(t)ansAsk(t,btn);return;}
     if(k==='copy'){
       try{navigator.clipboard?.writeText(ansCopy(x)).catch(()=>{});}catch{}
       btn.classList.add('ok');btn.innerHTML=ANS_IC.ok+'<span>Copied</span>';
       clearTimeout(btn._cpT);btn._cpT=setTimeout(()=>{btn.classList.remove('ok');btn.innerHTML=ANS_IC.copy+'<span>Copy</span>';},1600);
     }
-  });
-  const inp=b.querySelector('.ns-add input');
-  /* keys: nova.ask
-     Enter in the follow-up field sends its words into the talk; they stay in the field until they went */
-  inp.addEventListener('keydown',e=>{
-    if(e.key!=='Enter'||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
-    e.preventDefault();e.stopPropagation();
-    if(!inp.value.trim())return;
-    nsTypeField(inp).catch(()=>{});
   });
 }
 

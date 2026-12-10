@@ -22,7 +22,9 @@ const NS={el:null,cs:null,tray:null,tab:null,hint:null,snap:null,drop:null,layer
    reply's turn (novaGrounding), so a card showing it can take them through nsSources; menu: the chip menu's own
    items; open: runs when its card opens; init: runs once from nsInit, after the saved layout is read, so a kind that
    brings its chip back at start lands it in the user's dock; hand: the label of the item that opens its card from
-   Nova's menu and the dock's, nsHandItems) */
+   Nova's menu and the dock's, nsHandItems). Turn numbers count from 0 in every talk, so a kind that keeps a turn keeps
+   the talk too (NOVA.sess) and takes ground(turn) only for its own talk. A show call without args is a read: nsShowTool
+   skips the schema check for it, so a kind whose params have required fields must treat {} as a read in its act */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
 /* the clock the surface goes by; tests move it with NS.skew */
 const nsClock=()=>Date.now()+NS.skew;

@@ -308,7 +308,8 @@ const answer = (page: Page, args: object | null, ctx: Ctx, open = true) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
 /** No answers, no chip or card, no sources. */
 async function cardReset(page: Page) {
-  await js(page, `(()=>{ngReset();ANS.list=[];ANS.at=-1;ANS.more=false;closeMenu(true);
+  await js(page, `(()=>{ngReset();ANS.list=[];ANS.at=-1;ANS.more=false;ANS.asking.clear();closeMenu(true);
+    const f=ANS.field?.querySelector('input');if(f){f.value='';f.classList.remove('sending');f.readOnly=false;f.removeAttribute('aria-busy');}
     const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');if(NS.el)nsRender();return true})()`);
 }
 const NODE = {
@@ -388,8 +389,11 @@ cardApp.push(['an answer without sources', async (page, errors) => {
     await expect(card.locator('.ns-an-s li')).toHaveCount(0);
     await expect(card.locator('.ns-meta')).toHaveText("Nova's answer");
     await expect(card.locator('.ns-an-note')).toHaveText('Answers can be wrong.');
-    // the text without its markers
-    await expect(card.locator('.ns-an-m')).toHaveText('It became LTS in October 2026 . Node 24 gets fixes until April 2028 .');
+    // the text without its markers, and without the space a removed marker left before punctuation
+    await expect(card.locator('.ns-an-m')).toHaveText('It became LTS in October 2026. Node 24 gets fixes until April 2028.');
+    // ansCites keeps the spaces (its parts as briefed); only the card tidies them, never before a citation
+    await answer(page, { q: 'x', a: 'y', more: 'a [1] b [9] c [2][3].' }, { cancelled: false, turn: 7 });
+    await expect(card.locator('.ns-an-m')).toHaveText('a  b  c.');
   } finally {
     await cardReset(page);
   }
@@ -636,6 +640,101 @@ cardBodies.push(['a read of the card never returns its text', async (page, error
     expect(r).toEqual({ ok: true, said: 'Answers kept: 1. Sources of the one shown: ' + n + '.' });
     expect(JSON.stringify(r)).not.toContain('SECRET');
   } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['an answer from an earlier talk keeps its own sources', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  const sess0 = await js<number>(page, 'NOVA.sess');
+  try {
+    await ground(page, { turn: 7, ...THREE });
+    await answer(page, NODE, { cancelled: false, turn: 7 });
+    const before = await js<string[]>(page, 'ansShown().src.map(s=>s.title)');
+    expect(before).toEqual(['nodejs', 'github', 'endoflife']);
+    // the talk ends and a new one starts: Rust counts its turns from 0 again
+    await js(page, "novaEnded('stopped');NOVA.sess=NOVA.sess+1000;ngReset();true");
+    await ground(page, { turn: 7, chunks: [ch('other')], supports: [], queries: ['other talk'] });
+    await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    expect(await js<string[]>(page, 'ANS.list[0].src.map(s=>s.title)')).toEqual(before);
+    expect(await js<string[]>(page, 'ANS.list[0].searched')).toEqual(['node lts']);
+    // the card still shows the old answer's sources
+    await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(3);
+    // the control: an answer of the new talk's turn 7 takes them
+    await answer(page, { q: 'new', a: 'New.' }, { cancelled: false, turn: 7 });
+    expect(await js<string[]>(page, 'ansShown().src.map(s=>s.title)')).toEqual(['other']);
+  } finally {
+    await js(page, `NOVA.sess=${sess0};ngReset();true`);
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardBodies.push(['typed words and a pill survive a fold, and a pill sends once', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  await js(page, "window.__ttn=nsTypeToNova;window.__typed=[];window.__go=null;nsTypeToNova=(t)=>{__typed.push(String(t));return new Promise(r=>{window.__go=r})};true");
+  try {
+    await answer(page, NODE, ctxOf(w));
+    const card = page.locator(CARD);
+    await card.locator('.ns-an-ask').click();
+    const field = card.locator('.ns-add input');
+    await field.focus();
+    await typeText(page, 'not sent yet');
+    // fold and reopen: the same field, its words, Ask more still open
+    await js(page, "window.__f0=ANS.field.querySelector('input');nsFold('answer');true");
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await js(page, "nsOpen('answer');true");
+    await expect(page.locator(`${CARD} .ns-add input`)).toHaveValue('not sent yet');
+    expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-add input')===window.__f0`)).toBe(true);
+    expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-an-mi').inert`)).toBe(false);
+    // a pill: one send while Rust has not answered, the pill off meanwhile
+    const pill = page.locator(`${CARD} .ns-an-sug button`).first();
+    await pill.click();
+    await expect(pill).toBeDisabled();
+    await js(page, `document.querySelector('${CARD} .ns-an-sug button').click();true`);
+    expect(await js<string[]>(page, '__typed')).toEqual([NODE.next[0]]);
+    await js(page, "__go('sent');true");
+    await expect(pill).toBeEnabled();
+  } finally {
+    await js(page, "nsTypeToNova=window.__ttn;ANS.field&&(ANS.field.querySelector('input').value='');true");
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['a line still with Rust survives a fold, and dropped puts it back in view', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  await js(page, "window.__tt=desktop.helm.novaTextTurn;desktop.helm.novaTextTurn=async()=>'queued';NOVA.live=true;true");
+  try {
+    await answer(page, NODE, { cancelled: false, turn: 7 });
+    const card = page.locator(CARD);
+    await card.locator('.ns-an-ask').click();
+    const field = card.locator('.ns-add input');
+    await field.focus();
+    await typeText(page, 'what about node 24?');
+    await page.keyboard.press('Enter');
+    await expect(field).toHaveClass(/\bsending\b/);
+    // fold, then reopen: still sending, and the field's busy guard holds
+    await js(page, "nsFold('answer');true");
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await js(page, "nsOpen('answer');true");
+    const f2 = page.locator(`${CARD} .ns-add input`);
+    await expect(f2).toHaveClass(/\bsending\b/);
+    expect(await js<string>(page, `nsTypeField(document.querySelector('${CARD} .ns-add input'))`)).toBe('busy');
+    // Ask more folded meanwhile; dropped: the words are back and Ask more opens to show them
+    await card.locator('.ns-an-ask').click();
+    await expect.poll(() => js<boolean>(page, `document.querySelector('${CARD} .ns-an-mi').inert`)).toBe(true);
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
+    await expect(f2).toHaveValue('what about node 24?');
+    await expect.poll(() => js<boolean>(page, `document.querySelector('${CARD} .ns-an-mi').inert`)).toBe(false);
+    await expect(f2).not.toHaveClass(/\bsending\b/);
+    expect(await toastText(page)).toBe('Nova did not get your typed words. Send them again.');
+  } finally {
+    await js(page, "desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;ngReset();ANS.field&&(ANS.field.querySelector('input').value='');true");
     await cardReset(page);
   }
   expect(errors).toEqual([]);
