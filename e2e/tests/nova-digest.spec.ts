@@ -25,6 +25,10 @@ async function reset(page: Page) {
     if(globalThis.__ckF0){ckFocus=__ckF0;delete globalThis.__ckF0;}
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
+    if(globalThis.__nc){nsChime=__nc;delete globalThis.__nc;}
+    clearTimeout(DG.gT);DG.gT=0;DG.batch=[];delete SET.novaDone;
+    if(DG.qt){clearTimeout(DG.qtT);DG.qt.classList.remove('on','inc');}
+    for(const e of document.querySelectorAll('.qglow'))e.classList.remove('qglow');
     const c=NS.chips.get('digest');if(c){c.card?.remove();c.btn.remove();NS.chips.delete('digest');if(NS.el)nsRender();}return true;})()`);
 }
 /** The surface's clock moved to today at h:m local (NS.skew; reset puts it back). */
@@ -681,6 +685,232 @@ bodies.push(['reduced motion: no pulse and no expand spring', async (page, error
     expect(await card(page).locator('.ns-dg-x').evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.001);
   } finally {
     await page.emulateMedia({ reducedMotion: null });
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/* ---- the quiet done form (plan Task 5): the events of one gather window (DG_GATHER, 1.5 s) make one chime, a green
+   glow on the digest chip (or the tab or tray it hides in) and NOVA AI, and one fading line beside the chip ---- */
+/** nsChime replaced by a counter (as nova-time.spec.ts; reset puts it back). */
+const spyChime = (page: Page) => js(page, 'globalThis.__ch=0;if(!globalThis.__nc)globalThis.__nc=nsChime;nsChime=()=>{__ch++};true');
+const chimes = (page: Page) => js<number>(page, '__ch');
+/** The gather window of the last events closed (dgTell ran). */
+const told = (page: Page) => expect.poll(() => js<boolean>(page, 'DG.gT===0&&DG.batch.length===0')).toBe(true);
+const glowing = (page: Page, sel: string) => js<boolean>(page, `!!document.querySelector(${JSON.stringify(sel)})?.classList.contains('qglow')`);
+const anchorGlows = (page: Page) => js<boolean>(page, "(()=>{const c=NS.chips.get('digest');return !!c&&nsAnchorEl(c).classList.contains('qglow');})()");
+const lineOn = (page: Page) => js<boolean>(page, "!!DG.qt?.classList.contains('on')");
+const lineText = (page: Page) => js<string>(page, "DG.qt?.textContent||''");
+
+bodies.push(['a finished session chimes, glows the chip and NOVA AI, and shows one fading line', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done', 'tests fixed, 13 passed');
+    await expect.poll(() => chimes(page)).toBe(1);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(true);
+    expect(await anchorGlows(page)).toBe(true);
+    expect(await lineOn(page)).toBe(true);
+    expect(await lineText(page)).toBe(`${await js<string>(page, `ckName(__dgT[${i}])`)}: Claude finished`);
+    expect(await lineText(page)).not.toContain('tests fixed');
+    expect(await js<string>(page, "DG.qt.getAttribute('role')")).toBe('status');
+    // the glow ends after 2.6 s, the line fades after 3.6 s (real time: NS.skew does not move CSS)
+    await expect.poll(() => glowing(page, '#nova-ai'), { timeout: 6000 }).toBe(false);
+    await expect.poll(() => lineOn(page), { timeout: 6000 }).toBe(false);
+    expect(await chimes(page)).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['four sessions finishing together make one chime and one line', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const ids = [await newClaude(page), await newClaude(page), await newClaude(page), await newClaude(page)];
+    await js(page, `(()=>{for(const i of ${JSON.stringify(ids)})ckNotify(__dgT[i],'done','');return true;})()`);
+    await told(page);
+    expect(await chimes(page)).toBe(1);
+    expect(await lineText(page)).toBe('4 windows finished');
+    expect(await js<number>(page, "DG.ev.filter(e=>e.k==='done'&&e.src==='agent').length")).toBe(4);
+    // a mixed batch counts both; two windows name both
+    expect(await js<string>(page, "(()=>{const l=dgLine([{k:'done',wid:1,name:'a'},{k:'done',wid:2,name:'b'},{k:'fail',wid:3,name:'c'},{k:'done',wid:4,name:'d'}]);return (l.w?l.w+': ':'')+l.t;})()")).toBe('3 finished, 1 failed');
+    expect(await js<string>(page, "(()=>{const l=dgLine([{k:'done',wid:1,name:'dagi'},{k:'done',wid:2,name:'beta'}]);return l.w+': '+l.t;})()")).toBe('dagi and beta: Claude finished');
+    expect(await js<string>(page, "(()=>{const l=dgLine([{k:'fail',wid:1,name:'dagi'}]);return l.w+': '+l.t;})()")).toBe('dagi: Claude stopped on an error');
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["while Nova's dock is hidden the tab glows; with the digest chip there the chip glows", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await js<boolean>(page, "NS.chips.get('digest').btn.classList.contains('qglow')")).toBe(true);
+    await js(page, "document.querySelectorAll('.qglow').forEach(e=>e.classList.remove('qglow'));nsSetHidden(true);true");
+    await js(page, 'NS.skew+=11000;true');
+    await notify(page, i, 'failed');
+    await told(page);
+    expect(await js<boolean>(page, 'NS.tab.classList.contains(\'qglow\')')).toBe(true);
+    expect(await js<boolean>(page, "NS.chips.get('digest').btn.classList.contains('qglow')")).toBe(false);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+  } finally {
+    await js(page, 'nsSetHidden(false);true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['with the digest card open the line shows inside the card', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, "dgPush({k:'ci',at:nsClock(),name:'x',ok:true,src:'remote',top:'x',answered:false},false);DG.from=nsClock()-60000;true");
+    await told(page);
+    await openDigest(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await js<boolean>(page, "DG.qt.classList.contains('inc')")).toBe(true);
+    const inside = await js<boolean>(page, `(()=>{const q=DG.qt.getBoundingClientRect(),c=document.querySelector('.ns-card[data-kind=digest]').getBoundingClientRect();
+      return q.left>=c.left&&q.right<=c.right&&q.top>=c.top&&q.bottom<=c.bottom;})()`);
+    expect(inside).toBe(true);
+    // outside .ns-card in the page, so see_helm never reads it as the card's text
+    expect(await js<boolean>(page, "!DG.qt.closest('.ns-card')")).toBe(true);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a waiting question gets no green form', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'waiting');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await js<number>(page, "document.querySelectorAll('.qglow').length")).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+    expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('ask');
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Nothing mode keeps the ring and drops the form', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, "SET.novaDone='off';true");
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await js<number>(page, "document.querySelectorAll('.qglow').length")).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+    expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('done');
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a muted window gets no form', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await js(page, `__dgT[${i}].ag.muted=true;true`);
+    await notify(page, i, 'done');
+    // a quiet event never opens a gather window
+    expect(await js<any>(page, '({gT:DG.gT,n:DG.batch.length,k:DG.ev[0]?.k})')).toEqual({ gT: 0, n: 0, k: 'done' });
+    expect(await chimes(page)).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a hidden page chimes but shows no glow', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await js(page, "Object.defineProperty(document,'hidden',{value:true,configurable:true});true");
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(1);
+    expect(await js<number>(page, "document.querySelectorAll('.qglow').length")).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+  } finally {
+    await js(page, 'delete document.hidden;true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['see_helm does not read the quiet line', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await lineOn(page)).toBe(true);
+    expect(await js<boolean>(page, "!!DG.qt.closest(SEE_QUIET)")).toBe(true);
+    const r = await js<any>(page, "novaRunTool('see_helm',{})");
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.outline).not.toContain('Claude finished');
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['reduced motion: a steady ring instead of the glow animation', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    await spyChime(page);
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    const st = await js<any>(page, "(()=>{const s=getComputedStyle(document.getElementById('nova-ai'));return {a:s.animationName,b:s.boxShadow};})()");
+    expect(st.a).toBe('none');
+    expect(st.b).toContain('95, 224, 138');
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+    await noClaude(page);
     await reset(page);
   }
   expect(errors).toEqual([]);

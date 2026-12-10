@@ -17,8 +17,17 @@
    its buttons (data-ck="answer", so see_helm only counts them and use_helm refuses them: SEE_ANSWER, NOVA_PRESS_NEVER)
    answer through the cockpit's own ckTryAnswer, only from the user's trusted click and never while Nova presses. Labels
    are fixed words and indexes only: no window or job name, no Claude text in a tip or an aria-label. show digest
-   answers counts with fixed words (dgShow). */
-const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],gT:0,batch:[],open:null};
+   answers counts with fixed words (dgShow).
+   The quiet done form (plan Task 5, the mockup's quietLine, glow and optSay2): the events that are not quiet (a muted
+   window's are) gather for DG_GATHER from the first one (DG.gT, DG.batch); then dgTell runs once for them all. Only a
+   Claude window that finished or failed gets the form, with dgDone() chime or speak (a waiting question never: the
+   cockpit's amber ping marks it; CI, deploys and jobs stay in the ring): one nsChime (not in speak mode, do not disturb
+   or with the chime off), the digest chip (landed when it is not there) and NOVA AI glow green for 2.6 s (.qglow, on
+   nsAnchorEl: the tab while the dock hides, the tray while the chip hides), one line beside the anchor (DG.qt, .ns-qt,
+   outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
+   3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
+   chime sounds. Logs told {how, kind, n}. */
+const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],gT:0,batch:[],open:null,qt:null,qtT:0};
 const DG_MAX=200,DG_SAME=10000,DG_AWAY=300000;
 /* the ring's agent kinds to the cue and say kinds; ci, deploy and jobs have none and are never said */
 const DG_CUE={done:'done',fail:'failed',ask:'waiting'};
@@ -375,3 +384,83 @@ nsReg('digest',{
   params:{type:'object',properties:{}},
   act:(a,ctx)=>dgShow(a,ctx),
   nd:()=>'Digest'});
+
+/* ---- the quiet done form (plan Task 5) ---- */
+const DG_GATHER=1500;
+/* the line, made once, before its first words (so a screen reader knows the live region before it speaks) */
+function dgQt(){
+  if(DG.qt?.isConnected)return DG.qt;
+  const q=padEl('div','ns-qt');q.setAttribute('role','status');surface.append(q);DG.qt=q;return q;
+}
+/* the line's words for the Claude windows that finished or failed in one gather window (one event a window, its last):
+   fixed words and window names only. {w: the names or '', t: the words, k: 'done' or 'fail' (the dot's color)} */
+function dgLine(batch){
+  const by=new Map();for(const e of batch)by.set(e.wid??e.id,e);
+  const ev=[...by.values()],nf=ev.filter(e=>e.k==='fail').length,nd=ev.length-nf,k=nf?'fail':'done';
+  const t=nf?'Claude stopped on an error':'Claude finished';
+  if(nd&&nf)return{w:'',t:nd+' finished, '+nf+' failed',k};
+  if(ev.length===1)return{w:String(ev[0].name||''),t,k};
+  if(ev.length===2)return{w:String(ev[0].name||'')+' and '+String(ev[1].name||''),t,k};
+  return{w:'',t:ev.length+(nf?' windows failed':' windows finished'),k};
+}
+/* the green glow, once (2.4 s in CSS, the class kept 2.6 s); reduced motion: a steady ring for that time */
+function dgGlow(el){
+  if(!el)return;
+  el.classList.remove('qglow');void el.offsetWidth;el.classList.add('qglow');
+  clearTimeout(el._qgT);el._qgT=setTimeout(()=>el.classList.remove('qglow'),2600);
+}
+/* one gather window's events: the quiet form for the Claude windows that finished or failed (Task 6 adds the queue) */
+function dgTell(batch){
+  const mode=dgDone();if(mode==='off')return;
+  const told=batch.filter(e=>e.src==='agent'&&(e.k==='done'||e.k==='fail'));
+  if(told.length)dgQuiet(told);
+}
+function dgQuiet(batch){
+  if(SET.nova===false)return;
+  const chime=dgDone()==='chime'&&!dgSilent()&&SET.novaChime!==false;
+  if(chime)nsChime();
+  const L=dgLine(batch);
+  log.info('nova','told',{how:chime?'chime':'quiet',kind:L.k,n:batch.length});
+  /* the digest chip: landed (unasked, the gold dot) when it is not there; a closed card's chip is new again */
+  let c=NS.chips.get('digest');
+  if(!c||c.closing)c=nsChip('digest');
+  else if(!c.card){c.btn.classList.add('new');c.unseen=true;nsRender();}
+  if(!c||document.hidden)return;
+  dgGlow(nsAnchorEl(c));dgGlow(document.getElementById('nova-ai'));
+  const open=c.card&&!c.closing?c.card:null;
+  /* an open card: its tile's count pops once it is painted (the frame after the ring's repaint) */
+  if(open&&!RM.matches)requestAnimationFrame(()=>open.querySelector(`.ns-dg-tile[data-k="${L.k}"] .ns-dg-n`)?.animate([{transform:'scale(1.35)'},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing}));
+  dgQtShow(c,L,open);
+}
+/* the line beside the anchor on the dock's open side, inside the board; along the top of an open card */
+function dgQtShow(c,L,open){
+  const q=dgQt(),d=padEl('span','ns-qt-d');d.style.background=DG_KD[L.k].c;
+  const parts=[d];
+  if(L.w){const b=padEl('b',null,L.w+':');b.setAttribute('dir','auto');parts.push(b,' ');}
+  parts.push(padEl('span',null,L.t));
+  q.classList.remove('on');q.replaceChildren(...parts);q.classList.toggle('inc',!!open);q.style.width='';
+  const {w:bw,h:bh}=nsDims();
+  if(open){
+    const hd=open.querySelector('.ns-h')?.offsetHeight||0;
+    q.style.width=Math.max(0,Math.round(open.offsetWidth-20))+'px';
+    q.style.left=Math.round(c.px+10)+'px';q.style.top=Math.round(c.py+hd+6)+'px';q.dataset.side='below';
+  }else{
+    const a=nsAnchorBox(c),sd=nsSide(),w=q.offsetWidth,h=q.offsetHeight;let x,y;
+    if(sd==='left'){x=a.l-12-w;y=a.t+a.h/2-h/2;}else if(sd==='right'){x=a.r+12;y=a.t+a.h/2-h/2;}
+    else if(sd==='below'){x=a.l+a.w/2-w/2;y=a.b+12;}else{x=a.l+a.w/2-w/2;y=a.t-12-h;}
+    q.style.left=Math.round(clamp(6,x,Math.max(6,bw-w-6)))+'px';q.style.top=Math.round(clamp(6,y,Math.max(6,bh-h-6)))+'px';q.dataset.side=sd;
+  }
+  void q.offsetWidth;q.classList.add('on');
+  clearTimeout(DG.qtT);DG.qtT=setTimeout(()=>q.classList.remove('on'),3600);
+}
+/* the gather: a quiet event (a muted window) stays in the ring only */
+dgOnNew(({e,quiet})=>{
+  if(quiet)return;
+  if(DG.batch.length<DG_MAX)DG.batch.push(e);
+  if(DG.gT)return;
+  if(SET.nova!==false)dgQt();
+  DG.gT=setTimeout(()=>{
+    DG.gT=0;const b=DG.batch;DG.batch=[];
+    try{dgTell(b);}catch(err){log.warn('nova','told failed',{reason:err?.message??String(err)});}
+  },DG_GATHER);
+});

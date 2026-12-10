@@ -68,3 +68,22 @@ button.ns-dg-tile:active{transform:scale(.97)}
 .ns-dg-ft span{flex:1;min-width:0}
 .ns-dg-ft .ns-dg-ib.on{color:var(--gold);background:rgba(255,200,60,.13)}
 @media (prefers-reduced-motion:reduce){.ns-dg-x,.ns-dg-tile{transition:none}.ns-dg-tile.hot::after{animation:none}button.ns-dg-tile:hover{transform:none}}
+/* the quiet done (plan Task 5, the mockup's qglow and .qt): the digest chip (or the tab or tray it hides in) and NOVA
+   AI glow green twice; one line beside the chip, or along the top of the open card (.inc), fades. Reduced motion: a
+   steady green ring for the glow's time, and the line fades only */
+@keyframes qglow{0%,100%{box-shadow:0 0 0 0 rgba(48,209,88,0),inset 0 0 0 1px rgba(48,209,88,0)}
+  25%,65%{box-shadow:0 0 22px 4px rgba(48,209,88,.55),inset 0 0 0 1.5px rgba(95,224,138,.9)}45%{box-shadow:0 0 10px 1px rgba(48,209,88,.25),inset 0 0 0 1px rgba(95,224,138,.5)}}
+.ns-chip.qglow,.ns-tab.qglow,.ns-tray.qglow,#nova-ai.qglow{animation:qglow 2.4s var(--out)}
+.ns-qt{position:absolute;left:0;top:0;z-index:36;display:flex;align-items:center;gap:calc(7px*var(--s));max-width:calc(340px*var(--s));padding:calc(7px*var(--s)) calc(12px*var(--s));border-radius:11px;pointer-events:none;white-space:nowrap;box-sizing:border-box;
+  background:rgba(40,40,50,.94);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 12px 30px rgba(0,0,0,.5);
+  font:calc(11.5px*var(--k)) var(--ui);color:var(--text);opacity:0;translate:0 0;transition:opacity 700ms var(--out),translate 500ms var(--spring)}
+.ns-qt[data-side=left]{translate:6px 0}.ns-qt[data-side=right]{translate:-6px 0}.ns-qt[data-side=below]{translate:0 -6px}.ns-qt[data-side=above]{translate:0 6px}
+.ns-qt.on{opacity:1;translate:0 0;transition-duration:220ms,420ms}
+.ns-qt b{font-weight:700;min-width:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.ns-qt.inc{max-width:none;box-shadow:inset 0 1px 0 var(--edge),inset 0 0 0 1px rgba(48,209,88,.45),0 12px 30px rgba(0,0,0,.5)}
+.ns-qt>span:last-child{flex:1;min-width:0;color:var(--dim);overflow:hidden;text-overflow:ellipsis}
+.ns-qt-d{width:calc(8px*var(--s));height:calc(8px*var(--s));border-radius:50%;flex:none;box-shadow:0 0 8px currentColor}
+html.lite .ns-qt{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(40,40,50)}
+@media (prefers-reduced-motion:reduce){
+  .ns-chip.qglow,.ns-tab.qglow,.ns-tray.qglow,#nova-ai.qglow{animation:none;box-shadow:0 0 0 1.5px rgba(95,224,138,.9),0 0 10px rgba(48,209,88,.35)}
+  .ns-qt{transition:opacity 200ms linear;translate:0 0!important}}
