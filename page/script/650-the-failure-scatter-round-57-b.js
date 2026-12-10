@@ -187,6 +187,8 @@ function novaEnded(reason){
   NOVA.live=false;NOVA.stopWanted=false;novaMic(false);novaLevel(0);novaSetState('resting');novaCapFade();
   /* What Nova did: the talk's last line (its calls still running are called off) */
   ndEnd(reason);
+  /* Nova's surface: the chips of kinds that are neither live nor pinned go with the talk */
+  nsTalkEnded();
   /* Settings > Nova open: its strip and bar no longer say a talk runs */
   if(PF.el&&PF.cur==='nova')novaPaint();
   log.info('nova','session ended',{reason,...NOVA.talks});

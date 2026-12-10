@@ -83,6 +83,7 @@ function nsMount(){
   NS.tab.innerHTML=`${NS_IC.chev}<span class="dot"></span><span class="ns-tip">Show the dock</span>`;
   NS.hint=document.createElement('div');NS.hint.className='ns-hint';NS.hint.setAttribute('role','status');
   surface.append(NS.layer,NS.snap,dock,NS.tab,NS.hint);
+  nsWire();
   nsApply();
 }
 function nsChipEl(kind){
@@ -113,7 +114,7 @@ const nsLive=k=>!!NS_KINDS[k]?.live;
 function nsFlip(change){
   const d=NS.el,d0=d?d.getBoundingClientRect():null;
   const els=d?[...d.querySelectorAll('.ns-chip,.ns-tray,.ns-sep,.ns-grip')]:[],before=new Map(els.map(e=>[e,e.getBoundingClientRect()]));
-  change();nsPlaceDock();
+  change();nsPlaceDock();nsLayout();
   if(RM.matches||!d)return;
   const o={duration:NS_SP.dur,easing:NS_SP.easing},d1=d.getBoundingClientRect();
   /* a dock that was not drawn (the first chip) or is not drawn now only appears or goes */
@@ -150,7 +151,9 @@ function nsChip(kind,o={}){
   const def=NS_KINDS[kind];if(!def)return null;
   nsMount();
   const S=NS.S,asked=!!o.asked;let c=NS.chips.get(kind);const fresh=!c;
-  if(!c){c={kind,btn:nsChipEl(kind),card:null,unseen:false,seq:0,px:0,py:0};NS.chips.set(kind,c);}
+  if(!c){c={kind,btn:nsChipEl(kind),card:null,unseen:false,seq:0,px:0,py:0,closing:0,shrink:null};NS.chips.set(kind,c);}
+  /* shown again while its Close was taking it away: it stays */
+  if(c.closing){c.closing=0;c.shrink?.cancel();c.shrink=null;}
   c.seq=++NS.seq;
   let changed=false;
   if(!S.order.includes(kind)){let k=0;while(k<S.order.length&&nsLive(S.order[k]))k++;S.order.splice(k,0,kind);changed=true;}
@@ -254,7 +257,7 @@ function nsPaintSoon(kind){
     for(const k of ks){
       const c=NS.chips.get(k),def=NS_KINDS[k];if(!c||!def)continue;
       nsPaintChip(c);
-      if(c.card){const m=c.card.querySelector('.ns-meta');if(m)m.textContent=String(def.meta()??'');const b=c.card.querySelector('.ns-body');if(b)def.body(b);}
+      if(c.card)nsCardPaint(c);
     }
   });
 }
@@ -265,11 +268,11 @@ function nsApply(){
   if(!NS.el)return;
   const off=SET.nova===false;
   for(const e of [NS.el,NS.tab,NS.hint,NS.layer])e.classList.toggle('ns-off',off);
-  if(!off)nsPlaceDock();
+  if(!off){nsPlaceDock();nsLayout();}
 }
 /* from clampAll: the board changed size */
 function nsClampAll(){
   if(!NS.el||SET.nova===false)return;
   nsPlaceDock();
-  if(typeof nsLayout==='function')nsLayout();
+  nsLayout();
 }

@@ -107,14 +107,60 @@
   background:rgba(44,44,54,.94);box-shadow:0 0 0 .5px rgba(255,255,255,.14),0 10px 26px rgba(0,0,0,.45);font:500 calc(11px*var(--k))/1.45 var(--ui);color:var(--text);opacity:0;transition:opacity 300ms var(--out)}
 .ns-hint.on{opacity:1;transition-duration:180ms}
 .ns-hint b{color:var(--gold);font-weight:600}
-/* the cards' layer (the card shell fills it) */
+/* the cards (round 64's card, round 65's moving and sizing): placed beside their chips, or where the user put them */
 .ns-layer{position:absolute;inset:0;z-index:30;pointer-events:none}
+.ns-card{--kc:var(--gold);position:absolute;left:0;top:0;pointer-events:auto;display:flex;flex-direction:column;border-radius:14px;outline:0;
+  background:rgba(32,32,40,.86);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 18px 46px rgba(0,0,0,.5);user-select:none;
+  transition:box-shadow 200ms var(--out),scale 320ms var(--spring)}
+.ns-card.placed{transition:translate 460ms var(--spring),box-shadow 200ms var(--out),scale 320ms var(--spring)}
+.ns-card.lift{scale:1.012;box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 30px 70px rgba(0,0,0,.6)}
+/* the fresh ring: a card Nova just filled */
+.ns-card::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;opacity:0;
+  box-shadow:inset 0 0 0 1.5px rgba(255,200,60,.85),0 0 0 3px rgba(255,200,60,.14),0 0 26px rgba(255,200,60,.38);transition:opacity 1.6s var(--out)}
+.ns-card.fresh::before{opacity:1;transition-duration:.25s}
+/* a short line in the kind's colour on the side toward the dock */
+.ns-card::after{content:"";position:absolute;border-radius:2px;pointer-events:none}
+.ns-layer[data-side=left] .ns-card::after{right:-1px;top:16px;width:2px;height:40px;background:linear-gradient(transparent,color-mix(in srgb,var(--kc) 80%,transparent),transparent)}
+.ns-layer[data-side=right] .ns-card::after{left:-1px;top:16px;width:2px;height:40px;background:linear-gradient(transparent,color-mix(in srgb,var(--kc) 80%,transparent),transparent)}
+.ns-layer[data-side=below] .ns-card::after{top:-1px;left:16px;height:2px;width:40px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--kc) 80%,transparent),transparent)}
+.ns-layer[data-side=above] .ns-card::after{bottom:-1px;left:16px;height:2px;width:40px;background:linear-gradient(90deg,transparent,color-mix(in srgb,var(--kc) 80%,transparent),transparent)}
+.ns-h{display:flex;align-items:center;gap:calc(8px*var(--s));padding:calc(9px*var(--s)) calc(8px*var(--s)) calc(7px*var(--s)) calc(11px*var(--s));min-width:0;cursor:grab;touch-action:none}
+.ns-card.lift .ns-h{cursor:grabbing}
+.ns-ic{width:calc(20px*var(--s));height:calc(20px*var(--s));border-radius:7px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--kc) 20%,transparent);color:var(--kc)}
+.ns-ic svg{width:calc(12px*var(--s));height:calc(12px*var(--s))}
+.ns-t{font:700 calc(12.5px*var(--k)) var(--ui);letter-spacing:-.005em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}
+.ns-m{font:400 calc(10.5px*var(--k)) var(--ui);color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1000 auto}
+.ns-tools{margin-left:auto;display:flex;align-items:center;gap:1px;flex:none}
+.ns-tools button{width:calc(22px*var(--s));height:calc(22px*var(--s));border:0;border-radius:7px;background:none;color:var(--faint);display:grid;place-items:center;padding:0;cursor:default;transition:background-color 120ms ease-out,color 120ms ease-out}
+.ns-tools button:hover{background:rgba(255,255,255,.08);color:var(--text)}
+.ns-tools button:active{transform:scale(.92)}
+.ns-tools svg{width:calc(12px*var(--s));height:calc(12px*var(--s))}
+.ns-tools .pin svg,.ns-tools .fold svg{transition:transform 320ms var(--spring)}
+.ns-card.pinned .ns-tools .pin{color:var(--gold)}
+.ns-card.pinned .ns-tools .pin svg{fill:rgba(255,200,60,.35)}
+.ns-bw{flex:1;min-height:0;display:grid;grid-template-rows:1fr}
+.ns-bi{min-height:0;overflow:auto;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}
+.ns-b{padding:2px calc(12px*var(--s)) calc(12px*var(--s));border-top:.5px solid var(--hair);font:400 calc(11.5px*var(--k))/1.45 var(--ui);color:var(--text);user-select:text}
+/* resize handles: every edge and corner; a quiet mark in the bottom right corner on hover */
+.ns-rz{position:absolute;z-index:4;touch-action:none;font-style:normal}
+.ns-rz[data-rz=n]{top:-3px;left:14px;right:14px;height:7px;cursor:ns-resize}
+.ns-rz[data-rz=s]{bottom:-3px;left:14px;right:14px;height:7px;cursor:ns-resize}
+.ns-rz[data-rz=e]{right:-3px;top:14px;bottom:14px;width:7px;cursor:ew-resize}
+.ns-rz[data-rz=w]{left:-3px;top:14px;bottom:14px;width:7px;cursor:ew-resize}
+.ns-rz[data-rz=ne],.ns-rz[data-rz=nw],.ns-rz[data-rz=se],.ns-rz[data-rz=sw]{width:18px;height:18px}
+.ns-rz[data-rz=ne]{top:-4px;right:-4px;cursor:nesw-resize}.ns-rz[data-rz=sw]{bottom:-4px;left:-4px;cursor:nesw-resize}
+.ns-rz[data-rz=nw]{top:-4px;left:-4px;cursor:nwse-resize}.ns-rz[data-rz=se]{bottom:-4px;right:-4px;cursor:nwse-resize}
+.ns-rz[data-rz=se]::before{content:"";position:absolute;right:8px;bottom:8px;width:7px;height:7px;border-right:1.5px solid var(--dim);border-bottom:1.5px solid var(--dim);border-radius:0 0 3px 0;opacity:0;transition:opacity 160ms var(--out)}
+.ns-card:hover .ns-rz[data-rz=se]::before,.ns-card.sizing .ns-rz[data-rz=se]::before{opacity:.55}
+body.dragging,body.dragging *{user-select:none!important}
 /* Reduce effects: opaque fills instead of the glass */
 html.lite .ns-dock{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(28,28,36)}
 html.lite .ns-tab{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(30,30,38)}
 html.lite .ns-tip,html.lite .ns-hint{background:rgb(44,44,54)}
+html.lite .ns-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,40)}
 @media (prefers-reduced-motion:reduce){
-  .ns-dock,.ns-snap,.ns-drop,.ns-hide svg{transition:none}
+  .ns-dock,.ns-snap,.ns-drop,.ns-hide svg,.ns-card,.ns-card.placed,.ns-tools svg{transition:none}
   .ns-tab{scale:1;transition:opacity 180ms ease-out}
   .ns-chip.ping::after,.ns-tray.ping::after,.ns-tab.ping::after,.ns-chip .dot.due{animation:none}
 }

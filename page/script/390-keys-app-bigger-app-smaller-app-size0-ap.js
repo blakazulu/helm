@@ -187,6 +187,8 @@ document.addEventListener('keydown',e=>{
   if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
   else if(e.key==='Escape'&&rp.on&&!renaming){e.preventDefault();rp.hide();}
+  /* the end of the chain: the open Nova cards that are not pinned fold (nsEscEnd says when) */
+  else if(e.key==='Escape')nsEscEnd(e);
   if(menu&&(e.key==='ArrowDown'||e.key==='ArrowUp')){e.preventDefault();const its=[...(subMenu||menu).querySelectorAll('.mi:not(:disabled)')],i=its.indexOf(document.activeElement);its[(i+(e.key==='ArrowDown'?1:its.length-1))%its.length]?.focus();}
 },true);
 window.addEventListener('resize',()=>{clampAll();if(!strip.hidden)placeStrip();});
