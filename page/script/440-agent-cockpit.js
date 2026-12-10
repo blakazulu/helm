@@ -306,6 +306,8 @@ function ckApply(t,p){
     if(st==='ended'){CK.sess.delete(t.aid);slEnd(t);}
     ckDot(t);
   }
+  /* Nova's pad: the to-dos sent to this window follow it (a state change only) */
+  if(a.st!==prev)nsAgentState(t,prev,a.st);
   /* repaint only when something shown changed */
   if(ckSigOf(a)!==sig0)ckPaint();
 }

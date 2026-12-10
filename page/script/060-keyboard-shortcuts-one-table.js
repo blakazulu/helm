@@ -19,6 +19,7 @@ const KEYS=[
   {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova's dock",s:'The chips and cards Nova shows. Works from a terminal too'},
   {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
   {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova, in a key field. Save and test does the same',app:true},
+  {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, or the pad's file name"},
   {id:'nova.hush',k:['Esc'],d:'Stop Nova talking',s:'While Nova speaks: her voice stops at once and the talk goes on (a click on NOVA AI ends the talk). Works from a terminal too; the next Esc does what Esc does there',app:true},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},

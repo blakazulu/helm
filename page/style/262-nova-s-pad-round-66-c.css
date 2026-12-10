@@ -1,0 +1,62 @@
+/* ---- Nova's pad: the checklist card (round 66 C, mockups/round66/c-pad-checklist.html, the user's pick; spec
+   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Pad"). A ring counts what is done, each row has
+   its date (a click moves it) and "Send to Claude" in Claude's own color, shown on hover or focus. The mockup's .ck*
+   rules as .ns-pd* (.ck* is the cockpit's) and its .r66-add as .ns-add. Box sizes the mockup scaled with the text keep
+   var(--k), its plain pixels take var(--s); text sizes var(--k). ---- */
+.ns-card[data-kind=pad]{--ok:#5fe08a;--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15);--ask:#ffb340;--ask-bg:rgba(255,159,10,.15)}
+.ns-pd-hd{display:flex;align-items:center;gap:calc(11px*var(--s));margin:calc(10px*var(--s)) 0 calc(8px*var(--s))}
+.ns-pd-ring{position:relative;width:calc(40px*var(--k));height:calc(40px*var(--k));flex:none}
+.ns-pd-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
+.ns-pd-ring circle{fill:none;stroke-width:3.2}
+.ns-pd-ring .tr{stroke:rgba(255,214,10,.15)}
+.ns-pd-ring .pg{stroke:var(--yellow);stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:100;transition:stroke-dashoffset 500ms var(--spring)}
+.ns-pd-ring b{position:absolute;inset:0;display:grid;place-items:center;font:600 calc(10px*var(--k)) var(--mono);font-variant-numeric:tabular-nums}
+.ns-pd-sum{min-width:0}
+.ns-pd-sum b{display:block;font-size:calc(13px*var(--k));font-weight:700;letter-spacing:-.01em}
+.ns-pd-sum small{display:block;font-size:calc(10.5px*var(--k));color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ns-pd-sum .od{font-style:normal;color:var(--bad)}
+.ns-pd-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
+.ns-pd-l li{display:flex;align-items:center;gap:calc(10px*var(--s));padding:calc(6px*var(--s)) calc(6px*var(--s)) calc(6px*var(--s)) calc(7px*var(--s));border-radius:9px;box-shadow:inset 0 .5px 0 var(--hair);background-color:transparent;transition:background-color 120ms ease-out}
+.ns-pd-l li:hover{background-color:rgba(255,255,255,.04)}
+.ns-pd-cb{width:calc(16px*var(--k));height:calc(16px*var(--k));border:0;padding:0;border-radius:50%;flex:none;display:grid;place-items:center;color:#1a1400;
+  background:none;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.3);transition:background-color 160ms var(--out),box-shadow 160ms var(--out)}
+.ns-pd-cb:hover{box-shadow:inset 0 0 0 1.5px var(--yellow)}
+.ns-pd-cb svg{width:calc(10px*var(--s));height:calc(10px*var(--s));opacity:0;transform:scale(.5);transition:opacity 160ms var(--out),transform 280ms var(--spring)}
+.ns-pd-l li.done .ns-pd-cb{background:var(--yellow);box-shadow:none}
+.ns-pd-l li.done .ns-pd-cb svg{opacity:1;transform:none}
+.ns-pd-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+/* long and unbroken text wraps inside the card, never widening it (Review Focus 3) */
+.ns-pd-tx{font-size:calc(12px*var(--k));line-height:1.3;overflow-wrap:anywhere;unicode-bidi:plaintext;transition:color 200ms ease}
+.ns-pd-l li.done .ns-pd-tx{color:var(--faint);text-decoration:line-through;text-decoration-color:rgba(235,235,245,.3)}
+.ns-pd-meta{display:flex;align-items:center;gap:calc(6px*var(--s));flex-wrap:wrap}
+.ns-pd-due{border:0;padding:0 calc(6px*var(--s));border-radius:5px;background:rgba(255,255,255,.06);color:var(--dim);font:600 calc(9.5px*var(--k))/1.75 var(--ui);white-space:nowrap;transition:background-color 120ms ease-out}
+.ns-pd-due:hover{background:rgba(255,255,255,.12)}
+.ns-pd-due.today{color:var(--ask);background:var(--ask-bg)}
+.ns-pd-due.od{color:var(--bad);background:var(--bad-bg)}
+.ns-pd-due.none{color:var(--faint)}
+.ns-pd-l li.done .ns-pd-due{opacity:.5}
+.ns-pd-from{display:inline-flex;align-items:center;gap:calc(4px*var(--s));padding:0 calc(6px*var(--s));border-radius:6px;font-size:calc(9.5px*var(--k));font-weight:600;line-height:1.75;white-space:nowrap;flex:none;
+  color:var(--gold);background:rgba(255,200,60,.13)}
+.ns-pd-from svg{width:calc(9px*var(--s));height:calc(9px*var(--s))}
+.ns-pd-cl{display:inline-flex;align-items:center;gap:calc(5px*var(--s));font-size:calc(9.5px*var(--k));font-weight:600;color:var(--claude);white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ns-pd-cl i{width:6px;height:6px;border-radius:50%;background:var(--claude);flex:none;animation:pulse 1.4s ease-in-out infinite}
+.ns-pd-cl.ok{color:var(--ok)}
+.ns-pd-cl svg{width:calc(10px*var(--s));height:calc(10px*var(--s));flex:none}
+.ns-pd-send{display:inline-flex;align-items:center;gap:0;height:calc(22px*var(--k));padding:0 calc(7px*var(--s));border:0;border-radius:7px;flex:none;
+  background:color-mix(in srgb,var(--claude) 14%,transparent);color:color-mix(in srgb,var(--claude) 80%,#fff);font:600 calc(10px*var(--k)) var(--ui);white-space:nowrap;
+  opacity:.6;transition:opacity 140ms ease-out,background-color 120ms ease-out,gap 200ms var(--out)}
+.ns-pd-send span{max-width:0;overflow:hidden;transition:max-width 220ms var(--out)}
+.ns-pd-l li:hover .ns-pd-send,.ns-pd-send:focus-visible{gap:calc(5px*var(--s))}
+.ns-pd-l li:hover .ns-pd-send span,.ns-pd-send:focus-visible span{max-width:calc(110px*var(--s))}
+.ns-pd-send svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.ns-pd-l li:hover .ns-pd-send,.ns-pd-send:focus-visible,.ns-pd-l li.cl-done .ns-pd-send{opacity:1}
+.ns-pd-send:hover{background:color-mix(in srgb,var(--claude) 26%,transparent)}
+.ns-pd-send:active{transform:scale(.96)}
+@media (hover:none){.ns-pd-send{opacity:1}.ns-pd-send span{max-width:calc(110px*var(--s))}}
+/* the add field at the card's foot */
+.ns-add{display:flex;align-items:center;gap:calc(8px*var(--s));margin-top:calc(8px*var(--s));padding:0 calc(9px*var(--s));height:calc(28px*var(--k));border-radius:8px;background:rgba(0,0,0,.22);box-shadow:inset 0 0 0 .5px var(--hair)}
+.ns-add input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font:400 calc(11.5px*var(--k)) var(--ui)}
+.ns-add input::placeholder{color:var(--faint)}
+.ns-add span{display:inline-flex;align-items:center;gap:calc(4px*var(--s));font-size:calc(10px*var(--k));color:var(--faint);white-space:nowrap}
+.ns-add span svg{width:calc(9px*var(--s));height:calc(9px*var(--s))}
+@media (prefers-reduced-motion:reduce){.ns-pd-cl i{animation:none}.ns-pd-ring .pg,.ns-pd-cb svg{transition:none}}
