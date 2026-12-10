@@ -14,6 +14,14 @@ Every item keeps the Helm rules: works through the `FS` and session interfaces (
 - **The tool catalog budget is 20,000 characters; it is 16,310 (2026-12-10, after batch 1 merged the file tools: 18,568 before).** Every new tool takes room, so batch 1 comes first. The eval (`nova_eval::live_tool_routing`, ignored cargo test, needs the Nova key) decides what keeps routing right: last run 584 of 606 (96%).
 - Nova acts only inside Helm and does not run from outside Helm (decisions of 2026-12-08). "Hey Nova" stays as it is.
 
+## Nova's visual surface (decided 2026-12-10)
+
+Nova shows things instead of only saying them. **The rule: she says the short version, the card holds the full one; she never reads a list aloud.** One shared surface (where cards appear, stack, close and pin) is designed first, then one mockup round per family: pads (notes, to-dos), time (reminders, timers), pages (news, web answers), digests (greeting, away, done), pictures and plans. Mockups first, the user picks, then build. No Nova item below that needs a visual is built before its design is picked.
+
+- **Needs a visual:** web answers and news; notes and to-dos (a sticky pad next to Nova); reminders and timers (countdown chip and list); morning greeting and "while you were away" (one card); read the question (options and the buttons she points at); what did Claude do and what's this error (files and error lines); look at Helm (the picture); think before acting (the plan to approve); type to Nova (a text box); undo (round 58 B); the activity list; memory (facts list in Settings); routines (editable list, steps shown as they run); usage and limits (bars); clean up (biggest files, ticked before anything is deleted).
+- **Better with a visual:** tell me when it's done (chime, glow, one-line card); hand off and track (a task card with its state); what changed, GitHub and ship by voice (file list, issues and runs, commit message and diff before approval); dev servers (port list); tell me when the build finishes (pass or fail card); run a command (shown before approval); model and effort per window (a badge); talk from the phone (the same cards); read me this file (summary card); Hebrew by voice (a "did you mean" card); approvals by click.
+- **Voice only is fine:** catalog room, routing lines, "what you cannot do", reading the talk counts, watching "question as request", names in Hebrew letters, local mode, paid key, wake model and phrase, drag by name.
+
 ## Now (build order)
 
 ### Batch 1: room and trust for Nova
