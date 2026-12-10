@@ -108,11 +108,13 @@ function tfBuild(t){
     else if(k==='prev'||k==='next'){tfFind(t,k==='prev'?-1:1);f.inp.focus();}
     else if(k==='err')tfErr(t,e.shiftKey?-1:1);
     else if(k==='close')tfClose(t);});
-  /* keys: tf.next tf.prev tf.case tf.regex tf.err-next tf.err-prev tf.close
-     Only while the field or a strip button has the keys, so the shell never sees them; Enter on a button clicks it. */
+  /* keys: tf.next tf.prev tf.case tf.regex tf.err-next tf.err-prev tf.close term.find
+     Only while the field or a strip button has the keys, so the shell never sees them; Enter on a button clicks it.
+     Ctrl+F here (term.find again) selects the field's text, as in other find bars. */
   el.addEventListener('keydown',e=>{
     const mods=e.ctrlKey||e.metaKey;
-    if(e.key==='Escape'&&!mods&&!e.altKey&&!e.shiftKey)tfClose(t);
+    if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyF'){f.inp.focus({preventScroll:true});f.inp.select();}
+    else if(e.key==='Escape'&&!mods&&!e.altKey&&!e.shiftKey)tfClose(t);
     else if(e.key==='Enter'&&e.target===f.inp&&!mods&&!e.altKey)tfFind(t,e.shiftKey?-1:1);
     else if(e.altKey&&!mods&&(e.code==='KeyC'||e.code==='KeyR')){tfToggle(t,e.code==='KeyC'?'cs':'re');}
     else if(e.key==='F8'&&!mods&&!e.altKey)tfErr(t,e.shiftKey?-1:1);

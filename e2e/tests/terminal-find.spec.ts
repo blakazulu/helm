@@ -119,10 +119,19 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       const i = await newTerm(page);
       await spy(page, i);
       const rows0 = (await strip(page, i)).rows;
+      const insp0 = await js<boolean>(page, 'INSP.open');
       await openFind(page, i);
       const s = await strip(page, i);
       expect(s.focus).toBe(true);
       expect(s.rows).toBeLessThan(rows0);
+      // the terminal's Ctrl+F stops there: the page's own Ctrl+F (a PDF's search, file.find) never sees it
+      expect(await js<boolean>(page, 'INSP.open')).toBe(insp0);
+      // Ctrl+F again inside the field selects its text (and is never the browser's find)
+      await typeText(page, 'abc');
+      await js(page, `tiles[${i}].tf.inp.setSelectionRange(3,3)`);
+      await page.keyboard.press('Control+KeyF');
+      expect(await js<number[]>(page, `[tiles[${i}].tf.inp.selectionStart,tiles[${i}].tf.inp.selectionEnd]`)).toEqual([0, 3]);
+      expect((await strip(page, i)).focus).toBe(true);
       expect(await js<number>(page, `tiles[${i}].el.querySelectorAll('.tf-strip').length`)).toBe(1);
       expect(await sent(page, i)).not.toContain('\x06');
       // Send and Copy are there, disabled until Task 4 wires them, with a tooltip
@@ -152,8 +161,11 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await js(page, `tiles[${i}].el.querySelector('.bar .tf-bb').getAttribute('aria-pressed')`)).toBe('true');
       await js(page, `tiles[${i}].el.querySelector('.bar .tf-bb').click()`);
       expect((await strip(page, i)).open).toBe(false);
-      // a Claude window has no find icon
-      expect(await js<number>(page, `tiles.filter(t=>t.kind==='agent'&&t.el.querySelector('.tf-bb')).length`)).toBe(0);
+      // a Claude window has no find icon (one is opened for the check, then closed)
+      const a = await js<number>(page, `tiles.indexOf(openAgent(rootPath))`);
+      expect(await js<string>(page, `tiles[${a}].kind`)).toBe('agent');
+      expect(await js<number>(page, `tiles[${a}].el.querySelectorAll('.tf-bb').length`)).toBe(0);
+      await js(page, `closeTile(tiles[${a}])`);
     });
 
     t('find: the count, next and previous, match case, regular expression and a bad pattern', async (page) => {

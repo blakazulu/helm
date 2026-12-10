@@ -98,7 +98,8 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
        Ctrl+F in a terminal opens find (round 63 B) and never reaches the shell; on the alternate screen (vim, less,
        htop) it stays the program's key */
     if(!agent&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='KeyF'&&term.buffer.active.type==='normal'){
-      if(e.type==='keydown'){e.preventDefault();tfOpen(t);}return false;}
+      /* stopped here: no page handler (a PDF's Ctrl+F, file.find) sees it as well */
+      e.preventDefault();e.stopPropagation();if(e.type==='keydown')tfOpen(t);return false;}
     if(e.type==='keydown'&&e.ctrlKey&&!e.shiftKey&&!e.altKey&&!e.metaKey&&e.code==='Slash'&&!'-=+0'.includes(e.key)){e.preventDefault();term.input('');return false;}
     if(e.type==='keydown'&&e.ctrlKey&&e.shiftKey&&!e.altKey&&(e.code==='KeyC'||e.key==='C'||e.key==='c')){const s=term.getSelection();if(s)navigator.clipboard?.writeText(s).then(()=>toast('Copied')).catch(()=>toast('Copy was blocked'));return false;}
     /* Ctrl+C with text selected copies it (as Windows Terminal does); with nothing selected it goes to the shell */

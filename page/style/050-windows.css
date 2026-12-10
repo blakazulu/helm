@@ -65,51 +65,51 @@
 .tile.mzd{animation:none}
 
 /* ---- find in a terminal (round 63 B): the title bar's search icon, the strip docked at the bottom of the window (its right
-   padding keeps the close button clear of the resize grip),
+   padding keeps the close button clear of the resize grip; its corners stay 14px, the window's own fixed radius),
    and the red ticks of error lines over the terminal's own scrollbar ---- */
-.bar .tf-bb{flex:none;width:calc(22px*var(--k));height:calc(20px*var(--k));border:0;border-radius:6px;background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;margin-left:2px;transition:background-color 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
+.bar .tf-bb{flex:none;width:calc(22px*var(--k));height:calc(20px*var(--k));border:0;border-radius:calc(6px*var(--k));background:none;color:var(--faint);display:grid;place-items:center;cursor:pointer;padding:0;margin-left:calc(2px*var(--k));transition:background-color 120ms ease-out,color 120ms ease-out,transform 100ms ease-out}
 .bar .tf-bb:hover,.bar .tf-bb[aria-pressed=true]{background:rgba(255,255,255,.08);color:var(--text)}
 .bar .tf-bb:active{transform:scale(.94)}
 .bar .tf-bb svg{width:calc(14px*var(--k));height:calc(14px*var(--k))}
-.tf-strip{flex:none;display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(42px*var(--k));padding:0 18px 0 calc(12px*var(--k));min-width:0;overflow:hidden;container-type:inline-size;
-  border-top:.5px solid var(--hair);background:rgba(255,255,255,.035);border-radius:0 0 14px 14px;transition:opacity 160ms var(--out),transform 160ms var(--out)}
+.tf-strip{flex:none;display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(42px*var(--k));padding:0 calc(18px*var(--k)) 0 calc(12px*var(--k));min-width:0;overflow:hidden;container-type:inline-size;
+  border-top:calc(.5px*var(--k)) solid var(--hair);background:rgba(255,255,255,.035);border-radius:0 0 14px 14px;transition:opacity 160ms var(--out),transform 160ms var(--out)}
 .tf-strip[hidden]{display:none}
-.tf-strip.in{opacity:0;transform:translateY(6px)}
-.tf-box{display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(28px*var(--k));padding:0 calc(4px*var(--k)) 0 calc(10px*var(--k));border-radius:8px;background:rgba(0,0,0,.22);
-  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);flex:0 1 calc(330px*var(--k));min-width:calc(140px*var(--k));transition:box-shadow 120ms ease-out}
-.tf-box:focus-within{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 70%,transparent),0 0 0 3px color-mix(in srgb,var(--blue) 18%,transparent)}
-.tf-box>svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none;margin-right:4px;color:var(--faint)}
+.tf-strip.in{opacity:0;transform:translateY(calc(6px*var(--k)))}
+.tf-box{display:flex;align-items:center;gap:calc(3px*var(--k));height:calc(28px*var(--k));padding:0 calc(4px*var(--k)) 0 calc(10px*var(--k));border-radius:calc(8px*var(--k));background:rgba(0,0,0,.22);
+  box-shadow:inset 0 0 0 calc(.5px*var(--k)) rgba(255,255,255,.12);flex:0 1 calc(330px*var(--k));min-width:calc(140px*var(--k));transition:box-shadow 120ms ease-out}
+.tf-box:focus-within{box-shadow:inset 0 0 0 calc(1px*var(--k)) color-mix(in srgb,var(--blue) 70%,transparent),0 0 0 calc(3px*var(--k)) color-mix(in srgb,var(--blue) 18%,transparent)}
+.tf-box>svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none;margin-right:calc(4px*var(--k));color:var(--faint)}
 .tf-q{flex:1;min-width:0;background:transparent;border:0;outline:0;padding:0;font:calc(13px*var(--k)) var(--mono);color:var(--text)}
 .tf-q::placeholder{color:var(--faint)}
 .tf-q.bad{color:#FF6961}
-.tf-cnt{margin:0 4px;font:calc(10.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap;flex:none}
+.tf-cnt{margin:0 calc(4px*var(--k));font:calc(10.5px*var(--k)) var(--ui);font-variant-numeric:tabular-nums;color:var(--dim);white-space:nowrap;flex:none}
 .tf-cnt.none{color:#FF6961}
-.tf-ib{width:calc(24px*var(--k));height:calc(24px*var(--k));border:0;border-radius:6px;background:transparent;color:var(--dim);display:grid;place-items:center;padding:0;flex:none;cursor:pointer;
+.tf-ib{width:calc(24px*var(--k));height:calc(24px*var(--k));border:0;border-radius:calc(6px*var(--k));background:transparent;color:var(--dim);display:grid;place-items:center;padding:0;flex:none;cursor:pointer;
   transition:background-color 120ms ease-out,color 120ms ease-out}
 .tf-ib:hover{background:rgba(255,255,255,.08);color:var(--text)}
 .tf-ib:active{transform:scale(.94)}
 .tf-ib svg{width:calc(14px*var(--k));height:calc(14px*var(--k))}
 .tf-tg{font:600 calc(11px*var(--k)) var(--mono);letter-spacing:-.02em}
-.tf-tg[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 26%,transparent);color:#fff;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue) 70%,transparent)}
-.tf-sep{width:1px;height:calc(16px*var(--k));background:var(--hair);flex:none;margin:0 5px}
-.tf-eb{height:calc(24px*var(--k));border:0;border-radius:6px;background:rgba(255,69,58,.12);color:#FF6961;display:flex;align-items:center;gap:5px;padding:0 8px 0 6px;flex:none;cursor:pointer;
+.tf-tg[aria-pressed=true]{background:color-mix(in srgb,var(--blue) 26%,transparent);color:#fff;box-shadow:inset 0 0 0 calc(1px*var(--k)) color-mix(in srgb,var(--blue) 70%,transparent)}
+.tf-sep{width:calc(1px*var(--k));height:calc(16px*var(--k));background:var(--hair);flex:none;margin:0 calc(5px*var(--k))}
+.tf-eb{height:calc(24px*var(--k));border:0;border-radius:calc(6px*var(--k));background:rgba(255,69,58,.12);color:#FF6961;display:flex;align-items:center;gap:calc(5px*var(--k));padding:0 calc(8px*var(--k)) 0 calc(6px*var(--k));flex:none;cursor:pointer;
   font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;transition:background-color 120ms ease-out}
 .tf-eb:hover{background:rgba(255,69,58,.22)}
 .tf-eb:active{transform:scale(.96)}
 .tf-eb svg{width:calc(13px*var(--k));height:calc(13px*var(--k))}
 .tf-eb.none{background:rgba(255,255,255,.05);color:var(--faint)}
 .tf-acts{margin-left:auto;display:flex;align-items:center;gap:calc(6px*var(--k));flex:none}
-.tf-act{height:calc(28px*var(--k));border:0;border-radius:8px;display:flex;align-items:center;gap:6px;padding:0 11px 0 9px;cursor:pointer;
+.tf-act{height:calc(28px*var(--k));border:0;border-radius:calc(8px*var(--k));display:flex;align-items:center;gap:calc(6px*var(--k));padding:0 calc(11px*var(--k)) 0 calc(9px*var(--k));cursor:pointer;
   font:600 calc(10.5px*var(--k)) var(--ui);white-space:nowrap;transition:background-color 120ms ease-out,opacity 120ms ease-out}
 .tf-act:active:not(:disabled){transform:scale(.97)}
 .tf-act svg{width:calc(13px*var(--k));height:calc(13px*var(--k));flex:none}
-.tf-act.tf-claude{background:color-mix(in srgb,var(--claude) 22%,transparent);color:#F2B49B;box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--claude) 55%,transparent)}
+.tf-act.tf-claude{background:color-mix(in srgb,var(--claude) 22%,transparent);color:#F2B49B;box-shadow:inset 0 0 0 calc(.5px*var(--k)) color-mix(in srgb,var(--claude) 55%,transparent)}
 .tf-act.tf-claude:hover:not(:disabled){background:color-mix(in srgb,var(--claude) 32%,transparent)}
 .tf-act.tf-ghost{background:rgba(255,255,255,.06);color:var(--text)}
 .tf-act.tf-ghost:hover:not(:disabled){background:rgba(255,255,255,.11)}
 .tf-act:disabled{opacity:.45;cursor:default}
 /* a narrow window keeps the actions' icons only */
-@container (max-width:620px){.tf-act span{display:none}.tf-act{padding:0 8px}}
+@container (max-width:620px){.tf-act span{display:none}.tf-act{padding:0 calc(8px*var(--k))}}
 /* the ticks layer covers the scrollbar's track (the .term padding: 2px top, 4px right, 8px bottom; 8px wide as overviewRuler) */
 .tf-ticks{position:absolute;top:2px;bottom:8px;right:4px;width:8px;pointer-events:none;z-index:12}
 .tf-ticks[hidden]{display:none}
