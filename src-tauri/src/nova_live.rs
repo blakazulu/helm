@@ -76,7 +76,7 @@ pub fn tools_or_talk(v: Value) -> Vec<Value> {
 }
 
 /// The page's tool list (`nova_start`), checked: an array of objects, each with a name (letters,
-/// digits and `_`, never `end_conversation`, never twice), an optional string description and an
+/// digits and `_`, never `end_conversation` or `SEARCH_TOOL`, never twice), an optional string description and an
 /// optional object `parameters`; nothing else is kept. At most `TOOLS_MAX` of them in at most
 /// `TOOLS_MAX_BYTES`. `null` is no tools.
 pub fn tool_list(v: Value) -> Result<Vec<Value>, String> {
@@ -93,7 +93,7 @@ pub fn tool_list(v: Value) -> Result<Vec<Value>, String> {
     for t in list {
         let Some(o) = t.as_object() else { return Err("EINVAL: a tool is not an object".into()) };
         let name = o.get("name").and_then(Value::as_str).unwrap_or_default();
-        if !tool_name_ok(name) || name == "end_conversation" || !seen.insert(name.to_string()) {
+        if !tool_name_ok(name) || name == "end_conversation" || name == SEARCH_TOOL || !seen.insert(name.to_string()) {
             return Err("EINVAL: a tool has no usable name".into());
         }
         let mut d = serde_json::Map::new();
@@ -180,8 +180,17 @@ pub struct Grounding {
     pub queries: Vec<String>,
 }
 
-fn cut_chars(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
+/// Bidirectional control characters (embeddings, overrides, isolates, marks): text from the web
+/// never steers how the card lays out the text around it.
+fn bidi_control(c: char) -> bool {
+    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}')
+}
+
+/// Web text as the card may show it: control and bidi control characters become spaces, the ends
+/// are trimmed, and it is cut to `n` characters.
+fn clean_text(s: &str, n: usize) -> String {
+    let t: String = s.chars().map(|c| if c.is_control() || bidi_control(c) { ' ' } else { c }).collect();
+    t.trim().chars().take(n).collect::<String>().trim_end().to_string()
 }
 
 /// A source's address as Helm may open it: `s` when it is http or https (any case), at most
@@ -207,34 +216,35 @@ pub fn grounding_of(meta: &Value) -> Option<Grounding> {
         .map(|c| {
             let web = c.get("web");
             let field = |k: &str| web.and_then(|w| w.get(k)).and_then(Value::as_str).unwrap_or_default();
-            Source { title: cut_chars(field("title"), GROUND_TITLE), uri: web_uri(field("uri")) }
+            Source { title: clean_text(field("title"), GROUND_TITLE), uri: web_uri(field("uri")) }
         })
         .collect();
     let supports: Vec<Support> = list("groundingSupports")
         .iter()
         .filter_map(|s| {
-            let text = s.pointer("/segment/text").and_then(Value::as_str).filter(|t| !t.is_empty())?;
-            let refs: Vec<u32> = s
-                .get("groundingChunkIndices")
-                .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_u64)
-                .filter(|&i| (i as usize) < chunks.len())
-                .map(|i| i as u32)
-                .collect();
-            (!refs.is_empty()).then(|| Support { text: cut_chars(text, GROUND_TEXT), chunks: refs })
+            let text = clean_text(s.pointer("/segment/text").and_then(Value::as_str).unwrap_or_default(), GROUND_TEXT);
+            if text.is_empty() {
+                return None;
+            }
+            // each kept chunk once, in the order cited (at most the chunk count, so GROUND_CHUNKS)
+            let mut refs: Vec<u32> = Vec::new();
+            for i in s.get("groundingChunkIndices").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64) {
+                if (i as usize) < chunks.len() && !refs.contains(&(i as u32)) {
+                    refs.push(i as u32);
+                    if refs.len() >= chunks.len() {
+                        break;
+                    }
+                }
+            }
+            (!refs.is_empty()).then_some(Support { text, chunks: refs })
         })
         .take(GROUND_SUPPORTS)
         .collect();
     let queries: Vec<String> = list("webSearchQueries")
         .iter()
         .filter_map(Value::as_str)
-        .filter_map(|q| {
-            let q: String = q.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
-            let q = cut_chars(q.trim(), GROUND_QUERY).trim_end().to_string();
-            (!q.is_empty()).then_some(q)
-        })
+        .map(|q| clean_text(q, GROUND_QUERY))
+        .filter(|q| !q.is_empty())
         .take(GROUND_QUERIES)
         .collect();
     if chunks.is_empty() && queries.is_empty() {
@@ -566,6 +576,29 @@ mod tests {
         let p = |s: &str| parse_server(s.as_bytes()).unwrap();
         assert_eq!(p(r#"{"serverContent":{"groundingMetadata":{"searchEntryPoint":{"renderedContent":"x"}},"turnComplete":true}}"#), vec![ServerMsg::TurnComplete]);
         assert!(matches!(&p(r#"{"serverContent":{"groundingMetadata":{"webSearchQueries":["q"]}}}"#)[..], [ServerMsg::Grounding(g)] if g.chunks.is_empty()));
+    }
+
+    #[test]
+    fn grounding_indices_are_deduped_and_text_cleaned() {
+        let meta = json!({
+            "groundingChunks": [{ "web": { "uri": "https://a.example/", "title": "a\u{202E}b\u{7}c" } }, { "web": { "uri": "https://b.example/", "title": "\u{2066}b\u{2069}" } }],
+            "groundingSupports": [
+                { "segment": { "text": "x\u{200F}y" }, "groundingChunkIndices": vec![0; 1_000_000] },
+                { "segment": { "text": "z" }, "groundingChunkIndices": [1, 0, 1, 0] },
+                { "segment": { "text": "\u{200E}\u{202A}" }, "groundingChunkIndices": [0] }
+            ],
+            "webSearchQueries": ["\u{200F}q\u{202C}r"]
+        });
+        let g = grounding_of(&meta).unwrap();
+        assert_eq!(g.chunks.iter().map(|c| c.title.as_str()).collect::<Vec<_>>(), vec!["a b c", "b"]);
+        assert_eq!(g.supports, vec![Support { text: "x y".into(), chunks: vec![0] }, Support { text: "z".into(), chunks: vec![1, 0] }]);
+        assert_eq!(g.queries, vec!["q r"]);
+    }
+
+    #[test]
+    fn the_search_name_is_reserved() {
+        assert!(tool_list(json!([{ "name": SEARCH_TOOL }])).is_err());
+        assert!(tools_or_talk(json!([{ "name": "a" }, { "name": SEARCH_TOOL }])).is_empty());
     }
 
     #[test]

@@ -3438,8 +3438,11 @@ async fn grounding_reaches_the_page_with_the_turn_of_its_reply() {
     // a late grounding with no new words: the reply that just ended
     c.msg(grounding(1)).await;
     assert_eq!(grounding_event(&mut r).await.0, 0);
-    // the user asks again: the next reply
+    // the user asks again (their voice, then Google's words): the next reply
+    sleep_ms(50).await;
     r.spk().playing = false;
+    r.mic(voice(0.6));
+    sleep_ms(50).await;
     c.msg(ServerMsg::Heard("and the news".into())).await;
     c.msg(grounding(1)).await;
     assert_eq!(grounding_event(&mut r).await.0, 1);
@@ -3472,10 +3475,65 @@ async fn a_grounded_turn_is_never_nudged() {
     g.words();
     g.searched();
     assert_eq!(g.turn_end(heard, false, false), None);
+    // a search is never counted as a rescue: after a nudge, a search leaves the rescue to the
+    // first call (counted once)
     let mut g = MissGuard::default();
     g.words();
+    assert_eq!(g.turn_end("open a terminal in helm", false, false), Some("command"));
     g.searched();
-    assert!(!g.call(), "a call after a search is no rescue");
+    assert!(g.call(), "the first call after the nudge is the rescue, the search was not");
+    assert!(!g.call(), "counted once");
+}
+
+/// No page tools: no card for the sources, so no Google Search and no web rule, even on a
+/// grounded rung.
+#[tokio::test(start_paused = true)]
+async fn a_talk_without_page_tools_never_searches() {
+    let mut r = rig(vec![]);
+    let (_c, setup) = r.live().await;
+    assert_eq!(setup["setup"]["model"], format!("models/{}", nova_ladder::model_id(0)));
+    assert!(!setup.to_string().contains("googleSearch"), "{setup}");
+    let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
+    assert!(!sys.contains(WEB_RULE) && sys.ends_with(TALK_RULE), "{sys}");
+    r.nova.stop();
+    r.end().await;
+}
+
+/// Turn 0 answered, the speaker quiet (the start of the turn-after-the-end tests).
+async fn one_turn_done() -> (Rig, Conn) {
+    let mut r = rig_tools();
+    let (c, _) = r.live().await;
+    c.msg(ServerMsg::Heard("what is the node lts".into())).await;
+    c.msg(ServerMsg::Audio(vec![500; 480])).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(50).await;
+    r.spk().playing = false;
+    (r, c)
+}
+
+/// The user speaks again after a turnComplete and the grounding (or a call) comes before any word
+/// of it: their voice since the turn end makes it the next turn.
+#[tokio::test(start_paused = true)]
+async fn a_grounding_before_the_words_of_a_new_turn_is_that_turn() {
+    let (mut r, c) = one_turn_done().await;
+    r.mic(voice(0.6));
+    sleep_ms(50).await;
+    c.msg(grounding(1)).await;
+    assert_eq!(grounding_event(&mut r).await.0, 1);
+    r.nova.stop();
+    r.end().await;
+}
+
+/// A late word of the last turn after its turnComplete, with no new voice: a grounding after it
+/// is still the last turn's.
+#[tokio::test(start_paused = true)]
+async fn a_late_word_of_the_last_turn_keeps_its_grounding() {
+    let (mut r, c) = one_turn_done().await;
+    c.msg(ServerMsg::Heard("please".into())).await;
+    c.msg(grounding(1)).await;
+    assert_eq!(grounding_event(&mut r).await.0, 0);
+    r.nova.stop();
+    r.end().await;
 }
 
 /// A sample never searches and never tells the page of a grounding.

@@ -573,10 +573,12 @@ impl Session {
     }
 
     /// The number of the reply a tool call or a grounding belongs to: `turns` while a reply goes
-    /// on or the user spoke since the last `turnComplete`; else the reply that just ended (a late
-    /// frame with no new words belongs to it).
+    /// on, or once the user spoke since the last `turnComplete` (Google's words of a new turn, or
+    /// their voice before those words came); else the reply that just ended (a late frame with no
+    /// new words belongs to it).
     fn reply_turn(&self) -> u32 {
-        if self.in_turn || self.asked { self.turns } else { self.turns.saturating_sub(1) }
+        let spoke = self.turn_end.is_some_and(|t| self.last_voice > t);
+        if self.in_turn || self.asked || spoke { self.turns } else { self.turns.saturating_sub(1) }
     }
 
     /// Sends on the link; a failure (the writer is gone) marks the link dropped.
@@ -776,8 +778,9 @@ impl Session {
                     Step::End(r) => return r,
                 },
             };
-            // Google Search only in a talk, and only on the rungs that allow it
-            let search = matches!(self.mode, Mode::Talk) && nova_ladder::grounded(rung);
+            // Google Search only in a talk with the page's tools (no `show`, no card for the
+            // sources), and only on the rungs that allow it
+            let search = matches!(self.mode, Mode::Talk) && nova_ladder::grounded(rung) && !self.env.tools.is_empty();
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
                     let mut names = tool_names(&self.env.tools);
@@ -1204,7 +1207,9 @@ impl Session {
                 self.utter.push_str(&t);
                 self.utter.push(' ');
                 let words = t.split_whitespace().count() as u32;
-                if words > 0 {
+                // only words of a new turn (as `guard.words` below): a late piece of the last turn
+                // after its turnComplete does not make its late grounding the next turn's
+                if words > 0 && self.turn_end.is_none_or(|t| self.last_voice > t) {
                     self.asked = true;
                 }
                 self.diag.heard += 1;
