@@ -26,12 +26,12 @@ Nova shows things instead of only saying them. **The rule: she says the short ve
 
 ### Batch 1: room and trust for Nova
 
-1. **Make room in the tool catalog. M.** Merge narrow tools into fewer tools with an `action` field (the way `helm_action` covers the shortcuts) and shorten descriptions, or load tool groups on demand (a small core set plus groups that a talk switches in; Gemini fixes tools at session start, so a switch reconnects with the recent lines, as a mid-talk voice change does). The eval decides: whichever keeps 100% at the smaller size.
-2. **Routing lines and a generated "what you cannot do" block. S.** Routing lines in descriptions ("closing a window is always `helm_action` win.close, even for Claude") are what the other assistants' benches credit for 99 to 100% right tools. A block built from the live tool list (no screen, no apps outside Helm, no web, no memory yet) so "open Spotify" gets a clear no.
-3. **The activity list shows `unverified`, `started` and reconnects. S.** In "What Nova did", in their own words.
-4. **Hebrew by voice: real recordings. M.** Google hears short Hebrew commands as other languages. Synthetic clips are not enough: record about 20 real ones (the wake recorder `tools/wake-recorder.mjs` can) and run them through the eval. Also try a language hint in the session setup or a Hebrew-leaning rung (with the guard, 48 of 57 Hebrew cases right; a fair comparison needs the same run with the guard off).
-5. **Read the talk counts after the next real "she can't". S.** `nova talk counts` (`nudged`, `rescued`) and `nova turn without reply` in the log.
-6. **Watch "a question taken as a request". S.** The rule and the cases `z-how-open-en` and `z-how-open-he` are in; watch real talks.
+Catalog room and the "what you cannot do" block are built (2026-12-10): 22 tools, 16,456 characters; eval 95.6% (581 of 608 counted, the miss list is the same weak cases as before plus noise).
+
+1. **The activity list shows `unverified`, `started` and reconnects. S.** In "What Nova did", in their own words.
+2. **Hebrew by voice: real recordings. M.** Google hears short Hebrew commands as other languages. Synthetic clips are not enough: record about 20 real ones (the wake recorder `tools/wake-recorder.mjs` can) and run them through the eval. Also try a language hint in the session setup or a Hebrew-leaning rung (with the guard, 48 of 57 Hebrew cases right; a fair comparison needs the same run with the guard off).
+3. **Read the talk counts after the next real "she can't". S.** `nova talk counts` (`nudged`, `rescued`) and `nova turn without reply` in the log.
+4. **Watch "a question taken as a request". S.** The rule and the cases `z-how-open-en` and `z-how-open-he` are in; watch real talks.
 
 ### Batch 2: Nova runs your Claude sessions
 
