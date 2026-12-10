@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
-import { lines, permission, realIdle } from '../fixtures/tui-samples';
+import { lines, permission, realIdle, working } from '../fixtures/tui-samples';
 
 /*
  * Terminal find and Send to Claude, part 2: the last-Enter mark and the output text (tfMark, tfOutput, tfMessage).
@@ -90,6 +90,25 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect(await js(page, `tfOutput(__tfT[${i}])`)).toBeNull();
       await put(page, i, '\x1b[?1049l');
       expect(await js<boolean>(page, `tfOutput(__tfT[${i}])!==null`)).toBe(true);
+    });
+
+    t('a command Helm types itself when it opens a terminal (Start of a dev server, a script) sets the mark', async (page) => {
+      await expect.poll(() => js<boolean>(page, 'tiles.some(t=>t.term)&&typeof tfOutput==="function"'), { timeout: 30_000 }).toBe(true);
+      // the shell's input is recorded, so the command is never run; the shell's first output still starts it
+      const i = await js<number>(page, "(()=>{const t=createTerm({cwd:rootPath,x:80,y:90,w:700,h:400,link:front,type:null,run:'echo qq-run'});t.ranW='';t.sess.write=d=>{t.ranW+=d;};return (globalThis.__tfT||=[]).push(t)-1;})()");
+      await expect.poll(() => js<string>(page, `__tfT[${i}].ranW`), { timeout: 20_000 }).toContain('echo qq-run\r');
+      expect(await js<boolean>(page, `!!__tfT[${i}].tf?.mark&&!__tfT[${i}].tf.mark.isDisposed`)).toBe(true);
+      expect(await js<boolean>(page, `tfOutput(__tfT[${i}])!==null`)).toBe(true);
+    });
+
+    t('the command drops only the prompt; the fence is longer than any backtick run in the output', async (page) => {
+      await expect.poll(() => js<boolean>(page, 'typeof tfCmd==="function"'), { timeout: 30_000 }).toBe(true);
+      expect(await js<string>(page, `tfCmd('PS C:\\\\x> echo a > b.txt')`)).toBe('echo a > b.txt');
+      expect(await js<string>(page, `tfCmd('me@box:~/shop$ echo $ x')`)).toBe('echo $ x');
+      expect(await js<string>(page, `tfCmd('npm test')`)).toBe('npm test');
+      const msg = await js<string>(page, "tfMessage({text:'$ show\\nsee `````five````` here',lines:1,dropped:0,fromTop:false,cmd:'show'},'shop')");
+      expect(msg).toBe('Output of `show` in shop:\n``````\n$ show\nsee `````five````` here\n``````');
+      expect(await js<string>(page, "tfMessage({text:'$ x\\nplain',lines:1,dropped:0,fromTop:false,cmd:'x'},'p')")).toBe('Output of `x` in p:\n```\n$ x\nplain\n```');
     });
   });
 }
@@ -237,6 +256,23 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       expect((await strip(page, i)).ticks).toBe(0);
     });
 
+    t('many error lines: at most 200 ticks, spread evenly; the scan of 10,000 lines is timed', async (page) => {
+      const i = await newTerm(page);
+      await js(page, `__tfT[${i}].term.options.scrollback=12000`);
+      let s = '';
+      for (let n = 0; n < 10_000; n++) s += (n % 10 === 5 ? `error ${n} failed here` : `plain line ${n} of the history`) + '\r\n';
+      await put(page, i, s);
+      await openFind(page, i);
+      const r = await js<{ errs: number; ticks: number; first: string; last: string }>(page,
+        `(()=>{const f=__tfT[${i}].tf,ts=f.tk.querySelectorAll('i');return{errs:f.errs.length,ticks:ts.length,first:ts[0].dataset.k,last:ts[ts.length-1].dataset.k};})()`);
+      expect(r.errs).toBe(1000);
+      expect(r.ticks).toBe(200);
+      expect([r.first, r.last]).toEqual(['0', '999']);
+      const ms = await js<number>(page, `(()=>{const t=__tfT[${i}];tfScan(t);const t0=performance.now();for(let k=0;k<10;k++)tfScan(t);return (performance.now()-t0)/10;})()`);
+      console.log(`[tfScan] ${name}: ${ms.toFixed(2)} ms for ${await js<number>(page, `__tfT[${i}].term.buffer.normal.length`)} lines`);
+      test.info().annotations.push({ type: 'tfScan ms', description: ms.toFixed(2) });
+    });
+
     t('nothing logged contains the query', async (page) => {
       const i = await newTerm(page);
       await put(page, i, 'qq-secret-find-qq here\r\n');
@@ -255,7 +291,7 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
    app's fake one): the test draws Claude Code's screens (tui-samples, with bracketed paste on, as Claude Code turns it
    on) and records what Helm writes to it. */
 const ESC = '\x1b';
-const screen = (s: string, paste = true) => (paste ? `${ESC}[?2004h` : '') + `${ESC}[2J${ESC}[H` + lines(s).join('\r\n');
+const screen = (s: string, paste = true) => (paste ? `${ESC}[?2004h` : '') + `${ESC}[2J${ESC}[3J${ESC}[H` + lines(s).join('\r\n');
 const OWN = "t=>{t.sent=[];t.sess.write=d=>{t.sent.push(d);};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};return t;}";
 /* what Helm wrote to a Claude window, without its redraw requests (Ctrl+L under blank space) */
 const wrote = (page: Page, expr: string) => js<string[]>(page, `(${expr}).sent.filter(d=>d!=='\\x0c')`);
@@ -414,6 +450,10 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
         await click(page, i, 'send');
         await expect.poll(() => menuNames(page)).toEqual([`Open Claude in ${pname} and send`]);
         await page.locator('.menu .mi').first().dispatchEvent('click');
+        // a second Send while this one waits for Claude to start does nothing (no menu, nothing more)
+        expect(await js<string>(page, `tfSend(__tfT[${i}]).then(r=>r.error)`)).toContain('still sending');
+        // (the picked menu may still be fading out: no menu is open)
+        expect(await js<boolean>(page, 'menu===null')).toBe(true);
         await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(1);
         expect(await js<boolean>(page, `FS.norm(window.__opened.cwd)===FS.norm(__tfT[${i}].cwd)`)).toBe(true);
         await expect.poll(() => wrote(page, 'window.__opened'), { timeout: 15_000 }).toEqual([pasted(msg)]);
@@ -438,6 +478,47 @@ for (const [tag, name] of [['@demo', 'demo'], ['@app', 'app']] as const) {
       await expect.poll(() => wrote(page, `__tfT[${c2}]`)).toEqual([pasted(msg)]);
       expect(await wrote(page, `__tfT[${c1}]`)).toEqual([]);
       await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${n2}`);
+    });
+
+    t('a working Claude: Send waits, a second Send does nothing, and the paste goes in once Claude is done', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+      const c = await newClaude(page, proj);
+      await put(page, c, screen(working));
+      const i = await ranBuild(page, proj);
+      const msg = await message(page, i);
+      await click(page, i, 'send');
+      await expect.poll(() => toastText(page)).toBe(`Waiting for Claude in ${pname} to finish`);
+      expect(await js<string>(page, `__tfT[${c}].ag.st`)).toBe('working');
+      expect(await js<string>(page, `tfSend(__tfT[${i}]).then(r=>r.error)`)).toContain('still sending');
+      await click(page, i, 'send');
+      await page.waitForTimeout(900);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([]);
+      // Claude is done: one paste (the second Send added nothing), then the toast
+      await put(page, c, screen(realIdle));
+      await expect.poll(() => wrote(page, `__tfT[${c}]`), { timeout: 5000 }).toEqual([pasted(msg)]);
+      await expect.poll(() => toastText(page)).toBe(`Sent 2 lines to Claude in ${pname}`);
+      await page.waitForTimeout(600);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([pasted(msg)]);
+      // and Send is free again afterwards
+      expect(await js<boolean>(page, `!__tfT[${i}].tfSending`)).toBe(true);
+    });
+
+    t('a working Claude that then shows a menu: nothing typed, a toast', async (page) => {
+      await noClaude(page);
+      const [proj] = await projects(page);
+      const pname = await js<string>(page, `baseName(${JSON.stringify(proj)})`);
+      const c = await newClaude(page, proj);
+      await put(page, c, screen(working));
+      const i = await ranBuild(page, proj);
+      await click(page, i, 'send');
+      await expect.poll(() => toastText(page)).toBe(`Waiting for Claude in ${pname} to finish`);
+      await put(page, c, screen(permission));
+      await expect.poll(() => toastText(page), { timeout: 5000 }).toContain('is asking you something');
+      expect(await toastText(page)).toContain('Nothing was typed');
+      await page.waitForTimeout(600);
+      expect(await wrote(page, `__tfT[${c}]`)).toEqual([]);
     });
 
     t('Copy puts the same text on the clipboard; the log has counts only', async (page) => {

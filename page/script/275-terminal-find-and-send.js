@@ -15,17 +15,20 @@ function tfLib(){
 /* ---- the last-Enter mark and the output text (Send to Claude, Copy output) ----
    The mark is an xterm marker on the line where the user last pressed Enter at an idle prompt. It moves only while the
    terminal is idle, so an Enter typed into a running program (a dev server's "press Enter to restart") keeps it at the
-   command that started the program. Reading happens on demand only, never per output chunk. */
+   command that started the program. A command Helm types itself when it opens a terminal (createTerm's run: Start of a
+   dev server, a script) sets it too (own: even while the new shell still prints its banner). Reading happens on
+   demand only, never per output chunk. */
 const TF_CAP=400;
-function tfMark(t,d){
-  if(!t.term||!d||!d.includes('\r')||t.state==='busy'||t.state==='dead'||t.term.buffer.active.type==='alternate')return;
+function tfMark(t,d,own){
+  if(!t.term||!d||!d.includes('\r')||t.state==='busy'&&!own||t.state==='dead'||t.term.buffer.active.type==='alternate')return;
   const f=t.tf=t.tf||{};
   try{const m=t.term.registerMarker(0);if(!m)return;f.mark?.dispose();f.mark=m;}catch{}
   if(tfIsOpen(t))tfSync(t);
 }
-/* the prompt is dropped from the command line: what follows the last '> ' or '$ ' */
+/* the prompt is dropped from the command line: what follows the first '> ' or '$ ' (a redirection later in the
+   command stays: "PS C:\x> echo a > b.txt" is "echo a > b.txt") */
 function tfCmd(line){
-  const i=Math.max(line.lastIndexOf('> '),line.lastIndexOf('$ '));
+  const is=[line.indexOf('> '),line.indexOf('$ ')].filter(i=>i>=0),i=is.length?Math.min(...is):-1;
   return (i>=0?line.slice(i+2):line).trim();
 }
 function tfOutput(t){
@@ -50,7 +53,8 @@ function tfOutput(t){
 }
 function tfMessage(out,project){
   const body=(out.dropped?'('+out.dropped+' earlier lines left out)\n':'')+out.text;
-  const fence=body.includes('```')?'````':'```';
+  /* the fence is longer than the longest run of backticks in the output, so the output can never close it */
+  const fence='`'.repeat(Math.max(3,...(body.match(/`+/g)||[]).map(r=>r.length+1)));
   return 'Output of '+(out.cmd?'`'+out.cmd+'`':'the last command')+' in '+project+':\n'+fence+'\n'+body+'\n'+fence;
 }
 
@@ -217,10 +221,13 @@ function tfScan(t){
   tfTicks(t);tfErrLabel(t);tfSync(t);
 }
 /* one small red tick per error line, placed by (line / buffer length): rebuilt on a scan only */
+const TF_TICKS=200;
 function tfTicks(t){
-  const f=t.tf,n=Math.max(1,f.blen||1);
-  f.tk.replaceChildren(...f.errs.map((l,k)=>{const i=document.createElement('i');i.dataset.k=k;i.style.top=((l+.5)/n*100).toFixed(3)+'%';
-    i.title='Error line '+(k+1)+' of '+f.errs.length;return i;}));
+  const f=t.tf,n=Math.max(1,f.blen||1),e=f.errs,m=e.length;
+  /* at most TF_TICKS, spread evenly over the error lines when there are more (a tick is a few pixels: more add nothing) */
+  const ks=m<=TF_TICKS?e.map((_,k)=>k):Array.from({length:TF_TICKS},(_,j)=>Math.round(j*(m-1)/(TF_TICKS-1)));
+  f.tk.replaceChildren(...ks.map(k=>{const i=document.createElement('i');i.dataset.k=k;i.style.top=((e[k]+.5)/n*100).toFixed(3)+'%';
+    i.title='Error line '+(k+1)+' of '+m;return i;}));
   f.tk.hidden=!f.errs.length;
 }
 function tfErrLabel(t){
@@ -282,30 +289,46 @@ function tfTargets(t){
 }
 function tfNo(why){toast(why,4000);return{error:why};}
 const TF_NONE='Nothing to take yet: press Enter in this terminal first, and not while a full-screen program is up';
-/* the answer is also Nova's (helm_action term.send): {ok, said}, {error} or {menu:true} */
+/* the answer is also Nova's (helm_action term.send): {ok, said}, {error} or {menu:true}. One Send at a time per terminal:
+   another while a paste waits for Claude (or an Open and send waits for it to start) does nothing */
 async function tfSend(t,at){
+  if(t.tfSending)return{error:'Helm is still sending this output.'};
   if(!tfOutput(t)){tfSync(t);return tfNo(TF_NONE);}
   const {proj,wins}=tfTargets(t);
-  if(wins.length===1)return tfSendTo(t,wins[0]);
+  if(wins.length===1)return tfGuard(t,()=>tfSendTo(t,wins[0]));
   tfSendMenu(t,proj,wins,at);return{menu:true};
 }
-/* the output now (it may have grown since the menu opened), into Claude window w; w comes to the front with the keys */
-function tfSendTo(t,w){
-  if(!tiles.includes(t))return tfNo('The terminal has closed, so nothing was sent');
-  const out=tfOutput(t);if(!out){tfSync(t);return tfNo(TF_NONE);}
-  const r=novaPasteNoEnter(w,tfMessage(out,ckName(t)));
-  if(!r.ok)return tfNo(r.why+' Nothing was typed.');
-  log.info('term','send output',{lines:out.lines,dropped:out.dropped});
-  hkShow(w);
-  const said='Sent '+tfLines(out.lines)+' to Claude in '+ckName(w);toast(said);return{ok:true,said};
+async function tfGuard(t,f){
+  if(t.tfSending)return{error:'Helm is still sending this output.'};
+  t.tfSending=true;try{return await f();}finally{t.tfSending=false;}
+}
+/* the output now (it may have grown since the menu opened), into Claude window w; w comes to the front with the keys.
+   A working Claude is waited for (a permission menu may be coming that Helm has not read yet): until it is idle or done,
+   at most TF_WAIT, the screen read again right before the paste */
+async function tfSendTo(t,w){
+  const t0=Date.now();let told=false;
+  for(;;){
+    if(!tiles.includes(t))return tfNo('The terminal has closed, so nothing was sent');
+    const out=tfOutput(t);if(!out){tfSync(t);return tfNo(TF_NONE);}
+    const r=novaPasteNoEnter(w,tfMessage(out,ckName(t)));
+    if(r.ok){
+      log.info('term','send output',{lines:out.lines,dropped:out.dropped,waitMs:Date.now()-t0});
+      hkShow(w);
+      const said='Sent '+tfLines(out.lines)+' to Claude in '+ckName(w);toast(said);return{ok:true,said};}
+    if(!r.wait)return tfNo(r.why+' Nothing was typed.');
+    if(Date.now()-t0>=TF_WAIT)return tfNo('Claude in '+ckName(w)+' was not done after 30 seconds, so nothing was typed');
+    /* untapped: Nova's call answers "still doing it", not this note as an error */
+    if(!told){told=true;toast('Waiting for Claude in '+ckName(w)+' to finish',TF_WAIT,{untapped:true});}
+    await ckSleep(400);
+  }
 }
 function tfSendMenu(t,proj,wins,at){
   const r=(at?.isConnected&&at.getClientRects().length?at:t.el).getBoundingClientRect(),name=proj?baseName(proj):'';
   const item=w=>{const n=hkOrder().indexOf(w)+1;
-    return['✻',ckName(w),CLAUDE,()=>tfSendTo(t,w),[CK_LABEL[w.ag?.st]||'',n?'window '+n:''].filter(Boolean).join(', ')];};
+    return['✻',ckName(w),CLAUDE,()=>{tfGuard(t,()=>tfSendTo(t,w)).catch(()=>{});},[CK_LABEL[w.ag?.st]||'',n?'window '+n:''].filter(Boolean).join(', ')];};
   const groups=[];
   if(wins.length)groups.push({title:proj?'Claude in '+name:'Claude windows',items:wins.map(item)});
-  groups.push({items:[['✻',proj?'Open Claude in '+name+' and send':'Open Claude here and send',CLAUDE,()=>{tfOpenSend(t).catch(()=>{});}]]});
+  groups.push({items:[['✻',proj?'Open Claude in '+name+' and send':'Open Claude here and send',CLAUDE,()=>{tfGuard(t,()=>tfOpenSend(t)).catch(()=>{});}]]});
   /* none in the project: the other projects' Claude windows too */
   if(proj&&!wins.length){const others=tiles.filter(tfLive).reverse();if(others.length)groups.push({title:'Other projects',items:others.map(item)});}
   openMenu(r.left,r.bottom+6,{title:'Send output to Claude',noShells:true,groups});
