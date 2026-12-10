@@ -132,6 +132,7 @@
       { "file": "style/264-nova-s-time-round-66-d.css", "tags": ["@novasurface"] },
       { "file": "style/266-nova-s-answer-round-67-b.css", "tags": ["@novasurface"] },
       { "file": "style/268-nova-s-news-reader-round-67-c.css", "tags": ["@novasurface"] },
+      { "file": "style/270-nova-s-digest-round-67-f.css", "tags": ["@novasurface"] },
       { "file": "body/010-close-style.html", "tags": ["@boot", "@settings"] },
       { "file": "body/020-script-src-lib-xterm-xterm-js.html", "tags": ["@boot"] },
       { "file": "body/030-div-class-app-id-app.html", "tags": ["@boot", "@sidebar", "@rail", "@cockpit"] },

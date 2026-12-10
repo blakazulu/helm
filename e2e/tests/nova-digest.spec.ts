@@ -20,10 +20,18 @@ async function ready(page: Page) {
 }
 /** An empty ring, no subscribers from a test, the clock back to now, the digest chip gone. */
 async function reset(page: Page) {
-  await js(page, `(()=>{NS.skew=0;DG.ev=[];DG.from=0;DG.awayAt=0;DG.subs=DG.subs.filter(f=>!f.__test);
+  await js(page, `(()=>{NS.skew=0;DG.ev=[];DG.from=0;DG.awayAt=0;DG.open=null;DG.subs=DG.subs.filter(f=>!f.__test);
     if(globalThis.__dgLand0){dgLand=__dgLand0;delete globalThis.__dgLand0;}
+    if(globalThis.__ckF0){ckFocus=__ckF0;delete globalThis.__ckF0;}
+    if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     const c=NS.chips.get('digest');if(c){c.card?.remove();c.btn.remove();NS.chips.delete('digest');if(NS.el)nsRender();}return true;})()`);
 }
+/** The surface's clock moved to today at h:m local (NS.skew; reset puts it back). */
+const at = (page: Page, h: number, m: number) =>
+  js(page, `(()=>{const d=new Date();d.setHours(${h},${m},0,0);NS.skew=d.getTime()-Date.now();return true;})()`);
+/** The digest's log lines (digest {op, n}), kept from here on (reset restores log.info). */
+const logDigest = (page: Page) =>
+  js(page, "globalThis.__dgLog=[];globalThis.__li0=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='digest')__dgLog.push(d);return __li0(a,m,d);};true");
 /** dgLand replaced by a counter (restored by reset). */
 const spyLand = (page: Page) => js(page, 'globalThis.__dgLand0=dgLand;globalThis.__dgLands=0;dgLand=()=>{__dgLands++;};true');
 const lands = (page: Page) => js<number>(page, '__dgLands');
@@ -104,19 +112,22 @@ bodies.push(['the ring keeps 200 events, newest first', async (page, errors) => 
 }]);
 
 bodies.push(['coming back after 5 minutes away brings the digest chip with its count', async (page, errors) => {
-  test.fixme(true, "needs Task 4's digest kind");
   await ready(page);
   await reset(page);
   try {
     const i = await newClaude(page);
     const j = await newClaude(page);
+    // the afternoon, so the chip reads its count (in the morning, after a night away, it reads Morning)
+    await at(page, 14, 0);
     await js(page, 'dgAway(nsClock());true');
     await notify(page, i, 'done');
     await notify(page, j, 'failed');
     await js(page, 'NS.skew+=300000;dgBack(nsClock());true');
     const chip = page.locator('.ns-chip[data-kind=digest]');
     await expect(chip).toHaveClass(/\bnew\b/);
-    await expect(chip).toHaveAttribute('aria-label', /2 new/);
+    // the visible label is the count; the tip (and so the aria-label) says what it is
+    await expect(chip.locator('.ns-l')).toHaveText('2 new');
+    await expect(chip).toHaveAttribute('aria-label', 'While you were away: 2 new');
   } finally {
     await noClaude(page);
     await reset(page);
@@ -309,9 +320,300 @@ bodies.push(['a new question 5 s after an answered one is its own row', async (p
   expect(errors).toEqual([]);
 }]);
 
+/* ---- the digest card (round 67 F, plan Task 4) ---- */
+const card = (page: Page) => page.locator('.ns-card[data-kind=digest]');
+const tilesOf = (page: Page) => card(page).locator('.ns-dg-tile');
+/** Events straight into the ring since a minute ago: done twice (windows i and j), failed, a question, a CI run. */
+async function fiveEvents(page: Page, i: number, j: number) {
+  await js(page, `(()=>{const t=__dgT[${i}],u=__dgT[${j}],now=nsClock();DG.from=now-60000;
+    const a=(w,k,x)=>dgPush({k,at:now-1000*(10-x),wid:w.wid,name:ckName(w),src:'agent',answered:false,...(k==='ask'?{askH:dgHash('q')}:{dur:65000})},false);
+    a(t,'done',1);a(u,'done',2);a(t,'fail',3);a(u,'ask',4);
+    dgPush({k:'ci',at:now-5000,name:'nebula-app',ok:false,src:'remote',top:'C:\\\\Code\\\\nebula-app',answered:false},false);return true;})()`);
+}
+const openDigest = async (page: Page) => {
+  await js(page, "dgLand();nsOpen('digest');true");
+  await expect(card(page)).toBeVisible();
+};
+
+bodies.push(['the digest card shows tiles by kind and opens their rows', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const i = await newClaude(page);
+    const j = await newClaude(page);
+    await fiveEvents(page, i, j);
+    await openDigest(page);
+    await expect(tilesOf(page).locator('.ns-dg-n')).toHaveText(['2', '1', '1', '1', '0', '5']);
+    expect(await tilesOf(page).evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')))).toEqual(
+      ['Finished, 2', 'Failed, 1', 'Waiting for you, 1', 'CI changed, 1', 'Deploys, 0', 'All, 5']);
+    // a tile with nothing is no button
+    expect(await tilesOf(page).evaluateAll((l) => l.map((b) => b.tagName))).toEqual(['BUTTON', 'BUTTON', 'BUTTON', 'BUTTON', 'DIV', 'BUTTON']);
+    await card(page).locator('.ns-dg-tile[aria-label="Finished, 2"]').click();
+    await expect(card(page).locator('.ns-dg-x')).toHaveClass(/\bon\b/);
+    const rows = card(page).locator('.ns-dg-rl > li .ns-dg-row');
+    await expect(rows).toHaveCount(2);
+    const name = await js<string>(page, `ckName(__dgT[${i}])`);
+    await expect(rows.first().locator('.ns-dg-w')).toHaveText(name);
+    await expect(rows.first().locator('b')).toContainText('Claude finished');
+    await expect(rows.first().locator('small')).toHaveText('after 1:05');
+    expect(await rows.evaluateAll((l) => l.map((b) => b.getAttribute('aria-label')))).toEqual(
+      ['Finished row 1, jump to its window', 'Finished row 2, jump to its window']);
+    // no window name or Claude text in any label of the card
+    for (const l of await card(page).locator('[aria-label]').evaluateAll((x) => x.map((b) => b.getAttribute('aria-label') || '')))
+      expect(l).not.toContain(name);
+    await card(page).getByRole('button', { name: 'Close the rows' }).click();
+    await expect(card(page).locator('.ns-dg-x')).not.toHaveClass(/\bon\b/);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a row jumps to its window and lights it', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const i = await newClaude(page);
+    const j = await newClaude(page);
+    await fiveEvents(page, i, j);
+    await logDigest(page);
+    await js(page, 'globalThis.__ckF=[];globalThis.__ckF0=ckFocus;ckFocus=(t,n)=>{__ckF.push(t.wid);return __ckF0(t,n);};true');
+    await openDigest(page);
+    await card(page).locator('.ns-dg-tile[aria-label="Failed, 1"]').click();
+    await card(page).locator('.ns-dg-row').first().click();
+    expect(await js<boolean>(page, `__ckF.length===1&&__ckF[0]===__dgT[${i}].wid`)).toBe(true);
+    await expect.poll(() => js<boolean>(page, `__dgT[${i}].el.classList.contains('ping')`), { timeout: 2000 }).toBe(true);
+    expect(await js<any[]>(page, '__dgLog')).toContainEqual({ op: 'jumped', n: 1 });
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a row of a closed window says so', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const i = await newClaude(page);
+    const j = await newClaude(page);
+    await fiveEvents(page, i, j);
+    await js(page, `closeTile(__dgT[${i}]);true`);
+    await expect.poll(() => js<boolean>(page, `tiles.includes(__dgT[${i}])`)).toBe(false);
+    await openDigest(page);
+    await card(page).locator('.ns-dg-tile[aria-label="Failed, 1"]').click();
+    await card(page).locator('.ns-dg-row').first().click();
+    await expect.poll(() => js<string>(page, "document.querySelector('#toast').textContent")).toBe('That window is closed.');
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** The ask row of window i, opened from the Waiting for you tile. */
+async function askRow(page: Page) {
+  await js(page, 'DG.from=nsClock()-60000;true');
+  await openDigest(page);
+  await card(page).locator('.ns-dg-tile[aria-label="Waiting for you, 1"]').click();
+  const q = card(page).locator('.ns-dg-q');
+  await expect(q).toBeVisible();
+  return q;
+}
+
+bodies.push(['an ask row answers only by the user\'s click', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    const q = await askRow(page);
+    // the question and its options, read live from the cockpit into the open card only
+    await expect(q).toContainText('Do you want to proceed?');
+    await expect(q.locator('[data-ck=answer]')).toHaveCount(3);
+    await expect(q).toContainText('Only you answer. Nova never clicks these.');
+    expect(await js<string>(page, 'JSON.stringify(DG.ev)')).not.toContain('proceed');
+    // a script's click (not the user's) answers nothing
+    await js(page, "document.querySelector('.ns-dg-q [data-ck=answer][data-opt=\"2\"]').click();true");
+    expect(await js<string[]>(page, `__dgT[${i}].sent`)).toEqual([]);
+    await q.locator('[data-ck=answer][data-opt="2"]').click();
+    await expect.poll(() => js<string[]>(page, `__dgT[${i}].sent`)).toContain('2');
+    await expect(q.locator('.ns-dg-ok')).toContainText('You answered: ');
+    expect(await askRows(page, i)).toEqual([true]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['an ask row refuses a changed question', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    const q = await askRow(page);
+    // another question on screen, not read yet: the cockpit reads it again on the click and refuses
+    await put(page, i, screen(editPermission));
+    await q.locator('[data-ck=answer][data-opt="2"]').click();
+    await expect.poll(() => js<string>(page, "document.querySelector('#toast').textContent")).toBe('The question changed. Read it again before answering');
+    expect(await js<string[]>(page, `__dgT[${i}].sent`)).toEqual([]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['use_helm refuses the digest\'s answer buttons and see_helm counts them', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    await askRow(page);
+    const r = await js<any>(page, "novaRunTool('see_helm',{where:'cards'})");
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.outline).toContain('Claude asks you something here (3 answers); only you answer it.');
+    for (const bit of ['proceed', "don't ask again", 'git push', 'tell Claude']) expect(r.outline).not.toContain(bit);
+    // a ref to an answer button (as a choices answer could give one) is refused with the reason
+    const u = await js<any>(page, `(()=>{NOVA_SEE.refs.set('b9990',document.querySelector('.ns-dg-q [data-ck=answer]'));return novaRunTool('use_helm',{action:'press',ref:'b9990'});})()`);
+    expect(u).toEqual({ error: "That answers Claude's question, which only you do: click your answer in Helm." });
+    // by its words it is not even there to press
+    const v = await js<any>(page, "novaRunTool('use_helm',{action:'press',name:'Yes',where:'cards'})");
+    expect(v.ok).toBeFalsy();
+    expect(await js<string[]>(page, `__dgT[${i}].sent`)).toEqual([]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['show digest answers counts only', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const i = await newClaude(page);
+    const j = await newClaude(page);
+    await js(page, `(()=>{const now=nsClock();DG.from=now-60000;
+      for(const [w,k] of [[__dgT[${i}],'done'],[__dgT[${j}],'done'],[__dgT[${i}],'ask']])
+        dgPush({k,at:now-1000,wid:w.wid,name:ckName(w),src:'agent',answered:false,...(k==='ask'?{askH:dgHash('q')}:{})},false);return true;})()`);
+    const r = await js<any>(page, "nsShowTool({kind:'digest'})");
+    expect(r).toEqual({ ok: true, said: '3 new: 2 finished, 1 waiting for you.' });
+    expect(JSON.stringify(r)).not.toContain(await js<string>(page, `ckName(__dgT[${i}])`));
+    await expect(page.locator('.ns-chip[data-kind=digest]')).toBeVisible();
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['show digest with nothing new shows no card', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    expect(await js<any>(page, "nsShowTool({kind:'digest'})")).toEqual({ ok: true, said: 'Nothing new.', shown: false });
+    expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(false);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the title is Good morning across the night and While you were away otherwise', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // away from 22:40 last night to 08:05 now
+    await at(page, 8, 5);
+    await js(page, "DG.from=nsClock()-(9*60+25)*60000;dgPush({k:'ci',at:nsClock()-1000,name:'x',ok:true,src:'remote',top:'x',answered:false},false);true");
+    await openDigest(page);
+    await expect(card(page).locator('.ns-t')).toHaveText('Good morning');
+    await expect(card(page).locator('.ns-meta')).toHaveText('22:40 to 08:05');
+    await expect(card(page).locator('.ns-dg-sub')).toHaveText('While you were away, 22:40 to 08:05');
+    await expect(page.locator('.ns-chip[data-kind=digest] .ns-l')).toHaveText('Morning');
+    await expect(page.locator('.ns-chip[data-kind=digest]')).toHaveAttribute('aria-label', 'Good morning: 1 new');
+    // 14:00 to 14:30
+    expect(await js<string>(page, '(()=>{const d=new Date(nsClock());d.setHours(14,0,0,0);return dgTitle(d.getTime(),d.getTime()+30*60000);})()')).toBe('While you were away');
+    // a night away seen in the afternoon is no morning
+    expect(await js<string>(page, '(()=>{const d=new Date(nsClock());d.setHours(14,0,0,0);return dgTitle(d.getTime()-16*3600000,d.getTime());})()')).toBe('While you were away');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the card\'s bell turns the chime off and an open Settings draft follows', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await js(page, "dgPush({k:'ci',at:nsClock(),name:'x',ok:true,src:'remote',top:'x',answered:false},false);DG.from=nsClock()-60000;SET.novaChime=true;NOVA.edit={...(NOVA.edit||{}),chime:true};true");
+    await openDigest(page);
+    const bell = card(page).locator('.ns-dg-bell');
+    await expect(bell).toHaveAttribute('title', 'Chime on');
+    await expect(bell).toHaveAttribute('aria-label', 'Chime on or off');
+    await expect(card(page).locator('.ns-dg-ft span')).toHaveText('When something finishes: chime and glow, Nova says it in a talk');
+    await bell.click();
+    expect(await js<boolean>(page, 'SET.novaChime')).toBe(false);
+    expect(await js<boolean>(page, "'chime' in (NOVA.edit||{})")).toBe(false);
+    await expect(bell).toHaveAttribute('title', 'Chime off');
+  } finally {
+    await js(page, "SET.novaChime=true;store.set('canvas-terminal-settings',SET);pfSync();true");
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['reduced motion: no pulse and no expand spring', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  try {
+    await js(page, "DG.from=nsClock()-60000;dgPush({k:'ask',at:nsClock(),wid:-1,name:'x',src:'agent',askH:dgHash('q'),answered:false},false);true");
+    await openDigest(page);
+    const hot = card(page).locator('.ns-dg-tile.hot');
+    await expect(hot).toHaveCount(1);
+    expect(await hot.evaluate((el) => getComputedStyle(el, '::after').animationName)).toBe('none');
+    // no expand spring (Helm's reduced motion rule leaves every transition at 1 ms at most)
+    expect(await card(page).locator('.ns-dg-x').evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))).toBeLessThanOrEqual(0.001);
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/* app only: a restart of Helm */
+const appBodies: [string, Body][] = [];
+appBodies.push(['the digest goes with a restart', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await js(page, "dgPush({k:'ci',at:nsClock(),name:'x',ok:true,src:'remote',top:'x',answered:false},false);DG.from=nsClock()-60000;dgLand();nsPin('digest',true);nsWrite();true");
+    expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(true);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    // the ring is memory only; the pin stays, but a kind with nothing in it brings no chip back (nsInit asks has())
+    expect(await js<number>(page, 'DG.ev.length')).toBe(0);
+    expect(await js<boolean>(page, "NS.S.pinned.includes('digest')")).toBe(true);
+    expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(false);
+  } finally {
+    await js(page, "nsPin('digest',false);nsWrite();true");
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
-  for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
+  for (const [name, body] of [...bodies, ...appBodies]) test(name, async ({ app }) => body(app.page, app.consoleErrors));
 });
 
 test.describe("Nova's digest (demo)", { tag: ['@demo', '@novasurface', '@cockpit'] }, () => {

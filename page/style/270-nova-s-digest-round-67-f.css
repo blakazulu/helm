@@ -1,0 +1,70 @@
+/* ---- Nova's digest: at a glance (round 67 F, mockups/round67/f-digest-glance.html, the user's pick; spec
+   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Digest glance"). The mockup's .gl* rules as
+   .ns-dg-* (tiles .ns-dg-tile, rows .ns-dg-r and .ns-dg-row, the badge .ns-dg-w), its question box .dq* as .ns-dg-q,
+   .ns-dg-ob and .ns-dg-ok, its .ib as .ns-dg-ib. Box sizes the mockup scaled with the text keep var(--k), its plain
+   pixels take var(--s); text sizes var(--k). Claude's question and options and the window names read in their own
+   direction (dir="auto", unicode-bidi:plaintext). Reduced motion: no pulse, no expand spring, no hover lift. ---- */
+.ns-card[data-kind=digest]{--ok:#5fe08a}
+.ns-dg{padding-top:calc(10px*var(--s))}
+.ns-dg-hi{font-size:calc(15px*var(--k));font-weight:750;letter-spacing:-.012em}
+.ns-dg-sub{font-size:calc(10.5px*var(--k));color:var(--faint)}
+.ns-dg-g{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(6px*var(--s));margin-top:calc(10px*var(--s))}
+.ns-dg-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:calc(1px*var(--s));min-width:0;padding:calc(9px*var(--s)) calc(10px*var(--s)) calc(8px*var(--s));border:0;border-radius:13px;text-align:left;overflow:hidden;color:var(--text);font:inherit;
+  background:linear-gradient(160deg,color-mix(in srgb,var(--dc) 24%,transparent),color-mix(in srgb,var(--dc) 7%,transparent));
+  box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--dc) 38%,transparent);transition:box-shadow 200ms var(--out),background-color 160ms ease-out,transform 260ms var(--spring)}
+button.ns-dg-tile{cursor:pointer}
+button.ns-dg-tile:hover{transform:translateY(-1px);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--dc) 60%,transparent),0 8px 20px rgba(0,0,0,.25)}
+button.ns-dg-tile:active{transform:scale(.97)}
+.ns-dg-tile.on{box-shadow:inset 0 0 0 1.5px var(--dc),0 0 18px color-mix(in srgb,var(--dc) 35%,transparent)}
+.ns-dg-tile.all{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.1)}
+.ns-dg-tile.all.on{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.5)}
+/* nothing of that kind: dimmed, not a button */
+.ns-dg-tile.off{opacity:.42}
+.ns-dg-ic{position:absolute;right:calc(8px*var(--s));top:calc(8px*var(--s));width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:6px;display:grid;place-items:center;color:var(--dc);background:color-mix(in srgb,var(--dc) 18%,transparent)}
+.ns-dg-ic svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
+.ns-dg-n{font:750 calc(27px*var(--k))/1 var(--ui);letter-spacing:-.03em;font-variant-numeric:tabular-nums;color:color-mix(in srgb,var(--dc) 55%,#fff)}
+.ns-dg-l{font-size:calc(10px*var(--k));font-weight:600;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.ns-dg-tile.hot::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 0 0 1.5px var(--orange);animation:pulse 1.8s ease-in-out infinite}
+/* a tile's rows open under the tiles with the 380 ms spring */
+.ns-dg-x{display:grid;grid-template-rows:0fr;transition:grid-template-rows 380ms var(--spring)}
+.ns-dg-x.on{grid-template-rows:1fr}
+.ns-dg-xi{min-height:0;overflow:hidden}
+.ns-dg-ph{display:flex;align-items:center;gap:calc(8px*var(--s));margin:calc(10px*var(--s)) calc(2px*var(--s)) calc(4px*var(--s))}
+.ns-dg-ph b{font-size:calc(11.5px*var(--k));font-weight:700;color:color-mix(in srgb,var(--dc) 65%,#fff)}
+.ns-dg-ph span{font-size:calc(10px*var(--k));color:var(--faint)}
+.ns-dg-ph .ns-dg-ib{margin-left:auto}
+.ns-dg-ib{width:calc(22px*var(--k));height:calc(22px*var(--k));border:0;padding:0;border-radius:7px;background:rgba(255,255,255,.06);color:var(--dim);display:grid;place-items:center;flex:none;
+  transition:background-color 120ms ease-out,color 120ms ease-out}
+.ns-dg-ib:hover{background:rgba(255,255,255,.13);color:var(--text)}
+.ns-dg-ib:active{transform:scale(.92)}
+.ns-dg-ib svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.ns-dg-rl{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:calc(3px*var(--s))}
+.ns-dg-r{border-radius:10px;background:rgba(255,255,255,.035);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.05);transition:background-color 120ms ease-out}
+.ns-dg-r:hover{background:rgba(255,255,255,.07)}
+.ns-dg-row{display:grid;grid-template-columns:calc(8px*var(--s)) 1fr auto;align-items:start;gap:calc(9px*var(--s));width:100%;padding:calc(7px*var(--s)) calc(9px*var(--s));border:0;border-radius:10px;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.ns-dg-d{width:calc(7px*var(--s));height:calc(7px*var(--s));margin-top:calc(6px*var(--s));border-radius:50%;background:var(--dc);box-shadow:0 0 8px color-mix(in srgb,var(--dc) 70%,transparent)}
+.ns-dg-m{min-width:0}
+.ns-dg-m b{display:block;font-size:calc(11.5px*var(--k));font-weight:600;line-height:1.35}
+.ns-dg-w{display:inline-block;max-width:100%;margin-right:calc(6px*var(--s));padding:0 calc(6px*var(--s));border-radius:999px;font-size:calc(9.5px*var(--k));line-height:1.7;background:rgba(255,255,255,.08);color:var(--dim);vertical-align:1px;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.ns-dg-m small{display:block;font-size:calc(10.5px*var(--k));color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ns-dg-r.seen:not(:has(.ns-dg-qb)) .ns-dg-m b{color:var(--dim)}
+.ns-dg-tm{font:calc(10px*var(--k))/1.8 var(--mono);color:var(--faint)}
+/* the question: Claude's own words, and buttons only the user presses */
+.ns-dg-q{margin:0 calc(9px*var(--s)) calc(8px*var(--s)) calc(26px*var(--s));padding:calc(8px*var(--s)) calc(10px*var(--s)) calc(9px*var(--s));border-radius:10px;background:rgba(255,159,10,.08);box-shadow:inset 0 0 0 .5px rgba(255,159,10,.35)}
+.ns-dg-q q{display:block;font-size:calc(11.5px*var(--k));line-height:1.4;color:var(--text);quotes:"\201C" "\201D";user-select:text;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-dg-qb{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s));margin-top:calc(8px*var(--s))}
+.ns-dg-ob{--kc:var(--orange);display:inline-flex;align-items:center;gap:calc(5px*var(--s));max-width:100%;min-height:calc(23px*var(--k));padding:0 calc(9px*var(--s));border-radius:7px;border:0;background:rgba(255,255,255,.08);color:var(--text);
+  font:600 calc(11px*var(--k)) var(--ui);text-align:start;overflow-wrap:anywhere;unicode-bidi:plaintext;transition:background-color 120ms ease-out}
+.ns-dg-ob:hover{background:rgba(255,255,255,.14)}
+.ns-dg-ob:active{transform:scale(.97)}
+.ns-dg-ob.pri{background:color-mix(in srgb,var(--kc) 22%,transparent);color:color-mix(in srgb,var(--kc) 70%,#fff)}
+.ns-dg-ob:disabled{opacity:.45;pointer-events:none}
+.ns-dg-qn{display:block;margin-top:calc(6px*var(--s));font-size:calc(9.5px*var(--k));color:var(--faint)}
+.ns-dg-ok{display:inline-flex;align-items:center;gap:calc(5px*var(--s));margin-top:calc(6px*var(--s));font-size:calc(10.5px*var(--k));font-weight:600;color:var(--ok)}
+.ns-dg-ok svg{width:calc(11px*var(--s));height:calc(11px*var(--s));flex:none}
+.ns-dg-ok span{unicode-bidi:plaintext}
+.ns-dg-ft{display:flex;align-items:center;gap:calc(8px*var(--s));margin-top:calc(10px*var(--s));padding-top:calc(8px*var(--s));border-top:.5px solid var(--hair);font-size:calc(10px*var(--k));color:var(--faint)}
+.ns-dg-ft span{flex:1;min-width:0}
+.ns-dg-ft .ns-dg-ib.on{color:#FFC83C;background:rgba(255,200,60,.13)}
+@media (prefers-reduced-motion:reduce){.ns-dg-x,.ns-dg-tile{transition:none}.ns-dg-tile.hot::after{animation:none}button.ns-dg-tile:hover{transform:none}}

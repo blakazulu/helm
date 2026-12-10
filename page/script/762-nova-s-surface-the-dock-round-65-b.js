@@ -45,7 +45,8 @@ const NS_IC={chev:nsSv('<path d="M6 3.5l4.5 4.5L6 12.5"/>'),
   reset:nsSv('<path d="M3.2 8a4.8 4.8 0 1 0 1.4-3.4M3.2 2.6v2.6h2.6"/>'),
   dock:nsSv('<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M10.5 2.5v11"/>'),
   open:nsSv('<rect x="2.5" y="3.5" width="11" height="9" rx="2"/><path d="M2.5 6.5h11"/>'),
-  fit:nsSv('<path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/>')};
+  fit:nsSv('<path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/>'),
+  sun:nsSv('<circle cx="8" cy="8" r="2.6"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/>')};
 
 /* ---- the saved layout: every field checked by type, a bad one falls back to its default (Review Focus 4) ---- */
 function nsLoad(){
@@ -85,9 +86,10 @@ function nsInit(){
   if(NS.S.hidden){try{nsMount();}catch(e){log.error('nova','surface could not start',{reason:e?.message??String(e)});}}
   for(const [k,def] of Object.entries(NS_KINDS))if(def.init){try{def.init();}catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}}
   /* a pinned kind with no init of its own (the pad) gets its chip back at start, with no voice session and no gold
-     dot (nothing new) */
+     dot (nothing new); a kind with nothing in it (has() false: the digest, whose ring starts empty) gets none */
   for(const k of NS.S.pinned){
     const def=Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def||def.init||NS.chips.has(k))continue;
+    if(def.has&&!def.has())continue;
     try{const c=nsChip(k);if(c){c.btn.classList.remove('new');c.unseen=false;nsRender();}}
     catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
   }

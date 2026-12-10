@@ -25,6 +25,7 @@ const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone
   'nova.next':"keys of the news reader; use_helm presses its Next story button",
   'nova.prev':"keys of the news reader; use_helm presses its Previous story button",
   'nova.open':"keys of the news reader; use_helm presses its Open in browser button",
+  'nova.tiles':"arrow keys between the digest's tiles; use_helm presses a tile",
   'nova.keysave':'a key in the field the user pastes a key into; Nova never handles key secrets',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',

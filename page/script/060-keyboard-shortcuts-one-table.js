@@ -24,6 +24,7 @@ const KEYS=[
   {id:'nova.next',k:['J','|','↓'],d:'Next story',s:"In Nova's news reader, while it has the keys"},
   {id:'nova.prev',k:['K','|','↑'],d:'Previous story',s:"In Nova's news reader, while it has the keys"},
   {id:'nova.open',k:['Enter'],d:'Open the story in your browser',s:"In Nova's news reader, while it has the keys. Only http and https links"},
+  {id:'nova.tiles',k:['←','|','→','|','↑','|','↓'],d:"Move between the digest's tiles",s:"In Nova's digest card, while a tile has the keys"},
   {id:'nova.hush',k:['Esc'],d:'Stop Nova talking',s:'While Nova speaks: her voice stops at once and the talk goes on (a click on NOVA AI ends the talk). Works from a terminal too; the next Esc does what Esc does there',app:true},
   {id:'app.bigger',k:['Ctrl','='],d:'Larger text'},
   {id:'app.smaller',k:['Ctrl','-'],d:'Smaller text'},

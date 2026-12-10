@@ -29,6 +29,7 @@ style/262-nova-s-pad-round-66-c.css
 style/264-nova-s-time-round-66-d.css
 style/266-nova-s-answer-round-67-b.css
 style/268-nova-s-news-reader-round-67-c.css
+style/270-nova-s-digest-round-67-f.css
 body/010-close-style.html
 body/020-script-src-lib-xterm-xterm-js.html
 body/030-div-class-app-id-app.html
