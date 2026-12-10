@@ -355,6 +355,8 @@ impl Caption {
 enum Who {
     Heard,
     Said,
+    /// A typed turn (`text_send`): the user's words, kept as typed in the context lines.
+    Typed,
 }
 
 /// How a link ended.
@@ -642,7 +644,7 @@ impl Session {
     fn caption(&mut self, who: Who, end: bool) {
         let now = Instant::now();
         let c = match who {
-            Who::Heard => &mut self.heard,
+            Who::Heard | Who::Typed => &mut self.heard,
             Who::Said => &mut self.said,
         };
         if let Some((text, done)) = c.poll(now, end) {
@@ -650,7 +652,7 @@ impl Session {
                 remember(&mut self.recent, who, &text);
             }
             self.emit(match who {
-                Who::Heard => NovaEvent::Heard { text, done },
+                Who::Heard | Who::Typed => NovaEvent::Heard { text, done },
                 Who::Said => NovaEvent::Said { text, done },
             });
         }
@@ -1859,7 +1861,8 @@ impl Session {
         self.asked = true;
         self.addressed = true;
         self.quiet_from = now;
-        remember(&mut self.recent, Who::Heard, &text);
+        // marked as typed in the context lines, so a fresh connect keeps how the words came
+        remember(&mut self.recent, Who::Typed, &text);
         if self.ui.state != "speaking" && self.ui.state != "working" {
             self.set_state("thinking");
         }

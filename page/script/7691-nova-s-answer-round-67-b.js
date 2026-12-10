@@ -118,7 +118,7 @@ function ansField(){
     if(e.key!=='Enter'||e.isComposing||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
     e.preventDefault();e.stopPropagation();
     if(!inp.value.trim())return;
-    nsTypeField(inp,{onDone:ansFieldDone}).catch(()=>{});
+    nsTypeField(inp,{onDone:ansFieldDone,ev:e}).catch(()=>{});
   });
   return ANS.field=l;
 }
@@ -211,12 +211,16 @@ function ansHl(b,k){
   for(const e of b.querySelectorAll('.ns-an-s li'))e.classList.toggle('hl',e.dataset.src===k);
   for(const e of b.querySelectorAll('.ns-an-c'))e.classList.toggle('hl',e.dataset.n===k);
 }
-/* a pill's words go into the talk (the outcome's toast is nsTypeToNova's); the pill stays off until Rust answered, so
-   a second click never sends them twice */
-function ansAsk(t,btn){
+/* a pill's words go into the talk (the outcome's toast is nsTypeToNova's); the pill stays off until the line went or
+   is gone: Rust's answer, or for a queued line Rust's 'typed' event (nsTypedDone's onDone, also at the talk's end), so
+   a second click never sends them twice (Rust would replace the first line with it). ev: the click (a press the page
+   made itself sends nothing) */
+function ansAsk(t,btn,ev){
   if(ANS.asking.has(t))return;
   ANS.asking.add(t);if(btn)btn.disabled=true;
-  nsTypeToNova(t).catch(()=>{}).finally(()=>{ANS.asking.delete(t);if(btn?.isConnected)btn.disabled=false;nsPaintSoon('answer');});
+  let over=false;
+  const done=()=>{if(over)return;over=true;ANS.asking.delete(t);if(btn?.isConnected)btn.disabled=false;nsPaintSoon('answer');};
+  nsTypeToNova(t,null,done,ev??null).then(out=>{if(out!=='queued')done();},done);
 }
 /* the card's clicks and hovers (once per card body; the field has its own keys, ansField) */
 function ansWire(b){
@@ -242,7 +246,7 @@ function ansWire(b){
       return;
     }
     if(k==='open'){const s=x.src[+btn.dataset.n-1];if(s?.uri)nsOpenSource(s.uri,'answer');return;}
-    if(k==='next'){const t=x.next[+btn.dataset.n];if(t)ansAsk(t,btn);return;}
+    if(k==='next'){const t=x.next[+btn.dataset.n];if(t)ansAsk(t,btn,e);return;}
     if(k==='copy'){
       try{navigator.clipboard?.writeText(ansCopy(x)).catch(()=>{});}catch{}
       btn.classList.add('ok');btn.innerHTML=ANS_IC.ok+'<span>Copied</span>';

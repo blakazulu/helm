@@ -114,6 +114,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 
 ### Fixed
 
+- Nova's answer card: only you can send a follow-up now. Nova can no longer type into "Ask a follow-up" or press one of her suggested follow-ups herself, so her own words can never reach her as yours. A suggested follow-up you click also stays off until Nova got it, so a second click can no longer send it twice.
 - The preview window that opens by itself when Claude saves a mockup is now the same window the mockup button in a Claude window's title bar opens: the whole mockups folder with the round chooser, the new round shown, Send to Claude pinned at the bottom of the strip, covering the board. It used to open on the new round's own folder only, without the round chooser, and the next round opened yet another window.
 - A dev server you stop (from its card, the Servers tab, the project's right-click menu or by asking Nova) no longer stays listed as running with its port in the sidebar. Helm now checks the ports again right after the stop.
 - Opening a file again right after closing its window (within the window's short fade) now opens it. Helm used to bring back the window that was closing, so nothing showed.

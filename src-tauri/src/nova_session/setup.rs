@@ -70,6 +70,8 @@ pub(super) fn remember(recent: &mut VecDeque<(&'static str, String)>, who: Who, 
     let label = match who {
         Who::Heard => "User",
         Who::Said => "Nova",
+        // a typed line (TYPED_PREFIX in the live talk) stays the user's, and typed
+        Who::Typed => "User typed",
     };
     recent.push_back((label, line));
     while recent.len() > CONTEXT_LINES {

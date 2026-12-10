@@ -111,11 +111,14 @@ function nsTypeSay(outcome){
    so with a 'typed' event), busy (a sample holds the talk, a goodbye is under way, the text rung, no answer), none (no
    talk, or it ended while Rust answered), demo, empty. Sent and queued show it as the user's words (caption and What
    Nova did); busy, none and demo toast why. Never novaHeard: typed words are no spoken approval. el, onDone: the
-   field it came from and its callback (nsTypeField); a queued line marks el sending until Rust's 'typed' event */
-async function nsTypeToNova(text,el=null,onDone=null){
+   field it came from and its callback (nsTypeField); a queued line marks el sending until Rust's 'typed' event.
+   ev: the key or click that sent it; a line that comes from Nova's own press or typing (NOVA.pressing, or an event
+   the page made itself: not isTrusted) is never sent as the user's typed words: busy, nothing goes to Rust */
+async function nsTypeToNova(text,el=null,onDone=null,ev=null){
   const t=[...String(text??'').trim()].slice(0,NS_TYPE_MAX).join(''),chars=[...t].length;
-  let out;
+  let out,mine=false;
   if(!t)out='empty';
+  else if(NOVA.pressing||(ev&&!ev.isTrusted)){out='busy';mine=true;}
   else if(!IN_TAURI)out='demo';
   else if(!NOVA.live)out='none';
   else{
@@ -132,7 +135,7 @@ async function nsTypeToNova(text,el=null,onDone=null){
     novaCaption(t,'You');
   }
   const say=nsTypeSay(out);if(say)toast(say,4000);
-  log.info('nova','typed',{outcome:out,chars});
+  log.info('nova','typed',mine?{outcome:out,chars,why:'not the user'}:{outcome:out,chars});
   if(out==='queued'){
     if(el){el.classList.add('sending');el.readOnly=true;el.setAttribute('aria-busy','true');}
     NT.wait.push({el,text:String(text??''),onDone});
@@ -149,13 +152,14 @@ async function nsTypeToNova(text,el=null,onDone=null){
    meanwhile: any other value is the text itself or the user's own edit, which is never overwritten). o.onDone(word):
    called once with the final word, never with text: sent, dropped (a queued line that did not go, also at the
    talk's end), busy, none, demo or empty; so a card need not read classes. Keeping the same field element when the
-   card rebuilds is the card's job: a field taken out of the page is settled all the same, unseen. */
+   card rebuilds is the card's job: a field taken out of the page is settled all the same, unseen. o.ev: the key that
+   sent it (nsTypeToNova's ev). */
 async function nsTypeField(el,o={}){
   const done=typeof o.onDone==='function'?o.onDone:null;
   if(!el||el.classList.contains('sending')||el.dataset.typing){done?.('busy');return'busy';}
   const text=el.value;
   el.dataset.typing='1';
-  let out;try{out=await nsTypeToNova(text,el,done);}finally{delete el.dataset.typing;}
+  let out;try{out=await nsTypeToNova(text,el,done,o.ev??null);}finally{delete el.dataset.typing;}
   if(out==='sent'&&el.value===text)el.value='';
   if(out!=='queued')done?.(out);
   return out;

@@ -247,6 +247,9 @@ const NOVA_PRESS_NEVER=[
   {sel:'#root-in',type:true,why:'Nova works only inside the sidebar folder; only you change the folder.'},
   /* the file editor: typing would replace the whole file */
   {sel:'.ed textarea',type:true,why:'Nova never types into the file editor. Ask Claude to change the file.'},
+  /* the answer card's follow-up field and Nova's suggested follow-ups: what they send reaches Nova as the user's own
+     typed words, so Nova never types into the field nor presses a pill (nsTypeToNova refuses such events too) */
+  {sel:'input[data-key="nova.ask"],.ns-an-sug button',why:"Those are the user's typed words to Nova; only the user types or picks them."},
   /* Helm's question for Shift+Delete: Nova never deletes for good */
   {test:el=>!!el.closest('.dlg')&&/permanently|for good/i.test(el.textContent),why:'Nova never deletes for good.'}];
 const NOVA_PRESS_ASK=[

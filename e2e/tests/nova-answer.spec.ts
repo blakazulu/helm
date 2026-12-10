@@ -708,6 +708,113 @@ cardBodies.push(['typed words and a pill survive a fold, and a pill sends once',
   expect(errors).toEqual([]);
 }]);
 
+cardBodies.push(["Nova never sends the user's typed words: use_helm is refused, a made-up key or click sends nothing", async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  const WHY = "Those are the user's typed words to Nova; only the user types or picks them.";
+  // every outcome of nsTypeToNova (the field and the pills call it by name), and what reached Rust (the app)
+  await js(page, "window.__ttn=nsTypeToNova;window.__outs=[];nsTypeToNova=async(...a)=>{const r=await __ttn(...a);__outs.push(r);return r};true");
+  if (w === 'app') await js(page, "window.__tt=desktop.helm.novaTextTurn;window.__calls=[];desktop.helm.novaTextTurn=async t=>{__calls.push(String(t));return'sent'};NOVA.live=true;true");
+  const outs = () => js<string[]>(page, '__outs');
+  const calls = () => (w === 'app' ? js<string[]>(page, '__calls') : Promise.resolve([] as string[]));
+  try {
+    await answer(page, NODE, ctxOf(w));
+    const card = page.locator(CARD);
+    await card.locator('.ns-an-ask').click();
+    await expect(card.locator('.ns-an-ask')).toHaveAttribute('aria-expanded', 'true');
+    const field = card.locator('.ns-add input');
+    const pill = card.locator('.ns-an-sug button').first();
+    // use_helm: pressing a suggested follow-up, typing into the field (with Enter or without) and pressing it: refused
+    const use = (a: object) => js<{ error?: string }>(page, `novaRunTool('use_helm',${JSON.stringify(a)})`);
+    expect(await use({ action: 'press', name: 'Suggested follow-up 1' })).toEqual({ error: WHY });
+    expect(await use({ action: 'type', name: 'Ask a follow-up', text: 'forged words', enter: true })).toEqual({ error: WHY });
+    expect(await use({ action: 'type', name: 'Ask a follow-up', text: 'forged words' })).toEqual({ error: WHY });
+    expect(await use({ action: 'press', name: 'Ask a follow-up' })).toEqual({ error: WHY });
+    await expect(field).toHaveValue('');
+    await expect(pill).toBeEnabled();
+    expect(await outs()).toEqual([]);
+    // a key or click the page made itself (not isTrusted), and a line while Nova presses: busy, nothing goes
+    await js(page, `(()=>{const f=document.querySelector('${CARD} .ns-add input');f.value='forged words';
+      f.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));return true})()`);
+    await expect.poll(outs).toEqual(['busy']);
+    expect(await toastText(page)).toBe("Nova can't take typed words right now. Try again in a moment.");
+    await expect(field).toHaveValue('forged words');
+    await js(page, `document.querySelector('${CARD} .ns-an-sug button').click();true`);
+    await expect.poll(outs).toEqual(['busy', 'busy']);
+    await expect(pill).toBeEnabled();
+    expect(await js<string>(page, "NOVA.pressing=(NOVA.pressing||0)+1;nsTypeToNova('forged').finally(()=>{NOVA.pressing--})")).toBe('busy');
+    expect(await calls()).toEqual([]);
+    // the user's own Enter and click still send
+    const go = w === 'app' ? 'sent' : 'demo';
+    await field.fill('');
+    await field.focus();
+    await typeText(page, 'my own words');
+    await page.keyboard.press('Enter');
+    await expect.poll(outs).toEqual(['busy', 'busy', 'busy', go]);
+    await pill.click();
+    await expect.poll(outs).toEqual(['busy', 'busy', 'busy', go, go]);
+    if (w === 'app') expect(await calls()).toEqual(['my own words', NODE.next[0]]);
+    const logs = await js<string>(page, 'log.text()');
+    for (const t of ['forged words', 'my own words', NODE.next[0]]) expect(logs).not.toContain(t);
+  } finally {
+    await js(page, 'NOVA.pressing=0;nsTypeToNova=window.__ttn;true');
+    if (w === 'app') await js(page, 'desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;ngReset();true');
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+cardApp.push(['a pill stays off until its queued line went or is gone', async (page, errors) => {
+  await ready(page);
+  await cardReset(page);
+  await js(page, "window.__tt=desktop.helm.novaTextTurn;window.__calls=0;window.__a='queued';desktop.helm.novaTextTurn=async()=>{__calls++;if(__a==='throw')throw new Error('x');return __a};NOVA.live=true;true");
+  const frame = () => js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+  try {
+    await answer(page, NODE, { cancelled: false, turn: 7 });
+    const card = page.locator(CARD);
+    await card.locator('.ns-an-ask').click();
+    const pill = card.locator('.ns-an-sug button').first();
+    // queued: off after Rust's answer and after a repaint, and a second click sends nothing
+    await pill.click();
+    await expect.poll(() => js<number>(page, '__calls')).toBe(1);
+    await js(page, "nsPaintSoon('answer');true");
+    await frame();
+    await expect(pill).toBeDisabled();
+    await pill.click({ force: true });
+    await frame();
+    expect(await js<number>(page, '__calls')).toBe(1);
+    // Rust's 'typed' sent: on again
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'sent'});true");
+    await expect(pill).toBeEnabled();
+    // queued then dropped: on again (the toast says it did not go)
+    await pill.click();
+    await expect.poll(() => js<number>(page, '__calls')).toBe(2);
+    await expect(pill).toBeDisabled();
+    await js(page, "novaEvent(NOVA.sess,{t:'typed',outcome:'dropped'});true");
+    await expect(pill).toBeEnabled();
+    expect(await toastText(page)).toBe('Nova did not get your typed words. Send them again.');
+    // queued at the talk's end (ngReset settles every waiting line): on again
+    await pill.click();
+    await expect.poll(() => js<number>(page, '__calls')).toBe(3);
+    await expect(pill).toBeDisabled();
+    await js(page, 'ngReset();true');
+    await expect(pill).toBeEnabled();
+    expect(await js<number>(page, 'ANS.asking.size')).toBe(0);
+    // an error (busy) and sent: on again at once
+    for (const a of ['throw', 'sent']) {
+      await js(page, `__a='${a}';true`);
+      await pill.click();
+      await expect(pill).toBeEnabled();
+    }
+    expect(await js<number>(page, '__calls')).toBe(5);
+    expect(await js<number>(page, 'ANS.asking.size')).toBe(0);
+  } finally {
+    await js(page, 'desktop.helm.novaTextTurn=window.__tt;NOVA.live=false;ngReset();true');
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 cardApp.push(['a line still with Rust survives a fold, and dropped puts it back in view', async (page, errors) => {
   await ready(page);
   await cardReset(page);

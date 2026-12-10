@@ -196,9 +196,10 @@ function newsPaint(b){
   root.style.setProperty('--fs',String(NEWS_SIZES[NEWS.size]));
   root.classList.toggle('reading',NEWS.reading);
   root.querySelector('.ns-nw-un').textContent=newsUnread()+' unread';
+  /* a topic pill is named by its number (Topic 1...), never by Nova's topic text; its visible text is the topic */
   root.querySelector('.ns-nw-tp').replaceChildren(...['All',...tops].map((t,i)=>{
     const p=ansEl('button',t===NEWS.sec?'on':null,t);p.type='button';p.dataset.nw='sec';p._tp=t;p.setAttribute('dir','auto');
-    p.setAttribute('aria-label',i?'Topic '+t:'All topics');p.setAttribute('aria-pressed',String(t===NEWS.sec));return p;}));
+    p.setAttribute('aria-label',i?'Topic '+i:'All topics');p.setAttribute('aria-pressed',String(t===NEWS.sec));return p;}));
   const ul=root.querySelector('.ns-nw-ul'),top=ul.scrollTop;
   ul.replaceChildren(...l.map(newsRow));
   ul.scrollTop=top;

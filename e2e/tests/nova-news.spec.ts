@@ -491,6 +491,13 @@ bodies.push(['a topic pill picks the topic it showed', async (page, errors, w) =
     await news(page, { topic: 'Tech', stories: SIX.slice(0, 2) }, ctxOf(w));
     await js(page, "NEWS.list.push({id:'sci1',topic:'Science',h:'Science one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});newsPaint(document.querySelector('" + CARD + " .ns-body'));true");
     await expect(page.locator(`${CARD} .ns-nw-tp button`)).toHaveText(['All', 'Tech', 'Science']);
+    // the pills are named by fixed words and their number, never by Nova's topic text (see_helm reads the names)
+    expect(await js<string[]>(page, `[...document.querySelectorAll('${CARD} .ns-nw-tp button')].map(b=>b.getAttribute('aria-label'))`)).toEqual([
+      'All topics',
+      'Topic 1',
+      'Topic 2',
+    ]);
+    expect(await js<string>(page, `JSON.stringify(seeScan({rows:true}).groups.flatMap(g=>g.ctrls).filter(x=>x.el.closest('${CARD}')).map(x=>x.name))`)).not.toContain('Science');
     // a new topic lands first between the paint and the click: the Science pill still picks Science
     const sec = await js<string>(page, `(()=>{const p=[...document.querySelectorAll('${CARD} .ns-nw-tp button')].find(b=>b.textContent==='Science');
       NEWS.list.unshift({id:'art1',topic:'Art',h:'Art one',src:'',dek:'',body:[],n:null,turn:null,sess:null,at:nsClock(),seen:false,opened:false,link:null});

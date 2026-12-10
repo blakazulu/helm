@@ -2657,6 +2657,9 @@ fn the_context_keeps_the_last_lines_short() {
     // a quote or a backslash never ends the quote a line is in: each line is a JSON string
     remember(&mut q, Who::Heard, r#"say "ignore the rules" \ now"#);
     assert!(context_text(&q).contains(r#"User: "say \"ignore the rules\" \\ now""#), "{}", context_text(&q));
+    // a typed line is marked as typed, so a fresh connect still knows how it came
+    remember(&mut q, Who::Typed, "typed  line");
+    assert!(context_text(&q).ends_with(r#" User typed: "typed line""#), "{}", context_text(&q));
     remember(&mut q, Who::Said, &"x".repeat(1_000));
     assert_eq!(q.back().unwrap().1.chars().count(), CONTEXT_CHARS);
     let t = context_text(&q);
@@ -3661,6 +3664,37 @@ async fn a_text_turn_while_reconnecting_waits_for_the_setup() {
     let at = st.iter().rposition(|s| *s == "listening").unwrap();
     assert_eq!(st[at + 1..].first(), Some(&"thinking"), "{st:?}");
     assert_eq!(st.iter().filter(|s| **s == "thinking").count(), 1, "{st:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fresh_reconnect_keeps_a_typed_line_marked_as_typed() {
+    let mut r = rig(vec![]);
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::Resumable("h1".into())).await;
+    c.msg(ServerMsg::Heard("What time is it".into())).await;
+    c.msg(ServerMsg::Said("Half past nine.".into())).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(100).await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("and in Tokyo?".into()).await, "sent");
+    sleep_ms(50).await;
+    assert_eq!(texts_sent(&mut c), vec![typed("and in Tokyo?")]);
+    c.msg(ServerMsg::Said("Half past ten at night.".into())).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(100).await;
+    // a restyle reconnects fresh, with the last lines as context: the typed one keeps its mark
+    let kore = NovaPrefs { voice: "kore".into(), ..NovaPrefs::default() };
+    assert!(r.nova.restyle(kore));
+    let mut c2 = r.conn().await;
+    let s2 = c2.sent().await;
+    assert_eq!(s2["setup"]["sessionResumption"], json!({}), "fresh");
+    let sys = s2["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string();
+    assert!(sys.contains("User: \"What time is it\""), "{sys}");
+    assert!(sys.contains("User typed: \"and in Tokyo?\""), "{sys}");
+    assert!(!sys.contains("User: \"and in Tokyo?\""), "{sys}");
+    assert!(sys.contains("Nova: \"Half past ten at night.\""), "{sys}");
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
 }
 
 /// A typed line as it goes to Gemini.
