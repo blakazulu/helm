@@ -248,17 +248,20 @@ function nsPlaceTab(){
 }
 
 /* ---- repaints: one frame for every kind that changed (the chip's label, tip and touches; the open card's meta and
-   body) ---- */
+   body), then one layout of the cards ---- */
 function nsPaintSoon(kind){
   NS.dirty.add(kind);
   if(NS.raf)return;
   NS.raf=requestAnimationFrame(()=>{
     NS.raf=0;const ks=[...NS.dirty];NS.dirty.clear();
+    let cards=false;
     for(const k of ks){
       const c=NS.chips.get(k),def=NS_KINDS[k];if(!c||!def)continue;
       nsPaintChip(c);
-      if(c.card)nsCardPaint(c);
+      if(c.card){nsCardPaint(c);cards=true;}
     }
+    /* a card whose content grew or shrank: placed again, so it stays inside the board (Review Focus 1) */
+    if(cards)nsLayout();
   });
 }
 

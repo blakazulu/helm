@@ -78,7 +78,9 @@ function nsOpen(kind,o={}){
   let c=NS.chips.get(kind);
   if(!c)c=nsChip(kind,{asked:true});
   if(!c)return;
-  c.closing=0;c.btn.classList.remove('new');c.unseen=false;
+  /* opened again while its Close was shrinking the chip: the chip stays, whole */
+  if(c.closing){c.closing=0;c.shrink?.cancel();c.shrink=null;}
+  c.btn.classList.remove('new');c.unseen=false;
   if(c.card){nsFront(c.card);if(o.fresh)nsFresh(c.card);if(o.focus)c.card.focus({preventScroll:true});return;}
   const el=nsCardEl(c);c.card=el;
   nsCardPaint(c);nsFront(el);
@@ -169,6 +171,8 @@ function nsLayout(){
   /* the user's cards go exactly where they put them, shrunk and clamped to the board */
   for(const c of open){
     const el=c.card,g=S.geo[c.kind];el.querySelector('.fold svg').style.transform=`rotate(${fr}deg)`;
+    /* a card being moved or resized stays under the pointer: only an obstacle */
+    if(el.classList.contains('lift')||el.classList.contains('sizing')){obst.push({l:c.px,t:c.py,r:c.px+el.offsetWidth,b:c.py+el.offsetHeight});continue;}
     if(!g){el.style.width=Math.round(Math.min(Math.max((NS_KINDS[c.kind].w||300)*k,minW),maxW(c)))+'px';el.style.height='';auto.push(c);continue;}
     el.style.width=Math.round(Math.min(Math.max(g.w,minW),maxW(c)))+'px';
     if(g.h){el.style.height=Math.round(Math.min(Math.max(g.h,minH),maxH))+'px';el.style.maxHeight='none';}
@@ -245,8 +249,9 @@ function nsKeepGeo(kind,patch){
 function nsMove(c,e){
   const el=c.card;let x0,y0;
   nsTrack(e,{start(){el.classList.remove('placed');el.classList.add('lift');x0=c.px;y0=c.py;},
-    move(dx,dy){const {w,h}=nsDims();nsSetPos(c,clamp(0,x0+dx,Math.max(0,w-el.offsetWidth)),clamp(0,y0+dy,Math.max(0,h-el.offsetHeight)));},
-    end(){el.classList.remove('lift');el.classList.add('placed');nsKeepGeo(c.kind,{x:c.px,y:c.py,w:el.offsetWidth});nsLayout();
+    /* a card folded or closed during the drag (the talk ended, Nova, an Esc) ends it quietly */
+    move(dx,dy){if(c.card!==el)return;const {w,h}=nsDims();nsSetPos(c,clamp(0,x0+dx,Math.max(0,w-el.offsetWidth)),clamp(0,y0+dy,Math.max(0,h-el.offsetHeight)));},
+    end(){el.classList.remove('lift');if(c.card!==el)return;el.classList.add('placed');nsKeepGeo(c.kind,{x:c.px,y:c.py,w:el.offsetWidth});nsLayout();
       log.info('nova','surface',{what:'moved',kind:nsKindLog(c.kind)});}});
 }
 /* from any edge or corner, within 250 to 680 (the kind's maximum) by at least 140, never past the board: a card
@@ -255,6 +260,7 @@ function nsResize(c,d,e){
   const el=c.card;let r0;
   nsTrack(e,{th:1,start(){el.classList.remove('placed');el.classList.add('sizing');r0={x:c.px,y:c.py,w:el.offsetWidth,h:el.offsetHeight};},
     move(dx,dy){
+      if(c.card!==el)return;
       const W=nsDims(),k=nsK(),maxW=Math.max(40,Math.min((NS_KINDS[c.kind]?.maxw||NS_MAXW)*k,W.w-16)),maxH=Math.max(40,W.h-16);
       const minW=Math.min(NS_MINW*k,maxW),minH=Math.min(NS_MINH*k,maxH);let {x,y,w,h}=r0;
       if(d.includes('e')){w=clamp(minW,r0.w+dx,maxW);x=Math.min(r0.x,W.w-w);}
@@ -264,7 +270,7 @@ function nsResize(c,d,e){
       el.style.width=Math.round(w)+'px';
       if(/[ns]/.test(d)){el.style.height=Math.round(h)+'px';el.style.maxHeight='none';}
       nsSetPos(c,Math.max(0,x),Math.max(0,y));},
-    end(){el.classList.remove('sizing');el.classList.add('placed');
+    end(){el.classList.remove('sizing');if(c.card!==el)return;el.classList.add('placed');
       nsKeepGeo(c.kind,{x:c.px,y:c.py,w:el.offsetWidth,...(/[ns]/.test(d)?{h:el.offsetHeight}:{})});nsLayout();
       log.info('nova','surface',{what:'resized',kind:nsKindLog(c.kind)});}});
 }

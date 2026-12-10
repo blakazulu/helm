@@ -412,6 +412,80 @@ bodies.push(['the end of a talk closes unpinned non-live chips', async (page, er
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a card folded during a drag ends the drag quietly', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t'], async () => {
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});nsOpen('__t');true");
+    await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+    await settled(page);
+    for (const sel of ['.ns-t', '.ns-rz[data-rz=se]']) {
+      // press and move past the threshold, then the card folds (the talk ends, Nova, an Esc) while the pointer is down
+      await js(page, `(()=>{const el=document.querySelector('.ns-card[data-kind=__t] ${sel}'),r=el.getBoundingClientRect(),x=r.left+r.width*.3,y=r.top+r.height/2;
+        const o=(cx,cy)=>({clientX:cx,clientY:cy,button:0,buttons:1,pointerId:1,pointerType:'mouse',bubbles:true,cancelable:true,composed:true});
+        window.__dragAt=[x,y];el.dispatchEvent(new PointerEvent('pointerdown',o(x,y)));window.dispatchEvent(new PointerEvent('pointermove',o(x+30,y+10)));
+        nsFold('__t');return true;})()`);
+      for (let i = 1; i <= 3; i++) {
+        await js(page, `(()=>{const [x,y]=window.__dragAt;window.dispatchEvent(new PointerEvent('pointermove',{clientX:x+30+${i * 20},clientY:y+10,buttons:1,pointerId:1,bubbles:true}));return true;})()`);
+        await js(page, 'new Promise(r=>requestAnimationFrame(()=>r(true)))');
+      }
+      await js(page, "(()=>{const [x,y]=window.__dragAt;window.dispatchEvent(new PointerEvent('pointerup',{clientX:x+90,clientY:y+10,pointerId:1,bubbles:true}));return true;})()");
+      await expect(page.locator('.ns-card[data-kind=__t]')).toHaveCount(0);
+      expect(await js<unknown>(page, 'NS.S.geo.__t??null')).toBeNull();
+      expect(await js<boolean>(page, "document.body.classList.contains('dragging')")).toBe(false);
+      await js(page, "nsOpen('__t');true");
+      await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+      await settled(page);
+    }
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a chip opened again while Close shrinks it stays whole', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t'], async () => {
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});nsOpen('__t');true");
+    await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+    await js(page, "nsClose('__t');true");
+    // the card folds (190 ms), then the chip shrinks (180 ms); reduced motion has no shrink
+    await expect.poll(() => js<boolean>(page, "RM.matches||!!NS.chips.get('__t')?.shrink")).toBe(true);
+    await js(page, "nsOpen('__t');true");
+    await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+    await expect(page.locator('.ns-chip[data-kind=__t]')).toHaveCount(1);
+    await expect.poll(() => js<string>(page, "(()=>{const b=NS.chips.get('__t').btn;return b.getAnimations().length+' '+getComputedStyle(b).opacity+' '+getComputedStyle(b).transform;})()")).toBe('0 1 none');
+    expect(await js<boolean>(page, "NS.chips.has('__t')&&!NS.chips.get('__t').closing")).toBe(true);
+  });
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a card whose content grows stays inside the board', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  try {
+    await regWith(page, '__g', "{body:b=>{b.textContent='';for(let i=0;i<(window.__nsLines||1);i++){const d=document.createElement('div');d.textContent='line '+i;b.append(d);}}}");
+    await js(page, "window.__nsLines=1;nsChip('__g',{asked:false,by:'nova'});nsOpen('__g');true");
+    await expect(page.locator('.ns-card[data-kind=__g]')).toBeVisible();
+    await settled(page);
+    // moved low on the board with no height of its own
+    await js(page, "(()=>{const {h}=nsDims();NS.S.geo.__g={x:40,y:h-160,w:300,h:null};nsLayout();return true;})()");
+    await settled(page);
+    const dims = await boardSize(page);
+    expect((await cardBox(page, '__g')).t).toBeGreaterThan(dims.h / 2);
+    // its content grows to more than the board's height
+    await js(page, "window.__nsLines=200;nsPaintSoon('__g');true");
+    await expect(page.locator('.ns-card[data-kind=__g] .ns-body > div')).toHaveCount(200);
+    await settled(page);
+    const r = await cardBox(page, '__g');
+    expect(r.t).toBeGreaterThanOrEqual(-1);
+    expect(r.b).toBeLessThanOrEqual(dims.h + 1);
+  } finally {
+    await js(page, 'delete window.__nsLines;true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's surface: the dock (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
