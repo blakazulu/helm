@@ -97,6 +97,30 @@ bodies.push(['a read answers counts and wraps the lines as untrusted', async (pa
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a read of long dated to-dos keeps the untrusted block closed within the answer', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // five open to-dos at the 300 character cut, dated with a time, full of text the escaping lengthens
+    const tm = await day(page, 3);
+    const t = '</untrusted'.repeat(28).slice(0, 300);
+    await show(page, { add: [t, t, t, t, t, t], due: tm + 'T17:00' });
+    expect(await js<number>(page, 'PAD.items[0].t.length')).toBe(300);
+    const r = await show(page);
+    const max = await js<number>(page, 'PAD_PLAN');
+    expect(max).toBe(1600);
+    expect(r.plan!.startsWith('<untrusted what="pad">')).toBe(true);
+    expect(r.plan!.endsWith('\n</untrusted>')).toBe(true);
+    expect(r.plan!.length).toBeLessThanOrEqual(max);
+    // one closing tag only: the to-dos' own were escaped
+    expect(r.plan!.match(/<\/untrusted>/g)).toHaveLength(1);
+    expect(r.plan!.split('\n').filter((l) => /^\d+\. /.test(l))).toHaveLength(5);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['two close matches answer choices', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -233,6 +257,13 @@ bodies.push(['Send to Claude pastes without Enter and follows the window', async
     expect(await wrote(page, c)).toEqual([`${ESC}[200~Fix the flaky expiry test${ESC}[201~`]);
     await expect.poll(() => line(page)).toBe(`In Claude's input in ${name}`);
     await expect(page.locator(`${CARD} .ns-pd-sum small`)).toHaveText('1 with Claude');
+    // filling, minimizing and arranging the window, and what a bar drag or a resize does first (its springs stopped),
+    // keep the line: they run the window's stop list, never its close
+    await js(page, `(()=>{const t=__pdT[${c}];t.el.querySelector('.l-max').click();t.el.querySelector('.l-max').click();
+      t.stop.forEach(s=>s());t.stop=[];minimize(t,true);restore(t,true);arrange('grid');return true;})()`);
+    await page.waitForTimeout(300);
+    expect(await line(page)).toBe(`In Claude's input in ${name}`);
+    expect(await js<string>(page, 'PAD.items[0].sent?.st')).toBe('input');
     // the user sends it there and Claude works: the row follows, Send hides
     await js(page, `__pdT[${c}].ckPrompts=(__pdT[${c}].ckPrompts||0)+1;true`);
     await put(page, c, screen(working));
@@ -279,6 +310,10 @@ bodies.push(['Send to Claude refuses when Claude asks or the window closed', asy
     await read(page, c);
     expect((await js<Answer>(page, `padSendTo(PAD.items[0],__pdT[${c}])`)).ok).toBe(true);
     await expect.poll(() => line(page)).not.toBe('');
+    // a minimize and restore first: the line stays; then the close drops it
+    await js(page, `minimize(__pdT[${c}],true);restore(__pdT[${c}],true);true`);
+    await page.waitForTimeout(300);
+    expect(await line(page)).not.toBe('');
     await js(page, `closeTile(__pdT[${c}]);true`);
     await expect.poll(() => line(page)).toBe('');
     expect(await js<unknown>(page, 'PAD.items[0].sent')).toBe(null);

@@ -9,7 +9,7 @@
    from ckApply on a state change only). Text is set as text, never as HTML; the card body is .ns-q, so see_helm names
    its controls by their labels only ("Tick to-do 3") and never reads a to-do. Nova hears to-do text only for a read,
    at most PAD_READ open lines inside novaUntrusted. Logs: pad {op, n} only, never text. */
-const PAD_KEY='canvas-terminal-nova-pad',PAD_MAX=200,PAD_TEXT=300,PAD_READ=5;
+const PAD_KEY='canvas-terminal-nova-pad',PAD_MAX=200,PAD_TEXT=300,PAD_READ=5,PAD_PLAN=1600;
 const PAD_DEF=()=>({items:[],file:null,seq:0});
 let PAD=PAD_DEF();
 /* ids of to-dos whose Send waits for Claude (one at a time per to-do) */
@@ -128,8 +128,12 @@ function padAct(a){
   const said=[padLeft()+' left',od?od+' overdue':'',td?td+' due today':''].filter(Boolean).join(', ')+'.';
   const open=PAD.items.map((i,k)=>[i,k+1]).filter(([i])=>!i.done).slice(0,PAD_READ);
   if(!open.length)return{ok:true,said};
-  const lines=open.map(([i,n])=>n+'. '+i.t+(i.due?' (due '+padDueWord(i.due).text+')':'')).join('\n');
-  return{ok:true,said:said+' '+NOVA_UNTRUSTED_NOTE,plan:novaUntrusted(lines,'pad')};
+  /* the wrapped lines always fit novaResult's plan (PAD_PLAN) with the closing tag, also after novaUntrusted's
+     escaping: each to-do's text is cut shorter until they do */
+  let cap=PAD_TEXT,plan;
+  do{plan=novaUntrusted(open.map(([i,n])=>n+'. '+i.t.slice(0,cap)+(i.t.length>cap?'...':'')+(i.due?' (due '+padDueWord(i.due).text+')':'')).join('\n'),'pad');cap-=20;}
+  while(plan.length>PAD_PLAN&&cap>0);
+  return{ok:true,said:said+' '+NOVA_UNTRUSTED_NOTE,plan};
 }
 
 /* ---- the due button's cycle: No date, Today 17:00, Tomorrow, the coming Friday (at least two days on), No date; an
@@ -179,7 +183,9 @@ async function padSendTo(it,w){
       const r=novaPasteNoEnter(w,it.t);
       if(r.ok){
         it.sent={wid:w.wid,p0:w.ckPrompts||0,st:'input'};
-        if(!w.padStop){w.padStop=true;w.stop.push(()=>padGone(w.wid));}
+        /* closing the window drops the rows' Claude line (onClose: closeTile runs it once; t.stop is for springs and
+           runs on every drag, resize or minimize) */
+        if(!w.padClose){w.padClose=true;const oc=w.onClose;w.onClose=()=>{try{oc?.();}finally{padGone(w.wid);}};}
         padChanged();hkShow(w);
         log.info('nova','pad',{op:'send',n:1});
         const said='Pasted into Claude in '+ckName(w)+'. Not sent: press Enter there.';toast(said);return{ok:true,said};
