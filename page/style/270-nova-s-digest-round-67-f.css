@@ -66,5 +66,5 @@ button.ns-dg-tile:active{transform:scale(.97)}
 .ns-dg-ok span{unicode-bidi:plaintext}
 .ns-dg-ft{display:flex;align-items:center;gap:calc(8px*var(--s));margin-top:calc(10px*var(--s));padding-top:calc(8px*var(--s));border-top:.5px solid var(--hair);font-size:calc(10px*var(--k));color:var(--faint)}
 .ns-dg-ft span{flex:1;min-width:0}
-.ns-dg-ft .ns-dg-ib.on{color:#FFC83C;background:rgba(255,200,60,.13)}
+.ns-dg-ft .ns-dg-ib.on{color:var(--gold);background:rgba(255,200,60,.13)}
 @media (prefers-reduced-motion:reduce){.ns-dg-x,.ns-dg-tile{transition:none}.ns-dg-tile.hot::after{animation:none}button.ns-dg-tile:hover{transform:none}}

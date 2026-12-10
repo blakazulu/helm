@@ -51,11 +51,12 @@ function dgAgent(t,kind){
     return dgPush(e,!!a.muted);
   }catch(err){log.warn('nova','digest failed',{reason:err?.message??String(err)});return null;}
 }
-/* the question with this key was answered: its newest ask row of the window is marked (ckAnswer, Helm's own answer) */
+/* the question with this key was answered: its newest ask row of the window is marked (ckAnswer, Helm's own answer);
+   only a mark that changed repaints the digest (its tiles, and the row's buttons go) */
 function dgAnswered(t,key){
   try{
     if(!key)return;const h=dgHash(key),e=DG.ev.find(x=>x.k==='ask'&&x.wid===t.wid&&x.askH===h);
-    if(e&&!e.answered)e.answered=true;
+    if(e&&!e.answered){e.answered=true;if(NS.chips.has('digest'))nsPaintSoon('digest');}
   }catch(err){log.warn('nova','digest failed',{reason:err?.message??String(err)});}
 }
 /* the cockpit's state change (ckApply; prevKey the question's key read before this screen cleared it): only straight
@@ -63,6 +64,9 @@ function dgAnswered(t,key){
    ended) cannot tell, so nothing is marked */
 function dgState(t,prev,st,prevKey){
   if(prev==='waiting'&&st==='working')dgAnswered(t,prevKey);
+  /* any other way a question left the screen (Esc, an interrupt, a close): an open digest card drops its buttons (a
+     state change only, never per output chunk) */
+  else if(prev==='waiting'&&NS.chips.get('digest')?.card)nsPaintSoon('digest');
 }
 /* a project's remote status read: CI or a deploy that ended (ok or fail) since the last read; the first read seeds; a
    read without CI or a deploy keeps the last state it had (DG_REM), so its return is no new event */
@@ -238,9 +242,20 @@ function dgPaint(b){
   b.querySelector('.ns-dg-g').replaceChildren(...DG_ORD.map(k=>dgTileEl(k,ev)));
   const x=b.querySelector('.ns-dg-x'),xi=b.querySelector('.ns-dg-xi');
   clearTimeout(b._dgT);
-  if(DG.open){xi.replaceChildren(...dgRowsEl(DG.open));x.classList.add('on');}
+  if(DG.open){dgFillRows(xi,DG.open);x.classList.add('on');}
   else{x.classList.remove('on');xi.replaceChildren();}
   dgFoot(b);
+}
+/* the rows of a tile into the open card; a question the user just answered here keeps its "You answered" box (it lives
+   in the open card's DOM only, never in the ring) while its row is shown and answered */
+function dgFillRows(xi,k){
+  const kept=new Map();
+  for(const q of xi.querySelectorAll('li[data-id]>.ns-dg-q'))if(q.querySelector('.ns-dg-ok'))kept.set(q.parentElement.dataset.id,q);
+  xi.replaceChildren(...dgRowsEl(k));
+  for(const [id,q] of kept){
+    const li=xi.querySelector(`li[data-id="${CSS.escape(id)}"]`),e=DG.ev.find(x=>String(x.id)===id);
+    if(li&&e?.answered&&!li.querySelector('.ns-dg-q'))li.append(q);
+  }
 }
 function dgFoot(b){
   b.querySelector('.ns-dg-ft span').textContent=DG_DONE[dgDone()]||DG_DONE.chime;
@@ -267,7 +282,7 @@ function dgOpenTile(b,k){
   for(const t of b.querySelectorAll('.ns-dg-tile')){const on=t.dataset.k===DG.open;t.classList.toggle('on',on);if(t.tagName==='BUTTON')t.setAttribute('aria-expanded',String(on));}
   clearTimeout(b._dgT);
   if(DG.open){
-    xi.replaceChildren(...dgRowsEl(DG.open));x.classList.add('on');
+    dgFillRows(xi,DG.open);x.classList.add('on');
     if(was&&!RM.matches)xi.animate([{opacity:0,transform:'translateY(-4px)'},{opacity:1,transform:'none'}],{duration:220,easing:NS_OUT});
   }else{x.classList.remove('on');if(RM.matches)xi.replaceChildren();else b._dgT=setTimeout(()=>{if(!DG.open)xi.replaceChildren();},380);}
   /* the card grew or shrank: placed again once the spring settled */
@@ -297,10 +312,12 @@ function dgAnswer(ev,btn){
   const said=btn.textContent;
   if(!ckTryAnswer(t,a.askKey,btn.dataset.text!=null?{text:btn.dataset.text}:{opt:btn.dataset.opt})){nsPaintSoon('digest');return;}
   e.seen=true;li.classList.add('seen');
-  /* until the card repaints from the ring (the row then reads Answered) */
+  /* kept while the card is open (dgFillRows); the row reads Answered */
   const ok=padEl('span','ns-dg-ok');ok.innerHTML=DG_IC.ok;const s=padEl('span',null,'You answered: '+said);s.setAttribute('dir','auto');ok.append(s);
   box.querySelector('.ns-dg-qb')?.replaceWith(ok);box.querySelector('.ns-dg-qn')?.remove();
   li.querySelector('.ns-dg-row')?.focus({preventScroll:true});
+  /* the tiles follow (the cockpit's answer marked the row: dgAnswered asked for this frame too) */
+  nsPaintSoon('digest');
   log.info('nova','digest',{op:'answered',n:1});
 }
 /* the card's clicks and keys (once per card body) */

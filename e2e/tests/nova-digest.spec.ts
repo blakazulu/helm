@@ -24,6 +24,7 @@ async function reset(page: Page) {
     if(globalThis.__dgLand0){dgLand=__dgLand0;delete globalThis.__dgLand0;}
     if(globalThis.__ckF0){ckFocus=__ckF0;delete globalThis.__ckF0;}
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
+    if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
     const c=NS.chips.get('digest');if(c){c.card?.remove();c.btn.remove();NS.chips.delete('digest');if(NS.el)nsRender();}return true;})()`);
 }
 /** The surface's clock moved to today at h:m local (NS.skew; reset puts it back). */
@@ -457,13 +458,108 @@ bodies.push(['an ask row refuses a changed question', async (page, errors) => {
     const i = await ownClaude(page);
     await asks(page, i, permission);
     const q = await askRow(page);
-    // another question on screen, not read yet: the cockpit reads it again on the click and refuses
+    // the card holds still from here (no repaint), so the click lands on the button drawn for the first question, whether
+    // or not the cockpit read the new screen before it (it refuses either way)
+    await js(page, "globalThis.__nps0=nsPaintSoon;nsPaintSoon=k=>{if(k!=='digest')__nps0(k);};true");
+    const old = await q.locator('[data-ck=answer][data-opt="2"]').elementHandle();
+    // another question on screen: the cockpit reads it again on the click and refuses
     await put(page, i, screen(editPermission));
-    await q.locator('[data-ck=answer][data-opt="2"]').click();
+    await old!.click();
     await expect.poll(() => js<string>(page, "document.querySelector('#toast').textContent")).toBe('The question changed. Read it again before answering');
     expect(await js<string[]>(page, `__dgT[${i}].sent`)).toEqual([]);
   } finally {
     await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['an answer in the card repaints its tiles and keeps the answered line', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    const q = await askRow(page);
+    await expect(card(page).locator('.ns-dg-tile[data-k=ask]')).toHaveClass(/\bhot\b/);
+    await q.locator('[data-ck=answer][data-opt="1"]').click();
+    await expect.poll(() => js<string[]>(page, `__dgT[${i}].sent`)).toContain('1');
+    // Claude goes on (so the question does not come back once the cockpit's quiet time ends)
+    await put(page, i, screen(working));
+    const tile = card(page).locator('.ns-dg-tile[data-k=ask]');
+    await expect(tile).not.toHaveClass(/\bhot\b/);
+    await expect(tile).toHaveAttribute('aria-label', 'Answered, 0');
+    await expect(card(page).locator('.ns-dg-row b')).toContainText('Answered');
+    await expect(card(page).locator('.ns-dg-ok')).toContainText('You answered: ');
+    await expect(card(page).locator('[data-ck=answer]')).toHaveCount(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['an answer typed in the terminal takes the buttons out of the open card', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await asks(page, i, permission);
+    const q = await askRow(page);
+    await expect(q.locator('[data-ck=answer]')).toHaveCount(3);
+    // straight from waiting into work, read through the cockpit's own path (ckApply)
+    await put(page, i, screen(working));
+    await expect.poll(() => read(page, i)).toBe('working');
+    await expect(card(page).locator('[data-ck=answer]')).toHaveCount(0);
+    await expect(card(page).locator('.ns-dg-q')).toHaveCount(0);
+    await expect(card(page).locator('.ns-dg-row b')).toContainText('Answered');
+    await expect(card(page).locator('.ns-dg-tile[data-k=ask]')).toHaveAttribute('aria-label', 'Answered, 0');
+    expect(await js<string[]>(page, `__dgT[${i}].sent`)).toEqual([]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the arrow keys move between the tiles and skip the dimmed ones', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // done, ask and deploy: Failed and CI changed are 0 (dimmed, no buttons)
+    await js(page, `(()=>{const now=nsClock();DG.from=now-60000;
+      dgPush({k:'done',at:now-3000,wid:-1,name:'x',src:'agent',dur:1000,answered:false},false);
+      dgPush({k:'ask',at:now-2000,wid:-2,name:'x',src:'agent',askH:dgHash('q'),answered:false},false);
+      dgPush({k:'deploy',at:now-1000,name:'x',ok:true,src:'remote',top:'x',answered:false},false);return true;})()`);
+    await openDigest(page);
+    const focused = () => js<string>(page, "document.activeElement?.getAttribute('aria-label')||''");
+    await card(page).locator('.ns-dg-tile[data-k=done]').focus();
+    await page.keyboard.press('ArrowRight');
+    expect(await focused()).toBe('Waiting for you, 1');
+    await page.keyboard.press('ArrowRight');
+    expect(await focused()).toBe('Deploys, 1');
+    await page.keyboard.press('ArrowRight');
+    expect(await focused()).toBe('All, 3');
+    // the end stays
+    await page.keyboard.press('ArrowRight');
+    expect(await focused()).toBe('All, 3');
+    // up a row: All to Waiting for you; down again
+    await page.keyboard.press('ArrowUp');
+    expect(await focused()).toBe('Waiting for you, 1');
+    await page.keyboard.press('ArrowDown');
+    expect(await focused()).toBe('All, 3');
+    // up from Deploys: Failed above it is dimmed and there is no row above that, so Deploys keeps the keys
+    await card(page).locator('.ns-dg-tile[data-k=deploy]').focus();
+    await page.keyboard.press('ArrowUp');
+    expect(await focused()).toBe('Deploys, 1');
+    // left from Deploys skips the dimmed CI changed
+    await page.keyboard.press('ArrowLeft');
+    expect(await focused()).toBe('Waiting for you, 1');
+    await page.keyboard.press('ArrowLeft');
+    expect(await focused()).toBe('Finished, 1');
+  } finally {
     await reset(page);
   }
   expect(errors).toEqual([]);
