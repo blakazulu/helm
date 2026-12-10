@@ -483,10 +483,12 @@ bodies.push(['a chip opened again while Close shrinks it stays whole', async (pa
   await withKinds(page, ['__t'], async () => {
     await js(page, "nsChip('__t',{asked:false,by:'nova'});nsOpen('__t');true");
     await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
+    // the card folds (190 ms), then the chip shrinks (180 ms); reduced motion has no shrink. The shrink is held where it
+    // starts (paused), so the open below always lands while it runs: a poll alone can miss a 180 ms window under load
+    await js(page, "(()=>{const b=NS.chips.get('__t').btn,an=b.animate;b.animate=function(...a){const x=an.apply(this,a);if(a[1]?.fill==='forwards'){x.pause();delete b.animate;}return x};return true})()");
     await js(page, "nsClose('__t');true");
-    // the card folds (190 ms), then the chip shrinks (180 ms); reduced motion has no shrink
-    await expect.poll(() => js<boolean>(page, "RM.matches||!!NS.chips.get('__t')?.shrink")).toBe(true);
-    await js(page, "nsOpen('__t');true");
+    await expect.poll(() => js<boolean>(page, "RM.matches||(NS.chips.get('__t')?.shrink?.playState==='paused'&&!!NS.chips.get('__t').closing)")).toBe(true);
+    await js(page, "delete NS.chips.get('__t')?.btn.animate;nsOpen('__t');true");
     await expect(page.locator('.ns-card[data-kind=__t]')).toBeVisible();
     await expect(page.locator('.ns-chip[data-kind=__t]')).toHaveCount(1);
     await expect.poll(() => js<string>(page, "(()=>{const b=NS.chips.get('__t').btn;return b.getAnimations().length+' '+getComputedStyle(b).opacity+' '+getComputedStyle(b).transform;})()")).toBe('0 1 none');
@@ -1041,8 +1043,8 @@ bodies.push(["the demo's talk played again never piles up its to-do and timer", 
     await run('time', { minutes: 10, label: 'Tea' });
     expect(await js<number>(page, 'PAD.items.length')).toBe(2);
     expect(await js<number>(page, 'TIME.timers.length')).toBe(2);
-    // the script's steps pass the mark
-    expect(await js<boolean>(page, "NOVA_DEMO.filter(s=>s.tool?.run).length===2&&/demo:true/.test(String(novaTick))")).toBe(true);
+    // the script's to-do and timer steps run for real (slice 2 added its answer and news steps) and pass the mark
+    expect(await js<boolean>(page, "['pad','time'].every(k=>NOVA_DEMO.some(s=>s.tool?.run&&(typeof s.tool.args==='function'?s.tool.args():s.tool.args).kind===k))&&/demo:true/.test(String(novaTick))")).toBe(true);
   } finally {
     await noKinds(page);
   }

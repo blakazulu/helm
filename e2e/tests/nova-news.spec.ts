@@ -376,12 +376,15 @@ bodies.push(['the reader the user is reading stays when the talk ends', async (p
     // an unfocused, unpinned reader closes at once
     await news(page, { topic: 'Tech', stories: SIX }, ctxOf(w));
     await expect(card).toHaveCount(1);
+    // the app keeps the stories of each show (up to NEWS_MAX); a replay of the demo's script replaces its own
+    const kept = await js<number>(page, 'NEWS.list.length');
+    expect(kept).toBe(w === 'app' ? 18 : 6);
     await js(page, 'document.activeElement?.blur();nsTalkEnded();true');
     expect(await js<string | null>(page, 'NS.held')).toBe(null);
     await expect(card).toHaveCount(0);
     await expect.poll(() => js<boolean>(page, "NS.chips.has('news')")).toBe(false);
     // the stories stay in memory
-    expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(kept);
   } finally {
     await winFocus(page, null);
     await js(page, `NOVA.live=${live0};true`);

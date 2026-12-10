@@ -306,11 +306,12 @@ const ctxOf = (w: World, turn = 7): Ctx => (w === 'demo' ? { cancelled: false, d
 /** show answer through the tool, as Nova calls it (open: she was asked to show it). */
 const answer = (page: Page, args: object | null, ctx: Ctx, open = true) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', ...(args ? { args: JSON.stringify(args) } : {}), ...(open ? { open: true } : {}) })},${JSON.stringify(ctx)})`);
-/** No answers, no chip or card, no sources. */
+/** No answers, no chip or card (also one still folding), no sources. */
 async function cardReset(page: Page) {
   await js(page, `(()=>{ngReset();ANS.list=[];ANS.at=-1;ANS.more=false;ANS.asking.clear();closeMenu(true);
     const f=ANS.field?.querySelector('input');if(f){f.value='';f.classList.remove('sending');f.readOnly=false;f.removeAttribute('aria-busy');}
-    const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');if(NS.el)nsRender();return true})()`);
+    const c=NS.chips.get('answer');c?.card?.remove();c?.btn.remove();NS.chips.delete('answer');
+    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();return true})()`);
 }
 const NODE = {
   q: 'what is the current Node LTS?',
@@ -660,7 +661,9 @@ cardApp.push(['an answer from an earlier talk keeps its own sources', async (pag
     await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     expect(await js<string[]>(page, 'ANS.list[0].src.map(s=>s.title)')).toEqual(before);
     expect(await js<string[]>(page, 'ANS.list[0].searched')).toEqual(['node lts']);
-    // the card still shows the old answer's sources
+    // the talk's end closed the card (not pinned); opened again, it still shows the old answer's sources
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await js(page, "nsOpen('answer');true");
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(3);
     // the control: an answer of the new talk's turn 7 takes them
     await answer(page, { q: 'new', a: 'New.' }, { cancelled: false, turn: 7 });
