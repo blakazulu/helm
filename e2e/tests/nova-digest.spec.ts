@@ -615,6 +615,90 @@ bodies.push(["a closed window's question no longer counts or pulses; its row sta
   expect(errors).toEqual([]);
 }]);
 
+/** The real ckApply on a parse of `sample` (Claude Code's screen as the cockpit reads it) with fields replaced: what
+ * the hooks or the mod make of a screen (the terminal itself is left as it is). Returns the state. */
+const applyAs = (page: Page, i: number, sample: string, extra: string) =>
+  js<string>(page, `(()=>{const t=__dgT[${i}];ckApply(t,{...AGP.screen(${JSON.stringify(lines(sample))}),...${extra}});return t.ag.st;})()`);
+const waitTile = (page: Page) => card(page).locator('.ns-dg-tile[data-k=ask]');
+
+bodies.push(["the hooks' placeholder replaced by the menu while it waits: the same ask, still counted, answered with the live key", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await put(page, i, screen(working));
+    await expect.poll(() => read(page, i)).toBe('working');
+    // waiting with no question read yet (as the hooks' permission before the menu shows): the placeholder's key
+    expect(await applyAs(page, i, permission, '{ask:null}')).toBe('waiting');
+    expect(await js<string>(page, `__dgT[${i}].ag.ask.kind`)).toBe('hook');
+    expect(await askRows(page, i)).toEqual([false]);
+    await openDigest(page);
+    await expect(waitTile(page)).toHaveAttribute('aria-label', 'Waiting for you, 1');
+    // the menu shows: the key changes while the window stays waiting, no new note: the same row takes the new key
+    await put(page, i, screen(permission));
+    await expect.poll(() => js<boolean>(page, `(()=>{const t=__dgT[${i}];ckApply(t,AGP.screen(ckLines(t)));return !!t.ag.ask?.menu;})()`)).toBe(true);
+    expect(await js<string>(page, `__dgT[${i}].ag.st`)).toBe('waiting');
+    expect(await askRows(page, i)).toEqual([false]);
+    expect(await js<boolean>(page, `DG.ev.find(e=>e.k==='ask').askH===dgHash(__dgT[${i}].ag.askKey)`)).toBe(true);
+    await expect(waitTile(page)).toHaveAttribute('aria-label', 'Waiting for you, 1');
+    await expect(waitTile(page)).toHaveClass(/\bhot\b/);
+    expect(await js<string>(page, 'dgShow().said')).toBe('1 new: 1 waiting for you.');
+    // its buttons are the menu's, and a click answers through ckTryAnswer with the live key
+    await waitTile(page).click();
+    const q = card(page).locator('.ns-dg-q');
+    await expect(q.locator('[data-ck=answer]')).toHaveCount(3);
+    await q.locator('[data-ck=answer][data-opt="1"]').click();
+    await expect.poll(() => js<string[]>(page, `__dgT[${i}].sent`)).toContain('1');
+    expect(await askRows(page, i)).toEqual([true]);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["the mod's question replacing a screen question while it waits keeps counting; Esc after it does not; a new question is a new row", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await put(page, i, screen(working));
+    await expect.poll(() => read(page, i)).toBe('working');
+    // a question read off the screen (no menu)
+    const plain = "{ask:{kind:'ask',q:'Which branch should I use?',opts:[]}}";
+    expect(await applyAs(page, i, permission, plain)).toBe('waiting');
+    expect(await askRows(page, i)).toEqual([false]);
+    await openDigest(page);
+    await expect(waitTile(page)).toHaveClass(/\bhot\b/);
+    // the mod's read of the same reply comes seconds later and says more: the key changes, the window still waits
+    await js(page, `(()=>{const t=__dgT[${i}];t.wk={mod:true,ts:Date.now(),waiting:[{t:'Which branch should I use?',opts:[]}],agents:[],items:[],ended:[],auto:null,session:null};return true;})()`);
+    expect(await applyAs(page, i, permission, plain)).toBe('waiting');
+    expect(await js<string>(page, `__dgT[${i}].ag.ask.kind`)).toBe('work');
+    expect(await askRows(page, i)).toEqual([false]);
+    await expect(waitTile(page)).toHaveAttribute('aria-label', 'Waiting for you, 1');
+    await expect(waitTile(page)).toHaveClass(/\bhot\b/);
+    expect(await js<string>(page, 'dgShow().said')).toBe('1 new: 1 waiting for you.');
+    // Esc: the question goes; the row is not re-keyed and no longer counts
+    await js(page, `(()=>{const t=__dgT[${i}];t.wk=null;return true;})()`);
+    await put(page, i, screen(realIdle));
+    await expect.poll(() => read(page, i)).not.toBe('waiting');
+    await expect(waitTile(page)).toHaveAttribute('aria-label', 'Waiting for you, 0');
+    await expect(waitTile(page)).not.toHaveClass(/\bhot\b/);
+    expect(await js<string>(page, 'dgShow().said')).toBe('1 new: 1 question no longer waiting.');
+    // a new question after it is its own row
+    await asks(page, i, permission);
+    expect(await askRows(page, i)).toEqual([false, false]);
+    await expect(waitTile(page)).toHaveAttribute('aria-label', 'Waiting for you, 1');
+  } finally {
+    await js(page, 'for(const t of globalThis.__dgT||[])t.wk=null;true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['the arrow keys move between the tiles and skip the dimmed ones', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -1687,9 +1771,9 @@ test.describe("Nova's digest (app)", { tag: ['@app', '@novasurface', '@cockpit']
       expect(toldNow()[0]).toMatch(/kind="?done"?/);
       expect(toldNow()[0]).toMatch(/\bn=1\b/);
       expect(rust(/\btold\b.*how="?chime"?/).length).toBeGreaterThan(0);
-      // Nova's lines (the cue, the said line, the told lines): the window's name never; the terminal's own spawn line
-      // carries its folder (pty, cwd) and is not Nova's, so it is left out here
-      const all = rust(/^\S+\s+\w+\s+nova\s/).join('\n');
+      // every line, the window's name never; only the terminal's own spawn line is left out (pty spawn logs its
+      // folder, cwd, from before slice 3)
+      const all = rust(/./).filter((l) => !/\bpty\s+spawn\b/.test(l)).join('\n');
       expect(all).toMatch(/told aloud/);
       expect(all).not.toContain('secretname');
     } finally {

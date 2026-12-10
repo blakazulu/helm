@@ -287,6 +287,8 @@ function ckApply(t,p){
   /* what you typed in the tray is yours: the question going away for a moment (Claude starting a turn on its own when a
      background task finished) keeps the picks for it, and the note stays until it is sent (ckAnswer clears both) */
   const ak0=a.askKey,ak=a.ask?JSON.stringify([a.ask.kind,a.ask.head||'',a.ask.cmd||'',a.ask.q,a.ask.opts,a.ask.items]):'';if(ak!==a.askKey){a.askKey=ak;a.trayOff=false;if(ak&&ak!==a.pickKey){a.pickKey=ak;a.picks=[];}}
+  /* Nova's digest: the key changed while the window stayed waiting (no new note): its ask row follows (part 7693) */
+  if(prev==='waiting'&&st==='waiting'&&ak!==ak0)dgRekey(t,ak0,ak);
   if(st!==prev){
     a.st=st;a.since=now;clearTimeout(a.doneT);
     if(st==='working'&&!a.runAt||st==='working'&&prev!=='working'&&prev!=='waiting'){a.runAt=now;a.endAt=0;}

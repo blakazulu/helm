@@ -91,6 +91,19 @@ function dgState(t,prev,st,prevKey){
      state change only, never per output chunk) */
   else if(prev==='waiting'&&NS.chips.get('digest')?.card)nsPaintSoon('digest');
 }
+/* the cockpit's key for the question changed while the window stayed waiting (ckApply: the hooks' placeholder replaced
+   by the menu read off the screen, the mod's question read seconds after a screen question): the same ask, so the
+   window's newest unanswered ask row that holds the old key's hash takes the new one. A question that went (Esc, an
+   interrupt, a close) leaves waiting first, so its row is never re-keyed; a new question after it gets its own row */
+function dgRekey(t,oldKey,newKey){
+  try{
+    if(!oldKey||!newKey||oldKey===newKey)return;
+    const e=DG.ev.find(x=>x.k==='ask'&&x.wid===t.wid&&!x.answered);
+    if(!e||e.askH!==dgHash(oldKey))return;
+    e.askH=dgHash(newKey);
+    if(NS.chips.get('digest')?.card)nsPaintSoon('digest');
+  }catch(err){log.warn('nova','digest failed',{reason:err?.message??String(err)});}
+}
 /* a window left the board (closeTile, once it is out of tiles): an open digest card with an ask row of it repaints, so a
    question that went with the window no longer counts or pulses */
 function dgGone(t){
