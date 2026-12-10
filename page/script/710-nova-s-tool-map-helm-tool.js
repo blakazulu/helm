@@ -15,7 +15,8 @@ const NOVA_MAP={};
 const NOVA_MAP_HEAD="More of Helm's tools, one line each. To use one, call with tool and details:true to get what it does and its arguments, then with tool and args.";
 const novaMapSchema=e=>JSON.stringify(e.decl?.parameters||{type:'object',properties:{}});
 /* null when args fit the schema; else one sentence naming the field. Types: string, integer, number, boolean, array
-   (of strings); enum, required, minimum / maximum; fields the schema does not name are refused */
+   (of strings, or of objects: each item checked with this same function under "<name>: <k> <i>", 1-based); enum,
+   required, minimum / maximum, maxItems; fields the schema does not name are refused */
 function novaSchemaCheck(name,schema,args){
   if(!args||typeof args!=='object'||Array.isArray(args))return name+': args must be a JSON object.';
   const props=schema?.properties||{};
@@ -28,7 +29,14 @@ function novaSchemaCheck(name,schema,args){
     if(p.type==='boolean'&&typeof v!=='boolean')return bad('true or false');
     if(p.type==='integer'&&!Number.isInteger(v))return bad((range?'a number':'a whole number')+range);
     if(p.type==='number'&&!(typeof v==='number'&&Number.isFinite(v)))return bad('a number'+range);
-    if(p.type==='array'&&(!Array.isArray(v)||(p.items?.type==='string'&&v.some(x=>typeof x!=='string'))))return bad('a list'+(p.items?.type==='string'?' of text':''));
+    if(p.type==='array'){
+      const obj=p.items?.type==='object';
+      if(obj&&(!Array.isArray(v)||v.some(x=>!x||typeof x!=='object'||Array.isArray(x))))return bad('a list of objects');
+      if(!Array.isArray(v)||(p.items?.type==='string'&&v.some(x=>typeof x!=='string')))return bad('a list'+(p.items?.type==='string'?' of text':''));
+      if(Number.isInteger(p.maxItems)&&v.length>p.maxItems)return bad('a list of at most '+p.maxItems);
+      /* each object checked as args of its own, named by its place: "news: stories 2: h is needed." */
+      if(obj)for(let i=0;i<v.length;i++){const e=novaSchemaCheck(name+': '+k+' '+(i+1),p.items,v[i]);if(e)return e;}
+      continue;}
     if(Array.isArray(p.enum)&&!p.enum.includes(v))return bad('one of '+p.enum.join(', '));
     if(typeof v==='number'&&((lo!=null&&v<lo)||(hi!=null&&v>hi)))return bad('a number'+range);}
   return null;

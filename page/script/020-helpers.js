@@ -3,7 +3,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PALETTE=['#0A84FF','#BF5AF2','#FF375F','#30D158','#FF9F0A','#64D2FF','#5E5CE6','#66D4CF','#FFD60A'];
 const EXT_C={ts:'#64D2FF',tsx:'#66D4CF',js:'#FFD60A',jsx:'#FFD60A',mjs:'#FFD60A',cjs:'#FFD60A',json:'#FF9F0A',md:'#30D158',css:'#FF375F',scss:'#FF375F',html:'#FF9F0A',py:'#5E5CE6',ps1:'#0A84FF',sh:'#30D158',bat:'#30D158',cmd:'#30D158',exe:'#FF453A',png:'#BF5AF2',jpg:'#BF5AF2',jpeg:'#BF5AF2',gif:'#BF5AF2',svg:'#BF5AF2',webp:'#BF5AF2',ico:'#BF5AF2',pdf:'#FF453A',txt:'#98989D',log:'#98989D',zip:'#FF9F0A',yml:'#FF9F0A',yaml:'#FF9F0A',toml:'#FF9F0A',lock:'#98989D',env:'#98989D',cs:'#5E5CE6',go:'#64D2FF',rs:'#FF9F0A',java:'#FF9F0A',swift:'#FF9F0A',mp3:'#BF5AF2',mp4:'#BF5AF2'};
-const hashColor=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return PALETTE[h%PALETTE.length];};
+/* a string's unsigned 32-bit hash (h*31+code); hashColor's colours and Nova's news motifs pick by it */
+const hashNum=s=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))>>>0;return h;};
+const hashColor=s=>PALETTE[hashNum(s)%PALETTE.length];
 const baseName=p=>p.replace(/[\\/]+$/,'').split(/[\\/]/).pop()||p;
 const extOf=p=>{const b=baseName(p);return b.includes('.')?b.split('.').pop().toLowerCase():'';};
 const fileColor=p=>EXT_C[extOf(p)]||'#98989D';

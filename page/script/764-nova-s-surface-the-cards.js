@@ -6,7 +6,8 @@
    board pixels; nsKeepGeo); the others sit beside the dock in lanes (nsLayout), flowing around the cards the user
    placed and Nova's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
    to fit (Review Focus 1). A press outside the cards, the dock, the tab and menus, Esc at the end of Helm's chain
-   (nsEscEnd) and the end of a talk (nsTalkEnded) fold or close what is not pinned. A drag writes one translate per
+   (nsEscEnd) and the end of a talk (nsTalkEnded) fold or close what is not pinned (a card the user is in stays,
+   NS.held, until the focus leaves it). A drag writes one translate per
    frame (nsTrack). Logs fixed words and kind keys only. */
 Object.assign(NS_IC,{
   fold:nsSv('<path d="M4 6l4 4 4-4"/>'),
@@ -36,6 +37,13 @@ function nsCardEl(c){
     e.preventDefault();e.stopPropagation();
     if(nsPinned(c.kind)){if(el.contains(document.activeElement))document.activeElement.blur();return;}
     nsFold(c.kind,{refocus:true});
+  });
+  /* a card held open at the end of a talk (the user was in it, nsTalkEnded) goes once the focus leaves it, unless
+     another talk is live (its own end decides): nsTalkEnded runs once more */
+  el.addEventListener('focusout',e=>{
+    if(NS.held!==c.kind||NOVA.live)return;
+    const to=e.relatedTarget;if(to&&el.contains(to))return;
+    NS.held=null;nsTalkEnded();
   });
   return el;
 }
@@ -151,9 +159,17 @@ function nsPin(kind,on){
   nsSave();
   log.info('nova','surface',{what:'pinned',kind:nsKindLog(kind),n:now?1:0});
 }
-/* the end of a talk: the chips of kinds that are neither live nor pinned go (their data stays) */
+/* the end of a talk: the chips of kinds that are neither live nor pinned go (their data stays). A card the user is in
+   (it holds the focus: reading a story) stays open as NS.held until the focus leaves it (its focusout, nsCardEl) */
+NS.held=null;
 function nsTalkEnded(){
-  for(const k of [...NS.chips.keys()])if(!nsLive(k)&&!nsPinned(k))nsClose(k);
+  NS.held=null;
+  for(const k of [...NS.chips.keys()]){
+    if(nsLive(k)||nsPinned(k))continue;
+    const c=NS.chips.get(k);
+    if(c?.card&&!c.closing&&c.card.contains(document.activeElement)){NS.held=k;continue;}
+    nsClose(k);
+  }
 }
 /* folds every open card that is not pinned */
 function nsFoldLoose(){for(const c of nsOpenCards())if(!nsPinned(c.kind))nsFold(c.kind);}
@@ -188,10 +204,12 @@ function nsLayoutCards(){
     const el=c.card,g=S.geo[c.kind];el.querySelector('.fold svg').style.transform=`rotate(${fr}deg)`;
     /* a card being moved or resized stays under the pointer: only an obstacle */
     if(el.classList.contains('lift')||el.classList.contains('sizing')){obst.push({l:c.px,t:c.py,r:c.px+el.offsetWidth,b:c.py+el.offsetHeight});continue;}
-    if(!g){el.style.width=Math.round(Math.min(Math.max((NS_KINDS[c.kind].w||300)*k,minW),maxW(c)))+'px';el.style.height='';auto.push(c);continue;}
+    /* a kind with h (the news reader) has that height (at the 16 px size) unless the user sized it, capped to the board */
+    const dh=NS_KINDS[c.kind].h?Math.round(Math.min(NS_KINDS[c.kind].h*k,maxH))+'px':'';
+    if(!g){el.style.width=Math.round(Math.min(Math.max((NS_KINDS[c.kind].w||300)*k,minW),maxW(c)))+'px';el.style.height=dh;auto.push(c);continue;}
     el.style.width=Math.round(Math.min(Math.max(g.w,minW),maxW(c)))+'px';
     if(g.h){el.style.height=Math.round(Math.min(Math.max(g.h,minH),maxH))+'px';el.style.maxHeight='none';}
-    else{el.style.height='';el.style.maxHeight=maxH+'px';}
+    else{el.style.height=dh;el.style.maxHeight=maxH+'px';}
     const x=clamp(0,g.x,Math.max(0,w-el.offsetWidth)),y=clamp(0,g.y,Math.max(0,h-el.offsetHeight));
     nsSetPos(c,x,y);obst.push({l:x,t:y,r:x+el.offsetWidth,b:y+el.offsetHeight});
   }

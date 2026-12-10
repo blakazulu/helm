@@ -141,6 +141,33 @@ bodies.push(['bad args answer a clear error with the schema', async (page, error
   expect(await check(s, { b: 'yes' })).toBe('t: b must be true or false.');
   expect(await check(s, { x: -1 })).toBe('t: x must be a number from 0 up.');
   expect(await check(s, null)).toBe('t: args must be a JSON object.');
+  // lists of objects (the news reader's stories, slice 2 Task 5): each item checked as args under "<name>: <k> <i>"
+  const o = {
+    type: 'object',
+    properties: {
+      stories: {
+        type: 'array',
+        maxItems: 12,
+        items: { type: 'object', properties: { h: { type: 'string' }, n: { type: 'integer', minimum: 1 } }, required: ['h'] },
+      },
+      tags: { type: 'array', items: { type: 'string' }, maxItems: 2 },
+    },
+  };
+  expect(await check(o, { stories: [{ h: 'a' }, { h: 'b', n: 2 }] })).toBeNull();
+  expect(await check(o, { stories: [] })).toBeNull();
+  expect(await check(o, { stories: [{ h: '' }] })).toBe('t: stories 1: h is needed.');
+  expect(await check(o, { stories: [{ h: 'x' }, {}] })).toBe('t: stories 2: h is needed.');
+  expect(await check(o, { stories: [{ h: 'x', url: 'y' }] })).toBe('t: stories 1: url is not one of its arguments.');
+  expect(await check(o, { stories: ['x'] })).toBe('t: stories must be a list of objects.');
+  expect(await check(o, { stories: [['x']] })).toBe('t: stories must be a list of objects.');
+  expect(await check(o, { stories: [null] })).toBe('t: stories must be a list of objects.');
+  expect(await check(o, { stories: { h: 'x' } })).toBe('t: stories must be a list of objects.');
+  expect(await check(o, { stories: Array.from({ length: 13 }, (_, i) => ({ h: 'h' + i })) })).toBe('t: stories must be a list of at most 12.');
+  expect(await check(o, { stories: [{ h: 'x', n: 0 }] })).toBe('t: stories 1: n must be a number from 1 up.');
+  // lists of strings as before, with maxItems too
+  expect(await check(o, { tags: ['a', 'b'] })).toBeNull();
+  expect(await check(o, { tags: ['a', 1] })).toBe('t: tags must be a list of text.');
+  expect(await check(o, { tags: ['a', 'b', 'c'] })).toBe('t: tags must be a list of at most 2.');
   expect(errors).toEqual([]);
 }]);
 

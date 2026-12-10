@@ -298,6 +298,34 @@ bodies.push(['an open answer card, with sources and Ask more open', async (page,
   }
 }]);
 
+bodies.push(['an open news reader, wide and narrow', async (page, w) => {
+  await ready(page, w);
+  // thirty stories (the list scrolls) with long text (the story scrolls), two topics, one with a link
+  await js(
+    page,
+    `(()=>{const at=nsClock(),body=Array.from({length:12},(_,i)=>'Paragraph '+i+' of a long story that goes on for a while.').join(' ');
+      NEWS.list=Array.from({length:30},(_,i)=>({id:'cov'+i,topic:i%2?'Tech':'Science',h:'Headline '+i,src:'Publisher '+i,dek:'Short version.',body:[body,body,body],
+        n:null,turn:null,sess:null,at,seen:i<3,opened:false,link:i===0?{uri:'https://one.example/',domain:'one.example'}:null}));
+      NEWS.sel='cov0';NEWS.sec='All';NEWS.reading=false;NEWS.at=at;nsChip('news',{asked:true});nsOpen('news');return true})()`,
+  );
+  try {
+    const card = page.locator('.ns-card[data-kind=news]');
+    await expect(card.locator('.ns-nw-ul li')).toHaveCount(30);
+    await expect.poll(() => js<boolean>(page, "(()=>{const u=document.querySelector('.ns-nw-ul'),s=document.querySelector('.ns-nw-sc');return u.scrollHeight>u.clientHeight+4&&s.scrollHeight>s.clientHeight+4})()")).toBe(true);
+    await clean(page, 'an open news reader');
+    expect(await js<string[]>(page, "seeScrollAreas().filter(a=>a.el.closest('.ns-nw')).map(a=>a.name).sort()")).toEqual(['News headlines', 'News story']);
+    // narrow: the list, then a story with Back to the list
+    await js(page, "nsKeepGeo('news',{w:500});nsLayout();true");
+    await expect.poll(() => js<number>(page, "document.querySelector('.ns-card[data-kind=news]').offsetWidth")).toBe(500);
+    await clean(page, 'a narrow news reader (the list)');
+    await card.locator('.ns-nw-ul li').nth(1).click();
+    await expect(card.locator('.ns-nw-back')).toBeVisible();
+    await clean(page, 'a narrow news reader (a story)');
+  } finally {
+    await js(page, "(()=>{const c=NS.chips.get('news');c?.card?.remove();c?.btn.remove();NS.chips.delete('news');delete NS.S.geo.news;NEWS.list=[];NEWS.sel=null;NEWS.reading=false;nsRender();return true})()");
+  }
+}]);
+
 bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', async (page, w) => {
   await ready(page, w);
   const rows = await js<{ k: string; line: string; type: string; run: string }[]>(
