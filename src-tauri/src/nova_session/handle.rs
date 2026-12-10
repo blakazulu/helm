@@ -163,6 +163,8 @@ pub(super) struct Claimed {
     pub(super) restyle: RestyleRx,
     pub(super) hush: HushRx,
     pub(super) hold: watch::Receiver<bool>,
+    /// Typed turns for the talk (`nova_text_turn`).
+    pub(super) text: TypedRx,
 }
 
 struct Running {
@@ -178,6 +180,8 @@ struct Running {
     restyle: mpsc::UnboundedSender<(NovaPrefs, u64)>,
     /// Esc while Nova speaks (`nova_hush`).
     hush: mpsc::UnboundedSender<Hush>,
+    /// Typed turns (`nova_text_turn`), each with the session's answer.
+    text: mpsc::UnboundedSender<Typed>,
 }
 
 pub(super) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -329,6 +333,31 @@ impl Nova {
         sent && matches!(tokio::time::timeout(Duration::from_secs(1), rx).await, Ok(Ok(true)))
     }
 
+    /// A typed turn for the running talk (`text`: already `text_turn_text`). Answers `none` when
+    /// no talk runs (a sample is not a talk), else the session's word (`on_text`: `sent`,
+    /// `queued` or `busy`), or `busy` when it does not answer within a second (the text rung,
+    /// which does not take typed turns). Logs the length and the outcome only, never the text.
+    pub async fn text_turn(&self, text: String) -> &'static str {
+        let chars = text.chars().count();
+        let (tx, rx) = oneshot::channel();
+        let sent = match lock(&self.run).as_ref() {
+            Some(r) if r.talk => r.text.send((text, tx)).is_ok(),
+            _ => false,
+        };
+        let outcome = if !sent {
+            "none"
+        } else {
+            match tokio::time::timeout(Duration::from_secs(1), rx).await {
+                Ok(Ok(w)) => w,
+                // the session ended with it unread
+                Ok(Err(_)) => "none",
+                Err(_) => "busy",
+            }
+        };
+        tracing::info!(area = "nova", chars, outcome, "nova text turn");
+        outcome
+    }
+
     /// The last talk's echo canceller, when it was on the same devices.
     pub(super) fn echo_take(&self, key: &str) -> Option<Echo> {
         match lock(&self.echo).take() {
@@ -354,6 +383,7 @@ impl Nova {
         let (rtx, rrx) = mpsc::unbounded_channel();
         let (stx, srx) = mpsc::unbounded_channel();
         let (htx, hrx) = mpsc::unbounded_channel();
+        let (ttx, trx) = mpsc::unbounded_channel();
         if let Some(r) = run.as_ref() {
             let mut side = lock(&self.side);
             if talk || !r.talk || side.is_some() {
@@ -364,7 +394,7 @@ impl Nova {
             tracing::info!(area = "nova", "nova talk held for a sample");
             // a sample is never held itself
             let (_, hold) = watch::channel(false);
-            return Ok(Claimed { id, stop: rx, results: rrx, restyle: srx, hush: hrx, hold });
+            return Ok(Claimed { id, stop: rx, results: rrx, restyle: srx, hush: hrx, hold, text: trx });
         }
         // a sample still plays that began beside a talk which has ended since: a new talk starts
         // held until it ends; another sample waits its turn
@@ -373,8 +403,8 @@ impl Nova {
             return Err("EBUSY".into());
         }
         let (hold_tx, hold) = watch::channel(held);
-        *run = Some(Running { id, talk, hold: hold_tx, stop: tx, results: rtx, restyle: stx, hush: htx });
-        Ok(Claimed { id, stop: rx, results: rrx, restyle: srx, hush: hrx, hold })
+        *run = Some(Running { id, talk, hold: hold_tx, stop: tx, results: rtx, restyle: stx, hush: htx, text: ttx });
+        Ok(Claimed { id, stop: rx, results: rrx, restyle: srx, hush: hrx, hold, text: trx })
     }
 
     /// The slot, freed when the guard drops (also when a panic unwinds through it).
@@ -406,8 +436,9 @@ impl Nova {
         let (_rtx, results) = mpsc::unbounded_channel();
         let (_stx, restyle) = mpsc::unbounded_channel();
         let (_htx, hush) = mpsc::unbounded_channel();
+        let (_ttx, text) = mpsc::unbounded_channel();
         let (_, hold) = watch::channel(false);
-        (Claimed { id: 0, stop, results, restyle, hush, hold }, tx)
+        (Claimed { id: 0, stop, results, restyle, hush, hold, text }, tx)
     }
 
     /// The rung a sample would use now (`None`: no usable key, or out for today).

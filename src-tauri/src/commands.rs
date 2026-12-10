@@ -2072,6 +2072,16 @@ pub async fn nova_hush(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Resu
     Ok(cut)
 }
 
+/// A typed turn for the running talk (the page's "Type to Nova"): cleaned and cut
+/// (`text_turn_text`; empty is `EINVAL: empty`), then `sent`, `queued` (the talk is connecting:
+/// it goes once the setup is answered), `busy` (a sample holds the talk, a goodbye is under way,
+/// or the text rung) or `none` (no talk). The session logs its length and outcome, never the text.
+#[tauri::command]
+pub async fn nova_text_turn(state: tauri::State<'_, Arc<nova_session::Nova>>, text: String) -> Result<&'static str, String> {
+    let t = nova_session::text_turn_text(&text)?;
+    Ok(state.text_turn(t).await)
+}
+
 /// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers
 /// whether one was running: false tells the page no `ended` will come, so it clears itself.
 #[tauri::command]

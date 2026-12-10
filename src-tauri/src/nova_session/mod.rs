@@ -254,6 +254,17 @@ pub(crate) async fn hush_next(rx: &mut Option<mpsc::UnboundedReceiver<Hush>>) ->
     }
 }
 
+/// A typed turn (`Nova::text_turn`) and where the session's word for it goes (`on_text`).
+pub(crate) type Typed = (String, oneshot::Sender<&'static str>);
+
+/// The next typed turn; never while there is no channel.
+pub(crate) async fn text_next(rx: &mut Option<TypedRx>) -> Option<Typed> {
+    match rx {
+        Some(r) => r.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
 /// The first sound of a reply: ms since the user's last voice frame.
 pub(crate) fn log_latency(last_voice: Instant) {
     tracing::info!(area = "nova", ms = last_voice.elapsed().as_millis() as u64, "nova reply latency");
@@ -267,6 +278,7 @@ pub type Sink = Box<dyn FnMut(NovaEvent) -> bool + Send>;
 type ResultRx = mpsc::UnboundedReceiver<(String, serde_json::Value)>;
 type RestyleRx = mpsc::UnboundedReceiver<(NovaPrefs, u64)>;
 type HushRx = mpsc::UnboundedReceiver<Hush>;
+type TypedRx = mpsc::UnboundedReceiver<Typed>;
 
 
 /// What was said since the wake phrase (16 kHz mono; `nova_wake::Claim::take`), asked for when
@@ -368,6 +380,7 @@ enum Ev {
     Result(Option<(String, serde_json::Value)>),
     Restyle(Option<(NovaPrefs, u64)>),
     Hush(Option<Hush>),
+    Text(Option<Typed>),
     Tick,
     SetupLate,
 }
@@ -430,12 +443,22 @@ struct Session {
     echo_key: String,
     /// Esc while Nova speaks (`Nova::hush`); `None` once closed.
     hush_rx: Option<HushRx>,
+    /// Typed turns (`Nova::text_turn`); `None` once closed.
+    text_rx: Option<TypedRx>,
+    /// A typed turn that came while the link was not live: sent right after the early words once
+    /// the setup is answered (a newer one replaces it).
+    typed: Option<String>,
     /// The cleaned microphone held back while Nova speaks (the last `PREROLL`): a barge sends it
     /// first, so the words that cut her short reach Gemini from their start.
     held: VecDeque<Vec<i16>>,
     /// What the user said for the turn Nova answers or will answer (`stop_only`): late pieces
     /// that come after the reply began join it; cleared when a turn ends, a barge or a hush.
     utter: String,
+    /// What the user typed for the turn Nova answers or will answer (`on_text`), cleared with
+    /// `utter`. Never part of `utter`: typed words never feed `bye_said`, `bye_alone` or
+    /// `stop_only` (a typed goodbye or stop does not end the talk or cut her); the missed-action
+    /// guard judges them as heard words (`nudge_maybe`).
+    typed_words: String,
     /// This reply answers only a stop word: it is dropped (Nova stays quiet).
     hushed: bool,
     /// The first sound of the reply playing now (a late stop word still cuts it, `LATE_STOP`).
@@ -751,9 +774,15 @@ impl Session {
             };
             // a reconnect waits first (0.5, 1, 2 s); a stop meanwhile ends it at once
             if let Some(wait) = self.backoff.take() {
-                let waited = tokio::select! {
-                    _ = tokio::time::sleep(wait) => true,
-                    _ = stopped(&mut self.stop) => false,
+                let sleep = tokio::time::sleep(wait);
+                tokio::pin!(sleep);
+                let waited = loop {
+                    tokio::select! {
+                        _ = &mut sleep => break true,
+                        _ = stopped(&mut self.stop) => break false,
+                        // typed meanwhile: kept for the setup
+                        t = text_next(&mut self.text_rx) => self.on_typed(t, None),
+                    }
                 };
                 if !waited {
                     return "stopped";
@@ -762,10 +791,13 @@ impl Session {
             self.resuming = self.handle.is_some();
             self.rung = rung;
             self.connect_at = Instant::now();
-            let connecting = self.env.connect.connect(secret);
-            let linked = tokio::select! {
-                r = connecting => Some(r),
-                _ = stopped(&mut self.stop) => None,
+            let mut connecting = self.env.connect.connect(secret);
+            let linked = loop {
+                tokio::select! {
+                    r = &mut connecting => break Some(r),
+                    _ = stopped(&mut self.stop) => break None,
+                    t = text_next(&mut self.text_rx) => self.on_typed(t, None),
+                }
             };
             let mut link = match linked {
                 None => return "stopped",
@@ -863,6 +895,7 @@ impl Session {
         self.muted = false;
         self.hushed = false;
         self.utter.clear();
+        self.typed_words.clear();
         self.reply_at = None;
         self.heard_at = None;
         if self.ui.state == "speaking" || self.ui.state == "thinking" {
@@ -1011,6 +1044,7 @@ impl Session {
                 r = self.results.recv(), if results_open => Ev::Result(r),
                 p = self.restyle_rx.recv(), if restyle_open => Ev::Restyle(p),
                 h = hush_next(&mut self.hush_rx) => Ev::Hush(h),
+                t = text_next(&mut self.text_rx) => Ev::Text(t),
                 _ = tick.tick() => Ev::Tick,
                 _ = tokio::time::sleep_until(setup_by), if !live => Ev::SetupLate,
             };
@@ -1040,6 +1074,7 @@ impl Session {
                     let _ = tx.send(cut);
                 }
                 Ev::Hush(None) => self.hush_rx = None,
+                Ev::Text(t) => self.on_typed(t, Some(link)),
                 Ev::Tick => {
                     self.calls_timeout(link);
                     if self.stall_due(Instant::now()) {
@@ -1098,6 +1133,14 @@ impl Session {
                     for f in early {
                         self.send(link, nova_live::audio_message(&f));
                     }
+                }
+                // then a turn typed while it connected (not once the talk is held or ending)
+                if let Some(t) = self.typed.take()
+                    && matches!(self.mode, Mode::Talk)
+                    && !self.holding
+                    && self.goodbye_at.is_none()
+                {
+                    self.text_send(link, t);
                 }
                 // `thinking`: the text rung's key was refused mid-turn and this is the next key
                 if self.ui.state == "resting" || self.ui.state == "thinking" {
@@ -1289,6 +1332,7 @@ impl Session {
                 self.muted = false;
                 self.hushed = false;
                 self.utter.clear();
+                self.typed_words.clear();
                 self.reply_at = None;
                 self.in_turn = false;
                 self.heard_at = None;
@@ -1477,7 +1521,9 @@ impl Session {
             || self.hushed
             || !self.pending.is_empty()
             || self.approval_at.is_some_and(|a| now - a < APPROVE_WAIT);
-        if let Some(why) = self.guard.turn_end(&self.utter, self.wake, blocked) {
+        // typed requests are judged as heard ones
+        let heard = format!("{}{}", self.utter, self.typed_words);
+        if let Some(why) = self.guard.turn_end(&heard, self.wake, blocked) {
             self.diag.nudged += 1;
             tracing::info!(area = "nova", why, "nova nudge");
             self.send(link, nova_live::text_message(NUDGE_TEXT));
@@ -1661,6 +1707,7 @@ impl Session {
                     self.mute(now);
                 }
                 self.utter.clear();
+                self.typed_words.clear();
                 self.draining = false;
                 self.caption(Who::Said, true);
                 self.set_state("listening");
@@ -1734,6 +1781,7 @@ impl Session {
         }
         self.held.clear();
         self.utter.clear();
+        self.typed_words.clear();
         if self.ui.state == "speaking" {
             self.caption(Who::Said, true);
             self.set_state("listening");
@@ -1741,6 +1789,58 @@ impl Session {
         // a goodbye cut short still ends the talk (the tick sees nothing playing)
         self.draining = false;
         true
+    }
+
+    /// A typed turn from the channel (`None`: closed): the session's word goes back (`on_text`).
+    /// One whose asker stopped waiting (it answered `busy` already) is dropped, never sent late.
+    fn on_typed(&mut self, t: Option<Typed>, link: Option<&Link>) {
+        let Some((text, tx)) = t else {
+            self.text_rx = None;
+            return;
+        };
+        if tx.is_closed() {
+            return;
+        }
+        let w = self.on_text(text, link);
+        let _ = tx.send(w);
+    }
+
+    /// A typed turn: `busy` while a sample holds the talk or after a goodbye; `queued` while the
+    /// link is not live (kept in `typed`, a newer one replacing it, sent after the setup); else
+    /// `sent` into the live talk (`text_send`). Helm never cuts her voice for it: Gemini decides.
+    fn on_text(&mut self, text: String, link: Option<&Link>) -> &'static str {
+        self.sync_hold();
+        if !matches!(self.mode, Mode::Talk) || self.holding || self.goodbye_at.is_some() || self.bye_at.is_some() {
+            return "busy";
+        }
+        match link {
+            Some(l) if self.live => {
+                self.text_send(l, text);
+                "sent"
+            }
+            _ => {
+                self.typed = Some(text);
+                "queued"
+            }
+        }
+    }
+
+    /// Sends a typed turn on the live link. It counts as the user's words of a turn (the guard,
+    /// `asked`, the context lines) but never as heard ones (`typed_words`, never `utter`).
+    fn text_send(&mut self, link: &Link, text: String) {
+        let now = Instant::now();
+        self.send(link, nova_live::text_message(&text));
+        self.guard.words();
+        self.typed_words.push_str(&text);
+        self.typed_words.push(' ');
+        self.asked = true;
+        self.addressed = true;
+        self.quiet_from = now;
+        remember(&mut self.recent, Who::Heard, &text);
+        if self.ui.state != "speaking" && self.ui.state != "working" {
+            self.set_state("thinking");
+        }
+        self.stall_arm(None);
     }
 
     /// A voice or style saved mid-talk: kept until a quiet moment (`restyle_due`). One that is

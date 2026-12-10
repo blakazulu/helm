@@ -120,7 +120,7 @@ pub(super) fn prepare_in(
     // dropped unasked on any error below: the wake word listener then lets go of what it kept
     let wake_src = env.wake.take();
     let wake = wake_src.is_some();
-    let Claimed { id, stop, results, restyle: restyle_rx, hush: hush_rx, hold: hold_rx } = claimed;
+    let Claimed { id, stop, results, restyle: restyle_rx, hush: hush_rx, hold: hold_rx, text: text_rx } = claimed;
     let slot = nova.slot(id);
     let opened = (|| {
         if env.keys.is_empty() || nova.pick(&env.keys, (env.now)()) == Pick::NoKeys {
@@ -178,8 +178,11 @@ pub(super) fn prepare_in(
         ear,
         echo_key,
         hush_rx: Some(hush_rx),
+        text_rx: Some(text_rx),
+        typed: None,
         held: VecDeque::new(),
         utter: String::new(),
+        typed_words: String::new(),
         hushed: false,
         reply_at: None,
         heard: Caption::default(),

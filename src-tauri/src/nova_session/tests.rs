@@ -711,7 +711,9 @@ fn the_log_has_numbers_for_tuning_and_never_a_tool_name() {
     }
     let g = log.lines().find(|l| l.contains("nova grounding")).unwrap_or_else(|| panic!("no nova grounding in:\n{log}"));
     assert!(g.contains("sources=1") && g.contains("queries=1") && g.contains("supports=1"), "{g}");
-    assert!(!log.contains("SECRET") && !log.contains("secret.example"), "grounding text in the log:\n{log}");
+    assert!(!log.contains("SECRET") && !log.contains("secret.example"), "grounding or typed text in the log:\n{log}");
+    let t = log.lines().find(|l| l.contains("nova text turn")).unwrap_or_else(|| panic!("no nova text turn in:\n{log}"));
+    assert!(t.contains("chars=12") && (t.contains("outcome=\"sent\"") || t.contains("outcome=sent")), "{t}");
     // a name the page did not declare is never logged, nor a call's arguments or answer
     assert!(!log.contains("list_projects"), "a tool name in the log:\n{log}");
     assert!(!log.contains("private-arg"), "a tool's arguments in the log:\n{log}");
@@ -758,6 +760,8 @@ async fn log_scenario() {
     r.spk().playing = false;
     c.msg(ServerMsg::ToolCalls(vec![ToolCall { id: "t1".into(), name: "list_projects".into(), args: json!({}) }])).await;
     sleep_ms(200).await;
+    // a typed turn: its length and outcome only, never the text
+    assert_eq!(r.nova.text_turn("SECRET-TYPED".into()).await, "sent");
     r.nova.stop();
     r.end().await;
 }
@@ -3574,4 +3578,158 @@ fn the_grounding_event_reaches_the_page_as_its_fields() {
     );
     let t = NovaEvent::Tool { id: "1".into(), name: "show".into(), args: json!({}), turn: 3 };
     assert_eq!(serde_json::to_value(t).unwrap(), json!({ "t": "tool", "id": "1", "name": "show", "args": {}, "turn": 3 }));
+}
+
+// ---- typed turns into the live talk (`nova_text_turn`) ---------------------------------------
+
+#[test]
+fn text_turn_text_cleans_and_cuts() {
+    assert_eq!(text_turn_text("  "), Err("EINVAL: empty".to_string()));
+    assert_eq!(text_turn_text("\u{7}\t\r"), Err("EINVAL: empty".to_string()));
+    assert_eq!(text_turn_text("a\u{7}b\nc").unwrap(), "a b\nc");
+    assert_eq!(text_turn_text("  hi there \n").unwrap(), "hi there");
+    let long: String = "א".repeat(2_500);
+    assert_eq!(text_turn_text(&long).unwrap().chars().count(), TEXT_TURN_MAX);
+    assert_eq!(TEXT_TURN_MAX, 2_000);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_goes_into_the_live_talk() {
+    let mut r = rig_tools();
+    let (mut c, _) = r.live().await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("what about K2?".into()).await, "sent");
+    sleep_ms(50).await;
+    assert_eq!(texts_sent(&mut c), vec!["what about K2?".to_string()]);
+    r.until(|e| *e == NovaEvent::State { s: "thinking" }).await;
+    // the reply to it is turn 0, as for spoken words
+    c.msg(ServerMsg::ToolCalls(vec![call("t1")])).await;
+    let e = r.until(|e| matches!(e, NovaEvent::Tool { .. })).await;
+    assert!(matches!(e, NovaEvent::Tool { turn: 0, .. }), "{e:?}");
+    // never a caption of the user's: the page shows its own typed line
+    assert!(!r.seen.iter().any(|e| matches!(e, NovaEvent::Heard { .. })), "{:?}", r.seen);
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_while_she_speaks_is_sent_and_gemini_decides() {
+    let mut r = rig(vec![]);
+    let (mut c, _) = r.live().await;
+    c.msg(ServerMsg::Audio(vec![500; 4_800])).await;
+    r.until(|e| *e == NovaEvent::State { s: "speaking" }).await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("and the weather?".into()).await, "sent");
+    sleep_ms(50).await;
+    assert_eq!(texts_sent(&mut c), vec!["and the weather?".to_string()]);
+    assert_eq!(r.spk().flushes, 0, "Helm never cuts her voice for a text turn");
+    r.ended_yet();
+    assert!(!r.seen.contains(&NovaEvent::State { s: "thinking" }), "still speaking: {:?}", r.seen);
+    // Gemini cuts her reply itself: the usual path
+    c.msg(ServerMsg::Interrupted).await;
+    r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+    assert_eq!(r.spk().flushes, 1);
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_turn_while_reconnecting_waits_for_the_setup() {
+    let mut r = rig(vec![]);
+    let (c, _) = r.live().await;
+    c.msg(ServerMsg::Resumable("h1".into())).await;
+    sleep_ms(50).await;
+    c.drop_link().await;
+    let mut c2 = r.conn().await;
+    assert_eq!(c2.sent().await["setup"]["sessionResumption"]["handle"], "h1");
+    assert_eq!(r.nova.text_turn("first".into()).await, "queued");
+    assert_eq!(r.nova.text_turn("second".into()).await, "queued");
+    sleep_ms(50).await;
+    assert!(texts_sent(&mut c2).is_empty(), "nothing before the setup is answered");
+    c2.msg(ServerMsg::SetupComplete).await;
+    sleep_ms(100).await;
+    assert_eq!(texts_sent(&mut c2), vec!["second".to_string()]);
+    sleep_ms(500).await;
+    assert!(texts_sent(&mut c2).is_empty(), "sent once");
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn no_talk_and_held_talks_refuse_text() {
+    assert_eq!(Nova::default().text_turn("hi".into()).await, "none");
+    // a sample is not a talk
+    let nova = Arc::new(Nova::default());
+    let (env, mut sconns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+    let mode = Mode::Sample { voice: "puck".into(), system: SAMPLE_SYSTEM.into(), text: "x".into() };
+    let sample = tokio::spawn(prepare(&nova, env, mode, None, Box::new(FakeSpeaker::new()), Box::new(|_| true)).unwrap());
+    assert_eq!(nova.text_turn("hi".into()).await, "none");
+    nova.stop();
+    let _ = sconns.try_recv();
+    let _ = sample.await;
+    // a sample beside a talk holds it
+    let mut r = rig(vec![]);
+    let (mut c, _) = r.live().await;
+    let (env, _sconns, _) = env_with(&["A"], vec![], NovaPrefs::default());
+    let mode = Mode::Sample { voice: "puck".into(), system: SAMPLE_SYSTEM.into(), text: "x".into() };
+    let sample = tokio::spawn(prepare(&r.nova, env, mode, None, Box::new(FakeSpeaker::new()), Box::new(|_| true)).expect("beside the talk"));
+    assert!(r.nova.held());
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("hi".into()).await, "busy");
+    sleep_ms(50).await;
+    assert!(texts_sent(&mut c).is_empty());
+    r.nova.stop();
+    let _ = sample.await;
+    r.end().await;
+    // after end_conversation the talk is ending
+    let mut r = rig(vec![]);
+    let (mut c, _) = r.live().await;
+    c.msg(bye()).await;
+    sleep_ms(50).await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("one more thing".into()).await, "busy");
+    sleep_ms(50).await;
+    assert!(texts_sent(&mut c).is_empty());
+    assert_eq!(r.end().await, "goodbye");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_typed_request_with_no_call_is_nudged_like_a_spoken_one() {
+    let mut r = rig_tools();
+    let (mut c, _) = r.live().await;
+    while c.out.try_recv().is_ok() {}
+    assert_eq!(r.nova.text_turn("open a terminal in helm".into()).await, "sent");
+    sleep_ms(50).await;
+    assert_eq!(texts_sent(&mut c), vec!["open a terminal in helm".to_string()]);
+    c.msg(ServerMsg::Audio(vec![500; 480])).await;
+    c.msg(ServerMsg::Said("Sorry, I can't.".into())).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(100).await;
+    assert_eq!(texts_sent(&mut c), vec![NUDGE_TEXT.to_string()]);
+    r.until(|e| *e == NovaEvent::Nudged).await;
+    r.nova.stop();
+    assert_eq!(r.end().await, "stopped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_typed_goodbye_never_ends_the_talk() {
+    // (the brief's "thanks, goodbye" is no goodbye even spoken: `bye_said` needs her name)
+    assert!(bye_said("thanks, goodbye Nova"));
+    let mut r = rig(vec![]);
+    let (mut c, _) = r.live().await;
+    assert_eq!(r.nova.text_turn("thanks, goodbye Nova".into()).await, "sent");
+    c.msg(ServerMsg::Audio(vec![500; 480])).await;
+    c.msg(ServerMsg::Said("Bye.".into())).await;
+    c.msg(ServerMsg::TurnComplete).await;
+    sleep_ms(50).await;
+    r.spk().playing = false;
+    while c.out.try_recv().is_ok() {}
+    // 5 s of the microphone (well under the quiet limit and past every goodbye wait)
+    talk_for(&r, 5_000).await;
+    assert!(!r.ended_yet(), "a typed goodbye ended the talk: {:?}", r.seen);
+    assert!(r.mic_open(), "the microphone is still open");
+    assert!(audio_sent(&mut c) > 0, "the microphone still goes to Gemini");
+    // the same words heard still end it
+    c.msg(ServerMsg::Heard("thanks, goodbye Nova".into())).await;
+    assert_eq!(r.end().await, "bye");
 }

@@ -102,3 +102,18 @@ pub fn talk_system(p: &NovaPrefs, tools: &[&str], wake: bool, langs: &[String]) 
     let wake = if wake { format!(" {WAKE_RULE}") } else { String::new() };
     format!("{} {} {}{lang}{wake} {}", nova::persona_prompt(p), nova::self_reference(&p.voice), PHASE2_RULES, can)
 }
+
+/// The longest typed turn (`nova_text_turn`), in characters.
+pub const TEXT_TURN_MAX: usize = 2_000;
+
+/// A typed turn as it goes to Gemini: control characters other than a line break become spaces,
+/// the ends are trimmed and it is cut to `TEXT_TURN_MAX` characters. Empty is `EINVAL: empty`.
+pub fn text_turn_text(raw: &str) -> Result<String, String> {
+    let clean: String = raw.chars().map(|c| if c.is_control() && c != '\n' { ' ' } else { c }).collect();
+    let cut: String = clean.trim().chars().take(TEXT_TURN_MAX).collect();
+    let cut = cut.trim_end();
+    if cut.is_empty() {
+        return Err("EINVAL: empty".into());
+    }
+    Ok(cut.to_string())
+}
