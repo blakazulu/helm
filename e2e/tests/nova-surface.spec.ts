@@ -1072,6 +1072,85 @@ bodies.push(['a pinned to-do list keeps its chip after a restart', async (page, 
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a chip brought back at start while the dock is hidden puts no dot on the tab', async (page, errors) => {
+  await ready(page);
+  await noKinds(page);
+  try {
+    await js(page, `clearTimeout(NS.saveT);NS.saveT=0;store.set(NS_KEY,{...NS_DEF(),pinned:['pad'],hidden:true});
+      store.set(PAD_KEY,{items:[{id:'p1',t:'kept',done:false,due:null}],file:null,seq:1});true`);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('pad')"), { timeout: 10_000 }).toBe(true);
+    expect(await js<boolean>(page, 'NS.S.hidden')).toBe(true);
+    // nothing new: no dot on the chip, none on the tab, nothing unseen
+    expect(await js<boolean>(page, "NS.chips.get('pad').btn.classList.contains('new')||NS.chips.get('pad').unseen")).toBe(false);
+    expect(await js<boolean>(page, "NS.tab.classList.contains('new')")).toBe(false);
+    // the time kind's own start (timeLoad) is just as quiet
+    await js(page, `(()=>{timeAddTimer(5,'Tea',false);const c=NS.chips.get('time');c?.card?.remove();c?.btn.remove();NS.chips.delete('time');
+      NS.tab.classList.remove('new');timeLoad();return true;})()`);
+    expect(await js<boolean>(page, "NS.chips.has('time')&&!NS.chips.get('time').btn.classList.contains('new')&&!NS.chips.get('time').unseen")).toBe(true);
+    expect(await js<boolean>(page, "NS.tab.classList.contains('new')")).toBe(false);
+    // a real new chip afterwards still lights it
+    await reg(page);
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});true");
+    expect(await js<boolean>(page, "NS.tab.classList.contains('new')")).toBe(true);
+    // nsTabSync keeps it while a chip is unseen and takes it away once none is
+    await js(page, 'nsTabSync();true');
+    expect(await js<boolean>(page, "NS.tab.classList.contains('new')")).toBe(true);
+    await js(page, "(()=>{const c=NS.chips.get('__t');c.unseen=false;c.btn.classList.remove('new');nsTabSync();return true;})()");
+    expect(await js<boolean>(page, "NS.tab.classList.contains('new')")).toBe(false);
+  } finally {
+    await clean(page);
+    await noKinds(page);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['opening a card from the chip menu by keyboard moves the focus into it; a mouse click and a use_helm press do not', async (page, errors) => {
+  await ready(page);
+  await clean(page);
+  await withKinds(page, ['__t'], async () => {
+    const card = page.locator('.ns-card[data-kind=__t]');
+    const inCard = (k: string) => js<boolean>(page, `!!document.activeElement?.closest?.('.ns-card[data-kind=${k}]')`);
+    await js(page, "nsChip('__t',{asked:false,by:'nova'});true");
+    // by keyboard: Enter on the item (a click with detail 0)
+    await js(page, 'nsChipMenu("__t",300,300);true');
+    await menuItem(page, 'Open the card').focus();
+    await page.keyboard.press('Enter');
+    await expect(card).toBeVisible();
+    await expect.poll(() => inCard('__t')).toBe(true);
+    await js(page, "nsFold('__t');document.activeElement?.blur();true");
+    await expect(card).toHaveCount(0);
+    // by mouse: the card opens, the focus stays where it was
+    await js(page, 'nsChipMenu("__t",300,300);true');
+    await menuItem(page, 'Open the card').click();
+    await expect(card).toBeVisible();
+    expect(await inCard('__t')).toBe(false);
+    await js(page, "nsFold('__t');document.activeElement?.blur();true");
+    await expect(card).toHaveCount(0);
+    // Nova's use_helm press (a click with detail 0 inside NOVA.pressing): no focus either
+    await js(page, 'nsChipMenu("__t",300,300);true');
+    await js(page, `(()=>{const b=[...document.querySelectorAll('.menu.on .mi')].find(b=>b.querySelector('.nm').textContent==='Open the card');
+      NOVA.pressing=(NOVA.pressing||0)+1;try{b.click();}finally{NOVA.pressing--;}return true;})()`);
+    await expect(card).toBeVisible();
+    expect(await inCard('__t')).toBe(false);
+  });
+  // the hand items (Nova's menu: To-dos) by keyboard too
+  await noKinds(page);
+  try {
+    await js(page, 'novaMenu(300,300,"btn");true');
+    await menuItem(page, 'To-dos').focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('.ns-card[data-kind=pad]')).toHaveCount(1);
+    await expect.poll(() => js<boolean>(page, "!!document.activeElement?.closest?.('.ns-card[data-kind=pad]')")).toBe(true);
+  } finally {
+    await noKinds(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 test.describe("Nova's surface: the dock (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));

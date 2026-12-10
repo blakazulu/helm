@@ -164,7 +164,8 @@ function padAdopt(q){
 /* what the card says names the file; what Gemini hears (an act's error) says "the file" only (a name is data, never
    outside an untrusted block) */
 const padCantRead=p=>'Could not read '+baseName(p)+'. Nothing was changed.',PAD_CANT_READ='Could not read the file. Nothing was changed.';
-const padGoneSay=p=>baseName(p)+' is gone. Link it again or Keep in Helm.',PAD_GONE='The file is gone. Link it again or Keep in Helm.';
+const padGoneSay=p=>baseName(p)+' is gone. Keep in Helm, then keep it in a file again.',PAD_GONE='The file is gone. Keep in Helm, then keep it in a file again.';
+const PAD_CANT_WRITE='Could not write the file. Nothing was changed.';
 /* reads the linked file into the pad. A linked file that is not there (gone since it was read or linked: padLink
    always makes it) refuses: the pad stays as it was and nothing writes it again, so only padLink makes a file */
 async function padRead(){
@@ -186,7 +187,7 @@ async function padWrite(){
   const text=padFormat(PAD.items,PAD.other||['']);
   if(text===PAD.src)return{ok:true};
   try{await FS.write(p,text);}
-  catch{PAD.err='Could not write '+baseName(p)+'.';nsPaintSoon('pad');log.info('nova','pad',{op:'write failed',n:0});return{error:PAD.err};}
+  catch{PAD.err='Could not write '+baseName(p)+'.';nsPaintSoon('pad');log.info('nova','pad',{op:'write failed',n:0});return{error:PAD_CANT_WRITE};}
   PAD.src=text;PAD.err=null;
   const q=padParse(text);PAD.other=q.other;q.items.forEach((x,k)=>{if(PAD.items[k])PAD.items[k].f=x.f;});
   nsPaintSoon('pad');
@@ -347,8 +348,9 @@ function padSend(id,at){
   if(wins.length)groups.push({items:wins.map(item)});
   groups.push({items:[['✻','New Claude window in '+baseName(rootPath),CLAUDE,()=>{padOpenSend(it).catch(()=>{});}]]});
   const m=openMenu(r.left,r.bottom+6,{title:'Send to Claude',noShells:true,groups});m.dataset.from='ns-pad';
-  /* Esc gives the keys back to the row's Send */
+  /* Esc gives the keys back to the row's Send, also when the card drew the row anew meanwhile */
   if(at?.isConnected)m._back=at;
+  m._backFind=()=>NS.layer.querySelector('li[data-id="'+CSS.escape(id)+'"] .ns-pd-send');
 }
 const padNo=why=>{toast(why,4000);return{error:why};};
 /* the Waiting for Claude note goes when the wait ends with nothing to say (the to-do was ticked or removed) */

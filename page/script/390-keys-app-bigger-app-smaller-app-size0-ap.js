@@ -187,8 +187,9 @@ document.addEventListener('keydown',e=>{
   if(pvEscape(e))return;
   if(e.ctrlKey&&!e.shiftKey&&!e.altKey&&(e.key==='='||e.key==='+'||e.key==='-'||e.key==='0')){e.preventDefault();e.stopPropagation();HK_RUN[e.key==='0'?'app.size0':e.key==='-'?'app.smaller':'app.bigger']();}
   if(e.key==='Escape'&&subMenu){e.preventDefault();closeSub();menu?.querySelector('.mi')?.focus({preventScroll:true});return;}
-  /* a menu that names where it came from (m._back: a Nova chip, the tray, a pad row's Send) gives the keys back there */
-  if(e.key==='Escape'&&menu){e.preventDefault();const back=menu._back;closeMenu();(back?.isConnected&&back.getClientRects().length?back:$('#new-btn')).focus({preventScroll:true});return;}
+  /* a menu that names where it came from (m._back: a Nova chip, the tray, a pad row's Send) gives the keys back there;
+     m._backFind finds that place again after a repaint drew it anew */
+  if(e.key==='Escape'&&menu){e.preventDefault();const back=menu._back?.isConnected?menu._back:menu._backFind?.();closeMenu();(back?.isConnected&&back.getClientRects().length?back:$('#new-btn')).focus({preventScroll:true});return;}
   if(e.key==='Escape'&&sideEscape()){e.preventDefault();return;}
   if(e.key==='Escape'&&peek){e.preventDefault();closePeek();}
   else if(e.key==='Escape'&&rp.on&&!renaming){e.preventDefault();rp.hide();}

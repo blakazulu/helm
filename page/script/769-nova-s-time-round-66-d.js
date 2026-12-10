@@ -105,7 +105,7 @@ function timeLoad(){
   }else TIME=d;
   timeCatchUp(true);
   /* what is still open keeps its chip across a restart (no gold dot: nothing new) */
-  if(timeHas()&&!NS.chips.has('time')){const c=nsChip('time');if(c){c.btn.classList.remove('new');c.unseen=false;nsRender();}}
+  if(timeHas()&&!NS.chips.has('time'))nsChip('time',{quiet:true});
   timeArm();
 }
 function timeSave(){store.set(TIME_KEY,{timers:TIME.timers,rem:TIME.rem,seq:TIME.seq});}

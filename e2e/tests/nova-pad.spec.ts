@@ -441,6 +441,31 @@ bodies.push(['a change writes the checklist line, a read error changes nothing',
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a write that fails tells Gemini a fixed line and the card names the file', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  const p = await padPath(page, 'pad-wfail.md');
+  try {
+    await putFile(page, p, '- [ ] one\n');
+    expect((await link(page, p)).ok).toBe(true);
+    await show(page, {}, true);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await js(page, 'globalThis.__pdWrite=FS.write;FS.write=async()=>{throw new Error("locked")};true');
+    const r = await show(page, { add: ['Lost'] });
+    // what Gemini hears is fixed (no file name); the card names the file
+    expect(r.error).toBe('Could not write the file. Nothing was changed.');
+    expect(await js<string>(page, 'PAD_CANT_WRITE')).toBe('Could not write the file. Nothing was changed.');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('Could not write pad-wfail.md.');
+    await js(page, 'FS.write=__pdWrite;true');
+    expect(await fileText(page, p)).toBe('- [ ] one\n');
+    expect(await js<boolean>(page, "log.text().includes('pad-wfail')")).toBe(false);
+  } finally {
+    await js(page, 'if(globalThis.__pdWrite){FS.write=__pdWrite;delete globalThis.__pdWrite;}true');
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['Keep in Helm unlinks and keeps the items', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -595,8 +620,8 @@ bodies.push(['a linked file that is gone refuses every change and is never made 
     expect(await fileText(page, p)).toBe(null);
     // Nova's change: refused, the file never made again, the pad as it was; the card names the file, Gemini hears "the file"
     const r = await show(page, { add: ['Lost'] });
-    expect(r.error).toBe('The file is gone. Link it again or Keep in Helm.');
-    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('pad-gone.md is gone. Link it again or Keep in Helm.');
+    expect(r.error).toBe('The file is gone. Keep in Helm, then keep it in a file again.');
+    await expect(page.locator(`${CARD} .ns-pd-err`)).toHaveText('pad-gone.md is gone. Keep in Helm, then keep it in a file again.');
     expect(await js<string[]>(page, 'PAD.items.map(i=>i.t)')).toEqual(['one', 'two']);
     expect(await fileText(page, p)).toBe(null);
     // a tick on the card: the same
@@ -633,6 +658,32 @@ bodies.push(['the keys stay on a row control when the card repaints', async (pag
     expect((await show(page, { item: '2', set: 'remove' })).said).toBe('Removed.');
     await expect.poll(focused).toBe(`${await id(1)}:tick`);
   } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Esc in the Send menu after a repaint goes back to the Send button', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await show(page, { add: ['a', 'b'] }, true);
+    await expect.poll(() => rows(page)).toBe(2);
+    const id = await js<string>(page, 'PAD.items[1].id');
+    const send = `${CARD} li[data-id="${id}"] .ns-pd-send`;
+    await js(page, `(()=>{const b=document.querySelector('${send}');b.focus();b.click();return true;})()`);
+    await expect(page.locator('.menu.on')).toBeVisible();
+    expect(await js<string>(page, 'menu.dataset.from')).toBe('ns-pad');
+    // the card is drawn again while the menu is open: the button the menu came from is gone
+    await js(page, `(()=>{const o=document.querySelector('${send}');PAD.items[0].t='a2';padChanged();globalThis.__pdOld=o;return true;})()`);
+    await expect.poll(() => js<boolean>(page, '!__pdOld.isConnected')).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.menu.on')).toHaveCount(0);
+    // the keys go to the row's new Send button, not to +
+    await expect.poll(() => js<string>(page, "(()=>{const a=document.activeElement;return (a?.closest('li')?.dataset.id??'none')+':'+(a?.dataset?.pd??a?.id)})()"))
+      .toBe(`${id}:send`);
+  } finally {
+    await js(page, 'delete globalThis.__pdOld;true');
     await reset(page);
   }
   expect(errors).toEqual([]);

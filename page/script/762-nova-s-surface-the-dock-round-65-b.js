@@ -86,14 +86,17 @@ function nsInit(){
   if(NS.S.hidden){try{nsMount();}catch(e){log.error('nova','surface could not start',{reason:e?.message??String(e)});}}
   for(const [k,def] of Object.entries(NS_KINDS))if(def.init){try{def.init();}catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}}
   /* a pinned kind with no init of its own (the pad) gets its chip back at start, with no voice session and no gold
-     dot (nothing new); a kind with nothing in it (has() false: the digest, whose ring starts empty) gets none */
+     dot (nothing new: quiet); a kind with nothing in it (has() false: the digest, whose ring starts empty) gets none */
   for(const k of NS.S.pinned){
     const def=Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def||def.init||NS.chips.has(k))continue;
     if(def.has&&!def.has())continue;
-    try{const c=nsChip(k);if(c){c.btn.classList.remove('new');c.unseen=false;nsRender();}}
+    try{nsChip(k,{quiet:true});}
     catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
   }
+  nsTabSync();
 }
+/* the tab's gold dot goes once no chip is unseen */
+function nsTabSync(){if(NS.tab&&![...NS.chips.values()].some(c=>c.unseen))NS.tab.classList.remove('new');}
 
 /* ---- the elements ---- */
 function nsMount(){
@@ -176,11 +179,12 @@ function nsRender(){
   NS.el.classList.toggle('ns-none',!NS.chips.size);
 }
 /* a kind's chip: made or refreshed; a new kind goes in after the live group; asked for, a hidden chip comes back. It
-   springs in and pings; one the user did not ask for gets the gold dot (and the tab pings while the dock hides) */
+   springs in and pings; one the user did not ask for gets the gold dot (and the tab pings while the dock hides).
+   o.quiet (a chip brought back at start: nothing new): no gold dot, nothing unseen, no ping, the tab untouched */
 function nsChip(kind,o={}){
   const def=NS_KINDS[kind];if(!def)return null;
   nsMount();
-  const S=NS.S,asked=!!o.asked;let c=NS.chips.get(kind);const fresh=!c;
+  const S=NS.S,asked=!!o.asked,quiet=!!o.quiet;let c=NS.chips.get(kind);const fresh=!c;
   if(!c){c={kind,btn:nsChipEl(kind),card:null,unseen:false,seq:0,px:0,py:0,closing:0,shrink:null};NS.chips.set(kind,c);}
   /* shown again while its Close was taking it away: it stays */
   if(c.closing){c.closing=0;c.shrink?.cancel();c.shrink=null;}
@@ -191,14 +195,14 @@ function nsChip(kind,o={}){
   if(asked&&wasHidden){S.hide=S.hide.filter(k=>k!==kind);changed=true;}
   nsPaintChip(c);
   nsFlip(()=>nsRender());
-  if(nsHidden(kind)){c.unseen=true;nsRender();nsPing(NS.tray);}
+  if(nsHidden(kind)){if(!quiet){c.unseen=true;nsRender();nsPing(NS.tray);}}
   else{
     if((fresh||wasHidden)&&!RM.matches&&!S.hidden)c.btn.animate([{transform:'scale(.2)',opacity:0},{transform:'none',opacity:1}],{duration:NS_SP.dur,easing:NS_SP.easing});
     else if((fresh||wasHidden)&&RM.matches)c.btn.animate([{opacity:0},{opacity:1}],{duration:180});
-    nsPing(c.btn);
+    if(!quiet)nsPing(c.btn);
   }
   if(asked){c.btn.classList.remove('new');c.unseen=false;}
-  else{c.btn.classList.add('new');c.unseen=true;if(S.hidden&&NS.tab){NS.tab.classList.add('new');nsPing(NS.tab);}}
+  else if(!quiet){c.btn.classList.add('new');c.unseen=true;if(S.hidden&&NS.tab){NS.tab.classList.add('new');nsPing(NS.tab);}}
   nsRender();
   if(changed)nsSave();
   log.info('nova','surface',{what:'shown',kind:nsKindLog(kind),asked});
@@ -560,11 +564,12 @@ function nsMenuAt(e,el){let x=e.clientX,y=e.clientY;if(!x&&!y){const r=el.getBou
 const nsDockItems=()=>[[NS_IC.dock,NS.S.hidden?'Show the dock':'Hide the dock',NS_G,()=>nsSetHidden(!NS.S.hidden,'menu'),hkSub('nova.dock')],
   [NS_IC.reset,'Reset layout',NS_G,()=>nsReset()]];
 /* the way by hand to a kind's card (Nova's menu and the dock's): the kinds with a hand label (To-dos, Timers and
-   reminders); nsOpen makes the chip first when there is none, so no voice session is needed */
-const nsHandItems=()=>Object.entries(NS_KINDS).filter(([,d])=>d.hand).map(([k,d])=>[d.icon||'●',d.hand,d.color||NS_G,()=>{if(SET.nova!==false)nsOpen(k);}]);
+   reminders); nsOpen makes the chip first when there is none, so no voice session is needed. An item pressed by
+   keyboard (renderMenu passes the click: detail 0, and not Nova's use_helm press) hands the card the keys */
+const nsHandItems=()=>Object.entries(NS_KINDS).filter(([,d])=>d.hand).map(([k,d])=>[d.icon||'●',d.hand,d.color||NS_G,e=>{if(SET.nova!==false)nsOpen(k,{focus:e?.detail===0&&!NOVA.pressing});}]);
 function nsChipMenu(kind,x,y){
   const c=NS.chips.get(kind),def=NS_KINDS[kind];if(!c||!def)return null;
-  const items=[[NS_IC.open,c.card?'Fold the card':'Open the card',NS_G,()=>{const o=NS.chips.get(kind);if(!o)return;if(o.card)nsFold(kind);else nsOpen(kind);}],
+  const items=[[NS_IC.open,c.card?'Fold the card':'Open the card',NS_G,e=>{const o=NS.chips.get(kind);if(!o)return;if(o.card)nsFold(kind);else nsOpen(kind,{focus:e?.detail===0&&!NOVA.pressing});}],
     [NS_IC.pin,nsPinned(kind)?'Unpin':'Pin: keep it after the talk',NS_G,()=>nsPin(kind)],
     [NS_IC.eyeoff,'Hide this chip',NS_G,()=>nsHideChip(kind)]];
   if(NS.S.geo[kind])items.push([NS_IC.fit,'Card back to its spot',NS_G,()=>nsUnplace(kind)]);

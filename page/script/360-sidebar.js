@@ -542,7 +542,8 @@ function renderMenu(m,ctx){
     if(fn.keep)b.dataset.keep='1';
     /* fn.path: the file the item acts on, for use_helm's approval key (never shown, never logged) */
     if(fn.path)b._path=fn.path;
-    b.onclick=()=>{if(fn.keep){fn(b);return;}closeMenu();fn();};m.appendChild(b);};
+    /* the click goes to fn (a card opened by keyboard, detail 0, takes the keys) */
+    b.onclick=e=>{if(fn.keep){fn(b);return;}closeMenu();fn(e);};m.appendChild(b);};
   const hd=t=>{if(!t)return;m.insertAdjacentHTML('beforeend','<div class="hd"></div>');m.lastChild.textContent=t;};
   if(ctx.before){ctx.before.forEach(x=>item(...x));if(!ctx.noShells||ctx.groups?.length)m.insertAdjacentHTML('beforeend','<hr>');}
   if(ctx.groups)ctx.groups.forEach((gr,i)=>{if(i)m.insertAdjacentHTML('beforeend','<hr>');hd(gr.title);gr.items.forEach(x=>item(...x));});
