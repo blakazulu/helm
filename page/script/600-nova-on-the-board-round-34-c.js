@@ -46,7 +46,14 @@ const NOVA_DEMO=[
  {s:'speaking',d:2.2,w:'Nova',c:'Added, due Friday.'},
  {s:'listening',d:2.0,w:'You',c:'Timer, ten minutes for tea.'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'time',args:'{"minutes":10,"label":"Tea"}'},run:true}},
- {s:'speaking',d:2.2,w:'Nova',c:'Ten minutes, starting now.'}];
+ {s:'speaking',d:2.2,w:'Nova',c:'Ten minutes, starting now.'},
+ /* round 67 B and C: a web answer with its sources, then the news (the sample data is DEMO_ANSWER and DEMO_NEWS, in the demo world) */
+ {s:'listening',d:2.4,w:'You',c:'What is the current Node LTS?'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'answer',open:true,args:'{"q":"what is the current Node LTS?","a":"Node.js 26 is the Active LTS.","more":"It became the LTS line in October 2026 [1][2]. Node 24 is in maintenance and still gets security fixes until April 2028 [3].","next":["when does Node 26 stop getting fixes?","which version should I use?"]}'},run:true}},
+ {s:'speaking',d:2.6,w:'Nova',c:'Node 26 is the active LTS. The sources are on the card.'},
+ {s:'listening',d:2.0,w:'You',c:'And the tech news?'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:()=>({kind:'news',args:JSON.stringify({topic:'Tech',stories:DEMO_NEWS})}),run:true}},
+ {s:'speaking',d:3.0,w:'Nova',c:'Six stories. The top one: chip makers agree on one standard.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}

@@ -131,6 +131,33 @@ function demoServe(name,script,port,fw,host){
   return{serve:port,text};
 }
 function typer(s){return cmd=>{let i=0;const step=()=>{if(i<cmd.length){s.write(cmd[i++]);setTimeout(step,26);}else s.write('\r');};setTimeout(step,500);};}
+/* Nova's demo talk (round 67 B and C, invented sample data, demo only): the web answer's sources and the six stories.
+   newsAct and ansAct read them for the demo only; the links are samples and are never opened (no uri on a story) */
+const DEMO_ANSWER={
+  src:[{title:'Node.js Releases',uri:'https://nodejs.org/en/about/previous-releases',domain:'nodejs.org'},
+    {title:'nodejs/Release: release schedule',uri:'https://github.com/nodejs/Release',domain:'github.com'},
+    {title:'Node.js end of life dates',uri:'https://endoflife.date/nodejs',domain:'endoflife.date'}],
+  sup:[{text:'Node.js 26 is the Active LTS.',src:[0]},{text:'It became the LTS line in October 2026.',src:[1]}],
+  searched:['current Node LTS']};
+const DEMO_NEWS=[
+  {h:'Chip makers agree on one standard for on-device AI',src:'The Ledger',
+   dek:'Five of the largest chip makers will ship a common interface for running models on laptops and phones from next year, so apps no longer need one build per vendor.',
+   body:'The interface covers loading a model, running it and sharing memory with the graphics chip. An app written for it runs on any of the five vendors without a separate build.\n\nThe first devices that support it are due in the spring. Older laptops get it through a driver update where the hardware allows it.\n\nDevelopers welcomed the move but said speed will still differ a lot from one chip to the next, so the same app may feel quick on one laptop and slow on another.'},
+  {h:'City ends its four-day school week trial early',src:'Morning Post',
+   dek:'Parents said the long weekend was hard to cover with work. The council returns to five days after the winter break.',
+   body:'The trial was meant to run for a full year. After four months, two in three parents asked for the fifth day back.\n\nTeachers were split: most liked the planning day, few liked the longer school days that paid for it.\n\nThe council will publish the full survey next week and said a shorter Friday is still on the table.'},
+  {h:'Open-source terminal font adds Hebrew and Arabic',src:'Dev Weekly',
+   dek:'Version 3 brings right-to-left scripts, new arrow ligatures and a narrower width for side-by-side panes.',
+   body:"The new glyphs were drawn to share the Latin letters' stroke and height, so mixed lines keep an even rhythm.\n\nThe narrow width fits about ten more columns in a half-screen pane, which the authors say was the most asked-for change."},
+  {h:'Storm warning lifted along the coast',src:'Weather Desk',
+   dek:'Winds dropped overnight. Ferries run again from noon and the beaches reopen tomorrow morning.',
+   body:'Gusts peaked just after midnight and fell below the warning level by four in the morning.\n\nSome roads near the harbor stay closed while crews clear sand and fallen branches.'},
+  {h:'Backyard team finds a comet that returns every nine years',src:'Field Notes',
+   dek:'Three friends with a small telescope saw it first. It is brightest in March, low in the west after sunset.',
+   body:'The comet is faint now, but should reach binocular brightness for about two weeks in March.\n\nIt is the first comet found from the region by amateurs in more than twenty years.'},
+  {h:'Port brings back its night ferry after two years',src:'Harbor Times',
+   dek:'The late crossing runs Thursday to Sunday from January, with bikes allowed on board.',
+   body:'The night crossing stopped when the old boat was retired. The new one is quieter and carries forty bikes.\n\nTickets go on sale next week; the first month is half price.'}];
 const APPLIED=new Set();
 function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
   if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};

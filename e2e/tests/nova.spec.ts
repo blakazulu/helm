@@ -2075,7 +2075,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
   });
 
   test('the demo conversation plays: English, then Hebrew right to left', async ({ preview }) => {
-    test.setTimeout(60_000);
+    test.setTimeout(90_000);
     const { page } = preview;
     await novaUp(page);
     const f = await fits(page);
@@ -2106,7 +2106,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await expect(page.locator('.ns-chip[data-kind=pad]')).toHaveCount(1, { timeout: 20_000 });
     await expect(page.locator('.ns-chip[data-kind=time]')).toHaveCount(1, { timeout: 20_000 });
     // at the end it rests again
-    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 40_000 }).toBe('resting:false');
+    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 60_000 }).toBe('resting:false');
     // What Nova did lists both calls in the kinds' own words
     const said = await js<string[]>(page, 'ND.talks.flatMap(t=>t.items).flatMap(u=>u.tools||[]).map(x=>x.label)');
     expect(said).toContain('Pad: added 1');
@@ -2120,6 +2120,47 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await page.mouse.click(m.x, m.y);
     expect(await js(page, 'NOVA.state+":"+!!NOVA.demo')).toBe('resting:false');
     await expect(page.locator('#nova .nova-cap.on')).toHaveCount(0);
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("the demo talk shows a web answer and the news; a second play leaves one answer and six stories", async ({ preview }) => {
+    test.setTimeout(60_000);
+    const { page } = preview;
+    await expect.poll(() => js<boolean>(page, 'typeof NOVA==="object"&&NOVA.ready')).toBe(true);
+    // no sample link is ever opened: count window.open calls
+    await js(page, 'window.__opens=0;window.open=()=>{window.__opens++;return null;};if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaFlyEnd();true');
+    const play = async () => {
+      await js(page, 'novaDemo();true');
+      // step through the script: each step ends at once
+      for (let i = 0; i < 40; i++) {
+        const at = await js<number>(page, 'NOVA.demo?(NOVA.demo.end=0,NOVA.demo.i):-9');
+        if (at === -9) break;
+        await expect.poll(() => js<number>(page, 'NOVA.demo?NOVA.demo.i:-9')).not.toBe(at);
+      }
+      expect(await js(page, 'NOVA.demo')).toBeNull();
+    };
+    await play();
+    // the web answer: its card shows the sample's three sources and the Google Search line
+    await expect(page.locator('.ns-chip[data-kind=answer]')).toHaveCount(1);
+    await expect(page.locator('.ns-chip[data-kind=news]')).toHaveCount(1);
+    expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
+    await js(page, 'nsOpen("answer");true');
+    const card = page.locator('.ns-card[data-kind=answer]');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(3);
+    await expect(card.locator('.ns-an-g')).toContainText('Google Search');
+    // the news: the sample stories have no link, so Open in browser is disabled
+    await js(page, 'nsOpen("news");true');
+    await expect(page.locator('.ns-card[data-kind=news] .ns-nw-open')).toBeDisabled();
+    // What Nova did lists both calls in the kinds' own words
+    const said = await js<string[]>(page, 'ND.talks.flatMap(t=>t.items).flatMap(u=>u.tools||[]).map(x=>x.label)');
+    expect(said).toContain('Web answer');
+    expect(said).toContain('News: 6 stories');
+    // a second play replaces the demo's answer and stories, never piles them up
+    await play();
+    expect(await js<number>(page, 'ANS.list.length')).toBe(1);
+    expect(await js<number>(page, 'NEWS.list.length')).toBe(6);
+    expect(await js<number>(page, 'window.__opens')).toBe(0);
     expect(preview.consoleErrors).toEqual([]);
   });
 });
