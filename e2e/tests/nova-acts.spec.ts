@@ -734,9 +734,9 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   // the target is optional (the front or only Claude window); the tools say which one is for an open window
   expect(by.send_to_claude.parameters.required).toEqual(['instructions']);
   expect(by.send_to_claude.description).toMatch(/already open/);
-  // a busy Claude gets the task later only with when_free (after the user agreed to wait): a boolean, never required
+  // a busy Claude gets the task later only with when_free and the user's own "I approve waiting": a boolean, never required
   expect(by.send_to_claude.parameters.properties.when_free.type).toBe('boolean');
-  expect(by.send_to_claude.parameters.properties.when_free.description).toMatch(/agreed to wait/);
+  expect(by.send_to_claude.parameters.properties.when_free.description).toMatch(/I approve waiting/);
   expect(by.send_to_claude.description).toMatch(/A card tracks the task\.$/);
   expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();

@@ -399,7 +399,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   resuming:['המשך','חידוש','חדש','פתח'],settings:['הגדרות'],window:['חלון'],windows:['חלונות'],sidebar:['סרגל','צד'],search:['חיפוש'],
   bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
   pushing:['דחוף','דחיפה','פוש'],committing:['קומיט','תעשה קומיט'],plan:['תוכנית','תכנית'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],running:['הרץ','הרצה','הפעל','הפעלה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
-  removing:['הסר','הסרה'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
+  removing:['הסר','הסרה'],waiting:['המתנה','להמתין','שימתין','תמתין'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
   claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
 const novaToks=s=>novaBare(s).replace(/n['\u2019`]t\b/g,' not').replace(/['\u2019`]/g,'').split(/[^a-z0-9א-ת]+/).filter(Boolean);

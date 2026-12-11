@@ -9,13 +9,15 @@
    answers that it will type once Claude is ready and goes on waiting in the background. That wait outlives the talk on
    purpose (the user asked for it in that talk); it gives up, with a toast, when the window closes, Claude ends, the user
    sends a prompt in that window, or the minute is up. A hand-off is a task (slice 6, part 76991: tkMake, tkTyped,
-   tkLand, tkOff); its answers name it by id only. A busy window gets it later only with when_free, after the user agreed
+   tkLand, tkOff); its answers name it by id only. A busy window gets it later only with when_free and the user's own
+   yes for that text and window (novaApprove, "I approve waiting": the spoken phrase or a card click), never Nova's flag alone
    to wait (tkQueue, tkPump: Task 3). Logs: the tool's line (novaRunTool) and the task's ops (tkLog). */
 const NOVA_CL_WAIT=60000,NOVA_CL_INLINE=10000;
 const novaS=(n,one,many)=>n+' '+(n===1?one:many);
 const novaStr=v=>typeof v==='string'&&v.trim()?v.trim():'';
-/* the user's words for Claude: no control characters (nothing that could leave a paste or press keys), lines kept */
-const novaClean=s=>typeof s==='string'?s.replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,' ').trim().slice(0,8000):'';
+/* the user's words for Claude: no control characters (nothing that could leave a paste or press keys) and no bidi
+   embeddings or isolates (U+202A to U+202E, U+2066 to U+2069: text that shows in another order than it is), lines kept */
+const novaClean=s=>typeof s==='string'?s.replace(/\r\n?/g,'\n').replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g,' ').replace(/[\u202a-\u202e\u2066-\u2069]/g,'').trim().slice(0,8000):'';
 /* {ok:true} when Nova may type into Claude window t now; else {why, wait} (wait: it may get ready on its own or once
    the user answers it) */
 function novaClaudeReady(t){
@@ -226,7 +228,7 @@ Object.assign(NOVA_TOOLS,{
   send_to_claude:{
     decl:{name:'send_to_claude',description:'When the user says to write, type, tell, ask or send something to Claude: types it into a Claude window that is already open (also one open_claude just opened) and presses Enter, once Claude is idle. Never answers its questions. A card tracks the task.',
       parameters:{type:'object',properties:{target:{type:'string',description:'Optional: a project, an id from list_windows ("w3") or "window 2"; left out, the front or only one'},instructions:{type:'string',description:'What to tell Claude, in the user\'s words'},
-        when_free:{type:'boolean',description:'Only after the user agreed to wait: a busy Claude gets the task once it is free'}},required:['instructions']}},
+        when_free:{type:'boolean',description:'A busy Claude gets the task once it is free, only after the user says "I approve waiting"'}},required:['instructions']}},
     run:async(a,ctx)=>{
       const text=novaClean(a.instructions);if(!text)return{error:'Say what to send.'};
       const w=await novaWindow(a.target,ctx);if(w.error)return w;const t=w.item;
@@ -236,8 +238,15 @@ Object.assign(NOVA_TOOLS,{
          after the user agreed to wait (slice 6, T3); closed, ended, failed or text in the box refuse as before */
       const r=novaClaudeReady(t);
       if(!r.ok){
-        if(r.wait&&novaBool(a.when_free)===true)return tkQueue(t,text,ctx);
-        return{error:r.why+' Nothing was typed.'+(r.wait?" It can wait: with the user's yes, call again with when_free:true.":'')};
+        if(r.wait&&novaBool(a.when_free)===true){
+          /* Helm checks the yes, never Nova's flag alone: the user's spoken "I approve waiting" after Nova asked (or the
+             user's own click on a card, ctx.userOk), for this exact text and window only */
+          if(tkWaitOf().length>=TK_WAIT_MAX)return{error:'Five tasks already wait. Drop one on the card first.'};
+          const g=await novaApprove(ctx,{tool:'send_to_claude',key:'wait:'+t.wid+':'+dgHash(text),act:'waiting',words:novaWordsOf('waiting')});
+          if(g)return g;
+          return tkQueue(t,text,ctx);
+        }
+        return{error:r.why+' Nothing was typed.'+(r.wait?' It can wait once Claude is free, only if the user says "I approve waiting": call again with when_free:true.':'')};
       }
       novaType(t,text);ping(t);
       /* slice 6: the text is in, so it is a task (sent; its p0 the prompts before its Enter), its card landed by
