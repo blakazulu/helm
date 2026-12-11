@@ -214,6 +214,7 @@ function dgChimeSet(on,from){
   if(NOVA.edit)delete NOVA.edit.chime;
   log.info('nova','chime',{on,from});
   const b=NS.chips.get('digest')?.card?.querySelector('.ns-body');if(b?._dg)dgFoot(b);
+  if(NS.chips.get('task')?.card)nsPaintSoon('task');
 }
 /* the key (nova.chime) and Nova's helm_action: the chime on or off at once, with a toast */
 function nsChimeKey(){
@@ -489,6 +490,12 @@ function dgLine(batch){
   const by=new Map();for(const e of batch)by.set(e.wid??e.id,e);
   const ev=[...by.values()],nf=ev.filter(e=>e.k==='fail').length,nd=ev.length-nf,k=nf?'fail':'done';
   const t=nf?'Claude stopped on an error':'Claude finished';
+  /* every window of the batch had a task that finished there (tkDoneIn): the task's words (T12), no window names */
+  if(typeof tkDoneIn==='function'&&ev.length&&ev.every(e=>e.wid!=null&&tkDoneIn(e.wid))){
+    const n=ev.length,tk=nf?'stopped on an error':'done';
+    if(nd&&nf)return{w:'',t:nd+' tasks done, '+nf+' stopped on an error',k,task:true};
+    return{w:'',t:n===1?'Task '+tk:n+' tasks '+tk,k,task:true};
+  }
   if(nd&&nf)return{w:'',t:nd+' finished, '+nf+' failed',k};
   if(ev.length===1)return{w:String(ev[0].name||''),t,k};
   if(ev.length===2)return{w:String(ev[0].name||'')+' and '+String(ev[1].name||''),t,k};
@@ -524,11 +531,13 @@ function dgQuiet(batch){
   let c=NS.chips.get('digest');
   if(!(c?.card&&!c.closing)){dgLand();c=NS.chips.get('digest');}
   if(!c||document.hidden)return;
-  dgGlow(nsAnchorEl(c));dgGlow(document.getElementById('nova-ai'));
-  const open=c.card&&!c.closing?c.card:null;
-  /* an open card: its tile's count pops once it is painted (the frame after the ring's repaint) */
-  if(open&&!RM.matches)requestAnimationFrame(()=>open.querySelector(`.ns-dg-tile[data-k="${L.k}"] .ns-dg-n`)?.animate([{transform:'scale(1.35)'},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing}));
-  dgQtShow(c,L,open);
+  /* a task's done line anchors on the task chip when it is in the dock (the digest still landed above) */
+  const tc=L.task?NS.chips.get('task'):null,an=tc&&!tc.closing?tc:c;
+  dgGlow(nsAnchorEl(an));dgGlow(document.getElementById('nova-ai'));
+  const open=an.card&&!an.closing?an.card:null;
+  /* an open digest card: its tile's count pops once it is painted (the frame after the ring's repaint) */
+  if(open&&an===c&&!RM.matches)requestAnimationFrame(()=>open.querySelector(`.ns-dg-tile[data-k="${L.k}"] .ns-dg-n`)?.animate([{transform:'scale(1.35)'},{transform:'none'}],{duration:NS_SP.dur,easing:NS_SP.easing}));
+  dgQtShow(an,L,open);
 }
 /* the line beside the anchor on the dock's open side, inside the board; along the top of an open card */
 function dgQtShow(c,L,open){

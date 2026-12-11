@@ -536,6 +536,123 @@ bodies.push(['the task log has fixed words and counts only', async (page, errors
   expect(errors).toEqual([]);
 }]);
 
+/* ---- the done line through the quiet form (Task 4, T12): one line, one chime, no second cue from the card ---- */
+const spyChime = (page: Page) => js(page, 'globalThis.__ch=0;if(!globalThis.__nc)globalThis.__nc=nsChime;nsChime=()=>{__ch++};true');
+const unspyChime = (page: Page) => js(page, 'if(globalThis.__nc){nsChime=__nc;delete globalThis.__nc;}true');
+const chimes = (page: Page) => js<number>(page, '__ch');
+const lineText = (page: Page) => js<string>(page, "DG.qt?.textContent||''");
+/** A task for window i that went through working to done (the cockpit's own reads). */
+async function doneTask(page: Page, i: number, text: string) {
+  await handOff(page, i, text);
+  await shows(page, i, working, 'working');
+  await shows(page, i, realIdle, 'done');
+}
+
+bodies.push(["a finished task's line reads Task done by the task chip, with one chime", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spyChime(page);
+    await js(page, "globalThis.__tl=[];globalThis.__li1=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='told')__tl.push(d);return __li1(a,m,d);};true");
+    const i = await ownClaude(page);
+    await doneTask(page, i, 'Run the tests');
+    await expect.poll(() => lineText(page), { timeout: 25_000 }).toBe('Task done');
+    expect(await js<string>(page, "DG.qt.querySelector('b')?.textContent||''")).toBe('');
+    expect(await js<boolean>(page, "(()=>{const c=NS.chips.get('task');return !!c&&nsAnchorEl(c).classList.contains('qglow');})()")).toBe(true);
+    expect(await js<boolean>(page, "NS.chips.has('digest')")).toBe(true);
+    await expect.poll(() => chimes(page), { timeout: 25_000 }).toBe(1);
+    await quiet(page, 2200);
+    expect(await chimes(page)).toBe(1);
+    expect(await js<any[]>(page, '__tl')).toEqual([{ how: 'chime', kind: 'done', n: 1 }]);
+    expect(await lineText(page)).not.toContain('Run the tests');
+  } finally {
+    await js(page, 'if(globalThis.__li1){log.info=__li1;delete globalThis.__li1;}true');
+    await unspyChime(page);
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['two task windows read 2 tasks done', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spyChime(page);
+    const i = await ownClaude(page);
+    const j = await ownClaude(page);
+    await handOff(page, i, 'First');
+    await handOff(page, j, 'Second');
+    await put(page, i, screen(working));
+    await put(page, j, screen(working));
+    expect([await read(page, i), await read(page, j)]).toEqual(['working', 'working']);
+    await put(page, i, screen(realIdle));
+    await put(page, j, screen(realIdle));
+    expect([await read(page, i), await read(page, j)]).toEqual(['done', 'done']);
+    await expect.poll(() => lineText(page), { timeout: 25_000 }).toBe('2 tasks done');
+    await expect.poll(() => chimes(page), { timeout: 25_000 }).toBe(1);
+    await quiet(page, 2200);
+    expect(await chimes(page)).toBe(1);
+  } finally {
+    await unspyChime(page);
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a window with no task keeps Claude finished', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spyChime(page);
+    const i = await ownClaude(page);
+    await js(page, `ckOf(__tkT[${i}]);true`);
+    await shows(page, i, working, 'working');
+    await shows(page, i, realIdle, 'done');
+    await expect.poll(() => lineText(page), { timeout: 25_000 }).toBe(`${await js<string>(page, `ckName(__tkT[${i}])`)}: Claude finished`);
+    expect(await js<boolean>(page, "NS.chips.has('task')")).toBe(false);
+    expect(await js<boolean>(page, "(()=>{const c=NS.chips.get('digest');return !!c&&nsAnchorEl(c).classList.contains('qglow');})()")).toBe(true);
+    await expect.poll(() => chimes(page)).toBe(1);
+  } finally {
+    await unspyChime(page);
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["the card's bell turns the chime off and the digest's follows", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, "SET.novaChime=true;true");
+    const i = await ownClaude(page);
+    await handOff(page, i, 'Run the tests');
+    await openCard(page);
+    const bell = card(page).locator('[data-tk="bell"]');
+    await expect(bell).toHaveAttribute('title', 'Chime on');
+    await bell.click();
+    expect(await js<boolean>(page, 'SET.novaChime')).toBe(false);
+    await expect(bell).toHaveAttribute('title', 'Chime off');
+    // the digest's bell follows, and the key repaints an open task card
+    await js(page, "nsOpen('digest');true");
+    await expect(page.locator('.ns-card[data-kind="digest"] .ns-dg-bell')).toHaveAttribute('title', 'Chime off');
+    await js(page, "nsChimeKey();true");
+    expect(await js<boolean>(page, 'SET.novaChime')).toBe(true);
+    await expect(card(page).locator('[data-tk="bell"]')).toHaveAttribute('title', 'Chime on');
+  } finally {
+    await js(page, "SET.novaChime=true;store.set('canvas-terminal-settings',SET);pfSync();true");
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 /* ---- the hand-off: send_to_claude and open_claude make tasks (Task 2) ---- */
 type Answer = { ok?: boolean; error?: string; said?: string; unverified?: boolean; task?: string };
 /** send_to_claude (args as given, ctx when given) into window i: its Enter, then Claude works; the call's answer. */
