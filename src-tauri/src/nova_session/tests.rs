@@ -3607,6 +3607,33 @@ async fn a_rung_refused_without_search_too_steps_down_as_before() {
     let kinds: Vec<&str> = r.notices().iter().map(|n| n.0).collect();
     assert_eq!(kinds, vec!["stepdown"]);
     assert_eq!(hits_of(&nova), 1, "one hit: the rung, not the search");
+    assert!(!lock(&nova.ladder).search_refused("A", 0), "a key out of quota is not a search refusal");
+    r.nova.stop();
+    r.end().await;
+}
+
+/// A refused resume with Search: the fresh setup with Search, then without; all refused, the rung
+/// is out as before and nothing is kept as a search refusal.
+#[tokio::test(start_paused = true)]
+async fn a_refused_resume_then_refused_without_search_keeps_nothing() {
+    let nova = Arc::new(Nova::default());
+    let q = Plan::CloseAfterSetup(Fail::Quota);
+    let mut r = rig_tools_on(nova.clone(), vec![Plan::Open, q.clone(), q.clone(), q]);
+    let (c, setup) = r.live().await;
+    assert!(searches(&setup));
+    c.msg(ServerMsg::Resumable("h1".into())).await;
+    sleep_ms(50).await;
+    c.drop_link().await;
+    let mut c2 = r.conn().await;
+    let s2 = c2.sent().await;
+    assert_eq!(s2["setup"]["model"], format!("models/{}", nova_ladder::model_id(1)));
+    let tried = r.setups.lock().unwrap().clone();
+    let seen: Vec<(bool, bool)> =
+        tried.iter().map(|(_, s)| (s["setup"]["sessionResumption"]["handle"].is_string(), searches(s))).collect();
+    assert_eq!(seen, vec![(true, true), (false, true), (false, false)]);
+    assert!(tried.iter().all(|(_, s)| s["setup"]["model"] == format!("models/{}", nova_ladder::model_id(0))));
+    assert!(!lock(&nova.ladder).search_refused("A", 0));
+    assert_eq!(hits_of(&nova), 1);
     r.nova.stop();
     r.end().await;
 }

@@ -568,6 +568,9 @@ struct Session {
     fresh_tried: bool,
     /// The current connect's setup asked for Google Search (`nova_ladder::grounded`).
     searching: bool,
+    /// The key and rung being tried once without Search after Google refused their setup with
+    /// it; kept in the ladder (`refuse_search`) only when that try's setup is answered.
+    search_probe: Option<(String, usize)>,
     /// The key in use (its id) and whether this talk was counted (`nova_usage`).
     key: String,
     counted: bool,
@@ -833,7 +836,8 @@ impl Session {
             let search = matches!(self.mode, Mode::Talk)
                 && nova_ladder::grounded(rung)
                 && !self.env.tools.is_empty()
-                && !lock(&self.nova.ladder).search_refused(&key, rung);
+                && !lock(&self.nova.ladder).search_refused(&key, rung)
+                && self.search_probe.as_ref() != Some(&(key.clone(), rung));
             self.searching = search;
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
@@ -900,6 +904,9 @@ impl Session {
         // the link never answered its setup (a refusal of the setup, not a limit hit mid-talk)
         let unanswered = !self.live;
         self.live = false;
+        // a try without Search that did not get its setup answered: nothing is kept (a key out of
+        // quota is not a search refusal)
+        let probing = self.search_probe.take();
         self.broken = false;
         // words kept through a restyle's reconnect belong to a turn the drop ended; the restyle
         // itself connects fresh again (it has no handle by design)
@@ -938,9 +945,12 @@ impl Session {
         // more without search, kept for the run (`refuse_search`). Refused again: the rung is out.
         if fail == Some(Fail::Quota) && self.searching && unanswered {
             self.searching = false;
-            lock(&self.nova.ladder).refuse_search(key, rung);
+            self.search_probe = Some((key.to_string(), rung));
             tracing::info!(area = "nova", rung, retried = true, "nova search refused");
             return Step::Again(Some((key.to_string(), rung)));
+        }
+        if probing.is_some() && fail == Some(Fail::Quota) {
+            tracing::info!(area = "nova", rung, "nova search retry refused too");
         }
         match fail {
             Some(f @ (Fail::Invalid | Fail::Quota | Fail::Model)) => {
@@ -1146,6 +1156,10 @@ impl Session {
                     tools_bytes = self.tools_bytes,
                     "nova setup"
                 );
+                // the try without Search worked: Search is what Google refused on this key and rung
+                if let Some((k, r)) = self.search_probe.take() {
+                    lock(&self.nova.ladder).refuse_search(&k, r);
+                }
                 if !self.was_live {
                     self.wake_from = now;
                 }

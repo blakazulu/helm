@@ -29,8 +29,9 @@ pub const LADDER: [(Rung, &str, bool); 4] = [
     ),
 ];
 
-/// Whether a rung may ground its answers with Google Search, in `LADDER`'s order: Google lists
-/// Grounding with Google Search on the free tier for the two newest Live models only.
+/// Whether a rung may ground its answers with Google Search, in `LADDER`'s order: Google's page
+/// lists Grounding with Google Search on the free tier for the two newest Live models only; live
+/// checks on 2026-12-11 showed a free key's setup with it refused with a quota close (`refuse_search`).
 pub const GROUNDED: [bool; 4] = [true, true, false, false];
 
 /// Whether this rung searches the web (`GROUNDED`); false past the ladder.

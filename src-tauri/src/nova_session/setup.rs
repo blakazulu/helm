@@ -242,6 +242,7 @@ pub(super) fn prepare_in(
         resuming: false,
         fresh_tried: false,
         searching: false,
+        search_probe: None,
         key: String::new(),
         counted: false,
         turn_tokens: 0,
