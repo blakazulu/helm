@@ -310,10 +310,12 @@ function ckApply(t,p){
   }
   /* Nova's pad: the to-dos sent to this window follow it (a state change only) */
   if(a.st!==prev)nsAgentState(t,prev,a.st);
+  /* Nova's task card: the tasks handed to this window follow it (part 76991; a state change only) */
+  if(a.st!==prev)tkAgentState(t,prev,a.st);
   /* Nova's digest: a question answered marks its row (part 7693) */
   if(a.st!==prev)dgState(t,prev,a.st,ak0);
   /* repaint only when something shown changed */
-  if(ckSigOf(a)!==sig0)ckPaint();
+  if(ckSigOf(a)!==sig0){ckPaint();tkSeen(t);}
 }
 /* the window's dot and its bar button follow the agent's state (amber while it waits) */
 function ckDot(t){

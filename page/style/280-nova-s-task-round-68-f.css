@@ -1,0 +1,71 @@
+/* ---- Nova's hand off task card (round 68 F, mockups/round68/f-plan-handoff.html CSS 522 to 575, the user's pick; plan
+   docs/superpowers/plans/2026-12-11-nova-surface-slice-6.md, Task 1). The mockup's .tk-* as .ns-tk-*, inside the plans
+   family's .ns-pl (style 278: .ns-pl-you, .ns-pl-h, .ns-spin); its .btn as .ns-lk-b, its .ib as .ns-dg-ib, its .lk-win as
+   .ns-lk-win, its question box is the digest's .ns-dg-q (style 270) set flat inside the now box. Mockup values as they
+   are: its plain pixels take var(--s), text sizes and the sizes the mockup scaled with text var(--k). Reduced motion: no
+   tkask pulse (the spinner slows to 2.4 s in style 278). ---- */
+.ns-tk .ns-lk-b.pri,.ns-tk .ns-dg-ob{--kc:var(--claude)}
+.ns-tk .ns-lk-b.pri{background:color-mix(in srgb,var(--claude) 24%,transparent);color:color-mix(in srgb,var(--claude) 70%,#fff)}
+.ns-tk-t b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;line-clamp:3;overflow:hidden;font-size:calc(15px*var(--k));font-weight:700;letter-spacing:-.01em;overflow-wrap:anywhere;unicode-bidi:plaintext}
+/* the four states as a row of dots joined by a line */
+.ns-tk-st{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,1fr)}
+.ns-tk-st li{position:relative;display:flex;flex-direction:column;align-items:center;gap:calc(4px*var(--s));text-align:center}
+.ns-tk-st li::before{content:"";position:absolute;top:calc(9px*var(--k));right:50%;width:100%;height:2px;translate:0 -50%;background:rgba(255,255,255,.1);z-index:0}
+.ns-tk-st li:first-child::before{display:none}
+.ns-tk-st li.done::before,.ns-tk-st li.on::before,.ns-tk-st li.fail::before{background:var(--claude)}
+.ns-tk-d{position:relative;z-index:1;width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:50%;display:grid;place-items:center;background:#26262e;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.18);color:#fff}
+.ns-tk-d svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
+.ns-tk-d .ns-spin{width:calc(11px*var(--s));height:calc(11px*var(--s));border-color:rgba(217,119,87,.25);border-top-color:var(--claude)}
+.ns-tk-st li.on .ns-tk-d{box-shadow:inset 0 0 0 1.5px var(--claude),0 0 0 4px rgba(217,119,87,.15)}
+.ns-tk-st li.done .ns-tk-d{background:var(--claude);box-shadow:none}
+.ns-tk-st li.ask .ns-tk-d{background:var(--ask);color:#1a1000;box-shadow:0 0 0 4px rgba(255,159,10,.2);animation:tkask 1.6s ease-in-out infinite}
+.ns-tk-st li.fail .ns-tk-d{background:var(--bad);color:#2a0400;box-shadow:none}
+@keyframes tkask{50%{box-shadow:0 0 0 7px rgba(255,159,10,.06)}}
+.ns-tk-sl{font-size:calc(9.5px*var(--k));color:var(--faint);font-weight:600;white-space:nowrap}
+.ns-tk-st li.on .ns-tk-sl,.ns-tk-st li.done .ns-tk-sl{color:var(--text)}
+.ns-tk-st li.ask .ns-tk-sl{color:var(--ask)}
+.ns-tk-st li.fail .ns-tk-sl{color:var(--bad)}
+.ns-tk-win{display:flex;align-items:center;gap:calc(9px*var(--s));padding:calc(7px*var(--s)) calc(8px*var(--s)) calc(7px*var(--s)) calc(9px*var(--s));border-radius:10px;background:color-mix(in srgb,var(--claude) 9%,rgba(255,255,255,.02));box-shadow:inset 0 0 0 .5px color-mix(in srgb,var(--claude) 35%,transparent)}
+.ns-tk-cl{width:calc(24px*var(--k));height:calc(24px*var(--k));border-radius:7px;display:grid;place-items:center;background:color-mix(in srgb,var(--claude) 22%,transparent);color:var(--claude);flex:none}
+.ns-tk-cl svg{width:calc(13px*var(--s));height:calc(13px*var(--s))}
+.ns-tk-wm{flex:1;min-width:0;display:flex;flex-direction:column}
+.ns-tk-wm b{font-size:calc(11.5px*var(--k));font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.ns-tk-wm span{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.ns-tk-now{display:flex;flex-direction:column;gap:calc(4px*var(--s));padding:calc(8px*var(--s)) calc(10px*var(--s));border-radius:10px;background:rgba(0,0,0,.3);box-shadow:inset 0 0 0 .5px var(--hair)}
+.ns-tk-lab{display:inline-flex;align-items:center;gap:calc(5px*var(--s));font-size:calc(9.5px*var(--k));font-weight:700;color:var(--dim);letter-spacing:.02em}
+.ns-tk-lab svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.ns-tk-nl{display:flex;align-items:center;gap:calc(7px*var(--s));font:calc(10.5px*var(--k))/1.5 var(--mono);color:#ffd0bf;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-tk-nl .ns-spin{border-color:rgba(217,119,87,.25);border-top-color:var(--claude)}
+.ns-tk-now.ask{background:rgba(255,159,10,.08);box-shadow:inset 0 0 0 1px rgba(255,159,10,.45)}
+.ns-tk-now.ask .ns-tk-lab{color:var(--ask)}
+/* the digest's question box, flat inside the now box (the mockup's q, .tk-ab and small) */
+.ns-tk-now .ns-dg-q{margin:0;padding:0;border-radius:0;background:none;box-shadow:none}
+.ns-tk-now .ns-dg-qb{margin-top:calc(3px*var(--s))}
+.ns-tk-ab{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s));margin-top:calc(3px*var(--s))}
+.ns-tk-now small,.ns-tk-now .ns-dg-qn{font-size:calc(9.5px*var(--k));color:var(--faint)}
+.ns-tk-now p{margin:0;font-size:calc(11.5px*var(--k));line-height:1.45;overflow-wrap:anywhere}
+.ns-tk-now.done{background:var(--ok-bg);box-shadow:inset 0 0 0 .5px rgba(48,209,88,.35)}
+.ns-tk-now.done .ns-tk-lab{color:var(--ok)}
+.ns-tk-now.fail{background:var(--bad-bg);box-shadow:inset 0 0 0 .5px rgba(255,69,58,.35)}
+.ns-tk-o{list-style:none;margin:calc(-2px*var(--s)) 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.ns-tk-o li{display:flex;align-items:center;gap:calc(9px*var(--s));padding:calc(5px*var(--s)) calc(5px*var(--s)) calc(5px*var(--s)) calc(6px*var(--s));border-radius:9px;cursor:pointer;transition:background-color 120ms ease-out}
+.ns-tk-o li:hover{background:rgba(255,255,255,.045)}
+/* the row's follow button: the whole row but its jump */
+.ns-tk-ob{flex:1;min-width:0;display:flex;align-items:center;gap:calc(9px*var(--s));padding:0;border:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;border-radius:7px}
+.ns-tk-os{width:calc(18px*var(--k));height:calc(18px*var(--k));border-radius:50%;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.06);color:var(--dim)}
+.ns-tk-os svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
+.ns-tk-os.done{background:var(--ok-bg);color:var(--ok)}
+.ns-tk-os.queued{color:var(--faint)}
+.ns-tk-os.bad{background:var(--bad-bg);color:var(--bad)}
+.ns-tk-os .ns-spin{width:calc(10px*var(--s));height:calc(10px*var(--s));border-color:rgba(255,255,255,.15);border-top-color:var(--text)}
+.ns-tk-om{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ns-tk-om b{font-size:calc(11px*var(--k));font-weight:550;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
+.ns-tk-om small{display:flex;align-items:center;gap:calc(6px*var(--s));font-size:calc(9.5px*var(--k));color:var(--faint);white-space:nowrap;overflow:hidden}
+.ns-tk-om .ns-lk-win{font-size:calc(9px*var(--k));padding:0 calc(6px*var(--s))}
+.ns-tk-more{font-size:calc(9.5px*var(--k));color:var(--faint);padding-left:calc(6px*var(--s))}
+.ns-tk-ft{display:flex;align-items:center;gap:calc(8px*var(--s));padding-top:calc(6px*var(--s));border-top:.5px solid var(--hair);font-size:calc(10px*var(--k));color:var(--faint)}
+.ns-tk-ft .ns-dg-ib{margin-left:auto}
+.ns-tk-ft .ns-dg-ib.on{color:var(--gold)}
+/* the chip's dot while Claude asks (the kind's chip hook marks the chip .due) */
+.ns-chip[data-kind=task].due .dot{background:var(--orange);box-shadow:0 0 0 2px rgba(26,26,34,.9),0 0 8px var(--orange);transform:none;opacity:1;animation:pulse 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.ns-tk-st li.ask .ns-tk-d,.ns-chip[data-kind=task].due .dot{animation:none}}

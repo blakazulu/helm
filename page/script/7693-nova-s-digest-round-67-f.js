@@ -367,6 +367,17 @@ function dgRowGo(li){
   else ccOpen('jobs');
   log.info('nova','digest',{op:'jumped',n:1});
 }
+/* the checks every card's answer button shares (the digest's rows, the task card, part 76991): the user's own trusted
+   click, never while Nova presses, window t still there and still waiting on the question whose key hashes to askH
+   (else the toast and false: the card repaints), then the box's buttons are disabled and ckTryAnswer answers with the
+   live key (it reads the screen again). true when it answered */
+function nsAnswer(ev,btn,t,askH){
+  if(!ev?.isTrusted||NOVA.pressing)return false;
+  const a=t?.ag;
+  if(!t||!tiles.includes(t)||!a||a.st!=='waiting'||!a.askKey||dgHash(a.askKey)!==askH){toast('The question changed. Read it again before answering',3600);return false;}
+  const box=btn.closest('.ns-dg-q');if(box)for(const x of box.querySelectorAll('[data-ck="answer"]'))x.disabled=true;
+  return ckTryAnswer(t,a.askKey,btn.dataset.text!=null?{text:btn.dataset.text}:{opt:btn.dataset.opt});
+}
 /* an answer button: only the user's own click (a trusted event, never while Nova presses: use_helm is refused anyway by
    NOVA_PRESS_NEVER), only for the question the row was drawn for, through the cockpit's ckTryAnswer with the live key
    (it reads the screen again and refuses a changed question with its own note) */
@@ -374,11 +385,9 @@ function dgAnswer(ev,btn){
   if(!ev.isTrusted||NOVA.pressing)return;
   const li=btn.closest('li[data-id]'),e=li&&DG.ev.find(x=>String(x.id)===li.dataset.id);if(!e)return;
   const t=dgTile(e);if(!t){toast('That window is closed.');return;}
-  const a=t.ag;
-  if(!a||a.st!=='waiting'||!a.askKey||dgHash(a.askKey)!==e.askH){toast('The question changed. Read it again before answering',3600);nsPaintSoon('digest');return;}
-  const box=btn.closest('.ns-dg-q');for(const x of box.querySelectorAll('[data-ck="answer"]'))x.disabled=true;
+  const box=btn.closest('.ns-dg-q');
   const said=btn.textContent;
-  if(!ckTryAnswer(t,a.askKey,btn.dataset.text!=null?{text:btn.dataset.text}:{opt:btn.dataset.opt})){nsPaintSoon('digest');return;}
+  if(!nsAnswer(ev,btn,t,e.askH)){nsPaintSoon('digest');return;}
   e.seen=true;li.classList.add('seen');
   /* kept while the card is open (dgFillRows); the row reads Answered */
   const ok=padEl('span','ns-dg-ok');ok.innerHTML=DG_IC.ok;const s=padEl('span',null,'You answered: '+said);s.setAttribute('dir','auto');ok.append(s);
