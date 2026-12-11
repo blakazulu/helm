@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Helm's status row now keeps Claude's effort level (low, medium, high, xhigh or max) from Claude Code's status line, ready for Nova to read and change it. Nothing shows yet.
 - The demo's talk with Nova now ends with "Open Claude in nebula-app, ask it to tidy the rate limiter, and tell me when it is done": Nova opens the demo's Claude and its Task card follows it from sent to working, to its question, to done.
 - A finished task says so through the same quiet line and chime as any finished Claude window: the line reads "Task done" (or "2 tasks done", "Task stopped on an error") beside the task's chip, with fixed words only and one chime for the whole batch; windows without a task keep "Claude finished". The card's chime bell and the chime key stay in step.
 - A task Nova sent to a Claude window that stayed done without Helm seeing it work counts as done after 30 seconds, so a task waiting behind it is not held up. Nova's answers about a busy Claude window no longer quote Claude's question.

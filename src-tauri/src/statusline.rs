@@ -9,8 +9,9 @@
 //!
 //! - **Status line mode** reads the session's JSON from stdin, writes the few
 //!   numbers the row shows to `<agents dir>\<id>.status`, and prints nothing,
-//!   so Claude Code shows no status line. It never keeps a path, the
-//!   transcript's place or the cost.
+//!   so Claude Code shows no status line. It keeps the model, the context,
+//!   the limits, the cache time and the effort level (one of `EFFORTS`, else
+//!   nothing). It never keeps a path, the transcript's place or the cost.
 //! - **The user's own command** still runs, with the same input, the way
 //!   Claude Code would run it: it may do more than draw (save the limits for
 //!   another program). Its output goes nowhere. It ends with this process
@@ -39,6 +40,9 @@ const USER_TIMEOUT: Duration = Duration::from_secs(10);
 /// Status files older than this are removed when the folder is read.
 const STALE_MS: u64 = 2 * 24 * 3600 * 1000;
 
+/// The effort levels Helm keeps (exact, lower case); any other word is dropped.
+pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+
 /// One of the account's limits: how much is used (0 to 100), and when it
 /// starts over (Unix seconds).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -63,6 +67,9 @@ pub struct Status {
     /// The 5-hour and the 7-day limit, when Claude Code knows them.
     pub five: Option<Limit>,
     pub seven: Option<Limit>,
+    /// The effort level, one of `EFFORTS`, when Claude Code gives it.
+    #[serde(default)]
+    pub effort: Option<String>,
 }
 
 fn now_ms() -> u64 {
@@ -119,6 +126,12 @@ pub fn status_from_input(id: &str, input: &str, ts: u64) -> Option<Status> {
             .and_then(Value::as_u64),
         five: limit(limits.and_then(|l| l.get("five_hour"))),
         seven: limit(limits.and_then(|l| l.get("seven_day"))),
+        effort: v
+            .get("effort")
+            .and_then(|e| e.get("level"))
+            .and_then(Value::as_str)
+            .filter(|l| EFFORTS.contains(l))
+            .map(str::to_string),
     })
 }
 
@@ -325,6 +338,7 @@ mod tests {
         "session_id": "s", "transcript_path": "C:/secret/t.jsonl", "cwd": "C:/secret",
         "model": { "id": "claude-opus-5-5", "display_name": "Opus 5.5" },
         "cost": { "total_cost_usd": 12.5 },
+        "effort": { "level": "high" },
         "prompt_cache": { "warm": true, "ttl": "1h", "expires_at": 1796030000, "hit_ratio": 0.9 },
         "context_window": { "total_input_tokens": 120000, "context_window_size": 1000000, "used_percentage": 12 },
         "rate_limits": { "five_hour": { "used_percentage": 2.5, "resets_at": 1796040000 },
@@ -348,11 +362,42 @@ mod tests {
         );
         assert_eq!(s.seven.as_ref().unwrap().pct, 100.0);
         assert_eq!(s.cache, Some(1_796_030_000));
+        assert_eq!(s.effort.as_deref(), Some("high"));
         // a cold cache has no time left
         let cold = INPUT.replace("\"warm\": true", "\"warm\": false");
         assert_eq!(status_from_input("w", &cold, 1).unwrap().cache, None);
         let text = serde_json::to_string(&s).unwrap();
         assert!(!text.contains("secret") && !text.contains("12.5") && !text.contains("cost"));
+    }
+
+    #[test]
+    fn effort_is_one_of_five_words() {
+        let with = |e: &str| {
+            let input = format!(r#"{{"model":{{"display_name":"X"}}{e}}}"#);
+            status_from_input("w", &input, 1).unwrap().effort
+        };
+        assert_eq!(
+            with(r#","effort":{"level":"xhigh"}"#).as_deref(),
+            Some("xhigh")
+        );
+        for bad in [
+            r#","effort":{"level":"High"}"#,
+            r#","effort":{"level":"ultra"}"#,
+            r#","effort":{"level":"hi\u001bgh"}"#,
+            r#","effort":{"level":3}"#,
+            "",
+        ] {
+            assert_eq!(with(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_older_status_file_reads_without_effort() {
+        let s = status_from_input("w", INPUT, 5).unwrap();
+        let mut v = serde_json::to_value(&s).unwrap();
+        v.as_object_mut().unwrap().remove("effort");
+        let old: Status = serde_json::from_value(v).unwrap();
+        assert_eq!(old.effort, None);
     }
 
     // A new session: no limits, and null for what is not known yet.

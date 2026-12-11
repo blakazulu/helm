@@ -512,7 +512,7 @@ function slTimer(){
   if(at.length)SL.timer=setTimeout(()=>{ckPaint();slTimer();},Math.min(Math.min(...at)*1000-Date.now()+1000,864e5));
 }
 /* the demo's reading */
-const slDemo=id=>{const now=Date.now();return{id,ts:now,cache:Math.floor(now/1000)+42*60-5,model:'Opus 5.5',used:120000,size:1000000,pct:12,five:{pct:2,at:Math.floor(now/1000)+9000},seven:{pct:17,at:Math.floor(now/1000)+4*86400}};};
+const slDemo=id=>{const now=Date.now();return{id,ts:now,cache:Math.floor(now/1000)+42*60-5,model:'Opus 5.5',effort:'medium',used:120000,size:1000000,pct:12,five:{pct:2,at:Math.floor(now/1000)+9000},seven:{pct:17,at:Math.floor(now/1000)+4*86400}};};
 /* ---- what runs under a Claude window: the drawer (round 17) ----
    mockups/round17: 2-drawer, moving as 2b and 2a together: the crabs live in the row; open the drawer and they leap
    out, each onto the line of its own card, and walk to where their work is; close it and they leap back.
