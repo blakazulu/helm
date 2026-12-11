@@ -2080,6 +2080,10 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await novaUp(page);
     const f = await fits(page);
     await putNova(page, f.W / 2, f.H / 2, 480);
+    // the demo's live Claude window (nebula-app) asks its own question a few seconds after load, and the demo's talk
+    // says that cue as Nova's line (slice 3, nova-digest.spec.ts); its time against the script varies, so this test
+    // turns Claude's events off to see only the script's lines
+    await js(page, "SET.novaDone='off';true");
     const m = await middle(page);
     await page.mouse.click(m.x, m.y);
     // round 37 A's two lines: your words, then Nova's answer under them
