@@ -33,6 +33,7 @@ mod nova_session;
 mod nova_text;
 mod nova_usage;
 mod nova_wake;
+mod nova_web;
 mod os;
 mod patch_check;
 mod perf;
@@ -359,9 +360,12 @@ pub fn run() {
         .manage(std::sync::Arc::new(android::Adb::default()))
         .manage(std::sync::Arc::new(jobs::Tasks::default()))
         // Nova: the running voice session and the model ladder (one per run).
-        .manage(std::sync::Arc::new(nova_session::Nova::with_usage(
-            e2e::app_data_dir().join(nova_usage::FILE),
-        )))
+        .manage({
+            let nova = nova_session::Nova::with_usage(e2e::app_data_dir().join(nova_usage::FILE));
+            // whether a Tavily key is saved, for web search (the key commands keep it current)
+            nova.set_web_key(nova::search_key().has);
+            std::sync::Arc::new(nova)
+        })
         // Settings > Nova's samples kept (memory and `<app data>\nova\samples`) and its warm-ups.
         .manage(std::sync::Arc::new(nova_samples::Samples::at(&e2e::app_data_dir())))
         // "Hey Nova": the wake word listener (nothing runs while its switch is off).
@@ -535,6 +539,11 @@ pub fn run() {
             commands::nova_key_remove,
             commands::nova_key_up,
             commands::nova_key_test,
+            commands::nova_search_key,
+            commands::nova_search_key_save,
+            commands::nova_search_key_paste,
+            commands::nova_search_key_remove,
+            commands::nova_search_key_test,
             commands::nova_voices,
             commands::nova_prefs_get,
             commands::nova_prefs_set,

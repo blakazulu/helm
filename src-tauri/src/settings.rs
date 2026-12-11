@@ -35,6 +35,10 @@ pub struct AppSettings {
     pub nova_prefs: NovaPrefs,
     /// "Hey Nova" (Settings > Nova's switch; nova_wake.rs checks the numbers).
     pub nova_wake: NovaWake,
+    /// Nova's Tavily key for web search (one at a time): only an id and the label `Tavily`.
+    /// The secret lives in Windows Credential Manager (nova.rs), never here.
+    #[serde(default)]
+    pub nova_search_key: Option<NovaKey>,
 }
 
 /// The wake word. A missing field means its default. Only `on` has a control in Settings; the
@@ -124,6 +128,7 @@ impl Default for AppSettings {
             nova_keys: Vec::new(),
             nova_prefs: NovaPrefs::default(),
             nova_wake: NovaWake::default(),
+            nova_search_key: None,
         }
     }
 }
@@ -313,6 +318,26 @@ mod tests {
         save_to(&f, &s).unwrap();
         assert_eq!(load_from(&f).nova_keys, s.nova_keys);
         assert!(!load_from(&f).start_admin);
+    }
+
+    #[test]
+    fn nova_search_key_defaults_to_none_and_round_trips() {
+        assert_eq!(AppSettings::default().nova_search_key, None);
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        // a file from before the field
+        std::fs::write(&f, r#"{ "start_admin": false, "nova_keys": [] }"#).unwrap();
+        assert_eq!(load_from(&f).nova_search_key, None);
+        update_at(&f, |s| {
+            s.nova_search_key = Some(NovaKey { id: "w1".into(), label: "Tavily".into() });
+            Ok(())
+        })
+        .unwrap();
+        let back = load_from(&f);
+        assert_eq!(back.nova_search_key, Some(NovaKey { id: "w1".into(), label: "Tavily".into() }));
+        assert!(!back.start_admin);
+        let v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap();
+        assert_eq!(v["nova_search_key"], serde_json::json!({ "id": "w1", "label": "Tavily" }));
     }
 
     #[test]

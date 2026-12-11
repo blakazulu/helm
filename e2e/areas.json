@@ -82,6 +82,7 @@
     "nova_samples.rs": { "tags": ["@nova", "@settings"] },
     "nova_usage.rs": { "tags": ["@nova", "@settings"] },
     "nova_wake.rs": { "tags": ["@nova", "@settings"] },
+    "nova_web.rs": { "tags": ["@nova", "@novasurface"] },
     "os.rs": { "tags": ["@boot", "@sidebar"] },
     "patch_check.rs": { "tags": ["@terminal"] },
     "perf.rs": { "tags": ["@boot"] },

@@ -1987,6 +1987,98 @@ pub async fn nova_key_test(
     .await?
 }
 
+// ---- Nova's Tavily search key (nova.rs, nova_web.rs) -----------------------------------
+// Logged as `nova search key` with `op` and `outcome` words only: never the key, its last four
+// characters or the clipboard.
+
+/// The Tavily key's state (`{has, last4, missing, unreadable}`). Never the secret.
+#[tauri::command]
+pub async fn nova_search_key(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova::SearchKeyInfo, String> {
+    let session = state.inner().clone();
+    blocking(move || {
+        timed_with("nova", "nova search key", OkLevel::Debug, |kv| {
+            let info = nova::search_key();
+            session.set_web_key(info.has);
+            kv.str("op", "read").str("outcome", search_key_outcome(&info));
+            Ok(info)
+        })
+    })
+    .await?
+}
+
+/// The fixed word for a key's state in the log.
+fn search_key_outcome(info: &nova::SearchKeyInfo) -> &'static str {
+    if info.has {
+        "ok"
+    } else if info.missing {
+        "missing"
+    } else if info.unreadable {
+        "unreadable"
+    } else {
+        "none"
+    }
+}
+
+/// Runs one change of the Tavily key, logs it and tells the session whether a key is saved.
+fn search_key_op(
+    session: &nova_session::Nova,
+    op: &'static str,
+    f: impl FnOnce() -> Result<nova::SearchKeyInfo, String>,
+) -> Result<nova::SearchKeyInfo, String> {
+    let r = timed_with("nova", "nova search key", OkLevel::Info, |kv| {
+        kv.str("op", op);
+        let info = f()?;
+        kv.str("outcome", search_key_outcome(&info));
+        Ok(info)
+    });
+    session.set_web_key(nova::search_key().has);
+    r
+}
+
+/// Saves a typed Tavily key (`EINVAL` when it does not start `tvly-`), replacing the old one.
+#[tauri::command]
+pub async fn nova_search_key_save(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    key: String,
+) -> Result<nova::SearchKeyInfo, String> {
+    let session = state.inner().clone();
+    blocking(move || search_key_op(&session, "saved", || nova::search_key_save(&key))).await?
+}
+
+/// Saves the Tavily key on the clipboard, read in Rust (`ENOCLIP` when there is none; sandbox
+/// mode reads `<sandbox root>\clip.txt`). Nothing of the clipboard reaches the page or the log.
+#[tauri::command]
+pub async fn nova_search_key_paste(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova::SearchKeyInfo, String> {
+    let session = state.inner().clone();
+    blocking(move || search_key_op(&session, "pasted", nova::search_key_paste_now)).await?
+}
+
+/// Removes the Tavily key (its secret and its entry).
+#[tauri::command]
+pub async fn nova_search_key_remove(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova::SearchKeyInfo, String> {
+    let session = state.inner().clone();
+    blocking(move || search_key_op(&session, "removed", nova::search_key_drop)).await?
+}
+
+/// Checks the saved Tavily key with Tavily's usage call (`{reason, status, used, limit}`; sandbox
+/// mode never calls out). At most once per 10 s per run (`EBUSY`).
+#[tauri::command]
+pub async fn nova_search_key_test() -> Result<crate::nova_web::WebTest, String> {
+    blocking(move || {
+        timed_slow("nova", "nova search key", OkLevel::Info, 12_000, |kv| {
+            kv.str("op", "tested");
+            crate::nova_web::TEST_GATE.take(Instant::now())?;
+            let r = nova::search_key_test()?;
+            kv.str("outcome", r.reason);
+            if let Some(s) = r.status {
+                kv.num("status", s);
+            }
+            Ok(r)
+        })
+    })
+    .await?
+}
+
 // ---- Nova's voices and personality (nova.rs) -------------------------------------------
 
 /// Nova's voices: Google's 30 named Live voices (first key that has its secret; read once a

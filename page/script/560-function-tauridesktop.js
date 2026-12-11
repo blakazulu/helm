@@ -102,6 +102,10 @@ function tauriDesktop(){
          Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */
       novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),
       novaKeyUp:id=>call('nova_key_up',{id}),
+      /* Nova's Tavily key for web search (nova.rs): the page gets {has,last4,missing,unreadable} only; Paste reads the
+         clipboard in Rust; Test answers {reason,status,used,limit} (EBUSY within 10 s of the last). */
+      novaSearchKey:()=>call('nova_search_key'),novaSearchKeySave:key=>call('nova_search_key_save',{key}),novaSearchKeyPaste:()=>call('nova_search_key_paste'),
+      novaSearchKeyRemove:()=>call('nova_search_key_remove'),novaSearchKeyTest:()=>call('nova_search_key_test'),
       /* Nova's voices ([{id,name,gender,pitch,description}], Google's or the built-in 30) and its voice and personality
          ({voice,persona,humor,custom}, in Helm's settings file; Settings > Nova) */
       novaVoices:()=>call('nova_voices'),novaPrefsGet:()=>call('nova_prefs_get'),novaPrefsSet:prefs=>call('nova_prefs_set',{prefs}),

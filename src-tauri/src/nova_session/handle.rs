@@ -150,6 +150,9 @@ pub struct Nova {
     /// A running talk's microphone is paused because Helm is not in focus (`sync_away`): the
     /// wake listener may then listen (`busy_for_wake`).
     pub(super) mic_off: std::sync::atomic::AtomicBool,
+    /// A Tavily key is saved (set at start-up from the settings file and by the key commands):
+    /// web search through Tavily may be offered.
+    web_key: std::sync::atomic::AtomicBool,
 }
 
 /// A sample beside a talk: its id and stop signal.
@@ -206,6 +209,16 @@ impl Nova {
 
     pub(super) fn away(&self) -> bool {
         self.away.load(Ordering::Relaxed)
+    }
+
+    /// Whether a Tavily key is saved (and its secret readable).
+    pub fn set_web_key(&self, on: bool) {
+        self.web_key.store(on, Ordering::Relaxed);
+    }
+
+    #[allow(dead_code)] // read by web search (the next task)
+    pub fn web_key(&self) -> bool {
+        self.web_key.load(Ordering::Relaxed)
     }
 
     /// Today's Gemini use, the keys named as Helm's settings list them now (`keys`: id, label).
