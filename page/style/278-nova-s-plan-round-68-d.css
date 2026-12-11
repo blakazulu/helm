@@ -29,3 +29,45 @@
 /* the approve row stays in view when the card scrolls (.ns-b's side and bottom padding: 12px) */
 .ns-pl>.ns-pl-ft{position:sticky;bottom:0;z-index:2;margin:0 calc(-12px*var(--s)) calc(-12px*var(--s));padding:calc(8px*var(--s)) calc(12px*var(--s)) calc(12px*var(--s));background:linear-gradient(rgba(30,30,38,.9),rgba(30,30,38,.98) 40%);box-shadow:0 -.5px 0 var(--hair)}
 html.lite .ns-pl>.ns-pl-ft{background:rgb(32,32,40)}
+/* ---- Nova's plan checklist (round 68 D, mockups/round68/d-plan-checklist.html CSS 522 to 551 and its progress row
+   515 to 517, the user's pick; part 7698). The mockup's .plk-* as .ns-plk-*, .ps* as .ns-ps*, .pl-pg / .pl-st as
+   .ns-pl-pg / .ns-pl-st. Mockup values as they are: plain pixels take var(--s), text sizes var(--k). While Helm plans,
+   Nova's box sweeps gold (.wait, the error card's sweep). Reduced motion: no sweep, no step pop (part 7698), the
+   progress width jumps. ---- */
+.ns-pl-pg{flex:1;min-width:calc(50px*var(--s));height:calc(5px*var(--s));border-radius:3px;background:rgba(255,255,255,.08);overflow:hidden}
+.ns-pl-pg i{display:block;height:100%;border-radius:3px;background:var(--gold);transition:width 400ms var(--out)}
+.ns-pl-st{font-size:calc(10.5px*var(--k));color:var(--dim);white-space:nowrap}
+.ns-pl-nv.wait{background:linear-gradient(100deg,rgba(255,255,255,.03) 30%,rgba(255,200,60,.12) 50%,rgba(255,255,255,.03) 70%) 0 0/250% 100%;animation:ns-lk-sw 1.1s linear infinite}
+.ns-pl-nv.wait p{color:var(--dim)}
+.ns-plk-t{display:flex;align-items:baseline;gap:calc(8px*var(--s));min-width:0}
+.ns-plk-t b{font-size:calc(15px*var(--k));font-weight:700;letter-spacing:-.01em;min-width:0;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-plk-t span{margin-left:auto;font-size:calc(10px*var(--k));color:var(--faint);white-space:nowrap}
+.ns-ps-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:calc(3px*var(--s))}
+.ns-ps{display:flex;align-items:flex-start;gap:calc(10px*var(--s));padding:calc(7px*var(--s)) calc(8px*var(--s)) calc(7px*var(--s)) calc(7px*var(--s));border-radius:calc(10px*var(--s));background:rgba(255,255,255,.03);box-shadow:inset 0 0 0 .5px var(--hair);transition:background-color 200ms var(--out),box-shadow 200ms var(--out),opacity 200ms var(--out)}
+.ns-ps-n{width:calc(20px*var(--k));height:calc(20px*var(--k));flex:none;border:0;padding:0;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.08);color:var(--dim);font:700 calc(10px*var(--k))/1 var(--ui);transition:background-color 200ms var(--out),color 200ms var(--out)}
+.ns-ps-n svg{width:calc(11px*var(--s));height:calc(11px*var(--s))}
+.ns-ps-n:hover{background:rgba(255,255,255,.14)}
+.ns-ps.run{background:rgba(255,200,60,.07);box-shadow:inset 0 0 0 1px rgba(255,200,60,.4)}
+.ns-ps.run .ns-ps-n{background:none}
+.ns-ps.ask{background:rgba(255,159,10,.08);box-shadow:inset 0 0 0 1px rgba(255,159,10,.5)}
+.ns-ps.ask .ns-ps-n{background:var(--ask);color:#1a1000}
+.ns-ps.done .ns-ps-n{background:var(--green);color:#04210e}
+.ns-ps.done b{color:var(--dim)}
+.ns-ps.fail{box-shadow:inset 0 0 0 1px rgba(255,69,58,.45)}
+.ns-ps.fail small{color:var(--bad)}
+.ns-ps.drop,.ns-ps.skip{opacity:.5}
+.ns-ps.drop b,.ns-ps.skip b{text-decoration:line-through;text-decoration-color:rgba(235,235,245,.4)}
+.ns-ps.drop .ns-ps-n{background:none;box-shadow:inset 0 0 0 1.2px rgba(255,255,255,.25)}
+.ns-ps-m{flex:1;min-width:0;display:flex;flex-direction:column;gap:calc(2px*var(--s));padding-top:1px}
+.ns-ps-m b{font-size:calc(12px*var(--k));font-weight:600;line-height:1.3;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-ps-m small{font-size:calc(10px*var(--k));color:var(--faint);line-height:1.35;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-ps.run .ns-ps-m small{color:#ffe08a;font-family:var(--mono)}
+.ns-ps.done .ns-ps-m small{color:var(--ok)}
+.ns-ps .ns-rk{margin-top:1px}
+.ns-ps-ask{display:flex;flex-direction:column;gap:calc(6px*var(--s));margin-top:calc(6px*var(--s))}
+.ns-ps-ask>span{display:flex;align-items:center;gap:calc(5px*var(--s));font-size:calc(10.5px*var(--k));color:var(--ask)}
+.ns-ps-ask>span svg{width:calc(11px*var(--s));height:calc(11px*var(--s));flex:none}
+.ns-ps-ab{display:flex;gap:calc(5px*var(--s))}
+.ns-ps-only{font-size:calc(9.5px*var(--k))!important}
+.ns-plk-not{font-size:calc(10px*var(--k));color:var(--faint);padding-left:2px;overflow-wrap:anywhere;unicode-bidi:plaintext}
+@media (prefers-reduced-motion:reduce){.ns-pl-pg i{transition:none}.ns-pl-nv.wait{animation:none}}
