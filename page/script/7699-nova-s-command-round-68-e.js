@@ -21,31 +21,42 @@ const CM_TITLE={run:'Run a command',commit:'Commit',push:'Push',script:'Run a sc
 const CM_IC={branch:nsSv('<circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5.5" r="1.5"/><path d="M4.5 5v6M11.5 7c0 2.5-2.5 3-7 4"/>'),
   ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>')};
 const CM_BUSY='The terminal is busy, so Helm did not type the command.',CM_GONE='The terminal has closed, so Helm did not type the command.';
+const CM_NOTYET='The terminal is not ready yet. Try approving again in a moment.';
 const CM_CLAUDE='Helm never types a command into a Claude window. Name a terminal or a project.';
 const cmLog=(op,mode,ms)=>log.info('nova','command',ms==null?{op,mode}:{op,mode,ms:Math.round(ms)});
 
 /* ---- the line (P13) ---- */
-/* control characters (C0, DEL, C1), bidi controls and zero-width characters */
-const CM_STRIP=/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g;
-/* the line as Helm shows, keys and types it, or null for an empty command or more than one line */
-function cmClean(s){
+/* control characters (C0, DEL, C1), bidi controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069),
+   invisible and zero-width characters (soft hyphen, the grapheme joiner, the Mongolian vowel separator, U+200B to
+   U+200D, U+2060 to U+2064, U+FEFF) and tag characters (U+E0000 to U+E007F) */
+const CM_STRIP=/[\x00-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+/* the command cleaned but not cut, or null for an empty command or more than one line */
+function cmCleanAll(s){
   s=String(s??'').trim();
   if(/[\r\n\u2028\u2029\x85\v\f]/.test(s))return null;
-  s=Array.from(s.replace(CM_STRIP,'')).slice(0,CM_MAX).join('').trim();
+  s=s.replace(CM_STRIP,'').trim();
   return s||null;
+}
+/* the line as Helm shows, keys and types it (CM_MAX at most), or null */
+function cmClean(s){
+  const c=cmCleanAll(s);if(c==null)return null;
+  return Array.from(c).slice(0,CM_MAX).join('').trim()||null;
 }
 /* ---- the risk pill (P14): Helm's own patterns. Every command asks, whatever its pill ---- */
 const CM_RISK={warn:'Deletes, ends or changes the system',safe:'Reads only',ask:'Runs a command'};
 const CM_W='(?:^|[\\s;&|(`])',CM_E='(?=$|[\\s;&|)`])';
 const CM_WARN=[
-  new RegExp(CM_W+'(?:rm|del|rd|rmdir|erase|remove-item|taskkill|stop-process|kill|powercfg|disable-scheduledtask|format|shutdown|reg|set-itemproperty)'+CM_E,'i'),
+  /* deletes, ends, power, the registry and service control, with PowerShell's aliases (ri, spps, sc) and running text as code (iex) */
+  new RegExp(CM_W+'(?:rm|ri|del|rd|rmdir|erase|remove-item|taskkill|stop-process|spps|kill|powercfg|disable-scheduledtask|format|shutdown|reg|set-itemproperty|sp|sc|sc\\.exe|iex|invoke-expression)'+CM_E,'i'),
   /\bkill-port\b/i,/\bfuser\s+(?:\S+\s+)*-k\b/i,/\bnvidia-smi\b.*\s-pl\b/i,/\bschtasks\b.*\/change\b/i,
   /\bgit\s+(?:\S+\s+)*?(?:push|clean)\b/i,/\bgit\b.*\breset\b.*--hard\b/i,/\bgit\b.*\bcheckout\b.*\s--(?:\s|$)/i,/\bgit\b.*\bbranch\b.*\s-D\b/,
   /(?:^|\s)--force\b/i,/\bgit\b.*\s-f\b/i,/\|\s*(?:iex|invoke-expression|sh|bash|zsh|pwsh|powershell|cmd)\b/i];
-const CM_SAFE=/^(?:git\s+(?:status|log|diff)(?:\s+[^;&|<>`$]*)?|git\s+branch|dir(?:\s+[^;&|<>`$]*)?|ls(?:\s+[^;&|<>`$]*)?|get-childitem(?:\s+[^;&|<>`$]*)?|pwd|node\s+-v|npm\s+-v|(?:where|which|type|cat|get-content)\s+[^;&|<>`$]+)$/i;
+/* reads only: a short list, its arguments with no chaining, redirection, sub-expression, script block, splat or
+   variable ( ; & | < > ` $ ( ) { } @ ), and no --output (git diff and log write a file with it) */
+const CM_SAFE=/^(?:git\s+(?:status|log|diff)(?:\s+[^;&|<>`$(){}@]*)?|git\s+branch|dir(?:\s+[^;&|<>`$(){}@]*)?|ls(?:\s+[^;&|<>`$(){}@]*)?|get-childitem(?:\s+[^;&|<>`$(){}@]*)?|pwd|node\s+-v|npm\s+-v|(?:where|which|type|cat|get-content)\s+[^;&|<>`$(){}@]+)$/i;
 function cmRisk(line){
   const s=String(line||'');
-  const c=CM_WARN.some(r=>r.test(s))?'warn':CM_SAFE.test(s.trim())?'safe':'ask';
+  const c=CM_WARN.some(r=>r.test(s))?'warn':CM_SAFE.test(s.trim())&&!/--output|(?:^|\s)-o\b/i.test(s)?'safe':'ask';
   return{c,t:CM_RISK[c]};
 }
 
@@ -69,24 +80,32 @@ async function cmTarget(a,ctx){
   if(f?.kind==='term')return novaTermOk(f)||{t:f};
   return{error:'Say which terminal or project.'};
 }
-/* why Helm will not type into t now (P13's run-time checks), or '' */
+/* a shell that is up: the real makers in place, a session, quiet, its prompt on screen */
+const cmShellUp=t=>{const b=t?.term?.buffer.active;return REAL_READY===IN_TAURI&&!!t.sess&&t.state==='idle'&&!!b&&(b.cursorX>0||b.cursorY>0);};
+/* why Helm will not type into t now (P13's run-time checks), or ''. A terminal Helm opened for a project (t.cmFresh)
+   must first show its shell up once: until then it is not ready */
 function cmCheck(t){
-  if(!t||!tiles.includes(t)||t.closing||t.el?.classList.contains('closing')||!t.sess||t.state==='dead')return CM_GONE;
+  if(!t||!tiles.includes(t)||t.closing||t.el?.classList.contains('closing')||t.state==='dead')return CM_GONE;
   if(t.kind!=='term')return CM_CLAUDE;
+  if(t.cmFresh){if(!cmShellUp(t))return CM_NOTYET;t.cmFresh=false;}
+  if(!t.sess)return CM_NOTYET;
   if(t.state==='busy'||t.term?.buffer.active.type==='alternate')return CM_BUSY;
   return '';
 }
-/* a new terminal in a project, waited for (up to 5 s) until its shell is up and quiet: the prompt is on screen */
-async function cmOpenTerm(x){
-  const t=createTerm({cwd:x.top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:null});bringToFront(t);ping(t);
-  x.wid=t.wid;
+/* a new terminal in a project, waited for (up to 5 s) until its shell is up and quiet: the prompt is on screen. Not up
+   by then: cmCheck refuses it as not ready, and the next approval waits for it again */
+async function cmWaitUp(t){
   const end=performance.now()+5000;
   while(performance.now()<end){
-    const b=t.term?.buffer.active;
-    if(REAL_READY===IN_TAURI&&t.sess&&t.state==='idle'&&b&&(b.cursorX>0||b.cursorY>0))return t;
-    if(!tiles.includes(t)||t.state==='dead')break;
+    if(cmShellUp(t))return;
+    if(!tiles.includes(t)||t.state==='dead')return;
     await ckSleep(100);
   }
+}
+async function cmOpenTerm(x){
+  const t=createTerm({cwd:x.top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:null});bringToFront(t);ping(t);
+  t.cmFresh=true;x.wid=t.wid;
+  await cmWaitUp(t);
   return t;
 }
 const cmPrompt=x=>x.shell==='git'?'':/^(?:cmd|vscmd)$/.test(x.shell)?x.cwd+'>':'PS '+x.cwd+'>';
@@ -109,7 +128,10 @@ async function cmApprove(by){
   x.busy=true;
   try{
     let t=cmTile(x);
-    if(!t&&!x.wid&&x.top)t=await cmOpenTerm(x);
+    /* a project's terminal that is gone: a new one opens (a named terminal that is gone is refused) */
+    if(x.proj&&(!t||cmCheck(t)===CM_GONE)){x.wid=null;t=null;}
+    if(!t&&x.proj)t=await cmOpenTerm(x);
+    else if(t?.cmFresh)await cmWaitUp(t);
     if(CM.x!==x||x.state!=='review')return{error:'No command waits for approval.'};
     const why=cmCheck(t);
     if(why){x.why=why;toast(why,4000);cmLog('refused',x.mode);nsPaintSoon('command');return{error:why};}
@@ -199,6 +221,7 @@ async function cmAct(a,ctx){
   }
   const line=cmClean(a.command);
   if(line==null)return{error:'One command on one line, please.'};
+  const cut=Array.from(cmCleanAll(a.command)).length>CM_MAX;
   const tg=await cmTarget(a,ctx);if(tg.error)return tg;
   if(ctx?.cancelled)return{error:'Called off.'};
   const t=tg.t||null,top=t?(projOf(t.cwd)?.top||t.cwd||''):tg.top;
@@ -209,6 +232,8 @@ async function cmAct(a,ctx){
     if(x.state==='review'){
       o.key=x.key;
       const g=await novaApprove(ctx,o);if(g)return g;
+      /* the card the phrase was for, still waiting: not replaced, edited or answered while Nova waited */
+      if(CM.x!==x||x.key!==o.key||x.state!=='review')return{error:'The card changed while Nova waited. The user approves it there.'};
       const r=await cmApprove('voice');if(r.error)return r;
       return{ok:true,said:'Running it on the card.',shown:false};
     }
@@ -218,7 +243,7 @@ async function cmAct(a,ctx){
   if(x&&x.state==='run')return{error:'A command is still running on the card.'};
   const cwd=t?t.cwd||'':top,sh=t?shellBase(t.shellId):shellBase(defaultShell()?.id);
   const name=t?novaWinName(t)||'':tg.name,r=projOf(cwd),risk=cmRisk(line);
-  cmOpen({id:'c'+(++CM.seq),mode:'run',sess:NOVA.sess,wid:t?.wid||null,top,name,shell:sh||'',cwd,branch:r?.branch||'',
+  cmOpen({id:'c'+(++CM.seq),mode:'run',sess:NOVA.sess,wid:t?.wid||null,proj:!t,cut,top,name,shell:sh||'',cwd,branch:r?.branch||'',
     wc:t?.color||hashColor(name||''),line,cmds:[line],msg:'',files:null,risk,
     note:'Runs in the '+name+' terminal. You can stop it there with Ctrl+C.',
     state:'review',out:[],t0:0,ms:0,key,base:key,by:null,res:'',why:''});
@@ -268,7 +293,9 @@ function cmBody(b){
   const ps=cmPrompt(x);
   if(ps)blk.append(cmEl('span','ns-cm-ps',ps),' ');
   blk.append(cmEl('b','',x.line,true));
-  root.append(blk,cmEl('div','ns-cm-note'+(x.risk.c==='warn'?' warn':''),x.note));
+  root.append(blk);
+  if(x.cut)root.append(cmEl('div','ns-cm-note warn ns-cm-cut','The command was cut to '+CM_MAX+' characters.'));
+  root.append(cmEl('div','ns-cm-note'+(x.risk.c==='warn'?' warn':''),x.note));
   if(st==='review'&&x.why)root.append(cmEl('div','ns-cm-note warn',x.why));
   const out=cmEl('div','ns-cm-out'+(st==='review'?'':' on')),oi=cmEl('div','ns-cm-oi',x.out.join('\n'));
   out.append(oi);root.append(out);

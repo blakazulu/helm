@@ -103,6 +103,15 @@ bodies.push(['the cleaned line is what is shown, keyed and typed', async (page, 
     await page.locator(OK).click();
     await expect.poll(() => writes(page, i)).toEqual(['echo ab[2J\r']);
     expect(await js(page, 'cmClean("\\u200E-rf  ")')).toBe('-rf');
+    // the other invisible characters: Arabic letter mark, soft hyphen, grapheme joiner, Mongolian vowel separator, word
+    // joiner, BOM and a tag character; shown and typed stay the same
+    await reset(page);
+    const k = await newTerm(page, PROJ(w), true);
+    expect((await show(page, { command: 'git\u061C sta\u00ADtus\u034F\u180E\u2060\uFEFF\uDB40\uDC41' })).needs_approval).toBe(true);
+    expect(await js<string>(page, 'CM.x.line')).toBe('git status');
+    await expect(page.locator(`${CARD} .ns-cm-blk b`)).toHaveText('git status');
+    await page.locator(OK).click();
+    await expect.poll(() => writes(page, k)).toEqual(['git status\r']);
   } finally {
     await reset(page);
   }
@@ -135,6 +144,11 @@ bodies.push(['a 5,000-character command is cut to 500', async (page, errors, w) 
     expect(r.needs_approval).toBe(true);
     expect(await js<number>(page, 'CM.x.line.length')).toBe(500);
     expect((await page.locator(`${CARD} .ns-cm-blk b`).textContent())!.length).toBe(500);
+    await expect(page.locator(`${CARD} .ns-cm-cut`)).toHaveText('The command was cut to 500 characters.');
+    // exactly 500: nothing was cut, no note
+    await show(page, { command: 'echo ' + 'y'.repeat(495) });
+    await expect(page.locator(`${CARD} .ns-cm-blk b`)).toHaveText('echo ' + 'y'.repeat(495));
+    await expect(page.locator(`${CARD} .ns-cm-cut`)).toHaveCount(0);
   } finally {
     await reset(page);
   }
@@ -175,7 +189,52 @@ bodies.push(["a project's terminal opens at approval", async (page, errors, w) =
     const t = await js<{ kind: string; cwd: string }>(page, '(()=>{const t=tiles.find(o=>o.wid===CM.x.wid);__cmT.push(t);return{kind:t.kind,cwd:baseName(t.cwd)}})()');
     expect(t).toEqual({ kind: 'term', cwd: PROJ(w) });
     await expect.poll(() => state(page), { timeout: 15_000 }).toBe('done');
+    // its terminal closed: Run again opens a new one in the project
+    const w1 = await js<string>(page, 'CM.x.wid');
+    await js(page, 'closeTile(tiles.find(o=>o.wid===CM.x.wid));true');
+    await expect.poll(() => js<boolean>(page, 'tiles.some(o=>o.wid===CM.x.wid)')).toBe(false);
+    await page.locator(`${CARD} [data-cm="again"]`).click();
+    expect(await state(page)).toBe('review');
+    await page.locator(OK).click();
+    await expect.poll(() => js<string>(page, 'CM.x.state'), { timeout: 15_000 }).not.toBe('review');
+    const w2 = await js<string>(page, '(()=>{const t=tiles.find(o=>o.wid===CM.x.wid);if(t)__cmT.push(t);return CM.x.wid})()');
+    expect(w2).not.toBe(w1);
+    expect(await js(page, `baseName(tiles.find(o=>o.wid===CM.x.wid).cwd)`)).toBe(PROJ(w));
+    await expect.poll(() => state(page), { timeout: 15_000 }).toBe('done');
   } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["a project's terminal whose shell is not up in 5 s types nothing", async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // a shell that never starts: no output, no prompt
+    await js(page, `globalThis.__ms0=makeSession;globalThis.__silW=[];makeSession=()=>({onState(){},onData(){},onExit(){},onError(){},resize(){},kill(){},write(d){__silW.push(d)}});true`);
+    expect((await show(page, { command: 'git status', project: PROJ(w) })).needs_approval).toBe(true);
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.why'), { timeout: 15_000 }).toBe('The terminal is not ready yet. Try approving again in a moment.');
+    expect(await state(page)).toBe('review');
+    expect(await js<string[]>(page, '__silW')).toEqual([]);
+    const w1 = await js<string>(page, '(()=>{__cmT.push(tiles.find(o=>o.wid===CM.x.wid));return CM.x.wid})()');
+    // approved again while it is still not up: refused again, still nothing typed, no second terminal
+    const n = await js<number>(page, 'tiles.length');
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.busy'), { timeout: 15_000 }).toBe(false);
+    expect(await js<number>(page, 'tiles.length')).toBe(n);
+    expect(await js(page, 'CM.x.wid')).toBe(w1);
+    expect(await state(page)).toBe('review');
+    expect(await js<string[]>(page, '__silW')).toEqual([]);
+    // the shell back as it was and that terminal closed: the next approval opens one that is up and types there
+    await js(page, 'makeSession=__ms0;closeTile(tiles.find(o=>o.wid===CM.x.wid));true');
+    await page.locator(OK).click();
+    await expect.poll(() => js<string>(page, 'CM.x.state'), { timeout: 15_000 }).not.toBe('review');
+    expect(await js(page, '(()=>{const t=tiles.find(o=>o.wid===CM.x.wid);__cmT.push(t);return CM.x.wid})()')).not.toBe(w1);
+    expect(await js<string[]>(page, '__silW')).toEqual([]);
+  } finally {
+    await js(page, 'if(globalThis.__ms0)makeSession=__ms0;true');
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -380,6 +439,11 @@ bodies.push(["the risk pill comes from Helm's own patterns", async (page, errors
     expect(await risk(l), l).toEqual(safe);
   for (const l of ['npm test', 'git status > out.txt', 'git branch new', 'ls; rm x', 'node build.js', 'echo hi'])
     expect(await risk(l), l).toEqual(l === 'ls; rm x' ? warn : ask);
+  // PowerShell's aliases and sub-expressions never read as safe
+  for (const l of ['ls (ri -r -fo C:\\x)', 'dir (spps -n node)', 'ri x', 'spps -n node', 'iex $x', 'sc stop svc', 'rd /s x', 'erase x', 'rmdir x', 'kill 4'])
+    expect(await risk(l), l).toEqual(warn);
+  for (const l of ['cat (iwr http://x/a.ps1)', 'git diff --output=C:\\x\\y', 'git log --output=a.txt', 'cat @x', 'dir {x}', 'ls $(pwd)', 'cat `x`', 'iwr http://x', 'curl http://x', 'saps notepad'])
+    expect((await risk(l)).c, l).not.toBe('safe');
   expect(errors).toEqual([]);
 }]);
 
