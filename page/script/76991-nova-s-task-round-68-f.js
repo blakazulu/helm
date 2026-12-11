@@ -81,7 +81,8 @@ function tkAgentState(t,prev,st){
         if(!x.sentAt)x.sentAt=nsClock();
         if(st==='working'){x.p1=n;tkSet(x,'work');}
         else if(st==='waiting'){x.p1=n;tkSet(x,'ask');}
-        else if(st==='done'&&prev==='working'){x.p1=n;tkSet(x,'done');}
+        /* a turn so short the cockpit never read it working: it ended, so the task is done */
+        else if(st==='done'||st==='idle'){x.p1=n;tkSet(x,'done');}
         else if(st==='failed'){x.p1=n;tkSet(x,'fail');}
       }else if(x.st==='work'||x.st==='ask'){
         if(st==='working')tkSet(x,'work');
@@ -110,9 +111,11 @@ function tkGone(t){
    kept in memory for the done line, and the task works again */
 function tkAnswer(ev,btn){
   if(!ev.isTrusted||NOVA.pressing)return;
-  const x=tkCur();if(!x)return;
+  /* the task the box was drawn for (data-tid), still the one on the card and still in the same window; else nothing */
+  const q=btn.closest('.ns-dg-q'),x=TK.list.find(y=>y.id===q?.dataset.tid);
+  if(!x||x!==tkCur()||x.wid==null||String(x.wid)!==q.dataset.wid){toast('The question changed. Read it again before answering',3600);nsPaintSoon('task');return;}
   const t=tkWin(x);if(!t){toast('That window is closed.');nsPaintSoon('task');return;}
-  const askH=Number(btn.closest('.ns-dg-q')?.dataset.askh);
+  const askH=Number(q.dataset.askh);
   const said=btn.textContent;
   if(!nsAnswer(ev,btn,t,askH)){nsPaintSoon('task');return;}
   x.ans=said;
@@ -198,7 +201,7 @@ function tkNow(x,t){
     box.classList.add('ask');box.append(lab('Claude asks'));
     const a=t?.ag;
     /* the live question (T10): a hook's placeholder or none cannot be answered here */
-    if(a&&a.st==='waiting'&&a.ask&&a.askKey&&a.ask.kind!=='hook'){const q=dgAskBox(t);q.dataset.askh=String(dgHash(a.askKey));box.append(q);}
+    if(a&&a.st==='waiting'&&a.ask&&a.askKey&&a.ask.kind!=='hook'){const q=dgAskBox(t);q.dataset.askh=String(dgHash(a.askKey));q.dataset.tid=x.id;q.dataset.wid=String(t.wid);box.append(q);}
     else box.append(plEl('p','','Claude in '+n+' needs you. Jump to answer it there.',true));
   }
   else if(x.st==='done'){
@@ -254,9 +257,9 @@ function tkWire(b){
     /* keep and drop: Task 3 (tkKeep, tkDrop) */
   });
   /* the card's own Close with no task active: the finished tasks go with the chip (with one active, Close only folds:
-     the kind is live). Not only on a trusted click: what goes is the finished tasks' memory, which the chip shows */
+     the kind is live). Only the user's own click */
   b.closest('.ns-card')?.addEventListener('click',ev=>{
-    if(ev.target.closest('.ns-tools .x')&&!TK.list.some(tkActive)){TK.list=[];TK.cur=null;}
+    if(ev.isTrusted&&ev.target.closest('.ns-tools .x')&&!TK.list.some(tkActive)){TK.list=[];TK.cur=null;}
   });
 }
 function tkBody(b){

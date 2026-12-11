@@ -169,6 +169,60 @@ bodies.push(['only a trusted click answers, once', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(["an answer box answers only for its own task's window", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    // two windows wait on the same question (the same key), each with its task; the card follows the first
+    const i = await ownClaude(page);
+    const j = await ownClaude(page);
+    for (const k of [i, j]) {
+      await js(page, `(()=>{const t=__tkT[${k}];const x=tkMake(t,rootPath,'Task ${k}','typing');novaType(t,'Task ${k}');(globalThis.__tkXs||=[])[${k}]=x;return true})()`);
+      await expect.poll(() => js<boolean>(page, `__tkT[${k}].sent.includes('\\r')`)).toBe(true);
+      await shows(page, k, working, 'working');
+      await shows(page, k, permission, 'waiting');
+    }
+    await js(page, `TK.cur=__tkXs[${i}].id;nsChip('task',{asked:true});true`);
+    await openCard(page);
+    const q = card(page).locator('.ns-tk-now .ns-dg-q');
+    await expect(q).toBeVisible();
+    expect(await js<boolean>(page, `document.querySelector('.ns-card[data-kind=task] .ns-dg-q').dataset.tid===__tkXs[${i}].id`)).toBe(true);
+    // the card holds still; the user's other task becomes the followed one before the repaint
+    await js(page, "globalThis.__nps0=nsPaintSoon;nsPaintSoon=k=>{if(k!=='task')__nps0(k);};true");
+    const old = await q.locator('[data-ck=answer][data-opt="1"]').elementHandle();
+    await js(page, `TK.cur=__tkXs[${j}].id;true`);
+    await old!.click();
+    await expect.poll(() => js<string>(page, "document.querySelector('#toast').textContent")).toBe('The question changed. Read it again before answering');
+    for (const k of [i, j]) expect(await js<string[]>(page, `__tkT[${k}].sent.filter(d=>/^[0-9]$/.test(d))`)).toEqual([]);
+  } finally {
+    await js(page, 'delete globalThis.__tkXs;true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a turn too short to be seen working still ends the task', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    // no prompt sent since the task was made: an idle or done change is not the task's
+    await js(page, `(()=>{const t=__tkT[${i}];globalThis.__tkX=tkMake(t,rootPath,'Quick one','typing');tkAgentState(t,'idle','done');return true})()`);
+    expect(await st(page)).toBe('typing');
+    // the task's prompt went in and the window is settled again without a working read in between
+    await js(page, `(()=>{const t=__tkT[${i}];ckTyped(t,'Quick one\\r');tkAgentState(t,'starting','idle');return true})()`);
+    expect(await st(page)).toBe('done');
+    expect(await js<number>(page, `__tkX.p1===__tkT[${i}].ckPrompts?1:0`)).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['a button drawn for an older question answers nothing', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -423,11 +477,19 @@ bodies.push(['the task chip is live while a task is active', async (page, errors
     await shows(page, i, realIdle, 'done');
     await expect.poll(() => st(page)).toBe('done');
     await openCard(page);
-    // (the X keeps the live kinds' label, "Back to the dock": part 764 reads a live hook as always live, as for the plan
-    // and command cards; with no task active the click drops the finished tasks first, so the chip closes)
+    await expect(card(page).locator('.ns-tools .x')).toHaveAttribute('aria-label', 'Close');
     await card(page).locator('.ns-tools .x').click();
     await expect.poll(() => js<boolean>(page, "NS.chips.has('task')")).toBe(false);
     expect(await js<number>(page, 'TK.list.length')).toBe(0);
+    // a script's click on Close never drops tasks; with all done the talk's end takes the chip (the tasks stay)
+    await js(page, `(()=>{const x=tkMake(__tkT[${i}],rootPath,'Done one','typing');x.st='done';nsChip('task',{asked:true});return true})()`);
+    await openCard(page);
+    await js(page, "document.querySelector('.ns-card[data-kind=task] .ns-tools .x').click();true");
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('task')")).toBe(false);
+    expect(await js<number>(page, 'TK.list.length')).toBe(1);
+    await js(page, "nsChip('task',{asked:true});nsTalkEnded();true");
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('task')")).toBe(false);
+    expect(await js<number>(page, 'TK.list.length')).toBe(1);
   } finally {
     await noClaude(page);
     await reset(page);

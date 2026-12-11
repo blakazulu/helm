@@ -135,6 +135,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 - The log no longer records file and folder names or paths for the sidebar's file actions (delete, rename, new file, new folder, paste and drag): each line keeps the action, the count of items and the time, and a failed action says it failed without its reason, which names the item. The error you see on screen is unchanged.
 
 ### Fixed
+- A finished plan, command or task card in Nova's dock now closes with its X (it read "Back to the dock" and only folded) and its chip goes at the end of a talk; one that still runs or waits for you stays, as before.
 
 - A line Nova says aloud outside a talk (a due timer or reminder, or a finished session in Speak mode) now waits while you dictate to Claude with Talk, so the microphone no longer writes it into Claude's prompt. It is said once dictation ends.
 - Nova's digest counts a Claude question as waiting for you only while the window still shows it. A question that went away without an answer (Esc, an interrupt, a closed window) stays in the list as "Claude asked", but the Waiting for you tile no longer counts it or pulses, and Nova no longer says it is waiting.

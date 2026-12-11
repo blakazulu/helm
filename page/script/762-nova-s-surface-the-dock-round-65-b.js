@@ -144,7 +144,9 @@ function nsPing(el){
   el.classList.remove('ping');void el.offsetWidth;el.classList.add('ping');setTimeout(()=>el.classList.remove('ping'),3100);
 }
 const nsHidden=k=>NS.S.hide.includes(k);
-const nsLive=k=>!!NS_KINDS[k]?.live;
+/* a kind's live hook: true or false, or a function asked each time (the plan, command and task cards are live only while
+   something runs or waits on them) */
+const nsLive=k=>{const v=NS_KINDS[k]?.live;if(typeof v!=='function')return !!v;try{return !!v();}catch{return false;}};
 /* FLIP: the dock glides from where it was to its new place, and every chip inside it from where it was in the dock
    to where it now sits (its own move less the dock's, so nothing moves twice and the chips stay on the glass) */
 function nsFlip(change){

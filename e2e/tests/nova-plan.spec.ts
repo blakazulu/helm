@@ -383,6 +383,35 @@ bodies.push(['Stop after this step finishes the current step and stops; Cancel i
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a running plan card stays live; a finished one closes with its X and with the talk\'s end', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await showPlan(page, plan([pt('1', { wait: 1500 }), pt('2')]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('run');
+    await js(page, "nsOpen('plan');true");
+    // running: live, so its X only folds and the talk's end keeps its chip
+    await expect(page.locator(`${CARD} .ns-tools .x`)).toHaveAttribute('aria-label', 'Back to the dock');
+    await js(page, 'nsTalkEnded();true');
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('plan')")).toBe(true);
+    await expect.poll(() => state(page), { timeout: 15_000 }).toBe('done');
+    // finished: no longer live, its X reads Close and takes the chip
+    await js(page, "nsOpen('plan');true");
+    await expect(page.locator(`${CARD} .ns-tools .x`)).toHaveAttribute('aria-label', 'Close');
+    await page.locator(`${CARD} .ns-tools .x`).click();
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('plan')")).toBe(false);
+    // and the talk's end takes a finished plan's chip
+    await js(page, "nsChip('plan',{asked:true});true");
+    await js(page, 'nsTalkEnded();true');
+    await expect.poll(() => js<boolean>(page, "NS.chips.has('plan')")).toBe(false);
+    expect(await state(page)).toBe('done');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['a step whose window closed fails with the tool\'s words and stops', async (page, errors) => {
   await ready(page);
   await reset(page);
