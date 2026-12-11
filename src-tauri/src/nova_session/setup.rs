@@ -287,6 +287,8 @@ pub(super) fn prepare_in(
                 "failed"
             }
         };
+        // the talk's connection is gone: no Google Search any more (a panic too)
+        s.set_searching(false);
         if AssertUnwindSafe(s.finish()).catch_unwind().await.is_err() {
             tracing::error!(area = "nova", "nova devices did not stop cleanly");
         }

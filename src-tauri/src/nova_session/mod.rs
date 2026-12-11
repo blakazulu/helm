@@ -609,6 +609,15 @@ impl Session {
         self.ui.emit(e);
     }
 
+    /// The connect asks for Google Search or not; a talk's tells web search too
+    /// (`Nova::grounded_now`; a sample never touches it, it may run beside a talk).
+    fn set_searching(&mut self, on: bool) {
+        self.searching = on;
+        if matches!(self.mode, Mode::Talk) {
+            self.nova.google_search.store(on, Ordering::Relaxed);
+        }
+    }
+
     /// The number of the reply a tool call or a grounding belongs to: `turns` while a reply goes
     /// on, or once the user spoke since the last `turnComplete` (Google's words of a new turn, or
     /// their voice before those words came); else the reply that just ended (a late frame with no
@@ -807,7 +816,7 @@ impl Session {
                 }
             }
             self.resuming = self.handle.is_some();
-            self.searching = false;
+            self.set_searching(false);
             self.rung = rung;
             self.connect_at = Instant::now();
             let mut connecting = self.env.connect.connect(secret);
@@ -838,7 +847,7 @@ impl Session {
                 && !self.env.tools.is_empty()
                 && !lock(&self.nova.ladder).search_refused(&key, rung)
                 && self.search_probe.as_ref() != Some(&(key.clone(), rung));
-            self.searching = search;
+            self.set_searching(search);
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
                     let mut names = tool_names(&self.env.tools);
@@ -944,7 +953,7 @@ impl Session {
         // but takes it without. Not the rung's limit (no hit, no step down): the same rung once
         // more without search, kept for the run (`refuse_search`). Refused again: the rung is out.
         if fail == Some(Fail::Quota) && self.searching && unanswered {
-            self.searching = false;
+            self.set_searching(false);
             self.search_probe = Some((key.to_string(), rung));
             tracing::info!(area = "nova", rung, retried = true, "nova search refused");
             return Step::Again(Some((key.to_string(), rung)));

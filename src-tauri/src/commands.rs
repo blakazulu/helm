@@ -1991,16 +1991,17 @@ pub async fn nova_key_test(
 // Logged as `nova search key` with `op` and `outcome` words only: never the key, its last four
 // characters or the clipboard.
 
-/// The Tavily key's state (`{has, last4, missing, unreadable}`). Never the secret.
+/// The Tavily key's state (`{has, last4, missing, unreadable, state}`; `state` is what the last
+/// search said of the key: `ok`, `refused`, `limit`, `unknown`). Never the secret.
 #[tauri::command]
-pub async fn nova_search_key(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova::SearchKeyInfo, String> {
+pub async fn nova_search_key(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<crate::nova_web::KeyView, String> {
     let session = state.inner().clone();
     blocking(move || {
         timed_with("nova", "nova search key", OkLevel::Debug, |kv| {
             let info = nova::search_key();
             session.set_web_key(info.has);
             kv.str("op", "read").str("outcome", search_key_outcome(&info));
-            Ok(info)
+            Ok(crate::nova_web::KeyView { info, state: session.web_state() })
         })
     })
     .await?
@@ -2019,17 +2020,19 @@ fn search_key_outcome(info: &nova::SearchKeyInfo) -> &'static str {
     }
 }
 
-/// Runs one change of the Tavily key, logs it and tells the session whether a key is saved.
+/// Runs one change of the Tavily key, logs it and tells the session whether a key is saved
+/// (a changed key's state is unknown again).
 fn search_key_op(
     session: &nova_session::Nova,
     op: &'static str,
     f: impl FnOnce() -> Result<nova::SearchKeyInfo, String>,
-) -> Result<nova::SearchKeyInfo, String> {
+) -> Result<crate::nova_web::KeyView, String> {
     let r = timed_with("nova", "nova search key", OkLevel::Info, |kv| {
         kv.str("op", op);
         let info = f()?;
         kv.str("outcome", search_key_outcome(&info));
-        Ok(info)
+        session.web_note(None);
+        Ok(crate::nova_web::KeyView { info, state: session.web_state() })
     });
     session.set_web_key(nova::search_key().has);
     r
@@ -2040,7 +2043,7 @@ fn search_key_op(
 pub async fn nova_search_key_save(
     state: tauri::State<'_, Arc<nova_session::Nova>>,
     key: String,
-) -> Result<nova::SearchKeyInfo, String> {
+) -> Result<crate::nova_web::KeyView, String> {
     let session = state.inner().clone();
     blocking(move || search_key_op(&session, "saved", || nova::search_key_save(&key))).await?
 }
@@ -2048,14 +2051,14 @@ pub async fn nova_search_key_save(
 /// Saves the Tavily key on the clipboard, read in Rust (`ENOCLIP` when there is none; sandbox
 /// mode reads `<sandbox root>\clip.txt`). Nothing of the clipboard reaches the page or the log.
 #[tauri::command]
-pub async fn nova_search_key_paste(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova::SearchKeyInfo, String> {
+pub async fn nova_search_key_paste(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<crate::nova_web::KeyView, String> {
     let session = state.inner().clone();
     blocking(move || search_key_op(&session, "pasted", nova::search_key_paste_now)).await?
 }
 
 /// Removes the Tavily key (its secret and its entry).
 #[tauri::command]
-pub async fn nova_search_key_remove(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<nova::SearchKeyInfo, String> {
+pub async fn nova_search_key_remove(state: tauri::State<'_, Arc<nova_session::Nova>>) -> Result<crate::nova_web::KeyView, String> {
     let session = state.inner().clone();
     blocking(move || search_key_op(&session, "removed", nova::search_key_drop)).await?
 }
@@ -2076,6 +2079,63 @@ pub async fn nova_search_key_test() -> Result<crate::nova_web::WebTest, String> 
         })
     })
     .await?
+}
+
+/// Unix seconds now (the meter's clock).
+fn unix_now() -> i64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+}
+
+/// Nova's web search through Tavily (`nova_web`): `{hits: [{title, uri, snippet, date}],
+/// credits}` or a fixed code (`EGROUNDED`, `ENOKEY`, `EQUERY`, `ECAP:minute|day`, `EUNREAD`,
+/// `EREFUSED`, `ELIMIT`, `ERATE`, `ENET`, `EFAILED`). Sandbox mode never calls out
+/// (`SandboxSearch`). Logged as `nova web search` with the outcome word, the HTTP status, the
+/// result count and the credits: never the query, a result, a URL or the key.
+#[tauri::command]
+pub async fn nova_web_search(
+    state: tauri::State<'_, Arc<nova_session::Nova>>,
+    query: String,
+    topic: Option<String>,
+    time: Option<String>,
+) -> Result<crate::nova_web::Found, String> {
+    use crate::nova_web;
+    let session = state.inner().clone();
+    let worker = session.clone();
+    let (result, sent) = blocking(move || {
+        let mut sent = None;
+        let r = timed_slow("nova", "nova web search", OkLevel::Info, 16_000, |kv| {
+            let ask = nova_web::Ask { query: &query, topic: topic.as_deref(), time: time.as_deref() };
+            let d = nova_web::web_search_with(
+                worker.grounded_now(),
+                worker.web_key(),
+                nova::search_secret,
+                &nova_web::CAPS,
+                || worker.web_today(unix_now()),
+                Instant::now(),
+                nova_web::api().as_ref(),
+                &ask,
+            );
+            kv.str("outcome", d.outcome);
+            if let Some(s) = d.status {
+                kv.num("status", s);
+            }
+            if let Ok(f) = &d.result {
+                kv.num("results", f.hits.len()).num("credits", f.credits);
+            }
+            if d.sent {
+                worker.web_note(Some(d.outcome));
+                sent = Some(d.outcome);
+            }
+            d.result
+        });
+        (r, sent)
+    })
+    .await?;
+    // counted in the meter (its day feeds the day cap); written from the async side
+    if let Some(outcome) = sent {
+        session.web_count(outcome, unix_now());
+    }
+    result
 }
 
 // ---- Nova's voices and personality (nova.rs) -------------------------------------------

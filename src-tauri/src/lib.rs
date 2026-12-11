@@ -544,6 +544,7 @@ pub fn run() {
             commands::nova_search_key_paste,
             commands::nova_search_key_remove,
             commands::nova_search_key_test,
+            commands::nova_web_search,
             commands::nova_voices,
             commands::nova_prefs_get,
             commands::nova_prefs_set,

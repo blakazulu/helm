@@ -1,11 +1,24 @@
-//! Nova's web search with the user's own Tavily key. This first part holds the key check
-//! (`GET /usage`): the answer's numbers (`parse_usage`), the seam (`SearchApi`: `TavilyApi` on
-//! the network, `SandboxSearch` in sandbox mode, fakes in the tests) and the reason a Test
-//! shows (`test_with`), with at most one Test per `TEST_EVERY` (`Gate`).
+//! Nova's web search with the user's own Tavily key.
 //!
-//! The key goes only into the `Authorization: Bearer` header of a call to `api.tavily.com`,
-//! never into a URL, an error or the log. Logs (the commands'): reason words and HTTP statuses.
+//! The key check (`GET /usage`): the answer's numbers (`parse_usage`), the reason a Test shows
+//! (`test_with`), at most one Test per `TEST_EVERY` (`Gate`).
+//!
+//! The search (`POST /search`, `web_search_with`, the command `nova_web_search`): only the query
+//! leaves Helm, and only what `query_ok` allows (no paths, key-like text, long codes or pasted
+//! lines; cut to `QUERY_MAX`). The body asks for a basic search of `MAX_RESULTS` and nothing
+//! extra (`request_body`: no answer, no raw content, no images, no favicons). Results are
+//! untrusted data: `parse_found` cleans titles and snippets (`nova_live::clean_text`), keeps
+//! http(s) links only (`nova_live::web_uri`) and never fetches a result page. Helm's own caps
+//! (`Caps`: `PER_MIN` a minute, `PER_DAY` a Pacific day from the meter) refuse before the network.
+//! Failures are fixed codes (`code_of`, `EGROUNDED`, `ENOKEY`, `EQUERY`, `ECAP:minute|day`,
+//! `EUNREAD`, `ENET`); never a query, a result, a URL or the key in an error.
+//!
+//! The seam is `SearchApi`: `TavilyApi` on the network, `SandboxSearch` in sandbox mode, fakes
+//! in the tests. The key goes only into the `Authorization: Bearer` header of a call to
+//! `api.tavily.com` (no redirects followed), never into a URL, an error or the log. Logs (the
+//! commands'): outcome words, HTTP statuses and counts.
 
+use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -13,6 +26,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::nova;
+use crate::nova_live::{GROUND_TITLE, bidi_control, clean_text, web_uri};
 
 /// Tavily's usage endpoint (the key's and the account's credits this billing cycle).
 pub const USAGE_URL: &str = "https://api.tavily.com/usage";
@@ -24,6 +38,26 @@ pub const TEST_EVERY: Duration = Duration::from_secs(10);
 pub const BUSY: &str = "EBUSY: wait a few seconds before testing the key again";
 /// Most characters kept of the plan's name.
 const PLAN_MAX: usize = 40;
+
+/// Tavily's search endpoint.
+pub const SEARCH_URL: &str = "https://api.tavily.com/search";
+/// Most characters of a query sent.
+pub const QUERY_MAX: usize = 200;
+/// Most characters kept of a result's snippet.
+pub const SNIPPET_MAX: usize = 300;
+/// Results asked for and kept.
+pub const MAX_RESULTS: usize = 5;
+/// Helm's own caps: searches in any 60 s, and per Pacific day (the meter's day).
+pub const PER_MIN: usize = 6;
+pub const PER_DAY: u32 = 60;
+/// A search waits this long for Tavily's whole answer.
+pub const WAIT: Duration = Duration::from_secs(15);
+/// The most bytes of a search answer read (5 results without raw content are a few KB).
+const BODY_MAX: u64 = 512 * 1024;
+/// Lines a query may have (more is pasted text, not a question).
+const QUERY_LINES: usize = 3;
+/// A run of this many key characters is a code or a key, never sent.
+const TOKEN_RUN: usize = 32;
 
 /// The month's credits as Tavily reports them: the account's plan numbers, else the key's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -69,6 +103,8 @@ pub fn parse_usage(body: &str) -> Usage {
 pub trait SearchApi {
     /// The key's usage (`GET /usage`).
     fn usage(&self, key: &str) -> Result<Usage, Fail>;
+    /// A search (`POST /search` with `body`): the answer's text on 200.
+    fn search(&self, key: &str, body: &Value) -> Result<String, Fail>;
 }
 
 /// Tavily over HTTPS (`nova::agent_for`: Windows' certificates, statuses as answers).
@@ -90,6 +126,28 @@ impl SearchApi for TavilyApi {
         }
         let body = resp.body_mut().read_to_string().map_err(|_| Fail::Network)?;
         Ok(parse_usage(&body))
+    }
+
+    fn search(&self, key: &str, body: &Value) -> Result<String, Fail> {
+        let sent = nova::agent_for(WAIT)
+            .post(SEARCH_URL)
+            .config()
+            .max_redirects(0) // a redirect is answered as it is (`EFAILED`), never followed
+            .build()
+            .header("authorization", format!("Bearer {key}"))
+            .header("content-type", "application/json")
+            .send(body.to_string());
+        let mut resp = sent.map_err(|_| Fail::Network)?;
+        let status = resp.status().as_u16();
+        if status != 200 {
+            return Err(Fail::Status(status));
+        }
+        match resp.body_mut().with_config().limit(BODY_MAX).read_to_string() {
+            Ok(text) => Ok(text),
+            // an answer too big to be five results is not read (`EFAILED`)
+            Err(ureq::Error::BodyExceedsLimit(_)) => Ok(String::new()),
+            Err(_) => Err(Fail::Network),
+        }
     }
 }
 
@@ -113,7 +171,34 @@ impl SearchApi for SandboxSearch {
             Err(Fail::Status(401))
         }
     }
+
+    fn search(&self, key: &str, _body: &Value) -> Result<String, Fail> {
+        if key.starts_with("tvly-ok-") {
+            let own = crate::e2e::sandbox().and_then(|sb| std::fs::read_to_string(sb.root().join(SANDBOX_WEB)).ok());
+            Ok(own.unwrap_or_else(|| SANDBOX_HITS.to_string()))
+        } else if key.starts_with("tvly-limit-") {
+            Err(Fail::Status(432))
+        } else if key.starts_with("tvly-rate-") {
+            Err(Fail::Status(429))
+        } else if key.starts_with("tvly-net-") {
+            Err(Fail::Network)
+        } else {
+            Err(Fail::Status(401))
+        }
+    }
 }
+
+/// Sandbox mode's own search answer, when the test put one there: `<sandbox root>\nova-web.json`.
+pub const SANDBOX_WEB: &str = "nova-web.json";
+/// Sandbox mode's search answer otherwise: five made-up results, one with a `javascript:` link
+/// and one with a bidi override in its title, so the cleaning shows.
+pub const SANDBOX_HITS: &str = r#"{"query":"sandbox","results":[
+{"title":"Sandbox weather: sunny, 21 C","url":"https://weather.example/tel-aviv","content":"Clear skies all day.","published_date":"2026-12-10T08:00:00Z"},
+{"title":"Sandbox news: Rust 2.0 \u202eannounced","url":"https://news.example/rust","content":"A made-up story for the tests.","published_date":"2026-12-09"},
+{"title":"Sandbox link that must not open","url":"javascript:alert(1)","content":"This result keeps no link."},
+{"title":"Sandbox reference","url":"https://docs.example/ref","content":"Reference text."},
+{"title":"Sandbox forum","url":"http://forum.example/t/1","content":"Forum text.","published_date":"yesterday"}
+],"usage":{"credits":1}}"#;
 
 /// A key check as the page gets it: a reason word (`ok`, `invalid`, `limit`, `rate`,
 /// `network`, `other`), the HTTP status when Tavily answered, and the month's credits on ok.
@@ -160,6 +245,262 @@ impl Gate {
     }
 }
 
+// ---- the search -------------------------------------------------------------------------------
+
+/// Whether `s[i..]` starts a word (start of text, or after a character that is not a letter or digit).
+fn word_start(s: &str, i: usize) -> bool {
+    s[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric())
+}
+
+/// Whether `p` starts a word anywhere in `s`.
+fn starts_word(s: &str, p: &str) -> bool {
+    s.match_indices(p).any(|(i, _)| word_start(s, i))
+}
+
+fn key_char(c: char) -> bool {
+    c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '_' | '=' | '-')
+}
+
+/// Text that must never leave Helm in a search: a drive, UNC or home path, key-like text, or a
+/// long run of key characters.
+fn private_text(s: &str) -> bool {
+    let b = s.as_bytes();
+    let drive = (0..b.len().saturating_sub(2)).any(|i| {
+        b[i].is_ascii_alphabetic() && b[i + 1] == b':' && matches!(b[i + 2], b'\\' | b'/') && word_start(s, i)
+    });
+    let path = drive || s.contains(r"\\") || s.contains("~/") || s.contains("/Users/") || s.contains("/home/");
+    let keyish = ["tvly-", "AIza", "sk-", "ghp_", "github_pat_", "xox"].iter().any(|p| starts_word(s, p))
+        || s.contains("-----BEGIN")
+        || s.match_indices("AQ.").any(|(i, _)| word_start(s, i) && s[i + 3..].chars().take_while(|c| key_char(*c)).count() >= 20);
+    let mut run = 0;
+    let long = s.chars().any(|c| {
+        run = if key_char(c) { run + 1 } else { 0 };
+        run >= TOKEN_RUN
+    });
+    path || keyish || long
+}
+
+/// The query as it may leave Helm: control and bidi characters become spaces, whitespace
+/// collapses, cut to `QUERY_MAX` characters. `EQUERY` for an empty query, more than
+/// `QUERY_LINES` lines, a path, key-like text or a long code (W4).
+pub fn query_ok(raw: &str) -> Result<String, &'static str> {
+    if raw.lines().count() > QUERY_LINES {
+        return Err("EQUERY");
+    }
+    let spaced: String = raw.chars().map(|c| if c.is_control() || bidi_control(c) { ' ' } else { c }).collect();
+    let q = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    if q.is_empty() || private_text(&q) {
+        return Err("EQUERY");
+    }
+    Ok(q.chars().take(QUERY_MAX).collect::<String>().trim_end().to_string())
+}
+
+/// The search's body: a basic search of `MAX_RESULTS`, general or news, a time range only for
+/// Tavily's four words, and nothing extra (no answer, raw content, images, favicons or auto
+/// parameters; the usage asked for, to log the credits).
+pub fn request_body(q: &str, topic: Option<&str>, time: Option<&str>) -> Value {
+    let mut b = serde_json::json!({
+        "query": q,
+        "search_depth": "basic",
+        "max_results": MAX_RESULTS,
+        "topic": if topic == Some("news") { "news" } else { "general" },
+        "include_answer": false,
+        "include_raw_content": false,
+        "include_images": false,
+        "include_favicon": false,
+        "auto_parameters": false,
+        "include_usage": true,
+    });
+    if let Some(t @ ("day" | "week" | "month" | "year")) = time {
+        b["time_range"] = Value::from(t);
+    }
+    b
+}
+
+/// One result as the page gets it, cleaned: `uri` http(s) or `""`, `date` `YYYY-MM-DD` or `""`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Hit {
+    pub title: String,
+    pub uri: String,
+    pub snippet: String,
+    pub date: String,
+}
+
+/// A search's results and the credits Tavily says it cost.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Found {
+    pub hits: Vec<Hit>,
+    pub credits: u32,
+}
+
+/// The first ten characters of `s` when they are a `YYYY-MM-DD` date, else `""`.
+fn day_of(s: &str) -> String {
+    let d = s.get(..10).unwrap_or("");
+    let ok = d.len() == 10 && d.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    if ok { d.to_string() } else { String::new() }
+}
+
+/// Tavily's search answer as `Found`: at most `MAX_RESULTS` hits, each cleaned and cut; a hit
+/// with neither a title nor a link is dropped. `EFAILED` when it is not JSON or has no results.
+pub fn parse_found(body: &str) -> Result<Found, &'static str> {
+    let v: Value = serde_json::from_str(body).map_err(|_| "EFAILED")?;
+    let list = v.get("results").and_then(Value::as_array).ok_or("EFAILED")?;
+    let field = |r: &Value, k: &str| r.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+    let hits = list
+        .iter()
+        .map(|r| Hit {
+            title: clean_text(&field(r, "title"), GROUND_TITLE),
+            uri: web_uri(&field(r, "url")),
+            snippet: clean_text(&field(r, "content"), SNIPPET_MAX),
+            date: day_of(&field(r, "published_date")),
+        })
+        .filter(|h| !h.title.is_empty() || !h.uri.is_empty())
+        .take(MAX_RESULTS)
+        .collect();
+    let credits = count(&v["usage"]["credits"]).map_or(0, |c| c.min(u64::from(u32::MAX)) as u32);
+    Ok(Found { hits, credits })
+}
+
+/// A search's HTTP status as a fixed code.
+pub fn code_of(status: u16) -> &'static str {
+    match status {
+        401 | 403 => "EREFUSED",
+        429 => "ERATE",
+        432 | 433 => "ELIMIT",
+        _ => "EFAILED",
+    }
+}
+
+/// The search with `api` and its HTTP status (`None` when Tavily did not answer).
+fn search_status(api: &dyn SearchApi, key: &str, q: &str, topic: Option<&str>, time: Option<&str>) -> (Result<Found, &'static str>, Option<u16>) {
+    match api.search(key, &request_body(q, topic, time)) {
+        Ok(body) => (parse_found(&body), Some(200)),
+        Err(Fail::Status(s)) => (Err(code_of(s)), Some(s)),
+        Err(Fail::Network) => (Err("ENET"), None),
+    }
+}
+/// One search of `q` (already passed by `query_ok`) with `api`: the results or a fixed code. The
+/// command goes through `web_search_with` (which also needs the status); this is the plain call.
+#[cfg_attr(not(test), allow(dead_code))]
+/// One search of `q` (already passed by `query_ok`) with `api`: the results or a fixed code.
+pub fn search(api: &dyn SearchApi, key: &str, q: &str, topic: Option<&str>, time: Option<&str>) -> Result<Found, String> {
+    search_status(api, key, q, topic, time).0.map_err(String::from)
+}
+
+/// Helm's own caps: the times of the searches sent in the last minute (memory); the day's count
+/// comes from the meter.
+pub struct Caps {
+    minute: VecDeque<Instant>,
+}
+
+impl Caps {
+    pub const fn new() -> Caps {
+        Caps { minute: VecDeque::new() }
+    }
+
+    /// `ECAP:minute` with `PER_MIN` searches in the last 60 s, `ECAP:day` with `PER_DAY` today.
+    pub fn check(&mut self, now: Instant, day_count: u32) -> Result<(), &'static str> {
+        while self.minute.front().is_some_and(|t| now.saturating_duration_since(*t) >= Duration::from_secs(60)) {
+            self.minute.pop_front();
+        }
+        if day_count >= PER_DAY {
+            return Err("ECAP:day");
+        }
+        if self.minute.len() >= PER_MIN {
+            return Err("ECAP:minute");
+        }
+        Ok(())
+    }
+
+    /// A search goes out at `now`.
+    pub fn note(&mut self, now: Instant) {
+        self.minute.push_back(now);
+    }
+}
+
+/// The run's caps.
+pub static CAPS: Mutex<Caps> = Mutex::new(Caps::new());
+
+/// What to search for, as the page asked.
+pub struct Ask<'a> {
+    pub query: &'a str,
+    pub topic: Option<&'a str>,
+    pub time: Option<&'a str>,
+}
+
+/// A search's end: the outcome word for the log and the meter (`ok`, `grounded`, `nokey`,
+/// `unreadable`, `query`, `cap`, `refused`, `limit`, `rate`, `network`, `failed`), the HTTP
+/// status, whether a call went out (only those are counted), and the page's answer.
+#[derive(Debug)]
+pub struct Done {
+    pub outcome: &'static str,
+    pub status: Option<u16>,
+    pub sent: bool,
+    pub result: Result<Found, String>,
+}
+
+fn not_sent(outcome: &'static str, code: &str) -> Done {
+    Done { outcome, status: None, sent: false, result: Err(code.to_string()) }
+}
+
+/// A search in the command's order: a grounded talk (`EGROUNDED`), no key (`ENOKEY`), the
+/// query (`EQUERY`), the caps (`ECAP:*`; the minute counts the search from here), the secret (`ENOKEY`,
+/// `EUNREAD`), then the call. Nothing goes to `api` before all of them pass.
+#[allow(clippy::too_many_arguments)]
+pub fn web_search_with(
+    grounded: bool,
+    has_key: bool,
+    secret: impl FnOnce() -> Result<Option<String>, String>,
+    caps: &Mutex<Caps>,
+    day_count: impl FnOnce() -> u32,
+    now: Instant,
+    api: &dyn SearchApi,
+    ask: &Ask,
+) -> Done {
+    if grounded {
+        return not_sent("grounded", "EGROUNDED");
+    }
+    if !has_key {
+        return not_sent("nokey", "ENOKEY");
+    }
+    let q = match query_ok(ask.query) {
+        Ok(q) => q,
+        Err(code) => return not_sent("query", code),
+    };
+    {
+        let mut c = caps.lock().unwrap_or_else(|p| p.into_inner());
+        if let Err(code) = c.check(now, day_count()) {
+            return not_sent("cap", code);
+        }
+        c.note(now);
+    }
+    let key = match secret() {
+        Ok(Some(k)) => k,
+        Ok(None) => return not_sent("nokey", "ENOKEY"),
+        Err(e) if e.starts_with(nova::UNREADABLE) => return not_sent("unreadable", nova::UNREADABLE),
+        Err(_) => return not_sent("nokey", "ENOKEY"),
+    };
+    let (r, status) = search_status(api, &key, &q, ask.topic, ask.time);
+    let outcome = match r {
+        Ok(_) => "ok",
+        Err("EREFUSED") => "refused",
+        Err("ELIMIT") => "limit",
+        Err("ERATE") => "rate",
+        Err("ENET") => "network",
+        Err(_) => "failed",
+    };
+    Done { outcome, status, sent: true, result: r.map_err(String::from) }
+}
+
+/// The Tavily key as Settings reads it: its `SearchKeyInfo` and what the last search said of it
+/// (`ok`, `refused`, `limit`, `unknown`; `Nova::web_state`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct KeyView {
+    #[serde(flatten)]
+    pub info: nova::SearchKeyInfo,
+    pub state: &'static str,
+}
+
 /// The run's key-check gate.
 pub static TEST_GATE: Gate = Gate::new();
 
@@ -202,6 +543,9 @@ mod tests {
             self.1.set(self.1.get() + 1);
             self.0.clone()
         }
+        fn search(&self, _key: &str, _body: &Value) -> Result<String, Fail> {
+            unreachable!("a key check never searches")
+        }
     }
 
     #[test]
@@ -243,5 +587,227 @@ mod tests {
         assert_eq!(g.take(t0 + std::time::Duration::from_secs(9)).unwrap_err(), BUSY);
         assert!(g.take(t0 + TEST_EVERY).is_ok());
         assert!(BUSY.starts_with("EBUSY"));
+    }
+
+    // ---- web search -------------------------------------------------------------------------
+
+    /// A search fake: answers `answer` to every call, counts its calls and keeps the last body.
+    struct FakeSearch {
+        answer: Result<String, Fail>,
+        calls: std::cell::Cell<u32>,
+        body: std::cell::RefCell<Value>,
+    }
+    impl FakeSearch {
+        fn new(answer: Result<String, Fail>) -> FakeSearch {
+            FakeSearch { answer, calls: Default::default(), body: std::cell::RefCell::new(Value::Null) }
+        }
+        fn ok() -> FakeSearch {
+            FakeSearch::new(Ok(r#"{"results":[{"title":"Tel Aviv weather","url":"https://example.com/w","content":"Sunny, 21 C"}],"usage":{"credits":1}}"#.into()))
+        }
+    }
+    impl SearchApi for FakeSearch {
+        fn usage(&self, _key: &str) -> Result<Usage, Fail> {
+            unreachable!("a search never checks usage")
+        }
+        fn search(&self, key: &str, body: &Value) -> Result<String, Fail> {
+            assert_eq!(key, "tvly-fake-1234");
+            self.calls.set(self.calls.get() + 1);
+            *self.body.borrow_mut() = body.clone();
+            self.answer.clone()
+        }
+    }
+
+    #[test]
+    fn request_body_is_basic_and_asks_for_nothing_extra() {
+        let b = request_body("weather in Tel Aviv today", None, None);
+        assert_eq!(
+            b,
+            serde_json::json!({
+                "query": "weather in Tel Aviv today", "search_depth": "basic", "max_results": 5,
+                "topic": "general", "include_answer": false, "include_raw_content": false,
+                "include_images": false, "include_favicon": false, "auto_parameters": false,
+                "include_usage": true
+            })
+        );
+        assert!(b.get("answer").is_none() && b.get("days").is_none() && b.get("time_range").is_none());
+        // news is kept, finance (and anything else) is general
+        assert_eq!(request_body("q", Some("news"), None)["topic"], "news");
+        assert_eq!(request_body("q", Some("finance"), None)["topic"], "general");
+        assert_eq!(request_body("q", Some("<x>"), None)["topic"], "general");
+        // time_range only for the four words
+        for t in ["day", "week", "month", "year"] {
+            assert_eq!(request_body("q", None, Some(t))["time_range"], t);
+        }
+        for t in ["d", "decade", "", "DAY"] {
+            assert!(request_body("q", None, Some(t)).get("time_range").is_none(), "{t}");
+        }
+        assert_eq!(MAX_RESULTS, 5);
+        assert_eq!(SEARCH_URL, "https://api.tavily.com/search");
+    }
+
+    #[test]
+    fn query_ok_refuses_paths_keys_and_long_codes() {
+        for bad in [
+            r"C:\Users\x\secret.txt",
+            "open d:/work/notes",
+            r"\\server\share",
+            "~/x",
+            "files in /Users/me",
+            "what is in /home/me",
+            "tvly-abc",
+            "my key AIzaSyA1b2C3d4E5f6G7h8",
+            "AQ.Ab8RN6Kq2xYz1234567890abc",
+            "sk-proj abc",
+            "ghp_abc",
+            "github_pat_x",
+            "xoxb-1",
+            "-----BEGIN PRIVATE KEY",
+            "token 0123456789abcdefABCDEF0123456789abcdef",
+            "one\ntwo\nthree\nfour",
+            "",
+            "   \u{202E}  ",
+        ] {
+            assert_eq!(query_ok(bad), Err("EQUERY"), "{bad:?}");
+        }
+        assert_eq!(query_ok("weather in Tel Aviv today"), Ok("weather in Tel Aviv today".into()));
+        assert_eq!(query_ok("מזג האוויר בתל אביב היום"), Ok("מזג האוויר בתל אביב היום".into()));
+        // a web address, a word with sk- inside and three lines are fine
+        assert!(query_ok("is http://example.com down").is_ok());
+        assert!(query_ok("risk-free rate today").is_ok());
+        assert_eq!(query_ok("rust\nnews\ntoday"), Ok("rust news today".into()));
+        // bidi and control characters become spaces, spaces collapse
+        assert_eq!(query_ok("  rust\u{202E}  news\u{7}x "), Ok("rust news x".into()));
+        // cut to 200
+        let long = "weathers ".repeat(56);
+        let q = query_ok(&long).unwrap();
+        assert_eq!(q.chars().count(), QUERY_MAX);
+        assert!(!q.ends_with(' '));
+    }
+
+    #[test]
+    fn results_are_cleaned_and_cut() {
+        let mut results = vec![
+            serde_json::json!({"title": "A\u{202E}B\u{7}C", "url": "https://a.example/1", "content": "x".repeat(400),
+                "published_date": "2026-12-10T08:00:00Z"}),
+            serde_json::json!({"title": "Bad link", "url": "javascript:alert(1)", "content": "c", "published_date": "yesterday"}),
+            serde_json::json!({"title": "Long link", "url": format!("https://a.example/{}", "p".repeat(2_049 - 18)), "content": "c"}),
+            serde_json::json!({"title": "", "url": "javascript:x", "content": "dropped: no title, no uri"}),
+            serde_json::json!({"title": "No date", "url": "http://b.example", "content": "c", "published_date": null}),
+            serde_json::json!({"title": "Five", "url": "https://c.example", "content": "c"}),
+            serde_json::json!({"title": "Six", "url": "https://d.example", "content": "c"}),
+        ];
+        assert_eq!(results[2]["url"].as_str().unwrap().len(), 2_049);
+        results.push(serde_json::json!({"title": "Seven", "url": "https://e.example"}));
+        let body = serde_json::json!({"query": "q", "results": results, "usage": {"credits": 1}}).to_string();
+        let f = parse_found(&body).unwrap();
+        assert_eq!(f.credits, 1);
+        assert_eq!(f.hits.len(), MAX_RESULTS);
+        assert_eq!(f.hits[0], Hit { title: "A B C".into(), uri: "https://a.example/1".into(), snippet: "x".repeat(SNIPPET_MAX), date: "2026-12-10".into() });
+        assert_eq!((f.hits[1].uri.as_str(), f.hits[1].date.as_str()), ("", ""));
+        assert_eq!(f.hits[2].uri, "");
+        assert_eq!(f.hits[3].title, "No date");
+        assert_eq!(f.hits[4].title, "Five");
+        // not JSON, or no results array
+        assert_eq!(parse_found("<html>"), Err("EFAILED"));
+        assert_eq!(parse_found(r#"{"detail":"x"}"#), Err("EFAILED"));
+        assert_eq!(parse_found(r#"{"results":[]}"#).unwrap(), Found { hits: vec![], credits: 0 });
+    }
+
+    #[test]
+    fn statuses_map_to_codes() {
+        for (s, c) in [(401, "EREFUSED"), (403, "EREFUSED"), (429, "ERATE"), (432, "ELIMIT"), (433, "ELIMIT"), (400, "EFAILED"), (422, "EFAILED"), (500, "EFAILED"), (302, "EFAILED")] {
+            assert_eq!(code_of(s), c, "{s}");
+        }
+        let run = |a: Result<String, Fail>| search(&FakeSearch::new(a), "tvly-fake-1234", "q", None, None);
+        assert_eq!(run(Err(Fail::Status(401))).unwrap_err(), "EREFUSED");
+        assert_eq!(run(Err(Fail::Status(432))).unwrap_err(), "ELIMIT");
+        assert_eq!(run(Err(Fail::Network)).unwrap_err(), "ENET");
+        assert_eq!(run(Ok("not json".into())).unwrap_err(), "EFAILED");
+        let fake = FakeSearch::ok();
+        let f = search(&fake, "tvly-fake-1234", "weather", Some("news"), Some("day")).unwrap();
+        assert_eq!(f.hits[0].title, "Tel Aviv weather");
+        assert_eq!(fake.body.borrow()["topic"], "news");
+        assert_eq!(fake.body.borrow()["time_range"], "day");
+        // sandbox mode: the key's prefix picks the outcome, never the network
+        let s = SandboxSearch;
+        let hits = search(&s, "tvly-ok-1", "q", None, None).unwrap().hits;
+        assert_eq!(hits.len(), 5);
+        assert!(hits.iter().any(|h| h.uri.is_empty()), "the javascript: link is gone");
+        assert!(hits.iter().all(|h| !h.title.contains('\u{202E}')));
+        assert_eq!(search(&s, "tvly-bad-1", "q", None, None).unwrap_err(), "EREFUSED");
+        assert_eq!(search(&s, "tvly-limit-1", "q", None, None).unwrap_err(), "ELIMIT");
+        assert_eq!(search(&s, "tvly-rate-1", "q", None, None).unwrap_err(), "ERATE");
+        assert_eq!(search(&s, "tvly-net-1", "q", None, None).unwrap_err(), "ENET");
+    }
+
+    fn ask(q: &str) -> Ask<'_> {
+        Ask { query: q, topic: None, time: None }
+    }
+
+    fn key() -> Result<Option<String>, String> {
+        Ok(Some("tvly-fake-1234".into()))
+    }
+
+    #[test]
+    fn caps_refuse_before_the_network() {
+        let caps = Mutex::new(Caps::new());
+        let fake = FakeSearch::ok();
+        let t0 = Instant::now();
+        for i in 0..PER_MIN {
+            let d = web_search_with(false, true, key, &caps, || 0, t0 + Duration::from_secs(i as u64), &fake, &ask("rust news"));
+            assert_eq!((d.outcome, d.sent, d.status), ("ok", true, Some(200)), "{i}");
+            assert_eq!(d.result.unwrap().credits, 1);
+        }
+        let d = web_search_with(false, true, key, &caps, || 0, t0 + Duration::from_secs(30), &fake, &ask("rust news"));
+        assert_eq!((d.outcome, d.sent, d.result.unwrap_err()), ("cap", false, "ECAP:minute".to_string()));
+        assert_eq!(fake.calls.get(), PER_MIN as u32, "the 7th call in a minute never reached the API");
+        // a minute after the first, there is room again
+        let d = web_search_with(false, true, key, &caps, || 0, t0 + Duration::from_secs(61), &fake, &ask("rust news"));
+        assert!(d.result.is_ok());
+        // the 61st of the day (the meter's count) never goes out
+        let caps = Mutex::new(Caps::new());
+        let fake = FakeSearch::ok();
+        let d = web_search_with(false, true, key, &caps, || PER_DAY, t0, &fake, &ask("rust news"));
+        assert_eq!((d.outcome, d.result.unwrap_err()), ("cap", "ECAP:day".to_string()));
+        assert!(web_search_with(false, true, key, &caps, || PER_DAY - 1, t0, &fake, &ask("rust news")).result.is_ok());
+        assert_eq!(fake.calls.get(), 1);
+        // a refused query is not counted against the caps and sends nothing
+        let d = web_search_with(false, true, key, &caps, || 0, t0, &fake, &ask(r"C:\secret.txt"));
+        assert_eq!((d.outcome, d.sent, d.result.unwrap_err()), ("query", false, "EQUERY".to_string()));
+        assert_eq!(fake.calls.get(), 1);
+        // failures carry their status and fixed code
+        let fake = FakeSearch::new(Err(Fail::Status(432)));
+        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, t0, &fake, &ask("q"));
+        assert_eq!((d.outcome, d.status, d.sent, d.result.unwrap_err()), ("limit", Some(432), true, "ELIMIT".to_string()));
+        let fake = FakeSearch::new(Err(Fail::Network));
+        let d = web_search_with(false, true, key, &Mutex::new(Caps::new()), || 0, t0, &fake, &ask("q"));
+        assert_eq!((d.outcome, d.status, d.result.unwrap_err()), ("network", None, "ENET".to_string()));
+    }
+
+    #[test]
+    fn a_grounded_talk_answers_egrounded() {
+        let fake = FakeSearch::ok();
+        let d = web_search_with(true, true, key, &Mutex::new(Caps::new()), || 0, Instant::now(), &fake, &ask("rust news"));
+        assert_eq!((d.outcome, d.sent, d.result.unwrap_err()), ("grounded", false, "EGROUNDED".to_string()));
+        assert_eq!(fake.calls.get(), 0);
+    }
+
+    #[test]
+    fn no_key_answers_enokey_without_a_call() {
+        let fake = FakeSearch::ok();
+        let caps = Mutex::new(Caps::new());
+        let now = Instant::now();
+        let never = || -> Result<Option<String>, String> { panic!("no key: the store is never read") };
+        let d = web_search_with(false, false, never, &caps, || 0, now, &fake, &ask("rust news"));
+        assert_eq!((d.outcome, d.result.unwrap_err()), ("nokey", "ENOKEY".to_string()));
+        // saved but gone from the store, or none after all
+        let gone = || Err("ENOENT: the key is missing from Credential Manager".to_string());
+        assert_eq!(web_search_with(false, true, gone, &caps, || 0, now, &fake, &ask("q")).result.unwrap_err(), "ENOKEY");
+        let none = || Ok(None);
+        assert_eq!(web_search_with(false, true, none, &caps, || 0, now, &fake, &ask("q")).result.unwrap_err(), "ENOKEY");
+        let unread = || Err("EUNREAD: Access is denied".to_string());
+        let d = web_search_with(false, true, unread, &caps, || 0, now, &fake, &ask("q"));
+        assert_eq!((d.outcome, d.result.unwrap_err()), ("unreadable", "EUNREAD".to_string()));
+        assert_eq!(fake.calls.get(), 0);
     }
 }

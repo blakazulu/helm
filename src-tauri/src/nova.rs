@@ -1015,6 +1015,13 @@ pub fn search_key_drop() -> Result<SearchKeyInfo, String> {
     settings::update(|s| search_key_remove(&mut s.nova_search_key, store.as_ref()))
 }
 
+/// The saved Tavily key's secret for a search (`search_secret_in` on the settings file's entry).
+/// The entry is read under the settings lock, the store outside it.
+pub fn search_secret() -> Result<Option<String>, String> {
+    let entry = settings::view(|s| s.nova_search_key.clone());
+    search_secret_in(entry.as_ref(), store().as_ref())
+}
+
 /// Checks the saved Tavily key with Tavily's usage call (sandbox mode: `SandboxSearch`), at most
 /// once per 10 s (`EBUSY`). The entry is read under the settings lock, the call runs outside it.
 pub fn search_key_test() -> Result<crate::nova_web::WebTest, String> {
@@ -1646,6 +1653,9 @@ mod tests {
     impl crate::nova_web::SearchApi for OkApi {
         fn usage(&self, _: &str) -> Result<crate::nova_web::Usage, crate::nova_web::Fail> {
             Ok(crate::nova_web::Usage { used: Some(1), limit: Some(1000), plan: "Researcher".into() })
+        }
+        fn search(&self, _: &str, _: &serde_json::Value) -> Result<String, crate::nova_web::Fail> {
+            unreachable!("a key check never searches")
         }
     }
 

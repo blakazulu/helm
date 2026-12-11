@@ -153,6 +153,12 @@ pub struct Nova {
     /// A Tavily key is saved (set at start-up from the settings file and by the key commands):
     /// web search through Tavily may be offered.
     web_key: std::sync::atomic::AtomicBool,
+    /// The running talk's connection asked for Google Search (set beside the session's
+    /// `searching`, cleared when the talk ends): a Tavily search then answers `EGROUNDED`.
+    pub(super) google_search: std::sync::atomic::AtomicBool,
+    /// What the last Tavily search said of the key, for Settings (`web_state`): 0 unknown, 1 ok,
+    /// 2 refused, 3 limit. Memory only; a key change makes it unknown again.
+    web_state: std::sync::atomic::AtomicU8,
 }
 
 /// A sample beside a talk: its id and stop signal.
@@ -216,15 +222,58 @@ impl Nova {
         self.web_key.store(on, Ordering::Relaxed);
     }
 
-    #[allow(dead_code)] // read by web search (the next task)
     pub fn web_key(&self) -> bool {
         self.web_key.load(Ordering::Relaxed)
     }
 
+    /// Whether the running talk's connection has Google Search (a Tavily search would be a
+    /// second web path in the same turn: `EGROUNDED`).
+    pub fn grounded_now(&self) -> bool {
+        self.google_search.load(Ordering::Relaxed)
+    }
+
+    /// The key's state as the last search saw it: `ok`, `refused`, `limit` or `unknown`.
+    pub fn web_state(&self) -> &'static str {
+        match self.web_state.load(Ordering::Relaxed) {
+            1 => "ok",
+            2 => "refused",
+            3 => "limit",
+            _ => "unknown",
+        }
+    }
+
+    /// Notes a search's outcome word for the key's state (other outcomes say nothing of the
+    /// key), or `None` for a key change (unknown again).
+    pub fn web_note(&self, outcome: Option<&str>) {
+        let v = match outcome {
+            None => 0,
+            Some("ok") => 1,
+            Some("refused") => 2,
+            Some("limit") => 3,
+            Some(_) => return,
+        };
+        self.web_state.store(v, Ordering::Relaxed);
+    }
+
+    /// Counts a web search that went out (`nova_usage::Meter::web`) and writes the file
+    /// (throttled; call from the async runtime).
+    pub fn web_count(self: &Arc<Self>, outcome: &str, now: i64) {
+        lock(&self.usage).web(outcome, now);
+        self.usage_save();
+    }
+
+    /// Today's web searches sent, for the day cap.
+    pub fn web_today(&self, now: i64) -> u32 {
+        lock(&self.usage).web_today(now).searches
+    }
+
     /// Today's Gemini use, the keys named as Helm's settings list them now (`keys`: id, label).
     pub fn usage_report(&self, keys: &[(String, String)], now: i64) -> Result<nova_usage::Report, String> {
-        let rows = lock(&self.usage).today(now, Instant::now())?;
-        Ok(nova_usage::report(&rows, keys, now))
+        let mut m = lock(&self.usage);
+        let rows = m.today(now, Instant::now())?;
+        let mut r = nova_usage::report(&rows, keys, now);
+        r.web = m.web_today(now);
+        Ok(r)
     }
 
     /// The meter, for the sessions (and the text rung) to count into.
@@ -234,7 +283,7 @@ impl Nova {
 
     /// Writes the usage file when it changed (at the end of a talk): at once, or once
     /// `SAVE_EVERY` after the last write (one trailing write), on the blocking pool.
-    pub(super) fn usage_save(self: &Arc<Self>) {
+    pub(crate) fn usage_save(self: &Arc<Self>) {
         match lock(&self.usage).save_plan(Instant::now()) {
             SavePlan::Nothing => {}
             SavePlan::Now => {

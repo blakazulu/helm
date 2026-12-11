@@ -12,6 +12,9 @@
 //! more when Helm closes (`Meter::flush`). Never per audio frame. Each write reads the file again
 //! and adds this run's counts to it, since two Helm runs may count at once. Nothing said, no
 //! caption, prompt or key is ever stored; the log gets counts and rung names only.
+//!
+//! Web searches through Tavily (`nova_web`) are counted in the same file, apart (`WebUse`: searches
+//! sent, refused, limit hits; never a query or a result); their day count feeds `nova_web::Caps`.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -61,12 +64,35 @@ impl Row {
     }
 }
 
+/// Today's web searches through Tavily (`nova_web`), kept apart from Gemini's counts.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct WebUse {
+    /// Searches sent to Tavily (each outcome: results, a refusal, a limit, a failure).
+    pub searches: u32,
+    /// Of them, refused for the key (401, 403).
+    pub refused: u32,
+    /// Of them, the plan's limit reached (432, 433).
+    pub limit_hits: u32,
+}
+
+impl WebUse {
+    /// Adds what `now` has over `was` (counted since `was`).
+    fn add_since(&mut self, now: &WebUse, was: &WebUse) {
+        self.searches = self.searches.saturating_add(now.searches.saturating_sub(was.searches));
+        self.refused = self.refused.saturating_add(now.refused.saturating_sub(was.refused));
+        self.limit_hits = self.limit_hits.saturating_add(now.limit_hits.saturating_sub(was.limit_hits));
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 struct Saved {
     /// The Pacific day the rows are for, "YYYY-MM-DD".
     day: String,
     rows: Vec<Row>,
+    /// The day's web searches (absent in files of older Helm versions: none).
+    web: WebUse,
 }
 
 /// What `save_plan` says to do.
@@ -93,6 +119,9 @@ pub struct Meter {
     day: String,
     rows: Vec<Row>,
     base: Vec<Row>,
+    /// The day's web searches, and the file's as last read or written (as `rows` and `base`).
+    web: WebUse,
+    web_base: WebUse,
     /// A talk on a key and rung now: (key, model, since). Its time is added when it ends; the
     /// report counts it so far.
     open: Option<(String, String, Instant)>,
@@ -101,22 +130,22 @@ pub struct Meter {
     queued: bool,
 }
 
-/// What the file holds for `day`: its rows, none (no file, another day, a broken file: it is
+/// What the file holds for `day`: its rows and web searches, none (no file, another day, a broken file: it is
 /// written over), or `Err` when it could not be read now (a write then waits: never over counts
 /// another run wrote) or holds a later day.
-fn read_day(path: &Path, day: &str) -> Result<Vec<Row>, ()> {
+fn read_day(path: &Path, day: &str) -> Result<(Vec<Row>, WebUse), ()> {
     match std::fs::read_to_string(path) {
         Ok(text) => match serde_json::from_str::<Saved>(&text) {
-            Ok(s) if s.day == day => Ok(s.rows),
+            Ok(s) if s.day == day => Ok((s.rows, s.web)),
             // another run already counts a later day: these counts are of a day gone
             Ok(s) if s.day.as_str() > day => Err(()),
-            Ok(_) => Ok(Vec::new()),
+            Ok(_) => Ok(Default::default()),
             Err(_) => {
                 tracing::warn!(area = "nova", "nova usage file not read, starting from zero");
-                Ok(Vec::new())
+                Ok(Default::default())
             }
         },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Default::default()),
         Err(_) => Err(()),
     }
 }
@@ -133,6 +162,8 @@ impl Meter {
         if self.day != day {
             self.rows.clear();
             self.base.clear();
+            self.web = WebUse::default();
+            self.web_base = WebUse::default();
             self.day = day;
         }
     }
@@ -141,7 +172,11 @@ impl Meter {
     /// read (the counts stay as they were).
     fn sync(&mut self) -> bool {
         let Some(p) = &self.path else { return true };
-        let Ok(disk) = read_day(p, &self.day) else { return false };
+        let Ok((disk, disk_web)) = read_day(p, &self.day) else { return false };
+        let mut web = disk_web.clone();
+        web.add_since(&self.web, &self.web_base);
+        self.web = web;
+        self.web_base = disk_web;
         let mut merged = disk.clone();
         for r in &self.rows {
             let was = self.base.iter().find(|b| b.key == r.key && b.model == r.model);
@@ -192,6 +227,28 @@ impl Meter {
         r.hits += 1;
         r.hit_at = Some(now);
         tracing::info!(area = "nova", rung = rung_name(model), "nova usage limit hit");
+    }
+
+    /// A web search went out to Tavily and ended with `outcome` (`nova_web::Done`): every one
+    /// counts as a search; `refused` and `limit` are counted apart too.
+    pub fn web(&mut self, outcome: &str, now: i64) {
+        self.roll(now);
+        self.dirty = true;
+        let w = &mut self.web;
+        w.searches = w.searches.saturating_add(1);
+        match outcome {
+            "refused" => w.refused = w.refused.saturating_add(1),
+            "limit" => w.limit_hits = w.limit_hits.saturating_add(1),
+            _ => {}
+        }
+    }
+
+    /// Today's web searches, with what other runs of Helm wrote (when the file can be read now;
+    /// else this run's own view).
+    pub fn web_today(&mut self, now: i64) -> WebUse {
+        self.roll(now);
+        self.sync();
+        self.web.clone()
     }
 
     /// The link on this key and rung is live from `at` (a span already open ends first).
@@ -257,10 +314,11 @@ impl Meter {
             if !self.sync() {
                 return Err("EIO: the usage file could not be read".to_string());
             }
-            let s = Saved { day: self.day.clone(), rows: self.rows.clone() };
+            let s = Saved { day: self.day.clone(), rows: self.rows.clone(), web: self.web.clone() };
             let text = serde_json::to_string_pretty(&s).map_err(|e| format!("EIO: {e}"))?;
             write(&path, &(text + "\n"))?;
             self.base = self.rows.clone();
+            self.web_base = self.web.clone();
             Ok(())
         })();
         if done.is_err() {
@@ -358,6 +416,8 @@ pub struct Report {
     /// The keys used today, in failover order (removed ones last).
     pub keys: Vec<KeyUse>,
     pub limits: Vec<Limit>,
+    /// Today's web searches through Tavily (never mixed into the sums above).
+    pub web: WebUse,
 }
 
 pub fn limits() -> Vec<Limit> {
@@ -421,6 +481,7 @@ pub fn report(rows: &[Row], keys: &[(String, String)], now: i64) -> Report {
         tokens: rows.iter().map(|r| r.tokens).sum(),
         keys: keys_out,
         limits: limits(),
+        web: WebUse::default(),
     }
 }
 
@@ -642,5 +703,45 @@ mod tests {
         assert_eq!((rows[0].hits, rows[0].hit_at, rows[0].talks), (2, Some(now + 90), 0));
         assert_eq!(rung_name(M38), "Gemini 3.8 Live");
         assert_eq!(rung_name("gemini-9-old"), "gemini-9-old");
+    }
+
+    #[test]
+    fn the_meter_counts_web_searches_apart_from_gemini() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join(FILE);
+        let now = utc(2026, 12, 7, 18, 0);
+        let t = Instant::now();
+        let mut m = Meter::at(f.clone());
+        m.talk("a", M4, now);
+        m.tokens("a", M4, 100, now);
+        for o in ["ok", "ok", "refused", "limit", "network"] {
+            m.web(o, now);
+        }
+        assert_eq!(m.web_today(now), WebUse { searches: 5, refused: 1, limit_hits: 1 });
+        let rows = m.today(now, t).unwrap();
+        let mut r = report(&rows, &[("a".into(), "Home".into())], now);
+        assert_eq!(r.web, WebUse::default(), "report() alone knows only the rows");
+        r.web = m.web_today(now);
+        // Gemini's sums are unchanged
+        assert_eq!((r.talks, r.tokens, r.keys.len()), (1, 100, 1));
+        assert_eq!(r.web.searches, 5);
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v["web"], serde_json::json!({ "searches": 5, "refused": 1, "limit_hits": 1 }));
+        // the file round-trips, merged with another run's searches
+        assert_eq!(m.save_plan(t), SavePlan::Now);
+        m.save().unwrap();
+        assert_eq!(on_disk(&f)["web"]["searches"], 5);
+        let mut other = Meter::at(f.clone());
+        assert_eq!(other.web_today(now).searches, 5);
+        other.web("ok", now);
+        other.save().unwrap();
+        m.web("ok", now);
+        m.save().unwrap();
+        assert_eq!(Meter::at(f.clone()).web_today(now), WebUse { searches: 7, refused: 1, limit_hits: 1 });
+        assert_eq!(Meter::at(f.clone()).today(now, t).unwrap()[0].tokens, 100);
+        // a file without `web` (older Helm) reads as none; a new day starts at zero
+        std::fs::write(&f, r#"{"day":"2026-12-07","rows":[]}"#).unwrap();
+        assert_eq!(Meter::at(f.clone()).web_today(now), WebUse::default());
+        assert_eq!(m.web_today(utc(2026, 12, 8, 9, 0)), WebUse::default());
     }
 }

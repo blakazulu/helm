@@ -182,20 +182,20 @@ pub struct Grounding {
 
 /// Bidirectional control characters (embeddings, overrides, isolates, marks): text from the web
 /// never steers how the card lays out the text around it.
-fn bidi_control(c: char) -> bool {
+pub(crate) fn bidi_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{2028}' | '\u{2029}')
 }
 
 /// Web text as the card may show it: control and bidi control characters become spaces, the ends
 /// are trimmed, and it is cut to `n` characters.
-fn clean_text(s: &str, n: usize) -> String {
+pub(crate) fn clean_text(s: &str, n: usize) -> String {
     let t: String = s.chars().map(|c| if c.is_control() || bidi_control(c) { ' ' } else { c }).collect();
     t.trim().chars().take(n).collect::<String>().trim_end().to_string()
 }
 
 /// A source's address as Helm may open it: `s` when it is http or https (any case), at most
 /// `GROUND_URI` bytes, with no whitespace or control characters; else `""`.
-fn web_uri(s: &str) -> String {
+pub(crate) fn web_uri(s: &str) -> String {
     let b = s.as_bytes();
     let web = |p: &str| b.len() >= p.len() && b[..p.len()].eq_ignore_ascii_case(p.as_bytes());
     let ok = (web("http://") || web("https://"))

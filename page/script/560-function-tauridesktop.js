@@ -106,6 +106,10 @@ function tauriDesktop(){
          clipboard in Rust; Test answers {reason,status,used,limit} (EBUSY within 10 s of the last). */
       novaSearchKey:()=>call('nova_search_key'),novaSearchKeySave:key=>call('nova_search_key_save',{key}),novaSearchKeyPaste:()=>call('nova_search_key_paste'),
       novaSearchKeyRemove:()=>call('nova_search_key_remove'),novaSearchKeyTest:()=>call('nova_search_key_test'),
+      /* Nova's web search through Tavily (nova_web.rs): {hits:[{title,uri,snippet,date}],credits} or a fixed code
+         (EGROUNDED, ENOKEY, EQUERY, ECAP:minute|day, EUNREAD, EREFUSED, ELIMIT, ERATE, ENET, EFAILED); topic 'news' or general,
+         time day|week|month|year */
+      novaWebSearch:(query,topic,time)=>call('nova_web_search',{query,topic:topic||null,time:time||null}),
       /* Nova's voices ([{id,name,gender,pitch,description}], Google's or the built-in 30) and its voice and personality
          ({voice,persona,humor,custom}, in Helm's settings file; Settings > Nova) */
       novaVoices:()=>call('nova_voices'),novaPrefsGet:()=>call('nova_prefs_get'),novaPrefsSet:prefs=>call('nova_prefs_set',{prefs}),

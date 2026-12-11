@@ -3546,6 +3546,29 @@ fn hits_of(nova: &Nova) -> u32 {
     usage_of(nova).iter().map(|(_, _, (.., h))| *h).sum()
 }
 
+/// A grounded connect tells web search that Google Search is on (`grounded_now`: Tavily answers
+/// `EGROUNDED`); the talk's end clears it, and a try without search after a refusal clears it too.
+#[tokio::test(start_paused = true)]
+async fn a_grounded_talk_answers_egrounded() {
+    let nova = Arc::new(Nova::default());
+    assert!(!nova.grounded_now());
+    let mut r = rig_tools_on(nova.clone(), vec![]);
+    let (_c, setup) = r.live().await;
+    assert!(searches(&setup));
+    assert!(nova.grounded_now(), "a grounded connect sets google_search");
+    r.nova.stop();
+    r.end().await;
+    assert!(!nova.grounded_now(), "the talk's end clears it");
+    // a free key: the retry without search is not grounded
+    let nova = Arc::new(Nova::default());
+    let mut r = rig_tools_on(nova.clone(), vec![Plan::CloseAfterSetup(Fail::Quota)]);
+    let (_c, setup) = r.live().await;
+    assert!(!searches(&setup));
+    assert!(!nova.grounded_now());
+    r.nova.stop();
+    r.end().await;
+}
+
 /// A free key: Google refuses a grounded rung's setup with Google Search as a quota error. The
 /// same rung is tried once more without search, and that works: same rung, no notice, no limit hit,
 /// and the system text says Nova cannot search the web.
