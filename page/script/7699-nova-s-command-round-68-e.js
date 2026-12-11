@@ -33,8 +33,9 @@ const cmLog=(op,mode,ms)=>log.info('nova','command',ms==null?{op,mode}:{op,mode,
 /* ---- the line (P13) ---- */
 /* control characters (C0, DEL, C1), bidi controls (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069),
    invisible and zero-width characters (soft hyphen, the grapheme joiner, the Mongolian vowel separator, U+200B to
-   U+200D, U+2060 to U+2064, U+FEFF) and tag characters (U+E0000 to U+E007F) */
-const CM_STRIP=/[\x00-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u{e0000}-\u{e007f}]/gu;
+   U+200D, U+2060 to U+2064, U+FEFF), the blank letters (Hangul fillers U+115F, U+1160, U+3164, U+FFA0, the blank
+   Braille pattern U+2800) and tag characters (U+E0000 to U+E007F) */
+const CM_STRIP=/[\x00-\x1f\x7f-\x9f\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff\u115f\u1160\u2800\u3164\uffa0\u{e0000}-\u{e007f}]/gu;
 /* the command cleaned but not cut, or null for an empty command or more than one line */
 function cmCleanAll(s){
   s=String(s??'').trim();
@@ -285,8 +286,8 @@ async function cmPush(top,name,head){
   const x=cmShipX('push',top,name,{branch:brs[0]||'',brs,tpl,key,head,base:key,risk:{c:'warn',t:'Pushes to origin'},note:'Pushes '+cmAnd(brs)+' to origin.'});
   cmOpen(x);return x;
 }
-/* the paths a card's file list names, sorted (what the commit takes) */
-const cmPaths=fs=>(fs||[]).map(f=>f.f).sort().join('\n');
+/* the paths a card's file list names with their line counts, sorted (what the commit takes) */
+const cmPaths=fs=>(fs||[]).map(f=>f.f+'\t'+f.a+'\t'+f.d).sort().join('\n');
 /* Commit or Push approved: what the card showed is checked again (the push: HEAD; the commit: the changed files, as
    git add -A takes them all), then Ship's refusals, then its part runs (no Stop: Ship's steps never stop half way) */
 async function cmShipGo(x,by){

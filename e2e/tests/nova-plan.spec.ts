@@ -225,6 +225,8 @@ bodies.push(['Run this step runs it once with the user\'s click; Skip it skips i
     await showPlan(page, plan([pt('9', { ask: true })]));
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
+    // (past the moment Enter is held after the step starts to ask)
+    await expect.poll(() => js(page, 'performance.now()>=NV.holdUntil')).toBe(true);
     await js(page, `document.querySelector('${CARD}').focus();true`);
     await page.keyboard.press('Enter');
     await expect.poll(() => state(page)).toBe('done');
@@ -537,10 +539,60 @@ bodies.push(['a Claude step shows what it tells Claude', async (page, errors) =>
   try {
     await showPlan(page, plan([{ t: 'Ask Claude', tool: 'send_to_claude', args: JSON.stringify({ instructions: 'Fix the failing test‮ and ' + 'x'.repeat(200) }) },
       { t: 'Open Claude', tool: 'open_claude', args: JSON.stringify({ project: 'x', instructions: 'Write the docs' }) }]));
-    const t = await page.locator(`${CARD} .ns-ps-say`).first().textContent();
-    expect(t!.startsWith('Tells Claude: Fix the failing test and xx')).toBe(true);
-    expect([...t!.slice('Tells Claude: '.length)].length).toBe(120);
+    // the whole instruction, cleaned, as text
+    await expect(page.locator(`${CARD} .ns-ps-say`).first()).toHaveText('Tells Claude: Fix the failing test and ' + 'x'.repeat(200));
     await expect(page.locator(`${CARD} .ns-ps-say`).nth(1)).toHaveText('Tells Claude: Write the docs');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the chip says no planner text; a double Enter never runs a step that asks', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await showPlan(page, plan([pt('1', { ask: true }), pt('2')], { title: 'SECRETTITLE', say: 'SECRETSAY' }));
+    await expect.poll(() => js(page, "NS.chips.get('plan').btn.getAttribute('aria-label')")).toBe('Plan, 2 steps');
+    expect(await js(page, "NS.chips.get('plan').btn.textContent")).not.toContain('SECRET');
+    // Enter approves, a second Enter right after does not run the step that now asks
+    await js(page, `document.querySelector('${CARD}').focus();true`);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => state(page)).toBe('ask');
+    await page.keyboard.press('Enter');
+    expect(await state(page)).toBe('ask');
+    expect((await runs(page)).filter((r) => r.ran)).toEqual([]);
+    // a moment later Enter runs it
+    await js(page, `NV.holdUntil=-1e9;document.querySelector('${CARD}').focus();true`);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => state(page)).toBe('done');
+    expect((await runs(page)).filter((r) => r.ran).map((r) => [r.n, r.userOk])).toEqual([['1', true], ['2', false]]);
+    expect(await js(page, 'PL_PLAN_ERR.EREFUSED')).toBe('Google refused the planning request.');
+    expect(await js(page, 'PL_PLAN_ERR.EFAILED')).toBe('The planner failed. Try again.');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a Ctrl+C step shows its terminal on the first click and stops it on the next', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const wid = await newTerm(page);
+    await showPlan(page, plan([{ t: 'Look at it', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('ask');
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('The first click shows exactly what it does; nothing changes yet.');
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => js(page, 'PL.x.steps[0].akey||""')).not.toBe('');
+    expect(await state(page)).toBe('ask');
+    const name = await js<string>(page, `novaWinName(tiles.find(x=>x.wid===${JSON.stringify(wid)}))`);
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText(new RegExp('^This step: stopping the command in .*' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    expect((await termWrites(page, wid)).join('')).not.toContain('\x03');
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => state(page)).toBe('done');
+    expect((await termWrites(page, wid)).join('')).toContain('\x03');
   } finally {
     await clean(page);
   }

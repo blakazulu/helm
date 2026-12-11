@@ -49,7 +49,7 @@ function nsCardEl(c){
         const btn=tg?.closest?.('button,a[href],[role=button]');
         if(btn&&btn!==def.primary?.())return;
         e.preventDefault();e.stopPropagation();
-        if(mod||e.repeat)return;
+        if(mod||e.repeat||performance.now()<NV.holdUntil)return;
         /* the event goes with it: a kind builds the user's ctx from it (nvUserCtx(e), ruling P10) */
         def.approve('key',e);return;
       }

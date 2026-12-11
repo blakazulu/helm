@@ -489,7 +489,7 @@ const novaAprOpen=()=>novaAprLive(NAP.apr)&&!NAP.apr.no;
    click may be bound to the exact action the card showed (ctx.userKey: only that key is approved; another key asks
    again); ctx.planAsk tells the plan what was asked (the act's words and its key), shown on the card as text */
 async function novaApprove(ctx,o){
-  if(ctx?.userOk&&!ctx.userOkUsed){ctx.userOkUsed=true;if(ctx.userKey==null||ctx.userKey===o.key)return null;}
+  if(ctx?.userOk&&!ctx.userOkUsed){ctx.userOkUsed=true;if(ctx.cancelled)return{error:'Called off.',gate:true};if(ctx.userKey==null||ctx.userKey===o.key)return null;}
   if(ctx?.plan){ctx.planAsk={act:String(o.act??''),key:String(o.key??'')};return{needs_approval:true,card:true,phrase:'',said:''};}
   const a=NAP.apr,live=novaAprLive(a);
   if(live&&a.key===o.key){

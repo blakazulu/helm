@@ -71,3 +71,5 @@ html.lite .ns-pl>.ns-pl-ft{background:rgb(32,32,40)}
 .ns-ps-only{font-size:calc(9.5px*var(--k))!important}
 .ns-plk-not{font-size:calc(10px*var(--k));color:var(--faint);padding-left:2px;overflow-wrap:anywhere;unicode-bidi:plaintext}
 @media (prefers-reduced-motion:reduce){.ns-pl-pg i{transition:none}.ns-pl-nv.wait{animation:none}}
+/* what a Claude step tells Claude, whole: a short scroll box, text only */
+.ns-ps-m small.ns-ps-say{max-height:calc(84px*var(--k));overflow:auto;scrollbar-width:thin;white-space:pre-wrap}

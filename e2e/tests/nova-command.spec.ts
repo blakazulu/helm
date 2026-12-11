@@ -38,13 +38,13 @@ async function reset(page: Page) {
     document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();
     for(const t of (globalThis.__cmT||[]))if(tiles.includes(t))closeTile(t);globalThis.__cmT=[];return true})()`);
 }
-/** a terminal in a folder under the root, in front, its prompt up; its session's writes are recorded in t.__w (and passed
- *  on unless swallow) */
+/** a terminal in a folder under the root, in front, its prompt up, the keys not in it (a review card does not take the focus
+ *  from a terminal); its session's writes are recorded in t.__w (and passed on unless swallow) */
 async function newTerm(page: Page, dir: string, swallow = false): Promise<number> {
   const i = await js<number>(page, `(()=>{const t=createTerm({cwd:rootPath+FS.sep+${JSON.stringify(dir)}.split('/').join(FS.sep),x:60,y:70,w:700,h:400,link:front,type:null});
     bringToFront(t);return (globalThis.__cmT||=[]).push(t)-1;})()`);
   await expect.poll(() => js<boolean>(page, `(()=>{const t=__cmT[${i}];return !!t.sess&&t.state==='idle'&&(t.term.buffer.active.cursorX>0||t.term.buffer.active.cursorY>0)})()`), { timeout: 30_000 }).toBe(true);
-  await js(page, `(()=>{const t=__cmT[${i}];t.__w=[];const o=t.sess.write.bind(t.sess);t.sess.write=d=>{t.__w.push(d);${swallow ? '' : 'o(d);'}};bringToFront(t);return true})()`);
+  await js(page, `(()=>{const t=__cmT[${i}];t.__w=[];const o=t.sess.write.bind(t.sess);t.sess.write=d=>{t.__w.push(d);${swallow ? '' : 'o(d);'}};bringToFront(t);document.activeElement?.blur?.();return true})()`);
   return i;
 }
 const writes = (page: Page, i: number) => js<string[]>(page, `[...__cmT[${i}].__w]`);

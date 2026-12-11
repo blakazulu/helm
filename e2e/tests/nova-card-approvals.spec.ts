@@ -39,7 +39,7 @@ async function ready(page: Page) {
 /** the kind registered fresh, no chip or card, the guard cleared */
 async function setup(page: Page) {
   await clean(page);
-  await js(page, `globalThis.__rv={on:true,ap:[],cn:[],ev:[],cev:[]};nsReg('__review',${KIND});NV.typedAt=-1e9;true`);
+  await js(page, `document.activeElement?.blur?.();globalThis.__rv={on:true,ap:[],cn:[],ev:[],cev:[]};nsReg('__review',${KIND});NV.typedAt=-1e9;true`);
 }
 async function clean(page: Page) {
   await js(page, `(()=>{const c=NS.chips?.get('__review');c?.card?.remove();c?.btn.remove();NS.chips?.delete('__review');delete NS_KINDS.__review;
@@ -93,8 +93,13 @@ bodies.push(['the card does not take the focus within 2 s of typing in a termina
     // a synthetic key stamps nothing
     await js(page, `NV.typedAt=-1e9;document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'a',bubbles:true,cancelable:true}));true`);
     expect(await js<number>(page, 'NV.typedAt')).toBe(-1e9);
-    // 2.1 s later it opens with the focus
-    await js(page, 'NV.typedAt=performance.now()-2100;true');
+    // 3 s later, with the keys still in the terminal: it still waits (the user may type on)
+    await js(page, 'NV.typedAt=performance.now()-3000;true');
+    expect(await js<boolean>(page, '!!document.activeElement?.closest?.(".xterm")')).toBe(true);
+    expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+    expect(await js<boolean>(page, '!!document.activeElement?.closest?.(".xterm")')).toBe(true);
+    // 2.1 s later with the keys nowhere it opens with the focus
+    await js(page, 'document.activeElement.blur();NV.typedAt=performance.now()-2100;true');
     await opened(page);
   } finally {
     await js(page, 'globalThis.__tsub?.dispose();true');
@@ -103,6 +108,30 @@ bodies.push(['the card does not take the focus within 2 s of typing in a termina
   expect(errors).toEqual([]);
 }]);
 const NV_GUARD_MS = 2000;
+
+bodies.push(['not while the search bar is open; a stray key on the card holds its Enter', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await js(page, "spOpen('names');true");
+    await expect.poll(() => js(page, 'SP.open')).toBe(true);
+    expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await js(page, 'spClose(false,true);document.activeElement?.blur?.();true');
+    await expect.poll(() => js(page, 'SP.open')).toBe(false);
+    await opened(page);
+    // a printable key on the card, then Enter at once: nothing approved; a moment later Enter approves
+    await page.keyboard.press('x');
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual([]);
+    await js(page, 'NV.holdUntil=-1e9;true');
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual(['key']);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
 
 bodies.push(['not while Settings, a menu or a question is up', async (page, errors) => {
   await ready(page);
@@ -274,6 +303,9 @@ bodies.push(['the approve and cancel hooks get the trusted key event, and only i
     await opened(page);
     await page.keyboard.press('Enter');
     const ev = await js<{ trusted: boolean; key: string; ctx: { userOk: boolean; cancelled: boolean } | null }[]>(page, '__rv.ev');
+    // a user ctx whose call was called off approves nothing
+    expect(await js(page, `(async()=>{const c=__rv.ev[0].ctx;c.cancelled=true;const r=await novaApprove(c,{tool:'t',key:'k',act:'running t',words:['t']});c.cancelled=false;return r})()`))
+      .toEqual({ error: 'Called off.', gate: true });
     expect(ev.length).toBe(1);
     expect(ev[0].trusted).toBe(true);
     expect(ev[0].key).toBe('Enter');

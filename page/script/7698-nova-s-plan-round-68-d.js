@@ -19,8 +19,9 @@
    step changes the key and drops a spoken approval (P11). Steps run one at a time on Nova's own call queue (NOVA_TQ, so never
    beside one of her calls) through novaRunTool, so a step has every check a direct call has; each gets 60 s (PL.stepMs).
    A step that asks shows what it asked for (ctx.planAsk) and the user's click approves only that (ctx.userKey); a
-   replace only opens its review from the card (the user's own Apply there replaces it, plRpApplied); a git pull or
-   switch names its branch on the first click, before any click approves it.
+   replace only opens its review from the card (the user's own Apply there replaces it, plRpApplied); any other
+   step that asks first (a delete, a Ctrl+C, a git pull or switch) shows its exact target on the first click and pauses;
+   only the next click approves that target.
    A question on screen pauses the step. A failed step stops the plan (P22). Nova never presses the card's buttons
    (NOVA_PRESS_NEVER covers .ns-pl), every button handler acts only on e.isTrusted. One plan at a time (P21). Memory
    only (no store key). Logs: plan {op, steps, asks, ms} and approved {by}: counts and fixed words only, never the
@@ -31,7 +32,8 @@ const PL_OUT=new Set(['show','end_conversation','see_helm','use_helm']);
 const PL_IC={check:nsSv('<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2.2"/>'),ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),
   wait:nsSv('<path d="M8 4.5V8l2 1.5"/><circle cx="8" cy="8" r="5.5"/>')};
 const PL_RUNNING='A plan is still running on the card.';
-const PL_PLAN_ERR={ENOKEY:'Nova needs a Google AI key to plan.',EOUT:'The planner is out for today.',ENET:'Helm could not reach Google to plan it.'};
+const PL_PLAN_ERR={ENOKEY:'Nova needs a Google AI key to plan.',EOUT:'The planner is out for today.',ENET:'Helm could not reach Google to plan it.',
+  EREFUSED:'Google refused the planning request.',EFAILED:'The planner failed. Try again.'};
 const PL_BAD_PLAN='The planner did not give a plan Helm can use.';
 const plLog=(op,o={})=>log.info('nova','plan',{op,...o});
 /* the planner's text: one line, control, bidi and zero-width characters removed (CM_STRIP, part 7699), cut to n */
@@ -246,6 +248,8 @@ function plNext(){
 function plAsk(x,i){
   const s=x.steps[i];s.st='ask';if(!s.why)s.why=PL_WHY.run;
   x.state='ask';x.cur=i;
+  /* an Enter that approved the plan a moment ago never runs this step too */
+  nvHoldEnter();
   plLog('asked',{steps:i+1});
   nsPaintSoon('plan');
   const c=NS.chips.get('plan');
@@ -275,6 +279,8 @@ function plRunStep(i,ctx){
   nsPaintSoon('plan');
   const job=async()=>{
     if(PL.x!==x||s.st!=='run'||ctx.cancelled)return;
+    /* the step's own budget starts now, not while it waited in the queue */
+    ctx.t0=performance.now();
     let to=0,slow=false;
     const r=await Promise.race([novaRunTool(s.tool,s.args,ctx).catch(()=>({error:'That did not work.'})),
       new Promise(res=>{to=setTimeout(()=>{slow=true;res(null);},PL.stepMs);})]);
@@ -319,10 +325,12 @@ function plYes(e,by){
   const i=x.cur,s=x.steps[i];if(!s||s.st!=='ask')return false;
   const ctx=nvUserCtx(e);if(!ctx)return false;
   ctx.plan=true;
-  /* a replace never applies from the card: the click opens its review (again); Apply there replaces */
+  /* a replace never applies from the card: the click opens its review (again); Apply there replaces. Any other step
+     that has not shown what it asks for yet (a delete, a Ctrl+C, a git pull or switch...) shows it on this click and
+     pauses; the next click approves only what was shown */
   if(plFirst(s)==='replace')ctx.userKey='\u0000review';
   else if(s.akey)ctx.userKey=s.akey;
-  else if(plFirst(s))ctx.userKey='\u0000first';
+  else ctx.userKey='\u0000first';
   s.q=false;
   plRunStep(i,ctx);
   return true;
@@ -399,7 +407,7 @@ function plRow(x,s,i){
   const line=s.st==='done'?s.res:s.st==='skip'?'Skipped':s.st==='drop'?'Left out':s.st==='fail'?s.res:w.label+(w.arg?' · '+w.arg:'');
   m.append(plEl('b','',s.t||w.label,true),plEl('small','',line,true));
   /* what a Claude step tells Claude, as text (Helm's words, cut) */
-  const ins=(s.tool==='send_to_claude'||s.tool==='open_claude')&&typeof s.args?.instructions==='string'?plText(s.args.instructions,120):'';
+  const ins=(s.tool==='send_to_claude'||s.tool==='open_claude')&&typeof s.args?.instructions==='string'?plText(s.args.instructions,2000):'';
   if(ins&&['pend','drop','ask','run'].includes(s.st))m.append(plEl('small','ns-ps-say','Tells Claude: '+ins,true));
   if(s.st==='ask'){
     const ak=plEl('div','ns-ps-ask'),wy=plEl('span');wy.innerHTML=PL_IC.wait;wy.append(s.why||PL_WHY.run);
@@ -407,7 +415,7 @@ function plRow(x,s,i){
     ab.append(plBtn('yes','Run this step','<span>Run this step</span>'+nvKb('Enter'),true,'ps'),plBtn('skip','Skip it','<span>Skip it</span>',false,'ps'));
     ak.append(wy);
     if(s.act)ak.append(plEl('small','ns-ps-act','This step: '+s.act,true));
-    else if(plFirst(s))ak.append(plEl('small','ns-ps-act',PL_FIRST));
+    else if(!s.q)ak.append(plEl('small','ns-ps-act',PL_FIRST));
     ak.append(ab,plEl('small','ns-ps-only','Only you can say yes here. Nova never clicks it.'));
     m.append(ak);
   }
@@ -472,7 +480,8 @@ nsReg('plan',{title:'Plan',icon:NS_IC.plan,color:'var(--gold)',w:410,
   has:()=>!!PL.x,live:()=>!!PL.x&&['planning','review','run','ask'].includes(PL.x.state),
   label:()=>{const x=PL.x;if(!x)return 'Plan';const k=x.steps.filter(s=>s.st!=='drop').length,d=x.steps.filter(s=>s.st==='done').length;
     return({planning:'Planning',review:'Approve?',ask:'Asks you',run:d+' of '+k,done:'Done',cancel:'Stopped',fail:'Stopped'})[x.state];},
-  tip:()=>PL.x?'Plan: '+PL.x.title:'Plan',
+  /* fixed words and counts only: the planner's title never reaches the chip's label (see_helm reads it) */
+  tip:()=>PL.x?'Plan, '+PL.x.steps.length+(PL.x.steps.length===1?' step':' steps'):'Plan',
   meta:()=>({planning:'Planning',review:'Waits for your approval',run:'Running',ask:'Waiting for you',done:'Done',cancel:'Stopped',fail:'Stopped'})[PL.x?.state]||'',
   body:b=>plBody(b),
   /* the chip's due dot while a step waits for the user */
