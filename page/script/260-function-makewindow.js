@@ -94,7 +94,9 @@ function gpuNoDefaultBoxes(gl){
 function setState(t,s){if(t.state==='dead'||t.state===s)return;const prev=t.state;t.state=s;t.el.querySelector('.bar .state').className='state '+s;stripState(t);
   if(prev==='busy'&&s==='idle'&&t.cwd)refreshSoon(t.cwd);
   /* the cockpit reads the screen once per edge (never per output chunk) */
-  ckEdge(t,prev,s);}
+  ckEdge(t,prev,s);
+  /* Nova's command block reads a command's output on its terminal's edges (part 7699) */
+  cmEdge(t,prev,s);}
 function stripState(t){
   const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);if(!b)return renderStrip();
   stripHint(b,t);ckDot(t);ckSum();

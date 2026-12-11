@@ -46,7 +46,9 @@ const NS_IC={chev:nsSv('<path d="M6 3.5l4.5 4.5L6 12.5"/>'),
   dock:nsSv('<rect x="2.5" y="2.5" width="11" height="11" rx="2"/><path d="M10.5 2.5v11"/>'),
   open:nsSv('<rect x="2.5" y="3.5" width="11" height="9" rx="2"/><path d="M2.5 6.5h11"/>'),
   fit:nsSv('<path d="M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3"/>'),
-  sun:nsSv('<circle cx="8" cy="8" r="2.6"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/>')};
+  sun:nsSv('<circle cx="8" cy="8" r="2.6"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/>'),
+  /* the plans family's mark (round 68 D and E: the plan and command cards) */
+  plan:nsSv('<path d="M6.5 4h7M6.5 8h7M6.5 12h7"/><path d="M2.3 4l1 1 1.7-2M2.3 8l1 1 1.7-2"/><circle cx="3.3" cy="12" r="1"/>')};
 
 /* ---- the saved layout: every field checked by type, a bad one falls back to its default (Review Focus 4) ---- */
 function nsLoad(){
