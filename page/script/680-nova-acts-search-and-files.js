@@ -495,7 +495,7 @@ Object.assign(NOVA_TOOLS,{
      novaUsageSay). Never a key or its label: keys by place ("Key 1") */
   nova_usage:{
     decl:{name:'nova_usage',
-      description:"Today's Gemini use in Helm (Google's day, from midnight Pacific): talks, minutes and tokens per key and model, limits hit, and the free limits (approximate). Google cannot say how much is left."},
+      description:"Today's Gemini use in Helm (Google's day, from midnight Pacific): talks, minutes and tokens per key and model, limits hit, and the free limits (approximate). Google cannot say how much is left. Claude's own limits: helm_tool claude_usage."},
     run:async(a,ctx)=>{
       const r=await novaUsageRead();
       if(ctx.cancelled)return novaOff;

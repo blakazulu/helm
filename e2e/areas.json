@@ -40,7 +40,7 @@
     "@clone": "clone from GitHub: the sidebar row, the status card, the bar button",
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
-    "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through",
+    "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through, Claude's limits and a window's model and effort by voice",
     "@novasurface": "Nova's dock and cards: chips, cards, layout, the show tool, the pad, time, web answers, news and the digest, the error card, the picture and What Claude did, plans and the command block, the hand off task card",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
@@ -218,6 +218,7 @@
       { "file": "script/730-the-map-s-entries-reopen-terminal-git.js", "tags": ["@nova", "@windows", "@terminal", "@git"] },
       { "file": "script/740-the-map-s-entry-new-file.js", "tags": ["@nova", "@sidebar"] },
       { "file": "script/750-the-map-s-entry-replace-in-files.js", "tags": ["@nova", "@replace", "@search"] },
+      { "file": "script/755-nova-s-claude-limits-and-model.js", "tags": ["@nova", "@cockpit"] },
       { "file": "script/760-nova-s-flows-ship-scripts-media.js", "tags": ["@nova", "@ship", "@devservers", "@media"] },
       { "file": "script/762-nova-s-surface-the-dock-round-65-b.js", "tags": ["@novasurface", "@hotkeys"] },
       { "file": "script/764-nova-s-surface-the-cards.js", "tags": ["@novasurface"] },

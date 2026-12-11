@@ -114,6 +114,7 @@ script/720-the-map-s-entries-machine-pin-file-menu.js
 script/730-the-map-s-entries-reopen-terminal-git.js
 script/740-the-map-s-entry-new-file.js
 script/750-the-map-s-entry-replace-in-files.js
+script/755-nova-s-claude-limits-and-model.js
 script/760-nova-s-flows-ship-scripts-media.js
 script/762-nova-s-surface-the-dock-round-65-b.js
 script/764-nova-s-surface-the-cards.js
