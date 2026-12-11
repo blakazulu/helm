@@ -1,0 +1,352 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from '../fixtures';
+
+/**
+ * Approvals on Nova's cards (slice 5 of Nova's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-5.md,
+ * Task 2; part 7697 and the card's keydown in 764). Only the user approves: a trusted Enter inside a card that waits
+ * for approval (nova.approve), never a repeat, a synthetic or a modified one, never Enter in a field or on another
+ * button; Esc cancels it (nova.cancel), after Nova's hush. A review card takes the focus when it opens only 2 s after
+ * the last key typed into a terminal or a field and while no Settings, menu or question is up (ruling P18); otherwise
+ * its chip lands with the gold dot. Nova's tools never approve: use_helm refuses the card's buttons (NOVA_PRESS_NEVER),
+ * helm_action refuses nova.approve and nova.cancel (NOVA_SKIP), novaToolCall never passes ctx.userOk, and novaApprove
+ * takes the user's context once and registers nothing in a plan context (rulings P9, P10, P17).
+ * The tests register their own kind (__review: review, approve, cancel and primary hooks counting their calls) and take
+ * it out after. They run in the app and the demo; the hush test needs the app's voice (novaSpeaking).
+ */
+type World = 'app' | 'demo';
+type Body = (page: Page, errors: string[], w: World) => Promise<void>;
+const bodies: [string, Body][] = [];
+const appBodies: [string, Body][] = [];
+const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
+const CARD = '.ns-card[data-kind=__review]';
+type Rv = { on: boolean; ap: string[]; cn: string[] };
+
+/** the test kind: waits for approval while __rv.on; its body has a line, a field, Approve (primary) and Cancel (in .ns-pl,
+ *  which see_helm names by fixed labels only: SEE_QUIET) */
+const KIND =
+  `{title:'Review',icon:'',color:'var(--gold)',w:300,label:()=>'R',tip:()=>'Test tip',meta:()=>'m',line:'a test kind',` +
+  `params:{type:'object',properties:{}},act:()=>({ok:true}),nd:()=>'Test',` +
+  `body:b=>{b.innerHTML='<div class="ns-pl"><p class="pp">A plan to review</p><input class="fld" aria-label="Field"><div class="ns-pl-ft">'+` +
+  `'<button type="button" class="ok" aria-label="Approve">Approve</button><button type="button" class="no" aria-label="Cancel">Cancel</button>'+NV_ONLY+'</div></div>';` +
+  `b.querySelector('.ok').onclick=()=>__rv.ap.push('click');b.querySelector('.no').onclick=()=>__rv.cn.push('click');},` +
+  `review:()=>__rv.on,approve:by=>{__rv.ap.push(by);},cancel:by=>{if(!__rv.on)return false;__rv.cn.push(by);},` +
+  `primary:()=>document.querySelector('${CARD} .ok')}`;
+
+async function ready(page: Page) {
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready&&typeof nvReviewOpen==="function"&&tiles.some(t=>t.term)'), { timeout: 30_000 }).toBe(true);
+}
+/** the kind registered fresh, no chip or card, the guard cleared */
+async function setup(page: Page) {
+  await clean(page);
+  await js(page, `globalThis.__rv={on:true,ap:[],cn:[]};nsReg('__review',${KIND});NV.typedAt=-1e9;true`);
+}
+async function clean(page: Page) {
+  await js(page, `(()=>{const c=NS.chips?.get('__review');c?.card?.remove();c?.btn.remove();NS.chips?.delete('__review');delete NS_KINDS.__review;
+    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();closeMenu(true);if(PF.el)closePrefs(true);return true;})()`);
+}
+const rv = (page: Page) => js<Rv>(page, '({on:__rv.on,ap:[...__rv.ap],cn:[...__rv.cn]})');
+const inCard = (page: Page) => js<boolean>(page, `!!document.activeElement?.closest?.('${CARD}')`);
+/** the card opened and focused through the review rule */
+async function opened(page: Page) {
+  expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('focused');
+  await expect(page.locator(CARD)).toHaveCount(1);
+  expect(await inCard(page)).toBe(true);
+}
+/** a terminal of the board, in front, with the keys; __tin counts the Enters it gets */
+async function termFocus(page: Page) {
+  await js(page, `(()=>{const t=tiles.find(x=>x.term);bringToFront(t);globalThis.__tin=0;globalThis.__tsub?.dispose();
+    globalThis.__tsub=t.term.onData(d=>{if(d.includes('\\r'))__tin++;});t.term.focus();return true;})()`);
+  await expect.poll(() => js<boolean>(page, '!!document.activeElement?.closest?.(".xterm")')).toBe(true);
+}
+
+bodies.push(['a review card takes the focus when it opens', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    // the chip has no gold dot: the card is open
+    expect(await js<boolean>(page, "NS.chips.get('__review').btn.classList.contains('new')")).toBe(false);
+    // a kind that does not wait for approval only lands its chip
+    await clean(page);
+    await setup(page);
+    await js(page, '__rv.on=false;true');
+    expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+    await expect(page.locator(CARD)).toHaveCount(0);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the card does not take the focus within 2 s of typing in a terminal', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await termFocus(page);
+    await page.keyboard.press('Backspace');
+    expect(await js<number>(page, 'performance.now()-NV.typedAt')).toBeLessThan(NV_GUARD_MS);
+    expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+    await expect(page.locator(CARD)).toHaveCount(0);
+    expect(await js<boolean>(page, "NS.chips.get('__review').btn.classList.contains('new')")).toBe(true);
+    expect(await js<boolean>(page, '!!document.activeElement?.closest?.(".xterm")')).toBe(true);
+    // a synthetic key stamps nothing
+    await js(page, `NV.typedAt=-1e9;document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'a',bubbles:true,cancelable:true}));true`);
+    expect(await js<number>(page, 'NV.typedAt')).toBe(-1e9);
+    // 2.1 s later it opens with the focus
+    await js(page, 'NV.typedAt=performance.now()-2100;true');
+    await opened(page);
+  } finally {
+    await js(page, 'globalThis.__tsub?.dispose();true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+const NV_GUARD_MS = 2000;
+
+bodies.push(['not while Settings, a menu or a question is up', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    expect(await js<number>(page, 'NV_TYPE_GUARD')).toBe(NV_GUARD_MS);
+    // Settings
+    await js(page, 'openPrefs();true');
+    await expect.poll(() => js<boolean>(page, '!!PF.el')).toBe(true);
+    expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await js(page, 'closePrefs(true);true');
+    await expect.poll(() => js<boolean>(page, '!PF.el')).toBe(true);
+    // a menu
+    await js(page, 'novaMenu(300,300,"btn");true');
+    await expect.poll(() => js<boolean>(page, '!!menu')).toBe(true);
+    expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await js(page, 'closeMenu(true);true');
+    // a question on screen
+    await js(page, 'dialogOpen=true;true');
+    try {
+      expect(await js<string>(page, "nvReviewOpen('__review')")).toBe('waits');
+      await expect(page.locator(CARD)).toHaveCount(0);
+    } finally {
+      await js(page, 'dialogOpen=false;true');
+    }
+    // nothing up: it opens
+    await opened(page);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Enter inside the card approves once; Esc cancels', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual(['key']);
+    // on the primary button: the key, never also its click
+    await page.locator(`${CARD} .ok`).focus();
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual(['key', 'key']);
+    // Esc cancels and the card stays open
+    await js(page, `document.querySelector('${CARD}').focus();true`);
+    await page.keyboard.press('Escape');
+    expect((await rv(page)).cn).toEqual(['key']);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    expect(await js<boolean>(page, "!!NS.chips.get('__review').card")).toBe(true);
+    // no longer in review: Enter approves nothing and Esc folds the card as before
+    await js(page, '__rv.on=false;true');
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual(['key', 'key']);
+    await page.keyboard.press('Escape');
+    expect((await rv(page)).cn).toEqual(['key']);
+    await expect.poll(() => js<boolean>(page, "!NS.chips.get('__review').card")).toBe(true);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a repeat, a synthetic or a modified Enter approves nothing', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    // held down: the first keydown approves, the repeats do not
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.down('Enter');
+    await page.keyboard.up('Enter');
+    expect((await rv(page)).ap).toEqual(['key']);
+    await js(page, '__rv.ap.length=0;true');
+    // synthetic, on the card and on Approve
+    await js(page, `(()=>{for(const s of ['${CARD}','${CARD} .ok'])document.querySelector(s).dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));return true;})()`);
+    expect((await rv(page)).ap).toEqual([]);
+    // modified, on the card and on Approve (no click either)
+    for (const sel of [CARD, `${CARD} .ok`]) {
+      await page.locator(sel).focus();
+      for (const k of ['Control+Enter', 'Shift+Enter', 'Alt+Enter']) await page.keyboard.press(k);
+    }
+    expect((await rv(page)).ap).toEqual([]);
+    // a synthetic Esc cancels nothing
+    await js(page, `document.querySelector('${CARD}').dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',code:'Escape',bubbles:true,cancelable:true}));true`);
+    expect((await rv(page)).cn).toEqual([]);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Enter in a field of the card or on Cancel does not approve; Enter on Cancel cancels', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    await page.locator(`${CARD} .fld`).focus();
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual([]);
+    await page.locator(`${CARD} .no`).focus();
+    await page.keyboard.press('Enter');
+    const r = await rv(page);
+    expect(r.ap).toEqual([]);
+    // the button's own click (the user's Enter on it)
+    expect(r.cn).toEqual(['click']);
+    // the header's buttons keep theirs too: Enter on Pin pins, approves nothing
+    await page.locator(`${CARD} .ns-tools .pin`).focus();
+    await page.keyboard.press('Enter');
+    expect((await rv(page)).ap).toEqual([]);
+    await expect.poll(() => js<boolean>(page, "nsPinned('__review')")).toBe(true);
+    await js(page, "nsPin('__review',false);true");
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Enter with the focus outside the card does nothing to it', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    await termFocus(page);
+    await page.keyboard.press('Enter');
+    await expect.poll(() => js<number>(page, '__tin')).toBe(1);
+    const r = await rv(page);
+    expect(r.ap).toEqual([]);
+    expect(r.cn).toEqual([]);
+    await page.keyboard.press('Escape');
+    expect((await rv(page)).cn).toEqual([]);
+  } finally {
+    await js(page, 'globalThis.__tsub?.dispose();true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['Esc while Nova speaks hushes her first', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  await js(page, 'globalThis.__hush=0;globalThis.__nh0=novaHush;novaHush=()=>{__hush++;return Promise.resolve(true);};globalThis.__nv0={live:NOVA.live,state:NOVA.state};true');
+  try {
+    await opened(page);
+    await js(page, "NOVA.live=true;NOVA.state='speaking';true");
+    expect(await js<boolean>(page, 'novaSpeaking()')).toBe(true);
+    await page.keyboard.press('Escape');
+    expect(await js<number>(page, '__hush')).toBe(1);
+    expect((await rv(page)).cn).toEqual([]);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    // she is quiet: the next Esc cancels
+    await js(page, 'NOVA.live=__nv0.live;NOVA.state=__nv0.state;true');
+    await page.keyboard.press('Escape');
+    expect((await rv(page)).cn).toEqual(['key']);
+  } finally {
+    await js(page, 'novaHush=__nh0;NOVA.live=__nv0.live;NOVA.state=__nv0.state;true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['use_helm and helm_action cannot approve', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    const never = { error: "Only you approve: the plan and command cards' buttons are your click." };
+    for (const [ref, sel] of [['b9981', '.ok'], ['b9982', '.no']])
+      expect(await js(page, `(()=>{NOVA_SEE.refs.set('${ref}',document.querySelector('${CARD} ${sel}'));return novaRunTool('use_helm',{action:'press',ref:'${ref}'});})()`)).toEqual(never);
+    expect(await js(page, "novaRunTool('use_helm',{action:'press',name:'Approve',where:'cards'})")).toEqual(never);
+    const r = await rv(page);
+    expect(r.ap).toEqual([]);
+    expect(r.cn).toEqual([]);
+    for (const id of ['nova.approve', 'nova.cancel'])
+      expect(await js(page, `novaRunTool('helm_action',{id:'${id}'})`)).toEqual({ error: `Nova does not run ${id}: only the user approves` });
+    expect((await rv(page)).ap).toEqual([]);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['novaApprove takes a user context once and never registers in a plan context', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    // a trusted click of the user's, inside the card
+    await js(page, `document.querySelector('${CARD}').addEventListener('click',e=>{globalThis.__uc=nvUserCtx(e);},{once:true});true`);
+    await page.locator(`${CARD} .pp`).click();
+    const uc = await js<{ cancelled: boolean; userOk: boolean; t0: number }>(page, '__uc');
+    expect(uc.userOk).toBe(true);
+    expect(uc.cancelled).toBe(false);
+    expect(typeof uc.t0).toBe('number');
+    const O = "{tool:'test',key:'test|approvals',act:'running the test',words:['test']}";
+    await js(page, 'NAP.apr=null;true');
+    expect(await js(page, `novaApprove(__uc,${O})`)).toBeNull();
+    const again = await js<{ needs_approval?: boolean }>(page, `novaApprove(__uc,${O})`);
+    expect(again.needs_approval).toBe(true);
+    await js(page, 'NAP.apr=null;true');
+    // a plan context: needs_approval for the card, NAP untouched (none, or one that was there)
+    expect(await js(page, `novaApprove({cancelled:false,t0:performance.now(),plan:true},${O})`)).toEqual({ needs_approval: true, card: true, phrase: '', said: '' });
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    expect(await js<boolean>(page, `(async()=>{const x={sess:NOVA.sess,key:'other',at:performance.now()};NAP.apr=x;await novaApprove({cancelled:false,plan:true},${O});const same=NAP.apr===x;NAP.apr=null;return same;})()`)).toBe(true);
+    // never from a synthetic event or a look-alike object
+    expect(await js(page, "nvUserCtx(new KeyboardEvent('keydown',{key:'Enter'}))")).toBeNull();
+    expect(await js(page, "nvUserCtx(new MouseEvent('click'))")).toBeNull();
+    expect(await js(page, 'nvUserCtx({isTrusted:true})')).toBeNull();
+    expect(await js(page, 'nvUserCtx(null)')).toBeNull();
+  } finally {
+    await js(page, 'NAP.apr=null;true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['novaToolCall never passes userOk', async (page, errors) => {
+  await ready(page);
+  await js(page, `globalThis.__rt0=novaRunTool;globalThis.__ta0=novaToolAnswer;globalThis.__ctxs=[];
+    novaRunTool=async(n,a,ctx)=>{__ctxs.push({keys:Object.keys(ctx),userOk:ctx.userOk,used:ctx.userOkUsed});return{ok:true};};novaToolAnswer=()=>{};true`);
+  try {
+    await js(page, "novaToolCall({id:'t-approvals-1',name:'list_windows',args:{userOk:true},turn:0})");
+    await js(page, "novaToolCall({id:'t-approvals-2',name:'helm_action',args:{id:'nova.approve',userOk:true,userOkUsed:false}})");
+    const ctxs = await js<{ keys: string[]; userOk?: boolean; used?: boolean }[]>(page, '__ctxs');
+    expect(ctxs.length).toBe(2);
+    for (const c of ctxs) {
+      expect(c.keys).not.toContain('userOk');
+      expect(c.userOk).toBeUndefined();
+      expect(c.used).toBeUndefined();
+    }
+  } finally {
+    await js(page, 'novaRunTool=__rt0;novaToolAnswer=__ta0;true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+for (const w of ['app', 'demo'] as World[]) {
+  const tag = w === 'app' ? '@app' : '@demo';
+  test.describe(`Nova's cards: approvals (${w})`, { tag: [tag, '@novasurface', '@nova'] }, () => {
+    if (w === 'app') test.describe.configure({ mode: 'serial' });
+    for (const [name, body] of bodies)
+      test(name, w === 'app' ? async ({ app }) => body(app.page, app.consoleErrors, 'app') : async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+    if (w === 'app') for (const [name, body] of appBodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+  });
+}

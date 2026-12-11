@@ -1306,7 +1306,7 @@ test.describe('Nova acts (demo)', { tag: ['@demo', '@nova', '@hotkeys'] }, () =>
       arranging: 'arrange', stacking: 'stack', cascading: 'cascade', stopping: 'stop', pasting: 'paste', saving: 'save', hiding: 'hide', resetting: 'reset',
       opening: 'open', deleting: 'delete', moving: 'move', copying: 'copy', renaming: 'rename', resuming: 'resume', pushing: 'push', killing: 'kill',
       ending: 'end', changing: 'change', pausing: 'pause', removing: 'remove', restarting: 'restart', discarding: 'discard', clearing: 'clear',
-      answering: 'answer', pulling: 'pull', switching: 'switch', replacing: 'replace', running: 'run' };
+      answering: 'answer', pulling: 'pull', switching: 'switch', replacing: 'replace', running: 'run', committing: 'commit' };
     const res = await js<{ missing: string[]; own: string[]; other: string[] }>(preview.page, `(()=>{const bare=${JSON.stringify(bare)},verbs=[...NOVA_VERBS];
       const hit=(v,w)=>novaVerdict(novaToks('I approve '+w),['zzsubject'],novaVerbsOf(v+' a thing'))==='yes';
       const out={missing:verbs.filter(v=>!bare[v]).concat(Object.keys(bare).filter(v=>!NOVA_VERBS.has(v))),own:[],other:[]};

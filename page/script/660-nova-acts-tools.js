@@ -28,6 +28,7 @@ const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone
   'nova.tiles':"arrow keys between the digest's tiles; use_helm presses a tile",
   'nova.keysave':'a key in the field the user pastes a key into; Nova never handles key secrets',
   'nova.hush':'only you stop her voice: Esc while she speaks; saying stop does the same',
+  'nova.approve':'only the user approves','nova.cancel':'only the user approves',
   'app.menu-keys':'arrow keys inside an open menu','app.submenu':'an arrow key inside an open menu',
   'app.dialog':'answers a question on screen, which only you do','app.keytips':'Ctrl held down alone',
   'app.reload':'reload is turned off','win.talk':"Claude's dictation needs the microphone Nova is using",
@@ -397,7 +398,7 @@ const NOVA_HE_W={closing:['סגור','סוגר','סגירה','סגירת'],foldi
   opening:['פתח','פתיחה'],deleting:['מחק','מחיקה'],moving:['העבר','העברה'],copying:['העתק','העתקה'],renaming:['שנה','שינוי'],
   resuming:['המשך','חידוש','חדש','פתח'],settings:['הגדרות'],window:['חלון'],windows:['חלונות'],sidebar:['סרגל','צד'],search:['חיפוש'],
   bar:['סרגל'],items:['פריטים','קבצים'],files:['קבצים'],file:['קובץ'],folder:['תיקיה','תיקייה'],session:['סשן','שיחה'],sessions:['סשנים','שיחות'],
-  pushing:['דחוף','דחיפה','פוש'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],running:['הרץ','הרצה','הפעל','הפעלה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
+  pushing:['דחוף','דחיפה','פוש'],committing:['קומיט','תעשה קומיט'],plan:['תוכנית','תכנית'],pulling:['משוך','משיכה','פול'],switching:['החלף','החלפה','עבור'],replacing:['החלף','החלפה'],running:['הרץ','הרצה','הפעל','הפעלה'],killing:['הרוג','חסל','סגור'],ending:['סיים','סיום'],changing:['שנה','שינוי'],pausing:['השהה','השהיה'],
   removing:['הסר','הסרה'],restarting:['אתחל','אתחול'],discarding:['זרוק','השלך'],clearing:['נקה','ניקוי'],answering:['ענה','תשובה','לחץ'],
   claude:['קלוד'],control:['בקרה'],center:['מרכז'],panel:['פאנל','לוח'],list:['רשימה'],grid:['רשת','גריד'],drift:['דריפט','משחק'],
   inspector:['אינספקטור'],all:['כל','כולם','הכל'],board:['לוח','מסך'],command:['פקודה'],terminal:['טרמינל'],ship:['שיפ'],menu:['תפריט'],peek:['תצוגה']};
@@ -409,7 +410,9 @@ const NOVA_VERBS=new Set(['closing','folding','unfolding','minimizing','filling'
   /* use_helm's (NOVA_PRESS_ASK) */
   'pushing','killing','ending','changing','pausing','removing','restarting','discarding','clearing','answering','pulling','switching',
   /* replace in files (piece 6 of "Nova uses all of Helm"); a file's Run through use_helm menu */
-  'replacing','running']);
+  'replacing','running',
+  /* Ship by voice's commit card (slice 5 of Nova's surface) */
+  'committing']);
 function novaWordsOf(act,extra=[]){
   const w=new Set();
   for(const s of [act,...extra]){if(s==null||s==='')continue;const str=String(s);if(str!==act)w.add(str.slice(0,120));
@@ -480,7 +483,12 @@ function novaHeard(text,done){
    (not refused), which also holds the speak-up queue's cues (7693, dgReady) */
 const novaAprLive=a=>!!a&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPROVE_MS;
 const novaAprOpen=()=>novaAprLive(NAP.apr)&&!NAP.apr.no;
+/* the cards (slice 5, part 7697): the user's own click or Enter on a card passes ctx.userOk (only nvUserCtx sets it,
+   from a trusted event; novaToolCall never does), used once. In a plan context (ctx.plan) a step that asks first
+   pauses on the card for the user's click: no spoken approval is registered and NAP stays as it is */
 async function novaApprove(ctx,o){
+  if(ctx?.userOk&&!ctx.userOkUsed){ctx.userOkUsed=true;return null;}
+  if(ctx?.plan)return{needs_approval:true,card:true,phrase:'',said:''};
   const a=NAP.apr,live=novaAprLive(a);
   if(live&&a.key===o.key){
     if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}

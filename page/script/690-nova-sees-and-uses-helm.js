@@ -28,7 +28,7 @@ const SEE_CTRL='button,a[href],input:not([type=hidden]),select,textarea,summary,
 /* never read: terminals (screen text), the key tips overlay, what is hidden from screen readers */
 const SEE_OUT='.xterm,#keytips,[aria-hidden="true"]';
 /* Claude's own words (its question, its last lines, what runs under it, Ship's steps): named by their label only */
-const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt';
+const SEE_QUIET='.ck-tray,.ck-list,.ck-row,.ck-hcard,#ck-notes,#ck-run,.ck-pane,.ck-ask,.ck-steps,.wk-d,.wk-a,.wk-x,.ns-q,.ns-qt,.ns-pl';
 /* the answers to Claude's question: counted, never listed (only the user answers Claude) */
 const SEE_ANSWER='[data-ck="answer"],[data-ck="pick"],[data-ck="wk-pick"],[data-ck="wk-send"],[data-ck="send-picks"],[data-ck-ans],[data-ck-note]';
 /* fields whose value is never said */
@@ -257,6 +257,9 @@ const NOVA_PRESS_NEVER=[
   /* the error card's Copy and Copy the fix (part 7694) and What Claude did's Copy (part 7696): they write the clipboard,
      which only the user's own click overwrites */
   {sel:'[data-er="copy"],[data-er="copyfix"],[data-cd="copy"]',why:"Only you copy it: the card's Copy is your click."},
+  /* the plan and command cards (slice 5, parts 7697 to 7699): Approve, Run this step, Commit, Push, Stop, Cancel and the
+     message editor are the user's own click or typing; Nova never presses or types there (only you approve) */
+  {sel:'.ns-pl button,.ns-pl [contenteditable]',why:"Only you approve: the plan and command cards' buttons are your click."},
   /* Helm's question for Shift+Delete: Nova never deletes for good */
   {test:el=>!!el.closest('.dlg')&&/permanently|for good/i.test(el.textContent),why:'Nova never deletes for good.'}];
 const NOVA_PRESS_ASK=[

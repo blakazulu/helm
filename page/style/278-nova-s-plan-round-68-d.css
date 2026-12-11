@@ -1,0 +1,31 @@
+/* ---- Nova's plans family: the shared parts of the plan and command cards (round 68 D, mockups/round68/d-plan-checklist.html
+   CSS 486 to 520, the user's pick; spec docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md). The mockup's
+   .pl* as .ns-pl-*, .kb as .ns-kb, .rk as .ns-rk, .spin as .ns-spin. Mockup values as they are: its plain pixels take
+   var(--s), text sizes and the sizes the mockup scaled with text var(--k). The approve row stays in view when the card
+   scrolls (the sticky footer). Reduced motion: the spinner slows to 2.4 s. Reduce effects (html.lite): a solid footer. ---- */
+.ns-pl{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15);--ask:#ffb340;--ask-bg:rgba(255,159,10,.15);
+  padding-top:calc(10px*var(--s));display:flex;flex-direction:column;gap:calc(9px*var(--s))}
+.ns-pl-you{display:flex;align-items:center;gap:calc(7px*var(--s));min-width:0;font-size:calc(10.5px*var(--k));color:var(--dim)}
+.ns-pl-yh{display:inline-flex;align-items:center;gap:calc(4px*var(--s));color:var(--blue);font-weight:600;white-space:nowrap;flex:none}
+.ns-pl-yh svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
+.ns-pl-yt{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text);unicode-bidi:plaintext}
+.ns-pl-tm{margin-left:auto;font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);flex:none}
+.ns-pl-nv{padding:calc(8px*var(--s)) calc(11px*var(--s)) calc(9px*var(--s));border-radius:calc(11px*var(--s));background:linear-gradient(160deg,rgba(255,200,60,.1),rgba(255,200,60,.025) 70%);box-shadow:inset 0 0 0 .5px rgba(255,200,60,.22)}
+.ns-pl-nvh{display:inline-flex;align-items:center;gap:calc(4px*var(--s));font-size:calc(9.5px*var(--k));font-weight:700;color:var(--gold)}
+.ns-pl-nvh svg{width:calc(10px*var(--s));height:calc(10px*var(--s))}
+.ns-pl-nv p{margin:calc(3px*var(--s)) 0 0;font-size:calc(11.5px*var(--k));line-height:1.5;color:rgba(255,255,255,.88);text-wrap:pretty;unicode-bidi:plaintext}
+.ns-pl-ft{display:flex;align-items:center;gap:calc(6px*var(--s));flex-wrap:wrap}
+.ns-pl-only{margin-left:auto;font-size:calc(9.5px*var(--k));color:var(--faint);white-space:nowrap}
+.ns-pl-h{display:flex;align-items:baseline;gap:calc(7px*var(--s));font-size:calc(10px*var(--k));font-weight:700;color:var(--dim);letter-spacing:.02em}
+.ns-pl-h span{font:calc(9.5px*var(--k)) var(--mono);font-weight:400;color:var(--faint);letter-spacing:0;margin-left:auto;white-space:nowrap}
+.ns-kb{display:inline-grid;place-items:center;min-width:calc(18px*var(--k));height:calc(15px*var(--k));padding:0 calc(4px*var(--s));margin-left:calc(3px*var(--s));border-radius:calc(4px*var(--s));background:rgba(0,0,0,.35);box-shadow:inset 0 -1px 0 rgba(255,255,255,.08),inset 0 0 0 .5px rgba(255,255,255,.16);font:600 calc(8.5px*var(--k))/1 var(--ui);color:inherit;opacity:.85}
+.ns-rk{flex:none;padding:0 calc(6px*var(--s));border-radius:calc(5px*var(--s));font-size:calc(9px*var(--k));font-weight:700;line-height:1.75;white-space:nowrap}
+.ns-rk.safe{background:var(--ok-bg);color:var(--ok)}
+.ns-rk.ask{background:rgba(255,159,10,.15);color:var(--ask)}
+.ns-rk.warn{background:var(--bad-bg);color:var(--bad)}
+.ns-spin{width:calc(12px*var(--s));height:calc(12px*var(--s));border-radius:50%;border:1.6px solid rgba(255,200,60,.25);border-top-color:var(--gold);animation:ns-plspin .8s linear infinite;flex:none;display:inline-block}
+@keyframes ns-plspin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.ns-spin{animation-duration:2.4s}}
+/* the approve row stays in view when the card scrolls (.ns-b's side and bottom padding: 12px) */
+.ns-pl>.ns-pl-ft{position:sticky;bottom:0;z-index:2;margin:0 calc(-12px*var(--s)) calc(-12px*var(--s));padding:calc(8px*var(--s)) calc(12px*var(--s)) calc(12px*var(--s));background:linear-gradient(rgba(30,30,38,.9),rgba(30,30,38,.98) 40%);box-shadow:0 -.5px 0 var(--hair)}
+html.lite .ns-pl>.ns-pl-ft{background:rgb(32,32,40)}

@@ -30,9 +30,29 @@ function nsCardEl(c){
     `<button class="x" type="button">${NS_IC.x}</button></span></header>`+
     '<div class="ns-bw"><div class="ns-bi"><div class="ns-b ns-body"></div></div></div>'+
     NS_RZ.map(d=>`<i class="ns-rz" data-rz="${d}" aria-hidden="true"></i>`).join('');
-  /* keys: app.escape
-     Esc in a card folds it; a pinned card only gives the focus back. Not when Helm's chain took the Esc already */
+  /* keys: app.escape nova.approve nova.cancel
+     Esc in a card folds it; a pinned card only gives the focus back. Not when Helm's chain took the Esc already.
+     A card that waits for the user (def.review(): a plan or command to approve, a step that asks first, part 7697)
+     takes Enter and Esc first, only from a real key (isTrusted) with no modifier: Enter, not held (repeat), not in a
+     field, on the card, a part of it that is no button, or its primary button, approves (or runs the step); Enter on
+     another button is that button's own. Such an Enter that is held or modified does nothing at all (no button click
+     either). Esc cancels; when cancel did nothing (false) the fold runs as before. Nova's hush took an Esc while she
+     speaks before it got here (nova.hush, part 070) */
   el.addEventListener('keydown',e=>{
+    const def=NS_KINDS[c.kind];
+    if(e.isTrusted&&def?.review?.()){
+      const mod=e.ctrlKey||e.altKey||e.metaKey||e.shiftKey;
+      if(e.key==='Enter'&&!e.defaultPrevented&&!e.isComposing){
+        const tg=e.target;
+        if(tg?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
+        const btn=tg?.closest?.('button,a[href],[role=button]');
+        if(btn&&btn!==def.primary?.())return;
+        e.preventDefault();e.stopPropagation();
+        if(mod||e.repeat)return;
+        def.approve('key');return;
+      }
+      if(e.key==='Escape'&&!mod&&!e.defaultPrevented&&def.cancel('key')!==false){e.preventDefault();e.stopPropagation();return;}
+    }
     if(e.key!=='Escape'||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented)return;
     e.preventDefault();e.stopPropagation();
     if(nsPinned(c.kind)){if(el.contains(document.activeElement))document.activeElement.blur();return;}
