@@ -308,7 +308,7 @@ test.describe('What Nova did (demo)', { tag: ['@demo', '@nova'] }, () => {
     await expect.poll(() => js<boolean>(page, 'typeof NOVA==="object"&&NOVA.ready')).toBe(true);
     await js(page, 'if(NOVA.demo)novaDemo();ndClose();ND.talks=[];SET.nova=true;novaShow(true);novaFlyEnd();novaDemo();true');
     // step through the script (each step ends at once)
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < 50; i++) {
       const at = await js<number>(page, 'NOVA.demo?(NOVA.demo.end=0,NOVA.demo.i):-9');
       if (at === -9) break;
       await expect.poll(() => js<number>(page, 'NOVA.demo?NOVA.demo.i:-9')).not.toBe(at);
@@ -316,9 +316,11 @@ test.describe('What Nova did (demo)', { tag: ['@demo', '@nova'] }, () => {
     expect(await js(page, 'NOVA.demo')).toBeNull();
     await js(page, 'ndOpen();true');
     const p = panel(page);
-    // seven turns, then slice 3's digest turn (round 67 F) at the end
-    await expect(p.locator('.nd-turn')).toHaveCount(8);
-    await expect(p.locator('.nd-turn').last().locator('.nd-you')).toContainText('What happened while I was away?');
+    // seven turns, slice 3's digest turn (round 67 F), then slice 4's error and What Claude did turns at the end
+    await expect(p.locator('.nd-turn')).toHaveCount(10);
+    await expect(p.locator('.nd-turn').nth(7).locator('.nd-you')).toContainText('What happened while I was away?');
+    await expect(p.locator('.nd-turn').nth(8).locator('.nd-you')).toContainText("What's this error in orbit-api?");
+    await expect(p.locator('.nd-turn').last().locator('.nd-you')).toContainText('What did Claude do in nebula-app?');
     await expect(p.locator('.nd-turn').nth(1).locator('.nd-tool.ok .nm')).toHaveText('Send to Claude: helm');
     expect(await js<boolean>(page, "ND.el.querySelectorAll('.nd-turn')[1].querySelector('.nd-you').matches(':dir(rtl)')")).toBe(true);
     await expect(p.locator('.nd-ev').last()).toContainText('The demo talk ended');

@@ -57,7 +57,17 @@ const NOVA_DEMO=[
  /* round 67 F: the digest of last night (the demo's invented events, dgDemoSeed in 7693; none under automation) */
  {s:'listening',d:2.2,w:'You',c:'What happened while I was away?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'digest',open:true},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'Two sessions finished and one failed. It is all on the card.'}];
+ {s:'speaking',d:2.6,w:'Nova',c:'Two sessions finished and one failed. It is all on the card.'},
+ /* round 68 B and C: the error card and What Claude did, each a read then a fill (the invented data is DEMO_ERROR and
+    DEMO_CLAUDE, in the demo world); the picture card waits on the capture spike */
+ {s:'listening',d:2.4,w:'You',c:"What's this error in orbit-api?"},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'error',open:true},run:true}},
+ {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'error',open:true,args:JSON.stringify({explain:'The linter wants the error that http.ListenAndServe returns to be checked. If port 8080 is taken, the server quits without a word.',cause:1,fix_minus:'http.ListenAndServe(":8080", nil)',fix_plus:'log.Fatal(http.ListenAndServe(":8080", nil))',file:'main.go',line:9})},run:true}},
+ {s:'speaking',d:3.0,w:'Nova',c:'An unchecked error on line 9 of main.go. Wrap it in log.Fatal; the fix is on the card.'},
+ {s:'listening',d:2.4,w:'You',c:'What did Claude do in nebula-app?'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'claude',open:true},run:true}},
+ {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'claude',open:true,args:JSON.stringify({summary:'Claude added a rate limit to the login route: five tries a minute, then a 429. It put the limiter in its own file and wrote tests; 12 pass and one fails.'})},run:true}},
+ {s:'speaking',d:3.0,w:'Nova',c:'Three files changed and one test fails. The diffs are on the card.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}

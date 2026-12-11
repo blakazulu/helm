@@ -326,6 +326,45 @@ bodies.push(['an open news reader, wide and narrow', async (page, w) => {
   }
 }]);
 
+bodies.push(["an open error card (round 68 B) with the cited lines and a fix", async (page, w) => {
+  await ready(page, w);
+  // kept data, as a read and a fill leave it: five lines, the cause, the file's lines and the fix
+  await js(
+    page,
+    `(()=>{const lines=['main.go:9:21: Error return value is not checked (errcheck)','    http.ListenAndServe(":8080", nil)','                       ^','1 issues:','* errcheck: 1'].map((s,i)=>({n:i+1,s,e:i===0}));
+      ER.x={id:'ecov',sess:NOVA.sess,wid:null,name:'orbit-api',cmd:'golangci-lint run',at:nsClock(),lines,badge:'Error',cause:1,explain:'The error from ListenAndServe is never checked.',
+        fix:{minus:'http.ListenAndServe(":8080", nil)',plus:'log.Fatal(http.ListenAndServe(":8080", nil))',file:'main.go',line:9},
+        src:{file:'main.go',at:9,lines:[7,8,9,10].map(n=>({n,s:'line '+n}))},srcWhy:null,top:'',cwd:'',sh:'pwsh',shc:'',wc:'var(--blue)',sent:false};
+      nsChip('error',{asked:true});nsOpen('error');return true})()`,
+  );
+  try {
+    await expect(page.locator('.ns-card[data-kind=error] .ns-lb-code li')).toHaveCount(4);
+    await expect(page.locator('.ns-card[data-kind=error] [data-er=send]')).toBeVisible();
+    await clean(page, 'an open error card');
+  } finally {
+    await js(page, "(()=>{const c=NS.chips.get('error');c?.card?.remove();c?.btn.remove();NS.chips.delete('error');ER.x=null;nsRender();return true})()");
+  }
+}]);
+
+bodies.push(["an open What Claude did card (round 68 C) with a diff open", async (page, w) => {
+  await ready(page, w);
+  await js(
+    page,
+    `(()=>{CD.x={id:'ccov',sess:NOVA.sess,wid:null,name:'nebula-app',top:'',from:'2026-12-11T09:12:00',to:'2026-12-11T09:19:00',said:'',tools:[],tests:{passed:12,failed:1},
+        summary:'Claude added a rate limit to the login route.',files:[{rel:'src/routes/auth.ts',a:2,d:0,diff:[[' ','one'],['+','two']]},{rel:'img/logo.png',a:0,d:0,bin:true},{rel:'src/old.ts',a:0,d:0,none:true}]};
+      CD.open=null;nsChip('claude',{asked:true});nsOpen('claude');return true})()`,
+  );
+  try {
+    const card = page.locator('.ns-card[data-kind=claude]');
+    await expect(card.locator('.ns-cd-f')).toHaveCount(3);
+    await card.locator('.ns-cd-f').nth(0).click();
+    await expect(card.locator('.ns-cd-x.on .ns-diff span')).toHaveCount(2);
+    await clean(page, 'an open What Claude did card with a diff open');
+  } finally {
+    await js(page, "(()=>{const c=NS.chips.get('claude');c?.card?.remove();c?.btn.remove();NS.chips.delete('claude');CD.x=null;CD.open=null;nsRender();return true})()");
+  }
+}]);
+
 bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', async (page, w) => {
   await ready(page, w);
   const rows = await js<{ k: string; line: string; type: string; run: string }[]>(

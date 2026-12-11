@@ -10,7 +10,7 @@
    ruling F11: a path git does not list reads "no change now"); a chip opens its diff (cdDiff, read on its first open and
    kept while the card lives). File names, counts and diffs never go to Gemini. A second call with summary fills Nova's
    words (only for a read of this talk). CD is memory only (no store key; a reload starts empty), so nsInit skips the
-   kind. The demo answers NOVA_APP_ONLY for a real call; a demo step (ctx.demo) reads DEMO_CLAUDE once it exists. The
+   kind. The demo answers NOVA_APP_ONLY for a real call; a demo step (ctx.demo) reads DEMO_CLAUDE (the demo world). The
    body is .ns-q: every control has a fixed aria-label, never a file or window name. Logs claude turn {op, files, chars}:
    counts and fixed words only. A read belongs to its talk (NOVA.sess) and is the newest (CD.reads): a talk that changed
    or a newer read while it waited drops it. Paths go to git as ':(literal)<rel>' (no pathspec magic). The diff opens with the mockup's grid-rows spring (style 276), the classes changed in
@@ -123,6 +123,11 @@ async function cdAct(a,ctx){
   a=a||{};
   if(a.summary==null){
     if(!IN_TAURI&&!ctx?.demo)return{error:NOVA_APP_ONLY};
+    /* the demo's scripted step: its Claude window in DEMO_CLAUDE's project when one is open, else the invented one */
+    if(!IN_TAURI&&typeof DEMO_CLAUDE!=='undefined'){
+      const D=DEMO_CLAUDE;
+      return cdRead(tiles.find(o=>o.kind==='agent'&&hkLive(o)&&ckName(o)===D.name)||{kind:'agent',wid:null,cwd:D.top},ctx);
+    }
     const w=novaWins(a.window,false,cdDef());
     if(w.error)return w;
     const t=w.ts[0];

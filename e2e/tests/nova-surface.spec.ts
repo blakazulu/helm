@@ -797,7 +797,7 @@ bodies.push(['the catalog declares show with its kinds and the time', async (pag
     expect(t.description).toMatch(/Now: \w+ \d{4}-\d{2}-\d{2} \d{2}:\d{2} local\./);
     expect(t.description).toContain('zzshow: a test kind');
     expect(t.description).not.toContain('__t');
-    // measured 2026-12-10 in the demo with the pad, time and answer kinds: 830 characters (about 851 with this test kind); 1,104 with news and digest (measured again in the demo, 2026-12-11); 1,359 with the error kind (demo, 2026-12-11)
+    // measured 2026-12-10 in the demo with the pad, time and answer kinds: 830 characters (about 851 with this test kind); 1,104 with news and digest (measured again in the demo, 2026-12-11); 1,359 with the error kind (demo, 2026-12-11); 1,524 with error and claude (measured in the demo, 2026-12-11; the limit 1,700)
     expect(t.description.length).toBeLessThan(1700);
     // nsNowLine follows the surface's clock
     expect(await js<string>(page, 'nsNowLine()')).toMatch(/^Now: (Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday) \d{4}-\d{2}-\d{2} \d{2}:\d{2} local\.$/);

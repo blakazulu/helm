@@ -241,6 +241,29 @@ Everything works in the demo: the dock, every card shell interaction, `show` thr
 - The demo seeds its invented night (two finished, one failed, one waiting) only when not under automation, as the tour and Nova's start do, so the demo's tests start with an empty ring (`dgDemoSeed` for a test). The seeded question has no window, so it is a plain row ("Claude asked") and the Waiting tile reads 0; the demo's live Claude window (nebula-app) can ask its own question during the scripted talk, and only that one counts.
 - Measured after slice 3 (2026-12-11, in the demo preview): the whole catalog (`novaTools(true)`) is 17,834 characters (17,824 with `digest`, then 10 more for the `nova.chime` key), the `show` description 1,104.
 
+### Slice 4: accepted deviations
+
+Slice 4 built the error split card and What Claude did. The picture card ("Look at Helm") is not built yet: it waits on the capture spike (plan Task 1), which the user runs on his desktop, so its rulings below are pending and the capture way is not chosen yet. The rulings are the plan's pre-flight table (`docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md`).
+
+- F2, read then fill (built for error and claude; picture pending): the spec's one call becomes two. `show error` with no args or only `window` reads the excerpt and answers it in an untrusted `plan`; `show error` with `explain` fills the card. The same for `claude` (`summary`). A fill with no read in this talk answers `Read it first: call show <kind> with no explanation.` (claude: `with no summary.`) and changes nothing.
+- F3, line numbers: the excerpt is numbered 1 to N in the order sent to Gemini (not the terminal's buffer rows the mockup shows), and the card shows the same numbers, so `cause` always names a line the user can see.
+- F5, the cited file: the card reads a file Gemini names only when the path stays inside the terminal's project with no `..` segment, the excerpt names it (its path, or a base name of at least 3 characters, as a whole word), and it loads as text under 2 MB; then lines `line - 2` to `line + 2`. Otherwise no code block and `The file is not in this project, so Helm did not open it.` (two more honest lines when the file is in the project but cannot be read as text or has no such line). The file's lines never go to Gemini.
+- F6, Send to Claude pastes Gemini's words: allowed, never with Enter, under the fixed head `Helm: an error in <window> and Nova's suggestion. Check it before you send.`; Nova never presses Send or picks in its menu (`NOVA_PRESS_NEVER`), and Copy on both cards is the user's click too.
+- F8, the picture card on screen while the picture is taken (pending): Helm's window is taken as it is, nothing hidden.
+- F9, Stop looking (pending): the toast says `Nova stopped looking. Helm dropped the picture.`; the picture also goes when its chip is closed and at the talk's end when not pinned, never to `store`, a file or the log.
+- F10, the mark's window ids (pending): the picture's label lists up to 12 windows as `w<id> <kind word> <name>` (names through `cue_name`); `show picture {mark}` must name one, and the page draws the mark from the rectangle it kept at capture time.
+- F11, the changed files: those the turn's Edit, Write, MultiEdit and NotebookEdit calls named, inside the window's project; counts from `git diff --numstat HEAD -- <files>` (paths as `:(literal)<rel>`); a named file with nothing left to diff reads `no change now`; when git cannot count, the chip shows the name only.
+- F12, the transcript holds file contents: Rust passes on only the turn's prompt (300 characters), Claude's own text (the last 3,000 characters), tool names with counts, edited paths, test counts (numbers only) and the first and last timestamps. Gemini gets the prompt, the text and the counts, wrapped untrusted; never paths, contents or diffs.
+- F13, sandbox e2e windows are hidden (pending): in sandbox mode `nova_picture` returns a fixed test JPEG without capturing.
+- F15, the error chip: label `Error`, tip `Error in <window>`.
+- F16, `git_run` logs the project folder (an older exception to "never paths"): What Claude did uses it as Ship does and does not change its log.
+- F17, the badge: `1 test failed` or `N tests failed` from `(\d+) failed` in the excerpt, else `Error` when a line matches `TF_ERR`, else none. Counts only, never logged.
+- F18, the catalog: under 25,000 (the test's limit), stop above 19,500; `show`'s description limit in `nova-surface.spec.ts` rose from 1,250 to 1,700.
+- The capture way (F1, pending): the spike measures `CapturePreview` plus a Windows Imaging Component scale against DevTools' `Page.captureScreenshot`; its numbers and the choice go here once it has run.
+- Other builder's calls the reviews accepted: `novaResult` keeps a larger plan when an answer asks for it (`planMax`, at most `NOVA_PLAN_MAX` 24,000; a cut plan keeps its closing `</untrusted>`), so a 60-line excerpt or 3,000 characters of Claude's text are never cut open; the mockup's one-line fix description and the wavy mark on the cited line are left out (Gemini gives neither); a read whose talk changed or that a newer read replaced is dropped; the demo's error card has no terminal behind it, so its Send answers `The terminal has closed, so nothing was sent`.
+- The demo: the scripted talk gains `What's this error in orbit-api?` and `What did Claude do in nebula-app?`, each a read step and a fill step on invented data (`DEMO_ERROR`, `DEMO_CLAUDE`); a real error call in the demo reads a demo terminal, a real claude call answers `NOVA_APP_ONLY`. The eval gains `show-error-en`/`-he` and `show-claude-en`/`-he` (the picture pair waits with the card).
+- Measured after slice 4's built kinds (2026-12-11, in the demo preview): the whole catalog (`novaTools(true)`) is 18,271 characters (18,097 with `error`), the `show` description 1,524.
+
 ## What each slice delivers (roadmap)
 
 | Slice | Kinds | Roadmap items |

@@ -2075,7 +2075,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
   });
 
   test('the demo conversation plays: English, then Hebrew right to left', async ({ preview }) => {
-    test.setTimeout(90_000);
+    // the script plays in real time: about 69 s since slice 4's error and What Claude did steps (2026-12-11)
+    test.setTimeout(120_000);
     const { page } = preview;
     await novaUp(page);
     const f = await fits(page);
@@ -2118,6 +2119,12 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     // the demo's end never calls nsTalkEnded, so both chips are still there; the timer is live and the to-do stays in the pad
     await expect(page.locator('.ns-chip[data-kind=time]')).toHaveCount(1);
     expect(await js<number>(page, 'PAD.items.length')).toBeGreaterThanOrEqual(1);
+    // slice 4's error and What Claude did steps opened their cards (the error card is 660 px wide, over Nova's middle):
+    // fold them so the click reaches Nova
+    await expect(page.locator('.ns-chip[data-kind=error]')).toHaveCount(1);
+    await expect(page.locator('.ns-chip[data-kind=claude]')).toHaveCount(1);
+    await js(page, 'nsFoldLoose();true');
+    await expect(page.locator('.ns-card')).toHaveCount(0);
     // a click while it plays stops it
     await page.mouse.click(m.x, m.y);
     await expect.poll(() => js(page, 'NOVA.state')).toBe('listening');

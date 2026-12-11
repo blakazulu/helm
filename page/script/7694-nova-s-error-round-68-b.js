@@ -17,7 +17,8 @@
    and Send to Claude (erSend: tfSend with a src, so the paste goes as terminal Send's does, never with Enter; only the
    user's click, data-er="send", which use_helm refuses: NOVA_PRESS_NEVER) and Copy. The pointer is measured when the
    left column is first laid out and when it changes size (one ResizeObserver, each column observed once: ER_SEEN),
-   never per frame or per output chunk. Logs error {op, lines} also for sent and copied. */
+   never per frame or per output chunk. Logs error {op, lines} also for sent and copied. The demo's scripted step
+   (ctx.demo) reads DEMO_ERROR (the demo world) in place of a terminal; a real call in the demo reads a demo terminal. */
 const ER_MAX=60,ER_LINE=300,ER_SRC=2,ER_FILE_MAX=2e6,ER_EXPLAIN=600,ER_FIX=300;
 const ER_NOT='The file is not in this project, so Helm did not open it.';
 const ER_UNREAD='Helm could not read that file as text, so it shows no lines from it.';
@@ -111,23 +112,33 @@ function erText(withFix){
 const erRefused=(r,why)=>{log.info('nova','error',why?{op:'refused',why}:{op:'refused'});return r;};
 
 /* ---- what Nova does (show error): a read without explain, a fill with it ---- */
+/* a read into ER.x: ex the excerpt, o where it came from {wid, name, top, cwd, sh, shc, wc}, say the window in words */
+function erTake(ex,o,say){
+  const N=ex.lines.length;
+  ER.x={id:'e'+(++ER.seq),sess:NOVA.sess,wid:o.wid,name:o.name,cmd:ex.cmd,at:nsClock(),lines:ex.lines,
+    badge:erBadge(ex.lines),cause:null,explain:'',fix:null,src:null,srcWhy:null,top:o.top,cwd:o.cwd,
+    sh:o.sh,shc:o.shc,wc:o.wc,sent:false};
+  log.info('nova','error',{op:'read',lines:N});
+  const plan=novaUntrusted('Command: '+ex.cmd+'\n'+ex.lines.map(l=>l.n+'| '+l.s).join('\n'),'terminal');
+  /* planMax: novaResult keeps the whole excerpt (its usual cap is 1,600) */
+  return{ok:true,said:'Read '+N+' lines from '+say+'. '+NOVA_UNTRUSTED_NOTE+' Now call show error again with explain and cause.',plan,planMax:plan.length};
+}
 async function erAct(a,ctx){
   a=a||{};
   if(a.explain==null){
+    /* the demo's scripted step reads the invented excerpt (DEMO_ERROR, the demo world); a real call reads a terminal */
+    if(ctx?.demo&&!IN_TAURI&&typeof DEMO_ERROR!=='undefined'){
+      const D=DEMO_ERROR,lines=D.lines.slice(-ER_MAX).map((s,i)=>{const c=erCut(s,ER_LINE);return{n:i+1,s:c,e:TF_ERR.some(re=>re.test(c))};});
+      return erTake({cmd:erCut(D.cmd,ER_LINE),lines},{wid:null,name:D.name,top:D.top,cwd:D.top,sh:D.sh,shc:shellColor({id:D.sh}),wc:'var(--blue)'},D.name);
+    }
     const w=novaWins(a.window,false,novaTfDef());
     if(w.error)return erRefused(w);
     const t=w.ts[0],bad=novaTfOk(t);
     if(bad)return erRefused(bad);
     const ex=erExcerpt(t);
     if(!ex)return erRefused({error:'There is no output to take from '+novaWinsSay([t])+': it counts from the last Enter there, and not while a full-screen program is up.'});
-    const N=ex.lines.length;
-    ER.x={id:'e'+(++ER.seq),sess:NOVA.sess,wid:t.wid,name:novaWinName(t)||'terminal',cmd:ex.cmd,at:nsClock(),lines:ex.lines,
-      badge:erBadge(ex.lines),cause:null,explain:'',fix:null,src:null,srcWhy:null,top:projOf(t.cwd)?.top||t.cwd||'',cwd:t.cwd||'',
-      sh:shellBase(t.shellId)||'',shc:shellColor({id:t.shellId}),wc:t.color||'var(--blue)',sent:false};
-    log.info('nova','error',{op:'read',lines:N});
-    const plan=novaUntrusted('Command: '+ex.cmd+'\n'+ex.lines.map(l=>l.n+'| '+l.s).join('\n'),'terminal');
-    /* planMax: novaResult keeps the whole excerpt (its usual cap is 1,600) */
-    return{ok:true,said:'Read '+N+' lines from '+novaWinsSay([t])+'. '+NOVA_UNTRUSTED_NOTE+' Now call show error again with explain and cause.',plan,planMax:plan.length};
+    return erTake(ex,{wid:t.wid,name:novaWinName(t)||'terminal',top:projOf(t.cwd)?.top||t.cwd||'',cwd:t.cwd||'',
+      sh:shellBase(t.shellId)||'',shc:shellColor({id:t.shellId}),wc:t.color||'var(--blue)'},novaWinsSay([t]));
   }
   const x=ER.x;
   if(!x||x.sess!==NOVA.sess&&!ctx?.demo)return erRefused({error:'Read it first: call show error with no explanation.'});

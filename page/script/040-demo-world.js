@@ -158,6 +158,24 @@ const DEMO_NEWS=[
   {h:'Port brings back its night ferry after two years',src:'Harbor Times',
    dek:'The late crossing runs Thursday to Sunday from January, with bikes allowed on board.',
    body:'The night crossing stopped when the old boat was retired. The new one is quieter and carries forty bikes.\n\nTickets go on sale next week; the first month is half price.'}];
+/* Nova's demo talk, slice 4 (round 68 B and C, invented sample data, demo only): a linter's error in orbit-api (its cited
+   file is the demo's orbit-api/main.go, read on the page as the app reads one) and Claude's last turn in nebula-app, in the
+   shape claude_last_turn answers plus demoFiles (each file's counts and diff, which the app gets from git). erAct and
+   cdAct read them only for a demo step (ctx.demo); a real call reads a demo terminal (error) or answers NOVA_APP_ONLY */
+const DEMO_ERROR={name:'orbit-api',top:DEMO_TOP+'/orbit-api',sh:'pwsh',cmd:'golangci-lint run',lines:[
+  'main.go:9:21: Error return value of `http.ListenAndServe` is not checked (errcheck)',
+  '    http.ListenAndServe(":8080", nil)',
+  '                       ^',
+  '1 issues:',
+  '* errcheck: 1']};
+const DEMO_CLAUDE={name:'nebula-app',top:DEMO_ROOT,prompt:'Add rate limiting to the login route',
+  said:'I added a rate limit to POST /auth/login: five tries a minute per address, then 429 with a Retry-After header. The limiter lives in src/limits.ts so other routes can use it, and the new tests cover the limit and the reset.',
+  tools:[['Read',4],['Edit',2],['Write',2],['Bash',3]],tests:{passed:12,failed:1},
+  from:'2026-12-11T09:12:00',to:'2026-12-11T09:19:00',
+  demoFiles:[
+    {rel:'src/routes/auth.ts',a:2,d:0,diff:[[' ','import { Router } from "express";'],['+','import { rateLimit } from "../limits";'],[' ',''],[' ','export const auth = Router();'],['+','auth.use("/login", rateLimit({ max: 5, window: "1m" }));']]},
+    {rel:'src/limits.ts',a:18,d:0,diff:[['+','export function rateLimit({ max, window }: { max: number; window: string }) {'],['+','  const hits = new Map<string, number[]>();'],['+','  const span = parseWindow(window);'],['+','  return (req, res, next) => {'],['+','    const now = Date.now(), list = (hits.get(req.ip) ?? []).filter((t) => now - t < span);'],['+','    if (list.length >= max) return res.status(429).set("Retry-After", "60").end();'],['+','    hits.set(req.ip, [...list, now]);'],['+','    next();'],['+','  };'],['+','}']]},
+    {rel:'test/auth.test.ts',a:24,d:0,diff:[['+','it("refuses the sixth login in a minute", async () => {'],['+','  for (let i = 0; i < 5; i++) await login();'],['+','  expect((await login()).status).toBe(429);'],['+','});']]}]};
 const APPLIED=new Set();
 function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
   if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};
