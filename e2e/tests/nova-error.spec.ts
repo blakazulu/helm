@@ -34,7 +34,7 @@ async function reset(page: Page) {
 }
 /** a silenced terminal in a folder under the root (its own output dropped), in front */
 async function newTerm(page: Page, dir: string): Promise<number> {
-  const i = await js<number>(page, `(()=>{const t=createTerm({cwd:rootPath+FS.sep+${JSON.stringify(dir)},x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');t.term.options.scrollback=5000;bringToFront(t);return (globalThis.__erT||=[]).push(t)-1;})()`);
+  const i = await js<number>(page, `(()=>{const t=createTerm({cwd:rootPath+FS.sep+${JSON.stringify(dir)}.split('/').join(FS.sep),x:60,y:70,w:700,h:400,link:front,type:null});t.sess.write=()=>{};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};w('\\x1bc');t.term.options.scrollback=5000;bringToFront(t);return (globalThis.__erT||=[]).push(t)-1;})()`);
   await put(page, i, '');
   return i;
 }
@@ -298,6 +298,11 @@ bodies.push(["the cited file's lines are read locally and never sent", async (pa
     expect(see.outline ?? '').not.toContain('session 4');
     const again = await show(page, null);
     expect(JSON.stringify(again)).not.toContain('session 4');
+    // the same file by its absolute path inside the project: accepted (the output names it)
+    const abs = await js<string>(page, `rootPath+FS.sep+${JSON.stringify(PROJ(w))}+FS.sep+'src'+FS.sep+'session.ts'`);
+    expect(await show(page, { explain: 'x', file: abs, line: 41 })).toEqual({ ok: true, said: 'On the card.' });
+    expect(await js<number[]>(page, 'ER.x.src.lines.map(l=>l.n)')).toEqual([39, 40, 41, 42, 43]);
+    expect(await js<string>(page, 'ER.x.src.file')).toBe('src/session.ts');
     // a line past the file's end shows no lines
     await show(page, { explain: 'x', file: 'src/session.ts', line: 900 });
     expect(await js<unknown>(page, 'ER.x.src')).toBeNull();
@@ -318,7 +323,7 @@ bodies.push(['a file outside the project or not in the excerpt is not opened', a
     const i = await newTerm(page, PROJ(w));
     await run(page, i, 'npm test', ['see ../../secret.txt and C:/Windows/win.ini and win.ini', 'Error: failed']);
     await show(page, null);
-    for (const file of ['../../secret.txt', 'C:/Windows/win.ini', 'C:\\Windows\\win.ini', 'src/other.ts', '/etc/win.ini', 'src/../../secret.txt']) {
+    for (const file of ['../../secret.txt', 'C:/Windows/win.ini', 'C:\\Windows\\win.ini', 'src/other.ts', '/etc/win.ini', 'src/../../secret.txt', '\\\\server\\share\\x.ts', '//server/share/x.ts']) {
       const r = await show(page, { explain: 'x', file, line: 3 });
       expect(r, file).toEqual({ ok: true, said: 'On the card.' });
       expect(await js<unknown>(page, 'ER.x.src'), file).toBeNull();
@@ -335,18 +340,66 @@ bodies.push(['a file outside the project or not in the excerpt is not opened', a
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a short or partial name in the output is not taken for the file', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  for (const f of ['e', 'a.ts', '.env']) await putFile(page, w, f, 'one\ntwo\nthree', sandbox);
+  await js(page, 'globalThis.__ld=[];globalThis.__ld0=FS.load;FS.load=function(p){__ld.push(p);return __ld0.call(FS,p)};true');
+  try {
+    const i = await newTerm(page, PROJ(w));
+    await run(page, i, 'npm test', ['the elephant in data.ts and a.tsx', 'Error: see .environment']);
+    await show(page, null);
+    for (const file of ['e', 'a.ts', '.env', './a.ts']) {
+      expect(await show(page, { explain: 'x', file, line: 2 }), file).toEqual({ ok: true, said: 'On the card.' });
+      expect(await js<unknown>(page, 'ER.x.src'), file).toBeNull();
+      expect(await js<string>(page, 'ER.x.srcWhy'), file).toBe('The file is not in this project, so Helm did not open it.');
+    }
+    expect(await js<string[]>(page, '__ld')).toEqual([]);
+    // named as whole words, they open
+    await run(page, i, 'npm test', ['Error in a.ts:2', 'check .env']);
+    await show(page, null);
+    for (const file of ['a.ts', '.env']) {
+      await show(page, { explain: 'x', file, line: 2 });
+      expect(await js<string>(page, 'ER.x.src?.lines.find(l=>l.n===2)?.s'), file).toBe('two');
+    }
+  } finally {
+    await js(page, 'FS.load=__ld0;delete globalThis.__ld0;true');
+    await reset(page);
+    for (const f of ['e', 'a.ts', '.env']) await dropFile(page, w, f, sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["a relative path is read from the terminal's folder first (a monorepo package)", async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await putFile(page, w, 'src/index.ts', 'root 1\nroot 2\nroot 3', sandbox);
+  await putFile(page, w, 'packages/app/src/index.ts', 'pkg 1\nfrom the package\npkg 3', sandbox);
+  try {
+    const i = await newTerm(page, PROJ(w) + '/packages/app');
+    await run(page, i, 'npm test', ['src/index.ts:2:1 - error TS1005: nope']);
+    await show(page, null);
+    await show(page, { explain: 'x', file: 'src/index.ts', line: 2 });
+    expect(await js<string>(page, 'ER.x.src.lines.find(l=>l.n===2).s')).toBe('from the package');
+    expect(await js<string>(page, 'ER.x.src.file')).toMatch(/(^|\/)src\/index\.ts$/);
+    // a file only at the project's top is found there
+    await putFile(page, w, 'src/top-only.ts', 'a\nonly at the top\nc', sandbox);
+    await run(page, i, 'npm test', ['src/top-only.ts:2:1 - error']);
+    await show(page, null);
+    await show(page, { explain: 'x', file: 'src/top-only.ts', line: 2 });
+    if (await js<boolean>(page, 'ER.x.top!==ER.x.cwd'))
+      expect(await js<string>(page, 'ER.x.src.lines.find(l=>l.n===2).s')).toBe('only at the top');
+  } finally {
+    await reset(page);
+    for (const f of ['src/index.ts', 'packages/app/src/index.ts', 'src/top-only.ts']) await dropFile(page, w, f, sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
   test.describe(`Nova's error card (${w})`, { tag: [tag, '@novasurface', '@terminal'] }, () => {
     if (w === 'app') test.describe.configure({ mode: 'serial' });
-    for (const [name, body] of bodies)
-      test(name, w === 'app'
-        ? async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox)
-        : async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
-
-    test.fixme("use_helm refuses the card's Send", async () => {
-      // Task 5 adds the Send button (data-er="send"); NOVA_PRESS_NEVER already names it
-    });
-
+    // first in the app's run: the page log folds the same message within 2 s, so no earlier read may be that close
     if (w === 'app')
       test('the log has counts only', async ({ app, sandbox }) => {
         const { page } = app;
@@ -375,5 +428,14 @@ for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
         }
         expect(app.consoleErrors).toEqual([]);
       });
+    for (const [name, body] of bodies)
+      test(name, w === 'app'
+        ? async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox)
+        : async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+
+    test.fixme("use_helm refuses the card's Send", async () => {
+      // Task 5 adds the Send button (data-er="send"); NOVA_PRESS_NEVER already names it
+    });
+
   });
 }

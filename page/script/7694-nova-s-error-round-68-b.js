@@ -18,7 +18,7 @@ const ER_NOT='The file is not in this project, so Helm did not open it.';
 const ER_UNREAD='Helm could not read that file as text, so it shows no lines from it.';
 const ER_NOLINE='That line is not in the file, so Helm shows no lines from it.';
 /* x: the error read last, {id, sess, wid, name, cmd, at, lines:[{n, s, e}], badge, cause, explain, fix, src, srcWhy}
-   plus top (the terminal's project at the read, for erFile) */
+   plus top and cwd (the terminal's project and folder at the read, for erFile) */
 const ER={x:null,seq:0};
 const ER_IC={look:nsSv('<circle cx="7" cy="7" r="4.6"/><path d="M10.5 10.5L14 14M7 4.8v2.6M7 9.3h.01"/>')};
 const erCut=(s,n)=>{const c=[...String(s??'')];return c.length>n?c.slice(0,n).join(''):c.join('');};
@@ -37,36 +37,58 @@ function erBadge(lines){
   if(n>0)return n===1?'1 test failed':n+' tests failed';
   return (lines||[]).some(l=>l.e)?'Error':'';
 }
-/* the cited file's lines, read on the page only (ruling F5). A refusal never fails the call: it sets x.srcWhy */
+/* does the excerpt name the file? the path as Gemini gave it (slashes made /), or the path inside the project, or the
+   base name of at least 3 characters, each as a whole word: not inside a longer name ("a.ts" in "data.ts", ".env" in
+   ".environment") */
+function erNamed(x,paths,base){
+  const said=(x.cmd+'\n'+x.lines.map(l=>l.s).join('\n')).replace(/\\/g,'/').toLowerCase();
+  const esc=v=>v.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+  const word=v=>!!v&&new RegExp('(?<![a-z0-9_.])'+esc(v.toLowerCase())+'(?![a-z0-9_]|\\.[a-z0-9])','i').test(said);
+  return paths.some(word)||[...base].length>=3&&word(base);
+}
+/* the cited file's lines, read on the page only (ruling F5). A relative path is tried from the terminal's folder first
+   (x.cwd, a monorepo package), then from the project's top (x.top); every try stays inside the project. A refusal never
+   fails the call: it sets x.srcWhy */
 async function erFile(x,file,line){
   x.src=null;x.srcWhy=null;
   const why=w=>{x.srcWhy=w;return false;};
-  const f=String(file??'').trim(),top=String(x.top||'').replace(/[\\/]+$/,'');
+  const trim=p=>String(p||'').replace(/[\\/]+$/,'');
+  const f=String(file??'').trim(),top=trim(x.top),cwd=trim(x.cwd)||top;
   if(!f||!top||f.length>400||!Number.isInteger(line)||line<1||/[\u0000-\u001f<>"|?*]/.test(f))return why(ER_NOT);
-  const abs=/^(?:[a-zA-Z]:|[\\/])/.test(f);
+  /* a drive, a root, a UNC share or the demo's ~ */
+  const abs=/^(?:[a-zA-Z]:|[\\/~])/.test(f);
   /* a ':' anywhere but a drive letter (a stream name, "file.ts:42") is no path in the project */
   if((abs&&/^[a-zA-Z]:/.test(f)?f.slice(2):f).includes(':'))return why(ER_NOT);
   if(f.split(/[\\/]+/).some(s=>s==='..'))return why(ER_NOT);
-  let rel;
+  const parts=p=>p.split(/[\\/]+/).filter(s=>s&&s!=='.');
+  const inTop=p=>FS.norm(p).startsWith(FS.norm(top)+FS.sep);
+  const segs=parts(f);
+  if(!segs.length)return why(ER_NOT);
+  /* the places to try, each {full, rel} (rel: the path inside the project) */
+  const tries=[];
   if(abs){
-    const tk=FS.norm(top),k=FS.norm(f);
-    if(!k.startsWith(tk+FS.sep))return why(ER_NOT);
-    rel=f.slice(top.length+1).split(/[\\/]+/).filter(s=>s&&s!=='.');
-  }else rel=f.split(/[\\/]+/).filter(s=>s&&s!=='.');
-  if(!rel.length)return why(ER_NOT);
-  const full=top+FS.sep+rel.join(FS.sep);
-  /* the path built again must still be the one checked (and inside the project) */
-  if(!FS.norm(full).startsWith(FS.norm(top)+FS.sep)||abs&&FS.norm(full)!==FS.norm(f))return why(ER_NOT);
+    if(!inTop(f))return why(ER_NOT);
+    const rel=parts(f.slice(top.length+1)),full=top+FS.sep+rel.join(FS.sep);
+    /* the path built again must still be the one checked */
+    if(!rel.length||FS.norm(full)!==FS.norm(f))return why(ER_NOT);
+    tries.push({full,rel});
+  }else for(const base of new Set([cwd,top])){
+    if(base!==top&&!inTop(base))continue;
+    const rel=[...(base===top?[]:parts(base.slice(top.length+1))),...segs],full=top+FS.sep+rel.join(FS.sep);
+    if(inTop(full))tries.push({full,rel});
+  }
+  if(!tries.length)return why(ER_NOT);
   /* the excerpt must name the file */
-  const said=(x.cmd+'\n'+x.lines.map(l=>l.s).join('\n')).toLowerCase();
-  if(!said.includes(rel[rel.length-1].toLowerCase()))return why(ER_NOT);
-  let r;try{r=await FS.load(full);}catch{return why(ER_UNREAD);}
+  if(!erNamed(x,[segs.join('/'),...tries.map(t=>t.rel.join('/'))],segs[segs.length-1]))return why(ER_NOT);
+  let r=null,at=null;
+  for(const t of tries){try{r=await FS.load(t.full);at=t;break;}catch{}}
+  if(!at)return why(ER_UNREAD);
   if(r?.kind!=='text'||typeof r.text!=='string'||r.text.length>ER_FILE_MAX)return why(ER_UNREAD);
   const ls=r.text.split(/\r?\n/);
   if(line>ls.length)return why(ER_NOLINE);
   const out=[];
   for(let n=Math.max(1,line-ER_SRC);n<=Math.min(ls.length,line+ER_SRC);n++)out.push({n,s:erCut(ls[n-1],ER_LINE)});
-  x.src={file:rel.join('/'),at:line,lines:out};
+  x.src={file:at.rel.join('/'),at:line,lines:out};
   return true;
 }
 /* the text Copy and Send use: the command, the numbered lines, the explanation and (withFix) the fix */
@@ -91,7 +113,7 @@ async function erAct(a,ctx){
     if(!ex)return erRefused({error:'There is no output to take from '+novaWinsSay([t])+': it counts from the last Enter there, and not while a full-screen program is up.'});
     const N=ex.lines.length;
     ER.x={id:'e'+(++ER.seq),sess:NOVA.sess,wid:t.wid,name:novaWinName(t)||'terminal',cmd:ex.cmd,at:nsClock(),lines:ex.lines,
-      badge:erBadge(ex.lines),cause:null,explain:'',fix:null,src:null,srcWhy:null,top:projOf(t.cwd)?.top||t.cwd||''};
+      badge:erBadge(ex.lines),cause:null,explain:'',fix:null,src:null,srcWhy:null,top:projOf(t.cwd)?.top||t.cwd||'',cwd:t.cwd||''};
     log.info('nova','error',{op:'read',lines:N});
     const plan=novaUntrusted('Command: '+ex.cmd+'\n'+ex.lines.map(l=>l.n+'| '+l.s).join('\n'),'terminal');
     /* planMax: novaResult keeps the whole excerpt (its usual cap is 1,600) */
