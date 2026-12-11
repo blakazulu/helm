@@ -1,0 +1,26 @@
+/* ---- Nova's What Claude did (round 68 C, mockups/round68/c-look-picture.html's .cd*, the user's pick; spec
+   docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md). The mockup's .cd* as .ns-cd-*; the source row,
+   Nova's words, the header, the buttons and the diff are the looks family's (.ns-lk-*, .ns-lb-h, .ns-diff in style 272).
+   Mockup values as they are: plain pixels take var(--s), text sizes and the sizes the mockup scaled with text var(--k).
+   The diff opens with the mockup's grid-rows spring (320 ms); reduced motion: at once. ---- */
+.ns-card[data-kind=claude]{--ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15)}
+.ns-cd{padding-top:calc(10px*var(--s));display:flex;flex-direction:column;gap:calc(8px*var(--s))}
+.ns-cd-t{display:flex;align-items:center;gap:calc(9px*var(--s));font-size:calc(10.5px*var(--k));color:var(--dim)}
+.ns-cd-t .g{color:var(--ok);font-weight:650}.ns-cd-t .r{color:var(--bad);font-weight:650}
+.ns-cd-tb{display:flex;gap:2px;width:calc(90px*var(--s));height:calc(6px*var(--s));flex:none}
+.ns-cd-tb i{border-radius:3px;background:var(--green)}.ns-cd-tb i.bad{background:var(--red)}
+.ns-cd-fs{display:flex;flex-wrap:wrap;gap:calc(5px*var(--s))}
+.ns-cd-f{display:inline-flex;align-items:center;gap:calc(5px*var(--s));height:calc(24px*var(--k));padding:0 calc(9px*var(--s));border:0;border-radius:8px;background:rgba(255,255,255,.06);color:var(--text);font:calc(10.5px*var(--k)) var(--mono);box-shadow:inset 0 0 0 .5px var(--hair);transition:background-color 120ms ease-out,box-shadow 120ms ease-out;max-width:100%}
+.ns-cd-f:hover{background:rgba(255,255,255,.11)}
+.ns-cd-f.on{background:color-mix(in srgb,var(--claude) 18%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--claude) 60%,transparent)}
+.ns-cd-f bdi{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;unicode-bidi:plaintext}
+.ns-cd-f b{font-weight:700;font-size:calc(9.5px*var(--k));flex:none}.ns-cd-f .a{color:var(--ok)}.ns-cd-f .d{color:var(--bad)}.ns-cd-f .n{color:var(--faint);font-weight:400}
+.ns-cd-f:active{transform:scale(.97)}
+.ns-cd-x{display:grid;grid-template-rows:0fr;transition:grid-template-rows 320ms var(--spring)}
+.ns-cd-x.on{grid-template-rows:1fr}
+.ns-cd-xi{min-height:0;overflow:hidden}
+.ns-cd-p{font:calc(9.5px*var(--k)) var(--mono);color:var(--faint);margin:2px 0 4px;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.ns-cd .ns-diff span{color:var(--dim);background:rgba(0,0,0,.3)}
+.ns-cd .ns-diff .m{background:rgba(255,69,58,.13);color:#FF9A93}
+.ns-cd .ns-diff .p{background:rgba(48,209,88,.13);color:#7EE6A0}
+@media (prefers-reduced-motion:reduce){.ns-cd-x{transition:none}}

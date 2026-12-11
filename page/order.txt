@@ -31,6 +31,7 @@ style/266-nova-s-answer-round-67-b.css
 style/268-nova-s-news-reader-round-67-c.css
 style/270-nova-s-digest-round-67-f.css
 style/272-nova-s-error-round-68-b.css
+style/276-nova-s-claude-round-68-c.css
 body/010-close-style.html
 body/020-script-src-lib-xterm-xterm-js.html
 body/030-div-class-app-id-app.html
@@ -121,6 +122,7 @@ script/7691-nova-s-answer-round-67-b.js
 script/7692-nova-s-news-reader-round-67-c.js
 script/7693-nova-s-digest-round-67-f.js
 script/7694-nova-s-error-round-68-b.js
+script/7696-nova-s-claude-round-68-c.js
 script/770-drift-a-game-behind-the-windows.js
 script/780-update-check-a-popup-at-the-bottom-left.js
 script/790-the-machine-android-jobs-and-watches-rou.js
