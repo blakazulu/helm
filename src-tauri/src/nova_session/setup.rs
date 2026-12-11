@@ -241,6 +241,7 @@ pub(super) fn prepare_in(
         backoff: None,
         resuming: false,
         fresh_tried: false,
+        searching: false,
         key: String::new(),
         counted: false,
         turn_tokens: 0,

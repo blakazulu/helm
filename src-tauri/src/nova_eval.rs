@@ -696,6 +696,9 @@ async fn live_tool_routing() {
         if only_rung.is_some_and(|r| r != i) {
             continue;
         }
+        // Google Search on the rungs that ground; a free key's setup refused with it (a quota
+        // close) goes on without it for the rest of the model's cases, as the engine does
+        let mut search = nova_ladder::grounded(i);
         for case in &picked {
             let (mut base, mut guarded) = (0, 0);
             let mut runs = Vec::new();
@@ -705,8 +708,12 @@ async fn live_tool_routing() {
                     if !pace.is_zero() {
                         tokio::time::sleep(pace).await;
                     }
-                    let r = route_once(&key, model, nova_ladder::grounded(i), &tools, case, &o).await;
+                    let r = route_once(&key, model, search, &tools, case, &o).await;
                     match &r {
+                        Err(e) if search && e == "setup: Closed(Quota)" => {
+                            search = false;
+                            println!("  search refused on {name}, going on without search");
+                        }
                         Err(e) if e.contains("Quota") && tries < 3 => {
                             tries += 1;
                             println!("  quota refused ({}), waiting 65 s", case.name);

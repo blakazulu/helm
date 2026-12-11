@@ -3318,47 +3318,60 @@ async fn live_turn(link: &mut Link, text: &str) -> LiveTurn {
     t
 }
 
+/// One setup on a fresh link, as a talk's: "setup complete", or the failure kind only (a close's
+/// reason text is never kept).
+async fn live_setup_once(key: &str, model: &str, search: bool, tools: &[Value]) -> String {
+    let mut link = match crate::nova_link::LiveConnect.connect(key.to_string()).await {
+        Err(f) => return format!("connect failed: {f:?}"),
+        Ok(l) => l,
+    };
+    let mut names = TOOLS.to_vec();
+    if search {
+        names.push(nova_live::SEARCH_TOOL);
+    }
+    let setup = nova_live::setup_message(&SetupOpts {
+        model: model.to_string(),
+        voice: "charon".into(),
+        system: system_text(&NovaPrefs::default(), &names),
+        resume: None,
+        tools: tools.to_vec(),
+        search,
+    });
+    let _ = link.tx.send(setup.to_string());
+    let answer = tokio::time::timeout(Duration::from_secs(15), async {
+        loop {
+            match link.rx.recv().await {
+                Some(LinkIn::Msg(ServerMsg::SetupComplete)) => return Ok(()),
+                Some(LinkIn::Msg(_)) => continue,
+                Some(other) => return Err(format!("{other:?}")),
+                None => return Err("closed".to_string()),
+            }
+        }
+    })
+    .await;
+    match answer {
+        Ok(Ok(())) => "setup complete".to_string(),
+        Ok(Err(e)) => e,
+        Err(_) => "no answer in 15 s".to_string(),
+    }
+}
+
 async fn live_setup_on_every_rung(key: &str, tools: Vec<Value>) {
     let mut bad = Vec::new();
     for (i, (rung, name, _)) in LADDER.iter().enumerate() {
         let Rung::Live(model) = rung else { continue };
-        let outcome = match crate::nova_link::LiveConnect.connect(key.to_string()).await {
-            Err(f) => format!("connect failed: {f:?}"),
-            Ok(mut link) => {
-                // Google Search on the rungs that ground, as a talk's setup has it
-                let search = nova_ladder::grounded(i);
-                let mut names = TOOLS.to_vec();
-                if search {
-                    names.push(nova_live::SEARCH_TOOL);
-                }
-                let setup = nova_live::setup_message(&SetupOpts {
-                    model: model.to_string(),
-                    voice: "charon".into(),
-                    system: system_text(&NovaPrefs::default(), &names),
-                    resume: None,
-                    tools: tools.clone(),
-                    search,
-                });
-                let _ = link.tx.send(setup.to_string());
-                let answer = tokio::time::timeout(Duration::from_secs(15), async {
-                    loop {
-                        match link.rx.recv().await {
-                            Some(LinkIn::Msg(ServerMsg::SetupComplete)) => return Ok(()),
-                            Some(LinkIn::Msg(_)) => continue,
-                            // the failure kind only (a close's reason text is never kept)
-                            Some(other) => return Err(format!("{other:?}")),
-                            None => return Err("closed".to_string()),
-                        }
-                    }
-                })
-                .await;
-                match answer {
-                    Ok(Ok(())) => "setup complete".to_string(),
-                    Ok(Err(e)) => e,
-                    Err(_) => "no answer in 15 s".to_string(),
-                }
+        // Google Search on the rungs that ground, as a talk's setup has it; a quota refusal with
+        // search gets one try without it, as the engine does (a free key)
+        let search = nova_ladder::grounded(i);
+        let mut outcome = live_setup_once(key, model, search, &tools).await;
+        if search && outcome == format!("{:?}", LinkIn::Closed(Fail::Quota)) {
+            let again = live_setup_once(key, model, false, &tools).await;
+            outcome = format!("search refused; without search: {again}");
+            if again == "setup complete" {
+                println!("rung {i} {model} ({name}): {outcome}");
+                continue;
             }
-        };
+        }
         println!("rung {i} {model} ({name}): {outcome}");
         if outcome != "setup complete" {
             bad.push(i);
@@ -3509,6 +3522,131 @@ async fn a_talk_without_page_tools_never_searches() {
     assert!(!setup.to_string().contains("googleSearch"), "{setup}");
     let sys = setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap();
     assert!(!sys.contains(WEB_RULE) && sys.ends_with(TALK_RULE), "{sys}");
+    r.nova.stop();
+    r.end().await;
+}
+
+/// A talk on key A (B next) whose page declared `sandbox_tools()`, on `nova`, with these plans.
+fn rig_tools_on(nova: Arc<Nova>, plans: Vec<Plan>) -> Rig {
+    let (mut env, conns, setups) = env_with(&["A", "B"], plans, NovaPrefs::default());
+    env.tools = sandbox_tools();
+    start_rig(nova, env, conns, setups, TestText::default(), TestVoice::default())
+}
+
+fn searches(setup: &Value) -> bool {
+    setup["setup"]["tools"].as_array().is_some_and(|t| t.contains(&json!({ "googleSearch": {} })))
+}
+
+fn system_of(setup: &Value) -> String {
+    setup["setup"]["systemInstruction"]["parts"][0]["text"].as_str().unwrap().to_string()
+}
+
+/// The limit hits the meter counted, all rows.
+fn hits_of(nova: &Nova) -> u32 {
+    usage_of(nova).iter().map(|(_, _, (.., h))| *h).sum()
+}
+
+/// A free key: Google refuses a grounded rung's setup with Google Search as a quota error. The
+/// same rung is tried once more without search, and that works: same rung, no notice, no limit hit,
+/// and the system text says Nova cannot search the web.
+#[tokio::test(start_paused = true)]
+async fn a_search_refusal_retries_the_same_rung_without_search() {
+    let nova = Arc::new(Nova::default());
+    let mut r = rig_tools_on(nova.clone(), vec![Plan::CloseAfterSetup(Fail::Quota)]);
+    let (_c, setup) = r.live().await;
+    let first = r.setups.lock().unwrap().clone();
+    assert_eq!(first.len(), 1);
+    assert!(searches(&first[0].1), "the first setup searched");
+    assert_eq!(setup["setup"]["model"], format!("models/{}", nova_ladder::model_id(0)), "the same rung");
+    assert_eq!(first[0].0, "secret-A");
+    assert!(!searches(&setup), "{setup}");
+    let sys = system_of(&setup);
+    assert!(sys.contains("browse or search the web") && !sys.contains(WEB_RULE), "{sys}");
+    assert!(sys.ends_with(ACT_RULES));
+    assert!(r.notices().is_empty(), "{:?}", r.notices());
+    assert_eq!(hits_of(&nova), 0, "a search refusal is not the free limit");
+    assert!(lock(&nova.ladder).search_refused("A", 0));
+    assert!(!lock(&nova.ladder).search_refused("A", 1));
+    r.nova.stop();
+    r.end().await;
+}
+
+/// The refusal is kept for the run: the next talk on that key and rung connects without search at
+/// once, with no failed attempt first.
+#[tokio::test(start_paused = true)]
+async fn a_search_refusal_is_remembered_for_the_next_talk() {
+    let nova = Arc::new(Nova::default());
+    let mut r = rig_tools_on(nova.clone(), vec![Plan::CloseAfterSetup(Fail::Quota)]);
+    r.live().await;
+    r.nova.stop();
+    r.end().await;
+    let mut r = rig_tools_on(nova.clone(), vec![]);
+    let (_c, setup) = r.live().await;
+    assert_eq!(setup["setup"]["model"], format!("models/{}", nova_ladder::model_id(0)));
+    assert!(!searches(&setup), "{setup}");
+    assert!(r.setups.lock().unwrap().is_empty(), "no failed attempt first");
+    assert!(system_of(&setup).contains("browse or search the web"));
+    r.nova.stop();
+    r.end().await;
+}
+
+/// Refused with and without search: the rung is out as before (one limit hit, the step down);
+/// the next grounded rung still tries search first.
+#[tokio::test(start_paused = true)]
+async fn a_rung_refused_without_search_too_steps_down_as_before() {
+    let nova = Arc::new(Nova::default());
+    let q = Plan::CloseAfterSetup(Fail::Quota);
+    let mut r = rig_tools_on(nova.clone(), vec![q.clone(), q]);
+    let (_c, setup) = r.live().await;
+    let tried = r.setups.lock().unwrap().clone();
+    let seen: Vec<(String, bool)> = tried.iter().map(|(_, s)| (s["setup"]["model"].as_str().unwrap().to_string(), searches(s))).collect();
+    let m0 = format!("models/{}", nova_ladder::model_id(0));
+    assert_eq!(seen, vec![(m0.clone(), true), (m0, false)]);
+    assert_eq!(setup["setup"]["model"], format!("models/{}", nova_ladder::model_id(1)));
+    assert!(searches(&setup), "rung 1 still tries search");
+    let kinds: Vec<&str> = r.notices().iter().map(|n| n.0).collect();
+    assert_eq!(kinds, vec!["stepdown"]);
+    assert_eq!(hits_of(&nova), 1, "one hit: the rung, not the search");
+    r.nova.stop();
+    r.end().await;
+}
+
+/// A quota close after the setup was answered is the rung's limit, never the search's: no retry.
+#[tokio::test(start_paused = true)]
+async fn a_quota_close_mid_talk_is_never_taken_for_search() {
+    let nova = Arc::new(Nova::default());
+    let mut r = rig_tools_on(nova.clone(), vec![]);
+    let (c, setup) = r.live().await;
+    assert!(searches(&setup));
+    let _ = c.tx.send(LinkIn::Closed(Fail::Quota)).await;
+    let mut c2 = r.conn().await;
+    let s2 = c2.sent().await;
+    assert_eq!(s2["setup"]["model"], format!("models/{}", nova_ladder::model_id(1)));
+    assert!(!lock(&nova.ladder).search_refused("A", 0));
+    assert_eq!(hits_of(&nova), 1);
+    r.nova.stop();
+    r.end().await;
+}
+
+/// A quota refusal on a rung that never had search (rung 2) is as before: no retry, the rung out.
+#[tokio::test(start_paused = true)]
+async fn a_quota_refusal_without_search_is_unchanged() {
+    let nova = Arc::new(Nova::default());
+    {
+        let mut l = lock(&nova.ladder);
+        l.set_keys(&[("A".to_string(), "Key A".to_string()), ("B".to_string(), "Key B".to_string())]);
+        l.record("A", 0, Fail::Quota, NOON);
+        l.record("A", 1, Fail::Quota, NOON);
+    }
+    let mut r = rig_tools_on(nova.clone(), vec![Plan::CloseAfterSetup(Fail::Quota)]);
+    r.until(|e| *e == NovaEvent::State { s: "listening" }).await;
+    let tried = r.setups.lock().unwrap().clone();
+    assert_eq!(tried.len(), 1, "no retry");
+    assert!(!searches(&tried[0].1));
+    assert_eq!(tried[0].1["setup"]["model"], format!("models/{}", nova_ladder::model_id(2)));
+    assert_eq!(r.notices().iter().map(|n| n.0).collect::<Vec<_>>(), vec!["text"]);
+    assert_eq!(hits_of(&nova), 1);
+    assert!(!lock(&nova.ladder).search_refused("A", 2));
     r.nova.stop();
     r.end().await;
 }

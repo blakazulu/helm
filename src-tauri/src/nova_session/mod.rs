@@ -566,6 +566,8 @@ struct Session {
     resuming: bool,
     /// A refused resume already had its one try without the handle.
     fresh_tried: bool,
+    /// The current connect's setup asked for Google Search (`nova_ladder::grounded`).
+    searching: bool,
     /// The key in use (its id) and whether this talk was counted (`nova_usage`).
     key: String,
     counted: bool,
@@ -802,6 +804,7 @@ impl Session {
                 }
             }
             self.resuming = self.handle.is_some();
+            self.searching = false;
             self.rung = rung;
             self.connect_at = Instant::now();
             let mut connecting = self.env.connect.connect(secret);
@@ -824,8 +827,14 @@ impl Session {
                 },
             };
             // Google Search only in a talk with the page's tools (no `show`, no card for the
-            // sources), and only on the rungs that allow it
-            let search = matches!(self.mode, Mode::Talk) && nova_ladder::grounded(rung) && !self.env.tools.is_empty();
+            // sources), only on the rungs that allow it, and not where Google refused it for this
+            // key and rung in this run (`refuse_search`; the system text then says Nova cannot
+            // search the web: `cannot_rule` without `SEARCH_TOOL`)
+            let search = matches!(self.mode, Mode::Talk)
+                && nova_ladder::grounded(rung)
+                && !self.env.tools.is_empty()
+                && !lock(&self.nova.ladder).search_refused(&key, rung);
+            self.searching = search;
             let (voice, system, tools) = match &self.mode {
                 Mode::Talk => {
                     let mut names = tool_names(&self.env.tools);
@@ -888,6 +897,8 @@ impl Session {
     /// After a link failed or ended: a key or rung failure goes to the ladder and the next
     /// pick; a drop with a resumption handle reconnects (up to `RECONNECTS` in a row).
     fn failed(&mut self, key: &str, rung: usize, fail: Option<Fail>) -> Step {
+        // the link never answered its setup (a refusal of the setup, not a limit hit mid-talk)
+        let unanswered = !self.live;
         self.live = false;
         self.broken = false;
         // words kept through a restyle's reconnect belong to a turn the drop ended; the restyle
@@ -920,6 +931,15 @@ impl Session {
             self.fresh_tried = true;
             self.handle = None;
             tracing::info!(area = "nova", rung, fail = ?fail, "nova resume refused, connecting fresh");
+            return Step::Again(Some((key.to_string(), rung)));
+        }
+        // a free key: Google refuses a grounded rung's setup with Google Search as a quota error
+        // but takes it without. Not the rung's limit (no hit, no step down): the same rung once
+        // more without search, kept for the run (`refuse_search`). Refused again: the rung is out.
+        if fail == Some(Fail::Quota) && self.searching && unanswered {
+            self.searching = false;
+            lock(&self.nova.ladder).refuse_search(key, rung);
+            tracing::info!(area = "nova", rung, retried = true, "nova search refused");
             return Step::Again(Some((key.to_string(), rung)));
         }
         match fail {

@@ -117,6 +117,9 @@ pub struct Ladder {
     refused: HashSet<String>,
     /// (key id, rung) -> until when it is used up.
     used: HashMap<(String, usize), Until>,
+    /// (key id, rung) whose setup Google refused with Google Search but took without it (a free
+    /// key on a grounded rung): talks there connect without search for the rest of the run.
+    no_search: HashSet<(String, usize)>,
 }
 
 /// Days since 1970-01-01 of a civil date (proleptic Gregorian).
@@ -320,6 +323,17 @@ impl Ladder {
     /// Whether the text rung is free now for a key (the planner's check).
     pub fn text_free(&self, key_id: &str, now: i64) -> bool {
         !self.used_now(key_id, TEXT_RUNG, now)
+    }
+
+    /// Google refused this key and rung's setup with Google Search as a quota error: the rung
+    /// is not used up (that is `record`), its talks go on without search for the run.
+    pub fn refuse_search(&mut self, key_id: &str, rung: usize) {
+        self.no_search.insert((key_id.to_string(), rung));
+    }
+
+    /// Whether this key and rung connect without Google Search (`refuse_search`).
+    pub fn search_refused(&self, key_id: &str, rung: usize) -> bool {
+        self.no_search.contains(&(key_id.to_string(), rung))
     }
 
     /// A Test that says ok: the key is no longer refused.
@@ -632,5 +646,17 @@ mod tests {
     fn only_the_newest_live_rungs_search() {
         assert_eq!(GROUNDED.len(), LADDER.len());
         assert_eq!((0..5).map(grounded).collect::<Vec<_>>(), vec![true, true, false, false, false]);
+    }
+
+    #[test]
+    fn a_search_refusal_is_kept_per_key_and_rung_and_uses_nothing_up() {
+        let mut l = Ladder::new();
+        assert!(!l.search_refused("A", 0));
+        l.refuse_search("A", 0);
+        assert!(l.search_refused("A", 0));
+        assert!(!l.search_refused("A", 1));
+        assert!(!l.search_refused("B", 0));
+        // the rung itself stays free
+        assert_eq!(l.pick(&[("A".into(), "Key A".into())], NOON), Pick::Use { key_id: "A".into(), rung: 0 });
     }
 }
