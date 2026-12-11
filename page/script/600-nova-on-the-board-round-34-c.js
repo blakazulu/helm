@@ -75,7 +75,11 @@ const NOVA_DEMO=[
  {s:'speaking',d:3.0,w:'Nova',c:'Three steps; stopping the terminal asks you first. Approve the plan on the card.'},
  {s:'listening',d:2.2,w:'You',c:'Run git status in orbit-api.'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'command',args:'{"command":"git status","project":"orbit-api"}'},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'The command is on the card. It runs when you approve it.'}];
+ {s:'speaking',d:2.6,w:'Nova',c:'The command is on the card. It runs when you approve it.'},
+ /* round 68 F: a hand-off Nova tracks (a real open_claude call on the demo's Claude in nebula-app; its task card follows it) */
+ {s:'listening',d:2.6,w:'You',c:'Open Claude in nebula-app, ask it to tidy the rate limiter, and tell me when it is done.'},
+ {s:'working',d:1.4,c:'',tool:{name:'open_claude',args:{project:'nebula-app',instructions:'Tidy the rate limiter'},run:true}},
+ {s:'speaking',d:2.6,w:'Nova',c:'Sent to Claude in nebula-app. I will tell you when it is done.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}

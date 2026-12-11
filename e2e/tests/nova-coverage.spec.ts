@@ -398,6 +398,32 @@ bodies.push(['an open plan card (round 68 D) in review and an open command card 
   }
 }]);
 
+bodies.push(['an open task card (round 68 F) working and asking, with another task listed', async (page, w) => {
+  await ready(page, w);
+  await js(page, 'if(!tiles.some(t=>t.kind==="agent"))openAgent(rootPath);true');
+  await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='agent')")).toBe(true);
+  const drop = () =>
+    `(()=>{const c=NS.chips.get('task');c?.card?.remove();c?.btn.remove();NS.chips.delete('task');TK.list=[];TK.cur=null;nsRender();return true})()`;
+  try {
+    // a task working in the front Claude window, as tkMake and the cockpit's changes leave it, and an older finished one
+    await js(page, `(()=>{const t=tiles.find(x=>x.kind==='agent');TK.list=[];TK.cur=null;
+      const o=tkMake(t,t.cwd,'Write the release notes','typing');o.st='done';o.sentAt=nsClock()-60000;o.endAt=nsClock();
+      const x=tkMake(t,t.cwd,'Tidy the rate limiter','typing');x.st='work';x.sentAt=nsClock()-5000;
+      nsChip('task',{asked:true});nsOpen('task');return true})()`);
+    await expect(page.locator('.ns-card[data-kind=task] .ns-tk-now')).toBeVisible();
+    await clean(page, 'an open task card, working, with another task listed');
+    // the same task asking: the window's question with its answer buttons
+    await js(page, `(()=>{const t=tiles.find(x=>x.kind==='agent');
+      t.ag={st:'waiting',ask:{q:'Allow Claude to edit src/limiter.ts?',kind:'permission',menu:true,opts:[{k:'1',label:'Yes'},{k:'2',label:'Yes, and do not ask again'},{k:'3',label:'No'}]},askKey:'cov'};
+      TK.list.find(y=>y.st==='work').st='ask';nsPaintSoon('task');return true})()`);
+    await expect(page.locator('.ns-card[data-kind=task] .ns-tk-now .ns-dg-q [data-ck=answer]')).toHaveCount(3);
+    await clean(page, 'an open task card, asking, with its answer buttons');
+  } finally {
+    await js(page, "(()=>{const t=tiles.find(x=>x.kind==='agent');if(t)t.ag=null;return true})()");
+    await js(page, drop());
+  }
+}]);
+
 bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', async (page, w) => {
   await ready(page, w);
   const rows = await js<{ k: string; line: string; type: string; run: string }[]>(
