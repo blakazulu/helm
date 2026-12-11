@@ -106,6 +106,35 @@ function tkGone(t){
   catch(e){log.warn('nova','task state failed',{reason:e?.message??String(e)});}
 }
 
+/* ---- the hand-off (Task 2: send_to_claude and open_claude in part 670) ---- */
+/* a hand-off's card (T2): the user's own request, so it opens with the fresh ring and never the focus; inside a plan
+   step, or while Settings, the Control center, Ship, What's new, a question, the search bar, a menu or the tour is
+   up, only the chip lands (the gold dot and a ping). An open card only gets the fresh ring */
+function tkLand(x,ctx){
+  if(!TK||!x)return '';
+  const c=NS.chips.get('task');
+  if(c?.card&&!c.closing){nsFresh(c.card);nsPaintSoon('task');return 'open';}
+  if(ctx?.plan||hkCovered()||SP.open||menu||ONB){nsChip('task',{asked:false,by:'nova'});return 'chip';}
+  nsChip('task',{asked:true,by:'nova'});nsOpen('task',{fresh:true});
+  return 'open';
+}
+/* the text went in (novaType wrote it; its Enter follows): the prompts before it are p0, its own will be p0+1 */
+function tkTyped(x,t){
+  if(!TK||!x||!t)return;
+  x.p0=t.ckPrompts||0;x.p1=x.p0+1;x.sentAt=nsClock();x.why='';
+  x.st='sent';x.endAt=0;
+  tkLog('typed');
+  nsPaintSoon('task');
+}
+/* Nova gave up on it, or no Enter went (a menu came up): not sent, with the words it said why. A task already ended
+   (a closed window, Claude ended) keeps its state */
+function tkOff(x,why,op='dropped'){
+  if(!TK||!x||!tkActive(x))return;
+  x.st='off';x.why=String(why||'').slice(0,240);x.endAt=nsClock();
+  tkLog(op);
+  nsPaintSoon('task');
+}
+
 /* ---- answering Claude on the card ---- */
 /* an answer button of the followed task's question: nsAnswer's checks (part 7693), then the label the user clicked is
    kept in memory for the done line, and the task works again */

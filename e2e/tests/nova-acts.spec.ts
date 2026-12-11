@@ -1123,7 +1123,7 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       expect(keys(logA)).toBe(ka);
       // send_to_claude to the finished one, named in Hebrew: typed, then Enter
       const sent = await run(page, 'send_to_claude', { target: 'אלפא', instructions: 'push' });
-      expect(sent).toEqual({ ok: true, said: 'Claude in alpha started on it.' });
+      expect(sent).toEqual({ ok: true, said: 'Claude in alpha started on it.', task: expect.stringMatching(/^t\d+$/) });
       await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push']);
       // by its id from list_windows; with no target and several Claude windows: the front one if it is Claude, else
       // the choices (never a guess)
@@ -1135,7 +1135,7 @@ test.describe('Nova acts: the Claude tools (app)', { tag: ['@app', '@nova', '@co
       await expect.poll(() => js<string>(page, why), { timeout: 20_000 }).toContain('is working');
       fs.writeFileSync(ctrlA, 'finish');
       await expect.poll(() => js<string>(page, why), { timeout: 30_000 }).toBe('ok');
-      expect(await run(page, 'send_to_claude', { target: wid, instructions: 'push' })).toEqual({ ok: true, said: 'Claude in alpha started on it.' });
+      expect(await run(page, 'send_to_claude', { target: wid, instructions: 'push' })).toEqual({ ok: true, said: 'Claude in alpha started on it.', task: expect.stringMatching(/^t\d+$/) });
       await expect.poll(() => prompts(logA), { timeout: 20_000 }).toEqual(['push', 'push', 'push']);
       expect((await run(page, 'send_to_claude', { target: 'w999', instructions: 'push' })).error).toContain('No window has the id');
       await js(page, "front=tiles.find(t=>t.kind!=='agent'&&hkLive(t))||null;true");
@@ -1209,7 +1209,9 @@ test.describe('Nova acts: open_claude called off (app)', { tag: ['@app', '@nova'
       await js(page, "window.__ctx={cancelled:false};window.__oc=novaRunTool('open_claude',{project:'echo',instructions:'push'},window.__ctx);true");
       await expect.poll(() => js<string>(page, `${claudeIn(echo)}?.ag?.st`), { timeout: 30_000 }).toBe('waiting');
       await js(page, 'window.__ctx.cancelled=true;true');
-      expect(await js<Answer>(page, 'window.__oc')).toEqual({ error: 'Called off.' });
+      expect(await js<Answer>(page, 'window.__oc')).toEqual({ error: 'Called off.', task: expect.stringMatching(/^t\d+$/) });
+      // its task (slice 6) is not sent, with the note's words
+      expect(await js<string[]>(page, '[tkCur().st,tkCur().why]')).toEqual(['off', 'Claude in echo is open; Nova typed nothing.']);
       expect(await js<string>(page, "$('#toast').textContent")).toBe('Claude in echo is open; Nova typed nothing');
       expect(await js<boolean>(page, `!!${claudeIn(echo)}`)).toBe(true);
       // the user answers the question later: Nova types nothing

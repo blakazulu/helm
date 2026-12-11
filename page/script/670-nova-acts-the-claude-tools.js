@@ -8,7 +8,8 @@
    call called off stops there, nothing typed); then, so the one-at-a-time queue and Rust's 30 s limit are not held, it
    answers that it will type once Claude is ready and goes on waiting in the background. That wait outlives the talk on
    purpose (the user asked for it in that talk); it gives up, with a toast, when the window closes, Claude ends, the user
-   sends a prompt in that window, or the minute is up. Logs: the tool's line only (novaRunTool). */
+   sends a prompt in that window, or the minute is up. A hand-off is a task (slice 6, part 76991: tkMake, tkTyped,
+   tkLand, tkOff); its answers name it by id only. Logs: the tool's line (novaRunTool) and the task's ops (tkLog). */
 const NOVA_CL_WAIT=60000,NOVA_CL_INLINE=10000;
 const novaS=(n,one,many)=>n+' '+(n===1?one:many);
 const novaStr=v=>typeof v==='string'&&v.trim()?v.trim():'';
@@ -79,33 +80,42 @@ async function novaClaudeStarted(t,ctx){
     await ckSleep(250);}
   return false;
 }
-async function novaTypeWhenReady(t,text,name,ctx){
+/* slice 6 (Task 2): the task the hand-off made (x, part 76991) follows what happens here: tkTyped where the text goes
+   in, tkOff with the note's own words where Nova gives up (and when a menu came up before Enter) */
+const NOVA_NO_ENTER='Claude showed a menu, so Enter was not pressed. The text is in its input box.';
+function novaTypeTask(t,text,x){
+  novaType(t,text);tkTyped(x,t);
+  novaTypingDone(t).then(()=>{if(t.novaNoEnter)tkOff(x,NOVA_NO_ENTER);}).catch(()=>{});
+}
+async function novaTypeWhenReady(t,text,name,ctx,x){
   /* the user sent a prompt there meanwhile (keys answering a start-up menu are no prompt: ckTyped counts Enter on text) */
   const t0=Date.now(),p0=t.ckPrompts||0,sent=()=>(t.ckPrompts||0)>p0;
   const note=(msg)=>{if(tiles.includes(t))toast(msg,4000,{untapped:true});};
+  const task=x?{task:x.id}:{};
   /* called off while it waits: the window stays open, and a note (never a call's answer) says nothing was typed */
-  const off=()=>{note('Claude in '+name+' is open; Nova typed nothing');return{error:'Called off.'};};
+  const off=()=>{note('Claude in '+name+' is open; Nova typed nothing');tkOff(x,'Claude in '+name+' is open; Nova typed nothing.');return{error:'Called off.',...task};};
   const inline=novaLeft(ctx,NOVA_CL_INLINE);
   while(Date.now()-t0<inline){
     if(ctx.cancelled)return off();
-    if(sent())return{error:'You sent Claude in '+name+' a prompt yourself, so nothing was typed.'};
+    if(sent()){const w='You sent Claude in '+name+' a prompt yourself, so nothing was typed.';tkOff(x,w);return{error:w,...task};}
     const r=novaClaudeReady(t);
-    if(r.ok){novaType(t,text);return{ok:true,said:'Opened Claude in '+name+' and gave it your instructions.'};}
-    if(!r.wait)return{error:r.why+' Nothing was typed.'};
+    if(r.ok){novaTypeTask(t,text,x);return{ok:true,said:'Opened Claude in '+name+' and gave it your instructions.',...task};}
+    if(!r.wait){const w=r.why+' Nothing was typed.';tkOff(x,w,'refused');return{error:w,...task};}
     await ckSleep(400);
   }
   if(ctx.cancelled)return off();
   (async()=>{
     while(Date.now()-t0<NOVA_CL_WAIT){
       await ckSleep(500);
-      if(sent()){note('You sent Claude in '+name+' a prompt yourself, so Nova typed nothing');return;}
+      if(sent()){note('You sent Claude in '+name+' a prompt yourself, so Nova typed nothing');tkOff(x,'You sent Claude in '+name+' a prompt yourself, so Nova typed nothing.');return;}
       const r=novaClaudeReady(t);
-      if(r.ok){novaType(t,text);note('Nova gave Claude in '+name+' your instructions');return;}
-      if(!r.wait){note(r.why+' Nova typed nothing.');return;}
+      if(r.ok){novaTypeTask(t,text,x);note('Nova gave Claude in '+name+' your instructions');return;}
+      if(!r.wait){note(r.why+' Nova typed nothing.');tkOff(x,r.why+' Nova typed nothing.','refused');return;}
     }
     note('Claude in '+name+' was not ready after a minute, so Nova typed nothing');
+    tkOff(x,'Claude in '+name+' was not ready after a minute, so Nova typed nothing.','expired');
   })().catch(()=>{});
-  return{ok:true,said:'Opened Claude in '+name+'. It is still starting; your instructions go in once it is ready (up to a minute).'};
+  return{ok:true,said:'Opened Claude in '+name+'. It is still starting; your instructions go in once it is ready (up to a minute).',...task};
 }
 /* the Claude window a spoken target names: its id from list_windows ("w3"), a project's name, or "window 2" (its
    place in the bar, as Ctrl+Shift+2). No target: the only Claude window, else the front window when it is a Claude
@@ -151,7 +161,9 @@ Object.assign(NOVA_TOOLS,{
       /* the demo's own Claude when no command is given (its scripted run) */
       const text=novaClean(a.instructions),t=openAgent(m.item,REAL?{cmd:CK.agentCmd()}:{});bringToFront(t);ping(t);
       if(!text)return{ok:true,said:'Opened Claude in '+m.label+'.'};
-      return novaTypeWhenReady(t,text,m.label,ctx);}},
+      /* slice 6: the instructions are a task from here (Typing until they go in), its card landed by tkLand's rule */
+      const x=tkMake(t,m.item,text,'typing');tkLand(x,ctx);
+      return novaTypeWhenReady(t,text,m.label,ctx,x);}},
   /* the user, 2026-12-07: "open a terminal in helm" did nothing (win.new only opens the sidebar folder) */
   open_terminal:{
     decl:{name:'open_terminal',description:'Opens a new terminal window. "Open a terminal in helm" opens it in the project helm: pass that name as project.',
@@ -215,12 +227,17 @@ Object.assign(NOVA_TOOLS,{
       if(ctx.cancelled)return{error:'Called off.'};
       const r=novaClaudeReady(t);if(!r.ok)return{error:r.why+' Nothing was typed.'};
       novaType(t,text);ping(t);
+      /* slice 6: the text is in, so it is a task (sent; its p0 the prompts before its Enter), its card landed by
+         tkLand's rule (opened without the focus, or only the chip in a plan step or under a sheet, menu or question) */
+      const x=tkMake(t,projOf(t.cwd)?.top||t.cwd,text,'typing');tkTyped(x,t);tkLand(x,ctx);
       /* round 53 C: the send plays as the text goes in; its shimmer waits for the answer (novaPointAfter) */
       if(ctx)ctx.send=novaSend(t);
-      /* honest: 'started' only when Helm saw Claude take it; else sent, not confirmed (unverified) */
+      /* honest: 'started' only when Helm saw Claude take it; else sent, not confirmed (unverified). The answer names
+         the task by its id only, never its text */
       await novaTypingDone(t);const n=ckName(t);
-      if(t.novaNoEnter)return{ok:true,unverified:true,said:'Typed it into Claude in '+n+', but Claude showed a menu, so Enter was not pressed.'};
-      return await novaClaudeStarted(t,ctx)?{ok:true,said:'Claude in '+n+' started on it.'}:{ok:true,unverified:true,said:'Sent to Claude in '+n+', but Helm did not see it start.'};}},
+      if(t.novaNoEnter){tkOff(x,NOVA_NO_ENTER);return{ok:true,unverified:true,said:'Typed it into Claude in '+n+', but Claude showed a menu, so Enter was not pressed.',task:x.id};}
+      if(await novaClaudeStarted(t,ctx)){if(x.st==='sent'||x.st==='typing')tkSet(x,'work');return{ok:true,said:'Claude in '+n+' started on it.',task:x.id};}
+      return{ok:true,unverified:true,said:'Sent to Claude in '+n+', but Helm did not see it start.',task:x.id};}},
   claude_status:{
     decl:{name:'claude_status',description:'Which Claude windows are working, waiting on the user (and what they ask) or finished.'},
     run:(a,ctx)=>{

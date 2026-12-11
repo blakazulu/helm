@@ -619,14 +619,16 @@ function novaSearchDone(name,r){
   NOVA.spMine=false;if(SP.open&&!SP.mention)spClose(false,true);
 }
 /* an answer, small enough to be spoken: lists cut to 10 with their count */
-const NOVA_PLAN_MAX=24000;
+const NOVA_PLAN_MAX=24000,NOVA_TASK_ID=/^t\d{1,9}$/;
 function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
   if(r.needs_approval&&r.error==null)return{needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};
   /* parameters: a helm_tool entry's schema text, with its details and with an error in its args */
   if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);
-    if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);return o;}
+    if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);if(NOVA_TASK_ID.test(r.task??''))o.task=r.task;return o;}
   const o={ok:true};if(r.unverified)o.unverified=true;if(r.said!=null)o.said=String(r.said).slice(0,400);
+  /* a hand-off's task (slice 6): its id only, never its text */
+  if(NOVA_TASK_ID.test(r.task??''))o.task=r.task;
   /* ship run's diff summary (NOVA_DIFF_CHARS inside novaUntrusted's tags) is not cut short */
   /* the error card's read (part 7694: up to 60 lines of 300 characters) asks for more with planMax; a plan cut short
      that was wrapped by novaUntrusted keeps its closing tag, so the untrusted text never runs open */
