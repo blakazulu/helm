@@ -14,7 +14,12 @@
    output chunk; the last CM_OUT lines, each cut to CM_LINE, as text. Done is the idle edge after the command (no exit
    code: Helm has no shell hooks). The output never goes to Gemini. One command card at a time (P21): a new one replaces
    one in review and is refused while one runs. Memory only (no store key). Logs: command {op, mode, ms}, fixed words
-   only; never the command, a folder, a window name or the output. Task 4 adds the commit, push and script modes. */
+   only; never the command, a folder, a window name or the output.
+   Ship by voice (Task 4, rulings P2, P3, P11, P16): mode commit (cmShip) shows the commit message (editable: Edit,
+   Done; an edit changes the key and drops a spoken approval) and the changed files, and on approval runs Ship's commit
+   part (shipRun(top, 0, 'commit')); its done state offers Push..., a card of its own (cmPush, mode push) that runs the
+   push part. Both check Ship's own refusals again at approval (novaShipBusy, a question on screen) and have no Stop.
+   Mode script (cmScript): a script Nova started at once, as a click in the menu does, shown already running. */
 const CM={x:null,seq:0,poll:0};
 const CM_MAX=500,CM_OUT=200,CM_LINE=300;
 const CM_TITLE={run:'Run a command',commit:'Commit',push:'Push',script:'Run a script'};
@@ -125,6 +130,7 @@ function cmOpen(x){
 /* the user approved (by: click, key or voice): checks the terminal again, then types the line. {ok} or {error} */
 async function cmApprove(by){
   const x=CM.x;if(!x||x.state!=='review'||x.busy)return{error:'No command waits for approval.'};
+  if(x.mode==='commit'||x.mode==='push')return cmShipGo(x,by);
   x.busy=true;
   try{
     let t=cmTile(x);
@@ -161,16 +167,16 @@ function cmCancel(by){
 }
 /* Stop: Ctrl+C into the terminal it runs in, from the user's click */
 function cmStop(){
-  const x=CM.x;if(!x||x.state!=='run'||x.mode!=='run')return false;
+  const x=CM.x;if(!x||!(x.state==='run'&&(x.mode==='run'||x.mode==='script')||x.state==='done'&&x.going))return false;
   const t=cmTile(x);if(!t?.sess||t.state==='dead')return false;
   try{t.sess.write('\x03');}catch{return false;}
-  x.stopped=true;cmLog('stopped',x.mode);
+  x.stopped=true;x.going=false;cmLog('stopped',x.mode);nsPaintSoon('command');
   return true;
 }
 /* Run again and Show it again: back to review with a new key, so only a new approval runs it */
 function cmAgain(){
-  const x=CM.x;if(!x||!['done','cancel','fail'].includes(x.state))return false;
-  Object.assign(x,{state:'review',key:x.base+'|'+(++CM.seq),by:null,out:[],ms:0,why:'',res:'',stopped:false});
+  const x=CM.x;if(!x||x.mode==='script'||!['done','cancel','fail'].includes(x.state))return false;
+  Object.assign(x,{state:'review',edit:false,key:x.base+'|'+(++CM.seq),by:null,out:[],ms:0,why:'',res:'',stopped:false});
   nsPaintSoon('command');
   return true;
 }
@@ -192,11 +198,13 @@ function cmDone(x){
 }
 /* the terminal's edges (setState, part 260): the idle edge after the command reads the output and ends the run */
 function cmEdge(t,prev,s){
-  const x=CM.x;if(!x||x.state!=='run'||x.mode!=='run'||t.wid!==x.wid)return;
+  const x=CM.x;if(!x||x.state!=='run'||(x.mode!=='run'&&x.mode!=='script')||t.wid!==x.wid)return;
+  /* a script's terminal: only what comes after Helm typed its line counts (the shell's own start comes before) */
+  if(x.mode==='script'&&!t.tf?.mark)return;
   if(s==='busy'){x.sawBusy=true;return;}
   /* read once xterm has parsed what came before the edge (an empty write's callback runs after it) */
   if(prev==='busy'&&s==='idle'){
-    const fin=()=>{if(CM.x!==x||x.state!=='run')return;cmRead();cmDone(x);};
+    const fin=()=>{if(CM.x!==x||x.state!=='run')return;cmRead();if(x.mode==='script')x.going=!cmPromptBack(t);cmDone(x);};
     try{t.term.write('',fin);}catch{fin();}
   }
 }
@@ -204,11 +212,120 @@ function cmEdge(t,prev,s){
    terminal that never went busy (it printed nothing at all) is done after 3 s */
 function cmTick(){
   const x=CM.x;if(!x||x.state!=='run'){clearInterval(CM.poll);CM.poll=0;return;}
-  if(x.mode!=='run')return;
+  if(x.mode==='commit'||x.mode==='push'){const o=cmShipOut(shipOf(x.top));if(o.join('\n')!==x.out.join('\n')){x.out=o;nsPaintSoon('command');}return;}
   const t=cmTile(x);
   if(!t||!tiles.includes(t)||t.state==='dead'){x.state='fail';x.res='The terminal closed.';x.ms=performance.now()-x.t0;clearInterval(CM.poll);CM.poll=0;cmLog('failed',x.mode);nsPaintSoon('command');return;}
   if(!document.hidden&&NS.chips.get('command')?.card)cmRead();
-  if(!x.sawBusy&&t.state==='idle'&&performance.now()-x.t0>=3000){cmRead();cmDone(x);}
+  if(x.mode==='run'&&!x.sawBusy&&t.state==='idle'&&performance.now()-x.t0>=3000){cmRead();cmDone(x);}
+}
+
+/* ---- Ship's two cards and a script's card (Task 4) ---- */
+const CM_MSG_MAX=2000;
+const cmAnd=l=>l.length>1?l.slice(0,-1).join(', ')+' and '+l[l.length-1]:l.join('');
+/* a commit message from the card: control, bidi and zero-width characters removed but the new lines, 2,000 characters
+   at most; '' when nothing is left (the first line would be empty) */
+function cmMsgClean(s){
+  s=String(s??'').replace(/\r\n?/g,'\n').replace(CM_STRIP,c=>c==='\n'?c:'').trim();
+  s=Array.from(s).slice(0,CM_MSG_MAX).join('').trim();
+  return s.split('\n')[0].trim()?s:'';
+}
+/* the editor's text: its text nodes, a line break (br, or a block an Enter made) as a new line */
+function cmEdText(el){
+  let o='';
+  const walk=n=>{for(const c of n.childNodes){if(c.nodeType===3)o+=c.data;else if(c.nodeName==='BR')o+='\n';else if(c.nodeType===1){if(o&&!o.endsWith('\n')&&/^(?:DIV|P)$/.test(c.nodeName))o+='\n';walk(c);}}};
+  walk(el);return o;
+}
+/* the user changed the message on the card: a new message and key; a spoken approval for the old one is dropped (P11) */
+function cmEdited(x,raw){
+  if(!x||x.mode!=='commit'||x.state!=='review')return;
+  const m=cmMsgClean(raw);if(m===x.msg)return;
+  const old=x.key;x.msg=m;x.key=x.base='ship|commit|'+x.top+'|'+m;x.edited=true;nvDropApr(old);
+}
+const cmHead=async top=>{const h=await shipGit.run(top,['rev-parse','HEAD'],10000);const v=String(h.out||'').trim().split('\n').pop().trim();return h.code===0&&/^[0-9a-f]{7,64}$/i.test(v)?v:'';};
+/* the changes a commit takes: git diff --numstat HEAD, then the untracked files as added (their lines counted for the
+   first 20) */
+async function cmFiles(top,r){
+  const out=[],rel=p=>String(p).slice(top.length).replace(/^[\\/]+/,'').replace(/\\/g,'/');
+  const d=await shipGit.run(top,['diff','--numstat','HEAD'],10000);
+  if(d.code===0)for(const l of String(d.out||'').replace(/\r/g,'').split('\n')){const m=/^(\d+|-)\t(\d+|-)\t(.+)$/.exec(l);if(m)out.push({f:m[3],a:m[1]==='-'?0:+m[1],d:m[2]==='-'?0:+m[2]});}
+  let n=0;
+  for(const c of r?repoChanges(r).filter(c=>c.st==='U'):[]){
+    let a=0;
+    if(n++<20)try{const f=await FS.load(c.path);if(f.kind==='text'&&f.text)a=f.text.split('\n').length-(f.text.endsWith('\n')?1:0);}catch{}
+    out.push({f:rel(c.path),a,d:0});
+  }
+  return out;
+}
+/* Ship's steps as the card shows them while and after they run: each step's title and result, a failed one's output */
+const CM_STW={ok:'done',warn:'done, with a warning',skip:'skipped',fail:'failed',run:'running'};
+const cmShipOut=s=>(s.steps||[]).filter(k=>k.st!=='pend').flatMap(k=>[k.t+': '+(CM_STW[k.st]||k.st),...(k.st==='fail'||k.st==='warn'?tailOf(k.out,6).split('\n').filter(Boolean).map(l=>'  '+l):[])]);
+const cmShipX=(mode,top,name,o)=>({id:'c'+(++CM.seq),mode,sess:NOVA.sess,wid:null,proj:false,cut:false,top,name,shell:'git',cwd:top,
+  wc:hashColor(name||''),line:'',msg:'',files:null,state:'review',out:[],t0:0,ms:0,by:null,res:'',why:'',edit:false,edited:false,...o});
+/* the commit card (mode commit): the message, the changed files, the commit part's steps; in review */
+async function cmShip(top,name,msg){
+  const r=REPOS.get(FS.norm(top)),tpl=shipSteps(top,'commit').map(k=>k.c),br=shipOf(top).br?.[0]||r?.branch||'';
+  const files=await cmFiles(top,r),key='ship|commit|'+top+'|'+msg;
+  const x=cmShipX('commit',top,name,{branch:br,tpl,msg,files,key,base:key,risk:{c:'ask',t:'Makes a commit'},note:'Commits on '+br+' only. Nothing is pushed.'});
+  cmOpen(x);return x;
+}
+/* the push card (mode push): the push part's steps, keyed on what HEAD is now; in review */
+async function cmPush(top,name,head){
+  head=head||await cmHead(top);
+  const r=REPOS.get(FS.norm(top)),tpl=shipSteps(top,'push').map(k=>k.c),brs=shipOf(top).br||[r?.branch||''];
+  const key='ship|push|'+top+'|'+head;
+  const x=cmShipX('push',top,name,{branch:brs[0]||'',brs,tpl,key,base:key,risk:{c:'warn',t:'Pushes to origin'},note:'Pushes '+cmAnd(brs)+' to origin.'});
+  cmOpen(x);return x;
+}
+/* Commit or Push approved: Ship's refusals again, then its part runs (no Stop: Ship's steps never stop half way) */
+function cmShipGo(x,by){
+  const no=why=>{x.why=why;toast(why,4000);cmLog('refused',x.mode);nsPaintSoon('command');return{error:why};};
+  let msg='';
+  if(x.mode==='commit'){
+    const ed=x.edit&&document.querySelector('.ns-card[data-kind="command"] [data-cm-msg]');
+    if(ed){const m=cmMsgClean(cmEdText(ed));
+      /* a spoken approval is for the message it was given for, never for one still being typed */
+      if(by==='voice'&&m!==x.msg)return{error:'The user changed the message on the card. They approve it there.'};
+      cmEdited(x,m);}
+    msg=cmMsgClean(x.msg);
+    if(!msg)return no('Type a commit message first.');
+  }
+  const busy=novaShipBusy(x.top,x.name);if(busy)return no(busy.error);
+  if(dialogOpen)return no(novaBusy);
+  x.why='';nvDropApr(x.key);x.by=by;nvApproved('command',by);
+  if(x.mode==='commit'){shipOf(x.top).msg=msg;x.msg=msg;x.edit=false;}
+  x.state='run';x.t0=performance.now();x.ms=0;x.out=[];
+  clearInterval(CM.poll);CM.poll=setInterval(cmTick,1000);
+  nsPaintSoon('command');
+  shipRun(x.top,0,x.mode).then(ok=>cmShipEnd(x,ok),()=>cmShipEnd(x,false));
+  return{ok:true};
+}
+function cmShipEnd(x,ok){
+  if(x.state!=='run')return;
+  const s=shipOf(x.top);x.ms=performance.now()-x.t0;x.out=cmShipOut(s);
+  if(ok){x.state='done';x.res=x.mode==='commit'?'Committed on '+x.branch+'. Not pushed.':'Pushed. '+(s.br||x.brs||[]).map(b=>b+' 0 0').join(', ');cmLog('finished',x.mode,x.ms);}
+  else{x.state='fail';x.res=(s.steps?.[s.i]?.t||'Ship')+' failed. Open Ship to see it.';cmLog('failed',x.mode);}
+  if(CM.x===x){clearInterval(CM.poll);CM.poll=0;}
+  nsPaintSoon('command');
+}
+/* a shell prompt on the cursor's line: the script ended (else it runs on, like a dev server) */
+function cmPromptBack(t){
+  const b=t?.term?.buffer.active;if(!b)return true;
+  const l=b.getLine(b.baseY+b.cursorY)?.translateToString(true)||'';
+  return /(?:^PS .*>|[>$#%])\s*$/.test(l.slice(0,b.cursorX+1).trimEnd()+' ');
+}
+/* a script Nova started (scripts run): the card shows it already running, never in review; only when the card is free
+   (no card, or one done, cancelled or failed). Answers the card or null */
+function cmScript(t,top,cmd){
+  const o=CM.x;if(o&&!['done','cancel','fail'].includes(o.state))return null;
+  if(!t)return null;
+  const line=cmClean(cmd)||'',name=baseName(top),r=projOf(top);
+  const x={id:'c'+(++CM.seq),mode:'script',sess:NOVA.sess,wid:t.wid,proj:false,cut:false,top,name,shell:shellBase(t.shellId)||'',cwd:t.cwd||top,
+    branch:r?.branch||'',wc:t.color||hashColor(name),line,msg:'',files:null,risk:cmRisk(line),
+    note:'Runs in a terminal in '+name+'. Scripts run at once, as a click in the menu does.',
+    state:'run',out:[],t0:performance.now(),ms:0,key:null,base:null,by:null,res:'',why:'',sawBusy:false,going:false};
+  cmOpen(x);
+  clearInterval(CM.poll);CM.poll=setInterval(cmTick,1000);
+  return x;
 }
 
 /* ---- what Nova does (show command) ---- */
@@ -272,7 +389,19 @@ function cmWire(b){
     else if(k==='no')cmCancel('click');
     else if(k==='stop')cmStop();
     else if(k==='again')cmAgain();
+    else if(k==='edit')cmEditToggle();
+    else if(k==='push'){const x=CM.x;if(x?.mode==='commit'&&x.state==='done')cmPush(x.top,x.name);}
+    else if(k==='ship'){const x=CM.x;if(x?.top)openShip(x.top);}
   });
+  /* typing in the message editor: the new message (and key) at once, so a spoken approval never outlives an edit */
+  b.addEventListener('input',e=>{const ed=e.target.closest?.('[data-cm-msg]');if(ed&&b.contains(ed))cmEdited(CM.x,cmEdText(ed));});
+}
+/* Edit / Done on the commit message */
+function cmEditToggle(){
+  const x=CM.x;if(!x||x.mode!=='commit'||x.state!=='review')return;
+  if(x.edit){const ed=document.querySelector('.ns-card[data-kind="command"] [data-cm-msg]');if(ed)cmEdited(x,cmEdText(ed));x.edit=false;}
+  else{x.edit=true;x.focusEd=true;}
+  nsPaintSoon('command');
 }
 /* the body is .ns-q inside .ns-pl (see_helm names its controls by their aria-label only; Nova never presses them,
    NOVA_PRESS_NEVER): the line, the folder and the output as text only */
@@ -280,6 +409,10 @@ function cmBody(b){
   b.classList.add('ns-q');cmWire(b);
   const x=CM.x;
   if(!x){b.replaceChildren(cmEl('p','ns-cm-note','No command yet.'));return;}
+  /* the message being typed keeps its caret: no rebuild while the editor has the keys and nothing else changed */
+  const sig=x.id+'|'+x.state+'|'+x.edit+'|'+(x.why||'');
+  if(x.edit&&b._cm===sig&&b.querySelector('[data-cm-msg]')?.contains(document.activeElement))return;
+  b._cm=sig;
   const had=b.contains(document.activeElement)?document.activeElement.dataset?.cm||'':null;
   const st=x.state,root=cmEl('div','ns-pl ns-cm');
   /* where: the window, the shell, the folder, the branch, the pill */
@@ -288,11 +421,30 @@ function cmBody(b){
   wh.append(win,cmEl('span','ns-cm-sh',x.shell||''),cmEl('code','',x.cwd,true));
   if(x.branch){const br=cmEl('span','ns-cm-br');br.innerHTML=CM_IC.branch;br.append(cmEl('bdi','',x.branch,true));wh.append(br);}
   wh.append(cmEl('span','ns-rk '+x.risk.c,x.risk.t));
-  root.append(wh,cmEl('div','ns-pl-h','The command'));
+  root.append(wh);
+  const ship=x.mode==='commit'||x.mode==='push';
+  if(x.mode==='commit'){
+    const h=cmEl('div','ns-pl-h','Commit message'),ed=x.edit&&st==='review';
+    if(st==='review'){const e=cmBtn('edit',ed?'Done':'Edit',ed?'Done':'Edit');e.classList.add('ns-cm-ed');h.append(e);}
+    const m=cmEl('pre','ns-cm-msg'+(ed?' ed':''),x.msg,true);m.dataset.cmMsg='';
+    if(ed){m.setAttribute('contenteditable','plaintext-only');m.spellcheck=false;m.setAttribute('aria-label','Commit message');}
+    const fs=x.files||[],A=fs.reduce((n,f)=>n+f.a,0),D=fs.reduce((n,f)=>n+f.d,0),mx=Math.max(1,...fs.map(f=>f.a+f.d));
+    const fh=cmEl('div','ns-pl-h','Changes');fh.append(cmEl('span','',fs.length+(fs.length===1?' file':' files')+', +'+A+' -'+D));
+    const ul=cmEl('ul','ns-cm-fs');
+    for(const f of fs.slice(0,50)){
+      const li=cmEl('li'),bar=cmEl('span','ns-cm-bar'),ia=cmEl('i','a'),id=cmEl('i','d');
+      ia.style.width=(f.a/mx*100).toFixed(1)+'%';id.style.width=(f.d/mx*100).toFixed(1)+'%';bar.append(ia,id);
+      li.append(cmEl('code','',f.f),bar,cmEl('b','a','+'+f.a),cmEl('b','d',f.d?'-'+f.d:''));ul.append(li);
+    }
+    if(fs.length>50)ul.append(cmEl('li','ns-cm-more','and '+(fs.length-50)+' more'));
+    root.append(h,m,fh,ul);
+  }
+  root.append(cmEl('div','ns-pl-h',ship?'Then it runs':'The command'));
   const blk=cmEl('div','ns-cm-blk'+(st==='review'?' live':''));
   const ps=cmPrompt(x);
   if(ps)blk.append(cmEl('span','ns-cm-ps',ps),' ');
-  blk.append(cmEl('b','',x.line,true));
+  if(ship){const bb=cmEl('b','',null,true);x.tpl.forEach((c,i)=>{if(i)bb.append(document.createElement('br'));bb.append(c.replace('\u2026',()=>x.msg));});blk.append(bb);}
+  else blk.append(cmEl('b','',x.line,true));
   root.append(blk);
   if(x.cut)root.append(cmEl('div','ns-cm-note warn ns-cm-cut','The command was cut to '+CM_MAX+' characters.'));
   root.append(cmEl('div','ns-cm-note'+(x.risk.c==='warn'?' warn':''),x.note));
@@ -301,23 +453,33 @@ function cmBody(b){
   out.append(oi);root.append(out);
   const ft=cmEl('div','ns-pl-ft');
   if(st==='review'){
-    ft.append(cmBtn('ok','Approve',CM_IC.ok+'<span>Approve</span>'+nvKb('Enter'),true),cmBtn('no','Cancel','<span>Cancel</span>'+nvKb('Esc')));
+    const ok=x.mode==='commit'?'Commit':x.mode==='push'?'Push':'Approve';
+    ft.append(cmBtn('ok',ok,CM_IC.ok+'<span>'+ok+'</span>'+nvKb('Enter'),true),cmBtn('no','Cancel','<span>Cancel</span>'+nvKb('Esc')));
     ft.insertAdjacentHTML('beforeend',NV_ONLY);
   }else if(st==='run'){
     const r=cmEl('span','ns-cm-run');r.innerHTML='<span class="ns-spin" aria-hidden="true"></span>';r.append('Running in ',cmEl('bdi','',x.name,true));
-    ft.append(r,cmBtn('stop','Stop','<span>Stop</span>'));
+    ft.append(r);
+    if(!ship)ft.append(cmBtn('stop','Stop','<span>Stop</span>'));
   }else if(st==='done'){
-    const r=cmEl('span','ns-pl-res ok');r.innerHTML=CM_IC.ok;r.append('Finished in '+Math.max(0,Math.round(x.ms/1000))+' s');
-    ft.append(r,cmBtn('again','Run again','<span>Run again</span>'));
+    const r=cmEl('span','ns-pl-res'+(x.going?'':' ok'));
+    if(x.going)r.append('It runs on in ',cmEl('bdi','',x.name,true),'.');
+    else{r.innerHTML=CM_IC.ok;r.append(ship?x.res:'Finished in '+Math.max(0,Math.round(x.ms/1000))+' s');}
+    ft.append(r);
+    if(x.mode==='commit')ft.append(cmBtn('push','Push...','<span>Push...</span>'));
+    else if(x.mode==='run')ft.append(cmBtn('again','Run again','<span>Run again</span>'));
+    else if(x.going)ft.append(cmBtn('stop','Stop','<span>Stop</span>'));
   }else if(st==='cancel'){
     ft.append(cmEl('span','ns-pl-res','Cancelled. Nothing ran.'),cmBtn('again','Show it again','<span>Show it again</span>'));
   }else{
-    ft.append(cmEl('span','ns-pl-res',x.res||x.why||'It did not run.'),cmBtn('again','Show it again','<span>Show it again</span>'));
+    ft.append(cmEl('span','ns-pl-res',x.res||x.why||'It did not run.'));
+    if(ship)ft.append(cmBtn('ship','Open Ship','<span>Open Ship</span>'));
+    else if(x.mode==='run')ft.append(cmBtn('again','Show it again','<span>Show it again</span>'));
   }
   root.append(ft);
   b.replaceChildren(root);
   oi.scrollTop=oi.scrollHeight;
   /* the keys stay on the card: the same button again, else the card itself */
+  if(x.focusEd){x.focusEd=false;const m=b.querySelector('[data-cm-msg]');if(m){m.focus({preventScroll:true});try{const g=getSelection(),rg=document.createRange();rg.selectNodeContents(m);rg.collapse(false);g.removeAllRanges();g.addRange(rg);}catch{}return;}}
   if(had!=null)(had&&b.querySelector(`[data-cm="${had}"]`)||b.closest('.ns-card'))?.focus({preventScroll:true});
 }
 

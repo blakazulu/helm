@@ -13,6 +13,7 @@ import { logFiles, sandboxLogs } from '../fixtures/paths';
  * shows, what the key holds and what Helm types, then Enter. At run time the terminal must still be a plain terminal,
  * alive, idle and not on the alternate screen. The output is read on idle edges (and once a second while it runs),
  * never per chunk. Rulings P13 to P15, P17, P21.
+ * A script run (scripts run, Task 4) opens the card already running, with no approval, when the card is free.
  * The tests record what the test terminal's session gets (t.__w); "swallow" terminals record only, so a command stays
  * running until the test ends it.
  */
@@ -476,6 +477,79 @@ bodies.push(['the output is read on idle edges, never per chunk', async (page, e
   } finally {
     await js(page, 'if(globalThis.__cr0)cmRead=__cr0;true');
     await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/* ---- scripts on the card (Task 4): a script run shows its card already running, no approval ---- */
+/** the scripts project: the sandbox's notes (app) or the demo's pixel-notes, with one script */
+async function scriptProj(page: Page, w: World, sandbox: string | undefined, scr: Record<string, string>) {
+  const json = JSON.stringify({ name: 'x', scripts: scr });
+  if (w === 'app') fs.writeFileSync(path.join(sandbox!, 'notes', 'package.json'), json);
+  else await js(page, `FILES['pixel-notes/package.json']=${JSON.stringify(json)};true`);
+  return w === 'app' ? 'notes' : 'pixel-notes';
+}
+const scripts = (page: Page, args: object, ctx = '{cancelled:false,t0:performance.now()}') =>
+  js<Ans>(page, `novaRunTool('scripts',${JSON.stringify(args)},${ctx})`);
+/** closes the terminals a script run opened */
+const closeScripts = (page: Page) => js(page, `(()=>{for(const t of tiles.filter(t=>t.svCmd))closeTile(t);return true})()`);
+
+bodies.push(['a script run opens the card already running, with no approval', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const name = await scriptProj(page, w, sandbox, { build: 'node -e "console.log(41+1)"' });
+    const r = await scripts(page, { action: 'run', project: name, script: 'build' });
+    // the answer is unchanged
+    expect(r).toEqual({ ok: true, said: `Started npm run build in ${name}.` });
+    expect(await js(page, 'CM.x.mode')).toBe('script');
+    expect(['run', 'done']).toContain(await state(page));
+    expect(await js(page, 'CM.x.key')).toBeNull();
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await expect(page.locator(`${CARD} .ns-cm-blk b`)).toHaveText('npm run build');
+    await expect(page.locator(`${CARD} .ns-cm-note`)).toHaveText(`Runs in a terminal in ${name}. Scripts run at once, as a click in the menu does.`);
+    // no Approve: it is no review card, and it did not take the focus
+    await expect(page.locator(OK)).toHaveCount(0);
+    expect(await js<boolean>(page, `!!document.activeElement?.closest?.('${CARD}')`)).toBe(false);
+    expect(await js(page, "NS_KINDS.command.meta()")).toBe('Run a script');
+    if (w === 'app') {
+      // done on the terminal's idle edge after the script; its output read from the terminal (never per chunk)
+      await expect.poll(() => state(page), { timeout: 30_000 }).toBe('done');
+      await expect.poll(() => js<string[]>(page, '(cmRead(),CM.x.out)'), { timeout: 15_000 }).toContain('42');
+    }
+    // inside a plan: no card
+    await reset(page);
+    await closeScripts(page);
+    const p = await scripts(page, { action: 'run', project: name, script: 'build' }, '{cancelled:false,t0:performance.now(),plan:{}}');
+    expect(p.ok, JSON.stringify(p)).toBe(true);
+    expect(await js(page, 'CM.x')).toBeNull();
+  } finally {
+    await reset(page);
+    await closeScripts(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a script run while a command waits for approval leaves that card alone', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const i = await newTerm(page, PROJ(w), true);
+    expect((await show(page, { command: 'git status' })).needs_approval).toBe(true);
+    const key = await js<string>(page, 'CM.x.key');
+    const name = await scriptProj(page, w, sandbox, { build: 'node -e "console.log(1)"' });
+    const r = await scripts(page, { action: 'run', project: name, script: 'build' });
+    expect(r).toEqual({ ok: true, said: `Started npm run build in ${name}.` });
+    // the command card is as it was: in review, its line, its key and its spoken approval
+    expect(await js(page, 'CM.x.mode')).toBe('run');
+    expect(await state(page)).toBe('review');
+    expect(await js(page, 'CM.x.line')).toBe('git status');
+    expect(await js(page, 'NAP.apr.key')).toBe(key);
+    expect(await writes(page, i)).toEqual([]);
+  } finally {
+    await reset(page);
+    await closeScripts(page);
   }
   expect(errors).toEqual([]);
 }]);

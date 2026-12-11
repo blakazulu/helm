@@ -569,7 +569,7 @@ function ndWords(name,a){
     case 'close_panel':return{label:'Close',arg:s(NOVA_PANELS[a.what]?.name||a.what)};
     case 'nova_settings':{const k=Object.keys(a);return{label:k.length?'Change Nova':"Read Nova's settings",arg:k.join(', ')};}
     case 'nova_usage':return{label:"Today's Gemini use",arg:''};
-    case 'ship':return{label:{run:'Ship: commit and push',hand:'Ship: hand to Claude'}[String(a.action??'').toLowerCase()]||'Ship: status',arg:s(a.project)};
+    case 'ship':return{label:{run:'Ship: commit',push:'Ship: push',hand:'Ship: hand to Claude'}[String(a.action??'').toLowerCase()]||'Ship: status',arg:s(a.project)};
     case 'scripts':return{label:{run:'Scripts: run',stop:'Scripts: stop',running:'Scripts: running',preview:'Scripts: preview'}[String(a.action??'').toLowerCase()]||'Scripts: list',arg:s([a.project,a.script].filter(Boolean).join(', '))};
     case 'media':{const w=Array.isArray(a.window)?a.window.join(', '):a.window;
       return{label:'Media: '+(novaStr(a.action).toLowerCase()||'play'),arg:s(w||a.to||(a.rate!=null?a.rate+'x':''))};}

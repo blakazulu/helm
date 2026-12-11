@@ -92,7 +92,11 @@ async function changelogRelease(top,v){
   /* compare links keep the project's own tag style (v1.2.3 or 1.2.3), taken from the link that is there */
   out=out.replace(/^\[Unreleased\]:[ \t]*(\S+)\/compare\/(\S+?)\.\.\.HEAD[ \t]*(?=\r?$)/mi,(m,base,from)=>{const pre=from.replace(/\d+\.\d+\.\d+.*$/,'');return `[Unreleased]: ${base}/compare/${pre}${v}...HEAD${nl}[${v}]: ${base}/compare/${from}...${pre}${v}`;});
   await FS.write(p,out);return{ok:true,msg:'CHANGELOG.md: [Unreleased] is now ['+v+'] - '+ymd()};
-}function shipSteps(top){
+}/* Ship's steps for a part (Nova's two cards, plan P3): 'commit' is the changelog check, fetch, the branch, the
+   convention's before step and the commit; 'push' is fetch, the branch, pull, push (and again), the merge, the second
+   push and the 0 0 check; 'all' (the sheet, Push all) is the whole list, as it always was */
+const SHIP_PART={commit:new Set(['log','fetch','branch','before','commit']),push:new Set(['fetch','branch','pull','push','push-again','merge','push2','verify'])};
+function shipSteps(top,part='all'){
   const r=REPOS.get(FS.norm(top)),conv=convFor(top),br=conv?.br.length?conv.br:[r?.branch||'main'],[b,b2]=br,g=(a,ms)=>shipGit.run(top,a,ms),s=shipOf(top);
   const ok=out=>({st:'ok',out}),warn=out=>({st:'warn',out}),fail=out=>({st:'fail',out}),skip=out=>({st:'skip',out});
   s.br=br;
@@ -166,18 +170,23 @@ async function changelogRelease(top,v){
   steps.push({id:'verify',t:'Verify 0 0',c:br.map(x=>`git rev-list --left-right --count origin/${x}...${x}`).join(' ; '),run:async()=>{
     const res=[];for(const x of br){const v=await g(['rev-list','--left-right','--count','origin/'+x+'...'+x]);const nums=(v.out||'').trim().split(/\s+/);res.push({x,ok:v.code===0&&nums[0]==='0'&&nums[1]==='0',n:v.code===0?nums.join(' '):'?'});}
     return res.every(z=>z.ok)?{st:'ok',out:'',zz:res.map(z=>z.x)}:fail(res.map(z=>z.x+': '+z.n).join('\n'));}});
-  return steps.map(x=>({...x,st:'pend',out:''}));
+  const keep=SHIP_PART[part];
+  return steps.filter(x=>!keep||keep.has(x.id)).map(x=>({...x,st:'pend',out:''}));
 }
-async function shipRun(top,from=0){
+/* runs a part's steps from `from` (Retry goes on with the same part); true when the part ran through */
+async function shipRun(top,from=0,part='all'){
   const s=shipOf(top);if(s.st==='running')return false;
-  if(from===0)s.steps=shipSteps(top);
-  s.st='running';s.done=null;s.mode='direct';shipMemo=null;ckPaint();log.info('ship','start',{steps:s.steps.length,from});
+  if(!SHIP_PART[part])part='all';
+  if(from===0){s.steps=shipSteps(top,part);s.part=part;}else part=s.part||'all';
+  s.st='running';s.done=null;s.mode='direct';shipMemo=null;ckPaint();log.info('ship','start',{steps:s.steps.length,from,part});
   for(let i=from;i<s.steps.length;i++){
     const k=s.steps[i];s.i=i;k.st='run';k.out='';k.hand=false;ckPaint();
     let r;try{r=await k.run();}catch(e){r={st:'fail',out:e?.message??String(e)};}
     k.st=r.st;k.out=r.out||'';k.zz=r.zz;k.hand=!!r.hand;log.info('ship','step',{step:k.id,result:r.st});ckPaint();
     if(r.st==='fail'){s.st='failed';shipMemo=null;ckPaint();refreshFor(top);toast(baseName(top)+': '+k.t+' failed');return false;}
   }
+  /* a commit alone is not shipped: back to ready with nothing to show as "Shipped" (Push is its own part) */
+  if(part==='commit'){s.st='ready';s.msg='';shipMemo=null;log.info('ship','done',{part});await refreshFor(top);shipMemo=null;ckPaint();toast(baseName(top)+' committed');return true;}
   /* back to ready: the checklist stays on show as "Shipped" until the project has something new to ship */
   s.st='ready';s.done={at:Date.now(),br:s.br,ahead:Infinity};s.msg='';shipMemo=null;log.info('ship','done',{branches:s.br.length});await refreshFor(top);{const r=REPOS.get(FS.norm(top));if(r&&s.done&&(r.statusAt||0)>=s.done.at){s.done.ahead=r.ahead||0;s.done.fresh=true;}}shipMemo=null;ckPaint();toast(baseName(top)+' shipped');return true;
 }
@@ -272,7 +281,7 @@ function shipClick(e){
   if(act==='pushall'){shipAll();return;}
   const top=SH.cur;if(top==='all')return;
   if(act==='ship'){if(SHIP_MODE.v==='agent'){closeShip();shipHand(top);return;}shipRun(top);}
-  else if(act==='retry'){const s=shipOf(top);if(s.st==='failed')shipRun(top,s.i);}
+  else if(act==='retry'){const s=shipOf(top);if(s.st==='failed')shipRun(top,s.i,s.part);}
   else if(act==='hand'){closeShip();shipHand(top);}
 }
 

@@ -9,13 +9,15 @@ import { REPO } from '../fixtures/paths';
 
 /**
  * Nova's flows (docs/superpowers/specs/2026-12-09-nova-uses-all-of-helm-design.md, piece 3): full tools for the
- * frequent flows. ship {action: status|run|hand, project?, message?}: status says what is left to push (one project,
- * or every project Ship lists); run without a message answers the changed files and the diff summary wrapped as
- * untrusted (novaUntrusted) and commits nothing; run with a message asks the user's spoken approval first ("I approve
- * pushing alpha"), reads the message back, and its key holds the message, so another message asks again (Review
- * Focus 2); hand asks first, then a Claude window gets Ship's request (SHIP_ASK). run and hand are app only. The
- * sandbox's alpha has no remote, so an approved run stops at its first git step and answers that error, never
- * committing. The tests call novaRunTool directly, as Rust's 'tool' event does, in the app and in the demo.
+ * frequent flows. ship {action: status|run|push|hand, project?, message?}: status says what is left to push (one
+ * project, or every project Ship lists); run without a message answers the changed files and the diff summary wrapped
+ * as untrusted (novaUntrusted) and commits nothing; run with a message opens the commit card (slice 5 of Nova's
+ * surface, part 7699: the message the user can edit, the files with their counts) and asks for "I approve committing
+ * alpha"; only the user's click, Enter on the card or the heard phrase commits, and nothing is pushed. push is its own
+ * card ("I approve pushing omega"). An edit on the card drops the spoken approval (P11). hand asks first, then a Claude
+ * window gets Ship's request (SHIP_ASK). run, push and hand are app only. The sandbox's alpha has no remote, so an
+ * approved commit stops at its fetch step; omega (made here) has a bare remote. The tests call novaRunTool directly, as
+ * Rust's 'tool' event does, in the app and in the demo.
  *
  * scripts {action: list|run|stop|running|preview, project?, script?}: list names every package.json script (the ones
  * that need shell quoting are marked, never started) and puts what each runs only inside an untrusted block; run
@@ -56,6 +58,35 @@ async function ready(page: Page) {
 async function fresh(page: Page, dir: string) {
   await js(page, `refreshFor(${JSON.stringify(dir)}).then(()=>true)`);
 }
+/* Nova's command card (part 7699): the commit and push cards */
+const CARD = '.ns-card[data-kind=command]';
+const OK = `${CARD} [data-cm="ok"]`;
+async function cardReset(page: Page) {
+  await js(page, `(()=>{clearInterval(CM.poll);CM.poll=0;CM.x=null;NAP.apr=null;NV.typedAt=-1e9;
+    const c=NS.chips.get('command');c?.card?.remove();c?.btn.remove();NS.chips.delete('command');
+    document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();return true})()`);
+}
+/** omega: a sandbox git project with a bare remote (made once), its first commit pushed */
+function omega(sandbox: string) {
+  const dir = path.join(sandbox, 'omega'), bare = path.join(sandbox, '.remotes', 'omega.git');
+  if (!fs.existsSync(path.join(dir, '.git'))) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(bare, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'a.txt'), 'a\n');
+    git(bare, 'init', '--quiet', '--bare', '--initial-branch=main');
+    git(dir, 'init', '--quiet', '--initial-branch=main');
+    for (const [k, v] of [['user.name', 'Helm E2E'], ['user.email', 'e2e@helm.invalid'], ['core.autocrlf', 'false'], ['commit.gpgsign', 'false']]) git(dir, 'config', k, v);
+    git(dir, 'add', '-A');
+    git(dir, 'commit', '--quiet', '--no-verify', '-m', 'first');
+    git(dir, 'remote', 'add', 'origin', bare);
+    git(dir, 'push', '--quiet', '-u', 'origin', 'main');
+  }
+  return { dir, bare };
+}
+const headOf = (bare: string) => git(bare, 'rev-parse', 'main').trim();
+async function addOmega(page: Page, dir: string) {
+  await js(page, `(async(d)=>{addRepo(d);await refreshFor(d);return true})(${JSON.stringify(dir)})`);
+}
 
 bodies.push(['ship status counts', async (page, errors, w, sandbox) => {
   await ready(page);
@@ -86,10 +117,11 @@ bodies.push(['ship status counts', async (page, errors, w, sandbox) => {
     expect(all.items!.some((l) => l.startsWith(top + ': '))).toBe(true);
     expect(all.count).toBe(await js<number>(page, 'shipList().length'));
   }
-  // a bad action names the three
-  expect((await ship(page, { action: 'deploy' })).error).toBe('Say status, run or hand.');
-  // What Nova did's words
-  expect(await js(page, `ndWords('ship',{action:'run',project:'alpha'})`)).toEqual({ label: 'Ship: commit and push', arg: 'alpha' });
+  // a bad action names the four
+  expect((await ship(page, { action: 'deploy' })).error).toBe('Say status, run, push or hand.');
+  // What Nova did's words: Ship: commit and Ship: push
+  expect(await js(page, `ndWords('ship',{action:'run',project:'alpha'})`)).toEqual({ label: 'Ship: commit', arg: 'alpha' });
+  expect(await js(page, `ndWords('ship',{action:'push',project:'alpha'})`)).toEqual({ label: 'Ship: push', arg: 'alpha' });
   expect((await js<{ label: string }>(page, `ndWords('ship',{action:'status'})`)).label).toBe('Ship: status');
   expect((await js<{ label: string }>(page, `ndWords('ship',{action:'hand',project:'alpha'})`)).label).toBe('Ship: hand to Claude');
   expect(errors).toEqual([]);
@@ -124,56 +156,238 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('ship run with a message asks first, reads the message back', async ({ app }) => {
+  test('ship run with a message opens the commit card and asks for "committing"', async ({ app }) => {
     const { page, sandbox } = app;
     await ready(page);
+    await cardReset(page);
     const alpha = path.join(sandbox, 'alpha');
+    await fresh(page, alpha);
     const before = commits(alpha);
     const r = await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' });
     expect(r.needs_approval, JSON.stringify(r)).toBe(true);
-    expect(r.phrase).toBe('I approve pushing alpha');
-    expect(r.said).toContain(`Commit alpha as 'Fix the login test' and push?`);
+    expect(r.phrase).toBe('I approve committing alpha');
+    expect(r.said).toBe('The commit message and the changes are on the card. Read the message back, then ask the user to approve it there or to say "I approve committing". Helm does not push.');
+    // the card: the message, the files with their counts, the commit part's steps; nothing ran
+    await expect(page.locator(CARD)).toHaveCount(1);
+    expect(await js(page, 'CM.x.mode')).toBe('commit');
+    expect(await js(page, 'CM.x.key')).toBe(`ship|commit|${alpha}|Fix the login test`);
+    await expect(page.locator(`${CARD} .ns-cm-msg`)).toHaveText('Fix the login test');
+    await expect(page.locator(`${CARD} .ns-cm-fs li`)).toHaveCount(2);
+    await expect(page.locator(`${CARD} .ns-cm-fs li`, { hasText: 'README.md' })).toContainText('+1');
+    await expect(page.locator(`${CARD} .ns-cm-fs li`, { hasText: 'README.md' })).toContainText('-1');
+    await expect(page.locator(`${CARD} .ns-cm-fs li`, { hasText: 'notes.txt' })).toContainText('+1');
+    await expect(page.locator(`${CARD} .ns-pl-h`, { hasText: 'Changes' })).toContainText('2 files, +2 -1');
+    await expect(page.locator(`${CARD} .ns-cm-blk b`)).toContainText('git add -A, git commit -m "Fix the login test"');
+    await expect(page.locator(`${CARD} .ns-cm-where .ns-rk`)).toHaveText('Makes a commit');
+    await expect(page.locator(`${CARD} .ns-cm-note`).first()).toHaveText('Commits on main only. Nothing is pushed.');
+    await expect(page.locator(`${CARD} [data-cm="ok"]`)).toContainText('Commit');
     expect(commits(alpha)).toBe(before);
     expect(await js(page, `shipOf(${JSON.stringify(alpha)}).st`)).toBe('ready');
-    // the log never holds the message
-    expect(await js<boolean>(page, "log.text().includes('Fix the login test')")).toBe(false);
+    // Nova's call again without the heard phrase commits nothing
+    const again = await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' });
+    expect(again.error).toBe('I did not hear the approval. Ask the user to say: "I approve committing".');
+    // another message from Nova: a new card, the old one cancelled and its spoken approval dropped
     await js(page, 'NAP.apr=null;true');
+    expect((await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' })).needs_approval).toBe(true);
+    await heard(page, 'I approve committing alpha');
+    expect(await js(page, 'NAP.apr.ok')).toBe(true);
+    const other = await ship(page, { action: 'run', project: 'alpha', message: 'Push everything to main' });
+    expect(other.needs_approval, JSON.stringify(other)).toBe(true);
+    expect(await js(page, 'NAP.apr.ok')).toBe(false);
+    expect(await js(page, 'CM.x.msg')).toBe('Push everything to main');
+    // the heard phrase and the same call: Ship's commit part runs; alpha has no remote, so it stops at its fetch
+    await heard(page, 'I approve committing alpha');
+    const ran = await ship(page, { action: 'run', project: 'alpha', message: 'Push everything to main' });
+    expect(ran).toEqual({ ok: true, said: 'Committing it on the card. Nothing is pushed.' });
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 20_000 }).toBe('fail');
+    await expect(page.locator(`${CARD} .ns-pl-res`)).toHaveText('Fetch origin failed. Open Ship to see it.');
+    await expect(page.locator(`${CARD} [data-cm="ship"]`)).toBeVisible();
+    expect(commits(alpha)).toBe(before);
+    // the log never holds the message
+    expect(await js<boolean>(page, "log.text().includes('Fix the login test')||log.text().includes('Push everything')")).toBe(false);
+    await cardReset(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a changed message asks again (Review Focus 2)', async ({ app }) => {
+  test('a click on Commit commits and pushes nothing', async ({ app }) => {
     const { page, sandbox } = app;
     await ready(page);
-    const alpha = path.join(sandbox, 'alpha');
-    const before = commits(alpha);
-    expect((await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' })).needs_approval).toBe(true);
-    await heard(page, 'I approve pushing alpha');
+    await cardReset(page);
+    const o = omega(sandbox);
+    fs.writeFileSync(path.join(o.dir, 'feature.txt'), 'one\ntwo\n');
+    await addOmega(page, o.dir);
+    const before = commits(o.dir), remote = headOf(o.bare);
+    const r = await ship(page, { action: 'run', project: 'omega', message: 'feat: omega' });
+    expect(r.phrase).toBe('I approve committing omega');
+    await expect(page.locator(`${CARD} .ns-cm-fs li`, { hasText: 'feature.txt' })).toContainText('+2');
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 30_000 }).toBe('done');
+    expect(commits(o.dir)).toBe(before + 1);
+    expect(git(o.dir, 'log', '-1', '--format=%s').trim()).toBe('feat: omega');
+    // origin untouched
+    expect(headOf(o.bare)).toBe(remote);
+    await expect(page.locator(`${CARD} .ns-pl-res`)).toHaveText('Committed on main. Not pushed.');
+    await expect(page.locator(`${CARD} [data-cm="push"]`)).toHaveText('Push...');
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    // Nova's call after the click runs nothing again
+    expect(await ship(page, { action: 'run', project: 'omega', message: 'feat: omega' })).toEqual({ ok: true, said: 'The user approved it on the card. It runs there.' });
+    expect(commits(o.dir)).toBe(before + 1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Push... opens the push card; approving pushes', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    const o = omega(sandbox);
+    expect(await js(page, 'CM.x?.mode')).toBe('commit');
+    await page.locator(`${CARD} [data-cm="push"]`).click();
+    await expect.poll(() => js(page, 'CM.x.mode')).toBe('push');
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    expect(await js(page, 'CM.x.key')).toBe(`ship|push|${o.dir}|${git(o.dir, 'rev-parse', 'HEAD').trim()}`);
+    await expect(page.locator(`${CARD} .ns-cm-where .ns-rk`)).toHaveText('Pushes to origin');
+    await expect(page.locator(`${CARD} .ns-cm-note`).first()).toHaveText('Pushes main to origin.');
+    await expect(page.locator(`${CARD} .ns-cm-blk b`)).toContainText('git push origin main');
+    await expect(page.locator(OK)).toContainText('Push');
+    expect(headOf(o.bare)).not.toBe(git(o.dir, 'rev-parse', 'HEAD').trim());
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 60_000 }).toBe('done');
+    expect(git(o.dir, 'rev-list', '--left-right', '--count', 'origin/main...main').trim().split(/\s+/)).toEqual(['0', '0']);
+    expect(headOf(o.bare)).toBe(git(o.dir, 'rev-parse', 'HEAD').trim());
+    await expect(page.locator(`${CARD} .ns-pl-res`)).toHaveText('Pushed. main 0 0');
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('ship push with nothing committed says so', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    const o = omega(sandbox);
+    await fresh(page, o.dir);
+    expect(await ship(page, { action: 'push', project: 'omega' })).toEqual({ ok: true, said: 'omega: nothing to push.' });
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('ship push with uncommitted changes refuses; committed, it asks for "pushing"', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    await cardReset(page);
+    const o = omega(sandbox);
+    fs.writeFileSync(path.join(o.dir, 'loose.txt'), 'loose\n');
+    await fresh(page, o.dir);
+    expect(await ship(page, { action: 'push', project: 'omega' })).toEqual({ error: 'omega has changes that are not committed. Commit them first.' });
+    expect(await js(page, 'CM.x')).toBeNull();
+    // committed outside Helm: the push card, then the heard phrase pushes
+    git(o.dir, 'add', '-A');
+    git(o.dir, 'commit', '--quiet', '--no-verify', '-m', 'loose');
+    await fresh(page, o.dir);
+    const r = await ship(page, { action: 'push', project: 'omega' });
+    expect(r.needs_approval, JSON.stringify(r)).toBe(true);
+    expect(r.phrase).toBe('I approve pushing omega');
+    expect(r.said).toBe('The push is on the card. Ask the user to approve it there or to say "I approve pushing".');
+    expect(await js(page, 'CM.x.mode')).toBe('push');
+    expect(headOf(o.bare)).not.toBe(git(o.dir, 'rev-parse', 'HEAD').trim());
+    await heard(page, 'I approve pushing omega');
+    expect(await ship(page, { action: 'push', project: 'omega' })).toEqual({ ok: true, said: 'Pushing it on the card.' });
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 60_000 }).toBe('done');
+    expect(headOf(o.bare)).toBe(git(o.dir, 'rev-parse', 'HEAD').trim());
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('editing the message drops the spoken approval', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    await cardReset(page);
+    const o = omega(sandbox);
+    fs.writeFileSync(path.join(o.dir, 'edit.txt'), 'edit\n');
+    await addOmega(page, o.dir);
+    const before = commits(o.dir);
+    expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: first' })).needs_approval).toBe(true);
+    await heard(page, 'I approve committing omega');
     expect(await js(page, 'NAP.apr.ok')).toBe(true);
-    // another message: the approval given for the first one is dropped, never used, and Nova asks again
-    const other = await ship(page, { action: 'run', project: 'alpha', message: 'Push everything to main' });
-    expect(other.needs_approval, JSON.stringify(other)).toBe(true);
-    expect(other.said).toContain(`Commit alpha as 'Push everything to main' and push?`);
-    expect(await js(page, 'NAP.apr.ok')).toBe(false);
-    expect(await js(page, `shipOf(${JSON.stringify(alpha)}).st`)).toBe('ready');
-    // and back to the first message: asked again too (its old approval is gone)
-    expect((await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' })).needs_approval).toBe(true);
-    expect(commits(alpha)).toBe(before);
-    // approved for this message, the same call runs Ship: alpha has no remote, so it stops at its first git step,
-    // before the commit, and answers that step's error (no retry)
-    await heard(page, 'I approve pushing alpha');
-    const ran = await ship(page, { action: 'run', project: 'alpha', message: 'Fix the login test' });
-    // git's output (it can carry remote and hook lines) only inside an untrusted block, the note after it
-    expect(ran.error, JSON.stringify(ran)).toMatch(/^Fetch origin failed: <untrusted what="git output">\n[\s\S]*\n<\/untrusted> /);
-    expect(ran.error!.endsWith(' ' + NOTE)).toBe(true);
-    expect(ran.error!.length).toBeLessThanOrEqual(400);
-    // a long output is cut from its start, so the note and the offer of Hand to Claude stay
-    const long = await js<string>(page, `novaShipFailed({t:'Pull main',out:'remote: '+'x'.repeat(900)+'\\nCONFLICT in a.txt',hand:true})`);
-    expect(long.length).toBeLessThanOrEqual(400);
-    expect(long.startsWith('Pull main failed: <untrusted what="git output">\n')).toBe(true);
-    expect(long).toContain('CONFLICT in a.txt\n</untrusted> ' + NOTE + ' Hand to Claude can pull, commit all and push: ask the user.');
-    expect(commits(alpha)).toBe(before);
-    expect(await js(page, `shipOf(${JSON.stringify(alpha)}).st`)).toBe('failed');
-    expect(await js<boolean>(page, "log.text().includes('Fix the login test')")).toBe(false);
+    await page.locator(`${CARD} [data-cm="edit"]`).click();
+    const ed = page.locator(`${CARD} [data-cm-msg]`);
+    await expect(ed).toHaveAttribute('contenteditable', 'plaintext-only');
+    await expect(ed).toBeFocused();
+    await page.keyboard.type(' and more');
+    // the edit dropped the approval at once
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    await page.locator(`${CARD} [data-cm="edit"]`).click();
+    expect(await js(page, 'CM.x.msg')).toBe('feat: first and more');
+    expect(await js(page, 'CM.x.key')).toBe(`ship|commit|${o.dir}|feat: first and more`);
+    // Nova's call for the old message: the user changed it, they approve it there
+    expect(await ship(page, { action: 'run', project: 'omega', message: 'feat: first' })).toEqual({ error: 'The user changed the message on the card. They approve it there.' });
+    expect(commits(o.dir)).toBe(before);
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 30_000 }).toBe('done');
+    expect(git(o.dir, 'log', '-1', '--format=%s').trim()).toBe('feat: first and more');
+    expect(commits(o.dir)).toBe(before + 1);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Enter in the message editor types a new line', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    await cardReset(page);
+    const o = omega(sandbox);
+    fs.writeFileSync(path.join(o.dir, 'enter.txt'), 'enter\n');
+    await addOmega(page, o.dir);
+    const before = commits(o.dir);
+    expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: enter' })).needs_approval).toBe(true);
+    await page.locator(`${CARD} [data-cm="edit"]`).click();
+    await expect(page.locator(`${CARD} [data-cm-msg]`)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('The body line.');
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    expect(commits(o.dir)).toBe(before);
+    expect(await js(page, 'CM.x.msg')).toBe('feat: enter\n\nThe body line.');
+    // Done; then an empty message refuses
+    await page.locator(`${CARD} [data-cm="edit"]`).click();
+    await expect(page.locator(`${CARD} .ns-cm-msg`)).toHaveText('feat: enter\n\nThe body line.');
+    await page.locator(`${CARD} [data-cm="edit"]`).click();
+    await expect(page.locator(`${CARD} [data-cm-msg]`)).toBeFocused();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.press('Delete');
+    await page.locator(OK).click();
+    await expect(page.locator(`${CARD} .ns-cm-note.warn`)).toHaveText('Type a commit message first.');
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    expect(commits(o.dir)).toBe(before);
+    await page.locator(`${CARD} [data-cm="no"]`).click();
+    expect(await js(page, 'CM.x.state')).toBe('cancel');
+    fs.rmSync(path.join(o.dir, 'enter.txt'), { force: true });
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('Commit waits for a working Claude window as Ship does', async ({ app }) => {
+    test.setTimeout(120_000);
+    const { page, sandbox } = app;
+    await ready(page);
+    await cardReset(page);
+    const o = omega(sandbox);
+    fs.writeFileSync(path.join(o.dir, 'wait.txt'), 'wait\n');
+    await addOmega(page, o.dir);
+    const before = commits(o.dir);
+    expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: wait' })).needs_approval).toBe(true);
+    // a Claude window starts working in omega while the card waits
+    const log = path.join(sandbox, '.helm-e2e', 'fake-omega.jsonl');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    const fake = path.join(REPO, 'e2e', 'fixtures', 'fake-claude.mjs');
+    await js(page, `store.set('canvas-terminal-agent-cmd',${JSON.stringify(`$env:FAKE_CLAUDE_LOG='${log.replace(/'/g, "''")}'; $env:FAKE_CLAUDE_SCENARIO='stubborn'; node '${fake}'`)})`);
+    const a = await js<number>(page, `(openAgent(${JSON.stringify(o.dir)},{cmd:CK.agentCmd()}),tiles.filter(t=>t.kind==='agent').length-1)`);
+    const ag = `tiles.filter(t=>t.kind==='agent')[${a}]`;
+    await expect.poll(() => js(page, `${ag}.ag?.st`), { timeout: 30_000 }).toBe('idle');
+    await js(page, `${ag}.term.input('work\\r')`);
+    await expect.poll(() => js(page, `${ag}.ag?.st`), { timeout: 15_000 }).toBe('working');
+    await js(page, `nsOpen('command')`);
+    await page.locator(OK).click();
+    await expect(page.locator(`${CARD} .ns-cm-note.warn`)).toHaveText('A Claude window is working in omega. Ship waits until it finishes.');
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    expect(commits(o.dir)).toBe(before);
+    // and Nova's own run call refuses too
+    expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: wait' })).error).toBe('A Claude window is working in omega. Ship waits until it finishes.');
+    expect(commits(o.dir)).toBe(before);
+    await cardReset(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -243,14 +457,27 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
 test.describe('Nova flows: ship (demo)', { tag: ['@demo', '@nova', '@ship'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
-  test('ship run and hand are app only', async ({ preview }) => {
+  test('ship run, push and hand are app only', async ({ preview }) => {
     const { page } = preview;
     await ready(page);
     const top = await js<string>(page, 'baseName([...REPOS.values()][0].top)');
-    for (const args of [{ action: 'run', project: top }, { action: 'run', project: top, message: 'x' }, { action: 'hand', project: top }]) {
+    for (const args of [{ action: 'run', project: top }, { action: 'run', project: top, message: 'x' }, { action: 'push', project: top }, { action: 'hand', project: top }]) {
       expect(await ship(page, args), JSON.stringify(args)).toEqual({ error: 'Only in the Helm app.' });
     }
     expect(await js(page, 'NAP.apr')).toBeNull();
+    expect(await js(page, 'CM.x')).toBeNull();
+    expect(preview.consoleErrors).toEqual([]);
+  });
+
+  test("ship's sheet still runs everything in one go; Nova's cards run its two parts", async ({ preview }) => {
+    const { page } = preview;
+    await ready(page);
+    const ids = (part?: string) => js<string[]>(page, `shipSteps(dfull('nebula-app')${part ? `,'${part}'` : ''}).map(k=>k.id)`);
+    const all = ['log', 'fetch', 'branch', 'commit', 'pull', 'push', 'merge', 'push2', 'verify'];
+    expect(await ids()).toEqual(all);
+    expect(await ids('all')).toEqual(all);
+    expect(await ids('commit')).toEqual(['log', 'fetch', 'branch', 'commit']);
+    expect(await ids('push')).toEqual(['fetch', 'branch', 'pull', 'push', 'merge', 'push2', 'verify']);
     expect(preview.consoleErrors).toEqual([]);
   });
 });
