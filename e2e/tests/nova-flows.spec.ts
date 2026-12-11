@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { expect, test } from '../fixtures';
+import { expect, test, typeText } from '../fixtures';
 import { mediaFiles } from '../fixtures/media';
 import { REPO } from '../fixtures/paths';
 
@@ -293,6 +293,65 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     expect(app.consoleErrors).toEqual([]);
   });
 
+  test('the commit card checks the changes again at approval: a new file refuses, nothing is committed', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    await cardReset(page);
+    const o = omega(sandbox);
+    fs.writeFileSync(path.join(o.dir, 'shown.txt'), 'shown\n');
+    await addOmega(page, o.dir);
+    const before = commits(o.dir);
+    expect((await ship(page, { action: 'run', project: 'omega', message: 'feat: checked' })).needs_approval).toBe(true);
+    await expect(page.locator(`${CARD} .ns-cm-fs li`)).toHaveCount(1);
+    // a file the card never showed, written after it opened
+    fs.writeFileSync(path.join(o.dir, 'sneaked.txt'), 'sneaked\n');
+    await page.locator(OK).click();
+    await expect(page.locator(`${CARD} .ns-cm-note.warn`)).toHaveText('The changes are different now. Check them again.');
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    expect(commits(o.dir)).toBe(before);
+    // the card shows them now; a second click commits what it shows
+    await expect(page.locator(`${CARD} .ns-cm-fs li`)).toHaveCount(2);
+    await expect(page.locator(`${CARD} .ns-cm-fs li`, { hasText: 'sneaked.txt' })).toHaveCount(1);
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 30_000 }).toBe('done');
+    expect(commits(o.dir)).toBe(before + 1);
+    expect(git(o.dir, 'show', '--name-only', '--format=', 'HEAD').trim().split(/\r?\n/).sort()).toEqual(['shown.txt', 'sneaked.txt']);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
+  test('the push card checks HEAD again at approval: a newer commit refuses, nothing is pushed', async ({ app }) => {
+    const { page, sandbox } = app;
+    await ready(page);
+    await cardReset(page);
+    const o = omega(sandbox);
+    // the commit above is not pushed yet: the push card for it
+    await fresh(page, o.dir);
+    const r = await ship(page, { action: 'push', project: 'omega' });
+    expect(r.needs_approval, JSON.stringify(r)).toBe(true);
+    const drawn = git(o.dir, 'rev-parse', 'HEAD').trim(), remote = headOf(o.bare);
+    expect(await js(page, 'CM.x.key')).toBe(`ship|push|${o.dir}|${drawn}`);
+    await heard(page, 'I approve pushing omega');
+    // a second commit after the card opened
+    fs.writeFileSync(path.join(o.dir, 'later.txt'), 'later\n');
+    git(o.dir, 'add', '-A');
+    git(o.dir, 'commit', '--quiet', '--no-verify', '-m', 'later');
+    const now = git(o.dir, 'rev-parse', 'HEAD').trim();
+    await page.locator(OK).click();
+    await expect(page.locator(`${CARD} .ns-cm-note.warn`, { hasText: 'New commits' })).toHaveText('New commits came in since this card opened. Check the card, then approve it again.');
+    expect(await js(page, 'CM.x.state')).toBe('review');
+    expect(headOf(o.bare)).toBe(remote);
+    // re-drawn on the new HEAD; the spoken approval for the old one is gone, so Nova's call asks again
+    expect(await js(page, 'CM.x.key')).toBe(`ship|push|${o.dir}|${now}`);
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    const again = await ship(page, { action: 'push', project: 'omega' });
+    expect(again.needs_approval, JSON.stringify(again)).toBe(true);
+    expect(headOf(o.bare)).toBe(remote);
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, 'CM.x.state'), { timeout: 60_000 }).toBe('done');
+    expect(headOf(o.bare)).toBe(now);
+    expect(app.consoleErrors).toEqual([]);
+  });
+
   test('editing the message drops the spoken approval', async ({ app }) => {
     const { page, sandbox } = app;
     await ready(page);
@@ -308,7 +367,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     const ed = page.locator(`${CARD} [data-cm-msg]`);
     await expect(ed).toHaveAttribute('contenteditable', 'plaintext-only');
     await expect(ed).toBeFocused();
-    await page.keyboard.type(' and more');
+    await typeText(page, ' and more');
     // the edit dropped the approval at once
     expect(await js(page, 'NAP.apr')).toBeNull();
     await page.locator(`${CARD} [data-cm="edit"]`).click();
@@ -338,7 +397,7 @@ test.describe('Nova flows: ship (app)', { tag: ['@app', '@nova', '@ship'] }, () 
     await expect(page.locator(`${CARD} [data-cm-msg]`)).toBeFocused();
     await page.keyboard.press('Enter');
     await page.keyboard.press('Enter');
-    await page.keyboard.type('The body line.');
+    await typeText(page, 'The body line.');
     expect(await js(page, 'CM.x.state')).toBe('review');
     expect(commits(o.dir)).toBe(before);
     expect(await js(page, 'CM.x.msg')).toBe('feat: enter\n\nThe body line.');
@@ -669,11 +728,13 @@ sbodies.push(['scripts stop asks first', async (page, errors, w, sandbox) => {
 }]);
 
 test.describe('Nova flows: scripts (app)', { tag: ['@app', '@nova', '@devservers'] }, () => {
+  test.afterEach(async ({ app }) => { await cardReset(app.page); });
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of sbodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
 test.describe('Nova flows: scripts (demo)', { tag: ['@demo', '@nova', '@devservers'] }, () => {
+  test.afterEach(async ({ preview }) => { await cardReset(preview.page); });
   for (const [name, body] of sbodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 
   test('scripts preview opens the preview window', async ({ preview }) => {
@@ -864,10 +925,14 @@ mbodies.push(['helm_action file.play still runs, by id', async (page, errors) =>
 }]);
 
 test.describe('Nova flows: media (app)', { tag: ['@app', '@nova', '@media'] }, () => {
+  // a command card left by the ship or scripts tests never covers the media windows
+  test.beforeEach(async ({ app }) => { await cardReset(app.page); });
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of mbodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app', app.sandbox));
 });
 
 test.describe('Nova flows: media (demo)', { tag: ['@demo', '@nova', '@media'] }, () => {
+  // a command card left by the ship or scripts tests never covers the media windows
+  test.beforeEach(async ({ preview }) => { await cardReset(preview.page); });
   for (const [name, body] of mbodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo', ''));
 });

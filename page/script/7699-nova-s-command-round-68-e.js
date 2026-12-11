@@ -216,16 +216,25 @@ function cmTick(){
   const t=cmTile(x);
   if(!t||!tiles.includes(t)||t.state==='dead'){x.state='fail';x.res='The terminal closed.';x.ms=performance.now()-x.t0;clearInterval(CM.poll);CM.poll=0;cmLog('failed',x.mode);nsPaintSoon('command');return;}
   if(!document.hidden&&NS.chips.get('command')?.card)cmRead();
-  if(x.mode==='run'&&!x.sawBusy&&t.state==='idle'&&performance.now()-x.t0>=3000){cmRead();cmDone(x);}
+  const el=performance.now()-x.t0;
+  if(x.mode==='run'&&!x.sawBusy&&t.state==='idle'&&el>=3000){cmRead();cmDone(x);}
+  /* a script: quiet since Helm typed it (3 s) ends by the prompt; one still going after CM_SCRIPT_MS stops the poll
+     (it runs on in its terminal, Stop stays) */
+  else if(x.mode==='script'){
+    if(t.tf?.mark&&!x.sawBusy&&t.state==='idle'&&el>=3000){cmRead();x.going=!cmPromptBack(t);cmDone(x);}
+    else if(el>=CM_SCRIPT_MS){cmRead();x.going=true;cmDone(x);}
+  }
 }
 
 /* ---- Ship's two cards and a script's card (Task 4) ---- */
-const CM_MSG_MAX=2000;
+const CM_MSG_MAX=2000,CM_SCRIPT_MS=60000;
+const CM_NEWHEAD='New commits came in since this card opened. Check the card, then approve it again.';
+const CM_NEWFILES='The changes are different now. Check them again.';
 const cmAnd=l=>l.length>1?l.slice(0,-1).join(', ')+' and '+l[l.length-1]:l.join('');
 /* a commit message from the card: control, bidi and zero-width characters removed but the new lines, 2,000 characters
    at most; '' when nothing is left (the first line would be empty) */
 function cmMsgClean(s){
-  s=String(s??'').replace(/\r\n?/g,'\n').replace(CM_STRIP,c=>c==='\n'?c:'').trim();
+  s=String(s??'').replace(/\r\n?/g,'\n').replace(CM_STRIP,c=>c==='\n'?c:'').replace(/[\u2028\u2029]/g,'').trim();
   s=Array.from(s).slice(0,CM_MSG_MAX).join('').trim();
   return s.split('\n')[0].trim()?s:'';
 }
@@ -273,11 +282,19 @@ async function cmPush(top,name,head){
   head=head||await cmHead(top);
   const r=REPOS.get(FS.norm(top)),tpl=shipSteps(top,'push').map(k=>k.c),brs=shipOf(top).br||[r?.branch||''];
   const key='ship|push|'+top+'|'+head;
-  const x=cmShipX('push',top,name,{branch:brs[0]||'',brs,tpl,key,base:key,risk:{c:'warn',t:'Pushes to origin'},note:'Pushes '+cmAnd(brs)+' to origin.'});
+  const x=cmShipX('push',top,name,{branch:brs[0]||'',brs,tpl,key,head,base:key,risk:{c:'warn',t:'Pushes to origin'},note:'Pushes '+cmAnd(brs)+' to origin.'});
   cmOpen(x);return x;
 }
-/* Commit or Push approved: Ship's refusals again, then its part runs (no Stop: Ship's steps never stop half way) */
-function cmShipGo(x,by){
+/* the paths a card's file list names, sorted (what the commit takes) */
+const cmPaths=fs=>(fs||[]).map(f=>f.f).sort().join('\n');
+/* Commit or Push approved: what the card showed is checked again (the push: HEAD; the commit: the changed files, as
+   git add -A takes them all), then Ship's refusals, then its part runs (no Stop: Ship's steps never stop half way) */
+async function cmShipGo(x,by){
+  if(x.busy)return{error:'No command waits for approval.'};
+  x.busy=true;
+  try{return await cmShipGo2(x,by);}finally{x.busy=false;}
+}
+async function cmShipGo2(x,by){
   const no=why=>{x.why=why;toast(why,4000);cmLog('refused',x.mode);nsPaintSoon('command');return{error:why};};
   let msg='';
   if(x.mode==='commit'){
@@ -288,6 +305,19 @@ function cmShipGo(x,by){
       cmEdited(x,m);}
     msg=cmMsgClean(x.msg);
     if(!msg)return no('Type a commit message first.');
+  }
+  /* the world as of now: a commit takes every change (git add -A), a push every commit; either differs from what the
+     card shows: the card shows it now and waits for a new approval, nothing runs */
+  if(REAL)await refreshFor(x.top).catch(()=>{});
+  if(CM.x!==x||x.state!=='review')return{error:'No command waits for approval.'};
+  if(x.mode==='commit'){
+    const fs=await cmFiles(x.top,REPOS.get(FS.norm(x.top)));
+    if(CM.x!==x||x.state!=='review')return{error:'No command waits for approval.'};
+    if(cmPaths(fs)!==cmPaths(x.files)){x.files=fs;nvDropApr(x.key);return no(CM_NEWFILES);}
+  }else{
+    const h=await cmHead(x.top);
+    if(CM.x!==x||x.state!=='review')return{error:'No command waits for approval.'};
+    if(h!==x.head){const old=x.key;x.head=h;x.key=x.base='ship|push|'+x.top+'|'+h;nvDropApr(old);return no(CM_NEWHEAD);}
   }
   const busy=novaShipBusy(x.top,x.name);if(busy)return no(busy.error);
   if(dialogOpen)return no(novaBusy);
