@@ -55,7 +55,12 @@ function demoAgent(cwd,cols,rows,sh,cmd,resumed){
       if(mode==='working'){if(d==='\x03'||d==='\x1b'){timers.forEach(x=>{clearTimeout(x);clearInterval(x);});say(C('#FF453A','  ⎿  Interrupted by user'),'');idle();}return;}
       if(d.startsWith('\x1b'))return;
       for(const ch of d){
-        if(ch==='\r'){const a=input.trim();input='';if(!a){draw();continue;}if(after){const f=after;after=null;say(C(CLAUDE,'❯ ')+a,'');f(a);}else start(a);}
+        if(ch==='\r'){const a=input.trim();input='';if(!a){draw();continue;}
+          /* /model <alias> and /effort <level> as Claude Code takes them: one line, still idle, the row's reading follows */
+          const sl=/^\/(model|effort)\s+(\w+)$/.exec(a),v=sl&&sl[2].toLowerCase();
+          if(sl&&(sl[1]==='model'?['haiku','sonnet','opus','fable']:['low','medium','high','xhigh','max']).includes(v)){
+            say(C(CLAUDE,'❯ ')+a,'  ⎿  '+(sl[1]==='model'?'Set model to '+v[0].toUpperCase()+v.slice(1):'Set effort level to '+v),'');draw();s.slash?.(sl[1],v);continue;}
+          if(after){const f=after;after=null;say(C(CLAUDE,'❯ ')+a,'');f(a);}else start(a);}
         else if(ch==='\x7f'||ch==='\b'){input=input.slice(0,-1);draw();}
         else if(ch==='\x03'){input='';draw();}
         else if(ch>=' '){input+=ch;draw();}

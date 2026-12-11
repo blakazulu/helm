@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Ask Nova which model and effort a Claude window runs, or to switch it ("switch dagi to Opus, high effort"): she types /model and then /effort into that window only while Claude is idle at an empty input box (never while it works, asks something, shows a menu, has text typed, Talk dictates or her instructions are still going in), says that Claude Code also keeps it as your default for new sessions (max effort lasts for that session only), and says so when Helm did not see the change in the window's status row. If Claude asks something after /model, she stops and leaves the answer to you. The demo's Claude takes /model and /effort too.
 - Nova answers "how much of my 5-hour limit is left?" from Claude's own limits: the 5-hour and 7-day percent used and left and when each starts over, from the reading Helm's Claude status rows already take (the tool `claude_usage`). It says why when Helm has no reading, how old the reading is, and when a window has started over. Voice only; Gemini's own use stays "today's Gemini use".
 - Helm's status row now keeps Claude's effort level (low, medium, high, xhigh or max) from Claude Code's status line, ready for Nova to read and change it. Nothing shows yet.
 - The demo's talk with Nova now ends with "Open Claude in nebula-app, ask it to tidy the rate limiter, and tell me when it is done": Nova opens the demo's Claude and its Task card follows it from sent to working, to its question, to done.

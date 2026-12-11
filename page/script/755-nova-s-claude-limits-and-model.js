@@ -31,3 +31,111 @@ Object.assign(NOVA_MAP,{
     decl:{description:"Claude's 5-hour and 7-day usage limits (the user's Claude plan, not Gemini): how much is used and left, and when each starts over. From Helm's status rows.",
       parameters:{type:'object',properties:{}}},
     run:()=>cluSay()}});
+/* ---- a Claude window's model and effort (Task 3) ----
+   helm_tool claude_model: with neither model nor effort it reads them from the window's status reading (t.sl); else it
+   types the fixed lines '/model <alias>' and then '/effort <level>' into that window, built only from CLM_MODELS and
+   CLM_EFFORTS (checked here, not only by the schema), and only through novaClaudeReady + novaType: an idle window at its
+   input box with nothing in it, no dictation (t.mic), no hand-off task still typing there and no other switch running
+   (t.clmOn). No queue: a busy window refuses. A menu before Enter leaves the line unsent; a question after a line stops
+   the rest (only the user answers Claude). After each line it watches t.sl for a newer reading with the asked model
+   family or level (clmSeen); not seen: unverified, never "switched". What reaches Gemini: fixed words, the window's
+   name and clmName's family and version digits, never the raw display name. Logs: op and booleans (clmLog). */
+const CLM_MODELS=['haiku','sonnet','opus','fable'],CLM_EFFORTS=['low','medium','high','xhigh','max'];
+const CLM_EFFORT_W={low:'low',medium:'medium',high:'high',xhigh:'extra high',max:'max'};
+const CLM_SEEN=4000,CLM_GAP=1200;
+const CLM_RE=/^(haiku|sonnet|opus|fable)\b(?:\s+(\d{1,2}(?:\.\d{1,2})?))?/i;
+function clmName(display){
+  const m=CLM_RE.exec(typeof display==='string'?display.trim():'');
+  if(!m)return 'a model Helm does not know by name';
+  const f=m[1].toLowerCase();return f[0].toUpperCase()+f.slice(1)+(m[2]?' '+m[2]:'');
+}
+function clmIs(s,model){const m=CLM_RE.exec(typeof s?.model==='string'?s.model.trim():'');return !!m&&m[1].toLowerCase()===model;}
+const clmEffort=s=>typeof s?.effort==='string'&&Object.hasOwn(CLM_EFFORT_W,s.effort)?s.effort:null;
+const clmAuto=t=>wkLive(t)&&!!t.wk.auto?.on;
+function clmLog(op,a,ms){log.info('nova','claude model',{op,model:!!a?.model,effort:!!a?.effort,ms:Math.max(0,Math.round(ms||0))});}
+/* free for a line now, besides Nova's own switch there */
+function clmFreeNow(t,name){
+  if(t.mic&&t.mic.st!=='idle')return{why:'Talk is dictating into Claude in '+name+'. Nothing was typed.'};
+  if(typeof TK!=='undefined'&&TK&&TK.list.some(x=>x.wid===t.wid&&x.st==='typing'))return{why:'Nova is still giving Claude in '+name+' your instructions. Nothing was typed.'};
+  const r=novaClaudeReady(t);if(!r.ok)return{why:r.why+' Nothing was typed.',wait:!!r.wait};
+  return{ok:true};
+}
+function clmFree(t,name){
+  if(t.clmOn)return{why:'Nova is already switching Claude in '+name+'.'};
+  return clmFreeNow(t,name);
+}
+/* 'seen' (a newer reading that wants), 'asks' (a question or menu: only the user answers) or 'not' */
+async function clmSeen(t,ts0,want,ctx){
+  const end=Date.now()+novaLeft(ctx,CLM_SEEN);
+  for(;;){
+    let menu=false;try{const p=AGP.screen(ckLines(t));ckApply(t,p);menu=!!(p.ask?.menu||t.ag?.ask);}catch{}
+    if(t.ag?.st==='waiting'||menu)return 'asks';
+    if(t.sl&&t.sl.ts>ts0&&want(t.sl))return 'seen';
+    if(ctx?.cancelled||!tiles.includes(t)||t.state==='dead'||Date.now()>=end)return 'not';
+    await ckSleep(250);
+  }
+}
+function clmRead(t,name){
+  const t0=performance.now(),s=t.sl;
+  clmLog('read',null,performance.now()-t0);
+  if(!s)return{ok:true,said:'Helm cannot see which model Claude in '+name+' runs: its status row is off or Claude has not replied there yet.'};
+  const e=clmEffort(s);
+  return{ok:true,said:'Claude in '+name+' runs '+clmName(s.model)+(e?' at '+CLM_EFFORT_W[e]+' effort':'')+'.'+(clmAuto(t)?' Auto-model is on there: it picks the model for each new task.':'')};
+}
+async function clmSwitch(t,name,a,ctx){
+  const t0=performance.now(),ms=()=>performance.now()-t0;
+  /* the enums hold here too: never a word from Gemini beyond them */
+  const model=a?.model==null?null:CLM_MODELS.includes(a.model)?a.model:false,effort=a?.effort==null?null:CLM_EFFORTS.includes(a.effort)?a.effort:false;
+  if(model===false||effort===false||(!model&&!effort)){clmLog('refused',a,ms());return{error:'Nova switches only to haiku, sonnet, opus or fable, and to low, medium, high, xhigh or max effort. Nothing was typed.'};}
+  const f=clmFree(t,name);if(!f.ok){clmLog('refused',a,ms());return{error:f.why};}
+  t.clmOn=true;
+  try{
+    const had=!!t.sl,lines=[model&&'/model '+model,effort&&'/effort '+effort].filter(Boolean),typed=[];
+    const unv=()=>{clmLog('unverified',a,ms());
+      return{ok:true,unverified:true,said:'Typed '+typed.join(' and ')+' into Claude in '+name+', but '+(had?'Helm did not see the change in its status row. Look at the window.':'Helm cannot see its model here: its status row is off or Claude has not replied there yet.')};};
+    const noEnter=l=>{clmLog('unverified',a,ms());return{ok:true,unverified:true,said:'Typed '+l+' into Claude in '+name+', but Claude showed a menu, so Enter was not pressed.'};};
+    const asks=(l,more)=>{clmLog('asked',a,ms());return{ok:true,unverified:true,said:'Claude in '+name+' asks something after '+l+'. Only you answer it, in its window.'+(more?' The effort was not typed.':'')};};
+    /* one line: typed, Enter unless a menu came up; then the reading watched */
+    const put=async(l,want)=>{
+      const ts0=t.sl?.ts||0;
+      novaType(t,l);if(!typed.length)ping(t);typed.push(l);
+      await novaTypingDone(t);if(t.novaTyping)await novaTypingDone(t);
+      if(t.novaNoEnter)return{r:noEnter(l)};
+      const at=Date.now();clmLog('typed',a,ms());
+      return{seen:await clmSeen(t,ts0,want,ctx),at};};
+    let s=await put(lines[0],model?x=>clmIs(x,model):x=>clmEffort(x)===effort);
+    if(s.r)return s.r;
+    if(s.seen==='asks')return asks(lines[0],!!(model&&effort));
+    if(model&&effort){
+      /* Claude Code keeps an effort level per model, so the effort goes on the new model: after its reading, else
+         after CLM_GAP at least; then the window ready again within the budget */
+      if(s.seen!=='seen')await ckSleep(Math.max(0,Math.min(CLM_GAP-(Date.now()-s.at),novaLeft(ctx,CLM_GAP))));
+      const end=Date.now()+novaLeft(ctx,CLM_SEEN);let g=clmFreeNow(t,name);
+      while(!g.ok&&g.wait&&!ctx?.cancelled&&Date.now()<end){await ckSleep(250);g=clmFreeNow(t,name);}
+      if(!g.ok||ctx?.cancelled){
+        if(t.ag?.st==='waiting'||t.ag?.ask)return asks(lines[0],true);
+        if(s.seen==='seen'){clmLog('unverified',a,ms());return{ok:true,unverified:true,said:'Switched Claude in '+name+' to '+clmName(t.sl.model)+', but it was not ready for /effort, so the effort was not typed.'};}
+        const u=unv();u.said+=' The effort was not typed.';return u;}
+      const first=s.seen;
+      s=await put(lines[1],x=>clmEffort(x)===effort&&clmIs(x,model));
+      if(s.r)return s.r;
+      if(s.seen==='asks')return asks(lines[1],false);
+      if(first!=='seen'||s.seen!=='seen')return unv();
+    }else if(s.seen!=='seen')return unv();
+    const sl=t.sl,M=clmName(sl.model),E=effort&&CLM_EFFORT_W[effort];
+    clmLog('seen',a,ms());
+    return{ok:true,said:'Switched Claude in '+name+' to '+(model&&effort?M+' at '+E+' effort':model?M:E+' effort')+'.'
+      +(model||effort!=='max'?' Claude Code also keeps it as your default for new sessions.':' Max lasts for this session only.')
+      +(clmAuto(t)?' Auto-model is on there and picks again at its next new task.':'')};
+  }finally{t.clmOn=false;}
+}
+Object.assign(NOVA_MAP,{
+  claude_model:{line:"a Claude window's model and effort: read them, or switch them",nd:'Claude model',main:'model',
+    decl:{description:'Reads or switches the model and effort level of an open Claude window. Switching types /model and /effort into it while Claude is idle; with neither, it reads them.',
+      parameters:{type:'object',properties:{target:{type:'string',description:'A project, an id from list_windows ("w3") or "window 2"; left out, the front or only Claude window'},
+        model:{type:'string',enum:CLM_MODELS},effort:{type:'string',enum:CLM_EFFORTS,description:'xhigh is extra high'}}}},
+    run:async(a,ctx)=>{
+      const w=await novaWindow(a.target,ctx);if(w.error)return w;const t=w.item;
+      if(ctx)ctx.win=t;
+      if(a.model==null&&a.effort==null)return clmRead(t,w.label);
+      return clmSwitch(t,w.label,a,ctx);}}});

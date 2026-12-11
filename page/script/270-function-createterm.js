@@ -128,7 +128,9 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
     bringToFront(t);
     (async()=>{const r=await askChoice('Paste into '+t.label+'?',(n>1?n+' lines, starting with: ':'')+(first.length>60?first.slice(0,60)+'…':first),[['cancel','Cancel'],['paste','Paste',true]],t.el);
       if(r==='paste')term.paste(clean);term.focus();})();});
-  if(agent&&!REAL&&SET.claudeRow!==false){slTake([slDemo(t.aid)]);wkDemo(t);}
+  if(agent&&!REAL&&SET.claudeRow!==false){slTake([slDemo(t.aid)]);wkDemo(t);
+    /* the demo's Claude took /model or /effort: a newer reading with it, as Claude Code's status line would send */
+    t.sess.slash=(k,v)=>slTake([{...(t.sl||slDemo(t.aid)),ts:Date.now(),...(k==='model'?{model:v[0].toUpperCase()+v.slice(1)}:{effort:v})}]);}
   requestAnimationFrame(()=>{t.onFit();drawLinks();});
   renderStrip();saveLayout();return t;
 }
