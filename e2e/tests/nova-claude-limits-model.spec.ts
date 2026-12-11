@@ -285,9 +285,13 @@ bodies.push(['dictation, a task still typing or a switch already running refuses
     const i = await ownClaude(page);
     const n = await wname(page, i);
     // a stand-in for Talk recording there (the real button, when the window has one, is put back after)
-    await js(page, `(()=>{const t=__clT[${i}];t.mic0=t.mic;t.mic={...(t.mic||{}),st:'rec'};return true;})()`);
+    await js(page, `(()=>{const t=__clT[${i}];t.mic0=t.mic;t.mic=t.mic||{st:'idle',b:document.createElement('span'),timer:0};t.mic.st='rec';return true;})()`);
     expect((await model(page, { model: 'opus' })).error).toBe(`Talk is dictating into Claude in ${n}. Nothing was typed.`);
-    await js(page, `__clT[${i}].mic=__clT[${i}].mic0;tkMake(__clT[${i}],rootPath,'x','typing');true`);
+    await js(page, `(()=>{const t=__clT[${i}];t.mic.st='idle';if(!t.mic0){t.mic.b.remove();t.mic=null;}return true;})()`);
+    await js(page, `tkMake(__clT[${i}],rootPath,'x','typing');true`);
+    expect((await model(page, { model: 'opus' })).error).toBe(`Nova is still giving Claude in ${n} your instructions. Nothing was typed.`);
+    // a hand-off already sent there (its turn not seen yet) refuses as well
+    await js(page, `TK.list=[];TK.cur=null;tkMake(__clT[${i}],rootPath,'x','sent');true`);
     expect((await model(page, { model: 'opus' })).error).toBe(`Nova is still giving Claude in ${n} your instructions. Nothing was typed.`);
     await js(page, `TK.list=[];TK.cur=null;__clT[${i}].clmOn=true;true`);
     expect((await model(page, { effort: 'high' })).error).toBe(`Nova is already switching Claude in ${n}.`);
@@ -330,6 +334,26 @@ bodies.push(['a question after /model stops before /effort', async (page, errors
     const r = await answer(page);
     expect(r.unverified).toBe(true);
     expect(r.said).toBe(`Claude in ${n} asks something after /model opus. Only you answer it, in its window. The effort was not typed.`);
+    expect(await sent(page, i)).toEqual(['/model opus', '\r']);
+  } finally {
+    await noClaude(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Nova turned off between the lines says the effort was not typed', async (page, errors) => {
+  await clmReady(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    const n = await wname(page, i);
+    await js(page, `(globalThis.__cx={cancelled:false},globalThis.__clm=novaRunTool('helm_tool',{tool:'claude_model',args:JSON.stringify({model:'opus',effort:'high'})},__cx),true)`);
+    await has(page, i, '\r');
+    await js(page, '__cx.cancelled=true;true');
+    await feed(page, i, 'Opus 5.5', 'medium');
+    const r = await answer(page);
+    expect(r.unverified).toBe(true);
+    expect(r.said).toBe(`Typed /model opus into Claude in ${n}, but Nova was turned off, so the effort was not typed.`);
     expect(await sent(page, i)).toEqual(['/model opus', '\r']);
   } finally {
     await noClaude(page);

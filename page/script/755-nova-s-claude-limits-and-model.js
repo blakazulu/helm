@@ -56,7 +56,8 @@ function clmLog(op,a,ms){log.info('nova','claude model',{op,model:!!a?.model,eff
 /* free for a line now, besides Nova's own switch there */
 function clmFreeNow(t,name){
   if(t.mic&&t.mic.st!=='idle')return{why:'Talk is dictating into Claude in '+name+'. Nothing was typed.'};
-  if(typeof TK!=='undefined'&&TK&&TK.list.some(x=>x.wid===t.wid&&x.st==='typing'))return{why:'Nova is still giving Claude in '+name+' your instructions. Nothing was typed.'};
+  /* a hand-off of that window still in flight (tkFree's set): typing, sent, working on it or asking about it */
+  if(typeof TK!=='undefined'&&TK&&TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Nova is still giving Claude in '+name+' your instructions. Nothing was typed.'};
   const r=novaClaudeReady(t);if(!r.ok)return{why:r.why+' Nothing was typed.',wait:!!r.wait};
   return{ok:true};
 }
@@ -112,7 +113,9 @@ async function clmSwitch(t,name,a,ctx){
       if(s.seen!=='seen')await ckSleep(Math.max(0,Math.min(CLM_GAP-(Date.now()-s.at),novaLeft(ctx,CLM_GAP))));
       const end=Date.now()+novaLeft(ctx,CLM_SEEN);let g=clmFreeNow(t,name);
       while(!g.ok&&g.wait&&!ctx?.cancelled&&Date.now()<end){await ckSleep(250);g=clmFreeNow(t,name);}
-      if(!g.ok||ctx?.cancelled){
+      /* Nova turned off (or the call called off) between the lines: said as it is */
+      if(ctx?.cancelled){clmLog('unverified',a,ms());return{ok:true,unverified:true,said:'Typed '+typed.join(' and ')+' into Claude in '+name+', but Nova was turned off, so the effort was not typed.'};}
+      if(!g.ok){
         if(t.ag?.st==='waiting'||t.ag?.ask)return asks(lines[0],true);
         if(s.seen==='seen'){clmLog('unverified',a,ms());return{ok:true,unverified:true,said:'Switched Claude in '+name+' to '+clmName(t.sl.model)+', but it was not ready for /effort, so the effort was not typed.'};}
         const u=unv();u.said+=' The effort was not typed.';return u;}

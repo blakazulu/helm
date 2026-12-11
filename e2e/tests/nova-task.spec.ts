@@ -911,6 +911,29 @@ const quiet = (page: Page, ms = 900) => page.waitForTimeout(ms);
 /** Claude in window i finishes its turn (done at the input box). */
 const finish = (page: Page, i: number) => shows(page, i, realIdle, 'done');
 
+bodies.push(['a waiting task never goes in while Nova switches the model there', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  const i = await ownClaude(page);
+  try {
+    expect((await queue(page, i, 'Later')).queued).toBe(true);
+    // claude_model's run (part 755) holds the window between /model and /effort
+    await js(page, `__tkT[${i}].clmOn=true;TK.settle=0;true`);
+    await finish(page, i);
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await typed(page, i, 'Later')).toBe(0);
+    expect(await js<string>(page, 'tkCur().st')).toBe('wait');
+    await js(page, `__tkT[${i}].clmOn=false;true`);
+    await expect.poll(() => typed(page, i, 'Later')).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['a busy window refuses without when_free and says it can wait', async (page, errors) => {
   await ready(page);
   await reset(page);

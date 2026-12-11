@@ -206,6 +206,8 @@ function tkFree(t){
   /* one task in flight per window */
   if(TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Another task is in flight there.'};
   if(t.mic&&t.mic.st!=='idle')return{why:'Talk dictates there.'};
+  /* Nova switches its model or effort (claude_model, part 755): never a task between /model and /effort */
+  if(t.clmOn)return{why:'Nova is switching Claude there.',ms:250};
   const r=novaClaudeReady(t);
   if(!r.ok){if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};return{why:'Not free.'};}
   const now=Date.now(),idle=now-(t.ag?.since||0),typed=now-(t.ckTypedAt||0),left=TK.settle-Math.min(idle,typed);
