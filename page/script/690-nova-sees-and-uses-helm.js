@@ -250,9 +250,10 @@ const NOVA_PRESS_NEVER=[
   /* the answer card's follow-up field and Nova's suggested follow-ups: what they send reaches Nova as the user's own
      typed words, so Nova never types into the field nor presses a pill (nsTypeToNova refuses such events too) */
   {sel:'input[data-key="nova.ask"],.ns-an-sug button',why:"Those are the user's typed words to Nova; only the user types or picks them."},
-  /* the error card's Send to Claude (part 7694, the button from slice 4's Task 5): it pastes Nova's suggestion into
-     Claude, so only the user's own click sends it (ruling F6) */
-  {sel:'[data-er="send"]',why:"Only you send it: the card's Send is your click."},
+  /* the error card's Send to Claude (part 7694, the button from slice 4's Task 5) and the items of the menu it opens
+     (tfSendMenu with a src: data-mid="er.send"): they paste Nova's suggestion into Claude, so only the user's own
+     click sends it (ruling F6) */
+  {sel:'[data-er="send"],[data-mid="er.send"]',why:"Only you send it: the card's Send is your click."},
   /* Helm's question for Shift+Delete: Nova never deletes for good */
   {test:el=>!!el.closest('.dlg')&&/permanently|for good/i.test(el.textContent),why:'Nova never deletes for good.'}];
 const NOVA_PRESS_ASK=[

@@ -48,7 +48,9 @@
 .ns-lk-ft{display:flex;align-items:center;gap:calc(6px*var(--s));flex-wrap:wrap}
 .ns-lk-send{background:color-mix(in srgb,var(--claude) 22%,transparent);color:color-mix(in srgb,var(--claude) 70%,#fff)}
 .ns-lk-send:hover{background:color-mix(in srgb,var(--claude) 34%,transparent)}
-.ns-lk-send.sent{background:var(--ok-bg);color:var(--ok)}
+.ns-lk-send.sent,.ns-lk-send.sent:hover{background:var(--ok-bg);color:var(--ok)}
+.ns-lk-send[aria-disabled=true]{cursor:default}
+.ns-lk-send[aria-disabled=true]:active{transform:none}
 .ns-lk-priv{margin-left:auto;font-size:calc(9.5px*var(--k));color:var(--faint);white-space:nowrap}
 /* the buttons stay in view when the card scrolls */
 .ns-lb-r>.ns-lk-ft{position:sticky;bottom:0;z-index:2;margin:0;padding:calc(8px*var(--s)) 0 calc(12px*var(--s));background:linear-gradient(rgba(30,30,38,.9),rgba(30,30,38,.98) 40%);box-shadow:0 -.5px 0 var(--hair)}
@@ -57,7 +59,7 @@ html.lite .ns-lb-r>.ns-lk-ft{background:rgb(32,32,40)}
 /* Round 68 B: the split card */
 .ns-lb{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:calc(12px*var(--s))}
 .ns-lb-l,.ns-lb-r{display:flex;flex-direction:column;gap:calc(7px*var(--s));min-width:0}
-.ns-lb-l{position:relative;padding-left:14px}
+.ns-lb-l{position:relative;padding-left:calc(14px*var(--k))}
 .ns-lb-h{display:flex;align-items:baseline;gap:calc(7px*var(--s));font-size:calc(10px*var(--k));font-weight:700;color:var(--dim);letter-spacing:.02em}
 .ns-lb-h span{font:calc(9.5px*var(--k)) var(--mono);font-weight:400;color:var(--faint);letter-spacing:0;margin-left:auto;white-space:nowrap}
 .ns-lb-h2{margin-top:calc(6px*var(--s));font-family:var(--mono);color:rgba(255,226,160,.9);min-width:0;overflow-wrap:anywhere}

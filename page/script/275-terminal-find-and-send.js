@@ -270,8 +270,9 @@ function tfFlash(t,line){
    counts only, never the output, the command, the project or a path.
    src (optional; Nova's error card, part 7694): {text:()=>string|null, lines, log:()=>void, head} sends src.text() in
    place of the output (the card's text, read again right before the paste), calls src.log() in place of the send
-   output line, toasts "Pasted into Claude in <name>. Not sent: press Enter there." and titles the menu src.head.
-   Without src every path is as it always was. */
+   output line, toasts "Pasted into Claude in <name>. Not sent: press Enter there." and titles the menu src.head; its
+   items carry data-mid="er.send" (Nova never picks them: NOVA_PRESS_NEVER), and each refusal also calls
+   src.refused(word) with a fixed word (closed, prompt, gone, claude, busy). Without src every path is as it always was. */
 const TF_WAIT=30000;
 const tfLines=n=>n+(n===1?' line':' lines');
 /* Send and Copy work once there was an Enter, and not while a full-screen program is up (tfOutput is then null) */
@@ -292,6 +293,8 @@ function tfTargets(t){
   return{proj,wins:tiles.filter(o=>tfLive(o)&&(!proj||FS.norm(projOf(o.cwd)?.top||'')===k)).reverse()};
 }
 function tfNo(why){toast(why,4000);return{error:why};}
+/* a refusal of a Send with a src (the error card's): src.refused hears a fixed word, never the text */
+function tfNay(src,word,why){src?.refused?.(word);return tfNo(why);}
 const TF_NONE='Nothing to take yet: press Enter in this terminal first, and not while a full-screen program is up';
 /* a src whose text went (a new read replaced the card's error) */
 const TF_GONE='That error is no longer on the card, so nothing was sent';
@@ -299,7 +302,7 @@ const TF_GONE='That error is no longer on the card, so nothing was sent';
    another while a paste waits for Claude (or an Open and send waits for it to start) does nothing */
 async function tfSend(t,at,src){
   if(t.tfSending)return{error:'Helm is still sending this output.'};
-  if(src?src.text()==null:!tfOutput(t)){if(!src)tfSync(t);return tfNo(src?TF_GONE:TF_NONE);}
+  if(src?src.text()==null:!tfOutput(t)){if(!src)tfSync(t);return tfNay(src,'gone',src?TF_GONE:TF_NONE);}
   const {proj,wins}=tfTargets(t);
   if(wins.length===1)return tfGuard(t,()=>tfSendTo(t,wins[0],src));
   tfSendMenu(t,proj,wins,at,src);return{menu:true};
@@ -314,18 +317,18 @@ async function tfGuard(t,f){
 async function tfSendTo(t,w,src){
   const t0=Date.now(),p0=w.ckPrompts||0;let told=false;
   for(;;){
-    if(!tiles.includes(t))return tfNo('The terminal has closed, so nothing was sent');
+    if(!tiles.includes(t))return tfNay(src,'closed','The terminal has closed, so nothing was sent');
     /* the user sent Claude a prompt of their own while Send waited: it is called off, as in tfOpenSend */
-    if((w.ckPrompts||0)>p0)return tfNo('You sent Claude in '+ckName(w)+' a prompt yourself, so nothing was typed');
+    if((w.ckPrompts||0)>p0)return tfNay(src,'prompt','You sent Claude in '+ckName(w)+' a prompt yourself, so nothing was typed');
     const out=src?null:tfOutput(t),text=src?src.text():out&&tfMessage(out,ckName(t));
-    if(text==null){if(!src)tfSync(t);return tfNo(src?TF_GONE:TF_NONE);}
+    if(text==null){if(!src)tfSync(t);return tfNay(src,'gone',src?TF_GONE:TF_NONE);}
     const r=novaPasteNoEnter(w,text);
     if(r.ok){
       if(src)src.log();else log.info('term','send output',{lines:out.lines,dropped:out.dropped,waitMs:Date.now()-t0});
       hkShow(w);
       const said=src?'Pasted into Claude in '+ckName(w)+'. Not sent: press Enter there.':'Sent '+tfLines(out.lines)+' to Claude in '+ckName(w);toast(said);return{ok:true,said};}
-    if(!r.wait)return tfNo(r.why+' Nothing was typed.');
-    if(Date.now()-t0>=TF_WAIT)return tfNo('Claude in '+ckName(w)+' was not done after 30 seconds, so nothing was typed');
+    if(!r.wait)return tfNay(src,'claude',r.why+' Nothing was typed.');
+    if(Date.now()-t0>=TF_WAIT)return tfNay(src,'busy','Claude in '+ckName(w)+' was not done after 30 seconds, so nothing was typed');
     /* untapped: Nova's call answers "still doing it", not this note as an error */
     if(!told){told=true;toast('Waiting for Claude in '+ckName(w)+' to finish',TF_WAIT,{untapped:true});}
     await ckSleep(400);
@@ -333,11 +336,13 @@ async function tfSendTo(t,w,src){
 }
 function tfSendMenu(t,proj,wins,at,src){
   const r=(at?.isConnected&&at.getClientRects().length?at:t.el).getBoundingClientRect(),name=proj?baseName(proj):'';
+  /* the error card's items: only the user's click picks them (NOVA_PRESS_NEVER names er.send) */
+  const mid=src?'er.send':undefined;
   const item=w=>{const n=hkOrder().indexOf(w)+1;
-    return['✻',ckName(w),CLAUDE,()=>{tfGuard(t,()=>tfSendTo(t,w,src)).catch(()=>{});},[CK_LABEL[w.ag?.st]||'',n?'window '+n:''].filter(Boolean).join(', ')];};
+    return['✻',ckName(w),CLAUDE,()=>{tfGuard(t,()=>tfSendTo(t,w,src)).catch(()=>{});},[CK_LABEL[w.ag?.st]||'',n?'window '+n:''].filter(Boolean).join(', '),mid];};
   const groups=[];
   if(wins.length)groups.push({title:proj?'Claude in '+name:'Claude windows',items:wins.map(item)});
-  groups.push({items:[['✻',proj?'Open Claude in '+name+' and send':'Open Claude here and send',CLAUDE,()=>{tfGuard(t,()=>tfOpenSend(t,src)).catch(()=>{});}]]});
+  groups.push({items:[['✻',proj?'Open Claude in '+name+' and send':'Open Claude here and send',CLAUDE,()=>{tfGuard(t,()=>tfOpenSend(t,src)).catch(()=>{});},undefined,mid]]});
   /* none in the project: the other projects' Claude windows too */
   if(proj&&!wins.length){const others=tiles.filter(tfLive).reverse();if(others.length)groups.push({title:'Other projects',items:others.map(item)});}
   openMenu(r.left,r.bottom+6,{title:src?src.head:'Send output to Claude',noShells:true,groups});
@@ -345,17 +350,17 @@ function tfSendMenu(t,proj,wins,at,src){
 /* a new Claude window in the terminal's folder; the output goes in once Claude sits idle at its input box (as
    novaClaudeReady reads it), at most TF_WAIT, else a toast and nothing typed */
 async function tfOpenSend(t,src){
-  if(src?src.text()==null:!tfOutput(t))return tfNo(src?TF_GONE:TF_NONE);
+  if(src?src.text()==null:!tfOutput(t))return tfNay(src,'gone',src?TF_GONE:TF_NONE);
   const w=openAgent(t.cwd,{cmd:CK.agentCmd()});bringToFront(w);ping(w);
   const name=ckName(w),t0=Date.now(),p0=w.ckPrompts||0;
   while(Date.now()-t0<TF_WAIT){
     await ckSleep(400);
-    if((w.ckPrompts||0)>p0)return tfNo('You sent Claude in '+name+' a prompt yourself, so nothing was typed');
+    if((w.ckPrompts||0)>p0)return tfNay(src,'prompt','You sent Claude in '+name+' a prompt yourself, so nothing was typed');
     const r=novaClaudeReady(w);
     if(r.ok)return tfSendTo(t,w,src);
-    if(!r.wait)return tfNo(r.why+' Nothing was typed.');
+    if(!r.wait)return tfNay(src,'claude',r.why+' Nothing was typed.');
   }
-  return tfNo('Claude in '+name+' was not ready after 30 seconds, so nothing was typed');
+  return tfNay(src,'busy','Claude in '+name+' was not ready after 30 seconds, so nothing was typed');
 }
 async function tfCopy(t){
   const out=tfOutput(t);if(!out){tfSync(t);return tfNo(TF_NONE);}

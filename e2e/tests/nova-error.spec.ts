@@ -493,6 +493,10 @@ bodies.push(['the pointer joins the cause line to the code and is drawn once per
     expect(Math.abs(g.y1 - g.a)).toBeLessThan(1);
     expect(Math.abs(g.y2 - g.b)).toBeLessThan(1);
     expect(g.y2).toBeGreaterThan(g.y1);
+    // the gutter scales with the text size, and the shape with it: the dot sits at 12/14 of the measured gutter
+    const pad = await js<number>(page, `parseFloat(getComputedStyle(document.querySelector('${CARD} .ns-lb-l')).paddingLeft)`);
+    expect(pad).toBeCloseTo(await js<number>(page, "14*parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--k')||'1')"), 1);
+    expect(await js<number>(page, `+document.querySelector('${CARD} .ns-lb-pd').getAttribute('cx')`)).toBeCloseTo((12 * pad) / 14, 1);
     // a resize draws it again, once
     await cardW(page, 600);
     await expect.poll(() => js<number>(page, '__pn')).toBe(2);
@@ -540,6 +544,16 @@ bodies.push(['Copy the fix copies the plus line; Copy copies the excerpt and the
     expect(text).toBe(await js<string>(page, 'erText(true)'));
     expect(text.endsWith('\n\nSuggested fix (src/session.ts:42):\n- old()\n+ fixed()')).toBe(true);
     await expect(page.locator(`${CARD} [data-er=copy]`)).toHaveText('Copied');
+    // a clipboard that refuses: no Copied and no copied line, terminal Copy's words and a refused line
+    await js(page, "globalThis.__lg=[];globalThis.__li0=log.info;log.info=function(a,m,d){if(a==='nova'&&m==='error')__lg.push(d);return __li0.apply(log,arguments)};Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('no'))}});true");
+    try {
+      await page.locator(`${CARD} [data-er=copyfix]`).click();
+      await expect.poll(() => js<string>(page, "document.querySelector('#toast')?.textContent||''")).toBe('Copy was blocked');
+      await expect(page.locator(`${CARD} [data-er=copyfix]`)).toHaveText('Copy the fix');
+      expect(await js<unknown[]>(page, '__lg')).toEqual([{ op: 'refused', why: 'clipboard' }]);
+    } finally {
+      await js(page, 'log.info=__li0;true');
+    }
   } finally {
     await js(page, "Object.defineProperty(navigator,'clipboard',{configurable:true,value:window.__cbReal});true");
     await reset(page);
@@ -619,6 +633,53 @@ async function newClaude(page: Page, w: World): Promise<number> {
   await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(__erT[${i}])).box`)).toBe(true);
   return i;
 }
+bodies.push(["the card's Send menu is the user's alone: Nova's picks are refused and a stale pick sends nothing", async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  await js(page, "globalThis.__pp=0;globalThis.__pp0=novaPasteNoEnter;novaPasteNoEnter=function(...a){__pp++;return __pp0(...a)};globalThis.__lg=[];globalThis.__li0=log.info;log.info=function(a,m,d){if(a==='nova'&&m==='error')__lg.push(d);return __li0.apply(log,arguments)};true");
+  try {
+    // two Claude windows in the project: the menu lists both and "Open Claude in <project> and send"
+    const c1 = await newClaude(page, w);
+    const c2 = await newClaude(page, w);
+    const i = await filled(page, w, sandbox);
+    const pname = await js<string>(page, `baseName(projOf(__erT[${i}].cwd).top)`);
+    await page.locator(`${CARD} [data-er=send]`).click();
+    await expect.poll(() => js<string>(page, "menu?.querySelector('.hd')?.textContent||''")).toBe('Send the error to Claude');
+    // the menu fades in (class on, a frame later): Nova sees only a menu that is shown
+    await expect.poll(() => js<boolean>(page, "!!menu?.classList.contains('on')")).toBe(true);
+    const names = await js<string[]>(page, "[...menu.querySelectorAll('.mi .nm')].map(e=>e.textContent)");
+    expect(names.at(-1)).toBe(`Open Claude in ${pname} and send`);
+    expect(names.length).toBe(3);
+    // every item is the card's: Nova picks none of them, by ref or through use_helm menu
+    expect(await js<string[]>(page, "[...menu.querySelectorAll('.mi')].map(e=>e.dataset.mid)")).toEqual(['er.send', 'er.send', 'er.send']);
+    const never = { error: "Only you send it: the card's Send is your click." };
+    for (const k of [0, 1, 2])
+      expect(await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b999${k}',menu.querySelectorAll('.mi')[${k}]);return novaRunTool('use_helm',{action:'press',ref:'b999${k}'});})()`)).toEqual(never);
+    expect(await js<Ans>(page, `novaRunTool('use_helm',{action:'menu',item:[${JSON.stringify(`Open Claude in ${pname} and send`)}]})`)).toEqual(never);
+    await page.waitForTimeout(300);
+    expect(await js<number>(page, '__pp')).toBe(0);
+    expect(await js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(2);
+    expect(await wrote(page, `__erT[${c1}]`)).toEqual([]);
+    expect(await wrote(page, `__erT[${c2}]`)).toEqual([]);
+    // a new read while the menu is up: the user's pick then sends nothing (the card's error is gone)
+    await js(page, "globalThis.__mi=menu.querySelector('.mi');true");
+    expect((await show(page, null)).ok).toBe(true);
+    await js(page, "(__mi.click(),true)");
+    await expect.poll(() => js<string>(page, "document.querySelector('#toast')?.textContent||''")).toBe('That error is no longer on the card, so nothing was sent');
+    expect(await js<number>(page, '__pp')).toBe(0);
+    expect(await js<unknown[]>(page, "__lg.filter(d=>d.op==='refused'&&d.why==='gone')")).toEqual([{ op: 'refused', why: 'gone' }]);
+    expect(await wrote(page, `__erT[${c1}]`)).toEqual([]);
+    expect(await wrote(page, `__erT[${c2}]`)).toEqual([]);
+  } finally {
+    await js(page, 'closeMenu?.(true);novaPasteNoEnter=__pp0;log.info=__li0;delete globalThis.__mi;true');
+    await noClaude(page);
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 const appBodies: [string, Body][] = [];
 
 appBodies.push(["Send pastes into the project's Claude without Enter", async (page, errors, w, sandbox) => {
@@ -638,6 +699,18 @@ appBodies.push(["Send pastes into the project's Claude without Enter", async (pa
     // Enter is never pressed: nothing more comes
     await page.waitForTimeout(500);
     expect(await wrote(page, `__erT[${c}]`)).toEqual([pasted(msg)]);
+    // pasted once: the button is off, a second click pastes nothing
+    await expect(page.locator(`${CARD} [data-er=send]`)).toHaveAttribute('aria-disabled', 'true');
+    // (a user's click still fires on it; Playwright's click waits for an enabled button, so the event is sent)
+    await page.locator(`${CARD} [data-er=send]`).dispatchEvent('click');
+    expect((await js<Ans>(page, 'erSend(null)')).error).toContain('already pasted in Claude');
+    await page.waitForTimeout(500);
+    expect(await wrote(page, `__erT[${c}]`)).toEqual([pasted(msg)]);
+    expect(await js<any[]>(page, '__lg.filter(d=>d.op==="sent").length')).toBe(1);
+    // a new fill turns it on again
+    await show(page, { explain: 'Again.', cause: 2 });
+    await expect(page.locator(`${CARD} [data-er=send]`)).toHaveText('Send to Claude');
+    await expect(page.locator(`${CARD} [data-er=send]`)).not.toHaveAttribute('aria-disabled', 'true');
     // the terminal's own Send has not been touched: its log line is not written
     expect(await js<boolean>(page, "log.text().includes('send output')")).toBe(false);
   } finally {

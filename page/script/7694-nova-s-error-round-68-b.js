@@ -107,7 +107,8 @@ function erText(withFix){
   if(withFix&&x.fix){const at=erFixAt(x.fix);s+='\n\nSuggested fix'+(at?' ('+at+')':'')+':\n- '+x.fix.minus+'\n+ '+x.fix.plus;}
   return s;
 }
-const erRefused=r=>{log.info('nova','error',{op:'refused'});return r;};
+/* why: a fixed word for the card's Send and Copy (closed, gone, prompt, claude, busy, sent, clipboard), never text */
+const erRefused=(r,why)=>{log.info('nova','error',why?{op:'refused',why}:{op:'refused'});return r;};
 
 /* ---- what Nova does (show error): a read without explain, a fill with it ---- */
 async function erAct(a,ctx){
@@ -136,7 +137,7 @@ async function erAct(a,ctx){
   const N=x.lines.length;
   if(a.cause!=null&&!(Number.isInteger(a.cause)&&a.cause>=1&&a.cause<=N))return erRefused({error:'error: cause must be one of the lines read, 1 to '+N+'.'});
   const file=a.file!=null?erCut(String(a.file).trim(),400):'',line=Number.isInteger(a.line)?a.line:null;
-  x.explain=explain;x.cause=a.cause??null;
+  x.explain=explain;x.cause=a.cause??null;x.sent=false;
   x.fix=a.fix_minus!=null?{minus:erCut(a.fix_minus,ER_FIX),plus:erCut(a.fix_plus,ER_FIX),file:file||null,line}:null;
   x.src=null;x.srcWhy=null;
   if(file&&line)await erFile(x,file,line);
@@ -173,7 +174,7 @@ function nsNovaSaid(el,text){
 /* a small diff: rows [['-'|'+'|' ', text]] to a pre.ns-diff (text only) */
 function nsDiff(rows){
   const pre=erEl('pre','ns-diff');
-  for(const [k,t] of rows){const s=erEl('span',k==='-'?'m':k==='+'?'p':'');s.append(erEl('b','',k==='-'||k==='+'?k:' '),String(t??''));pre.append(s);}
+  for(const [k,t] of rows){const s=erEl('span',k==='-'?'m':k==='+'?'p':'');s.append(erEl('b','',k==='-'||k==='+'?k:' '),erEl('bdi','',String(t??''),true));pre.append(s);}
   return pre;
 }
 
@@ -192,11 +193,14 @@ function erPtr(sec){
   const a=sec.querySelector('.ns-lb-ex li.c'),b=sec.querySelector('.ns-lb-code li.c');
   svg.style.display=a&&b?'':'none';
   if(!a||!b)return;
-  const y1=a.offsetTop+a.offsetHeight/2,y2=b.offsetTop+b.offsetHeight/2,x0=3,xm=-7;
+  /* the mockup's shape (gutter 14, x0 3, the bend at -7, the dot at 12, the arrow 6 to 10) scaled to the gutter as
+     measured (calc(14px*var(--k))) */
+  const q=(parseFloat(getComputedStyle(sec).paddingLeft)||14)/14,X=v=>+(v*q).toFixed(2);
+  const y1=a.offsetTop+a.offsetHeight/2,y2=b.offsetTop+b.offsetHeight/2,x0=X(3),xm=X(-7),xd=X(12),xa=X(9),xb=X(13),ah=X(3.5);
   svg.setAttribute('width',sec.offsetWidth);svg.setAttribute('height',sec.offsetHeight);
-  svg.querySelector('.ns-lb-pl').setAttribute('d',`M${x0+9} ${y1} H${x0} C${xm} ${y1} ${xm} ${y2} ${x0} ${y2} H${x0+9}`);
-  svg.querySelector('.ns-lb-pa').setAttribute('d',`M${x0+6} ${y2-3.5} L${x0+10} ${y2} L${x0+6} ${y2+3.5}`);
-  const d=svg.querySelector('.ns-lb-pd');d.setAttribute('cx',x0+9);d.setAttribute('cy',y1);
+  svg.querySelector('.ns-lb-pl').setAttribute('d',`M${xd} ${y1} H${x0} C${xm} ${y1} ${xm} ${y2} ${x0} ${y2} H${xd}`);
+  svg.querySelector('.ns-lb-pa').setAttribute('d',`M${xa} ${y2-ah} L${xb} ${y2} L${xa} ${y2+ah}`);
+  const d=svg.querySelector('.ns-lb-pd');d.setAttribute('cx',xd);d.setAttribute('cy',y1);d.setAttribute('r',X(3));
 }
 
 /* ---- Send to Claude: the card's text into a Claude window of the terminal's project, as terminal Send pastes (one
@@ -205,12 +209,15 @@ function erPtr(sec){
    read again right before the paste: a new read in the meantime sends nothing ---- */
 const ER_CLOSED='The terminal has closed, so nothing was sent';
 async function erSend(at){
-  const x=ER.x;if(!x)return erRefused(tfNo('Nothing to send: Nova has not read an error yet'));
+  const x=ER.x;if(!x)return erRefused(tfNo('Nothing to send: Nova has not read an error yet'),'gone');
+  /* pasted once: the button is off until the card is read or filled again; nothing is pasted twice */
+  if(x.sent)return erRefused({error:'It is already pasted in Claude. Read or fill the card again to send it once more.'},'sent');
   const t=tiles.find(o=>o.wid===x.wid&&o.term);
-  if(!t)return erRefused(tfNo(ER_CLOSED));
+  if(!t)return erRefused(tfNo(ER_CLOSED),'closed');
   const n=x.lines.length;
   return tfSend(t,at,{text:()=>ER.x===x?erText(true):null,lines:n,head:'Send the error to Claude',
-    log:()=>{x.sent=true;log.info('nova','error',{op:'sent',lines:n});nsPaintSoon('error');}});
+    log:()=>{x.sent=true;log.info('nova','error',{op:'sent',lines:n});nsPaintSoon('error');},
+    refused:w=>log.info('nova','error',{op:'refused',why:w})});
 }
 /* a button's short "Copied" */
 function erCopied(btn,label){
@@ -224,11 +231,13 @@ function erWire(b){
   b.addEventListener('click',e=>{
     const btn=e.target.closest('[data-er]');if(!btn||!b.contains(btn))return;
     const x=ER.x,k=btn.dataset.er;if(!x)return;
-    if(k==='send'){erSend(btn).catch(()=>{});return;}
+    if(k==='send'){if(btn.getAttribute('aria-disabled')!=='true')erSend(btn).catch(()=>{});return;}
     const text=k==='copy'?erText(true):k==='copyfix'?x.fix?.plus:null;if(!text)return;
-    try{navigator.clipboard?.writeText(text).catch(()=>{});}catch{}
-    log.info('nova','error',{op:'copied',lines:x.lines.length});
-    erCopied(btn,k==='copy'?'Copy':'Copy the fix');
+    /* Copied only once the clipboard took it; refused: terminal Copy's words, a refused line */
+    (async()=>{if(!navigator.clipboard)throw new Error('no clipboard');await navigator.clipboard.writeText(text);})().then(()=>{
+      log.info('nova','error',{op:'copied',lines:x.lines.length});
+      if(btn.isConnected)erCopied(btn,k==='copy'?'Copy':'Copy the fix');
+    },()=>{erRefused(null,'clipboard');toast('Copy was blocked',4000);});
   });
 }
 /* the body is .ns-q (see_helm names its controls by their aria-label only): every button has a fixed one */
@@ -238,7 +247,8 @@ function erBody(b){
   if(!x){b.replaceChildren(erEl('p','ns-lb-why','No error read yet.'));return;}
   /* the control that had the keys has them again after the repaint */
   const had=b.contains(document.activeElement)?document.activeElement.dataset?.er:null;
-  const head=(t,sp,cls)=>{const h=erEl('div','ns-lb-h'+(cls?' '+cls:''));h.append(t);if(sp)h.append(erEl('span','',sp));return h;};
+  /* a head: its words (own: a file name from Gemini, set apart in its own direction) and the note at its end */
+  const head=(t,sp,cls,own)=>{const h=erEl('div','ns-lb-h'+(cls?' '+cls:''));h.append(own?erEl('bdi','',t,true):t);if(sp)h.append(erEl('span','',sp,true));return h;};
   const lk=erEl('div','ns-lk');
   lk.append(nsLkTop({win:x.name,wc:x.wc,sh:x.sh,shc:x.shc,cmd:x.cmd,badge:x.badge,at:timeHm(x.at)}));
   const L=erEl('section','ns-lb-l'),R=erEl('section','ns-lb-r');
@@ -251,7 +261,7 @@ function erBody(b){
   }
   L.append(ol);
   if(x.src){
-    L.append(head(x.src.file,'the cause, line '+x.src.at,'ns-lb-h2'));
+    L.append(head(x.src.file,'the cause, line '+x.src.at,'ns-lb-h2',true));
     const sl=erEl('ol','ns-lk-ln ns-lb-code');
     for(const l of x.src.lines){const li=erEl('li',l.n===x.src.at?'c':'');li.dataset.n=String(l.n);li.append(erEl('i','',String(l.n)),erEl('code','',l.s,true));sl.append(li);}
     L.append(sl);
@@ -271,10 +281,11 @@ function erBody(b){
   }
   const ft=erEl('div','ns-lk-ft');
   const sd=erEl('button','ns-lk-b ns-lk-send'+(x.sent?' sent':''));sd.type='button';sd.dataset.er='send';sd.setAttribute('aria-label',x.sent?'Pasted in Claude':'Send to Claude');
+  if(x.sent){sd.setAttribute('aria-disabled','true');sd.title='Pasted. Read or fill the card again to send it once more';}
   sd.innerHTML=x.sent?ER_BI.ok:ER_BI.cli;sd.append(erEl('span','',x.sent?'Pasted in Claude':'Send to Claude'));
   const cp=erEl('button','ns-lk-b');cp.type='button';cp.dataset.er='copy';cp.setAttribute('aria-label','Copy');cp.innerHTML=ER_BI.copy;cp.append(erEl('span','','Copy'));
   ft.append(sd,cp);
-  const pv=erEl('span','ns-lk-priv','Read on request: only the '+x.name+' window');pv.title='Screen text goes to Google only when you ask';
+  const pv=erEl('span','ns-lk-priv','Read on request: only the ');pv.append(erEl('bdi','',x.name,true),' window');pv.title='Screen text goes to Google only when you ask';
   R.append(ft,pv);
   const grid=erEl('div','ns-lb');grid.append(L,R);lk.append(grid);
   b.replaceChildren(lk);
