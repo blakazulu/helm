@@ -13,7 +13,7 @@
 //! Nova's Tavily key for web search (`nova_web.rs`) is kept the same way, one at a time: the
 //! secret under a random id in Credential Manager (sandbox: the same `nova-keys.json`), the
 //! settings file's `nova_search_key` holding only `{id, label: "Tavily"}`. A new key replaces
-//! the old one (the old secret is removed once the new one is stored); Paste reads the
+//! the old one (the old secret is removed only once the settings file holding the new entry is written); Paste reads the
 //! clipboard here (sandbox: `<sandbox root>\clip.txt`) and the page only ever gets
 //! `SearchKeyInfo` (`has`, `last4`, `missing`, `unreadable`).
 //!
@@ -874,20 +874,37 @@ pub fn search_key_info(s: &settings::AppSettings, store: &dyn Secrets) -> Search
     }
 }
 
-/// Saves `raw` as the Tavily key: the new secret is stored under a new id first, then the old
-/// secret is removed and the entry replaced. A store that fails keeps the old key as it was.
-pub fn search_key_store(list: &mut Option<NovaKey>, store: &dyn Secrets, raw: &str) -> Result<SearchKeyInfo, String> {
+/// Puts `raw` in as the Tavily key: the new secret is stored under a new id, then the entry is
+/// replaced. Returns the old entry, whose secret is still in the store: the caller removes it once
+/// the settings file holding the new entry is written (`search_key_change_at`). A store that
+/// fails changes nothing.
+pub fn search_key_put(
+    list: &mut Option<NovaKey>,
+    store: &dyn Secrets,
+    raw: &str,
+) -> Result<(SearchKeyInfo, Option<NovaKey>), String> {
     let key = clean_search_key(raw)?;
     let id = new_id()?;
     store.set(&id, &key)?;
-    if let Some(old) = list.as_ref()
-        && let Err(e) = store.remove(&old.id)
-    {
-        let _ = store.remove(&id); // no second secret: the old key stays
-        return Err(e);
+    let old = list.replace(NovaKey { id, label: SEARCH_LABEL.into() });
+    Ok((SearchKeyInfo { has: true, last4: last4(&key), missing: false, unreadable: false }, old))
+}
+
+/// `search_key_put`, then the old secret removed (no settings file in between: the tests).
+#[cfg(test)]
+pub fn search_key_store(list: &mut Option<NovaKey>, store: &dyn Secrets, raw: &str) -> Result<SearchKeyInfo, String> {
+    let (info, old) = search_key_put(list, store, raw)?;
+    if let Some(old) = old {
+        old_secret_drop(store, &old.id);
     }
-    *list = Some(NovaKey { id, label: SEARCH_LABEL.into() });
-    Ok(SearchKeyInfo { has: true, last4: last4(&key), missing: false, unreadable: false })
+    Ok(info)
+}
+
+/// Removes a replaced key's secret; a failure is logged in fixed words and does not fail the save.
+fn old_secret_drop(store: &dyn Secrets, id: &str) {
+    if store.remove(id).is_err() {
+        tracing::warn!(area = "nova", "nova search key old secret not removed");
+    }
 }
 
 /// Removes the Tavily key: its secret, then the entry (a failing store keeps the entry).
@@ -906,9 +923,13 @@ pub fn paste_key(clip: Option<&str>) -> Result<String, &'static str> {
 }
 
 /// Saves the Tavily key found on the clipboard's text (`paste_key`).
-pub fn search_key_paste(list: &mut Option<NovaKey>, store: &dyn Secrets, clip: Option<String>) -> Result<SearchKeyInfo, String> {
+pub fn search_key_paste(
+    list: &mut Option<NovaKey>,
+    store: &dyn Secrets,
+    clip: Option<String>,
+) -> Result<(SearchKeyInfo, Option<NovaKey>), String> {
     let key = paste_key(clip.as_deref())?;
-    search_key_store(list, store, &key)
+    search_key_put(list, store, &key)
 }
 
 /// The secret of the saved Tavily key: `None` when none is saved, `ENOENT` when the store does
@@ -924,13 +945,16 @@ pub fn search_secret_in(entry: Option<&NovaKey>, store: &dyn Secrets) -> Result<
         .map(Some)
 }
 
-/// Checks the saved Tavily key with `api` (`ENOENT` when none is saved).
+/// Checks the saved Tavily key with `api` (`ENOENT` when none is saved); `turn` is asked
+/// right before the call (`nova_web::TEST_GATE`).
 pub fn search_key_test_with(
     entry: Option<&NovaKey>,
     store: &dyn Secrets,
     api: &dyn crate::nova_web::SearchApi,
+    turn: impl FnOnce() -> Result<(), &'static str>,
 ) -> Result<crate::nova_web::WebTest, String> {
     let secret = search_secret_in(entry, store)?.ok_or("ENOENT: no Tavily key is saved")?;
+    turn()?; // the 10 s turn is taken only for a call that goes out
     Ok(crate::nova_web::test_with(api, &secret))
 }
 
@@ -940,33 +964,39 @@ pub fn search_key() -> SearchKeyInfo {
     settings::view(|s| search_key_info(s, store.as_ref()))
 }
 
-/// Runs a change of the Tavily key in the settings file; when the file could not be written,
-/// the new secret stored for it is removed again.
-fn search_key_change(
-    change: impl FnOnce(&mut Option<NovaKey>, &dyn Secrets) -> Result<SearchKeyInfo, String>,
+/// Puts a new Tavily key in through `put` (`search_key_put`'s shape) in the settings file `file`:
+/// the old secret is removed only once the file holding the new entry is written; when the write
+/// fails, the new secret is removed again and the old key stays as it was.
+pub fn search_key_change_at(
+    file: &std::path::Path,
+    store: &dyn Secrets,
+    put: impl FnOnce(&mut Option<NovaKey>, &dyn Secrets) -> Result<(SearchKeyInfo, Option<NovaKey>), String>,
 ) -> Result<SearchKeyInfo, String> {
-    let store = store();
-    let mut stored: Option<String> = None;
-    let r = settings::update(|s| {
-        let before = s.nova_search_key.as_ref().map(|k| k.id.clone());
-        let info = change(&mut s.nova_search_key, store.as_ref())?;
-        let after = s.nova_search_key.as_ref().map(|k| k.id.clone());
-        if after != before {
-            stored = after;
-        }
-        Ok(info)
+    let mut new_id: Option<String> = None;
+    let r = settings::update_at(file, |s| {
+        let (info, old) = put(&mut s.nova_search_key, store)?;
+        new_id = s.nova_search_key.as_ref().map(|k| k.id.clone());
+        Ok((info, old))
     });
-    if r.is_err()
-        && let Some(id) = stored
-    {
-        let _ = store.remove(&id); // no secret without an entry
+    match r {
+        Ok((info, old)) => {
+            if let Some(old) = old {
+                old_secret_drop(store, &old.id);
+            }
+            Ok(info)
+        }
+        Err(e) => {
+            if let Some(id) = new_id {
+                let _ = store.remove(&id); // no secret without an entry
+            }
+            Err(e)
+        }
     }
-    r
 }
 
 /// Saves a typed Tavily key.
 pub fn search_key_save(raw: &str) -> Result<SearchKeyInfo, String> {
-    search_key_change(|list, store| search_key_store(list, store, raw))
+    search_key_change_at(&settings::path(), store().as_ref(), |list, store| search_key_put(list, store, raw))
 }
 
 /// Saves the Tavily key on the clipboard: Windows' clipboard text, or in sandbox mode
@@ -976,19 +1006,21 @@ pub fn search_key_paste_now() -> Result<SearchKeyInfo, String> {
         Some(sb) => std::fs::read_to_string(sb.root().join(SANDBOX_CLIP)).ok(),
         None => crate::clip::read_text().map_err(|_| NO_CLIP_KEY.to_string())?,
     };
-    search_key_change(|list, store| search_key_paste(list, store, clip))
+    search_key_change_at(&settings::path(), store().as_ref(), |list, store| search_key_paste(list, store, clip))
 }
 
 /// Removes the Tavily key.
 pub fn search_key_drop() -> Result<SearchKeyInfo, String> {
-    search_key_change(search_key_remove)
+    let store = store();
+    settings::update(|s| search_key_remove(&mut s.nova_search_key, store.as_ref()))
 }
 
-/// Checks the saved Tavily key with Tavily's usage call (sandbox mode: `SandboxSearch`). The
-/// secret is read under the settings lock, the call runs outside it.
+/// Checks the saved Tavily key with Tavily's usage call (sandbox mode: `SandboxSearch`), at most
+/// once per 10 s (`EBUSY`). The entry is read under the settings lock, the call runs outside it.
 pub fn search_key_test() -> Result<crate::nova_web::WebTest, String> {
     let entry = settings::view(|s| s.nova_search_key.clone());
-    search_key_test_with(entry.as_ref(), store().as_ref(), crate::nova_web::api().as_ref())
+    let turn = || crate::nova_web::TEST_GATE.take(std::time::Instant::now());
+    search_key_test_with(entry.as_ref(), store().as_ref(), crate::nova_web::api().as_ref(), turn)
 }
 
 #[cfg(test)]
@@ -1530,6 +1562,68 @@ mod tests {
         assert_eq!(slot.as_ref().map(|k| k.id.as_str()), Some("old1"));
     }
 
+    /// An in-memory store whose `remove` fails for one id.
+    struct NoRemove(Mem, String);
+    impl Secrets for NoRemove {
+        fn get(&self, id: &str) -> Result<Option<String>, String> {
+            self.0.get(id)
+        }
+        fn set(&self, id: &str, key: &str) -> Result<(), String> {
+            self.0.set(id, key)
+        }
+        fn remove(&self, id: &str) -> Result<(), String> {
+            if id == self.1 { Err("EIO: Windows Credential Manager failed: test".into()) } else { self.0.remove(id) }
+        }
+    }
+
+    #[test]
+    fn a_failed_settings_save_keeps_the_old_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        let store = Mem::default();
+        search_key_change_at(&f, &store, |l, st| search_key_put(l, st, "tvly-old-1111")).unwrap();
+        let old = settings::load_from(&f).nova_search_key.unwrap();
+        // the save cannot write: its side file's name is taken by a folder
+        std::fs::create_dir(f.with_extension(format!("json.{}.tmp", std::process::id()))).unwrap();
+        assert!(search_key_change_at(&f, &store, |l, st| search_key_put(l, st, "tvly-new-2222")).is_err());
+        let s = settings::load_from(&f);
+        assert_eq!(s.nova_search_key.as_ref(), Some(&old));
+        assert_eq!(search_secret_in(s.nova_search_key.as_ref(), &store).unwrap().as_deref(), Some("tvly-old-1111"));
+        assert_eq!(store.0.borrow().len(), 1, "no orphan secret");
+        let pasted = search_key_change_at(&f, &store, |l, st| search_key_paste(l, st, Some("tvly-new-3333".into())));
+        assert!(pasted.is_err());
+        assert_eq!(store.0.borrow().len(), 1, "no orphan secret");
+    }
+
+    #[test]
+    fn a_failing_old_secret_delete_does_not_fail_the_save() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = dir.path().join("settings.json");
+        let mem = Mem::default();
+        search_key_change_at(&f, &mem, |l, st| search_key_put(l, st, "tvly-old-1111")).unwrap();
+        let old = settings::load_from(&f).nova_search_key.unwrap();
+        let store = NoRemove(mem, old.id.clone());
+        let info = search_key_change_at(&f, &store, |l, st| search_key_put(l, st, "tvly-new-2222")).unwrap();
+        assert_eq!(info.last4, "2222");
+        let s = settings::load_from(&f);
+        assert_ne!(s.nova_search_key.as_ref().unwrap().id, old.id);
+        assert_eq!(search_key_info(&s, &store).last4, "2222");
+    }
+
+    #[test]
+    fn a_test_without_a_readable_key_takes_no_turn() {
+        let entry = NovaKey { id: "w1".into(), label: SEARCH_LABEL.into() };
+        let never = || -> Result<(), &'static str> { panic!("no key, no turn") };
+        assert!(search_key_test_with(None, &Mem::default(), &OkApi, never).unwrap_err().starts_with("ENOENT"));
+        assert!(search_key_test_with(Some(&entry), &Mem::default(), &OkApi, never).unwrap_err().starts_with("ENOENT"));
+        assert!(search_key_test_with(Some(&entry), &Unreadable, &OkApi, never).unwrap_err().starts_with(UNREADABLE));
+        let m = Mem::default();
+        m.set("w1", "tvly-ok-1").unwrap();
+        let busy = search_key_test_with(Some(&entry), &m, &OkApi, || Err(crate::nova_web::BUSY)).unwrap_err();
+        assert!(busy.starts_with("EBUSY"), "{busy}");
+        assert_eq!(search_key_test_with(Some(&entry), &m, &OkApi, || Ok(())).unwrap().reason, "ok");
+    }
+
     #[test]
     fn missing_and_unreadable_are_told_apart() {
         let s = settings::AppSettings {
@@ -1569,10 +1663,20 @@ mod tests {
         no_secret(serde_json::to_value(search_key_store(&mut slot, &store, secret).unwrap()).unwrap());
         let s = settings::AppSettings { nova_search_key: slot.clone(), ..Default::default() };
         no_secret(serde_json::to_value(search_key_info(&s, &store)).unwrap());
-        no_secret(serde_json::to_value(search_key_test_with(slot.as_ref(), &store, &OkApi).unwrap()).unwrap());
+        no_secret(serde_json::to_value(search_key_test_with(slot.as_ref(), &store, &OkApi, || Ok(())).unwrap()).unwrap());
         let mut slot2 = None;
-        no_secret(serde_json::to_value(search_key_paste(&mut slot2, &store, Some(format!("here {secret} x"))).unwrap()).unwrap());
+        no_secret(serde_json::to_value(search_key_paste(&mut slot2, &store, Some(format!("here {secret} x"))).unwrap().0).unwrap());
         no_secret(serde_json::to_value(search_key_remove(&mut slot, &store).unwrap()).unwrap());
+        // what the commands return: `search_key_save` and `search_key_paste_now` are
+        // `search_key_change_at` on Helm's settings file, `search_key` is `search_key_info`
+        // (the file's path comes from the process's sandbox, so the wrappers run here on a file)
+        let f = dir.path().join("settings.json");
+        let saved = search_key_change_at(&f, &store, |l, st| search_key_put(l, st, secret)).unwrap();
+        no_secret(serde_json::to_value(saved).unwrap());
+        let pasted = search_key_change_at(&f, &store, |l, st| search_key_paste(l, st, Some(secret.into()))).unwrap();
+        no_secret(serde_json::to_value(pasted).unwrap());
+        no_secret(serde_json::to_value(search_key_info(&settings::load_from(&f), &store)).unwrap());
+        assert!(!std::fs::read_to_string(&f).unwrap().contains(hidden));
         // and no error holds it either
         let e = search_key_store(&mut None, &Broken, secret).unwrap_err();
         assert!(!e.contains(hidden), "{e}");
@@ -1582,7 +1686,7 @@ mod tests {
     fn paste_takes_only_a_tvly_word_and_never_returns_the_clipboard() {
         let store = Mem::default();
         let mut slot = None;
-        let info = search_key_paste(&mut slot, &store, Some("see tvly-abc123 and more".into())).unwrap();
+        let (info, _) = search_key_paste(&mut slot, &store, Some("see tvly-abc123 and more".into())).unwrap();
         assert_eq!(info.last4, "c123");
         assert_eq!(store.get(&slot.unwrap().id).unwrap().as_deref(), Some("tvly-abc123"));
         // quotes around the word are fine; the first tvly- word wins

@@ -30,7 +30,7 @@ const PLAN_MAX: usize = 40;
 pub struct Usage {
     pub used: Option<u64>,
     pub limit: Option<u64>,
-    /// The plan's name (letters, digits and spaces only), or empty.
+    /// The plan's name (ASCII letters, digits and spaces only), or empty.
     pub plan: String,
 }
 
@@ -59,7 +59,7 @@ pub fn parse_usage(body: &str) -> Usage {
         .as_str()
         .unwrap_or("")
         .chars()
-        .filter(|c| c.is_alphanumeric() || *c == ' ')
+        .filter(|c| c.is_ascii_alphanumeric() || *c == ' ')
         .take(PLAN_MAX)
         .collect();
     Usage { used, limit, plan: plan.trim().to_string() }
@@ -78,6 +78,9 @@ impl SearchApi for TavilyApi {
     fn usage(&self, key: &str) -> Result<Usage, Fail> {
         let sent = nova::agent_for(USAGE_WAIT)
             .get(USAGE_URL)
+            .config()
+            .max_redirects(0) // a redirect is answered as it is (`other`), never followed
+            .build()
             .header("authorization", format!("Bearer {key}"))
             .call();
         let mut resp = sent.map_err(|_| Fail::Network)?;
@@ -187,6 +190,8 @@ mod tests {
         assert_eq!(parse_usage(odd).plan, "bProb  plan drop");
         let long = format!(r#"{{"account":{{"current_plan":"{}","plan_usage":1,"plan_limit":2}}}}"#, "x".repeat(90));
         assert_eq!(parse_usage(&long).plan.chars().count(), 40);
+        let accents = r#"{"account":{"current_plan":"Pro é plan","plan_usage":1,"plan_limit":2}}"#;
+        assert_eq!(parse_usage(accents).plan, "Pro  plan");
     }
 
     /// A fake API that answers as told and counts its calls.
@@ -209,7 +214,7 @@ mod tests {
         };
         let ok = t(Ok(Usage { used: Some(37), limit: Some(1000), plan: "Researcher".into() }));
         assert_eq!((ok.reason, ok.status, ok.used, ok.limit), ("ok", Some(200), Some(37), Some(1000)));
-        for (status, reason) in [(401, "invalid"), (429, "rate"), (432, "limit"), (433, "limit"), (500, "other"), (400, "other")] {
+        for (status, reason) in [(401, "invalid"), (429, "rate"), (432, "limit"), (433, "limit"), (500, "other"), (400, "other"), (302, "other")] {
             let r = t(Err(Fail::Status(status)));
             assert_eq!((r.reason, r.status, r.used), (reason, Some(status), None), "{status}");
         }

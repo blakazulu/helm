@@ -2061,13 +2061,12 @@ pub async fn nova_search_key_remove(state: tauri::State<'_, Arc<nova_session::No
 }
 
 /// Checks the saved Tavily key with Tavily's usage call (`{reason, status, used, limit}`; sandbox
-/// mode never calls out). At most once per 10 s per run (`EBUSY`).
+/// mode never calls out). At most one call per 10 s per run (`EBUSY`, taken just before the call).
 #[tauri::command]
 pub async fn nova_search_key_test() -> Result<crate::nova_web::WebTest, String> {
     blocking(move || {
         timed_slow("nova", "nova search key", OkLevel::Info, 12_000, |kv| {
             kv.str("op", "tested");
-            crate::nova_web::TEST_GATE.take(Instant::now())?;
             let r = nova::search_key_test()?;
             kv.str("outcome", r.reason);
             if let Some(s) = r.status {
