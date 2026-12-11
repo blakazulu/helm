@@ -316,11 +316,14 @@ test.describe('What Nova did (demo)', { tag: ['@demo', '@nova'] }, () => {
     expect(await js(page, 'NOVA.demo')).toBeNull();
     await js(page, 'ndOpen();true');
     const p = panel(page);
-    // seven turns, slice 3's digest turn (round 67 F), then slice 4's error and What Claude did turns at the end
-    await expect(p.locator('.nd-turn')).toHaveCount(10);
+    // seven turns, slice 3's digest turn (round 67 F), slice 4's error and What Claude did turns, then slice 5's plan and
+    // command turns at the end
+    await expect(p.locator('.nd-turn')).toHaveCount(12);
     await expect(p.locator('.nd-turn').nth(7).locator('.nd-you')).toContainText('What happened while I was away?');
     await expect(p.locator('.nd-turn').nth(8).locator('.nd-you')).toContainText("What's this error in orbit-api?");
-    await expect(p.locator('.nd-turn').last().locator('.nd-you')).toContainText('What did Claude do in nebula-app?');
+    await expect(p.locator('.nd-turn').nth(9).locator('.nd-you')).toContainText('What did Claude do in nebula-app?');
+    await expect(p.locator('.nd-turn').nth(10).locator('.nd-you')).toContainText('Get nebula-app ready for review.');
+    await expect(p.locator('.nd-turn').last().locator('.nd-you')).toContainText('Run git status in orbit-api.');
     await expect(p.locator('.nd-turn').nth(1).locator('.nd-tool.ok .nm')).toHaveText('Send to Claude: helm');
     expect(await js<boolean>(page, "ND.el.querySelectorAll('.nd-turn')[1].querySelector('.nd-you').matches(':dir(rtl)')")).toBe(true);
     await expect(p.locator('.nd-ev').last()).toContainText('The demo talk ended');

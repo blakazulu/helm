@@ -176,6 +176,16 @@ const DEMO_CLAUDE={name:'nebula-app',top:DEMO_ROOT,prompt:'Add rate limiting to 
     {rel:'src/routes/auth.ts',a:2,d:0,diff:[[' ','import { Router } from "express";'],['+','import { rateLimit } from "../limits";'],[' ',''],[' ','export const auth = Router();'],['+','auth.use("/login", rateLimit({ max: 5, window: "1m" }));']]},
     {rel:'src/limits.ts',a:18,d:0,diff:[['+','export function rateLimit({ max, window }: { max: number; window: string }) {'],['+','  const hits = new Map<string, number[]>();'],['+','  const span = parseWindow(window);'],['+','  return (req, res, next) => {'],['+','    const now = Date.now(), list = (hits.get(req.ip) ?? []).filter((t) => now - t < span);'],['+','    if (list.length >= max) return res.status(429).set("Retry-After", "60").end();'],['+','    hits.set(req.ip, [...list, now]);'],['+','    next();'],['+','  };'],['+','}']]},
     {rel:'test/auth.test.ts',a:24,d:0,diff:[['+','it("refuses the sixth login in a minute", async () => {'],['+','  for (let i = 0; i < 5; i++) await login();'],['+','  expect((await login()).status).toBe(429);'],['+','});']]}]};
+/* Nova's demo talk, slice 5 (round 68 D, invented, demo only): the planner's answer to "Get nebula-app ready for review",
+   in the shape Rust's nova_plan gives (each step's args a JSON object written as a string). plPlan reads it only for a
+   demo step (ctx.demo); plCheck checks it as it checks a real answer. The steps run in the demo world: the project's
+   changes, Claude's sessions, then Ctrl+C in a terminal, which asks first (NOVA_ACTS' term.ctrlc approves) */
+const DEMO_PLAN={title:'Get nebula-app ready for review',
+  say:'Three steps: see what changed in nebula-app, check that Claude finished, then stop the command in its terminal, which asks you first.',
+  not:'Nothing is committed or pushed.',
+  steps:[{t:'See what changed in nebula-app',tool:'project_status',args:'{"project":"nebula-app"}'},
+    {t:'Check that Claude finished',tool:'claude_status',args:'{}'},
+    {t:'Stop the command in the terminal',tool:'helm_action',args:'{"id":"term.ctrlc","window":["terminal"]}'}]};
 const APPLIED=new Set();
 function demoTask(cwd){const r=drel(cwd).replace(/^nebula-app\/?/,'');
   if(r.startsWith('styles'))return{ask:'Add a focus ring token to the theme',file:'styles/theme.css',edit:s=>s.replace(/\n}$/,'\n  --focus: 0 0 0 3px #0A84FF66;\n}'),p:1,m:0};

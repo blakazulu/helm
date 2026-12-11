@@ -67,7 +67,15 @@ const NOVA_DEMO=[
  {s:'listening',d:2.4,w:'You',c:'What did Claude do in nebula-app?'},
  {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'claude',open:true},run:true}},
  {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'claude',open:true,args:JSON.stringify({summary:'Claude added a rate limit to the login route: five tries a minute, then a 429. It put the limiter in its own file and wrote tests; 12 pass and one fails.'})},run:true}},
- {s:'speaking',d:3.0,w:'Nova',c:'Three files changed and one test fails. The diffs are on the card.'}];
+ {s:'speaking',d:3.0,w:'Nova',c:'Three files changed and one test fails. The diffs are on the card.'},
+ /* round 68 D and E: the plan checklist (the invented planner answer is DEMO_PLAN, in the demo world; left in review
+    for the visitor's click) and the command block (a real call: the card waits for the visitor's approval) */
+ {s:'listening',d:2.4,w:'You',c:'Get nebula-app ready for review.'},
+ {s:'working',d:1.4,c:'',tool:{name:'show',args:{kind:'plan',args:'{"ask":"Get nebula-app ready for review."}'},run:true}},
+ {s:'speaking',d:3.0,w:'Nova',c:'Three steps; stopping the terminal asks you first. Approve the plan on the card.'},
+ {s:'listening',d:2.2,w:'You',c:'Run git status in orbit-api.'},
+ {s:'working',d:1.2,c:'',tool:{name:'show',args:{kind:'command',args:'{"command":"git status","project":"orbit-api"}'},run:true}},
+ {s:'speaking',d:2.6,w:'Nova',c:'The command is on the card. It runs when you approve it.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}

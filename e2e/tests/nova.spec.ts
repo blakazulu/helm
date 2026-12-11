@@ -2075,7 +2075,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
   });
 
   test('the demo conversation plays: English, then Hebrew right to left', async ({ preview }) => {
-    // the script plays in real time: about 69 s since slice 4's error and What Claude did steps (2026-12-11)
+    // the script plays in real time: about 69 s since slice 4's error and What Claude did steps, about 82 s with slice 5's
+    // plan and command steps (2026-12-11)
     test.setTimeout(120_000);
     const { page } = preview;
     await novaUp(page);
@@ -2123,6 +2124,10 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     // fold them so the click reaches Nova
     await expect(page.locator('.ns-chip[data-kind=error]')).toHaveCount(1);
     await expect(page.locator('.ns-chip[data-kind=claude]')).toHaveCount(1);
+    // slice 5's plan and command steps leave both cards in review for the visitor's click; nothing ran
+    await expect(page.locator('.ns-chip[data-kind=plan]')).toHaveCount(1);
+    await expect(page.locator('.ns-chip[data-kind=command]')).toHaveCount(1);
+    expect(await js(page, 'PL.x?.state+":"+CM.x?.state')).toBe('review:review');
     await js(page, 'nsFoldLoose();true');
     await expect(page.locator('.ns-card')).toHaveCount(0);
     // a click while it plays stops it

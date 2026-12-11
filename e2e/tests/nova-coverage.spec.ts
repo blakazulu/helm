@@ -365,6 +365,39 @@ bodies.push(["an open What Claude did card (round 68 C) with a diff open", async
   }
 }]);
 
+bodies.push(['an open plan card (round 68 D) in review and an open command card (round 68 E)', async (page, w) => {
+  await ready(page, w);
+  await js(page, 'if(!tiles.some(t=>t.kind==="term"))newTerm();true');
+  await expect.poll(() => js<boolean>(page, "tiles.some(t=>t.kind==='term')")).toBe(true);
+  const drop = (k: string, x: string) =>
+    `(()=>{const c=NS.chips.get('${k}');c?.card?.remove();c?.btn.remove();NS.chips.delete('${k}');${x}=null;NAP.apr=null;nsRender();return true})()`;
+  try {
+    // a checked plan of three steps, the last one asking first, as plAct leaves it after the planner (both worlds)
+    const raw = {
+      title: 'Cover the plan card', say: 'Three steps, the last asks first.', not: 'Nothing is committed.',
+      steps: [
+        { t: 'List the projects', tool: 'list_projects', args: '{}' },
+        { t: 'List the windows', tool: 'list_windows', args: '{}' },
+        { t: 'Stop the command', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: ['terminal'] }) },
+      ],
+    };
+    await js(page, `(()=>{NV.typedAt=-1e9;const c=plCheck(${JSON.stringify(raw)});plShow(c.plan,'cover');nsOpen('plan');return true})()`);
+    await expect(page.locator('.ns-card[data-kind=plan] [data-pl="ok"]')).toBeVisible();
+    await clean(page, 'an open plan card in review');
+    await js(page, drop('plan', 'PL.x'));
+    // a command card in review on the front terminal, as cmAct opens it
+    await js(page, `(()=>{NV.typedAt=-1e9;const t=tiles.find(x=>x.kind==='term');const line='git status';
+      cmOpen({id:'ccov',mode:'run',sess:NOVA.sess,wid:t.wid,proj:false,cut:false,top:t.cwd,name:novaWinName(t)||'terminal',shell:shellBase(t.shellId)||'',cwd:t.cwd,branch:'main',
+        wc:t.color||'var(--blue)',line,cmds:[line],msg:'',files:null,risk:cmRisk(line),note:'Runs in the terminal. You can stop it there with Ctrl+C.',
+        state:'review',out:[],t0:0,ms:0,key:'command|cov',base:'command|cov',by:null,res:'',why:''});nsOpen('command');return true})()`);
+    await expect(page.locator('.ns-card[data-kind=command] [data-cm="ok"]')).toBeVisible();
+    await clean(page, 'an open command card in review');
+  } finally {
+    await js(page, drop('plan', 'PL.x'));
+    await js(page, drop('command', 'CM.x'));
+  }
+}]);
+
 bodies.push(['the tables: every NOVA_MAP entry has a line, a schema and a run', async (page, w) => {
   await ready(page, w);
   const rows = await js<{ k: string; line: string; type: string; run: string }[]>(
