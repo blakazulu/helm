@@ -542,6 +542,224 @@ pub fn recent(limit: usize) -> (Recent, bool) {
     (r, false)
 }
 
+/// How much of a session file's end is read for its last turn.
+pub const TAIL_BYTES: u64 = 8 * 1024 * 1024;
+/// The most characters of Claude's words kept (the end of them).
+pub const SAID_CHARS: usize = 3_000;
+/// The most edited files listed.
+pub const TURN_FILES: usize = 40;
+const SESSION_DIRS: usize = 2_000;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Tests {
+    pub passed: u32,
+    pub failed: u32,
+}
+
+/// What Claude did since the last prompt someone typed: the words (never tool
+/// inputs or results), tool counts by name, the files it edited and the last
+/// test run. `from` and `to` are the turn's first and last `timestamp`, as
+/// written in the file.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct LastTurn {
+    pub prompt: String,
+    pub said: String,
+    pub tools: Vec<(String, u32)>,
+    pub files: Vec<String>,
+    pub tests: Option<Tests>,
+    pub from: String,
+    pub to: String,
+    pub cut: bool,
+}
+
+/// The counts of a test runner's summary line (vitest, jest, cargo, pytest):
+/// a number followed by `passed` or `failed`. The last such line wins.
+pub fn test_counts(text: &str) -> Option<Tests> {
+    let mut found = None;
+    for line in text.lines() {
+        let mut passed = None;
+        let mut failed = None;
+        let words: Vec<&str> = line.split_whitespace().collect();
+        for w in words.windows(2) {
+            let Ok(n) = w[0].trim_matches(|c: char| !c.is_ascii_digit()).parse::<u32>() else {
+                continue;
+            };
+            match w[1].trim_matches(|c: char| !c.is_ascii_alphabetic()) {
+                "passed" => passed = passed.or(Some(n)),
+                "failed" => failed = failed.or(Some(n)),
+                _ => {}
+            }
+        }
+        if passed.is_some() || failed.is_some() {
+            found = Some(Tests {
+                passed: passed.unwrap_or(0),
+                failed: failed.unwrap_or(0),
+            });
+        }
+    }
+    found
+}
+
+fn tool_name(name: &str) -> &str {
+    let ok = !name.is_empty()
+        && name.chars().count() <= 40
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'));
+    if ok { name } else { "other" }
+}
+
+/// The text of a tool result: a string, or the text blocks of an array.
+fn result_text(c: &Value) -> String {
+    match c {
+        Value::String(s) => s.clone(),
+        Value::Array(items) => items
+            .iter()
+            .filter_map(|i| i.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        _ => String::new(),
+    }
+}
+
+/// The last turn in these session lines (see [`LastTurn`]); `None` when none
+/// of them is a typed prompt. Subagent (sidechain) lines are not the turn.
+pub fn last_turn_of<'a>(lines: impl IntoIterator<Item = &'a str>) -> Option<LastTurn> {
+    let mut vals: Vec<Value> = Vec::new();
+    for l in lines {
+        if (is_type(l, "user") || is_type(l, "assistant"))
+            && let Ok(v) = serde_json::from_str::<Value>(l)
+            && v.get("isSidechain").and_then(Value::as_bool) != Some(true)
+        {
+            vals.push(v);
+        }
+    }
+    let (start, prompt) = vals
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, v)| (v.get("type").and_then(Value::as_str) == Some("user")).then(|| prompt_of(v).map(|p| (i, p))).flatten())?;
+    let stamp = |v: &Value| v.get("timestamp").and_then(Value::as_str).map(str::to_string);
+    let from = stamp(&vals[start]).unwrap_or_default();
+    let mut to = from.clone();
+    let mut said: Vec<String> = Vec::new();
+    let mut tools: std::collections::BTreeMap<String, u32> = Default::default();
+    let mut files: Vec<String> = Vec::new();
+    let mut bash: std::collections::HashSet<String> = Default::default();
+    let mut tests = None;
+    for v in &vals[start + 1..] {
+        if let Some(t) = stamp(v) {
+            to = t;
+        }
+        let Some(Value::Array(blocks)) = v.get("message").and_then(|m| m.get("content")) else {
+            continue;
+        };
+        let assistant = v.get("type").and_then(Value::as_str) == Some("assistant");
+        for b in blocks {
+            match (assistant, b.get("type").and_then(Value::as_str)) {
+                (true, Some("text")) => {
+                    if let Some(t) = b.get("text").and_then(Value::as_str)
+                        && !t.trim().is_empty()
+                    {
+                        said.push(t.trim().to_string());
+                    }
+                }
+                (true, Some("tool_use")) => {
+                    let name = b.get("name").and_then(Value::as_str).unwrap_or("");
+                    *tools.entry(tool_name(name).to_string()).or_insert(0) += 1;
+                    if name == "Bash"
+                        && let Some(id) = b.get("id").and_then(Value::as_str)
+                    {
+                        bash.insert(id.to_string());
+                    }
+                    if matches!(name, "Edit" | "Write" | "MultiEdit" | "NotebookEdit")
+                        && let Some(inp) = b.get("input")
+                        && let Some(p) = inp
+                            .get("file_path")
+                            .or_else(|| inp.get("notebook_path"))
+                            .and_then(Value::as_str)
+                        && files.len() < TURN_FILES
+                        && !files.iter().any(|f| f == p)
+                    {
+                        files.push(p.to_string());
+                    }
+                }
+                (false, Some("tool_result")) => {
+                    if b.get("tool_use_id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| bash.contains(id))
+                        && let Some(t) = test_counts(&result_text(b.get("content").unwrap_or(&Value::Null)))
+                    {
+                        tests = Some(t);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let all = said.join("\n");
+    let n = all.chars().count();
+    let cut = n > SAID_CHARS;
+    let said = if cut {
+        all.chars().skip(n - SAID_CHARS).collect()
+    } else {
+        all
+    };
+    Some(LastTurn {
+        prompt,
+        said,
+        tools: tools.into_iter().collect(),
+        files,
+        tests,
+        from,
+        to,
+        cut,
+    })
+}
+
+fn session_path(home: &Path, id: &str) -> Option<PathBuf> {
+    let name = format!("{id}.jsonl");
+    std::fs::read_dir(home.join("projects"))
+        .ok()?
+        .flatten()
+        .take(SESSION_DIRS)
+        .map(|p| p.path().join(&name))
+        .find(|p| p.is_file())
+}
+
+/// The last turn of session `id` under `home`, read from the end of its file
+/// (`TAIL_BYTES`). Errors are codes: `ENOID`, `ENOFILE`, `ETURN` (no typed
+/// prompt in the tail).
+pub fn last_turn_in(home: &Path, id: &str) -> Result<LastTurn, &'static str> {
+    use std::io::{Seek, SeekFrom};
+    if !valid_id(id) {
+        return Err("ENOID");
+    }
+    let path = session_path(home, id).ok_or("ENOFILE")?;
+    let mut f = File::open(path).map_err(|_| "ENOFILE")?;
+    let len = f.metadata().map_or(0, |m| m.len());
+    let seek = len > TAIL_BYTES;
+    if seek {
+        f.seek(SeekFrom::Start(len - TAIL_BYTES))
+            .map_err(|_| "ENOFILE")?;
+    }
+    let mut buf = Vec::new();
+    f.take(TAIL_BYTES).read_to_end(&mut buf).map_err(|_| "ENOFILE")?;
+    let mut body: &[u8] = &buf;
+    if seek {
+        // the first line is a partial one
+        body = body.iter().position(|&b| b == b'\n').map_or(&[][..], |i| &body[i + 1..]);
+    }
+    // a last line without its newline may still be written
+    body = body.iter().rposition(|&b| b == b'\n').map_or(&[][..], |i| &body[..i]);
+    let text: Vec<std::borrow::Cow<str>> = body
+        .split(|&b| b == b'\n')
+        .filter(|l| l.len() <= LINE_CAP)
+        .map(String::from_utf8_lossy)
+        .collect();
+    last_turn_of(text.iter().map(|c| c.trim_end())).ok_or("ETURN")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -841,5 +1059,203 @@ mod tests {
             f.feed(c);
         }
         assert!(f.tool_result);
+    }
+}
+
+#[cfg(test)]
+mod last_turn_tests {
+    use super::*;
+
+    const ID: &str = "11111111-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+
+    fn typed(text: &str, ts: &str) -> String {
+        format!(
+            r#"{{"type":"user","timestamp":"{ts}","message":{{"role":"user","content":"{text}"}}}}"#
+        )
+    }
+    fn says(text: &str, ts: &str) -> String {
+        format!(
+            r#"{{"type":"assistant","timestamp":"{ts}","message":{{"role":"assistant","content":[{{"type":"text","text":"{text}"}}]}}}}"#
+        )
+    }
+    fn uses(name: &str, id: &str, input: &str) -> String {
+        format!(
+            r#"{{"type":"assistant","timestamp":"2026-12-11T10:00:00Z","message":{{"role":"assistant","content":[{{"type":"tool_use","id":"{id}","name":"{name}","input":{input}}}]}}}}"#
+        )
+    }
+    fn result(id: &str, out: &str) -> String {
+        format!(
+            r#"{{"type":"user","timestamp":"2026-12-11T10:00:01Z","message":{{"role":"user","content":[{{"type":"tool_result","tool_use_id":"{id}","content":"{out}"}}]}}}}"#
+        )
+    }
+    fn turn(lines: &[String]) -> Option<LastTurn> {
+        last_turn_of(lines.iter().map(String::as_str))
+    }
+
+    #[test]
+    fn the_last_turn_starts_at_the_last_typed_prompt() {
+        let t = turn(&[
+            typed("A", "2026-12-11T09:00:00Z"),
+            says("old answer", "2026-12-11T09:00:05Z"),
+            typed("B", "2026-12-11T10:00:00Z"),
+            says("Fixed refresh.", "2026-12-11T10:00:05Z"),
+            says("Logout clears the token.", "2026-12-11T10:00:09Z"),
+        ])
+        .unwrap();
+        assert_eq!(t.prompt, "B");
+        assert_eq!(t.said, "Fixed refresh.\nLogout clears the token.");
+        assert_eq!(t.from, "2026-12-11T10:00:00Z");
+        assert_eq!(t.to, "2026-12-11T10:00:09Z");
+        assert!(!t.cut);
+    }
+
+    #[test]
+    fn tool_calls_are_counted_and_edited_paths_kept() {
+        let long = "x".repeat(41);
+        let t = turn(&[
+            typed("go", "t0"),
+            uses("Edit", "e1", r#"{"file_path":"C:\\Code\\p\\src\\a.ts","old_string":"o"}"#),
+            uses("Bash", "b1", r#"{"command":"ls"}"#),
+            uses("Edit", "e2", r#"{"file_path":"C:\\Code\\p\\src\\a.ts"}"#),
+            uses("Write", "w1", r#"{"file_path":"src\\b.ts","content":"c"}"#),
+            uses("Bash", "b2", r#"{"command":"ls"}"#),
+            uses("Bash", "b3", r#"{"command":"ls"}"#),
+            uses("Weird Name!", "o1", "{}"),
+            uses(&long, "o2", "{}"),
+        ])
+        .unwrap();
+        assert_eq!(
+            t.tools,
+            vec![
+                ("Bash".to_string(), 3),
+                ("Edit".to_string(), 2),
+                ("Write".to_string(), 1),
+                ("other".to_string(), 2),
+            ]
+        );
+        assert_eq!(t.files, vec![r"C:\Code\p\src\a.ts", r"src\b.ts"]);
+    }
+
+    #[test]
+    fn edited_files_are_capped() {
+        let mut lines = vec![typed("go", "t0")];
+        for i in 0..60 {
+            lines.push(uses("Write", "w", &format!(r#"{{"file_path":"f{i}.ts"}}"#)));
+        }
+        assert_eq!(turn(&lines).unwrap().files.len(), TURN_FILES);
+    }
+
+    #[test]
+    fn tool_inputs_and_results_never_reach_said() {
+        let t = turn(&[
+            typed("go", "t0"),
+            uses("Write", "w1", r#"{"file_path":"a.ts","content":"SECRET_CONTENT"}"#),
+            uses("Edit", "e1", r#"{"file_path":"a.ts","old_string":"SECRET_OLD"}"#),
+            uses("Bash", "b1", r#"{"command":"echo"}"#),
+            result("b1", "SECRET_OUT"),
+            says("done", "t1"),
+        ])
+        .unwrap();
+        let all = format!("{} {} {:?}", t.prompt, t.said, t.tools);
+        for s in ["SECRET_CONTENT", "SECRET_OLD", "SECRET_OUT"] {
+            assert!(!all.contains(s), "{s}");
+        }
+        assert_eq!(t.said, "done");
+    }
+
+    #[test]
+    fn test_counts_read_the_common_runners() {
+        let c = |s: &str| test_counts(s).map(|t| (t.passed, t.failed));
+        assert_eq!(c(" Tests  1 failed | 12 passed (13)"), Some((12, 1)));
+        assert_eq!(
+            c("test result: ok. 31 passed; 0 failed; 0 ignored"),
+            Some((31, 0))
+        );
+        assert_eq!(c("===== 2 failed, 40 passed in 3.1s ====="), Some((40, 2)));
+        assert_eq!(c("Tests:       3 passed, 3 total"), Some((3, 0)));
+        assert_eq!(c("no tests here"), None);
+    }
+
+    #[test]
+    fn the_last_matching_bash_result_wins() {
+        let t = turn(&[
+            typed("go", "t0"),
+            uses("Bash", "b1", r#"{"command":"t"}"#),
+            result("b1", "2 failed, 5 passed in 1s"),
+            uses("Bash", "b2", r#"{"command":"t"}"#),
+            result("b2", "ls output"),
+            uses("Bash", "b3", r#"{"command":"t"}"#),
+            result("b3", "7 passed in 1s"),
+        ])
+        .unwrap();
+        let x = t.tests.unwrap();
+        assert_eq!((x.passed, x.failed), (7, 0));
+        let t = turn(&[typed("go", "t0"), says("hi", "t1")]).unwrap();
+        assert!(t.tests.is_none());
+    }
+
+    #[test]
+    fn said_keeps_the_end_when_cut() {
+        let text = format!("{}{}", "a".repeat(2_000), "b".repeat(3_000));
+        let t = turn(&[typed("go", "t0"), says(&text, "t1")]).unwrap();
+        assert_eq!(t.said.chars().count(), SAID_CHARS);
+        assert!(t.said.chars().all(|c| c == 'b'));
+        assert!(t.cut);
+    }
+
+    #[test]
+    fn subagent_lines_are_not_the_turn() {
+        let side = |ty: &str, c: &str| {
+            format!(
+                r#"{{"type":"{ty}","isSidechain":true,"timestamp":"t9","message":{{"role":"{ty}","content":{c}}}}}"#
+            )
+        };
+        let t = turn(&[
+            typed("real", "t0"),
+            says("main text", "t1"),
+            side("user", r#""sub prompt""#),
+            side("assistant", r#"[{"type":"text","text":"sub text"}]"#),
+        ])
+        .unwrap();
+        assert_eq!(t.prompt, "real");
+        assert_eq!(t.said, "main text");
+        assert_eq!(t.to, "t1");
+    }
+
+    #[test]
+    fn the_tail_is_read_and_a_partial_line_skipped() {
+        let home = tempfile::tempdir().unwrap();
+        let dir = home.path().join("projects").join("C--Code-a");
+        std::fs::create_dir_all(&dir).unwrap();
+        let pad = format!(r#"{{"type":"summary","summary":"{}"}}"#, "p".repeat(1000));
+        let mut body = String::new();
+        while (body.len() as u64) < 9 * 1024 * 1024 {
+            body.push_str(&pad);
+            body.push('\n');
+        }
+        body.push_str(&typed("the prompt", "t0"));
+        body.push('\n');
+        body.push_str(&says("the answer", "t1"));
+        body.push('\n');
+        body.push_str(r#"{"type":"assistant","message":{"content":[{"type":"text","text":"half"#);
+        std::fs::write(dir.join(format!("{ID}.jsonl")), body).unwrap();
+        let t = last_turn_in(home.path(), ID).unwrap();
+        assert_eq!(t.prompt, "the prompt");
+        assert_eq!(t.said, "the answer");
+    }
+
+    #[test]
+    fn a_bad_id_or_no_prompt_answers_an_error() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(last_turn_in(home.path(), "not-a-uuid").unwrap_err(), "ENOID");
+        assert_eq!(last_turn_in(home.path(), ID).unwrap_err(), "ENOFILE");
+        let dir = home.path().join("projects").join("C--Code-a");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join(format!("{ID}.jsonl")),
+            result("b1", "out") + "\n" + &says("x", "t") + "\n",
+        )
+        .unwrap();
+        assert_eq!(last_turn_in(home.path(), ID).unwrap_err(), "ETURN");
     }
 }

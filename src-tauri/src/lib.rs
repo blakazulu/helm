@@ -508,6 +508,7 @@ pub fn run() {
             commands::find_repos,
             commands::git_last_commit,
             commands::claude_recent,
+            commands::claude_last_turn,
             commands::watch_set,
             commands::log_write,
             commands::log_set_detailed,

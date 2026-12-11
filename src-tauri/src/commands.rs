@@ -347,6 +347,25 @@ pub async fn claude_recent(limit: Option<usize>) -> Result<claude::Recent, Strin
     .await?
 }
 
+/// What Claude did in a session's last turn (Nova's "What Claude did" card).
+/// The text goes to the page only: the log gets counts, never the id, a path
+/// or any words.
+#[tauri::command]
+pub async fn claude_last_turn(sid: String) -> Result<claude::LastTurn, String> {
+    blocking(move || {
+        timed_with("claude", "last turn", OkLevel::Info, |kv| {
+            let home = claude::home().ok_or_else(|| "ENOFILE".to_string())?;
+            let t = claude::last_turn_in(&home, &sid).map_err(str::to_string)?;
+            kv.num("chars", t.said.chars().count())
+                .num("tools", t.tools.iter().map(|(_, n)| *n as usize).sum::<usize>())
+                .num("files", t.files.len())
+                .num("tests", t.tests.is_some());
+            Ok(t)
+        })
+    })
+    .await?
+}
+
 /// Replaces the watched projects; changes stream to `on_change`. The result
 /// lists the projects that could not be watched (`failed`), which the page
 /// keeps checking on the fast timer.

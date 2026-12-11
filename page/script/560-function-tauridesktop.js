@@ -67,7 +67,7 @@ function tauriDesktop(){
        each, and the file watcher (each watch_set gets a new channel; Rust drops the old one) */
     helm:{gitStatus:top=>call('git_status',{top}),findRepos:dirs=>call('find_repos',{dirs}),
       /* a clean project's last commit ({hash,subject,when} or null); recent Claude Code sessions and folders */
-      lastCommit:top=>call('git_last_commit',{top}),claudeRecent:limit=>call('claude_recent',{limit}),
+      lastCommit:top=>call('git_last_commit',{top}),claudeRecent:limit=>call('claude_recent',{limit}),claudeLastTurn:sid=>call('claude_last_turn',{sid}),
       /* a text file and whether it was valid UTF-8 ({text,lossy}) */
       readText:path=>call('helm_read_text',{path}),
       /* the first `max` bytes of a file as an ArrayBuffer (raw, no base64), for the previews */

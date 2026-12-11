@@ -50,7 +50,7 @@
     "agents.rs": { "tags": ["@cockpit"] },
     "automodel.rs": { "tags": ["@cockpit", "@settings"] },
     "android.rs": { "tags": ["@machine"] },
-    "claude.rs": { "tags": ["@rail"] },
+    "claude.rs": { "tags": ["@rail", "@novasurface"] },
     "clip.rs": { "tags": ["@clipboard"] },
     "clone.rs": { "tags": ["@clone", "@sidebar"] },
     "closing.rs": { "tags": ["@close"] },
