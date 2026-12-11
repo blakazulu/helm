@@ -272,6 +272,8 @@ async function rpApply(via){
   const res={files:a.written,matches:a.matches,left:left.length,skipped};
   log.info('replace','applied',{via,files:a.written,matches:a.matches,left:left.length,ms:Math.round(performance.now()-t0)});
   if(!gone){RP.done=res;rpDraw();rpBar();}
+  /* the user's own Apply on the review a plan step opened finishes that step (part 7698) */
+  if(!gone&&via==='mouse')plRpApplied(RP.key,res);
   return{ok:true,...res};
 }
 /* puts back what the last replace wrote: files changed since are named and left alone; files with unsaved edits in

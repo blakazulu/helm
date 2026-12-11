@@ -34,15 +34,15 @@ async function ready(page: Page) {
 }
 /** the test tool __pt: {n, ask, twice, wait, fail}; __pr records {n, userOk, plan, again} per run */
 const TOOL =
-  `NOVA_TOOLS.__pt={decl:{name:'__pt',description:'test',parameters:{type:'object',properties:{n:{type:'string'},ask:{type:'boolean'},twice:{type:'boolean'},wait:{type:'integer'},fail:{type:'string'}}}},` +
-  `run:async(a,ctx)=>{const rec={n:a.n,userOk:!!ctx.userOk,plan:!!ctx.plan};__pr.push(rec);` +
+  `NOVA_TOOLS.__pt={decl:{name:'__pt',description:'test',parameters:{type:'object',properties:{n:{type:'string'},ask:{type:'boolean'},twice:{type:'boolean'},wait:{type:'integer'},fail:{type:'string'},q:{type:'boolean'}}}},` +
+  `run:async(a,ctx)=>{const rec={n:a.n,userOk:!!ctx.userOk,plan:!!ctx.plan,t0:performance.now()};__pr.push(rec);` +
   `if(a.wait)await new Promise(r=>setTimeout(r,a.wait));` +
-  `if(a.ask){const g=await novaApprove(ctx,{tool:'__pt',key:'pt|'+a.n,act:'running test',words:['test']});if(g){rec.asked=true;return g;}` +
+  `if(a.ask){const g=await novaApprove(ctx,{tool:'__pt',key:'pt|'+a.n+(globalThis.__ptk||''),act:'running test '+a.n+(globalThis.__ptk||''),words:['test']});if(g){rec.asked=true;return g;}` +
   `if(a.twice){const h=await novaApprove(ctx,{tool:'__pt',key:'pt2|'+a.n,act:'running test',words:['test']});rec.again=h?(h.needs_approval?'asks':'error'):'ran';}}` +
-  `rec.ran=true;if(a.fail)return{error:a.fail};return{ok:true,said:'did '+a.n};}};true`;
+  `rec.ran=true;rec.t1=performance.now();if(a.q)return novaAsks;if(a.fail)return{error:a.fail};return{ok:true,said:'did '+a.n};}};true`;
 /** no plan, no chip, no approval waiting, the test tool fresh */
 async function reset(page: Page) {
-  await js(page, `(()=>{PL.x=null;PL.q=Promise.resolve();NAP.apr=null;NV.typedAt=-1e9;globalThis.__pr=[];
+  await js(page, `(()=>{PL.x=null;PL.q=Promise.resolve();PL.stepMs=60000;globalThis.__ptk='';NAP.apr=null;if(SP.open)spClose(false,true);NV.typedAt=-1e9;globalThis.__pr=[];
     const c=NS.chips.get('plan');c?.card?.remove();c?.btn.remove();NS.chips.delete('plan');
     document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();
     for(const t of (globalThis.__plT||[]))if(tiles.includes(t))closeTile(t);globalThis.__plT=[];
@@ -66,7 +66,7 @@ async function showPlan(page: Page, raw: object, ask = 'test the plan') {
 /** show plan through the tool, as Nova calls it */
 const show = (page: Page, args: object | null) =>
   js<Ans>(page, `novaRunTool('show',${JSON.stringify({ kind: 'plan', ...(args ? { args: JSON.stringify(args) } : {}) })},{cancelled:false,t0:performance.now()})`);
-const runs = (page: Page) => js<{ n: string; userOk: boolean; plan: boolean; asked?: boolean; again?: string; ran?: boolean }[]>(page, '[...__pr]');
+const runs = (page: Page) => js<{ n: string; userOk: boolean; plan: boolean; asked?: boolean; again?: string; ran?: boolean; t0: number; t1?: number }[]>(page, '[...__pr]');
 const state = (page: Page) => js<string | null>(page, 'PL.x?.state??null');
 const sts = (page: Page) => js<string[]>(page, 'PL.x.steps.map(s=>s.st)');
 /** The user's words as Rust's 'heard' event brings them, once Nova asked for them (as nova-command.spec.ts). */
@@ -446,6 +446,183 @@ bodies.push(['the planner\'s text is shown as text, cut and cleaned', async (pag
     await expect(page.locator(`${CARD} .ns-plk-not`)).toHaveText('Not in this plan: Commits');
     await expect(page.locator(`${CARD} .ns-plk-t span`)).toHaveText('1 step');
     await expect(page.locator(`${CARD} .ns-pl-yt`)).toHaveText('test the plan');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a click approves only the action the step showed', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await showPlan(page, plan([pt('1', { ask: true })]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('ask');
+    // the tool's own words for what it asked, as text on the row
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('This step: running test 1');
+    expect(await js(page, 'PL.x.steps[0].akey')).toBe('pt|1');
+    // what the step would do changed meanwhile: the click approves nothing, the step asks again with the new words
+    await js(page, "globalThis.__ptk='x';true");
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => js(page, '__pr.length')).toBe(2);
+    await expect.poll(() => state(page)).toBe('ask');
+    expect((await runs(page)).map((r) => [r.userOk, !!r.asked, !!r.ran])).toEqual([[false, true, false], [true, true, false]]);
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('This step: running test 1x');
+    // the next click approves what is shown now
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => state(page)).toBe('done');
+    expect((await runs(page)).filter((r) => r.ran).map((r) => r.userOk)).toEqual([true]);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['plan steps run on Nova\'s call queue, one at a time', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await showPlan(page, plan([pt('1', { wait: 1200 }), pt('2')]));
+    await page.locator(OK).click();
+    await expect.poll(() => js(page, '__pr.length')).toBe(1);
+    // one of Nova's calls while step 1 runs: it waits for the step; step 2 waits for it
+    await js(page, "novaToolCall({id:'pl-nova-1',name:'__pt',args:{n:'nova'}});true");
+    await expect.poll(() => state(page)).toBe('done');
+    await expect.poll(() => js(page, '__pr.length')).toBe(3);
+    const r = await runs(page);
+    expect(r.map((x) => x.n)).toEqual(['1', 'nova', '2']);
+    expect(r[1].t0).toBeGreaterThanOrEqual(r[0].t1!);
+    expect(r[2].t0).toBeGreaterThanOrEqual(r[1].t1!);
+    expect(r[1].plan).toBe(false);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a question on screen pauses the step; a step that takes too long stops the plan', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await showPlan(page, plan([pt('1', { q: true }), pt('2')]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('ask');
+    expect(await sts(page)).toEqual(['ask', 'pend']);
+    await expect(page.locator(`${CARD} .ns-ps-ask`)).toContainText('Helm asked a question on screen. Answer it there, then go on with Skip it.');
+    await page.locator(`${CARD} [data-ps="skip"]`).click();
+    await expect.poll(() => state(page)).toBe('done');
+    // too long
+    await reset(page);
+    await js(page, 'PL.stepMs=700;true');
+    await showPlan(page, plan([pt('1', { wait: 4000 }), pt('2')]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('fail');
+    await expect(page.locator(`${CARD} .ns-pl-ft`)).toContainText('Step 1 took too long. The rest did not run.');
+    expect(await sts(page)).toEqual(['fail', 'pend']);
+    // the queue went on before the slow tool ended
+    const at = await js<number>(page, 'NOVA_TQ.then(()=>performance.now())');
+    const r = await runs(page);
+    expect(at).toBeLessThan(r[0].t0 + 4000);
+    expect(r.map((x) => x.n)).toEqual(['1']);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a Claude step shows what it tells Claude', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await showPlan(page, plan([{ t: 'Ask Claude', tool: 'send_to_claude', args: JSON.stringify({ instructions: 'Fix the failing test‮ and ' + 'x'.repeat(200) }) },
+      { t: 'Open Claude', tool: 'open_claude', args: JSON.stringify({ project: 'x', instructions: 'Write the docs' }) }]));
+    const t = await page.locator(`${CARD} .ns-ps-say`).first().textContent();
+    expect(t!.startsWith('Tells Claude: Fix the failing test and xx')).toBe(true);
+    expect([...t!.slice('Tells Claude: '.length)].length).toBe(120);
+    await expect(page.locator(`${CARD} .ns-ps-say`).nth(1)).toHaveText('Tells Claude: Write the docs');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['a replace step only opens its review from the card; the user\'s Apply there replaces', async (page, errors, _w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  const f = path.join(sandbox!, 'notes', 'plan-rep.txt');
+  fs.writeFileSync(f, 'PLANFIND here\n');
+  try {
+    await showPlan(page, plan([{ t: 'Fix the word', tool: 'helm_tool', args: JSON.stringify({ tool: 'replace_in_files', args: JSON.stringify({ find: 'PLANFIND', replace: 'PLANDONE', project: 'notes' }) }) }, pt('2')]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('ask');
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('The first click shows exactly what it does; nothing changes yet.');
+    // the click opens the review and replaces nothing
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => js(page, 'PL.x.steps[0].rkey||""'), { timeout: 20_000 }).not.toBe('');
+    await expect.poll(() => state(page)).toBe('ask');
+    expect(await js(page, 'RP.on&&SP.open')).toBe(true);
+    await expect(page.locator(`${CARD} .ns-ps-ask > span`)).toContainText('The review is open in the search bar: check the changes and click Apply there. Run this step opens it again.');
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('This step: replacing in 1 file');
+    expect(fs.readFileSync(f, 'utf8')).toBe('PLANFIND here\n');
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    // the review closed, the card's click only opens it again: still nothing replaced
+    await js(page, 'spClose(false,true);true');
+    await expect.poll(() => js(page, 'SP.open')).toBe(false);
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => js(page, 'RP.on&&SP.open&&!RP.busy&&!!RP.plan'), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => state(page)).toBe('ask');
+    expect(fs.readFileSync(f, 'utf8')).toBe('PLANFIND here\n');
+    expect((await runs(page)).length).toBe(0);
+    // the user's own Apply in the review replaces and the plan goes on
+    await page.locator('[data-rv=go]').click();
+    await expect.poll(() => state(page), { timeout: 20_000 }).toBe('done');
+    await expect.poll(() => fs.readFileSync(f, 'utf8')).toBe('PLANDONE here\n');
+    expect(await sts(page)).toEqual(['done', 'done']);
+    expect(await js(page, 'PL.x.steps[0].res')).toBe('Replaced in 1 file.');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['a git switch step names its branch on the first click and switches on the next', async (page, errors, _w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  const beta = path.join(sandbox!, 'beta');
+  const { execFileSync } = await import('node:child_process');
+  const head = () => execFileSync('git', ['-C', beta, 'rev-parse', '--abbrev-ref', 'HEAD'], { encoding: 'utf8' }).trim();
+  const before = head();
+  execFileSync('git', ['-C', beta, 'branch', 'plan-x']);
+  try {
+    await js(page, `refreshFor(${JSON.stringify(beta)}).then(()=>true)`);
+    await showPlan(page, plan([{ t: 'Read the branch', tool: 'helm_tool', args: JSON.stringify({ tool: 'git', args: JSON.stringify({ action: 'switch', project: 'beta', branch: 'plan x' }) }) }]));
+    await expect(page.locator(`${CARD} .ns-ps .ns-rk`)).toHaveText('Asks first');
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('ask');
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('This step: switching beta to plan-x', { timeout: 20_000 });
+    expect(await state(page)).toBe('ask');
+    expect(head()).toBe(before);
+    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect.poll(() => state(page), { timeout: 20_000 }).toBe('done');
+    await expect.poll(() => head(), { timeout: 20_000 }).toBe('plan-x');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['a plan call called off while Helm planned registers no spoken approval', async (page, errors, _w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  try {
+    fs.rmSync(fixture(sandbox!), { force: true });
+    const r = await js<Ans>(page, `(async()=>{const c={cancelled:false,t0:performance.now()};const p=novaRunTool('show',{kind:'plan',args:JSON.stringify({ask:'tidy'})},c);c.cancelled=true;return await p})()`);
+    expect(r).toEqual({ error: 'Called off.' });
+    expect(await state(page)).toBe('review');
+    expect(await js(page, 'NAP.apr')).toBeNull();
+    await page.locator(NO).click();
   } finally {
     await clean(page);
   }

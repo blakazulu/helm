@@ -485,10 +485,12 @@ const novaAprLive=a=>!!a&&a.sess===NOVA.sess&&performance.now()-a.at<=NOVA_APPRO
 const novaAprOpen=()=>novaAprLive(NAP.apr)&&!NAP.apr.no;
 /* the cards (slice 5, part 7697): the user's own click or Enter on a card passes ctx.userOk (only nvUserCtx sets it,
    from a trusted event; novaToolCall never does), used once. In a plan context (ctx.plan) a step that asks first
-   pauses on the card for the user's click: no spoken approval is registered and NAP stays as it is */
+   pauses on the card for the user's click: no spoken approval is registered and NAP stays as it is. A plan step's
+   click may be bound to the exact action the card showed (ctx.userKey: only that key is approved; another key asks
+   again); ctx.planAsk tells the plan what was asked (the act's words and its key), shown on the card as text */
 async function novaApprove(ctx,o){
-  if(ctx?.userOk&&!ctx.userOkUsed){ctx.userOkUsed=true;return null;}
-  if(ctx?.plan)return{needs_approval:true,card:true,phrase:'',said:''};
+  if(ctx?.userOk&&!ctx.userOkUsed){ctx.userOkUsed=true;if(ctx.userKey==null||ctx.userKey===o.key)return null;}
+  if(ctx?.plan){ctx.planAsk={act:String(o.act??''),key:String(o.key??'')};return{needs_approval:true,card:true,phrase:'',said:''};}
   const a=NAP.apr,live=novaAprLive(a);
   if(live&&a.key===o.key){
     if(!a.ok){const end=performance.now()+novaLeft(ctx,NOVA_HEAR_LAG);while(!a.ok&&NAP.apr===a&&!ctx.cancelled&&performance.now()<end)await ckSleep(100);}

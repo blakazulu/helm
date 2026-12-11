@@ -16,12 +16,16 @@
    asks first: such a step pauses on the card for its own trusted click or Enter (plYes, nvUserCtx(e) with plan:true:
    novaApprove takes userOk once, the same object, never a copy); every other step runs with ctx.plan, so a novaApprove
    inside it never registers a spoken approval and the step pauses as "Asks first" (found at run time). Unticking a
-   step changes the key and drops a spoken approval (P11). Steps run one at a time (PL.q) through novaRunTool, so a step
-   has every check a direct call has. A failed step stops the plan (P22). Nova never presses the card's buttons
+   step changes the key and drops a spoken approval (P11). Steps run one at a time on Nova's own call queue (NOVA_TQ, so never
+   beside one of her calls) through novaRunTool, so a step has every check a direct call has; each gets 60 s (PL.stepMs).
+   A step that asks shows what it asked for (ctx.planAsk) and the user's click approves only that (ctx.userKey); a
+   replace only opens its review from the card (the user's own Apply there replaces it, plRpApplied); a git pull or
+   switch names its branch on the first click, before any click approves it.
+   A question on screen pauses the step. A failed step stops the plan (P22). Nova never presses the card's buttons
    (NOVA_PRESS_NEVER covers .ns-pl), every button handler acts only on e.isTrusted. One plan at a time (P21). Memory
    only (no store key). Logs: plan {op, steps, asks, ms} and approved {by}: counts and fixed words only, never the
    request, a title, a step or a result. */
-const PL={x:null,seq:0,q:Promise.resolve()};
+const PL={x:null,seq:0,q:Promise.resolve(),stepMs:60000};
 const PL_STEPS=8;
 const PL_OUT=new Set(['show','end_conversation','see_helm','use_helm']);
 const PL_IC={check:nsSv('<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2.2"/>'),ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),
@@ -187,6 +191,8 @@ async function plAct(a,ctx){
     if(!IN_TAURI&&!ctx?.demo)return{error:NOVA_APP_ONLY};
     const o=PL.x;if(o&&(o.state==='run'||o.state==='ask'))return{error:PL_RUNNING};
     const m=await plMake(a.ask,ctx);if(m.error)return m;
+    /* Nova's call was called off while Helm planned: the card stays in review for a click, no spoken approval */
+    if(ctx?.cancelled)return{error:'Called off.'};
     const x=m.x,n=x.steps.length,k=x.steps.filter(s=>s.asks).length,ap=plApr(x);
     const g=await novaApprove(ctx,ap);
     if(g?.needs_approval){
@@ -245,21 +251,51 @@ function plAsk(x,i){
   const c=NS.chips.get('plan');
   if(c){nsPing(c.btn);if(c.card)nsFresh(c.card);else{c.btn.classList.add('new');c.unseen=true;nsRender();}}
 }
-/* runs step i (one at a time, PL.q) through novaRunTool with ctx (a plan ctx, or the user's from plYes) */
+/* steps that show what they will do before the user's click approves it: replace in files opens its review first,
+   git pull and switch name the project and the branch they resolved (the click is bound to that, ctx.userKey) */
+const PL_REVIEW='The review is open in the search bar: check the changes and click Apply there. Run this step opens it again.';
+const PL_QUESTION='Helm asked a question on screen. Answer it there, then go on with Skip it.';
+const PL_FIRST='The first click shows exactly what it does; nothing changes yet.';
+function plFirst(s){
+  if(s.tool!=='helm_tool'||s.args?.details===true)return '';
+  const k=typeof s.args?.tool==='string'?s.args.tool.trim():'',i=plObj(s.args?.args)||{};
+  if(k==='replace_in_files'&&i.undo!==true)return 'replace';
+  if(k==='git'&&['pull','switch'].includes(plWord(i.action)))return 'git';
+  return '';
+}
+/* the answer a tool gives when Helm asks a question on screen (novaAction's NOVA_ASKED, the map's novaAsks) */
+const plQuestion=r=>!!r&&!r.error&&typeof r.said==='string'&&/answer the question on screen/.test(r.said);
+/* runs step i through novaRunTool with ctx (a plan ctx, or the user's from plYes), on Nova's own call queue (NOVA_TQ):
+   one step at a time and never beside one of Nova's calls. A step gets PL.stepMs (60 s): then it is called off
+   (ctx.cancelled), the plan stops and the queue goes on */
 function plRunStep(i,ctx){
   const x=PL.x;if(!x)return;
   const s=x.steps[i];if(!s)return;
   s.st='run';s.res='';x.state='run';x.cur=i;
   nsPaintSoon('plan');
-  PL.q=PL.q.then(async()=>{
-    let r;
-    try{r=await novaRunTool(s.tool,s.args,ctx);}catch{r={error:'That did not work.'};}
+  const job=async()=>{
+    if(PL.x!==x||s.st!=='run'||ctx.cancelled)return;
+    let to=0,slow=false;
+    const r=await Promise.race([novaRunTool(s.tool,s.args,ctx).catch(()=>({error:'That did not work.'})),
+      new Promise(res=>{to=setTimeout(()=>{slow=true;res(null);},PL.stepMs);})]);
+    clearTimeout(to);
     if(PL.x!==x||s.st!=='run')return;
+    if(slow){
+      ctx.cancelled=true;s.st='fail';s.slow=true;s.res='It took too long.';
+      x.state='fail';x.cur=-1;x.ms=performance.now()-x.t0;
+      plLog('failed',{steps:i+1,ms:Math.round(x.ms)});nsPaintSoon('plan');return;
+    }
+    /* what the tool asked for, in its own words and key: shown on the row, and the user's next click approves only it */
+    if(ctx.planAsk){s.act=plText(ctx.planAsk.act,120);s.akey=ctx.planAsk.key;}
     if(r?.needs_approval&&r.error==null){
       /* found asking at run time: it becomes a step that asks first (Helm's table can never make a step skip its ask) */
       s.asks=true;if(!s.why)s.why=PL_WHY.run;
+      /* a replace: its review is open now; only the user's own Apply there replaces (plRpApplied) */
+      if(plFirst(s)==='replace'){s.why=PL_REVIEW;s.rkey=RP.on&&!RP.done?RP.key:'';}
       plAsk(x,i);return;
     }
+    /* a question on screen: the step waits for the user, it is not done */
+    if(plQuestion(r)){s.asks=true;s.q=true;s.why=PL_QUESTION;plAsk(x,i);return;}
     if(r?.error!=null){
       s.st='fail';s.res=String(r.error).replace(/\s+/g,' ').trim().slice(0,300);
       x.state='fail';x.cur=-1;x.ms=performance.now()-x.t0;
@@ -271,17 +307,34 @@ function plRunStep(i,ctx){
     plLog('ran',{steps:i+1});
     nsPaintSoon('plan');
     plNext();
-  }).catch(()=>{});
+  };
+  NOVA_TQ=PL.q=NOVA_TQ.then(job).catch(()=>{});
 }
 /* Run this step: the user's own trusted click or Enter (e) on a step that asks first. The ctx is nvUserCtx(e)'s own
-   object (userOk, used once by novaApprove) with plan:true, so a second ask inside the step pauses again */
+   object (userOk, used once by novaApprove) with plan:true, so a second ask inside the step pauses again. A step that
+   showed what it asked for approves only that (userKey); a replace or a git pull or switch shows it on the first
+   click (nothing is approved then: the review opens, the branch is named) and runs on the next */
 function plYes(e,by){
   const x=PL.x;if(!x||x.state!=='ask')return false;
+  const i=x.cur,s=x.steps[i];if(!s||s.st!=='ask')return false;
   const ctx=nvUserCtx(e);if(!ctx)return false;
   ctx.plan=true;
-  const i=x.cur,s=x.steps[i];if(!s||s.st!=='ask')return false;
+  /* a replace never applies from the card: the click opens its review (again); Apply there replaces */
+  if(plFirst(s)==='replace')ctx.userKey='\u0000review';
+  else if(s.akey)ctx.userKey=s.akey;
+  else if(plFirst(s))ctx.userKey='\u0000first';
+  s.q=false;
   plRunStep(i,ctx);
   return true;
+}
+/* the user's own Apply in the review (part 300's rpApply, via mouse) of the replace step that waits: that step is done */
+function plRpApplied(key,res){
+  const x=PL.x;if(!x||x.state!=='ask'||!key)return;
+  const i=x.cur,s=x.steps[i];if(!s||s.st!=='ask'||plFirst(s)!=='replace'||s.rkey!==key)return;
+  s.st='done';s.res='Replaced in '+novaS(res?.files||0,'file','files')+'.';x.pop=i;x.state='run';
+  plLog('ran',{steps:i+1});
+  nsPaintSoon('plan');
+  plNext();
 }
 /* Skip it: the asking step is skipped and the plan goes on */
 function plSkip(){
@@ -345,11 +398,17 @@ function plRow(x,s,i){
   const m=plEl('div','ns-ps-m'),w=ndWords(s.tool,s.args);
   const line=s.st==='done'?s.res:s.st==='skip'?'Skipped':s.st==='drop'?'Left out':s.st==='fail'?s.res:w.label+(w.arg?' · '+w.arg:'');
   m.append(plEl('b','',s.t||w.label,true),plEl('small','',line,true));
+  /* what a Claude step tells Claude, as text (Helm's words, cut) */
+  const ins=(s.tool==='send_to_claude'||s.tool==='open_claude')&&typeof s.args?.instructions==='string'?plText(s.args.instructions,120):'';
+  if(ins&&['pend','drop','ask','run'].includes(s.st))m.append(plEl('small','ns-ps-say','Tells Claude: '+ins,true));
   if(s.st==='ask'){
     const ak=plEl('div','ns-ps-ask'),wy=plEl('span');wy.innerHTML=PL_IC.wait;wy.append(s.why||PL_WHY.run);
     const ab=plEl('div','ns-ps-ab');
     ab.append(plBtn('yes','Run this step','<span>Run this step</span>'+nvKb('Enter'),true,'ps'),plBtn('skip','Skip it','<span>Skip it</span>',false,'ps'));
-    ak.append(wy,ab,plEl('small','ns-ps-only','Only you can say yes here. Nova never clicks it.'));
+    ak.append(wy);
+    if(s.act)ak.append(plEl('small','ns-ps-act','This step: '+s.act,true));
+    else if(plFirst(s))ak.append(plEl('small','ns-ps-act',PL_FIRST));
+    ak.append(ab,plEl('small','ns-ps-only','Only you can say yes here. Nova never clicks it.'));
     m.append(ak);
   }
   li.append(n,m,plEl('span','ns-rk '+(s.asks?'ask':'safe'),s.asks?'Asks first':'Safe'));
@@ -394,7 +453,7 @@ function plBody(b){
     let msg;
     if(st==='cancel')msg=d?'Stopped after '+d+(d===1?' step':' steps')+'. The rest did not run.':'Cancelled. Nothing ran.';
     else{const fi=x.steps.findIndex(s=>s.st==='fail');
-      msg=fi>=0?'Step '+(fi+1)+' did not work: '+x.steps[fi].res.replace(/[.\s]+$/,'')+'. The rest did not run.':x.err||'It stopped.';}
+      msg=fi>=0&&x.steps[fi].slow?'Step '+(fi+1)+' took too long. The rest did not run.':fi>=0?'Step '+(fi+1)+' did not work: '+x.steps[fi].res.replace(/[.\s]+$/,'')+'. The rest did not run.':x.err||'It stopped.';}
     ft.append(plEl('span','ns-pl-res',msg,true));
     ft.append(plBtn('again','Plan again','<span>Plan again</span>'));
   }
