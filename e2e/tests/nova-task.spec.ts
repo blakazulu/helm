@@ -74,6 +74,18 @@ async function openCard(page: Page) {
   await js(page, "nsOpen('task');true");
   await expect(card(page)).toBeVisible();
 }
+/** The task card holds still from here (its repaints are dropped until reset): a frame already asked for has run, and
+ *  the box on the card is the one drawn for window i's live question and task x (global name). Answers the box's
+ *  locator, pinned by its task and question, so it names the same element until the test changes the card. */
+async function holdCard(page: Page, i: number, x: string) {
+  await js(page, "globalThis.__nps0=nsPaintSoon;nsPaintSoon=k=>{if(k!=='task')__nps0(k);};true");
+  await expect.poll(() => js<boolean>(page, "!NS.raf&&!NS.dirty.has('task')")).toBe(true);
+  const ids = await js<{ tid: string; askh: string }>(page, `({tid:${x}.id,askh:String(dgHash(__tkT[${i}].ag.askKey))})`);
+  const box = card(page).locator(`.ns-dg-q[data-tid="${ids.tid}"][data-askh="${ids.askh}"]`);
+  await expect(box).toHaveCount(1);
+  await expect(box.locator('[data-ck=answer]')).toHaveCount(3);
+  return box;
+}
 const digits = (page: Page, i: number, d: string) => js<number>(page, `__tkT[${i}].sent.filter(x=>x===${JSON.stringify(d)}).length`);
 
 bodies.push(['a task follows its window: sent, working, waiting, done', async (page, errors) => {
@@ -191,12 +203,10 @@ bodies.push(["an answer box answers only for its own task's window", async (page
     await openCard(page);
     const q = card(page).locator('.ns-tk-now .ns-dg-q');
     await expect(q).toBeVisible();
-    expect(await js<boolean>(page, `document.querySelector('.ns-card[data-kind=task] .ns-dg-q').dataset.tid===__tkXs[${i}].id`)).toBe(true);
-    // the card holds still; the user's other task becomes the followed one before the repaint
-    await js(page, "globalThis.__nps0=nsPaintSoon;nsPaintSoon=k=>{if(k!=='task')__nps0(k);};true");
-    const old = await q.locator('[data-ck=answer][data-opt="1"]').elementHandle();
+    // the card holds still on the first task's box; the user's other task becomes the followed one before a repaint
+    const box = await holdCard(page, i, `__tkXs[${i}]`);
     await js(page, `TK.cur=__tkXs[${j}].id;true`);
-    await old!.click();
+    await box.locator('[data-ck=answer][data-opt="1"]').click();
     await expect.poll(() => js<string>(page, "document.querySelector('#toast').textContent")).toBe('The question changed. Read it again before answering');
     for (const k of [i, j]) expect(await js<string[]>(page, `__tkT[${k}].sent.filter(d=>/^[0-9]$/.test(d))`)).toEqual([]);
   } finally {
@@ -233,12 +243,12 @@ bodies.push(['a button drawn for an older question answers nothing', async (page
   await noClaude(page);
   try {
     const i = await ownClaude(page);
-    const q = await asking(page, i);
+    await asking(page, i);
     // the card holds still from here, so the click lands on the button drawn for the first question
-    await js(page, "globalThis.__nps0=nsPaintSoon;nsPaintSoon=k=>{if(k!=='task')__nps0(k);};true");
-    const old = await q.locator('[data-ck=answer][data-opt="2"]').elementHandle();
+    const box = await holdCard(page, i, '__tkX');
     await shows(page, i, editPermission, 'waiting');
-    await old!.click();
+    await expect(box).toHaveCount(1);
+    await box.locator('[data-ck=answer][data-opt="2"]').click();
     await expect.poll(() => js<string>(page, "document.querySelector('#toast').textContent")).toBe('The question changed. Read it again before answering');
     expect(await js<string[]>(page, `__tkT[${i}].sent.filter(d=>/^[0-9]$/.test(d))`)).toEqual([]);
     expect(await js<string>(page, '__tkX.ans')).toBe('');
