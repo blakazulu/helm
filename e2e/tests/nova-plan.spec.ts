@@ -73,14 +73,20 @@ const sts = (page: Page) => js<string[]>(page, 'PL.x.steps.map(s=>s.st)');
 const heard = (page: Page, text: string) =>
   js(page, `(()=>{const a=NAP.apr,now=performance.now();if(a&&now-a.at<1500)a.at=now-1500;
     NAP.talking=false;NAP.talkEnd=a?a.at+500:now-1000;NAP.cap=null;novaHeard(${JSON.stringify(text)},true);return true})()`);
-/** a terminal in front whose session writes are recorded (and swallowed) */
+/** a terminal in front whose session writes are recorded (and swallowed); the keys not in it (a review card does not
+ *  take the focus from a terminal) */
 async function newTerm(page: Page): Promise<string> {
   const wid = await js<string>(page, `(()=>{const t=createTerm({cwd:rootPath,x:60,y:70,w:600,h:340,link:front,type:null});bringToFront(t);(globalThis.__plT||=[]).push(t);return t.wid})()`);
   await expect.poll(() => js<boolean>(page, `(()=>{const t=tiles.find(x=>x.wid===${JSON.stringify(wid)});return !!t.sess&&t.state==='idle'})()`), { timeout: 30_000 }).toBe(true);
-  await js(page, `(()=>{const t=tiles.find(x=>x.wid===${JSON.stringify(wid)});t.__w=[];t.sess.write=d=>{t.__w.push(d)};return true})()`);
+  await js(page, `(()=>{const t=tiles.find(x=>x.wid===${JSON.stringify(wid)});t.__w=[];t.sess.write=d=>{t.__w.push(d)};document.activeElement?.blur?.();return true})()`);
   return wid;
 }
 const termWrites = (page: Page, wid: string) => js<string[]>(page, `[...(tiles.find(x=>x.wid===${JSON.stringify(wid)})?.__w||[])]`);
+/** a deliberate click on Run this step: after the short hold that follows the row starting to ask or showing its target */
+async function yes(page: Page) {
+  await expect.poll(() => js(page, 'performance.now()>=NV.holdUntil')).toBe(true);
+  await page.locator(`${CARD} [data-ps="yes"]`).click();
+}
 const fixture = (sandbox: string) => path.join(sandbox, 'nova-plan.json');
 
 bodies.push(['a planner answer with a tool outside the plan catalog is refused', async (page, errors) => {
@@ -208,7 +214,7 @@ bodies.push(['Run this step runs it once with the user\'s click; Skip it skips i
     await expect.poll(() => state(page)).toBe('ask');
     // the step asked at run time (Helm's table said safe): no spoken approval was registered
     expect(await js(page, 'NAP.apr')).toBeNull();
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     // step 1 ran with userOk, used once: its second approval asks again; step 2 asks next
     await expect.poll(() => js(page, 'PL.x.cur')).toBe(1);
     await expect.poll(() => state(page)).toBe('ask');
@@ -466,13 +472,13 @@ bodies.push(['a click approves only the action the step showed', async (page, er
     expect(await js(page, 'PL.x.steps[0].akey')).toBe('pt|1');
     // what the step would do changed meanwhile: the click approves nothing, the step asks again with the new words
     await js(page, "globalThis.__ptk='x';true");
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect.poll(() => js(page, '__pr.length')).toBe(2);
     await expect.poll(() => state(page)).toBe('ask');
     expect((await runs(page)).map((r) => [r.userOk, !!r.asked, !!r.ran])).toEqual([[false, true, false], [true, true, false]]);
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('This step: running test 1x');
     // the next click approves what is shown now
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect.poll(() => state(page)).toBe('done');
     expect((await runs(page)).filter((r) => r.ran).map((r) => r.userOk)).toEqual([true]);
   } finally {
@@ -584,13 +590,40 @@ bodies.push(['a Ctrl+C step shows its terminal on the first click and stops it o
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('The first click shows exactly what it does; nothing changes yet.');
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect.poll(() => js(page, 'PL.x.steps[0].akey||""')).not.toBe('');
     expect(await state(page)).toBe('ask');
     const name = await js<string>(page, `novaWinName(tiles.find(x=>x.wid===${JSON.stringify(wid)}))`);
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText(new RegExp('^This step: stopping the command in .*' + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
     expect((await termWrites(page, wid)).join('')).not.toContain('\x03');
+    await yes(page);
+    await expect.poll(() => state(page)).toBe('done');
+    expect((await termWrites(page, wid)).join('')).toContain('\x03');
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a double click on Run this step shows the target and runs nothing', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const wid = await newTerm(page);
+    await showPlan(page, plan([{ t: 'Look at it', tool: 'helm_action', args: JSON.stringify({ id: 'term.ctrlc', window: [wid] }) }]));
+    await page.locator(OK).click();
+    await expect.poll(() => state(page)).toBe('ask');
+    await expect.poll(() => js(page, 'performance.now()>=NV.holdUntil')).toBe(true);
+    // a double click: the first press shows the target, the second (detail 2) does nothing
+    await page.locator(`${CARD} [data-ps="yes"]`).dblclick();
+    await expect.poll(() => js(page, 'PL.x.steps[0].akey||""')).not.toBe('');
+    // a quick second click (inside the hold after the target showed) does nothing either
     await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText(/^This step: stopping the command in /);
+    expect(await state(page)).toBe('ask');
+    expect((await termWrites(page, wid)).join('')).not.toContain('\x03');
+    // a deliberate later click runs it
+    await yes(page);
     await expect.poll(() => state(page)).toBe('done');
     expect((await termWrites(page, wid)).join('')).toContain('\x03');
   } finally {
@@ -610,7 +643,7 @@ appBodies.push(['a replace step only opens its review from the card; the user\'s
     await expect.poll(() => state(page)).toBe('ask');
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('The first click shows exactly what it does; nothing changes yet.');
     // the click opens the review and replaces nothing
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect.poll(() => js(page, 'PL.x.steps[0].rkey||""'), { timeout: 20_000 }).not.toBe('');
     await expect.poll(() => state(page)).toBe('ask');
     expect(await js(page, 'RP.on&&SP.open')).toBe(true);
@@ -621,7 +654,7 @@ appBodies.push(['a replace step only opens its review from the card; the user\'s
     // the review closed, the card's click only opens it again: still nothing replaced
     await js(page, 'spClose(false,true);true');
     await expect.poll(() => js(page, 'SP.open')).toBe(false);
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect.poll(() => js(page, 'RP.on&&SP.open&&!RP.busy&&!!RP.plan'), { timeout: 20_000 }).toBe(true);
     await expect.poll(() => state(page)).toBe('ask');
     expect(fs.readFileSync(f, 'utf8')).toBe('PLANFIND here\n');
@@ -652,11 +685,11 @@ appBodies.push(['a git switch step names its branch on the first click and switc
     await expect(page.locator(`${CARD} .ns-ps .ns-rk`)).toHaveText('Asks first');
     await page.locator(OK).click();
     await expect.poll(() => state(page)).toBe('ask');
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect(page.locator(`${CARD} .ns-ps-act`)).toHaveText('This step: switching beta to plan-x', { timeout: 20_000 });
     expect(await state(page)).toBe('ask');
     expect(head()).toBe(before);
-    await page.locator(`${CARD} [data-ps="yes"]`).click();
+    await yes(page);
     await expect.poll(() => state(page), { timeout: 20_000 }).toBe('done');
     await expect.poll(() => head(), { timeout: 20_000 }).toBe('plan-x');
   } finally {

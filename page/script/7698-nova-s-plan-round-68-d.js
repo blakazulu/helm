@@ -292,7 +292,9 @@ function plRunStep(i,ctx){
       plLog('failed',{steps:i+1,ms:Math.round(x.ms)});nsPaintSoon('plan');return;
     }
     /* what the tool asked for, in its own words and key: shown on the row, and the user's next click approves only it */
-    if(ctx.planAsk){s.act=plText(ctx.planAsk.act,120);s.akey=ctx.planAsk.key;}
+    if(ctx.planAsk){s.act=plText(ctx.planAsk.act,120);s.akey=ctx.planAsk.key;
+      /* a pull names its branch too (the key holds it: git|pull|<project>|<branch>) */
+      if(s.akey.startsWith('git|pull|'))s.act=plText(s.act+' (branch '+s.akey.split('|').slice(3).join('|')+')',160);}
     if(r?.needs_approval&&r.error==null){
       /* found asking at run time: it becomes a step that asks first (Helm's table can never make a step skip its ask) */
       s.asks=true;if(!s.why)s.why=PL_WHY.run;
@@ -323,6 +325,9 @@ function plRunStep(i,ctx){
 function plYes(e,by){
   const x=PL.x;if(!x||x.state!=='ask')return false;
   const i=x.cur,s=x.steps[i];if(!s||s.st!=='ask')return false;
+  /* one gesture never shows a target and runs it: a double click (its second press lands on the repainted button) and
+     any click or Enter within the hold after the row started to ask or showed its target do nothing */
+  if(performance.now()<NV.holdUntil||e?.detail>1)return false;
   const ctx=nvUserCtx(e);if(!ctx)return false;
   ctx.plan=true;
   /* a replace never applies from the card: the click opens its review (again); Apply there replaces. Any other step
