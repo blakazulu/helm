@@ -213,6 +213,14 @@ bodies.push(['effort max alone says it lasts for this session', async (page, err
     expect(await sent(page, i)).toEqual(['/effort max', '\r']);
     await feed(page, i, 'Sonnet 5', 'max');
     expect((await answer(page)).said).toBe(`Switched Claude in ${n} to max effort. Max lasts for this session only.`);
+    // a model with max: the model is kept as the default, max is not
+    await js(page, `__clT[${i}].sent=[];true`);
+    await start(page, { model: 'opus', effort: 'max' });
+    await has(page, i, '\r');
+    await feed(page, i, 'Opus 5.5', 'medium');
+    await both(page, i, '/model opus', '/effort max');
+    await feed(page, i, 'Opus 5.5', 'max');
+    expect((await answer(page)).said).toBe(`Switched Claude in ${n} to Opus 5.5 at max effort. Claude Code keeps the model as your default for new sessions; max lasts for this session only.`);
   } finally {
     await noClaude(page);
   }
@@ -335,6 +343,29 @@ bodies.push(['a question after /model stops before /effort', async (page, errors
     expect(r.unverified).toBe(true);
     expect(r.said).toBe(`Claude in ${n} asks something after /model opus. Only you answer it, in its window. The effort was not typed.`);
     expect(await sent(page, i)).toEqual(['/model opus', '\r']);
+  } finally {
+    await noClaude(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a sent hand-off whose turn ended unseen no longer blocks a switch', async (page, errors) => {
+  await clmReady(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    const n = await wname(page, i);
+    // sent longer than TK.sentStale ago, the window idle at its box since: its turn ended unseen
+    await js(page, `(()=>{const x=tkMake(__clT[${i}],rootPath,'x','sent');x.at=x.sentAt=nsClock()-TK.sentStale-1000;globalThis.__sx=x;return true;})()`);
+    await start(page, { effort: 'high' });
+    await has(page, i, '\r');
+    expect(await js<string>(page, '__sx.st')).toBe('done');
+    await feed(page, i, 'Sonnet 5', 'high');
+    expect((await answer(page)).said).toBe(`Switched Claude in ${n} to high effort. Claude Code also keeps it as your default for new sessions.`);
+    // a fresh one still blocks
+    await js(page, `__clT[${i}].sent=[];tkMake(__clT[${i}],rootPath,'y','sent');true`);
+    expect((await model(page, { effort: 'low' })).error).toBe(`Nova is still giving Claude in ${n} your instructions. Nothing was typed.`);
+    expect(await sent(page, i)).toEqual([]);
   } finally {
     await noClaude(page);
   }

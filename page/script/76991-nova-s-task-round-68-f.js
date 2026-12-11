@@ -196,13 +196,18 @@ function tkQueue(t,text,ctx){
 }
 /* may a waiting task go into window t now? {ok:true}, or {why, end} (end: closed or ended, the task is dropped), or
    {why, ms} (it settles in ms: the pump looks again then) */
+/* a sent task whose turn ended unseen (done to done, or idle, with no state change to follow): once its window sits
+   idle or done at the box TK.sentStale after it was sent, it is done, so nothing behind it (the queue, a model switch:
+   part 755) waits on it for 12 h */
+function tkSweep(t){
+  if(!TK||!t)return;
+  if(t.ag?.st==='idle'||t.ag?.st==='done')for(const x of TK.list)if(x.wid===t.wid&&x.st==='sent'&&nsClock()-(x.sentAt||x.at)>=TK.sentStale){x.p1=t.ckPrompts||0;tkSet(x,'done');}
+}
 function tkFree(t){
   if(!t||!tiles.includes(t)||t.state==='dead'||!t.sess||t.el?.classList.contains('closing'))return{why:'Its window closed.',end:true};
   if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};
   if(SET.nova===false)return{why:'Nova is off.'};
-  /* a sent task whose turn ended unseen (done to done, or idle, with no state change to follow): once its window sits
-     idle or done at the box TK.sentStale after it was sent, it is done, so the queue behind it never stalls for 12 h */
-  if(t.ag?.st==='idle'||t.ag?.st==='done')for(const x of TK.list)if(x.wid===t.wid&&x.st==='sent'&&nsClock()-(x.sentAt||x.at)>=TK.sentStale){x.p1=t.ckPrompts||0;tkSet(x,'done');}
+  tkSweep(t);
   /* one task in flight per window */
   if(TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Another task is in flight there.'};
   if(t.mic&&t.mic.st!=='idle')return{why:'Talk dictates there.'};

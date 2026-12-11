@@ -57,6 +57,8 @@ function clmLog(op,a,ms){log.info('nova','claude model',{op,model:!!a?.model,eff
 function clmFreeNow(t,name){
   if(t.mic&&t.mic.st!=='idle')return{why:'Talk is dictating into Claude in '+name+'. Nothing was typed.'};
   /* a hand-off of that window still in flight (tkFree's set): typing, sent, working on it or asking about it */
+  /* (a sent one whose turn ended unseen is done first, as tkFree does) */
+  if(typeof TK!=='undefined'&&TK){try{ckApply(t,AGP.screen(ckLines(t)));}catch{}tkSweep(t);}
   if(typeof TK!=='undefined'&&TK&&TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Nova is still giving Claude in '+name+' your instructions. Nothing was typed.'};
   const r=novaClaudeReady(t);if(!r.ok)return{why:r.why+' Nothing was typed.',wait:!!r.wait};
   return{ok:true};
@@ -128,7 +130,7 @@ async function clmSwitch(t,name,a,ctx){
     const sl=t.sl,M=clmName(sl.model),E=effort&&CLM_EFFORT_W[effort];
     clmLog('seen',a,ms());
     return{ok:true,said:'Switched Claude in '+name+' to '+(model&&effort?M+' at '+E+' effort':model?M:E+' effort')+'.'
-      +(model||effort!=='max'?' Claude Code also keeps it as your default for new sessions.':' Max lasts for this session only.')
+      +(effort!=='max'?' Claude Code also keeps it as your default for new sessions.':model?' Claude Code keeps the model as your default for new sessions; max lasts for this session only.':' Max lasts for this session only.')
       +(clmAuto(t)?' Auto-model is on there and picks again at its next new task.':'')};
   }finally{t.clmOn=false;}
 }

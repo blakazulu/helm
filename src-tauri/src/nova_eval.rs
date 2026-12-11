@@ -487,9 +487,7 @@ async fn route_once(key: &str, model: &str, search: bool, tools: &[Value], case:
                     approval = false;
                     guard.call();
                     for c in cs {
-                        let mut names: Vec<String> = c.args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
-                        names.sort();
-                        let vals = text_args(&c.args);
+                        let (names, vals) = call_args(&c.args);
                         let a = answers.answer(&c.name, &c.args);
                         approval |= a.get("needs_approval").is_some();
                         let _ = link.tx.send(nova_live::tool_response(&c.id, &c.name, a));
@@ -547,6 +545,28 @@ fn text_args(args: &Value) -> Vec<(String, String)> {
     args.as_object()
         .map(|o| o.iter().filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.trim().to_string()))).collect())
         .unwrap_or_default()
+}
+
+/// A call's argument names (sorted) and text values; a map entry's own arguments (helm_tool's
+/// `args`, a JSON object as a string) count as the call's too, so a case can name them
+/// (`tool=claude_model`, `model=opus`), except a name the call already has.
+fn call_args(args: &Value) -> (Vec<String>, Vec<(String, String)>) {
+    let mut names: Vec<String> = args.as_object().map(|o| o.keys().cloned().collect()).unwrap_or_default();
+    let mut vals = text_args(args);
+    if let Some(inner) = args.get("args").and_then(Value::as_str).and_then(|s| serde_json::from_str::<Value>(s).ok()) {
+        for (k, v) in text_args(&inner) {
+            if !names.contains(&k) {
+                vals.push((k, v));
+            }
+        }
+        for k in inner.as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default() {
+            if !names.contains(&k) {
+                names.push(k);
+            }
+        }
+    }
+    names.sort();
+    (names, vals)
 }
 
 /// A case's argument against a call: `name` is passed, `name=value` is passed with that value
@@ -807,6 +827,15 @@ mod tests {
         }
         assert!(cs.iter().filter(|c| c.turns.len() > 1).count() >= 10);
         assert!(cs.iter().filter(|c| c.tool.is_empty()).count() >= 10);
+        // cases may name a map entry's own arguments (m-claude-model-*): they are read from helm_tool's args
+        let (names, vals) = call_args(&json!({ "tool": "claude_model", "args": "{\"model\":\"opus\",\"effort\":\"high\",\"tool\":\"x\"}" }));
+        assert_eq!(names, ["args", "effort", "model", "tool"]);
+        let call = Call { tool: "helm_tool".into(), names, vals, args: String::new(), nudged: false };
+        assert!(["tool=claude_model", "model=opus", "effort=high"].iter().all(|w| arg_hit(&call, w)));
+        assert!(!arg_hit(&call, "model=") && !arg_hit(&call, "effort=low"));
+        let (names, vals) = call_args(&json!({ "tool": "claude_model" }));
+        let read = Call { tool: "helm_tool".into(), names, vals, args: String::new(), nudged: false };
+        assert!(arg_hit(&read, "model=") && arg_hit(&read, "effort="));
     }
 
     /// The cue cases are cues (as `Nova::cue` builds them), which the eval keeps from the guard
