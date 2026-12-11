@@ -257,9 +257,10 @@ const NOVA_PRESS_NEVER=[
   /* the error card's Copy and Copy the fix (part 7694) and What Claude did's Copy (part 7696): they write the clipboard,
      which only the user's own click overwrites */
   {sel:'[data-er="copy"],[data-er="copyfix"],[data-cd="copy"]',why:"Only you copy it: the card's Copy is your click."},
-  /* the plan and command cards (slice 5, parts 7697 to 7699): Approve, Run this step, Commit, Push, Stop, Cancel and the
-     message editor are the user's own click or typing; Nova never presses or types there (only you approve) */
-  {sel:'.ns-pl button,.ns-pl [contenteditable]',why:"Only you approve: the plan and command cards' buttons are your click."},
+  /* the plan and command cards (slice 5, parts 7697 to 7699): Approve, Run this step, Commit, Push, Stop, Cancel, the
+     message editor and every field or link there are the user's own click or typing; Nova never presses or types there
+     (only you approve) */
+  {sel:'.ns-pl button,.ns-pl [contenteditable],.ns-pl input,.ns-pl textarea,.ns-pl select,.ns-pl [role=button],.ns-pl a[href]',why:"Only you approve: the plan and command cards' buttons are your click."},
   /* Helm's question for Shift+Delete: Nova never deletes for good */
   {test:el=>!!el.closest('.dlg')&&/permanently|for good/i.test(el.textContent),why:'Nova never deletes for good.'}];
 const NOVA_PRESS_ASK=[

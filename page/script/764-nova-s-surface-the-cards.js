@@ -36,22 +36,24 @@ function nsCardEl(c){
      takes Enter and Esc first, only from a real key (isTrusted) with no modifier: Enter, not held (repeat), not in a
      field, on the card, a part of it that is no button, or its primary button, approves (or runs the step); Enter on
      another button is that button's own. Such an Enter that is held or modified does nothing at all (no button click
-     either). Esc cancels; when cancel did nothing (false) the fold runs as before. Nova's hush took an Esc while she
+     either). Esc cancels, but not from a field of the card; when cancel did nothing (false) the fold runs as before.
+     approve and cancel get the key event too, so a kind can make the user's ctx of it (nvUserCtx). Nova's hush took an Esc while she
      speaks before it got here (nova.hush, part 070) */
   el.addEventListener('keydown',e=>{
     const def=NS_KINDS[c.kind];
     if(e.isTrusted&&def?.review?.()){
-      const mod=e.ctrlKey||e.altKey||e.metaKey||e.shiftKey;
+      const mod=e.ctrlKey||e.altKey||e.metaKey||e.shiftKey,tg=e.target;
+      const field=!!tg?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])');
       if(e.key==='Enter'&&!e.defaultPrevented&&!e.isComposing){
-        const tg=e.target;
-        if(tg?.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])'))return;
+        if(field)return;
         const btn=tg?.closest?.('button,a[href],[role=button]');
         if(btn&&btn!==def.primary?.())return;
         e.preventDefault();e.stopPropagation();
         if(mod||e.repeat)return;
-        def.approve('key');return;
+        /* the event goes with it: a kind builds the user's ctx from it (nvUserCtx(e), ruling P10) */
+        def.approve('key',e);return;
       }
-      if(e.key==='Escape'&&!mod&&!e.defaultPrevented&&def.cancel('key')!==false){e.preventDefault();e.stopPropagation();return;}
+      if(e.key==='Escape'&&!mod&&!field&&!e.defaultPrevented&&def.cancel('key',e)!==false){e.preventDefault();e.stopPropagation();return;}
     }
     if(e.key!=='Escape'||e.ctrlKey||e.altKey||e.metaKey||e.shiftKey||e.defaultPrevented)return;
     e.preventDefault();e.stopPropagation();

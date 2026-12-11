@@ -21,15 +21,16 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 const CARD = '.ns-card[data-kind=__review]';
 type Rv = { on: boolean; ap: string[]; cn: string[] };
 
-/** the test kind: waits for approval while __rv.on; its body has a line, a field, Approve (primary) and Cancel (in .ns-pl,
+/** the test kind: waits for approval while __rv.on; its body has a line, a field, a link, Approve (primary) and Cancel (in .ns-pl,
  *  which see_helm names by fixed labels only: SEE_QUIET) */
 const KIND =
   `{title:'Review',icon:'',color:'var(--gold)',w:300,label:()=>'R',tip:()=>'Test tip',meta:()=>'m',line:'a test kind',` +
   `params:{type:'object',properties:{}},act:()=>({ok:true}),nd:()=>'Test',` +
-  `body:b=>{b.innerHTML='<div class="ns-pl"><p class="pp">A plan to review</p><input class="fld" aria-label="Field"><div class="ns-pl-ft">'+` +
+  `body:b=>{b.innerHTML='<div class="ns-pl"><p class="pp">A plan to review</p><input class="fld" aria-label="Field"><a class="lnk" href="https://example.invalid/docs" aria-label="Docs link">Docs</a><div class="ns-pl-ft">'+` +
   `'<button type="button" class="ok" aria-label="Approve">Approve</button><button type="button" class="no" aria-label="Cancel">Cancel</button>'+NV_ONLY+'</div></div>';` +
   `b.querySelector('.ok').onclick=()=>__rv.ap.push('click');b.querySelector('.no').onclick=()=>__rv.cn.push('click');},` +
-  `review:()=>__rv.on,approve:by=>{__rv.ap.push(by);},cancel:by=>{if(!__rv.on)return false;__rv.cn.push(by);},` +
+  `review:()=>__rv.on,approve:(by,e)=>{__rv.ap.push(by);__rv.ev.push(e?{trusted:e.isTrusted,key:e.key,ctx:nvUserCtx(e)}:null);},` +
+  `cancel:(by,e)=>{if(!__rv.on)return false;__rv.cn.push(by);__rv.cev.push(e?e.isTrusted:null);},` +
   `primary:()=>document.querySelector('${CARD} .ok')}`;
 
 async function ready(page: Page) {
@@ -38,7 +39,7 @@ async function ready(page: Page) {
 /** the kind registered fresh, no chip or card, the guard cleared */
 async function setup(page: Page) {
   await clean(page);
-  await js(page, `globalThis.__rv={on:true,ap:[],cn:[]};nsReg('__review',${KIND});NV.typedAt=-1e9;true`);
+  await js(page, `globalThis.__rv={on:true,ap:[],cn:[],ev:[],cev:[]};nsReg('__review',${KIND});NV.typedAt=-1e9;true`);
 }
 async function clean(page: Page) {
   await js(page, `(()=>{const c=NS.chips?.get('__review');c?.card?.remove();c?.btn.remove();NS.chips?.delete('__review');delete NS_KINDS.__review;
@@ -261,6 +262,78 @@ appBodies.push(['Esc while Nova speaks hushes her first', async (page, errors) =
     expect((await rv(page)).cn).toEqual(['key']);
   } finally {
     await js(page, 'novaHush=__nh0;NOVA.live=__nv0.live;NOVA.state=__nv0.state;true');
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the approve and cancel hooks get the trusted key event, and only it makes a user ctx', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    await page.keyboard.press('Enter');
+    const ev = await js<{ trusted: boolean; key: string; ctx: { userOk: boolean; cancelled: boolean } | null }[]>(page, '__rv.ev');
+    expect(ev.length).toBe(1);
+    expect(ev[0].trusted).toBe(true);
+    expect(ev[0].key).toBe('Enter');
+    expect(ev[0].ctx?.userOk).toBe(true);
+    expect(ev[0].ctx?.cancelled).toBe(false);
+    // an untrusted Enter never reaches the hook, and its own ctx is null
+    await js(page, `(()=>{const c=document.querySelector('${CARD}');c.addEventListener('keydown',e=>{globalThis.__syn=nvUserCtx(e);},{once:true});
+      c.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));return true;})()`);
+    expect(await js(page, '__syn')).toBeNull();
+    expect((await js<unknown[]>(page, '__rv.ev')).length).toBe(1);
+    // Esc hands cancel the trusted event too
+    await page.keyboard.press('Escape');
+    expect(await js<(boolean | null)[]>(page, '__rv.cev')).toEqual([true]);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Esc in a field of the card does not cancel it', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    await page.locator(`${CARD} .fld`).focus();
+    await page.keyboard.press('Escape');
+    // the field keeps its Esc from the cancel: the card's fold runs as before slice 5
+    expect((await rv(page)).cn).toEqual([]);
+    await expect.poll(() => js<boolean>(page, "!NS.chips.get('__review').card")).toBe(true);
+    // a contenteditable too
+    await js(page, "NS.chips.get('__review')&&nsOpen('__review',{focus:true});true");
+    await expect(page.locator(CARD)).toHaveCount(1);
+    await js(page, `(()=>{const d=document.createElement('div');d.className='ce';d.contentEditable='true';d.textContent='msg';document.querySelector('${CARD} .ns-pl').append(d);d.focus();return true;})()`);
+    await page.keyboard.press('Escape');
+    expect((await rv(page)).cn).toEqual([]);
+  } finally {
+    await clean(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['use_helm cannot press or type into any field or link of the card', async (page, errors) => {
+  await ready(page);
+  await setup(page);
+  try {
+    await opened(page);
+    const never = { error: "Only you approve: the plan and command cards' buttons are your click." };
+    await js(page, `(()=>{const c=document.querySelector('${CARD}');NOVA_SEE.refs.set('b9983',c.querySelector('.fld'));NOVA_SEE.refs.set('b9984',c.querySelector('.lnk'));
+      globalThis.__lnk=0;c.querySelector('.lnk').addEventListener('click',e=>{e.preventDefault();__lnk++;});return true;})()`);
+    expect(await js(page, "novaRunTool('use_helm',{action:'type',ref:'b9983',text:'approve',enter:true})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_helm',{action:'press',ref:'b9983'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_helm',{action:'press',ref:'b9984'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_helm',{action:'type',name:'Field',where:'cards',text:'x'})")).toEqual(never);
+    expect(await js(page, "novaRunTool('use_helm',{action:'press',name:'Docs link',where:'cards'})")).toEqual(never);
+    expect(await js<string>(page, `document.querySelector('${CARD} .fld').value`)).toBe('');
+    expect(await js<number>(page, '__lnk')).toBe(0);
+    const r = await rv(page);
+    expect(r.ap).toEqual([]);
+    expect(r.cn).toEqual([]);
+  } finally {
     await clean(page);
   }
   expect(errors).toEqual([]);
