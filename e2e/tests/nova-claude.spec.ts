@@ -168,7 +168,7 @@ appBodies.push(['a chip opens its diff from git and nothing of it reaches Gemini
     expect(r.ok).toBe(true);
     await expect(page.locator(`${CARD} .ns-cd-f`)).toHaveCount(2);
     // one numstat for the turn's files inside the project
-    expect(await js<string[][]>(page, '__gr')).toEqual([['-c', 'core.quotepath=false', 'diff', '--numstat', 'HEAD', '--', 'src/app.js', 'src/gone.js']]);
+    expect(await js<string[][]>(page, '__gr')).toEqual([['-c', 'core.quotepath=false', 'diff', '--numstat', 'HEAD', '--', ':(literal)src/app.js', ':(literal)src/gone.js']]);
     const chip = page.locator(`${CARD} .ns-cd-f`).nth(0);
     await chip.click();
     await expect(chip).toHaveAttribute('aria-expanded', 'true');
@@ -176,7 +176,7 @@ appBodies.push(['a chip opens its diff from git and nothing of it reaches Gemini
     await expect(page.locator(`${CARD} .ns-cd-p`)).toHaveText('src/app.js');
     await expect(page.locator(`${CARD} .ns-cd-x .ns-diff span.p`)).toHaveText(["+console.log('alpha changed');", "+console.log('two');"]);
     await expect(page.locator(`${CARD} .ns-cd-x .ns-diff span.m`)).toHaveText(["-console.log('alpha');"]);
-    expect(await js<string[][]>(page, '__gr.slice(1)')).toEqual([['-c', 'core.quotepath=false', 'diff', 'HEAD', '--', 'src/app.js']]);
+    expect(await js<string[][]>(page, '__gr.slice(1)')).toEqual([['-c', 'core.quotepath=false', 'diff', 'HEAD', '--', ':(literal)src/app.js']]);
     // closed and opened again: the diff is kept, git is not asked again
     await chip.click();
     await expect(chip).toHaveAttribute('aria-expanded', 'false');
@@ -268,6 +268,126 @@ appBodies.push(['Copy copies the summary and the files', async (page, errors, sa
   expect(errors).toEqual([]);
 }]);
 
+/** another session: a typed prompt and Edits of the given paths (absolute) */
+function writeSession(sandbox: string, sid: string, files: string[]) {
+  const line = (o: object) => JSON.stringify(o);
+  const rows = [
+    line({ type: 'user', timestamp: FROM, message: { role: 'user', content: 'edit these' } }),
+    line({ type: 'assistant', timestamp: TO, message: { role: 'assistant', content: [{ type: 'text', text: 'Edited.' },
+      ...files.map((f, k) => ({ type: 'tool_use', id: 'e' + k, name: 'Edit', input: { file_path: f, old_string: 'a', new_string: 'b' } }))] } }),
+  ];
+  const dir = path.join(sandbox, '.claude', 'projects', 'p');
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, `${sid}.jsonl`), rows.join('\n') + '\n');
+}
+const SID2 = SID.replace('c1a5', 'c2b6');
+
+appBodies.push(['a read whose talk changed or that a newer read replaced is dropped', async (page, errors, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, 'globalThis.__lt0=desktop.helm.claudeLastTurn;globalThis.__s0=NOVA.sess;true');
+  try {
+    writeTurn(sandbox);
+    await newClaude(page, 'alpha', SID);
+    // the talk changes while Rust reads
+    await js(page, "desktop.helm.claudeLastTurn=async s=>{const r=await __lt0(s);NOVA.sess='a later talk';return r};true");
+    expect((await show(page, null)).error).toBe('That talk ended, so Helm dropped the read.');
+    expect(await js<boolean>(page, 'CD.x===null')).toBe(true);
+    await js(page, 'NOVA.sess=__s0;true');
+    // two reads at once: the first waits longer, the newer one wins
+    await js(page, "globalThis.__n=0;desktop.helm.claudeLastTurn=async s=>{const k=++__n;const r=await __lt0(s);if(k===1)await new Promise(ok=>setTimeout(ok,400));return r};true");
+    const both = await js<Ans[]>(page, 'Promise.all([cdAct({},{}),cdAct({},{})])');
+    expect(both[0].error).toBe('A newer read of Claude took its place.');
+    expect(both[1].ok).toBe(true);
+    expect(await js<number>(page, 'CD.x.files.length')).toBe(2);
+  } finally {
+    await js(page, 'desktop.helm.claudeLastTurn=__lt0;NOVA.sess=__s0;true');
+    await reset(page);
+    dropTurn(sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['paths go to git literally: pathspec magic in a path shows no other file', async (page, errors, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.helm.gitRun;desktop.helm.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
+  try {
+    writeTurn(sandbox); // src/app.js changed; README.md is changed in the sandbox already
+    const alpha = path.join(sandbox, 'alpha');
+    writeSession(sandbox, SID2, [path.join(alpha, 'src', '*.js'), path.join(alpha, ':(top)README.md')]);
+    await newClaude(page, 'alpha', SID2);
+    expect((await show(page, null)).ok).toBe(true);
+    expect(await js<string[][]>(page, '__gr')).toEqual([['-c', 'core.quotepath=false', 'diff', '--numstat', 'HEAD', '--', ':(literal)src/*.js', ':(literal):(top)README.md']]);
+    await expect(page.locator(`${CARD} .ns-cd-f`)).toHaveText(['*.jsno change now', ':(top)README.mdno change now']);
+    await page.locator(`${CARD} .ns-cd-f`).nth(0).click();
+    await expect(page.locator(`${CARD} .ns-cd-f`).nth(0)).toHaveAttribute('aria-expanded', 'true');
+    expect(await js<string[]>(page, '__gr[1]')).toEqual(['-c', 'core.quotepath=false', 'diff', 'HEAD', '--', ':(literal)src/*.js']);
+    await expect(page.locator(`${CARD} .ns-cd-x .ns-diff`)).toHaveCount(0);
+    await expect(page.locator(`${CARD} .ns-cd-x`)).not.toContainText('alpha');
+  } finally {
+    await js(page, 'desktop.helm.gitRun=__gr0;true');
+    await reset(page);
+    dropTurn(sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['when git cannot count, the files show their names only', async (page, errors, sandbox) => {
+  await ready(page);
+  await reset(page);
+  try {
+    // notes is a plain folder: git diff fails there
+    writeSession(sandbox, SID2, [path.join(sandbox, 'notes', 'todo.md')]);
+    await newClaude(page, 'notes', SID2);
+    expect((await show(page, null)).ok).toBe(true);
+    const chip = page.locator(`${CARD} .ns-cd-f`);
+    await expect(chip).toHaveText(['todo.md']);
+    await expect(chip).not.toHaveClass(/\bnone\b/);
+  } finally {
+    await reset(page);
+    dropTurn(sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['two quick clicks on a chip read its diff once', async (page, errors, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, 'globalThis.__gr=[];globalThis.__gr0=desktop.helm.gitRun;desktop.helm.gitRun=(top,args,ms)=>{__gr.push(args);return __gr0(top,args,ms)};true');
+  try {
+    await readTurn(page, sandbox);
+    await js(page, `(()=>{const c=document.querySelector('${CARD} .ns-cd-f');c.click();c.click();return true})()`);
+    await expect(page.locator(`${CARD} .ns-cd-f`).nth(0)).toHaveAttribute('aria-expanded', 'true');
+    expect(await js<number>(page, "__gr.filter(a=>a.includes('HEAD')&&!a.includes('--numstat')).length")).toBe(1);
+  } finally {
+    await js(page, 'desktop.helm.gitRun=__gr0;true');
+    await reset(page);
+    dropTurn(sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(["use_helm refuses the card's Copy; Jump stays Nova's", async (page, errors, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, "window.__cb=[];window.__cbReal=navigator.clipboard;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{__cb.push(t)}}});true");
+  try {
+    await readTurn(page, sandbox);
+    const never = { error: "Only you copy it: the card's Copy is your click." };
+    expect(await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9981',document.querySelector('${CARD} [data-cd=copy]'));return novaRunTool('use_helm',{action:'press',ref:'b9981'});})()`)).toEqual(never);
+    expect(await js<Ans>(page, "novaRunTool('use_helm',{action:'press',name:'Copy',where:'cards'})")).toEqual(never);
+    expect(await js<string[]>(page, '__cb')).toEqual([]);
+    const j = await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9982',document.querySelector('${CARD} [data-cd=jump]'));return novaRunTool('use_helm',{action:'press',ref:'b9982'});})()`);
+    expect(j.error).toBeUndefined();
+  } finally {
+    await js(page, "Object.defineProperty(navigator,'clipboard',{configurable:true,value:window.__cbReal});true");
+    await reset(page);
+    dropTurn(sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 demoBodies.push(['real calls in the demo answer only in the app', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -291,6 +411,9 @@ demoBodies.push(['a card from kept data shows its chips, and a chip opens the di
     await expect(page.locator(`${CARD} .ns-cd-t`)).toHaveText('3 passed · 0 failed');
     await page.locator(`${CARD} .ns-cd-f`).nth(0).click();
     await expect(page.locator(`${CARD} .ns-cd-x .ns-diff span`)).toHaveText([' one', '-two', '+three']);
+    // Copy writes each file as its chip shows it: no -0 (the mockup's chip)
+    await js(page, "CD.x.summary='S';CD.x.files.push({rel:'src/new.ts',a:7,d:0});true");
+    expect(await js<string>(page, 'cdText()')).toBe('S\nsrc/a.ts +4 -1\nimg/logo.png binary\nsrc/new.ts +7');
   } finally {
     await reset(page);
   }

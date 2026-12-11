@@ -254,6 +254,9 @@ const NOVA_PRESS_NEVER=[
      (tfSendMenu with a src: data-mid="er.send"): they paste Nova's suggestion into Claude, so only the user's own
      click sends it (ruling F6) */
   {sel:'[data-er="send"],[data-mid="er.send"]',why:"Only you send it: the card's Send is your click."},
+  /* the error card's Copy and Copy the fix (part 7694) and What Claude did's Copy (part 7696): they write the clipboard,
+     which only the user's own click overwrites */
+  {sel:'[data-er="copy"],[data-er="copyfix"],[data-cd="copy"]',why:"Only you copy it: the card's Copy is your click."},
   /* Helm's question for Shift+Delete: Nova never deletes for good */
   {test:el=>!!el.closest('.dlg')&&/permanently|for good/i.test(el.textContent),why:'Nova never deletes for good.'}];
 const NOVA_PRESS_ASK=[

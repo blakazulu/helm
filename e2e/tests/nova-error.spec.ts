@@ -609,6 +609,25 @@ bodies.push(["use_helm refuses the card's Send", async (page, errors, w, sandbox
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(["use_helm refuses the card's Copy and Copy the fix", async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, "window.__cb=[];window.__cbReal=navigator.clipboard;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{__cb.push(t)}}});true");
+  try {
+    await filled(page, w, sandbox);
+    const never = { error: "Only you copy it: the card's Copy is your click." };
+    for (const [k, ref] of [['copy', 'b9971'], ['copyfix', 'b9972']])
+      expect(await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('${ref}',document.querySelector('${CARD} [data-er=${k}]'));return novaRunTool('use_helm',{action:'press',ref:'${ref}'});})()`)).toEqual(never);
+    expect(await js<Ans>(page, "novaRunTool('use_helm',{action:'press',name:'Copy',where:'cards'})")).toEqual(never);
+    expect(await js<string[]>(page, '__cb')).toEqual([]);
+  } finally {
+    await js(page, "Object.defineProperty(navigator,'clipboard',{configurable:true,value:window.__cbReal});true");
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 /* Send into a Claude window (the app's fake Claude, cut off from its program as in terminal-find.spec.ts: the test
    draws Claude Code's idle screen and records what Helm writes to it) */
 const ESC = '\x1b';

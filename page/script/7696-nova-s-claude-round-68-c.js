@@ -12,22 +12,26 @@
    words (only for a read of this talk). CD is memory only (no store key; a reload starts empty), so nsInit skips the
    kind. The demo answers NOVA_APP_ONLY for a real call; a demo step (ctx.demo) reads DEMO_CLAUDE once it exists. The
    body is .ns-q: every control has a fixed aria-label, never a file or window name. Logs claude turn {op, files, chars}:
-   counts and fixed words only. The diff opens with the mockup's grid-rows spring (style 276), the classes changed in
+   counts and fixed words only. A read belongs to its talk (NOVA.sess) and is the newest (CD.reads): a talk that changed
+   or a newer read while it waited drops it. Paths go to git as ':(literal)<rel>' (no pathspec magic). The diff opens with the mockup's grid-rows spring (style 276), the classes changed in
    place so it runs; reduced motion: at once. */
 const CD_FILES=40,CD_DIFF=60,CD_LINE=300,CD_SUMMARY=500;
 /* x: {id, sess, wid, name, top, from, to, said, tools, tests, files:[{rel, a, d, bin, none, diff?}], summary};
    open: the index of the chip whose diff is open */
-const CD={x:null,open:null,seq:0};
+const CD={x:null,open:null,seq:0,reads:0};
 /* the Claude mark the pad's Send uses */
 const CLAUDE_IC=PAD_IC.cli;
 const CD_IC={open:nsSv('<path d="M6 3.5H3.5v9h9V10M9 2.5h4.5V7M13.5 2.5L7.5 8.5"/>')};
 const cdLog=(op,files,chars)=>log.info('nova','claude turn',{op,files:files|0,chars:chars|0});
 
+/* a path as git takes it literally: no pathspec magic (":(top)", "*", "?") from a transcript's path; never
+   --literal-pathspecs, which Ship's git refusals do not allow */
+const cdLit=rel=>':(literal)'+rel;
 /* git's counts for rels (paths inside top, with /): {rel: {a, d, bin}}; null when git failed */
 async function cdNumstat(top,files){
   if(!files.length)return{};
   let r;
-  try{r=await desktop.helm.gitRun(top,['-c','core.quotepath=false','diff','--numstat','HEAD','--',...files],8000);}catch{return null;}
+  try{r=await desktop.helm.gitRun(top,['-c','core.quotepath=false','diff','--numstat','HEAD','--',...files.map(cdLit)],8000);}catch{return null;}
   if(r?.code!==0)return null;
   const out={};
   for(const l of String(r.stdout||'').split(/\r?\n/)){
@@ -40,7 +44,7 @@ async function cdNumstat(top,files){
 /* the diff of one file against HEAD: its hunk lines only, [k, text], CD_DIFF at most, each cut to CD_LINE */
 async function cdDiff(top,rel){
   let r;
-  try{r=await desktop.helm.gitRun(top,['-c','core.quotepath=false','diff','HEAD','--',rel],8000);}catch{return[];}
+  try{r=await desktop.helm.gitRun(top,['-c','core.quotepath=false','diff','HEAD','--',cdLit(rel)],8000);}catch{return[];}
   if(r?.code!==0)return[];
   const rows=[];let inHunk=false;
   for(const l of String(r.stdout||'').split(/\r?\n/)){
@@ -71,8 +75,12 @@ const cdDef=()=>{if(hkLive(front)&&front.kind==='agent')return[front];const a=ti
 const CD_ERR=n=>({error:'Helm found no finished turn for Claude in '+n+'.'});
 
 /* read t's last turn into CD.x; the tool's answer */
+const CD_STALE={error:'That talk ended, so Helm dropped the read.'},CD_NEWER={error:'A newer read of Claude took its place.'};
 async function cdRead(t,ctx){
   const name=ckName(t)||'Claude';
+  /* a read belongs to its talk and is the newest: after each wait, a changed talk or a newer read drops it */
+  const sess=NOVA.sess,my=++CD.reads;
+  const stale=()=>NOVA.sess!==sess?CD_STALE:CD.reads!==my?CD_NEWER:null;
   let turn;
   if(ctx?.demo&&!IN_TAURI){
     if(typeof DEMO_CLAUDE==='undefined')return{error:NOVA_APP_ONLY};
@@ -82,8 +90,9 @@ async function cdRead(t,ctx){
     try{turn=await desktop.helm.claudeLastTurn(t.sid);}
     catch(e){const m=String(e?.message||e);
       if(m==='ENOID')return{error:'Claude in '+name+' has no turn Helm can read yet.'};
-      return CD_ERR(name);}
+      return stale()||CD_ERR(name);}
   }
+  if(stale())return stale();
   if(!turn)return CD_ERR(name);
   const top=projOf(t.cwd)?.top||t.cwd||'';
   let files;
@@ -91,12 +100,14 @@ async function cdRead(t,ctx){
   else{
     const rels=cdRels(turn.files,top);
     const ns=IN_TAURI&&rels.length?await cdNumstat(top,rels):{};
-    files=rels.map(rel=>{const n=ns?.[rel];return n?{rel,a:n.a,d:n.d,bin:n.bin,none:false}:{rel,a:0,d:0,bin:false,none:true};});
+    if(stale())return stale();
+    /* git failed (no HEAD, not a repo): the counts stay unknown (a:null); none only when git answered without the path */
+    files=rels.map(rel=>{const n=ns?.[rel];return n?{rel,a:n.a,d:n.d,bin:n.bin,none:false}:ns?{rel,a:0,d:0,bin:false,none:true}:{rel,a:null,d:null,bin:false,none:false};});
   }
   const said=String(turn.said||''),prompt=String(turn.prompt||'');
   const tools=(turn.tools||[]).map(([k,n])=>[String(k),n|0]);
   const tests=turn.tests&&Number.isFinite(+turn.tests.passed)?{passed:+turn.tests.passed|0,failed:+turn.tests.failed|0}:null;
-  CD.x={id:'c'+(++CD.seq),sess:NOVA.sess,wid:t.wid,name,top,from:String(turn.from||''),to:String(turn.to||''),said,tools,tests,files,summary:''};
+  CD.x={id:'c'+(++CD.seq),sess,wid:t.wid,name,top,from:String(turn.from||''),to:String(turn.to||''),said,tools,tests,files,summary:''};
   CD.open=null;
   cdLog('read',files.length,[...said].length);
   const parts=['You asked: '+prompt,'Claude said: '+said];
@@ -133,7 +144,8 @@ const cdSum=x=>x.files.reduce((s,f)=>({a:s.a+(f.a|0),d:s.d+(f.d|0)}),{a:0,d:0});
 /* the text Copy uses: the summary, then one line per file */
 function cdText(){
   const x=CD.x;if(!x)return '';
-  const ls=x.files.map(f=>f.rel+' '+(f.none?'no change now':f.bin?'binary':'+'+f.a+' -'+f.d));
+  /* as the chip shows it (the mockup's chip leaves out -0); unknown counts: the path only */
+  const ls=x.files.map(f=>f.none?f.rel+' no change now':f.bin?f.rel+' binary':f.a==null?f.rel:f.rel+' +'+f.a+(f.d?' -'+f.d:''));
   return [x.summary,...ls].filter(Boolean).join('\n');
 }
 /* the open diff's inside: the path, then its rows */
@@ -148,7 +160,9 @@ async function cdToggle(b,i){
   const f=x.files[i];if(!f)return;
   const close=CD.open===i;
   if(!close&&!f.diff){
-    if(IN_TAURI){f.diff=await cdDiff(x.top,f.rel);cdLog('diff',1,f.diff.reduce((s,r)=>s+[...r[1]].length,0));}
+    /* one git diff per file: a click while it is read does nothing */
+    if(f.reading)return;
+    if(IN_TAURI){f.reading=true;try{f.diff=await cdDiff(x.top,f.rel);}finally{f.reading=false;}cdLog('diff',1,f.diff.reduce((s,r)=>s+[...r[1]].length,0));}
     else f.diff=[];
     if(CD.x!==x)return;
   }
@@ -211,7 +225,8 @@ function cdBody(b){
     c.append(erEl('bdi','',f.rel.split('/').pop(),true));
     if(f.none)c.append(erEl('b','n','no change now'));
     else if(f.bin)c.append(erEl('b','n','binary'));
-    else{c.append(erEl('b','a','+'+f.a));if(f.d)c.append(erEl('b','d','-'+f.d));}
+    /* unknown counts (git failed): the name only */
+    else if(f.a!=null){c.append(erEl('b','a','+'+f.a));if(f.d)c.append(erEl('b','d','-'+f.d));}
     fs.append(c);
   });
   cd.append(fs);
