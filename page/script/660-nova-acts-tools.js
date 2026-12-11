@@ -625,10 +625,12 @@ function novaResult(r){
   if(r.needs_approval&&r.error==null)return{needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};
   /* parameters: a helm_tool entry's schema text, with its details and with an error in its args */
   if(r.error!=null){const o={error:String(r.error).slice(0,400)};if(Array.isArray(r.choices))o.choices=r.choices.slice(0,10).map(String);
-    if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);if(NOVA_TASK_ID.test(r.task??''))o.task=r.task;return o;}
+    if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);if(NOVA_TASK_ID.test(r.task??''))o.task=String(r.task);return o;}
   const o={ok:true};if(r.unverified)o.unverified=true;if(r.said!=null)o.said=String(r.said).slice(0,400);
   /* a hand-off's task (slice 6): its id only, never its text */
-  if(NOVA_TASK_ID.test(r.task??''))o.task=r.task;
+  if(NOVA_TASK_ID.test(r.task??''))o.task=String(r.task);
+  /* a task that waits for a busy Claude (slice 6, Task 3) */
+  if(r.queued===true)o.queued=true;
   /* ship run's diff summary (NOVA_DIFF_CHARS inside novaUntrusted's tags) is not cut short */
   /* the error card's read (part 7694: up to 60 lines of 300 characters) asks for more with planMax; a plan cut short
      that was wrapped by novaUntrusted keeps its closing tag, so the untrusted text never runs open */

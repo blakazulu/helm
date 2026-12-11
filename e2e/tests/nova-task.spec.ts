@@ -25,7 +25,8 @@ async function ready(page: Page) {
 }
 /** No tasks, the task chip gone, stubs put back. */
 async function reset(page: Page) {
-  await js(page, `(()=>{NS.skew=0;TK.list=[];TK.cur=null;TK.seq=0;
+  await js(page, `(()=>{NS.skew=0;TK.list=[];TK.cur=null;TK.seq=0;TK.settle=5000;clearTimeout(TK.pumpT);clearTimeout(TK.retryT);TK.pumpT=0;TK.retryT=0;TK.pumpAt=0;
+    try{localStorage.removeItem(TK_KEY);}catch{}if(SET.nova===false)SET.nova=true;
     if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     if(globalThis.__oa0){openAgent=__oa0;delete globalThis.__oa0;}
@@ -754,9 +755,454 @@ bodies.push(["a newer hand-off becomes the card's task; the older is under Your 
   expect(errors).toEqual([]);
 }]);
 
+/* ---- waiting tasks: when_free, the pump, the store and a restart (Task 3) ---- */
+type Queued = Answer & { queued?: boolean };
+/** Window i works (Claude busy); a send_to_claude with when_free to it; the call's answer. */
+async function queue(page: Page, i: number, text: string, wait = true): Promise<Queued> {
+  if ((await read(page, i)) !== 'working') await shows(page, i, working, 'working');
+  const wid = await js<string>(page, `__tkT[${i}].wid`);
+  return js<Queued>(page, `novaRunTool('send_to_claude',${JSON.stringify({ target: wid, instructions: text, when_free: wait })})`);
+}
+const typed = (page: Page, i: number, text: string) => js<number>(page, `__tkT[${i}].sent.filter(d=>d===${JSON.stringify(text)}).length`);
+const enters = (page: Page, i: number) => js<number>(page, `__tkT[${i}].sent.filter(d=>d==='\\r').length`);
+const stored = (page: Page) => js<any>(page, 'store.get(TK_KEY)');
+/** Nothing more happens for ms (a check that something does NOT go in needs a little time). */
+const quiet = (page: Page, ms = 900) => page.waitForTimeout(ms);
+/** Claude in window i finishes its turn (done at the input box). */
+const finish = (page: Page, i: number) => shows(page, i, realIdle, 'done');
+
+bodies.push(['a busy window refuses without when_free and says it can wait', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    const r = await queue(page, i, 'Run the tests', false);
+    expect(r.error).toMatch(/ is working\. Try again when it is done\. Nothing was typed\. It can wait: with the user's yes, call again with when_free:true\.$/);
+    expect(r.queued).toBeUndefined();
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+    expect(await js<number>(page, 'TK.list.length')).toBe(0);
+    // text in the box is no reason to wait: it refuses as before, also with when_free
+    await finish(page, i);
+    await js(page, `__tkT[${i}].ckLine='half typed';true`);
+    const b = await js<Queued>(page, `novaRunTool('send_to_claude',{target:__tkT[${i}].wid,instructions:'Run the tests',when_free:true})`);
+    expect(b.error).toMatch(/^There is text typed in .*\. Send or clear it first\. Nothing was typed\.$/);
+    expect(await js<number>(page, 'TK.list.length')).toBe(0);
+    expect(await stored(page)).toBeNull();
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['with when_free the task waits and goes in once Claude is free', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    const i = await ownClaude(page);
+    const name = await js<string>(page, `ckName(__tkT[${i}])`);
+    const r = await queue(page, i, 'Run the tests');
+    expect(r).toEqual({ ok: true, queued: true, task: 't1', said: `Claude in ${name} is busy, so the task waits on the card and goes in once Claude is free.` });
+    expect(await js<string>(page, 'tkCur().st')).toBe('wait');
+    await expect(page.locator('.ns-chip[data-kind="task"] .ns-l')).toHaveText('Queued');
+    expect((await stored(page)).wait.length).toBe(1);
+    // the retry runs only while a task waits
+    expect(await js<boolean>(page, '!!TK.retryT')).toBe(true);
+    await quiet(page);
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+    await finish(page, i);
+    await expect.poll(() => typed(page, i, 'Run the tests')).toBe(1);
+    await expect.poll(() => enters(page, i)).toBe(1);
+    expect(await js<string>(page, 'tkCur().st')).toBe('sent');
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    await quiet(page);
+    expect(await typed(page, i, 'Run the tests')).toBe(1);
+    expect(await enters(page, i)).toBe(1);
+    // then it is followed as any task
+    await shows(page, i, working, 'working');
+    await expect.poll(() => js<string>(page, 'tkCur().st')).toBe('work');
+    await finish(page, i);
+    await expect.poll(() => js<string>(page, 'tkCur().st')).toBe('done');
+    expect(await js<boolean>(page, '!!TK.retryT')).toBe(false);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a waiting task never goes in while text is in the box, the user types there or Talk dictates', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  const i = await ownClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    // text in the box
+    expect((await queue(page, i, 'First')).queued).toBe(true);
+    await js(page, `__tkT[${i}].ckLine='my own words';true`);
+    await finish(page, i);
+    await quiet(page);
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await typed(page, i, 'First')).toBe(0);
+    await js(page, `__tkT[${i}].ckLine='';tkPumpArm(0);true`);
+    await expect.poll(() => typed(page, i, 'First')).toBe(1);
+    await shows(page, i, working, 'working');
+    // the user types there right now (a key, then Backspace: the box is empty, the typing is recent)
+    expect((await queue(page, i, 'Second')).queued).toBe(true);
+    await finish(page, i);
+    await js(page, `TK.settle=1500;ckTyped(__tkT[${i}],'a');ckTyped(__tkT[${i}],'\\x7f');tkPumpArm(0);true`);
+    await quiet(page, 700);
+    expect(await typed(page, i, 'Second')).toBe(0);
+    await expect.poll(() => typed(page, i, 'Second'), { timeout: 5_000 }).toBe(1);
+    await js(page, 'TK.settle=300;true');
+    await shows(page, i, working, 'working');
+    // Talk dictates into it
+    expect((await queue(page, i, 'Third')).queued).toBe(true);
+    await js(page, `(()=>{const t=__tkT[${i}];globalThis.__mic0=t.mic;t.mic=t.mic||{st:'idle',b:document.createElement('span'),timer:0};t.mic.st='rec';return true})()`);
+    await finish(page, i);
+    await quiet(page);
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await typed(page, i, 'Third')).toBe(0);
+    await js(page, `(()=>{const t=__tkT[${i}];t.mic.st='idle';if(!__mic0){t.mic.b.remove();t.mic=null;}tkPumpArm(0);return true})()`);
+    await expect.poll(() => typed(page, i, 'Third')).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a waiting task waits through a question and goes in after the answer and the turn', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    const i = await ownClaude(page);
+    expect((await queue(page, i, 'After the question')).queued).toBe(true);
+    await shows(page, i, permission, 'waiting');
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+    expect(await js<string>(page, 'tkCur().st')).toBe('wait');
+    // the user answers in the window; Claude works on, then finishes
+    await shows(page, i, working, 'working');
+    await quiet(page, 500);
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+    await finish(page, i);
+    await expect.poll(() => typed(page, i, 'After the question')).toBe(1);
+    await expect.poll(() => enters(page, i)).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['two waiting tasks for one window go in one at a time', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    const i = await ownClaude(page);
+    expect((await queue(page, i, 'The first')).task).toBe('t1');
+    expect((await queue(page, i, 'The second')).task).toBe('t2');
+    expect((await stored(page)).wait.length).toBe(2);
+    await finish(page, i);
+    await expect.poll(() => typed(page, i, 'The first')).toBe(1);
+    // the first is in flight: the second waits for its turn
+    await quiet(page);
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page, 500);
+    expect(await typed(page, i, 'The second')).toBe(0);
+    expect(await js<string[]>(page, 'TK.list.map(x=>x.id+":"+x.st)')).toEqual(['t2:wait', 't1:sent']);
+    await shows(page, i, working, 'working');
+    await quiet(page, 500);
+    expect(await typed(page, i, 'The second')).toBe(0);
+    await finish(page, i);
+    await expect.poll(() => typed(page, i, 'The second')).toBe(1);
+    expect(await js<string[]>(page, `__tkT[${i}].sent.filter(d=>d!=='\\r')`)).toEqual(['The first', 'The second']);
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a waiting task never goes into another window of its project', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    const i = await ownClaude(page);
+    const j = await ownClaude(page);
+    expect((await queue(page, i, 'Only for the first window')).queued).toBe(true);
+    // the other window of the project is free all along
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await js<number>(page, `__tkT[${j}].sent.length`)).toBe(0);
+    await js(page, `closeTile(__tkT[${i}]);true`);
+    await expect.poll(() => js<string>(page, 'tkCur().st')).toBe('off');
+    expect(await js<string>(page, 'tkCur().why')).toBe('Its window closed.');
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await js<number>(page, `__tkT[${j}].sent.length`)).toBe(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["a waiting task's window closing drops it", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    const i = await ownClaude(page);
+    expect((await queue(page, i, 'Closed before it went')).queued).toBe(true);
+    await openCard(page);
+    await expect(card(page).locator('.ns-tk-now')).toContainText('Waits until Claude in ');
+    await js(page, `closeTile(__tkT[${i}]);true`);
+    await expect.poll(() => js<string>(page, 'tkCur().st')).toBe('off');
+    await expect(card(page).locator('.ns-tk-now')).toHaveText('Not sent: Its window closed.');
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    // Claude ending in its window drops it too
+    const j = await ownClaude(page);
+    expect((await queue(page, j, 'Ended before it went')).queued).toBe(true);
+    await shows(page, j, shellAfterExit, 'ended');
+    await expect.poll(() => js<string>(page, 'tkCur().st')).toBe('off');
+    expect(await js<string>(page, 'tkCur().why')).toBe('Claude ended there.');
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    expect(await js<number>(page, `__tkT[${j}].sent.length`)).toBe(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Nova off holds the queue; the talk\'s end does not', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await js(page, 'TK.settle=300;true');
+    const i = await ownClaude(page);
+    expect((await queue(page, i, 'Held while Nova is off')).queued).toBe(true);
+    await js(page, 'SET.nova=false;true');
+    await finish(page, i);
+    await quiet(page);
+    await js(page, 'tkPumpArm(0);true');
+    await quiet(page);
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+    expect(await js<string>(page, 'tkCur().st')).toBe('wait');
+    // Nova on again: the next pump sends it. No talk is live here (a talk's end is no reason to hold it)
+    expect(await js<boolean>(page, '!!NOVA.live')).toBe(false);
+    await js(page, 'SET.nova=true;tkPumpArm(0);true');
+    await expect.poll(() => typed(page, i, 'Held while Nova is off')).toBe(1);
+  } finally {
+    await js(page, 'SET.nova=true;true');
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the store keeps only waiting tasks: id, text, project and time', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    const j = await ownClaude(page);
+    // a sent task is never stored
+    await handOff(page, j, 'A sent task');
+    expect((await queue(page, i, 'A waiting task')).queued).toBe(true);
+    const s = await stored(page);
+    expect(Object.keys(s).sort()).toEqual(['v', 'wait']);
+    expect(s.v).toBe(1);
+    expect(s.wait.length).toBe(1);
+    const e = s.wait[0];
+    expect(Object.keys(e).sort()).toEqual(['at', 'id', 'text', 'top']);
+    expect(e.text).toBe('A waiting task');
+    expect(e.id).toMatch(/^t\d+$/);
+    expect(typeof e.at).toBe('number');
+    expect(e.top).toBe(await js<string>(page, `projOf(__tkT[${i}].cwd)?.top||__tkT[${i}].cwd`));
+    expect(JSON.stringify(s)).not.toContain('A sent task');
+    expect(JSON.stringify(s)).not.toContain(await js<string>(page, `__tkT[${i}].wid`));
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the store is cleaned at load', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const top = await js<string>(page, 'projOf(rootPath)?.top||rootPath');
+    await js(page, `(()=>{const n=Date.now(),T=${JSON.stringify(top)};store.set(TK_KEY,{v:1,extra:'x',wait:[
+      {id:'t1',text:'One',top:T,at:n-60e3,wid:'w1',name:'alpha',st:'work'},
+      {id:'t2',text:'\\x1b[200~Two\\x1b[201~\\r\\x03',top:T,at:n-50e3},
+      {id:'t3',text:'Three',top:T,at:n-40e3},
+      {id:'t4',text:'Four',top:T,at:n-30e3},
+      {id:'t5',text:'Five',top:T,at:n-20e3},
+      {id:'t6',text:'Too old',top:T,at:n-13*3600e3},
+      {id:'x7',text:5,top:T,at:'now'}]});
+      TK.list=[];TK.cur=null;tkLoad();return true})()`);
+    expect(await js<string[]>(page, 'TK.list.map(x=>x.st)')).toEqual(['held', 'held', 'held', 'held', 'held']);
+    expect((await js<string[]>(page, 'TK.list.map(x=>x.text)')).sort()).toEqual(['Five', 'Four', 'One', 'Three', '[200~Two [201~'].sort());
+    expect(await js<boolean>(page, 'TK.list.every(x=>x.wid===null)')).toBe(true);
+    const s = await stored(page);
+    expect(Object.keys(s).sort()).toEqual(['v', 'wait']);
+    expect(s.wait.length).toBe(5);
+    for (const e of s.wait) expect(Object.keys(e).sort()).toEqual(['at', 'id', 'text', 'top']);
+    expect(JSON.stringify(s)).not.toMatch(/\\u001b|\\r|\\u0003|Too old|w1/);
+    // the chip landed quietly (no gold dot)
+    await expect(page.locator('.ns-chip[data-kind="task"]')).toHaveCount(1);
+    await expect(page.locator('.ns-chip[data-kind="task"]')).not.toHaveClass(/\bnew\b/);
+    // seven good ones: the five newest stay; one in the future and one with a bad id go
+    await js(page, `(()=>{const n=Date.now(),T=${JSON.stringify(top)};store.set(TK_KEY,{v:1,wait:[1,2,3,4,5,6,7].map(k=>({id:'t'+k,text:'Task '+k,top:T,at:n-k*1000}))
+      .concat([{id:'t8',text:'Future',top:T,at:n+3600e3},{id:'t9;',text:'Bad id',top:T,at:n}])});TK.list=[];TK.cur=null;tkLoad();return true})()`);
+    expect((await js<string[]>(page, 'TK.list.map(x=>x.text)')).sort()).toEqual(['Task 1', 'Task 2', 'Task 3', 'Task 4', 'Task 5']);
+    // a key that is not even an object
+    await js(page, "store.set(TK_KEY,'junk');TK.list=[];tkLoad();true");
+    expect(await js<number>(page, 'TK.list.length')).toBe(0);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Nova cannot keep a held task waiting', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    await js(page, `(()=>{store.set(TK_KEY,{v:1,wait:[{id:'t1',text:'Held one',top:projOf(rootPath)?.top||rootPath,at:Date.now()}]});TK.list=[];tkLoad();return true})()`);
+    await openCard(page);
+    await expect(card(page).locator('.ns-tk-now')).toContainText('Helm restarted, so this task waits for you.');
+    const u = await js<any>(page, `(()=>{NOVA_SEE.refs.set('b9992',document.querySelector('.ns-card[data-kind=task] [data-tk=keep]'));return novaRunTool('use_helm',{action:'press',ref:'b9992'});})()`);
+    expect(u).toEqual({ error: 'Only you let a task wait again after Helm restarted: click Keep waiting.' });
+    const v = await js<any>(page, "novaRunTool('use_helm',{action:'press',name:'Keep waiting',where:'cards'})");
+    expect(v.ok).toBeFalsy();
+    // show task has no way to keep it: its parameters are task and cancel only
+    expect(Object.keys(await js<any>(page, 'NS_KINDS.task.params.properties')).sort()).toEqual(['cancel', 'task']);
+    await js(page, "novaRunTool('show',{kind:'task',args:JSON.stringify({task:'t1',keep:true})});true");
+    // a script's click is no user's click either
+    await js(page, "document.querySelector('.ns-card[data-kind=task] [data-tk=keep]').dispatchEvent(new MouseEvent('click',{bubbles:true}));true");
+    await js(page, 'tkKeep(new MouseEvent("click"),tkCur());true');
+    await quiet(page);
+    expect(await js<string>(page, 'tkCur().st')).toBe('held');
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['show task cancel drops a waiting task; a sent one cannot be taken back', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    const j = await ownClaude(page);
+    await handOff(page, j, 'Already sent');
+    expect((await queue(page, i, 'Drop me')).task).toBe('t2');
+    const show = (args: object) => js<any>(page, `novaRunTool('show',{kind:'task',args:${JSON.stringify(JSON.stringify(args))}})`);
+    expect(await show({ task: 't2', cancel: true })).toEqual({ ok: true, said: 'Dropped. It was not sent.' });
+    expect(await js<string>(page, "TK.list.find(x=>x.id==='t2').st")).toBe('off');
+    expect(await js<string>(page, "TK.list.find(x=>x.id==='t2').why")).toBe('you dropped it.');
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    expect(await show({ task: 't1', cancel: true })).toEqual({ error: 'That task was sent already; Helm cannot take it back. Stopping Claude in its window stops it.' });
+    expect(await js<string>(page, "TK.list.find(x=>x.id==='t1').st")).not.toBe('off');
+    // the card's own Drop it (the user's click)
+    expect((await queue(page, i, 'Drop me too')).task).toBe('t3');
+    await openCard(page);
+    await card(page).locator('[data-tk="drop"]').click();
+    await expect.poll(() => js<string>(page, "TK.list.find(x=>x.id==='t3').st")).toBe('off');
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a sixth waiting task is refused', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await ownClaude(page);
+    for (let k = 1; k <= 5; k++) expect((await queue(page, i, 'Task ' + k)).queued).toBe(true);
+    expect(await queue(page, i, 'Task 6')).toEqual({ error: 'Five tasks already wait. Drop one on the card first.' });
+    expect(await js<number>(page, "TK.list.filter(x=>x.st==='wait').length")).toBe(5);
+    expect((await stored(page)).wait.length).toBe(5);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** After a reload: a stored task is held until the user's own click on Keep waiting; Drop it removes one. */
+async function heldAfterReload(page: Page, errors: string[]) {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const top = await js<string>(page, 'projOf(rootPath)?.top||rootPath');
+    const n = Date.now();
+    await js(page, `store.set(TK_KEY,${JSON.stringify({ v: 1, wait: [{ id: 't4', text: 'Drop this one', top, at: n - 2000 }, { id: 't5', text: 'Keep this one', top, at: n - 1000 }] })});true`);
+    await page.reload({ waitUntil: 'load' });
+    await ready(page);
+    await js(page, 'TK.settle=300;true');
+    expect(await js<string[]>(page, 'TK.list.map(x=>x.st)')).toEqual(['held', 'held']);
+    await noClaude(page);
+    const i = await ownClaude(page);
+    await quiet(page);
+    expect(await js<number>(page, `__tkT[${i}].sent.length`)).toBe(0);
+    await openCard(page);
+    await expect(card(page).locator('.ns-tk-t')).toHaveText('Keep this one');
+    await card(page).locator('[data-tk="keep"]').click();
+    await expect.poll(() => typed(page, i, 'Keep this one')).toBe(1);
+    await expect.poll(() => enters(page, i)).toBe(1);
+    // the other one: the user follows it and drops it
+    await card(page).locator('.ns-tk-o li [data-tk="follow"]').first().click();
+    await expect(card(page).locator('.ns-tk-t')).toHaveText('Drop this one');
+    await card(page).locator('[data-tk="drop"]').click();
+    await expect.poll(() => js<string>(page, 'tkCur().st')).toBe('off');
+    expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    expect(await typed(page, i, 'Drop this one')).toBe(0);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}
+
 test.describe("Nova's task card (app)", { tag: ['@app', '@novasurface', '@nova', '@cockpit'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors));
+
+  test("after a reload a stored task waits for the user's click", async ({ app }) => heldAfterReload(app.page, app.consoleErrors));
 
   test('the log has fixed words only', async ({ app, sandbox }) => {
     const { page } = app;
@@ -793,6 +1239,44 @@ test.describe("Nova's task card (app)", { tag: ['@app', '@novasurface', '@nova',
 
 test.describe("Nova's task card (demo)", { tag: ['@demo', '@novasurface', '@nova', '@cockpit'] }, () => {
   for (const [name, body] of bodies) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors));
+
+  test("after a reload a stored task waits for the user's click", async ({ preview }) => heldAfterReload(preview.page, preview.consoleErrors));
+
+  test("when_free waits for the demo's Claude and goes in when it is free", async ({ preview }) => {
+    test.setTimeout(120_000);
+    const { page } = preview;
+    await ready(page);
+    await reset(page);
+    await noClaude(page);
+    try {
+      await js(page, 'TK.settle=300;true');
+      // the demo's own scripted Claude, opened with no instructions: it starts on the demo's task by itself
+      expect((await js<Answer>(page, "novaRunTool('open_claude',{project:'nebula-app'})")).ok).toBe(true);
+      const t = "tiles.find(t=>t.kind==='agent'&&t.state!=='dead')";
+      await expect.poll(() => js<string>(page, `${t}?.ag?.st`), { timeout: 30_000 }).toBe('working');
+      const r = await js<Queued>(page, "novaRunTool('send_to_claude',{instructions:'Tidy the README',when_free:true})");
+      expect(r.queued, JSON.stringify(r)).toBe(true);
+      expect(await js<string>(page, 'tkCur().st')).toBe('wait');
+      // its edit question and its closing question: the user answers both in the window; the task waits through them
+      await expect.poll(() => js<string>(page, `${t}.ag.st`), { timeout: 30_000 }).toBe('waiting');
+      expect(await js<string>(page, 'tkCur().st')).toBe('wait');
+      await js(page, `${t}.term.input('1');true`);
+      await expect.poll(async () => {
+        const s = await js<string>(page, `${t}.ag.st`);
+        const k = await js<string>(page, 'tkCur().st');
+        if (k !== 'wait') return 'sent';
+        if (s === 'waiting') await js(page, `${t}.term.input('no\\r');true`);
+        return k;
+      }, { timeout: 60_000, intervals: [1000] }).toBe('sent');
+      expect(['sent', 'work', 'ask', 'done']).toContain(await js<string>(page, 'tkCur().st'));
+      expect(await js<number>(page, `${t}.ckPrompts`)).toBeGreaterThan(await js<number>(page, 'tkCur().p0'));
+      expect(await stored(page)).toEqual({ v: 1, wait: [] });
+    } finally {
+      await noClaude(page);
+      await reset(page);
+    }
+    expect(preview.consoleErrors).toEqual([]);
+  });
 
   test("a hand-off to the demo's Claude goes through its edit question to done", async ({ preview }) => {
     test.setTimeout(90_000);

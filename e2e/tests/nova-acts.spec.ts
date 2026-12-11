@@ -734,6 +734,10 @@ bodies.push(['the Claude tools are in the catalog, each with its parameters', as
   // the target is optional (the front or only Claude window); the tools say which one is for an open window
   expect(by.send_to_claude.parameters.required).toEqual(['instructions']);
   expect(by.send_to_claude.description).toMatch(/already open/);
+  // a busy Claude gets the task later only with when_free (after the user agreed to wait): a boolean, never required
+  expect(by.send_to_claude.parameters.properties.when_free.type).toBe('boolean');
+  expect(by.send_to_claude.parameters.properties.when_free.description).toMatch(/agreed to wait/);
+  expect(by.send_to_claude.description).toMatch(/A card tracks the task\.$/);
   expect(by.open_claude.description).toMatch(/send_to_claude/);
   expect(by.list_projects.parameters).toBeUndefined();
   // 15,349 with helm_tool, 16,000 with ship, 16,685 with scripts, 17,452 with media, 17,868 with the map entries machine, pin, file_menu, diff, recent and zoom, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09), 16,310 with the file tools merged, 16,971 with show (2026-12-10; the limit 25,000), 17,336 with its kinds pad and time, 17,717 with answer and news, 17,824 with digest (measured in the demo, 2026-12-10), 17,834 with the nova.chime key (measured in the demo, 2026-12-11), 18,271 with show's kinds error and claude (measured in the demo, 2026-12-11), 18,738 with plan and command (measured in the demo, 2026-12-11)

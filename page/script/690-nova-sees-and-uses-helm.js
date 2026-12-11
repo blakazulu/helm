@@ -235,6 +235,8 @@ function seeRef(el){for(const [r,e] of NOVA_SEE.refs)if(e===el)return r;const r=
 const NOVA_PRESS_NEVER=[
   /* the answers to Claude's question (the window's tray, the cockpit's Needs you, the work drawer): only the user */
   {sel:SEE_ANSWER,why:"That answers Claude's question, which only you do: click your answer in Helm."},
+  /* the task card's Keep waiting (slice 6, Task 3): after a restart a stored task goes into Claude only by the user's click */
+  {sel:'[data-tk="keep"]',why:'Only you let a task wait again after Helm restarted: click Keep waiting.'},
   /* NOVA AI, its key and Nova's menu item "Start a talk" / "End the talk" */
   {sel:'[data-key="nova.talk"],[data-mid="nova.talk"]',why:'That starts or ends this talk. Say goodbye to end it.'},
   /* Settings > Nova's head switch turns Nova off */

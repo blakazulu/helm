@@ -2,7 +2,7 @@
    The kind 'task' of Nova's surface (plan docs/superpowers/plans/2026-12-11-nova-surface-slice-6.md, Task 1, rulings
    T9 to T11, T13, T14, T16, T17 and T19; mockups/round68/f-plan-handoff.html's tkBody, the user's pick; style part 280).
    A task is what Nova handed to Claude: {id:'t'+n, text, wid, top, name, at, st, why, p0, p1, sentAt, endAt, ans} in
-   TK.list, newest first, memory only here (Task 3 keeps the waiting ones in TK_KEY). st is one of wait, held, typing,
+   TK.list, newest first, memory only except the waiting and held ones (Task 3: TK_KEY keeps {id, text, top, at}). st is one of wait, held, typing,
    sent, work, ask, done, fail, gone, off. It follows its window from the cockpit's own state changes (ckApply calls
    tkAgentState beside nsAgentState, and tkSeen when what the cockpit shows changed; closeTile calls tkGone beside
    dgGone): sent or typing to work on working (only once a prompt was sent there since the task was made, p0), to ask
@@ -18,7 +18,7 @@
    show task reads fixed words, counts and window names; Claude's current step goes to Gemini only inside
    novaUntrusted. Never the question, its options, an answer or the task text. Logs: task {op, n, ms} only.
    TK is a var: ckApply can run before this part (T19), so every hook starts with if(!TK)return. */
-var TK={list:[],cur:null,seq:0,settle:5000,pumpT:0,retryT:0};
+var TK={list:[],cur:null,seq:0,settle:5000,pumpT:0,pumpAt:0,retryT:0};
 const TK_KEY='canvas-terminal-nova-tasks',TK_MAX=30,TK_WAIT_MAX=5,TK_TTL=12*3600e3,TK_RETRY=15000,TK_STEP=120;
 const TK_IC={task:nsSv('<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 8.2l1.8 1.8 3.4-3.8"/>')};
 const TK_LABEL={wait:'Queued',held:'Queued',typing:'Sent',sent:'Sent',work:'Working',ask:'Waits',done:'Done',fail:'Failed',gone:'Closed',off:'Not sent'};
@@ -91,6 +91,11 @@ function tkAgentState(t,prev,st){
         else if(st==='failed')tkSet(x,'fail');
       }else if(x.st==='done'&&st==='working'&&n===x.p1)tkSet(x,'work');
     }
+    /* a task waits for this window (Task 3): it may be free once it settled in idle or done; ended, the pump drops it */
+    if(TK.list.some(x=>x.st==='wait'&&x.wid===t.wid)){
+      if(st==='idle'||st==='done')tkPumpArm(TK.settle);
+      else if(st==='ended')tkPumpArm(0);
+    }
   }catch(e){log.warn('nova','task state failed',{reason:e?.message??String(e)});}
 }
 /* from ckApply when what the cockpit shows changed (its signature): a followed window's step or question repaints */
@@ -102,8 +107,16 @@ function tkSeen(t){
 /* from closeTile, once the window is out of tiles: its tasks that were sent, working or asking end */
 function tkGone(t){
   if(!TK||t?.wid==null)return;
-  try{for(const x of TK.list)if(x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st))tkSet(x,'gone');}
-  catch(e){log.warn('nova','task state failed',{reason:e?.message??String(e)});}
+  try{
+    let w=0;
+    for(const x of TK.list){
+      if(x.wid!==t.wid)continue;
+      if(['typing','sent','work','ask'].includes(x.st))tkSet(x,'gone');
+      /* a task that waited for it never goes anywhere else (Task 3) */
+      else if(x.st==='wait'){tkOff(x,'Its window closed.','gone');w++;}
+    }
+    if(w)tkSave();
+  }catch(e){log.warn('nova','task state failed',{reason:e?.message??String(e)});}
 }
 
 /* ---- the hand-off (Task 2: send_to_claude and open_claude in part 670) ---- */
@@ -133,6 +146,119 @@ function tkOff(x,why,op='dropped'){
   x.st='off';x.why=String(why||'').slice(0,240);x.endAt=nsClock();
   tkLog(op);
   nsPaintSoon('task');
+}
+
+/* ---- waiting tasks (Task 3, rulings T3, T4, T6 to T8): when_free, the pump, the store and a restart ----
+   A task waits for a busy window only when Nova's call said when_free, which its declaration lets Nova pass only after
+   the user agreed to wait (T3), or after the user's own trusted click on Keep waiting (T7). It goes in only through
+   tkFree (Nova on; its own window, never another of the project; idle or done at the input box as novaClaudeReady
+   reads the screen again; settled there and nothing typed for TK.settle; no dictation; nothing else of that window in
+   flight; oldest first) and novaType. The pump runs from tkAgentState (a change to idle or done, after TK.settle), a
+   retry every TK_RETRY while one waits, and the user's Keep waiting; never per output chunk or frame. The store keeps
+   only waiting and held tasks as {id, text, top, at} (T8); after a restart they come back held (T7). */
+const tkWaitOf=()=>TK.list.filter(x=>x.st==='wait'||x.st==='held');
+/* the store: written on every change of a waiting or held task, oldest first */
+function tkSave(){
+  if(!TK)return;
+  store.set(TK_KEY,{v:1,wait:tkWaitOf().slice(0,TK_WAIT_MAX).reverse().map(x=>({id:x.id,text:x.text,top:x.top,at:x.at}))});
+}
+/* at start (the kind's init): the stored tasks, checked and cleaned again, come back held; nothing goes in until the
+   user's click on Keep waiting */
+function tkLoad(){
+  if(!TK)return;
+  const raw=store.get(TK_KEY);if(raw==null)return;
+  const now=nsClock(),l=Array.isArray(raw?.wait)?raw.wait:[];
+  let ok=l.filter(e=>e&&typeof e==='object'&&typeof e.id==='string'&&/^t\d+$/.test(e.id)&&typeof e.text==='string'&&e.text.trim()&&
+    typeof e.top==='string'&&e.top&&typeof e.at==='number'&&isFinite(e.at)&&e.at<=now);
+  const old=ok.filter(e=>now-e.at>TK_TTL);
+  ok=ok.filter(e=>now-e.at<=TK_TTL).sort((a,b)=>b.at-a.at).slice(0,TK_WAIT_MAX).reverse();
+  for(const e of old)tkLog('expired');
+  let n=0;
+  for(const e of ok){
+    const text=novaClean(e.text);if(!text)continue;
+    const x=tkMake(null,e.top,text,'held');x.at=e.at;n++;
+  }
+  if(n){nsChip('task',{quiet:true});tkLog('held');}
+  tkSave();
+}
+/* the busy branch of send_to_claude with when_free (the user agreed to wait): the task waits for window t */
+function tkQueue(t,text,ctx){
+  if(tkWaitOf().length>=TK_WAIT_MAX)return{error:'Five tasks already wait. Drop one on the card first.'};
+  const x=tkMake(t,projOf(t.cwd)?.top||t.cwd,text,'wait');
+  tkSave();
+  try{tkLand(x,ctx);}catch(e){log.warn('nova','task state failed',{reason:e?.message??String(e)});}
+  tkPumpArm(TK.settle);tkRetry();
+  tkLog('queued');
+  return{ok:true,queued:true,task:x.id,said:'Claude in '+ckName(t)+' is busy, so the task waits on the card and goes in once Claude is free.'};
+}
+/* may a waiting task go into window t now? {ok:true}, or {why, end} (end: closed or ended, the task is dropped), or
+   {why, ms} (it settles in ms: the pump looks again then) */
+function tkFree(t){
+  if(!t||!tiles.includes(t)||t.state==='dead'||!t.sess||t.el?.classList.contains('closing'))return{why:'Its window closed.',end:true};
+  if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};
+  if(SET.nova===false)return{why:'Nova is off.'};
+  /* one task in flight per window */
+  if(TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Another task is in flight there.'};
+  if(t.mic&&t.mic.st!=='idle')return{why:'Talk dictates there.'};
+  const r=novaClaudeReady(t);
+  if(!r.ok){if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};return{why:'Not free.'};}
+  const now=Date.now(),idle=now-(t.ag?.since||0),typed=now-(t.ckTypedAt||0),left=TK.settle-Math.min(idle,typed);
+  if(left>0)return{why:'Not settled.',ms:left};
+  return{ok:true};
+}
+/* the retry: every TK_RETRY, only while a task waits */
+function tkRetry(){
+  if(!TK)return;
+  if(!TK.list.some(x=>x.st==='wait')){clearTimeout(TK.retryT);TK.retryT=0;return;}
+  if(!TK.retryT)TK.retryT=setTimeout(()=>{TK.retryT=0;tkPump();},TK_RETRY);
+}
+/* the pump in ms (an earlier one already armed stays) */
+function tkPumpArm(ms){
+  if(!TK)return;
+  const at=Date.now()+Math.max(0,ms||0);
+  if(TK.pumpT&&TK.pumpAt<=at)return;
+  clearTimeout(TK.pumpT);TK.pumpAt=at;
+  TK.pumpT=setTimeout(()=>{TK.pumpT=0;TK.pumpAt=0;tkPump();},Math.max(0,ms||0));
+}
+/* each window's oldest waiting task: in when its window is free, dropped when it closed or Claude ended there, or when
+   it waited TK_TTL; else it waits on */
+function tkPump(){
+  if(!TK)return;
+  let soon=Infinity;
+  try{
+    const now=nsClock(),seen=new Set();
+    for(const x of [...TK.list].reverse()){
+      if(x.st!=='wait')continue;
+      if(now-x.at>TK_TTL){tkOff(x,'it waited 12 hours.','expired');tkSave();continue;}
+      if(seen.has(x.wid))continue;
+      const t=tiles.find(o=>o.wid!=null&&o.wid===x.wid)||null,f=tkFree(t);
+      if(f.end){tkOff(x,f.why,'gone');tkSave();continue;}
+      seen.add(x.wid);
+      if(f.ok){novaTypeTask(t,x.text,x);tkSave();continue;}
+      if(f.ms)soon=Math.min(soon,f.ms);
+    }
+  }catch(e){log.warn('nova','task pump failed',{reason:e?.message??String(e)});}
+  if(soon<Infinity)tkPumpArm(soon);
+  clearTimeout(TK.retryT);TK.retryT=0;tkRetry();
+}
+/* Keep waiting on a held task: only the user's own trusted click (nvUserCtx; Nova cannot press it, NOVA_PRESS_NEVER).
+   The task goes to the Claude window in its project (the front one, else the first in the bar) and waits again */
+function tkKeep(e,x){
+  if(!nvUserCtx(e)||!x||x.st!=='held')return;
+  const l=novaClaudes().filter(t=>tfLive(t)&&(projOf(t.cwd)?.top||t.cwd)===x.top);
+  const t=l.includes(front)?front:l[0];
+  if(!t){toast('Open Claude in '+baseName(x.top)+' first.');return;}
+  x.wid=t.wid;x.name=ckName(t);x.p0=t.ckPrompts||0;x.st='wait';
+  tkLog('kept');
+  tkSave();nsPaintSoon('task');
+  tkPumpArm(0);tkRetry();
+}
+/* Drop it (the user's click, or show task cancel): only a task that still waits; nothing was sent */
+function tkDrop(x,by){
+  if(!x||(x.st!=='wait'&&x.st!=='held'))return false;
+  tkOff(x,'you dropped it.','dropped');
+  tkSave();
+  return true;
 }
 
 /* ---- answering Claude on the card ---- */
@@ -195,6 +321,12 @@ function tkAct(a,ctx){
     }
     TK.cur=x.id;nsPaintSoon('task');
   }else x=tkCur();
+  /* cancel (Task 3): only a task that still waits; one sent cannot be taken back. Nothing here keeps a held task
+     waiting: only the user's click on Keep waiting does that */
+  if(novaBool(a.cancel)===true){
+    if(tkDrop(x,'nova'))return{ok:true,said:'Dropped. It was not sent.'};
+    return{error:'That task was sent already; Helm cannot take it back. Stopping Claude in its window stops it.'};
+  }
   return{ok:true,said:tkRead(x)};
 }
 
@@ -283,7 +415,9 @@ function tkWire(b){
     if(k==='jump')tkJump(y);
     else if(k==='follow'){TK.cur=y.id;nsPaintSoon('task');}
     else if(k==='ojump'){if(y.st==='wait'||y.st==='held')toast('The task goes in when Claude in '+y.name+' is free.');else tkJump(y);}
-    /* keep and drop: Task 3 (tkKeep, tkDrop) */
+    /* Keep waiting and Drop it (Task 3): the user's own click only (isTrusted above; tkKeep checks it again) */
+    else if(k==='keep')tkKeep(e,y);
+    else if(k==='drop')tkDrop(y,'you');
   });
   /* the card's own Close with no task active: the finished tasks go with the chip (with one active, Close only folds:
      the kind is live). Only the user's own click */
@@ -335,4 +469,4 @@ nsReg('task',{title:'Task',icon:TK_IC.task,color:'var(--claude)',w:400,
   body:b=>tkBody(b),
   line:'tasks handed to Claude and how they go. task: an id or words to pick one; cancel:true drops one still waiting',
   params:{type:'object',properties:{task:{type:'string'},cancel:{type:'boolean'}}},
-  act:(a,ctx)=>tkAct(a,ctx),init:()=>{},nd:()=>'Task'});
+  act:(a,ctx)=>tkAct(a,ctx),init:()=>tkLoad(),nd:()=>'Task'});
