@@ -76,7 +76,7 @@ bodies.push(['the catalog declares helm_tool with the map in its description', a
     for (const k of keys) expect(t.description).toContain(`\n${k}: `);
     // the map's lines (all but the head) are short
     for (const line of t.description.split('\n').slice(1)) expect(line.length, line).toBeLessThanOrEqual(80);
-    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09), 16,971 with the file tools merged and show (2026-12-10; the limit 25,000)
+    // measured 15,349 characters with helm_tool's head and no entries, 17,452 with media, 17,868 with the six map entries, 18,070 with reopen, terminal and git, 18,156 with replace_in_files, 18,273 with new_file (2026-12-09), 16,971 with the file tools merged and show (2026-12-10; the limit 25,000), 19,025 with task and when_free (2026-12-11), 19,224 with claude_usage and claude_model (measured in the demo, 2026-12-11)
     expect(JSON.stringify(tools).length).toBeLessThan(25_000);
   });
   // without entries the head ends as a sentence, never in a bare "Map:"

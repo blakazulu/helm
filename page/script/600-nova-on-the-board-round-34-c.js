@@ -79,7 +79,11 @@ const NOVA_DEMO=[
  /* round 68 F: a hand-off Nova tracks (a real open_claude call on the demo's Claude in nebula-app; its task card follows it) */
  {s:'listening',d:2.6,w:'You',c:'Open Claude in nebula-app, ask it to tidy the rate limiter, and tell me when it is done.'},
  {s:'working',d:1.4,c:'',tool:{name:'open_claude',args:{project:'nebula-app',instructions:'Tidy the rate limiter'},run:true}},
- {s:'speaking',d:2.6,w:'Nova',c:'Sent to Claude in nebula-app. I will tell you when it is done.'}];
+ {s:'speaking',d:2.6,w:'Nova',c:'Sent to Claude in nebula-app. I will tell you when it is done.'},
+ /* Claude's limits by voice (a real helm_tool call: claude_usage reads the demo's status row) */
+ {s:'listening',d:2.4,w:'You',c:'How much of my 5-hour limit is left?'},
+ {s:'working',d:1.2,c:'',tool:{name:'helm_tool',args:{tool:'claude_usage'},run:true}},
+ {s:'speaking',d:2.6,w:'Nova',c:'You have used 2% of it. It starts over in about two and a half hours.'}];
 /* the coming Friday as YYYY-MM-DD in local time (a Friday today gives the next one) */
 function novaDemoFriday(){const d=new Date();d.setDate(d.getDate()+((5-d.getDay()+7)%7||7));
   return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
