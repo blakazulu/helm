@@ -26,7 +26,7 @@ function novaClaudeReady(t){
   if(!t.term)return{why:n+' is still starting.',wait:true};
   const p=AGP.screen(ckLines(t));ckApply(t,p);const a=t.ag;
   if(!a||a.st==='ended')return{why:n+' has ended.'};
-  if(a.st==='waiting'||p.ask?.menu||a.ask)return{why:n+' is asking you something'+(a.ask?.q?': '+String(a.ask.q).slice(0,160):'')+'. Only you answer its questions.',wait:true};
+  if(a.st==='waiting'||p.ask?.menu||a.ask)return{why:n+' is asking you something. Only you answer its questions.',wait:true};
   if(a.st==='working')return{why:n+' is working. Try again when it is done.',wait:true};
   if(a.st==='failed')return{why:n+' stopped on an error. Look at it first.'};
   if((a.st!=='idle'&&a.st!=='done')||!p.box)return{why:n+' is still starting.',wait:true};
@@ -242,7 +242,7 @@ Object.assign(NOVA_TOOLS,{
           /* Helm checks the yes, never Nova's flag alone: the user's spoken "I approve waiting" after Nova asked (or the
              user's own click on a card, ctx.userOk), for this exact text and window only */
           if(tkWaitOf().length>=TK_WAIT_MAX)return{error:'Five tasks already wait. Drop one on the card first.'};
-          const g=await novaApprove(ctx,{tool:'send_to_claude',key:'wait:'+t.wid+':'+dgHash(text),act:'waiting',words:novaWordsOf('waiting')});
+          const g=await novaApprove(ctx,{tool:'send_to_claude',key:'wait:'+t.wid+':'+text,act:'waiting',words:novaWordsOf('waiting')});
           if(g)return g;
           return tkQueue(t,text,ctx);
         }

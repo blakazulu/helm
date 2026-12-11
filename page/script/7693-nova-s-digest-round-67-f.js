@@ -493,7 +493,7 @@ function dgLine(batch){
   /* every window of the batch had a task that finished there (tkDoneIn): the task's words (T12), no window names */
   if(typeof tkDoneIn==='function'&&ev.length&&ev.every(e=>e.wid!=null&&tkDoneIn(e.wid))){
     const n=ev.length,tk=nf?'stopped on an error':'done';
-    if(nd&&nf)return{w:'',t:nd+' tasks done, '+nf+' stopped on an error',k,task:true};
+    if(nd&&nf)return{w:'',t:(nd===1?'Task done':nd+' tasks done')+', '+nf+' stopped on an error',k,task:true};
     return{w:'',t:n===1?'Task '+tk:n+' tasks '+tk,k,task:true};
   }
   if(nd&&nf)return{w:'',t:nd+' finished, '+nf+' failed',k};

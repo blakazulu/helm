@@ -18,7 +18,7 @@
    show task reads fixed words, counts and window names; Claude's current step goes to Gemini only inside
    novaUntrusted. Never the question, its options, an answer or the task text. Logs: task {op, n, ms} only.
    TK is a var: ckApply can run before this part (T19), so every hook starts with if(!TK)return. */
-var TK={list:[],cur:null,seq:0,settle:5000,pumpT:0,pumpAt:0,retryT:0};
+var TK={list:[],cur:null,seq:0,settle:5000,sentStale:30000,pumpT:0,pumpAt:0,retryT:0};
 const TK_KEY='canvas-terminal-nova-tasks',TK_MAX=30,TK_WAIT_MAX=5,TK_TTL=12*3600e3,TK_RETRY=15000,TK_STEP=120;
 const TK_IC={task:nsSv('<rect x="2.5" y="2.5" width="11" height="11" rx="2.5"/><path d="M5.5 8.2l1.8 1.8 3.4-3.8"/>')};
 const TK_LABEL={wait:'Queued',held:'Queued',typing:'Sent',sent:'Sent',work:'Working',ask:'Waits',done:'Done',fail:'Failed',gone:'Closed',off:'Not sent'};
@@ -41,7 +41,8 @@ function tkStep(t){
 }
 const tkTook=x=>plTook((x.endAt||nsClock())-(x.sentAt||x.at));
 /* a task of that window finished (done or failed) within the last 15 s (the digest's line, T12) */
-const tkDoneIn=wid=>!!TK&&TK.list.some(x=>x.wid===wid&&(x.st==='done'||x.st==='fail')&&nsClock()-(x.endAt||0)<=15000);
+/* a declaration, not a const: dgLine (part 7693) may ask before this part ran (T19) */
+function tkDoneIn(wid){return !!TK&&TK.list.some(x=>x.wid===wid&&(x.st==='done'||x.st==='fail')&&nsClock()-(x.endAt||0)<=15000);}
 const tkWaiting=()=>TK.list.filter(x=>x.st==='wait'||x.st==='held').length;
 /* the log: the op, how many wait, and ms from sent to done; nothing else (T17) */
 function tkLog(op,ms){const d={op,n:tkWaiting()};if(ms!=null)d.ms=Math.max(0,Math.round(ms));log.info('nova','task',d);}
@@ -199,6 +200,9 @@ function tkFree(t){
   if(!t||!tiles.includes(t)||t.state==='dead'||!t.sess||t.el?.classList.contains('closing'))return{why:'Its window closed.',end:true};
   if(t.ag?.st==='ended')return{why:'Claude ended there.',end:true};
   if(SET.nova===false)return{why:'Nova is off.'};
+  /* a sent task whose turn ended unseen (done to done, or idle, with no state change to follow): once its window sits
+     idle or done at the box TK.sentStale after it was sent, it is done, so the queue behind it never stalls for 12 h */
+  if(t.ag?.st==='idle'||t.ag?.st==='done')for(const x of TK.list)if(x.wid===t.wid&&x.st==='sent'&&nsClock()-(x.sentAt||x.at)>=TK.sentStale){x.p1=t.ckPrompts||0;tkSet(x,'done');}
   /* one task in flight per window */
   if(TK.list.some(x=>x.wid===t.wid&&['typing','sent','work','ask'].includes(x.st)))return{why:'Another task is in flight there.'};
   if(t.mic&&t.mic.st!=='idle')return{why:'Talk dictates there.'};
@@ -294,11 +298,13 @@ const tkOthers=x=>{
 };
 /* what Nova reads of a task: fixed words and the window name; Claude's step only inside the untrusted block (T11) */
 function tkRead(x){
-  const n='Claude in '+x.name;let s;
+  const n='Claude in '+String(x.name||'').slice(0,80);let s;
   if(x.st==='work'){
-    s=n+' is working on it.';
+    s=n+' is working on it.'+tkOthers(x);
+    /* Claude's step last and only whole: novaResult cuts said at 400, and the untrusted block keeps its closing tag */
     const step=tkStep(tkWin(x));
-    if(step)s+=' Its step: '+novaUntrusted('Claude now: '+step,'claude')+' '+NOVA_UNTRUSTED_NOTE;
+    if(step){const tail=' '+NOVA_UNTRUSTED_NOTE+' Its step: '+novaUntrusted('Claude now: '+step,'claude');if(s.length+tail.length<=400)s+=tail;}
+    return s;
   }
   else if(x.st==='ask')s=n+' asks the user something. The question is on the card; only the user answers it.';
   else if(x.st==='done')s=n+' finished it in '+tkTook(x)+'.';
