@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
+import { lines, realIdle } from '../fixtures/tui-samples';
 
 /**
  * Nova's error card, read and fill (slice 4 of Nova's surface, plan docs/superpowers/plans/2026-12-11-nova-surface-slice-4.md,
@@ -20,6 +21,8 @@ const bodies: [string, Body][] = [];
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
 type Ans = { ok?: boolean; said?: string; error?: string; plan?: string; outline?: string };
 const CARD = '.ns-card[data-kind=error]';
+/** the excerpt's list on the card's left (the code block is .ns-lb-code) */
+const EX = '.ns-lb-l .ns-lk-ln.ns-lb-ex';
 /** the project folder each world's terminals open in */
 const PROJ = (w: World) => (w === 'app' ? 'alpha' : 'nebula-app');
 
@@ -92,9 +95,9 @@ bodies.push(["a read takes the front terminal's last output, numbered and wrappe
     expect(x.wid).toBe(await wid(page, i));
     const card = page.locator(CARD);
     await expect(card).toHaveCount(1);
-    await expect(card.locator('.er-lines li')).toHaveCount(4);
-    await expect(card.locator('.er-badge')).toHaveText('1 test failed');
-    await expect(card.locator('.er-ct')).toHaveText('$ npm test');
+    await expect(card.locator(EX + ' li')).toHaveCount(4);
+    await expect(card.locator('.ns-lk-bad')).toHaveText('1 test failed');
+    await expect(card.locator('.ns-lk-top code')).toHaveText('npm test');
     expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-body').classList.contains('ns-q')`)).toBe(true);
     expect(await js<string>(page, "NS.chips.get('error').btn.querySelector('.ns-l').textContent")).toBe('Error');
     // the badges' fixed patterns
@@ -223,18 +226,17 @@ bodies.push(['a fill draws the cause and the explanation; a fill before a read r
     const r = await show(page, { explain: 'The build stopped at line 3.', cause: 3, fix_minus: 'old()', fix_plus: 'fixed()' });
     expect(r).toEqual({ ok: true, said: 'On the card.' });
     const card = page.locator(CARD);
-    await expect(card.locator('.er-ex')).toHaveText('The build stopped at line 3.');
-    await expect(card.locator('.er-lines li.cause')).toHaveCount(1);
-    expect(await js<string>(page, `document.querySelector('${CARD} .er-lines li.cause').dataset.n`)).toBe('3');
-    await expect(card.locator('.er-minus')).toHaveText('- old()');
-    await expect(card.locator('.er-plus')).toHaveText('+ fixed()');
-    expect(await js<string>(page, `document.querySelector('${CARD} .er-ex').getAttribute('dir')`)).toBe('auto');
+    await expect(card.locator('.ns-lb-r .ns-lk-nv p')).toHaveText('The build stopped at line 3.');
+    await expect(card.locator(EX + ' li.c')).toHaveCount(1);
+    expect(await js<string>(page, `document.querySelector('${CARD} ${EX} li.c').dataset.n`)).toBe('3');
+    await expect(card.locator('.ns-diff .m')).toHaveText('-old()');
+    await expect(card.locator('.ns-diff .p')).toHaveText('+fixed()');
+    expect(await js<string>(page, `document.querySelector('${CARD} .ns-lb-r .ns-lk-nv p').getAttribute('dir')`)).toBe('auto');
     // the text Copy and Send use
-    const text = await js<string>(page, 'erText(true)');
-    expect(text.startsWith('Command: npm run build\n1| $ npm run build')).toBe(true);
-    expect(text).toContain('The build stopped at line 3.');
-    expect(text.endsWith('- old()\n+ fixed()')).toBe(true);
-    expect(await js<string>(page, 'erText(false)')).not.toContain('fixed()');
+    const name = await js<string>(page, 'ER.x.name');
+    const head = `Helm: an error in ${name} and Nova's suggestion. Check it before you send.\nOutput of npm run build:\n$ npm run build\ncompiling\nError: build failed\n\nThe build stopped at line 3.`;
+    expect(await js<string>(page, 'erText(true)')).toBe(head + '\n\nSuggested fix:\n- old()\n+ fixed()');
+    expect(await js<string>(page, 'erText(false)')).toBe(head);
     // too long: cut
     await show(page, { explain: 'x'.repeat(900), fix_minus: 'm'.repeat(500), fix_plus: 'p' });
     const x = await js<any>(page, 'ER.x');
@@ -289,9 +291,9 @@ bodies.push(["the cited file's lines are read locally and never sent", async (pa
     expect(x.src.lines.map((l: any) => l.n)).toEqual([40, 41, 42, 43, 44]);
     expect(x.srcWhy).toBeNull();
     const card = page.locator(CARD);
-    await expect(card.locator('.er-code li')).toHaveCount(5);
-    await expect(card.locator('.er-code li.at')).toContainText("const line42 = 'session 42';");
-    await expect(card.locator('.er-sf')).toHaveText('src/session.ts:42');
+    await expect(card.locator('.ns-lb-code li')).toHaveCount(5);
+    await expect(card.locator('.ns-lb-code li.c')).toContainText("const line42 = 'session 42';");
+    await expect(card.locator('.ns-lb-h2')).toHaveText('src/session.tsthe cause, line 42');
     // nothing Gemini gets holds them: the fill's answer, a new read, see_helm's outline
     expect(JSON.stringify(r)).not.toContain('session 4');
     const see = await js<Ans>(page, "novaRunTool('see_helm',{})");
@@ -328,8 +330,8 @@ bodies.push(['a file outside the project or not in the excerpt is not opened', a
       expect(r, file).toEqual({ ok: true, said: 'On the card.' });
       expect(await js<unknown>(page, 'ER.x.src'), file).toBeNull();
       expect(await js<string>(page, 'ER.x.srcWhy'), file).toBe('The file is not in this project, so Helm did not open it.');
-      await expect(page.locator(`${CARD} .er-why`)).toHaveText('The file is not in this project, so Helm did not open it.');
-      await expect(page.locator(`${CARD} .er-code`)).toHaveCount(0);
+      await expect(page.locator(`${CARD} .ns-lb-why`)).toHaveText('The file is not in this project, so Helm did not open it.');
+      await expect(page.locator(`${CARD} .ns-lb-code`)).toHaveCount(0);
     }
     expect(await js<string[]>(page, '__ld')).toEqual([]);
   } finally {
@@ -396,6 +398,287 @@ bodies.push(["a relative path is read from the terminal's folder first (a monore
   expect(errors).toEqual([]);
 }]);
 
+/* ---- Task 5: the split card (round 68 B), its pointer, Send and Copy ---- */
+/** a read and a fill with a cause, a fix and the cited file's lines: the whole split card */
+async function filled(page: Page, w: World, sandbox?: string): Promise<number> {
+  await putFile(page, w, 'src/session.ts', SESSION, sandbox);
+  const i = await newTerm(page, PROJ(w));
+  await run(page, i, 'npm test', ['src/session.ts:42:7 - error TS2322: wrong type', '1 failed']);
+  expect((await show(page, null)).ok).toBe(true);
+  const r = await show(page, { explain: 'The type is wrong.', cause: 2, fix_minus: 'old()', fix_plus: 'fixed()', file: 'src/session.ts', line: 42 });
+  expect(r).toEqual({ ok: true, said: 'On the card.' });
+  // the card repaints in the next frame: wait for the filled body
+  await expect(page.locator(`${CARD} .ns-lb-code li.c`)).toHaveCount(1);
+  return i;
+}
+const cols = (page: Page) => js<number>(page, `getComputedStyle(document.querySelector('${CARD} .ns-lb')).gridTemplateColumns.split(' ').length`);
+const cardW = (page: Page, px: number) => js(page, `(document.querySelector('${CARD}').style.width='${px}px',true)`);
+
+bodies.push(["the split card shows the excerpt left and Nova's words right", async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await putFile(page, w, 'src/session.ts', SESSION, sandbox);
+    const i = await newTerm(page, PROJ(w));
+    await run(page, i, 'npm test', ['src/session.ts:42:7 - error TS2322: wrong type', '1 failed']);
+    await show(page, null);
+    const card = page.locator(CARD);
+    // read, not filled yet: Nova is reading
+    await expect(card.locator('.ns-lb-r .ns-lk-nv.wait p')).toHaveText('Nova is reading the lines.');
+    await show(page, { explain: 'The type is wrong.', cause: 2, fix_minus: 'old()', fix_plus: 'fixed()', file: 'src/session.ts', line: 42 });
+    const name = await js<string>(page, 'ER.x.name');
+    // the command row: window, shell, command, badge, time
+    await expect(card.locator('.ns-lk-top .ns-lk-win')).toHaveText(name);
+    await expect(card.locator('.ns-lk-top .ns-lk-sh')).not.toHaveText('');
+    await expect(card.locator('.ns-lk-top code')).toHaveText('npm test');
+    await expect(card.locator('.ns-lk-top .ns-lk-bad')).toHaveText('1 test failed');
+    await expect(card.locator('.ns-lk-top .ns-lk-tm')).toHaveText(/^\d\d:\d\d$/);
+    // left: the excerpt, then the file
+    await expect(card.locator('.ns-lb-l > .ns-lb-h').first()).toHaveText('Terminallines 1 to 3');
+    await expect(card.locator(EX + ' li')).toHaveCount(3);
+    await expect(card.locator(EX + ' li.e')).toHaveCount(2);
+    await expect(card.locator(EX + ' li.c i')).toHaveText('2');
+    await expect(card.locator('.ns-lb-h2')).toHaveText('src/session.tsthe cause, line 42');
+    await expect(card.locator('.ns-lb-code li.c code')).toHaveText("const line42 = 'session 42';");
+    await expect(card.locator('.ns-lb-code mark')).toHaveCount(0);
+    expect(await js<string>(page, `document.querySelector('${CARD} svg.ns-lb-ptr').getAttribute('aria-hidden')`)).toBe('true');
+    // right: Nova's words, the fix, the buttons and the note
+    const r = card.locator('.ns-lb-r');
+    await expect(r.locator(':scope > .ns-lb-h').first()).toHaveText('What happened');
+    await expect(r.locator('.ns-lk-nv .ns-lk-nvh')).toHaveText('Nova');
+    await expect(r.locator('.ns-lk-nv p')).toHaveText('The type is wrong.');
+    await expect(r.locator(':scope > .ns-lb-h').nth(1)).toHaveText('Suggested fixsrc/session.ts:42');
+    await expect(r.locator('pre.ns-diff span')).toHaveText(['-old()', '+fixed()']);
+    await expect(r.locator('[data-er=copyfix]')).toHaveText('Copy the fix');
+    await expect(r.locator('[data-er=send]')).toHaveText('Send to Claude');
+    await expect(r.locator('[data-er=copy]')).toHaveText('Copy');
+    await expect(r.locator('.ns-lk-priv')).toHaveText(`Read on request: only the ${name} window`);
+    expect(await js<string>(page, `document.querySelector('${CARD} .ns-lk-priv').title`)).toBe('Screen text goes to Google only when you ask');
+    // two columns at the card's 660 px, one under 520 px (the container query)
+    expect(await js<number>(page, `document.querySelector('${CARD}').offsetWidth`)).toBeGreaterThan(600);
+    expect(await cols(page)).toBe(2);
+    await cardW(page, 480);
+    await expect.poll(() => cols(page)).toBe(1);
+    await cardW(page, 660);
+    await expect.poll(() => cols(page)).toBe(2);
+  } finally {
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the pointer joins the cause line to the code and is drawn once per render', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, 'globalThis.__pn=0;globalThis.__erPtr0=erPtr;erPtr=function(s){__pn++;return __erPtr0(s)};true');
+  try {
+    await putFile(page, w, 'src/session.ts', SESSION, sandbox);
+    const i = await newTerm(page, PROJ(w));
+    await run(page, i, 'npm test', ['src/session.ts:42:7 - error TS2322: wrong type', '1 failed']);
+    await show(page, null);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    // the read's card has no code block: no pointer
+    await expect(page.locator(`${CARD} .ns-lb-ptr`)).toHaveCount(0);
+    await page.waitForTimeout(300);
+    await js(page, '(__pn=0,true)');
+    await show(page, { explain: 'The type is wrong.', cause: 2, fix_minus: 'old()', fix_plus: 'fixed()', file: 'src/session.ts', line: 42 });
+    await expect.poll(() => js<number>(page, '__pn')).toBe(1);
+    const d = await js<string>(page, `document.querySelector('${CARD} .ns-lb-pl').getAttribute('d')||''`);
+    expect(d).toMatch(/^M[\d.]+ [\d.]+ H/);
+    // from the excerpt's cause line down to the code's: the dot at the first, the arrow at the second
+    const g = await js<{ y1: number; y2: number; a: number; b: number }>(page, `(()=>{const s=document.querySelector('${CARD} .ns-lb-l'),
+      a=s.querySelector('.ns-lb-ex li.c'),b=s.querySelector('.ns-lb-code li.c'),dot=s.querySelector('.ns-lb-pd');
+      return {y1:+dot.getAttribute('cy'),y2:+s.querySelector('.ns-lb-pa').getAttribute('d').split(' ')[1]+3.5,a:a.offsetTop+a.offsetHeight/2,b:b.offsetTop+b.offsetHeight/2};})()`);
+    expect(Math.abs(g.y1 - g.a)).toBeLessThan(1);
+    expect(Math.abs(g.y2 - g.b)).toBeLessThan(1);
+    expect(g.y2).toBeGreaterThan(g.y1);
+    // a resize draws it again, once
+    await cardW(page, 600);
+    await expect.poll(() => js<number>(page, '__pn')).toBe(2);
+    // nothing per frame: still 2 a second later
+    await page.waitForTimeout(1000);
+    expect(await js<number>(page, '__pn')).toBe(2);
+  } finally {
+    await js(page, 'erPtr=__erPtr0;delete globalThis.__erPtr0;true');
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['reduced motion: no dash flow', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await filled(page, w, sandbox);
+    const anim = () => js<string>(page, `getComputedStyle(document.querySelector('${CARD} .ns-lb-pl')).animationName`);
+    await expect.poll(anim).toBe('lbflow');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(anim).toBe('none');
+  } finally {
+    await page.emulateMedia({ reducedMotion: null });
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Copy the fix copies the plus line; Copy copies the excerpt and the explanation', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  // the Windows clipboard is clipboard.spec.ts's alone: the page's clipboard is recorded instead
+  await js(page, "window.__cb=[];window.__cbReal=navigator.clipboard;Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async t=>{__cb.push(t)}}});true");
+  try {
+    await filled(page, w, sandbox);
+    await page.locator(`${CARD} [data-er=copyfix]`).click();
+    await expect.poll(() => js<string[]>(page, '__cb')).toEqual(['fixed()']);
+    await page.locator(`${CARD} [data-er=copy]`).click();
+    await expect.poll(() => js<number>(page, '__cb.length')).toBe(2);
+    const text = (await js<string[]>(page, '__cb'))[1];
+    expect(text.startsWith('Helm: an error in ')).toBe(true);
+    expect(text).toBe(await js<string>(page, 'erText(true)'));
+    expect(text.endsWith('\n\nSuggested fix (src/session.ts:42):\n- old()\n+ fixed()')).toBe(true);
+    await expect(page.locator(`${CARD} [data-er=copy]`)).toHaveText('Copied');
+  } finally {
+    await js(page, "Object.defineProperty(navigator,'clipboard',{configurable:true,value:window.__cbReal});true");
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['Send after the terminal closed sends nothing', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, "globalThis.__pp=0;globalThis.__pp0=novaPasteNoEnter;novaPasteNoEnter=function(...a){__pp++;return __pp0(...a)};globalThis.__lg=[];globalThis.__li0=log.info;log.info=function(a,m,d){if(a==='nova'&&m==='error')__lg.push(d);return __li0.apply(log,arguments)};true");
+  try {
+    const i = await filled(page, w, sandbox);
+    await js(page, `(closeTile(__erT[${i}]),true)`);
+    await expect.poll(() => js<boolean>(page, `tiles.includes(__erT[${i}])`)).toBe(false);
+    const r = await js<Ans>(page, 'erSend(null)');
+    expect(r.error).toBe('The terminal has closed, so nothing was sent');
+    // the button too
+    await page.locator(`${CARD} [data-er=send]`).click();
+    await expect.poll(() => js<string>(page, "document.querySelector('#toast')?.textContent||''")).toBe('The terminal has closed, so nothing was sent');
+    expect(await js<number>(page, '__pp')).toBe(0);
+    await expect(page.locator(`${CARD} [data-er=send]`)).toHaveText('Send to Claude');
+    expect(await js<any[]>(page, '__lg.filter(d=>d.op==="refused").length')).toBeGreaterThan(0);
+    expect(await js<any[]>(page, '__lg.filter(d=>d.op==="sent").length')).toBe(0);
+  } finally {
+    await js(page, 'novaPasteNoEnter=__pp0;log.info=__li0;true');
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(["use_helm refuses the card's Send", async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await js(page, 'globalThis.__ns=0;globalThis.__erSend0=erSend;erSend=function(...a){__ns++;return __erSend0(...a)};true');
+  try {
+    await filled(page, w, sandbox);
+    const u = await js<Ans>(page, `(()=>{NOVA_SEE.refs.set('b9991',document.querySelector('${CARD} [data-er=send]'));return novaRunTool('use_helm',{action:'press',ref:'b9991'});})()`);
+    expect(u).toEqual({ error: "Only you send it: the card's Send is your click." });
+    // by its name too; see_helm lists it by its label and never the card's text
+    const see = await js<Ans>(page, "novaRunTool('see_helm',{where:'cards'})");
+    expect(see.outline ?? '').toContain('Send to Claude');
+    expect(see.outline ?? '').not.toMatch(/session 4|wrong type|npm test/);
+    expect(await js<Ans>(page, "novaRunTool('use_helm',{action:'press',name:'Send to Claude',where:'cards'})")).toEqual({ error: "Only you send it: the card's Send is your click." });
+    expect(await js<number>(page, '__ns')).toBe(0);
+  } finally {
+    await js(page, 'erSend=__erSend0;true');
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/* Send into a Claude window (the app's fake Claude, cut off from its program as in terminal-find.spec.ts: the test
+   draws Claude Code's idle screen and records what Helm writes to it) */
+const ESC = '\x1b';
+const screen = (s: string) => `${ESC}[?2004h${ESC}[2J${ESC}[3J${ESC}[H` + lines(s).join('\r\n');
+const OWN = "t=>{t.sent=[];t.sess.write=d=>{t.sent.push(d);};const w=t.term.write.bind(t.term);t.rawWrite=w;t.term.write=(d,cb)=>{if(typeof cb==='function')cb();};return t;}";
+const wrote = (page: Page, expr: string) => js<string[]>(page, `(${expr}).sent.filter(d=>d!=='\\x0c')`);
+const pasted = (msg: string) => `${ESC}[200~${msg.replace(/\n/g, '\r')}${ESC}[201~`;
+const toastText = (page: Page) => js<string>(page, "document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''");
+const START = "d=>d.endsWith('\\r')&&!d.startsWith('\\x1b')";
+async function noClaude(page: Page) {
+  await js(page, "tiles.filter(t=>t.kind==='agent').forEach(t=>closeTile(t));true");
+  await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(0);
+}
+/** a Claude window in the project, idle at its input box */
+async function newClaude(page: Page, w: World): Promise<number> {
+  const i = await js<number>(page, `(globalThis.__erT||=[]).push((${OWN})(openAgent(rootPath+FS.sep+${JSON.stringify(PROJ(w))},{cmd:CK.agentCmd(),w:900,h:420})))-1`);
+  if (await js<boolean>(page, 'IN_TAURI')) {
+    await expect.poll(() => js<boolean>(page, `__erT[${i}].sent.some(${START})`), { timeout: 20_000 }).toBe(true);
+    await js(page, `__erT[${i}].sent=[];true`);
+  }
+  await page.evaluate(([n, x]) => new Promise<void>((ok) => (globalThis as any).eval(`__erT[${n}]`).rawWrite(x, ok)), [i, screen(realIdle)] as [number, string]);
+  await expect.poll(() => js<boolean>(page, `AGP.screen(ckLines(__erT[${i}])).box`)).toBe(true);
+  return i;
+}
+const appBodies: [string, Body][] = [];
+
+appBodies.push(["Send pastes into the project's Claude without Enter", async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  await js(page, "globalThis.__lg=[];globalThis.__li0=log.info;log.info=function(a,m,d){if(a==='nova'&&m==='error')__lg.push(d);return __li0.apply(log,arguments)};true");
+  try {
+    const c = await newClaude(page, w);
+    await filled(page, w, sandbox);
+    const msg = await js<string>(page, 'erText(true)');
+    await page.locator(`${CARD} [data-er=send]`).click();
+    await expect.poll(() => wrote(page, `__erT[${c}]`)).toEqual([pasted(msg)]);
+    await expect.poll(() => toastText(page)).toBe(`Pasted into Claude in ${await js<string>(page, `ckName(__erT[${c}])`)}. Not sent: press Enter there.`);
+    await expect(page.locator(`${CARD} [data-er=send]`)).toHaveText('Pasted in Claude');
+    expect(await js<any[]>(page, '__lg.filter(d=>d.op==="sent")')).toEqual([{ op: 'sent', lines: 3 }]);
+    // Enter is never pressed: nothing more comes
+    await page.waitForTimeout(500);
+    expect(await wrote(page, `__erT[${c}]`)).toEqual([pasted(msg)]);
+    // the terminal's own Send has not been touched: its log line is not written
+    expect(await js<boolean>(page, "log.text().includes('send output')")).toBe(false);
+  } finally {
+    await js(page, 'log.info=__li0;true');
+    await noClaude(page);
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['Send with no Claude in the project opens one there and sends', async (page, errors, w, sandbox) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    const i = await filled(page, w, sandbox);
+    const msg = await js<string>(page, 'erText(true)');
+    const pname = await js<string>(page, `baseName(projOf(__erT[${i}].cwd).top)`);
+    await js(page, `window.__oa=openAgent;openAgent=(...a)=>{const t=(${OWN})(__oa(...a));window.__opened=t;const t0=Date.now();
+      const iv=setInterval(()=>{if(IN_TAURI&&!t.sent.some(${START})&&Date.now()-t0<20000)return;clearInterval(iv);t.sent=[];t.rawWrite(${JSON.stringify(screen(realIdle))});},300);return t;};true`);
+    try {
+      await page.locator(`${CARD} [data-er=send]`).click();
+      await expect.poll(() => js<string>(page, "document.querySelector('.menu .hd')?.textContent||''")).toBe('Send the error to Claude');
+      expect(await js<string[]>(page, "[...document.querySelectorAll('.menu .mi .nm')].map(e=>e.textContent)")).toEqual([`Open Claude in ${pname} and send`]);
+      await page.locator('.menu .mi').first().dispatchEvent('click');
+      await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='agent').length")).toBe(1);
+      expect(await js<boolean>(page, `FS.norm(window.__opened.cwd)===FS.norm(__erT[${i}].cwd)`)).toBe(true);
+      await expect.poll(() => wrote(page, 'window.__opened'), { timeout: 15_000 }).toEqual([pasted(msg)]);
+      await expect.poll(() => toastText(page)).toBe(`Pasted into Claude in ${await js<string>(page, 'ckName(window.__opened)')}. Not sent: press Enter there.`);
+    } finally {
+      await js(page, 'if(window.__opened)(globalThis.__erT||=[]).push(window.__opened);openAgent=window.__oa;delete window.__oa;delete window.__opened;true');
+    }
+  } finally {
+    await noClaude(page);
+    await reset(page);
+    await dropFile(page, w, 'src/session.ts', sandbox);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
   test.describe(`Nova's error card (${w})`, { tag: [tag, '@novasurface', '@terminal'] }, () => {
     if (w === 'app') test.describe.configure({ mode: 'serial' });
@@ -433,9 +716,7 @@ for (const [w, tag] of [['app', '@app'], ['demo', '@demo']] as const) {
         ? async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox)
         : async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 
-    test.fixme("use_helm refuses the card's Send", async () => {
-      // Task 5 adds the Send button (data-er="send"); NOVA_PRESS_NEVER already names it
-    });
-
+    if (w === 'app')
+      for (const [name, body] of appBodies) test(name, async ({ app, sandbox }) => body(app.page, app.consoleErrors, 'app', sandbox));
   });
 }

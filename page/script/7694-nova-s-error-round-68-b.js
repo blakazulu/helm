@@ -12,7 +12,12 @@
    line+ER_SRC. ER is memory only (no store key; a reload starts empty), so nsInit skips the kind. Everything from the
    terminal, the file or Nova is set as text with dir="auto"; the body is .ns-q, so see_helm names its controls by their
    labels only. Logs error {op, lines}: counts and fixed words only, never output, a path or a window name.
-   Task 5 replaces erBody with the split card (and adds Send, data-er="send", which use_helm refuses: NOVA_PRESS_NEVER). */
+   The card is round 68 B's split card (Task 5): the command row (nsLkTop), the excerpt and the cited lines on the left
+   with the gold pointer between their cause lines (erPtr), Nova's words (nsNovaSaid) and the fix (nsDiff) on the right,
+   and Send to Claude (erSend: tfSend with a src, so the paste goes as terminal Send's does, never with Enter; only the
+   user's click, data-er="send", which use_helm refuses: NOVA_PRESS_NEVER) and Copy. The pointer is measured when the
+   left column is first laid out and when it changes size (one ResizeObserver, each column observed once: ER_SEEN),
+   never per frame or per output chunk. Logs error {op, lines} also for sent and copied. */
 const ER_MAX=60,ER_LINE=300,ER_SRC=2,ER_FILE_MAX=2e6,ER_EXPLAIN=600,ER_FIX=300;
 const ER_NOT='The file is not in this project, so Helm did not open it.';
 const ER_UNREAD='Helm could not read that file as text, so it shows no lines from it.';
@@ -91,12 +96,15 @@ async function erFile(x,file,line){
   x.src={file:at.rel.join('/'),at:line,lines:out};
   return true;
 }
-/* the text Copy and Send use: the command, the numbered lines, the explanation and (withFix) the fix */
+/* the fix's place as the card shows it: file:line, the file alone, or nothing */
+const erFixAt=f=>f?.file?f.file+(f.line?':'+f.line:''):'';
+/* the text Copy and Send use: a fixed head (the user checks it before sending; ruling F6), the command, the excerpt's
+   lines, the explanation and (withFix) the fix */
 function erText(withFix){
   const x=ER.x;if(!x)return '';
-  let s='Command: '+x.cmd+'\n'+x.lines.map(l=>l.n+'| '+l.s).join('\n');
+  let s="Helm: an error in "+x.name+" and Nova's suggestion. Check it before you send.\nOutput of "+(x.cmd||'the last command')+':\n'+x.lines.map(l=>l.s).join('\n');
   if(x.explain)s+='\n\n'+x.explain;
-  if(withFix&&x.fix)s+='\n\nSuggested fix'+(x.fix.file?' in '+x.fix.file+(x.fix.line?':'+x.fix.line:''):'')+':\n- '+x.fix.minus+'\n+ '+x.fix.plus;
+  if(withFix&&x.fix){const at=erFixAt(x.fix);s+='\n\nSuggested fix'+(at?' ('+at+')':'')+':\n- '+x.fix.minus+'\n+ '+x.fix.plus;}
   return s;
 }
 const erRefused=r=>{log.info('nova','error',{op:'refused'});return r;};
@@ -113,7 +121,8 @@ async function erAct(a,ctx){
     if(!ex)return erRefused({error:'There is no output to take from '+novaWinsSay([t])+': it counts from the last Enter there, and not while a full-screen program is up.'});
     const N=ex.lines.length;
     ER.x={id:'e'+(++ER.seq),sess:NOVA.sess,wid:t.wid,name:novaWinName(t)||'terminal',cmd:ex.cmd,at:nsClock(),lines:ex.lines,
-      badge:erBadge(ex.lines),cause:null,explain:'',fix:null,src:null,srcWhy:null,top:projOf(t.cwd)?.top||t.cwd||'',cwd:t.cwd||''};
+      badge:erBadge(ex.lines),cause:null,explain:'',fix:null,src:null,srcWhy:null,top:projOf(t.cwd)?.top||t.cwd||'',cwd:t.cwd||'',
+      sh:shellBase(t.shellId)||'',shc:shellColor({id:t.shellId}),wc:t.color||'var(--blue)',sent:false};
     log.info('nova','error',{op:'read',lines:N});
     const plan=novaUntrusted('Command: '+ex.cmd+'\n'+ex.lines.map(l=>l.n+'| '+l.s).join('\n'),'terminal');
     /* planMax: novaResult keeps the whole excerpt (its usual cap is 1,600) */
@@ -135,37 +144,142 @@ async function erAct(a,ctx){
   return{ok:true,said:'On the card.'};
 }
 
-/* ---- the card (plain until Task 5's split card) ---- */
+/* ---- the split card (round 68 B, mockups/round68/b-look-split.html; style part 272) ---- */
 const erEl=(tag,cls,text,dir)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;if(dir)e.setAttribute('dir','auto');return e;};
+/* the mockup's icons: Nova's mic, Send's prompt arrow, Copy, the tick after it */
+const ER_BI={mic:nsSv('<rect x="6" y="2" width="4" height="7.5" rx="2"/><path d="M3.8 8a4.2 4.2 0 0 0 8.4 0M8 12.2V14"/>'),
+  cli:nsSv('<path d="M2.5 8h8M7.5 4.5L11 8l-3.5 3.5M13.5 3v10"/>'),
+  copy:nsSv('<rect x="5.5" y="5.5" width="8" height="8" rx="2"/><path d="M10.5 3.5v-.5a1.5 1.5 0 0 0-1.5-1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5"/>'),
+  ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>')};
+/* the looks family's shared parts (round 68; the error card now, What Claude did later) */
+/* the command row: o = {win, wc (the window's color), sh, shc (the shell and its color), cmd, badge, at (HH:MM)} */
+function nsLkTop(o){
+  const top=erEl('div','ns-lk-top'),src=erEl('span','ns-lk-src');
+  const w=erEl('span','ns-lk-win',o.win||'',true);w.style.setProperty('--wc',o.wc||'var(--blue)');src.append(w);
+  if(o.sh){const sh=erEl('span','ns-lk-sh',o.sh);if(o.shc)sh.style.setProperty('--shc',o.shc);src.append(sh);}
+  if(o.cmd)src.append(erEl('code','',o.cmd,true));
+  if(o.badge)src.append(erEl('span','ns-lk-bad',o.badge));
+  top.append(src);
+  if(o.at)top.append(erEl('span','ns-lk-tm',o.at));
+  return top;
+}
+/* the gold "Nova" box in el: her words as text */
+function nsNovaSaid(el,text){
+  el.classList.add('ns-lk-nv');
+  const h=erEl('span','ns-lk-nvh');h.innerHTML=ER_BI.mic;h.append('Nova');
+  el.replaceChildren(h,erEl('p','',text,true));
+  return el;
+}
+/* a small diff: rows [['-'|'+'|' ', text]] to a pre.ns-diff (text only) */
+function nsDiff(rows){
+  const pre=erEl('pre','ns-diff');
+  for(const [k,t] of rows){const s=erEl('span',k==='-'?'m':k==='+'?'p':'');s.append(erEl('b','',k==='-'||k==='+'?k:' '),String(t??''));pre.append(s);}
+  return pre;
+}
+
+/* ---- the pointer: from the cause line in the excerpt down the left gutter to the cause line in the code. One
+   ResizeObserver; each left column is observed once (ER_SEEN), and its first notice comes once it is laid out, so it is
+   drawn once per render and again only when the column changes size; a column a repaint took out is let go ---- */
+const ER_SEEN=new WeakSet();
+let erRO=null;
+function erObserve(sec){
+  erRO??=new ResizeObserver(es=>{for(const e of es){if(!e.target.isConnected){erRO.unobserve(e.target);continue;}erPtr(e.target);}});
+  if(!ER_SEEN.has(sec)){ER_SEEN.add(sec);erRO.observe(sec);}
+}
+function erPtr(sec){
+  if(!sec?.isConnected)return;
+  const svg=sec.querySelector('.ns-lb-ptr');if(!svg)return;
+  const a=sec.querySelector('.ns-lb-ex li.c'),b=sec.querySelector('.ns-lb-code li.c');
+  svg.style.display=a&&b?'':'none';
+  if(!a||!b)return;
+  const y1=a.offsetTop+a.offsetHeight/2,y2=b.offsetTop+b.offsetHeight/2,x0=3,xm=-7;
+  svg.setAttribute('width',sec.offsetWidth);svg.setAttribute('height',sec.offsetHeight);
+  svg.querySelector('.ns-lb-pl').setAttribute('d',`M${x0+9} ${y1} H${x0} C${xm} ${y1} ${xm} ${y2} ${x0} ${y2} H${x0+9}`);
+  svg.querySelector('.ns-lb-pa').setAttribute('d',`M${x0+6} ${y2-3.5} L${x0+10} ${y2} L${x0+6} ${y2+3.5}`);
+  const d=svg.querySelector('.ns-lb-pd');d.setAttribute('cx',x0+9);d.setAttribute('cy',y1);
+}
+
+/* ---- Send to Claude: the card's text into a Claude window of the terminal's project, as terminal Send pastes (one
+   bracketed paste, never Enter, refused while Claude asks, waited for while it works; one Claude: at once; none or
+   several: the menu, with "Open Claude in <project> and send"). Only the user's click (data-er="send"). The text is
+   read again right before the paste: a new read in the meantime sends nothing ---- */
+const ER_CLOSED='The terminal has closed, so nothing was sent';
+async function erSend(at){
+  const x=ER.x;if(!x)return erRefused(tfNo('Nothing to send: Nova has not read an error yet'));
+  const t=tiles.find(o=>o.wid===x.wid&&o.term);
+  if(!t)return erRefused(tfNo(ER_CLOSED));
+  const n=x.lines.length;
+  return tfSend(t,at,{text:()=>ER.x===x?erText(true):null,lines:n,head:'Send the error to Claude',
+    log:()=>{x.sent=true;log.info('nova','error',{op:'sent',lines:n});nsPaintSoon('error');}});
+}
+/* a button's short "Copied" */
+function erCopied(btn,label){
+  btn.classList.add('ok');btn.innerHTML=ER_BI.ok;btn.append(erEl('span','','Copied'));
+  clearTimeout(btn._cpT);btn._cpT=setTimeout(()=>{if(!btn.isConnected)return;btn.classList.remove('ok');btn.innerHTML=ER_BI.copy;btn.append(erEl('span','',label));},1600);
+}
+/* the card's clicks, once per card body */
+const ER_WIRED=new WeakSet();
+function erWire(b){
+  if(ER_WIRED.has(b))return;ER_WIRED.add(b);
+  b.addEventListener('click',e=>{
+    const btn=e.target.closest('[data-er]');if(!btn||!b.contains(btn))return;
+    const x=ER.x,k=btn.dataset.er;if(!x)return;
+    if(k==='send'){erSend(btn).catch(()=>{});return;}
+    const text=k==='copy'?erText(true):k==='copyfix'?x.fix?.plus:null;if(!text)return;
+    try{navigator.clipboard?.writeText(text).catch(()=>{});}catch{}
+    log.info('nova','error',{op:'copied',lines:x.lines.length});
+    erCopied(btn,k==='copy'?'Copy':'Copy the fix');
+  });
+}
+/* the body is .ns-q (see_helm names its controls by their aria-label only): every button has a fixed one */
 function erBody(b){
-  b.classList.add('ns-q');
+  b.classList.add('ns-q');erWire(b);
   const x=ER.x;
-  if(!x){b.replaceChildren(erEl('p','er-none','No error read yet.'));return;}
-  const head=erEl('div','er-cmd');
-  head.append(erEl('span','er-ct',x.cmd?'$ '+x.cmd:'The last output',true));
-  if(x.badge)head.append(erEl('span','er-badge',x.badge));
-  const ol=erEl('ol','er-lines');
+  if(!x){b.replaceChildren(erEl('p','ns-lb-why','No error read yet.'));return;}
+  /* the control that had the keys has them again after the repaint */
+  const had=b.contains(document.activeElement)?document.activeElement.dataset?.er:null;
+  const head=(t,sp,cls)=>{const h=erEl('div','ns-lb-h'+(cls?' '+cls:''));h.append(t);if(sp)h.append(erEl('span','',sp));return h;};
+  const lk=erEl('div','ns-lk');
+  lk.append(nsLkTop({win:x.name,wc:x.wc,sh:x.sh,shc:x.shc,cmd:x.cmd,badge:x.badge,at:timeHm(x.at)}));
+  const L=erEl('section','ns-lb-l'),R=erEl('section','ns-lb-r');
+  /* left: the excerpt (li.e red, li.c the cause, gold), then the cited file's lines or why there are none */
+  L.append(head('Terminal','lines '+x.lines[0].n+' to '+x.lines[x.lines.length-1].n));
+  const ol=erEl('ol','ns-lk-ln ns-lb-ex');
   for(const l of x.lines){
-    const li=erEl('li',(l.e?'e':'')+(l.n===x.cause?' cause':''));li.dataset.n=String(l.n);
-    li.append(erEl('span','er-n',String(l.n)),erEl('span','er-s',l.s,true));
-    ol.append(li);
+    const li=erEl('li',[l.e?'e':'',l.n===x.cause?'c':''].filter(Boolean).join(' '));li.dataset.n=String(l.n);
+    li.append(erEl('i','',String(l.n)),erEl('code','',l.s,true));ol.append(li);
   }
-  const parts=[head,ol];
+  L.append(ol);
   if(x.src){
-    const sec=erEl('div','er-src');
-    sec.append(erEl('div','er-sf',x.src.file+':'+x.src.at,true));
-    const sl=erEl('ol','er-code');
-    for(const l of x.src.lines){const li=erEl('li',l.n===x.src.at?'at':'');li.dataset.n=String(l.n);li.append(erEl('span','er-n',String(l.n)),erEl('span','er-s',l.s,true));sl.append(li);}
-    sec.append(sl);parts.push(sec);
-  }else if(x.srcWhy)parts.push(erEl('p','er-why',x.srcWhy));
-  parts.push(erEl('p','er-ex',x.explain||'Nova is reading the lines.',true));
+    L.append(head(x.src.file,'the cause, line '+x.src.at,'ns-lb-h2'));
+    const sl=erEl('ol','ns-lk-ln ns-lb-code');
+    for(const l of x.src.lines){const li=erEl('li',l.n===x.src.at?'c':'');li.dataset.n=String(l.n);li.append(erEl('i','',String(l.n)),erEl('code','',l.s,true));sl.append(li);}
+    L.append(sl);
+    L.insertAdjacentHTML('beforeend','<svg class="ns-lb-ptr" aria-hidden="true"><path class="ns-lb-pl"/><path class="ns-lb-pa"/><circle class="ns-lb-pd" r="3"/></svg>');
+  }else if(x.srcWhy)L.append(erEl('p','ns-lb-why',x.srcWhy));
+  /* right: Nova's words (the sweep while she reads), the fix, Send and Copy, and what was read */
+  R.append(head('What happened'));
+  const nv=nsNovaSaid(erEl('div',''),x.explain||'Nova is reading the lines.');
+  if(!x.explain)nv.classList.add('wait');
+  R.append(nv);
   if(x.fix){
-    const fx=erEl('div','er-fix');
-    if(x.fix.file)fx.append(erEl('div','er-ff',x.fix.file+(x.fix.line?':'+x.fix.line:''),true));
-    fx.append(erEl('div','er-minus','- '+x.fix.minus,true),erEl('div','er-plus','+ '+x.fix.plus,true));
-    parts.push(fx);
+    R.append(head('Suggested fix',erFixAt(x.fix)));
+    const fx=erEl('div','ns-lb-fix');
+    const cf=erEl('button','ns-lk-lnk ns-lb-cf');cf.type='button';cf.dataset.er='copyfix';cf.setAttribute('aria-label','Copy the fix');cf.innerHTML=ER_BI.copy;cf.append(erEl('span','','Copy the fix'));
+    fx.append(nsDiff([['-',x.fix.minus],['+',x.fix.plus]]),cf);
+    R.append(fx);
   }
-  b.replaceChildren(...parts);
+  const ft=erEl('div','ns-lk-ft');
+  const sd=erEl('button','ns-lk-b ns-lk-send'+(x.sent?' sent':''));sd.type='button';sd.dataset.er='send';sd.setAttribute('aria-label',x.sent?'Pasted in Claude':'Send to Claude');
+  sd.innerHTML=x.sent?ER_BI.ok:ER_BI.cli;sd.append(erEl('span','',x.sent?'Pasted in Claude':'Send to Claude'));
+  const cp=erEl('button','ns-lk-b');cp.type='button';cp.dataset.er='copy';cp.setAttribute('aria-label','Copy');cp.innerHTML=ER_BI.copy;cp.append(erEl('span','','Copy'));
+  ft.append(sd,cp);
+  const pv=erEl('span','ns-lk-priv','Read on request: only the '+x.name+' window');pv.title='Screen text goes to Google only when you ask';
+  R.append(ft,pv);
+  const grid=erEl('div','ns-lb');grid.append(L,R);lk.append(grid);
+  b.replaceChildren(lk);
+  if(had)b.querySelector(`[data-er="${had}"]`)?.focus({preventScroll:true});
+  if(x.src)erObserve(L);
 }
 
 nsReg('error',{title:"What's this error",icon:ER_IC.look,color:'var(--red)',w:660,
