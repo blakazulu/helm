@@ -28,6 +28,7 @@ mod nova_ladder;
 mod nova_link;
 mod nova_samples;
 mod nova_live;
+mod nova_plan;
 mod nova_session;
 mod nova_text;
 mod nova_usage;
@@ -542,6 +543,7 @@ pub fn run() {
             commands::nova_hush,
             commands::nova_text_turn,
             commands::nova_cue,
+            commands::nova_plan,
             commands::nova_tool_result,
             commands::nova_restyle,
             commands::nova_devices,

@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Helm can plan a request of several steps for Nova: one call to Gemini's text model turns it into the steps Helm would run, using only Helm's own tools, at most 8 steps. Only your request and the list of Helm's tools go to Google, the call counts as one request in Today's Gemini use, and the plan is checked by Helm before anything is shown or run.
 - Nova can read a terminal's error when you ask ("what's this error?"): she reads the last output of the front or named terminal (at most 60 lines, since your last Enter) and explains it on an Error card in her dock, with the line that caused it, a suggested fix and, when the fix names a file of that project, the lines around it, read on your PC and never sent to Google.
 - The Error card is now split in two, as in the design: the terminal's lines on the left with the cause in gold and a dotted gold pointer down to the line in your file, Nova's explanation and the suggested fix on the right. Send to Claude pastes the error, Nova's explanation and the fix into the project's Claude window (or opens one there) without pressing Enter, so you check it and send it yourself; Copy and Copy the fix copy the same text or just the fixed line.
 - Helm can read what Claude did in a session's last turn (its words, tool counts, edited files and the last test result) from the session's transcript, ready for Nova's "What Claude did" card.

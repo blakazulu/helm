@@ -495,6 +495,41 @@ impl Nova {
         }
     }
 
+    /// The planner's key (`nova_plan`): the key the ladder picks now, when its text rung is not
+    /// used up for today. `ENOKEY` with no usable key, `EOUT` when the text rung is used up.
+    pub fn text_key(&self, keys: &[(String, String)], now: i64) -> Result<String, &'static str> {
+        match self.pick(keys, now) {
+            Pick::Use { key_id, .. } if lock(&self.ladder).text_free(&key_id, now) => Ok(key_id),
+            Pick::Use { .. } | Pick::OutForToday => Err("EOUT"),
+            Pick::NoKeys => Err("ENOKEY"),
+        }
+    }
+
+    /// Counts one planner call on a key, as the text rung counts its calls: an answer or a quota
+    /// refusal is one request on the text model (an answer's tokens too, a quota refusal a limit
+    /// hit); a failure goes to the ladder as the text rung's (a quota uses it up for the Pacific
+    /// day, a refused key is refused for the run). The meter is saved as at a talk's end.
+    pub fn text_counted(self: &Arc<Self>, key: &str, fail: Option<Fail>, tokens: Option<u64>, now: i64) {
+        let model = nova_ladder::text_model();
+        {
+            let mut m = self.meter();
+            if matches!(fail, None | Some(Fail::Quota)) {
+                m.request(key, model, now);
+            }
+            if let Some(n) = tokens {
+                m.tokens(key, model, n, now);
+            }
+            if fail == Some(Fail::Quota) {
+                m.hit(key, model, now);
+            }
+        }
+        if let Some(f) = fail {
+            tracing::warn!(area = "nova", rung = nova_ladder::TEXT_RUNG, fail = ?f, "nova plan failure");
+            lock(&self.ladder).record(key, nova_ladder::TEXT_RUNG, f, now);
+        }
+        self.usage_save();
+    }
+
     /// Stops a sample (Play or Hear it pressed again): the one beside a talk, or the one in the
     /// slot. Never a talk. Answers whether one was playing.
     pub fn stop_sample(&self) -> bool {

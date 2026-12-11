@@ -46,6 +46,16 @@ pub fn model_id(rung: usize) -> &'static str {
     }
 }
 
+/// The text rung's place in `LADDER`.
+pub const TEXT_RUNG: usize = 3;
+
+/// The text rung's model id (the planner's model, `nova_plan`).
+pub fn text_model() -> &'static str {
+    match LADDER[TEXT_RUNG].0 {
+        Rung::Text(m) | Rung::Live(m) => m,
+    }
+}
+
 /// How many requests a day the free tier allows on a rung.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DayCap {
@@ -305,6 +315,11 @@ impl Ladder {
                 "Something went wrong talking to Google. Click Nova to try again.".to_string(),
             ),
         }
+    }
+
+    /// Whether the text rung is free now for a key (the planner's check).
+    pub fn text_free(&self, key_id: &str, now: i64) -> bool {
+        !self.used_now(key_id, TEXT_RUNG, now)
     }
 
     /// A Test that says ok: the key is no longer refused.
@@ -596,6 +611,21 @@ mod tests {
         assert_eq!(LADDER[3].0, Rung::Text("gemini-3.5-flash-lite"));
         let weak: Vec<bool> = LADDER.iter().map(|r| r.2).collect();
         assert_eq!(weak, vec![false, false, true, false]);
+    }
+
+    #[test]
+    fn text_model_is_the_text_rung() {
+        assert_eq!(text_model(), "gemini-3.5-flash-lite");
+        assert_eq!(LADDER[TEXT_RUNG].0, Rung::Text(text_model()));
+        assert_eq!(LADDER.iter().filter(|r| matches!(r.0, Rung::Text(_))).count(), 1);
+        // the planner may use the key while its text rung is free, whatever the Live rungs say
+        let mut l = Ladder::new();
+        assert!(l.text_free("A", NOON));
+        l.record("A", 0, Fail::Quota, NOON);
+        assert!(l.text_free("A", NOON));
+        l.record("A", TEXT_RUNG, Fail::Quota, NOON);
+        assert!(!l.text_free("A", NOON));
+        assert!(l.text_free("B", NOON));
     }
 
     #[test]

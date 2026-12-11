@@ -4273,3 +4273,25 @@ async fn a_said_line_is_refused_beside_a_talk() {
     assert_eq!(r.end().await, "stopped");
     assert_eq!(r.nova.say_ok(), Ok(()));
 }
+
+#[tokio::test]
+async fn the_planner_uses_the_picked_key_while_its_text_rung_is_free_and_counts_its_request() {
+    let nova = Arc::new(Nova::default());
+    let keys = vec![("A".to_string(), "Key A".to_string()), ("B".to_string(), "Key B".to_string())];
+    assert_eq!(nova.text_key(&[], NOON), Err("ENOKEY"));
+    assert_eq!(nova.text_key(&keys, NOON), Ok("A".to_string()));
+    // an answer counts one request (and its tokens) on the text model
+    nova.text_counted("A", None, Some(42), NOON);
+    let model = nova_ladder::text_model().to_string();
+    assert_eq!(usage_of(&nova), vec![("Key A".to_string(), model.clone(), (0, 0, 42, 1, 0))]);
+    // no answer counts nothing
+    nova.text_counted("A", Some(Fail::Network), None, NOON);
+    assert_eq!(usage_of(&nova)[0].2.3, 1);
+    // a quota answer counts a request and a hit, and uses the text rung up for the day
+    nova.text_counted("A", Some(Fail::Quota), None, NOON);
+    assert_eq!(usage_of(&nova), vec![("Key A".to_string(), model, (0, 0, 42, 2, 1))]);
+    assert_eq!(nova.text_key(&keys, NOON), Err("EOUT"));
+    // a refused key: the next one
+    nova.text_counted("A", Some(Fail::Invalid), None, NOON);
+    assert_eq!(nova.text_key(&keys, NOON), Ok("B".to_string()));
+}

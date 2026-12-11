@@ -2133,6 +2133,41 @@ pub async fn nova_cue(state: tauri::State<'_, Arc<nova_session::Nova>>, kind: St
     Ok(state.cue(line, names.len()).await)
 }
 
+/// Nova's planner (slice 5): plans the user's request `ask` into tool calls with the plan
+/// catalog the page sends (`catalog`, Helm's own declarations) on the text rung's model, with
+/// the key the ladder picks now; one request counted in the usage meter on that key and model.
+/// Sandbox mode answers with `nova_plan::SandboxPlan` (no key, no network). Errors: `EINVAL`
+/// (an empty request, a catalog over `CATALOG_MAX` characters), `ENOKEY`, `EOUT`, `ENET`,
+/// `EREFUSED`, `EPLAN` (an answer that is not a plan), `EFAILED`. The plan is untrusted: the
+/// page checks every step. Logs ms, the step count and an outcome word; never the request, the
+/// catalog or the plan.
+#[tauri::command]
+pub async fn nova_plan(state: tauri::State<'_, Arc<nova_session::Nova>>, ask: String, catalog: String) -> Result<crate::nova_plan::Plan, String> {
+    let t0 = Instant::now();
+    let r = plan_run(state.inner().clone(), &ask, &catalog).await;
+    let steps = r.as_ref().map_or(0, |p| p.steps.len());
+    tracing::info!(area = "nova", ms = t0.elapsed().as_millis() as u64, steps, outcome = crate::nova_plan::outcome(&r), "nova plan");
+    r
+}
+
+async fn plan_run(nova: Arc<nova_session::Nova>, ask: &str, catalog: &str) -> Result<crate::nova_plan::Plan, String> {
+    use crate::nova_plan;
+    if ask.trim().is_empty() || catalog.chars().count() > nova_plan::CATALOG_MAX {
+        return Err("EINVAL".into());
+    }
+    if let Some(sb) = e2e::sandbox() {
+        let model = nova_plan::SandboxPlan { root: sb.root().to_path_buf() };
+        return nova_plan::plan(&model, String::new(), ask, catalog).await;
+    }
+    let keys = blocking(nova::usable_keys).await?;
+    let key = nova.text_key(&keys, nova_session::unix_now())?;
+    let k2 = key.clone();
+    let secret = blocking(move || nova::secret(&k2)).await?.ok_or("ENOKEY")?;
+    let a = nova_plan::ask(&crate::nova_text::GeminiText, secret, ask, catalog).await;
+    nova.text_counted(&key, a.fail, a.tokens, nova_session::unix_now());
+    a.plan
+}
+
 /// Ends the running session or sample (it sends `resting` and `Ended{stopped}`). Answers
 /// whether one was running: false tells the page no `ended` will come, so it clears itself.
 #[tauri::command]

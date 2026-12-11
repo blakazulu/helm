@@ -287,17 +287,23 @@ pub fn answer_end(heard: &str, reply: &str, end: bool) -> String {
     json!({"candidates": [{"content": {"role": "model", "parts": [{"text": text}]}}]}).to_string()
 }
 
-/// (heard, reply, end) from a `generateContent` answer: the first candidate's text parts,
-/// joined, read as JSON (a Markdown fence around it is dropped; no `end` is false). The error
-/// is a reason for the log.
-pub fn parse_reply(body: &str) -> Result<(String, String, bool), String> {
+/// The first candidate's text parts of a `generateContent` answer, joined and read as JSON (a
+/// Markdown fence around it is dropped). The error is a reason for the log.
+pub fn candidate_json(body: &str) -> Result<Value, String> {
     let v: Value = serde_json::from_str(body).map_err(|_| "the answer is not JSON".to_string())?;
     let parts = v["candidates"][0]["content"]["parts"].as_array().ok_or_else(|| "no candidate text".to_string())?;
     let text: String = parts.iter().filter_map(|p| p["text"].as_str()).collect();
     let t = text.trim();
     let t = t.strip_prefix("```json").or_else(|| t.strip_prefix("```")).unwrap_or(t);
     let t = t.strip_suffix("```").unwrap_or(t).trim();
-    let a: Value = serde_json::from_str(t).map_err(|_| "the candidate is not JSON".to_string())?;
+    serde_json::from_str(t).map_err(|_| "the candidate is not JSON".to_string())
+}
+
+/// (heard, reply, end) from a `generateContent` answer: the first candidate's text parts,
+/// joined, read as JSON (a Markdown fence around it is dropped; no `end` is false). The error
+/// is a reason for the log.
+pub fn parse_reply(body: &str) -> Result<(String, String, bool), String> {
+    let a = candidate_json(body)?;
     match (a["heard"].as_str(), a["reply"].as_str()) {
         (Some(h), Some(r)) => Ok((h.trim().to_string(), r.trim().to_string(), a["end"].as_bool().unwrap_or(false))),
         _ => Err("no heard and reply".to_string()),
