@@ -609,6 +609,7 @@ function novaSearchDone(name,r){
   NOVA.spMine=false;if(SP.open&&!SP.mention)spClose(false,true);
 }
 /* an answer, small enough to be spoken: lists cut to 10 with their count */
+const NOVA_PLAN_MAX=24000;
 function novaResult(r){
   if(!r||typeof r!=='object')return{ok:true};
   if(r.needs_approval&&r.error==null)return{needs_approval:true,phrase:String(r.phrase??'').slice(0,160),said:String(r.said??'').slice(0,600)};
@@ -617,7 +618,10 @@ function novaResult(r){
     if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);return o;}
   const o={ok:true};if(r.unverified)o.unverified=true;if(r.said!=null)o.said=String(r.said).slice(0,400);
   /* ship run's diff summary (NOVA_DIFF_CHARS inside novaUntrusted's tags) is not cut short */
-  if(r.plan!=null)o.plan=String(r.plan).slice(0,1600);
+  /* the error card's read (part 7694: up to 60 lines of 300 characters) asks for more with planMax; a plan cut short
+     that was wrapped by novaUntrusted keeps its closing tag, so the untrusted text never runs open */
+  if(r.plan!=null){const p=String(r.plan),n=Math.max(1600,Math.min(NOVA_PLAN_MAX,+r.planMax||0)),end='\n</untrusted>';
+    o.plan=p.length<=n?p:p.endsWith(end)?p.slice(0,n-end.length)+end:p.slice(0,n);}
   if(r.tool!=null)o.tool=String(r.tool).slice(0,64);if(r.description!=null)o.description=String(r.description).slice(0,600);
   if(r.parameters!=null)o.parameters=String(r.parameters).slice(0,1500);
   /* see_helm's outline (NOVA_SEE_CHARS, a little over at most) */

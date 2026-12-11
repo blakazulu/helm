@@ -10,6 +10,7 @@ Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped 
 ## [Unreleased]
 
 ### Added
+- Nova can read a terminal's error when you ask ("what's this error?"): she reads the last output of the front or named terminal (at most 60 lines, since your last Enter) and explains it on an Error card in her dock, with the line that caused it, a suggested fix and, when the fix names a file of that project, the lines around it, read on your PC and never sent to Google.
 - Helm can read what Claude did in a session's last turn (its words, tool counts, edited files and the last test result) from the session's transcript, ready for Nova's "What Claude did" card.
 - Nova's digest: when you come back after 5 minutes away, a purple chip says what happened meanwhile ("Good morning" after the night). Its card counts the Claude sessions that finished, failed or wait for you, the CI runs that changed, the deploys and the scheduled jobs; a count opens its rows, a row brings its window forward or opens the run, and a waiting question shows its answer buttons, which only you can press. Ask Nova "what happened while I was away?" to open it; she says only the counts. It lives in memory only and starts empty after a restart.
 - When a Claude session finishes or stops on an error, Helm tells you quietly: one chime, a green glow on the digest chip and the NOVA AI button (also while Nova is hidden) and one short line with the window's name that fades. Several at once make one chime and one line ("4 windows finished").
