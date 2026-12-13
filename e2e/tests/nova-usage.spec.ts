@@ -114,7 +114,10 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
     expect(text).not.toContain('Good morning');
     expect(text).not.toContain('Main');
     const saved = JSON.parse(text);
-    expect(Object.keys(saved).sort()).toEqual(['day', 'rows']);
+    // the day, its rows and the day's web search counts (plan 2026-12-11 Task 2: counts only, never a query)
+    expect(Object.keys(saved).sort()).toEqual(['day', 'rows', 'web']);
+    expect(Object.keys(saved.web).sort()).toEqual(['limit_hits', 'refused', 'searches']);
+    expect(Object.values(saved.web).every((n) => Number.isInteger(n))).toBe(true);
     expect(Object.keys(saved.rows[0]).sort()).toEqual(['hit_at', 'hits', 'key', 'model', 'ms', 'requests', 'talks', 'tokens']);
     // the log has counts and rung names, never a key, a label or a caption
     expect(await js<boolean>(page, "log.text().includes('ok-1234')||log.text().includes('Ready when you are')")).toBe(false);

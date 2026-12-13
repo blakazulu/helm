@@ -420,13 +420,15 @@ async function openApi(page: Page) {
   await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('novaapi',false);true");
   await expect(head(page)).toHaveText('Nova API');
 }
-/** Nova API shows, with its group `g` in view inside the sheet's body. */
+/** Nova API shows, with its group `g` in view inside the sheet's body and its title holding the keyboard focus. */
 async function apiAt(page: Page, g: string) {
   await expect(head(page)).toHaveText('Nova API');
   expect(await js<string>(page, 'PF.cur')).toBe('novaapi');
   await expect
     .poll(() => js<boolean>(page, `(()=>{const t=document.querySelector('.prefs [data-na="${g}"]'),b=document.querySelector('.prefs .pf-body');if(!t||!b)return false;const r=t.getBoundingClientRect(),q=b.getBoundingClientRect();return r.top>=q.top-1&&r.top<q.bottom;})()`))
     .toBe(true);
+  // the opened group's title takes the focus (as Nova's folds focused their header)
+  await expect.poll(() => js<string>(page, "document.activeElement?.dataset?.na||''")).toBe(g);
 }
 
 apiBodies.push(['Nova API is the item after Nova', async (page, errors) => {
@@ -510,6 +512,9 @@ apiBodies.push(['the strip facts open Nova API at their group', async (page, err
   await js(page, "pfShow('nova',false);true");
   await page.locator('.prefs [data-nv-goto=keys]').click();
   await apiAt(page, 'keys');
+  // Tab goes on from the focused title to the group's first control, inside Nova API
+  await page.keyboard.press('Tab');
+  expect(await js<string>(page, "(()=>{const a=document.activeElement,t=document.querySelector('.prefs [data-na=keys]'),w=document.querySelector('.prefs [data-na=web]');return a.closest('[data-nv=api]')&&!a.dataset.na&&(t.compareDocumentPosition(a)&4)&&(w.compareDocumentPosition(a)&2)?a.tagName:'';})()")).toMatch(/^(BUTTON|INPUT|A)$/);
   await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);

@@ -2079,8 +2079,8 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
 
   test('the demo conversation plays: English, then Hebrew right to left', async ({ preview }) => {
     // the script plays in real time: about 69 s since slice 4's error and What Claude did steps, about 82 s with slice 5's
-    // plan and command steps (2026-12-11)
-    test.setTimeout(120_000);
+    // plan and command steps, about 95 s (44 steps) with slice 6's task and the Claude limits and model steps (2026-12-11)
+    test.setTimeout(180_000);
     const { page } = preview;
     await novaUp(page);
     const f = await fits(page);
@@ -2115,7 +2115,7 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await expect(page.locator('.ns-chip[data-kind=pad]')).toHaveCount(1, { timeout: 20_000 });
     await expect(page.locator('.ns-chip[data-kind=time]')).toHaveCount(1, { timeout: 20_000 });
     // at the end it rests again
-    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 60_000 }).toBe('resting:false');
+    await expect.poll(() => js(page, 'NOVA.state+":"+!!NOVA.demo'), { timeout: 120_000 }).toBe('resting:false');
     // What Nova did lists both calls in the kinds' own words
     const said = await js<string[]>(page, 'ND.talks.flatMap(t=>t.items).flatMap(u=>u.tools||[]).map(x=>x.label)');
     expect(said).toContain('Pad: added 1');
@@ -2150,8 +2150,9 @@ test.describe('Nova on the board (demo)', { tag: ['@nova', '@demo'] }, () => {
     await js(page, 'window.__opens=0;window.open=()=>{window.__opens++;return null;};if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaFlyEnd();true');
     const play = async () => {
       await js(page, 'novaDemo();true');
-      // step through the script: each step ends at once
-      for (let i = 0; i < 40; i++) {
+      // step through the script: each step ends at once (bounded by the script's own length, which grows with each slice)
+      const steps = await js<number>(page, 'NOVA_DEMO.length');
+      for (let i = 0; i < steps + 5; i++) {
         const at = await js<number>(page, 'NOVA.demo?(NOVA.demo.end=0,NOVA.demo.i):-9');
         if (at === -9) break;
         await expect.poll(() => js<number>(page, 'NOVA.demo?NOVA.demo.i:-9')).not.toBe(at);

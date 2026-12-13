@@ -16,21 +16,24 @@ function novaApiHTML(){
     `<div class="nova-msg${NOVA.kcls?' '+NOVA.kcls:''}" data-out="novaMsg" role="status">${esc(NOVA.kmsg)}</div>`+
     `<div class="pf-row top"><div class="lb"><small>Free from AI Studio. Kept in ${IN_TAURI?'':'the Helm app, in '}Windows Credential Manager. Nova uses the next key only when one stops working, never to go past Google's daily free limit. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div>${studio}</div></div>`;
   return `<div class="na" data-nv="api">`+
-    `<div class="pf-card-t" data-na="keys">Google AI keys<span class="hint">act at once</span></div>${keys}`+
-    `<div class="pf-card-t" data-na="web">Web answers<span class="hint">key actions act at once</span></div>${novaWebHTML()}`+
-    `<div class="pf-card-t" data-na="usage">Today's Gemini use</div><div class="pf-card"><div data-out="novaUsage">${novaUsageHTML()}</div></div></div>`;
+    `<div class="pf-card-t" data-na="keys" role="heading" aria-level="3" tabindex="-1">Google AI keys<span class="hint">act at once</span></div>${keys}`+
+    `<div class="pf-card-t" data-na="web" role="heading" aria-level="3" tabindex="-1">Web answers<span class="hint">key actions act at once</span></div>${novaWebHTML()}`+
+    `<div class="pf-card-t" data-na="usage" role="heading" aria-level="3" tabindex="-1">Today's Gemini use</div><div class="pf-card"><div data-out="novaUsage">${novaUsageHTML()}</div></div></div>`;
 }
 /* the section opened (pfShow): the keys, the web key's state (and the month's credits when due) and today's use are read;
-   a group asked for (novaApiOpen) is scrolled into view */
+   a group asked for (novaApiOpen) is scrolled into view and gets the focus. Two frames: a sheet that opens with a click
+   focuses its side list in the next frame (openPrefs), and the group's title takes it after that */
 function novaApiPaint(){
   pfNovaKeys();novaWebOpened();novaUsageRead();
-  if(NOVA_API.go)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='novaapi')novaApiGo();});
+  if(NOVA_API.go)requestAnimationFrame(()=>requestAnimationFrame(()=>{if(PF.el&&PF.cur==='novaapi')novaApiGo();}));
 }
-/* the asked-for group's title at the top of the sheet's body */
+/* the asked-for group's title at the top of the sheet's body, with the keyboard focus (as Nova's folds focused their
+   header): Tab goes on to the group's first control */
 function novaApiGo(){
   const g=NOVA_API.go;NOVA_API.go='';
   const t=PF.el?.querySelector(`[data-na="${g}"]`),b=PF.el?.querySelector('.pf-body');if(!t||!b)return;
   b.scrollTop=Math.max(0,b.scrollTop+t.getBoundingClientRect().top-b.getBoundingClientRect().top-4);
+  t.focus({preventScroll:true});
 }
 /* everything that sends the user to the keys (keys), the web key (web) or today's use (usage): Settings > Nova API at
    that group, from a closed sheet or any section */
