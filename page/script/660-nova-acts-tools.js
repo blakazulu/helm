@@ -49,7 +49,7 @@ const NOVA_SAME={'win.fill':'win.max','agent.next-term':'agent.next','win.board-
 const NOVA_BY_TOOL={'app.escape':'close_panel','file.peek':'open_file','file.window':'open_file','side.open':'open_file',
   'search.folder':'search_files','side.rename':'files','side.newdir':'files','side.delete':'files',
   'side.copy':'files','side.cut':'files','side.paste':'files','side.drag':'files','side.dragcopy':'files',
-  'side.term':'open_claude','claude.drop':'open_claude','nova.cardadd':'show'};
+  'claude.drop':'open_claude','nova.cardadd':'show'};
 /* helm_action's words for actions whose KEYS label tells where the key works rather than what it does */
 const NOVA_LABEL={'win.claude':'New Claude window in the sidebar folder itself, never in a project (Claude in a project: open_claude)',
   'win.new':'New terminal in the sidebar folder itself (a terminal in a project: open_terminal)',

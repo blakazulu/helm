@@ -156,6 +156,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A shortcut you changed whose keys now belong to one of Helm's newer keys (for example Alt+1 to 9, now the file view's tabs) goes back to its default, and Helm says so once after it starts.
 - The log no longer records file and folder names or paths for the sidebar's file actions (delete, rename, new file, new folder, paste and drag): each line keeps the action, the count of items and the time, and a failed action says it failed without its reason, which names the item. The error you see on screen is unchanged.
 
+### Removed
+- Double-clicking a folder in the sidebar no longer opens Claude there. Use the folder's right-click menu or drop it on Drop a folder for Claude.
+
 ### Fixed
 - When Nova searches the web, what she found now always opens: if she does not show it herself by the end of her reply (or goes quiet), Helm opens the answer card with your search and the results as sources you can open. If she shows her own answer later in the talk, it takes that card's place. An answer or news she shows a few turns after her search (for example after "Show it to me") now keeps the search's sources instead of showing none.
 - Nova's web search runs even when she leaves the tool's name out; she used to get a list of tools back, again and again, and say nothing was found.

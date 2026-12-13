@@ -138,7 +138,6 @@ const KEYS=[
   {id:'side.purge',k:['Shift','Delete'],d:'Delete permanently',s:'Asks first',app:true},
   {id:'side.drag',k:[KM('Drag')],d:'Onto a folder: move it there',s:'Onto a terminal: type the path. Onto the board: open it'},
   {id:'side.dragcopy',k:['Ctrl',KM('Drag')],d:'Onto a folder: copy instead of move'},
-  {id:'side.term',k:[KM('Double-click')],d:'On a folder: Claude in that folder'},
   {id:'side.edge',k:[KM('Double-click')],d:'On the sidebar edge: reset its width'},
   {id:'side.root',k:['Enter'],d:'In the folder field at the top: show that folder in the sidebar'},
   {id:'side.focus-list',def:'Ctrl+Shift+KeyE',d:'Move the keys into the sidebar file list',s:'Unfolds the sidebar first. Works from a terminal too'}]},

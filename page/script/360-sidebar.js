@@ -122,8 +122,6 @@ function entryLi(en){
       /* keys: side.open */
       row.addEventListener('click',e=>{if(selClick(e,en.path))return;selectRow(en.path);toggle();});row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);toggle();}});
       row._open=()=>sub.hidden?toggle():null;row._close=()=>sub.hidden?null:toggle();
-      /* keys: side.term */
-      row.addEventListener('dblclick',e=>{e.stopPropagation();if(e.ctrlKey||e.shiftKey)return;openAgent(en.path);});
       if(!REAL&&EXPAND.has(en.path))toggle();
     } else {
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
