@@ -4,7 +4,8 @@
    Nova answers a web question with show {kind:'answer', args:{q, a, more, next}}. The card shows the question, the short
    answer in large type, the longer text with numbered citation buttons, and the sources Google Search gave that reply's
    turn (part 767: nsSources(ctx.turn) at the call, later ones through the kind's ground hook, ansGround), each with the
-   answer sentence it backs up and Open source (nsOpenSource: http and https only, quietly). Back goes through up to six
+   answer sentence it backs up and Open source (nsOpenSource: http and https only, quietly). The line under the answer names
+   the search that found the sources, Google Search or Tavily (round 69 D), with its queries. Back goes through up to six
    earlier answers (ANS, memory only: no store key, gone with a reload). Ask more offers Nova's follow-up questions and a
    field (nova.ask) whose words go into the live talk (nsTypeToNova, nsTypeField). Copy copies the answer and its
    sources. Everything from Nova or the web is set as text (citations are DOM nodes), never as HTML; the body is .ns-q, so
@@ -70,8 +71,8 @@ function ansAct(a,ctx){
     else if(d)s={src:(d.src||[]).map(x=>({...x})),sup:(d.sup||[]).map(x=>({text:x.text,src:[...x.src]})),searched:[...(d.searched||[])]};
     ANS.list=ANS.list.filter(x=>!x.demo);
   }else{turn=Number.isInteger(ctx?.turn)?ctx.turn:null;s=nsSources(turn);}
-  /* sess: the talk the turn number belongs to (Rust counts turns from 0 in every talk); via: Tavily's results show no
-     Google Search line (round 69 D was not picked: the card names no search for them) */
+  /* sess: the talk the turn number belongs to (Rust counts turns from 0 in every talk); via: the search that found the
+     sources, named on the card's line */
   const x={id:'a'+(++ANS.seq),sess:demo?null:NOVA.sess,turn,q,a:ans,more,next,at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,via:s.via||'',...(demo?{demo:true}:{})};
   ANS.list.push(x);
   while(ANS.list.length>ANS_KEEP)ANS.list.shift();
@@ -168,16 +169,16 @@ function ansFill(b,x){
     if(typeof p==='string')return document.createTextNode(typeof parts[i+1]==='number'?p:p.replace(/ +([.,;:!?،])/g,'$1'));
     const c=ansEl('button','ns-an-c',String(p));c.type='button';c.dataset.an='cite';c.dataset.n=String(p);c.setAttribute('aria-label','Source '+p);return c;}));
   m.hidden=!m.childNodes.length;
-  /* the sources line, the Google Search line and the list: only with sources */
+  /* the sources line, the search's line and the list: only with sources */
   ag.hidden=!n;ag.replaceChildren();
   if(n){
     const k=ansAgree(x),dots=ansEl('span','ns-an-dots');
     for(let i=0;i<Math.min(k>=2?k:n,5);i++)dots.append(ansEl('i'));
     ag.append(dots,k>=2?k+' sources agree':ansSrcWord(n),ansEl('span','ns-an-sep'),'Searched '+ansHm(x.at));
   }
-  g.replaceChildren();g.hidden=!n||!x.searched.length||x.via==='tavily';
+  g.replaceChildren();g.hidden=!n||!x.searched.length;
   if(!g.hidden){
-    g.append(ansEl('b',null,'Google Search'));
+    g.append(ansEl('b',null,x.via==='tavily'?'Tavily':'Google Search'));
     for(const q of x.searched){const s=ansEl('span',null,q);s.setAttribute('dir','auto');g.append(s);}
   }
   ol.hidden=!n;

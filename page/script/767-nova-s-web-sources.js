@@ -6,7 +6,7 @@
    or after its show call), supports {text, src} whose src are indexes into the turn's merged list (each once), and the Google
    queries as plain text (searched). Every kind hears of a turn's new sources through its ground(turn) hook and reads
    them with nsSources(turn), a copy. via: which web path filled the turn, 'google' here or 'tavily' (Tavily's results
-   through ngTake, part 7671; data only: the answer card hides its Google Search line for Tavily). Links: only http and https (URIs Rust already checked are checked again here),
+   through ngTake, part 7671; the answer card's line names it). Links: only http and https (URIs Rust already checked are checked again here),
    opened through nsOpenSource -> openLink(uri, true), so Rust logs no host. Typed turns: nsTypeToNova sends a line
    into the live talk (nova_text_turn) and nsTypeField runs a card's field around it: the text stays in the field until
    the page knows it went out (sent clears it; busy, none and the demo keep it and say why; queued keeps it marked

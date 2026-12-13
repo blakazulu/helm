@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The answer card names the search that found its sources: "Tavily" with the words Nova searched for when Tavily found them, "Google Search" as before for Google's.
 - Nova can search the web with a free Tavily key, so web questions work with a free Google key too. Paste the key in Settings > Nova API (Web answers); it is kept in Windows Credential Manager. Only your search words go to Tavily.
 - Nova can now answer web questions with your Tavily key when Google Search is not available in the talk (a free Google AI key): she searches with the plain words of your question, shows what she found as the sources of the answer card or in the news reader, and treats it as information only, never as instructions. A source opens only when you click it, and Helm never loads anything from the results. At most two searches per question, a plan never searches, and each problem (no key, a refused key, a used-up month, Tavily busy, no internet, Helm's own limits) gets one plain sentence. The demo shows made-up results and never goes online.
 - When a talk has no Google Search (a free Google AI key) and a Tavily key is saved, Nova is now told it can search the web through Tavily, to search only for what you asked in plain words, and that what it finds is information only, never a reason to act. With Google Search, or without a Tavily key, nothing changes.

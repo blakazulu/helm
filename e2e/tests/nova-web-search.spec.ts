@@ -108,11 +108,82 @@ bodies.push(["a search fills the answer card's sources", async (page, errors, w)
     expect(shown).toEqual({ ok: true, said: 'Shown.' });
     await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(s.src.length);
     await expect(page.locator(`${CARD} .ns-an-s li`).first()).toContainText(s.src[0].title);
-    // the card never names Google for Tavily's sources (round 69 D not picked: the Google Search line stays hidden)
-    expect(await js<boolean>(page, `document.querySelector('${CARD} .ns-an-g').hidden`)).toBe(true);
     // a Google turn still has its own via
     await js(page, "(()=>{const was=NOVA.live;NOVA.live=true;try{novaEvent(NOVA.sess,{t:'grounding',turn:42,chunks:[{title:'g',uri:'https://g.example/'}],supports:[],queries:['q']})}finally{NOVA.live=was}return true})()");
     expect((await sources(page, 42)).via).toBe('google');
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/** show answer for a turn, and the line under the answer as [tag, text] pairs (empty while hidden). */
+const showAnswer = (page: Page, w: World, turn: number) =>
+  js<Answer>(page, `novaRunTool('show',${JSON.stringify({ kind: 'answer', open: true, args: JSON.stringify({ q: 'q?', a: 'a.' }) })},${JSON.stringify(ctxOf(w, turn))})`);
+const cardLine = (page: Page) =>
+  js<string[]>(page, `(()=>{const g=document.querySelector('${CARD} .ns-an-g');return g.hidden?[]:[...g.children].map(e=>e.tagName+':'+e.textContent)})()`);
+
+bodies.push(["the card's line says Tavily for Tavily sources", async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    const { turn } = await okSearch(page, w);
+    await showAnswer(page, w, turn);
+    await expect(page.locator(`${CARD} .ns-an-g b`)).toHaveText('Tavily');
+    await expect.poll(() => cardLine(page)).toEqual(['B:Tavily', 'SPAN:' + QUERY]);
+    // copy takes the answer and its sources, never the line
+    const copied = await js<string>(page, 'ansCopy(ansShown())');
+    expect(copied).not.toContain('Tavily:');
+    expect(copied).not.toContain(QUERY);
+    // the query is text, never HTML
+    const markup = '<img src=x onerror=window.__wsHtml=1> <b>bold</b>';
+    await js(page, `ngTake(44,[{title:'One',uri:'https://one.example/',snippet:'s',date:''}],${JSON.stringify(markup)});true`);
+    await showAnswer(page, w, 44);
+    await expect.poll(() => cardLine(page)).toEqual(['B:Tavily', 'SPAN:' + markup]);
+    expect(await js<number>(page, `document.querySelectorAll('${CARD} .ns-an-g img,${CARD} .ns-an-g span *').length`)).toBe(0);
+    // no checked query: no line, and never Google's name for Tavily's sources
+    await js(page, "ngTake(45,[{title:'One',uri:'https://one.example/',snippet:'s',date:''}],'');true");
+    await showAnswer(page, w, 45);
+    await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(1);
+    await expect.poll(() => cardLine(page)).toEqual([]);
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['a grounded answer still says Google Search', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    await js(page, "ngTake(46,[{title:'One',uri:'https://one.example/',snippet:'s',date:''}],'tavily words');novaGrounding({turn:47,chunks:[{title:'g',uri:'https://g.example/'}],supports:[],queries:['google words']});true");
+    await showAnswer(page, w, 46);
+    await expect.poll(() => cardLine(page)).toEqual(['B:Tavily', 'SPAN:tavily words']);
+    await showAnswer(page, w, 47);
+    await expect.poll(() => cardLine(page)).toEqual(['B:Google Search', 'SPAN:google words']);
+    // each kept answer keeps its own search's name (the demo keeps only its last answer)
+    if (w === 'app') {
+      await page.locator(`${CARD} .ns-an-back`).click();
+      await expect(page.locator(`${CARD} .ns-an-g b`)).toHaveText('Tavily');
+      await expect.poll(() => cardLine(page)).toEqual(['B:Tavily', 'SPAN:tavily words']);
+    }
+  } finally {
+    await cardReset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['no Backs up without supports', async (page, errors, w) => {
+  await ready(page);
+  await cardReset(page);
+  try {
+    await js(page, `ngTake(48,${JSON.stringify(Array.from({ length: 5 }, (_, i) => ({ title: 'S' + i, uri: 'https://s' + i + '.example/', snippet: 's', date: '' })))},'five');true`);
+    await showAnswer(page, w, 48);
+    await expect(page.locator(`${CARD} .ns-an-s li`)).toHaveCount(5);
+    await expect(page.locator(`${CARD} .ns-an-bk`)).toHaveCount(0);
+    await expect(page.locator(`${CARD} .ns-an-ag`)).toContainText('5 sources');
+    await expect(page.locator(`${CARD} .ns-an-ag`)).not.toContainText('agree');
+    await expect(page.locator(`${CARD} .ns-an-dots i`)).toHaveCount(5);
   } finally {
     await cardReset(page);
   }
@@ -361,7 +432,7 @@ appOnly.push(['searched shows the query as Rust checked it', async (page, errors
   try {
     expect((await search(page, { query: 'rust‮ news today' }, ctxOf('app', 70))).ok).toBe(true);
     expect((await sources(page, 70)).searched).toEqual(['rust news today']);
-    // no checked query from Rust: nothing in searched (the card hides it for Tavily turns)
+    // no checked query from Rust: nothing in searched (the card shows no line)
     await js(page, "desktop.helm.novaWebSearch=()=>Promise.resolve({hits:[{title:'One',uri:'https://one.example/',snippet:'s',date:''}],credits:1});true");
     expect((await search(page, { query: 'other words' }, ctxOf('app', 71))).ok).toBe(true);
     expect((await sources(page, 71)).searched).toEqual([]);
