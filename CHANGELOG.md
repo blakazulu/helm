@@ -160,6 +160,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Double-clicking a folder in the sidebar no longer opens Claude there. Use the folder's right-click menu or drop it on Drop a folder for Claude.
 
 ### Fixed
+- Nova no longer tells you about a Claude window you are already looking at. When Helm has the focus and that window is in front with your typing in it, its "finished", "failed" or "waiting for you" gets no chime, glow, line or spoken words, also not later when you leave the window; it still shows in While you were away.
 - When Nova searches the web, what she found now always opens: if she does not show it herself by the end of her reply (or goes quiet), Helm opens the answer card with your search and the results as sources you can open. If she shows her own answer later in the talk, it takes that card's place. An answer or news she shows a few turns after her search (for example after "Show it to me") now keeps the search's sources instead of showing none.
 - Nova's web search runs even when she leaves the tool's name out; she used to get a list of tools back, again and again, and say nothing was found.
 - The news reader's Open in browser button works when Nova shows the news a few turns after searching for it; it was greyed out.

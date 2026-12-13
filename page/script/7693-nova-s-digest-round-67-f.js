@@ -27,6 +27,10 @@
    outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
    3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
    chime sounds. Logs told {how, kind, n}.
+   The window the user is looking at (the user, 2026-12-13): a Claude window's event is never announced (no chime, glow,
+   line, cue or said line) when Helm has the focus and that window is in front with the keys in it (dgLooking), when it
+   came (e.looked) or when it is told (dgSeen); a held queue item loses such windows before it goes (dgQSeen, told aloud
+   {how: seen}), so leaving the window later brings no late announcement. The ring and the digest keep the event.
    The speak-up queue (plan Task 6, DG.q): what is said aloud. dgTell hands the gathered Claude events (DG_CUE: done,
    failed, waiting) and CI and deploys (ci_ok, ci_fail, deploy_ok, deploy_fail, by project name; never jobs) and timeDue
    the due reminders and timers to dgQueue, which routes them by their event's choice (dgRoute, dgKindMode): in a live
@@ -64,6 +68,15 @@ function dgPush(e,quiet){
 const dgOnNew=fn=>{DG.subs.push(fn);return()=>{const i=DG.subs.indexOf(fn);if(i>=0)DG.subs.splice(i,1);};};
 /* the events newer than at, newest first */
 const dgSince=at=>DG.ev.filter(e=>e.at>at);
+/* the user is looking at window t (the user, 2026-12-13: Nova never tells you about the window you are in): Helm's
+   window has the focus (shown, document.hasFocus(), as mxAway reads it) and t is the front window with the keyboard
+   focus inside it (where hkFocus puts the keys) */
+function dgLooking(t){
+  try{return !!t&&t===front&&tiles.includes(t)&&!document.hidden&&document.hasFocus()&&!!t.el?.contains(document.activeElement);}catch{return false;}
+}
+/* a Claude window's event the user saw: looked at when it came (e.looked) or now. It is never announced, then or later
+   (no chime, glow, line, cue or said line); the ring and the digest keep it */
+const dgSeen=e=>e?.src==='agent'&&(!!e.looked||dgLooking(dgTile(e)));
 /* a confirmed note from the cockpit (ckNotify's kinds) */
 function dgAgent(t,kind){
   try{
@@ -71,6 +84,7 @@ function dgAgent(t,kind){
     const e={id:0,k,at:nsClock(),wid:t.wid,name:ckName(t),src:'agent',answered:false};
     if(k!=='ask'&&a.runAt){const end=a.endAt>=a.runAt?a.endAt:Date.now();e.dur=Math.max(0,end-a.runAt);}
     if(k==='ask')e.askH=dgHash(a.askKey);
+    if(dgLooking(t))e.looked=true;
     return dgPush(e,!!a.muted);
   }catch(err){log.warn('nova','digest failed',{reason:err?.message??String(err)});return null;}
 }
@@ -554,10 +568,13 @@ function dgCueKind(e){
   if(e.src==='remote'&&(e.k==='ci'||e.k==='deploy'))return e.k+(e.ok?'_ok':'_fail');
   return null;
 }
-/* one gather window's events: those whose event is not set to Nothing (dgTellMode) get the quiet form, then the speak-up
-   queue (one item a kind: its windows or projects, each once, in the order they came; it routes by the event's choice) */
+/* one gather window's events: those whose event is not set to Nothing (dgTellMode) and that the user did not see (dgSeen)
+   get the quiet form, then the speak-up queue (one item a kind: its windows or projects, each once, in the order they
+   came; it routes by the event's choice) */
 function dgTell(batch){
-  const told=batch.filter(e=>{const ev=dgEvOf(e);return !!ev&&dgTellMode(ev)!=='off';});
+  let seen=0;
+  const told=batch.filter(e=>{const ev=dgEvOf(e);if(!ev||dgTellMode(ev)==='off')return false;if(dgSeen(e)){seen++;return false;}return true;});
+  if(seen)log.info('nova','told',{how:'seen',n:seen});
   if(!told.length)return;
   dgQuiet(told);
   const by=new Map();
@@ -735,6 +752,15 @@ function dgPumpArm(){
    outside rules; then the route asked again right before it goes, so Nova switched off, do not disturb, quiet hours or
    a mode changed while it waited drop it or send it the new way, a say while a talk runs as a cue); it goes when Nova
    may take it, one at a time */
+/* a held item of Claude's windows: the windows the user looks at now go (seen, never told late); true when none is left
+   and the item went (told aloud {how: seen}) */
+function dgQSeen(it){
+  if(!it.win||!dgAgentKind(it.kind))return false;
+  const keep=it.win.filter(w=>!dgLooking(tiles.find(x=>x.wid===w[0])));
+  if(keep.length===it.win.length)return false;
+  if(!keep.length){dgQDel(it);dgTold('seen',it);return true;}
+  it.win=keep;it.n=keep.length;it.names=keep.slice(0,2).map(w=>w[1]);return false;
+}
 function dgPump(){
   try{
     const now=nsClock();
@@ -742,6 +768,7 @@ function dgPump(){
     if(!DG.q.some(x=>x.fly)){
       let it,ok=false;
       for(let i=0;i<=2*DG_Q_MAX+1&&(it=DG.q[0]);i++){
+        if(dgQSeen(it))continue;
         if(it.route==='cue'&&(!dgTalk()||it.sess!==NOVA.sess)){dgReroute(it);continue;}
         const r=dgRoute(it.kind);
         if(!r){dgDrop(it);continue;}

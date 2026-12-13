@@ -45,6 +45,7 @@ async function reset(page: Page) {
     if(globalThis.__cue0){desktop.helm.novaCue=__cue0;delete globalThis.__cue0;}
     if(globalThis.__inTalk){NOVA.live=false;NOVA.state='resting';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.sess=__inTalk.sess;NOVA.lang=__inTalk.lang;
       if(__inTalk.nova===undefined)delete SET.nova;else SET.nova=__inTalk.nova;delete globalThis.__inTalk;}
+    if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;document.activeElement?.blur?.();
     TIME=TIME_DEF();timeSave();timeArm();
     if(DG.qt){clearTimeout(DG.qtT);DG.qt.classList.remove('on','inc');DG.qt.replaceChildren();}
     for(const e of document.querySelectorAll('.qglow'))e.classList.remove('qglow');
@@ -298,6 +299,151 @@ bodies.push(['the defaults: finished nothing, failed a chime, needs you said, CI
     const n = await chimes(page);
     expect(n).toBeGreaterThanOrEqual(2);
     expect(n).toBeLessThanOrEqual(3);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+/* ---- the window you are looking at (the user, 2026-12-13): Nova never tells you about it ---- */
+/**
+ * The user looks at window win: Helm's window has the focus (faked: a sandbox window never takes it, and the demo's
+ * headless page is told the same) and the window is in front with the keys inside it (hkFocus, as the keys put them).
+ */
+const lookAt = (page: Page, win: number) =>
+  js<boolean>(page, `document.hasFocus=()=>true;(t=>{bringToFront(t);hkFocus(t);return t.el.contains(document.activeElement);})(__anT[${win}])`);
+/** Helm's window lost the focus (another program in front). */
+const helmAway = (page: Page) => js(page, 'document.hasFocus=()=>false;true');
+const askFresh = (win: number) => `(()=>{const t=__anT[${win}];t.ag.askKey='q'+${++seq}+'-'+Math.random();ckNotify(t,'waiting','secret words');return true;})()`;
+
+bodies.push(["the window you are looking at: its done, failed and waiting give no chime, glow, line or said line, and still land in the ring", async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spy(page);
+    await choose(page, { done: 'speak', fail: 'speak', ask: 'speak' });
+    const w = await newClaude(page);
+    expect(await lookAt(page, w)).toBe(true);
+    const t0 = await js<number>(page, 'nsClock()');
+    for (const ev of ['done', 'fail', 'ask'] as Ev[]) {
+      await fire(page, ev, w);
+      await settled(page);
+    }
+    expect(await chimes(page)).toBe(0);
+    expect(await glows(page)).toBe(false);
+    expect(await lineOn(page)).toBe(false);
+    expect(await toldKinds(page, 'say')).toEqual([]);
+    expect(await js<string[]>(page, '__caps')).toEqual([]);
+    // While you were away still has all three
+    expect((await js<string[]>(page, `dgSince(${t0}).map(e=>e.k)`)).sort()).toEqual(['ask', 'done', 'fail']);
+    // Helm without the focus: the same window's question is said
+    await helmAway(page);
+    await fire(page, 'ask', w);
+    await settled(page);
+    await expect.poll(() => toldKinds(page, 'say')).toEqual(['waiting']);
+    expect(await chimes(page)).toBe(1);
+    // Helm in focus again, but the keys are not in the window: said too
+    await js(page, 'document.hasFocus=()=>true;document.activeElement?.blur?.();true');
+    await fire(page, 'ask', w);
+    await settled(page);
+    await expect.poll(() => toldKinds(page, 'say')).toEqual(['waiting', 'waiting']);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['two windows wait in one gather: only the one you are not looking at is told', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spy(page);
+    await choose(page, { ask: 'speak' });
+    const w = [await newClaude(page), await newClaude(page)];
+    expect(await lookAt(page, w[1])).toBe(true);
+    const name = await js<string>(page, `ckName(__anT[${w[0]}])`);
+    await js(page, 'NS.skew+=11000;true');
+    await js(page, askFresh(w[0]));
+    await js(page, askFresh(w[1]));
+    await settled(page);
+    await expect.poll(() => js<any[]>(page, "__tl.filter(x=>x.how==='say')")).toEqual([{ how: 'say', kind: 'waiting', n: 1 }]);
+    expect(await chimes(page)).toBe(1);
+    expect(await lineText(page)).toBe(`${name}: Claude is waiting for you`);
+    if (!(await js<boolean>(page, 'IN_TAURI'))) expect(await js<string[]>(page, '__caps')).toEqual([await js<string>(page, `dgCueText('waiting',${JSON.stringify([name])},1)`)]);
+    expect(await js<number>(page, "DG.ev.filter(e=>e.k==='ask').length")).toBe(2);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['seen when it came, left before Nova told it: never told late', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spy(page);
+    await choose(page, { ask: 'speak' });
+    const w = await newClaude(page);
+    expect(await lookAt(page, w)).toBe(true);
+    // the question comes while the user looks, then Helm loses the focus inside the gather window (DG_GATHER)
+    await js(page, 'NS.skew+=11000;true');
+    await js(page, askFresh(w) + `&&(document.hasFocus=()=>false,true)`);
+    await settled(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+    expect(await toldKinds(page, 'say')).toEqual([]);
+    expect(await js<number>(page, "DG.ev.filter(e=>e.k==='ask').length")).toBe(1);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['in a live talk: no cue for the window you are looking at, and a held cue loses a window once you look at it', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  await noClaude(page);
+  try {
+    await spy(page);
+    await choose(page, { ask: 'speak' });
+    await inTalk(page);
+    const w = [await newClaude(page), await newClaude(page), await newClaude(page)];
+    const names = await js<string[]>(page, `[${w.join(',')}].map(i=>ckName(__anT[i]))`);
+    // looked at: no cue, no chime
+    expect(await lookAt(page, w[0])).toBe(true);
+    await js(page, 'NS.skew+=11000;true');
+    await js(page, askFresh(w[0]));
+    await settled(page);
+    expect(await js<any[]>(page, '__cues')).toEqual([]);
+    expect(await chimes(page)).toBe(0);
+    // Helm away: two questions, held while Nova thinks; then the user looks at one of them before the cue goes
+    await helmAway(page);
+    await js(page, "NOVA.state='thinking';NS.skew+=11000;true");
+    await js(page, askFresh(w[1]));
+    await js(page, askFresh(w[2]));
+    await expect.poll(() => js<boolean>(page, 'DG.gT===0&&DG.q.length===1')).toBe(true);
+    expect(await lookAt(page, w[1])).toBe(true);
+    await js(page, "NOVA.state='listening';dgPump();true");
+    await settled(page);
+    expect(await js<any[]>(page, '__cues')).toEqual([['waiting', [names[2]], 1]]);
+    // held again, and the only window in it is looked at: dropped as seen, never said
+    await helmAway(page);
+    await js(page, "NOVA.state='thinking';NS.skew+=11000;true");
+    await js(page, askFresh(w[2]));
+    await expect.poll(() => js<boolean>(page, 'DG.gT===0&&DG.q.length===1')).toBe(true);
+    expect(await lookAt(page, w[2])).toBe(true);
+    await js(page, "NOVA.state='listening';dgPump();true");
+    await settled(page);
+    expect(await js<number>(page, '__cues.length')).toBe(1);
+    expect(await toldKinds(page, 'seen')).toEqual(['waiting']);
+    expect(await toldKinds(page, 'say')).toEqual([]);
   } finally {
     await noClaude(page);
     await reset(page);
