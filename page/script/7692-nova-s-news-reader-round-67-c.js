@@ -74,10 +74,13 @@ function newsAct(a,ctx){
   log.info('nova','news',{op:'shown',stories:fresh.length});
   return{ok:true,said:fresh.length===1?'1 story in the reader.':fresh.length+' stories in the reader.'};
 }
-/* source n of the story's turn, while its talk's sources are kept: {uri, domain} or null */
+/* source n of the story's turn, while its talk's sources are kept: {uri, domain} or null. Nova often searches, talks,
+   and shows the news turns later: a turn without sources of its own takes the last search before it */
 function newsLinkNow(s){
   if(!s||s.n==null||s.turn==null||s.sess!==NOVA.sess)return null;
-  const x=nsSources(s.turn).src[s.n-1];
+  let src=nsSources(s.turn).src;
+  if(!src.length){const t=Math.max(-1,...[...NG.turns.keys()].filter(k=>k<s.turn));src=nsSources(t<0?null:t).src;}
+  const x=src[s.n-1];
   return x&&x.uri?{uri:x.uri,domain:x.domain}:null;
 }
 /* the story's link: from its turn's sources now, else the one it kept (its talk is over) */

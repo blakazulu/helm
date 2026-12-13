@@ -661,6 +661,20 @@ bodies.push(['news and what Nova did', async (page, errors) => {
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a story shown a few turns after the search keeps its link', async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  try {
+    if (w !== 'app') return;
+    await ground(page, { turn: 4, ...THREE });
+    await news(page, { topic: 'Tech', stories: [{ h: 'Later', n: 2 }] }, ctxOf(w, 7));
+    await expect(page.locator(CARD + ' .ns-nw-open')).toBeEnabled();
+    await expect(page.locator(CARD + ' .ns-nw-open')).toHaveAttribute('title', 'Opens two.example in your browser');
+  } finally {
+    await reset(page);
+  }
+}]);
+
 test.describe("Nova's news reader (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
