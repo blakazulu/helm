@@ -58,11 +58,12 @@ async function ready(page: Page) {
 async function fresh(page: Page, dir: string) {
   await js(page, `refreshFor(${JSON.stringify(dir)}).then(()=>true)`);
 }
-/* Nova's command card (part 7699): the commit and push cards */
+/* Nova's command card (part 7699): the commit and push cards. A card in review opens only while the keys are in no
+   terminal or field (nvReviewOpen, part 7697), so the reset takes them out of the first terminal, as nova-command does */
 const CARD = '.ns-card[data-kind=command]';
 const OK = `${CARD} [data-cm="ok"]`;
 async function cardReset(page: Page) {
-  await js(page, `(()=>{clearInterval(CM.poll);CM.poll=0;CM.x=null;NAP.apr=null;NV.typedAt=-1e9;
+  await js(page, `(()=>{clearInterval(CM.poll);CM.poll=0;CM.x=null;NAP.apr=null;NV.typedAt=-1e9;document.activeElement?.blur?.();
     const c=NS.chips.get('command');c?.card?.remove();c?.btn.remove();NS.chips.delete('command');
     document.querySelectorAll('${CARD}').forEach(e=>e.remove());if(NS.el)nsRender();return true})()`);
 }

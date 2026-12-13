@@ -115,13 +115,14 @@ export function bigWav(file: string, bytes: number) {
   fs.truncateSync(file, bytes);
 }
 
-/** A WAV whose header claims about 2 GB of 48 kHz stereo (over 3 hours) around 1 s of real sound. */
+/** A WAV whose header claims about 2 GB of 48 kHz stereo (over 3 hours) around 8 s of real sound (long enough that a
+ *  test which starts it can still find its Pause button on a busy machine; with 1 s it often ended first). */
 export function lyingWav(): Buffer {
-  const sr = 48000, real = sr * 4, b = Buffer.alloc(44 + real);
+  const sr = 48000, secs = 8, real = sr * 4 * secs, b = Buffer.alloc(44 + real);
   b.write('RIFF', 0, 'latin1'); b.writeUInt32LE(0x7fffff00 + 36, 4); b.write('WAVE', 8, 'latin1'); b.write('fmt ', 12, 'latin1');
   b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(2, 22); b.writeUInt32LE(sr, 24); b.writeUInt32LE(sr * 4, 28); b.writeUInt16LE(4, 32); b.writeUInt16LE(16, 34);
   b.write('data', 36, 'latin1'); b.writeUInt32LE(0x7fffff00, 40);
-  for (let i = 0; i < sr; i++) { const v = Math.round(Math.sin((2 * Math.PI * 330 * i) / sr) * 8000); b.writeInt16LE(v, 44 + i * 4); b.writeInt16LE(v, 46 + i * 4); }
+  for (let i = 0; i < sr * secs; i++) { const v = Math.round(Math.sin((2 * Math.PI * 330 * i) / sr) * 8000); b.writeInt16LE(v, 44 + i * 4); b.writeInt16LE(v, 46 + i * 4); }
   return b;
 }
 

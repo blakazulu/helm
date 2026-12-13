@@ -383,7 +383,10 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     const r = page.locator('#tree .row.dir', { hasText: 'proj2' });
     await r.click();
     await r.focus();
+    // the key is WebView2's DevTools key too: Helm's handler takes it (its default prevented), so nothing but the wizard opens
+    await js(page, `(()=>{globalThis.__ciKey=null;const f=e=>{if(e.ctrlKey&&e.shiftKey&&e.code==='KeyI'){globalThis.__ciKey=e.defaultPrevented;removeEventListener('keydown',f);}};addEventListener('keydown',f);return true})()`);
     await page.keyboard.press('Control+Shift+KeyI');
+    expect(await js(page, 'globalThis.__ciKey')).toBe(true);
     await expect(wz.locator('[data-in=repo]')).toBeFocused();
     await expect(wz.locator('.ft .hint .mono')).toHaveText(dest);
     await page.keyboard.press('Escape');
