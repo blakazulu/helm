@@ -65,11 +65,21 @@ async function novaMapEntry(k,a,details,ctx){
   if(novaMapApp(e,args)&&!IN_TAURI)return{error:NOVA_APP_ONLY};
   return await e.run(args,ctx);
 }
+/* Nova often leaves "tool" out of a web search (she then got the list back, again and again, and said nothing was
+   found): a call that carries a search query is that search */
+function novaMapNameless(a){
+  let args=a.args;if(typeof args==='string'&&args.trim()){try{args=JSON.parse(args);}catch{}}
+  const q=novaStr(a.query)||novaStr(args?.query);
+  if(q)return{...a,tool:'web_search',args:typeof a.query==='string'&&a.args==null?{query:a.query,topic:a.topic,time:a.time}:args};
+  return a;
+}
 async function novaMapRun(a,ctx){
+  if(!novaStr(a.tool))a=novaMapNameless(a);
   const t0=performance.now();let k=novaStr(a.tool),mode='list',r;
   const details=novaBool(a.details)===true;
   try{
-    if(!k){const items=novaMapKeys(false);r={ok:true,said:'The map lists them.',items,count:items.length,cap:30};}
+    if(!k&&Object.keys(a).some(x=>x!=='details'&&x!=='tool'&&a[x]!=null&&String(a[x]).trim()&&String(a[x]).trim()!=='{}'))r={error:'helm_tool: no tool named, so nothing ran. Say which one in the field tool, for example web_search.'};
+    else if(!k){const items=novaMapKeys(false);r={ok:true,said:'The map lists them.',items,count:items.length,cap:30};}
     else{mode=details?'details':'run';
       if(!Object.hasOwn(NOVA_MAP,k)){
         if(hkItem(k))r=details?novaMapKey(k):{error:k+' is a shortcut: run it with helm_action.'};

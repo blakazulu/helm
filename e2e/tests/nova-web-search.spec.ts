@@ -314,6 +314,23 @@ bodies.push(['two per turn', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['a search called without the tool name still searches; other nameless calls are errors', async (page, errors, w) => {
+  await ready(page);
+  const call = (a: object, turn: number) => js<{ ok?: boolean; said?: string; error?: string; items?: unknown[] }>(page, `novaRunTool('helm_tool',${JSON.stringify(a)},${JSON.stringify(ctxOf(w, turn))})`);
+  if (w === 'app') await js(page, "window.__wsReal=desktop.helm.novaWebSearch;desktop.helm.novaWebSearch=(q)=>Promise.resolve({hits:[{title:'One',uri:'https://one.example/',snippet:'s',date:''}],credits:1,query:q});true");
+  try {
+    for (const [a, turn] of [[{ args: JSON.stringify({ query: 'open models' }) }, 80], [{ query: 'open models' }, 81]] as const) {
+      expect((await call(a, turn)).said).toMatch(/^Found \d+ results/);
+    }
+    expect((await call({ args: '{"q":"x"}' }, 82)).error).toBe('helm_tool: no tool named, so nothing ran. Say which one in the field tool, for example web_search.');
+    // with nothing at all it is still the list
+    expect((await call({}, 83)).items?.length).toBeGreaterThan(0);
+  } finally {
+    if (w === 'app') await js(page, 'desktop.helm.novaWebSearch=window.__wsReal;delete window.__wsReal;true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['a plan cannot search', async (page, errors) => {
   await ready(page);
   expect(await js<boolean>(page, "PL_MAP_OUT.has('web_search')")).toBe(true);
