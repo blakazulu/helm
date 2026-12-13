@@ -49,6 +49,8 @@ const label = (page: Page) =>
 
 /** Drags zone d of window i by (dx, dy); in the middle of the drag checks the size label. */
 async function dragZone(page: Page, i: number, d: string, dx: number, dy: number) {
+  // under load something drawn late can sit on the zone; wait until the press would reach it (a failure names what covers it)
+  await expect.poll(() => js<string>(page, `(z=>{const r=z.getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return e===z?'zone':e?(e.tagName+'.'+e.className):'none';})(tiles[${i}].el.querySelector('.wrz[data-d=${d}]'))`), d).toBe('zone');
   const p = await zone(page, i, d);
   await page.mouse.move(p.x, p.y);
   await page.mouse.down();
