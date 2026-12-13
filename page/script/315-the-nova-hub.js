@@ -36,7 +36,9 @@ function hubLabel(){const b=HUB&&HUB.core;if(!b)return;const k=typeof hkSub==='f
 /* docked mode is on and the dock shows: there is a window to list, or Nova to sit in the middle */
 function hubOn(){return !!HUB&&!!HUB.el&&!HUB.float&&!HUB.el.hidden;}
 /* board px the dock takes at the board's bottom (0 when floating or not shown) */
-function hubReserve(){return hubOn()?HUB.h:0;}
+/* shown but not fitted yet (its first fit waits for a frame): its height as drawn, so the first window of a run (made
+   in the same frame) already ends above it */
+function hubReserve(){return hubOn()?HUB.h||HUB.el.offsetHeight:0;}
 /* the dock's rect in board px (the board fills the surface) */
 function hubRect(){
   if(!hubOn())return null;const r=HUB.el.getBoundingClientRect(),b=board.getBoundingClientRect();
