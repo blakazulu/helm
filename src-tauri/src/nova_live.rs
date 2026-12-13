@@ -186,10 +186,22 @@ pub(crate) fn bidi_control(c: char) -> bool {
     matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' | '\u{2028}' | '\u{2029}')
 }
 
-/// Characters that draw nothing and may hide text: tag characters (which can spell out hidden
-/// ASCII) and variation selectors.
+/// Characters that draw nothing and are dropped wherever web text or a query is cleaned: tag
+/// characters (which can spell out hidden ASCII), variation selectors, the soft hyphen, the
+/// combining grapheme joiner and the Hangul fillers.
 pub(crate) fn hidden_mark(c: char) -> bool {
-    matches!(c, '\u{E0000}'..='\u{E007F}' | '\u{FE00}'..='\u{FE0F}' | '\u{E0100}'..='\u{E01EF}')
+    matches!(
+        c,
+        '\u{E0000}'..='\u{E007F}'
+            | '\u{FE00}'..='\u{FE0F}'
+            | '\u{E0100}'..='\u{E01EF}'
+            | '\u{00AD}'
+            | '\u{034F}'
+            | '\u{115F}'
+            | '\u{1160}'
+            | '\u{3164}'
+            | '\u{FFA0}'
+    )
 }
 
 /// Invisible format characters (Unicode's Cf and the zero-width ones) other than `hidden_mark`
@@ -218,14 +230,14 @@ pub(crate) fn invisible(c: char) -> bool {
     ) || hidden_mark(c)
 }
 
-/// Web text as the card may show it: tag characters and variation selectors are dropped; control,
-/// bidi control and other invisible characters become spaces; the ends are trimmed, and it is cut
-/// to `n` characters.
+/// Web text as the card may show it: `hidden_mark` characters are dropped; control, bidi control
+/// and other invisible characters become spaces, except the zero-width non-joiner, which Persian
+/// and other scripts need inside words; the ends are trimmed, and it is cut to `n` characters.
 pub(crate) fn clean_text(s: &str, n: usize) -> String {
     let t: String = s
         .chars()
         .filter(|c| !hidden_mark(*c))
-        .map(|c| if c.is_control() || bidi_control(c) || invisible(c) { ' ' } else { c })
+        .map(|c| if c != '\u{200C}' && (c.is_control() || bidi_control(c) || invisible(c)) { ' ' } else { c })
         .collect();
     t.trim().chars().take(n).collect::<String>().trim_end().to_string()
 }
@@ -852,7 +864,10 @@ mod tests {
     fn clean_text_drops_tag_characters_and_spaces_invisible_ones() {
         let tagged: String = "hidden".chars().map(|c| char::from_u32(0xE0000 + c as u32).unwrap()).collect();
         assert_eq!(clean_text(&format!("A{tagged}\u{E0001}B"), 100), "AB");
-        assert_eq!(clean_text("a\u{200B}b\u{FEFF}c\u{00AD}d\u{2060}e", 100), "a b c d e");
+        assert_eq!(clean_text("a\u{200B}b\u{FEFF}c\u{2060}d", 100), "a b c d");
         assert_eq!(clean_text("x\u{FE0F}y\u{E0100}z", 100), "xyz");
+        // a soft hyphen and fillers are dropped, a Persian word keeps its non-joiner
+        assert_eq!(clean_text("co\u{00AD}op a\u{034F}b\u{3164}c", 100), "coop abc");
+        assert_eq!(clean_text("می\u{200C}خواهم", 100), "می\u{200C}خواهم");
     }
 }

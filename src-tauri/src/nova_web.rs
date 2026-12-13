@@ -26,7 +26,7 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::nova;
-use crate::nova_live::{GROUND_TITLE, bidi_control, clean_text, invisible, web_uri};
+use crate::nova_live::{GROUND_TITLE, bidi_control, clean_text, hidden_mark, invisible, web_uri};
 
 /// Tavily's usage endpoint (the key's and the account's credits this billing cycle).
 pub const USAGE_URL: &str = "https://api.tavily.com/usage";
@@ -58,8 +58,11 @@ const BODY_MAX: u64 = 512 * 1024;
 const QUERY_LINES: usize = 3;
 /// A run of this many key characters that looks like a code is a code or a key, never sent.
 const TOKEN_RUN: usize = 32;
-/// More separators than this in such a run make it words or a web path, not a code.
+/// With at most this many separators, any letter and digit mix in such a run makes it a code.
 const TOKEN_SEPS: usize = 2;
+/// Characters in pieces that mix letters and digits that make such a run a code, whatever its
+/// separators.
+const TOKEN_MIXED: usize = 16;
 
 /// The month's credits as Tavily reports them: the account's plan numbers, else the key's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -252,9 +255,10 @@ impl Gate {
 
 // ---- the search -------------------------------------------------------------------------------
 
-/// Whether `s[i..]` starts a word (start of text, or after a character that is not a letter or digit).
+/// Whether `s[i..]` starts a word for the secret checks: start of text, or after a character that
+/// is not an ASCII letter or digit (so a Hebrew letter glued to `tvly-` does not hide it).
 fn word_start(s: &str, i: usize) -> bool {
-    s[..i].chars().next_back().is_none_or(|c| !c.is_alphanumeric())
+    s[..i].chars().next_back().is_none_or(|c| !c.is_ascii_alphanumeric())
 }
 
 /// Whether `p` starts a word anywhere in `s`.
@@ -280,12 +284,13 @@ fn drive_path(s: &str) -> bool {
     })
 }
 
-/// `%NAME%`, a Windows environment reference (`%USERPROFILE%`).
+/// `%NAME%`, a Windows environment reference (`%USERPROFILE%`): a name of 3 or more letters, digits
+/// and `_` starting with a letter or `_`, so percent-encoding (`%D7%A9`, two hex digits) is not one.
 fn env_ref(s: &str) -> bool {
     s.match_indices('%').any(|(i, _)| {
         let rest = &s[i + 1..];
         let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
-        name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && rest[name.len()..].starts_with('%')
+        name.len() >= 3 && name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_') && rest[name.len()..].starts_with('%')
     })
 }
 
@@ -347,16 +352,41 @@ fn email(s: &str) -> bool {
     })
 }
 
-/// A run of `TOKEN_RUN` or more key characters that looks like a code: letters and digits mixed,
-/// or hex only, or base64's `+` / `=`, with at most `TOKEN_SEPS` of `-`, `_` and `/` (so long
-/// hyphenated words and ordinary web paths are not codes).
+/// A UUID (8-4-4-4-12 hex digits) anywhere in `s`.
+fn uuid(s: &str) -> bool {
+    s.split(|c: char| !(c.is_ascii_hexdigit() || c == '-')).any(|run| {
+        let parts: Vec<&str> = run.split('-').collect();
+        parts.windows(5).any(|w| w.iter().map(|p| p.len()).eq([8, 4, 4, 4, 12]))
+    })
+}
+
+/// A run of `TOKEN_RUN` or more key characters that looks like a code, judged by its mix of
+/// letters and digits rather than its separators (`-`, `_`, `/`):
+/// - its pieces between separators that mix letters and digits hold `TOKEN_MIXED` or more
+///   characters (random tokens, base64url, however many separators they have);
+/// - or, with digits in it, it is hex but for its separators;
+/// - or, with at most `TOKEN_SEPS` separators, it mixes letters and digits, is hex, or has
+///   base64's `+` / `=`.
+///
+/// Hyphenated words (no digits) and web paths whose pieces are words or numbers are not codes.
 fn long_code(s: &str) -> bool {
     s.split(|c: char| !key_char(c)).any(|run| {
-        let seps = run.chars().filter(|c| matches!(c, '-' | '_' | '/')).count();
+        if run.chars().count() < TOKEN_RUN {
+            return false;
+        }
+        let sep = |c: char| matches!(c, '-' | '_' | '/');
+        let seps = run.chars().filter(|c| sep(*c)).count();
         let alpha = run.chars().any(|c| c.is_ascii_alphabetic());
         let digit = run.chars().any(|c| c.is_ascii_digit());
-        let hex = run.chars().all(|c| c.is_ascii_hexdigit());
-        run.chars().count() >= TOKEN_RUN && seps <= TOKEN_SEPS && ((alpha && digit) || hex || run.contains(['+', '=']))
+        let hex = run.chars().filter(|c| !sep(*c)).all(|c| c.is_ascii_hexdigit());
+        let mixed: usize = run
+            .split(sep)
+            .filter(|p| p.chars().any(|c| c.is_ascii_alphabetic()) && p.chars().any(|c| c.is_ascii_digit()))
+            .map(str::len)
+            .sum();
+        mixed >= TOKEN_MIXED
+            || (hex && digit)
+            || (seps <= TOKEN_SEPS && ((alpha && digit) || hex || run.contains(['+', '='])))
     })
 }
 
@@ -378,7 +408,8 @@ fn private_text(s: &str) -> bool {
         || prefix_then(s, "AQ.", 20)
         || prefix_then(s, "sk-", 16)
         || slack(s)
-        || aws_key(s);
+        || aws_key(s)
+        || uuid(s);
     path || keyish || env_assign(s) || secret_label(&low) || userinfo(s) || email(s) || long_code(s)
 }
 
@@ -419,13 +450,14 @@ fn collapse(s: &str) -> String {
     s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// The query as it may leave Helm: fullwidth letters folded to ASCII; control, bidi and invisible
-/// characters (zero-width, format, tag characters, variation selectors) become spaces; whitespace
-/// collapses; cut to `QUERY_MAX` characters. `EQUERY` (fixed, never any of the text) for an empty
+/// The query as it may leave Helm: fullwidth letters folded to ASCII; `hidden_mark` characters
+/// (tags, variation selectors, soft hyphen, fillers) dropped; control, bidi and other invisible
+/// characters (zero-width, format) become spaces; whitespace collapses; cut to `QUERY_MAX`
+/// characters. `EQUERY` (fixed, never any of the text) for an empty
 /// query, more than `QUERY_LINES` lines, a path, key-like text, a secret, a user name in a web
 /// address, an email address or a long code (W4). The checks also read the query with the
-/// invisible characters taken out and tag characters read as the ASCII they spell, so a key split
-/// or hidden by them is still seen.
+/// invisible characters and bidi marks taken out and tag characters read as the ASCII they spell,
+/// so a key split or hidden by them is still seen.
 pub fn query_ok(raw: &str) -> Result<String, &'static str> {
     if line_count(raw) > QUERY_LINES {
         return Err("EQUERY");
@@ -433,6 +465,7 @@ pub fn query_ok(raw: &str) -> Result<String, &'static str> {
     let spaced: String = raw
         .chars()
         .map(fold_wide)
+        .filter(|c| !hidden_mark(*c))
         .map(|c| if c.is_control() || bidi_control(c) || invisible(c) { ' ' } else { c })
         .collect();
     let q = collapse(&spaced);
@@ -441,8 +474,8 @@ pub fn query_ok(raw: &str) -> Result<String, &'static str> {
         .map(fold_wide)
         .filter_map(|c| match c {
             '\u{E0020}'..='\u{E007E}' => char::from_u32(c as u32 - 0xE0000),
-            c if invisible(c) => None,
-            c if c.is_control() || bidi_control(c) => Some(' '),
+            c if invisible(c) || bidi_control(c) => None,
+            c if c.is_control() => Some(' '),
             c => Some(c),
         })
         .collect();
@@ -869,6 +902,15 @@ mod tests {
             zwsp_token,
             "ｔｖｌｙ-abc".into(),
             "ＡＩｚａSyA1b2".into(),
+            // bidi marks inside a key, a Hebrew letter glued to it, fillers and joiners
+            "tvly\u{200E}-abc123".into(),
+            format!("{}\u{200F}{}", "0123456789abcdef".repeat(2), "0123456789abcdef".repeat(2)),
+            "\u{05E9}tvly-abc".into(),
+            "tvly\u{3164}-abc".into(),
+            "tvly\u{034F}-abc".into(),
+            // a UUID and a base64url token with several separators
+            "550e8400-e29b-41d4-a716-446655440000".into(),
+            "id aB3dE-fG7h_iJ9kL-mN1oP_qR5sT-uV8wX".into(),
         ];
         for q in &bad {
             assert_eq!(query_ok(q), Err("EQUERY"), "{q:?}");
@@ -887,6 +929,8 @@ mod tests {
             "https://news.example.com/2026/12/11/rust-2-0-is-announced-today-for-everyone",
             "rust 1.85 release notes",
             "100% of 50% off",
+            "%D7%A9%D7%9C%D7%95%D7%9D news",
+            "state-of-the-art-machine-learning-models",
         ] {
             assert_eq!(query_ok(good).as_deref(), Ok(good), "{good:?}");
         }
@@ -895,6 +939,7 @@ mod tests {
         assert_eq!(query_ok("  rust\u{202E}  news\u{7}x "), Ok("rust news x".into()));
         assert_eq!(query_ok("rust\u{200B}news\u{FE0F}"), Ok("rust news".into()));
         assert_eq!(query_ok("ｒｕｓｔ news"), Ok("rust news".into()));
+        assert_eq!(query_ok("soft\u{00AD}ware news"), Ok("software news".into()));
         // cut to 200
         let long = "weathers ".repeat(56);
         let q = query_ok(&long).unwrap();
@@ -919,11 +964,18 @@ mod tests {
         let day = Mutex::new(PER_DAY - 3);
         let api = Slow(Default::default());
         let now = Instant::now();
+        // every search reads its key at the same moment, after the first cap check: only the
+        // second check, under the lock with the counting, keeps the day cap
+        let together = std::sync::Barrier::new(6);
+        let key_together = || {
+            together.wait();
+            key()
+        };
         let outs: Vec<&'static str> = std::thread::scope(|sc| {
             let hs: Vec<_> = (0..6)
                 .map(|_| {
                     sc.spawn(|| {
-                        let d = web_search_with(false, true, key, &caps, || *day.lock().unwrap(), || *day.lock().unwrap() += 1, now, &api, &ask("rust news"));
+                        let d = web_search_with(false, true, key_together, &caps, || *day.lock().unwrap(), || *day.lock().unwrap() += 1, now, &api, &ask("rust news"));
                         d.outcome
                     })
                 })
