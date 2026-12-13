@@ -85,6 +85,7 @@ script/380-clone-from-github-round-45-c.js
 script/390-keys-app-bigger-app-smaller-app-size0-ap.js
 script/400-sidebar-resize-rail-of-projects.js
 script/405-the-fleet-deck.js
+script/406-the-fleet-deck-drawer.js
 script/410-git-changes-popover.js
 script/420-remote-status-round-13.js
 script/430-claude-popover.js

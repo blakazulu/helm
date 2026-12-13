@@ -115,7 +115,15 @@ function entryLi(en){
          a terminal elsewhere would run as commands) */
       dt.setData('text/plain',its.length>1?its.map(x=>'"'+x.path+'"').join(' '):en.path);dt.effectAllowed='copyMove';sideDrag={path:en.path,dir:en.dir,items:its};if(en.dir)app.classList.add('armed');});
     li.appendChild(row);
-    if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
+    if(en.dir&&DECK?.on){
+      /* the Fleet Deck's drawer: a folder steps in (one level at a time, no sub-list); the second click of a double-click
+         and any click just after a step do nothing, so what slid under the pointer never opens */
+      /* keys: side.open */
+      const step=()=>deckStepInto(en.path,'click');
+      row.addEventListener('click',e=>{if(e.detail>1||deckGuarded())return;if(selClick(e,en.path))return;step();});
+      row.addEventListener('keydown',e=>{if(dialogOpen||renaming)return;if((e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();step();}});
+      row._open=()=>deckStepInto(en.path,'reveal');row._close=()=>null;
+    } else if(en.dir){const sub=document.createElement('ul');sub.hidden=true;li.appendChild(sub);
       /* a folder listed before and opened again is brought up to date (patched, not listed from scratch) */
       const toggle=async()=>{const open=sub.hidden;sub.hidden=!open;row.classList.toggle('open',open);watchSoon();if(!open)selDrop(en.path,true);
         if(open&&!sub.dataset.loaded){sub.dataset.loaded='1';await renderDir(en.path,sub);updateBadges();}
@@ -128,8 +136,8 @@ function entryLi(en){
       /* click peeks, double-click pins to the board; the click waits a beat so a double-click never flashes a peek */
       /* keys: file.peek file.window side.open */
       let clickT=0;
-      row.addEventListener('click',e=>{if(e.detail>1)return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
-      row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey)return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
+      row.addEventListener('click',e=>{if(e.detail>1||(DECK?.on&&deckGuarded()))return;clearTimeout(clickT);if(selClick(e,en.path))return;selectRow(en.path);clickT=setTimeout(()=>{if(row.isConnected)openPeek(en.path);},220);});
+      row.addEventListener('dblclick',e=>{e.stopPropagation();clearTimeout(clickT);if(e.ctrlKey||e.shiftKey||(DECK?.on&&deckGuarded()))return;selectRow(en.path);if(peek&&peek.path===en.path)closePeek(true);openFileTile(en.path);});
       row.addEventListener('keydown',e=>{if(dialogOpen)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();if(!isSel(en.path))selectRow(en.path);openPeek(en.path);}});
     }
     return li;

@@ -192,6 +192,7 @@
       { "file": "script/390-keys-app-bigger-app-smaller-app-size0-ap.js", "tags": ["@hotkeys", "@windows", "@cockpit"] },
       { "file": "script/400-sidebar-resize-rail-of-projects.js", "tags": ["@rail"] },
       { "file": "script/405-the-fleet-deck.js", "tags": ["@sidebar", "@rail"] },
+      { "file": "script/406-the-fleet-deck-drawer.js", "tags": ["@sidebar", "@clipboard"] },
       { "file": "script/410-git-changes-popover.js", "tags": ["@rail", "@git"] },
       { "file": "script/420-remote-status-round-13.js", "tags": ["@remote", "@sidebar"] },
       { "file": "script/430-claude-popover.js", "tags": ["@rail"] },

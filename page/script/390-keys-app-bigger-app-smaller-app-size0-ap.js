@@ -54,6 +54,8 @@ const HK_RUN={
     document.querySelector('.ck-tabs [data-v=servers]')?.focus({preventScroll:true});},
   /* keys: side.focus-list */
   'side.focus-list':()=>hkSideList(),
+  /* the Fleet Deck's Back and Forward (part 406); nothing with the old tree */
+  'side.back':()=>{if(DECK?.on)deckBack();},'side.forward':()=>{if(DECK?.on)deckForward();},
   /* keys: win.talk */
   'win.talk':()=>IN_TAURI?hkOn(t=>{if(t.kind!=='agent'){toast('Talk works in a Claude window');return;}
     if(!t.mic||t.state==='dead'){toast('Talk is not ready in this window yet');return;}if(t.mz)jump(t,true);micClick(t);}):toast('Talk to Claude needs the Helm app'),

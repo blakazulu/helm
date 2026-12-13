@@ -85,5 +85,28 @@
 .cd-txt{flex:1;min-width:0;display:flex;flex-direction:column;text-align:left}
 .cd-txt b{font-size:calc(12.5px*var(--q));font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cd-sub{font-size:calc(11px*var(--q));color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-@media (prefers-reduced-motion:reduce){.deck-view{transition:opacity 220ms ease}.deck-view.off-l,.deck-view.off-r{transform:none}
+/* the drawer (one project, one folder level in #tree) */
+.crumb-bar{display:flex;align-items:center;gap:8px;padding:4px 4px 10px;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:10px;flex:none;min-width:0}
+.back-btn{border:0;background:rgba(255,255,255,.08);color:var(--text);border-radius:8px;height:calc(26px*var(--q));padding:0 8px;font:600 calc(12px*var(--q)) var(--ui);cursor:pointer;display:inline-flex;align-items:center;gap:4px;flex:none;transition:background 120ms ease}
+.back-btn:hover{background:rgba(255,255,255,.15)}
+.back-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.crumb-path{font:600 calc(12.5px*var(--q)) var(--mono);color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.crumb-path .crumb-seg{cursor:pointer;border-radius:4px}
+.crumb-path .crumb-seg:not(:last-child):hover{text-decoration:underline}
+.crumb-path .crumb-sep{color:var(--faint);margin:0 1px}
+.chg-strip{background:rgba(255,159,10,.08);border:1px solid rgba(255,159,10,.22);border-radius:12px;padding:8px 9px;margin-bottom:10px;flex:none}
+.chg-strip[hidden]{display:none}
+.chg-strip-h{font-size:calc(10.5px*var(--q));font-weight:700;color:var(--orange,#FF9F0A);letter-spacing:.04em;text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between}
+.chg-chips{display:flex;flex-wrap:wrap;gap:5px;max-height:calc(88px*var(--q));overflow:auto}
+.chg-file-chip{font:500 calc(11.5px*var(--q)) var(--mono);color:var(--text);background:rgba(255,255,255,.08);border-radius:7px;padding:3px 7px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;border:0;max-width:100%;transition:background 120ms ease,transform 100ms ease}
+.chg-file-chip .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.chg-file-chip:hover{background:rgba(255,255,255,.16);transform:translateY(-1px)}
+.chg-file-chip .st{font-weight:700;flex:none}
+.chg-file-chip .st-m{color:var(--yellow,#FFD60A)}.chg-file-chip .st-a,.chg-file-chip .st-q{color:var(--green,#30D158)}.chg-file-chip .st-d{color:var(--red,#FF453A)}
+.chg-file-chip.chg-more{color:var(--dim)}
+#view-drawer .deck-lbl{flex:none}
+#view-drawer #tree{padding:0 0 12px;min-height:0;overscroll-behavior:contain}
+#view-drawer #tree .row{border-radius:9px;min-height:calc(32px*var(--q))}
+#view-drawer #tree .row.dir .caret{transform:none}
+@media (prefers-reduced-motion:reduce){.chg-file-chip:hover{transform:none}.deck-view{transition:opacity 220ms ease}.deck-view.off-l,.deck-view.off-r{transform:none}
   .deck-list .row.pcard,.deck-list .row.pcard:hover,.deck-list .row.pcard:active{transform:none}}

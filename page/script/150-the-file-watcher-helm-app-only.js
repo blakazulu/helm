@@ -58,12 +58,15 @@ function updateBadges(glow){
   const ns=FS.sep,perDir=new Map(),glowDirs=new Set();
   const up=(p,fn)=>{let i=p.lastIndexOf(ns);while(i>0){p=p.slice(0,i);fn(p);i=p.lastIndexOf(ns);}};
   for(const k of CHG.keys())up(k,d=>perDir.set(d,(perDir.get(d)||0)+1));
+  /* the Fleet Deck's drawer: a folder's summary by kind ("2 M", "1 A"; ? for new files), counted in the same walk */
+  const deck=!!DECK?.on,kinds=deck?new Map():null,SUM={M:'M',A:'A',D:'D',U:'?'};
+  if(deck)for(const [k,o] of CHG){const L=SUM[o.st]||'M';up(k,d=>{let m=kinds.get(d);if(!m)kinds.set(d,m={});m[L]=(m[L]||0)+1;});}
   const gl=glow?new Set([...glow].map(p=>FS.norm(p))):null;let bn=0;
   if(gl)for(const g of gl)up(g,d=>glowDirs.add(d));
   document.querySelectorAll('#tree .row,#deck-list .row.file').forEach(row=>{
     const k=FS.norm(row.dataset.path),dir=row.classList.contains('dir'),o=CHG.get(k),repo=dir&&REPOS.get(k);
     const inside=dir?perDir.get(k)||0:0;
-    const st=dir?(inside?(repo?String(inside):'•'):''):o?(o.st==='A'?'U':o.st):'';if(repo)bn=Math.max(bn,st.length);
+    const st=dir?(inside?(repo?String(inside):deck&&kinds.get(k)?Object.entries(kinds.get(k)).map(([L,n])=>n+' '+L).join(' '):'•'):''):o?(o.st==='A'?'U':o.st):'';if(repo)bn=Math.max(bn,st.length);
     row.classList.toggle('repo',!!repo);const br=row.querySelector('.br');br.textContent=repo?repo.branch:'';br.title=repo?'Git project, branch '+repo.branch:'';
     row.classList.toggle('chg',!dir&&!!st);row.classList.toggle('new',st==='U');row.classList.toggle('gone',st==='D');row.classList.toggle('has-chg',dir&&!!st);
     row.querySelector('.badge').textContent=st;row.querySelector('.badge').title=repo&&inside?inside+' changed files':'';

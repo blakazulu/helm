@@ -26,7 +26,7 @@ function deckBuild(){
   stage.innerHTML='<div class="deck-view" id="view-deck" role="region" aria-label="Projects"><div class="deck-meta"><span class="dm-n">Projects</span></div><ul class="deck-list" id="deck-list" role="list" aria-label="Projects" tabindex="-1"></ul></div>'
     +'<div class="deck-view off-r" id="view-drawer" role="region" aria-label="Project" inert><div class="crumb-bar"><button class="back-btn" type="button"></button><div class="crumb-path"></div></div><div class="chg-strip" hidden></div><div class="deck-lbl">Browse folder</div></div>';
   DECK.el={head,pill,stage,list:stage.querySelector('#deck-list'),vDeck:stage.querySelector('#view-deck'),vDrawer:stage.querySelector('#view-drawer'),meta:stage.querySelector('.deck-meta')};
-  deckWire();return DECK.el;
+  deckWire();deckDrawerWire();return DECK.el;
 }
 /* moves an element into the deck, remembering where it was (deckUnmount puts it back) */
 function deckMove(el,to,before){if(!el)return;DECK.moved.push([el,el.parentNode,el.nextSibling]);to.insertBefore(el,before||null);}
@@ -46,11 +46,13 @@ function deckMount(){
   $('#tree').innerHTML='';DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];
   E.vDeck.classList.remove('off-l');E.vDeck.inert=false;E.vDrawer.classList.add('off-r');E.vDrawer.inert=true;
   deckHeadPaint();deckFootPaint();deckLoad();
+  /* back where it was left: the drawer's project and level (a folder gone since falls back to the project, a project gone to the cards) */
+  deckRestore();
   log.info('deck','on',{});
 }
 function deckUnmount(){
   const E=DECK.el,cd=$('#claude-drop');if(!E)return;
-  deckPing(null);DECK.on=false;
+  deckPing(null);DECK.on=false;DECK.restored=false;
   for(let i=DECK.moved.length-1;i>=0;i--){const [el,par,next]=DECK.moved[i];par.insertBefore(el,next&&next.parentNode===par?next:null);}
   DECK.moved=[];E.head.remove();E.stage.remove();sideFull.classList.remove('deck');
   if(DECK.cdHtml)cd.innerHTML=DECK.cdHtml;
@@ -152,7 +154,7 @@ function deckPaint(){
       const nl=row.querySelector('.pcard-name');if(r)rmMarks(nl,r);else nl.querySelector(':scope>.rmk')?.remove();}
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
   const n=all.length,dm=DECK.el.meta.querySelector('.dm-n'),t='Projects · '+n;if(dm.textContent!==t)dm.textContent=t;
-  paintSel();deckFootPaint();deckHeadPaint();
+  paintSel();deckFootPaint();deckHeadPaint();if(DECK.view==='drawer')deckStripPaint();
 }
 function deckHeadPaint(){if(!DECK.el)return;const b=DECK.el.pill.querySelector('bdi');if(b.textContent!==rootPath)b.textContent=rootPath;}
 /* the Claude dock's subtitle: the last list's session count (never a fetch of its own) and the key of what a click does (Q14) */
@@ -180,10 +182,11 @@ function deckWire(){
     if(e.target.closest('[data-svk]'))return;
     const qa=e.target.closest('.qa-btn');
     if(qa){e.stopPropagation();if(qa.classList.contains('cl'))openAgent(top);else createTerm({cwd:top,x:40+tiles.length*28,y:56+tiles.length*28,link:front,type:REAL?null:'ls'});return;}
+    if(e.detail>1||deckGuarded())return;
     if(selClick(e,top))return;
     deckCardClick(c,e);});
   ul.addEventListener('keydown',e=>{if(dialogOpen||renaming)return;const c=e.target.closest?.('.pcard');
-    if(c&&(e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();if(!isSel(c.dataset.path))selectRow(c.dataset.path);deckCardClick(c,e);}});
+    if(c&&(e.key==='Enter'||e.key===' ')&&!e.ctrlKey&&!e.altKey){e.preventDefault();deckCardClick(c,e);}});
   ul.addEventListener('keydown',sideNavKey);
   ul.addEventListener('contextmenu',sideCtxMenu);
   /* a card drags as a row does (the selection, or the card alone) */
@@ -206,13 +209,18 @@ function deckWire(){
   $('#root-in').addEventListener('blur',()=>{if(DECK.on)setTimeout(()=>{if(document.activeElement!==$('#root-in'))edit(false);},0);});
 }
 /* a new root: the deck starts over at its cards */
+/* once a run: the drawer as it was left, when its project is under the sidebar's folder (the app's real root comes after the mount) */
+function deckRestore(){
+  const was=SIDE.deck;if(DECK.restored||!DECK.on||was?.view!=='drawer'||!was.top||!rootPath||!within(was.top,rootPath)||isRoot(was.top))return;
+  DECK.restored=true;FS.list(was.top).then(()=>{if(DECK.on&&DECK.view==='deck'&&!DECK.top)deckStep(was.top,was.sub||'','restore');},()=>{});
+}
 function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];DECK.ents=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
-  $('#tree').innerHTML='';delete $('#tree').dataset.dir;deckHeadPaint();deckLoad();}
+  $('#tree').innerHTML='';delete $('#tree').dataset.dir;deckHeadPaint();deckLoad();deckRestore();}
 /* which view shows: the deck (cards) or the drawer; the hidden one is inert */
 function deckViewSet(v,instant){const E=DECK.el;DECK.view=v;if(!E)return;
   for(const el of [E.vDeck,E.vDrawer])if(instant)el.style.transition='none';
   E.vDeck.classList.toggle('off-l',v!=='deck');E.vDeck.inert=v!=='deck';E.vDrawer.classList.toggle('off-r',v!=='drawer');E.vDrawer.inert=v!=='drawer';
   if(instant){void E.stage.offsetWidth;for(const el of [E.vDeck,E.vDrawer])el.style.transition='';}}
-/* a plain click or Enter on a card */
-function deckCardClick(c){selectRow(c.dataset.path);}
+/* a plain click or Enter on a card: its drawer, at the project's root */
+function deckCardClick(c){deckStep(c.dataset.path,'','click');}
 deckApply();
