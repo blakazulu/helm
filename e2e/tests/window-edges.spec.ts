@@ -179,6 +179,9 @@ const bufferHas = (page: Page, i: number, s: string) =>
 
 bodies.push(['the orange light minimizes into the bar; the bar button brings the window back to the same place and size', async (page, errors, w) => {
   await ready(page, w);
+  // the demo's docked bar holds its pills too: a wider board keeps every window's button in the wing (none behind "+N")
+  const vp = page.viewportSize();
+  if (w === 'demo') await page.setViewportSize({ width: 1600, height: 900 });
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   const host = await placed(page, 60, 60, 520, 320);
   const i = await placed(page, 420, 220, 560, 340);
@@ -220,6 +223,7 @@ bodies.push(['the orange light minimizes into the bar; the bar button brings the
   await expect.poll(() => js(page, `tiles[${i}].el.getAnimations().filter(a=>a.constructor===Animation).length`)).toBe(0);
   expect(await js(page, `!tiles[${i}].mz&&getComputedStyle(tiles[${i}].el).display`)).toBe('flex');
   expect(await rect(page, i)).toEqual(before);
+  if (w === 'demo' && vp) await page.setViewportSize(vp);
   expect(errors).toEqual([]);
 }]);
 

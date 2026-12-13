@@ -1,0 +1,61 @@
+/* ---- the Nova hub (round 73 C, mockups/round73/c-nova-hub.html): the bar, Nova and her chips as one dock on the
+   board's bottom edge. Sizes are the mockup's, scaled by --k as the bar's own buttons are. The floating bar keeps
+   every .strip rule: the docked one is #strip.in-hub. ---- */
+.hubdock{position:absolute;left:50%;bottom:0;translate:-50% 0;z-index:25;height:calc(54px*var(--k));width:max-content;max-width:calc(100% - 16px);
+  display:grid;grid-template-columns:minmax(0,1fr) calc(104px*var(--k)) minmax(0,1fr);align-items:center;gap:2px;padding:0 8px 0 4px;
+  border-radius:16px 16px 0 0;background:rgba(26,26,34,.72);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 -10px 40px rgba(0,0,0,.35)}
+.hubdock[hidden]{display:none}
+html.lite .hubdock{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(32,32,40,.95)}
+.hubdock .wing{display:flex;align-items:center;gap:2px;justify-content:flex-end;min-width:0}
+.hubdock .wing.r{justify-content:flex-start;gap:3px}
+.hubdock .gap{width:calc(104px*var(--k));flex:none}
+/* Nova off: no hub, the windows wing alone, centered */
+.hubdock.no-nova{grid-template-columns:auto;padding:0 8px 0 4px}
+.hubdock.no-nova .gap,.hubdock.no-nova .wing.r{display:none}
+/* the windows wing: today's bar, flat inside the dock (no glass of its own, no resize edges) */
+#strip.in-hub{position:relative;left:auto;bottom:auto;translate:none;flex-wrap:nowrap;width:auto;z-index:auto;background:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;
+  padding:0;border-radius:0;flex:none;max-width:none;min-width:0;overflow:hidden}
+html.lite #strip.in-hub{background:none}
+#strip.in-hub .rs,#strip.in-hub .rc{display:none}
+#strip.in-hub .items{flex:none;flex-wrap:nowrap;overflow:hidden;align-self:center}
+#strip.in-hub .handle{height:calc(30px*var(--k));align-self:center;margin:0 6px 0 2px;cursor:grab}
+/* the hub: Nova's round glass button rising over the dock's top edge */
+.hubdock .hub{position:absolute;left:50%;bottom:calc(7px*var(--k));width:calc(80px*var(--k));height:calc(80px*var(--k));margin-left:calc(-40px*var(--k));
+  border-radius:50%;border:0;padding:0;cursor:pointer;
+  background:radial-gradient(circle at 50% 45%,rgba(255,200,60,.09),rgba(26,26,34,.94) 62%);backdrop-filter:blur(30px);-webkit-backdrop-filter:blur(30px);
+  box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px rgba(255,200,60,.26),0 -6px 26px rgba(0,0,0,.4);transition:box-shadow 220ms var(--out)}
+.hubdock .hub[hidden]{display:none}
+.hubdock .hub:hover{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1px rgba(255,200,60,.55),0 0 26px rgba(255,200,60,.22)}
+.hubdock .hub:focus-visible{outline:2px solid var(--blue);outline-offset:3px}
+html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
+.hubdock .hub canvas{position:absolute;inset:calc(-8px*var(--k));width:calc(96px*var(--k));height:calc(96px*var(--k));pointer-events:none;transition:opacity 260ms var(--out)}
+.hubdock .hub.out canvas,.hubdock .hub.nova-out canvas{opacity:0}
+.hubdock .hub.out{box-shadow:inset 0 1px 0 var(--edge),0 0 0 1.5px rgba(255,69,58,.8),0 0 20px rgba(255,69,58,.4)}
+.hubdock .hub .hl{position:absolute;left:50%;bottom:-1px;translate:-50% 0;font:700 calc(8.5px*var(--k)) var(--ui);letter-spacing:.14em;color:var(--gold,#FFC83C);opacity:0;transition:opacity 200ms;pointer-events:none}
+.hubdock .hub.out .hl,.hubdock .hub.nova-out .hl{opacity:.9}
+/* the windows wing's order (the DOM keeps the floating bar's): grip, summary, the window buttons, "+N", the demo's
+   cockpit pills, a separator, a background clone, Files, Layouts and Drift (icons, their names in the tooltip) */
+#strip.in-hub .handle{order:0}
+#strip.in-hub .items{order:1}
+#strip.in-hub .hub-over{order:2}
+#strip.in-hub .ck-pills{order:3}
+#strip.in-hub .hub-sep{order:4;display:block;width:1px;height:calc(18px*var(--k));margin:0 4px;background:var(--hair);flex:none}
+#strip.in-hub .clone-btn{order:5}
+#strip.in-hub #files-btn{order:6}
+#strip.in-hub .lay-btn{order:7}
+#strip.in-hub .drift-btn{order:8;font-size:0;gap:0;padding:0 calc(9px*var(--ss))}
+.strip .hub-sep,.strip .lay-btn{display:none}
+#strip.in-hub .lay-btn{display:flex}
+.strip .hub-over[hidden],#strip.in-hub .lay-btn[hidden]{display:none}
+.strip .lay-btn{padding:0 calc(9px*var(--ss))}
+.strip .lay-btn svg{width:calc(13px*var(--k)*var(--ss));height:calc(13px*var(--k)*var(--ss))}
+.strip .hub-over{font:600 calc(11px*var(--k)*var(--ss)) var(--mono)}
+/* no room: the window buttons show their glyph only (the name is in the tooltip), the summary goes */
+#strip.in-hub.short .items .sum,#strip.in-hub.short .items button>span:last-child{display:none}
+/* the demo's cockpit pills keep their dot or icon and number (their names are in the tooltips) */
+#strip.in-hub.short .ck-pills .ck-pill{font-size:0;gap:calc(5px*var(--ss));padding:0 calc(8px*var(--ss))}
+/* the overflow's hidden buttons (the bar's own display rule would show them) */
+#strip.in-hub .items button[hidden]{display:none}
+/* docked, room under the lowest window for the dock when the board scrolls (boardPad) */
+.board-pad{position:absolute;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden}

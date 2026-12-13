@@ -134,8 +134,8 @@ test.describe("a Claude session's window comes back where it was (demo)", { tag:
     await js(page, `(${a}.el.querySelector('.l-max').click(),${a}.el.querySelector('.l-max').click(),1)`);
     expect(await kept(page, S0)).toEqual(place);
     await close(page, a);
-    // back on the big board, then shrunk while it is open
-    await page.setViewportSize({ width: 1280, height: 800 });
+    // back on a big board (tall enough for it above the docked bar), then shrunk while it is open
+    await page.setViewportSize({ width: 1280, height: 900 });
     expect(await read(page, await open(page, S0))).toEqual(place);
     await page.setViewportSize({ width: 900, height: 600 });
     await expect.poll(() => js(page, fits)).toBe(true);

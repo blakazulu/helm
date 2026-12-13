@@ -34,7 +34,7 @@ async function applySettings(save){
   document.documentElement.classList.toggle('lite',!!SET.lite);
   document.documentElement.dataset.flow=FLOW_OPTS.some(o=>o.id===SET.flow)?SET.flow:'smooth';
   if(DR?.on)drSize();
-  novaApply();
+  novaApply();hubApply();hubLabel();
   if(IN_TAURI)frameEffects();
   log.setDetailed(SET.detailedLogs);
   if(save)store.set('canvas-terminal-settings',SET);

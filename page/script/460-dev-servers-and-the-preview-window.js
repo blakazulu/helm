@@ -461,7 +461,7 @@ const SV_HMR=/^(Vite|Next\.js|Astro|SvelteKit|Angular|webpack)\b/;
 /* what a page's own load writes (logs, a database) lands within this long of the load and is never a save */
 const SV_QUIET=1500;
 function openPreview(o={}){
-  const W=board.clientWidth,H=board.clientHeight,n=svPreviews().length,top=o.top||null;
+  const W=board.clientWidth,H=boardH(),n=svPreviews().length,top=o.top||null;
   const w=Math.max(360,Math.min(1040,W-40)),h=Math.max(260,Math.min(660,H-70));
   const t=makeWindow({kind:'preview',title:top?baseName(top):'Preview',sub:o.url||'',color:top?pathColor(top):'#0A84FF',x:Math.max(0,(W-w)/2+n*26),y:Math.max(0,(H-h)/2-24+n*26),w,h});
   t.label='Preview'+(top?' · '+baseName(top):'');t.pvTop=top;

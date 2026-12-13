@@ -2,7 +2,7 @@
 function renderStrip(){
   watchSoon();railSoon();
   const box=strip.querySelector('.items'),items=tiles.filter(t=>t.kind!=='file'&&t.kind!=='watch'),files=tiles.filter(t=>t.kind==='file'),wasHidden=strip.hidden;
-  strip.hidden=!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();if(strip.hidden){box.innerHTML='';return;}
+  strip.hidden=!items.length&&!files.length&&!DR?.on&&!cloneBtnOn();hubApply();if(strip.hidden){box.innerHTML='';return;}
   /* open files: a dropdown at the end of the bar */
   const fb=$('#files-btn');fb.hidden=!files.length;
   if(files.length){const dirty=files.some(t=>t.view?.dirty);
@@ -23,6 +23,8 @@ function renderStrip(){
 /* a resized bar scales its buttons to the height, wrapping into rows when it is tall enough */
 function fitStrip(){
   const box=strip.querySelector('.items');
+  /* docked: the hub fits its wings (hubFit, at once, so a rebuilt bar never shows a frame unfitted) */
+  if(strip.classList.contains('in-hub')){hubFit();return;}
   if(!strip.style.height){strip.style.setProperty('--ss','1');return;}
   const k=SET.size/13,inner=strip.clientHeight-8,base=34*k;
   let ss=clamp(.75,inner/base,1.9);strip.style.setProperty('--ss',ss.toFixed(3));
@@ -55,6 +57,7 @@ function jump(t,instant){const back=!!t.mz;restore(t,instant);if(t.el.classList.
 /* the bar: drag the dotted handle to move it, the right edge to resize it; it stays where you put it */
 const STRIP_KEY='canvas-terminal-strip';
 function placeStrip(){
+  if(strip.classList.contains('in-hub')){hubFitSoon();return;}
   const s=store.get(STRIP_KEY);
   if(!s){strip.classList.remove('placed');strip.style.left=strip.style.top=strip.style.width=strip.style.height='';fitStrip();stripCenter();return;}
   strip.classList.add('placed');const W=surface.clientWidth,H=surface.clientHeight;
@@ -65,7 +68,7 @@ function placeStrip(){
 /* a bar nobody moved sits in the middle of the window, not of the board beside the sidebar; a wide one stays on the board.
    A translate, so the bar's own size and wrapping never depend on it. */
 function stripCenter(){
-  if(strip.hidden||strip.classList.contains('placed'))return;
+  if(strip.hidden||strip.classList.contains('placed')||strip.classList.contains('in-hub'))return;
   const w=surface.offsetWidth,win=surface.parentElement.clientWidth/2-surface.offsetLeft-w/2,room=Math.max(0,w/2-strip.offsetWidth/2-8);
   strip.style.setProperty('--cx',clamp(-room,win,room).toFixed(1)+'px');
 }
@@ -74,7 +77,7 @@ function stripRect(){const r=strip.getBoundingClientRect(),sr=surface.getBoundin
 function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),y:Math.round(r.y),w:strip.style.width?Math.round(r.w):0,h:strip.style.height?Math.round(r.h):0});}
 {
   const handle=strip.querySelector('.handle'),rs=strip.querySelector('.rs');
-  handle.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();try{handle.setPointerCapture(e.pointerId);}catch{}
+  handle.addEventListener('pointerdown',e=>{if(e.button!==0||strip.classList.contains('in-hub'))return;e.preventDefault();try{handle.setPointerCapture(e.pointerId);}catch{}
     const r=stripRect();strip.classList.add('placed','moving');strip.style.left=r.x+'px';strip.style.top=r.y+'px';
     const ox=e.clientX-r.x,oy=e.clientY-r.y;
     const mv=ev=>{const W=surface.clientWidth,H=surface.clientHeight;
@@ -98,19 +101,25 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
   /* keys: win.layouts */
   strip.addEventListener('contextmenu',e=>{e.preventDefault();stripMenu(e.target.closest('.items button')?._tile,e.clientX,e.clientY);});
 }
+/* the five layouts, for the bar's menu and the hub's Layouts button */
+const layoutItems=()=>{const L='#64D2FF';return[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]];};
+/* the hub's items: docked, Float the bar and the three dock sizes (the one in use checked); floating, Dock to the edge */
+const hubBarItems=()=>{const G='#98989D';if(HUB.float)return[['⇲','Dock to the edge',G,()=>hubSet(false,'menu')]];
+  return[['⇱','Float the bar',G,()=>hubSet(true,'menu')],...[['s','Small'],['m','Normal'],['l','Large']].map(([k,n])=>['◫','Dock size: '+n,G,()=>hubSize(k),HUB.size===k?'✓':''])];};
 /* the bar's menu: window t's actions (none: no window), then layouts for every window. Without a place (Nova's
    win.layouts) it opens over the bar, or the middle of the board while the bar is hidden */
 function stripMenu(t,x,y){
   if(x==null){const r=(strip.hidden?surface:strip).getBoundingClientRect();x=r.left+r.width/2;y=strip.hidden?r.top+r.height/2:r.top;}
   const groups=[];
   if(t)groups.push({title:t.label,items:winItems(t,true)});
-  const L='#64D2FF';
-  groups.push({title:'Arrange windows',items:[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]]});
+  groups.push({title:'Arrange windows',items:layoutItems()});
   const all=[['−','Fold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&!x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')],
     ['+','Unfold all','#98989D',()=>tiles.forEach(x=>{if(!x.mz&&x.el.classList.contains('min'))fold(x);}),hkSub('win.foldall')]];
   const dead=tiles.filter(x=>x.state==='dead');if(dead.length)all.push(['×','Close ended windows ('+dead.length+')','#FF5F57',()=>dead.forEach(x=>closeTile(x))]);
-  all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
+  if(HUB.float)all.push(['↺','Reset bar position','#98989D',()=>{store.set(STRIP_KEY,null);placeStrip();}]);
   groups.push({title:'All windows',items:all});
+  /* the Nova hub: docked, Float the bar and Dock size; floating, Dock to the edge */
+  groups.push({title:'',items:hubBarItems()});
   openMenu(x,y,{title:t?'Window':'Windows',noShells:true,groups});
 }
 /* lay every window out again; sizes jump, positions glide on a critically damped spring. only (Nova's media compare):

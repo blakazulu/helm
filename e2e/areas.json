@@ -12,6 +12,7 @@
   "areas": {
     "@boot": "start-up, real mode, demo world, the Tauri shim, recovery",
     "@windows": "window chrome: drag, resize from every edge, fold, fill, minimize to the bar",
+    "@hub": "the bottom dock: the windows wing, Nova's hub, the chips wing, the floating bar",
     "@board": "the board: fit, scrolling, arrange, drops onto it",
     "@frame": "the app's own window frame and top bar, the test screen",
     "@sidebar": "the sidebar tree as a file manager: actions, selection, drag",
@@ -119,6 +120,7 @@
       { "file": "style/120-side-by-side-diff.css", "tags": ["@files", "@git"] },
       { "file": "style/130-settings-sheet.css", "tags": ["@settings"] },
       { "file": "style/140-mission-control-strip.css", "tags": ["@windows", "@cockpit"] },
+      { "file": "style/145-the-nova-hub.css", "tags": ["@hub", "@windows"] },
       { "file": "style/150-agent-cockpit-round-7.css", "tags": ["@cockpit", "@ship"] },
       { "file": "style/160-nova-on-the-board-round-34-c.css", "tags": ["@nova"] },
       { "file": "style/170-gate-banner-toast.css", "tags": ["@boot", "@dialogs"] },
@@ -178,6 +180,7 @@
       { "file": "script/290-search-spotlight.js", "tags": ["@search"], "stress": true },
       { "file": "script/300-replace-in-files-round-60-c.js", "tags": ["@replace", "@search"] },
       { "file": "script/310-mission-control-strip.js", "tags": ["@windows", "@cockpit"] },
+      { "file": "script/315-the-nova-hub.js", "tags": ["@hub", "@windows"] },
       { "file": "script/320-function-arrange.js", "tags": ["@board"] },
       { "file": "script/330-unsaved-edits-ask-before-a-file-closes.js", "tags": ["@dialogs", "@files", "@close"] },
       { "file": "script/340-closing-a-working-claude-window-always-a.js", "tags": ["@close", "@cockpit"] },

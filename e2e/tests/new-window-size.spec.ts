@@ -31,7 +31,8 @@ const box = (page: Page, expr: string) =>
 
 bodies.push(['a new terminal and Claude window open at 1024 x 768, file windows and the peek at 1280 x 1024 (board-capped)', async (page, errors, w, sandbox) => {
   await ready(page, w);
-  const size = await js<{ w: number; h: number }>(page, '({w:board.clientWidth,h:board.clientHeight})');
+  // docked, new windows end at the dock's top (boardH)
+  const size = await js<{ w: number; h: number }>(page, '({w:board.clientWidth,h:boardH()})');
   const cap = (a: number, b: number) => ({ w: Math.min(a, size.w), h: Math.min(b, size.h) });
   const tw = cap(1024, 768), fw = cap(1280, 1024);
 
@@ -75,7 +76,9 @@ bodies.push(['on a small board a new window takes the board size and stays insid
     await expect.poll(() => js<string>(page, "board.clientWidth+'x'+board.clientHeight")).toBe('560x420');
     for (const expr of ['newTerm()', 'openAgent(rootPath)']) {
       const b = await box(page, expr);
-      expect(b, expr).toMatchObject({ w: 560, h: 420, ow: 560, oh: 420, x: 0, y: 0 });
+      // docked, the room above the dock
+      const h = 420 - (await js<number>(page, 'hubReserve()'));
+      expect(b, expr).toMatchObject({ w: 560, h, ow: 560, oh: h, x: 0, y: 0 });
     }
   } finally {
     await js(page, "board.style.inset='';board.style.width='';board.style.height='';");

@@ -68,12 +68,15 @@ const SEE_REGIONS=[
   /* the app's top bar (NOVA AI is in it; the demo has NOVA AI and its banner on their own), the window bar, the edges */
   {id:'bars',sel:'#topbar,#strip,#nova-ai,#surface>.banner,#side-tab,#menu-btn,#dr-hud,#dr-card',
     name:el=>el.id==='topbar'?'top bar':el.id==='strip'?'window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'edge',
-    short:el=>el.id==='topbar'?'the top bar':el.id==='strip'?'the window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'the demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'the edge'}];
+    short:el=>el.id==='topbar'?'the top bar':el.id==='strip'?'the window bar':el.id==='nova-ai'?'NOVA AI':el.classList.contains('banner')?'the demo banner':el.id==='dr-hud'||el.id==='dr-card'?'Drift':'the edge'},
+  /* the Nova hub (round 73 C): the dock on the board's bottom edge; its windows wing is the window bar above (#strip,
+     found first), so only the hub button and the chips wing are the hub's own */
+  {id:'bars',sel:'#hub',name:()=>'Nova hub',short:()=>'the Nova hub'}];
 /* what "where" may name (see_helm and use_helm): a region id, or a test on a group */
 const SEE_WHERE={dialog:'dialog',question:'dialog',gate:'gate',menu:'menu',tour:'tour',settings:'settings','control center':g=>g.label.startsWith('control center'),
   ship:g=>g.label.startsWith('ship'),update:'update',"what's new":'update',search:'search','search bar':'search',popover:'popover',peek:'peek',
   toast:'toast',toasts:'toast',notification:'toast',notifications:'toast',dock:'cards',cards:'cards',card:'cards',window:'window',windows:'window',cockpit:'cockpit','agent panel':'cockpit',
-  sidebar:'sidebar',files:'sidebar',bar:'bars',bars:'bars','top bar':'bars','window bar':'bars',other:'other'};
+  sidebar:'sidebar',files:'sidebar',bar:'bars',bars:'bars','top bar':'bars','window bar':'bars',hub:'bars','nova hub':'bars',other:'other'};
 /* on the way out (or not in yet): a layer without its shown class, a window closing. By class, not by opacity: a menu
    or a question fading in is still at opacity 0 in its first frames, and a window's hover buttons are see-through
    until the pointer comes */

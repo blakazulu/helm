@@ -23,6 +23,8 @@ const boardOf = (page: Page) =>
     return {
       cw: b.clientWidth,
       ch: b.clientHeight,
+      // the height windows are laid out in: above the docked hub (fill, pull-in)
+      lh: b.clientHeight - (globalThis as any).eval('hubReserve()'),
       ow: b.offsetWidth,
       oh: b.offsetHeight,
       sw: b.scrollWidth,
@@ -81,14 +83,14 @@ async function filledFollowsBoard(page: Page, i: number, resize: Resize, small: 
 
   await lightMax(page, i).click();
   let b = await boardOf(page);
-  await expect.poll(() => tileOf(page, i)).toMatchObject({ x: 8, y: 8, w: b.cw - 16, h: b.ch - 16, filled: true });
+  await expect.poll(() => tileOf(page, i)).toMatchObject({ x: 8, y: 8, w: b.cw - 16, h: b.lh - 16, filled: true });
   if (before.cols) await expect.poll(async () => (await tileOf(page, i)).cols).toBeGreaterThan(before.cols);
   const bigCols = (await tileOf(page, i)).cols;
 
   await resize(...small);
   await expect.poll(async () => (await boardOf(page)).cw).toBeLessThan(b.cw);
   b = await boardOf(page);
-  await expect.poll(() => tileOf(page, i)).toMatchObject({ x: 8, y: 8, w: b.cw - 16, h: b.ch - 16, filled: true });
+  await expect.poll(() => tileOf(page, i)).toMatchObject({ x: 8, y: 8, w: b.cw - 16, h: b.lh - 16, filled: true });
   await expectNoScroll(page);
   // the terminal inside was refitted to the smaller window
   if (bigCols) await expect.poll(async () => (await tileOf(page, i)).cols).toBeLessThan(bigCols);
@@ -102,7 +104,7 @@ async function filledFollowsBoard(page: Page, i: number, resize: Resize, small: 
   expect(back).toMatchObject({ w: before.w, h: before.h, filled: false });
   b = await boardOf(page);
   expect(back.x).toBe(Math.min(before.x, Math.max(0, b.cw - before.w)));
-  expect(back.y).toBe(Math.min(before.y, Math.max(0, b.ch - before.h)));
+  expect(back.y).toBe(Math.min(before.y, Math.max(0, b.lh - before.h)));
   // it scrolls only if the saved size does not fit the smaller board
   const over = back.x + back.w > b.ow || back.y + back.h > b.oh;
   await expect.poll(async () => (await boardOf(page)).scroll).toBe(over);
@@ -130,7 +132,8 @@ async function dragUnfills(page: Page, i: number, resize: Resize, start: [number
   await page.mouse.up();
   // the window is nearly as big as the board, so the drag ends clamped at the board's edge
   const b = await boardOf(page);
-  const want = { x: Math.max(0, b.cw - filled.w), y: Math.max(0, b.ch - filled.h), w: filled.w, h: filled.h, filled: false };
+  // docked, the drag ends at the dock's top (b.lh)
+  const want = { x: Math.max(0, b.cw - filled.w), y: Math.max(0, b.lh - filled.h), w: filled.w, h: filled.h, filled: false };
   expect(want.x).toBeGreaterThan(8);
   await expect.poll(() => tileOf(page, i)).toMatchObject(want);
 
@@ -161,7 +164,8 @@ async function bigWindowScrolls(page: Page, i: number, resize: Resize, small: [n
   let b = await boardOf(page);
   const grown = await tileOf(page, i);
   expect(grown.x + grown.w).toBeGreaterThanOrEqual(b.cw - 2);
-  expect(grown.y + grown.h).toBeGreaterThanOrEqual(b.ch - 2);
+  // docked, the grip grows it down to the dock's top (b.lh)
+  expect(grown.y + grown.h).toBeGreaterThanOrEqual(b.lh - 2);
   await expectNoScroll(page);
 
   await resize(...small);
@@ -290,8 +294,10 @@ test.describe('board fit in the demo', { tag: ['@demo', '@board'] }, () => {
 });
 
 test.describe('the bar in the demo', { tag: ['@demo', '@windows'] }, () => {
-  test('a bar nobody moved sits in the middle of the window, with the sidebar open or folded', async ({ preview }) => {
+  test('a floating bar nobody moved sits in the middle of the window, with the sidebar open or folded', async ({ preview }) => {
     const { page } = preview;
+    // the floating bar (Float the bar); the docked hub is centered on the board (nova-hub.spec.ts)
+    await page.evaluate(() => (globalThis as any).eval("hubSet(true,'menu')"));
     // 0 in the middle of the window; a bar too wide for that stops 8 px from the board's left edge
     const off = () =>
       page.evaluate(() => {

@@ -137,10 +137,10 @@ function createTerm({cwd,x,y,w,h,link=null,type=null,pre=null,agent=false,shell=
 function openAgent(cwd,{x,y,w,h,cmd,resumed}={}){
   const W=board.clientWidth,s=newSize(),id=plcId(cmd),p=plcFor(id),home=[x,y,w,h].every(v=>v==null)?p:null;
   /* a session opened again: its last place (plcFor), but whatever the caller gives wins */
-  if(p){x??=p.x;y??=p.y;w??=clamp(300,p.w,W);h??=clamp(170,p.h,board.clientHeight);}
+  if(p){x??=p.x;y??=p.y;w??=clamp(300,p.w,W);h??=clamp(170,p.h,boardH());}
   w??=s.w;h??=s.h;
   /* no place given: the center of the visible board, stepped 28 px down-right past any window already there */
-  if(x==null||y==null){const H=board.clientHeight;let cx=board.scrollLeft+Math.max(0,(W-w)/2),cy=board.scrollTop+Math.max(0,(H-h)/2);
+  if(x==null||y==null){const H=boardH();let cx=board.scrollLeft+Math.max(0,(W-w)/2),cy=board.scrollTop+Math.max(0,(H-h)/2);
     for(let i=0;i<8&&tiles.some(o=>!away(o)&&Math.abs(o.x-cx)<8&&Math.abs(o.y-cy)<8);i++){cx+=28;cy+=28;}
     x??=Math.round(cx);y??=Math.round(cy);}
   const t=createTerm({cwd,x,y,w,h,home,agent:true,agentCmd:cmd,resumed,link:tiles.find(t=>t.kind==='term'&&t.cwd===cwd)||front,type:REAL||cmd?null:demoTask(cwd).ask});

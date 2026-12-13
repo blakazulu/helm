@@ -579,7 +579,7 @@ $('#new-btn').addEventListener('click',e=>{
 });
 document.addEventListener('pointerdown',e=>{
   if(subMenu&&!subMenu.contains(e.target)){if(menu&&menu.contains(e.target)){closeSub();return;}}
-  if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#files-btn,.bar .wg')))closeMenu();},true);
+  if(menu&&!menu.contains(e.target)&&!(subMenu&&subMenu.contains(e.target))&&!(e.target.closest&&e.target.closest('#new-btn,#files-btn,.lay-btn,.hub-over,.bar .wg')))closeMenu();},true);
 /* right-click on the empty board: a terminal right where you clicked */
 /* keys: win.board-menu */
 board.addEventListener('contextmenu',e=>{if(e.target!==board&&e.target!==svg&&!(DR?.canvas&&e.target===DR.canvas))return;const pt=boardPoint(e);if(pt.onBar)return;e.preventDefault();

@@ -85,7 +85,7 @@ function openFileTile(path,{tab,x,y,draft,line,find,use}={}){
       if(line)v.goto(line,find);else if(tab)v.show(tab);});
     return ex;}
   /* every file window (text or preview) opens at 1280 x 1024, or the board's size when that is smaller */
-  const W=board.clientWidth,H=board.clientHeight,{w,h}=newSize(true),n=tiles.filter(t=>t.kind==='file').length;
+  const W=board.clientWidth,H=boardH(),{w,h}=newSize(true),n=tiles.filter(t=>t.kind==='file').length;
   const link=homeTerm(path);
   const t=makeWindow({kind:'file',title:baseName(path),sub:path,color:fileColor(path),x:x??(W-w)/2+n*26,y:y??(H-h)/2-20+n*26,w,h,link});
   t.path=path;sideFollow(t);const v=fileView(path,{tab,draft,line,find});t.view=v;t.body.appendChild(v.el);

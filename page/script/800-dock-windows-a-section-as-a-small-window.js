@@ -13,7 +13,7 @@ function dockSave(){
 function dockSub(sec){return sec==='machine'?(MC.info?.gpu?MC.info.gpu.name.replace(/^NVIDIA (GeForce )?/,''):MC.info?.cpuName||''):sec==='android'?(AD.state?.version?'adb '+AD.state.version:'adb'):sec==='jobs'?((JB.data?.list.length??'')+' scheduled'):(WT.list?.length||0)+' watches';}
 function dockOut(sec,restore){
   if(DK.t[sec]){jump(DK.t[sec]);return DK.t[sec];}
-  const d=DK_DEF[sec],s=DK.st[sec]||{},W=board.clientWidth,H=board.clientHeight;
+  const d=DK_DEF[sec],s=DK.st[sec]||{},W=board.clientWidth,H=boardH();
   const w=Math.min(s.w||Math.round(d.w*SET.size/16),W-24),h=Math.min(s.h||Math.round(d.h*SET.size/16),H-24);
   /* first time: Machine top right, Android top middle, Jobs bottom right, Watches bottom left (as in the mockup) */
   const def={machine:[W-w-12,12],android:[Math.round(W*.34),16],jobs:[W-w-12,H-h-90],watches:[16,H-h-90]}[sec];
@@ -45,7 +45,7 @@ function dockPaint(sec){
 /* pinned windows sit in their corner, stacked in the order they were pinned; the bottom corners stay clear of the bar */
 function dockPins(instant){
   const pinned=Object.values(DK.t).filter(t=>t.corner&&!t.mz&&!t.el.classList.contains('closing')).sort((a,b)=>(a.cornerOrder||0)-(b.cornerOrder||0));if(!pinned.length)return;
-  const m=12,g=10,BW=board.clientWidth,BH=board.clientHeight;
+  const m=12,g=10,BW=board.clientWidth,BH=boardH();
   let sb=m;if(!strip.hidden){const r=stripRect();if(r.y>BH*.6)sb=Math.max(m,BH-r.y+8);}
   const acc={tl:m,tr:m,bl:sb,br:sb};
   for(const t of pinned){const c=t.corner,w=t.el.offsetWidth,h=t.el.offsetHeight;

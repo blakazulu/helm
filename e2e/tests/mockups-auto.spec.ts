@@ -215,7 +215,7 @@ test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit
     await page.keyboard.press('Escape');
     await expect(win.locator('.sv-mk.cur')).toContainText('round10/a');
     // a window opened for mockups covers the board
-    expect(await js(page, `(t=>!!t.saved&&t.w===board.clientWidth-16&&t.h===board.clientHeight-16)(svPreviews()[0])`)).toBe(true);
+    expect(await js(page, `(t=>!!t.saved&&t.w===board.clientWidth-16&&t.h===boardH()-16)(svPreviews()[0])`)).toBe(true);
     expect(await js(page, `front===svPreviews()[0]`)).toBe(true);
     // a second click brings the same window back, on the mockup it showed
     await win.locator('.sv-mk', { hasText: 'round10/a' }).click();

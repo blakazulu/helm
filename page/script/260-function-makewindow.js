@@ -6,7 +6,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
   el.querySelector('.bar b').textContent=title;el.querySelector('.path bdi').textContent=sub;el.querySelector('.path').title=sub;
   t.body=el.querySelector('.body');
   board.appendChild(el);tiles.push(t);
-  const maxX=()=>Math.max(0,board.clientWidth-el.offsetWidth),maxY=()=>Math.max(0,board.clientHeight-el.offsetHeight);
+  const maxX=()=>Math.max(0,board.clientWidth-el.offsetWidth),maxY=()=>Math.max(0,boardH()-el.offsetHeight);
   /* a new window lands in the part of the board you can see (scrolled in, when the board scrolls) */
   const sx=board.scrollLeft,sy=board.scrollTop;t.x=clamp(sx,t.x,sx+maxX());t.y=clamp(sy,t.y,sy+maxY());place(t);bringToFront(t);
   el.addEventListener('pointerdown',()=>bringToFront(t),true);
@@ -30,7 +30,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     const ox=e.clientX-t.x,oy=e.clientY-t.y,hist=[];
     /* on a scrolling board a window may go anywhere in what can be scrolled to */
     const scr=board.classList.contains('scroll'),bw=board.scrollWidth,bh=board.scrollHeight;
-    const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,board.clientHeight):board.clientHeight)-el.offsetHeight);
+    const maxX=()=>Math.max(0,(scr?Math.max(bw,board.clientWidth):board.clientWidth)-el.offsetWidth),maxY=()=>Math.max(0,(scr?Math.max(bh,boardH()):boardH())-el.offsetHeight);
     /* a real move (not the presses of a double-click) unfills a filled window, like Windows does */
     const px=e.clientX,py=e.clientY;let moved=false;
     const mv=ev=>{moved||=ev.clientX!==px||ev.clientY!==py;if(t.saved&&Math.hypot(ev.clientX-px,ev.clientY-py)>3)t.saved=null;
@@ -60,7 +60,7 @@ function makeWindow({kind,title,sub,color,x,y,w,h,link=null}){
     const mv=ev=>{t.saved=null;moved=true;const dx=ev.clientX-sx,dy=ev.clientY-sy;
       if(E)t.w=clamp(300,sw+dx,Math.max(board.clientWidth-t.x,sw));
       if(W){t.x=clamp(Math.min(0,x0),x0+dx,R-300);t.w=R-t.x;}
-      if(S)t.h=clamp(170,sh+dy,Math.max(board.clientHeight-t.y,sh));
+      if(S)t.h=clamp(170,sh+dy,Math.max(boardH()-t.y,sh));
       if(N){t.y=clamp(Math.min(0,y0),y0+dy,B-170);t.h=B-t.y;}
       el.style.width=t.w+'px';el.style.height=t.h+'px';place(t);drawLinks();rzLabel(t,ev);t.onFit();};
     const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);h.removeEventListener('pointercancel',up);rzLabel(null);
@@ -135,7 +135,7 @@ let ckIds=0;
    size (never under the 300 x 170 minimum). makeWindow then keeps it inside the board as before. */
 /* new windows (board px, never bigger than the board): terminals and Claude windows 1024 x 768, files 1280 x 1024 (the user's sizes) */
 const WSIZE={w:1024,h:768,fw:1280,fh:1024};
-function newSize(file){return{w:Math.round(clamp(300,file?WSIZE.fw:WSIZE.w,board.clientWidth)),h:Math.round(clamp(170,file?WSIZE.fh:WSIZE.h,board.clientHeight))};}
+function newSize(file){return{w:Math.round(clamp(300,file?WSIZE.fw:WSIZE.w,board.clientWidth)),h:Math.round(clamp(170,file?WSIZE.fh:WSIZE.h,boardH()))};}
 /* A problem while a terminal runs (Rust could not read, write or resize it): an amber Problem badge in the window's
    title bar (round 12, mockups/round12-terminal-notice.html, variant 2 "Badge"). A click opens what happened, the raw
    error, Copy and Dismiss; it stays until dismissed. Never written into the terminal: ConPTY owns that screen and its

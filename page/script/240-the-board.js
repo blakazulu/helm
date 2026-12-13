@@ -61,19 +61,31 @@ const place=t=>{t.el.style.transform=`translate(${t.x+(t.off||0)}px,${t.y}px)`;
 function bringToFront(t){if(front===t&&t.el.style.zIndex==z)return;t.el.style.zIndex=++z;if(front&&front!==t)front.el.classList.remove('front');front=t;t.el.classList.add('front');
   strip.querySelectorAll('.items button').forEach(b=>b.classList.toggle('cur',b._tile===t));railCur();sideFollow(t);}
 function ping(t){t.el.classList.remove('ping');void t.el.offsetWidth;t.el.classList.add('ping');setTimeout(()=>t.el.classList.remove('ping'),720);}
+/* the board's height windows are laid out in: above the docked hub (hubReserve, 0 when the bar floats) */
+const boardH=()=>board.clientHeight-hubReserve();
 /* a filled window (green light) covers the board with an 8 px inset and follows its size */
-function fillBoard(t){t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=board.clientHeight-16;t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';place(t);}
+function fillBoard(t){t.x=8;t.y=8;t.w=board.clientWidth-16;t.h=boardH()-16;t.el.style.width=t.w+'px';t.el.style.height=t.h+'px';place(t);}
 /* every other window is pulled back onto the board as far as its size allows */
-function pullIn(t){t.x=clamp(0,t.x,Math.max(0,board.clientWidth-t.el.offsetWidth));t.y=clamp(0,t.y,Math.max(0,board.clientHeight-t.el.offsetHeight));place(t);}
+function pullIn(t){t.x=clamp(0,t.x,Math.max(0,board.clientWidth-t.el.offsetWidth));t.y=clamp(0,t.y,Math.max(0,boardH()-t.el.offsetHeight));place(t);}
 /* The board scrolls only while a window at rest reaches past its right or bottom edge (bigger than the
    board after a shrink, or unfolded past it); otherwise it does not scroll at all, as before.
    Measured against the board's full size, so its own scrollbars never decide. True when they came or went. */
 function boardScroll(){
   const W=board.offsetWidth,H=board.offsetHeight;
   const need=tiles.some(t=>!t.mz&&!t.el.classList.contains('closing')&&!t.el.classList.contains('lift')&&(t.x+t.el.offsetWidth>W+1||t.y+t.el.offsetHeight>H+1));
+  boardPad(need);
   if(need===board.classList.contains('scroll'))return false;
   if(!need)board.scrollLeft=board.scrollTop=0;
   board.classList.toggle('scroll',need);return true;
+}
+/* docked (315): while the board scrolls, room under the lowest window for the dock, so scrolled to the end that
+   window's bottom (and its grip) clears the hub; one spacer, moved only from boardScroll */
+function boardPad(need){
+  let sp=board.querySelector(':scope>.board-pad');const r=need&&hubOn()?hubReserve():0;
+  if(!r){if(sp)sp.remove();return;}
+  let y=0;for(const t of tiles)if(!t.mz)y=Math.max(y,t.y+t.el.offsetHeight);
+  if(!sp){sp=document.createElement('div');sp.className='board-pad';sp.setAttribute('aria-hidden','true');board.appendChild(sp);}
+  const top=(y+r-1)+'px';if(sp.style.top!==top)sp.style.top=top;
 }
 let boardSize='';
 function clampAll(){
@@ -121,7 +133,9 @@ const canMin=t=>t.kind!=='watch';
 function mzButton(t){
   if(strip.hidden)return null;
   const b=t.kind==='file'?$('#files-btn'):[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);
-  return b&&b.offsetParent?b:null;
+  if(b&&b.offsetParent)return b;
+  /* docked, a button the wing had no room for is behind "+N" (315): the window goes down into that */
+  return b&&b._over&&HUB.over&&!HUB.over.hidden?HUB.over:null;
 }
 function mzMark(t){const b=[...strip.querySelectorAll('.items button')].find(x=>x._tile===t);b?.classList.toggle('mz',!!t.mz);}
 /* the way down (or, reversed, back up): from the window as it is to its button's box */

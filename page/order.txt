@@ -13,6 +13,7 @@ style/110-claude-drop-target.css
 style/120-side-by-side-diff.css
 style/130-settings-sheet.css
 style/140-mission-control-strip.css
+style/145-the-nova-hub.css
 style/150-agent-cockpit-round-7.css
 style/160-nova-on-the-board-round-34-c.css
 style/170-gate-banner-toast.css
@@ -72,6 +73,7 @@ script/280-peek-then-pin.js
 script/290-search-spotlight.js
 script/300-replace-in-files-round-60-c.js
 script/310-mission-control-strip.js
+script/315-the-nova-hub.js
 script/320-function-arrange.js
 script/330-unsaved-edits-ask-before-a-file-closes.js
 script/340-closing-a-working-claude-window-always-a.js
