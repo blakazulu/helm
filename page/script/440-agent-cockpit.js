@@ -18,7 +18,7 @@ const AGP=(()=>{
   const MORE=/^\s*[↑↓]\s*\d+\s+more\b/;
   const MARK=/^\s*[│ ]?\s*[❯›]\s/;
   const SPIN=/^\s*([·✢✳✶✻✽✺✹✸*⠂⠐])\s+(\S[^…]*?)(?:…|\.\.\.)/;
-  const BUSY=/esc to interrupt|\(\s*\d+(?:\.\d+)?s\b[^)]*(?:tokens|esc|·)[^)]*\)/i;
+  const BUSY=/esc to interrupt|\(\s*(?:\d+h\s+)?(?:\d+m\s+)?\d+(?:\.\d+)?s\b[^)]*(?:tokens|esc|·)[^)]*\)/i;
   /* the turn is over but its background agents still run: no spinner time, no "esc to interrupt" */
   const BGWAIT=/^\s*[·✢✳✶✻✽✺✹✸*⠂⠐]\s+Waiting for \d+ (?:background agents?|dynamic workflows?) to finish/;
   /* a message starts at the left edge; further in it is a hint at the right edge ("● high · /effort") */

@@ -266,4 +266,20 @@ export const backgroundWait = String.raw`● Once both pass, I'll start the 3.0.
   ( ) general-purpose  Editing MakeHit in SearchService.cs
   ( ) general-purpose  Reading MainWindow.TempReload.cs`;
 
+/* a turn past one minute: the spinner counts "2m 19s", with no "esc to interrupt" of its own, above an old tool error */
+export const longTurn = String.raw`● Bash(sleep 60; curl -s https://example.com/version.json | head -3)
+  ⎿  Error: Blocked: sleep 60 followed by: curl -s https://example.com/version.json head -3.
+
+  Bash(for i in $(seq 1 30); do curl -s https://example.com/version.json; sleep 10; done)
+  ⎿  Running… (1m 59s · timeout 5m 30s)
+     (ctrl+b to run in background)
+
+✻ Ideating… (2m 19s · ↓ 528 tokens)
+  ⎿  Tip: Run /install-slack-app to use Claude in Slack
+
+────────────────────────────────────────────────────────────
+>
+────────────────────────────────────────────────────────────
+  ⏵⏵ bypass permissions on (shift+tab to cycle) · esc to interrupt · ← 10 agents`;
+
 export const lines = (s: string) => s.replace(/^\n/, '').split('\n');

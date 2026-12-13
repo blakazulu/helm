@@ -159,6 +159,13 @@ test.describe('the screen reader', { tag: ['@demo', '@cockpit'] }, () => {
     expect(read(S.backgroundWait.replace('\n✻ Waiting for 2 background agents to finish\n', '\n✻ Waiting for 2 background agents to finish\n\n● Both agents are done.\n')).st).toBe('idle');
   });
 
+  test('a turn past a minute is still work, not a failure from an older error', () => {
+    for (const time of ['2m 19s', '1h 2m 3s', '59s', '3m 0s']) {
+      const p = read(S.longTurn.replace('2m 19s', time));
+      expect(p).toMatchObject({ st: 'working', task: 'Ideating' });
+    }
+  });
+
   test('a terminal: a dev server while it runs, gone once the prompt is back', () => {
     expect(AGP.term(S.lines(S.devServer))).toEqual({ url: 'http://localhost:5173/', prompt: false, fw: 'Vite 7.2.0', local: true, net: '', nets: [], cmd: 'npm run dev' });
     expect(AGP.term(S.lines(S.devServerStopped)).url).toBe('');
