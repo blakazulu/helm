@@ -675,6 +675,21 @@ bodies.push(['a story shown a few turns after the search keeps its link', async 
   }
 }]);
 
+bodies.push(['news she shows opens by itself, without being asked to open it', async (page, errors, w) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await news(page, { topic: 'Tech', stories: [{ h: 'Opens' }] }, ctxOf(w), false);
+    await expect(page.locator(CARD)).toHaveCount(1);
+    // a read shows nothing new
+    await reset(page);
+    await news(page, null, ctxOf(w), false);
+    await expect(page.locator(CARD)).toHaveCount(0);
+  } finally {
+    await reset(page);
+  }
+}]);
+
 test.describe("Nova's news reader (app)", { tag: ['@app', '@novasurface'] }, () => {
   test.describe.configure({ mode: 'serial' });
   for (const [name, body] of bodies) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));

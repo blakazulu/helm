@@ -260,6 +260,7 @@ function ansWire(b){
 }
 
 nsReg('answer',{
+  opens:true,
   title:'Answer',icon:ANS_IC.web,color:'var(--blue)',w:410,
   label:()=>'Answer',
   /* the plan's accepted deviation (ruling 4): the tip carries the short answer */

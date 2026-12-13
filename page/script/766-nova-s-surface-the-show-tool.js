@@ -41,7 +41,8 @@ async function nsShowTool(a,ctx){
     nsFront(open.card);nsFresh(open.card);
     log.info('nova','surface',{what:'shown',kind:nsKindLog(kind),asked:true});
   }else{
-    const asked=novaBool(a.open)===true&&!dialogOpen&&!ONB;
+    /* an answer and the news are what a search was for: they open by themselves (def.opens) */
+    const asked=(novaBool(a.open)===true||def.opens===true&&!read)&&!dialogOpen&&!ONB;
     nsChip(kind,{asked,by:'nova'});
     if(asked)nsOpen(kind,{fresh:true});
   }

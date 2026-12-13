@@ -324,6 +324,7 @@ function newsWire(b){
 }
 
 nsReg('news',{
+  opens:true,
   title:'News',icon:NEWS_IC.news,color:'var(--teal)',w:860,h:560,maxw:1180,
   label:()=>{const u=newsUnread();return u?u+' new':'News';},
   tip:()=>'News, '+newsUnread()+' unread',
