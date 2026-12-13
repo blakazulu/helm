@@ -431,8 +431,10 @@ bodies.push(['changing shortcuts: record, refuse a taken combo, warn on a termin
   await expect.poll(() => folded(page)).toBe(true);
   await page.keyboard.press('Control+KeyK');
   await expect.poll(() => folded(page)).toBe(false);
-  // a text field keeps a combo without Shift (Ctrl+K), while Ctrl+Shift ones still work there
-  await page.locator('#root-in').focus();
+  // a text field keeps a combo without Shift (Ctrl+K), while Ctrl+Shift ones still work there (the deck's root pill
+  // turns into the folder field on a click)
+  await page.locator('.deck-head .root-pill').click();
+  await expect(page.locator('#root-in')).toBeFocused();
   await page.keyboard.press('Control+KeyK');
   await page.waitForTimeout(300);
   expect(await folded(page)).toBe(false);

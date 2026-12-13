@@ -382,10 +382,14 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     await wz.locator('[data-act=term]').click();
     await expect.poll(() => js<number>(page, 'tiles.length')).toBe(before + 1);
     expect(await js(page, `tiles[tiles.length-1].cwd`)).toBe(path.join(dest, 'showcase'));
-    // the Fleet Deck: proj2's card, highlighted (a click would step into it)
+    // the Fleet Deck: proj2 holds a project now, so it is a group of cards (Q1) with the clone's card in it; that card,
+    // highlighted, stands for the folder it sits in (side.clone), so the wizard opens for proj2
     await sideCards(page);
-    const r = page.locator(sideRow(dest));
-    await js(page, `selectRow(${JSON.stringify(dest)})`);
+    await expect(page.locator('#deck-list > li.deck-grp', { hasText: 'proj2' })).toHaveCount(1, { timeout: 15_000 });
+    const card = path.join(dest, 'showcase');
+    const r = page.locator(sideRow(card));
+    await expect(r).toBeVisible();
+    await js(page, `selectRow(${JSON.stringify(card)})`);
     await r.focus();
     // the key is WebView2's DevTools key too: Helm's handler takes it (its default prevented), so nothing but the wizard opens
     await js(page, `(()=>{globalThis.__ciKey=null;const f=e=>{if(e.ctrlKey&&e.shiftKey&&e.code==='KeyI'){globalThis.__ciKey=e.defaultPrevented;removeEventListener('keydown',f);}};addEventListener('keydown',f);return true})()`);
