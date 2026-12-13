@@ -5,7 +5,7 @@
    NG_TURNS turns): sources {title, uri, domain} merged across frames (a turn's metadata can come in two frames, before
    or after its show call), supports {text, src} whose src are indexes into the turn's merged list (each once), and the Google
    queries as plain text (searched). Every kind hears of a turn's new sources through its ground(turn) hook and reads
-   them with nsSources(turn), a copy. via: which web path filled the turn, 'google' here or 'tavily' (Tavily's results
+   them with nsSources(turn), a copy (a card shown in a later turn than its search: nsSourcesNear). via: which web path filled the turn, 'google' here or 'tavily' (Tavily's results
    through ngTake, part 7671; the answer card's line names it). Links: only http and https (URIs Rust already checked are checked again here),
    opened through nsOpenSource -> openLink(uri, true), so Rust logs no host. Typed turns: nsTypeToNova sends a line
    into the live talk (nova_text_turn) and nsTypeField runs a card's field around it: the text stays in the field until
@@ -23,6 +23,8 @@ const NG_URI=/^https?:\/\/\S+$/i,NG_DOMAIN=/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i,NG_RED
 /* a talk's start and end: its sources go, and a typed line still waiting gets its text back */
 function ngReset(){
   NG.turns.clear();
+  /* a search's card still waiting to open by itself goes with its talk (part 7671) */
+  wsAutoOff();
   while(NT.wait.length)nsTypedDone('dropped',true);
   NT.early.length=0;
 }
@@ -97,6 +99,18 @@ function nsSources(turn){
   const o={src:e.src.map(s=>({...s})),sup:e.sup.map(s=>({text:s.text,src:[...s.src]})),searched:[...e.searched]};
   if(e.via)o.via=e.via;
   return o;
+}
+/* the sources a card shown in turn takes: that turn's own, else those of the latest earlier turn of this talk that has
+   any (NG holds only the live talk's turns). Nova often searches in one turn and shows the answer or the news turns
+   later ("I don't see it. Show it to me."), and that card still lists what the search found */
+function nsSourcesNear(turn){return nsSources(nsNearTurn(turn));}
+/* the turn whose sources nsSourcesNear(turn) gives: turn itself, or the latest earlier one with sources (a kind's
+   ground hook refreshes the cards that borrow from the turn that got new ones) */
+function nsNearTurn(turn){
+  if(turn==null||NG.turns.get(turn)?.src.length)return turn;
+  let best=-1;
+  for(const [k,e] of NG.turns)if(k<turn&&k>best&&e.src.length)best=k;
+  return best<0?turn:best;
 }
 /* opens a source in the browser, quietly (Rust logs no host): http and https only */
 function nsOpenSource(uri,kind){

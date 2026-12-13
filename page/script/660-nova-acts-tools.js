@@ -455,10 +455,12 @@ function novaVerdict(toks,words,verbs=[]){
   const rest=t.filter(x=>!NOVA_STOP.has(x)&&!NOVA_YES.test(x));
   return rest.length&&rest.every(x=>novaVerbHit(x,verbs))?'yes':null;
 }
-/* Nova's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it) */
+/* Nova's voice: speaking from the 'speaking' state until 'listening' or 'resting' ('working' and 'thinking' keep it).
+   Back to listening also ends her reply after a web search: its answer card opens unless she showed it (wsAutoState) */
 function novaSpoke(s){
   if(s==='speaking')NAP.talking=true;
   else if((s==='listening'||s==='resting')&&NAP.talking){NAP.talking=false;NAP.talkEnd=performance.now();}
+  wsAutoState(s);
 }
 /* one 'heard' caption (the text so far; done ends it): approves or takes back the pending approval */
 function novaHeard(text,done){

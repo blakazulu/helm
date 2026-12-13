@@ -71,16 +71,16 @@ function newsAct(a,ctx){
   NEWS.list=[...fresh,...NEWS.list].slice(0,NEWS_MAX);
   fresh[0].seen=true;NEWS.sel=fresh[0].id;NEWS.at=at;NEWS.reading=false;
   if(NEWS.sec!=='All'&&NEWS.sec!==topic)NEWS.sec='All';
+  /* Nova showed what her search found: Helm opens no answer card for it by itself (part 7671) */
+  wsAutoOff();
   log.info('nova','news',{op:'shown',stories:fresh.length});
   return{ok:true,said:fresh.length===1?'1 story in the reader.':fresh.length+' stories in the reader.'};
 }
 /* source n of the story's turn, while its talk's sources are kept: {uri, domain} or null. Nova often searches, talks,
-   and shows the news turns later: a turn without sources of its own takes the last search before it */
+   and shows the news turns later: a turn without sources of its own takes the last search before it (nsSourcesNear) */
 function newsLinkNow(s){
   if(!s||s.n==null||s.turn==null||s.sess!==NOVA.sess)return null;
-  let src=nsSources(s.turn).src;
-  if(!src.length){const t=Math.max(-1,...[...NG.turns.keys()].filter(k=>k<s.turn));src=nsSources(t<0?null:t).src;}
-  const x=src[s.n-1];
+  const x=nsSourcesNear(s.turn).src[s.n-1];
   return x&&x.uri?{uri:x.uri,domain:x.domain}:null;
 }
 /* the story's link: from its turn's sources now, else the one it kept (its talk is over) */
@@ -91,7 +91,8 @@ function newsGround(turn){
   if(!NG.turns.has(turn))return;
   let shown=false;
   for(const s of NEWS.list){
-    if(s.sess!==NOVA.sess||s.turn!==turn)continue;
+    /* that turn's stories, and later ones that take that turn's sources (nsSourcesNear) */
+    if(s.sess!==NOVA.sess||s.turn==null||s.turn<turn||nsNearTurn(s.turn)!==turn)continue;
     const l=newsLinkNow(s);if(l)s.link=l;
     if(s.id===NEWS.sel)shown=true;
   }

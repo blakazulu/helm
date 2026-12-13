@@ -433,17 +433,29 @@ cardApp.push(['late sources reach the open card and the history', async (page, e
     await ground(page, { turn: 8, chunks: [ch('a'), ch('b')], supports: [], queries: [] });
     await expect(card.locator('.ns-meta')).toHaveText('Web · 2 sources');
     await expect(card.locator('.ns-an-s li')).toHaveCount(2);
-    // another turn's answer shown; turn 8's third source reaches its answer in the history, not the card
+    // a later turn's answer without sources of its own shows turn 8's (Nova often shows turns after she searched),
+    // and turn 8's third source reaches both it and turn 8's answer in the history
     await answer(page, { q: 'nine', a: 'Turn 9.' }, { cancelled: false, turn: 9 });
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(2);
     await ground(page, { turn: 8, chunks: [ch('c')], supports: [], queries: [] });
     await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
-    await expect(card.locator('.ns-an-s li')).toHaveCount(0);
+    await expect(card.locator('.ns-an-s li')).toHaveCount(3);
+    // a turn with sources of its own keeps them: turn 8's late ones never reach turn 10's answer
+    await ground(page, { turn: 10, chunks: [ch('d')], supports: [], queries: [] });
+    await answer(page, { q: 'ten', a: 'Turn 10.' }, { cancelled: false, turn: 10 });
+    await ground(page, { turn: 8, chunks: [ch('e')], supports: [], queries: [] });
+    await js(page, 'new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');
+    await expect(card.locator('.ns-an-a')).toHaveText('Turn 10.');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(1);
+    await card.locator('.ns-an-back').click();
+    await expect(card.locator('.ns-an-a')).toHaveText('Turn 9.');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(4);
     await card.locator('.ns-an-back').click();
     await expect(card.locator('.ns-an-a')).toHaveText('Turn 8.');
-    await expect(card.locator('.ns-an-s li')).toHaveCount(3);
-    await expect(card.locator('.ns-meta')).toHaveText('Web · 3 sources');
+    await expect(card.locator('.ns-an-s li')).toHaveCount(4);
+    await expect(card.locator('.ns-meta')).toHaveText('Web · 4 sources');
   } finally {
     await cardReset(page);
   }

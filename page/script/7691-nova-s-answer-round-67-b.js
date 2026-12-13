@@ -3,7 +3,8 @@
    docs/superpowers/specs/2026-12-10-nova-visual-surface-design.md, "Answer page"; the look mockups/round67/b-page-answer.html):
    Nova answers a web question with show {kind:'answer', args:{q, a, more, next}}. The card shows the question, the short
    answer in large type, the longer text with numbered citation buttons, and the sources Google Search gave that reply's
-   turn (part 767: nsSources(ctx.turn) at the call, later ones through the kind's ground hook, ansGround), each with the
+   turn (part 767: nsSourcesNear(ctx.turn) at the call, the last search's when the call came turns after it; later ones
+   through the kind's ground hook, ansGround), each with the
    answer sentence it backs up and Open source (nsOpenSource: http and https only, quietly). The line under the answer names
    the search that found the sources, Google Search or Tavily (round 69 D), with its queries. Back goes through up to six
    earlier answers (ANS, memory only: no store key, gone with a reload). Ask more offers Nova's follow-up questions and a
@@ -67,10 +68,19 @@ function ansAct(a,ctx){
     /* the demo's sample sources (Task 6), or the demo's web_search results of the call's turn (part 7671); its earlier
        answers go first, so a replay replaces its answer */
     const d=typeof DEMO_ANSWER!=='undefined'?DEMO_ANSWER:null;
-    if(Number.isInteger(ctx?.turn)&&NG.turns.has(ctx.turn))s=nsSources(ctx.turn);
+    const near=Number.isInteger(ctx?.turn)?nsSourcesNear(ctx.turn):null;
+    if(near?.src.length)s=near;
     else if(d)s={src:(d.src||[]).map(x=>({...x})),sup:(d.sup||[]).map(x=>({text:x.text,src:[...x.src]})),searched:[...(d.searched||[])]};
     ANS.list=ANS.list.filter(x=>!x.demo);
-  }else{turn=Number.isInteger(ctx?.turn)?ctx.turn:null;s=nsSources(turn);}
+  }else{
+    /* the sources of the call's turn, else of the last search before it in this talk: Nova often shows the answer
+       turns after she searched */
+    turn=Number.isInteger(ctx?.turn)?ctx.turn:null;s=nsSourcesNear(turn);
+  }
+  /* Nova showed what her search found: Helm opens no card for it by itself, and the card Helm opened for it (the newest
+     one, this talk's) gives way to hers (part 7671) */
+  wsAutoOff();
+  if(ANS.list.at(-1)?.auto&&ANS.list.at(-1).sess===NOVA.sess)ANS.list.pop();
   /* sess: the talk the turn number belongs to (Rust counts turns from 0 in every talk); via: the search that found the
      sources, named on the card's line */
   const x={id:'a'+(++ANS.seq),sess:demo?null:NOVA.sess,turn,q,a:ans,more,next,at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,via:s.via||'',...(demo?{demo:true}:{})};
@@ -80,13 +90,29 @@ function ansAct(a,ctx){
   log.info('nova','answer',{op:'shown',sources:x.src.length});
   return{ok:true,said:'Shown.'};
 }
-/* web sources came for a reply's turn of this talk: every answer of that turn in this talk takes them (an answer kept
+/* the card Helm opens by itself for a web search Nova did not show (part 7671, wsAutoFire): the search's query as "You
+   asked", its results as the sources with their links, and no answer text of Nova's (none was given): the heading only
+   counts the results. auto: Nova's own show later in this talk takes its place (ansAct). Answers how many sources it
+   holds (0: none, nothing kept); the caller logs */
+function ansAuto(q,turn){
+  const s=nsSourcesNear(turn),n=s.src.length;
+  if(!n)return 0;
+  const x={id:'a'+(++ANS.seq),sess:NOVA.sess,turn,q:ansCut(ansLine(q),ANS_Q)||'Web search',a:(n===1?'1 result':n+' results')+' from the web',
+    more:'',next:[],at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,via:s.via||'',auto:true};
+  ANS.list.push(x);
+  while(ANS.list.length>ANS_KEEP)ANS.list.shift();
+  ANS.at=ANS.list.length-1;ANS.more=ansFieldBusy();
+  return n;
+}
+/* web sources came for a reply's turn of this talk: every answer of that turn in this talk takes them (and every later
+   one that has none of its own and so shows that turn's, nsNearTurn) (an answer kept
    from an earlier talk never does: its turn numbers were another talk's); the open card repaints when it shows one */
 function ansGround(turn){
   if(!NG.turns.has(turn))return;
   let shown=false;
   for(const x of ANS.list){
-    if(x.sess!==NOVA.sess||x.turn!==turn)continue;
+    /* that turn's answers, and later ones that take that turn's sources (nsSourcesNear) */
+    if(x.sess!==NOVA.sess||x.turn==null||x.turn<turn||nsNearTurn(x.turn)!==turn)continue;
     const s=nsSources(turn);x.src=s.src;x.sup=s.sup;x.searched=s.searched;x.via=s.via||'';
     if(x===ansShown())shown=true;
   }

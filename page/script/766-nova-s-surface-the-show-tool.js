@@ -34,6 +34,14 @@ async function nsShowTool(a,ctx){
   const r=def.act?await def.act(args,ctx):{ok:true};
   /* a failed act, or one waiting for the user's approval, shows nothing; so does an act that says shown:false */
   if(r&&typeof r==='object'&&(r.error!=null||r.needs_approval||r.shown===false))return r;
+  /* an answer and the news are what a search was for: they open by themselves (def.opens) */
+  nsLand(kind,novaBool(a.open)===true||def.opens===true&&!read);
+  return r;
+}
+/* a kind whose content changed lands: its open card comes to the front with the fresh ring; else its chip lands, and
+   opens its card when want (the user asked, or the kind opens by itself) and no question (dialogOpen) or the tour is on
+   screen. Also Helm's own answer card for a search Nova did not show (part 7671) */
+function nsLand(kind,want){
   const open=NS.chips.get(kind);
   if(open?.card&&!open.closing){
     /* its card is open: the user sees the change there, so the chip gets no gold dot and no ping, only the fresh ring */
@@ -41,14 +49,12 @@ async function nsShowTool(a,ctx){
     nsFront(open.card);nsFresh(open.card);
     log.info('nova','surface',{what:'shown',kind:nsKindLog(kind),asked:true});
   }else{
-    /* an answer and the news are what a search was for: they open by themselves (def.opens) */
-    const asked=(novaBool(a.open)===true||def.opens===true&&!read)&&!dialogOpen&&!ONB;
+    const asked=!!want&&!dialogOpen&&!ONB;
     nsChip(kind,{asked,by:'nova'});
     if(asked)nsOpen(kind,{fresh:true});
   }
   /* what the act changed: the chip and an open card repaint in the next frame */
   nsPaintSoon(kind);
-  return r;
 }
 Object.assign(NOVA_TOOLS,{
   show:{
