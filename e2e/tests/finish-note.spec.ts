@@ -10,7 +10,7 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 test.describe('the finished notification (demo)', { tag: ['@demo', '@cockpit'] }, () => {
   test('Stop shows it at once; the screen alone waits and gives way to more work; an open turn shows nothing', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `document.querySelector('.banner')?.remove()`);
     // a window out of sight is the one that notifies
     await js(page, `(t=>{t.el.classList.add('e2e-a');ckOf(t);minimize(t,true);CK.sent.length=0;SET.notify=true;})(openAgent(dfull('nebula-app'),{cmd:'claude',x:20,y:30,w:600,h:500}))`);

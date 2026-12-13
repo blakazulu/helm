@@ -1,11 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideCards } from '../fixtures/deck';
 
 /*
  * A double-click on a folder in the sidebar no longer opens Claude there (the user, 2026-12-13; it was added
- * 2026-12-05). The two clicks still open and close the folder as single clicks do; no window opens. Claude in a
- * folder stays in the folder's right-click menu, the Claude drop zone and Ctrl+Shift+A. The shortcuts table no
- * longer lists the double-click (the id side.term is gone). Both worlds.
+ * 2026-12-05). In the Fleet Deck a double-click on a card or on a folder row of the drawer steps in once and opens no
+ * window. Claude in a folder stays in the folder's right-click menu, the Claude dock and Ctrl+Shift+A. The shortcuts
+ * table no longer lists the double-click (the id side.term is gone). Both worlds.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -14,8 +15,10 @@ async function ready(page: Page) {
   await expect
     .poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&tiles.some(t=>t.kind==='term'&&t.state!=='dead')"), { timeout: 30_000 })
     .toBe(true);
-  await expect(page.locator('#tree .row.dir').first()).toBeVisible();
+  await expect(page.locator('#deck-list .pcard').first()).toBeVisible();
+  await sideCards(page);
 }
+const wins = (page: Page) => js<{ n: number; agents: number }>(page, "({n:tiles.length,agents:tiles.filter(t=>t.kind==='agent').length})");
 
 type Body = (page: Page, errors: string[]) => Promise<void>;
 const bodies: [string, Body][] = [
@@ -23,11 +26,19 @@ const bodies: [string, Body][] = [
     'a double-click on a folder opens no window',
     async (page, errors) => {
       await ready(page);
-      const before = await js<{ n: number; agents: number }>(page, "({n:tiles.length,agents:tiles.filter(t=>t.kind==='agent').length})");
+      const before = await wins(page);
+      // a card: steps into its drawer once
+      await page.locator('#deck-list .pcard.repo').first().dblclick();
+      await page.waitForTimeout(600);
+      expect(await wins(page)).toEqual(before);
+      expect(await js<[string, string]>(page, '[DECK.view,DECK.sub]')).toEqual(['drawer', '']);
+      // a folder row of the drawer: steps in once
+      const name = await page.locator('#tree .row.dir .nm').first().textContent();
       await page.locator('#tree .row.dir').first().dblclick();
       await page.waitForTimeout(600);
-      const after = await js<{ n: number; agents: number }>(page, "({n:tiles.length,agents:tiles.filter(t=>t.kind==='agent').length})");
-      expect(after).toEqual(before);
+      expect(await wins(page)).toEqual(before);
+      expect(await js<string>(page, 'DECK.sub')).toBe(name);
+      await sideCards(page);
       expect(errors).toEqual([]);
     },
   ],

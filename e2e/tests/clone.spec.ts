@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { sideCards, sideRow } from '../fixtures/deck';
 import { launchApp, type HelmApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -56,7 +57,8 @@ test.describe('@demo @clone clone from GitHub in the demo', () => {
     const { page } = preview;
     await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBeGreaterThan(0);
     await js(page, 'CLONE_DEMO_MS=120');
-    const row = page.locator('#tree .row.dir').first();
+    // a project card (a git project, so the warning shows below)
+    const row = page.locator('#deck-list .pcard.repo').first();
     const dir = await row.getAttribute('data-path');
     await row.click({ button: 'right' });
     await page.locator('.menu .mi', { hasText: 'Clone from GitHub here...' }).click();
@@ -380,8 +382,10 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     await wz.locator('[data-act=term]').click();
     await expect.poll(() => js<number>(page, 'tiles.length')).toBe(before + 1);
     expect(await js(page, `tiles[tiles.length-1].cwd`)).toBe(path.join(dest, 'showcase'));
-    const r = page.locator('#tree .row.dir', { hasText: 'proj2' });
-    await r.click();
+    // the Fleet Deck: proj2's card, highlighted (a click would step into it)
+    await sideCards(page);
+    const r = page.locator(sideRow(dest));
+    await js(page, `selectRow(${JSON.stringify(dest)})`);
     await r.focus();
     // the key is WebView2's DevTools key too: Helm's handler takes it (its default prevented), so nothing but the wizard opens
     await js(page, `(()=>{globalThis.__ciKey=null;const f=e=>{if(e.ctrlKey&&e.shiftKey&&e.code==='KeyI'){globalThis.__ciKey=e.defaultPrevented;removeEventListener('keydown',f);}};addEventListener('keydown',f);return true})()`);

@@ -15,7 +15,7 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 test.describe('the status row of a Claude window (demo)', { tag: ['@demo', '@cockpit'] }, () => {
   test('model, context, git and limits; problems show in full; it goes when Claude ends', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `(openAgent(dfull('pixel-notes'),{cmd:'claude',w:900,h:500}).el.classList.add('e2e-row'),1)`);
     const A = `tiles.find(t=>t.el.classList.contains('e2e-row'))`;
     const row = page.locator('.e2e-row .ck-row');

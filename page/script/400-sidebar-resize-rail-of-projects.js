@@ -177,6 +177,8 @@ function projPaint(){const tops=new Set(),rows=new Map();
     let d=row.querySelector('.pdot');if(!d){d=document.createElement('span');d.className='pdot';d.setAttribute('aria-hidden','true');row.querySelector('.nm').after(d);}
     if(d.style.getPropertyValue('--pc')!==c)d.style.setProperty('--pc',c);rmMarks(row,r);}
   if(!tops.has(FS.norm(rootPath)))$('#tree').style.removeProperty('--fc');
+  /* the Fleet Deck's drawer shows one project: its folders wear that project's color */
+  if(DECK?.on){const r=DECK.top&&REPOS.get(FS.norm(DECK.top));if(r)$('#tree').style.setProperty('--fc',projColor(r.top));else if(!tops.has(FS.norm(rootPath)))$('#tree').style.removeProperty('--fc');}
   for(const d of document.querySelectorAll('#tree .pdot')){const row=d.closest('.row');if(!tops.has(FS.norm(row.dataset.path))){d.remove();row.parentElement.style.removeProperty('--fc');}}
   for(const m of document.querySelectorAll('#tree .row>.rmk')){const row=m.parentElement;if(!tops.has(FS.norm(row.dataset.path))){m.remove();row._rmk='';}}
   /* the marks' column (see .rm-col) */

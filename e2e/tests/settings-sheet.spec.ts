@@ -177,18 +177,19 @@ test.describe('top bar', { tag: ['@app', '@frame', '@settings'] }, () => {
 });
 
 test.describe('sidebar header in the demo', { tag: ['@demo', '@settings'] }, () => {
-  test('keeps Settings, Keyboard shortcuts and the Control center next to +; no top bar', async ({ preview }) => {
+  test('keeps Settings, Keyboard shortcuts and the Control center in the deck head with +; no top bar', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('#topbar')).toHaveCount(0);
-    const ids = await page.evaluate(() => [...document.querySelectorAll('.side-head button')].map((b) => b.id));
-    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'follow-btn', 'new-btn']);
+    // the Fleet Deck's head: "Helm" with its buttons, the root pill, follow, find and +
+    const ids = await page.evaluate(() => [...document.querySelectorAll('.deck-head button')].map((b) => b.id));
+    expect(ids).toEqual(['side-btn', 'set-btn', 'keys-btn', 'cc-btn', 'follow-btn', 'tsearch-btn', 'new-btn']);
     for (const id of ['#set-btn', '#keys-btn', '#cc-btn']) await expect(page.locator(id)).toBeVisible();
     // the buttons fit the header, at the narrowest sidebar too
     const fits = () =>
       page.evaluate(() => {
-        const h = document.querySelector('.side-head')!;
+        const h = document.querySelector('.deck-head')!;
         const r = h.getBoundingClientRect();
-        const name = h.querySelector('b')!;
+        const name = h.querySelector('.deck-brand b')!;
         return name.scrollWidth <= name.clientWidth && [...h.querySelectorAll('button')].every((b) => b.getBoundingClientRect().right <= r.right + 0.5);
       });
     expect(await fits()).toBe(true);
@@ -281,7 +282,7 @@ bodies.push(['opens from its buttons, Ctrl+, and Ctrl+/; sections switch; Escape
           await expect(sheet(page)).toHaveCount(0);
         }
       // ...and the same key from the sidebar opens the shortcuts
-      await page.locator('#tree').focus();
+      await page.locator('#deck-list').focus();
       await page.keyboard.press('Control+Slash');
       await expect(heading(page)).toHaveText('Keyboard shortcuts');
       await page.keyboard.press('Escape');
@@ -441,7 +442,7 @@ bodies.push(['every setting applies at once and survives a reload', async (page,
 
 bodies.push(['Shortcuts: one table, every row has a handler, and the search filters', async (page, errors, w) => {
       await ready(page);
-      await page.locator('#tree').focus();
+      await page.locator('#deck-list').focus();
       await page.keyboard.press('Control+Slash');
       await expect(heading(page)).toHaveText('Keyboard shortcuts');
 
@@ -504,7 +505,7 @@ bodies.push(['Shortcuts: one table, every row has a handler, and the search filt
 
       // A few listed keys, pressed for real: Ctrl+0, Ctrl+B both ways, Ctrl+Shift+T
       await read(page, 'setSize(18)');
-      await page.locator('#tree').focus();
+      await page.locator('#deck-list').focus();
       await page.keyboard.press('Control+Digit0');
       await expect.poll(() => read<number>(page, 'SET.size')).toBe(16);
       const folded = await read<boolean>(page, 'SIDE.collapsed');
@@ -575,7 +576,7 @@ const fire = (page: Page, selector: string, init: KeyboardEventInit) =>
 bodies.push(['keys by position on other layouts, never with AltGr; Ctrl+- on the German layout', async (page, errors, w) => {
       await ready(page);
       // Ctrl+Shift+T on the Hebrew layout (key "א") opens a terminal; with AltGr (Ctrl+Alt) it does not
-      await page.locator('#tree').focus();
+      await page.locator('#deck-list').focus();
       const n = await read<number>(page, 'tiles.length');
       await fire(page, 'body', { key: 'א', code: 'KeyT', ctrlKey: true, shiftKey: true, altKey: true });
       await page.waitForTimeout(300);
@@ -616,7 +617,7 @@ bodies.push(['keys by position on other layouts, never with AltGr; Ctrl+- on the
 
       // Ctrl+- on the German layout comes from the Slash key: it makes the text smaller, it opens nothing
       await read(page, 'setSize(16)');
-      await page.locator('#tree').focus();
+      await page.locator('#deck-list').focus();
       await fire(page, 'body', { key: '-', code: 'Slash', ctrlKey: true });
       await expect.poll(() => read<number>(page, 'SET.size')).toBe(15);
       await expect(sheet(page)).toHaveCount(0);

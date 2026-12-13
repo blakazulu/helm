@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { sideCards, sideOpen, sideRow } from '../fixtures/deck';
 
 /** Gives the first terminal the keys with a real click on a blank spot (its bottom row, right of the middle): the middle
  *  can be a path link in the demo's output, whose menu would take the focus. */
@@ -45,7 +46,7 @@ async function closeAll(page: Page) {
 }
 /** Focus somewhere that is not a terminal or an editor (the sidebar). */
 async function focusSidebar(page: Page) {
-  await page.locator('#tree').focus();
+  await page.locator('#deck-list').focus();
 }
 /** "<b>7</b> matches in <b>3</b> files, 12 ms" as numbers, once the search is done. */
 async function done(page: Page): Promise<{ matches: number; files: number }> {
@@ -115,7 +116,7 @@ bodies.push(['Shift twice opens file names: recent files first, fuzzy results wi
   await page.waitForTimeout(500);
   for (let i = 0; i < 2; i++) {
     await page.keyboard.down('Shift');
-    await page.locator('#tree .row').first().click();
+    await page.locator('#deck-list .pcard').first().click();
     await page.keyboard.up('Shift');
   }
   await page.waitForTimeout(150);
@@ -355,12 +356,10 @@ bodies.push(['right-click a folder: Search in this folder; the scope menu goes b
   await closeAll(page);
   const projPath = [d.root, d.proj].join(d.sep);
   const src = [projPath, 'src'].join(d.sep);
-  const row = (p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
-  if (!(await row(src).isVisible())) {
-    await row(projPath).click();
-    // a folder written after it was listed shows once the sidebar catches up
-    if (!(await row(src).isVisible())) await read(page, `syncListings?.()`).catch(() => {});
-  }
+  const row = (p: string) => page.locator(sideRow(p));
+  // the project's drawer (a folder written after it was listed shows once the sidebar catches up)
+  await sideOpen(page, projPath);
+  if (!(await row(src).isVisible())) await read(page, `syncListings?.()`).catch(() => {});
   await expect(row(src)).toBeVisible({ timeout: 10_000 });
   await row(src).click({ button: 'right' });
   await expect(page.locator('.menu .mi', { hasText: 'Search in ' + d.proj })).toBeVisible();
@@ -377,6 +376,7 @@ bodies.push(['right-click a folder: Search in this folder; the scope menu goes b
   await expect(page.locator('.spot .sp-scope')).not.toHaveClass(/\bfolder\b/);
   expect(await done(page)).toEqual({ matches: 7, files: 3 });
   await page.keyboard.press('Escape');
+  await sideCards(page);
   expect(errors).toEqual([]);
 }]);
 

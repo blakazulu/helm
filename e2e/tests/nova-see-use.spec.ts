@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideCards } from '../fixtures/deck';
 
 /**
  * Nova sees and uses Helm (docs/superpowers/specs/2026-12-08-nova-sees-and-uses-helm-design.md, pieces 1 and 2; the
@@ -128,7 +129,9 @@ bodies.push(['type into the sidebar search filters the folders', async (page, er
   await ready(page);
   await js(page, 'setHidden(false);setCollapsed(false);true');
   const want = w === 'app' ? 'beta' : 'orbit-api', other = w === 'app' ? 'alpha' : 'nebula-app';
-  const shown = () => js<string[]>(page, "[...document.querySelectorAll('#tree .row')].filter(r=>r.getClientRects().length).map(r=>r.querySelector('.nm').textContent)");
+  // the Fleet Deck's cards: the filter hides the projects it does not match
+  await sideCards(page);
+  const shown = () => js<string[]>(page, "[...document.querySelectorAll('#deck-list .row')].filter(r=>r.getClientRects().length).map(r=>r.querySelector('.nm').textContent)");
   await expect.poll(shown).toContain(other);
   // the search opens from its button, then the field of the same name takes the words
   expect(await use(page, { action: 'press', name: 'Find a project folder' })).toEqual({ ok: true });

@@ -6,7 +6,7 @@ test.describe('demo page', { tag: ['@demo', '@boot'] }, () => {
     await expect(page.locator('.banner')).toContainText('Demo with sample files');
     await expect(page.locator('section.tile')).toHaveCount(3);
     await expect(page.locator('#root-in')).toHaveValue('~/Code');
-    await expect(page.locator('#tree')).toContainText('nebula-app');
+    await expect(page.locator('#deck-list')).toContainText('nebula-app');
     expect(consoleErrors).toEqual([]);
   });
 

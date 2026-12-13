@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
+import { sideRow } from '../fixtures/deck';
 
 /*
  * The menus list the shells found on this computer. The app looks for PowerShell 7, Windows PowerShell, Command Prompt,
@@ -17,7 +18,7 @@ import { expect, logFiles, sandboxLogs, test, typeText } from '../fixtures';
  */
 
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
-const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+const row = (page: Page, p: string) => page.locator(sideRow(p));
 const ids = (page: Page) => read<string[]>(page, 'SHELLS.map(s=>s.id)');
 const names = (page: Page) => read<string[]>(page, 'SHELLS.map(s=>s.name)');
 /** The names of a menu's shell entries (the ones with a glyph in the shell column and no sub-text), in order. */

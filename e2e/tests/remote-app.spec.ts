@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
+import { sideRow } from '../fixtures/deck';
 
 /*
  * Remote status in the Helm app. In sandbox mode Rust answers from <sandbox>/remote.json instead of running gh and
@@ -23,13 +24,13 @@ test.describe('remote status in the app', { tag: ['@app', '@remote', '@sidebar']
         { top: beta, ci: null, deploy: { state: 'ok', summary: 'Live on Netlify', url: 'https://app.netlify.com/sites/beta/deploys', at: Date.now() }, prs: [], release: null, at: 0 },
       ]),
     );
-    const row = (p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+    const row = (p: string) => page.locator(sideRow(p));
     await expect(row(alpha)).toBeVisible({ timeout: 20_000 });
     await expect.poll(() => js(page, `REPOS.size`), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
     await js(page, `rmPoll(true)`);
     await expect(row(alpha).locator('.rmk i.fail')).toHaveCount(1, { timeout: 10_000 });
     await expect(row(beta).locator('.rmk i.ok')).toHaveCount(1);
-    await js(page, `showGit(document.querySelector('#tree .row[data-path="'+${JSON.stringify(alpha)}.replace(/\\\\/g,'\\\\\\\\')+'"]'))`);
+    await js(page, `showGit(document.querySelector(${JSON.stringify(sideRow(alpha))}))`);
     await expect(page.locator('#gpop .rm-why')).toContainText('expected 200, got 401');
     // Open logs goes through open_web (GitHub and Netlify only; sandbox mode logs and does not open a browser)
     await page.locator('#gpop').getByRole('button', { name: 'Open logs' }).click();

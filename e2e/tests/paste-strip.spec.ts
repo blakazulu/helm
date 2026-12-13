@@ -12,7 +12,7 @@ const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (glob
 test.describe('pasted pictures strip', { tag: ['@demo', '@clipboard', '@cockpit'] }, () => {
   test('pictures show newest last, sent ones get a dot, click peeks, Paste again types the path, Clear removes it', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('nebula-app')`);
     await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
     await expect.poll(() => js(page, `tiles.some(t=>t.kind==='agent'&&t.term)`)).toBe(true);
@@ -73,7 +73,7 @@ test.describe('pasted pictures strip', { tag: ['@demo', '@clipboard', '@cockpit'
 
   test("Claude Code's labels: each gets its own picture by the number on screen, in color, with a preview on hover", async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     // a Claude window of its own, idle: the demo's scripted one keeps drawing over its screen
     await js(page, `openAgent(dfull('nebula-app'),{cmd:'claude'}).el.classList.add('e2e-labels')`);
     const A = `tiles.find(t=>t.el.classList.contains('e2e-labels'))`;
@@ -144,7 +144,7 @@ test.describe('pasted pictures strip', { tag: ['@demo', '@clipboard', '@cockpit'
 
   test('a picture whose file is gone drops out', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `openAgent(dfull('nebula-app'),{cmd:'claude'})`);
     await expect.poll(() => js(page, `tiles.some(t=>t.kind==='agent'&&t.term)`)).toBe(true);
     await js(page, `picAdd(tiles.find(t=>t.kind==='agent'),dfull('nebula-app/docs/gone.png'))`);

@@ -28,7 +28,7 @@ function mediaKey(e){
   const k=e.key;if(!(k===' '||k==='k'||k==='K'||k===','||k==='.'||k==='l'||k==='L'||k==='m'||k==='M'))return false;
   if(e.repeat&&k!==','&&k!=='.')return false;
   const a=e.target;
-  if(a?.closest?.('.xterm,#tree,.menu,.spot,button,a,[role=button],[role=slider],[role=menu]')||a?.matches?.(HK_FIELD))return false;
+  if(a?.closest?.('.xterm,#tree,#deck-list,.menu,.spot,button,a,[role=button],[role=slider],[role=menu]')||a?.matches?.(HK_FIELD))return false;
   const v=mediaFront(e);if(!v)return false;
   if(a&&a!==document.body){const fr=peek&&peek.v===v?peek.card:tiles.find(x=>x.view===v)?.el;if(!v.el.contains(a)&&!fr?.contains(a))return false;}
   if(!v.pv.key(e))return false;

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { cardBranch, cardChg, sideCards, sideOpen, sideRow } from '../fixtures/deck';
 
 /**
  * The file watcher and the one-call project status in the Tauri app: changes
@@ -21,7 +22,10 @@ const git = (dir: string, ...args: string[]) =>
   });
 
 /** The sidebar row for a path under the sandbox. */
-const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+const row = (page: Page, p: string) => page.locator(sideRow(p));
+/** A project card's changed files pill and branch line. */
+const chg = (page: Page, p: string) => page.locator(cardChg(p));
+const branch = (page: Page, p: string) => page.locator(cardBranch(p));
 
 /** Page state read through eval (the script's top-level names are not on window). */
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
@@ -32,7 +36,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
   test('the watcher covers the visible projects and the timer is the slow safety net', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
-    await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 20_000 });
+    await expect(chg(page, alpha)).toHaveText('2 chg', { timeout: 20_000 });
     // watch_set has been called with both visible projects (alpha and beta; notes is not a project).
     await expect
       .poll(() => read<string>(page, 'watchKey'))
@@ -44,12 +48,10 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
   test('an edit from outside Helm shows within about a second', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
-    await expect(row(page, alpha)).not.toHaveClass(/\bglow\b/);
     const hits = await read<number>(page, 'watchHits');
     fs.writeFileSync(path.join(alpha, 'src', 'app.js'), "console.log('changed outside Helm');\n");
     // README.md, notes.txt and now src/app.js. 2 s is far below the 60 s timer.
-    await expect(row(page, alpha).locator('.badge')).toHaveText('3', { timeout: 2_000 });
-    await expect(row(page, alpha)).toHaveClass(/\bglow\b/);
+    await expect(chg(page, alpha)).toHaveText('3 chg', { timeout: 2_000 });
     // It was the watcher, not a timer or a focus refresh.
     expect(await read<number>(page, 'watchHits')).toBeGreaterThan(hits);
     expect(app.consoleErrors).toEqual([]);
@@ -60,7 +62,7 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     const alpha = path.join(sandbox, 'alpha');
     git(alpha, 'add', '-A');
     git(alpha, 'commit', '--quiet', '--no-verify', '-m', 'commit from the e2e test');
-    await expect(row(page, alpha).locator('.badge')).toHaveText('', { timeout: 3_000 });
+    await expect(chg(page, alpha)).toHaveCount(0, { timeout: 3_000 });
     await expect(page.locator('#chg-count')).toHaveText('');
     expect(app.consoleErrors).toEqual([]);
   });
@@ -68,11 +70,11 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
   test('a checkout from outside Helm updates the branch pill', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
-    await expect(row(page, alpha).locator('.br')).toHaveText('main');
+    await expect(branch(page, alpha)).toHaveText('⎇ main');
     git(alpha, 'checkout', '--quiet', '-b', 'e2e-branch');
-    await expect(row(page, alpha).locator('.br')).toHaveText('e2e-branch', { timeout: 2_000 });
+    await expect(branch(page, alpha)).toHaveText('⎇ e2e-branch', { timeout: 2_000 });
     git(alpha, 'checkout', '--quiet', 'main');
-    await expect(row(page, alpha).locator('.br')).toHaveText('main', { timeout: 2_000 });
+    await expect(branch(page, alpha)).toHaveText('⎇ main', { timeout: 2_000 });
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -103,10 +105,11 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     const alpha = path.join(sandbox, 'alpha');
     const hebrew = path.join(alpha, 'שלום.txt');
     fs.writeFileSync(hebrew, 'shalom\n');
-    await expect(row(page, alpha).locator('.badge')).toHaveText('1', { timeout: 2_000 });
-    await row(page, alpha).click(); // open the folder
+    await expect(chg(page, alpha)).toHaveText('1 chg', { timeout: 2_000 });
+    await sideOpen(page, alpha); // the project's drawer
     await expect(row(page, hebrew)).toBeVisible();
     await expect(row(page, hebrew).locator('.badge')).toHaveText('U');
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -114,11 +117,11 @@ test.describe('git watcher', { tag: ['@app', '@git'] }, () => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
     await page.reload({ waitUntil: 'load' });
-    await expect(row(page, alpha).locator('.badge')).toHaveText('1', { timeout: 20_000 });
+    await expect(chg(page, alpha)).toHaveText('1 chg', { timeout: 20_000 });
     // the watcher runs once watch_set has answered (`watched`); watchKey is set when it is asked
     await expect.poll(() => read<string>(page, `[...watched].join('|')`)).toContain(alpha.toLowerCase());
     fs.writeFileSync(path.join(alpha, 'after-reload.txt'), 'x\n');
-    await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 2_000 });
+    await expect(chg(page, alpha)).toHaveText('2 chg', { timeout: 2_000 });
     expect(app.consoleErrors).toEqual([]);
   });
 

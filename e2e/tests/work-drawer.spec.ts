@@ -15,7 +15,7 @@ const A = `tiles.find(t=>t.el.classList.contains('e2e-wk'))`;
 test.describe('what runs under a Claude window (demo)', { tag: ['@demo', '@cockpit'] }, () => {
   test.beforeEach(async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `(openAgent(dfull('pixel-notes'),{cmd:'claude',w:800,h:560}).el.classList.add('e2e-wk'),clearTimeout(${A}.wkT),1)`);
   });
 

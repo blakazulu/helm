@@ -3,6 +3,7 @@ import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { REPO } from '../fixtures/paths';
 import { expect, smallWindows, test } from '../fixtures';
+import { sideRow } from '../fixtures/deck';
 import { onTop, osDrag, screenPoint, screenPointOf } from '../fixtures/mouse';
 
 /**
@@ -20,7 +21,8 @@ import { onTop, osDrag, screenPoint, screenPointOf } from '../fixtures/mouse';
  */
 
 const row = (page: Page, p: string) => page.locator(rowSel(p));
-const rowSel = (p: string) => `#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`;
+/** A card (a root folder) or drawer row in the Fleet Deck's showing view. */
+const rowSel = (p: string) => sideRow(p);
 const terms = (page: Page) =>
   page.evaluate(() =>
     (globalThis as any)
@@ -57,7 +59,7 @@ test.describe('drag and drop in the app', { tag: ['@app', '@sidebar', '@board'] 
         el.dispatchEvent(e);
         return e.defaultPrevented;
       };
-      const side = document.querySelector('#tree')!;
+      const side = document.querySelector('#deck-list')!;
       const strip = document.querySelector('#topbar')!;
       return { sideOver: ev('dragover', side), sideDrop: ev('drop', side), stripDrop: ev('drop', strip) };
     });
@@ -68,7 +70,7 @@ test.describe('drag and drop in the app', { tag: ['@app', '@sidebar', '@board'] 
       const dt = new DataTransfer();
       dt.setData('application/x-canvas-path', 'C:\\x');
       const e = new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true });
-      document.querySelector('#tree')!.dispatchEvent(e);
+      document.querySelector('#deck-list')!.dispatchEvent(e);
       return e.defaultPrevented;
     });
     expect(inner).toBe(false);

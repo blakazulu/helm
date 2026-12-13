@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, smallWindows, test, typeText } from '../fixtures';
+import { cardChg, sideCards } from '../fixtures/deck';
 import { launchApp } from '../fixtures/app';
 import { makeSandbox, removeSandbox } from '../fixtures/sandbox';
 
@@ -115,7 +116,7 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     expect(await settledWidth(page)).toBe(250);
     await dragEdge(page, 60);
     expect(await settledWidth(page)).toBe(310);
-    expect(await read(page, "store.get('canvas-terminal-side')")).toEqual({ w: 310, collapsed: false, hidden: false });
+    expect(await read(page, "store.get('canvas-terminal-side')")).toEqual({ w: 310, collapsed: false, hidden: false, deck: { view: 'deck', top: null, sub: '' } });
     await page.reload({ waitUntil: 'load' });
     await expect(page.locator('section.tile')).toHaveCount(3);
     expect(await settledWidth(page)).toBe(310);
@@ -180,7 +181,8 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     await expect(page.locator('#rpeek')).toHaveClass(/\bon\b/);
     await expect(page.locator('#rpeek #side-full')).toBeVisible();
     expect(await sideWidth(page)).toBe(44);
-    await expect(page.locator('#rpeek #tree .row.repo.glow', { hasText: 'pixel-notes' })).toHaveCount(1);
+    // the Fleet Deck in the peek: that project's drawer
+    await expect.poll(() => read<string>(page, "DECK.view+':'+baseName(DECK.top||'')")).toBe('drawer:pixel-notes');
     await hoverAway(page);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
@@ -199,8 +201,8 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
   test('Ctrl+B is left to editors and fields; while peeking it opens the sidebar', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
-    // the file editor (in the peek) keeps Ctrl+B
-    await page.locator('#tree .row.file').first().click();
+    // the file editor (in the peek) keeps Ctrl+B (a loose file of the root, under the cards)
+    await page.locator('#deck-list .row.file').first().click();
     const ta = page.locator('.peek.on textarea');
     await expect(ta).toBeVisible();
     await ta.click();
@@ -227,21 +229,22 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     expect(consoleErrors).toEqual([]);
   });
 
-  test('the peek keeps the tree scroll, and stays open while a row is dragged out of it', async ({ preview }) => {
+  test('the peek keeps the drawer scroll, and stays open while a row is dragged out of it', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     await clickBoard(page);
     await page.keyboard.press('Control+b');
     await settledWidth(page);
-    expect(await read<boolean>(page, "(t=>t.scrollHeight>t.clientHeight+60)(document.querySelector('#tree'))")).toBe(true);
-    await read(page, "document.querySelector('#tree').scrollTop=60");
     await chipPeek(page);
-    await page.waitForTimeout(300);
-    // moving into the peek and back keeps the tree's scroll (wherever the chip's project put it)
+    await page.waitForTimeout(400);
+    // the chip's project drawer, its list made short so it scrolls: moving into the peek and back keeps its scroll
+    await read(page, "(t=>{t.style.maxHeight='60px';t.scrollTop=30;})(document.querySelector('#tree'))");
     const kept = await read<number>(page, "document.querySelector('#tree').scrollTop");
+    expect(kept).toBeGreaterThan(0);
     await hoverAway(page);
     await expect.poll(() => read<boolean>(page, "document.querySelector('#side-full').parentElement.id==='side'")).toBe(true);
     expect(await read<number>(page, "document.querySelector('#tree').scrollTop")).toBe(kept);
+    await read(page, "document.querySelector('#tree').style.maxHeight=''");
     // a drag from the peek: it stays open after the pointer leaves, until the drag ends
     await chipPeek(page);
     await read(page, "(globalThis.__dt=new DataTransfer(),document.querySelector('#rpeek #tree .row.file').dispatchEvent(new DragEvent('dragstart',{dataTransfer:globalThis.__dt,bubbles:true,cancelable:true})))");
@@ -327,8 +330,8 @@ test.describe('rail of projects (demo)', { tag: ['@demo', '@rail'] }, () => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     const gp = page.locator('#gpop');
-    // open sidebar: a project row
-    await page.locator('#tree .row.repo', { hasText: 'nebula-app' }).hover();
+    // open sidebar: a project card's changes pill
+    await page.locator('#deck-list .pcard.repo', { hasText: 'nebula-app' }).locator('.chg-pill').hover();
     await expect(gp).toHaveClass(/\bon\b/);
     await expect(gp.locator('.g-head b')).toHaveText('nebula-app');
     await expect(gp.locator('.g-sync')).toContainText('2 ahead');
@@ -450,7 +453,7 @@ test.describe.configure({ mode: 'serial' });
 test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
   test('resize, reset and the remembered width', async ({ app }) => {
     const { page } = app;
-    await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.locator('#deck-list .pcard.repo')).toHaveCount(2, { timeout: 20_000 });
     expect(await settledWidth(page)).toBe(250);
     await dragEdge(page, 120);
     expect(await settledWidth(page)).toBe(370);
@@ -463,7 +466,7 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await dragEdge(page, 40);
     expect(await settledWidth(page)).toBe(290);
     await page.reload({ waitUntil: 'load' });
-    await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
+    await expect(page.locator('#deck-list .pcard.repo')).toHaveCount(2, { timeout: 20_000 });
     expect(await settledWidth(page)).toBe(290);
     await page.locator('#side-edge').dblclick();
     expect(await settledWidth(page)).toBe(250);
@@ -478,15 +481,15 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     await page.waitForTimeout(400);
     expect(await collapsed(page)).toBe(false);
     // the rename field keeps it too
-    const notes = page.locator('#tree .row.dir', { hasText: 'notes' });
+    const notes = page.locator('#deck-list .pcard', { hasText: 'notes' });
     await notes.focus();
     await page.keyboard.press('F2');
-    await expect(page.locator('#tree .row .ren')).toBeFocused();
+    await expect(page.locator('#deck-list .row .ren')).toBeFocused();
     await page.keyboard.press('Control+b');
     await page.waitForTimeout(300);
     expect(await collapsed(page)).toBe(false);
     await page.keyboard.press('Escape');
-    await expect(page.locator('#tree .row .ren')).toHaveCount(0);
+    await expect(page.locator('#deck-list .row .ren')).toHaveCount(0);
     await clickBoard(page);
     await page.keyboard.press('Control+b');
     expect(await settledWidth(page)).toBe(44);
@@ -499,10 +502,10 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
   test('chips and the changes popover follow the sandbox git state', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
-    await expect(page.locator(`#tree .row[data-path="${alpha.replace(/\\/g, '\\\\')}"] .badge`)).toHaveText('2', { timeout: 20_000 });
-    // open sidebar: the project row
+    await expect(page.locator(cardChg(alpha))).toHaveText('2 chg', { timeout: 20_000 });
+    // open sidebar: the project card's changes pill
     const gp = page.locator('#gpop');
-    await page.locator('#tree .row.repo', { hasText: 'alpha' }).hover();
+    await page.locator(cardChg(alpha)).hover();
     await expect(gp).toHaveClass(/\bon\b/);
     await expect(gp.locator('.g-head b')).toHaveText('alpha');
     await hoverAway(page);
@@ -543,11 +546,12 @@ test.describe('rail of projects (app)', { tag: ['@app', '@rail'] }, () => {
     // resting on the empty rail never peeks; a chip click does
     await restOnRail(page);
     await chipPeek(page, 1);
-    await expect(page.locator('#rpeek #tree .row.repo.glow', { hasText: 'beta' })).toHaveCount(1);
+    await expect.poll(() => read<string>(page, "DECK.view+':'+baseName(DECK.top||'')")).toBe('drawer:beta');
     await hoverAway(page);
     await expect(page.locator('#rpeek')).not.toHaveClass(/\bon\b/);
     await page.locator('#rail-show').click();
     expect(await settledWidth(page)).toBe(250);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -609,7 +613,7 @@ test.describe('the Claude folder in sandbox mode', { tag: ['@app', '@rail'] }, (
     const { app, stop } = await launchApp(root, { HELM_E2E_CLAUDE_HOME: home });
     try {
       const { page } = app;
-      await expect(page.locator('#tree .row.repo')).toHaveCount(2, { timeout: 20_000 });
+      await expect(page.locator('#deck-list .pcard.repo')).toHaveCount(2, { timeout: 20_000 });
       await page.locator('#claude-drop').click();
       const cp = page.locator('#cpop');
       await expect(cp).toHaveClass(/\bon\b/);

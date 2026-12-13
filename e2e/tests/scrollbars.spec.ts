@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, smallWindows, test } from '../fixtures';
+import { sideCards, sideOpen } from '../fixtures/deck';
 
 /**
  * One quiet scrollbar look everywhere (mockups/round8-media-scroll.html, variant 1 "Quiet", with variant 3's
@@ -59,8 +60,8 @@ const bar = (page: Page, sel: string) =>
   }, sel);
 
 async function checkQuiet(page: Page, f: Files) {
-  // the folder with 80 files open: the sidebar list scrolls
-  await page.locator(`#tree .row[data-path="${f.many.replace(/\\/g, '\\\\')}"]`).click();
+  // the folder with 80 files in the Fleet Deck's drawer: the sidebar list scrolls
+  await sideOpen(page, f.many);
   await expect(page.locator('#tree .row', { hasText: 'f79.txt' })).toHaveCount(1);
   const tree = page.locator('#tree');
   await expect.poll(() => tree.evaluate((t) => t.scrollHeight > t.clientHeight + 50)).toBe(true);
@@ -99,6 +100,7 @@ async function checkQuiet(page: Page, f: Files) {
   await page.mouse.move(r.x + 40, r.y + 40);
   await expect.poll(async () => (await bar(page, '#tree'))!.cls).not.toMatch(/\bnv\b/);
   await expect.poll(async () => (await bar(page, '#tree'))!.op, { timeout: 4000 }).toBe(0);
+  await sideCards(page);
 }
 
 async function checkMinimap(page: Page, f: Files) {

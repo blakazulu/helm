@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, logFiles, sandboxLogs, test } from '../fixtures';
+import { cardChg, sideCards, sideOpen, sideRow } from '../fixtures/deck';
 
 /*
  * A project whose folder went outside Helm (deleted, or moved away as the Recycle Bin does) leaves the rail. Only active
@@ -19,11 +20,12 @@ import { expect, logFiles, sandboxLogs, test } from '../fixtures';
 
 /** Page state read through eval (the script's top-level names are not on window). */
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
-const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+const row = (page: Page, p: string) => page.locator(sideRow(p));
+const chg = (page: Page, p: string) => page.locator(cardChg(p));
 const chips = (page: Page) => page.locator('#rail-chips .chip');
-/** Unfolds or folds a folder row. */
-const open = (page: Page, dir: string) => read(page, `void rowFor(${JSON.stringify(dir)})._open()`);
-const close = (page: Page, dir: string) => read(page, `void rowFor(${JSON.stringify(dir)})._close()`);
+/** The Fleet Deck: the cards show (every project card visible), or beta's drawer shows (no other card visible). */
+const open = (page: Page) => sideCards(page);
+const close = (page: Page, sandbox: string) => sideOpen(page, path.join(sandbox, 'beta'));
 const known = (page: Page, top: string) => read<boolean>(page, `REPOS.has(FS.norm(${JSON.stringify(top)}))`);
 /** Two frames of the page, then the rail's pass over stale projects has ended (it asks about one project a frame). */
 const swept = async (page: Page) => {
@@ -73,7 +75,7 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
   test('deleted while its row shows: the chip goes within a few seconds, with no window in it', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
-    await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 20_000 });
+    await expect(chg(page, alpha)).toHaveText('2 chg', { timeout: 20_000 });
     await expect(chips(page)).toHaveText(['AL']);
     // no window is in the project: its changes alone keep it on the rail
     expect(await read<boolean>(page, `tiles.some(t=>inRepo(REPOS.get(FS.norm(${JSON.stringify(alpha)})),t.cwd||t.path))`)).toBe(false);
@@ -86,20 +88,19 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('moved away while its folder is folded (no row, no window, not watched): the rail asks once it is a minute old', async ({ app, sandbox }) => {
+  test('moved away while its card does not show (no row, no window, not watched): the rail asks once it is a minute old', async ({ app, sandbox }) => {
     const { page } = app;
     const group = path.join(sandbox, 'group');
     const gamma = path.join(group, 'gamma');
     project(gamma);
-    // the new folder shows (the sidebar follows outside changes), and opening it finds the project
+    // the new group folder shows its project's card (the sidebar follows outside changes)
     await read(page, 'syncListings()');
-    await expect(row(page, group)).toHaveCount(1, { timeout: 10_000 });
-    await open(page, group);
-    await expect(row(page, gamma).locator('.badge')).toHaveText('1', { timeout: 15_000 });
+    await open(page);
+    await expect(row(page, gamma)).toHaveCount(1, { timeout: 15_000 });
+    await expect(chg(page, gamma)).toHaveText('1 chg', { timeout: 15_000 });
     await expect(chips(page)).toHaveText(['GA']);
-    // folded again: the project has no visible row, so it is no longer active or watched
-    await close(page, group);
-    await expect(row(page, group)).not.toHaveClass(/\bopen\b/);
+    // another project's drawer: the card does not show, so the project is no longer active or watched
+    await close(page, sandbox);
     await expect.poll(() => read<boolean>(page, `watched.has(FS.norm(${JSON.stringify(gamma)}))`), { timeout: 5_000 }).toBe(false);
     expect(await read<boolean>(page, `activeRepos().some(r=>FS.norm(r.top)===FS.norm(${JSON.stringify(gamma)}))`)).toBe(false);
     away.push(moveAway(gamma));
@@ -125,9 +126,10 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
     const { page } = app;
     const delta = path.join(sandbox, 'group', 'delta');
     project(delta);
-    await open(page, path.join(sandbox, 'group'));
-    await expect(row(page, delta).locator('.badge')).toHaveText('1', { timeout: 15_000 });
-    await close(page, path.join(sandbox, 'group'));
+    await read(page, 'syncListings()');
+    await open(page);
+    await expect(chg(page, delta)).toHaveText('1 chg', { timeout: 15_000 });
+    await close(page, sandbox);
     await expect.poll(() => read<boolean>(page, `watched.has(FS.norm(${JSON.stringify(delta)}))`), { timeout: 5_000 }).toBe(false);
     // on the rail, the pointer away from it
     await page.locator('#side-btn').click();
@@ -220,9 +222,10 @@ test.describe('a project deleted outside Helm leaves the rail', { tag: ['@app', 
     const group = path.join(sandbox, 'group');
     const tops = ['eta', 'theta', 'iota'].map((n) => path.join(group, n));
     for (const t of tops) project(t);
-    await open(page, group);
-    for (const t of tops) await expect(row(page, t).locator('.badge')).toHaveText('1', { timeout: 15_000 });
-    await close(page, group);
+    await read(page, 'syncListings()');
+    await open(page);
+    for (const t of tops) await expect(chg(page, t)).toHaveText('1 chg', { timeout: 15_000 });
+    await close(page, sandbox);
     for (const t of tops) await expect.poll(() => read<boolean>(page, `watched.has(FS.norm(${JSON.stringify(t)}))`), { timeout: 5_000 }).toBe(false);
     for (const t of tops) away.push(moveAway(t));
     await read(page, `(${JSON.stringify(tops)}).forEach(t=>{const r=REPOS.get(FS.norm(t));r.at=Date.now()-61000;r.seen=0;});renderRail()`);

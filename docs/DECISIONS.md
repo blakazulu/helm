@@ -670,6 +670,16 @@ The spec (`docs/superpowers/specs/2026-12-13-fleet-deck-nova-hub-design.md`) end
 15. No permanent setting for the old tree: it stays behind a build flag only until the user has used the deck, then its code goes.
 16. The mouse forward button steps back into the folder last stepped out of (cleared by a new step in), as Explorer does.
 
+## The Fleet Deck sidebar (the user's mock, 2026-12-13)
+
+The sidebar is the user's own mock (`sidebar-mock/fleet-deck.html`, `fleet-deck-spec.md`; spec Part 1), with the answers above (questions 1 to 7 and 14 to 16).
+
+- **The deck:** one card per project under the sidebar's folder (project color wash, monogram chip, name, branch or "folder", changed files, dev server, remote marks, its shells and Claude windows, an amber "Needs you", Claude and terminal buttons on hover). A folder that only groups projects (`Work`) is a section of cards; loose files of the root sit under the cards. A dot folder is never a card. Resting 150 ms on a card rings that project's windows and dims the others (question 4).
+- **The drawer:** a click on a card slides into that project, one folder level at a time in `#tree` ("← Fleet" or "← Up", the path, a click on a part of the path jumps there). The changed files strip shows at the project's root only (12 chips, then "+N" for the changes popover). Folders show their change summary ("2 M", "1 ?").
+- **Back and Forward:** Backspace and Alt+Left (sidebar focused) or the mouse back button over the sidebar go back; Alt+Right or the forward button go forward. **The mouse buttons never navigate Helm's page** (cancelled everywhere; a same-URL history entry catches the browser's own back). Clicks within 300 ms of a step do nothing, so a fast double-click never opens what slid under the pointer. A double-click on a folder does nothing extra (Claude in a folder was removed by the user).
+- **What changed from earlier rulings:** the sidebar's root is shown as the Fleet Deck, not a tree (ruling 2); outside the app the machine strip sits above the Claude dock (ruling 10); the demo's "Helm", Settings, Keyboard shortcuts and Control center sit in the deck head before the root pill (ruling 11). The sidebar keeps its width (250 default) and radius: "What does not change" won over the mock's 286 px.
+- **The old tree** stays only behind the build flag `DECK_BUILD` (part 050) until the user has used the deck; then its code goes (question 15; ROADMAP).
+
 ## The Nova hub (round 73 C, 2026-12-13)
 
 The bar, Nova and her chips are one dock seated on the board's bottom edge (`mockups/round73/c-nova-hub.html`, picked by the user; spec Part 2). The user's answers that shape it are questions 8 to 13 above. What this changes in earlier rulings:

@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { sideCards, sideOpen, sideRow } from '../fixtures/deck';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
@@ -14,8 +15,13 @@ import { takeFromRecycleBin } from '../fixtures/recycle';
  * clipboard.spec.ts, which owns the Windows clipboard during the run.
  */
 
-const rowSel = (p: string) => `#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`;
-const row = (page: Page, p: string) => page.locator(rowSel(p));
+/**
+ * A sidebar row by path in either Fleet Deck view: a card (always in the DOM) or a row of the drawer's level. The drags
+ * below are dispatched by script, so a drawer row can be dropped on a card (a person reaches the cards with the
+ * spring-loaded back button); what a person sees is checked with `row`, which looks only at the view that shows.
+ */
+const rowSel = (p: string) => `#side-full .row[data-path="${p.replace(/\\/g, '\\\\')}"]`;
+const row = (page: Page, p: string) => page.locator(sideRow(p));
 /** Selects a row alone and gives it the focus (the sidebar keys act on the selection, never on focus alone). */
 const pick = async (page: Page, p: string) => {
   await page.evaluate((x) => (globalThis as any).eval('selectRow')(x), p);
@@ -27,7 +33,7 @@ const write = (p: string, text: string) => {
   fs.writeFileSync(p, text);
 };
 
-/** A sidebar drag from one row to a row (or to '#tree', the empty space), dropped with or without Ctrl. */
+/** A sidebar drag from one row to a row (or to a list's empty space), dropped with or without Ctrl. */
 const drag = (page: Page, from: string, to: string, ctrl = false) =>
   page.evaluate(
     ([f, t, ctrl]) => {
@@ -42,7 +48,7 @@ const drag = (page: Page, from: string, to: string, ctrl = false) =>
       const drop = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true, ctrlKey: !!ctrl });
       b.dispatchEvent(drop);
       a.dispatchEvent(new DragEvent('dragend', { dataTransfer: dt, bubbles: true }));
-      return { accepted: over.defaultPrevented, effect, lit, litAfter: !!document.querySelector('#tree .over, #tree.over') };
+      return { accepted: over.defaultPrevented, effect, lit, litAfter: !!document.querySelector('#side-full .over') };
     },
     [from, to, ctrl] as const,
   );
@@ -73,17 +79,16 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     const beta = path.join(sandbox, 'beta');
     write(path.join(notes, 'drag-me.txt'), 'drag\n');
     write(path.join(notes, 'copy-me.txt'), 'copy\n');
-    await row(page, notes).click();
+    await sideOpen(page, notes);
     await expect(row(page, path.join(notes, 'drag-me.txt'))).toBeVisible();
 
-    // Move (no Ctrl): the folder row lights up, the effect is move, the file leaves notes.
+    // Move (no Ctrl) onto beta's card: it lights up, the effect is move, the file leaves notes.
     const moved = await drag(page, rowSel(path.join(notes, 'drag-me.txt')), rowSel(beta));
     expect(moved).toEqual({ accepted: true, effect: 'move', lit: true, litAfter: false });
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
     expect(fs.readFileSync(path.join(beta, 'drag-me.txt'), 'utf8')).toBe('drag\n');
     expect(fs.existsSync(path.join(notes, 'drag-me.txt'))).toBe(false);
     await expect(row(page, path.join(notes, 'drag-me.txt'))).toHaveCount(0);
-    await expect(row(page, path.join(beta, 'drag-me.txt'))).toBeVisible();
 
     // Ctrl at the drop: a copy, the source stays.
     const copied = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), rowSel(beta), true);
@@ -92,15 +97,17 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(fs.readFileSync(path.join(beta, 'copy-me.txt'), 'utf8')).toBe('copy\n');
     expect(fs.existsSync(path.join(notes, 'copy-me.txt'))).toBe(true);
 
-    // Onto empty sidebar space: the sidebar's own folder.
-    const toRoot = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), '#tree');
+    // Onto the cards' empty space: the sidebar's own folder.
+    const toRoot = await drag(page, rowSel(path.join(notes, 'copy-me.txt')), '#deck-list');
     expect(toRoot.accepted && toRoot.lit).toBe(true);
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
     expect(fs.existsSync(path.join(sandbox, 'copy-me.txt'))).toBe(true);
+    await sideCards(page);
     await expect(row(page, path.join(sandbox, 'copy-me.txt'))).toBeVisible();
 
     // A folder into itself or its own subfolder: refused, nothing moves.
     write(path.join(notes, 'inner', 'x.txt'), 'x\n');
+    await sideOpen(page, notes);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     const self = await drag(page, rowSel(notes), rowSel(notes));
     expect(self).toMatchObject({ effect: 'none', lit: false });
@@ -108,9 +115,10 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(sub).toMatchObject({ effect: 'none', lit: false });
     expect(fs.existsSync(path.join(notes, 'todo.md'))).toBe(true);
     expect(fs.existsSync(path.join(notes, 'inner', 'notes'))).toBe(false);
-    // Into the folder it is already in: nothing to move.
+    // Into the folder it is already in (its card, or the drawer's own empty space): nothing to move.
     const same = await drag(page, rowSel(path.join(notes, 'todo.md')), rowSel(notes));
     expect(same.effect).toBe('none');
+    expect((await drag(page, rowSel(path.join(notes, 'todo.md')), '#tree')).effect).toBe('none');
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -268,7 +276,8 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     await expect(moved.locator('.bar b')).toHaveText('renamed.md');
     await expect(tile).toHaveCount(0);
 
-    // The right-click Rename works on folders too.
+    // The right-click Rename works on folders too (a card).
+    await sideCards(page);
     await row(page, path.join(sandbox, 'beta')).click({ button: 'right' });
     await menuItem(page, 'Rename').click();
     await typeText(page, 'beta2');
@@ -282,6 +291,8 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('New file makes an empty "New file" and starts naming it, in a folder and in the sidebar root', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
+    // a card's menu: the drawer steps into the folder to name the new file
+    await sideCards(page);
     await row(page, notes).click({ button: 'right' });
     await menuItem(page, 'New file').click();
     const nf = path.join(notes, 'New file');
@@ -294,8 +305,10 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
     expect(fs.statSync(path.join(notes, 'todo.md')).isFile()).toBe(true);
 
-    // Empty sidebar space: the root.
-    const tree = (await page.locator('#tree').boundingBox())!;
+    // Empty space under the cards: the root.
+    await page.keyboard.press('Escape');
+    await sideCards(page);
+    const tree = (await page.locator('#deck-list').boundingBox())!;
     await page.mouse.click(tree.x + 3, tree.y + tree.height - 4, { button: 'right' });
     await menuItem(page, 'New file').click();
     await expect(row(page, path.join(sandbox, 'New file')).locator('input.ren')).toBeFocused();
@@ -307,6 +320,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('New folder makes "New folder" and starts naming it, in a folder and in the sidebar root', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
+    await sideCards(page);
     await row(page, notes).click({ button: 'right' });
     await menuItem(page, 'New folder').click();
     const nf = path.join(notes, 'New folder');
@@ -317,16 +331,17 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     await expect(row(page, path.join(notes, 'made'))).toBeVisible();
     expect(fs.statSync(path.join(notes, 'made')).isDirectory()).toBe(true);
 
-    // Empty sidebar space: the root. Escape keeps the name "New folder".
-    // The tree's own padding, left of the rows: empty space.
-    const tree = (await page.locator('#tree').boundingBox())!;
+    // Empty space under the cards: the root. Escape keeps the name "New folder" (a new card).
+    await sideCards(page);
+    const tree = (await page.locator('#deck-list').boundingBox())!;
     await page.mouse.click(tree.x + 3, tree.y + tree.height - 4, { button: 'right' });
     await expect(page.locator('.menu.on .hd').first()).toHaveText('Open in ' + path.basename(sandbox));
     await menuItem(page, 'New folder').click();
     await expect(row(page, path.join(sandbox, 'New folder')).locator('input.ren')).toBeFocused();
     await page.keyboard.press('Escape');
     expect(fs.statSync(path.join(sandbox, 'New folder')).isDirectory()).toBe(true);
-    // Ctrl+Shift+N on a selected folder: the next free name.
+    // Ctrl+Shift+N on a selected folder (a card): the next free name, named in its drawer.
+    await sideCards(page);
     await pick(page, notes);
     await page.keyboard.press('Control+Shift+N');
     await expect(row(page, path.join(notes, 'New folder')).locator('input.ren')).toBeFocused();
@@ -340,6 +355,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     const notes = path.join(sandbox, 'notes');
     const p = path.join(notes, 'held.txt');
     write(p, 'held\n');
+    await sideOpen(page, notes);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     const holder = await holdOpen(p);
     try {
@@ -367,6 +383,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('changes made outside Helm show in the sidebar when Helm comes back, in place', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
+    await sideOpen(page, notes);
     await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
     // Mark the rows, select one and give it the focus, then sync with nothing changed: the very same rows stay.
     await row(page, path.join(notes, 'todo.md')).click();
@@ -413,7 +430,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
         const target = document.querySelector(to)!;
         const over = new DragEvent('dragover', { dataTransfer: files, bubbles: true, cancelable: true });
         target.dispatchEvent(over);
-        const lit = !!tree.querySelector('.over') || tree.classList.contains('over');
+        const lit = !!document.querySelector('#side-full .over') || tree.classList.contains('over');
         target.dispatchEvent(new DragEvent('drop', { dataTransfer: files, bubbles: true, cancelable: true }));
         return { lit, left: (globalThis as any).eval('sideDrag') };
       },
@@ -446,6 +463,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
   test('a drag cancelled after its row went away ends after a second, and is picked up again if it comes back', async ({ app, sandbox }) => {
     const { page } = app;
     const todo = path.join(sandbox, 'notes', 'todo.md');
+    await sideOpen(page, path.join(sandbox, 'notes'));
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), path.join(sandbox, 'notes'));
     await expect(row(page, todo)).toHaveCount(1);
     // A drag starts and never ends where the page can see it (Escape after its row was re-listed away).
@@ -467,14 +485,14 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test("a drop on a subfolder's indent goes into that subfolder, not the root", async ({ app, sandbox }) => {
+  test("a drop on a card's foot goes into that card's folder, not the root", async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     write(path.join(sandbox, 'indent-me.txt'), 'i\n');
+    await sideCards(page);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), sandbox);
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), notes);
-    await expect(row(page, notes)).toHaveClass(/\bopen\b/);
-    const r = await drag(page, rowSel(path.join(sandbox, 'indent-me.txt')), `${rowSel(notes)} + ul`);
+    await expect(row(page, path.join(sandbox, 'indent-me.txt'))).toBeVisible();
+    const r = await drag(page, rowSel(path.join(sandbox, 'indent-me.txt')), `${rowSel(notes)} .pcard-foot`);
     expect(r.accepted).toBe(true);
     await expect.poll(() => fs.existsSync(path.join(notes, 'indent-me.txt'))).toBe(true);
     expect(fs.existsSync(path.join(sandbox, 'indent-me.txt'))).toBe(false);
@@ -488,6 +506,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     const b = path.join(notes, 'hold-b.txt');
     write(a, 'a\n');
     write(b, 'b\n');
+    await sideOpen(page, notes);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await row(page, a).click();
     await pick(page, a);
@@ -545,7 +564,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     await page.waitForTimeout(400);
     expect(fs.existsSync(p)).toBe(true);
     await expect(page.locator('.dlg.on')).toHaveCount(0);
-    await expect(page.locator('#tree input.ren')).toHaveCount(0);
+    await expect(page.locator('#side-full input.ren')).toHaveCount(0);
     // In the rename field, Delete deletes a character of the name, not the file.
     await pick(page, p);
     await page.keyboard.press('F2');
@@ -565,12 +584,12 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     const dir = path.join(sandbox, 'notes', 'with-unsaved');
     const f = path.join(dir, 'draft.txt');
     write(f, 'draft\n');
-    await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), path.join(sandbox, 'notes'));
-    await row(page, dir).click();
+    await sideOpen(page, dir);
     await row(page, f).dblclick();
     const tile = page.locator('section.tile.k-file', { hasText: 'draft.txt' });
     await tile.locator('textarea').click();
     await typeText(page, 'more ');
+    await sideOpen(page, path.join(sandbox, 'notes'));
     await pick(page, dir);
     await page.keyboard.press('Delete');
     const dlg = page.locator('.dlg.on');
@@ -592,13 +611,11 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('renaming a folder: windows inside follow it without losing edits, open subfolders stay open, a project follows', async ({ app, sandbox }) => {
+  test('renaming a folder: windows inside follow it without losing edits, its rows are there under the new name, a project follows', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
     const src = path.join(alpha, 'src');
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), alpha);
-    await expect(row(page, src)).toBeVisible();
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), src);
+    await sideOpen(page, src);
     await row(page, path.join(src, 'app.js')).dblclick();
     const tile = page.locator('section.tile.k-file', { hasText: 'app.js' });
     const ta = tile.locator('textarea');
@@ -606,6 +623,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     await page.keyboard.press('End');
     await typeText(page, '// typed');
     await ta.evaluate((t: any) => (t.__mark = 1));
+    await sideCards(page);
     await pick(page, alpha);
     await page.keyboard.press('F2');
     await typeText(page, 'alpha-renamed');
@@ -616,9 +634,10 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     // The window points at the new place and is the same editor, with the typed text.
     await expect(tile.locator('.path bdi')).toHaveText(path.join(na, 'src', 'app.js'));
     expect(await ta.evaluate((t: any) => t.__mark === 1 && t.value.includes('// typed'))).toBe(true);
-    // The folders that were open are open again under the new name.
-    await expect(row(page, path.join(na, 'src'))).toHaveClass(/\bopen\b/);
+    // The folder's rows are there under the new name.
+    await sideOpen(page, path.join(na, 'src'));
     await expect(row(page, path.join(na, 'src', 'app.js'))).toBeVisible();
+    await sideCards(page);
     // The git project moved with it.
     const tops = await page.evaluate(() => [...(globalThis as any).eval('REPOS').values()].map((r: any) => r.top));
     expect(tops).toContain(na);
@@ -633,6 +652,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     const notes = path.join(sandbox, 'notes');
     const p = path.join(notes, 'Ä.txt');
     write(p, 'umlaut\n');
+    await sideOpen(page, notes);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
     await pick(page, p);
     await page.keyboard.press('F2');
@@ -645,12 +665,12 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     expect(app.consoleErrors).toEqual([]);
   });
 
-  test('a folder merged into one that is open shows its new files at once', async ({ app, sandbox }) => {
+  test('a folder merged into the one in the drawer shows its new files at once', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     const dest = path.join(notes, 'merge-me');
-    const srcParent = path.join(sandbox, 'merge-src');
-    const src = path.join(srcParent, 'merge-me');
+    // the source is a folder of the root (a card); the drawer shows the destination
+    const src = path.join(sandbox, 'merge-me');
     write(path.join(dest, 'old.txt'), 'old\n');
     write(path.join(src, 'new.txt'), 'new\n');
     // No listing sync during this test: only the paste itself may bring the new file into view.
@@ -661,13 +681,9 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     });
     try {
       await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), sandbox);
-      await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
-      for (const p of [notes, dest, srcParent]) {
-        await expect(row(page, p)).toHaveCount(1);
-        await page.evaluate((p) => (globalThis as any).eval('rowFor')(p)._open?.(), p);
-      }
+      await expect(page.locator(rowSel(src))).toHaveCount(1);
+      await sideOpen(page, dest);
       await expect(row(page, path.join(dest, 'old.txt'))).toBeVisible();
-      await expect(row(page, src)).toBeVisible();
       await drag(page, rowSel(src), rowSel(notes));
       const dlg = page.locator('.dlg.on');
       await expect(dlg).toContainText('merge-me is already in notes');
@@ -676,7 +692,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
       // the open subfolder was listed again with the paste, in place: the old file and the merged one
       await expect(row(page, path.join(dest, 'new.txt'))).toBeVisible({ timeout: 3_000 });
       await expect(row(page, path.join(dest, 'old.txt'))).toBeVisible();
-      await expect(row(page, dest)).toHaveClass(/\bopen\b/);
+      expect(await page.evaluate(() => (globalThis as any).eval('deckLevelPath()'))).toBe(dest);
     } finally {
       await page.evaluate(() => (globalThis as any).eval('syncListings=globalThis.__realSync'));
     }
@@ -687,6 +703,7 @@ test.describe('sidebar file actions in the app', { tag: ['@app', '@sidebar'] }, 
     const { page } = app;
     const dir = path.join(sandbox, 'notes', 'busy-dir');
     fs.mkdirSync(dir, { recursive: true });
+    await sideOpen(page, path.join(sandbox, 'notes'));
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), path.join(sandbox, 'notes'));
     const count = await page.evaluate((d) => {
       (globalThis as any).eval('createTerm')({ cwd: d, x: 60, y: 60 });
@@ -734,13 +751,16 @@ test.describe('sidebar drag in the demo', { tag: ['@demo', '@sidebar'] }, () => 
     const top: string = await page.evaluate(() => (globalThis as any).eval('DEMO_TOP'));
     const src = top + '/scripts/notes.md';
     const dest = top + '/orbit-api';
-    await page.locator(rowSel(top + '/scripts')).click();
-    await expect(page.locator(rowSel(src))).toBeVisible();
+    await sideOpen(page, top + '/scripts');
+    await expect(page.locator(sideRow(src))).toBeVisible();
+    // onto orbit-api's card (dispatched: a person reaches the cards with the spring-loaded back button)
     const r = await drag(page, rowSel(src), rowSel(dest));
     expect(r).toMatchObject({ accepted: true, effect: 'move', lit: true });
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
-    await expect(page.locator(rowSel(src))).toHaveCount(0);
-    await expect(page.locator(rowSel(dest + '/notes.md'))).toBeVisible();
+    await expect(page.locator(sideRow(src))).toHaveCount(0);
+    await sideOpen(page, dest);
+    await expect(page.locator(sideRow(dest + '/notes.md'))).toBeVisible();
+    await sideCards(page);
     // A folder never goes into itself.
     const self = await drag(page, rowSel(dest), rowSel(dest));
     expect(self.effect).toBe('none');

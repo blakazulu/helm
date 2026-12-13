@@ -98,8 +98,8 @@ bodies.push(['never from a terminal, a field, the sidebar or a button', async (p
   expect(await js(page, `window.__btn`)).toBe(1);
   expect(await playing(page, 'A')).toBe(false);
   await js(page, `document.getElementById('mk-btn').remove();true`);
-  // the sidebar tree
-  await page.locator('#tree').focus();
+  // the sidebar's list (the Fleet Deck's cards)
+  await page.locator('#deck-list').focus();
   await page.keyboard.press('KeyK');
   expect(await playing(page, 'A')).toBe(false);
   await js(page, `document.activeElement?.blur?.();true`);

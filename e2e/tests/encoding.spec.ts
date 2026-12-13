@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideOpen, sideRow } from '../fixtures/deck';
 
 /**
  * A text file that is not UTF-8 (Windows-1252 and other legacy encodings) opens
@@ -11,7 +12,7 @@ import { expect, test } from '../fixtures';
  * disk never change. UTF-8 files edit as before.
  */
 
-const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+const row = (page: Page, p: string) => page.locator(sideRow(p));
 // Windows-1252: "café naïve", a dash (byte 0x96), "50" and a degree sign (0xB0), CRLF.
 const CP1252 = Buffer.from([...Buffer.from('caf'), 0xe9, ...Buffer.from(' na'), 0xef, ...Buffer.from('ve '), 0x96, ...Buffer.from(' 50'), 0xb0, 0x0d, 0x0a]);
 
@@ -35,7 +36,7 @@ test.describe('files that are not UTF-8', { tag: ['@app', '@files'] }, () => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
     const legacy = path.join(notes, 'legacy.txt');
-    await row(page, notes).click();
+    await sideOpen(page, notes);
     await row(page, legacy).click();
     const peek = page.locator('.peek');
     await expect(peek).toBeVisible();
@@ -70,6 +71,7 @@ test.describe('files that are not UTF-8', { tag: ['@app', '@files'] }, () => {
   test('a UTF-8 file still edits and saves', async ({ app, sandbox }) => {
     const { page } = app;
     const todo = path.join(sandbox, 'notes', 'todo.md');
+    await sideOpen(page, path.join(sandbox, 'notes'));
     await row(page, todo).click();
     const peek = page.locator('.peek');
     await peek.locator('.seg button', { hasText: 'Edit' }).click();

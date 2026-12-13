@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { sideCards, sideList } from '../fixtures/deck';
 
 /*
  * Paths in terminal output: only existing paths are links; a click on one gives a menu (Open, Pin, Show in sidebar,
@@ -27,7 +28,7 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
   test('a click on an existing path in a terminal: the menu; Show in sidebar selects it; a program asks first', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await page.evaluate(() => document.dispatchEvent(new PointerEvent('pointerdown')));
     const top = await js<string>(page, `dfull('nebula-app')`);
     const file = top + (await js<string>(page, 'FS.sep')) + 'src' + (await js<string>(page, 'FS.sep')) + 'index.ts';
@@ -122,7 +123,8 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
     expect(Math.max(...(await lines()))).toBe(1);
     await js(page, `document.documentElement.style.setProperty('--k',${JSON.stringify(k)})`);
     await page.locator('.menu .mi', { hasText: 'Show in sidebar' }).click();
-    await expect.poll(() => js<string[]>(page, `[...document.querySelectorAll('#tree .row.sel')].map(r=>r.dataset.path)`), { timeout: 8000 }).toEqual([file]);
+    await expect.poll(() => js<string[]>(page, `[...document.querySelectorAll(${JSON.stringify(sideList + ' .row.sel')})].map(r=>r.dataset.path)`), { timeout: 8000 }).toEqual([file]);
+    await sideCards(page);
 
     // a program: Open asks first, Cancel leaves everything alone
     await js(page, `void linkOpen(${JSON.stringify(top + '/setup.exe')})`);
@@ -135,7 +137,7 @@ test.describe('paths in terminal output', { tag: ['@demo', '@terminal', '@sideba
 test.describe('wrapped paths in terminal output', { tag: ['@demo', '@terminal'] }, () => {
   test('a path wrapped by the program or by the terminal is one link on both rows', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('nebula-app')`);
     const sep = await js<string>(page, 'FS.sep');
     const file = `${top}${sep}src${sep}index.ts`;
@@ -171,7 +173,7 @@ test.describe('paths with spaces in terminal output', { tag: ['@demo', '@termina
   test('a path with spaces is one link: plain, with " - ", with brackets, quoted, before a period, wrapped, relative', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('nebula-app')`);
     const sep = await js<string>(page, 'FS.sep');
     const sheet = `${top}${sep}Hotjar recordings Oct-Nov 2026 - by area.xlsx`;
@@ -230,7 +232,7 @@ test.describe('paths with spaces in terminal output', { tag: ['@demo', '@termina
 
   test('prose with slashes costs a capped number of lookups', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('nebula-app')`);
     const prose = 'this and/or that either/or neither/nor some C:/nope/x words go on and on and on for a long while here and there and everywhere and/or more of it';
     const got = await page.evaluate((a) => (globalThis as any).pathsIn(a.prose, a.top) as [number, number, string, [number, string][]][], { prose, top });

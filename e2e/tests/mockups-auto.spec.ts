@@ -16,7 +16,7 @@ test.describe('mockups open themselves', { tag: ['@demo', '@devservers'] }, () =
   test('a mockup an agent writes opens the preview on it; nothing opens while the project is idle', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
     await expect.poll(() => js(page, `tiles.some(t=>t.kind==='agent')`)).toBe(true);
@@ -50,7 +50,7 @@ test.describe('mockups open themselves', { tag: ['@demo', '@devservers'] }, () =
   test('mockups in a subfolder open the whole folder of mockups in one window, on their round', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     const sep = await js<string>(page, 'FS.sep');
     await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
@@ -96,7 +96,7 @@ test.describe('an agent\'s mockup opens the same window as the mockup button', {
   test('same folder, round chooser, round, strip, size and Send', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(
       page,
@@ -191,7 +191,7 @@ test.describe('an agent\'s mockup opens the same window as the mockup button, in
 test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit', '@devservers'] }, () => {
   test("one click opens the project's mockups, subfolders too, and types nothing; the button is on Claude windows only", async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
     const agent = page.locator('section.tile', { has: page.locator('.ck-bell') }).filter({ hasText: 'pixel-notes' });
@@ -251,7 +251,7 @@ test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit
 
   test('a preview on a dev server keeps its page; mockups open in their own window', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `openAgent(${JSON.stringify(top)},{cmd:'claude'})`);
     await js(page, `openPreview({top:${JSON.stringify(top)},url:'http://localhost:5173/'});1`);
@@ -262,7 +262,7 @@ test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit
 
   test('a project with no mockups says so, and its first one shows up; a mocks folder works too', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const sep = await js<string>(page, 'FS.sep');
     const top = await js<string>(page, `dfull('nebula-app')`);
     // an HTML page elsewhere in the project is no mockup
@@ -303,7 +303,7 @@ test.describe('the mockup button on a Claude window', { tag: ['@demo', '@cockpit
 test.describe('the round chooser (round 59 A)', { tag: ['@demo', '@devservers'] }, () => {
   /** Rounds 54 to 57 in pixel-notes/mockups (the sample files in the top folder are the oldest), and a mockups preview on them. */
   async function rounds(page: Page) {
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(
       page,
@@ -433,7 +433,7 @@ test.describe('the round chooser (round 59 A)', { tag: ['@demo', '@devservers'] 
 
   test('one round: no dropdown, the list as before', async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `(async()=>{const t=openPreview({top:${JSON.stringify(top)},fill:true});await svPvMocks(t,null,true);})()`);
     const win = page.locator('section.tile.k-preview');

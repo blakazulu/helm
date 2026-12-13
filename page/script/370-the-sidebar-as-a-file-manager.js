@@ -78,7 +78,11 @@ function listOf(dir){if(DECK?.on){const lv=deckLevelPath();return lv&&FS.norm(lv
 /* lists a sidebar folder again (after a paste, a rename, a delete...), in place: open subfolders, the selection,
    the focus and the scroll position stay */
 async function reloadDir(dir,deep){
-  if(DECK?.on&&isRoot(dir))return deckSync();
+  /* the Fleet Deck: deep (after a paste) also lists the drawer's level again when it is inside dir, so a folder merged
+     into the one in view shows its new files */
+  if(DECK?.on){const lv=deep&&deckLevelPath(),inside=lv&&FS.norm(lv)!==FS.norm(dir)&&within(lv,dir);
+    if(isRoot(dir)){await deckSync();if(inside)await reloadDir(lv);return;}
+    if(inside)return reloadDir(lv);}
   const ul=listOf(dir);if(!ul)return;
   let es;try{es=await FS.list(dir);}catch{return;}
   if(!ul.isConnected)return;patchDir(ul,sortEntries(es));
@@ -298,11 +302,13 @@ async function deleteNow(paths,permanent,out,approved){
   for(const d of new Set(paths.map(p=>FS.parent(p)))){await reloadDir(d);if(done.length)refreshFor(d);}
 }
 /* "New folder" (or "New folder (2)"...) in dir, then its name is ready to type */
+/* the row of an item just made: in the Fleet Deck a folder that does not show steps the drawer there first */
+async function newRow(p){let r=rowFor(p);if(!r&&DECK?.on&&await deckReveal(p))r=rowFor(p);return r;}
 async function newFolderIn(dir){
   let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFolder(dir));}catch(e){toast(e.message,4000);return;}
   if(!p)return;
   log.info('files','new folder');
-  await showPasted(dir);const r=rowFor(p);if(!r)return;
+  await showPasted(dir);const r=await newRow(p);if(!r)return;
   selectRow(p);r.scrollIntoView({block:'nearest'});startRename(r);
 }
 /* "New file" (or "New file (2)"...) in dir, empty and without an extension, then its name is ready to type */
@@ -310,7 +316,7 @@ async function newFileIn(dir){
   let p;try{p=await withBusy([intoOp(dir)],()=>desktop.helm.newFile(dir));}catch(e){toast(e.message,4000);return;}
   if(!p)return;
   log.info('files','new file');
-  await showPasted(dir);const r=rowFor(p);if(!r)return;
+  await showPasted(dir);const r=await newRow(p);if(!r)return;
   selectRow(p);r.scrollIntoView({block:'nearest'});startRename(r);
 }
 /* F2: the row's name becomes a text field. Enter or a click elsewhere renames, Escape keeps the old name.

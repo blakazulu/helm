@@ -2,24 +2,28 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { sideCards, sideList, sideOpen, sideRow } from '../fixtures/deck';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
  * Selecting many sidebar rows, as in Explorer: a click selects one row,
  * Ctrl+click adds or removes one, Shift+click and Shift+arrows take the visible
- * rows from the anchor (across folders), Ctrl+A the focused row's folder.
+ * rows from the anchor, Ctrl+A the focused row's folder. The Fleet Deck shows one
+ * folder level at a time (the drawer), so a selection is within that level; a step
+ * to another level clears it.
  * Drag, Delete and Shift+Delete act on the whole selection (a folder's own
  * contents selected with it go with it, once), and a right-click on a selected
  * row gives the menu for all of them. Plain Delete asks first. Copy and Cut of
  * many are in clipboard.spec.ts, which owns the Windows clipboard.
  */
 
-const rowSel = (p: string) => `#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`;
+/** A row of the drawer or a card, in the Fleet Deck's showing view. */
+const rowSel = (p: string) => sideRow(p);
 const row = (page: Page, p: string) => page.locator(rowSel(p));
 const menuItem = (page: Page, label: string) => page.locator('.menu.on .mi', { has: page.locator('.nm', { hasText: new RegExp(`^${label}$`) }) });
 const read = <T>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e) as T, expr);
 /** The selected rows, top to bottom. */
-const selected = (page: Page) => page.evaluate(() => [...document.querySelectorAll('#tree .row.sel')].map((r) => (r as HTMLElement).dataset.path!));
+const selected = (page: Page) => page.evaluate((s) => [...document.querySelectorAll(s)].map((r) => (r as HTMLElement).dataset.path!), sideList + ' .row.sel');
 const reload = (page: Page, dir: string) => page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), dir);
 const clearSel = (page: Page) => read(page, 'selectRow(null)');
 const write = (p: string, text: string) => {
@@ -27,7 +31,7 @@ const write = (p: string, text: string) => {
   fs.writeFileSync(p, text);
 };
 
-/** A sidebar drag from one row to a row (or '#tree'), dropped with or without Ctrl. */
+/** A sidebar drag from one row to a row, dropped with or without Ctrl. */
 const drag = (page: Page, from: string, to: string, ctrl = false) =>
   page.evaluate(
     ([f, t, ctrl]) => {
@@ -55,8 +59,8 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     const todo = path.join(notes, 'todo.md');
     for (const p of [a, b, c, d]) write(p, 'x\n');
     await expect(row(page, notes)).toBeVisible({ timeout: 20_000 });
-    await reload(page, sandbox);
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), notes);
+    await sideOpen(page, notes);
+    await reload(page, notes);
     await expect(row(page, d)).toBeVisible();
     await clearSel(page);
 
@@ -70,9 +74,9 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     // Shift+click: the range from the anchor (the last Ctrl+clicked row)
     await row(page, a).click({ modifiers: ['Shift'] });
     expect(await selected(page)).toEqual([a, b, c]);
-    // across folders, over the visible rows
-    await row(page, path.join(sandbox, 'beta')).click({ modifiers: ['Shift'] });
-    expect(await selected(page)).toEqual([path.join(sandbox, 'beta'), notes, a, b, c]);
+    // to the end of the level, over the visible rows
+    await row(page, todo).click({ modifiers: ['Shift'] });
+    expect(await selected(page)).toEqual([c, d, todo]);
     await page.waitForTimeout(400);
     await expect(page.locator('.peek.on')).toHaveCount(0);
 
@@ -107,11 +111,13 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     for (const one of ['Rename', 'Peek', 'Pin to board', 'New folder', 'Paste']) await expect(menuItem(page, one)).toHaveCount(0);
     await page.keyboard.press('Escape');
     expect(await selected(page)).toEqual([a, b, c, d, todo]);
-    // right-click on an unselected row: it alone is selected, with its own menu
+    // right-click on an unselected row (a card, back on the projects): it alone is selected, with its own menu
+    await sideCards(page);
     await row(page, path.join(sandbox, 'beta')).click({ button: 'right' });
     expect(await selected(page)).toEqual([path.join(sandbox, 'beta')]);
     await expect(page.locator('.menu.on .hd').first()).toHaveText('Open in beta');
     await page.keyboard.press('Escape');
+    await sideOpen(page, notes);
 
     // the selection survives a listing sync; a path that went away leaves it
     await row(page, d).focus();
@@ -123,28 +129,26 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     await expect(row(page, path.join(notes, 'sel-e.txt'))).toBeVisible();
     expect(await selected(page)).toEqual([a, b, c, todo]);
     expect(await read<number>(page, 'SEL.size')).toBe(4);
-    // folding the folder (Enter on it) drops the rows inside it
-    await row(page, notes).click({ modifiers: ['Control'] });
-    expect(await selected(page)).toEqual([notes, a, b, c, todo]);
-    await row(page, notes).focus();
-    await page.keyboard.press('Enter');
-    await expect(row(page, notes)).not.toHaveClass(/\bopen\b/);
-    expect(await selected(page)).toEqual([notes]);
-    expect(await read<number>(page, 'SEL.size')).toBe(1);
+    // a step out of the level (Back) drops its rows from the selection
+    await read(page, 'deckBack()');
+    expect(await read<number>(page, 'SEL.size')).toBe(0);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
   test('a drag of a selected row moves the whole selection; Ctrl copies; a folder takes its own file along once', async ({ app, sandbox }) => {
     const { page } = app;
     const notes = path.join(sandbox, 'notes');
-    const beta = path.join(sandbox, 'beta');
-    const alpha = path.join(sandbox, 'alpha');
+    // the drawer shows one level: the targets are folders of that level
+    const beta = path.join(notes, 'box');
+    let alpha = path.join(beta, 'inner');
     const [d1, d2, d3] = ['drag-1.txt', 'drag-2.txt', 'drag-3.txt'].map((n) => path.join(notes, n));
     for (const p of [d1, d2, d3]) write(p, path.basename(p) + '\n');
     write(path.join(notes, 'pack', 'in.txt'), 'in\n');
+    fs.mkdirSync(alpha, { recursive: true });
     await expect(row(page, notes)).toBeVisible({ timeout: 20_000 });
-    await reload(page, sandbox);
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), notes);
+    await sideOpen(page, notes);
+    await reload(page, notes);
     await expect(row(page, d3)).toBeVisible();
     await clearSel(page);
 
@@ -158,11 +162,11 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
       expect(fs.existsSync(path.join(notes, n))).toBe(false);
     }
     expect(fs.existsSync(d3)).toBe(true);
-    // the moved rows stay selected where they went
-    await expect(row(page, path.join(beta, 'drag-1.txt'))).toHaveClass(/\bsel\b/);
-    await expect(row(page, path.join(beta, 'drag-2.txt'))).toHaveClass(/\bsel\b/);
 
-    // Ctrl at the drop: both copied, the sources stay
+    // Ctrl at the drop: both copied, the sources stay (in the box's own level)
+    await sideOpen(page, beta);
+    await clearSel(page);
+    for (const n of ['drag-1.txt', 'drag-2.txt']) await row(page, path.join(beta, n)).click({ modifiers: ['Control'] });
     expect((await drag(page, rowSel(path.join(beta, 'drag-1.txt')), rowSel(alpha), true)).effect).toBe('copy');
     await expect(page.locator('#toast')).toHaveText('Copied 2 items');
     for (const n of ['drag-1.txt', 'drag-2.txt']) {
@@ -171,25 +175,27 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     }
 
     // an unselected row drags alone, and becomes the selection
+    await sideOpen(page, notes);
     expect((await drag(page, rowSel(d3), rowSel(beta))).accepted).toBe(true);
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
     expect(fs.existsSync(path.join(beta, 'drag-3.txt'))).toBe(true);
     expect(fs.existsSync(path.join(alpha, 'drag-3.txt'))).toBe(false);
 
-    // a folder and its own file: the folder moves, with the file inside it, once
+    // a folder and its own file: the folder moves, with the file inside it, once (the drawer shows one level, so
+    // only a script selects both; the move still takes the file once)
     const pack = path.join(notes, 'pack');
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open(), pack);
-    await expect(row(page, path.join(pack, 'in.txt'))).toBeVisible();
+    alpha = beta;
     await clearSel(page);
     await row(page, pack).click({ modifiers: ['Control'] });
-    await row(page, path.join(pack, 'in.txt')).click({ modifiers: ['Control'] });
+    await read(page, `void SEL.set(FS.norm(${JSON.stringify(path.join(pack, 'in.txt'))}),${JSON.stringify(path.join(pack, 'in.txt'))})`);
     await read(page, "toast('')");
-    await drag(page, rowSel(path.join(pack, 'in.txt')), rowSel(alpha));
+    await drag(page, rowSel(pack), rowSel(alpha));
     await expect(page.locator('#toast')).toHaveText('Moved 1 item');
     await expect.poll(() => fs.existsSync(path.join(alpha, 'pack', 'in.txt'))).toBe(true);
     expect(fs.readFileSync(path.join(alpha, 'pack', 'in.txt'), 'utf8')).toBe('in\n');
     expect(fs.existsSync(path.join(alpha, 'in.txt'))).toBe(false);
     expect(fs.existsSync(pack)).toBe(false);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -199,6 +205,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     const stem = 'helm-e2e-many-' + Date.now();
     const bin = [1, 2, 3].map((i) => path.join(notes, `${stem}-${i}.txt`));
     for (const p of bin) write(p, 'bin\n');
+    await sideOpen(page, notes);
     await reload(page, notes);
     await expect(row(page, bin[2])).toBeVisible();
     await read(page, `selectRow(${JSON.stringify(bin[0])})`);
@@ -259,6 +266,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     await expect(page.locator('#toast')).toHaveText('Deleted 2 items');
     for (const p of gone) expect(fs.existsSync(p)).toBe(false);
     expect(takeFromRecycleBin(notes, goneStem)).toBe(0);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -268,7 +276,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     const [k1, k2, k3] = ['keys-1.txt', 'keys-2.txt', 'keys-3.txt'].map((n) => path.join(notes, n));
     for (const p of [k1, k2, k3]) write(p, 'k\n');
     await expect(row(page, notes)).toBeVisible({ timeout: 20_000 });
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open?.(), notes);
+    await sideOpen(page, notes);
     await reload(page, notes);
     await expect(row(page, k3)).toBeVisible();
     const dlg = page.locator('.dlg.on');
@@ -302,7 +310,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     await page.keyboard.press('Delete');
     await expect(dlg.locator('h3')).toHaveText('Move keys-1.txt to the Recycle Bin?');
     await page.keyboard.press('Escape');
-    // Ctrl+A, then the focus on the tree itself (empty space): Delete asks about the whole selection
+    // Ctrl+A, then the focus on the drawer's list itself (empty space): Delete asks about the whole selection
     await row(page, k2).focus();
     await page.keyboard.press('Control+a');
     const n = (await selected(page)).length;
@@ -312,6 +320,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     await expect(dlg.locator('h3')).toHaveText(`Move ${n} items to the Recycle Bin?`);
     await page.keyboard.press('Escape');
     for (const p of [k1, k2, k3]) expect(fs.existsSync(p)).toBe(true);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -320,6 +329,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     const notes = path.join(sandbox, 'notes');
     const p = path.join(notes, 'held-enter.txt');
     write(p, 'old\n');
+    await sideOpen(page, notes);
     await reload(page, notes);
     await row(page, p).dblclick();
     const tile = page.locator('section.tile.k-file', { hasText: 'held-enter.txt' });
@@ -345,6 +355,7 @@ test.describe('selecting many sidebar rows in the app', { tag: ['@app', '@sideba
     await tile.locator('.l-close').click();
     await page.locator('.dlg.on').getByRole('button', { name: /Don.t save/ }).click();
     await expect(tile).toHaveCount(0);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -381,8 +392,11 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     const [components, routes] = [src + '/components', src + '/routes'];
     const [api, auth] = [routes + '/api.ts', routes + '/auth.ts'];
     const [idx, srv] = [src + '/index.ts', src + '/server.ts'];
-    const dest = top + '/orbit-api';
-    await expect(row(page, auth)).toBeVisible();
+    // the drawer at src (one level: routes is not open, so the target is components)
+    const dest = components;
+    void top;
+    await sideOpen(page, src);
+    await expect(row(page, srv)).toBeVisible();
     await clearSel(page);
 
     await row(page, idx).click({ modifiers: ['Control'] });
@@ -390,13 +404,15 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     expect(await selected(page)).toEqual([idx, srv]);
     await row(page, idx).click({ modifiers: ['Control'] });
     expect(await selected(page)).toEqual([srv]);
-    // Shift+click across folders: from the anchor (the last Ctrl+clicked row, index.ts) up to the routes folder
+    // Shift+click: from the anchor (the last Ctrl+clicked row, index.ts) up to the routes folder
     await row(page, routes).click({ modifiers: ['Shift'] });
-    expect(await selected(page)).toEqual([routes, api, auth, idx]);
+    expect(await selected(page)).toEqual([routes, idx]);
     // Ctrl+Shift adds a range to what is selected
     await read(page, `selectRow(${JSON.stringify(srv)})`);
-    await row(page, auth).click({ modifiers: ['Control', 'Shift'] });
-    expect(await selected(page)).toEqual([auth, idx, srv]);
+    await row(page, routes).click({ modifiers: ['Control', 'Shift'] });
+    expect(await selected(page)).toEqual([routes, idx, srv]);
+    void api;
+    void auth;
     // Shift+arrows
     await row(page, idx).focus();
     await read(page, `selectRow(${JSON.stringify(idx)})`);
@@ -405,8 +421,8 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     await page.keyboard.press('Shift+ArrowUp');
     expect(await selected(page)).toEqual([idx]);
     await page.keyboard.press('Shift+ArrowUp');
-    expect(await selected(page)).toEqual([auth, idx]);
-    await expect(row(page, auth)).toBeFocused();
+    expect(await selected(page)).toEqual([routes, idx]);
+    await expect(row(page, routes)).toBeFocused();
     // Ctrl+A on a row of src: that folder's rows (not the ones inside its subfolders)
     await row(page, idx).focus();
     await page.keyboard.press('Control+a');
@@ -423,9 +439,10 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     await expect(page.locator('#toast')).toHaveText('Moved 2 items');
     await expect(row(page, idx)).toHaveCount(0);
     await expect(row(page, srv)).toHaveCount(0);
+    await sideOpen(page, dest);
     await expect(row(page, dest + '/index.ts')).toBeVisible();
     await expect(row(page, dest + '/server.ts')).toBeVisible();
-    await expect(row(page, dest + '/index.ts')).toHaveClass(/\bsel\b/);
+    await sideCards(page);
     expect(consoleErrors).toEqual([]);
   });
 
@@ -434,6 +451,7 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     await expect(page.locator('section.tile')).toHaveCount(3);
     const root: string = await read(page, 'DEMO_ROOT');
     const [main, theme] = [root + '/styles/main.css', root + '/styles/theme.css'];
+    await sideOpen(page, root + '/styles');
     await expect(row(page, theme)).toBeVisible();
     await clearSel(page);
     await row(page, main).click({ modifiers: ['Control'] });
@@ -456,11 +474,12 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     expect(consoleErrors).toEqual([]);
   });
 
-  test('Enter on a focused row that is not selected selects it, then opens it', async ({ preview }) => {
+  test('Enter on a focused row that is not selected selects it, then opens it; on a folder it steps in', async ({ preview }) => {
     const { page, consoleErrors } = preview;
     await expect(page.locator('section.tile')).toHaveCount(3);
     const root: string = await read(page, 'DEMO_ROOT');
     const [main, theme] = [root + '/styles/main.css', root + '/styles/theme.css'];
+    await sideOpen(page, root + '/styles');
     await expect(row(page, theme)).toBeVisible();
     await read(page, `selectRow(${JSON.stringify(main)})`);
     await row(page, theme).focus();
@@ -468,13 +487,14 @@ test.describe('selecting many sidebar rows in the demo', { tag: ['@demo', '@side
     expect(await selected(page)).toEqual([theme]);
     await expect(page.locator('.peek.on .peek-head b')).toHaveText('theme.css');
     await page.keyboard.press('Escape');
-    // a folder: selected, then opened or closed
+    // a folder: the drawer steps into it
     const styles = root + '/styles';
-    await read(page, `selectRow(${JSON.stringify(main)})`);
+    await sideOpen(page, root);
+    await read(page, 'selectRow(null)');
     await row(page, styles).focus();
     await page.keyboard.press('Enter');
-    expect(await selected(page)).toEqual([styles]);
-    await expect(row(page, styles)).not.toHaveClass(/open/);
+    await expect.poll(() => read<string>(page, 'DECK.sub')).toBe('styles');
+    await sideCards(page);
     expect(consoleErrors).toEqual([]);
   });
 });

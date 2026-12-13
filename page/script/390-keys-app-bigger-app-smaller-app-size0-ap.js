@@ -125,7 +125,7 @@ async function hkMockups(t){
 /* the keys go into the sidebar's file list: the selected row (else the first one), the sidebar unfolded first */
 function hkSideList(){
   if(NARROW.matches)$('#app').classList.add('show-side');else{if(SIDE.hidden)setHidden(false);if(SIDE.collapsed)setCollapsed(false);}
-  const rs=visRows();if(!rs.length){$('#tree').focus({preventScroll:true});return;}
+  const rs=visRows();if(!rs.length){sideListEl().focus({preventScroll:true});return;}
   const r=(selPath&&rs.find(x=>FS.norm(x.dataset.path)===FS.norm(selPath)))||rs[0];
   r.focus({preventScroll:true});r.scrollIntoView({block:'nearest'});if(!SEL.size)selectRow(r.dataset.path);
 }

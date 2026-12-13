@@ -57,13 +57,13 @@ test.describe('terminal extras (demo)', { tag: ['@demo', '@terminal', '@sidebar'
   test('the sidebar menu has Show in File Explorer for a folder and a file', async ({ preview }) => {
     const { page } = preview;
     const label = page.locator('.menu.on .mi .nm', { hasText: /^Show in File Explorer$/ });
-    const folder = page.locator('#tree .row.dir').first();
+    const folder = page.locator('#deck-list .pcard').first();
     await expect(folder).toBeVisible({ timeout: 20_000 });
     await folder.click({ button: 'right' });
     await expect(label).toHaveCount(1);
     await page.keyboard.press('Escape');
-    // a file row (inside a folder the tree has not opened: the menu comes from the row all the same)
-    await js(page, "document.querySelector('#tree .row.file').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:200,clientY:200}))");
+    // a file row (a loose file of the root, under the cards)
+    await js(page, "document.querySelector('#deck-list .row.file').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:200,clientY:200}))");
     await expect(label).toHaveCount(1);
     await page.keyboard.press('Escape');
   });

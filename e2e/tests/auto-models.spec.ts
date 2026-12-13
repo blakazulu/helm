@@ -13,7 +13,7 @@ const win = (n: string) => `tiles.find(t=>t.el.classList.contains('e2e-${n}'))`;
 test.describe('the models auto-model may use (demo)', { tag: ['@demo', '@cockpit', '@settings'] }, () => {
   test.beforeEach(async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `document.querySelector('.banner')?.remove()`);
     await js(page, `[['a','nebula-app',20],['b','pixel-notes',640]].forEach(([n,p,x])=>{const t=openAgent(dfull(p),{cmd:'claude',x,y:30,w:600,h:520});t.el.classList.add('e2e-'+n);clearTimeout(t.wkT);})`);
   });

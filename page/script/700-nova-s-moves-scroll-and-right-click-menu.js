@@ -8,6 +8,7 @@
    another document: both are refused with the way that works. Never logged: the area's name. */
 const SEE_SCROLLS=[
   {sel:'#tree',name:()=>'sidebar files'},
+  {sel:'#deck-list',name:()=>'sidebar projects'},
   {sel:'.pdfv',name:()=>'PDF pages'},
   {sel:'.sp-vs,.sp-names',name:()=>'search results'},
   {sel:'.pf-nav',minor:true,name:el=>el.closest('.ccs')?'control center sections':el.closest('.ck-ship')?'ship projects':'Settings sections'},
@@ -155,7 +156,15 @@ async function seeFolderOpen(folder,ctx){
      the sidebar was scrolled to (after a scroll the next call lists the next rows); one out of view is revealed */
   const shown=r=>{const li=r?.parentElement;if(!li)return false;const a=li.getBoundingClientRect(),b=$('#tree').getBoundingClientRect();
     return a.height>0&&a.bottom>b.top+1&&a.top<b.bottom-1;};
-  const done=async p=>{const tree=$('#tree'),st=tree.scrollTop,r0=rowFor(p),was=!!r0?.classList.contains('open')&&shown(r0);
+  const done=async p=>{
+    /* the Fleet Deck: the drawer steps into the folder (one already in the drawer keeps its scroll) */
+    if(DECK?.on){
+      if(FS.norm(deckLevelPath()||'')===FS.norm(p)){await seeFrame();return{list:$('#tree')};}
+      const top=deckTopOf(p);if(!top||!await deckReveal(p).catch(()=>false))return null;
+      const row=rowFor(p);if(!row)return null;
+      if(!row.classList.contains('dir'))return{error:seeQ(baseName(p))+' is a file, not a folder.'};
+      await deckStep(top,deckRel(top,p),'reveal');await seeFrame();return{list:$('#tree')};}
+    const tree=$('#tree'),st=tree.scrollTop,r0=rowFor(p),was=!!r0?.classList.contains('open')&&shown(r0);
     if(!await sideReveal(p).catch(()=>false))return null;
     if(was)tree.scrollTop=st;
     const row=rowFor(p);if(!row)return null;
@@ -163,9 +172,10 @@ async function seeFolderOpen(folder,ctx){
     await row._open?.();await seeFrame();return{row};};
   for(const p of tries){const r=await done(p);if(r)return r;}
   if(ctx?.cancelled)return novaOff;
-  /* a folder the sidebar already lists, by its name */
+  /* a folder the sidebar already lists, by its name (in the Fleet Deck: the drawer's own folder too) */
+  if(segs.length===1&&DECK?.on){const lv=deckLevelPath();if(lv&&baseName(lv).toLowerCase()===segs[0].toLowerCase()){await seeFrame();return{list:$('#tree')};}}
   if(segs.length===1){
-    const same=[...document.querySelectorAll('#tree .row.dir')].filter(r=>baseName(r.dataset.path).toLowerCase()===segs[0].toLowerCase());
+    const same=[...document.querySelectorAll('#tree .row.dir,#deck-list .pcard')].filter(r=>baseName(r.dataset.path).toLowerCase()===segs[0].toLowerCase());
     if(same.length>1)return{error:'More than one folder is called that. Which one?',choices:same.slice(0,10).map(r=>pathTail(r.dataset.path))};
     if(same.length){const r=await done(same[0].dataset.path);if(r)return r;}}
   /* a project by name, then the rest of the path inside it */
@@ -285,7 +295,7 @@ Object.assign(NOVA_TOOLS,{
     run:async(a,ctx)=>{
       const t0=performance.now(),folder=novaStr(a.folder);let where=novaStr(a.where),sub=null;
       /* a folder: reveal and open it, then the outline is the sidebar's rows inside it */
-      if(folder){const f=await seeFolderOpen(folder,ctx);if(f.error)return f;sub=f.row.nextElementSibling;where='sidebar';}
+      if(folder){const f=await seeFolderOpen(folder,ctx);if(f.error)return f;sub=f.list||f.row.nextElementSibling;where='sidebar';}
       const s=seeScan({rows:folder?true:/^(?:the\s+)?(?:sidebar|files)$/i.test(where)});
       const w=seeWhere(s,where);if(w?.error)return w;
       if(w?.length===1&&ctx)ctx.win=seeWin(w[0].el)||null;

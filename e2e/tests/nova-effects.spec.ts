@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideCards, sideOpen } from '../fixtures/deck';
 import { takeFromRecycleBin } from '../fixtures/recycle';
 
 /**
@@ -54,18 +55,19 @@ const place = (page: Page) => js<{ x: number; y: number; size: number }>(page, '
 /** Nova as she rests again: no black hole, her own canvases shown, no copy of a row and no effect canvas left. */
 const settled = (page: Page) =>
   js(page, "[NOVA.bh,!!NOVA.el?.classList.contains('hole'),document.querySelectorAll('.nova-ghost,.nova-hole').length,!!NOVA.fx,NOVA.fxQ]");
-/** Visible file rows in the demo tree (the first file scrolled into view; inside the tree's box), up to n paths, each
- *  from another folder (the demo's folders exist only while they hold a file: emptied, a folder's listing is gone). */
+/** Visible file rows in the Fleet Deck's drawer (the first file scrolled into view; inside the list's box), up to n
+ *  paths. The demo tests below open the drawer at nebula-app (deckRootLevel), whose own files never empty it. */
 const visibleFiles = (page: Page, n: number) =>
   js<string[]>(
     page,
     `(()=>{visRows().find(r=>r.classList.contains('file'))?.scrollIntoView({block:'center'});
       const t=document.getElementById('tree').getBoundingClientRect();return visRows().filter(r=>{if(!r.classList.contains('file'))return false;
-      const b=r.getBoundingClientRect();return b.height>0&&b.top>=t.top&&b.bottom<=t.bottom}).map(r=>r.dataset.path)
-      .filter((p,i,a)=>a.findIndex(q=>FS.parent(q)===FS.parent(p))===i).slice(0,${n})})()`,
+      const b=r.getBoundingClientRect();return b.height>0&&b.top>=t.top&&b.bottom<=t.bottom}).map(r=>r.dataset.path).slice(0,${n})})()`,
   );
 const inFiles = (page: Page, p: string) => js<boolean>(page, `drel(${JSON.stringify(p)}) in FILES`);
 const hasRow = (page: Page, p: string) => js<boolean>(page, `!!rowFor(${JSON.stringify(p)})`);
+/** The Fleet Deck's drawer at the demo's nebula-app: its files and its folders in one level. */
+const deckRootLevel = async (page: Page) => sideOpen(page, await js<string>(page, 'DEMO_ROOT'));
 
 test.describe('Nova effects: the black hole delete (app)', { tag: ['@app', '@nova', '@sidebar'] }, () => {
   test('a delete by Nova: the file goes at once, she swallows its row and comes back to her place and size', async ({ app, sandbox }) => {
@@ -75,8 +77,9 @@ test.describe('Nova effects: the black hole delete (app)', { tag: ['@app', '@nov
     const box = path.join(sandbox, 'nova-fx');
     const name = 'nova-hole-' + Date.now() + '.txt', file = path.join(box, name);
     write(file, 'hole\n');
-    // the folder open in the sidebar, the file's row in sight
-    await js(page, "(async()=>{await reloadDir(rootPath);const r=rowFor(inDir(rootPath,'nova-fx'));if(r&&!r.classList.contains('open'))await r._open();return true})()");
+    // the folder open in the sidebar's drawer, the file's row in sight
+    await js(page, 'reloadDir(rootPath).then(()=>true)');
+    await sideOpen(page, box);
     const row = `rowFor(inDir(inDir(rootPath,'nova-fx'),${JSON.stringify(name)}))`;
     await expect.poll(() => js<boolean>(page, `!!${row}?.getClientRects().length`), { timeout: 10_000 }).toBe(true);
     const before = await place(page);
@@ -111,6 +114,7 @@ test.describe('Nova effects: the black hole delete (app)', { tag: ['@app', '@nov
 });
 
 test.describe('Nova effects: the black hole delete (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
+  test.beforeEach(async ({ preview }) => deckRootLevel(preview.page));
   test('Nova shown: she flies to the row and back, shrinking on the way; a second delete waits for the first', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
@@ -180,12 +184,13 @@ test.describe('Nova effects: the black hole delete (demo)', { tag: ['@demo', '@n
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('a row out of sight (its folder closed): no flight, the black hole where she is for a moment', async ({ preview }) => {
+  test('a row out of sight (the drawer back at the cards): no flight, the black hole where she is for a moment', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const [a] = await visibleFiles(page, 1);
     const before = await place(page);
-    await js(page, `(async()=>{await rowFor(FS.parent(${JSON.stringify(a)}))._close();return true})()`);
+    await sideCards(page);
+    await expect.poll(() => hasRow(page, a)).toBe(false);
     expect(await js<boolean>(page, `NOVA.hole([${JSON.stringify(a)}])`)).toBe(true);
     expect(await js(page, '({kind:NOVA.fx.kind,from:NOVA.fx.from,n:NOVA.fx.n})')).toEqual({ kind: 'hole', from: 'here', n: 0 });
     expect(await js<number>(page, "document.querySelectorAll('.nova-ghost,.nova-hole').length")).toBe(0);
@@ -577,8 +582,9 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
     const name = 'nova-move-' + Date.now() + '.txt', file = path.join(box, name);
     write(file, 'move\n');
     fs.mkdirSync(path.join(box, 'dest'), { recursive: true });
-    // the folder open in the sidebar, the file's row and the target folder's row in sight
-    await js(page, "(async()=>{await reloadDir(rootPath);const r=rowFor(inDir(rootPath,'nova-mv'));if(r&&!r.classList.contains('open'))await r._open();return true})()");
+    // the folder open in the sidebar's drawer, the file's row and the target folder's row in sight
+    await js(page, 'reloadDir(rootPath).then(()=>true)');
+    await sideOpen(page, box);
     const row = `rowFor(inDir(inDir(rootPath,'nova-mv'),${JSON.stringify(name)}))`;
     await expect.poll(() => js<boolean>(page, `!!${row}?.getClientRects().length&&!!rowFor(inDir(inDir(rootPath,'nova-mv'),'dest'))`), { timeout: 10_000 }).toBe(true);
     const n0 = await js<number>(page, 'NOVA.fxN');
@@ -600,8 +606,9 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'nova', rows: 1, rm: false, cut: false });
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
     await expect.poll(() => js<boolean>(page, `!${row}`)).toBe(true);
-    // the target folder opens with the file in it once the row is in
-    await expect.poll(() => js<boolean>(page, `!!rowFor(inDir(inDir(inDir(rootPath,'nova-mv'),'dest'),${JSON.stringify(name)}))`), { timeout: 5000 }).toBe(true);
+    // the drawer stays at its level (the Fleet Deck never steps on its own); the target folder's row is still there
+    expect(await js<string>(page, 'deckLevelPath()')).toBe(box);
+    expect(await js<boolean>(page, "!!rowFor(inDir(inDir(rootPath,'nova-mv'),'dest'))")).toBe(true);
     // the log has the effect's counts only, never the name
     expect(await js<boolean>(page, "log.entries().some(e=>e.area==='nova'&&e.msg==='effect'&&e.data?.kind==='move')")).toBe(true);
     expect(await js<boolean>(page, `JSON.stringify(log.entries().filter(e=>e.area==='nova')).includes(${JSON.stringify(name)})`)).toBe(false);
@@ -610,7 +617,8 @@ test.describe('Nova effects: the move and copy (app)', { tag: ['@app', '@nova', 
 });
 
 test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova', '@sidebar'] }, () => {
-  test('Nova moves a file: moved at once, its row slides along the thread into the folder, which then opens', async ({ preview }) => {
+  test.beforeEach(async ({ preview }) => deckRootLevel(preview.page));
+  test('Nova moves a file: moved at once, its row slides along the thread into the folder', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, true);
     const pick = await pickMove(page, 1);
@@ -636,7 +644,9 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
     expect(await place(page)).toEqual(before);
     await expect.poll(() => hasRow(page, a)).toBe(false);
-    await expect.poll(() => hasRow(page, moved), { timeout: 3000 }).toBe(true);
+    // the drawer stays at its level: the folder's row is still there, the file is in it
+    expect(await hasRow(page, dest)).toBe(true);
+    expect(await inFiles(page, moved)).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -657,7 +667,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'copy', from: 'nova', rows: 1, rm: false, cut: false });
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
     expect(await rowShown(page, a)).toBe(true);
-    await expect.poll(() => hasRow(page, copied), { timeout: 3000 }).toBe(true);
+    expect(await inFiles(page, copied)).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });
 
@@ -726,7 +736,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'copy', from: 'button', rows: 1, rm: false, cut: false });
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
-    // a show while a move plays ends it at once: the row is gone, the folder opens with it
+    // a show while a move plays ends it at once: the row is gone, the file is in the folder
     pick = await pickMove(page, 1);
     const [a] = pick!.files;
     expect((await moveRun(page, 'move', [a], pick!.dest)).fx).toMatchObject({ kind: 'move', from: 'button' });
@@ -734,7 +744,7 @@ test.describe('Nova effects: the move and copy (demo)', { tag: ['@demo', '@nova'
     expect(await js(page, 'NOVA.fxLast')).toEqual({ kind: 'move', from: 'button', rows: 1, rm: false, cut: true });
     expect(await moveGone(page)).toEqual([false, null, 0, 0, 0]);
     await expect.poll(() => hasRow(page, a)).toBe(false);
-    await expect.poll(() => hasRow(page, into(pick!.dest, a)), { timeout: 3000 }).toBe(true);
+    expect(await inFiles(page, into(pick!.dest, a))).toBe(true);
     expect(preview.consoleErrors).toEqual([]);
   });
 

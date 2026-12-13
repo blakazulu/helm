@@ -23,7 +23,7 @@ const turnEnds = `(t=>{t.state='idle';${SCREEN('idle')};wkSet(t,{...t.wk,waiting
 test.describe('what you type survives a background agent finishing (demo)', { tag: ['@demo', '@cockpit'] }, () => {
   test.beforeEach(async ({ preview }) => {
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `(openAgent(dfull('pixel-notes'),{cmd:'claude',w:800,h:560}).el.classList.add('e2e-tk'),clearTimeout(${A}.wkT),1)`);
     await js(page, `(t=>{window.__sent=[];t.sess.write=d=>{window.__sent.push(d)};})(${A})`);
   });

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, smallWindows, test, typeText } from '../fixtures';
+import { sideOpen } from '../fixtures/deck';
 
 /**
  * Project colors: every git project in the sidebar gets its own color, kept across reloads: its rail chip, a dot on
@@ -18,11 +19,13 @@ async function colors(page: Page, w: Where) {
     const ev = (globalThis as any).eval;
     const pc = ev('projColor'), rowFor = ev('rowFor'), chips = ev('railChips'), norm = ev('FS').norm;
     const row = (p: string) => rowFor(p);
+    // the Fleet Deck: a project's card wears its color (--pc), whichever view shows
+    const card = (p: string) => [...document.querySelectorAll('#deck-list .pcard')].find((r) => norm((r as HTMLElement).dataset.path) === norm(p)) as HTMLElement | undefined;
     return {
       a: pc(w.a),
       b: pc(w.b),
-      dotA: row(w.a)?.querySelector('.pdot')?.style.getPropertyValue('--pc'),
-      dotB: row(w.b)?.querySelector('.pdot')?.style.getPropertyValue('--pc'),
+      dotA: card(w.a)?.style.getPropertyValue('--pc'),
+      dotB: card(w.b)?.style.getPropertyValue('--pc'),
       chipA: chips.get(norm(w.a))?.style.getPropertyValue('--c'),
       sub: row(w.sub) ? getComputedStyle(row(w.sub)).getPropertyValue('--fc').trim() : null,
     };
@@ -31,14 +34,14 @@ async function colors(page: Page, w: Where) {
 
 async function checkColors(page: Page, w: Where, reload: () => Promise<void>) {
   await expect.poll(() => g(page, `REPOS.size`), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
-  // the subfolder's row is listed (its project open in the sidebar)
-  if (!(await g(page, `!!rowFor(${JSON.stringify(w.sub)})`))) await page.locator(`#tree .row[data-path="${w.a.replace(/\\/g, '\\\\')}"]`).click();
+  // the subfolder's row is listed (its project's drawer open in the sidebar)
+  if (!(await g(page, `!!rowFor(${JSON.stringify(w.sub)})`))) await sideOpen(page, w.a);
   await expect.poll(() => g(page, `!!rowFor(${JSON.stringify(w.sub)})`)).toBe(true);
   await expect.poll(async () => (await colors(page, w)).dotA).toBeTruthy();
   const c = await colors(page, w);
   expect(c.a).not.toBe(c.b);
   expect([c.dotA, c.dotB, c.chipA, c.sub]).toEqual([c.a, c.b, c.a, c.a]);
-  await expect(page.locator(`#tree .row[data-path="${w.a.replace(/\\/g, '\\\\')}"] .pdot`)).toBeVisible();
+  await expect(page.locator(`#deck-list .pcard[data-path="${w.a.replace(/\\/g, '\\\\')}"] .pchip`)).toBeAttached();
   // a terminal in a subfolder of the project wears its color; one outside any project does not
   await g(page, `createTerm({cwd:${JSON.stringify(w.sub)},x:60,y:60,w:480,h:260})`);
   await g(page, `createTerm({cwd:${JSON.stringify(w.outside)},x:120,y:120,w:480,h:260})`);

@@ -446,7 +446,7 @@ function setInsp(open,from){INSP.open=open;store.set(INSP_KEY,{open});views.forE
 function pvFocused(){
   const a=document.activeElement;if(a?.closest?.('.xterm'))return null;
   for(const x of views)if(x.pv&&a&&x.el.contains(a))return x;
-  if(peek?.v.pv&&(!a||a===document.body||a.closest?.('#tree,.peek')))return peek.v;
+  if(peek?.v.pv&&(!a||a===document.body||a.closest?.('#tree,#deck-list,.peek')))return peek.v;
   return null;
 }
 /* keys: file.inspector file.find */

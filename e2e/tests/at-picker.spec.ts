@@ -80,7 +80,7 @@ test.describe('@ picker (demo)', { tag: ['@demo', '@search'] }, () => {
     await expect(bar(page)).toHaveClass(/\bmention\b/);
     await page.keyboard.press('Escape');
     await expect.poll(() => isOpen(page)).toBe(false);
-    await page.locator('#tree').focus();
+    await page.locator('#deck-list').focus();
     await page.keyboard.press('Shift');
     await page.keyboard.press('Shift');
     await expect(bar(page)).toHaveClass(/\bon\b/);

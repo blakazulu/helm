@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideList } from '../fixtures/deck';
 
 /*
  * The sidebar has a third state: hidden (no sidebar, no rail; the board takes the whole width). Ctrl+Shift+B hides it and
@@ -211,8 +212,8 @@ bodies.push(['Hide sidebar is in the right-click menu of the sidebar and of the 
   await expect(page.locator('.menu')).toHaveCount(0);
   await reset(page);
 
-  // empty space under the files: the app's menu for the sidebar's folder ends with Hide sidebar; the demo has the sidebar's own menu there
-  const tree = (await page.locator('#tree').boundingBox())!;
+  // empty space under the cards: the app's menu for the sidebar's folder ends with Hide sidebar; the demo has the sidebar's own menu there
+  const tree = (await page.locator('#deck-list').boundingBox())!;
   await page.mouse.click(tree.x + 3, tree.y + tree.height - 4, { button: 'right' });
   await expect(page.locator('.menu.on')).toBeVisible();
   const names = await menuNames(page);
@@ -222,7 +223,7 @@ bodies.push(['Hide sidebar is in the right-click menu of the sidebar and of the 
   // a row keeps its own menu
   await page.keyboard.press('Escape');
   await expect(page.locator('.menu')).toHaveCount(0);
-  await page.locator('#tree .row').first().click({ button: 'right' });
+  await page.locator('#deck-list .row').first().click({ button: 'right' });
   await expect(page.locator('.menu.on')).toBeVisible();
   expect(await menuNames(page)).not.toContain('Hide sidebar');
   await page.keyboard.press('Escape');
@@ -284,7 +285,7 @@ bodies.push(['while hidden: the Claude list opens from a peek, the file-list key
   await js(page, 'void (setCollapsed(true),setHidden(true))');
   await settled(page);
   await page.keyboard.press('Control+Shift+KeyE');
-  expect(await js<boolean>(page, "!SIDE.hidden&&!SIDE.collapsed&&!!document.activeElement?.closest('#tree')")).toBe(true);
+  expect(await js<boolean>(page, "!SIDE.hidden&&!SIDE.collapsed&&!!document.activeElement?.closest('#tree,#deck-list')")).toBe(true);
   await settled(page);
 
   // Nova: the action is there, labelled, and says where it left the sidebar
@@ -339,7 +340,8 @@ bodies.push(['reduced motion: the sidebar is gone and back at once, and the tab 
 bodies.push(['Show in sidebar and a Ctrl+click on a folder link bring a hidden sidebar back, open, with the row shown', async (page, errors) => {
   await ready(page);
   await reset(page);
-  const dir = await js<string>(page, "document.querySelector('#tree .row.dir').dataset.path");
+  // a project card (the deck view shows it selected)
+  const dir = await js<string>(page, "document.querySelector('#deck-list .pcard').dataset.path");
   // hidden from the rail: it comes back open, since a row cannot be seen on the rail
   for (const how of ['sideShow', 'linkDefault'] as const) {
     await js(page, 'void setCollapsed(true)');
@@ -353,7 +355,7 @@ bodies.push(['Show in sidebar and a Ctrl+click on a folder link bring a hidden s
     const back = await geo(page);
     expect(back.sideVis, how).toBe('visible');
     expect(back.sideW, how).toBeGreaterThan(200);
-    await expect(page.locator(`#tree .row.sel`), how).toHaveAttribute('data-path', dir);
+    await expect(page.locator(`${sideList} .row.sel`), how).toHaveAttribute('data-path', dir);
   }
   // the follow of the focused window never brings it back by itself
   await js(page, 'void setHidden(true)');

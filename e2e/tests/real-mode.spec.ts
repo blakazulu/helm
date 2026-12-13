@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test, typeText } from '../fixtures';
+import { cardBranch, cardChg, sideCards, sideOpen, sideRow } from '../fixtures/deck';
 
 /**
  * Helm's real mode inside the Tauri app (the tauriDesktop() shim over the Rust
@@ -30,7 +31,7 @@ const termCount = (page: Page) =>
   page.evaluate(() => (globalThis as any).eval('tiles').filter((t: any) => t.term).length as number);
 
 /** The sidebar row for a path under the sandbox. */
-const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+const row = (page: Page, p: string) => page.locator(sideRow(p));
 
 test.describe.configure({ mode: 'serial' });
 
@@ -72,10 +73,11 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
   test('alpha shows its changes, and the diff of the modified file', async ({ app, sandbox }) => {
     const { page } = app;
     const alpha = path.join(sandbox, 'alpha');
-    // The project row counts its two changes: README.md modified, notes.txt untracked.
-    await expect(row(page, alpha).locator('.badge')).toHaveText('2', { timeout: 20_000 });
-    await expect(row(page, alpha).locator('.br')).toHaveText('main');
+    // The project's card counts its two changes: README.md modified, notes.txt untracked.
+    await expect(page.locator(cardChg(alpha))).toHaveText('2 chg', { timeout: 20_000 });
+    await expect(page.locator(cardBranch(alpha))).toHaveText('⎇ main');
     await row(page, alpha).click();
+    await expect.poll(() => page.evaluate(() => (globalThis as any).eval('!deckGuarded()'))).toBe(true);
     await expect(row(page, path.join(alpha, 'README.md')).locator('.badge')).toHaveText('M');
     await expect(row(page, path.join(alpha, 'notes.txt')).locator('.badge')).toHaveText('U');
     await expect(row(page, path.join(alpha, 'src')).locator('.badge')).toHaveText(''); // nothing changed in src
@@ -90,12 +92,14 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     await expect(diff).toContainText('A test project, changed.');
     await page.keyboard.press('Escape');
     await expect(peek).toHaveCount(0);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
   test('a file opens, and an edit saves to disk', async ({ app, sandbox }) => {
     const { page } = app;
     const file = path.join(sandbox, 'alpha', 'notes.txt');
+    await sideOpen(page, path.join(sandbox, 'alpha'));
     await row(page, file).click();
     const peek = page.locator('.peek');
     const ta = peek.locator('textarea');
@@ -106,13 +110,14 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     expect(fs.readFileSync(file, 'utf8')).toBe('saved by the e2e test\n');
     await page.keyboard.press('Escape');
     await expect(peek).toHaveCount(0);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
   test('a package.json script runs in a new terminal', async ({ app, sandbox }) => {
     const { page } = app;
     const beta = path.join(sandbox, 'beta');
-    await row(page, beta).click();
+    await sideOpen(page, beta);
     const before = await termCount(page);
     await row(page, path.join(beta, 'package.json')).click({ button: 'right' });
     const menu = page.locator('.menu');
@@ -120,6 +125,7 @@ test.describe('real mode', { tag: ['@app', '@boot', '@terminal', '@files', '@git
     await menu.locator('.mi', { has: page.locator('.nm', { hasText: /^hi$/ }) }).click();
     await expect.poll(() => termCount(page)).toBe(before + 1);
     await expect.poll(() => termText(page, before), { timeout: 30_000 }).toMatch(/^hi-e2e\s*$/m);
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 

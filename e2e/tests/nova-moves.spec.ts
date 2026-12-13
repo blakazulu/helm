@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideCards, sideOpen } from '../fixtures/deck';
 import { minimalPdf, PDF_PAGES } from '../fixtures/files';
 
 /**
@@ -44,25 +45,30 @@ async function terms(page: Page, n: number) {
   await js(page, `for(let i=0;i<${n};i++)newTerm();true`);
   await expect.poll(() => js<number>(page, 'hkOrder().filter(t=>t.term).length')).toBe(n);
 }
+/** The demo's nebula-app/src gets 20 more files (the sample file system), so its drawer level scrolls. */
+const demoMany = (page: Page) =>
+  js<string>(page, `(()=>{for(let i=0;i<20;i++){const k=NP+'src/many-'+String(i).padStart(2,'0')+'.ts';FILES[k]=ORIG[k]='x';}return dfull(NP+'src');})()`);
 /**
- * A sidebar that scrolls: the app gets 60 files in `notes`, the demo opens every folder; then the tree is held to 180 px
- * high so it scrolls at any window size. `unfill` takes the height off again.
+ * A sidebar that scrolls: the Fleet Deck's drawer at a folder with many files (the app's `notes` gets 60, the demo's
+ * nebula-app/src 20); then the drawer's list is held to 180 px high so it scrolls at any window size. `unfill` takes the
+ * height off again.
  */
 async function fill(page: Page, w: World, sandbox: string) {
+  let dir = path.join(sandbox, 'notes');
   if (w === 'app') {
-    const dir = path.join(sandbox, 'notes');
     for (let i = 0; i < 60; i++) fs.writeFileSync(path.join(dir, `file-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
-  }
-  const rows = await js<number>(
-    page,
-    `(async()=>{for(let k=0;k<6;k++)for(const r of [...document.querySelectorAll('#tree .row.dir')])await r._open?.();
-      const t=$('#tree');t.style.flex='none';t.style.height='180px';return visRows().length})()`,
-  );
+  } else dir = await demoMany(page);
+  await sideOpen(page, dir);
+  await js(page, `reloadDir(${JSON.stringify(dir)})`);
+  const rows = await js<number>(page, `(()=>{const t=$('#tree');t.style.flex='none';t.style.height='180px';return visRows().length})()`);
   expect(rows).toBeGreaterThan(w === 'app' ? 60 : 12);
   await expect.poll(() => js<boolean>(page, "$('#tree').scrollHeight>$('#tree').clientHeight+1")).toBe(true);
   await js(page, "$('#tree').scrollTop=0;true");
 }
-const unfill = (page: Page) => js(page, "$('#tree').style.flex='';$('#tree').style.height='';true");
+const unfill = async (page: Page) => {
+  await js(page, "$('#tree').style.flex='';$('#tree').style.height='';true");
+  await sideCards(page);
+};
 
 bodies.push(['scroll: the sidebar scrolls and says where it is', async (page, errors, w, sandbox) => {
   await ready(page);
@@ -189,10 +195,8 @@ bodies.push(["files in projects: see_helm with folder opens it and lists its row
   await ready(page);
   const name = w === 'app' ? 'alpha' : 'nebula-app/src';
   const leaf = name.split('/').pop()!;
-  const rowOf = `[...document.querySelectorAll('#tree .row.dir')].find(r=>r.querySelector('.nm').textContent===${JSON.stringify(leaf)}&&r.dataset.path.includes(${JSON.stringify(w === 'app' ? '' : 'nebula-app')}))`;
-  // closed first (the demo opens src by itself)
-  await js(page, `(async()=>{await (${rowOf})?._open?.();await (${rowOf})?._close?.();return true})()`);
-  expect(await js<boolean>(page, `!(${rowOf}).classList.contains('open')`)).toBe(true);
+  // the cards first: the Fleet Deck's drawer steps into the folder
+  await sideCards(page);
   const o = await see(page, 'sidebar', { folder: name });
   const side = o.split('\n').find((l) => l.startsWith('sidebar'))!;
   expect(side).toBeTruthy();
@@ -205,12 +209,12 @@ bodies.push(["files in projects: see_helm with folder opens it and lists its row
     expect(side).toMatch(/\[b\d+ file server\.ts\]/);
     expect(side).not.toMatch(/file package\.json|folder orbit-api/);
   }
-  expect(side).toContain('scroll sidebar files:');
-  expect(await js<boolean>(page, `(${rowOf}).classList.contains('open')`)).toBe(true);
+  expect(await js<string>(page, 'baseName(deckLevelPath()||"")')).toBe(leaf);
   // by name alone
   expect(await see(page, undefined, { folder: leaf })).toMatch(/\[b\d+ file /);
   // a folder that is not there
   expect((await run(page, 'see_helm', { folder: 'no-such/folder' })).error).toContain('The sidebar has no folder "no-such/folder"');
+  await sideCards(page);
   expect(errors).toEqual([]);
 }]);
 
@@ -219,7 +223,7 @@ bodies.push(['files in projects: after a scroll, see_helm with folder lists the 
   if (w === 'app') {
     const dir = path.join(sandbox, 'notes');
     for (let i = 0; i < 70; i++) fs.writeFileSync(path.join(dir, `many-${String(i).padStart(2, '0')}.txt`), `${i}\n`);
-  }
+  } else await demoMany(page);
   const folder = w === 'app' ? 'notes' : 'nebula-app/src';
   // a short tree, so the folder has more rows than the view shows
   await js(page, "const t=$('#tree');t.style.flex='none';t.style.height='110px';true");
@@ -237,6 +241,7 @@ bodies.push(['files in projects: after a scroll, see_helm with folder lists the 
   expect(b[0]).not.toBe(a[0]);
   expect(a).toContain(b[0]);
   await js(page, "const t=$('#tree');t.style.flex='';t.style.height='';true");
+  await sideCards(page);
   expect(errors).toEqual([]);
 }]);
 
@@ -328,7 +333,7 @@ test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previ
   test('menu: an ask-first item waits for the spoken approval', async ({ preview }) => {
     const { page } = preview;
     await ready(page);
-    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `svRun(${JSON.stringify(top)},'npm run dev')`);
     const running = () => js<boolean>(page, `svState().servers.some(s=>s.st==='running'&&s.top===${JSON.stringify(top)})`);
@@ -349,7 +354,7 @@ test.describe('Nova moves (demo)', { tag: ['@demo', '@nova', '@sidebar', '@previ
     const { page } = preview;
     await ready(page);
     await js(page, 'NAP.apr=null;true');
-    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(5);
     const [a, b] = await js<string[]>(page, `[dfull('pixel-notes'),dfull('nebula-app')]`);
     await js(page, `svRun(${JSON.stringify(a)},'npm run dev');svRun(${JSON.stringify(b)},'npm run dev');true`);
     const running = (top: string) => js<boolean>(page, `svState().servers.some(s=>s.st==='running'&&s.top===${JSON.stringify(top)})`);

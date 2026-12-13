@@ -69,19 +69,27 @@ async function deckLoad(){
   try{es=sortEntries(await FS.list(root));}catch{es=[];}
   if(my!==DECK.loadSeq||!DECK.on||root!==rootPath)return;
   DECK.ents=es;DECK.root=root;updateBadges();
-  /* projects at the top, then inside the folders that are not projects (one level; deeper ones come from the app's
-     name index, IDX.repos) */
+  /* projects at the top, then inside the folders that are not projects, 3 levels at most (40 folders a level; the app's
+     name index, IDX.repos, adds what it knows) */
   await findRepos(es);if(my!==DECK.loadSeq||!DECK.on)return;
-  const groups=es.filter(e=>e.dir&&!e.name.startsWith('.')&&!SP_SKIP.has(e.name.toLowerCase())&&!REPOS.has(FS.norm(e.path))).slice(0,40);
-  const lists=await Promise.all(groups.map(g=>FS.list(g.path).catch(()=>[])));
-  if(my!==DECK.loadSeq||!DECK.on)return;
-  await findRepos(lists.flat());if(my===DECK.loadSeq)deckPaint();
+  let level=es;
+  for(let d=0;d<3;d++){
+    const groups=level.filter(e=>e.dir&&!e.name.startsWith('.')&&!SP_SKIP.has(e.name.toLowerCase())&&!REPOS.has(FS.norm(e.path))).slice(0,40);
+    if(!groups.length)break;
+    const lists=await Promise.all(groups.map(g=>FS.list(g.path).catch(()=>[])));
+    if(my!==DECK.loadSeq||!DECK.on)return;
+    level=lists.flat();await findRepos(level);if(my!==DECK.loadSeq||!DECK.on)return;}
+  deckPaint();
 }
 /* the root's listing again when it changed on disk (syncListings) */
 async function deckSync(){
   if(!DECK.on||!DECK.ents)return;let es;try{es=sortEntries(await FS.list(rootPath));}catch{return;}
   const sig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|');
-  if(DECK.on&&sig(es)!==sig(DECK.ents)){DECK.ents=es;await findRepos(es);deckPaint();
+  if(DECK.on&&sig(es)!==sig(DECK.ents)){
+    /* a root folder that went may have been a project, or held some: they leave the rail once really gone (patchDir's) */
+    const keep=new Set(es.map(e=>entryKey(e.name,e.dir)));
+    for(const e of DECK.ents)if(e.dir&&!keep.has(entryKey(e.name,e.dir))){selDrop(e.path);reposGoneUnder(e.path);}
+    DECK.ents=es;await findRepos(es);deckPaint();
     /* the open drawer's project (a folder of the root) went away outside Helm: back to the cards */
     if(DECK.top&&FS.norm(FS.parent(DECK.top))===FS.norm(rootPath)&&!es.some(e=>FS.norm(e.path)===FS.norm(DECK.top)))deckToDeck();}
 }
@@ -181,6 +189,9 @@ function deckWire(){
   ul.addEventListener('pointerover',e=>{const c=e.target.closest('.pcard');if(c===DECK.hov)return;DECK.hov=c;clearTimeout(DECK.hlT);
     if(!c){deckPing(null);return;}if(DECK.pinged)deckPing(null);DECK.hlT=setTimeout(()=>{if(DECK.hov===c&&c.isConnected)deckPing(c.dataset.path);},DECK_HL_MS);});
   ul.addEventListener('pointerleave',()=>{DECK.hov=null;clearTimeout(DECK.hlT);deckPing(null);});
+  /* a click on the list's own empty space selects nothing (the root), as on #tree, and keeps the keys there */
+  ul.addEventListener('mousedown',e=>{if(!SIDE_FILES())return;const own=e.target===ul||e.target.matches?.('#deck-list>li.deck-grp,#deck-list>li.note');
+    if(!own||e.offsetX>=ul.clientWidth||e.offsetY>=ul.clientHeight)return;selectRow(null);ul.focus({preventScroll:true});});
   /* keys: side.toggle side.range side.open */
   ul.addEventListener('click',e=>{
     const c=e.target.closest('.pcard');if(!c)return;const top=c.dataset.path;
@@ -228,4 +239,4 @@ function deckViewSet(v,instant){const E=DECK.el;DECK.view=v;if(!E)return;
   if(instant){void E.stage.offsetWidth;for(const el of [E.vDeck,E.vDrawer])el.style.transition='';}}
 /* a plain click or Enter on a card: its drawer, at the project's root */
 function deckCardClick(c){deckStep(c.dataset.path,'','click');}
-deckApply();
+/* the deck mounts from applySettings at start (part 050's call runs once the page's globals exist) */

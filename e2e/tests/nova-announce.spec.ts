@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideRow } from '../fixtures/deck';
 import { logFiles, sandboxLogs } from '../fixtures/paths';
 
 /**
@@ -467,7 +468,7 @@ test.describe('What Nova tells you, by event (app)', { tag: ['@app', '@novasurfa
       ]));
     const rust = (re: RegExp) => logFiles(sandboxLogs(sandbox)).flatMap((f) => fs.readFileSync(f, 'utf8').split('\n')).filter((l) => re.test(l));
     try {
-      await expect(page.locator(`#tree .row[data-path="${alpha.replace(/\\/g, '\\\\')}"]`)).toBeVisible({ timeout: 20_000 });
+      await expect(page.locator(sideRow(alpha))).toBeVisible({ timeout: 20_000 });
       await spy(page);
       const poll = async () => {
         await js(page, 'rmPoll(true).then(()=>true)');

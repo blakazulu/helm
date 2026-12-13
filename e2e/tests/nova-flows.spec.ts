@@ -741,7 +741,7 @@ test.describe('Nova flows: scripts (demo)', { tag: ['@demo', '@nova', '@devserve
   test('scripts preview opens the preview window', async ({ preview }) => {
     const { page } = preview;
     await ready(page);
-    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, 'REPOS.size'), { timeout: 15_000 }).toBe(5);
     const { port } = await startServer(page, 'demo', '');
     const r = await scripts(page, { action: 'preview', project: 'pixel-notes' });
     expect(r, JSON.stringify(r)).toEqual({ ok: true, said: `Opened the preview of pixel-notes :${port}.` });

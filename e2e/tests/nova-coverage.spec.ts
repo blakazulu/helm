@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideCards, sideOpen } from '../fixtures/deck';
 import { csvFixture, minimalPdf, PDF_PAGES } from '../fixtures/files';
 import { mediaFiles } from '../fixtures/media';
 
@@ -125,7 +126,8 @@ bodies.push(['the board: a terminal, a Claude window, a file window of each prev
 bodies.push(['the sidebar with a folder open, and the menu of a folder, of a file and of the empty space', async (page, w, sandbox) => {
   await ready(page, w);
   samples(w, sandbox);
-  await call(page, 'async()=>{for(let k=0;k<4;k++)for(const r of [...document.querySelectorAll("#tree .row.dir")])await r._open?.();return true}');
+  // the Fleet Deck's drawer at a project with folders and files
+  await sideOpen(page, w === 'app' ? path.join(sandbox, 'alpha') : await js<string>(page, 'DEMO_ROOT'));
   await expect.poll(() => js<number>(page, "document.querySelectorAll('#tree .row').length"), { timeout: 15_000 }).toBeGreaterThan(3);
   await clean(page, 'the sidebar with a folder open');
   const targets = await js<{ dir: boolean; file: boolean }>(page, "({dir:!!document.querySelector('#tree .row.dir'),file:!!document.querySelector('#tree .row:not(.dir)')})");
@@ -144,6 +146,7 @@ bodies.push(['the sidebar with a folder open, and the menu of a folder, of a fil
     await clean(page, 'the menu of ' + name);
     await js(page, 'closeMenu(true);true');
   }
+  await sideCards(page);
 }]);
 
 bodies.push(['Settings, every section of this world', async (page, w) => {

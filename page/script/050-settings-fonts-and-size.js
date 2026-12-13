@@ -14,7 +14,7 @@ const CODE_FONTS=[
   {id:'plexmono',name:'IBM Plex Mono',css:'"IBM Plex Mono",monospace',gf:'IBM+Plex+Mono:wght@400;700'},
   {id:'geistmono',name:'Geist Mono',css:'"Geist Mono",monospace',gf:'Geist+Mono:wght@400;700'}];
 /* the Fleet Deck sidebar is a build flag, not a choice: a saved value never wins over the build's (Q15) */
-const DECK_BUILD=false;
+const DECK_BUILD=true;
 const SET_DEFAULT={ui:'system',code:'cascadia',size:16,history:2000,lite:false,flow:'smooth',detailedLogs:false,notify:true,notifyText:false,shiftSearch:false,claudeRow:true,follow:true,nova:true,novaShow:true,novaCaps:true,novaChime:true,
   novaDone:'chime',novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00',deck:DECK_BUILD};
 const HISTORY_OPTS=[1000,2000,5000,10000];

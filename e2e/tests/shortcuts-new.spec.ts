@@ -180,7 +180,7 @@ bodies.push(['sidebar list: the keys move into the file list, the folded sidebar
   await js(page, "tiles.find(t=>t.term&&t.state!=='dead').term.focus()");
   await page.keyboard.press('Control+Shift+KeyE');
   await expect.poll(() => js<boolean>(page, 'SIDE.collapsed')).toBe(false);
-  await expect.poll(() => js<boolean>(page, "!!document.activeElement?.matches('#tree .row')")).toBe(true);
+  await expect.poll(() => js<boolean>(page, "!!document.activeElement?.matches('#tree .row,#deck-list .row')")).toBe(true);
   // the selected row is the one that takes the keys
   const second = await js<string>(page, 'visRows()[1]?.dataset.path||visRows()[0].dataset.path');
   await js(page, `selectRow(${JSON.stringify(second)})`);

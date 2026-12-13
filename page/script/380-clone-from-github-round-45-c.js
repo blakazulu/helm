@@ -107,7 +107,10 @@ function cloneEvent(id,e){
   if(e.kind!=='done')return;
   if(e.path)c.path=e.path;
   if(e.ok){Object.assign(c,{state:'done',pct:100,stats:e.stats||null,ms:e.ms||Math.round(performance.now()-c.t0)});
-    showPasted(c.dest).then(()=>{if(CLONES.has(c.id)&&c.path&&rowFor(c.path)){selectRow(c.path);c.inTree=true;cloneDraw();}}).catch(()=>{});}
+    showPasted(c.dest).then(async()=>{if(!CLONES.has(c.id)||!c.path)return;
+      /* the Fleet Deck: the drawer steps to the destination so the new folder's row shows */
+      if(DECK?.on&&!rowFor(c.path))await deckReveal(c.path);
+      if(rowFor(c.path)){selectRow(c.path);c.inTree=true;cloneDraw();}}).catch(()=>{});}
   else if(e.error==='Cancelled'){CLONES.delete(id);if(WZ.id===id)cloneWzClose('bg');}
   else{c.state='error';c.error=e.error||'The clone failed';}
   log.info('clone','done',{ok:!!e.ok,running:cloneRun().length});

@@ -102,17 +102,17 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
   test('start from the project menu: dot and port on the row and rail, the card, the Servers tab, the QR', async ({ preview }) => {
     test.setTimeout(60_000);
     const { page } = preview;
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
-    const row = page.locator('#tree .row.repo', { hasText: 'pixel-notes' });
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
+    const row = page.locator('#deck-list .pcard.repo', { hasText: 'pixel-notes' });
     await row.click({ button: 'right' });
     await page.locator('.menu .mi', { hasText: 'Start npm run dev' }).click();
-    // detected from the terminal: the pill on the row, the dot and port on the rail chip
-    await expect(row.locator('.sv-pill')).toHaveText('5173', { timeout: 15_000 });
-    await expect(row.locator('.sv-pill')).toHaveClass(/running/);
+    // detected from the terminal: the port badge on the card, the dot and port on the rail chip
+    await expect(row.locator('.sv-badge')).toHaveText('5173', { timeout: 15_000 });
+    await expect(row.locator('.sv-badge')).toHaveClass(/running/);
     expect(await js(page, `[...railChips.values()].find(b=>b.dataset.top.endsWith('pixel-notes')).querySelector('.sv-port').textContent`)).toBe('5173');
     expect(await js(page, `svState().servers[0].fw`)).toBe('Vite 6.0.3');
-    // the card: resting on the pill
-    await row.locator('.sv-pill').hover();
+    // the card: resting on the port badge
+    await row.locator('.sv-badge').hover();
     const card = page.locator('#svcard.on');
     await expect(card).toContainText('pixel-notes');
     await expect(card).toContainText('localhost:5173');
@@ -168,7 +168,7 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     test.setTimeout(90_000);
     const { page } = preview;
     await smallWindows(page);
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `svRun(${JSON.stringify(top)},'npm run dev')`);
     await expect.poll(() => js(page, `svState().servers.find(s=>s.st==='running')?.port`), { timeout: 15_000 }).toBe(5173);
@@ -255,7 +255,7 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     test.setTimeout(90_000);
     const { page } = preview;
     await smallWindows(page);
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     const top = await js<string>(page, `dfull('pixel-notes')`);
     await js(page, `(()=>{const t=openPreview({top:${JSON.stringify(top)}});svPvMocks(t,null,true);})()`);
     const win = page.locator('section.tile.k-preview');
@@ -309,7 +309,7 @@ test.describe('dev servers in the demo', { tag: ['@demo', '@devservers'] }, () =
     test.setTimeout(60_000);
     const { page } = preview;
     await smallWindows(page);
-    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(3);
+    await expect.poll(() => js(page, `REPOS.size`), { timeout: 15_000 }).toBe(5);
     await js(page, `SVP.tab='server';openPreview({top:dfull('scripts')});1`);
     const win = page.locator('section.tile.k-preview');
     const pane = win.locator('.wv-sb');
@@ -516,16 +516,16 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     test.setTimeout(90_000);
     const { page } = app;
     expect(await js(page, `SV.b.kind`)).toBe('tauri');
-    const row = page.locator('#tree .row.repo', { hasText: 'beta' });
+    const row = page.locator('#deck-list .pcard.repo', { hasText: 'beta' });
     await row.click({ button: 'right' });
     await page.locator('.menu .mi', { hasText: 'Start npm run dev' }).click();
     await expect.poll(() => server(page).then((s) => s?.st), { timeout: 30_000 }).toBe('running');
     expect(await server(page)).toMatchObject({ port, url: `http://localhost:${port}/`, fw: 'Vite 6.0.3', cmd: 'npm run dev', local: true });
     expect(await listening(port)).toBe(true);
-    await expect(row.locator('.sv-pill')).toHaveText(String(port));
+    await expect(row.locator('.sv-badge')).toHaveText(String(port));
     expect(await js(page, `[...railChips.values()].find(b=>/beta$/i.test(b.dataset.top)).querySelector('.sv-port').textContent`)).toBe(String(port));
-    // the card (resting on the pill): it asks for the ports, which tie the listener to the terminal and the project
-    await row.locator('.sv-pill').hover();
+    // the card (resting on the port badge): it asks for the ports, which tie the listener to the terminal and the project
+    await row.locator('.sv-badge').hover();
     const card = page.locator('#svcard.on');
     await expect(card).toContainText('beta');
     await expect(card.locator('.sv-link')).toHaveText(`localhost:${port}`);
@@ -852,6 +852,6 @@ test.describe('dev servers and the preview window in the app', { tag: ['@app', '
     await page.waitForTimeout(4000);
     expect(await js(page, `SV.polls`)).toBe(n);
     // the rail still shows the server (from its terminal, no polling needed)
-    await expect(page.locator('#tree .row.repo', { hasText: 'beta' }).locator('.sv-pill')).toHaveText(String(port));
+    await expect(page.locator('#deck-list .pcard.repo', { hasText: 'beta' }).locator('.sv-badge')).toHaveText(String(port));
   });
 });

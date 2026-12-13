@@ -104,6 +104,7 @@ Build in this order; each is useful on its own.
 
 ## Later
 
+- Remove the old sidebar tree (folders opening in place) and the `DECK_BUILD` flag once the user has used the Fleet Deck for a while (question 15, 2026-12-13): `entryLi`'s sub-lists, `sideReveal`'s walk, `treeFilter`'s tree branch, `deckUnmount`. S.
 - Agent launch flags as a setting (for example the permission mode).
 - Rerun and cancel a GitHub Actions run from the row.
 - Netlify: a Deploy action for sites with auto builds off.

@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
+import { sideCards, sideOpen, sideRow } from '../fixtures/deck';
 import {
   ClipKeeper,
   clearClip,
@@ -26,7 +27,8 @@ import { ExplorerVerb } from '../fixtures/explorer';
  * Pasting inside Explorer's own window stays a manual check.
  */
 
-const row = (page: Page, p: string) => page.locator(`#tree .row[data-path="${p.replace(/\\/g, '\\\\')}"]`);
+/** A row or card in the Fleet Deck's showing view (cards for the root, the drawer for one folder). */
+const row = (page: Page, p: string) => page.locator(sideRow(p));
 /** Selects a row alone and gives it the focus (the sidebar keys act on the selection, never on focus alone). */
 const pick = async (page: Page, p: string) => {
   await page.evaluate((x) => (globalThis as any).eval('selectRow')(x), p);
@@ -93,9 +95,10 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     write(src[1], 'two\n');
     write(path.join(src[2], 'deep', 'a.txt'), 'a\n');
     setClipFiles(src);
-    // Click selects the folder (and opens it); the keys work while the sidebar has the focus.
-    await row(page, notes).click();
-    await expect(row(page, notes)).toHaveClass(/\bsel\b/);
+    // The drawer shows notes; with nothing selected, the keys act on the folder it shows while the sidebar has the focus.
+    await sideOpen(page, notes);
+    await read(page, 'selectRow(null)');
+    await page.locator('#tree').focus();
     await expect(row(page, path.join(notes, 'todo.md'))).toBeVisible();
     await page.keyboard.press('Control+v');
     await expect(page.locator('#toast')).toHaveText('Copied 3 items');
@@ -106,6 +109,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     // The folder lists the pasted files, and stays open.
     await expect(row(page, path.join(notes, 'my notes.txt'))).toBeVisible();
     await expect(row(page, path.join(notes, 'pics'))).toBeVisible();
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -137,7 +141,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const { page } = app;
     const readme = path.join(sandbox, 'alpha', 'README.md');
     const todo = path.join(sandbox, 'notes', 'todo.md');
-    await row(page, path.join(sandbox, 'alpha')).click();
+    await sideOpen(page, path.join(sandbox, 'alpha'));
     await row(page, readme).click({ button: 'right' });
     await menuItem(page, 'Copy').click();
     await expect(page.locator('#toast')).toHaveText('Copied README.md');
@@ -145,14 +149,16 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     expect(getClipFiles()).toEqual({ paths: [readme], cut: false });
 
     // Ctrl+X on the selected sidebar row (it has the focus).
+    await sideOpen(page, path.join(sandbox, 'notes'));
     await pick(page, todo);
     await page.keyboard.press('Control+x');
     await expect(page.locator('#toast')).toHaveText('Cut todo.md');
     expect(await clipRead(page)).toEqual({ paths: [todo], cut: true });
     expect(getClipFiles()).toEqual({ paths: [todo], cut: true });
 
-    // Ctrl+C on a selected folder.
-    await row(page, path.join(sandbox, 'beta')).click();
+    // Ctrl+C on a selected folder (a card: a click would step into it).
+    await sideCards(page);
+    await pick(page, path.join(sandbox, 'beta'));
     await page.keyboard.press('Control+c');
     expect(await clipRead(page)).toEqual({ paths: [path.join(sandbox, 'beta')], cut: false });
     expect(app.consoleErrors).toEqual([]);
@@ -164,8 +170,8 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const beta = path.join(sandbox, 'beta');
     const many = ['many-1.txt', 'many-2.txt', 'many-3.txt'].map((n) => path.join(notes, n));
     for (const p of many) write(p, path.basename(p) + '\n');
+    await sideOpen(page, notes);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
-    await page.evaluate((n) => (globalThis as any).eval('rowFor')(n)._open?.(), notes);
     await expect(row(page, many[2])).toBeVisible();
     await read(page, 'selectRow(null)');
     // Ctrl+click two, Ctrl+C: both, in the sidebar's order
@@ -182,8 +188,9 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     await menuItem(page, 'Cut').click();
     await expect(page.locator('#toast')).toHaveText('Cut 3 items');
     expect(await clipRead(page)).toEqual({ paths: many, cut: true });
-    // Paste into one folder (the focused one): all three move there
-    await row(page, beta).click();
+    // Paste into one folder (the selected card): all three move there
+    await sideCards(page);
+    await pick(page, beta);
     await page.keyboard.press('Control+v');
     await expect(page.locator('#toast')).toHaveText('Moved 3 items');
     for (const p of many) {
@@ -247,7 +254,9 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     await expect(page.locator('#toast')).toHaveText('Copied 1 item');
     expect(fs.readFileSync(path.join(notes, 'one (2).txt'), 'utf8')).toBe('one, newer\n');
     expect(fs.readFileSync(path.join(notes, 'one.txt'), 'utf8')).toBe('one\n');
+    await sideOpen(page, notes);
     await expect(row(page, path.join(notes, 'one (2).txt'))).toBeVisible();
+    await sideCards(page);
 
     await paste();
     await dlg.getByRole('button', { name: 'Replace' }).click();
@@ -320,11 +329,13 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const notes = path.join(sandbox, 'notes');
     const pics = path.join(notes, 'pics');
     setClipFiles([notes]);
+    await sideOpen(page, notes);
     await row(page, pics).click({ button: 'right' });
     await menuItem(page, 'Paste').click();
     await expect(page.locator('#toast')).toHaveText('Cannot paste notes into itself');
     // Into the same folder too (Ctrl+V on the folder itself).
-    await row(page, notes).focus();
+    await sideCards(page);
+    await pick(page, notes);
     await page.keyboard.press('Control+v');
     await expect(page.locator('#toast')).toHaveText('Cannot paste notes into itself');
     expect(fs.existsSync(path.join(pics, 'notes'))).toBe(false);
@@ -339,7 +350,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const files = [path.join(outside, 'my notes.txt'), path.join(outside, 'one.txt')];
     setClipFiles(files);
     // A sidebar row is selected, but the terminal has the focus: Ctrl+X and Ctrl+C stay the terminal's.
-    await row(page, path.join(sandbox, 'notes')).click();
+    await pick(page, path.join(sandbox, 'notes'));
     await tile.locator('.term').click();
     await page.keyboard.press('Control+x');
     await page.keyboard.press('Control+c');
@@ -475,12 +486,14 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const p = path.join(sandbox, 'notes', 'p');
     const b = path.join(p, 'x', 'x', 'x', 'b.txt');
     write(b, 'B\n');
+    await sideOpen(page, path.join(sandbox, 'notes'));
     await page.evaluate((n) => (globalThis as any).eval('showPasted')(n), path.join(sandbox, 'notes'));
     setClipFiles([path.join(p, 'x', 'x')], true);
     await row(page, p).click({ button: 'right' });
     await menuItem(page, 'Paste').click();
     await expect(page.locator('#toast')).toHaveText('Cannot paste x over a folder that contains it');
     expect(fs.readFileSync(b, 'utf8')).toBe('B\n');
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
@@ -515,17 +528,18 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const ex = await ExplorerVerb.run('copy', [src]);
     try {
       expect(await clipRead(page)).toEqual({ paths: [src], cut: false });
-      await row(page, notes).click();
+      await sideCards(page);
+      await pick(page, notes);
       await page.keyboard.press('Control+v');
       await expect(page.locator('#toast')).toHaveText('Copied 1 item');
       expect(fs.readFileSync(path.join(notes, 'ex-copy.txt'), 'utf8')).toBe('ex\n');
 
       // A click on empty sidebar space selects nothing; Ctrl+V then pastes into the sidebar's own folder.
-      // The tree's own padding, left of the rows: empty space.
-      const tree = (await page.locator('#tree').boundingBox())!;
+      // The cards list's own space below the cards: empty space.
+      const tree = (await page.locator('#deck-list').boundingBox())!;
       await page.mouse.click(tree.x + 3, tree.y + tree.height - 4);
-      await expect(page.locator('#tree .row.sel')).toHaveCount(0);
-      await expect(page.locator('#tree')).toBeFocused();
+      await expect(page.locator('#deck-list .row.sel')).toHaveCount(0);
+      await expect(page.locator('#deck-list')).toBeFocused();
       await page.keyboard.press('Control+v');
       await expect.poll(() => fs.existsSync(path.join(sandbox, 'ex-copy.txt'))).toBe(true);
       expect(fs.readFileSync(path.join(sandbox, 'ex-copy.txt'), 'utf8')).toBe('ex\n');
@@ -572,6 +586,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     const b = path.join(notes, 'cut-to-explorer.txt');
     write(a, 'copy me\n');
     write(b, 'move me\n');
+    await sideOpen(page, notes);
     await page.evaluate((n) => (globalThis as any).eval('reloadDir')(n), notes);
 
     await row(page, a).click({ button: 'right' });
@@ -593,6 +608,7 @@ test.describe('Explorer clipboard', { tag: ['@app', '@clipboard', '@sidebar'] },
     // The sidebar shows the move made outside Helm once Helm has the focus again.
     await page.evaluate(() => dispatchEvent(new Event('focus')));
     await expect(row(page, b)).toHaveCount(0, { timeout: 10_000 });
+    await sideCards(page);
     expect(app.consoleErrors).toEqual([]);
   });
 
