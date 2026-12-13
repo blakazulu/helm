@@ -2,6 +2,7 @@ mod admin;
 mod agents;
 mod android;
 mod automodel;
+mod capture;
 mod claude;
 mod clip;
 mod clone;

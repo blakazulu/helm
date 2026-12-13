@@ -49,6 +49,7 @@
     "admin.rs": { "tags": ["@admin"] },
     "agents.rs": { "tags": ["@cockpit"] },
     "automodel.rs": { "tags": ["@cockpit", "@settings"] },
+    "capture.rs": { "tags": ["@novasurface"] },
     "android.rs": { "tags": ["@machine"] },
     "claude.rs": { "tags": ["@rail", "@novasurface"] },
     "clip.rs": { "tags": ["@clipboard"] },
