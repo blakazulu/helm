@@ -507,8 +507,8 @@ apiBodies.push(['every way to the keys opens Nova API', async (page, errors, w) 
   await page.locator('.prefs [data-nv-goto=keys]').click();
   await apiAt(page, 'keys');
   if (w === 'app') {
-    // no key and a click on Nova: the setup wizard opens at its Google AI key step (round 71 A), no session starts;
-    // a key that is there but cannot be read still opens Nova API (nova-onboarding.spec.ts)
+    // no key and NOVA AI (its button, the hub or its key: novaOnTalk's via 'button'): the setup wizard opens at its Google
+    // AI key step (round 71 A), no session starts; a click on Nova herself on the board opens Nova API's keys (nova.spec.ts)
     await js(page, 'closePrefs(true);desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
     await js(page, 'novaOnTalk();true');
     await expect(page.locator('.nwz [data-nwz=t]')).toHaveText('Give Nova a Google AI key');
