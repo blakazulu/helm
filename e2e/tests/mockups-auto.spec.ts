@@ -167,8 +167,11 @@ test.describe('an agent\'s mockup opens the same window as the mockup button, in
     await expect
       .poll(
         async () => {
-          if (!(await js<number>(page, `svPreviews().length`))) fs.writeFileSync(made, `<!doctype html><h1>58 ${Date.now()}</h1>`);
-          return ready(await snap());
+          // saved again until round 58 shows: the window can open on round 57's files (seen late) before the watcher has beta
+          const s = await snap();
+          if (ready(s)) return true;
+          fs.writeFileSync(made, `<!doctype html><h1>58 ${Date.now()}</h1>`);
+          return false;
         },
         { timeout: 30_000, intervals: [2000] },
       )
