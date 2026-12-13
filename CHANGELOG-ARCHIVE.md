@@ -1,6 +1,282 @@
 # Changelog archive
 
-Older versions of Helm, up to 0.8.0. Newer ones are in [CHANGELOG.md](CHANGELOG.md), in the same [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
+Older versions of Helm, up to 0.13.2. Newer ones are in [CHANGELOG.md](CHANGELOG.md), in the same [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
+
+Releases up to 0.9.0 note the Claude artifact versions they cover. Helm stopped running as a Claude artifact in 0.10.0, and the artifact was taken down.
+
+## [0.13.2] - 2026-12-04
+
+### Fixed
+
+- A Claude window now shows Needs you when Claude asks questions in plain text and a question mark sits in the middle of a line ("May I commit per task? If not, I'll ..."). Before, only a line that ended with a question mark counted.
+
+## [0.13.1] - 2026-12-04
+
+### Fixed
+
+- Resting the pointer on terminal text no longer writes words from the screen into Helm's log. Helm checks whether path-like words are real files, and every word that was not one was logged as an error with the word in it (more than 600 such lines in a week).
+- A folder that can't go to the Recycle Bin because it is in use now says so ("it is in use", plus the program or Helm terminal holding it) instead of "error 0x80270027". The same goes for access denied, administrator rights, paths that are too long and a cancelled delete.
+- A project whose `.git` folder is removed is no longer checked with git status about once a second, failing every time. Helm stops checking it and picks it up again if it becomes a git project.
+- Running Helm from source (`cargo tauri dev`) could open before the terminal library was copied, so no terminal opened. It now waits for the page build to finish.
+
+### Changed
+
+- git status now runs git directly instead of through cmd.exe, one process fewer each time it runs (about once a second per project while files change).
+- The log is much quieter: a slow git status warns only past 3 seconds and a slow GitHub/Netlify check past 30 seconds (they used to warn almost every time), and a missing file or folder is no longer logged as an error.
+- The 5-minute performance line in the log now includes the memory of Helm's WebView2 processes (where the page, terminal history and WebGL live), so a memory leak in the page would show up.
+
+## [0.13.0] - 2026-12-03
+
+### Added
+
+- An easter egg: click Helm's name or icon three times. The icon spins like a ship's wheel, a small ship sails across the bottom of the board while a terminal types a hello, and the terminal then grows into your Captain's log: windows opened, Claude replies, pushes, days at sea, the projects you work in most and a few records. It counts from this version on, only on your PC. In the app, double-clicking the icon or name no longer maximizes the window.
+
+## [0.12.0] - 2026-12-03
+
+### Added
+
+- Git in every terminal and Claude window: a chip in the title bar shows the branch, how many commits are waiting to be pushed or pulled, and a dot when there are uncommitted changes. Click it for Pull, Push and Fetch, plus two menus that open beside it: Switch branch (local and remote branches, the most recent first) and Merge into (Helm switches to that branch, merges yours into it, can push it, and switches back). It asks first when a Claude window is working in the project, and shows what git said when something goes wrong.
+
+### Fixed
+
+- "Needs you" now appears only when a reply from Claude arrives and asks you something: a question as Claude finishes, a permission prompt or a choice menu. It no longer pops up later from the same old question (for example while you type, scroll or resize), and once you have started typing your answer in that window it stays quiet.
+- A Claude window started by dropping a folder on "Drop a folder for Claude", from a folder's right-click menu or with the shortcut now opens in the middle of the screen, not at the far right. A second one steps a little down and right so both stay visible.
+
+## [0.11.7] - 2026-12-02
+
+### Changed
+
+- Settings is bigger: 1024 x 768 when the window has room (less only in a smaller window), and you can make it larger from its bottom right corner. Helm remembers the size.
+
+## [0.11.6] - 2026-12-02
+
+### Added
+
+- Show changes in the update popup opens What's new, with everything in the new version in full, and Update now at the bottom.
+- Settings > What's new lists the changes of every version of Helm, without a network connection.
+
+### Changed
+
+- The update popup shows a short line per change.
+- When Check now in Settings finds a new version, Settings closes so the popup is in view.
+
+### Fixed
+
+- The microphone button no longer covers Claude's text: the terminal now leaves it its own column.
+- The microphone button no longer covers the buttons of the pasted-picture strip: it sits above the strip.
+
+## [0.11.5] - 2026-12-02
+
+### Fixed
+
+- The update popup no longer cuts off the list of changes: it shows them in full, and the list scrolls.
+- The browser demo no longer shows the microphone button, which cannot work there.
+
+## [0.11.4] - 2026-12-02
+
+### Added
+
+- A microphone button beside the prompt in Claude windows. Click, speak, click again, and Claude gets what you said. Voice dictation is turned on for Helm's Claude windows only. It needs the status row, a claude.ai sign-in and a language that Claude Code's dictation supports.
+- Helm's website, where you can try Helm in your browser. It shows how Helm handles agents, mockups and dev servers, and Drift, the boat game. On phones and tablets there is a short clip, and a link to the demo. The website now has the Windows download.
+
+### Fixed
+
+- The bar at the bottom now sits in the middle of the window, not in the middle of the space beside the sidebar. A bar you moved stays where you put it.
+- A path that wraps onto a second line can be clicked again, also when Claude Code wraps it and indents the rest.
+
+## [0.11.3] - 2026-12-02
+
+### Changed
+
+- The installer now looks like Helm: its own side picture and icon, plainer wording, and no folder page (Helm always installs for your user, in one place).
+
+### Added
+
+- Helm now checks for a newer version when it starts and offers to update in the app. A popup at the bottom left says what changed and lets you choose Update now, On next close or Dismiss, and it comes back at every start until you update. Update now tells you how many agents and terminals will end before it closes Helm. The check is one request to GitHub, nothing is downloaded until you click, and a switch in Settings > About turns it off (Check now asks on demand).
+- Installers are now built on GitHub from the public code, with a checksum and a build record you can check.
+
+## [0.11.2] - 2026-12-01
+
+### Fixed
+
+- "Waiting on you" no longer shows answer buttons that only say "a" and "b" (or a number) without what they mean. Such a question now takes a typed answer.
+
+## [0.11.1] - 2026-12-01
+
+### Fixed
+
+- The branch names in the sidebar now line up. Before, each one moved left or right with the number of status dots and changed files next to it.
+
+## [0.11.0] - 2026-12-01
+
+### Added
+
+- Drift, a small boat game on the board behind your windows, for the minutes you spend watching agents work. Your windows are islands: hold the mouse on open water to steer and pick up the lights in one-minute rounds. Start it from its button at the end of the bar or with Ctrl+Shift+G (changeable in Keyboard shortcuts). It folds the sidebar while it runs, never takes the keyboard from your terminals, and pauses when Claude needs you. Your best score is kept.
+
+## [0.10.11] - 2026-11-30
+
+### Fixed
+
+- Clicking a Windows notification from Helm ("alpha finished", "alpha needs you") now brings Helm to the front and shows that window. Before, the click did nothing.
+
+## [0.10.10] - 2026-11-30
+
+### Fixed
+
+- "Waiting on you": a question with no options now has its own answer box in its row (it said "type your answer" but there was nowhere to type). The typed answer goes out with the other picks when you press Send.
+
+## [0.10.9] - 2026-11-30
+
+### Fixed
+
+- Right-click in a Claude window in fullscreen mode (or any program that uses the mouse) pasted the clipboard twice; Helm now leaves the right-click to that program.
+
+## [0.10.8] - 2026-11-30
+
+### Added
+
+- Sidebar right-click menu: Show in File Explorer, for files, folders and empty sidebar space.
+- Terminal windows: right-click pastes the clipboard (and copies instead when text is selected), as in Windows Terminal.
+
+### Fixed
+
+- Clicking a web link in a terminal (such as one Claude Code prints) opens it in your browser straight away. It used to ask "are you sure" and then do nothing.
+- Right-click menus are as wide as their longest item (up to a limit), so names like "Preview localhost:5530" stay on one line; anything longer ends in "...".
+- Programs and other binary files (.exe, .dll, .msi ...) no longer open an empty "too big to display" preview; a note says to right-click them instead.
+
+## [0.10.7] - 2026-11-30
+
+### Added
+
+- A short welcome tour for new users: five steps over the real screen (the board, Claude windows, the Control center, mockup and phone previews, and a start), with a cutout round the part being shown. Skip it at any step with Skip tour or Esc. It shows once, only on a first start, and Settings > About > Welcome tour plays it again.
+- A "Waiting on you" question with options now has a text box: add a note to your pick (sent as "A Glass card - make it smaller"), or answer in your own words without picking. Enter sends.
+
+### Changed
+
+- Starting Helm asks "Open your last windows?" when terminals or Claude windows were open at the last close: Open them brings them back where they were (a Claude window resumes its session), Start empty (or Esc) forgets them. The board no longer opens a blank terminal by itself; press + for one.
+
+### Fixed
+
+- Preview window: the Phone, Tablet and Desktop size buttons (and Rotate) work while a mockup is shown, not only after serving it.
+- Serving a mockup (Open on a phone, Serve this mockup) now serves the whole mockups folder, rounds included, so the other mockups open on the same server. Once one is served, clicking another mockup keeps using the server instead of asking to serve it again, and going back to an earlier one needs no restart.
+- Terminal windows: Ctrl+V pastes clipboard text in every shell and in Claude windows (it was sent to the shell as a control key, which only PowerShell turned into a paste), and Ctrl+C copies while text is selected; with nothing selected it still stops the running command.
+- A question hidden with Hide can be brought back: click the "NEEDS YOU" tag in the window's title bar or the label in its status row, or use the Needs you pill or Ctrl+J, which now also bring the question back instead of only showing the terminal.
+
+## [0.10.6] - 2026-11-30
+
+### Fixed
+
+- "Finished" notifications only appear when a window has really finished. Claude Code's Stop signal shows it at once. When only the screen says so (it can read idle for a moment during a long step), Helm waits 8 seconds and shows nothing if the window is working again, and nothing at all while Claude Code says the turn is still open.
+
+### Changed
+
+- The installer updates Helm over the old version without asking, and no longer runs the old uninstaller first. A release that needs a clean uninstall brings the question back.
+
+## [0.10.5] - 2026-11-30
+
+### Added
+
+- With the auto-model mod, you can choose which models it may use: Haiku, Sonnet, Opus and Fable. The gear next to the auto-model button in a Claude window's row changes that session only. Settings > Agents changes every session, also those with a choice of their own. The newer choice counts, and the panel can put a session back on the choice in Settings. A model that is off says which one does its work, and at least one stays on.
+- The cache and auto-model buttons in a Claude window's row show a small spinner from your click until Claude has answered.
+- A Claude session you open again (from the Claude button in the sidebar) comes back where its window last was, at the same size, or filling the board again. Helm remembers this for the last 200 sessions, also after you close the window or restart Helm.
+
+### Changed
+
+- The reset times of your limits show only in wide Claude windows. In the others, point at a limit to see them.
+
+## [0.10.4] - 2026-11-30
+
+### Added
+
+- The preview window's Phone and Server tabs can start what they need: serve the mockup you are looking at (from the Phone tab on your network, with a QR code that opens that mockup), run the project's own start commands, choose another project, or pick a running server.
+- What runs under each Claude window: its row shows how long the prompt cache stays warm and how much runs, with a small pixel crab for each subagent. Click that to open a drawer. The crabs leap out of the row, each onto the line of its own card. Finished agents celebrate at the flag and leap home. Press Escape, or click again, to close it.
+- With a Claude Code mod that works with Helm, the drawer shows much more: each crab walks along its line as its agent works, next to the agent's steps, model, effort and context. You can also stop an agent or a background job, keep the cache warm for 6 hours, and turn auto-model on or off. Without one, Helm's hooks show which subagents run, and what is in the background after each reply.
+- Waiting on you: the questions and the steps for you that such a mod finds show together in Helm's answer buttons. Nothing is sent until you press Send, and Claude gets all your answers in one message.
+- Claude's status in Helm: each Claude window that Helm opens has a row at its bottom with the model, the context, git (what needs attention, or the branch with a check mark) and your 5-hour and 7-day limits. It replaces Claude Code's status line in those windows and gives most of its lines back to Claude (Claude Code keeps one empty line). Your own status line command still runs, unseen, in case it does more than draw. Your Claude Code settings, and Claude Code outside Helm, stay as they are. On by default, for new Claude windows: Settings > Agents > Claude status in Helm.
+- Claude knows where mockups go: a Claude that starts in a Helm window, and its subagents, are told to save HTML mockups in the project's `mockups` folder (or `mocks`), where Helm shows them. This comes from new Claude Code hooks; Claude outside Helm is told nothing. Helm now watches `mocks` folders too.
+- The installer puts Helm's Claude Code hooks in. Updating adds the new ones, unless you removed Helm's hooks in Settings. The first update from 0.10.3 or older adds them even if you had removed them, because Helm can't tell whether you or an update took them out.
+- Helm opens where you left it: the same place, size and screen, or maximized again (Restore then goes back to your old size). The first time, it opens maximized. If that screen is gone, Helm opens on one that is there.
+
+### Changed
+
+- A picture pasted into a Claude window is attached to your message and shows as `[Image #1]`, `[Image #2]` and so on, instead of its long file path. Paste again does the same. Helm shows these labels in green: point at one to see its picture, click it to open it. Each thumbnail shows its label's number, and pointing at it shows the picture too.
+- A Claude window's pictures moved from its top to a row of their own at its bottom, so they are always in view and never cover text.
+- Mockups show the newest round first, marked Latest, with a line before each earlier round (its folder, when it was made and how many it has). Two rounds in one folder stay apart, and editing an old mockup does not make it new.
+- A preview window opened for mockups covers the board. Its green button gives it its smaller size.
+- The mockup button on a Claude window opens the project's mockups in the preview window. It no longer sends Claude a request.
+- The Mockups list of a `mockups` or `mocks` folder includes its subfolders (such as `round15/3-bottom-row`). New mockups in a subfolder join that list.
+- The terminal library is now part of Helm, so Helm starts and opens terminals without the internet. Before, it was downloaded at the start, and a bad connection could leave Helm without terminals. PDF, Word and Excel previews still download theirs the first time you use them, and so do fonts chosen in Settings.
+- Menus grow with the text size, so long items such as "Open its folder in a new terminal" stay on one line.
+- Tests (for contributors): Helm's test windows no longer take the keyboard focus, so your typing never lands in a test. Drag tests still move the mouse.
+- Versions up to 0.8.0 moved to `CHANGELOG-ARCHIVE.md`.
+
+### Fixed
+
+- Updating Helm with "Uninstall before installing" (the installer's default choice) removed Helm's Claude Code hooks for good. They now come back.
+- While it starts, Helm no longer looks for its demo's folder on your disk, which left an error in the log. It happened when Helm's window got the focus at just the wrong moment.
+- The preview window's Mockups list came back empty after a look at its Phone or Server tab.
+- The QR code for a dev server opened its first page, not the page the preview shows.
+- A small hint Claude Code shows at the right edge (such as "high · /effort") was read as Claude's last message, and could make a working Claude look idle.
+- Helm could not find the input box in live Claude Code windows (2.1.332), so it lost track of whether Claude was idle or asking something, and a window could keep an old state such as Needs you. Claude Code fills its rows to the window's edge, which made Helm read several rows as one, and it puts a special space after its prompt sign. Helm now reads both correctly.
+
+## [0.10.3] - 2026-11-30
+
+### Changed
+
+- A click on a path in a terminal now opens its menu (Open, Pin to board, Show in sidebar, Show in Explorer, Copy path, Open its folder in a new terminal), and the pointer turns into a hand over it. Right-click no longer opens that menu. Dragging and double-clicking still select text, and Ctrl+click still opens the path directly.
+
+## [0.10.2] - 2026-11-30
+
+### Fixed
+
+- The sidebar's folder search (the icon next to Files) only looked at folders directly in the sidebar's folder, so it found nothing when your projects sit inside group folders, such as `C:\Code\Work`. It now finds them there too, opens the groups that hold a match, folds them again when you close the search (unless you picked something inside), and says when nothing matches.
+- While the folder search is on, the arrow keys, Select all and Shift selection skip the rows it hides, so Delete, Copy and Cut never act on something you cannot see.
+
+## [0.10.1] - 2026-11-30
+
+### Changed
+
+- When a Claude window is marked Needs you, Helm's log notes why (what it read on the screen and from the hooks, never the screen's text), to track down a window flagged while it was working.
+
+### Fixed
+
+- A peek opened behind windows once you had switched between windows a few dozen times. Windows now always stay under the peek, Spotlight, the bar and notices.
+
+## [0.10.0] - 2026-11-29
+
+### Added
+
+- Helm sets up its Claude Code hooks by itself on its first start, so agent states are reliable from the start. If you uninstall them in Settings > Agents, they stay uninstalled, and uninstalling Helm takes them out of Claude Code's settings so nothing points at a program that is gone.
+
+### Removed
+
+- Helm no longer runs as a Claude artifact in the Claude desktop app: the install banner, the Allow access screen, Run as administrator through Sudo for Windows and the artifact link in Settings > About are gone. Use the Helm app; the browser demo stays, and its banner now points to the Helm app.
+
+### Changed
+
+- Settings > About links to Helm's source code on GitHub.
+
+## [0.9.0] - 2026-11-29
+
+Artifact version 26 (the artifact is not republished with this release).
+
+### Added
+
+- Helm is open source under the MIT License: free to use, change and share, with credit. New README for first-time visitors, plus an architecture overview (ARCHITECTURE.md), an interactive architecture map (docs/architecture.html), a contributing guide and a security policy.
+- Pictures pasted into a Claude window show in a strip under its status strip, newest last, with a green dot once sent (Enter pressed after the paste). Click one to see it full size; Paste again types the newest one's path once more; Clear takes the strip away. Replaces the "Picture saved" notice.
+
+### Changed
+
+- New terminal and Claude windows open at 1024 x 768, and file windows (text or preview) at 1280 x 1024, smaller only when the board is. The peek opens at 1280 x 1024 too.
+- Next and previous window are now Ctrl+Tab and Ctrl+Shift+Tab (were Ctrl+Shift+] and Ctrl+Shift+[). They work from inside a terminal and the editor too. A shortcut you changed yourself in Settings stays as you set it.
+
+### Removed
+
+- The old design mockups (rounds 1 to 13 and their screenshots) are gone from `mockups/`, so the preview window's Mockups strip shows only the current round. They stay in git history.
+
+### Fixed
+
+- Mockups an agent writes into a subfolder of `mockups` (say `mockups/round14`) now open in one preview window showing that folder. Before, the window switched to the main `mockups` folder a moment later, and each further file opened another window.
 
 ## [0.8.0] - 2026-11-29
 

@@ -102,4 +102,4 @@ The user's rules (2026-11-30) come first:
 
 - Design changes: show options or mockups first and wait for the user's pick (the global rule); small tweaks to an existing direction can go straight in. Present options inline (widget) or as files in `mockups/`, always newest first; do not create new artifacts.
 - Test the page with `_preview.html` in the browser pane or with the `agent-browser` CLI (preferred from the terminal; it renders WebGL and real animations). The pane is often hidden, which freezes `requestAnimationFrame` (tiles created in rAF and spring moves do not run), so verify state through JS rather than screenshots.
-- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`. Versions up to 0.8.0 are in `CHANGELOG-ARCHIVE.md`.
+- Every change gets an entry under `## [Unreleased]` in `CHANGELOG.md`. Versions up to 0.13.2 are in `CHANGELOG-ARCHIVE.md`.
