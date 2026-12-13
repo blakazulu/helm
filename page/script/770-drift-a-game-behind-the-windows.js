@@ -15,7 +15,9 @@ function drIslands(){
   return out;
 }
 const drIn=(x,y,m)=>DR.isl.some(r=>x>r.x-m&&x<r.x+r.w+m&&y>r.y-m&&y<r.y+r.h+m);
-const drOpen=(x,y,m)=>{const k=DR.k;return x>20*k&&y>56*k&&x<DR.w-20*k&&y<DR.h-64*k&&!drIn(x,y,m);};
+/* the water ends at the Nova hub's top while the bar is docked (the dock covers the board's bottom edge) */
+const drBot=()=>DR.h-hubReserve();
+const drOpen=(x,y,m)=>{const k=DR.k;return x>20*k&&y>56*k&&x<DR.w-20*k&&y<Math.min(DR.h-64*k,drBot()-14*k)&&!drIn(x,y,m);};
 function drSpawn(){
   const b=DR.boat,k=DR.k;
   for(let i=0;i<40;i++){const x=Math.random()*DR.w,y=Math.random()*DR.h;
@@ -98,7 +100,7 @@ function drStep(dt){
   for(const r of DR.isl){const x0=r.x-m,y0=r.y-m,x1=r.x+r.w+m,y1=r.y+r.h+m;
     if(B.x>x0&&B.x<x1&&B.y>y0&&B.y<y1){
       /* out the nearest side that is on the board (a window against the edge leaves no water on that side) */
-      const e=12*k,p=[x0>=e?B.x-x0:1e9,x1<=DR.w-e?x1-B.x:1e9,y0>=e?B.y-y0:1e9,y1<=DR.h-e?y1-B.y:1e9],i=p.indexOf(Math.min(...p));
+      const e=12*k,p=[x0>=e?B.x-x0:1e9,x1<=DR.w-e?x1-B.x:1e9,y0>=e?B.y-y0:1e9,y1<=drBot()-e?y1-B.y:1e9],i=p.indexOf(Math.min(...p));
       if(i===0){B.x=x0;B.vx=-Math.abs(B.vx)*.5;}else if(i===1){B.x=x1;B.vx=Math.abs(B.vx)*.5;}
       else if(i===2){B.y=y0;B.vy=-Math.abs(B.vy)*.5;}else{B.y=y1;B.vy=Math.abs(B.vy)*.5;}
       if(!DR.over)for(let n=0;n<6;n++)DR.fx.push({x:B.x,y:B.y,vx:(Math.random()-.5)*90*k,vy:(Math.random()-.5)*90*k,l:.6,foam:1});}}
@@ -113,7 +115,7 @@ function drStep(dt){
   if(sp>30*k&&Math.random()<.7)DR.wake.push({x:B.x-Math.cos(B.a)*12*k,y:B.y-Math.sin(B.a)*12*k,l:1});
   const e=12*k;
   if(B.x<e){B.x=e;B.vx=Math.abs(B.vx)*.5;}if(B.x>DR.w-e){B.x=DR.w-e;B.vx=-Math.abs(B.vx)*.5;}
-  if(B.y<e){B.y=e;B.vy=Math.abs(B.vy)*.5;}if(B.y>DR.h-e){B.y=DR.h-e;B.vy=-Math.abs(B.vy)*.5;}
+  if(B.y<e){B.y=e;B.vy=Math.abs(B.vy)*.5;}if(B.y>drBot()-e){B.y=drBot()-e;B.vy=-Math.abs(B.vy)*.5;}
   for(let i=DR.lights.length-1;i>=0;i--){const L=DR.lights[i];
     if(Math.hypot(L.x-B.x,L.y-B.y)<22*k){DR.lights.splice(i,1);DR.score++;drSpawn();
       for(let n=0;n<14;n++){const a=n/14*6.283;DR.fx.push({x:L.x,y:L.y,vx:Math.cos(a)*110*k,vy:Math.sin(a)*110*k,l:.7});}}
