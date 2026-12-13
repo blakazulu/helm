@@ -288,6 +288,8 @@ function padAct(a,ctx){
   if(a.clear_done){
     const n=PAD.items.filter(i=>i.done).length;PAD.items=PAD.items.filter(i=>!i.done);
     padChanged();log.info('nova','pad',{op:'clear',n});
+    /* "delete my to-do" comes here too: never let nothing removed pass for cleared */
+    if(!n&&PAD.items.length)return{ok:true,said:'Nothing was removed: no to-do is ticked done. '+padLeft()+' left. To delete one, call again with item and set remove.'};
     return{ok:true,said:'Cleared '+n+' done.'};
   }
   if(a.item!=null||a.set!=null){
@@ -552,7 +554,7 @@ nsReg('pad',{
   menu:()=>[PAD.file?[PAD_IC.file,'Keep in Helm',NS_G,()=>{padLink(null).catch(()=>{});}]:[PAD_IC.file,'Keep in a file...',NS_G,()=>padAskFile()]],
   /* a linked file is read as the card opens */
   open:()=>{if(PAD.file)padDo(()=>({ok:true})).catch(()=>{});},
-  line:'the to-do list. args: add (list), due (YYYY-MM-DD), item (number or words) with set (done, open, remove, due), clear_done',
+  line:'the to-do list. args: add (list), due (YYYY-MM-DD), item (number or words) with set (done, open, remove to delete it, due), clear_done (ticked ones only)',
   params:{type:'object',properties:{add:{type:'array',items:{type:'string'}},due:{type:'string'},item:{type:'string'},set:{type:'string',enum:['done','open','remove','due']},clear_done:{type:'boolean'}}},
   act:(a,ctx)=>padDo(()=>padAct(a,ctx)),
   /* What Nova did (memory only): what the call did, never a to-do's text */

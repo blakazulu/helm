@@ -36,6 +36,20 @@ const CARD = '.ns-card[data-kind=pad]';
 const rows = (page: Page) => js<number>(page, `document.querySelectorAll('${CARD} .ns-pd-l li').length`);
 const toastText = (page: Page) => js<string>(page, "document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''");
 
+bodies.push(['clear done with nothing ticked says that nothing was removed', async (page) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await show(page, { add: ['Update docs'] });
+    expect((await show(page, { clear_done: true })).said).toBe('Nothing was removed: no to-do is ticked done. 1 left. To delete one, call again with item and set remove.');
+    expect(await js<number>(page, 'PAD.items.length')).toBe(1);
+    expect((await show(page, { item: '1', set: 'remove' })).said).toBe('Removed.');
+    expect(await js<number>(page, 'PAD.items.length')).toBe(0);
+  } finally {
+    await reset(page);
+  }
+}]);
+
 bodies.push(['show pad adds, ticks, dates and removes by voice', async (page, errors) => {
   await ready(page);
   await reset(page);

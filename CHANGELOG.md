@@ -150,6 +150,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The log no longer records file and folder names or paths for the sidebar's file actions (delete, rename, new file, new folder, paste and drag): each line keeps the action, the count of items and the time, and a failed action says it failed without its reason, which names the item. The error you see on screen is unchanged.
 
 ### Fixed
+- A Claude window that has worked for over a minute shows as working again. Helm read it as stopped, and said it had failed when an older error was still on screen.
+- Asking Nova to delete a to-do that is not ticked no longer ends with her saying it is cleared: nothing ticked is now reported as nothing removed, and she deletes the to-do you named.
 - Nova no longer makes a second identical timer when she repeats the call, for example to show you the one she just set.
 - A Claude window that is waiting for its background agents shows as working, no longer as finished (also in Nova's While you were away card).
 - The news reader's Open in browser button has white text on a darker background, so it reads clearly.
