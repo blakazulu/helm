@@ -4,7 +4,7 @@
    show {kind:'plan', args:{ask}} hands the user's request to the planner (desktop.helm.novaPlan: Rust nova_plan, one
    text model call; in sandbox mode SandboxPlan) with the catalog of tools a plan may use (plCatalog: Helm's own
    declarations without PL_OUT). The planner's answer is untrusted model output: plCheck checks every step against
-   NOVA_TOOLS (never PL_OUT, never a tool this world cannot run), parses its args as a JSON object and runs
+   NOVA_TOOLS (never PL_OUT or a PL_MAP_OUT entry, never a tool this world cannot run), parses its args as a JSON object and runs
    novaSchemaCheck on them (helm_tool also its inner entry against NOVA_MAP, helm_action its id against Helm's actions,
    ship only status); one bad step refuses the whole plan in Helm's own words. Risk is never the model's: nvAsks reads
    Helm's tables (NOVA_ACTS' approve, files delete, scripts stop, helm_tool git pull or switch, terminal stop and
@@ -29,6 +29,8 @@
 const PL={x:null,seq:0,q:Promise.resolve(),stepMs:60000};
 const PL_STEPS=8;
 const PL_OUT=new Set(['show','end_conversation','see_helm','use_helm']);
+/* helm_tool entries a plan never uses: a plan acts in Helm, so a web search never leaves through one (W15) */
+const PL_MAP_OUT=new Set(['web_search']);
 const PL_IC={check:nsSv('<path d="M3.5 8.5l3 3 6-6.5" stroke-width="2.2"/>'),ok:nsSv('<path d="M3.5 8.5l3 3 6-6.5"/>'),
   wait:nsSv('<path d="M8 4.5V8l2 1.5"/><circle cx="8" cy="8" r="5.5"/>')};
 const PL_RUNNING='A plan is still running on the card.';
@@ -104,6 +106,7 @@ function plCheck(raw){
     if(tool==='helm_tool'&&args.tool!=null&&args.tool!==''){
       const k=String(args.tool).trim(),e=Object.hasOwn(NOVA_MAP,k)?NOVA_MAP[k]:null;
       if(!e)return no(n+': Helm has no such tool');
+      if(PL_MAP_OUT.has(k))return no(n+': '+k+' is never part of a plan');
       if(args.details!==true){
         const inner=plObj(args.args??'');
         if(!inner)return no(n+': its arguments are not a JSON object');

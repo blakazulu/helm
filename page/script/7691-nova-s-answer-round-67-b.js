@@ -63,13 +63,16 @@ function ansAct(a,ctx){
   const next=(Array.isArray(a.next)?a.next:[]).map(t=>ansCut(ansLine(t),ANS_NEXT)).filter(Boolean).slice(0,3);
   let s={src:[],sup:[],searched:[]},turn=null;
   if(demo){
-    /* the demo's sample sources (Task 6); its earlier answers go first, so a replay replaces its answer */
+    /* the demo's sample sources (Task 6), or the demo's web_search results of the call's turn (part 7671); its earlier
+       answers go first, so a replay replaces its answer */
     const d=typeof DEMO_ANSWER!=='undefined'?DEMO_ANSWER:null;
-    if(d)s={src:(d.src||[]).map(x=>({...x})),sup:(d.sup||[]).map(x=>({text:x.text,src:[...x.src]})),searched:[...(d.searched||[])]};
+    if(Number.isInteger(ctx?.turn)&&NG.turns.has(ctx.turn))s=nsSources(ctx.turn);
+    else if(d)s={src:(d.src||[]).map(x=>({...x})),sup:(d.sup||[]).map(x=>({text:x.text,src:[...x.src]})),searched:[...(d.searched||[])]};
     ANS.list=ANS.list.filter(x=>!x.demo);
   }else{turn=Number.isInteger(ctx?.turn)?ctx.turn:null;s=nsSources(turn);}
-  /* sess: the talk the turn number belongs to (Rust counts turns from 0 in every talk) */
-  const x={id:'a'+(++ANS.seq),sess:demo?null:NOVA.sess,turn,q,a:ans,more,next,at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,...(demo?{demo:true}:{})};
+  /* sess: the talk the turn number belongs to (Rust counts turns from 0 in every talk); via: Tavily's results show no
+     Google Search line (round 69 D was not picked: the card names no search for them) */
+  const x={id:'a'+(++ANS.seq),sess:demo?null:NOVA.sess,turn,q,a:ans,more,next,at:nsClock(),src:s.src,sup:s.sup,searched:s.searched,via:s.via||'',...(demo?{demo:true}:{})};
   ANS.list.push(x);
   while(ANS.list.length>ANS_KEEP)ANS.list.shift();
   ANS.at=ANS.list.length-1;ANS.more=ansFieldBusy();
@@ -83,7 +86,7 @@ function ansGround(turn){
   let shown=false;
   for(const x of ANS.list){
     if(x.sess!==NOVA.sess||x.turn!==turn)continue;
-    const s=nsSources(turn);x.src=s.src;x.sup=s.sup;x.searched=s.searched;
+    const s=nsSources(turn);x.src=s.src;x.sup=s.sup;x.searched=s.searched;x.via=s.via||'';
     if(x===ansShown())shown=true;
   }
   if(shown)nsPaintSoon('answer');
@@ -172,7 +175,7 @@ function ansFill(b,x){
     for(let i=0;i<Math.min(k>=2?k:n,5);i++)dots.append(ansEl('i'));
     ag.append(dots,k>=2?k+' sources agree':ansSrcWord(n),ansEl('span','ns-an-sep'),'Searched '+ansHm(x.at));
   }
-  g.replaceChildren();g.hidden=!n||!x.searched.length;
+  g.replaceChildren();g.hidden=!n||!x.searched.length||x.via==='tavily';
   if(!g.hidden){
     g.append(ansEl('b',null,'Google Search'));
     for(const q of x.searched){const s=ansEl('span',null,q);s.setAttribute('dir','auto');g.append(s);}

@@ -5,7 +5,8 @@
    NG_TURNS turns): sources {title, uri, domain} merged across frames (a turn's metadata can come in two frames, before
    or after its show call), supports {text, src} whose src are indexes into the turn's merged list (each once), and the Google
    queries as plain text (searched). Every kind hears of a turn's new sources through its ground(turn) hook and reads
-   them with nsSources(turn), a copy. Links: only http and https (URIs Rust already checked are checked again here),
+   them with nsSources(turn), a copy. via: which web path filled the turn, 'google' here or 'tavily' (Tavily's results
+   through ngTake, part 7671; data only: the answer card hides its Google Search line for Tavily). Links: only http and https (URIs Rust already checked are checked again here),
    opened through nsOpenSource -> openLink(uri, true), so Rust logs no host. Typed turns: nsTypeToNova sends a line
    into the live talk (nova_text_turn) and nsTypeField runs a card's field around it: the text stays in the field until
    the page knows it went out (sent clears it; busy, none and the demo keep it and say why; queued keeps it marked
@@ -49,10 +50,10 @@ function novaGrounding(m){
   const turn=m.turn;
   let e=NG.turns.get(turn);
   if(!e){
-    e={src:[],sup:[],searched:[]};NG.turns.set(turn,e);
+    e={src:[],sup:[],searched:[],via:'google'};NG.turns.set(turn,e);
     /* the oldest turn goes first */
     while(NG.turns.size>NG_TURNS)NG.turns.delete(Math.min(...NG.turns.keys()));
-  }
+  }else if(!e.via)e.via='google';
   const map=m.chunks.map(c=>{
     if(!c||typeof c!=='object')return -1;
     const title=typeof c.title==='string'?c.title:'';
@@ -80,16 +81,22 @@ function novaGrounding(m){
     if(e.searched.length>=NG_Q)break;
     e.searched.push(t);
   }
+  ngGround(turn);
+  log.info('nova','grounding',{sources:e.src.length,supports:e.sup.length,queries:e.searched.length});
+}
+/* every kind hears of a turn's new sources (Google's grounding here, Tavily's results through ngTake, part 7671) */
+function ngGround(turn){
   for(const k of Object.keys(NS_KINDS)){
     try{NS_KINDS[k].ground?.(turn);}catch(err){log.warn('nova','surface',{what:'ground failed',kind:nsKindLog(k),reason:err?.name??'error'});}
   }
-  log.info('nova','grounding',{sources:e.src.length,supports:e.sup.length,queries:e.searched.length});
 }
 /* a turn's sources as copies (a card keeps them after the talk ends); empty for null or a turn not kept */
 function nsSources(turn){
   const e=turn==null?null:NG.turns.get(turn);
   if(!e)return{src:[],sup:[],searched:[]};
-  return{src:e.src.map(s=>({...s})),sup:e.sup.map(s=>({text:s.text,src:[...s.src]})),searched:[...e.searched]};
+  const o={src:e.src.map(s=>({...s})),sup:e.sup.map(s=>({text:s.text,src:[...s.src]})),searched:[...e.searched]};
+  if(e.via)o.via=e.via;
+  return o;
 }
 /* opens a source in the browser, quietly (Rust logs no host): http and https only */
 function nsOpenSource(uri,kind){

@@ -139,6 +139,15 @@ const DEMO_ANSWER={
     {title:'Node.js end of life dates',uri:'https://endoflife.date/nodejs',domain:'endoflife.date'}],
   sup:[{text:'Node.js 26 is the Active LTS.',src:[0]},{text:'It became the LTS line in October 2026.',src:[1]}],
   searched:['current Node LTS']};
+/* Nova's demo web search (helm_tool's web_search, part 7671; invented titles on example hosts, demo only): three results
+   per topic in the shape Rust's nova_web_search answers ({title, uri, snippet, date}); nothing is fetched from them */
+const DEMO_WEB={
+  general:[{title:'Release lines explained: which version to run',uri:'https://docs.example.org/releases',snippet:'The newest even-numbered line becomes the long-term support line in October and gets fixes for about two and a half years.',date:''},
+    {title:'Upgrade guide for long-term support lines',uri:'https://guides.example.net/upgrade-lts',snippet:'Move one major line at a time, run the test suite after each step, and read the breaking changes first.',date:''},
+    {title:'End of support dates, one table',uri:'https://dates.example.com/runtime',snippet:'Each line with its start, its active support end and its security fix end, updated by volunteers.',date:''}],
+  news:[{title:'Runtime 26 becomes the long-term support line',uri:'https://news.example.org/runtime-26-lts',snippet:'The project moved version 26 to long-term support this week; version 24 keeps getting fixes until 2028.',date:'2026-12-10'},
+    {title:'Faster startup lands in the next minor release',uri:'https://weekly.example.net/startup',snippet:'A snapshot of the standard library cuts cold start by about a third on small scripts.',date:'2026-12-08'},
+    {title:'Package registry adds signed builds for every upload',uri:'https://registry.example.com/blog/signed',snippet:'Every new package version now carries a build record that tools can check before install.',date:'2026-12-05'}]};
 const DEMO_NEWS=[
   {h:'Chip makers agree on one standard for on-device AI',src:'The Ledger',
    dek:'Five of the largest chip makers will ship a common interface for running models on laptops and phones from next year, so apps no longer need one build per vendor.',

@@ -40,7 +40,7 @@
     "@clone": "clone from GitHub: the sidebar row, the status card, the bar button",
     "@dialogs": "questions, toasts and long text in them",
     "@wingit": "the git chip in terminal and Claude windows: pull, push, fetch, switch branch, merge into",
-    "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through, Claude's limits and a window's model and effort by voice",
+    "@nova": "Nova, the voice assistant: the swarm on the board, Settings > Nova (one page: voice, personality, listening, keys, use; picks wait for Apply) and the tools Nova acts through, Claude's limits and a window's model and effort by voice, web search with a Tavily key",
     "@novasurface": "Nova's dock and cards: chips, cards, layout, the show tool, the pad, time, web answers, news and the digest, the error card, the picture and What Claude did, plans and the command block, the hand off task card",
     "@egg": "the easter egg: three clicks on Helm's name or icon, the ship, the terminal and the Captain's log"
   },
@@ -225,6 +225,7 @@
       { "file": "script/764-nova-s-surface-the-cards.js", "tags": ["@novasurface"] },
       { "file": "script/766-nova-s-surface-the-show-tool.js", "tags": ["@novasurface", "@nova"] },
       { "file": "script/767-nova-s-web-sources.js", "tags": ["@novasurface", "@nova"] },
+      { "file": "script/7671-nova-s-web-search.js", "tags": ["@nova", "@novasurface"] },
       { "file": "script/768-nova-s-pad-round-66-c.js", "tags": ["@novasurface", "@cockpit"] },
       { "file": "script/769-nova-s-time-round-66-d.js", "tags": ["@novasurface"] },
       { "file": "script/7691-nova-s-answer-round-67-b.js", "tags": ["@novasurface", "@nova"] },
