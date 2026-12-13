@@ -228,6 +228,9 @@ test.describe('Fleet Deck (demo)', { tag: ['@demo', '@sidebar', '@rail'] }, () =
   test('a card per project, grouped: Work is a header with its two projects, the loose file is a row under the cards', async ({ preview }) => {
     const page = preview.page;
     await deckReady(page);
+    // no window in a card's project, so no card stands under Open (fleet-deck-order.spec.ts covers that)
+    await js(page, 'for(const t of tiles.filter(t=>(t.cwd||t.path)&&deckTopOf(t.cwd||t.path)))closeTile(t)');
+    await expect.poll(() => js<boolean>(page, "!document.querySelector('#deck-list>li.deck-grp')?.textContent.startsWith('Open')")).toBe(true);
     const shape = await js<{ groups: { name: string | null; items: { top: string; name: string; git: boolean }[] }[]; loose: string[] }>(page, 'deckProjects()');
     expect(shape.groups.map((g) => g.name)).toEqual([null, 'Work']);
     expect(shape.groups[0].items.map((x) => x.name)).toEqual(['nebula-app', 'orbit-api', 'pixel-notes', 'scripts']);

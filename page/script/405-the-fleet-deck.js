@@ -58,7 +58,7 @@ function deckUnmount(){
   for(let i=DECK.moved.length-1;i>=0;i--){const [el,par,next]=DECK.moved[i];par.insertBefore(el,next&&next.parentNode===par?next:null);}
   DECK.moved=[];E.head.remove();E.stage.remove();sideFull.classList.remove('deck');
   if(DECK.cdHtml)cd.innerHTML=DECK.cdHtml;
-  E.list.innerHTML='';DECK.cards.clear();DECK.ents=null;
+  E.list.innerHTML='';DECK.cards.clear();DECK.ents=null;DECK.glist=null;
   $('#tree').innerHTML='';renderDir(rootPath,$('#tree'));
   log.info('deck','off',{});
 }
@@ -68,10 +68,11 @@ async function deckLoad(){
   if(!DECK.on)return;const my=++DECK.loadSeq,root=rootPath;let es;
   try{es=sortEntries(await FS.list(root));}catch{es=[];}
   if(my!==DECK.loadSeq||!DECK.on||root!==rootPath)return;
-  DECK.ents=es;DECK.root=root;DECK.gsig=new Map();DECK.fresh=new Map();updateBadges();
+  DECK.ents=es;DECK.root=root;DECK.gsig=new Map();DECK.glist=new Map();DECK.fresh=new Map();updateBadges();
   /* projects at the top, then inside the folders that are not projects, 3 levels at most (40 folders a level; the app's
-     name index, IDX.repos, adds what it knows); the group folders' listings are kept as signatures for deckSync */
-  if(!await deckScan(es,()=>my===DECK.loadSeq&&DECK.on,(g,l)=>DECK.gsig.set(FS.norm(g.path),deckGSig(l))))return;
+     name index, IDX.repos, adds what it knows); the group folders' listings are kept (their own folders are cards too)
+     and as signatures for deckSync */
+  if(!await deckScan(es,()=>my===DECK.loadSeq&&DECK.on,(g,l)=>{DECK.gsig.set(FS.norm(g.path),deckGSig(l));DECK.glist.set(FS.norm(g.path),l);}))return;
   deckPaint();
 }
 const deckSig=a=>a.slice(0,400).map(x=>entryKey(x.name,x.dir)).join('|');
@@ -100,13 +101,13 @@ const DECK_FRESH_MS=15000;
 async function deckSync(){
   if(!DECK.on||!DECK.ents)return;let es;try{es=sortEntries(await FS.list(rootPath));}catch{return;}
   if(!DECK.on||!DECK.ents)return;
-  const now=Date.now(),fr=DECK.fresh||(DECK.fresh=new Map()),gs=DECK.gsig||(DECK.gsig=new Map());
+  const now=Date.now(),fr=DECK.fresh||(DECK.fresh=new Map()),gs=DECK.gsig||(DECK.gsig=new Map()),gl=DECK.glist||(DECK.glist=new Map());
   const fresh=e=>{if(e.dir&&!e.name.startsWith('.')&&!REPOS.has(FS.norm(e.path)))fr.set(FS.norm(e.path),{e,until:now+DECK_FRESH_MS});};
   let paint=false;
   if(deckSig(es)!==deckSig(DECK.ents)){
     /* a root folder that went may have been a project, or held some: they leave the rail once really gone (patchDir's) */
     const keep=new Set(es.map(e=>entryKey(e.name,e.dir))),old=new Set(DECK.ents.map(e=>entryKey(e.name,e.dir)));
-    for(const e of DECK.ents)if(e.dir&&!keep.has(entryKey(e.name,e.dir))){selDrop(e.path);reposGoneUnder(e.path);gs.delete(FS.norm(e.path));}
+    for(const e of DECK.ents)if(e.dir&&!keep.has(entryKey(e.name,e.dir))){selDrop(e.path);reposGoneUnder(e.path);gs.delete(FS.norm(e.path));gl.delete(FS.norm(e.path));}
     DECK.ents=es;await findRepos(es);if(!DECK.on||DECK.ents!==es)return;
     for(const e of es)if(!old.has(entryKey(e.name,e.dir)))fresh(e);
     paint=true;
@@ -117,8 +118,8 @@ async function deckSync(){
   const groups=deckGroupsOf(cur),lists=await Promise.all(groups.map(g=>FS.list(g.path).catch(()=>null)));
   if(!ok())return;
   groups.forEach((g,i)=>{const l=lists[i];if(!l)return;const k=FS.norm(g.path),sg=deckGSig(l),was=gs.get(k);
-    if(was!=null&&was!==sg){const before=new Set(was.split('|'));for(const e of l.slice(0,400))if(!before.has(entryKey(e.name,e.dir)))fresh(e);}
-    gs.set(k,sg);});
+    if(was!=null&&was!==sg){const before=new Set(was.split('|'));for(const e of l.slice(0,400))if(!before.has(entryKey(e.name,e.dir)))fresh(e);paint=true;}
+    gs.set(k,sg);gl.set(k,l);});
   for(const [k,f] of fr)if(now>f.until||REPOS.has(k)||deckTops().some(t=>within(t,f.e.path)))fr.delete(k);
   if(fr.size){await deckScan([...fr.values()].map(f=>f.e),ok);if(!ok())return;paint=true;}
   if(paint)deckPaint();
@@ -129,38 +130,56 @@ function deckTops(){const out=new Map(),root=rootPath;
   for(const p of IDX.repos||[])if(within(p,root)&&!isRoot(p))out.set(FS.norm(p),p);
   return [...out.values()];}
 const deckDepth=(p,under)=>FS.norm(p).slice(FS.norm(under).length).split(FS.sep).filter(Boolean).length;
-/* {groups:[{name, path, items:[{top, name, git}]}], loose:[path]}: the first group (name null) holds the root's own
-   folders; a folder that is no project and holds projects (3 levels at most, never a build or dot folder) is a group of
-   its own (Q1); loose files of the root are listed under the cards (Q2); names in order (Q3) */
+/* {groups:[{name, path, items:[{top, name, git}]}], loose:[path], list:[{it}|{g}]}: the first group (name null) holds the
+   root's own folders; a folder that is no project and holds projects (3 levels at most, never a build or dot folder) is a
+   group of its own (Q1), with its projects and its own folders that are no project and hold none (as the root's own
+   folders are cards: C:\Code\Tools\qwen, 2026-12-14); loose files of the root are listed under the cards (Q2). list is
+   the root's folders in the old tree's order (folders by name, sortEntries): a card or a group, the group among the
+   projects by its name (2026-12-14); a group's cards by name (Q3) */
 function deckProjects(){
-  const groups=[{name:null,path:rootPath,items:[]}],loose=[],tops=deckTops();
+  const groups=[{name:null,path:rootPath,items:[]}],loose=[],list=[],tops=deckTops(),gl=DECK.glist;
+  const byName=(a,b)=>NAME_CMP.compare(a.name,b.name);
   for(const e of DECK.ents||[]){
     if(!e.dir){loose.push(e.path);continue;}
     /* a hidden (dot) folder is no project card (Helm's own sandbox data, .git, .vscode) */
     if(e.name.startsWith('.'))continue;
     const k=FS.norm(e.path),git=REPOS.has(k);
     let inner=[];
-    if(!git&&!e.name.startsWith('.')&&!SP_SKIP.has(e.name.toLowerCase())){
+    if(!git&&!SP_SKIP.has(e.name.toLowerCase())){
       inner=tops.filter(t=>FS.norm(t)!==k&&within(t,e.path)&&deckDepth(t,e.path)<=3);
       /* a project inside another project is that project's business, not the group's */
       inner=inner.filter(t=>!inner.some(o=>o!==t&&within(t,o)));}
-    if(inner.length)groups.push({name:e.name,path:e.path,items:inner.sort((a,b)=>NAME_CMP.compare(baseName(a),baseName(b))).map(t=>({top:t,name:baseName(t),git:true}))});
-    else groups[0].items.push({top:e.path,name:e.name,git});
+    if(inner.length){
+      const items=inner.map(t=>({top:t,name:baseName(t),git:true}));
+      for(const c of gl?.get(k)||[])if(c.dir&&!c.name.startsWith('.')&&!SP_SKIP.has(c.name.toLowerCase())&&!inner.some(t=>within(t,c.path)))
+        items.push({top:c.path,name:c.name,git:REPOS.has(FS.norm(c.path))});
+      const g={name:e.name,path:e.path,items:items.sort(byName)};groups.push(g);list.push({g});}
+    else{const it={top:e.path,name:e.name,git};groups[0].items.push(it);list.push({it});}
   }
-  return{groups:groups.filter((g,i)=>i===0||g.items.length),loose};
+  return{groups,loose,list};
 }
 /* the project (a card's top) a path is in, or null */
 function deckTopOf(p){if(!p||!DECK.on)return null;let best=null;
   for(const g of deckProjects().groups)for(const it of g.items)if(within(p,it.top)&&(!best||it.top.length>best.length))best=it.top;return best;}
 function deckCard(top){if(!top||!DECK.el)return null;const k=FS.norm(top);for(const r of DECK.el.list.querySelectorAll('.pcard'))if(FS.norm(r.dataset.path)===k)return r;return null;}
 function deckSoon(){if(!DECK.on||DECK.raf)return;DECK.raf=requestAnimationFrame(()=>{DECK.raf=0;deckPaint();});}
-/* the windows on the board per project: shells, Claude windows not waiting, Claude windows waiting */
+/* the card (of items) a path is in: the deepest top holding it */
+const deckBest=(p,items)=>{let best=null;for(const it of items)if(within(p,it.top)&&(!best||it.top.length>best.length))best=it.top;return best;};
+/* the windows on the board per project: shells, Claude windows not waiting, Claude windows waiting, file windows */
 function deckWins(items){
-  const by=new Map(items.map(it=>[FS.norm(it.top),{sh:0,cl:0,wait:0}])),wait=new Set(ckWaiting());
-  for(const t of tiles){if((t.kind!=='term'&&t.kind!=='agent')||!t.cwd)continue;
-    let best=null;for(const it of items)if(within(t.cwd,it.top)&&(!best||it.top.length>best.length))best=it.top;
-    if(!best)continue;const w=by.get(FS.norm(best));if(t.kind==='term')w.sh++;else if(wait.has(t))w.wait++;else w.cl++;}
+  const by=new Map(items.map(it=>[FS.norm(it.top),{sh:0,cl:0,wait:0,fl:0}])),wait=new Set(ckWaiting());
+  for(const t of tiles){const p=t.kind==='term'||t.kind==='agent'?t.cwd:t.kind==='file'?t.path:null;if(!p)continue;
+    const best=deckBest(p,items);if(!best)continue;const w=by.get(FS.norm(best));
+    if(t.kind==='file')w.fl++;else if(t.kind==='term')w.sh++;else if(wait.has(t))w.wait++;else w.cl++;}
   return by;}
+/* the groups the user folded (canvas-terminal-deck-folds: their paths as FS.norm has them, 200 at most) */
+const DECK_FOLD_KEY='canvas-terminal-deck-folds';
+const deckFolds=()=>DECK.folds||(DECK.folds=new Set((Array.isArray(store.get(DECK_FOLD_KEY))?store.get(DECK_FOLD_KEY):[]).filter(x=>typeof x==='string')));
+/* folds or unfolds a group (fold null: the other way) */
+function deckFold(path,fold){
+  const s=deckFolds(),k=FS.norm(path);if(fold==null)fold=!s.has(k);if(fold===s.has(k))return;
+  if(fold)s.add(k);else s.delete(k);store.set(DECK_FOLD_KEY,[...s].slice(-200));
+  deckPaint();log.info('deck','fold',{op:fold?'fold':'unfold',n:s.size});}
 function deckCardHTML(it,r,chg,sv,w){
   const n=it.name,sub=r?.branch?'⎇ '+r.branch:it.git?'⎇':'folder';
   const right=(sv?`<span class="sv-badge ${esc(sv.st)}" data-svk="${esc(sv.k)}" title="${sv.st==='running'?'Dev server on '+esc(svHostPort(sv.url)):'Dev server starting'}. Rest here for its card, click to preview">${esc(String(sv.port||'…'))}</span>`:'')
@@ -170,29 +189,46 @@ function deckCardHTML(it,r,chg,sv,w){
   return `<div class="pcard-top"><div class="pchip" aria-hidden="true">${esc(chipCode(n))}</div><div class="pcard-title"><div class="pcard-name"><span class="nm">${esc(n)}</span></div><div class="pcard-sub">${esc(sub)}</div></div>`
     +`<div class="pcard-right">${right}</div></div><div class="pcard-foot">${foot}<span class="pcard-actions"><button class="qa-btn cl" type="button" tabindex="-1" title="Claude in ${esc(n)}" aria-label="Claude in ${esc(n)}">✻</button><button class="qa-btn sh" type="button" tabindex="-1" title="New terminal in ${esc(n)}" aria-label="New terminal in ${esc(n)}">&gt;_</button></span></div>`;
 }
-/* patches the deck in place: each card's markup changes only when its signature does */
+/* patches the deck in place: each card's markup changes only when its signature does. Order (2026-12-14): the projects
+   with a window open under "Open" (by name), then the root's folders in the old tree's order (a group among the projects
+   by its name, its cards under its header, hidden while it is folded; a group with every card open shows no header),
+   then the loose files. A card moves between Open and its place as the same element. */
 function deckPaint(){
   if(!DECK.on||!DECK.el||!DECK.ents)return;
-  const P=deckProjects(),ul=DECK.el.list,best=svBest(svState()),all=P.groups.flatMap(g=>g.items),wins=deckWins(all),want=[];
-  P.groups.forEach((g,i)=>{if(i)want.push({key:'g:'+FS.norm(g.path),grp:g.name+' · '+g.items.length});for(const it of g.items)want.push({key:'c:'+FS.norm(it.top),it});});
+  const P=deckProjects(),ul=DECK.el.list,best=svBest(svState()),all=P.groups.flatMap(g=>g.items),wins=deckWins(all),folds=deckFolds(),want=[];
+  const isOpen=it=>{const w=wins.get(FS.norm(it.top));return !!(w.sh||w.cl||w.wait||w.fl);};
+  const card=(it,gk,off)=>({key:'c:'+FS.norm(it.top),it,gk:gk||'',off:!!off});
+  const open=all.filter(isOpen).sort((a,b)=>NAME_CMP.compare(a.name,b.name));
+  if(open.length){want.push({key:'g:#open',grp:'Open · '+open.length});for(const it of open)want.push(card(it));}
+  for(const x of P.list){
+    if(x.it){if(!isOpen(x.it))want.push(card(x.it));continue;}
+    const g=x.g,gk=FS.norm(g.path),rest=g.items.filter(it=>!isOpen(it));if(!rest.length)continue;
+    const shut=folds.has(gk);want.push({key:'g:'+gk,grp:g.name+' · '+rest.length,fold:g.path,shut});
+    for(const it of rest)want.push(card(it,gk,shut));}
   if(P.loose.length){want.push({key:'g:#files',grp:'Files · '+P.loose.length});for(const p of P.loose)want.push({key:'f:'+FS.norm(p),file:p});}
   const keep=new Set(want.map(x=>x.key));
   for(const [k,li] of DECK.cards)if(!keep.has(k)){li.remove();DECK.cards.delete(k);}
   let prev=null;
   for(const x of want){let li=DECK.cards.get(x.key);
     if(!li){
-      if(x.grp!=null){li=document.createElement('li');li.className='deck-grp';li.setAttribute('role','presentation');}
+      if(x.grp!=null){li=document.createElement('li');li.className='deck-grp';
+        /* a group's header folds its cards (a click, Enter or Space, Left and Right) */
+        if(x.fold!=null){li.classList.add('fold');li.tabIndex=0;li.setAttribute('role','button');li.dataset.g=x.fold;}
+        else li.setAttribute('role','presentation');}
       else if(x.file){li=entryLi({name:baseName(x.file),dir:false,path:x.file});li.querySelector('.row').dataset.name=baseName(x.file);}
       else{li=document.createElement('li');const row=document.createElement('div');row.className='row dir pcard';row.tabIndex=0;row.draggable=true;row.setAttribute('role','button');
         row.dataset.path=x.it.top;row.dataset.name=x.it.name;li.appendChild(row);}
       DECK.cards.set(x.key,li);}
-    if(x.grp!=null){if(li.textContent!==x.grp)li.textContent=x.grp;}
+    if(x.grp!=null){if(li.textContent!==x.grp)li.textContent=x.grp;
+      if(x.fold!=null){const ex=String(!x.shut);if(li.getAttribute('aria-expanded')!==ex){li.setAttribute('aria-expanded',ex);li.classList.toggle('shut',x.shut);}
+        const t=(x.shut?'Show':'Hide')+' the projects in '+x.grp.split(' · ')[0];if(li.title!==t)li.title=t;}}
     else if(x.it){const row=li.firstChild,it=x.it,r=REPOS.get(FS.norm(it.top)),chg=r?repoChanges(r).length:0,sv=best.get(FS.norm(it.top)),w=wins.get(FS.norm(it.top)),pc=projColor(it.top);
       const sig=[it.name,r?.branch||'',it.git,chg,sv?sv.k+sv.st+sv.port:'',w.sh,w.cl,w.wait].join('\u0001');
       if(row._sig!==sig){row._sig=sig;row.innerHTML=deckCardHTML(it,r,chg,sv,w);row._rmk='';
         row.setAttribute('aria-label',it.name+(r?.branch?', branch '+r.branch:', folder')+(chg?', '+chg+' changed':'')+(w.wait?', needs you':''));}
       if(row.style.getPropertyValue('--pc')!==pc)row.style.setProperty('--pc',pc);
       row.classList.toggle('repo',!!r);row.classList.toggle('has-win',!!(w.sh||w.cl||w.wait));
+      if(li.dataset.g!==x.gk)li.dataset.g=x.gk;if(li.classList.contains('fold-off')!==x.off)li.classList.toggle('fold-off',x.off);
       const nl=row.querySelector('.pcard-name');if(r)rmMarks(nl,r);else nl.querySelector(':scope>.rmk')?.remove();}
     const next=prev?prev.nextSibling:ul.firstChild;if(li!==next)ul.insertBefore(li,next);prev=li;}
   const n=all.length,dm=DECK.el.meta.querySelector('.dm-n'),t='Projects · '+n;if(dm.textContent!==t)dm.textContent=t;
@@ -222,6 +258,17 @@ function deckWire(){
   /* a click on the list's own empty space selects nothing (the root), as on #tree, and keeps the keys there */
   ul.addEventListener('mousedown',e=>{if(!SIDE_FILES())return;const own=e.target===ul||e.target.matches?.('#deck-list>li.deck-grp,#deck-list>li.note');
     if(!own||e.offsetX>=ul.clientWidth||e.offsetY>=ul.clientHeight)return;selectRow(null);ul.focus({preventScroll:true});});
+  /* a group's header folds or unfolds its cards; never within the step guard, never the second click of a double-click */
+  ul.addEventListener('click',e=>{const h=e.target.closest?.('#deck-list>li.deck-grp.fold');if(!h||e.detail>1||deckGuarded())return;deckFold(h.dataset.g);});
+  /* keys: side.fold side.move */
+  ul.addEventListener('keydown',e=>{const h=e.target.closest?.('#deck-list>li.deck-grp.fold');if(!h||dialogOpen||renaming||e.ctrlKey||e.altKey||e.metaKey)return;
+    const k=e.key,shut=h.classList.contains('shut');
+    if(k==='Enter'||k===' '){e.preventDefault();e.stopImmediatePropagation();if(!deckGuarded())deckFold(h.dataset.g);}
+    else if(k==='ArrowLeft'||k==='ArrowRight'){e.preventDefault();e.stopImmediatePropagation();if((k==='ArrowLeft')!==shut)deckFold(h.dataset.g,k==='ArrowLeft');}
+    else if(k==='ArrowDown'||k==='ArrowUp'){
+      /* from a header: the nearest card or row below (above) it */
+      const rs=visRows(),r=k==='ArrowDown'?rs.find(r=>h.compareDocumentPosition(r)&Node.DOCUMENT_POSITION_FOLLOWING):rs.findLast(r=>h.compareDocumentPosition(r)&Node.DOCUMENT_POSITION_PRECEDING);
+      e.preventDefault();e.stopImmediatePropagation();if(!r)return;r.focus();r.scrollIntoView({block:'nearest'});if(!e.shiftKey)selectRow(r.dataset.path);}});
   /* keys: side.toggle side.range side.open */
   ul.addEventListener('click',e=>{
     const c=e.target.closest('.pcard');if(!c)return;const top=c.dataset.path;
@@ -260,7 +307,7 @@ function deckRestore(){
   const was=SIDE.deck;if(DECK.restored||!DECK.on||was?.view!=='drawer'||!was.top||!rootPath||!within(was.top,rootPath)||isRoot(was.top))return;
   DECK.restored=true;FS.list(was.top).then(()=>{if(DECK.on&&DECK.view==='deck'&&!DECK.top)deckStep(was.top,was.sub||'','restore');},()=>{});
 }
-function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];DECK.ents=null;DECK.fresh=null;DECK.gsig=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
+function deckRootSet(){DECK.view='deck';DECK.top=null;DECK.sub='';DECK.fwd=[];DECK.ents=null;DECK.fresh=null;DECK.gsig=null;DECK.glist=null;DECK.cards.clear();if(DECK.el){DECK.el.list.innerHTML='';deckViewSet('deck',true);}
   $('#tree').innerHTML='';delete $('#tree').dataset.dir;deckHeadPaint();deckLoad();deckRestore();}
 /* which view shows: the deck (cards) or the drawer; the hidden one is inert */
 function deckViewSet(v,instant){const E=DECK.el;DECK.view=v;if(!E)return;

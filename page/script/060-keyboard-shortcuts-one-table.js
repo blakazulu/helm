@@ -128,6 +128,7 @@ const KEYS=[
   {id:'side.toggle',k:['Ctrl',KM('Click')],d:'Add or remove one item'},
   {id:'side.range',k:['Shift',KM('Click')],d:'Select a range'},
   {id:'side.open',k:['Enter','|','Space'],d:'Step into a folder, peek a file'},
+  {id:'side.fold',k:['←','|','→'],d:'On a group of projects: fold or unfold it',s:'Enter, Space or a click toggle it too'},
   {id:'side.back',k:['Backspace','|','Alt','←','|',KM('Mouse back')],d:'Back: up a folder, then to the projects',s:'With the keys or the pointer in the sidebar. The mouse\'s back button never leaves Helm\'s page'},
   {id:'side.forward',k:['Alt','→','|',KM('Mouse forward')],d:'Forward: into the folder you stepped out of',s:'With the keys or the pointer in the sidebar'},
   {id:'side.rename',k:['F2'],d:'Rename',s:'Enter keeps the new name, Esc the old one',app:true},

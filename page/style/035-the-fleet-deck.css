@@ -32,6 +32,12 @@
 .deck-list{list-style:none;margin:0;padding:0 0 10px;overflow:auto;flex:1;min-height:0;overscroll-behavior:contain}
 .deck-list>li{list-style:none}
 .deck-grp{padding:10px 6px 8px}
+/* a group folder's header folds its cards: the old tree's caret (2026-12-14) */
+.deck-grp.fold{justify-content:flex-start;gap:6px;cursor:pointer;border-radius:8px;outline:none}
+.deck-grp.fold::before{content:'▸';width:10px;flex:none;font-size:calc(9px*var(--k));transform:rotate(90deg);transition:transform 220ms var(--spring)}
+.deck-grp.fold.shut::before{transform:none}
+.deck-grp.fold:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.deck-list:not(.filtering)>li.fold-off{display:none}
 /* a project card */
 .deck-list .row.pcard{--pc:var(--purple);position:relative;line-height:normal;display:block;height:auto;white-space:normal;border-radius:14px;padding:11px 12px 10px;margin-bottom:8px;cursor:pointer;
   background:radial-gradient(120% 90% at 0% 0%,color-mix(in srgb,var(--pc) 18%,transparent),transparent 65%),rgba(255,255,255,.045);

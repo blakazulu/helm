@@ -382,10 +382,13 @@ test.describe('@app @clone clone from GitHub in the app', () => {
     await wz.locator('[data-act=term]').click();
     await expect.poll(() => js<number>(page, 'tiles.length')).toBe(before + 1);
     expect(await js(page, `tiles[tiles.length-1].cwd`)).toBe(path.join(dest, 'showcase'));
-    // the Fleet Deck: proj2 holds a project now, so it is a group of cards (Q1) with the clone's card in it; that card,
-    // highlighted, stands for the folder it sits in (side.clone), so the wizard opens for proj2
+    // the Fleet Deck: proj2 holds a project now, so it is a group of cards (Q1) with the clone's card in it; the card has
+    // the new terminal, so it stands under Open and proj2 shows no empty header (2026-12-14). That card, highlighted,
+    // stands for the folder it sits in (side.clone), so the wizard opens for proj2
     await sideCards(page);
-    await expect(page.locator('#deck-list > li.deck-grp', { hasText: 'proj2' })).toHaveCount(1, { timeout: 15_000 });
+    await expect.poll(() => js<boolean>(page, "deckProjects().groups.some(g=>g.name==='proj2'&&g.items.some(x=>x.name==='showcase'))"), { timeout: 15_000 }).toBe(true);
+    await expect(page.locator('#deck-list > li.deck-grp').first()).toHaveText(/^Open · /);
+    await expect(page.locator('#deck-list > li.deck-grp', { hasText: 'proj2' })).toHaveCount(0);
     const card = path.join(dest, 'showcase');
     const r = page.locator(sideRow(card));
     await expect(r).toBeVisible();

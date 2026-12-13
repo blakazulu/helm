@@ -80,15 +80,16 @@ function deckDrawerWire(){
   dr.querySelector('.back-btn').addEventListener('click',()=>HK_RUN['side.back']());
   dr.querySelector('.crumb-path').addEventListener('click',e=>{const s=e.target.closest('.crumb-seg');if(!s||!DECK.top)return;
     const i=+s.dataset.i,parts=DECK.sub?DECK.sub.split(FS.sep):[];if(i>=parts.length)return;deckStep(DECK.top,parts.slice(0,i).join(FS.sep),'click');});
-  /* a chip peeks the file on its Diff tab after a beat, a double-click pins it; "+N" opens the changes popover */
+  /* a chip peeks the file on its Diff tab after a beat, a double-click pins it; "+N" opens the changes popover; never
+     within the step guard (a fast double-click on a card must not open the chip that slid under the pointer) */
   /* keys: file.peek file.window */
   let chipT=0;
   dr.querySelector('.chg-strip').addEventListener('click',e=>{const c=e.target.closest('.chg-file-chip');if(!c)return;
-    if(c.classList.contains('chg-more')){hideGit();showGit(c);return;}
-    if(e.detail>1)return;clearTimeout(chipT);const p=c.dataset.path;chipT=setTimeout(()=>{if(c.isConnected)openPeek(p,{tab:'Diff'});},220);});
+    if(c.classList.contains('chg-more')){if(!deckGuarded()){hideGit();showGit(c);}return;}
+    if(e.detail>1||deckGuarded())return;clearTimeout(chipT);const p=c.dataset.path;chipT=setTimeout(()=>{if(c.isConnected)openPeek(p,{tab:'Diff'});},220);});
   /* a folder the filter found deeper in a project: the drawer steps into it and the filter closes */
   DECK.el.list.addEventListener('click',e=>{const b=e.target.closest('.tf-row');if(!b)return;const top=b.dataset.top,p=b.dataset.path;treeSearch(false);deckStep(top,deckRel(top,p),'reveal');});
-  dr.querySelector('.chg-strip').addEventListener('dblclick',e=>{const c=e.target.closest('.chg-file-chip:not(.chg-more)');if(!c)return;clearTimeout(chipT);
+  dr.querySelector('.chg-strip').addEventListener('dblclick',e=>{const c=e.target.closest('.chg-file-chip:not(.chg-more)');if(!c||deckGuarded())return;clearTimeout(chipT);
     const p=c.dataset.path;if(peek&&peek.path===p)closePeek(true);openFileTile(p);});
 }
 /* Backspace or Alt+Left with the keys in the sidebar is Back, Alt+Right Forward (never in a field: a rename keeps its Backspace) */
@@ -133,6 +134,8 @@ async function deckReveal(p,how='reveal'){
     /* a window at the project's own folder: the drawer steps to the project's root level (also out of a subfolder of it) */
     if(follow){if(top&&(FS.norm(DECK.top||'')!==FS.norm(top)||DECK.sub))await deckStep(top,'',how);return !!top;}
     if(DECK.view!=='deck')deckToDeck();
+    /* a card in a folded group: the group unfolds to show it */
+    const f=rowFor(p)?.closest('li.fold-off');if(f?.dataset.g)deckFold(f.dataset.g,false);
     const r=rowFor(p);if(!r||r.closest('.tf-off'))return false;selectRow(p);r.scrollIntoView({block:'nearest'});return true;}
   const sub=deckRel(top,FS.parent(p));
   if(DECK.view!=='drawer'||FS.norm(DECK.top)!==FS.norm(top)||DECK.sub!==sub.split(/[\\/]+/).filter(Boolean).join(FS.sep))await deckStep(top,sub,how);
@@ -172,14 +175,20 @@ async function deckTfList(){
 async function deckFilter(){
   const my=++DECK_TF.seq,q=$('#tsearch-in').value.trim().toLowerCase(),on=!$('#tsearch').hidden&&!!q,E=DECK.el;if(!E)return;
   E.list.querySelector(':scope>.tf-none')?.remove();$('#tree').querySelector(':scope>.tf-none')?.remove();
+  /* while the deck is filtered, folded groups show their matching cards too */
+  E.list.classList.toggle('filtering',on&&DECK.view!=='drawer');
   for(const li of E.list.querySelectorAll(':scope>.deck-tf'))li.remove();
   if(DECK.view==='drawer'){
     for(const li of $('#tree').children){const r=li.querySelector(':scope>.row');li.classList.toggle('tf-off',on&&!(r&&baseName(r.dataset.path).toLowerCase().includes(q)));}
     if(on&&![...$('#tree').children].some(li=>!li.classList.contains('tf-off')))$('#tree').insertAdjacentHTML('beforeend','<li class="note tf-none">Nothing here with that name</li>');
     return;}
-  /* the deck: a group header shows when its name or one of its cards matches; a card when its name or its group's does */
-  let grp=null,grpHit=false,shown=0;const lis=[...E.list.children];
-  const grpOf=new Map();for(const li of lis){if(li.classList.contains('deck-grp')){grp=li;grpHit=on&&li.textContent.toLowerCase().split(' · ')[0].includes(q);}else grpOf.set(li,[grp,grpHit]);}
+  /* the deck: a group header shows when its name or one of its cards matches; a card when its name or its group's does
+     (the Open heading is no name to match) */
+  let shown=0;const lis=[...E.list.children],hitG=new Map();
+  for(const li of lis)if(li.classList.contains('deck-grp'))hitG.set(li,on&&DECK.cards.get('g:#open')!==li&&li.textContent.toLowerCase().split(' · ')[0].includes(q));
+  /* a card's group is its data-g (the root's cards and those under Open have none: groups sit among them), a file's the Files header */
+  const grpOf=new Map();for(const li of lis){if(li.classList.contains('deck-grp'))continue;
+    const g=li.dataset.g?DECK.cards.get('g:'+li.dataset.g):li.querySelector(':scope>.row.file')?DECK.cards.get('g:#files'):null;grpOf.set(li,[g||null,!!g&&!!hitG.get(g)]);}
   const keepG=new Set();
   for(const li of lis){if(li.classList.contains('deck-grp'))continue;const r=li.querySelector('.row'),[g,gh]=grpOf.get(li)||[null,false];
     const hit=!on||gh||(r&&(r.dataset.name||baseName(r.dataset.path)).toLowerCase().includes(q));li.classList.toggle('tf-off',!hit);if(hit){shown++;if(g)keepG.add(g);}}

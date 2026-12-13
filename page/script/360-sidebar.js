@@ -14,7 +14,7 @@ function selectRow(p){SEL.clear();if(p)SEL.set(FS.norm(p),p);selPath=selAnchor=p
 function selToggle(p){const k=FS.norm(p);selAnchor=p;
   if(SEL.has(k)){SEL.delete(k);if(selPath&&FS.norm(selPath)===k)selPath=[...SEL.values()].pop()??null;}else{SEL.set(k,p);selPath=p;}paintSel();}
 /* the rows you can see, top to bottom (rows of a folded folder do not count); the deck's cards and loose files in its deck view */
-const visRows=()=>[...document.querySelectorAll(DECK?.on&&DECK.view==='deck'?'#deck-list .row':'#tree .row')].filter(r=>!r.closest('ul[hidden],.tf-off'));
+const visRows=()=>[...document.querySelectorAll(DECK?.on&&DECK.view==='deck'?'#deck-list .row':'#tree .row')].filter(r=>!r.closest('ul[hidden],.tf-off,#deck-list:not(.filtering)>li.fold-off'));
 function selRange(p,add){
   const rs=visRows(),key=r=>FS.norm(r.dataset.path),kp=FS.norm(p),b=rs.findIndex(r=>key(r)===kp);if(b<0)return;
   let a=selAnchor?rs.findIndex(r=>key(r)===FS.norm(selAnchor)):-1;if(a<0){a=b;selAnchor=p;}

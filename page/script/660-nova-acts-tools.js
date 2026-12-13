@@ -36,7 +36,7 @@ const NOVA_SKIP={'side.clone':'a clone needs a repo typed or picked in the clone
   'term.undo':"a key for the shell's own line editing",'term.rclick':'a right-click; term.copy and term.paste do the same',
   'file.tab':'typing in the editor','file.clear':'Esc in the field that has the keys','file.fit':'a column edge under the mouse',
   'search.at':'typing @ in a Claude window','search.move':'arrow keys through the results',
-  'side.move':'arrow keys in the sidebar list','side.extend':'arrow keys in the sidebar list','side.focus':'arrow keys in the sidebar list',
+  'side.move':'arrow keys in the sidebar list','side.fold':'arrow and Enter keys on a group header in the sidebar','side.extend':'arrow keys in the sidebar list','side.focus':'arrow keys in the sidebar list',
   'side.all':'selects in the sidebar list','side.toggle':'a click in the sidebar list','side.range':'a click in the sidebar list',
   'side.root':'typing in the folder field; Nova works only inside the sidebar folder','side.purge':'Nova never deletes for good',
   'claude.move':'arrow keys through the Claude list','prev.address':'typing in the preview address',
