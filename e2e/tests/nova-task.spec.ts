@@ -26,7 +26,7 @@ async function ready(page: Page) {
 /** No tasks, the task chip gone, stubs put back. */
 async function reset(page: Page) {
   await js(page, `(()=>{NS.skew=0;TK.list=[];TK.cur=null;TK.seq=0;TK.settle=5000;TK.sentStale=30000;clearTimeout(TK.pumpT);clearTimeout(TK.retryT);TK.pumpT=0;TK.retryT=0;TK.pumpAt=0;
-    try{localStorage.removeItem(TK_KEY);}catch{}if(SET.nova===false)SET.nova=true;NAP.apr=null;
+    try{localStorage.removeItem(TK_KEY);}catch{}if(SET.nova===false)SET.nova=true;NAP.apr=null;delete SET.novaTellDone;
     if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     if(globalThis.__oa0){openAgent=__oa0;delete globalThis.__oa0;}
@@ -556,6 +556,8 @@ bodies.push(["a finished task's line reads Task done by the task chip, with one 
   await noClaude(page);
   try {
     await spyChime(page);
+    // Claude finished set to Chime (the default is Nothing since 2026-12-13)
+    await js(page, "SET.novaTellDone='chime';true");
     await js(page, "globalThis.__tl=[];globalThis.__li1=log.info;log.info=(a,m,d)=>{if(a==='nova'&&m==='told')__tl.push(d);return __li1(a,m,d);};true");
     const i = await ownClaude(page);
     await doneTask(page, i, 'Run the tests');
@@ -583,6 +585,8 @@ bodies.push(['two task windows read 2 tasks done', async (page, errors) => {
   await noClaude(page);
   try {
     await spyChime(page);
+    // Claude finished set to Chime (the default is Nothing since 2026-12-13)
+    await js(page, "SET.novaTellDone='chime';true");
     const i = await ownClaude(page);
     const j = await ownClaude(page);
     await handOff(page, i, 'First');
@@ -611,6 +615,8 @@ bodies.push(['a window with no task keeps Claude finished', async (page, errors)
   await noClaude(page);
   try {
     await spyChime(page);
+    // Claude finished set to Chime (the default is Nothing since 2026-12-13)
+    await js(page, "SET.novaTellDone='chime';true");
     const i = await ownClaude(page);
     await js(page, `ckOf(__tkT[${i}]);true`);
     await shows(page, i, working, 'working');

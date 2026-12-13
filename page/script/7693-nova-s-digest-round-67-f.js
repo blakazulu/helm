@@ -186,17 +186,19 @@ const DG_KD={done:{l:'Finished',c:'var(--green)',ic:DG_IC.ok},fail:{l:'Failed',c
 const DG_ORD=['done','fail','ask','ci','deploy','all'];
 /* what Nova tells, one choice per event (round 70 A, mockups/round70/a-one-choice-per-event.html; the user, 2026-12-13):
    off (Nothing), chime (the chime and the glow; in a talk Nova still says it) or speak (the chime and the glow, and Nova says
-   it, also outside a talk). Each event's SET key (Settings > Nova applies them); an event never chosen follows what an
-   untouched install did: finished, failed and needs you the old single choice (SET.novaDone: chime, speak or off), CI and
-   deploys nothing, timers and reminders speak */
+   it, also outside a talk). Each event's SET key (Settings > Nova applies them); an event never chosen gets the defaults
+   (DG_TELL_DEF), except that an old explicit single choice (SET.novaDone speak or off) still holds for finished, failed
+   and needs you */
 const DG_TELL={done:'novaTellDone',fail:'novaTellFail',ask:'novaTellAsk',ci:'novaTellCi',time:'novaTellTime'};
 const DG_TELL_V=['off','chime','speak'];
+const DG_TELL_DEF={done:'off',fail:'chime',ask:'speak',ci:'off',time:'speak'};
 function dgTellMode(ev){
   const k=DG_TELL[ev];if(!k)return 'off';
   const v=SET[k];if(DG_TELL_V.includes(v))return v;
-  if(ev==='ci')return 'off';
-  if(ev==='time')return 'speak';
-  const d=SET.novaDone;return d==='speak'||d==='off'?d:'chime';
+  /* an old single choice the user made (speak or nothing) still holds for the three Claude events; otherwise the
+     defaults (the user, 2026-12-13): finished nothing, failed chime, needs you speak, CI nothing, timers speak */
+  if(ev!=='ci'&&ev!=='time'){const d=SET.novaDone;if(d==='speak'||d==='off')return d;}
+  return DG_TELL_DEF[ev];
 }
 /* a finished Claude window's choice (the task card's footer reads it) */
 function dgDone(){return dgTellMode('done');}
