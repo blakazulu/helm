@@ -277,16 +277,19 @@ function novaMount(){
   hit.addEventListener('pointermove',e=>{
     const d=NOVA.drag;if(!d)return;
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
-    /* risen out of the hub (605): no drag; a release still talks */
-    if(NOVA.risen)return;
-    if(!d.moved&&Math.hypot(dx,dy)>4){d.moved=true;el.classList.add('drag');}
+    if(!d.moved&&Math.hypot(dx,dy)>4){
+      /* risen out of the hub (605): the drag makes her the board Nova (the user, 2026-12-14) */
+      if(NOVA.risen){if(NOVA.settling)return;d.keep=novaRiseTake();}
+      d.moved=true;el.classList.add('drag');}
     if(!d.moved)return;
     const p=novaKeep(d.cx+dx,d.cy+dy,NOVA.size,board.clientWidth,board.clientHeight);NOVA.x=p.x;NOVA.y=p.y;novaPlace();});
-  const end=talk=>{const d=NOVA.drag;if(!d)return;NOVA.drag=null;el.classList.remove('drag');
-    if(d.moved)novaPlaceSave();else if(talk)novaOnTalk(false,'nova');novaSync();};
+  /* docked, a drop over the dock rests her in the hub (605, novaDockDrop) with her place from before the drag kept */
+  const end=(talk,e)=>{const d=NOVA.drag;if(!d)return;NOVA.drag=null;el.classList.remove('drag');
+    if(d.moved){if(!(talk&&e&&novaDockDrop(e.clientX,e.clientY,d.keep||{x:d.cx,y:d.cy})))novaPlaceSave();}
+    else if(talk)novaOnTalk(false,'nova');novaSync();};
   /* a right-click opens Nova's menu (before 2026-12-07 it did nothing) */
   hit.addEventListener('contextmenu',e=>novaMenuAt(e,hit,'nova'));
-  hit.addEventListener('pointerup',()=>end(true));
+  hit.addEventListener('pointerup',e=>end(true,e));
   hit.addEventListener('pointercancel',()=>end(false));hit.addEventListener('lostpointercapture',()=>end(false));
   /* the wheel over Nova sizes it, and never scrolls the board or a terminal under it */
   hit.addEventListener('wheel',e=>{
@@ -307,6 +310,8 @@ function novaApply(){
   const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&(!!NOVA.held||(!!NOVA.risen&&!NOVA.settling&&hubOn())));
   /* shown on the board while risen: she stays where she is, now her place on the board */
   if(own&&NOVA.risen&&!NOVA.settling){clearTimeout(NOVA.settleT);NOVA.settleT=0;NOVA.risen=false;NOVA.riseKeep=null;}
+  /* shown again before a drop on the dock landed in the hub: the place she shows at is hers */
+  if(own)NOVA.dockKeep=null;
   /* Nova turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
      Hidden, it talks on (round 43 A) */
   if(SET.nova===false){if(NOVA.fx||NOVA.fxW)novaFxEnd(true);if(NOVA.ff)novaFailEnd(true);if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
@@ -317,7 +322,7 @@ function novaApply(){
   if(NOVA.el&&NOVA.el.hidden===on){
     /* a change the user asked for (the key, the Settings switch, Nova's own tool) flies into the button or out of
        it; the start, the automation gate, the tour's hold and turning Nova off change at once */
-    const fly=NOVA.inited&&SET.nova!==false&&!NOVA.auto&&own===on&&!NOVA.byHold&&!NOVA.held;
+    const fly=NOVA.inited&&SET.nova!==false&&!NOVA.auto&&own===on&&!NOVA.byHold&&!NOVA.held&&!NOVA.byHand;
     /* a black hole delete or a thread playing ends at once (its rows just go); a failure's scatter too */
     if(NOVA.fx)novaFxEnd(true);
     if(NOVA.ff)novaFailEnd(true);

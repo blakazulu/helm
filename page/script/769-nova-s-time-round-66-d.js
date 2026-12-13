@@ -466,6 +466,8 @@ function timeWire(b){
 
 nsReg('time',{
   title:'Time',icon:TIME_IC.time,color:'var(--orange)',w:356,live:true,has:()=>timeHas(),hand:'Timers and reminders',
+  /* its chip is always in the dock, also with no timer or reminder (the user, 2026-12-14) */
+  always:true,
   label:()=>{const t=timeLead();return t?timeFmt(timeLeft(t)):'Time';},
   tip:()=>timeTip(),meta:()=>timeMeta(),
   chip:btn=>timeChip(btn),

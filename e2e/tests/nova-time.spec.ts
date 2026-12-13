@@ -146,8 +146,8 @@ bodies.push(['a past time is refused', async (page, errors) => {
     expect((await show(page, { remind: 'Nothing' })).error).toBe('time: a reminder needs at (YYYY-MM-DDTHH:MM) or in_minutes.');
     expect((await show(page, { minutes: 2000 })).error).toContain('minutes');
     expect(await js<number>(page, 'TIME.rem.length+TIME.timers.length')).toBe(0);
-    // a refused call shows nothing
-    expect(await js<boolean>(page, "NS.chips.has('time')")).toBe(false);
+    // a refused call shows nothing: no card, no gold dot on the Time chip (always in the dock)
+    expect(await js<boolean>(page, "!NS.chips.get('time')?.card&&!NS.chips.get('time')?.btn.classList.contains('new')")).toBe(true);
   } finally {
     await reset(page);
   }
@@ -330,7 +330,7 @@ bodies.push(['the add field parses "10 min tea" and "14:00 call Dana"', async (p
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['the time card cannot be closed while it holds something', async (page, errors) => {
+bodies.push(['the time card cannot be closed while it holds something; empty, its Close closes the card and the chip stays', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -344,7 +344,9 @@ bodies.push(['the time card cannot be closed while it holds something', async (p
     await js(page, "nsOpen('time');true");
     await expect(page.locator(`${CARD} .ns-tools .x`)).toHaveAttribute('aria-label', 'Close');
     await page.locator(`${CARD} .ns-tools .x`).click();
-    await expect(page.locator(CHIP)).toHaveCount(0);
+    // the Time chip is always in the dock (the user, 2026-12-14): Close only closes the card
+    await expect(page.locator(CARD)).toHaveCount(0);
+    await expect(page.locator(CHIP)).toHaveCount(1);
   } finally {
     await reset(page);
   }

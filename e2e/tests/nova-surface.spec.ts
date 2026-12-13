@@ -37,6 +37,10 @@ const KIND = (label: string) =>
   `{title:'Test',icon:'',color:'var(--gold)',w:300,label:()=>${JSON.stringify(label)},tip:()=>'Test tip',meta:()=>'m',` +
   `body:b=>{b.textContent='body'},line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true,said:'ok'}),nd:()=>'Test'}`;
 
+/** The tests with kinds of their own are about the dock's machinery: the To-dos and Time chips, which are always in the
+ * dock (nova-chips-always.spec.ts), are taken out of it for them (reg, regWith, clean). */
+const NO_ALWAYS = `for(const [k,d] of Object.entries(NS_KINDS))if(d.always&&NS.chips.has(k)){const c=NS.chips.get(k);c.card?.remove();c.btn.remove();NS.chips.delete(k);}
+    NS.S.order=NS.S.order.filter(k=>!NS_KINDS[k]?.always);NS.S.hide=NS.S.hide.filter(k=>!NS_KINDS[k]?.always);if(NS.el)nsRender();`;
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==="function"'), { timeout: 30_000 }).toBe(true);
   // the dock at the board's edges is the floating mode's; docked, the chips sit in the Nova hub (nova-hub-chips.spec.ts)
@@ -44,12 +48,13 @@ async function ready(page: Page) {
 }
 /** Registers the test kinds (__t, and __u when asked). */
 async function reg(page: Page, kinds = ['__t']) {
+  await js(page, `(()=>{${NO_ALWAYS}return 1})()`);
   await js(page, `${kinds.map((k) => `nsReg(${JSON.stringify(k)},${KIND(k === '__t' ? 'T' : 'U')});`).join('')}true`);
 }
 /** Takes the test kinds, their chips and the saved layout out again. */
 async function clean(page: Page) {
   await js(page, `(()=>{for(const k of Object.keys(NS_KINDS))if(k.startsWith('__')){const c=NS.chips.get(k);c?.card?.remove();c?.btn.remove();NS.chips.delete(k);delete NS_KINDS[k];}
-    NS.layer?.querySelectorAll('.ns-card').forEach(e=>e.remove());
+    NS.layer?.querySelectorAll('.ns-card').forEach(e=>e.remove());${NO_ALWAYS}
     clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);nsRender();
     NS.dockAnim?.cancel();NS.dockAnim=null;if(NS.el){NS.el.style.translate='';NS.el.classList.remove('gone','moving','drag');nsPlaceDock();}nsHintHide();closeMenu(true);return true;})()`);
 }
@@ -64,6 +69,7 @@ async function withKinds(page: Page, kinds: string[], body: () => Promise<void>)
 
 /** A kind of the test's own: KIND plus fields (live, has ...). */
 async function regWith(page: Page, kind: string, extra = '{}') {
+  await js(page, `(()=>{${NO_ALWAYS}return 1})()`);
   await js(page, `nsReg(${JSON.stringify(kind)},Object.assign(${KIND(kind.slice(2).toUpperCase())},${extra}));true`);
 }
 /** A drag in the page: press on sel at its point (fx, fy of its box), move by dx, dy in steps, release. */
@@ -174,7 +180,8 @@ bodies.push(['the layout survives a reload', async (page, errors) => {
     await js(page, "nsChip('__t',{asked:false,by:'nova'});nsChip('__u',{asked:false,by:'nova'});NS.S.order=['__t','__u'];nsSave();true");
     await page.reload({ waitUntil: 'load' });
     await ready(page);
-    expect(await js<string[]>(page, 'NS.S.order')).toEqual(['__t', '__u']);
+    // the To-dos and Time chips made at start join the order (always in the dock)
+    expect(await js<string[]>(page, "NS.S.order.filter(k=>k.startsWith('__'))")).toEqual(['__t', '__u']);
     await reg(page, ['__t', '__u']);
     await js(page, "nsChip('__t',{asked:false,by:'nova'});nsChip('__u',{asked:false,by:'nova'});true");
     expect(await js<string[]>(page, "[...document.querySelectorAll('.ns-cs .ns-chip')].map(b=>b.dataset.kind)")).toEqual(['__t', '__u']);

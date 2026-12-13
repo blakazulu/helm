@@ -6,7 +6,8 @@ import { expect, test } from '../fixtures';
  * rises her out of the hub with the gather flight (its point the hub) to the size she wants, centered over the hub,
  * her ball's lowest point a caption's height plus 12 px above the dock; 1.5 s after the talk ended and she rests again
  * she settles back with the hub's land ring. A second click mid-rise turns the same flight round. While risen the
- * wheel sizes her and keeps the size, a drag does not move her, and her captions never sit under the dock. Reduced
+ * wheel sizes her and keeps the size (a drag makes her the board Nova: nova-hub-drag.spec.ts), and her captions never
+ * sit under the dock. Reduced
  * motion: a fade in place. The demo's scripted talk is the talk; the app's talk needs a key, so the app tests drive
  * the same edge through NOVA.saying (a line said outside a talk rises her too).
  */
@@ -110,7 +111,7 @@ const rise: [string, Body][] = [
     },
   ],
   [
-    'the wheel over the risen Nova resizes and keeps the size she wants; she cannot be dragged while risen',
+    'the wheel over the risen Nova resizes and keeps the size she wants; a click on her talks',
     async (page, errors, w) => {
       await inHub(page);
       await js(page, '(()=>{NOVA.want=NOVA_MIN;return 1})()');
@@ -126,17 +127,16 @@ const rise: [string, Body][] = [
       // still centered over the hub, still clear of the dock
       expect(await js<number>(page, '(r=>Math.abs(NOVA.x-(r.l+r.w/2)))(hubRect())')).toBeLessThanOrEqual(1);
       await expect.poll(() => js<number>(page, "(store.get(NOVA_KEY)||{}).size")).toBe(await js<number>(page, 'Math.round(NOVA.want)'));
-      // a drag does not move her
+      // a click (a press with no move) talks as a click on Nova does (spied here, so the talk goes on until endTalk)
       const at = await js<{ x: number; y: number }>(page, '({x:NOVA.x,y:NOVA.y})');
       const h = await js<{ x: number; y: number }>(page, '(r=>({x:r.left+r.width/2,y:r.top+r.height/2}))(NOVA.hit.getBoundingClientRect())');
-      // the release talks as a click on Nova does (spied here, so the talk goes on until endTalk)
       await js(page, "(()=>{window.__talk=[];window.__talkO=novaOnTalk;novaOnTalk=(a,v)=>{window.__talk.push(v)};return 1})()");
       try {
         await page.mouse.move(h.x, h.y);
         await page.mouse.down();
-        await page.mouse.move(h.x - 150, h.y - 100, { steps: 6 });
-        expect(await js<{ x: number; y: number }>(page, '({x:NOVA.x,y:NOVA.y})')).toEqual(at);
+        await page.mouse.move(h.x + 2, h.y - 2);
         await page.mouse.up();
+        expect(await js<{ x: number; y: number }>(page, '({x:NOVA.x,y:NOVA.y})')).toEqual(at);
         expect(await js<string[]>(page, 'window.__talk')).toEqual(['nova']);
       } finally {
         await js(page, '(()=>{novaOnTalk=window.__talkO;return 1})()');

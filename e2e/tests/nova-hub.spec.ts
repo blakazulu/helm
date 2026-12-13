@@ -324,7 +324,7 @@ const unspyTalk = (page: Page) => js(page, '(()=>{if(window.__talkO){novaOnTalk=
 
 const rest: [string, Body][] = [
   [
-    'with Show Nova on the board off, Nova rests in the hub: a 96 px box (at the default size) centered on the hub, 1,200 dots drawn, no drag, the wheel does nothing',
+    'with Show Nova on the board off, Nova rests in the hub: a 96 px box (at the default size) centered on the hub, 1,200 dots drawn, the wheel does nothing',
     async (page, errors) => {
       await ready(page);
       await reset(page);
@@ -349,13 +349,7 @@ const rest: [string, Body][] = [
       await page.mouse.wheel(0, -400);
       await page.mouse.wheel(0, 400);
       expect(await js<number>(page, 'NOVA.want')).toBe(want);
-      // a drag on the hub does not move her or the dock
-      const before = await rect(page);
-      await page.mouse.down();
-      await page.mouse.move(p.x - 120, p.y - 160, { steps: 6 });
-      await page.mouse.up();
-      expect(await js<string>(page, 'novaHubState()')).toBe('hub');
-      expect(await rect(page)).toEqual(before);
+      // a drag out of the hub puts her on the board (nova-hub-drag.spec.ts); the dock stays where it is
       expect(errors).toEqual([]);
     },
   ],

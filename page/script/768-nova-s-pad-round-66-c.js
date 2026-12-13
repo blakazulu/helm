@@ -548,6 +548,8 @@ function padAskFile(){
 
 nsReg('pad',{
   title:'To-dos',icon:PAD_IC.pad,color:'var(--yellow)',w:350,hand:'To-dos',
+  /* its chip is always in the dock, also with no to-do (the user, 2026-12-14) */
+  always:true,
   label:()=>padLeft()+' left',tip:()=>'To-dos, '+padLeft()+' left',meta:()=>padLeft()+' left'+(PAD.file?' · '+baseName(PAD.file):''),
   body:b=>padBody(b),
   /* the chip menu: Keep in a file... or, while linked, Keep in Helm */

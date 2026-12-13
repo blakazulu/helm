@@ -18,11 +18,12 @@ const NS_KINDS={};
 const NS={el:null,cs:null,tray:null,tab:null,hint:null,snap:null,drop:null,layer:null,S:NS_DEF(),chips:new Map(),seq:0,z:10,noClick:0,raf:0,dirty:new Set(),saveT:0,skew:0,
   sep:null,tsep:null,db:{l:0,t:0,w:0,h:0},dockAnim:null,hintT:0,trayShut:0};
 /* a kind: {title, icon, color, w, h?, live?, has?, label, tip, meta, body, chip?, line, params, act, nd, maxw?, menu?, open?, init?,
-   hand?, ground?} (h: an auto-placed card's height at the 16 px text size; ground(turn): web sources came for that
+   hand?, ground?, always?} (h: an auto-placed card's height at the 16 px text size; ground(turn): web sources came for that
    reply's turn (novaGrounding), so a card showing it can take them through nsSources; menu: the chip menu's own
    items; open: runs when its card opens; init: runs once from nsInit, after the saved layout is read, so a kind that
    brings its chip back at start lands it in the user's dock; hand: the label of the item that opens its card from
-   Nova's menu and the dock's, nsHandItems). Turn numbers count from 0 in every talk, so a kind that keeps a turn keeps
+   Nova's menu and the dock's, nsHandItems; always: its chip is always in the dock, made at start (nsInit) and never
+   taken away by its card's Close or a talk's end (pad and time, the user's 2026-12-14 ruling)). Turn numbers count from 0 in every talk, so a kind that keeps a turn keeps
    the talk too (NOVA.sess) and takes ground(turn) only for its own talk. A show call without args is a read: nsShowTool
    skips the schema check for it, so a kind whose params have required fields must treat {} as a read in its act */
 function nsReg(kind,def){NS_KINDS[kind]=def;}
@@ -93,6 +94,12 @@ function nsInit(){
   for(const k of NS.S.pinned){
     const def=Object.hasOwn(NS_KINDS,k)?NS_KINDS[k]:null;if(!def||def.init||NS.chips.has(k))continue;
     if(def.has&&!def.has())continue;
+    try{nsChip(k,{quiet:true});}
+    catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
+  }
+  /* the chips that are always there (To-dos, Time: the user, 2026-12-14), quiet, also with nothing in them */
+  for(const [k,def] of Object.entries(NS_KINDS)){
+    if(!def.always||NS.chips.has(k))continue;
     try{nsChip(k,{quiet:true});}
     catch(e){log.error('nova','surface could not start',{kind:nsKindLog(k),reason:e?.message??String(e)});}
   }

@@ -6,7 +6,7 @@
    (hubReserve): fill, the layouts and the clamps end at its top. Placement is computed on a change (a
    ResizeObserver on the dock and the surface, renderStrip, applySettings), never per frame.
    HUB is a var: renderStrip, applySettings and the board read it before this part runs. */
-var HUB={float:false,size:'m',noted:false,el:null,core:null,wingL:null,wingR:null,h:0,raf:0,ro:null};
+var HUB={dragged:false,float:false,size:'m',noted:false,el:null,core:null,wingL:null,wingR:null,h:0,raf:0,ro:null};
 var HUB_KEY='canvas-terminal-hub';
 function hubLoad(){
   const s=store.get(HUB_KEY);
@@ -24,7 +24,9 @@ function hubMount(){
   const b=HUB.core;
   /* a click leaves the keyboard focus where it was (the terminal), as NOVA AI does */
   b.addEventListener('mousedown',e=>e.preventDefault());
-  b.addEventListener('click',()=>novaBtnClick('hub'));
+  /* a drag takes Nova out of the hub onto the board (605, novaHubDown); its release is no click */
+  b.addEventListener('pointerdown',e=>novaHubDown(e));
+  b.addEventListener('click',()=>{if(HUB.dragged){HUB.dragged=false;return;}novaBtnClick('hub');});
   b.addEventListener('contextmenu',e=>novaMenuAt(e,b,'hub'));
   hubLabel();
   HUB.ro=new ResizeObserver(()=>hubFitSoon());HUB.ro.observe(el);HUB.ro.observe(surface);

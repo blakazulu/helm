@@ -2,7 +2,7 @@
    A chip opens its card (article.ns-card in the dock's layer, NS.layer): a header (the kind's icon, title and meta,
    then Pin, Fold "Back to the dock" and Close), a scrolling body the kind fills (def.body), eight resize handles. It
    grows out of its chip and folds back into it (nsOpen, nsFold); Close also takes the chip away (nsClose), except for
-   a live kind with something in it, whose Close only folds. A card moved or resized stays exactly there (S.geo, in
+   a live kind with something in it and a kind whose chip is always there (def.always: pad, time), whose Close only folds. A card moved or resized stays exactly there (S.geo, in
    board pixels; nsKeepGeo); the others sit beside the dock in lanes (nsLayout), flowing around the cards the user
    placed and Nova's ball and captions. Every card stays inside the board: a saved one bigger than the board is shrunk
    to fit (Review Focus 1). A press outside the cards, the dock, the tab and menus, Esc at the end of Helm's chain
@@ -166,11 +166,11 @@ function nsFold(kind,o={},then){
   el.animate([{opacity:1,transform:'none'},{opacity:0,transform:nsToward(c,el,.6)}],{duration:190,easing:NS_OUT,fill:'forwards'}).onfinish=done;
 }
 /* folds the card, then the chip shrinks away and leaves the dock until the kind is shown again; a live kind with
-   something in it only folds */
+   something in it, and a kind whose chip is always there (def.always), only folds */
 function nsClose(kind){
   const c=NS.chips.get(kind);if(!c)return;
   if(NS.held===kind)NS.held=null;
-  if(nsKeeps(kind)){nsFold(kind);return;}
+  if(nsKeeps(kind)||NS_KINDS[kind]?.always){nsFold(kind);return;}
   const tok=c.closing=++NS.seq;
   nsFold(kind,{},()=>{
     if(NS.chips.get(kind)!==c||c.closing!==tok)return;

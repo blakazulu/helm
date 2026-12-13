@@ -18,19 +18,23 @@ const KIND = (label: string) =>
   `{title:'Test',icon:'',color:'var(--gold)',w:300,label:()=>${JSON.stringify(label)},tip:()=>'Test tip',meta:()=>'m',` +
   `body:b=>{b.textContent='body'},line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true,said:'ok'}),nd:()=>'Test'}`;
 const KINDS = ['__a', '__b', '__c', '__d'];
+/** These tests are about the wing's machinery with kinds of their own: the To-dos and Time chips, which are always in
+ * the dock (nova-chips-always.spec.ts), are taken out of it for them, so the wing's width is the test kinds' own. */
+const NO_ALWAYS = `for(const [k,d] of Object.entries(NS_KINDS))if(d.always&&NS.chips.has(k)){const c=NS.chips.get(k);c.card?.remove();c.btn.remove();NS.chips.delete(k);}
+    NS.S.order=NS.S.order.filter(k=>!NS_KINDS[k]?.always);NS.S.hide=NS.S.hide.filter(k=>!NS_KINDS[k]?.always);if(NS.el)nsRender();`;
 
 /** Docked with Nova resting in the hub, the test kinds registered and their chips made (asked, so no gold dot). */
 async function docked(page: Page, kinds = KINDS) {
   await expect.poll(() => js<boolean>(page, "REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==='function'"), { timeout: 30_000 }).toBe(true);
   await js(page, "(()=>{closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();NOVA.saying=false;novaTalkEdge();novaMic(false);if(SET.nova===false){SET.nova=true;applySettings();}hubSet(false,'menu');novaShow(false);novaSetState('resting');return 1})()");
   await expect.poll(() => js<string>(page, 'NOVA.fly?"fly":novaHubState()'), { timeout: 8_000 }).toBe('hub');
-  await js(page, `(()=>{${kinds.map((k) => `nsReg(${JSON.stringify(k)},${KIND(k.slice(2).toUpperCase())});nsChip(${JSON.stringify(k)},{asked:true});`).join('')}return 1})()`);
+  await js(page, `(()=>{${NO_ALWAYS}${kinds.map((k) => `nsReg(${JSON.stringify(k)},${KIND(k.slice(2).toUpperCase())});nsChip(${JSON.stringify(k)},{asked:true});`).join('')}return 1})()`);
   await still(page);
 }
 /** Takes the test kinds, their chips, their cards and the saved layout out again. */
 async function clean(page: Page) {
   await js(page, `(()=>{for(const k of Object.keys(NS_KINDS))if(k.startsWith('__')){const c=NS.chips.get(k);c?.card?.remove();c?.btn.remove();NS.chips.delete(k);delete NS_KINDS[k];}
-    NS.layer?.querySelectorAll('.ns-card').forEach(e=>e.remove());
+    NS.layer?.querySelectorAll('.ns-card').forEach(e=>e.remove());${NO_ALWAYS}
     clearTimeout(NS.saveT);NS.saveT=0;NS.S=NS_DEF();localStorage.removeItem(NS_KEY);nsRender();HUB.wingR.classList.remove('gone');HUB.el.classList.remove('r-gone');
     NS.dockAnim?.cancel();NS.dockAnim=null;if(NS.el){NS.el.classList.remove('gone','moving','drag');nsPlaceDock();}nsHintHide();closeMenu(true);return true;})()`);
 }
