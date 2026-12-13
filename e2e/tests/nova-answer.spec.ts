@@ -108,6 +108,11 @@ bodies.push(['a bad URI is never kept or opened', async (page, errors) => {
     expect(await js<boolean>(page, "nsOpenSource('javascript:alert(1)','answer')")).toBe(false);
     expect(await js<boolean>(page, "nsOpenSource('file:///C:/x','answer')")).toBe(false);
     expect(await js<unknown[]>(page, '__ol')).toEqual([]);
+    // the log's flood guard counts a second "nova surface" line within 2 s instead of writing it, and the To-dos and
+    // Time chips made at start log one: wait until the last such line is over 2 s old
+    await expect
+      .poll(() => js<boolean>(page, "(()=>{const e=log.entries().filter(e=>e.area==='nova'&&e.msg.startsWith('surface'));return !e.length||Date.now()-e[e.length-1].t>2200})()"), { timeout: 15_000 })
+      .toBe(true);
     expect(await js<boolean>(page, "nsOpenSource('https://a.example/','answer')")).toBe(true);
     expect(await js<unknown[]>(page, '__ol')).toEqual([['https://a.example/', true]]);
     const l = await js<any[]>(page, "log.entries().filter(e=>e.area==='nova'&&e.msg==='surface'&&e.data?.what==='opened link').map(e=>e.data)");
