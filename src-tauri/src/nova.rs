@@ -267,7 +267,7 @@ pub fn remove(list: &mut Vec<NovaKey>, store: &dyn Secrets, id: &str) -> Result<
     Ok(())
 }
 
-/// Moves key `id` one place up in the failover order (Settings > Nova's up arrow); the first
+/// Moves key `id` one place up in the failover order (Settings > Nova API's up arrow); the first
 /// stays first. `ENOENT` when it is not in the list.
 pub fn move_up(list: &mut [NovaKey], id: &str) -> Result<(), String> {
     let i = list.iter().position(|k| k.id == id).ok_or("ENOENT: no such key")?;

@@ -256,13 +256,13 @@ bodies.push(['each code has its sentence', async (page, errors, w) => {
   await ready(page);
   const say = await SAY(page);
   expect(say).toEqual({
-    ENOKEY: 'No web search key. The user can add a free Tavily key in Settings > Nova.',
+    ENOKEY: 'No web search key. The user can add a free Tavily key in Settings > Nova API.',
     EGROUNDED: 'Google Search is on in this talk. Answer with it, not web_search.',
     EQUERY: 'That search has a path, a key or a long code in it. Search only plain words the user asked about.',
     'ECAP:minute': "Helm's limit: at most 6 web searches a minute. Try again in a minute.",
     'ECAP:day': "Helm's limit: at most 60 web searches a day. Try again tomorrow.",
     ETURN: 'Two web searches already for this question. Answer with what you found.',
-    EREFUSED: 'Tavily refused the search key. The user can paste a new key in Settings > Nova.',
+    EREFUSED: 'Tavily refused the search key. The user can paste a new key in Settings > Nova API.',
     ELIMIT: "The Tavily key's free searches for this month are used up. Web search works again when Tavily's month starts over.",
     ERATE: 'Tavily is busy right now. Try again in a minute.',
     ENET: 'Cannot reach Tavily. Check the internet connection.',
@@ -410,9 +410,9 @@ test.describe('Nova web search (demo)', { tag: ['@demo', '@nova', '@novasurface'
 });
 
 /**
- * Settings > Nova, "Web answers" (Task 6, round 69 C as the user picked it): the Google Search and Tavily lanes side by
- * side, the Tavily key's states (no key, in use, used up, refused), the ring with the month's credits after a check, the
- * "Which one" line, the fold's summary and today's searches in the use card. Key actions act at once; Paste reads the
+ * Settings > Nova API, "Web answers" (Task 6, round 69 C as the user picked it; in Nova API since Task 7, round 69 E): the
+ * Google Search and Tavily lanes side by side, the Tavily key's states (no key, in use, used up, refused), the ring with
+ * the month's credits after a check, the "Which one" line, its card title and today's searches in the use card. Key actions act at once; Paste reads the
  * clipboard in Rust (sandbox: <sandbox>\clip.txt) and the page only ever sees the last four characters. The demo acts on
  * WS.demoKey (and WS.demoGoogle) with the same words.
  */
@@ -427,7 +427,8 @@ async function openWeb(page: Page, w: World) {
   if (w === 'app') await keyOff(page);
   else await js(page, "Object.assign(WS.demoKey,{has:false,last4:'',state:'unknown'});WS.demoGoogle='refused';true");
   await js(page, 'WS.check=null;WS.tstate="";WS.msg="";WS.confirm=false;novaWebOpen();true');
-  await expect(page.locator('.prefs [data-nv-fold=web].open')).toHaveCount(1);
+  await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova API');
+  await expect(page.locator('.prefs [data-nv=api] [data-out=novaWeb]')).toHaveCount(1);
   await expect(pill(page, 'tavily')).toHaveText('No key');
 }
 /** Clicks Test until the Tavily lane shows `want` (the app's Rust allows one key check per 10 s). */
@@ -440,8 +441,6 @@ async function testUntil(page: Page, want: string) {
 }
 /** The working key's pill: "In use", or "Standby" once a talk in this run had Google Search (the app's earlier tests). */
 const inUse = async (page: Page) => ((await js<string>(page, 'WS.view?.google??""')) === 'on' ? 'Standby' : 'In use');
-/** The fold's summary: Google Search names itself first once a talk in this run had it. */
-const sumOr = async (page: Page, t: string) => ((await inUse(page)) === 'Standby' ? 'Google Search, in use' : t);
 /** A key action has its answer (one key action at a time: the next click waits for it). */
 const settled = (page: Page) => expect(webMsg(page)).not.toHaveText(/^(Saving|Testing)\.\.\.$/, { timeout: 25_000 });
 async function typeKey(page: Page, key: string) {
@@ -507,7 +506,6 @@ setBodies.push(['the lane shows refused and used up', async (page, errors, w) =>
   await testUntil(page, 'Refused');
   await expect(page.locator(LANE('tavily'))).toContainText('Tavily refused this key. Paste a new key from tavily.com.');
   await expect(page.locator(`${LANE('tavily')} [data-act=ws-paste]`)).toHaveText('Paste new key');
-  await expect(page.locator('.prefs [data-nv-sum=web]')).toHaveText(await sumOr(page, 'Tavily key refused'));
   await page.locator(`${LANE('tavily')} [data-act=ws-rm]`).click();
   await page.locator(`${LANE('tavily')} [data-act=ws-rm-yes]`).click();
   await expect(pill(page, 'tavily')).toHaveText('No key');
@@ -517,7 +515,6 @@ setBodies.push(['the lane shows refused and used up', async (page, errors, w) =>
   await expect(page.locator(`${LANE('tavily')} .ws-ring > span`)).toHaveText('1k');
   await expect(page.locator(LANE('tavily'))).toContainText("This month's free credits are used up.");
   await expect(page.locator(LANE('tavily'))).toContainText("Search comes back when Tavily's month starts over.");
-  await expect(page.locator('.prefs [data-nv-sum=web]')).toHaveText(await sumOr(page, 'Tavily used up this month'));
   expect(errors).toEqual([]);
 }]);
 
@@ -538,29 +535,27 @@ setBodies.push(['remove asks inline and clears', async (page, errors, w) => {
   expect(errors).toEqual([]);
 }]);
 
-setBodies.push(["the fold's summary follows the state", async (page, errors, w) => {
+setBodies.push(['the lanes follow the state', async (page, errors, w) => {
   await openWeb(page, w);
-  const sum = page.locator('.prefs [data-nv-sum=web]');
-  await expect(sum).toHaveText((await inUse(page)) === 'Standby' ? 'Google Search, in use' : 'No search key');
   await typeKey(page, 'tvly-ok-6');
-  // with Google Search seen in this run (the app's earlier grounded talks) the summary names Google; as if not seen:
+  // with Google Search seen in this run (the app's earlier grounded talks) Tavily stands by; as if not seen:
   await js(page, 'WS.view={...WS.view,google:"unknown"};novaWebPaint();true');
-  await expect(sum).toHaveText('Tavily, in use');
+  await expect(pill(page, 'tavily')).toHaveText('In use');
   // the other states as Rust or the demo would give them
   const as = (v: string, t = '') => js(page, `WS.view={...WS.view,...${v}};WS.tstate=${JSON.stringify(t)};novaWebPaint();true`);
   await as('{state:"refused"}');
-  await expect(sum).toHaveText('Tavily key refused');
+  await expect(pill(page, 'tavily')).toHaveText('Refused');
   await as('{state:"limit"}');
-  await expect(sum).toHaveText('Tavily used up this month');
+  await expect(pill(page, 'tavily')).toHaveText('Used up');
   await as('{state:"ok",google:"on"}');
-  await expect(sum).toHaveText('Google Search, in use');
+  await expect(pill(page, 'google')).toHaveText('In use');
   await expect(pill(page, 'tavily')).toHaveText('Standby');
   await expect(page.locator(LANE('tavily'))).toHaveClass(/\bdim\b/);
   await as('{has:false,google:"unknown"}');
-  await expect(sum).toHaveText('No search key');
-  // the fold's head: its title and hint as drawn
-  await expect(page.locator('.prefs [data-nv-fold=web] .ft')).toHaveText('Web answers');
-  await expect(page.locator('.prefs [data-nv-fold=web] .hint')).toHaveText('key actions act at once');
+  await expect(pill(page, 'tavily')).toHaveText('No key');
+  // its card title in Nova API: the title and hint as drawn (round 69 E)
+  await expect(page.locator('.prefs [data-nv=api] [data-na=web]')).toHaveText('Web answerskey actions act at once');
+  await expect(page.locator('.prefs [data-nv=api] [data-na=web] .hint')).toHaveText('key actions act at once');
   // the rule line and its link
   await expect(page.locator('.prefs .ws-rule')).toHaveText('Which one: Google Search when your Google key allows it, else Tavily. What you ask Nova to look up goes to Tavily, a web search service: only the search words, never your files, terminals or keys. Get a free key at tavily.com');
   if (w === 'demo') {
@@ -570,7 +565,7 @@ setBodies.push(["the fold's summary follows the state", async (page, errors, w) 
     await page.locator('.prefs .ws-rule [data-act=ws-site]').click();
     await expect(page.locator('iframe[src*="tavily"]')).toHaveCount(0);
   }
-  expect(await page.locator('.prefs [data-nv-fold=web]').innerText()).not.toMatch(new RegExp('[\\u2013\\u2014]'));
+  expect(await page.locator('.prefs [data-nv=api]').innerText()).not.toMatch(new RegExp('[\\u2013\\u2014]'));
   expect(errors).toEqual([]);
 }]);
 
@@ -591,7 +586,7 @@ setBodies.push(["the use line shows today's searches", async (page, errors, w) =
       await keyOff(page);
     }
   }
-  await js(page, "NOVA.edit={};closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('usage');true");
+  await js(page, "NOVA.edit={};closePrefs(true);novaApiOpen('usage');true");
   await expect(page.locator('.prefs [data-out=novaUsage] [data-nu=web]')).toHaveText(`Web searches today: ${n} (Tavily)`);
   expect(errors).toEqual([]);
 }]);
@@ -600,7 +595,7 @@ setBodies.push(["the use line shows today's searches", async (page, errors, w) =
  * grounded yet, and the web search tests after it start a grounded talk. A function declaration, so that describe can
  * name it before this part of the file is read. */
 /** The key actions Nova must never reach: use_helm's refusal for them. */
-const WS_NEVER = { error: 'Only you change the web search key: click it yourself in Settings > Nova.' };
+const WS_NEVER = { error: 'Only you change the web search key: click it yourself in Settings > Nova API.' };
 /** The Tavily lane as the user sees it: pill, last four, message, confirm row. */
 const laneNow = (page: Page) => js<string>(page, "JSON.stringify([document.querySelector('.prefs [data-ws-lane=tavily]')?.textContent,WS.msg,WS.confirm,WS.busy])");
 
@@ -711,7 +706,6 @@ async function googleLaneTest(page: Page, errors: string[]) {
     await expect(pill(page, 'google')).toHaveText('In use');
     await expect(page.locator(LANE('google'))).toContainText('Comes with your paid Google AI key, inside the talk.');
     await expect(pill(page, 'tavily')).toHaveText('Standby');
-    await expect(page.locator('.prefs [data-nv-sum=web]')).toHaveText('Google Search, in use');
   } finally {
     await js(page, 'if(window.__ne){novaEvent=window.__ne;delete window.__ne;}true');
     await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');

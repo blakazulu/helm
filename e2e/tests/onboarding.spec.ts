@@ -120,7 +120,7 @@ test.describe('first-run tour', { tag: ['@onboarding', '@demo'] }, () => {
   test('the Nova step spotlights Nova, and in the demo says keys are added in the Helm app', async ({ preview }) => {
     const { page } = preview;
     await toNova(page);
-    await expect(page.locator('.onb .onb-demo')).toContainText('Keys are added in the Helm app');
+    await expect(page.locator('.onb .onb-demo')).toContainText('Keys are added in the Helm app, in Settings > Nova API.');
     await expect(page.locator('.onb [data-onb-key]')).toHaveCount(0);
     await expect(page.locator('.onb .onb-steps a')).toHaveAttribute('target', '_blank');
     await page.keyboard.press('Escape');
@@ -188,9 +188,9 @@ test.describe('first-run tour in the app', { tag: ['@onboarding', '@app'] }, () 
       expect(await js<boolean>(page, "/ok-1234|bad-1/.test(document.body.innerHTML+JSON.stringify(localStorage))")).toBe(false);
       await page.keyboard.press('Escape');
       await expect(tour(page)).toHaveCount(0);
-      // the key is in Settings > Nova's keys group
+      // the key is in Settings > Nova API's keys
       await js(page, 'closePrefs(true);novaKeysOpen();true');
-      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+      await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova API');
       await expect(page.locator('.prefs [data-nova-id]').filter({ hasText: '1234' })).toHaveCount(1);
       await expect(page.locator('.prefs [data-nova-id]')).toHaveCount(1);
       await js(page, 'closePrefs(true);true');

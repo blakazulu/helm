@@ -1,4 +1,4 @@
-/* ---- Settings > Nova, today's Gemini use (the usage meter) ----
+/* ---- Settings > Nova API, today's Gemini use (the usage meter; a card of Nova API since round 69 E, part 105) ----
    Google has no API that says how much free use is left, so this shows what Helm itself used today: the app's Rust
    counts it (nova_usage.rs: talks, minutes on the link, the tokens Gemini reports, the text rung's requests and the
    free limits hit, per key and model rung) and answers nova_usage with a report {day, day_start, reset_at, now, talks,
@@ -7,7 +7,8 @@
    (novaUsageDemo). Web searches through Tavily show as one line only when there were any. "Today" is
    Google's day, midnight to midnight Pacific time: the bar is that day, filled up to now, with an orange mark where a
    limit was hit. The free limits are approximate numbers kept in code (nova_ladder::FREE), "unknown" when not known.
-   Read when the section opens, when a talk ends while it is open and once a minute while it shows (novaUsageArm). Keys
+   Read when Nova API opens, when a talk ends while it shows and once a minute while it shows (novaUsageArm; Settings >
+   Nova reads it once on opening for the strip's minutes and polls nothing). Keys
    show by label and place here, by place only in Nova's answer; never the key. Tokens are what Gemini reported: each
    reply's report counts the talk so far, so a long talk adds up fast. */
 const NOVA_AISTUDIO_USAGE='https://aistudio.google.com/usage';
@@ -34,15 +35,16 @@ async function novaUsageRead(){
   catch(e){NOVA.usageErr=true;log.warn('nova','usage could not be read',{reason:novaCode(e)});}
   novaUsagePaint();return NOVA.usage;
 }
-function novaUsagePaint(){const b=PF.el?.querySelector('[data-out=novaUsage]');if(!b)return;b.innerHTML=novaUsageHTML();novaUsageArm();novaPaint();}
-/* while the meter shows, it is read again once a minute (the bar, "Resets in" and a talk going on move on): one timer,
-   armed by novaUsagePaint, stopped when the section changes or Settings closes (novaUsageStop); no read while Helm
-   is hidden */
+/* the card where it shows (Nova API, which arms the minute's read), and Nova's strip (its minutes fact) */
+function novaUsagePaint(){const b=PF.el?.querySelector('[data-out=novaUsage]');if(b){b.innerHTML=novaUsageHTML();novaUsageArm();}novaPaint();}
+/* while the meter shows in Nova API, it is read again once a minute (the bar, "Resets in" and a talk going on move on):
+   one timer, armed by novaUsagePaint, stopped when the section changes or Settings closes (novaUsageStop); no read while
+   Helm is hidden */
 function novaUsageStop(){clearTimeout(NOVA.usageT);NOVA.usageT=0;}
 function novaUsageArm(){
-  if(NOVA.usageT)return;
+  if(NOVA.usageT||!PF.el||PF.cur!=='novaapi')return;
   NOVA.usageT=setTimeout(()=>{NOVA.usageT=0;
-    if(!PF.el||PF.cur!=='nova'||!PF.el.querySelector('[data-out=novaUsage]'))return;
+    if(!PF.el||PF.cur!=='novaapi'||!PF.el.querySelector('[data-out=novaUsage]'))return;
     if(document.hidden)novaUsageArm();else novaUsageRead();},60000);
 }
 /* 52800 -> "52.8K", 65000 -> "65K", 1000000 -> "1M" */

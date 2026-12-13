@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from '../fixtures';
 
 /**
- * Nova's usage meter: Settings > Nova, "Today's Gemini use", and Nova's read-only tool nova_usage ("how much Gemini have
+ * Nova's usage meter: Settings > Nova API, "Today's Gemini use", and Nova's read-only tool nova_usage ("how much Gemini have
  * I used today?"). Google has no API for what is left, so the meter shows what Helm counted since midnight Pacific
  * time (Google's day): talks, minutes, the tokens Gemini reported and the free limits hit, per key (label and place,
  * never the key) and model rung, next to the free limits kept in code (approximate, "unknown" where not known), a bar
@@ -19,8 +19,8 @@ const meter = (page: Page) => page.locator('.prefs [data-out=novaUsage]');
 
 async function openNova(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  await js(page, "NOVA.edit={};closePrefs(true);openPrefs();pfShow('nova',false);novaFoldGo('usage');true");
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
+  await js(page, "NOVA.edit={};closePrefs(true);novaApiOpen('usage');true");
+  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova API');
 }
 
 /** The free limits row: the numbers kept in code, approximate, unknown where not known. */
@@ -55,7 +55,7 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
   test('a new day shows nothing used, the bar for the day, the free limits and Check in AI Studio', async ({ app }) => {
     const { page } = app;
     await openNova(page);
-    await expect(page.locator('.prefs [data-nv-fold=usage] .ft', { hasText: "Today's Gemini use" })).toHaveCount(1);
+    await expect(page.locator('.prefs [data-nv=api] [data-na=usage]', { hasText: "Today's Gemini use" })).toHaveCount(1);
     await expect(meter(page).locator('[data-nu=sum]')).toHaveText('Nothing yet today');
     await expect(meter(page)).toContainText('Counted by Helm on this PC since midnight Pacific time');
     await expect(meter(page)).toContainText(/Resets in \d/);
@@ -187,7 +187,7 @@ test.describe('Nova usage meter (demo)', { tag: ['@nova', '@settings', '@demo'] 
   test('a made-up day: talks on a key, a per-minute limit hit, the bar and the free limits', async ({ preview }) => {
     const { page } = preview;
     await openNova(page);
-    await expect(page.locator('.prefs [data-nv-fold=usage] .ft', { hasText: "Today's Gemini use" })).toHaveCount(1);
+    await expect(page.locator('.prefs [data-nv=api] [data-na=usage]', { hasText: "Today's Gemini use" })).toHaveCount(1);
     await expect(meter(page).locator('[data-nu=sum]')).toContainText(/ in \d+ talks?, [\d.]+K tokens/);
     const key = meter(page).locator('[data-nu-key="1"]');
     await expect(key).toContainText('Personal');
@@ -203,14 +203,14 @@ test.describe('Nova usage meter (demo)', { tag: ['@nova', '@settings', '@demo'] 
     await expect(meter(page).locator('a.mini', { hasText: 'Check in AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/usage');
     await expect(meter(page).locator('a.mini', { hasText: 'Check in AI Studio' })).toHaveAttribute('target', '_blank');
     // the section is found by searching for usage
-    expect(await js<string>(page, "PF_SECTIONS.find(s=>s.id==='nova').k")).toContain('usage');
+    expect(await js<string>(page, "PF_SECTIONS.find(s=>s.id==='novaapi').k")).toContain('usage');
     // no dashes but a hyphen in what it says
     expect(await meter(page).innerText()).not.toMatch(new RegExp('[\\u2013\\u2014]'));
     // while it shows, one timer reads it again once a minute; it stops when the section changes or Settings closes
     expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(true);
     await js(page, "pfShow('appearance',false);true");
     expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(false);
-    await js(page, "pfShow('nova',false);true");
+    await js(page, "pfShow('novaapi',false);true");
     await expect.poll(() => js<boolean>(page, '!!NOVA.usageT')).toBe(true);
     await js(page, 'closePrefs(true);true');
     expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(false);

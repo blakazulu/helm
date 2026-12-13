@@ -98,7 +98,7 @@ function tauriDesktop(){
       agentsInfo:()=>call('agents_info'),agentsStates:()=>call('agents_states'),agentsStatus:()=>call('agents_status'),agentsWork:()=>call('agents_work'),agentsClick:(id,session,list)=>call('agents_click',{id,session,list}),autoModels:()=>call('auto_models'),setAutoModels:models=>call('set_auto_models',{models}),agentsForget:id=>call('agents_forget',{id}),
       agentsWatch:onChange=>{const ch=new Channel();ch.onmessage=onChange;return call('agents_watch',{onChange:ch});},
       hooksPlan:()=>call('hooks_plan'),hooksInstall:()=>call('hooks_install'),hooksUninstall:()=>call('hooks_uninstall'),
-      /* Nova's Google AI keys (Settings > Nova's keys group): the list ([{id,label,last4,missing}]), adding one (the key goes to
+      /* Nova's Google AI keys (Settings > Nova API's Google AI keys): the list ([{id,label,last4,missing}]), adding one (the key goes to
          Credential Manager, only its KeyInfo comes back), removing one, a test ({reason,status}) and one place up in the order */
       novaKeys:()=>call('nova_keys'),novaKeyAdd:(label,key)=>call('nova_key_add',{label,key}),novaKeyRemove:id=>call('nova_key_remove',{id}),novaKeyTest:id=>call('nova_key_test',{id}),
       novaKeyUp:id=>call('nova_key_up',{id}),

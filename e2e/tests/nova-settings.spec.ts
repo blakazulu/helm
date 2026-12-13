@@ -16,7 +16,8 @@ import { expect, test } from '../fixtures';
  * - Play: loading within the press, then playing, then idle; a second press stops. The app keeps a played sample in
  *   Rust (sandbox mode: 300 ms "fetch" and a second of silence), so a replay answers "hit" with no request; a pick warms
  *   the draft's sample ahead (nova_sample_warm). The demo plays nothing and fakes the same states.
- * - The old Google AI keys section is gone: every way there opens Nova with its keys group open.
+ * - The Google AI keys, Web answers and Today's Gemini use live in Settings > Nova API (round 69 E): every way to the
+ *   keys opens it there.
  */
 
 const js = <T = unknown>(page: Page, expr: string) => page.evaluate((e) => (globalThis as any).eval(e), expr) as Promise<T>;
@@ -25,7 +26,7 @@ const persona = (page: Page, id: string) => page.locator(`.prefs [data-nv-p="${i
 const humor = (page: Page, n: number) => page.locator(`.prefs [data-nv-h="${n}"]`);
 const bar = (page: Page) => page.locator('.prefs .nv-ab');
 const dlg = (page: Page) => page.locator('.prefs .nv-dlg');
-const keysFold = (page: Page) => page.locator('.prefs [data-nv-fold=keys]');
+const keysFold = (page: Page) => page.locator('.prefs [data-nv=api]');
 
 async function openNova(page: Page) {
   await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('nova',false);true");
@@ -228,12 +229,13 @@ bodies.push(['key actions act at once and are not part of Apply; Remove asks in 
   await openNova(page);
   if (w === 'app') await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>desktop.helm.novaKeyAdd('Spare','ok-5678')).then(()=>pfNovaKeys()).then(()=>true)");
   else await js(page, "NOVA.keys=[...NOVA_DEMO_KEYS(),{id:'demo-spare',label:'Spare',last4:'5678',missing:false}];novaKeysPaint();true");
-  await js(page, "novaFoldGo('keys');true");
+  // a draft beside: key actions leave it alone and need no Apply
+  await humor(page, (await js<number>(page, 'novaInUse().humor')) === 0 ? 2 : 0).click();
+  // the keys live in Nova API (round 69 E): the draft on Nova stays while they change
+  await js(page, "pfShow('novaapi',false);true");
   const rows = keysFold(page).locator('[data-nova-id]');
   await expect(rows).toHaveCount(2);
   const [first, second] = await rows.locator('.lb').allTextContents();
-  // a draft beside: key actions leave it alone and need no Apply
-  await humor(page, (await js<number>(page, 'novaInUse().humor')) === 0 ? 2 : 0).click();
   // up: the second key goes first, at once
   await rows.nth(1).locator('[data-act=nova-up]').click();
   await expect(rows.first()).toContainText(second.slice(0, 5));
@@ -247,38 +249,13 @@ bodies.push(['key actions act at once and are not part of Apply; Remove asks in 
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(first.slice(0, 4));
   if (w === 'app') expect(await js<unknown[]>(page, 'desktop.helm.novaKeys()')).toHaveLength(1);
-  // the strip counts the keys; the draft is still there
+  // the strip on Nova counts the keys; the draft is still there
+  await js(page, "pfShow('nova',false);true");
   await expect(page.locator('.prefs [data-nv-goto=keys]')).toHaveText('1 key');
   expect((await js<string[]>(page, 'novaChanged()')).length).toBe(1);
   if (w === 'app') await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
   else await js(page, 'NOVA.keys=NOVA_DEMO_KEYS();true');
   await js(page, 'novaDiscard();closePrefs(true);true');
-  expect(errors).toEqual([]);
-}]);
-
-bodies.push(['every way to the old Google AI keys section opens Nova with its keys in view; the search finds keys under Nova', async (page, errors) => {
-  // a stored last section "novakeys" is Nova now
-  await js(page, "closePrefs(true);PF.last='novakeys';openPrefs();true");
-  await expect(page.locator('.prefs.on .pf-head h2')).toHaveText('Nova');
-  await expect(keysFold(page)).toHaveClass(/\bopen\b/);
-  await expect(page.locator('.prefs .pf-it[data-sec=novakeys]')).toHaveCount(0);
-  // novaKeysOpen (no key, ENOKEY, a refused key) with Settings closed and with Nova already open
-  await js(page, "novaFold('keys',false);closePrefs(true);novaKeysOpen();true");
-  await expect(keysFold(page)).toHaveClass(/\bopen\b/);
-  await js(page, "novaFold('keys',false);novaKeysOpen();true");
-  await expect(keysFold(page)).toHaveClass(/\bopen\b/);
-  await expect(page.locator('.prefs [data-nv-fh=keys]')).toBeFocused();
-  // one lower group open at a time
-  await js(page, "novaFoldGo('usage');true");
-  await expect(keysFold(page)).not.toHaveClass(/\bopen\b/);
-  // the search: key words find Nova
-  await js(page, "pfShow('appearance',false);true");
-  await page.locator('.prefs [data-navq]').fill('credential manager');
-  await expect(page.locator('.prefs .pf-head h2')).toHaveText('Nova');
-  await page.locator('.prefs [data-navq]').fill('');
-  // texts that named the section name Nova now
-  expect(pageSource()).not.toMatch(/Settings &gt; Google AI keys|Settings > Google AI keys/);
-  await js(page, 'closePrefs(true);true');
   expect(errors).toEqual([]);
 }]);
 
@@ -296,7 +273,7 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
   await openNova(page);
   try {
     // after On the board, folded, with its summary
-    expect(await js<string[]>(page, "[...document.querySelectorAll('.prefs .nv-low [data-nv-fold]')].map(e=>e.dataset.nvFold)")).toEqual(['listen', 'board', 'tell', 'keys', 'usage']);
+    expect(await js<string[]>(page, "[...document.querySelectorAll('.prefs .nv-low [data-nv-fold]')].map(e=>e.dataset.nvFold)")).toEqual(['listen', 'board', 'tell']);
     await expect(tellFold(page).locator('.ft')).toHaveText('Tell me when it is done');
     await expect(tellFold(page).locator('[data-nv-sum=tell]')).toHaveText('Chime and glow');
     await js(page, "novaFoldGo('tell');true");
@@ -429,6 +406,256 @@ bodies.push(['the key while a Settings draft is open is not undone by Apply', as
   }
   expect(errors).toEqual([]);
 }]);
+
+/* ---- Settings > Nova API (round 69 E, the user's pick 2026-12-13; plan 2026-12-11-nova-tavily-web-search, Task 7): the
+   Google AI keys, Web answers and Today's Gemini use in their own section, the item right after Nova, plain titled cards
+   in that order. Every way to the keys or the web key opens it; Settings > Nova keeps the voice, personality, listening,
+   the board, Tell me when it is done, the strip (its facts open Nova API) and the try-out row. ---- */
+const apiBodies: [string, Body][] = [];
+const api = (page: Page) => page.locator('.prefs [data-nv=api]');
+const head = (page: Page) => page.locator('.prefs.on .pf-head h2');
+/** The card titles of Nova API, without their hints. */
+const apiTitles = (page: Page) => js<string[]>(page, "[...document.querySelectorAll('.prefs [data-nv=api] .pf-card-t')].map(t=>t.firstChild.textContent)");
+async function openApi(page: Page) {
+  await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('novaapi',false);true");
+  await expect(head(page)).toHaveText('Nova API');
+}
+/** Nova API shows, with its group `g` in view inside the sheet's body. */
+async function apiAt(page: Page, g: string) {
+  await expect(head(page)).toHaveText('Nova API');
+  expect(await js<string>(page, 'PF.cur')).toBe('novaapi');
+  await expect
+    .poll(() => js<boolean>(page, `(()=>{const t=document.querySelector('.prefs [data-na="${g}"]'),b=document.querySelector('.prefs .pf-body');if(!t||!b)return false;const r=t.getBoundingClientRect(),q=b.getBoundingClientRect();return r.top>=q.top-1&&r.top<q.bottom;})()`))
+    .toBe(true);
+}
+
+apiBodies.push(['Nova API is the item after Nova', async (page, errors) => {
+  await openApi(page);
+  const ids = await js<string[]>(page, "[...document.querySelectorAll('.prefs .pf-it')].map(b=>b.dataset.sec)");
+  expect(ids.indexOf('novaapi')).toBe(ids.indexOf('nova') + 1);
+  await expect(page.locator('.prefs .pf-it[data-sec=novaapi]')).toHaveText('Nova API');
+  await expect(page.locator('.prefs .pf-it[data-sec=novaapi]')).toHaveAttribute('aria-current', 'true');
+  await expect(page.locator('.prefs .pf-it[data-sec=novaapi] .sq svg')).toHaveCount(1);
+  // the arrow keys walk the nav in order: Nova, then Nova API
+  await js(page, "pfShow('nova',false);document.querySelector('.prefs .pf-it[data-sec=nova]').focus();true");
+  await page.keyboard.press('ArrowDown');
+  await expect(head(page)).toHaveText('Nova API');
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(["the keys, Web answers and today's use live in Nova API and nowhere else", async (page, errors) => {
+  await openApi(page);
+  expect(await apiTitles(page)).toEqual(['Google AI keys', 'Web answers', "Today's Gemini use"]);
+  await expect(api(page).locator('[data-na=keys] .hint')).toHaveText('act at once');
+  await expect(api(page).locator('[data-na=web] .hint')).toHaveText('key actions act at once');
+  for (const sel of ['[data-out=novaKeys]', '[data-nova-add]', '[data-out=novaMsg]', '[data-out=novaWeb]', '.ws-rule', '[data-out=novaUsage]'])
+    await expect(api(page).locator(sel), sel).toHaveCount(1);
+  // plain titled cards: no folds, no Apply bar, no head switch
+  await expect(page.locator('.prefs .nv-fg')).toHaveCount(0);
+  await expect(page.locator('.prefs .nv-ab')).toHaveCount(0);
+  await expect(page.locator('.prefs .pf-head [data-sw=nova]')).toHaveCount(0);
+  await expect(api(page)).toContainText('Free from AI Studio.');
+  expect(await js<string>(page, "document.querySelector('.prefs .pf-body').textContent")).not.toMatch(/[–—\u{1F300}-\u{1FAFF}]/u);
+  // Settings > Nova has none of them; its lower groups are Listening, On the board and Tell me when it is done
+  await js(page, "pfShow('nova',false);true");
+  await expect(head(page)).toHaveText('Nova');
+  for (const sel of ['[data-out=novaKeys]', '[data-out=novaWeb]', '[data-out=novaUsage]', '[data-nv-fold=keys]', '[data-nv-fold=web]', '[data-nv-fold=usage]', '.ws-rule', '[data-nv=api]'])
+    await expect(page.locator(`.prefs ${sel}`), sel).toHaveCount(0);
+  await expect(page.locator('.prefs .nv-low [data-nv-fh] .ft')).toHaveText(['Listening', 'On the board', 'Tell me when it is done']);
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['every way to the keys opens Nova API', async (page, errors, w) => {
+  // novaKeysOpen (a refused key, ENOKEY, the tour) with Settings closed, then with Nova showing
+  await js(page, 'closePrefs(true);novaKeysOpen();true');
+  await apiAt(page, 'keys');
+  await js(page, "pfShow('nova',false);novaKeysOpen();true");
+  await apiAt(page, 'keys');
+  // novaWebOpen (the later onboarding): its group
+  await js(page, 'closePrefs(true);novaWebOpen();true');
+  await apiAt(page, 'web');
+  await js(page, "pfShow('appearance',false);novaWebOpen();true");
+  await apiAt(page, 'web');
+  // a stored last section "novakeys" (the old Google AI keys section)
+  await js(page, "closePrefs(true);PF.last='novakeys';openPrefs();true");
+  await apiAt(page, 'keys');
+  await expect(page.locator('.prefs .pf-it[data-sec=novakeys]')).toHaveCount(0);
+  // the strip's key fact on Nova (the strip shows its facts once a key is saved)
+  if (w === 'app') await js(page, "desktop.helm.novaKeyAdd('Main','ok-1234').then(()=>pfNovaKeys()).then(()=>true)");
+  await js(page, "pfShow('nova',false);true");
+  await page.locator('.prefs [data-nv-goto=keys]').click();
+  await apiAt(page, 'keys');
+  if (w === 'app') {
+    // no key and a click on Nova: Nova API opens, no session starts
+    await js(page, 'closePrefs(true);desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>true)');
+    await js(page, 'novaOnTalk();true');
+    await apiAt(page, 'keys');
+    expect(await js<boolean>(page, 'NOVA.live||NOVA.starting')).toBe(false);
+  }
+  // the toasts that name the place name Nova API
+  expect(pageSource()).toContain('Check it in Settings > Nova API.');
+  expect(pageSource()).toContain('Add one in Settings > Nova API.');
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['the strip facts open Nova API at their group', async (page, errors, w) => {
+  if (w === 'app') await js(page, "desktop.helm.novaKeys().then(l=>l.length?0:desktop.helm.novaKeyAdd('Main','ok-1234')).then(()=>true)");
+  await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('nova',false);true");
+  await expect(page.locator('.prefs [data-nv-goto=usage]')).toHaveCount(1);
+  await page.locator('.prefs [data-nv-goto=usage]').click();
+  await apiAt(page, 'usage');
+  await js(page, "pfShow('nova',false);true");
+  await page.locator('.prefs [data-nv-goto=keys]').click();
+  await apiAt(page, 'keys');
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['searching key or usage lights Nova API', async (page, errors) => {
+  for (const q of ['key', 'usage', 'tavily', 'credential manager']) {
+    await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('appearance',false);true");
+    await page.locator('.prefs [data-navq]').fill(q);
+    await expect(head(page), q).toHaveText('Nova API');
+    await expect(page.locator('.prefs .pf-it[data-sec=novaapi]'), q).not.toHaveClass(/\bdim\b/);
+    await expect(page.locator('.prefs .pf-it[data-sec=nova]'), q).toHaveClass(/\bdim\b/);
+    await page.locator('.prefs [data-navq]').fill('');
+  }
+  // the voice words still find Nova
+  await page.locator('.prefs [data-navq]').fill('personality');
+  await expect(head(page)).toHaveText('Nova');
+  await page.locator('.prefs [data-navq]').fill('');
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['Nova opens it by voice', async (page, errors) => {
+  await js(page, 'closePrefs(true);NAP.apr=null;true');
+  expect(await js(page, "novaRunTool('helm_action',{id:'app.settings'})")).toEqual({ ok: true });
+  await expect(page.locator('.prefs.on')).toHaveCount(1);
+  const r = await js<{ ok?: boolean; error?: string }>(page, "novaRunTool('use_helm',{action:'press',name:'Nova API'})");
+  expect(r.error, JSON.stringify(r)).toBeUndefined();
+  await expect(head(page)).toHaveText('Nova API');
+  await js(page, 'closePrefs(true);true');
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['the use card polls only while Nova API shows', async (page, errors) => {
+  await openApi(page);
+  await expect(api(page).locator('[data-out=novaUsage] [data-nu=sum]')).toHaveCount(1);
+  await expect.poll(() => js<boolean>(page, '!!NOVA.usageT')).toBe(true);
+  await js(page, "pfShow('nova',false);true");
+  expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(false);
+  // Nova's own read (the strip's minutes) arms nothing there
+  expect(await js<boolean>(page, 'novaUsageRead().then(()=>!!NOVA.usageT)')).toBe(false);
+  await js(page, "pfShow('novaapi',false);true");
+  await expect.poll(() => js<boolean>(page, '!!NOVA.usageT')).toBe(true);
+  await js(page, 'closePrefs(true);true');
+  expect(await js<boolean>(page, '!!NOVA.usageT')).toBe(false);
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['Apply on Nova is unchanged', async (page, errors, w) => {
+  await js(page, "closePrefs(true);NOVA.edit={};openPrefs();pfShow('nova',false);true");
+  await expect(page.locator('.prefs [data-nv=cols]')).not.toHaveClass(/\bwait\b/);
+  try {
+    await humor(page, (await js<number>(page, 'novaInUse().humor')) === 0 ? 2 : 0).click();
+    expect((await js<string[]>(page, 'novaChanged()')).length).toBe(1);
+    // to Nova API: no question, the dot by Nova says there is a draft
+    await page.locator('.prefs .pf-it[data-sec=novaapi]').click();
+    await expect(head(page)).toHaveText('Nova API');
+    await expect(dlg(page)).toHaveCount(0);
+    await expect(page.locator('.prefs .pf-it[data-sec=nova] .nd')).toHaveClass(/\bdraft\b/);
+    // a key action acts at once there (Save and test, then Remove in its row)
+    await expect.poll(() => js<boolean>(page, 'Array.isArray(NOVA.keys)')).toBe(true);
+    const n = await js<number>(page, 'NOVA.keys.length');
+    await api(page).locator('[data-nova-add] [data-nova=label]').fill('Spare');
+    await api(page).locator('[data-nova-add] [data-nova=key]').fill(w === 'app' ? 'ok-api-5678' : 'demo-api-5678');
+    await api(page).locator('[data-nova-add] [data-act=nova-save]').click();
+    await expect(api(page).locator('[data-nova-id]')).toHaveCount(n + 1, { timeout: 15_000 });
+    await expect(api(page).locator('[data-nova-add] [data-nova=key]')).toHaveValue('');
+    await expect(api(page).locator('[data-out=novaMsg]')).toHaveText('Saved Spare. It works.');
+    const row = api(page).locator('[data-nova-id]').last();
+    await row.locator('[data-act=nova-rm]').click();
+    await api(page).locator('.nv-krow.confirm [data-act=nova-rm-yes]').click();
+    await expect(api(page).locator('[data-nova-id]')).toHaveCount(n);
+    // back on Nova: the draft and its bar are still there
+    await page.locator('.prefs .pf-it[data-sec=nova]').click();
+    await expect(head(page)).toHaveText('Nova');
+    expect((await js<string[]>(page, 'novaChanged()')).length).toBe(1);
+    await expect(bar(page)).toHaveClass(/\bon\b/);
+  } finally {
+    await js(page, 'novaDiscard();closePrefs(true);true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+apiBodies.push(['Nova cannot press the key buttons or type a key in Nova API', async (page, errors, w) => {
+  if (w === 'app') await js(page, "desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>desktop.helm.novaKeyAdd('Main','ok-1234')).then(()=>true)");
+  else await js(page, "NOVA.keys=NOVA_DEMO_KEYS();Object.assign(WS.demoKey,{has:true,last4:'k3Qf',state:'ok'});true");
+  try {
+    await openApi(page);
+    await expect(api(page).locator('[data-nova-id]')).toHaveCount(1);
+    if (w === 'app') {
+      await js(page, "desktop.helm.novaSearchKeySave('tvly-ok-api1').then(()=>novaWebRead()).then(()=>true)");
+    }
+    await expect(api(page).locator('[data-ws-lane=tavily] [data-act=ws-test]')).toHaveCount(1);
+    const ref = (id: string, sel: string) => js(page, `(NOVA_SEE.refs.set('${id}',document.querySelector('.prefs [data-nv=api] ${sel}')),true)`);
+    const press = (id: string) => js<{ error?: string; needs_approval?: boolean; phrase?: string }>(page, `novaRunTool('use_helm',{action:'press',ref:'${id}'})`);
+    // the Tavily key's buttons: refused, naming the new place
+    const never = { error: 'Only you change the web search key: click it yourself in Settings > Nova API.' };
+    await ref('b9981', '[data-ws-lane=tavily] [data-act=ws-test]');
+    await ref('b9982', '[data-ws-lane=tavily] [data-act=ws-rm]');
+    await ref('b9983', '[data-ws-lane=tavily] [data-act=ws-paste]');
+    await ref('b9984', '[data-ws-lane=tavily] [data-act=ws-save]');
+    for (const id of ['b9981', 'b9982', 'b9983', 'b9984']) expect(await press(id), id).toEqual(never);
+    // both key fields: Nova never types a key
+    await ref('b9985', 'input[data-ws=key]');
+    await ref('b9986', '[data-nova-add] input[data-nova=key]');
+    for (const id of ['b9985', 'b9986'])
+      expect(await js(page, `novaRunTool('use_helm',{action:'type',ref:'${id}',text:'tvly-ok-nova',enter:true})`), id).toEqual({ error: 'Nova never handles key secrets: paste the key yourself.' });
+    await expect(api(page).locator('input[data-ws=key]')).toHaveValue('');
+    await expect(api(page).locator('[data-nova-add] input[data-nova=key]')).toHaveValue('');
+    // a synthetic click on a Tavily key button does nothing
+    const lane = () => js<string>(page, "document.querySelector('.prefs [data-ws-lane=tavily]').textContent+'|'+WS.confirm+'|'+WS.busy");
+    const before = await lane();
+    await js(page, "(()=>{const b=document.querySelector('.prefs [data-nv=api] [data-ws-lane=tavily] [data-act=ws-rm]');b.click();b.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,detail:1}));return true})()");
+    expect(await lane()).toBe(before);
+    // the Gemini key's Remove: its confirm's Remove needs the user's spoken approval, and without it nothing goes
+    await api(page).locator('[data-nova-id] [data-act=nova-rm]').click();
+    await ref('b9987', '.nv-krow.confirm [data-act=nova-rm-yes]');
+    const a = await press('b9987');
+    expect(a.needs_approval, JSON.stringify(a)).toBe(true);
+    expect(a.phrase).toMatch(/^I approve removing /);
+    expect((await press('b9987')).error).toMatch(/I did not hear the approval/);
+    await expect(api(page).locator('.nv-krow.confirm')).toHaveCount(1);
+    expect(await js<number>(page, 'NOVA.keys.length')).toBe(1);
+    await api(page).locator('[data-act=nova-rm-no]').click();
+    await expect(api(page).locator('[data-nova-id]')).toHaveCount(1);
+  } finally {
+    await js(page, 'NAP.apr=null;closePrefs(true);true');
+    if (w === 'app') await js(page, 'desktop.helm.novaKeys().then(l=>Promise.all(l.map(k=>desktop.helm.novaKeyRemove(k.id)))).then(()=>desktop.helm.novaSearchKeyRemove()).then(()=>true,()=>true)');
+    else await js(page, 'NOVA.keys=NOVA_DEMO_KEYS();true');
+  }
+  expect(errors).toEqual([]);
+}]);
+
+test.describe('Settings > Nova API (app)', { tag: ['@nova', '@settings', '@app'] }, () => {
+  test.describe.configure({ mode: 'serial' });
+  for (const [name, body] of apiBodies) test(name, async ({ app }) => {
+    await expect.poll(() => js<boolean>(app.page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+    await body(app.page, app.consoleErrors, 'app');
+  });
+});
+
+test.describe('Settings > Nova API (demo)', { tag: ['@nova', '@settings', '@demo'] }, () => {
+  for (const [name, body] of apiBodies) test(name, async ({ preview }) => {
+    await expect.poll(() => js<boolean>(preview.page, 'typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+    await body(preview.page, preview.consoleErrors, 'demo');
+  });
+});
 
 test.describe('Settings > Nova, one page with Apply (app)', { tag: ['@nova', '@settings', '@app'] }, () => {
   test.describe.configure({ mode: 'serial' });

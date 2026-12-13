@@ -491,7 +491,7 @@ Object.assign(NOVA_TOOLS,{
       if(!did.length)return{ok:true,said:'Already so.'};
       const later=(ch.voice||ch.persona||ch.humor!=null)&&IN_TAURI&&NOVA.live?' The new voice or style is heard from your next reply.':'';
       return{ok:true,said:did.join(', ')[0].toUpperCase()+did.join(', ').slice(1)+'.'+later};}},
-  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova (novaUsageRead,
+  /* "how much Gemini have I used today?": read only, at once, no approval; the meter of Settings > Nova API (novaUsageRead,
      novaUsageSay). Never a key or its label: keys by place ("Key 1") */
   nova_usage:{
     decl:{name:'nova_usage',

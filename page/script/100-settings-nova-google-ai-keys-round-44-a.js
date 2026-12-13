@@ -1,5 +1,5 @@
-/* ---- Settings > Nova, Google AI keys (round 44 A: a group of the Nova page; the Helm app's Rust nova.rs keeps each secret in
-   Windows Credential Manager) ----
+/* ---- Google AI keys (round 44 A; since round 69 E a card of Settings > Nova API, part 105, while the strip on Settings > Nova
+   keeps its add row for no key yet; the Helm app's Rust nova.rs keeps each secret in Windows Credential Manager) ----
    A key goes from its password field straight to Rust on Save and test, and the field is emptied at once, success or not: the
    key is never kept in the page (not in the DOM, store, the log, a toast or a message). The page only sees a key's id, label
    and last four characters. Key actions (add with test, remove, the up arrow) act at once: they are not part of Apply. Remove
@@ -119,16 +119,12 @@ async function novaKeyUp(id){
   try{await desktop.helm.novaKeyUp(id);}catch(e){novaMsg('Could not change the order: '+novaErr(e),'bad');}
   await pfNovaKeys();
 }
-/* everything that sent the user to the keys (no key yet, a refused key, the tour): Settings > Nova with the keys group open
-   and in view (the section Google AI keys is gone, round 44 A) */
-function novaKeysOpen(){
-  NOVA.fold='keys';PF.last='nova';
-  if(PF.el&&PF.cur==='nova'){novaFoldGo('keys');return;}
-  openPrefs();
-}
+/* everything that sends the user to the keys (no key yet, a refused key, the tour): Settings > Nova API with its Google AI
+   keys in view (round 69 E; the section Google AI keys went in round 44 A) */
+function novaKeysOpen(){novaApiOpen('keys');}
 
-/* ---- Settings > Nova, "Web answers" (round 69 C, the user's pick 2026-12-11: mockups/round69/c-search-two-paths.html;
-   plan 2026-12-11-nova-tavily-web-search.md, Task 6) ----
+/* ---- Settings > Nova API, "Web answers" (round 69 C, the user's pick 2026-12-11: mockups/round69/c-search-two-paths.html;
+   plan 2026-12-11-nova-tavily-web-search.md, Task 6; moved from Settings > Nova into Nova API by Task 7, round 69 E) ----
    How Nova looks things up on the web, two lanes side by side: Google Search (comes with a paid Google AI key, inside the
    talk; its state is only what Helm saw in this run, Rust's nova_search_key google: on, refused, unknown) and Tavily (the
    user's own key: no key, in use, standby while Google Search is in use, used up this month, refused, missing or
@@ -193,18 +189,12 @@ function novaWebHTML(){
   return `<div data-out="novaWeb">${novaWebLanesHTML()}</div><div class="nova-msg ws-msg${WS.cls?' '+WS.cls:''}" data-out="novaWebMsg" role="status">${esc(WS.msg)}</div>`+
     `<p class="ws-rule"><b>Which one:</b> Google Search when your Google key allows it, else Tavily. What you ask Nova to look up goes to Tavily, a web search service: only the search words, never your files, terminals or keys. ${wsLink()}</p>`;
 }
-/* the fold's one-line summary */
-function novaWebSum(){
-  if(!WS.view)return '';const s=wsLane();
-  return wsGoogle().s==='on'?'Google Search, in use':s==='ok'?'Tavily, in use':s==='limit'?'Tavily used up this month':s==='refused'?'Tavily key refused':'No search key';
-}
 function novaWebMsg(txt,cls){WS.msg=txt;WS.cls=cls||'';const o=PF.el?.querySelector('[data-out=novaWebMsg]');if(o){o.textContent=txt;o.className='nova-msg ws-msg'+(cls?' '+cls:'');}}
-/* redraws the lanes and the summary; a key being typed into the field is never wiped (it is drawn again after the action) */
+/* redraws the lanes; a key being typed into the field is never wiped (it is drawn again after the action) */
 function novaWebPaint(){
   const box=PF.el?.querySelector('[data-out=novaWeb]');if(!box)return;
   const f=box.querySelector('[data-ws=key]');
   if(!(f&&f.value&&document.activeElement===f))box.innerHTML=novaWebLanesHTML();
-  novaPaint();
 }
 /* reads the key's state (the app: Rust, never the key; the demo: WS.demoKey) */
 async function novaWebRead(){
@@ -269,7 +259,7 @@ async function novaWebRemove(){
   }catch(e){novaWebMsg('Could not remove the key: '+novaErr(e),'bad');log.info('nova','web key',{op:'removed',outcome:'failed'});}
   WS.busy=false;novaWebPaint();
 }
-/* the group opened: the key's state, and the month's credits when the last check is older than WS_CHECK_EVERY */
+/* Nova API opened: the key's state, and the month's credits when the last check is older than WS_CHECK_EVERY */
 async function novaWebOpened(){
   await novaWebRead();
   const s=wsLane();
@@ -296,20 +286,16 @@ function novaWebClick(t,e){
   else return false;
   return true;
 }
-/* everything that sends the user to the search key (the later onboarding, W20): Settings > Nova with Web answers open and
-   in view (Task 7 points it at Nova API) */
-function novaWebOpen(){
-  NOVA.fold='web';PF.last='nova';
-  if(PF.el&&PF.cur==='nova'){novaFoldGo('web');return;}
-  openPrefs();
-}
+/* everything that sends the user to the search key (the later onboarding, W20): Settings > Nova API with Web answers in
+   view (round 69 E) */
+function novaWebOpen(){novaApiOpen('web');}
 
 /* ---- Settings > Nova (round 44 A, mockups/round44/a-one-page.html; the user: "it should not change after a pick, only after
    apply") ----
    One page: the state strip (ready, needs a key with the add row, talking; the key count and today's use, each opening its
-   group), the try-out row (the phrase, what plays, Hear it), Voice and Personality side by side, and four folded groups with a
-   one-line summary each (Listening, On the board, Tell me when it is done, Google AI keys, Web answers, Today's Gemini use;
-   one open at a time, NOVA.low).
+   group in Settings > Nova API, round 69 E), the try-out row (the phrase, what plays, Hear it), Voice and Personality side
+   by side, and three folded groups with a one-line summary each (Listening, On the board, Tell me when it is done; one open
+   at a time, NOVA.low). The Google AI keys, Web answers and Today's Gemini use live in Nova API (part 105).
    Draft and Apply: a pick changes only NOVA.edit (the fields the user touched: voice, persona, humor, custom, mic, speaker,
    wake, show, caps, and Tell me when it is done's done, chime, dnd, quiet, qfrom, qto: SET.novaDone and the rest). The draft is what is in use (novaInUse: the saved prefs, the wake switch, SET.novaShow, SET.novaCaps)
    with NOVA.edit on top, so a change from outside (the right-click menu, NOVA AI, Nova's nova_settings, app.nova) shows at
@@ -499,21 +485,15 @@ function novaPageHTML(){
     `<div class="pf-row" data-nv-row="qfrom"><div class="lb">From<span data-nv-mk></span></div><select data-nv-sel="qfrom" aria-label="Quiet hours from">${qOpts}</select></div>`+
     `<div class="pf-row" data-nv-row="qto"><div class="lb">To<span data-nv-mk></span></div><select data-nv-sel="qto" aria-label="Quiet hours to">${qOpts}</select></div>`+
     `<div class="pf-row"><div class="lb"><small>Nova also says due timers and reminders aloud, in a talk or outside one. Outside a talk each time uses one Gemini request.</small></div></div></div>`;
-  const keys=`<p class="nv-kn">Key actions happen at once. They are not part of Apply.</p><div class="pf-card"><div data-out="novaKeys">${novaKeysHTML()}</div>${novaAddHTML(false)}`+
-    `<div class="nova-msg${NOVA.kcls?' '+NOVA.kcls:''}" data-out="novaMsg" role="status">${esc(NOVA.kmsg)}</div>`+
-    `<div class="pf-row top"><div class="lb"><small>Free from AI Studio. Kept in ${IN_TAURI?'':'the Helm app, in '}Windows Credential Manager. Nova uses the next key only when one stops working, never to go past Google's daily free limit. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div>`+
-    `${IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`}</div></div>`;
-  const usage=`<div class="pf-card"><div data-out="novaUsage">${novaUsageHTML()}</div></div>`;
   const low=id=>NOVA.low===id;
   return `<div class="nva" data-nv="page"><div data-nv="strip">${novaStripHTML()}</div>`+
     `<div class="nv-tryc"><div class="nv-try"><span class="nv-q">Samples say</span><div class="nv-chips" role="group" aria-label="Try-out phrase">${[['en','"Good morning"'],['he','"בוקר טוב"']].map(([l,t])=>`<button class="nv-chip" data-nv-l="${l}" aria-pressed="${NOVA.lang===l}"${l==='he'?' dir="rtl"':''}>${t}</button>`).join('')}</div>`+
     `<span class="nv-who" data-nv="who"></span><button class="nv-hear" data-act="nova-hear"><span class="nv-play">${NOVA_PLAY}</span><span class="hl">Hear it</span><span class="nv-pg"></span></button></div></div>`+
     `<p class="nv-err" data-nv="err" role="status" hidden>Could not read Nova's settings, so nothing here can change yet. <button class="mini" data-act="nova-reread">Try again</button></p>`+
     `<div class="nv-vp${ok?'':' wait'}" data-nv="cols">${novaFoldHTML('voice','Voice',voice,{open:true,hideOpen:true,hint:'how Nova sounds'})}${novaFoldHTML('persona','Personality',persona,{open:true,hideOpen:true,hint:'how Nova talks'})}</div>`+
-    `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}`+
-    `${novaFoldHTML('keys','Google AI keys',keys,{open:low('keys'),dot:false,hint:'act at once'})}${novaFoldHTML('web','Web answers',novaWebHTML(),{open:low('web'),dot:false,hint:'key actions act at once'})}${novaFoldHTML('usage',"Today's Gemini use",usage,{open:low('usage'),dot:false})}</div></div>`;
+    `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}</div></div>`;
 }
-/* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group */
+/* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group in Settings > Nova API */
 function novaStripHTML(){
   const u=novaInUse(),n=NOVA.keys?.length??0,r=NOVA.usage,mins=r&&!(IN_TAURI&&NOVA.usageErr)?novaMins(r.secs):'';
   const facts=`<div class="nv-st-facts"><button class="nv-fact" data-nv-goto="keys"><b>${n}</b> ${n===1?'key':'keys'}</button>${mins?`<button class="nv-fact" data-nv-goto="usage"><b>${esc(mins)}</b> today</button>`:''}</div>`;
@@ -536,10 +516,7 @@ const NOVA_SUM={
   voice:d=>novaVName(d.voice),persona:d=>novaPName(d.persona)+', humor '+NOVA_HUMOR[d.humor].toLowerCase(),
   listen:d=>`Hey Nova ${d.wake?'on':'off'}. Mic: ${String(d.mic||'Default').replace(/ \(.*/,'')}. Speaker: ${String(d.speaker||'Default').replace(/ \(.*/,'')}.`,
   board:d=>`Nova ${d.show?'shown':'hidden'}, captions ${d.caps?'on':'off'}.`,
-  tell:d=>(NOVA_DONE.find(x=>x[0]===d.done)||NOVA_DONE[0])[1]+(d.dnd?', do not disturb':'')+(d.quiet?(d.qfrom===d.qto?', quiet hours off (same times)':`, quiet ${d.qfrom} to ${d.qto}`):''),
-  web:()=>novaWebSum(),
-  keys:()=>!NOVA.keys?'':NOVA.keys.length?`${NOVA.keys.length} ${NOVA.keys.length===1?'key':'keys'}, ${NOVA.keys[0].label} used first.`:'No key yet.',
-  usage:()=>{const r=NOVA.usage;if(!r||(IN_TAURI&&NOVA.usageErr))return '';return (r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+'.':'Nothing yet today.')+' Resets in '+novaMins(Math.max(0,r.reset_at-r.now))+'.';}};
+  tell:d=>(NOVA_DONE.find(x=>x[0]===d.done)||NOVA_DONE[0])[1]+(d.dnd?', do not disturb':'')+(d.quiet?(d.qfrom===d.qto?', quiet hours off (same times)':`, quiet ${d.qfrom} to ${d.qto}`):'')};
 const novaMark=(el,use,pick)=>{const m=el.querySelector('[data-nv-mk]');if(!m)return;const h=pick?'<span class="nv-mk draft">Not applied yet</span>':use?'<span class="nv-mk use">In use</span>':'';if(m.innerHTML!==h)m.innerHTML=h;};
 function novaPaint(){
   const el=PF.el;if(!el||PF.cur!=='nova')return;
@@ -592,7 +569,8 @@ function novaNavDot(){
   n.classList.toggle('draft',draft);n.classList.toggle('on',!draft&&need);
   n.title=draft?'Changes not applied':need?'Needs a Google AI key':'';
 }
-/* a group opens or folds; the lower four one at a time. novaFoldGo: open it, scroll it into view and focus its header */
+/* a group opens or folds; the lower three one at a time. novaFoldGo: open it, scroll it into view and focus its header (the
+   keys, Web answers and today's use are Nova API's, round 69 E: novaApiOpen) */
 function novaFold(id,open){
   const el=PF.el;if(!el)return;const g=el.querySelector(`[data-nv-fold="${id}"]`);if(!g)return;
   const low=!!g.closest('.nv-low');
@@ -600,9 +578,8 @@ function novaFold(id,open){
   g.classList.toggle('open',open);g.querySelector('[data-nv-fh]').setAttribute('aria-expanded',String(open));
   if(low)NOVA.low=open?id:NOVA.low===id?'':NOVA.low;
   if(open&&low)g.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
-  if(open&&id==='web')novaWebOpened();
 }
-function novaFoldGo(id){novaFold(id,true);PF.el?.querySelector(`[data-nv-fh="${id}"]`)?.focus({preventScroll:true});NOVA.fold='';}
+function novaFoldGo(id){if(NOVA_API_GROUPS.includes(id)){NOVA.fold='';novaApiOpen(id);return;}novaFold(id,true);PF.el?.querySelector(`[data-nv-fh="${id}"]`)?.focus({preventScroll:true});NOVA.fold='';}
 /* the options of a device picker: Default (null), the devices Rust listed, and a saved or picked one that is not connected now */
 function novaDevOpts(kind){
   const list=(kind==='mic'?NOVA.devs?.inputs:NOVA.devs?.outputs)||[],cur=[novaInUse()[kind],NOVA.edit[kind]].filter(Boolean);
@@ -677,7 +654,7 @@ async function novaPlay(key){
       else if(r==='ENOKEY')novaKeysOpen();
       else if(r==='silent')toast('Google sent no sound. Try again.');
       else if(r==='limit')toast("Today's free voice limit is used up.");
-      else if(r==='refused')toast('Google refused your key. Check it in Settings > Nova.');
+      else if(r==='refused')toast('Google refused your key. Check it in Settings > Nova API.');
       else toast('Could not play the sample. Try again.');}}
   if(NOVA.play.tok===tok){NOVA.play={key:'',st:'',tok};novaPlayPaint();}
   log.info('nova','sample',{kind,lang:NOVA.lang,outcome,cache:cache||null,ms});
@@ -692,9 +669,9 @@ function novaWarm(){
   desktop.helm.novaSampleWarm({voice:d.voice,persona:d.persona,humor:d.humor,custom:d.custom,mic:d.mic,speaker:d.speaker},NOVA.lang)
     .then(w=>{NOVA.lastWarm=w;}).catch(e=>log.warn('nova','warm-up failed',{reason:novaCode(e)}));
 }
-/* opening the section: paints at once from what is known; in the app the saved prefs, the voices, the keys and the devices
-   are read apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
-function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();novaWakeRead();pfNovaKeys();novaWebRead();}
+/* opening the section: paints at once from what is known; in the app the saved prefs, the voices, the keys (the strip's
+   count), today's use (the strip's minutes) and the devices are read apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
+function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();novaWakeRead();pfNovaKeys();}
 async function novaPrefsRead(){
   if(!IN_TAURI||NOVA.prefsState==='read'||NOVA.prefsState==='reading')return;
   NOVA.prefsState='reading';novaPaint();
@@ -746,7 +723,8 @@ function novaStudioClick(t,e){
   if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}
   if(t.closest('[data-ws-lane],.ws-rule')&&novaWebClick(t,e))return true;
   const fh=t.closest('[data-nv-fh]');if(fh){const g=fh.closest('.nv-fg');novaFold(fh.dataset.nvFh,!g.classList.contains('open'));return true;}
-  const go=t.closest('[data-nv-goto]');if(go){novaFoldGo(go.dataset.nvGoto);return true;}
+  /* the strip's facts: the keys and today's use, in Settings > Nova API (round 69 E) */
+  const go=t.closest('[data-nv-goto]');if(go){novaApiOpen(go.dataset.nvGoto);return true;}
   const g=t.closest('[data-nv-g]');if(g){NOVA.g=g.dataset.nvG;novaList();novaPaint();return true;}
   const l=t.closest('[data-nv-l]');if(l){if(NOVA.lang!==l.dataset.nvL){NOVA.lang=l.dataset.nvL;novaPlayStop();novaWarm();}novaPaint();return true;}
   /* no pick before the saved prefs are read (the columns take no clicks then; this stops keys too) */

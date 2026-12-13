@@ -1,0 +1,43 @@
+/* ---- Settings > Nova API (round 69 E, the user's pick 2026-12-13: mockups/round69/e-nova-api-section.html; plan
+   2026-12-11-nova-tavily-web-search.md, Task 7) ----
+   Nova's Google AI keys, Web answers and Today's Gemini use in a section of their own, the item right after Nova: plain
+   titled cards (no folds) in that order. The groups are the ones Settings > Nova had, moved as built: the key list, the
+   add row with Save and test, the up arrow, Remove asking in its row and the AI Studio note (part 100), the Google Search
+   and Tavily lanes (part 100, round 69 C) and the use card (part 110), with their handlers as they are (pfClick,
+   novaStudioClick -> novaWebClick, the key field's Enter). Key actions act at once; nothing here is part of Nova's Apply,
+   so a draft on Nova stays while the user is here (the dot by Nova says so). Every way to the keys (novaKeysOpen) or the
+   web key (novaWebOpen) and the strip's facts on Nova open this section at their group (novaApiOpen). The use card polls
+   only while this section shows (novaUsageArm). */
+const NOVA_API={go:''};
+const NOVA_API_GROUPS=['keys','web','usage'];
+function novaApiHTML(){
+  const studio=IN_TAURI?'<button class="mini" data-act="nova-studio">Open AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO}" target="_blank" rel="noopener">Open AI Studio</a>`;
+  const keys=`<div class="pf-card"><div data-out="novaKeys">${novaKeysHTML()}</div>${novaAddHTML(false)}`+
+    `<div class="nova-msg${NOVA.kcls?' '+NOVA.kcls:''}" data-out="novaMsg" role="status">${esc(NOVA.kmsg)}</div>`+
+    `<div class="pf-row top"><div class="lb"><small>Free from AI Studio. Kept in ${IN_TAURI?'':'the Helm app, in '}Windows Credential Manager. Nova uses the next key only when one stops working, never to go past Google's daily free limit. On Google's free tier, Google may use what you say and what Nova finds to improve its products.</small></div>${studio}</div></div>`;
+  return `<div class="na" data-nv="api">`+
+    `<div class="pf-card-t" data-na="keys">Google AI keys<span class="hint">act at once</span></div>${keys}`+
+    `<div class="pf-card-t" data-na="web">Web answers<span class="hint">key actions act at once</span></div>${novaWebHTML()}`+
+    `<div class="pf-card-t" data-na="usage">Today's Gemini use</div><div class="pf-card"><div data-out="novaUsage">${novaUsageHTML()}</div></div></div>`;
+}
+/* the section opened (pfShow): the keys, the web key's state (and the month's credits when due) and today's use are read;
+   a group asked for (novaApiOpen) is scrolled into view */
+function novaApiPaint(){
+  pfNovaKeys();novaWebOpened();novaUsageRead();
+  if(NOVA_API.go)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='novaapi')novaApiGo();});
+}
+/* the asked-for group's title at the top of the sheet's body */
+function novaApiGo(){
+  const g=NOVA_API.go;NOVA_API.go='';
+  const t=PF.el?.querySelector(`[data-na="${g}"]`),b=PF.el?.querySelector('.pf-body');if(!t||!b)return;
+  b.scrollTop=Math.max(0,b.scrollTop+t.getBoundingClientRect().top-b.getBoundingClientRect().top-4);
+}
+/* everything that sends the user to the keys (keys), the web key (web) or today's use (usage): Settings > Nova API at
+   that group, from a closed sheet or any section */
+function novaApiOpen(group){
+  NOVA_API.go=NOVA_API_GROUPS.includes(group)?group:'keys';PF.last='novaapi';
+  if(PF.el&&PF.cur==='novaapi'){novaApiGo();return;}
+  if(!PF.el)openPrefs();
+  /* a Nova draft kept from a forced close opens Settings at Nova (openPrefs): Nova API is what was asked for */
+  if(PF.el&&PF.cur!=='novaapi')pfShow('novaapi',false);
+}

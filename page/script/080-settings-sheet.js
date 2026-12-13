@@ -19,6 +19,7 @@ const PF_IC={
  doc:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H7z"/><path d="M9 13h6M9 17h6"/></svg>',
  info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 11v6M12 7.5v.01"/></svg>',
  spark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v16M4 12h16M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/></svg>',
+ key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="12" r="4.4"/><path d="M12.4 12H22M18 12v4M21.2 12v2.8"/></svg>',
  ship:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>'};
 /* k: words the left search finds a section by. app: only in the Helm desktop app */
 const PF_SECTIONS=[
@@ -29,7 +30,8 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes wake word hey nova hands free background listening google ai key keys api free credential manager studio apply sample samples chime done finished tell do not disturb quiet hours tavily web search answers internet browse'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text wake word hey nova hands free background listening apply sample samples chime done finished tell do not disturb quiet hours'},
+ {id:'novaapi',name:'Nova API',c:'#5E5CE6',ic:'key',k:'nova api google ai key keys gemini free paid credential manager studio usage used today limit limits quota tokens minutes tavily web search answers internet browse'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
  {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
@@ -113,7 +115,9 @@ notifyText:()=>`<div class="pf-row top"><div class="lb">Show the message in noti
  conv:()=>`<div class="ck-conv"><div class="ck-conv-row h"><span>Project folder</span><span>Branches, in order</span><span>Before the push</span><span>Push twice</span><span></span></div>${SHIPCONV.map((r,i)=>`<div class="ck-conv-row"><input data-conv="${i}" data-f="p" value="${esc(r.p||'')}" aria-label="Project folder" spellcheck="false"><input data-conv="${i}" data-f="br" value="${esc(r.br||'')}" placeholder="main" aria-label="Branches" spellcheck="false"><input data-conv="${i}" data-f="before" value="${esc(r.before||'')}" placeholder="nothing" aria-label="Command before the push" spellcheck="false"><label><input type="checkbox" data-conv="${i}" data-f="twice"${r.twice?' checked':''}> twice</label><button class="rm" data-act="conv-rm" data-i="${i}" title="Remove" aria-label="Remove ${esc(r.p||'this row')}">×</button></div>`).join('')}</div>`,
  convBtns:()=>`<div class="pf-row"><div class="lb">Other projects<small>Push their current branch only. "Push twice": the project's pre-push hook stops the first push by design.</small></div><button class="mini" data-act="conv-add">Add project</button><button class="mini" data-act="conv-reset">Reset</button></div>`,
  /* Nova (see "Settings > Nova" below): the whole page, round 44 A (the state strip, the try-out row, Voice and Personality, the folded groups) */
- novaPage:()=>novaPageHTML()};
+ novaPage:()=>novaPageHTML(),
+ /* Nova API (round 69 E, part 105): the Google AI keys, Web answers and Today's Gemini use as plain titled cards */
+ novaApi:()=>novaApiHTML()};
 /* the hooks row: installed or not, from Claude Code's settings.json */
 async function pfHooks(){
   if(!IN_TAURI||!PF.el)return;const out=PF.el.querySelector('[data-out=hooks]');if(!out)return;
@@ -140,7 +144,7 @@ function pfGroups(id){
   return {appearance:[['Fonts',['ui','size','sample']],['Effects',['lite','flow']],['Shortcut keys',['keytips']]],terminal:[['Terminals',['code','history']]],search:[['Search',['shiftSearch','index']]],
     shells:[[REAL?'Shells found on this computer':'Shells',REAL?['shells','shellsFind']:['shells']]],
     news:[['Versions',['news']]],
-    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaPage']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
+    admin:[['Elevation',['startAdmin']]],agents:[['Agents',['notify','notifyText','claudeRow','hooks']],...(AM.all?[['Models auto-model may use',['autoModels']]]:[])],ship:[['Push conventions',['conv']],['',['convBtns']]],nova:[[null,['novaPage']]],novaapi:[[null,['novaApi']]],logs:[['Logging',['dlog','logs']]],about:[['',['about']],...(IN_TAURI?[['Updates',['updateStart','updateNow']]]:[]),['Links',['aboutUrl']],['Welcome',['tour']],['',['reset']]]}[id];
 }
 /* the sheet is at least 1024 x 768 (less only when the window is smaller) and grows from a corner grip; it stays centered, so a drag changes each side by half. Kept in canvas-terminal-prefs-size */
 const PF_SIZE='canvas-terminal-prefs-size';
@@ -181,7 +185,7 @@ function pfShow(id,anim){
   el.setAttribute('aria-label',id==='keys'?'Keyboard shortcuts':'Settings');
   const ks=el.querySelector('.pf-head .pf-search'),body=el.querySelector('.pf-body');ks.hidden=id!=='keys';
   body.innerHTML=`<div class="pf-pane${anim?' in':''}">`+(id==='keys'?`<div class="pf-keys-top"><small>To change a window, layout or Needs you shortcut, click its keys and press new ones. Keys go by their position on the keyboard.</small><button class="mini" data-act="keys-reset"${Object.keys(HKB).length?'':' disabled'}>Reset all</button></div><div class="pf-keys">${keysHTML('')}</div>`:
-    /* a group titled null is drawn without a card (Settings > Nova's studio draws its own) */
+    /* a group titled null is drawn without a card (Settings > Nova's studio and Nova API draw their own) */
     pfGroups(id).map(([t,rows])=>t===null?rows.map(r=>PF_ROW[r]()).join(''):(t?`<div class="pf-card-t">${t}</div>`:'')+`<div class="pf-card">${rows.map(r=>PF_ROW[r]()).join('')}</div>`).join(''))+'</div>';
   body.scrollTop=0;
   /* Nova's on/off switch sits in the head, by the name; its page has the Apply bar at the sheet's bottom */
@@ -195,6 +199,7 @@ function pfShow(id,anim){
   /* a shell installed since Helm started shows up here (pfShells repaints the list when it changed) */
   if(id==='shells')shellsDetect();
   if(id==='nova'){novaStudioLoad();novaListScroll();if(NOVA.fold)requestAnimationFrame(()=>{if(PF.el&&PF.cur==='nova'&&NOVA.fold)novaFoldGo(NOVA.fold);});}
+  if(id==='novaapi')novaApiPaint();
   novaNavDot();
   pfButtons();
 }
@@ -202,8 +207,8 @@ function pfShow(id,anim){
    now: opened from the keyboard, so it shows at once */
 function openPrefs(which,now){
   if(dialogOpen)return;
-  /* the old Google AI keys section is Nova's keys group now (round 44 A) */
-  if(PF.last==='novakeys'){PF.last='nova';NOVA.fold='keys';}
+  /* the old Google AI keys section is Nova API's keys now (round 69 E) */
+  if(PF.last==='novakeys'){PF.last='novaapi';NOVA_API.go='keys';}
   /* a Nova draft kept from a forced close: Settings opens at Nova, with the Apply bar */
   if(which!=='keys'&&novaChanged().length)PF.last='nova';
   const id=which==='keys'?'keys':PF.last;

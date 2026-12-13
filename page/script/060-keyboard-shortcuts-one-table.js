@@ -19,7 +19,7 @@ const KEYS=[
   {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova's dock",s:'The chips and cards Nova shows. Works from a terminal too'},
   {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova's chime on or off",s:'For timers, reminders and finished Claude sessions. Works from a terminal too'},
   {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
-  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova, in a key field. Save and test does the same',app:true},
+  {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova API, in a key field. Save and test does the same',app:true},
   {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, or the pad's file name"},
   {id:'nova.ask',k:['Enter'],d:'Ask Nova a follow-up',s:"In the answer card's Ask a follow-up field. Typed words go into the talk"},
   {id:'nova.next',k:['J','|','↓'],d:'Next story',s:"In Nova's news reader, while it has the keys"},

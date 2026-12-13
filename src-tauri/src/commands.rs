@@ -1950,7 +1950,7 @@ pub async fn nova_key_remove(
     .await?
 }
 
-/// Moves a key one place up in the failover order (Settings > Nova's up arrow). Acts at once
+/// Moves a key one place up in the failover order (Settings > Nova API's up arrow). Acts at once
 /// (not part of Settings' Apply).
 #[tauri::command]
 pub async fn nova_key_up(id: String) -> Result<(), String> {
@@ -2336,7 +2336,7 @@ pub fn nova_stop(state: tauri::State<'_, Arc<nova_session::Nova>>) -> bool {
     stopped
 }
 
-/// Today's Gemini use (Settings > Nova, Nova's `nova_usage` tool): what Helm counted since
+/// Today's Gemini use (Settings > Nova API, Nova's `nova_usage` tool): what Helm counted since
 /// midnight Pacific per key (its place and label, never the key) and rung, with the free limits
 /// kept in code. Logs counts only.
 #[tauri::command]
