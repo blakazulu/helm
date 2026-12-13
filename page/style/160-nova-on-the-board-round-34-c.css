@@ -140,8 +140,8 @@
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.6),0 30px 80px rgba(0,0,0,.55);
   transition:opacity 220ms var(--out),transform 320ms var(--out);
   --ok:#5fe08a;--ok-bg:rgba(48,209,88,.13);--bad:#ff8a80;--bad-bg:rgba(255,69,58,.15);--ask:#ffb340;--ask-bg:rgba(255,159,10,.15);--nudge:#a9a7ff;--nudge-bg:rgba(94,92,230,.2)}
-/* aside.nd: the panel only (the Ship sheet's flow draws its branch boxes as .nd too) */
-aside.nd{top:0;right:0;bottom:0;width:calc(340px*var(--k));max-width:100%;transform-origin:100% 50%}
+/* aside.nd: the panel only (the Ship sheet's flow draws its branch boxes as .nd too); it ends 12 px above the Nova hub while docked (--hubgap, 315) */
+aside.nd{top:0;right:0;bottom:var(--hubgap,0px);width:calc(340px*var(--k));max-width:100%;transform-origin:100% 50%}
 html.lite .nd{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgb(32,32,40)}
 .nd.pre{opacity:0;transform:translateX(18px) scale(.97)}
 /* the cockpit open as well: this one stands left of it (a board too narrow for both lets the cockpit cover it) */

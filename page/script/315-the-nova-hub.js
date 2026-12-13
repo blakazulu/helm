@@ -69,7 +69,9 @@ function hubFit(){
   if(!HUB||!HUB.el)return;
   if(hubOn())hubWing();
   const h=hubOn()?HUB.el.offsetHeight:0;
-  if(h!==HUB.h){HUB.h=h;surface.style.setProperty('--hubh',h+'px');if(tiles.length)clampAll();}
+  /* on #app (the cockpit sits outside the surface): --hubh, the dock's height; --hubgap, where the cockpit and What
+     Nova did end (12 px above the dock; 0 when floating, their old place) */
+  if(h!==HUB.h){HUB.h=h;const a=$('#app');a.style.setProperty('--hubh',h+'px');a.style.setProperty('--hubgap',h?h+12+'px':'0px');if(tiles.length)clampAll();}
 }
 /* docked or floating; how: 'menu', 'grip' or 'start' */
 function hubSet(float,how){

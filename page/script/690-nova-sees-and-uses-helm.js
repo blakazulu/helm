@@ -56,8 +56,9 @@ const SEE_REGIONS=[
   {id:'peek',sel:'.peek',name:el=>ndCut(el.getAttribute('aria-label')||'peek',60),short:()=>'the peek'},
   {id:'toast',sel:'#ck-notes,.toast',name:el=>el.id==='ck-notes'?'notifications':'toast',short:el=>el.id==='ck-notes'?'the notification':'the toast',
     info:el=>el.id==='ck-notes'?'':seeQ(el.textContent)},
-  /* Nova's dock, its tab and her cards (a card by its title; what a card holds is the user's: .ns-q, label only) */
-  {id:'cards',sel:'.ns-dock,.ns-tab,.ns-card',name:el=>el.matches('.ns-card')?'card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock",
+  /* Nova's dock, its tab and her cards (a card by its title; what a card holds is the user's: .ns-q, label only); docked,
+     the chips are the Nova hub's right wing and belong to the hub below */
+  {id:'cards',sel:'.ns-dock:not(.in-hub),.ns-tab,.ns-card',name:el=>el.matches('.ns-card')?'card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock",
     short:el=>el.matches('.ns-card')?'the card '+seeQ(el.querySelector('.ns-t')?.textContent||''):"Nova's dock"},
   {id:'window',sel:'.tile',
     name:el=>{const t=seeWin(el);if(!t)return 'window';const i=novaWinInfo(t);return 'window '+i.id+' '+i.kind+' '+seeQ(i.title)+(i.state?' '+i.state:'')+(i.front?' (front)':'')+(i.folded?' (folded)':'');},
@@ -75,7 +76,7 @@ const SEE_REGIONS=[
 /* what "where" may name (see_helm and use_helm): a region id, or a test on a group */
 const SEE_WHERE={dialog:'dialog',question:'dialog',gate:'gate',menu:'menu',tour:'tour',settings:'settings','control center':g=>g.label.startsWith('control center'),
   ship:g=>g.label.startsWith('ship'),update:'update',"what's new":'update',search:'search','search bar':'search',popover:'popover',peek:'peek',
-  toast:'toast',toasts:'toast',notification:'toast',notifications:'toast',dock:'cards',cards:'cards',card:'cards',window:'window',windows:'window',cockpit:'cockpit','agent panel':'cockpit',
+  toast:'toast',toasts:'toast',notification:'toast',notifications:'toast',dock:g=>g.R.id==='cards'||g.el?.id==='hub',chips:g=>g.R.id==='cards'||g.el?.id==='hub',cards:'cards',card:'cards',window:'window',windows:'window',cockpit:'cockpit','agent panel':'cockpit',
   sidebar:'sidebar',files:'sidebar',bar:'bars',bars:'bars','top bar':'bars','window bar':'bars',hub:'bars','nova hub':'bars',other:'other'};
 /* on the way out (or not in yet): a layer without its shown class, a window closing. By class, not by opacity: a menu
    or a question fading in is still at opacity 0 in its first frames, and a window's hover buttons are see-through
@@ -244,6 +245,8 @@ const NOVA_PRESS_NEVER=[
   {sel:'[data-key="nova.talk"],[data-mid="nova.talk"]',why:'That starts or ends this talk. Say goodbye to end it.'},
   /* Settings > Nova's head switch turns Nova off */
   {sel:'[data-sw="nova"]',why:'That turns Nova off; only you do that, in Settings > Nova.'},
+  /* the Nova hub's Float the bar (round 73 C, spec ruling): only the user takes the bar out of the dock */
+  {sel:'[data-mid="hub.float"]',why:'Only you float the bar out of the Nova hub: right-click the hub and pick it yourself.'},
   /* the top bar's close: Helm and every terminal in it close */
   {sel:'#tb-close',why:'That closes Helm with every terminal in it; only you close Helm.'},
   /* Settings > Nova API > Web answers: the Tavily key's Paste, Save and test, Test, Remove and its confirm (ws-site, the

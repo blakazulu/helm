@@ -53,8 +53,9 @@ html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
 .strip .hub-over{font:600 calc(11px*var(--k)*var(--ss)) var(--mono)}
 /* no room: the window buttons show their glyph only (the name is in the tooltip), the summary goes */
 #strip.in-hub.short .items .sum,#strip.in-hub.short .items button>span:last-child{display:none}
-/* the demo's cockpit pills keep their dot or icon and number (their names are in the tooltips) */
-#strip.in-hub.short .ck-pills .ck-pill{font-size:0;gap:calc(5px*var(--ss));padding:0 calc(8px*var(--ss))}
+/* the demo's cockpit pills keep their dot or icon and number (their names are in the tooltips); Cockpit keeps its word
+   (the user, 2026-12-13: a label next to the icon, never the icon alone) */
+#strip.in-hub.short .ck-pills .ck-pill:not([data-ck=panel]){font-size:0;gap:calc(5px*var(--ss));padding:0 calc(8px*var(--ss))}
 /* the overflow's hidden buttons (the bar's own display rule would show them) */
 #strip.in-hub .items button[hidden]{display:none}
 /* docked, room under the lowest window for the dock when the board scrolls (boardPad) */

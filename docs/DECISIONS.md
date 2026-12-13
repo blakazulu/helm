@@ -669,3 +669,15 @@ The spec (`docs/superpowers/specs/2026-12-13-fleet-deck-nova-hub-design.md`) end
 14. The Claude dock shows the key of what its click does (the Claude list's key, as bound).
 15. No permanent setting for the old tree: it stays behind a build flag only until the user has used the deck, then its code goes.
 16. The mouse forward button steps back into the folder last stepped out of (cleared by a new step in), as Explorer does.
+
+## The Nova hub (round 73 C, 2026-12-13)
+
+The bar, Nova and her chips are one dock seated on the board's bottom edge (`mockups/round73/c-nova-hub.html`, picked by the user; spec Part 2). The user's answers that shape it are questions 8 to 13 above. What this changes in earlier rulings:
+
+- **The bar** (round 7 and after: movable, resizable, in the middle of the whole window): true of the floating bar ("Float the bar"); the docked hub is centered on the board. Drift's button is the left wing's icon.
+- **Nova "floating: drag anywhere; the wheel resizes"**: true on the board. With Show Nova on the board off and the bar docked she rests small in the hub (1,200 dots, the rest rules), rises out of it to her full size while she talks (centered over the hub, captions under her, never under the dock; the wheel still sizes her, a drag does not move her) and settles back 1.5 s after the talk ends and she rests.
+- **Round 43 A (hiding gathers into NOVA AI, captions under NOVA AI)**: docked, "hidden" is "in the hub" and the gather lands in the hub; floating keeps NOVA AI.
+- **Rounds 51 to 58 ("Nova hidden: from the NOVA AI button")**: docked, from the hub (the close's dots land on it, a failure rings it).
+- **Rounds 64 and 65 (the dock moves to any edge or place, hides with its tab)**: docked, the chips live in the hub's right wing in their slim form, in the saved order, with the tray at the end; a chip opens its card straight above it, and one unpinned, unmoved, not live card at a time (question 9); hiding collapses the right wing with a glide of the dock's width and leaves no tab (Ctrl+Shift+, or Nova's menu brings it back). The edges, the tab and the snap outline stay for floating mode, and the saved edge is kept for it.
+- **What Nova did and the cockpit** keep their top and right margins; docked, both end 12 px above the dock (question 11).
+- Nova never presses "Float the bar" (only the user takes the bar out of the dock).

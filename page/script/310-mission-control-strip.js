@@ -103,9 +103,10 @@ function saveStrip(){const r=stripRect();store.set(STRIP_KEY,{x:Math.round(r.x),
 }
 /* the five layouts, for the bar's menu and the hub's Layouts button */
 const layoutItems=()=>{const L='#64D2FF';return[['▦','Grid',L,()=>arrange('grid'),hkSub('win.grid')],['▥','Side by side',L,()=>arrange('cols'),hkSub('win.cols')],['▤','Stacked',L,()=>arrange('rows'),hkSub('win.rows')],['❐','Cascade',L,()=>arrange('cascade'),hkSub('win.cascade')],['◧','Focus front window',L,()=>arrange('focus'),hkSub('win.focus')]];};
-/* the hub's items: docked, Float the bar and the three dock sizes (the one in use checked); floating, Dock to the edge */
+/* the hub's items: docked, Float the bar and the three dock sizes (the one in use checked); floating, Dock to the edge.
+   Float the bar is data-mid hub.float, which Nova never presses (NOVA_PRESS_NEVER) */
 const hubBarItems=()=>{const G='#98989D';if(HUB.float)return[['⇲','Dock to the edge',G,()=>hubSet(false,'menu')]];
-  return[['⇱','Float the bar',G,()=>hubSet(true,'menu')],...[['s','Small'],['m','Normal'],['l','Large']].map(([k,n])=>['◫','Dock size: '+n,G,()=>hubSize(k),HUB.size===k?'✓':''])];};
+  return[['⇱','Float the bar',G,()=>hubSet(true,'menu'),'','hub.float'],...[['s','Small'],['m','Normal'],['l','Large']].map(([k,n])=>['◫','Dock size: '+n,G,()=>hubSize(k),HUB.size===k?'✓':''])];};
 /* the bar's menu: window t's actions (none: no window), then layouts for every window. Without a place (Nova's
    win.layouts) it opens over the bar, or the middle of the board while the bar is hidden */
 function stripMenu(t,x,y){

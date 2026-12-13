@@ -272,8 +272,8 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .ck-pills .ck-pill .bd{position:absolute;right:-3px;top:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--amber);color:#1a1405;font:700 10px/15px var(--ui);text-align:center}
 .ck-pills .ck-pill .bd:empty,.ck-pill .bd[data-n="0"]{display:none}
 .ck-pills .ck-pill:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
-/* the cockpit panel: right glass panel over the board */
-.ck-panel{position:absolute;top:12px;right:12px;bottom:12px;z-index:41;width:calc(340px*var(--k));max-width:calc(100% - 24px);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
+/* the cockpit panel: right glass panel over the board, ending 12 px above the Nova hub while it is docked (--hubgap, 315) */
+.ck-panel{position:absolute;top:12px;right:12px;bottom:calc(12px + var(--hubgap,0px));z-index:41;width:calc(340px*var(--k));max-width:calc(100% - 24px);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;
   background:var(--glass-heavy);backdrop-filter:blur(40px) saturate(180%);-webkit-backdrop-filter:blur(40px) saturate(180%);
   box-shadow:inset 0 1px 0 var(--edge),0 0 0 .5px rgba(0,0,0,.5),0 20px 50px rgba(0,0,0,.45);
   /* hidden, it stays inside the app's box: anything past its edge would let a focused field scroll the whole page sideways */

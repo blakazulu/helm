@@ -475,3 +475,91 @@ test.describe('Nova hub: Nova at rest (app)', { tag: ['@app', '@hub', '@nova'] }
 test.describe('Nova hub: Nova at rest (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
   for (const [name, body] of rest) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });
+
+/*
+ * Task 7: the cockpit and What Nova did end 12 px above the dock while it is docked (question 11) and where they always
+ * did when the bar floats; the key tips' legend sits above the dock; see_helm names the hub, its wing buttons and chips.
+ */
+/** A box's bottom against the dock's top (docked) or the board's bottom (floating), in page px. */
+const panelEdge = (page: Page, sel: string) =>
+  js<{ bottom: number; hubTop: number; boardBottom: number }>(page, `(()=>{const r=document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect();
+    return{bottom:r.bottom,hubTop:hubOn()?HUB.el.getBoundingClientRect().top:NaN,boardBottom:board.getBoundingClientRect().bottom};})()`);
+const panels: [string, Body][] = [
+  [
+    'the cockpit and What Nova did end 12 px above the dock in docked mode and at the board\'s bottom when floating',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      try {
+        await js(page, '(()=>{ckPanel(true,true);ndOpen();return 1})()');
+        await expect.poll(() => js<boolean>(page, "!!ND.el&&!ND.el.classList.contains('pre')&&document.getElementById('ck-panel').classList.contains('on')")).toBe(true);
+        // (both slide in: measured once they stand still)
+        for (const sel of ['#ck-panel', 'aside.nd'])
+          await expect.poll(async () => { const e = await panelEdge(page, sel); return Math.abs(Math.round(e.hubTop - 12 - e.bottom)); }, { message: `${sel} docked` }).toBe(0);
+        // the cockpit is placed in #app, whose bottom is 12 px under the board's: 12 + the dock + 12
+        expect(await js<string>(page, "getComputedStyle(document.getElementById('ck-panel')).bottom")).toBe(`${await js<number>(page, 'hubReserve()+24')}px`);
+        await js(page, "hubSet(true,'menu');1");
+        for (const sel of ['#ck-panel', 'aside.nd'])
+          await expect.poll(async () => { const e = await panelEdge(page, sel); return Math.abs(Math.round(e.boardBottom - e.bottom)); }, { message: `${sel} floating` }).toBe(0);
+      } finally {
+        await js(page, "(()=>{ndClose();ckPanel(false,true);hubSet(false,'menu');return 1})()");
+      }
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'holding Ctrl shows the window numbers on the wing\'s buttons and the legend above the dock and its hub',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      try {
+        await js(page, 'keyTipsShow();1');
+        await expect.poll(() => js<number>(page, "document.querySelectorAll('#keytips .keytip').length")).toBeGreaterThan(0);
+        // window 1's number sits on its button in the wing (on its top edge)
+        expect(
+          await js<boolean>(page, `(()=>{const b=strip.querySelector('.items [data-key="win.jump"][data-key-n="1"]');if(!b||!HUB.wingL.contains(b))return false;const r=b.getBoundingClientRect(),
+            t=[...document.querySelectorAll('#keytips .keytip')].find(e=>e.dataset.k==='win.jump'&&e.dataset.n==='1');return !!t&&Math.abs(parseFloat(t.style.left)-(r.left+r.width/2))<1;})()`),
+        ).toBe(true);
+        // the legend: centered on the dock, its bottom 16 px above the hub button's top (it rises over the dock)
+        const g = await js<{ cx: number; bottom: number; hcx: number; top: number }>(
+          page,
+          "(()=>{const l=document.querySelector('#keytips .kt-leg').getBoundingClientRect(),h=HUB.el.getBoundingClientRect();return{cx:l.left+l.width/2,bottom:l.bottom,hcx:h.left+h.width/2,top:h.top}})()",
+        );
+        expect(Math.abs(g.cx - g.hcx)).toBeLessThanOrEqual(1);
+        await expect.poll(() => js<number>(page, "(()=>{const l=document.querySelector('#keytips .kt-leg').getBoundingClientRect();return Math.round(Math.min(HUB.el.getBoundingClientRect().top,HUB.core.getBoundingClientRect().top)-16-l.bottom)})()")).toBe(0);
+      } finally {
+        await js(page, 'keyTipsHide(true);1');
+      }
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'see_helm lists the hub\'s wing buttons and chips; use_helm never presses Float the bar',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      await js(page, "(()=>{nsReg('__h',{title:'Hub test',icon:'',color:'var(--gold)',w:300,label:()=>'Hubchip',tip:()=>'Hub test chip',meta:()=>'m',body:b=>{b.textContent='body'},line:'a test kind',params:{type:'object',properties:{}},act:()=>({ok:true}),nd:()=>'Test'});nsChip('__h',{asked:true});return 1})()");
+      try {
+        const a = await js<string>(page, "Promise.resolve(novaRunTool('see_helm',{where:'bar'})).then(r=>JSON.stringify(r))");
+        expect(a).toContain('Nova hub');
+        // a window button of the wing and the chip in the right wing are listed
+        expect(a).toContain('window bar');
+        expect(a).toContain('Hub test chip');
+        // Float the bar is refused for Nova, from the bar's own menu
+        await js(page, "(()=>{stripMenu(null);return 1})()");
+        await expect(page.locator('.menu.on [data-mid="hub.float"]')).toBeVisible();
+        expect(await js<boolean>(page, "NOVA_PRESS_NEVER.some(r=>document.querySelector('.menu.on [data-mid=\"hub.float\"]').matches(r.sel))")).toBe(true);
+      } finally {
+        await js(page, "(()=>{closeMenu(true);const c=NS.chips.get('__h');c?.btn.remove();NS.chips.delete('__h');delete NS_KINDS.__h;NS.S.order=NS.S.order.filter(k=>k!=='__h');nsRender();return 1})()");
+      }
+      expect(errors).toEqual([]);
+    },
+  ],
+];
+
+test.describe('Nova hub: the panels, key tips and see_helm (app)', { tag: ['@app', '@hub', '@cockpit', '@hotkeys', '@nova'] }, () => {
+  for (const [name, body] of panels) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+});
+test.describe('Nova hub: the panels, key tips and see_helm (demo)', { tag: ['@demo', '@hub', '@cockpit', '@hotkeys', '@nova'] }, () => {
+  for (const [name, body] of panels) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+});
