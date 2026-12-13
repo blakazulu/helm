@@ -39,6 +39,8 @@ const KIND = (label: string) =>
 
 async function ready(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready&&typeof nsChip==="function"'), { timeout: 30_000 }).toBe(true);
+  // the dock at the board's edges is the floating mode's; docked, the chips sit in the Nova hub (nova-hub-chips.spec.ts)
+  await js(page, "(()=>{if(!HUB.float)hubSet(true,'menu');return 1})()");
 }
 /** Registers the test kinds (__t, and __u when asked). */
 async function reg(page: Page, kinds = ['__t']) {

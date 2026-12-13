@@ -124,7 +124,7 @@ function nsMount(){
 }
 function nsChipEl(kind){
   const def=NS_KINDS[kind],b=document.createElement('button');
-  b.type='button';b.className='ns-chip';b.dataset.kind=kind;b.style.setProperty('--kc',def.color||'var(--gold)');
+  b.type='button';b.className=nsInHub()?'ns-chip sm':'ns-chip';b.dataset.kind=kind;b.style.setProperty('--kc',def.color||'var(--gold)');
   b.setAttribute('aria-haspopup','menu');b.setAttribute('aria-expanded','false');
   b.innerHTML=`<span class="ns-i">${def.icon||''}</span><span class="ns-l" dir="auto"></span><span class="dot"></span><span class="pinmark">${NS_IC.pin}</span><span class="ns-tip"></span>`;
   return b;
@@ -216,8 +216,10 @@ function nsChip(kind,o={}){
 
 /* ---- where the dock sits ---- */
 const nsDims=()=>({w:board.clientWidth,h:board.clientHeight});
-const nsIsH=()=>NS.S.edge==='top'||NS.S.edge==='bottom'||(NS.S.edge==='free'&&NS.S.orient==='h');
+const nsIsH=()=>nsInHub()||NS.S.edge==='top'||NS.S.edge==='bottom'||(NS.S.edge==='free'&&NS.S.orient==='h');
 function nsSide(){
+  /* in the hub (763) the cards open above it */
+  if(nsInHub())return 'above';
   const e=NS.S.edge;
   if(e==='right')return 'left';if(e==='left')return 'right';if(e==='top')return 'below';if(e==='bottom')return 'above';
   const {w,h}=nsDims(),d=NS.el;
@@ -258,6 +260,8 @@ function nsSlot(ed,dw,dh,along){
 function nsPlaceDock(){
   if(!NS.el)return;
   const d=NS.el,S=NS.S;
+  /* in the hub's right wing (763): a flex child, nothing to place; its box for the cards, the side above */
+  if(nsInHub()){d.classList.remove('h','gone');d.dataset.edge='hub';const r=nsRel(S.hidden?HUB.core:d);NS.db={l:r.l,t:r.t,w:r.w,h:r.h};d.dataset.side=NS.layer.dataset.side='above';nsPlaceTab();return;}
   /* while the dock slides away (nsSetHidden) it turns gone when the slide ends */
   d.classList.toggle('h',nsIsH());d.dataset.edge=S.edge;if(!NS.dockAnim)d.classList.toggle('gone',S.hidden);
   /* with no chip the dock is not drawn: the tab goes where a small dock would sit */
@@ -277,6 +281,8 @@ function nsTabEdge(){
 }
 const NS_ROT={right:0,bottom:90,left:180,top:-90};
 function nsPlaceTab(){
+  /* in the hub (763) there is no tab */
+  if(nsInHub()){NS.tab.classList.remove('on');NS.tab.tabIndex=-1;NS.tab.setAttribute('aria-hidden','true');return;}
   const tab=NS.tab,ed=nsTabEdge(),{w,h}=nsDims(),v=ed==='left'||ed==='right',d=NS.el,k=nsK();
   tab.dataset.edge=ed;tab.classList.toggle('v',v);tab.classList.toggle('hz',!v);tab.classList.toggle('on',NS.S.hidden);
   /* out of the keys' way while the dock is shown */
@@ -315,6 +321,8 @@ function nsApply(){
   if(!NS.el)return;
   const off=SET.nova===false;
   for(const e of [NS.el,NS.tab,NS.hint,NS.layer])e.classList.toggle('ns-off',off);
+  /* into the hub's right wing or out of it (763) */
+  nsHubSync();
   if(!off){nsPlaceDock();nsLayout();}
 }
 /* from clampAll: the board changed size */
@@ -456,6 +464,8 @@ function nsSetHidden(on,from){
   on=!!on;nsMount();
   const S=NS.S;if(S.hidden===on)return;
   S.hidden=on;nsSave();
+  /* in the hub (763): the right wing collapses, no tab and no hint */
+  if(nsInHub()){nsHubHide(on);log.info('nova','surface',{what:on?'dock hidden':'dock shown',edge:'hub'});return;}
   const d=NS.el,ed=nsTabEdge(),[ex,ey]=NS_VEC[ed],had=d.contains(document.activeElement),k=nsK();
   NS.dockAnim?.cancel();NS.dockAnim=null;
   d.style.transformOrigin=`${50+ex*50}% ${50+ey*50}%`;

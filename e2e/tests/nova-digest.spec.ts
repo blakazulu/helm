@@ -942,7 +942,7 @@ bodies.push(['four sessions finishing together make one chime and one line', asy
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(["while Nova's dock is hidden the tab glows; with the digest chip there the chip glows", async (page, errors) => {
+bodies.push(["while Nova's dock is hidden the tab glows (docked: the Nova hub's button); with the digest chip there the chip glows", async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -955,7 +955,7 @@ bodies.push(["while Nova's dock is hidden the tab glows; with the digest chip th
     await js(page, 'NS.skew+=11000;true');
     await notify(page, i, 'failed');
     await told(page);
-    expect(await js<boolean>(page, 'NS.tab.classList.contains(\'qglow\')')).toBe(true);
+    expect(await js<boolean>(page, '(nsInHub()?HUB.core:NS.tab).classList.contains(\'qglow\')')).toBe(true);
     expect(await js<boolean>(page, "NS.chips.get('digest').btn.classList.contains('qglow')")).toBe(false);
     expect(await glowing(page, '#nova-ai')).toBe(true);
   } finally {

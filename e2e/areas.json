@@ -230,6 +230,7 @@
       { "file": "script/755-nova-s-claude-limits-and-model.js", "tags": ["@nova", "@cockpit"] },
       { "file": "script/760-nova-s-flows-ship-scripts-media.js", "tags": ["@nova", "@ship", "@devservers", "@media"] },
       { "file": "script/762-nova-s-surface-the-dock-round-65-b.js", "tags": ["@novasurface", "@hotkeys"] },
+      { "file": "script/763-nova-s-surface-in-the-hub.js", "tags": ["@hub", "@novasurface"] },
       { "file": "script/764-nova-s-surface-the-cards.js", "tags": ["@novasurface"] },
       { "file": "script/766-nova-s-surface-the-show-tool.js", "tags": ["@novasurface", "@nova"] },
       { "file": "script/767-nova-s-web-sources.js", "tags": ["@novasurface", "@nova"] },

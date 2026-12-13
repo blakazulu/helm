@@ -412,7 +412,8 @@ async function filled(page: Page, w: World, sandbox?: string): Promise<number> {
   return i;
 }
 const cols = (page: Page) => js<number>(page, `getComputedStyle(document.querySelector('${CARD} .ns-lb')).gridTemplateColumns.split(' ').length`);
-const cardW = (page: Page, px: number) => js(page, `(document.querySelector('${CARD}').style.width='${px}px',true)`);
+/** Sizes the card as the user's resize does (kept, so a layout pass, such as the hub's rise and settle, keeps it). */
+const cardW = (page: Page, px: number) => js(page, `(document.querySelector('${CARD}').style.width='${px}px',nsKeepGeo('error',{w:${px}}),true)`);
 
 bodies.push(["the split card shows the excerpt left and Nova's words right", async (page, errors, w, sandbox) => {
   await ready(page);

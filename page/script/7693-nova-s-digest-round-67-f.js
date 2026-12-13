@@ -23,7 +23,7 @@
    has its own choice (round 70 A, dgTellMode: Claude finished, failed, needs you, CI and deploys, timers and reminders;
    Nothing, Chime or Speak); an event set to Chime or Speak gets the form (jobs stay in the ring): one nsChime (not under
    do not disturb, in quiet hours or with the chime off), the digest chip (landed by dgLand unless its card is open) and NOVA AI glow green for 2.6 s
-   (.qglow, on nsAnchorEl: the tab while the dock hides, the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
+   (.qglow, on nsAnchorEl: the tab while the dock hides (the Nova hub's button while its chips hide), the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
    outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
    3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
    chime sounds. Logs told {how, kind, n}.

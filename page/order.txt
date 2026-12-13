@@ -123,6 +123,7 @@ script/750-the-map-s-entry-replace-in-files.js
 script/755-nova-s-claude-limits-and-model.js
 script/760-nova-s-flows-ship-scripts-media.js
 script/762-nova-s-surface-the-dock-round-65-b.js
+script/763-nova-s-surface-in-the-hub.js
 script/764-nova-s-surface-the-cards.js
 script/766-nova-s-surface-the-show-tool.js
 script/767-nova-s-web-sources.js

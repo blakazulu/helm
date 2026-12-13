@@ -86,10 +86,13 @@ function nsCardPaint(c,body=true){
   if(body)def.body?.(el.querySelector('.ns-body'));
 }
 /* what a card grows from and folds into: its chip, the tray while the chip hides, the tab while the dock hides */
-function nsAnchorEl(c){return NS.S.hidden?NS.tab:nsHidden(c.kind)?NS.tray:c.btn;}
+/* in the hub (763) with the chips hidden: the hub button stands for them (no tab) */
+function nsAnchorEl(c){return NS.S.hidden?(nsInHub()?HUB.core:NS.tab):nsHidden(c.kind)?NS.tray:c.btn;}
 /* a box in board pixels from layout values (where it will be once the dock settles, not the frame a spring is on) */
 function nsAnchorBox(c){
   const e=nsAnchorEl(c);
+  /* in the hub (763): where the chip is in the wing */
+  if(nsInHub()&&e!==NS.tab)return nsRel(e);
   if(e===NS.tab)return{l:e.offsetLeft,t:e.offsetTop,r:e.offsetLeft+e.offsetWidth,b:e.offsetTop+e.offsetHeight,w:e.offsetWidth,h:e.offsetHeight};
   const db=NS.db,l=db.l+e.offsetLeft,t=db.t+e.offsetTop;return{l,t,r:l+e.offsetWidth,b:t+e.offsetHeight,w:e.offsetWidth,h:e.offsetHeight};
 }
@@ -128,6 +131,8 @@ function nsOpen(kind,o={}){
   if(c.closing){c.closing=0;c.shrink?.cancel();c.shrink=null;}
   c.btn.classList.remove('new');c.unseen=false;nsTabSync();
   if(c.card){nsFront(c.card);if(o.fresh)nsFresh(c.card);if(o.focus)c.card.focus({preventScroll:true});return;}
+  /* in the hub (763, question 9): a loose card closes the other loose one */
+  if(nsInHub()&&nsLoose(kind))for(const x of nsOpenCards())if(x.kind!==kind&&nsLoose(x.kind))nsFold(x.kind);
   const el=nsCardEl(c);c.card=el;
   nsCardPaint(c);nsFront(el);
   try{NS_KINDS[kind].open?.();}catch(e){log.warn('nova','surface open failed',{kind:nsKindLog(kind)});}
@@ -210,7 +215,9 @@ const nsHit=(a,b,m=0)=>a.l<b.r+m&&a.r+m>b.l&&a.t<b.b+m&&a.b+m>b.t;
 function nsNovaBoxes(){
   const out=[],nv=nsNova();if(!nv)return out;
   out.push({l:nv.x-nv.r,t:nv.y-nv.r,r:nv.x+nv.r,b:nv.y+nv.r});
-  const cap=NOVA.cap;if(cap?.isConnected&&cap.offsetWidth){const r=nsRel(cap);out.push({l:r.l,t:r.t,r:r.r,b:r.b});}
+  const cap=NOVA.cap;if(cap?.isConnected&&cap.offsetWidth){const r=nsRel(cap);
+    /* risen over the hub (605): the captions' whole column down to the hub, so a card stays clear of them as they grow */
+    if(NOVA.risen)out.push({l:r.l,t:Math.min(r.t,nv.y),r:r.r,b:novaHubTop()});else out.push({l:r.l,t:r.t,r:r.r,b:r.b});}
   return out;
 }
 /* the mockup's pack: along one lane, each near where it wants to be, pushed apart, kept within lo to hi */
@@ -244,18 +251,20 @@ function nsLayoutCards(){
     nsSetPos(c,x,y);obst.push({l:x,t:y,r:x+el.offsetWidth,b:y+el.offsetHeight});
   }
   if(!auto.length)return;
-  const db=NS.S.hidden?nsAnchorBox({kind:'',btn:NS.tab}):{l:NS.db.l,t:NS.db.t,r:NS.db.l+NS.db.w,b:NS.db.t+NS.db.h};
+  const db=NS.S.hidden&&!nsInHub()?nsAnchorBox({kind:'',btn:NS.tab}):{l:NS.db.l,t:NS.db.t,r:NS.db.l+NS.db.w,b:NS.db.t+NS.db.h};
+  /* in the hub (763): the first lane's cards end NS_HUB_UP px over the dock's top (nsAboveChip) */
+  const hubUp=nsInHub()?(hubRect()?.t??h)-NS_HUB_UP:null;
   /* across: the side the cards open on, lane after lane away from the dock; along: the dock's length */
   const ALONG=vert?h:w,ACROSS=vert?w:h;
   if(vert)for(const c of auto)c.card.style.maxHeight=maxH+'px';
-  else{const room=dir>0?h-(db.b+10)-8:(db.t-10)-8;for(const c of auto)c.card.style.maxHeight=Math.round(Math.min(maxH,Math.max(minH,room)))+'px';}
+  else{const room=hubUp!=null?hubUp-8:dir>0?h-(db.b+10)-8:(db.t-10)-8;for(const c of auto)c.card.style.maxHeight=Math.round(Math.min(maxH,Math.max(minH,room)))+'px';}
   const rect=(acr,al,ca,sa)=>vert?{l:acr,t:al,r:acr+ca,b:al+sa}:{l:al,t:acr,r:al+sa,b:acr+ca};
   let queue=auto.map(c=>{
     const a=nsAnchorBox(c),ow=c.card.offsetWidth,oh=c.card.offsetHeight,s=vert?oh:ow,ca=vert?ow:oh;
     return{c,want:vert?a.t-14:a.l+a.w/2-ow/2,s,ca};
   }).sort((p,q)=>p.want-q.want);
   const lo=8,hi=ALONG-8;
-  let edge=dir>0?(vert?db.r:db.b)+10:(vert?db.l:db.t)-10,lanes=0;
+  let edge=hubUp!=null?hubUp:dir>0?(vert?db.r:db.b)+10:(vert?db.l:db.t)-10,lanes=0;
   const put=(p,acr,a)=>{
     const r=rect(acr,a,p.ca,p.s),el=p.c.card;
     const x=clamp(0,r.l,Math.max(0,w-el.offsetWidth)),y=clamp(0,r.t,Math.max(0,h-el.offsetHeight));

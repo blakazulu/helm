@@ -164,3 +164,18 @@ html.lite .ns-card{backdrop-filter:none;-webkit-backdrop-filter:none;background:
   .ns-tab{scale:1;transition:opacity 180ms ease-out}
   .ns-chip.ping::after,.ns-tray.ping::after,.ns-tab.ping::after,.ns-chip .dot.due{animation:none}
 }
+/* in the Nova hub (763): one slim row in the hub's right wing, on the dock's own glass (no glass of its own, no grip, no
+   tab); the chips in their slim form (the round 73 C mockup); the wing collapses while the chips are hidden */
+.ns-dock.in-hub{position:relative;left:auto;top:auto;z-index:auto;width:max-content;flex-direction:row;align-items:center;gap:calc(3px*var(--k));padding:0;
+  background:none;backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:none}
+.ns-dock.in-hub::before,.ns-dock.in-hub .ns-grip{display:none}
+.ns-dock.in-hub .ns-cs{flex-direction:row;align-items:center;gap:calc(3px*var(--k))}
+.ns-dock.in-hub .ns-sep{width:.5px;height:calc(22px*var(--k))}
+.ns-chip.sm,.ns-tray.sm{width:auto;flex-direction:row;gap:calc(6px*var(--k));padding:0 calc(8px*var(--k)) 0 calc(3px*var(--k));height:calc(28px*var(--k));border-radius:9px;align-items:center}
+.ns-chip.sm .ns-i,.ns-tray.sm .ns-i{width:calc(22px*var(--k));height:calc(22px*var(--k));border-radius:7px}
+.ns-chip.sm .ns-i svg,.ns-tray.sm .ns-i svg{width:calc(12px*var(--k));height:calc(12px*var(--k))}
+.ns-chip.sm .ns-i .rg{inset:calc(-2px*var(--k));width:calc(26px*var(--k));height:calc(26px*var(--k))}
+.ns-chip.sm .ns-l,.ns-tray.sm .ns-l{font-size:calc(11.5px*var(--k));max-width:calc(90px*var(--k))}
+.ns-chip.sm .dot,.ns-tray.sm .dot{top:-1px;right:-1px;width:7px;height:7px}
+.hubdock .wing.r.gone{display:none}
+.hubdock.r-gone{grid-template-columns:minmax(0,1fr) calc(104px*var(--k)) 0}
