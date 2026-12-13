@@ -313,8 +313,6 @@ function novaApply(){
     else{NOVA.drag=null;NOVA.el.classList.remove('drag');if(!NOVA.live&&!NOVA.demo)novaCaption('');}
     if(!fly||!novaFlyStart(on))novaFlyEnd();
     novaCapHome();
-    /* What Nova did, when open, goes beside her or under NOVA AI */
-    ndPlaceSoon();
     log.info('nova',on?'shown':'hidden');
     /* shown only for the tour, or hidden again after it: nothing the user picked changed, so nothing is kept */
     if(!NOVA.byHold&&own===on)novaPlaceSave();
@@ -409,8 +407,9 @@ addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
 
 /* ==================== What Nova did: the activity list (round 47 A) ====================
    The user, 2026-12-08: picked round 47 A (mockups/round47/a-beside.html). "What Nova did" in Nova's right-click menu
-   (on Nova and on NOVA AI) opens a glass panel that slides out beside Nova (ndPlace: on her left, else her right,
-   never off the board; while Nova is hidden it drops from the NOVA AI button, under its captions). Per user turn:
+   (on Nova and on NOVA AI) opens a glass panel on the right side of the board, in the cockpit's place and size (the
+   user, 2026-12-13: it must not open where Nova is; CSS only, no JS placement; beside the cockpit when both are open).
+   It slides in from the right with the round's own motion. Per user turn:
    what she heard, her reply (short), each tool call in plain words (ndWords) with its result (done, needs your
    approval with the phrase, failed with the answer's error) and the marks "Nudged to act" (Rust's missed-action
    guard, the 'nudged' event) and "Mic paused" (the 'paused' and 'resumed' notices of Helm out of focus). This talk
@@ -422,7 +421,7 @@ addEventListener('pagehide',()=>{if(NOVA.placeT)novaWrite();});
    Logs: opened, copied, cleared, with counts only; never what was heard or said, labels, arguments or errors. */
 const ND_TURNS=60,ND_TOOLS=12,ND_HEARD=400,ND_SAID=300,ND_WHY=200,ND_GAP=14;
 /* a var (as DR): novaClampAll and novaPlace may run before this block does */
-var ND={talks:[],seq:0,demoN:0,el:null,cur:0,raf:0,praf:0,dirty:new Set(),full:false,pos:'',head:''};
+var ND={talks:[],seq:0,demoN:0,el:null,cur:0,raf:0,dirty:new Set(),full:false,head:''};
 const ND_IC={
   ok:'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.3 4.1 7.4 8 2.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   fail:'<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2.6 2.6l4.8 4.8M7.4 2.6 2.6 7.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -623,53 +622,20 @@ function ndOpen(){
   p.addEventListener('click',ndClick);
   /* keys: app.escape */
   p.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&!e.shiftKey){e.preventDefault();e.stopPropagation();ndClose();}});
-  host.appendChild(p);ND.el=p;ND.cur=0;ND.pos='';ND.head='';
-  ndPlace();ndDraw(true);
+  host.appendChild(p);ND.el=p;ND.cur=0;ND.head='';
+  ndDraw(true);
   /* slides out of Nova (or drops from NOVA AI): the mockup's 220 ms fade and 320 ms move, strong ease-out */
   requestAnimationFrame(()=>requestAnimationFrame(()=>{if(ND.el===p)p.classList.remove('pre');}));
   /* the keys come with it (Esc closes it), without a focus ring on the panel itself */
   p.focus({preventScroll:true});
-  log.info('nova','activity opened',{turns:ndTurns(ND.talks[0]).length,talks:ND.talks.length,beside:novaVisible()?'nova':'button'});
+  log.info('nova','activity opened',{turns:ndTurns(ND.talks[0]).length,talks:ND.talks.length});
 }
 function ndClose(){
   const p=ND.el;if(!p)return;
-  ND.el=null;cancelAnimationFrame(ND.raf);cancelAnimationFrame(ND.praf);ND.raf=ND.praf=0;ND.dirty.clear();ND.full=false;
+  ND.el=null;cancelAnimationFrame(ND.raf);ND.raf=0;ND.dirty.clear();ND.full=false;
   if(p.contains(document.activeElement))document.activeElement.blur();
   p.style.pointerEvents='none';p.classList.add('pre');setTimeout(()=>p.remove(),340);
 }
-/* the place, beside the ball on the side with room (its left first, as the mockup), the seam at Nova's height; a
-   board too narrow for either side gets it on the roomier side over Nova. Hidden Nova: under NOVA AI, below the
-   room its captions take there. Always inside the board, ND_GAP px in. Writes only on a change */
-function ndPlace(){
-  const p=ND.el;if(!p)return;
-  const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
-  const k=(SET.size||16)/13,e=ND_GAP,want=Math.round(440*k),least=Math.min(want,Math.round(300*k));
-  let side,L,T,w,h,seam;
-  if(novaVisible()&&NOVA.x!=null){
-    const r=novaBall(NOVA.cur||NOVA.size)*1.12,lw=NOVA.x-r-e,rw=W-(NOVA.x+r)-e;
-    T=e;h=H-2*e;
-    if(lw>=least){side='left';w=Math.min(want,lw);L=NOVA.x-r-w;}
-    else if(rw>=least){side='right';w=Math.min(want,rw);L=NOVA.x+r;}
-    else{side=lw>=rw?'left':'right';w=Math.min(want,W-2*e);L=side==='left'?e:W-e-w;}
-    seam=Math.round(clamp(40,NOVA.y-T,Math.max(40,h-40)));
-  }else{
-    side='top';const s=board.getBoundingClientRect(),b=NOVA.btn&&!NOVA.btn.hidden?NOVA.btn.getBoundingClientRect():null;
-    const bx=b&&b.width?b.left+b.width/2-s.left:W/2;
-    /* the captions under the button (.nova-capdock, 42 px down) take about three lines */
-    T=Math.round(42*k+66*k+8-s.top);if(T<e||H-T-e<200*k)T=e;
-    h=Math.min(H-T-e,Math.round(560*k));w=Math.min(want,W-2*e);
-    L=clamp(e,bx-w/2,Math.max(e,W-e-w));seam=Math.round(clamp(40,bx-L,Math.max(40,w-40)));
-  }
-  w=Math.max(0,Math.min(w,W-2*e));L=Math.round(clamp(e,L,Math.max(e,W-e-w)));
-  const pos=[side,L,T,Math.round(w),Math.round(h),seam].join('|');if(pos===ND.pos)return;ND.pos=pos;
-  Object.assign(p.style,{left:L+'px',top:T+'px',width:Math.round(w)+'px',height:Math.round(h)+'px',
-    transformOrigin:side==='top'?`${seam}px 0`:side==='left'?`right ${seam}px`:`left ${seam}px`});
-  p.style.setProperty(side==='top'?'--nx':'--ny',seam+'px');
-  p.classList.toggle('right',side==='right');p.classList.toggle('top',side==='top');
-}
-/* once a frame at most: Nova moved or was sized, shown or hidden, the board changed */
-function ndPlaceSoon(){if(ND?.el&&!ND.praf)ND.praf=requestAnimationFrame(()=>{ND.praf=0;ndPlace();});}
-addEventListener('resize',ndPlaceSoon);
 /* a row changed: the open panel patches it in the next frame (only the shown talk's rows) */
 function ndMark(T,it){if(!ND.el||ND.talks[ND.cur]!==T)return;ND.dirty.add(it.id);ndSoon();}
 function ndFull(){if(!ND.el)return;ND.full=true;ndSoon();}

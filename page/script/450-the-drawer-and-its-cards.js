@@ -473,7 +473,7 @@ function ckPills(){
   p.innerHTML=`<button class="ck-pill need zero" id="ck-need" data-ck="cycle" data-key="agent.next" data-tl="Nothing is waiting on you" title="Nothing is waiting on you"><span class="state waiting"></span>Needs you <b data-ckn="need">0</b><span class="of"></span></button>`+
     `<button class="ck-pill" data-ck="open-run" title="Running agents, commands and servers">Running <b data-ckn="run">0</b></button>`+
     `<button class="ck-pill" data-ck="open-ship" data-key="ship.open" data-tl="Ship: push each project by its convention" title="Ship: push each project by its convention">${CK_SHIP}Ship <b data-ckn="ship">0</b></button>`+
-    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}<span class="bd" data-ckn="need">0</span></button>`;
+    `<button class="ck-pill ic" data-ck="panel" aria-expanded="false" aria-label="Cockpit" data-key="agent.panel" data-tl="Cockpit" title="Cockpit (Ctrl+.)">${CK_PANEL}Cockpit<span class="bd" data-ckn="need">0</span></button>`;
   hkHints(p);p.addEventListener('click',ckClick);
   if(IN_TAURI){for(const b of p.querySelectorAll('button'))b.addEventListener('mousedown',e=>e.preventDefault());($('#tb-cc')||$('#tb-keys')).after(p);}
   else strip.insertBefore(p,strip.querySelector('.rs'));

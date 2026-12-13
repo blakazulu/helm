@@ -453,7 +453,7 @@ function novaPlace(){
   if(!NOVA.cur)return;
   const d=NOVA.dpr||1,o=NOVA.org||{x:0,y:0},g=(v,b)=>(Math.round((v+b)*d)/d-b).toFixed(3);
   const tf=`translate(${g(NOVA.x-NOVA.cur/2,o.x)}px,${g(NOVA.y-NOVA.cur/2,o.y)}px)`;
-  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;novaCapFit();ndPlaceSoon();}
+  if(tf!==NOVA.tf){NOVA.tf=tf;NOVA.el.style.transform=tf;novaCapFit();}
 }
 /* one drawn frame: the demo's script, the states' blend, the level, the size, then the swarm; dt 0 draws in place */
 function novaTick(now,dt){
@@ -542,8 +542,6 @@ function novaSync(){
    nova_settings' size. moved: the board may have moved on the page (clampAll, showing), so the pixel-grid origin is
    read again; never per wheel tick */
 function novaClampAll(moved){
-  /* the board changed: What Nova did, when open, keeps its place inside it */
-  ndPlaceSoon();
   if(!NOVA.el)return;
   const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
   const {lo,hi}=novaSizes(W,H);

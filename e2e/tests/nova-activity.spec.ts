@@ -3,8 +3,8 @@ import { expect, test } from '../fixtures';
 
 /**
  * What Nova did (round 47 A, mockups/round47/a-beside.html; the user, 2026-12-08): "What Nova did" in Nova's right-click
- * menu opens a glass panel that slides out beside Nova (on her left, else her right, inside the board; while she is
- * hidden it drops from NOVA AI). Per user turn: what she heard, her reply, each tool call in plain words with its
+ * menu opens a glass panel on the right side of the board, in the cockpit's place (the user, 2026-12-13: not beside
+ * Nova; left of the cockpit when both are open). Per user turn: what she heard, her reply, each tool call in plain words with its
  * result (done, needs your approval with the phrase, failed with the answer's error) and the marks "Nudged to act" (the
  * Rust guard's 'nudged' event) and "Mic paused" (the 'paused' and 'resumed' notices). This talk and the last; Copy (plain
  * text), Clear (asks first), a dashed "Undo later" on a move, copy, rename or delete that worked. Memory only: nothing
@@ -39,7 +39,7 @@ async function putBack(page: Page) {
   await js(
     page,
     'if(window.__hold){window.__hold({ok:true});delete window.__hold;}if(window.__rt){novaRunTool=window.__rt;delete window.__rt;}if(window.__ta){novaToolAnswer=window.__ta;delete window.__ta;}' +
-      "NOVA.live=false;ndClose();ND.talks=[];closeMenu(true);NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.auto=true;novaApply();novaFlyEnd();true",
+      "NOVA.live=false;ndClose();ND.talks=[];closeMenu(true);if(CK.panel)ckPanel(false,true);NOVA.sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);NOVA.auto=true;novaApply();novaFlyEnd();true",
   );
 }
 
@@ -241,30 +241,52 @@ bodies.push(['memory only: nothing of a talk in localStorage or the log; the log
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['beside Nova and inside the board; under NOVA AI while she is hidden; it follows her', async (page, errors) => {
+bodies.push(['opens on the right in the cockpit\'s place wherever Nova is (or is not); left of the cockpit when both are open', async (page, errors) => {
   await begin(page);
   await talk(page);
-  // Nova at the bottom right: the panel on her left, the ball not under it
-  await js(page, 'NOVA.x=board.clientWidth-300;NOVA.y=board.clientHeight-300;novaClampAll(true);true');
-  await openFromMenu(page, '5 turns');
-  const geo = () =>
-    js<{ side: string; inside: boolean; overBall: boolean }>(
+  const rect = (sel: string) =>
+    js<{ l: number; t: number; r: number; b: number; w: number }>(
       page,
-      "(()=>{const p=ND.el.getBoundingClientRect(),b=board.getBoundingClientRect(),n={x:b.left+NOVA.x,y:b.top+NOVA.y};" +
-        "return{side:ND.el.classList.contains('top')?'top':ND.el.classList.contains('right')?'right':'left'," +
-        'inside:p.left>=b.left-1&&p.top>=b.top-1&&p.right<=b.right+1&&p.bottom<=b.bottom+1,' +
-        'overBall:n.x>=p.left&&n.x<=p.right&&n.y>=p.top&&n.y<=p.bottom}})()',
+      `(()=>{const r=document.querySelector('${sel}').getBoundingClientRect();return{l:r.left,t:r.top,r:r.right,b:r.bottom,w:r.width}})()`,
     );
-  await expect.poll(geo).toEqual({ side: 'left', inside: true, overBall: false });
-  // Nova moved to the left edge: the panel goes to her right
-  await js(page, 'NOVA.x=0;novaClampAll(true);true');
-  await expect.poll(geo).toEqual({ side: 'right', inside: true, overBall: false });
-  // hidden: it drops from NOVA AI
-  await js(page, 'novaShow(false);novaFlyEnd();true');
-  await expect.poll(async () => (await geo()).side).toBe('top');
-  expect((await geo()).inside).toBe(true);
-  await js(page, 'novaShow(true);novaFlyEnd();true');
-  await expect.poll(async () => (await geo()).side).not.toBe('top');
+  // two frames, and the slide done (no transform left)
+  const still = async () => {
+    await expect.poll(() => js<boolean>(page, "ND.el&&!ND.el.classList.contains('pre')&&['none','matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(ND.el).transform)")).toBe(true);
+  };
+  // Nova at the far left: the old rule put it on her right
+  await js(page, 'NOVA.x=0;NOVA.y=300;novaClampAll(true);true');
+  await openFromMenu(page, '5 turns');
+  await still();
+  const here = await rect('#surface > .nd');
+  // the cockpit's own place (open at once, no slide)
+  await js(page, 'ckPanel(true,true);true');
+  await expect.poll(() => js<boolean>(page, "(()=>{const e=document.getElementById('ck-panel');return e.classList.contains('on')&&!e.classList.contains('now')&&['none','0px'].includes(getComputedStyle(e).translate)&&['none','1'].includes(getComputedStyle(e).scale)})()")).toBe(true);
+  const ck = await rect('#ck-panel');
+  // the cockpit open too: this one stands left of it, with a gap, and the cockpit is not covered
+  await expect.poll(async () => (await rect('#surface > .nd')).r).toBeLessThanOrEqual(ck.l - 8);
+  const both = await rect('#surface > .nd');
+  expect(ck.l - both.r).toBeLessThan(20);
+  expect(Math.abs(both.t - ck.t)).toBeLessThan(1.5);
+  expect(Math.abs(both.b - ck.b)).toBeLessThan(1.5);
+  expect(Math.abs(both.w - ck.w)).toBeLessThan(1.5);
+  // the cockpit closed again: it takes the cockpit's place, same top, bottom, right edge and width
+  await js(page, 'ckPanel(false,true);true');
+  await expect.poll(async () => Math.abs((await rect('#surface > .nd')).r - ck.r)).toBeLessThan(1.5);
+  const alone = await rect('#surface > .nd');
+  expect(Math.abs(alone.t - ck.t)).toBeLessThan(1.5);
+  expect(Math.abs(alone.b - ck.b)).toBeLessThan(1.5);
+  expect(Math.abs(alone.w - ck.w)).toBeLessThan(1.5);
+  expect(Math.abs(alone.l - here.l)).toBeLessThan(1.5);
+  // Nova moved to the bottom right, then hidden: the same place every time
+  for (const mv of ['NOVA.x=board.clientWidth-200;NOVA.y=board.clientHeight-200;novaClampAll(true);true', 'novaShow(false);novaFlyEnd();true', 'novaShow(true);novaFlyEnd();true']) {
+    await js(page, mv);
+    await page.waitForTimeout(120);
+    await still();
+    const r = await rect('#surface > .nd');
+    expect(Math.abs(r.l - alone.l) + Math.abs(r.t - alone.t) + Math.abs(r.r - alone.r) + Math.abs(r.b - alone.b)).toBeLessThan(2);
+  }
+  // it still slides in from the right, the round's own motion
+  expect(await js<string>(page, "getComputedStyle(ND.el).transitionProperty+'|'+getComputedStyle(ND.el).transitionDuration")).toBe('opacity, transform|0.22s, 0.32s');
   expect(errors).toEqual([]);
 }]);
 

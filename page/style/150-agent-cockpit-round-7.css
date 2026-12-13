@@ -268,7 +268,7 @@ html:not(.tauri) .ck-pills{flex:none;margin:0 2px 0 4px;--k2:calc(var(--k)*var(-
 .ck-pills .ck-pill .of{font:calc(10.5px*var(--k)) var(--mono);color:rgba(255,227,163,.6)}
 .ck-pills .ck-pill .of:empty{display:none}
 .ck-pills .ck-pill[aria-expanded=true]{background:rgba(255,255,255,.16);color:#fff}
-.ck-pills .ck-pill.ic{width:calc(28px*var(--k2));padding:0;justify-content:center;position:relative}
+.ck-pills .ck-pill.ic{position:relative}
 .ck-pills .ck-pill .bd{position:absolute;right:-3px;top:-4px;min-width:15px;height:15px;padding:0 4px;border-radius:999px;background:var(--amber);color:#1a1405;font:700 10px/15px var(--ui);text-align:center}
 .ck-pills .ck-pill .bd:empty,.ck-pill .bd[data-n="0"]{display:none}
 .ck-pills .ck-pill:focus-visible{outline:2px solid rgba(10,132,255,.8);outline-offset:1px}
