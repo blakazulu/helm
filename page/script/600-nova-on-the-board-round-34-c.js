@@ -548,10 +548,15 @@ function novaClampAll(moved){
   const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
   /* resting in the hub (605): the hub's box; her place and the size she wants on the board stay as they are */
   if(NOVA.inHub){NOVA.size=novaHubBox();if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}return;}
-  const {lo,hi}=novaSizes(W,H);
-  NOVA.size=Math.round(clamp(lo,NOVA.want,hi));
-  /* no place yet: the bottom right corner */
-  const p=novaKeep(NOVA.x??W,NOVA.y??H,NOVA.size,W,H);NOVA.x=p.x;NOVA.y=p.y;
+  /* risen out of the hub for a talk (605): the risen box, centered over the hub */
+  const rb=NOVA.risen&&!NOVA.settling?novaRisenBox():null;
+  if(rb){NOVA.size=rb.S;NOVA.x=rb.x;NOVA.y=rb.y;}
+  else{
+    const {lo,hi}=novaSizes(W,H);
+    NOVA.size=Math.round(clamp(lo,NOVA.want,hi));
+    /* no place yet: the bottom right corner */
+    const p=novaKeep(NOVA.x??W,NOVA.y??H,NOVA.size,W,H);NOVA.x=p.x;NOVA.y=p.y;
+  }
   if(NOVA.el.hidden)return;
   if(moved||!NOVA.org)novaOrigin();
   novaPlace();novaCapFit(true);
@@ -563,7 +568,9 @@ function novaPlaceSave(){clearTimeout(NOVA.placeT);NOVA.placeT=setTimeout(novaWr
 function novaWrite(){
   clearTimeout(NOVA.placeT);NOVA.placeT=0;
   const r=v=>v==null?null:Math.round(v);
-  store.set(NOVA_KEY,{x:r(NOVA.x),y:r(NOVA.y),size:Math.round(NOVA.want),shown:SET.novaShow!==false});
+  /* risen (605): the place she keeps on the board, never the risen one */
+  const k=NOVA.risen&&NOVA.riseKeep||NOVA;
+  store.set(NOVA_KEY,{x:r(k.x),y:r(k.y),size:Math.round(NOVA.want),shown:SET.novaShow!==false});
 }
 /* the captions under Nova (round 37 A): who 'You' is your last words (blue label), 'Nova' (or any other label) Nova's
    answer (teal label), none a notice (the orange line). Text and label go in as text, never as HTML; each line is
@@ -589,10 +596,12 @@ function novaCaption(text,who){
 function novaCapFit(measure){
   const c=NOVA.cap;if(!c||!NOVA.el||c.parentNode!==NOVA.el)return;
   if(measure||!NOVA.capWH)NOVA.capWH={w:c.offsetWidth,h:c.offsetHeight};
-  const S=NOVA.cur||NOVA.size,W=board.clientWidth,H=board.clientHeight,e=novaEdge(),{w,h}=NOVA.capWH;
+  /* risen (605): the hub's top (novaHubTop) is the floor */
+  const S=NOVA.cur||NOVA.size,W=board.clientWidth,H=NOVA.risen?novaHubTop():board.clientHeight,e=novaEdge(),{w,h}=NOVA.capWH;
   if(!S||!W||!H)return;
   const below=NOVA.y+S*.34,above=NOVA.y-S*.34-h;
-  const top=below+h<=H-e?below:above>=e?above:Math.max(e,H-e-h);
+  /* risen (605): always under her, lifted over her ball's foot when a long answer needs the room, never under the dock */
+  const top=NOVA.risen?Math.max(e,Math.min(below,H-e-h)):below+h<=H-e?below:above>=e?above:Math.max(e,H-e-h);
   const cx=W<w+2*e?W/2:clamp(e+w/2,NOVA.x,W-e-w/2);
   const pos=(cx-NOVA.x+S/2).toFixed(1)+'px|'+(top-NOVA.y+S/2).toFixed(1)+'px';
   if(pos===NOVA.capPos)return;NOVA.capPos=pos;
@@ -632,6 +641,8 @@ function novaBtnMount(){
 }
 /* red while the microphone is open (the demo: its scripted talk); one write, only on a change */
 function novaBtnPaint(){
+  /* a talk started or ended: Nova rises out of the hub or settles back (605) */
+  novaTalkEdge();
   const b=NOVA.btn;if(!b)return;
   const off=SET.nova===false;if(b.hidden!==off){b.hidden=off;if(!off)novaBtnFit();}
   const on=!!NOVA.micOn||!!NOVA.demo;

@@ -200,7 +200,9 @@ const wing: [string, Body][] = [
       await rows.nth(g.n - 1).click();
       await expect.poll(() => js<string>(page, 'front?.label')).toBe(last);
       await js(page, "for(const t of tiles.slice(-12))closeTile(t);surface.style.flex='';surface.style.width='';true");
-      await expect.poll(() => js<boolean>(page, '!HUB.over||HUB.over.hidden')).toBe(true);
+      // the +N lists no closed window and the wing fits again (the demo at 1280 px may keep one window there: Cockpit
+      // keeps its word)
+      await expect.poll(() => js<boolean>(page, '(!HUB.over||HUB.over.hidden||HUB.overList.length<=1&&HUB.overList.every(t=>tiles.includes(t)))&&strip.offsetWidth<=hubWingMax()+.5')).toBe(true);
       expect(errors).toEqual([]);
     },
   ],
@@ -377,8 +379,10 @@ const rest: [string, Body][] = [
         await js(page, 'novaMic(true)');
       }
       expect(await js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(true);
-      await expect.poll(() => js<string>(page, 'getComputedStyle(NOVA.cv).opacity')).toBe('0');
-      expect(await js<string>(page, "getComputedStyle(HUB.core.querySelector('.hl')).opacity")).not.toBe('0');
+      // no swarm in the hub: its canvases faded out (or, in a talk, risen out of it with Nova: nova-hub-rise.spec.ts)
+      await expect.poll(() => js<boolean>(page, "(c=>!c||getComputedStyle(c).opacity==='0')(HUB.core.querySelector('canvas'))")).toBe(true);
+      // the label fades in (a transition)
+      await expect.poll(() => js<string>(page, "getComputedStyle(HUB.core.querySelector('.hl')).opacity")).not.toBe('0');
       // her color stays a state's color (the red is only the ring)
       expect(await js<boolean>(page, 'NOVA.col[1]>100')).toBe(true);
       await js(page, '(()=>{if(NOVA.demo)novaDemo();novaMic(false);return 1})()');

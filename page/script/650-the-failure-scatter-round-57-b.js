@@ -120,6 +120,8 @@ async function novaOnTalk(wake,via){
     if(novaDictating()){toast("Claude's dictation is recording. Stop it first, then click Nova.");return;}
     const id=++NOVA.sess;
     NOVA.live=true;NOVA.tapAt=now;NOVA.saidDone=true;NOVA.talks={heard:0,said:0,notices:0};fullTalk();
+    /* she rises out of the hub (605) */
+    novaTalkEdge();
     /* the speak-up queue (7693, dgReady) holds Helm's cues while a wake's first turn waits for the user's words */
     NOVA.wakeWait=wake;
     /* the web sources of an earlier talk go (Nova's surface, ngReset) */
@@ -274,6 +276,8 @@ function novaMount(){
   hit.addEventListener('pointermove',e=>{
     const d=NOVA.drag;if(!d)return;
     const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    /* risen out of the hub (605): no drag; a release still talks */
+    if(NOVA.risen)return;
     if(!d.moved&&Math.hypot(dx,dy)>4){d.moved=true;el.classList.add('drag');}
     if(!d.moved)return;
     const p=novaKeep(d.cx+dx,d.cy+dy,NOVA.size,board.clientWidth,board.clientHeight);NOVA.x=p.x;NOVA.y=p.y;novaPlace();});
@@ -298,7 +302,10 @@ function novaApply(){
   const sig=(SET.nova!==false)+'|'+(SET.novaShow!==false);
   if(sig!==NOVA.sig){NOVA.sig=sig;NOVA.auto=false;}
   /* own: what the user's switches and the automation gate say; NOVA.held (the tour's Nova step) shows it too */
-  const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&!!NOVA.held);
+  /* risen out of the hub for a talk (605) counts as shown while docked */
+  const own=SET.nova!==false&&SET.novaShow!==false&&!NOVA.auto,on=own||(SET.nova!==false&&(!!NOVA.held||(!!NOVA.risen&&!NOVA.settling&&hubOn())));
+  /* shown on the board while risen: she stays where she is, now her place on the board */
+  if(own&&NOVA.risen&&!NOVA.settling){clearTimeout(NOVA.settleT);NOVA.settleT=0;NOVA.risen=false;NOVA.riseKeep=null;}
   /* Nova turned off: the voice session (and the demo's talk) ends, and a flight lands at once (the button goes).
      Hidden, it talks on (round 43 A) */
   if(SET.nova===false){if(NOVA.fx||NOVA.fxW)novaFxEnd(true);if(NOVA.ff)novaFailEnd(true);if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
@@ -338,6 +345,8 @@ function novaApply(){
 /* shows or hides Nova and keeps Settings' switch in step; the dots fly into the NOVA AI button or out of it */
 function novaShow(on){
   on=!!on;NOVA.auto=false;
+  /* hidden while risen (605): she settles into the hub now, the talk goes on */
+  if(!on&&NOVA.risen&&!NOVA.settling)novaHubSettle();
   if((SET.novaShow!==false)!==on){SET.novaShow=on;store.set('canvas-terminal-settings',SET);pfSync();}
   novaApply();
 }

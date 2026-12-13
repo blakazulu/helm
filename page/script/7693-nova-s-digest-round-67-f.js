@@ -791,8 +791,11 @@ async function dgSend(it){
       /* the talk changed or ended while Rust answered: not trusted (the nova_text_turn pattern) */
       if(NOVA.sess!==id||!NOVA.live)out='none';
     }else{
+      /* a line said outside a talk rises Nova out of the hub while she says it (605) */
+      NOVA.saying=true;novaTalkEdge();
       try{out=await desktop.helm.novaSay(it.kind,it.names,it.n,NOVA.lang==='he'?'he':'en');}
       catch(e){out=novaCode(e)==='EBUSY'?'busy':'error';}
+      finally{NOVA.saying=false;novaTalkEdge();}
     }
   }catch{out='error';}
   it.fly=false;
