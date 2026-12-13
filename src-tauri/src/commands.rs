@@ -2281,7 +2281,7 @@ pub async fn nova_text_turn(state: tauri::State<'_, Arc<nova_session::Nova>>, te
 }
 
 /// Helm's own cue into the running talk (a Claude window finished, failed or waits, a reminder
-/// or a timer is due): Rust builds the sentence from its fixed table (`cue_line`, always
+/// or a timer is due, a project's CI or deploy ended): Rust builds the sentence from its fixed table (`cue_line`, always
 /// English: `CUE_RULE` tells Nova to say it in the talk's language) with at most 8 window names
 /// looked at, each cleaned by `cue_name`; an unknown kind or `n` 0 is `EINVAL`. Then `sent`,
 /// `busy` (never queued: the page retries) or `none` (no talk). Logs counts only.
@@ -2707,8 +2707,8 @@ pub async fn nova_sample(
     nova_session::sample_result(reason).map(|()| "miss".to_string())
 }
 
-/// One line in Nova's voice outside a talk (Settings > Nova "Tell me when it is done" set to
-/// her voice, a due reminder or timer): the sentence comes from `cue_line`'s fixed table (`lang`
+/// One line in Nova's voice outside a talk (an event set to Speak in Settings > Nova "Tell me
+/// when it is done": a Claude window, CI and deploys, a due reminder or timer): the sentence comes from `cue_line`'s fixed table (`lang`
 /// `he` is Hebrew, anything else English; at most 8 window names looked at, each cleaned by
 /// `cue_name`) and plays as a sample with `SAMPLE_SYSTEM` in the saved voice and speaker. Never
 /// cached; one Gemini request a line. Refused with `EBUSY` while a talk or a sample runs (it

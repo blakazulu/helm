@@ -291,11 +291,11 @@ function pfInput(e){
   if(k==='size'){const n=+t.value;PF.el.querySelector('[data-out=size]').textContent=n+'px';cancelAnimationFrame(PF.raf);PF.raf=requestAnimationFrame(()=>setSize(n));return;}
   SET[k]=k==='history'?+t.value:t.value;applySettings(true);
 }
-/* a device picked (Settings > Nova's Listening), or Tell me when it is done's mode and quiet hours' times: into the draft */
+/* a device picked (Settings > Nova's Listening), or Tell me when it is done's quiet hours' times: into the draft */
 function pfChange(e){const t=e.target;
   if(t.matches?.('[data-nv-dev]')&&novaReady())novaEdit(t.dataset.nvDev,novaDevName(t.value));
   else if(t.matches?.('[data-nv-sel]')){const k=t.dataset.nvSel;
-    if(k==='done'?NOVA_DONE.some(x=>x[0]===t.value):NOVA_HM.includes(t.value))novaEdit(k,t.value);}}
+    if(NOVA_HM.includes(t.value))novaEdit(k,t.value);}}
 function pfClick(e){
   const t=e.target;
   if(t.closest('[data-close]')){pfTryClose();return;}

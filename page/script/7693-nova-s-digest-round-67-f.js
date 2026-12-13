@@ -19,20 +19,20 @@
    are fixed words and indexes only: no window or job name, no Claude text in a tip or an aria-label. show digest
    answers counts with fixed words (dgShow).
    The quiet done form (plan Task 5, the mockup's quietLine, glow and optSay2): the events that are not quiet (a muted
-   window's are) gather for DG_GATHER from the first one (DG.gT, DG.batch); then dgTell runs once for them all. Only a
-   Claude window that finished or failed gets the form, with dgDone() chime or speak (a waiting question never: the
-   cockpit's amber ping marks it; CI, deploys and jobs stay in the ring): one nsChime (not in speak mode, do not disturb
-   or with the chime off), the digest chip (landed by dgLand unless its card is open) and NOVA AI glow green for 2.6 s
+   window's are) gather for DG_GATHER from the first one (DG.gT, DG.batch); then dgTell runs once for them all. Each event
+   has its own choice (round 70 A, dgTellMode: Claude finished, failed, needs you, CI and deploys, timers and reminders;
+   Nothing, Chime or Speak); an event set to Chime or Speak gets the form (jobs stay in the ring): one nsChime (not under
+   do not disturb, in quiet hours or with the chime off), the digest chip (landed by dgLand unless its card is open) and NOVA AI glow green for 2.6 s
    (.qglow, on nsAnchorEl: the tab while the dock hides, the tray while the chip hides; NOVA AI's on a ::after layer), one line beside the anchor (DG.qt, .ns-qt,
    outside the dock and the cards, in SEE_QUIET; role=status) or along the top of the open card (.inc) that fades after
    3.6 s. Its words are fixed with window names only (dgLine), never Claude's text. While the page is hidden only the
    chime sounds. Logs told {how, kind, n}.
    The speak-up queue (plan Task 6, DG.q): what is said aloud. dgTell hands the gathered Claude events (DG_CUE: done,
-   failed, waiting; never CI, deploys or jobs) and timeDue the due reminders and timers to dgQueue, which routes them
-   (dgRoute): in a live talk a cue (nova_cue: the kind, at most 2 window names and how many; Rust builds the sentence
-   from its fixed table, CUE_PREFIX) unless Nothing is chosen; outside one a said line (nova_say, one Gemini request)
-   in Speak mode, and always for reminders and timers; never with Nova off or under do not disturb or quiet hours
-   (dgSilent). A waiting question is said but never gets the quiet form. Items carry the talk's NOVA.sess; one of the
+   failed, waiting) and CI and deploys (ci_ok, ci_fail, deploy_ok, deploy_fail, by project name; never jobs) and timeDue
+   the due reminders and timers to dgQueue, which routes them by their event's choice (dgRoute, dgKindMode): in a live
+   talk a cue (nova_cue: the kind, at most 2 names and how many; Rust builds the sentence from its fixed table,
+   CUE_PREFIX) unless it is Nothing; outside one a said line (nova_say, one Gemini request) only for Speak; never with
+   Nova off or under do not disturb or quiet hours (dgSilent). Items carry the talk's NOVA.sess; one of the
    same kind and route that waits takes the new one in (a window counted once, at most 2 names kept); at most
    DG_Q_MAX, an item older than DG_Q_TTL is dropped. One item is in flight at a time, and a talk's cue waits until
    dgReady: Nova listening (not speaking, no tool call, no approval and no wake's first turn open) and the user quiet
@@ -43,7 +43,7 @@
    (dgCueText, the page's English copy of Rust's cue_line) shows as Nova's caption. */
 const DG={ev:[],seq:0,awayAt:0,from:0,subs:[],q:[],qT:0,gT:0,batch:[],open:null,qt:null,qtT:0};
 const DG_MAX=200,DG_SAME=10000,DG_AWAY=300000;
-/* the ring's agent kinds to the cue and say kinds; ci, deploy and jobs have none and are never said */
+/* the ring's agent kinds to the cue and say kinds (CI and deploys: dgCueKind; jobs have none and are never said) */
 const DG_CUE={done:'done',fail:'failed',ask:'waiting'};
 /* the last state of each project's CI and deploy (top|kind), so a read without one (null for a moment) never repeats an
    event; memory only, one entry a project and kind */
@@ -184,11 +184,30 @@ const DG_KD={done:{l:'Finished',c:'var(--green)',ic:DG_IC.ok},fail:{l:'Failed',c
   ask:{l:'Waiting for you',c:'var(--orange)',ic:DG_IC.wait},ci:{l:'CI changed',c:'var(--blue)',ic:DG_IC.ci},
   deploy:{l:'Deploys',c:'var(--teal)',ic:DG_IC.deploy},all:{l:'All',c:'rgba(235,235,245,.7)',ic:DG_IC.wait}};
 const DG_ORD=['done','fail','ask','ci','deploy','all'];
-/* the footer's line, by what happens when something finishes (dgDone) */
-const DG_DONE={chime:'When something finishes: chime and glow, Nova says it in a talk',speak:'When something finishes: Nova says it',
-  off:'When something finishes: nothing, the digest only'};
-/* the user's choice of what happens when something finishes: chime, speak or off (Settings > Nova, Task 7) */
-function dgDone(){const d=SET.novaDone;return d==='speak'||d==='off'?d:'chime';}
+/* what Nova tells, one choice per event (round 70 A, mockups/round70/a-one-choice-per-event.html; the user, 2026-12-13):
+   off (Nothing), chime (the chime and the glow; in a talk Nova still says it) or speak (the chime and the glow, and Nova says
+   it, also outside a talk). Each event's SET key (Settings > Nova applies them); an event never chosen follows what an
+   untouched install did: finished, failed and needs you the old single choice (SET.novaDone: chime, speak or off), CI and
+   deploys nothing, timers and reminders speak */
+const DG_TELL={done:'novaTellDone',fail:'novaTellFail',ask:'novaTellAsk',ci:'novaTellCi',time:'novaTellTime'};
+const DG_TELL_V=['off','chime','speak'];
+function dgTellMode(ev){
+  const k=DG_TELL[ev];if(!k)return 'off';
+  const v=SET[k];if(DG_TELL_V.includes(v))return v;
+  if(ev==='ci')return 'off';
+  if(ev==='time')return 'speak';
+  const d=SET.novaDone;return d==='speak'||d==='off'?d:'chime';
+}
+/* a finished Claude window's choice (the task card's footer reads it) */
+function dgDone(){return dgTellMode('done');}
+/* the ring's event to its choice: a Claude window's done, fail or ask; a project's CI or deploy; jobs have none */
+const dgEvOf=e=>e?.src==='agent'?(['done','fail','ask'].includes(e.k)?e.k:null):e?.src==='remote'?'ci':null;
+/* the footer's line: one line while the three Claude choices agree (dgTellMode) */
+const DG_DONE={chime:'chime and glow, Nova says it in a talk',speak:'chime and glow, and Nova says it',off:'nothing, the digest only'};
+function dgFootText(){
+  const d=dgTellMode('done');
+  return dgTellMode('fail')===d&&dgTellMode('ask')===d?'When Claude is done or needs you: '+DG_DONE[d]:'Claude done or waiting: one choice each in Settings > Nova';
+}
 /* a kept "HH:MM" as minutes of the day (def when it is not one) */
 function dgHm(s,def){const m=/^([01]\d|2[0-3]):([0-5]\d)$/.exec(String(s??''));return m?+m[1]*60+ +m[2]:def;}
 function dgHmText(s,def){return dgHm(s,-1)<0?def:String(s);}
@@ -327,7 +346,7 @@ function dgFillRows(xi,k){
   }
 }
 function dgFoot(b){
-  b.querySelector('.ns-dg-ft span').textContent=DG_DONE[dgDone()]||DG_DONE.chime;
+  b.querySelector('.ns-dg-ft span').textContent=dgFootText();
   const bell=b.querySelector('.ns-dg-bell'),on=SET.novaChime!==false;
   bell.classList.toggle('on',on);bell.title=on?'Chime on':'Chime off';bell.setAttribute('aria-pressed',String(on));
   bell.innerHTML=on?TIME_IC.bell:DG_IC.bellOff;
@@ -487,7 +506,9 @@ function dgQt(){
 /* the line's words for the Claude windows that finished or failed in one gather window (one event a window, its last):
    fixed words and window names only. {w: the names or '', t: the words, k: 'done' or 'fail' (the dot's color)} */
 function dgLine(batch){
-  const by=new Map();for(const e of batch)by.set(e.wid??e.id,e);
+  const cl=batch.filter(e=>e.k==='done'||e.k==='fail');
+  if(!cl.length)return dgLineOther(batch);
+  const by=new Map();for(const e of cl)by.set(e.wid??e.id,e);
   const ev=[...by.values()],nf=ev.filter(e=>e.k==='fail').length,nd=ev.length-nf,k=nf?'fail':'done';
   const t=nf?'Claude stopped on an error':'Claude finished';
   /* every window of the batch had a task that finished there (tkDoneIn): the task's words (T12), no window names */
@@ -501,28 +522,54 @@ function dgLine(batch){
   if(ev.length===2)return{w:String(ev[0].name||'')+' and '+String(ev[1].name||''),t,k};
   return{w:'',t:ev.length+(nf?' windows failed':' windows finished'),k};
 }
+/* the line for a batch with no finished or failed Claude window: a waiting question (k 'ask'), else CI and deploys that
+   ended (one a project and kind, its last; the row's own words for one) */
+function dgLineOther(batch){
+  const asks=new Map();for(const e of batch)if(e.k==='ask')asks.set(e.wid??e.id,e);
+  if(asks.size){
+    const ev=[...asks.values()],t='Claude is waiting for you';
+    if(ev.length===1)return{w:String(ev[0].name||''),t,k:'ask'};
+    if(ev.length===2)return{w:String(ev[0].name||'')+' and '+String(ev[1].name||''),t,k:'ask'};
+    return{w:'',t:ev.length+' windows are waiting for you',k:'ask'};
+  }
+  const rm=new Map();for(const e of batch)if(e.k==='ci'||e.k==='deploy')rm.set(e.k+'|'+(e.top??e.name),e);
+  const ev=[...rm.values()];
+  if(!ev.length)return{w:'',t:'',k:'done'};
+  if(ev.length===1)return{w:String(ev[0].name||''),t:dgWords(ev[0]).t,k:ev[0].k};
+  const ci=ev.filter(e=>e.k==='ci').length;
+  return{w:'',t:ci===ev.length?ev.length+' CI changes':!ci?ev.length+' deploys ended':ev.length+' CI and deploy changes',k:ci?'ci':'deploy'};
+}
 /* the green glow, once (2.4 s in CSS, the class kept 2.6 s); reduced motion: a steady ring for that time */
 function dgGlow(el){
   if(!el)return;
   el.classList.remove('qglow');void el.offsetWidth;el.classList.add('qglow');
   clearTimeout(el._qgT);el._qgT=setTimeout(()=>el.classList.remove('qglow'),2600);
 }
-/* one gather window's events: the quiet form for the Claude windows that finished or failed, then the speak-up queue
-   for every Claude event (one item a kind: its windows, each once, in the order they came) */
+/* a ring event's cue and say kind: a Claude window's done, failed or waiting; a project's ci_ok, ci_fail, deploy_ok or
+   deploy_fail (round 70 A); jobs have none */
+function dgCueKind(e){
+  if(e.src==='agent')return DG_CUE[e.k]||null;
+  if(e.src==='remote'&&(e.k==='ci'||e.k==='deploy'))return e.k+(e.ok?'_ok':'_fail');
+  return null;
+}
+/* one gather window's events: those whose event is not set to Nothing (dgTellMode) get the quiet form, then the speak-up
+   queue (one item a kind: its windows or projects, each once, in the order they came; it routes by the event's choice) */
 function dgTell(batch){
-  const mode=dgDone();if(mode==='off')return;
-  const told=batch.filter(e=>e.src==='agent'&&(e.k==='done'||e.k==='fail'));
-  if(told.length)dgQuiet(told);
+  const told=batch.filter(e=>{const ev=dgEvOf(e);return !!ev&&dgTellMode(ev)!=='off';});
+  if(!told.length)return;
+  dgQuiet(told);
   const by=new Map();
-  for(const e of batch){
-    const k=e.src==='agent'&&DG_CUE[e.k];if(!k)continue;
-    if(!by.has(k))by.set(k,new Map());by.get(k).set(e.wid??-e.id,String(e.name||''));
+  for(const e of told){
+    const k=dgCueKind(e);if(!k)continue;
+    if(!by.has(k))by.set(k,new Map());by.get(k).set(e.src==='remote'?'p:'+String(e.top??e.name):e.wid??-e.id,String(e.name||''));
   }
   for(const [kind,m] of by)dgQueue({kind,names:[...m.values()],n:m.size,win:[...m.entries()]});
 }
+/* the form: one chime (Chime and Speak alike; never with the chime off, under do not disturb or in quiet hours), the glow
+   and the line */
 function dgQuiet(batch){
   if(SET.nova===false)return;
-  const chime=dgDone()==='chime'&&!dgSilent()&&SET.novaChime!==false;
+  const chime=!dgSilent()&&SET.novaChime!==false;
   if(chime)nsChime();
   const L=dgLine(batch);
   log.info('nova','told',{how:chime?'chime':'quiet',kind:L.k,n:batch.length});
@@ -575,20 +622,25 @@ dgOnNew(({e,quiet})=>{
 
 /* ---- the speak-up queue (plan Task 6) ---- */
 const DG_Q_MAX=5,DG_Q_TTL=120000,DG_QUIET_USER=10000,DG_RETRY=1000;
-const DG_SAY_KINDS=['done','failed','waiting','reminder','timer'];
+const DG_SAY_KINDS=['done','failed','waiting','reminder','timer','ci_ok','ci_fail','deploy_ok','deploy_fail'];
 const dgAgentKind=k=>k==='done'||k==='failed'||k==='waiting';
+/* the kinds that name windows or projects (each counted once: win) */
+const dgNamedKind=k=>dgAgentKind(k)||/^(ci|deploy)_(ok|fail)$/.test(k);
+/* a queue kind to its event's choice (dgTellMode) */
+const DG_KIND_EV={done:'done',failed:'fail',waiting:'ask',ci_ok:'ci',ci_fail:'ci',deploy_ok:'ci',deploy_fail:'ci',reminder:'time',timer:'time'};
+const dgKindMode=k=>dgTellMode(DG_KIND_EV[k]);
 /* a talk the queue speaks into: the app's live talk, the demo's scripted one */
 const dgTalk=()=>IN_TAURI?!!NOVA.live:!!NOVA.demo;
-/* how an item goes outside a talk: a said line (Speak mode for Claude's events; reminders and timers always), or null */
+/* how an item goes outside a talk: a said line when its event is set to Speak, or null */
 function dgRouteOut(kind){
   if(SET.nova===false||dgSilent())return null;
-  return !dgAgentKind(kind)||dgDone()==='speak'?'say':null;
+  return dgKindMode(kind)==='speak'?'say':null;
 }
-/* how an item goes now: a cue in a talk (never in Nothing mode for Claude's events), else by the outside rules */
+/* how an item goes now: a cue in a talk (never when its event is set to Nothing), else by the outside rules */
 function dgRoute(kind){
   if(!dgTalk())return dgRouteOut(kind);
   if(SET.nova===false||dgSilent())return null;
-  return dgAgentKind(kind)&&dgDone()==='off'?null:'cue';
+  return dgKindMode(kind)==='off'?null:'cue';
 }
 /* the page's English copy of Rust's cue_line (src-tauri/src/nova_session/rules.rs; the demo's caption only): a name as
    cue_name keeps it (letters, digits, space and -_. only, runs of spaces one, 40 characters) */
@@ -606,6 +658,11 @@ function dgCueText(kind,names,n){
   if(kind==='waiting')return 'Claude is waiting for you '+place+'.';
   if(kind==='reminder')return n===1?'A reminder is due. It is on the time card.':n+' reminders are due. They are on the time card.';
   if(kind==='timer')return n===1?'A timer is up.':n+' timers are up.';
+  const whom=named?'for '+clean.join(' and '):n===1?'for 1 project':'for '+n+' projects';
+  if(kind==='ci_ok')return 'CI passed '+whom+'.';
+  if(kind==='ci_fail')return 'CI failed '+whom+'.';
+  if(kind==='deploy_ok')return 'The deploy finished '+whom+'.';
+  if(kind==='deploy_fail')return 'The deploy failed '+whom+'.';
   return '';
 }
 /* the queue's told line (fixed words and the count only). Its own message beside the quiet form's 'told': the page log
@@ -640,14 +697,15 @@ function dgReroute(it){
   if(!r){dgDrop(it);return;}
   it.route=r;it.sess=NOVA.sess;dgQPut(it);
 }
-/* something to say: {kind, names, n} (Claude's events also win: [[wid, name], ...]); only window names and fixed words */
+/* something to say: {kind, names, n} (Claude's events and CI and deploys also win: [[wid or project key, name], ...]); only
+   window or project names and fixed words */
 function dgQueue(item){
   try{
     const kind=String(item?.kind||''),n=Math.floor(+item?.n||0);
     if(!DG_SAY_KINDS.includes(kind)||n<1)return null;
     const route=dgRoute(kind);if(!route)return null;
     const it={kind,names:(Array.isArray(item.names)?item.names:[]).map(x=>String(x??'')).slice(0,2),n,at:nsClock(),sess:NOVA.sess,route,fly:false};
-    if(dgAgentKind(kind))it.win=Array.isArray(item.win)?item.win.map(w=>[w[0],String(w[1]??'')]):it.names.map((x,i)=>[-1-i,x]);
+    if(dgNamedKind(kind))it.win=Array.isArray(item.win)?item.win.map(w=>[w[0],String(w[1]??'')]):it.names.map((x,i)=>[-1-i,x]);
     if(it.win){it.n=Math.max(1,it.win.length);it.names=it.win.slice(0,2).map(w=>w[1]);}
     const q=dgQPut(it);
     dgPump();

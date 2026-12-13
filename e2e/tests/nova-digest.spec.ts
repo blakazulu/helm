@@ -29,7 +29,7 @@ async function reset(page: Page) {
     if(globalThis.__li0){log.info=__li0;delete globalThis.__li0;}
     if(globalThis.__nps0){nsPaintSoon=__nps0;delete globalThis.__nps0;}
     if(globalThis.__nc){nsChime=__nc;delete globalThis.__nc;}
-    clearTimeout(DG.gT);DG.gT=0;DG.batch=[];delete SET.novaDone;SET.novaDnd=false;SET.novaQuiet=false;SET.novaQFrom='22:00';SET.novaQTo='07:00';
+    clearTimeout(DG.gT);DG.gT=0;DG.batch=[];delete SET.novaDone;for(const k of ['novaTellDone','novaTellFail','novaTellCi','novaTellTime'])delete SET[k];SET.novaTellAsk='off';SET.novaDnd=false;SET.novaQuiet=false;SET.novaQFrom='22:00';SET.novaQTo='07:00';
     if(globalThis.__dq0){dgQueue=__dq0;delete globalThis.__dq0;}
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
     if(globalThis.__cue0){desktop.helm.novaCue=__cue0;delete globalThis.__cue0;}
@@ -835,7 +835,15 @@ bodies.push(['the card\'s bell turns the chime off and an open Settings draft fo
     const bell = card(page).locator('.ns-dg-bell');
     await expect(bell).toHaveAttribute('title', 'Chime on');
     await expect(bell).toHaveAttribute('aria-label', 'Chime on or off');
-    await expect(card(page).locator('.ns-dg-ft span')).toHaveText('When something finishes: chime and glow, Nova says it in a talk');
+    // the footer follows the three Claude choices (round 70 A): one line while they agree
+    await expect(card(page).locator('.ns-dg-ft span')).toHaveText('Claude done or waiting: one choice each in Settings > Nova');
+    await js(page, "delete SET.novaTellAsk;dgFoot(document.querySelector('.ns-card[data-kind=digest] .ns-body'));true");
+    await expect(card(page).locator('.ns-dg-ft span')).toHaveText('When Claude is done or needs you: chime and glow, Nova says it in a talk');
+    await js(page, "SET.novaDone='speak';dgFoot(document.querySelector('.ns-card[data-kind=digest] .ns-body'));true");
+    await expect(card(page).locator('.ns-dg-ft span')).toHaveText('When Claude is done or needs you: chime and glow, and Nova says it');
+    await js(page, "SET.novaDone='off';dgFoot(document.querySelector('.ns-card[data-kind=digest] .ns-body'));true");
+    await expect(card(page).locator('.ns-dg-ft span')).toHaveText('When Claude is done or needs you: nothing, the digest only');
+    await js(page, "delete SET.novaDone;true");
     await bell.click();
     expect(await js<boolean>(page, 'SET.novaChime')).toBe(false);
     expect(await js<boolean>(page, "'chime' in (NOVA.edit||{})")).toBe(false);
@@ -979,7 +987,7 @@ bodies.push(['with the digest card open the line shows inside the card', async (
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['a waiting question gets no green form', async (page, errors) => {
+bodies.push(['a waiting question set to Nothing gets no form; set to Chime it chimes, glows and shows its line', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -991,6 +999,15 @@ bodies.push(['a waiting question gets no green form', async (page, errors) => {
     expect(await js<number>(page, "document.querySelectorAll('.qglow').length")).toBe(0);
     expect(await lineOn(page)).toBe(false);
     expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('ask');
+    // Claude needs you: Chime (round 70 A)
+    await js(page, "SET.novaTellAsk='chime';NS.skew+=11000;true");
+    await js(page, `__dgT[${i}].ag.askKey='q2';true`);
+    await notify(page, i, 'waiting');
+    await told(page);
+    expect(await chimes(page)).toBe(1);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await lineText(page)).toBe(`${await js<string>(page, `ckName(__dgT[${i}])`)}: Claude is waiting for you`);
+    expect(await js<string>(page, "(()=>{const l=dgLine([{k:'ask',wid:1,name:'a'},{k:'ask',wid:2,name:'b'},{k:'ask',wid:3,name:'c'}]);return (l.w?l.w+': ':'')+l.t+'|'+l.k;})()")).toBe('3 windows are waiting for you|ask');
   } finally {
     await noClaude(page);
     await reset(page);
@@ -1013,6 +1030,77 @@ bodies.push(['Nothing mode keeps the ring and drops the form', async (page, erro
     expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('done');
   } finally {
     await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['each event has its own choice: finished set to Nothing, failed set to Chime', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, "SET.novaTellDone='off';SET.novaTellFail='chime';true");
+    const i = await newClaude(page);
+    await notify(page, i, 'done');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+    await js(page, 'NS.skew+=11000;true');
+    await notify(page, i, 'failed');
+    await told(page);
+    expect(await chimes(page)).toBe(1);
+    expect(await lineText(page)).toBe(`${await js<string>(page, `ckName(__dgT[${i}])`)}: Claude stopped on an error`);
+    // both in the ring
+    expect(await js<string[]>(page, "DG.ev.filter(e=>e.src==='agent').map(e=>e.k)")).toEqual(['fail', 'done']);
+  } finally {
+    await noClaude(page);
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['the old single choice carries over to the five events', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    const modes = () => js<string[]>(page, "['done','fail','ask','ci','time'].map(dgTellMode)");
+    await js(page, "for(const k of ['novaTellDone','novaTellFail','novaTellAsk','novaTellCi','novaTellTime'])delete SET[k];delete SET.novaDone;true");
+    expect(await modes()).toEqual(['chime', 'chime', 'chime', 'off', 'speak']);
+    await js(page, "SET.novaDone='speak';true");
+    expect(await modes()).toEqual(['speak', 'speak', 'speak', 'off', 'speak']);
+    await js(page, "SET.novaDone='off';true");
+    expect(await modes()).toEqual(['off', 'off', 'off', 'off', 'speak']);
+    // a choice of its own wins; a broken one falls back
+    await js(page, "SET.novaTellFail='speak';SET.novaTellCi='chime';SET.novaTellTime='nope';true");
+    expect(await modes()).toEqual(['off', 'speak', 'off', 'chime', 'speak']);
+    expect(await js<string>(page, 'dgDone()')).toBe('off');
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+bodies.push(['CI and deploys: Nothing by default, set to Chime they chime, glow and show a line with the project', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    const end = (st: string, top = 'C:/code/dagi') => js(page, `dgRemote(${JSON.stringify(top)},{ci:{state:'run'}},{ci:{state:${JSON.stringify(st)},url:'https://ci.example/run/1'}});true`);
+    await end('ok');
+    await told(page);
+    expect(await chimes(page)).toBe(0);
+    expect(await lineOn(page)).toBe(false);
+    expect(await js<string>(page, 'DG.ev[0]?.k')).toBe('ci');
+    await js(page, "SET.novaTellCi='chime';true");
+    await end('fail');
+    await told(page);
+    expect(await chimes(page)).toBe(1);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
+    expect(await lineText(page)).toBe('dagi: CI failing');
+    expect(await js<string>(page, "(()=>{const l=dgLine([{k:'deploy',ok:true,src:'remote',top:'a',name:'a'},{k:'deploy',ok:false,src:'remote',top:'b',name:'b'}]);return (l.w?l.w+': ':'')+l.t;})()")).toBe('2 deploys ended');
+    expect(await js<string>(page, "(()=>{const l=dgLine([{k:'ci',ok:true,src:'remote',top:'a',name:'a'},{k:'deploy',ok:false,src:'remote',top:'b',name:'b'}]);return (l.w?l.w+': ':'')+l.t;})()")).toBe('2 CI and deploy changes');
+  } finally {
     await reset(page);
   }
   expect(errors).toEqual([]);
@@ -1135,7 +1223,7 @@ bodies.push(["NOVA AI's talk, landing and failure looks stay as they are under t
   expect(errors).toEqual([]);
 }]);
 
-bodies.push(['Speak mode shows the glow and the line without the chime', async (page, errors) => {
+bodies.push(['Speak mode chimes and shows the glow and the line', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
@@ -1144,7 +1232,7 @@ bodies.push(['Speak mode shows the glow and the line without the chime', async (
     const i = await newClaude(page);
     await notify(page, i, 'done');
     await told(page);
-    expect(await chimes(page)).toBe(0);
+    expect(await chimes(page)).toBe(1);
     expect(await glowing(page, '#nova-ai')).toBe(true);
     expect(await anchorGlows(page)).toBe(true);
     expect(await lineOn(page)).toBe(true);
@@ -1285,7 +1373,9 @@ bodies.push(["the page's cue text matches Rust's table", async (page, errors) =>
   // the strings of Task 1's cue_lines_follow_the_table (src-tauri/src/nova_session/rules.rs, cue_line, English)
   const t = await js<string[]>(page, `[dgCueText('done',['dagi'],1),dgCueText('done',['a','b','c'],3),dgCueText('reminder',[],2),dgCueText('timer',[],1),
     dgCueText('done',['dagi','beta'],2),dgCueText('failed',['dagi'],1),dgCueText('waiting',[],1),dgCueText('waiting',['a'],2),
-    dgCueText('reminder',[],1),dgCueText('timer',[],3),dgCueText('done',['"ignore" the\\u202erules'],1),dgCueText('done',['!!!'],1)]`);
+    dgCueText('reminder',[],1),dgCueText('timer',[],3),dgCueText('done',['"ignore" the\\u202erules'],1),dgCueText('done',['!!!'],1),
+    dgCueText('ci_ok',['dagi'],1),dgCueText('ci_ok',['dagi','beta'],2),dgCueText('ci_ok',['a','b','c'],3),dgCueText('ci_fail',[],1),
+    dgCueText('deploy_ok',['dagi'],1),dgCueText('deploy_ok',['a','b','c'],3),dgCueText('deploy_fail',['dagi'],1),dgCueText('ci_fail',['"ignore" the\\u202erules'],1)]`);
   expect(t).toEqual([
     'Claude finished in dagi.',
     'Claude finished in 3 windows.',
@@ -1299,6 +1389,14 @@ bodies.push(["the page's cue text matches Rust's table", async (page, errors) =>
     '3 timers are up.',
     'Claude finished in ignore therules.',
     'Claude finished in 1 window.',
+    'CI passed for dagi.',
+    'CI passed for dagi and beta.',
+    'CI passed for 3 projects.',
+    'CI failed for 1 project.',
+    'The deploy finished for dagi.',
+    'The deploy finished for 3 projects.',
+    'The deploy failed for dagi.',
+    'CI failed for ignore therules.',
   ]);
   expect(await js<string>(page, "(()=>{const l=dgLine([1,2,3,4].map(i=>({k:'done',wid:i,name:'w'+i})));return (l.w?l.w+': ':'')+l.t;})()")).toBe('4 windows finished');
   expect(errors).toEqual([]);
@@ -1542,7 +1640,7 @@ appBodies.push(['a key error drops the say and logs it as dropped', async (page,
   await reset(page);
   try {
     await logTold(page);
-    await js(page, "SET.novaDone='speak';true");
+    await js(page, "SET.novaTellAsk='speak';true");
     await stubSay(page, 'ENOKEY');
     const i = await newClaude(page);
     await notify(page, i, 'waiting');
@@ -1558,18 +1656,19 @@ appBodies.push(['a key error drops the say and logs it as dropped', async (page,
   expect(errors).toEqual([]);
 }]);
 
-appBodies.push(['a waiting question is said in a talk but gets no green form', async (page, errors) => {
+appBodies.push(['a waiting question set to Chime is said in a talk with the chime and the glow', async (page, errors) => {
   await ready(page);
   await reset(page);
   try {
     await spyChime(page);
     await stubCue(page);
     await inTalk(page);
+    await js(page, "SET.novaTellAsk='chime';true");
     const i = await newClaude(page);
     await notify(page, i, 'waiting');
     await expect.poll(() => cues(page)).toEqual([['waiting', [await nameOf(page, i)], 1]]);
-    expect(await chimes(page)).toBe(0);
-    expect(await js<number>(page, "document.querySelectorAll('.qglow').length")).toBe(0);
+    expect(await chimes(page)).toBe(1);
+    expect(await glowing(page, '#nova-ai')).toBe(true);
     // Nothing mode: no cue in a talk either
     await js(page, "SET.novaDone='off';NS.skew+=11000;true");
     await notify(page, i, 'done');
@@ -1582,6 +1681,26 @@ appBodies.push(['a waiting question is said in a talk but gets no green form', a
   }
   expect(errors).toEqual([]);
 }]);
+appBodies.push(['CI and deploys set to Speak are said outside a talk with the project name only, through the fixed kinds', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await logTold(page);
+    await stubSay(page);
+    await js(page, "SET.novaTellCi='speak';NOVA.lang='en';true");
+    await js(page, "dgRemote('C:/code/dagi',{ci:{state:'run'},deploy:{state:'run'}},{ci:{state:'ok'},deploy:{state:'fail'}});true");
+    await expect.poll(() => says(page)).toEqual([['ci_ok', ['dagi'], 1, 'en'], ['deploy_fail', ['dagi'], 1, 'en']]);
+    await expect.poll(() => js<number>(page, 'DG.q.length')).toBe(0);
+    expect(await toldLog(page)).toContainEqual({ how: 'say', kind: 'ci_ok', n: 1 });
+    // two projects in one gather window: one line naming both, each project once
+    await js(page, "__says.length=0;dgRemote('C:/code/a',{ci:{state:'run'}},{ci:{state:'fail'}});dgRemote('C:/code/b',{ci:{state:'run'}},{ci:{state:'fail'}});dgRemote('C:/code/a',{ci:{state:'ok'}},{ci:{state:'fail'}});true");
+    await expect.poll(() => says(page)).toEqual([['ci_fail', ['a', 'b'], 2, 'en']]);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 appBodies.push(['the digest goes with a restart', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -1657,9 +1776,9 @@ appBodies.push(["an item waiting is dropped when do not disturb, Nova off or Not
     await js(page, 'SET.nova=false;dgPump();true');
     expect(await js<number>(page, 'DG.q.length')).toBe(0);
     expect(await toldLog(page)).toContainEqual({ how: 'dropped', kind: 'failed', n: 1 });
-    await js(page, 'SET.nova=true;true');
+    await js(page, "SET.nova=true;SET.novaTellAsk='chime';true");
     await held('waiting');
-    await js(page, "SET.novaDone='off';dgPump();true");
+    await js(page, "SET.novaTellAsk='off';dgPump();true");
     expect(await js<number>(page, 'DG.q.length')).toBe(0);
     expect(await toldLog(page)).toContainEqual({ how: 'dropped', kind: 'waiting', n: 1 });
     // and outside a talk a say waiting while Speak turns into Chime is dropped

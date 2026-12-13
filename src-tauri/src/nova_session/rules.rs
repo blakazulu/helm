@@ -162,10 +162,11 @@ pub(super) fn cue_name(s: &str) -> Option<String> {
     (!cut.is_empty()).then(|| cut.to_string())
 }
 
-/// A cue's sentence from the fixed table: `kind` is `done`, `failed`, `waiting`, `reminder` or
-/// `timer`, `n` how many (windows, reminders or timers), `names` the windows' names (cleaned by
-/// `cue_name`, at most 2 used). One or two windows with as many clean names are named; else the
-/// count. `lang` `he` is Hebrew, anything else English. An unknown kind or `n` 0 is
+/// A cue's sentence from the fixed table: `kind` is `done`, `failed`, `waiting`, `reminder`,
+/// `timer`, or (round 70 A) `ci_ok`, `ci_fail`, `deploy_ok` or `deploy_fail` (a project's CI or
+/// deploy that ended), `n` how many (windows, reminders, timers or projects), `names` the
+/// windows' or projects' names (cleaned by `cue_name`, at most 2 used). One or two with as many
+/// clean names are named; else the count. `lang` `he` is Hebrew, anything else English. An unknown kind or `n` 0 is
 /// `EINVAL: unknown cue`. No free text ever reaches Gemini through it.
 pub fn cue_line(kind: &str, names: &[String], n: u32, lang: &str) -> Result<String, String> {
     let bad = || Err("EINVAL: unknown cue".to_string());
@@ -188,7 +189,28 @@ pub fn cue_line(kind: &str, names: &[String], n: u32, lang: &str) -> Result<Stri
             (true, _, _) => format!("ב-{n} חלונות"),
         }
     };
+    // for whom (CI and deploys): "for dagi", "for dagi and beta", "for 3 projects"
+    let whom = || -> String {
+        match (he, named, clean.as_slice()) {
+            (false, true, [a]) => format!("for {a}"),
+            (false, true, [a, b]) => format!("for {a} and {b}"),
+            (false, _, _) if n == 1 => "for 1 project".to_string(),
+            (false, _, _) => format!("for {n} projects"),
+            (true, true, [a]) => format!("עבור {a}"),
+            (true, true, [a, b]) => format!("עבור {a} ועבור {b}"),
+            (true, _, _) if n == 1 => "עבור פרויקט אחד".to_string(),
+            (true, _, _) => format!("עבור {n} פרויקטים"),
+        }
+    };
     let line = match (kind, he) {
+        ("ci_ok", false) => format!("CI passed {}.", whom()),
+        ("ci_fail", false) => format!("CI failed {}.", whom()),
+        ("deploy_ok", false) => format!("The deploy finished {}.", whom()),
+        ("deploy_fail", false) => format!("The deploy failed {}.", whom()),
+        ("ci_ok", true) => format!("ה-CI עבר {}.", whom()),
+        ("ci_fail", true) => format!("ה-CI נכשל {}.", whom()),
+        ("deploy_ok", true) => format!("הפריסה הסתיימה {}.", whom()),
+        ("deploy_fail", true) => format!("הפריסה נכשלה {}.", whom()),
         ("done", false) => format!("Claude finished {}.", place()),
         ("failed", false) => format!("Claude stopped on an error {}.", place()),
         ("waiting", false) => format!("Claude is waiting for you {}.", place()),

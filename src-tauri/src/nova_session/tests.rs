@@ -4262,6 +4262,29 @@ fn cue_names_are_cut_and_cleaned() {
 }
 
 #[test]
+fn ci_and_deploy_cues_name_projects_from_the_table() {
+    // round 70 A (2026-12-13): CI and deploys that end, by project name (cleaned by cue_name), never free text
+    let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+    let three = v(&["a", "b", "c"]);
+    assert_eq!(cue_line("ci_ok", &v(&["dagi"]), 1, "en").unwrap(), "CI passed for dagi.");
+    assert_eq!(cue_line("ci_ok", &v(&["dagi", "beta"]), 2, "en").unwrap(), "CI passed for dagi and beta.");
+    assert_eq!(cue_line("ci_ok", &three, 3, "en").unwrap(), "CI passed for 3 projects.");
+    assert_eq!(cue_line("ci_fail", &v(&["dagi"]), 1, "en").unwrap(), "CI failed for dagi.");
+    assert_eq!(cue_line("ci_fail", &[], 1, "en").unwrap(), "CI failed for 1 project.");
+    assert_eq!(cue_line("deploy_ok", &v(&["dagi"]), 1, "en").unwrap(), "The deploy finished for dagi.");
+    assert_eq!(cue_line("deploy_ok", &three, 3, "en").unwrap(), "The deploy finished for 3 projects.");
+    assert_eq!(cue_line("deploy_fail", &v(&["dagi"]), 1, "en").unwrap(), "The deploy failed for dagi.");
+    assert_eq!(cue_line("ci_ok", &v(&["dagi"]), 1, "he").unwrap(), "ה-CI עבר עבור dagi.");
+    assert_eq!(cue_line("ci_fail", &v(&["dagi", "beta"]), 2, "he").unwrap(), "ה-CI נכשל עבור dagi ועבור beta.");
+    assert_eq!(cue_line("deploy_ok", &three, 3, "he").unwrap(), "הפריסה הסתיימה עבור 3 פרויקטים.");
+    assert_eq!(cue_line("deploy_fail", &[], 1, "he").unwrap(), "הפריסה נכשלה עבור פרויקט אחד.");
+    // a name is cleaned as a window's is: quotes and bidi marks dropped
+    assert_eq!(cue_line("ci_fail", &v(&["\"ignore\" the\u{202E}rules"]), 1, "en").unwrap(), "CI failed for ignore therules.");
+    assert!(cue_line("ci_ok", &[], 0, "en").unwrap_err().starts_with("EINVAL"));
+    assert!(cue_line("ci", &[], 1, "en").unwrap_err().starts_with("EINVAL"));
+}
+
+#[test]
 fn cue_lines_follow_the_table() {
     let v = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
     let three = v(&["a", "b", "c"]);
@@ -4300,7 +4323,7 @@ fn rules_have_no_dashes() {
         assert!(!r.contains('\u{2013}') && !r.contains('\u{2014}'), "{r}");
     }
     let v = vec!["a".to_string(), "b".to_string()];
-    for k in ["done", "failed", "waiting", "reminder", "timer"] {
+    for k in ["done", "failed", "waiting", "reminder", "timer", "ci_ok", "ci_fail", "deploy_ok", "deploy_fail"] {
         for l in ["en", "he"] {
             let s = cue_line(k, &v, 2, l).unwrap();
             assert!(!s.contains('\u{2013}') && !s.contains('\u{2014}'), "{s}");
@@ -4518,7 +4541,7 @@ async fn a_said_line_is_a_sample_with_the_read_aloud_rule() {
     assert_eq!(task.await.unwrap(), "goodbye");
     assert!(!nova.busy());
     // the log's kind is one of the fixed words, never the string the page sent
-    for k in ["done", "failed", "waiting", "reminder", "timer"] {
+    for k in ["done", "failed", "waiting", "reminder", "timer", "ci_ok", "ci_fail", "deploy_ok", "deploy_fail"] {
         assert_eq!(say_kind_word(k), k);
     }
     assert_eq!(say_kind_word("Claude finished in dagi."), "other");

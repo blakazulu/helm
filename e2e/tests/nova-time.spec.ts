@@ -26,7 +26,7 @@ async function reset(page: Page) {
     if(window.__nc){nsChime=window.__nc;delete window.__nc;}
     if(window.__on){desktop.helm.notify=window.__on;delete window.__on;}
     if(Object.hasOwn(document,'hasFocus'))delete document.hasFocus;
-    SET.novaChime=true;SET.novaDnd=false;SET.novaQuiet=false;SET.notify=true;SET.notifyText=false;
+    SET.novaChime=true;SET.novaDnd=false;SET.novaQuiet=false;SET.notify=true;SET.notifyText=false;delete SET.novaTellTime;
     DG.q.length=0;clearTimeout(DG.qT);DG.qT=0;
     if(window.__cue0){desktop.helm.novaCue=window.__cue0;delete window.__cue0;}
     if(window.__say0){desktop.helm.novaSay=window.__say0;delete window.__say0;}
@@ -403,6 +403,34 @@ bodies.push(["do not disturb also silences the time card's chime", async (page, 
   expect(errors).toEqual([]);
 }]);
 
+bodies.push(['timers and reminders set to Nothing keep the card and the dot, with no chime and no voice; Chime only chimes', async (page, errors) => {
+  // round 70 A (the user, 2026-12-13): Timers and reminders has its own choice, Speak by default (as before)
+  await ready(page);
+  await reset(page);
+  try {
+    expect(await js<string>(page, "dgTellMode('time')")).toBe('speak');
+    await spyChime(page);
+    await js(page, "SET.novaTellTime='off';window.__dq=[];window.__dq0=dgQueue;dgQueue=x=>{const r=window.__dq0(x);__dq.push([x.kind,r?r.route:null]);return r;};true");
+    await show(page, { remind: 'Hush', in_minutes: 1 });
+    await js(page, 'NS.skew=61000;timeCatchUp(false);true');
+    expect(await js<string>(page, 'TIME.rem[0].st')).toBe('due');
+    await expect(page.locator(CHIP)).toHaveCount(1);
+    expect(await js<number>(page, 'window.__ch')).toBe(0);
+    expect(await js<any[]>(page, '__dq')).toEqual([['reminder', null]]);
+    expect(await js<number>(page, 'DG.q.length')).toBe(0);
+    // Chime: the chime, and outside a talk nothing is said
+    await js(page, "SET.novaTellTime='chime';__dq.length=0;true");
+    await show(page, { remind: 'Ding', in_minutes: 1 });
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);true');
+    expect(await js<number>(page, 'window.__ch')).toBe(1);
+    expect(await js<any[]>(page, '__dq')).toEqual([['reminder', null]]);
+  } finally {
+    await js(page, 'if(window.__dq0){dgQueue=window.__dq0;delete window.__dq0;}true');
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
 bodies.push(['a broken saved time starts empty', async (page, errors) => {
   await ready(page);
   await reset(page);
@@ -623,6 +651,36 @@ appBodies.push(['a due reminder is said in a talk and outside one', async (page,
     await js(page, `store.set(TIME_KEY,{timers:[],rem:[{id:'r1',text:'Late',at:${now - 12 * 60e3},st:'later'},{id:'r2',text:'Fresh',at:${now - 5 * 60e3},st:'later'}],seq:2});timeLoad();true`);
     expect(await js<string[]>(page, 'TIME.rem.map(r=>r.id+":"+r.st)')).toEqual(['r1:due', 'r2:due']);
     await expect.poll(() => js<any[]>(page, '__says')).toEqual([['reminder', [], 1, 'en']]);
+  } finally {
+    await reset(page);
+  }
+  expect(errors).toEqual([]);
+}]);
+
+appBodies.push(['timers set to Chime are said in a talk only; Nothing is not said at all', async (page, errors) => {
+  await ready(page);
+  await reset(page);
+  try {
+    await spyChime(page);
+    await js(page, `window.__cues=[];window.__says=[];window.__cue0=desktop.helm.novaCue;window.__say0=desktop.helm.novaSay;
+      desktop.helm.novaCue=(k,names,n)=>{__cues.push([k,names,n]);return Promise.resolve('sent');};
+      desktop.helm.novaSay=(k,names,n,l)=>{__says.push([k,names,n,l]);return Promise.resolve('said');};
+      window.__inTalk={lang:NOVA.lang};NOVA.live=true;NOVA.state='listening';NOVA.heardAt=0;NOVA.wakeWait=false;NOVA.lang='en';SET.novaTellTime='chime';true`);
+    expect((await show(page, { minutes: 1, label: 'tea' })).ok).toBe(true);
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);true');
+    await expect.poll(() => js<any[]>(page, '__cues')).toEqual([['timer', [], 1]]);
+    // no talk: the chime only
+    await js(page, "NOVA.live=false;NOVA.state='resting';true");
+    expect((await show(page, { minutes: 1, label: 'tea' })).ok).toBe(true);
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);dgPump();true');
+    expect(await js<number>(page, 'window.__ch')).toBe(2);
+    expect(await js<any[]>(page, '__says')).toEqual([]);
+    // Nothing: no cue even in a talk
+    await js(page, "SET.novaTellTime='off';NOVA.live=true;NOVA.state='listening';__cues.length=0;true");
+    expect((await show(page, { minutes: 1, label: 'tea' })).ok).toBe(true);
+    await js(page, 'NS.skew+=61000;timeCatchUp(false);dgPump();true');
+    expect(await js<any[]>(page, '__cues')).toEqual([]);
+    expect(await js<number>(page, 'window.__ch')).toBe(2);
   } finally {
     await reset(page);
   }

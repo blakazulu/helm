@@ -324,7 +324,7 @@ impl MissGuard {
     }
 }
 
-/// A said line's kind for the log (`nova_say`): one of the five fixed words, never the string
+/// A said line's kind for the log (`nova_say`): one of the nine fixed words, never the string
 /// the page sent (`other` when it is none of them).
 pub fn say_kind_word(kind: &str) -> &'static str {
     match kind {
@@ -333,6 +333,10 @@ pub fn say_kind_word(kind: &str) -> &'static str {
         "waiting" => "waiting",
         "reminder" => "reminder",
         "timer" => "timer",
+        "ci_ok" => "ci_ok",
+        "ci_fail" => "ci_fail",
+        "deploy_ok" => "deploy_ok",
+        "deploy_fail" => "deploy_fail",
         _ => "other",
     }
 }

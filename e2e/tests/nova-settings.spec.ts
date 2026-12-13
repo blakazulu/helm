@@ -265,7 +265,10 @@ const tellFold = (page: Page) => page.locator('.prefs [data-nv-fold=tell]');
 const tellSel = (page: Page, k: string) => page.locator(`.prefs select[data-nv-sel="${k}"]`);
 /** The tell me settings back to their defaults, saved. */
 const tellReset = (page: Page) =>
-  js(page, "Object.assign(SET,{novaDone:'chime',novaChime:true,novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00'});store.set('canvas-terminal-settings',SET);true");
+  js(page, "for(const k of ['novaTellDone','novaTellFail','novaTellAsk','novaTellCi','novaTellTime'])delete SET[k];Object.assign(SET,{novaDone:'chime',novaChime:true,novaDnd:false,novaQuiet:false,novaQFrom:'22:00',novaQTo:'07:00'});store.set('canvas-terminal-settings',SET);true");
+/** Round 70 A: an event's segmented choice (Nothing, Chime, Speak). */
+const seg = (page: Page, k: string, v: string) => page.locator(`.prefs [data-nv-tell="${k}"][data-v="${v}"]`);
+const segOn = (page: Page, k: string) => js<string>(page, `document.querySelector('.prefs [data-nv-tell="${k}"][aria-pressed=true]')?.dataset.v||''`);
 const toastNow = (page: Page) => js<string>(page, "document.querySelector('#toast')?.classList.contains('on')?document.querySelector('#toast').textContent:''");
 
 bodies.push(['Settings > Nova has the tell me fold with its rows and summary', async (page, errors) => {
@@ -275,22 +278,30 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
     // after On the board, folded, with its summary
     expect(await js<string[]>(page, "[...document.querySelectorAll('.prefs .nv-low [data-nv-fold]')].map(e=>e.dataset.nvFold)")).toEqual(['listen', 'board', 'tell']);
     await expect(tellFold(page).locator('.ft')).toHaveText('Tell me when it is done');
-    await expect(tellFold(page).locator('[data-nv-sum=tell]')).toHaveText('Chime and glow');
+    const DEF = 'Speak: timers and reminders. Chime: finished, failed, needs you';
+    await expect(tellFold(page).locator('[data-nv-sum=tell]')).toHaveText(DEF);
     await js(page, "novaFoldGo('tell');true");
     await expect(tellFold(page)).toHaveClass(/\bopen\b/);
-    // the rows and their words
-    const labels = await js<string[]>(page, "[...document.querySelectorAll('.prefs [data-nv-fold=tell] [data-nv-row]')].map(r=>r.dataset.nvRow+':'+r.querySelector('.lb').firstChild.textContent)");
-    expect(labels).toEqual(['done:When a Claude session finishes', 'chime:Chime', 'dnd:Do not disturb', 'quiet:Quiet hours', 'qfrom:From', 'qto:To']);
+    // round 70 A (the user, 2026-12-13): one choice per event, then the chime, do not disturb and quiet hours
+    const rows = await js<string[]>(page, "[...document.querySelectorAll('.prefs [data-nv-fold=tell] [data-nv-row]')].map(r=>r.dataset.nvRow+':'+(r.querySelector('.nv-ev')||r.querySelector('.lb').firstChild).textContent)");
+    expect(rows).toEqual(['tellDone:Claude finished', 'tellFail:Claude failed', 'tellAsk:Claude needs you', 'tellCi:CI and deploys', 'tellTime:Timers and reminders',
+      'chime:Chime', 'dnd:Do not disturb', 'quiet:Quiet hours', 'qfrom:From', 'qto:To']);
     const fold = tellFold(page);
-    await expect(fold.locator('[data-nv-row=done] small')).toHaveText('In a talk Nova says it, unless this is Nothing. Speak outside a talk uses one Gemini request each time.');
-    await expect(fold.locator('[data-nv-row=chime] small')).toHaveText('For timers, reminders and finished sessions');
+    await expect(fold.locator('.nv-sec').first()).toHaveText('What Nova tells you');
+    const subs = await js<string[]>(page, "['tellDone','tellFail','tellAsk','tellCi','tellTime'].map(k=>document.querySelector(`.prefs [data-nv-row=${k}] small`).textContent)");
+    expect(subs).toEqual(['A Claude window is done with its turn.', 'A Claude window stopped on an error.', 'It asks a question or wants your approval.', 'A check or a deploy of a project ends.', 'One of yours comes due.']);
+    const dots = await js<string[]>(page, "['tellDone','tellFail','tellAsk','tellCi','tellTime'].map(k=>document.querySelector(`.prefs [data-nv-row=${k}] .nv-evd`).style.getPropertyValue('--c'))");
+    expect(dots).toEqual(['var(--green)', 'var(--red)', 'var(--orange)', 'var(--blue)', 'var(--yellow)']);
+    // each event: Nothing, Chime, Speak, the one in use pressed (an untouched install: finished, failed and needs you as the old choice)
+    expect(await js<string[]>(page, "[...document.querySelectorAll('.prefs [data-nv-row=tellDone] [data-nv-tell]')].map(b=>b.dataset.v+':'+b.textContent)")).toEqual(['off:Nothing', 'chime:Chime', 'speak:Speak']);
+    await expect(fold.locator('[data-nv-row=tellDone] .nv-seg')).toHaveAttribute('aria-label', 'Claude finished');
+    expect([await segOn(page, 'tellDone'), await segOn(page, 'tellFail'), await segOn(page, 'tellAsk'), await segOn(page, 'tellCi'), await segOn(page, 'tellTime')]).toEqual(['chime', 'chime', 'chime', 'off', 'speak']);
+    await expect(fold.locator('.nv-note').first()).toHaveText('Chime: a sound and a glow. Speak: the chime, and Nova says it. Everything still shows in While you were away.');
+    await expect(fold).toContainText('Speak outside a talk uses one Gemini request each time.');
+    await expect(fold.locator('[data-nv-row=chime] small')).toHaveText('Turns every chime on or off');
     await expect(fold.locator('[data-nv-row=dnd] small')).toHaveText('No chime and no voice. The glow and the digest stay.');
     await expect(fold.locator('[data-nv-row=quiet] small')).toHaveText('No chime and no voice between these times.');
-    // due timers and reminders are said aloud outside a talk too, one Gemini request each time
-    await expect(fold).toContainText('Outside a talk each time uses one Gemini request.');
-    // the choices; the chime row carries its key
-    expect(await tellSel(page, 'done').evaluate((s: HTMLSelectElement) => [...s.options].map((o) => o.value + ':' + o.textContent))).toEqual(['chime:Chime and glow', 'speak:Speak', 'off:Nothing']);
-    await expect(tellSel(page, 'done')).toHaveAttribute('aria-label', 'When a Claude session finishes');
+    // the chime row carries its key
     await expect(fold.locator('[data-nv-row=chime] .lb')).toHaveAttribute('data-key', 'nova.chime');
     const times = await tellSel(page, 'qfrom').evaluate((s: HTMLSelectElement) => [...s.options].map((o) => o.value));
     expect(times.length).toBe(48);
@@ -306,18 +317,23 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
     await expect(page.locator('.prefs [data-sw=novaQuiet]')).toHaveAttribute('aria-checked', 'true');
     await expect(tellSel(page, 'qfrom')).toBeEnabled();
     expect(await js(page, 'SET.novaQuiet')).toBe(false);
-    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Chime and glow, quiet 22:00 to 07:00');
+    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText(DEF + '. Quiet 22:00 to 07:00');
     await expect(page.locator('.prefs [data-nv-dot=tell]')).toHaveClass(/\bhas\b/);
     await expect(fold.locator('[data-nv-row=quiet] [data-nv-mk]')).toHaveText('Not applied yet');
     await page.locator('.prefs [data-sw=novaDnd]').click();
-    await tellSel(page, 'done').selectOption('speak');
-    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Speak, do not disturb, quiet 22:00 to 07:00');
-    expect(await js<string[]>(page, 'novaChanged()')).toEqual(['done', 'dnd', 'quiet']);
-    // the Apply bar: a colon after the Finished label
-    await expect(page.locator('.prefs .nv-ab [data-nv-abs]')).toHaveText('When a Claude session finishes: speak, Do not disturb on, Quiet hours on');
+    await seg(page, 'tellDone', 'speak').click();
+    await seg(page, 'tellCi', 'chime').click();
+    await expect(seg(page, 'tellDone', 'speak')).toHaveAttribute('aria-pressed', 'true');
+    await expect(seg(page, 'tellDone', 'chime')).toHaveAttribute('aria-pressed', 'false');
+    await expect(fold.locator('[data-nv-row=tellDone] [data-nv-mk]')).toHaveText('Not applied yet');
+    expect(await js(page, "dgTellMode('done')")).toBe('chime');
+    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Speak: finished, timers and reminders. Chime: failed, needs you, CI and deploys. Do not disturb. Quiet 22:00 to 07:00');
+    expect(await js<string[]>(page, 'novaChanged()')).toEqual(['tellDone', 'tellCi', 'dnd', 'quiet']);
+    // the Apply bar: a colon after an event's label
+    await expect(page.locator('.prefs .nv-ab [data-nv-abs]')).toHaveText('Claude finished: speak, CI and deploys: chime, Do not disturb on, Quiet hours on');
     // From and To the same: never quiet, and the summary says so
     await tellSel(page, 'qto').selectOption('22:00');
-    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Speak, do not disturb, quiet hours off (same times)');
+    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Speak: finished, timers and reminders. Chime: failed, needs you, CI and deploys. Do not disturb. Quiet hours off (same times)');
     await tellSel(page, 'qto').selectOption('07:00');
     // the chime switch is a draft too
     await page.locator('.prefs [data-sw=novaChime]').click();
@@ -325,7 +341,8 @@ bodies.push(['Settings > Nova has the tell me fold with its rows and summary', a
     expect(await js(page, 'SET.novaChime')).toBe(true);
     // Discard puts them back
     await page.locator('.prefs [data-act=nova-discard]').click();
-    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText('Chime and glow');
+    await expect(fold.locator('[data-nv-sum=tell]')).toHaveText(DEF);
+    expect(await segOn(page, 'tellDone')).toBe('chime');
     await expect(tellSel(page, 'qfrom')).toBeDisabled();
     expect(await js<string>(page, "document.querySelector('.prefs [data-nv-fold=tell]').textContent")).not.toMatch(/[–—\u{1F300}-\u{1FAFF}]/u);
   } finally {
@@ -748,24 +765,25 @@ test.describe('Settings > Nova, one page with Apply (app)', { tag: ['@nova', '@s
     await body(app.page, app.consoleErrors, 'app');
   });
 
-  test('the mode applies with the draft and stays after a restart', async ({ app }) => {
+  test('the choices apply with the draft and stay after a restart', async ({ app }) => {
     const { page } = app;
     await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI'), { timeout: 30_000 }).toBe(true);
     await tellReset(page);
     try {
       await openNova(page);
       await js(page, "novaFoldGo('tell');true");
-      await tellSel(page, 'done').selectOption('speak');
-      expect(await js(page, 'SET.novaDone')).toBe('chime');
-      expect(await js(page, 'dgDone()')).toBe('chime');
+      await seg(page, 'tellDone', 'speak').click();
+      await seg(page, 'tellAsk', 'off').click();
+      await seg(page, 'tellTime', 'chime').click();
+      expect(await js(page, "dgTellMode('done')")).toBe('chime');
       await page.locator('.prefs [data-act=nova-apply]').click();
       await expect(bar(page).locator('[data-nv-abt]')).toHaveText('Applied');
-      expect(await js(page, 'dgDone()')).toBe('speak');
+      expect(await js(page, "['done','fail','ask','ci','time'].map(dgTellMode)")).toEqual(['speak', 'chime', 'off', 'off', 'chime']);
       await js(page, 'closePrefs(true);true');
       await page.reload({ waitUntil: 'load' });
-      await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof dgDone==="function"'), { timeout: 30_000 }).toBe(true);
-      expect(await js(page, 'SET.novaDone')).toBe('speak');
-      expect(await js(page, 'dgDone()')).toBe('speak');
+      await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof dgTellMode==="function"'), { timeout: 30_000 }).toBe(true);
+      expect(await js(page, '[SET.novaTellDone,SET.novaTellAsk,SET.novaTellTime]')).toEqual(['speak', 'off', 'chime']);
+      expect(await js(page, "['done','fail','ask','ci','time'].map(dgTellMode)")).toEqual(['speak', 'chime', 'off', 'off', 'chime']);
     } finally {
       await tellReset(page);
     }

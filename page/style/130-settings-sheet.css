@@ -205,6 +205,17 @@ html:not(.tauri) .side-head .icon-btn{width:calc(26px*var(--k));height:calc(26px
 .nv-low{display:grid;grid-template-columns:1fr 1fr;gap:10px;grid-auto-flow:row dense}
 .nv-low .nv-fg.open{grid-column:1/-1}
 .nv-fb .pf-card{background:rgba(0,0,0,.14);margin-top:0}
+/* Tell me when it is done: one choice per event (round 70 A, mockups/round70/a-one-choice-per-event.html) */
+.nv-sec{margin:4px 0 6px;font-weight:700;font-size:calc(12.5px*var(--k))}
+.nv-fb .nv-sec+.pf-card{margin-top:0}
+.nv-ev{display:flex;align-items:center;gap:10px}
+.nv-evd{width:8px;height:8px;border-radius:50%;flex:none;background:var(--c)}
+.pf-row .lb small.nv-evs{margin-left:18px}
+.nv-seg{display:inline-flex;flex:none;padding:2px;gap:2px;border-radius:9px;background:rgba(0,0,0,.3)}
+.nv-seg button{border:0;background:transparent;border-radius:7px;padding:0 12px;height:calc(23px*var(--k));font-size:calc(11.5px*var(--k));color:var(--dim);cursor:pointer}
+.nv-seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#fff}
+.prefs .nv-seg button:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.nv-note{color:var(--faint);font-size:calc(11px*var(--k));margin:10px 2px}
 /* Settings > Nova API (round 69 E, mockups/round69/e-nova-api-section.html): plain titled cards with a hint at the title's
    end; the cards look as they did inside Nova's folds */
 .na .pf-card-t{display:flex;align-items:center;gap:8px;margin:16px 2px 6px}

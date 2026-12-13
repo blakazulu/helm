@@ -7,7 +7,7 @@
    One setTimeout to the soonest moment drives the due logic (timeArm, re-armed on every change, visibilitychange and
    focus, so sleep or a throttled page never loses one; timeCatchUp marks all that is due by then, once); a 1 s paint
    (timePaint) runs only while a timer runs and the page is visible. Due (timeDue): the chip pings with its due dot,
-   an open card gets the fresh ring, a short chime (nsChime, SET.novaChime; none under do not disturb or quiet hours, dgSilent), and while Helm is out of sight a Windows
+   an open card gets the fresh ring, a short chime (nsChime, SET.novaChime; none under do not disturb or quiet hours, dgSilent, or with Timers and reminders set to Nothing, dgTellMode), and while Helm is out of sight a Windows
    notification in the app (the demo toasts); what comes due in one catch-up chimes and notifies once. Across a
    restart something that came due while Helm was closed is due now when under TIME_FRESH late, else Missed with no
    chime (a timer keeps miss and at, the moment it ended, so its row reads "Missed, 09:30" after every start). The data
@@ -164,8 +164,9 @@ function timeDue(fire,atStart){
   if(c?.card&&!c.closing){nsFresh(c.card);nsPing(c.btn);}
   else nsChip('time');
   nsPaintSoon('time');
-  /* do not disturb and quiet hours hold the chime (dgSilent); the dot, the card and the notification stay */
-  if(SET.novaChime!==false&&!dgSilent())nsChime();
+  /* do not disturb and quiet hours hold the chime (dgSilent), and so does Timers and reminders set to Nothing (round 70 A,
+     dgTellMode; dgQueue then says nothing either); the dot, the card and the notification stay */
+  if(SET.novaChime!==false&&!dgSilent()&&dgTellMode('time')!=='off')nsChime();
   const said=atStart?now.filter(([,,l])=>l<TIME_SAY):now;
   for(const k of ['reminder','timer']){const n=said.filter(([x])=>x===k).length;if(n)dgQueue({kind:k,names:[],n});}
   const rn=now.filter(([k])=>k==='reminder').length,tn=now.length-rn,kind=rn?'reminder':'timer';

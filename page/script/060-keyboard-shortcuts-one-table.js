@@ -17,7 +17,7 @@ const KEYS=[
   {id:'app.nova',def:'Ctrl+Shift+KeyY',d:'Show or hide Nova',s:'Works from a terminal too'},
   {id:'nova.talk',def:'Ctrl+Shift+KeyQ',d:'Talk to Nova',s:'Like a click on NOVA AI or on Nova; a hidden Nova stays hidden and still talks. Works from a terminal too'},
   {id:'nova.dock',def:'Ctrl+Shift+Comma',d:"Show or hide Nova's dock",s:'The chips and cards Nova shows. Works from a terminal too'},
-  {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova's chime on or off",s:'For timers, reminders and finished Claude sessions. Works from a terminal too'},
+  {id:'nova.chime',def:'Ctrl+Shift+Semicolon',d:"Nova's chime on or off",s:'For every event set to Chime or Speak in Settings > Nova. Works from a terminal too'},
   {id:'nova.custom',k:['Ctrl','Enter'],d:"Apply your changes to Nova",s:'In Settings > Nova, in the box for your own words (Enter is a new line there). The Apply button does the same',app:true},
   {id:'nova.keysave',k:['Enter'],d:'Save and test a Google AI key',s:'In Settings > Nova API, in a key field. Save and test does the same',app:true},
   {id:'nova.cardadd',k:['Enter'],d:"Add a line to Nova's pad or time card",s:"In a Nova card's field: a to-do, a timer or reminder, or the pad's file name"},
