@@ -12,8 +12,14 @@
    only by the user's click (nsOpenSource). A plan never searches (PL_MAP_OUT, part 7698). Logs: helm_tool's line
    (entry, ok, ms) and the sources' counts; never the query, a title, an address, a host or a snippet. */
 const WS_PER_TURN=2,WS_ANSWER=3000,WS_TIMES=['day','week','month','year'],WS_WAIT=16000,WS_TITLE=200,WS_SNIPPET=300,WS_KEEP=32;
-/* turns: searches per NOVA.sess + turn; key: the last key state read ({has, state}); demoKey: the demo's key */
-const WS={turns:new Map(),key:null,demoKey:{has:true,last4:'k3Qf',state:'ok'}};
+/* turns: searches per NOVA.sess + turn; key: the last key state read ({has, state}); demoKey: the demo's key.
+   Settings > Nova's Web answers group (part 100, Task 6): view (Rust's nova_search_key, or the demo's: {has, last4,
+   missing, unreadable, state, google, google_key}), tstate (what the last key check said: ok, refused, limit; '' after a
+   key change), check (the month's credits from the last ok check {used, limit, at}), checkAt (when the last check was
+   answered: the group's open checks again only after WS_CHECK_EVERY), msg/cls (the group's message), busy (a key action
+   on its way), confirm (Remove asks), demoGoogle (the demo's Google lane: on, refused, unknown). All memory only */
+const WS={turns:new Map(),key:null,demoKey:{has:true,last4:'k3Qf',state:'ok'},
+  view:null,tstate:'',check:null,checkAt:0,msg:'',cls:'',busy:false,confirm:false,demoGoogle:'refused'};
 const WS_SAY={
   ENOKEY:'No web search key. The user can add a free Tavily key in Settings > Nova.',
   EGROUNDED:'Google Search is on in this talk. Answer with it, not web_search.',

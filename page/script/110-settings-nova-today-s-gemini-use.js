@@ -3,7 +3,8 @@
    counts it (nova_usage.rs: talks, minutes on the link, the tokens Gemini reports, the text rung's requests and the
    free limits hit, per key and model rung) and answers nova_usage with a report {day, day_start, reset_at, now, talks,
    secs, tokens, keys:[{pos, label, rungs:[{model, name, talks, secs, tokens, requests, hits, hit_at}]}],
-   limits:[{model, name, day_cap, day_requests, minute_tokens}]}; the demo makes one up (novaUsageDemo). "Today" is
+   limits:[{model, name, day_cap, day_requests, minute_tokens}], web:{searches, refused, limit_hits}}; the demo makes one up
+   (novaUsageDemo). Web searches through Tavily show as one line only when there were any. "Today" is
    Google's day, midnight to midnight Pacific time: the bar is that day, filled up to now, with an orange mark where a
    limit was hit. The free limits are approximate numbers kept in code (nova_ladder::FREE), "unknown" when not known.
    Read when the section opens, when a talk ends while it is open and once a minute while it shows (novaUsageArm). Keys
@@ -24,7 +25,7 @@ function novaUsageDemo(){
   const r38={model:'gemini-3.8-live',name:'Gemini 3.8 Live',talks:0,secs:r4.hits?75:0,tokens:r4.hits?3100:0,requests:0,hits:0,hit_at:null};
   const rungs=[r4,...(r4.hits?[r38]:[])];
   return {day:'',day_start:start,reset_at:start+86400,now,talks:r4.talks,secs:r4.secs+r38.secs,tokens:r4.tokens+r38.tokens,
-    keys:[{pos:1,label:'Personal',rungs}],limits:NOVA_FREE_DEMO};
+    keys:[{pos:1,label:'Personal',rungs}],limits:NOVA_FREE_DEMO,web:{searches:4,refused:0,limit_hits:0}};
 }
 /* reads today's use (the app: Rust; the demo: made up) and paints it */
 async function novaUsageRead(){
@@ -75,10 +76,12 @@ function novaUsageHTML(){
   const len=Math.max(1,r.reset_at-r.day_start),at=t=>Math.max(0,Math.min(100,(t-r.day_start)/len*100)).toFixed(2)+'%';
   const hits=r.keys.flatMap(k=>k.rungs.filter(x=>x.hit_at!=null));
   const sum=r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+', '+novaTok(r.tokens)+' tokens Gemini reported':'Nothing yet today';
+  /* web searches through Tavily (nova_usage's web, counted apart from Gemini): one line, only when there were any */
+  const web=Math.max(0,Math.floor(+r.web?.searches||0));
   const studio=IN_TAURI?'<button class="mini" data-act="nova-usage-studio">Check in AI Studio</button>':`<a class="mini" href="${NOVA_AISTUDIO_USAGE}" target="_blank" rel="noopener">Check in AI Studio</a>`;
   let h=`<div class="pf-row top nu-top"><div class="lb"><span data-nu="sum">${esc(sum)}</span>`+
     `<div class="nu-bar" role="img" aria-label="Google's day, midnight to midnight Pacific time: ${esc(at(r.now))} gone${hits.length?', '+hits.length+(hits.length===1?' limit':' limits')+' hit':''}"><i style="width:${at(r.now)}"></i>${hits.map(x=>`<b style="left:${at(x.hit_at)}" title="${esc(x.name)} hit its free ${novaHitWord(r,x.model)} limit at ${esc(novaClock(x.hit_at))}"></b>`).join('')}</div>`+
-    `<small>Counted by Helm on this PC since midnight Pacific time (Google's day). Tokens are what Gemini reported: each reply counts the talk so far. Each voice sample counts as a request: the ones you play here, and the ones Helm fetches ahead when you pick a voice or a personality. Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small></div>${studio}</div>`;
+    `<small>Counted by Helm on this PC since midnight Pacific time (Google's day). Tokens are what Gemini reported: each reply counts the talk so far. Each voice sample counts as a request: the ones you play here, and the ones Helm fetches ahead when you pick a voice or a personality. Resets in ${esc(novaMins(Math.max(0,r.reset_at-r.now)))}.</small>${web>0?`<small data-nu="web">Web searches today: ${web} (Tavily)</small>`:''}</div>${studio}</div>`;
   for(const k of r.keys){
     const name=k.label!=null?esc(k.label)+` <span class="nu-k">key ${k.pos}</span>`:'A removed key';
     h+=`<div class="pf-row top" data-nu-key="${k.pos??0}"><div class="lb">${name}${k.rungs.map(x=>`<small>${esc(novaRungLine(r,x))}</small>`).join('')}`+

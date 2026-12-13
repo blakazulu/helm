@@ -1172,6 +1172,10 @@ impl Session {
                 if let Some((k, r)) = self.search_probe.take() {
                     lock(&self.nova.ladder).refuse_search(&k, r);
                 }
+                // a grounded talk Google answered: Settings' Google lane says in use (W22)
+                if self.searching && matches!(self.mode, Mode::Talk) {
+                    self.nova.google_seen.store(true, Ordering::Relaxed);
+                }
                 if !self.was_live {
                     self.wake_from = now;
                 }

@@ -182,8 +182,19 @@ fn err_kind(e: &tungstenite::Error) -> &'static str {
 /// so the ladder walks to `out`); `ok-tool-` plays the tool exchange (`SANDBOX_TOOL_KEY`);
 /// anything else plays a short scripted exchange after the
 /// setup (with `nova_session`'s sandbox microphone, which talks for the first 1.2 s, so
-/// `thinking` never shows).
+/// `thinking` never shows). A secret starting `free-` is a free key: a setup with Google Search is
+/// closed as a quota refusal (`SANDBOX_FREE_KEY`), one without it plays the scripted exchange.
 pub struct SandboxConnect;
+
+/// A secret starting so is a free key in sandbox mode: Google Search in the setup is refused.
+pub const SANDBOX_FREE_KEY: &str = "free-";
+
+/// Whether a setup frame asks for Google Search (`googleSearch` among its tools).
+fn asks_search(setup: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(setup).ok().and_then(|v| v.pointer("/setup/tools").cloned()).and_then(|t| {
+        t.as_array().map(|a| a.iter().any(|x| x.get("googleSearch").is_some()))
+    }) == Some(true)
+}
 
 impl SandboxConnect {
     pub(crate) fn fail_of(secret: &str) -> Option<Fail> {
@@ -259,11 +270,17 @@ impl Connect for SandboxConnect {
                 return Err(f);
             }
             let tool = secret.starts_with(SANDBOX_TOOL_KEY);
+            let free = secret.starts_with(SANDBOX_FREE_KEY);
             let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
             let (in_tx, in_rx) = mpsc::channel::<LinkIn>(64);
             tokio::spawn(async move {
                 // the setup first
-                if out_rx.recv().await.is_none() {
+                let Some(setup) = out_rx.recv().await else {
+                    return;
+                };
+                // a free key: Google refuses a setup with Google Search as a quota error
+                if free && asks_search(&setup) {
+                    let _ = in_tx.send(LinkIn::Closed(Fail::Quota)).await;
                     return;
                 }
                 let sleep = |ms| tokio::time::sleep(Duration::from_millis(ms));
@@ -339,6 +356,14 @@ impl Connect for SandboxConnect {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_free_sandbox_key_sees_google_search_in_the_setup() {
+        assert!(asks_search(r#"{"setup":{"tools":[{"functionDeclarations":[]},{"googleSearch":{}}]}}"#));
+        assert!(!asks_search(r#"{"setup":{"tools":[{"functionDeclarations":[]}]}}"#));
+        assert!(!asks_search(r#"{"setup":{}}"#));
+        assert!(!asks_search("no json"));
+    }
 
     #[test]
     fn the_scripted_link_counts_the_audio_it_was_sent() {

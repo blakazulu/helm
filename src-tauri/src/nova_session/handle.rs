@@ -156,6 +156,9 @@ pub struct Nova {
     /// The running talk's connection asked for Google Search (set beside the session's
     /// `searching`, cleared when the talk ends): a Tavily search then answers `EGROUNDED`.
     pub(super) google_search: std::sync::atomic::AtomicBool,
+    /// A talk in this run had a grounded connection Google answered (set at its setup, never
+    /// cleared): Settings' Google lane says Google Search is in use (`google_state`, W22).
+    pub(super) google_seen: std::sync::atomic::AtomicBool,
     /// What the last Tavily search said of the key, for Settings (`web_state`): 0 unknown, 1 ok,
     /// 2 refused, 3 limit. Memory only; a key change makes it unknown again.
     web_state: std::sync::atomic::AtomicU8,
@@ -230,6 +233,19 @@ impl Nova {
     /// second web path in the same turn: `EGROUNDED`).
     pub fn grounded_now(&self) -> bool {
         self.google_search.load(Ordering::Relaxed)
+    }
+
+    /// What Helm saw of Google Search in this run, for Settings' Google lane (W22): `on` once a
+    /// talk had a grounded connection, `refused` (with the key's label) when the ladder holds a
+    /// search refusal for the first usable key of `keys` on a grounded rung, else `unknown`.
+    pub fn google_state(&self, keys: &[(String, String)]) -> (&'static str, Option<String>) {
+        if self.google_seen.load(Ordering::Relaxed) {
+            return ("on", None);
+        }
+        match lock(&self.ladder).search_refused_first(keys) {
+            Some(label) => ("refused", Some(label)),
+            None => ("unknown", None),
+        }
     }
 
     /// The key's state as the last search saw it: `ok`, `refused`, `limit` or `unknown`.

@@ -127,11 +127,182 @@ function novaKeysOpen(){
   openPrefs();
 }
 
+/* ---- Settings > Nova, "Web answers" (round 69 C, the user's pick 2026-12-11: mockups/round69/c-search-two-paths.html;
+   plan 2026-12-11-nova-tavily-web-search.md, Task 6) ----
+   How Nova looks things up on the web, two lanes side by side: Google Search (comes with a paid Google AI key, inside the
+   talk; its state is only what Helm saw in this run, Rust's nova_search_key google: on, refused, unknown) and Tavily (the
+   user's own key: no key, in use, standby while Google Search is in use, used up this month, refused, missing or
+   unreadable). Key actions act at once, as the Gemini keys (not part of Apply): Paste key asks Rust to read the clipboard
+   (nova_search_key_paste; nothing of the clipboard reaches the page), the password field goes to Rust on Save and test and
+   is emptied at once, success or not; then the key is checked (nova_search_key_test: Tavily's usage call, which also
+   gives the month's credits). The page only ever sees the key's last four characters: never the key in the DOM, store,
+   the log, a toast or a message. The month's credits are memory only and never polled: on Test, after a save, and at
+   most once per WS_CHECK_EVERY when the group opens. Links open only on the user's click (openLink quietly; the demo an
+   <a target=_blank>). The demo acts on WS.demoKey and WS.demoGoogle with the same words. State: WS (part 7671). */
+const WS_SITE='https://app.tavily.com',WS_CHECK_EVERY=600000;
+const WS_NOT_KEY='That is not a Tavily key. Tavily keys start with tvly-.';
+const WS_TEST_SAY={network:'Cannot reach Tavily.',rate:'Tavily asks to wait a moment. Test again soon.',busy:'Test again in a few seconds.',
+  missing:NOVA_MISSING,unreadable:NOVA_UNREADABLE};
+const wsTestText=r=>r==='ok'||r==='invalid'||r==='limit'?'':WS_TEST_SAY[r]||'Tavily answered with an error. Test again later.';
+/* the demo's key as Rust would answer nova_search_key */
+const wsDemoView=()=>{const k=WS.demoKey,g=WS.demoGoogle;
+  return {has:!!k.has,last4:k.has?String(k.last4||''):'',missing:false,unreadable:false,state:k.has&&['ok','refused','limit'].includes(k.state)?k.state:'unknown',
+    google:g,...(g==='refused'?{google_key:NOVA.keys?.[0]?.label||'Personal'}:{})};};
+/* the Tavily lane's state: '' (not read yet), none, missing, unreadable, refused, limit or ok */
+function wsLane(){
+  const v=WS.view;if(!v)return '';
+  if(v.missing)return 'missing';if(v.unreadable)return 'unreadable';if(!v.has)return 'none';
+  const s=WS.tstate||v.state;return s==='refused'||s==='limit'?s:'ok';
+}
+const wsGoogle=()=>{const g=WS.view?.google;return {s:g==='on'||g==='refused'?g:'unknown',label:String(WS.view?.google_key||'')};};
+const wsNum=n=>Number(n).toLocaleString('en-US');
+const wsK=n=>n>=1000?+(n/1000).toFixed(1)+'k':String(n);
+const wsHM=t=>{const d=new Date(t);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+const wsLink=()=>IN_TAURI?'<button class="ws-lnk" data-act="ws-site">Get a free key at tavily.com</button>':`<a class="ws-lnk" href="${WS_SITE}" target="_blank" rel="noopener">Get a free key at tavily.com</a>`;
+const wsPill=(cls,t)=>`<span class="ws-pill ${cls}">${t}</span>`;
+const wsHead=(ic,bg,name,pill)=>`<div class="ws-lh"><span class="ws-ic" style="background:${bg}">${ic}</span><b>${name}</b>${pill}</div>`;
+const wsField=paste=>`<div class="ws-row"><button class="mini pri" data-act="ws-paste">${paste}</button><input class="ws-inp" type="password" data-ws="key" placeholder="or type it" aria-label="Tavily key" spellcheck="false" autocomplete="off"><button class="mini" data-act="ws-save">Save and test</button></div>`;
+const WS_CONFIRM='<div class="ws-row ws-confirm"><div class="ws-cr grow">Remove the Tavily key?<small>Helm removes it from Nova and from Windows Credential Manager.</small></div><button class="mini" data-act="ws-rm-no">Cancel</button><button class="mini warn" data-act="ws-rm-yes">Remove</button></div>';
+function novaGoogleLaneHTML(){
+  const g=wsGoogle();
+  if(g.s==='on')return `<div class="ws-lane use" data-ws-lane="google">${wsHead('G','var(--teal)','Google Search',wsPill('ok','In use'))}<p>Comes with your paid Google AI key, inside the talk.</p></div>`;
+  if(g.s==='refused')return `<div class="ws-lane dim" data-ws-lane="google">${wsHead('G','#98989D','Google Search',wsPill('none','Not now'))}<p>Comes with a paid Google AI key, inside the talk. Google refused search on your key "${esc(g.label)}" in this run (free keys cannot search).</p><p class="ws-faint">Nothing to set up here.</p></div>`;
+  return `<div class="ws-lane" data-ws-lane="google">${wsHead('G','#98989D','Google Search',wsPill('none','Not known yet'))}<p>Comes with a paid Google AI key, inside the talk. Helm sees whether your key can search at your first talk.</p></div>`;
+}
+function novaTavilyLaneHTML(){
+  const v=WS.view,s=wsLane();
+  if(!s)return `<div class="ws-lane" data-ws-lane="tavily">${wsHead('T','#98989D','Tavily','')}<p>Loading...</p></div>`;
+  const lane=(cls,bg,pill,body)=>`<div class="ws-lane${cls}" data-ws-lane="tavily">${wsHead('T',bg,'Tavily',pill)}${body}</div>`;
+  if(s==='none')return lane('','#98989D',wsPill('none','No key'),'<p>With no search key and a free Google key, Nova cannot look things up on the web. A free Tavily key gives about 1,000 searches a month.</p>'+wsField('Paste key')+wsLink());
+  if(s==='missing'||s==='unreadable'||s==='refused'){
+    const t=s==='missing'?NOVA_MISSING:s==='unreadable'?NOVA_UNREADABLE:'Tavily refused this key. Paste a new key from tavily.com.';
+    return lane('','var(--red)',wsPill('bad',s==='refused'?'Refused':novaCap(s)),`<p class="ws-bad">${esc(t)}</p>`+
+      (WS.confirm?WS_CONFIRM:'<div class="ws-row"><button class="mini pri" data-act="ws-paste">Paste new key</button><button class="mini" data-act="ws-rm">Remove</button></div>'));
+  }
+  if(s==='limit'){const lim=WS.check?.limit||1000;
+    return lane('','var(--orange)',wsPill('lim','Used up'),`<div class="ws-row"><div class="ws-ring full"><span>${esc(wsK(lim))}</span></div><div class="ws-cr grow ws-limt">This month's free credits are used up.<small>Search comes back when Tavily's month starts over.</small></div><button class="mini" data-act="ws-test">Test</button></div>`);}
+  const standby=wsGoogle().s==='on',c=WS.check;
+  const key=WS.confirm?WS_CONFIRM:`<div class="ws-row"><div class="ws-cr grow">Key <span class="ws-ks">tvly-...${esc(v.last4||'')}</span><small>Kept in Windows Credential Manager</small></div><button class="mini" data-act="ws-test">Test</button><button class="mini" data-act="ws-rm">Remove</button></div>`;
+  const p=c&&c.limit?Math.max(0,Math.min(100,c.used/c.limit*100)):0;
+  const credits=c&&c.used!=null?`<div class="ws-row"><div class="ws-ring" style="--p:${p.toFixed(1)}"><span>${esc(wsK(c.used))}</span></div><div class="ws-cr grow"><b class="ws-num">${esc(wsNum(c.used))}</b>${c.limit?` of <span class="ws-num">${esc(wsNum(c.limit))}</span>`:''} free credits used this month<small>One credit per search. Checked ${esc(wsHM(c.at))}.</small></div></div>`:
+    '<p class="ws-faint">Test to see this month\'s credits.</p>';
+  return lane(standby?' dim':' use',standby?'#98989D':'var(--teal)',standby?wsPill('none','Standby'):wsPill('ok','In use'),key+credits+wsField('Paste new key'));
+}
+const novaWebLanesHTML=()=>`<div class="ws-lanes">${novaGoogleLaneHTML()}${novaTavilyLaneHTML()}</div>`;
+function novaWebHTML(){
+  return `<div data-out="novaWeb">${novaWebLanesHTML()}</div><div class="nova-msg ws-msg${WS.cls?' '+WS.cls:''}" data-out="novaWebMsg" role="status">${esc(WS.msg)}</div>`+
+    `<p class="ws-rule"><b>Which one:</b> Google Search when your Google key allows it, else Tavily. What you ask Nova to look up goes to Tavily, a web search service: only the search words, never your files, terminals or keys. ${wsLink()}</p>`;
+}
+/* the fold's one-line summary */
+function novaWebSum(){
+  if(!WS.view)return '';const s=wsLane();
+  return wsGoogle().s==='on'?'Google Search, in use':s==='ok'?'Tavily, in use':s==='limit'?'Tavily used up this month':s==='refused'?'Tavily key refused':'No search key';
+}
+function novaWebMsg(txt,cls){WS.msg=txt;WS.cls=cls||'';const o=PF.el?.querySelector('[data-out=novaWebMsg]');if(o){o.textContent=txt;o.className='nova-msg ws-msg'+(cls?' '+cls:'');}}
+/* redraws the lanes and the summary; a key being typed into the field is never wiped (it is drawn again after the action) */
+function novaWebPaint(){
+  const box=PF.el?.querySelector('[data-out=novaWeb]');if(!box)return;
+  const f=box.querySelector('[data-ws=key]');
+  if(!(f&&f.value&&document.activeElement===f))box.innerHTML=novaWebLanesHTML();
+  novaPaint();
+}
+/* reads the key's state (the app: Rust, never the key; the demo: WS.demoKey) */
+async function novaWebRead(){
+  if(!IN_TAURI)WS.view=wsDemoView();
+  else{try{WS.view=await desktop.helm.novaSearchKey();}catch(e){WS.view=WS.view||{has:false,last4:'',missing:false,unreadable:false,state:'unknown',google:'unknown'};log.warn('nova','web key could not be read',{reason:novaCode(e)});}}
+  novaWebPaint();
+}
+/* checks the saved key (Tavily's usage call): the reason word (ok, invalid, limit, network, rate, busy, missing,
+   unreadable, other); notes the key's state and the month's credits. after: right after a save, so a check refused for
+   Rust's 10 s turn waits for the turn once */
+async function novaWebTest(after){
+  let r;
+  if(!IN_TAURI){await ckSleep(300);const k=WS.demoKey;r=!k.has?{reason:'missing'}:k.state==='refused'?{reason:'invalid',status:401}:k.state==='limit'?{reason:'limit',status:432}:{reason:'ok',used:37,limit:1000};}
+  else for(let i=0;;i++){
+    try{r=await desktop.helm.novaSearchKeyTest();break;}
+    catch(e){const c=novaCode(e);
+      if(c==='EBUSY'&&after&&!i){await ckSleep(10500);continue;}
+      r={reason:c==='EBUSY'?'busy':c==='ENOENT'?'missing':c==='EUNREAD'?'unreadable':'other'};break;}
+  }
+  const why=String(r?.reason||'other');
+  if(why!=='busy')WS.checkAt=Date.now();
+  /* an ok check with every credit used is the month used up (Tavily refuses searches then) */
+  if(why==='ok'){WS.check=r.used!=null?{used:+r.used,limit:r.limit!=null?+r.limit:null,at:Date.now()}:WS.check;
+    WS.tstate=WS.check?.limit&&WS.check.used>=WS.check.limit?'limit':'ok';}
+  else if(why==='invalid'){WS.tstate='refused';WS.check=null;}
+  else if(why==='limit'){WS.tstate='limit';}
+  log.info('nova','web key',{op:'tested',outcome:why});
+  return why;
+}
+/* Paste key and Save and test: one key action at a time */
+async function novaWebSave(op){
+  if(WS.busy)return;
+  let key='';
+  if(op==='save'){const f=PF.el?.querySelector('[data-ws=key]');key=f?f.value:'';if(f)f.value='';
+    if(novaBlank(key)){key='';novaWebMsg(WS_NOT_KEY,'bad');return;}}
+  WS.busy=true;WS.confirm=false;novaWebMsg('Saving...');let outcome='not saved';
+  try{
+    if(!IN_TAURI){
+      await ckSleep(250);const k=op==='paste'?'tvly-demo-k3Qf':key.trim();key='';
+      if(!/^tvly-[A-Za-z0-9_-]+$/.test(k))throw new Error('EINVAL: '+WS_NOT_KEY);
+      Object.assign(WS.demoKey,{has:true,last4:k.slice(-4),state:/^tvly-bad-/.test(k)?'refused':/^tvly-limit-/.test(k)?'limit':'ok'});
+      WS.view=wsDemoView();
+    }else{WS.view=await(op==='paste'?desktop.helm.novaSearchKeyPaste():desktop.helm.novaSearchKeySave(key));key='';}
+    WS.tstate='';WS.check=null;novaWebPaint();
+    outcome=await novaWebTest(true);
+    novaWebMsg(outcome==='ok'?'Saved. It works.':wsTestText(outcome),outcome==='ok'?'ok':'bad');
+  }catch(e){key='';const m=String(e?.message??e);
+    novaWebMsg(/^(EINVAL|ENOCLIP)\b/.test(m)?m.replace(/^[A-Z]+:\s*/,''):'Could not save the key: '+novaErr(e),'bad');}
+  key='';WS.busy=false;log.info('nova','web key',{op:op==='paste'?'pasted':'saved',outcome});novaWebPaint();
+}
+async function novaWebTestNow(){
+  if(WS.busy)return;WS.busy=true;novaWebMsg('Testing...');
+  const r=await novaWebTest(false);
+  novaWebMsg(wsTestText(r),'bad');WS.busy=false;novaWebPaint();
+}
+async function novaWebRemove(){
+  if(WS.busy)return;WS.confirm=false;WS.busy=true;
+  try{
+    if(!IN_TAURI){Object.assign(WS.demoKey,{has:false,last4:'',state:'unknown'});WS.view=wsDemoView();}
+    else WS.view=await desktop.helm.novaSearchKeyRemove();
+    WS.tstate='';WS.check=null;novaWebMsg('');log.info('nova','web key',{op:'removed',outcome:'ok'});
+  }catch(e){novaWebMsg('Could not remove the key: '+novaErr(e),'bad');log.info('nova','web key',{op:'removed',outcome:'failed'});}
+  WS.busy=false;novaWebPaint();
+}
+/* the group opened: the key's state, and the month's credits when the last check is older than WS_CHECK_EVERY */
+async function novaWebOpened(){
+  await novaWebRead();
+  const s=wsLane();
+  if(WS.busy||!WS.view?.has||!['ok','limit','refused'].includes(s)||(WS.checkAt&&Date.now()-WS.checkAt<WS_CHECK_EVERY))return;
+  WS.busy=true;await novaWebTest(false);WS.busy=false;novaWebPaint();
+}
+/* a click in the group; true when it was the group's (key actions act only on the user's click) */
+function novaWebClick(t){
+  const a=t.closest('[data-act]')?.dataset.act;
+  if(a==='ws-paste')novaWebSave('paste');
+  else if(a==='ws-save')novaWebSave('save');
+  else if(a==='ws-test')novaWebTestNow();
+  else if(a==='ws-rm'){if(WS.busy)return true;WS.confirm=true;novaWebPaint();PF.el?.querySelector('[data-act=ws-rm-no]')?.focus({preventScroll:true});}
+  else if(a==='ws-rm-no'){WS.confirm=false;novaWebPaint();}
+  else if(a==='ws-rm-yes')novaWebRemove();
+  else if(a==='ws-site')desktop.helm.openLink(WS_SITE,true).catch(e=>toast('Could not open: '+(e?.message||e)));
+  else return false;
+  return true;
+}
+/* everything that sends the user to the search key (the later onboarding, W20): Settings > Nova with Web answers open and
+   in view (Task 7 points it at Nova API) */
+function novaWebOpen(){
+  NOVA.fold='web';PF.last='nova';
+  if(PF.el&&PF.cur==='nova'){novaFoldGo('web');return;}
+  openPrefs();
+}
+
 /* ---- Settings > Nova (round 44 A, mockups/round44/a-one-page.html; the user: "it should not change after a pick, only after
    apply") ----
    One page: the state strip (ready, needs a key with the add row, talking; the key count and today's use, each opening its
    group), the try-out row (the phrase, what plays, Hear it), Voice and Personality side by side, and four folded groups with a
-   one-line summary each (Listening, On the board, Google AI keys, Today's Gemini use; one open at a time, NOVA.low).
+   one-line summary each (Listening, On the board, Tell me when it is done, Google AI keys, Web answers, Today's Gemini use;
+   one open at a time, NOVA.low).
    Draft and Apply: a pick changes only NOVA.edit (the fields the user touched: voice, persona, humor, custom, mic, speaker,
    wake, show, caps, and Tell me when it is done's done, chime, dnd, quiet, qfrom, qto: SET.novaDone and the rest). The draft is what is in use (novaInUse: the saved prefs, the wake switch, SET.novaShow, SET.novaCaps)
    with NOVA.edit on top, so a change from outside (the right-click menu, NOVA AI, Nova's nova_settings, app.nova) shows at
@@ -333,7 +504,7 @@ function novaPageHTML(){
     `<p class="nv-err" data-nv="err" role="status" hidden>Could not read Nova's settings, so nothing here can change yet. <button class="mini" data-act="nova-reread">Try again</button></p>`+
     `<div class="nv-vp${ok?'':' wait'}" data-nv="cols">${novaFoldHTML('voice','Voice',voice,{open:true,hideOpen:true,hint:'how Nova sounds'})}${novaFoldHTML('persona','Personality',persona,{open:true,hideOpen:true,hint:'how Nova talks'})}</div>`+
     `<div class="nv-low">${novaFoldHTML('listen','Listening',listen,{open:low('listen')})}${novaFoldHTML('board','On the board',board,{open:low('board')})}${novaFoldHTML('tell','Tell me when it is done',tell,{open:low('tell')})}`+
-    `${novaFoldHTML('keys','Google AI keys',keys,{open:low('keys'),dot:false,hint:'act at once'})}${novaFoldHTML('usage',"Today's Gemini use",usage,{open:low('usage'),dot:false})}</div></div>`;
+    `${novaFoldHTML('keys','Google AI keys',keys,{open:low('keys'),dot:false,hint:'act at once'})}${novaFoldHTML('web','Web answers',novaWebHTML(),{open:low('web'),dot:false,hint:'key actions act at once'})}${novaFoldHTML('usage',"Today's Gemini use",usage,{open:low('usage'),dot:false})}</div></div>`;
 }
 /* the state strip: needs a key (with the add row), talking, off, or ready; its facts open their group */
 function novaStripHTML(){
@@ -359,6 +530,7 @@ const NOVA_SUM={
   listen:d=>`Hey Nova ${d.wake?'on':'off'}. Mic: ${String(d.mic||'Default').replace(/ \(.*/,'')}. Speaker: ${String(d.speaker||'Default').replace(/ \(.*/,'')}.`,
   board:d=>`Nova ${d.show?'shown':'hidden'}, captions ${d.caps?'on':'off'}.`,
   tell:d=>(NOVA_DONE.find(x=>x[0]===d.done)||NOVA_DONE[0])[1]+(d.dnd?', do not disturb':'')+(d.quiet?(d.qfrom===d.qto?', quiet hours off (same times)':`, quiet ${d.qfrom} to ${d.qto}`):''),
+  web:()=>novaWebSum(),
   keys:()=>!NOVA.keys?'':NOVA.keys.length?`${NOVA.keys.length} ${NOVA.keys.length===1?'key':'keys'}, ${NOVA.keys[0].label} used first.`:'No key yet.',
   usage:()=>{const r=NOVA.usage;if(!r||(IN_TAURI&&NOVA.usageErr))return '';return (r.talks||r.tokens?novaMins(r.secs)+' in '+novaTalks(r.talks)+'.':'Nothing yet today.')+' Resets in '+novaMins(Math.max(0,r.reset_at-r.now))+'.';}};
 const novaMark=(el,use,pick)=>{const m=el.querySelector('[data-nv-mk]');if(!m)return;const h=pick?'<span class="nv-mk draft">Not applied yet</span>':use?'<span class="nv-mk use">In use</span>':'';if(m.innerHTML!==h)m.innerHTML=h;};
@@ -421,6 +593,7 @@ function novaFold(id,open){
   g.classList.toggle('open',open);g.querySelector('[data-nv-fh]').setAttribute('aria-expanded',String(open));
   if(low)NOVA.low=open?id:NOVA.low===id?'':NOVA.low;
   if(open&&low)g.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  if(open&&id==='web')novaWebOpened();
 }
 function novaFoldGo(id){novaFold(id,true);PF.el?.querySelector(`[data-nv-fh="${id}"]`)?.focus({preventScroll:true});NOVA.fold='';}
 /* the options of a device picker: Default (null), the devices Rust listed, and a saved or picked one that is not connected now */
@@ -514,7 +687,7 @@ function novaWarm(){
 }
 /* opening the section: paints at once from what is known; in the app the saved prefs, the voices, the keys and the devices
    are read apart (the voice list may wait on Google for seconds, the prefs only on Helm's settings file) */
-function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();novaWakeRead();pfNovaKeys();}
+function novaStudioLoad(){novaPaint();novaPrefsRead();novaVoicesRead();novaDevicesRead();novaUsageRead();novaWakeRead();pfNovaKeys();novaWebRead();}
 async function novaPrefsRead(){
   if(!IN_TAURI||NOVA.prefsState==='read'||NOVA.prefsState==='reading')return;
   NOVA.prefsState='reading';novaPaint();
@@ -564,6 +737,7 @@ function novaStudioClick(t){
   const pl=t.closest('[data-act=nova-play]');if(pl){if(!pl.disabled)novaPlay('v:'+(pl.closest('[data-nv-v]')?.dataset.nvV||novaDraft().voice));return true;}
   const hr=t.closest('[data-act=nova-hear]');if(hr){if(!hr.disabled)novaPlay('hear');return true;}
   if(t.closest('[data-act=nova-reread]')){novaPrefsRead();return true;}
+  if(t.closest('[data-ws-lane],.ws-rule')&&novaWebClick(t))return true;
   const fh=t.closest('[data-nv-fh]');if(fh){const g=fh.closest('.nv-fg');novaFold(fh.dataset.nvFh,!g.classList.contains('open'));return true;}
   const go=t.closest('[data-nv-goto]');if(go){novaFoldGo(go.dataset.nvGoto);return true;}
   const g=t.closest('[data-nv-g]');if(g){NOVA.g=g.dataset.nvG;novaList();novaPaint();return true;}

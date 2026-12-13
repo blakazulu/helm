@@ -2001,10 +2001,16 @@ pub async fn nova_search_key(state: tauri::State<'_, Arc<nova_session::Nova>>) -
             let info = nova::search_key();
             session.set_web_key(info.has);
             kv.str("op", "read").str("outcome", search_key_outcome(&info));
-            Ok(crate::nova_web::KeyView { info, state: session.web_state() })
+            Ok(key_view(&session, info))
         })
     })
     .await?
+}
+
+/// The Tavily key as Settings reads it, with what Helm saw of Google Search in this run (W22).
+fn key_view(session: &nova_session::Nova, info: nova::SearchKeyInfo) -> crate::nova_web::KeyView {
+    let (google, google_key) = session.google_state(&nova::usable_keys());
+    crate::nova_web::KeyView { info, state: session.web_state(), google, google_key }
 }
 
 /// The fixed word for a key's state in the log.
@@ -2032,7 +2038,7 @@ fn search_key_op(
         let info = f()?;
         kv.str("outcome", search_key_outcome(&info));
         session.web_note(None);
-        Ok(crate::nova_web::KeyView { info, state: session.web_state() })
+        Ok(key_view(session, info))
     });
     session.set_web_key(nova::search_key().has);
     r

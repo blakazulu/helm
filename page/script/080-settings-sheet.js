@@ -29,7 +29,7 @@ const PF_SECTIONS=[
  {id:'admin',name:'Administrator',c:'#FFD60A',ic:'shield',k:'start as administrator admin elevated uac restart',app:true},
  {id:'agents',name:'Agents',c:'#D97757',ic:'spark',k:'agents claude code hooks notifications mute needs you cockpit install uninstall'},
  {id:'ship',name:'Ship',c:'#30D158',ic:'ship',k:'ship push convention branches staging dev main master merge bump version changelog'},
- {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes wake word hey nova hands free background listening google ai key keys api free credential manager studio apply sample samples chime done finished tell do not disturb quiet hours'},
+ {id:'nova',name:'Nova',c:'#64D2FF',ic:'spark',k:'nova voice voices assistant talk speak listen gemini personality persona humor jokes female male neutral microphone mic speaker headset audio device captions subtitles text usage used today limit limits quota tokens minutes wake word hey nova hands free background listening google ai key keys api free credential manager studio apply sample samples chime done finished tell do not disturb quiet hours tavily web search answers internet browse'},
  {id:'logs',name:'Logs',c:'#98989D',ic:'doc',k:'detailed logs log files folder copy debug'},
  {id:'about',name:'About',c:'#5E5CE6',ic:'info',k:'about version helm source code github link reset defaults update updates check latest'},
  {id:'news',name:"What's new",c:'#BF5AF2',ic:'doc',k:'what is new changelog changes release notes history versions',app:true},
@@ -254,7 +254,7 @@ function closePrefs(now){
      the tour, a question, an update, Nova's actions) keeps it in memory: one toast per kept draft, and the next open
      shows it with the Apply bar. A question still open is answered Keep editing */
   NOVA.ask?.done('keep');const kept=novaChanged().length>0;
-  NOVA.confirm='';NOVA.kmsg='';NOVA.done=false;clearTimeout(NOVA.doneT);novaPlayStop();
+  NOVA.confirm='';NOVA.kmsg='';WS.confirm=false;WS.msg='';WS.cls='';NOVA.done=false;clearTimeout(NOVA.doneT);novaPlayStop();
   const el=PF.el,sc=PF.scrim,back=PF.back;PF.el=PF.scrim=PF.back=null;PF.rec=PF.msg=null;cancelAnimationFrame(PF.raf);novaUsageStop();
   $('#app').inert=false;
   if(now){el.remove();sc.remove();}

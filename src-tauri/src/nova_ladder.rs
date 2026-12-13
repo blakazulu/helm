@@ -337,6 +337,13 @@ impl Ladder {
         self.no_search.contains(&(key_id.to_string(), rung))
     }
 
+    /// The label of the first key not refused in this run, when Google refused Google Search on
+    /// it for a grounded rung (`refuse_search`); `None` otherwise. Settings' Google lane (W22).
+    pub fn search_refused_first(&self, keys: &[(String, String)]) -> Option<String> {
+        let (id, label) = keys.iter().find(|(id, _)| !self.refused.contains(id))?;
+        (0..LADDER.len()).any(|r| grounded(r) && self.search_refused(id, r)).then(|| label.clone())
+    }
+
     /// A Test that says ok: the key is no longer refused.
     pub fn key_ok(&mut self, key_id: &str) {
         self.refused.remove(key_id);

@@ -3688,6 +3688,35 @@ async fn a_search_refusal_retries_the_same_rung_without_search() {
     r.end().await;
 }
 
+/// Settings' Google lane (W22): what Helm saw in this run, never a guess. Unknown at first; refused
+/// once the ladder holds a search refusal for the first usable key (named by its label); on once a
+/// talk had a grounded connection Google answered, and that stays after the talk ends.
+#[tokio::test(start_paused = true)]
+async fn google_state_is_seen_refused_or_unknown() {
+    let keys = vec![("A".to_string(), "Personal".to_string()), ("B".to_string(), "Backup".to_string())];
+    let nova = Arc::new(Nova::default());
+    assert_eq!(nova.google_state(&keys), ("unknown", None));
+    // a free key: the grounded setup is refused, the try without search is answered
+    let mut r = rig_tools_on(nova.clone(), vec![Plan::CloseAfterSetup(Fail::Quota)]);
+    r.live().await;
+    r.nova.stop();
+    r.end().await;
+    assert_eq!(nova.google_state(&keys), ("refused", Some("Personal".to_string())));
+    // a refusal for a key that is not the first usable one says nothing
+    let other = vec![("B".to_string(), "Backup".to_string()), ("A".to_string(), "Personal".to_string())];
+    assert_eq!(nova.google_state(&other), ("unknown", None));
+    assert_eq!(nova.google_state(&[]), ("unknown", None));
+    // a grounded talk Google answered: on, also after it ended
+    let nova = Arc::new(Nova::default());
+    let mut r = rig_tools_on(nova.clone(), vec![]);
+    let (_c, setup) = r.live().await;
+    assert!(searches(&setup));
+    assert_eq!(nova.google_state(&keys), ("on", None));
+    r.nova.stop();
+    r.end().await;
+    assert_eq!(nova.google_state(&keys), ("on", None), "seen stays for the run");
+}
+
 /// The refusal is kept for the run: the next talk on that key and rung connects without search at
 /// once, with no failed attempt first.
 #[tokio::test(start_paused = true)]

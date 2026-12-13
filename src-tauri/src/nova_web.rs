@@ -701,6 +701,11 @@ pub struct KeyView {
     #[serde(flatten)]
     pub info: nova::SearchKeyInfo,
     pub state: &'static str,
+    /// What Helm saw of Google Search in this run (`Nova::google_state`: `on`, `refused`,
+    /// `unknown`) and, when refused, the refused key's label (the user's own words, for the lane).
+    pub google: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub google_key: Option<String>,
 }
 
 /// The run's key-check gate.

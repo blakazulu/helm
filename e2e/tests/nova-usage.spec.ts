@@ -59,6 +59,8 @@ test.describe('Nova usage meter (app)', { tag: ['@nova', '@settings', '@app'] },
     await expect(meter(page).locator('[data-nu=sum]')).toHaveText('Nothing yet today');
     await expect(meter(page)).toContainText('Counted by Helm on this PC since midnight Pacific time');
     await expect(meter(page)).toContainText(/Resets in \d/);
+    // no web search today: no Tavily line
+    await expect(meter(page).locator('[data-nu=web]')).toHaveCount(0);
     // the bar: Google's day, filled up to now
     const fill = await meter(page).locator('.nu-bar > i').evaluate((e) => parseFloat((e as HTMLElement).style.width));
     expect(fill).toBeGreaterThanOrEqual(0);
@@ -195,6 +197,8 @@ test.describe('Nova usage meter (demo)', { tag: ['@nova', '@settings', '@demo'] 
     expect(fill).toBeGreaterThan(0);
     expect(fill).toBeLessThanOrEqual(100);
     await limitsShow(page);
+    // the made-up day's web searches through Tavily
+    await expect(meter(page).locator('[data-nu=web]')).toHaveText('Web searches today: 4 (Tavily)');
     // the demo links to AI Studio's usage page in a new tab
     await expect(meter(page).locator('a.mini', { hasText: 'Check in AI Studio' })).toHaveAttribute('href', 'https://aistudio.google.com/usage');
     await expect(meter(page).locator('a.mini', { hasText: 'Check in AI Studio' })).toHaveAttribute('target', '_blank');
