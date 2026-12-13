@@ -60,7 +60,8 @@ function novaFailDone(o,ms,n){
 }
 /* Nova hidden: NOVA AI's short warm ring (restarted when one still shows) */
 function novaBtnFail(){
-  const b=NOVA.btn;if(!b||b.hidden)return false;
+  /* docked, the hub takes the ring (605) */
+  const b=novaRingEl();if(!b||b.hidden)return false;
   clearTimeout(NOVA.ffT);b.classList.remove('fail');void b.offsetWidth;b.classList.add('fail');
   NOVA.ffT=setTimeout(()=>b.classList.remove('fail'),(RM.matches?900:650)+80);
   return true;
@@ -303,6 +304,8 @@ function novaApply(){
   if(SET.nova===false){if(NOVA.fx||NOVA.fxW)novaFxEnd(true);if(NOVA.ff)novaFailEnd(true);if(NOVA.live||NOVA.starting)novaStop();if(NOVA.demo){NOVA.demo=null;NOVA.state='resting';novaCaption('');ndEnd('stopped');}novaFlyEnd();}
   novaBtnPaint();
   if(on&&!NOVA.el)novaMount();
+  /* out of the hub first (605): shown, she flies from the hub; off, she just goes */
+  if(NOVA.inHub&&(on||SET.nova===false))novaHubRest(false);
   if(NOVA.el&&NOVA.el.hidden===on){
     /* a change the user asked for (the key, the Settings switch, Nova's own tool) flies into the button or out of
        it; the start, the automation gate, the tour's hold and turning Nova off change at once */
@@ -324,6 +327,8 @@ function novaApply(){
     NOVA.cap.classList.toggle('nocap',SET.novaCaps===false);
     /* the captions switched or the text size changed: their size is read again */
     if(!NOVA.el.hidden)novaCapFit(true);}
+  /* docked and not on the board: she rests in the hub (605; after a flight, once it lands) */
+  novaHubSync();
   novaSync();
   /* Nova switched off or held by the tour: the wake word listener holds too */
   novaWakeHold();

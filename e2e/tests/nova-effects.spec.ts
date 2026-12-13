@@ -963,15 +963,15 @@ test.describe('Nova effects: the failure scatter (demo)', { tag: ['@demo', '@nov
     expect(preview.consoleErrors).toEqual([]);
   });
 
-  test('Nova hidden: a short warm ring on NOVA AI instead; a hide during the scatter ends it at once', async ({ preview }) => {
+  test('Nova hidden: a short warm ring on NOVA AI (the hub while docked) instead; a hide during the scatter ends it at once', async ({ preview }) => {
     const { page } = preview;
     await novaReady(page, false);
     const r = await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' });
     expect(r.ff).toBeNull();
     expect(r.n).toBe(1);
     expect(await js(page, 'NOVA.ffLast')).toEqual({ kind: 'fail', from: 'button', rm: false, why: 'tool', cut: false });
-    expect(await js<boolean>(page, "NOVA.btn.classList.contains('fail')")).toBe(true);
-    await expect.poll(() => js<boolean>(page, "NOVA.btn.classList.contains('fail')"), { timeout: 2000 }).toBe(false);
+    expect(await js<boolean>(page, "novaRingEl().classList.contains('fail')")).toBe(true);
+    await expect.poll(() => js<boolean>(page, "novaRingEl().classList.contains('fail')"), { timeout: 2000 }).toBe(false);
     // shown, a hide mid-scatter ends it at once
     await novaReady(page, true);
     expect((await failRun(page, 'open_file', { path_or_name: 'no-such-file-zzz.txt' })).ff).toEqual({ rm: false, why: 'tool' });

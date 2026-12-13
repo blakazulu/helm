@@ -22,7 +22,8 @@ const landed = (page: Page) => js<boolean>(page, '!NOVA.fly&&!document.querySele
 
 async function shown(page: Page) {
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&typeof NOVA==="object"&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
+  // the bar floats here: hidden means into NOVA AI (docked, a hidden Nova rests in the hub: nova-hub.spec.ts)
+  await js(page, "closePrefs(true);closeMenu(true);if(NOVA.demo)novaDemo();SET.nova=true;if(!HUB.float)hubSet(true,'menu');SET.novaCaps=true;novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   await expect.poll(() => landed(page), { timeout: 5_000 }).toBe(true);
 }

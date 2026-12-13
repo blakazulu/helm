@@ -58,6 +58,8 @@ function hubApply(){
   HUB.el.classList.toggle('no-nova',!nova);
   const show=docked&&(nova||!strip.hidden);
   if(HUB.el.hidden===show){HUB.el.hidden=!show;hubFitSoon();}
+  /* Nova rests in the hub only while it is docked (605) */
+  novaHubSync();
 }
 function hubFitSoon(){if(!HUB.raf)HUB.raf=requestAnimationFrame(()=>{HUB.raf=0;hubFit();});}
 /* refits the dock: its height kept for the board's reserve (a change clamps the windows once) and as --hubh for

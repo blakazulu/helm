@@ -304,3 +304,170 @@ test.describe('Nova hub: the wing (app)', { tag: ['@app', '@hub', '@windows'] },
 test.describe('Nova hub: the wing (demo)', { tag: ['@demo', '@hub', '@windows'] }, () => {
   for (const [name, body] of [...wing, ...wingDemo]) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
 });
+
+/*
+ * Nova at rest in the hub (Task 4): docked, with "Show Nova on the board" off, her own canvases sit in the hub
+ * button (a 96 px box at the default size, NOVA_HUB_N dots), #nova stays hidden, so her effects play their hidden
+ * variants at the hub (novaBtnPt is the hub). Ctrl+Shift+Y flies her between the board and the hub. Floating mode
+ * keeps today's meaning. Under automation she starts out of sight (NOVA.auto); novaShow lifts that gate.
+ */
+async function novaAt(page: Page, shown: boolean) {
+  await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
+  await js(page, `(()=>{closePrefs(true);if(NOVA.demo)novaDemo();novaMic(false);novaShow(${shown});novaSetState('resting');return 1})()`);
+  await expect.poll(() => js<string>(page, 'NOVA.fly?"fly":novaHubState()'), { timeout: 5_000 }).toBe(shown ? 'board' : 'hub');
+}
+/** Replaces novaOnTalk with a spy that only notes how it was called. */
+const spyTalk = (page: Page) => js(page, "(()=>{window.__talk=[];if(!window.__talkO)window.__talkO=novaOnTalk;novaOnTalk=(w,v)=>{window.__talk.push(v)};return 1})()");
+const unspyTalk = (page: Page) => js(page, '(()=>{if(window.__talkO){novaOnTalk=window.__talkO;window.__talkO=null}return 1})()');
+
+const rest: [string, Body][] = [
+  [
+    'with Show Nova on the board off, Nova rests in the hub: a 96 px box (at the default size) centered on the hub, 1,200 dots drawn, no drag, the wheel does nothing',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      await novaAt(page, false);
+      const b = await js<{ parent: boolean; hidden: boolean; w: number; box: number; dx: number; dy: number }>(
+        page,
+        "(()=>{const c=NOVA.cv.getBoundingClientRect(),p=hubPt();return{parent:NOVA.cv.parentNode===HUB.core&&NOVA.tv.parentNode===HUB.core,hidden:NOVA.el.hidden,w:Math.round(c.width),box:novaHubBox(),dx:c.left+c.width/2-p.x,dy:c.top+c.height/2-p.y}})()",
+      );
+      expect(b.parent).toBe(true);
+      expect(b.hidden).toBe(true);
+      // 96 px at the default text size, scaled as the dock
+      expect(b.box).toBe(await js<number>(page, 'Math.round(96*SET.size/13)'));
+      expect(Math.abs(b.w - b.box)).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.dx)).toBeLessThanOrEqual(1);
+      expect(Math.abs(b.dy)).toBeLessThanOrEqual(1);
+      await expect.poll(() => js<number>(page, 'Math.round(NOVA.geo.share*NOVA_N)')).toBe(1200);
+      expect(await js<boolean>(page, 'novaVisible()')).toBe(false);
+      // the wheel over the hub leaves the size she wants on the board as it was
+      const want = await js<number>(page, 'NOVA.want');
+      const p = await js<{ x: number; y: number }>(page, 'hubPt()');
+      await page.mouse.move(p.x, p.y);
+      await page.mouse.wheel(0, -400);
+      await page.mouse.wheel(0, 400);
+      expect(await js<number>(page, 'NOVA.want')).toBe(want);
+      // a drag on the hub does not move her or the dock
+      const before = await rect(page);
+      await page.mouse.down();
+      await page.mouse.move(p.x - 120, p.y - 160, { steps: 6 });
+      await page.mouse.up();
+      expect(await js<string>(page, 'novaHubState()')).toBe('hub');
+      expect(await rect(page)).toEqual(before);
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'a click on the hub starts a talk as NOVA AI does; while the microphone is on the hub has the red ring and the NOVA label, never the swarm in red',
+    async (page, errors, w) => {
+      await ready(page);
+      await reset(page);
+      await novaAt(page, false);
+      if (w === 'demo') {
+        await page.locator('#hub .hub').click();
+        await expect.poll(() => js<boolean>(page, '!!NOVA.demo')).toBe(true);
+      } else {
+        await spyTalk(page);
+        try {
+          await page.locator('#hub .hub').click();
+          expect(await js<string[]>(page, 'window.__talk')).toEqual(['hub']);
+        } finally {
+          await unspyTalk(page);
+        }
+        await js(page, 'novaMic(true)');
+      }
+      expect(await js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(true);
+      await expect.poll(() => js<string>(page, 'getComputedStyle(NOVA.cv).opacity')).toBe('0');
+      expect(await js<string>(page, "getComputedStyle(HUB.core.querySelector('.hl')).opacity")).not.toBe('0');
+      // her color stays a state's color (the red is only the ring)
+      expect(await js<boolean>(page, 'NOVA.col[1]>100')).toBe(true);
+      await js(page, '(()=>{if(NOVA.demo)novaDemo();novaMic(false);return 1})()');
+      await expect.poll(() => js<boolean>(page, "HUB.core.classList.contains('out')")).toBe(false);
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'Ctrl+Shift+Y flies Nova from the hub to the board and back with the gather flight; Show Nova on the board follows',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      await novaAt(page, false);
+      await page.keyboard.press('Control+Shift+KeyY');
+      expect(await js<boolean>(page, "!!document.querySelector('canvas.nova-fly')")).toBe(true);
+      // the flight starts at the hub
+      expect(await js<number>(page, '(p=>Math.hypot(NOVA.fly.bx-p.x,NOVA.fly.by-p.y))(hubPt())')).toBeLessThan(1);
+      await expect.poll(() => js<string>(page, 'NOVA.fly?"fly":novaHubState()'), { timeout: 5_000 }).toBe('board');
+      expect(await js<boolean>(page, 'SET.novaShow!==false')).toBe(true);
+      expect(await js<boolean>(page, 'NOVA.cv.parentNode===NOVA.el')).toBe(true);
+      // her board size came back (never the hub's box)
+      expect(await js<boolean>(page, 'NOVA.size>=Math.min(NOVA_MIN,NOVA.want)&&NOVA.size!==novaHubBox()')).toBe(true);
+      await page.keyboard.press('Control+Shift+KeyY');
+      expect(await js<boolean>(page, "!!document.querySelector('canvas.nova-fly')")).toBe(true);
+      await expect.poll(() => js<string>(page, 'NOVA.fly?"fly":novaHubState()'), { timeout: 5_000 }).toBe('hub');
+      expect(await js<boolean>(page, 'SET.novaShow===false')).toBe(true);
+      expect(await js<number>(page, "document.querySelectorAll('canvas.nova-fly').length")).toBe(0);
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'with Nova on the board the hub shows the gold ring and its label with no swarm, and a click talks',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      await novaAt(page, true);
+      expect(await js<boolean>(page, "HUB.core.classList.contains('nova-out')&&!HUB.core.querySelector('canvas')")).toBe(true);
+      expect(await js<string>(page, "getComputedStyle(HUB.core.querySelector('.hl')).opacity")).not.toBe('0');
+      await spyTalk(page);
+      try {
+        await page.locator('#hub .hub').click();
+        expect(await js<string[]>(page, 'window.__talk')).toEqual(['hub']);
+      } finally {
+        await unspyTalk(page);
+      }
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'effects at rest play their hidden variants at the hub: a close lands its dots on the hub, a failure rings the hub',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      await novaAt(page, false);
+      await js(page, 'newTerm()');
+      await expect.poll(() => js<number>(page, "tiles.filter(t=>t.kind==='term').length")).toBeGreaterThan(1);
+      // a shell still starting would make the close ask first
+      await expect.poll(() => js<string>(page, 'front.state'), { timeout: 20_000 }).toBe('idle');
+      const wid = await js<string>(page, "front.wid");
+      expect(await js(page, `novaRunTool('helm_action',{id:'win.close',window:[${JSON.stringify(wid)}]})`)).toEqual({ ok: true });
+      expect(await js<string | null>(page, "NOVA.fx?.kind==='close'?NOVA.fx.from:null")).toBe('button');
+      expect(await js<number>(page, '(p=>Math.hypot(NOVA.fx.N.x-p.x,NOVA.fx.N.y-p.y))(hubPt())')).toBeLessThan(1);
+      await expect.poll(() => js<boolean>(page, 'NOVA.fx===null'), { timeout: 4000 }).toBe(true);
+      expect(await js<string>(page, 'novaHubState()')).toBe('hub');
+      expect(await js<string | null>(page, "novaFail('tool')")).toBe('button');
+      expect(await js<boolean>(page, "HUB.core.classList.contains('fail')&&!NOVA.btn.classList.contains('fail')")).toBe(true);
+      expect(errors).toEqual([]);
+    },
+  ],
+  [
+    'floating mode keeps today\'s meaning: Show Nova on the board off hides her into NOVA AI',
+    async (page, errors) => {
+      await ready(page);
+      await reset(page);
+      await novaAt(page, false);
+      await js(page, "hubSet(true,'menu')");
+      await expect.poll(() => js<string>(page, 'novaHubState()')).toBe('hidden');
+      expect(await js<boolean>(page, 'NOVA.cv.parentNode===NOVA.el&&NOVA.el.hidden')).toBe(true);
+      expect(await js<boolean>(page, '(b=>{const r=NOVA.btn.getBoundingClientRect();return Math.abs(b.x-(r.left+r.width/2))<1})(novaBtnPt())')).toBe(true);
+      await js(page, "hubSet(false,'menu')");
+      await expect.poll(() => js<string>(page, 'novaHubState()')).toBe('hub');
+      expect(errors).toEqual([]);
+    },
+  ],
+];
+
+test.describe('Nova hub: Nova at rest (app)', { tag: ['@app', '@hub', '@nova'] }, () => {
+  for (const [name, body] of rest) test(name, async ({ app }) => body(app.page, app.consoleErrors, 'app'));
+});
+test.describe('Nova hub: Nova at rest (demo)', { tag: ['@demo', '@hub', '@nova'] }, () => {
+  for (const [name, body] of rest) test(name, async ({ preview }) => body(preview.page, preview.consoleErrors, 'demo'));
+});

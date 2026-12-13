@@ -256,9 +256,9 @@ const NOVA_PRE_MS=800;
 function novaPrebuild(G){
   if(!G||G.pre)return;
   const left=NOVA_SHAPE_NAMES.find(n=>!G.shapes[n]);if(!left)return;
-  if(!novaVisible()||document.hidden)return;
+  if(!(novaVisible()||NOVA.inHub)||document.hidden)return;
   const idle=window.requestIdleCallback?f=>requestIdleCallback(f,{timeout:NOVA_PRE_MS}):f=>setTimeout(f,300);
-  G.pre=idle(()=>{G.pre=0;if(!novaVisible()||document.hidden)return;novaShape(G,left);novaPrebuild(G);});
+  G.pre=idle(()=>{G.pre=0;if(!(novaVisible()||NOVA.inHub)||document.hidden)return;novaShape(G,left);novaPrebuild(G);});
 }
 /* the share of the dots a box of S px draws: 6,000 at 420 px, all 16,000 at 1280 */
 const novaShare=S=>Math.max(6000,Math.min(NOVA_N,6000+(NOVA_N-6000)*(S-420)/860))/NOVA_N;
@@ -338,7 +338,8 @@ function novaRender(dt,reduce,F){
   const fr=G.fr;
   /* the box's share of the dots changes only once its size has settled (never during a wheel resize), and the dots
      it adds or drops fade over 0.4 s, so none pops */
-  const want=novaShare(S);
+  /* resting in the hub (605): a fixed NOVA_HUB_N */
+  const want=NOVA.inHub?NOVA_HUB_N/NOVA_N:novaShare(S);
   if(!G.share){G.share=G.sFrom=want;G.sf=1;}
   else if(G.sf>=1&&want!==G.share&&NOVA.ease===NOVA.size){G.sFrom=G.share;G.share=want;G.sf=0;}
   if(G.sf<1){G.sf=Math.min(1,G.sf+dt/.4);if(G.sf>=1)G.sFrom=G.share;}
@@ -485,8 +486,9 @@ function novaTick(now,dt){
   NOVA.ease+=(NOVA.size-NOVA.ease)*(1-Math.exp(-dt/.07));if(Math.abs(NOVA.size-NOVA.ease)<.5)NOVA.ease=NOVA.size;
   /* hidden and not in flight (the demo's talk stepping): nothing to draw of Nova (a black hole delete or a thread
      plays at NOVA AI) */
-  if(!NOVA.fly&&!novaVisible()){if(NOVA.fx)novaFxStep(dt);return;}
-  novaFit();novaPlace();
+  if(!NOVA.fly&&!novaVisible()&&!NOVA.inHub){if(NOVA.fx)novaFxStep(dt);return;}
+  /* in the hub (605) her canvases sit in the hub button: no place of her own to write */
+  novaFit();if(!NOVA.inHub)novaPlace();
   /* a hide or show in flight: v moves toward its goal over NOVA_FLY_S; the frame that lands draws in Nova's own box */
   const F=NOVA.fly;
   if(F){
@@ -515,7 +517,7 @@ function novaRun(){
   if(NOVA.fx&&NOVA.fx.kind!=='fade')return !document.hidden;
   /* the demo's scripted talk goes on while Nova is hidden (its captions under the button): it steps, nothing is drawn */
   if(NOVA.demo&&NOVA.el?.hidden)return !document.hidden;
-  if(!novaVisible()||document.hidden)return false;
+  if(!(novaVisible()||NOVA.inHub)||document.hidden)return false;
   return !(novaResting()&&(mxAway()||RM.matches));
 }
 function novaFrame(ts){
@@ -544,6 +546,8 @@ function novaSync(){
 function novaClampAll(moved){
   if(!NOVA.el)return;
   const W=board.clientWidth,H=board.clientHeight;if(!W||!H)return;
+  /* resting in the hub (605): the hub's box; her place and the size she wants on the board stay as they are */
+  if(NOVA.inHub){NOVA.size=novaHubBox();if(!NOVA.raf&&!NOVA.tm&&!document.hidden){NOVA.ease=NOVA.size;novaTick(performance.now()/1000,0);}return;}
   const {lo,hi}=novaSizes(W,H);
   NOVA.size=Math.round(clamp(lo,NOVA.want,hi));
   /* no place yet: the bottom right corner */
@@ -630,12 +634,16 @@ function novaBtnMount(){
 function novaBtnPaint(){
   const b=NOVA.btn;if(!b)return;
   const off=SET.nova===false;if(b.hidden!==off){b.hidden=off;if(!off)novaBtnFit();}
-  const on=!!NOVA.micOn||!!NOVA.demo;if(on===NOVA.btnOn)return;NOVA.btnOn=on;
+  const on=!!NOVA.micOn||!!NOVA.demo;
+  /* the hub (315, 605): the red ring and NOVA, never the swarm in red */
+  const h=HUB&&HUB.core;if(h&&h.classList.contains('out')!==on)h.classList.toggle('out',on);
+  if(on===NOVA.btnOn)return;NOVA.btnOn=on;
   b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));
 }
 /* the short gold ring as the last dots of a hide land in the button (restarted when one is still showing) */
 function novaBtnLand(){
-  const b=NOVA.btn;if(!b||RM.matches)return;
+  /* docked, the hub takes the ring (605) */
+  const b=novaRingEl();if(!b||RM.matches)return;
   b.classList.remove('land');void b.offsetWidth;b.classList.add('land');
   b.addEventListener('animationend',()=>b.classList.remove('land'),{once:true});
 }
@@ -684,6 +692,8 @@ function novaBtnFit(){
 }
 /* where the dots fly to: the button's middle on the page (read once a flight; null when it is not shown) */
 function novaBtnPt(){
+  /* docked, the hub is the button (605) */
+  if(hubOn())return hubPt();
   const b=NOVA.btn;if(!b||b.hidden)return null;
   const r=b.getBoundingClientRect();return r.width?{x:r.left+r.width/2,y:r.top+r.height/2}:null;
 }
@@ -729,4 +739,6 @@ function novaFlyStart(show){
 function novaFlyEnd(){
   const F=NOVA.fly;if(!F)return;
   NOVA.fly=null;F.cv.remove();NOVA.el?.classList.remove('fly');
+  /* landed in the hub: she rests there (605) */
+  novaHubSync();
 }

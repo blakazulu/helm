@@ -211,6 +211,7 @@
       { "file": "script/590-nova-in-the-tour-and-the-one-time-card.js", "tags": ["@onboarding", "@nova"] },
       { "file": "script/595-nova-setup-wizard-round-71-a.js", "tags": ["@onboarding", "@nova"] },
       { "file": "script/600-nova-on-the-board-round-34-c.js", "tags": ["@nova"] },
+      { "file": "script/605-nova-in-the-hub.js", "tags": ["@hub", "@nova"] },
       { "file": "script/610-the-black-hole-delete-round-51-a.js", "tags": ["@nova", "@sidebar"] },
       { "file": "script/620-the-pointing-thread-and-the-send-to-clau.js", "tags": ["@nova", "@windows"] },
       { "file": "script/630-the-move-and-copy-round-55-b.js", "tags": ["@nova", "@sidebar"] },

@@ -59,3 +59,7 @@ html.lite .hubdock .hub{backdrop-filter:none;-webkit-backdrop-filter:none}
 #strip.in-hub .items button[hidden]{display:none}
 /* docked, room under the lowest window for the dock when the board scrolls (boardPad) */
 .board-pad{position:absolute;left:0;width:1px;height:1px;pointer-events:none;visibility:hidden}
+/* Nova at rest in the hub (605): the land ring of a flight into the hub and a failure's warm ring, as NOVA AI's */
+.hubdock .hub.land{animation:novaLand .6s cubic-bezier(.23,1,.32,1)}
+.hubdock .hub.fail{animation:novaFail .65s cubic-bezier(.23,1,.32,1)}
+@media (prefers-reduced-motion:reduce){.hubdock .hub.land{animation:none}.hubdock .hub.fail{animation:novaFailRm .9s cubic-bezier(.23,1,.32,1)}}

@@ -533,7 +533,8 @@ const ballInside = async (page: Page) => {
 async function novaUp(page: Page) {
   // the app's Nova starts after startReal (novaInit): a show before that is undone by its automation gate
   await expect.poll(() => js<boolean>(page, 'REAL_READY===IN_TAURI&&NOVA.ready'), { timeout: 30_000 }).toBe(true);
-  await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;novaShow(true);novaSetState('resting');true");
+  // the bar floats here: hidden means into NOVA AI (docked, a hidden Nova rests in the hub: nova-hub.spec.ts)
+  await js(page, "closePrefs(true);closeMenu(true);if(window.__ot){novaOnTalk=window.__ot;delete window.__ot;}if(NOVA.demo)novaDemo();SET.nova=true;if(!HUB.float)hubSet(true,'menu');novaShow(true);novaSetState('resting');true");
   await expect(page.locator('#nova')).toBeVisible();
   // a show the user asks for flies out of NOVA AI (round 43 A): wait for it to land
   await expect.poll(() => js<boolean>(page, '!NOVA.fly'), { timeout: 5_000 }).toBe(true);
